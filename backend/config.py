@@ -66,6 +66,7 @@ class Config:
     # Only enable on a CloudRun version with the official OpenAPI proxy.
     CLOUDBASE_OPENAPI_ENABLED = os.environ.get("CLOUDBASE_OPENAPI_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
     # Separate owner-controlled access switches; never grant research/AI rights.
+    COMMERCE_ENABLED = os.environ.get("COMMERCE_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
     TEMPORARY_ASSESSMENTS_OPEN = os.environ.get("TEMPORARY_ASSESSMENTS_OPEN", "0").strip().lower() in {"1", "true", "yes"}
     TEMPORARY_TRAINING_CARDS_OPEN = os.environ.get("TEMPORARY_TRAINING_CARDS_OPEN", "0").strip().lower() in {"1", "true", "yes"}
     TEMPORARY_PROGRAMS_OPEN = os.environ.get("TEMPORARY_PROGRAMS_OPEN", "0").strip().lower() in {"1", "true", "yes"}

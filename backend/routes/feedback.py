@@ -68,7 +68,35 @@ def _matches_diary_training_rule(rule: dict, feedback_result: dict) -> bool:
         return False
     if expected_risk_level and expected_risk_level != risk_level:
         return False
+    expected_scene = condition.get("scene")
+    if expected_scene:
+        scene = str((feedback_result.get("emotion_overview") or {}).get("scene") or "").strip()
+        if str(expected_scene).strip() != scene:
+            return False
     return True
+
+
+def _eligible_training_card_ids() -> set[str]:
+    return {
+        card["id"]
+        for card in list_cards(enabled_only=True)
+        if card.get("release_policy", "shared_choice_candidate") == "shared_choice_candidate"
+    }
+
+
+def _normalize_training_rule(rule: dict, eligible_card_ids: set[str]) -> dict | None:
+    normalized = dict(rule)
+    normalized["recommended_card_ids"] = [
+        card_id
+        for card_id in dict.fromkeys(rule.get("recommended_card_ids") or [])
+        if card_id in eligible_card_ids
+    ][:3]
+    normalized["card_roles"] = [
+        role
+        for role in (rule.get("card_roles") or [])
+        if role.get("card_id") in normalized["recommended_card_ids"]
+    ]
+    return normalized if normalized["recommended_card_ids"] else None
 
 
 def _match_diary_training_rules(feedback_result: dict) -> list[dict]:
@@ -76,26 +104,12 @@ def _match_diary_training_rules(feedback_result: dict) -> list[dict]:
         return []
 
     rules_payload = load_content_json("diary_training_map.json")
-    eligible_card_ids = {
-        card["id"]
-        for card in list_cards(enabled_only=True)
-        if card.get("release_policy", "shared_choice_candidate") == "shared_choice_candidate"
-    }
+    eligible_card_ids = _eligible_training_card_ids()
     matched_rules = []
     for rule in rules_payload.get("rules", []):
         if _matches_diary_training_rule(rule, feedback_result):
-            normalized = dict(rule)
-            normalized["recommended_card_ids"] = [
-                card_id
-                for card_id in dict.fromkeys(rule.get("recommended_card_ids") or [])
-                if card_id in eligible_card_ids
-            ][:3]
-            normalized["card_roles"] = [
-                role
-                for role in (rule.get("card_roles") or [])
-                if role.get("card_id") in normalized["recommended_card_ids"]
-            ]
-            if normalized["recommended_card_ids"]:
+            normalized = _normalize_training_rule(rule, eligible_card_ids)
+            if normalized is not None:
                 matched_rules.append(normalized)
 
     return matched_rules[:1]
@@ -152,11 +166,10 @@ def generate():
             result = generate_feedback(source_payload)
             result["risk_level"] = _highest_risk_level(result.get("risk_level"), risk_result.get("risk_level"))
             result["risk"] = risk_result
-            result["training_recommendation_rules"] = (
-                _match_diary_training_rules(result)
-                if risk_result.get("allow_recommended_training_cards") is not False
-                else []
-            )
+            if risk_result.get("allow_recommended_training_cards") is False:
+                result["training_recommendation_rules"] = []
+            else:
+                result["training_recommendation_rules"] = _match_diary_training_rules(result)
         feedback_id = new_id("feedback")
         timestamp = now_iso()
         conn.execute(

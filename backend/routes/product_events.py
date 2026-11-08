@@ -10,6 +10,9 @@ from routes.utils import fail, ok
 bp = Blueprint("product_events", __name__, url_prefix="/api/product-events")
 
 ALLOWED_EVENTS = {
+    "app_entry",
+    "quick_card_started",
+    "quick_card_completed",
     "relationship_entry_clicked",
     "relationship_step_completed",
     "relationship_report_downloaded",
@@ -34,6 +37,10 @@ ALLOWED_METADATA_VALUES = {
     "status": {"success", "failed", "shown", "clicked", "completed", "skipped", "recovered", "escalated"},
     "source": {"primary_action", "secondary_action", "task_form", "report", "today_journey", "feedback_ledger", "human_support"},
     "recovery_mode": {"manual_retry", "draft_restore", "idempotent_replay"},
+    # A3 渠道标记：只允许五类渠道，不接收自由文本。
+    "channel": {"gzh", "sph", "group", "interview", "other"},
+    # B1 急救卡：只记录 heat / after 两组。
+    "quick_group": {"heat", "after"},
 }
 
 

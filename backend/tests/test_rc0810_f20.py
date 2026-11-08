@@ -65,9 +65,12 @@ def test_production_manifest_is_owner_approved_and_outside_reviews_stay_pending(
     audit = service.build_content_audit(ROOT)
     policy = json.loads((ROOT / "content" / "psychological_content_governance.json").read_text(encoding="utf-8"))
     worksheets = json.loads((ROOT / "content" / "assessment_worksheets.json").read_text(encoding="utf-8"))["worksheets"]
-    worksheet_ids = sorted(item["id"] for item in worksheets)
+    worksheet_ids = {item["id"] for item in worksheets}
+    # 2026-10-13 负责人把学生支持性画像移出生产清单；生产清单是“全部量表减 owner_removed”。
+    owner_removed = set(policy["production_manifest"].get("owner_removed", {}))
+    production_ids = sorted(worksheet_ids - owner_removed)
 
-    assert audit["production_manifest"]["worksheet_ids"] == worksheet_ids
+    assert audit["production_manifest"]["worksheet_ids"] == production_ids
     assert audit["production_manifest"]["status"] == "owner_approved_production"
     record = policy["production_manifest"]["approval_record"]
     assert record["approved_by"] == "项目负责人"
@@ -82,7 +85,7 @@ def test_production_manifest_is_owner_approved_and_outside_reviews_stay_pending(
     assert rights_by_scale
     assert all("copyright_status" in item for item in rights_by_scale.values())
     for scale_id, item in rights_by_scale.items():
-        assert item["production_eligible"] is (scale_id in worksheet_ids)
+        assert item["production_eligible"] is (scale_id in set(production_ids))
     assert "questions_missing" in rights_by_scale["sleep_isi_psqi"]["production_blockers"]
 
 

@@ -15,8 +15,12 @@ def _fresh_app(tmp_path, monkeypatch, app_env: str = "development"):
     for name in list(sys.modules):
         if name in {"app", "config", "database", "models"} or name.startswith("routes.") or name.startswith("services."):
             sys.modules.pop(name, None)
-    monkeypatch.setenv("APP_ENV", "validation" if app_env == "production" else app_env)
-    monkeypatch.setenv("DATABASE_DATA_WATERMARK", "synthetic_validation_only" if app_env == "production" else "local_fake_only")
+    effective_env = "validation" if app_env == "production" else app_env
+    monkeypatch.setenv("APP_ENV", effective_env)
+    monkeypatch.setenv(
+        "DATABASE_DATA_WATERMARK",
+        "synthetic_validation_only" if effective_env == "validation" else "local_fake_only",
+    )
     monkeypatch.delenv("WECHAT_APPID", raising=False)
     monkeypatch.delenv("WECHAT_SECRET", raising=False)
     monkeypatch.setenv("DB_PROVIDER", "sqlite")

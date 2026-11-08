@@ -3026,6 +3026,40 @@ SCHEMA_SQL = [
         created_at TEXT NOT NULL
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS orders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        sku_id TEXT NOT NULL,
+        amount_fen INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'CNY',
+        provider TEXT NOT NULL,
+        platform TEXT,
+        status TEXT NOT NULL,
+        out_trade_no VARCHAR(191) NOT NULL,
+        provider_txn_id TEXT,
+        sku_snapshot_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        paid_at TEXT,
+        delivered_at TEXT,
+        closed_at TEXT,
+        refunded_at TEXT,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS entitlements (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        entitlement_type VARCHAR(191) NOT NULL,
+        source_order_id TEXT,
+        starts_at TEXT NOT NULL,
+        ends_at TEXT,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
 ]
 
 
@@ -3224,6 +3258,9 @@ INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_messages_delivery ON messages(delivery_id, delivery_version)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_relationship_task_idempotency_unique ON relationship_pilot_tasks(user_id, idempotency_key)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_relationship_longitudinal_idempotency_unique ON relationship_longitudinal_entries(user_id, idempotency_key)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_out_trade_no_unique ON orders(out_trade_no)",
+    "CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(user_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_entitlements_user_type_status ON entitlements(user_id, entitlement_type, status)",
 ]
 
 IDENTITY_UNIQUE_INDEX_SQL = [

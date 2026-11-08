@@ -88,6 +88,7 @@ def guard_runtime(profile: str) -> list[str]:
         # the field test (the image still defaults them to 0). Every flag below stays locked.
         for flag in (
             "PRODUCTION_FEATURES_UNLOCKED",
+            "COMMERCE_ENABLED",
             "CONTENT_GOVERNANCE_PUBLISH_ENABLED",
             "PRIVACY_EXECUTION_ENABLED",
             "PRIVACY_PRODUCTION_EXECUTION_ENABLED",

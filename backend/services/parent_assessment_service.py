@@ -178,6 +178,7 @@ def build_parent_report(profile_key: str, scale_scores: dict[str, Any], question
     scales = scale_scores.get("scales", {})
     scs = scales.get("SCS_SF_CN_12", {})
     ius = scales.get("IUS_12_CN", {})
+    course_label = profile.get("course_label") or profile.get("course") or "安心家练习卡"
     return {
         "profile_key": profile_key,
         "role": profile.get("role", "正在靠近自己的照顾者"),
@@ -186,7 +187,10 @@ def build_parent_report(profile_key: str, scale_scores: dict[str, Any], question
         "strength": profile.get("strength", "你愿意停下来观察自己，这是后续改变的基础。"),
         "action_title": profile.get("action_title", "选择一个小动作"),
         "action": profile.get("action", "今天只选择一个最容易执行的小动作。"),
-        "course": profile.get("course", "安心家练习卡"),
+        "course_id": profile.get("course_id"),
+        "course_label": course_label,
+        # 兼容旧网页字段；前端改用 course_id 后可删除。
+        "course": course_label,
         "metrics": [
             {"label": "自我关怀均分", "value": f"{float(scs.get('mean', 0)):.2f}"},
             {"label": "不确定性不耐受均分", "value": f"{float(ius.get('mean', 0)):.2f}"},

@@ -605,6 +605,7 @@
         "backend/services/assessment_execution_service.py",
         "backend/services/assessment_profile_position_store.py",
         "backend/services/data_claim_service.py",
+        "backend/services/deep_report_service.py",
         "backend/services/operations_governance_service.py",
         "backend/services/participant_action_planner.py",
         "backend/services/privacy_request_service.py",
@@ -612,8 +613,10 @@
         "backend/services/referential_integrity_service.py",
         "backend/services/relationship_enrollment_service.py",
         "backend/services/report_service.py",
+        "backend/services/research_assessment_service.py",
         "backend/services/research_participant_service.py",
         "backend/services/research_sensitive_access_service.py",
+        "backend/services/research_text_export_service.py",
         "backend/services/schema_migration_service.py",
         "backend/services/supportive_review_service.py"
       ],
@@ -644,6 +647,7 @@
         "backend/routes/profile.py",
         "backend/routes/training_plan.py",
         "backend/services/content_governance_service.py",
+        "backend/services/content_map_service.py",
         "backend/services/content_sync_service.py",
         "backend/services/psychological_content_governance_service.py",
         "backend/services/relationship_pilot_common.py",
@@ -699,6 +703,7 @@
         "target_id"
       ],
       "access_paths": [
+        "backend/routes/auth.py",
         "backend/routes/product_events.py",
         "backend/routes/profile.py",
         "backend/services/privacy_request_service.py",
@@ -741,6 +746,7 @@
         "backend/routes/research_workspace.py",
         "backend/routes/training_plan.py",
         "backend/services/data_claim_service.py",
+        "backend/services/deep_report_service.py",
         "backend/services/feedback_ledger_service.py",
         "backend/services/notification_service.py",
         "backend/services/participant_action_planner.py",
@@ -748,6 +754,7 @@
         "backend/services/progress_summary_service.py",
         "backend/services/report_service.py",
         "backend/services/research_participant_service.py",
+        "backend/services/research_text_export_service.py",
         "backend/services/schema_migration_service.py",
         "backend/services/therapeutic_assessment_lifecycle_service.py",
         "backend/services/therapeutic_assessment_service.py",
@@ -1196,15 +1203,18 @@
         "backend/routes/research_workspace.py",
         "backend/routes/supervision.py",
         "backend/services/data_claim_service.py",
+        "backend/services/deep_report_service.py",
         "backend/services/operations_governance_service.py",
         "backend/services/participant_action_planner.py",
         "backend/services/participant_exploratory_analysis_service.py",
+        "backend/services/peer_scene_count_service.py",
         "backend/services/privacy_request_service.py",
         "backend/services/progress_summary_service.py",
         "backend/services/referential_integrity_service.py",
         "backend/services/report_service.py",
         "backend/services/research_group_insights_service.py",
         "backend/services/research_participant_service.py",
+        "backend/services/research_text_export_service.py",
         "backend/services/schema_migration_service.py"
       ],
       "collection_purpose": "pending_privacy_owner_confirmation",
@@ -1232,10 +1242,43 @@
         "backend/routes/emotion_thermometer.py",
         "backend/routes/general_growth.py",
         "backend/services/data_claim_service.py",
+        "backend/services/deep_report_service.py",
+        "backend/services/personal_baseline_service.py",
         "backend/services/privacy_request_service.py",
         "backend/services/progress_summary_service.py",
         "backend/services/report_service.py",
-        "backend/services/research_participant_service.py"
+        "backend/services/research_participant_service.py",
+        "backend/services/research_text_export_service.py"
+      ],
+      "collection_purpose": "pending_privacy_owner_confirmation",
+      "retention_policy": "pending_privacy_owner_confirmation",
+      "export_policy": "pending_privacy_owner_confirmation",
+      "deletion_policy": "pending_privacy_owner_confirmation",
+      "anonymization_policy": "pending_privacy_owner_confirmation",
+      "tombstone_policy": "pending_privacy_owner_confirmation",
+      "external_processor_ids": [],
+      "review_status": "pending_external"
+    },
+    {
+      "asset_id": "table:entitlements",
+      "table_name": "entitlements",
+      "schema_sources": [
+        "backend/models.py",
+        "backend/services/schema_migration_service.py"
+      ],
+      "columns_sha256": "263efd8b6985b0e57bfb8a6d665062a78a4d52d621fed5515c46d0368a787b68",
+      "subject_keys": [
+        "user_id"
+      ],
+      "actor_keys": [],
+      "relationship_keys": [
+        "source_order_id"
+      ],
+      "access_paths": [
+        "backend/routes/commerce.py",
+        "backend/services/commerce_service.py",
+        "backend/services/privacy_request_service.py",
+        "backend/services/schema_migration_service.py"
       ],
       "collection_purpose": "pending_privacy_owner_confirmation",
       "retention_policy": "pending_privacy_owner_confirmation",
@@ -1562,6 +1605,7 @@
         "backend/services/relationship_growth_service.py",
         "backend/services/relationship_report_service.py",
         "backend/services/relationship_task_service.py",
+        "backend/services/research_assessment_service.py",
         "backend/services/research_delivery_service.py",
         "backend/services/research_participant_service.py",
         "backend/services/therapeutic_assessment_lifecycle_service.py"
@@ -2215,6 +2259,37 @@
       "review_status": "pending_external"
     },
     {
+      "asset_id": "table:orders",
+      "table_name": "orders",
+      "schema_sources": [
+        "backend/models.py",
+        "backend/services/schema_migration_service.py"
+      ],
+      "columns_sha256": "ce4b41a675b4021264a02188c1137cdc661567dccf768ee68ce53a6b9f40efdd",
+      "subject_keys": [
+        "user_id"
+      ],
+      "actor_keys": [],
+      "relationship_keys": [
+        "provider_txn_id",
+        "sku_id"
+      ],
+      "access_paths": [
+        "backend/routes/commerce.py",
+        "backend/services/commerce_service.py",
+        "backend/services/privacy_request_service.py",
+        "backend/services/schema_migration_service.py"
+      ],
+      "collection_purpose": "pending_privacy_owner_confirmation",
+      "retention_policy": "pending_privacy_owner_confirmation",
+      "export_policy": "pending_privacy_owner_confirmation",
+      "deletion_policy": "pending_privacy_owner_confirmation",
+      "anonymization_policy": "pending_privacy_owner_confirmation",
+      "tombstone_policy": "pending_privacy_owner_confirmation",
+      "external_processor_ids": [],
+      "review_status": "pending_external"
+    },
+    {
       "asset_id": "table:parent_assessment_submissions",
       "table_name": "parent_assessment_submissions",
       "schema_sources": [
@@ -2630,6 +2705,8 @@
         "backend/services/content_sync_service.py",
         "backend/services/data_claim_service.py",
         "backend/services/database_profile_service.py",
+        "backend/services/deep_report_service.py",
+        "backend/services/emotion_vocabulary_service.py",
         "backend/services/notification_service.py",
         "backend/services/operations_governance_service.py",
         "backend/services/participant_action_planner.py",
@@ -2646,7 +2723,8 @@
         "backend/services/supportive_review_service.py",
         "backend/services/temporary_content_access.py",
         "backend/services/text_analysis_service.py",
-        "backend/services/therapeutic_assessment_level_service.py"
+        "backend/services/therapeutic_assessment_level_service.py",
+        "backend/services/thermometer_anchor_service.py"
       ],
       "collection_purpose": "pending_privacy_owner_confirmation",
       "retention_policy": "pending_privacy_owner_confirmation",
@@ -3796,6 +3874,7 @@
         "backend/routes/minor_safeguards.py",
         "backend/routes/profile.py",
         "backend/services/data_claim_service.py",
+        "backend/services/deep_report_service.py",
         "backend/services/identity_lifecycle_service.py",
         "backend/services/privacy_request_service.py",
         "backend/services/report_service.py"
@@ -4935,10 +5014,13 @@
         "backend/services/card_service.py",
         "backend/services/content_governance_service.py",
         "backend/services/content_loader.py",
+        "backend/services/content_map_service.py",
         "backend/services/content_sync_service.py",
+        "backend/services/deep_report_service.py",
         "backend/services/feedback_ledger_service.py",
         "backend/services/operations_governance_service.py",
         "backend/services/psychological_content_governance_service.py",
+        "backend/services/report_service.py",
         "backend/services/temporary_content_access.py",
         "backend/services/therapeutic_assessment_service.py",
         "backend/services/training_recommendation_service.py"
@@ -5263,9 +5345,9 @@
   },
   "release_gate_eligible": false,
   "source_bindings": {
-    "models_sha256": "083cb33ad4bd2c2242b0807e283f6a55a2867aa4d02d958e7a5b988ac28671aa",
+    "models_sha256": "3a38e9db82a8db113683b7a179f789ef0bd89917926cfb79aa9446e53bbeb789",
     "migration_manifest_sha256": "08eedec062d01f6e535c65ac153b97050eb291592da79f832ec80f296dabed72",
-    "route_manifest_sha256": "8a60e970e9f057db8653751453b51278d6b98925e2a17e36c8f2c3d10e1d7986",
-    "service_manifest_sha256": "9901fca5bca05a684daa3f7f9f5ce3550bac9bc292b1b04e894079bec85489c3"
+    "route_manifest_sha256": "9a6b47ee3a466ee909aa56464b4914d0fb617953e87aa89abeebe6a123c51c6e",
+    "service_manifest_sha256": "d92388f49f5987c7eeed6022e08a05fbb09260215df76147625aaf007f92b93a"
   }
 }

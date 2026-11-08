@@ -3,7 +3,7 @@
   "version": "2026-10-03-local-audit-v2",
   "target_schema": {
     "version": "2026_08_24_063",
-    "explicit_migration_head": "2026_08_26_078",
+    "explicit_migration_head": "2026_11_08_079",
     "name": "current_application_schema"
   },
   "covered_slices": {

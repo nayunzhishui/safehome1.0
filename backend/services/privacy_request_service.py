@@ -42,6 +42,7 @@ SCOPE_TABLES = {
         "goals", "emotion_diaries", "emotion_thermometer", "assessment_results",
         "student_profiles", "student_profile_followups", "student_sandplay_entries",
         "parent_assessment_submissions", "parent_report_actions", "risk_review_records",
+        "orders", "entitlements",
     ),
     "feedback_and_training": (
         "feedback_results", "feedback_ledger", "feedback_ledger_actions", "recommendation_snapshots",
@@ -95,6 +96,7 @@ DIRECT_USER_TABLES = {
     "relationship_pilot_tasks", "relationship_narratives", "relationship_longitudinal_entries",
     "relationship_hypothesis_feedback", "records", "ai_qa_feedback", "ai_qa_messages",
     "ai_qa_safety_events", "ai_qa_provider_events", "ai_qa_sessions",
+    "orders", "entitlements",
 }
 
 
@@ -826,6 +828,12 @@ def _delete_table_rows(
     if table == "ai_capability_decisions":
         return conn.execute(
             "UPDATE ai_capability_decisions SET actor_id = ? WHERE actor_id = ?",
+            (replacement_user_id, user_id),
+        ).rowcount
+    if table == "orders":
+        # 财务记录保留金额和状态用于对账，只把 user_id 换成不可逆的删除占位。
+        return conn.execute(
+            "UPDATE orders SET user_id = ? WHERE user_id = ?",
             (replacement_user_id, user_id),
         ).rowcount
     if table in DIRECT_USER_TABLES:

@@ -9,7 +9,7 @@
       "layer": "deployment",
       "classification": "development_template",
       "production_eligible": false,
-      "sha256": "1728d78467a94a230be61099e7eb868f2d2c0069b6df6a51d4b52847dd4d0d10"
+      "sha256": "ede55fbf55cdb7023f2202586b74f09069b870b0915bdfbe88aa4d865197e97f"
     },
     {
       "path": "Dockerfile",
@@ -23,14 +23,14 @@
       "layer": "backend",
       "classification": "runtime_configuration",
       "production_eligible": false,
-      "sha256": "36ef38e6ab73d6f4ed133973e58a35d50c0a605d5c3eff019f546a6fe3b5628c"
+      "sha256": "93293ca745245363cc725452ebbe777d5ab0eb851a6e4fd41e54ce50974e72a3"
     },
     {
       "path": "backend/app.py",
       "layer": "backend",
       "classification": "runtime_entrypoint",
       "production_eligible": false,
-      "sha256": "5998daaa6a7b1f7bf985aea1cf48ac990452e8715eb7e4b92a629fd756b293d2"
+      "sha256": "276d760bdc42dbdbd5ed40f587d3123732bd612e3f53784a9e386162df40455b"
     },
     {
       "path": "backend/gunicorn.conf.py",
@@ -51,7 +51,7 @@
       "layer": "miniprogram",
       "classification": "transport_contract",
       "production_eligible": false,
-      "sha256": "e2afc10332cb69c344cd9400c90e4c0b030b19d63390d6f6b6ebc630cce70ddf"
+      "sha256": "de68a75ff36510fff4637fc57d824e4c89bfcc183f9c58184a70d544b265ecd7"
     },
     {
       "path": "apps/web/vite.config.ts",
@@ -79,7 +79,7 @@
       "layer": "docs",
       "classification": "documented_api_contract",
       "production_eligible": false,
-      "sha256": "9b688fab6e21cba7101853217c9c1f44792f37b4c6ebf1d24cbb800e0dd88d03"
+      "sha256": "7e03e05c9b5ac40be52c617520c3a45485260c2b4fc31efc0d2359db6a318d1e"
     },
     {
       "path": "scripts/build_task9_cloudbase_package.ps1",

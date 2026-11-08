@@ -222,6 +222,7 @@ def test_f11_synthetic_verifier_executes_real_pending_migrations():
         "2026_08_25_076",
         "2026_08_26_077",
         "2026_08_26_078",
+        "2026_11_08_079",
     ]
 
 

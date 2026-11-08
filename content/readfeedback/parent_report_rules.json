@@ -8,7 +8,8 @@
       "strength": "你的优势是愿意停下来观察自己，而不是把所有反应都当成理所当然。",
       "action_title": "暂停 5 分钟",
       "action": "下次觉得快要爆发时，先说：“我现在需要冷静一下，5 分钟后我们再聊。”离开现场，洗把脸或做三次深呼吸，再回来回应。",
-      "course": "微课 1：5 分钟冷静法"
+      "course_id": "parent_emotion_regulation_intro",
+      "course_label": "微课 1：5 分钟冷静法"
     },
     "high_demand_low_compassion": {
       "role": "高度负责的自我要求者",
@@ -17,7 +18,8 @@
       "strength": "你的优势是责任感强，也愿意为关系做调整。",
       "action_title": "像安慰朋友一样安慰自己",
       "action": "睡前用 30 秒对自己说：“我知道你今天很累，这不代表你失败了。你已经在尽力。”先让自己被接住，再去接住孩子。",
-      "course": "微课 2：温柔地对自己说话"
+      "course_id": "parent_emotion_regulation_intro",
+      "course_label": "微课 2：温柔地对自己说话"
     },
     "success_willing": {
       "role": "已有方法的练习者",
@@ -26,7 +28,8 @@
       "strength": "你的优势是有实际经验，也愿意尝试下一步。",
       "action_title": "记录一次隐藏技能",
       "action": "今天写下那次你处理得比较平静的场景：当时你做了什么？哪句话有帮助？把它贴在显眼处，提醒自己“我其实有办法”。",
-      "course": "家长成长故事计划"
+      "course_id": "nonjudgmental_companion",
+      "course_label": "家长成长故事计划"
     },
     "gentle_support": {
       "role": "正在靠近自己的照顾者",
@@ -35,7 +38,8 @@
       "strength": "你的优势是愿意看见问题，同时保留继续尝试的空间。",
       "action_title": "把一句指责换成一个问题",
       "action": "当你想说“你怎么又这样”时，试着换成：“你希望我怎么陪你一起面对？”只换这一句话，不要求自己立刻完美。",
-      "course": "微课 3：高质量回应"
+      "course_id": "understand_child_emotion",
+      "course_label": "微课 3：高质量回应"
     }
   }
 }

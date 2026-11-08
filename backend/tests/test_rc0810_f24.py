@@ -232,7 +232,11 @@ def test_audit_chain_detects_row_modification(tmp_path):
             (legacy_id, database.now_iso()),
         )
         migration_service = importlib.import_module("services.schema_migration_service")
-        migration_service.MIGRATIONS[-1].apply(conn)
+        next(
+            migration
+            for migration in migration_service.MIGRATIONS
+            if migration.version == "2026_08_26_078"
+        ).apply(conn)
         assert database.verify_audit_chain(conn)["ok"] is True
         database.write_audit_log(conn, "f24_first", actor_id="reviewer", metadata={"value": 1})
         second_id = database.write_audit_log(conn, "f24_second", actor_id="reviewer", metadata={"value": 2})
@@ -244,7 +248,7 @@ def test_audit_chain_detects_row_modification(tmp_path):
         assert result["ok"] is False
         assert result["first_invalid_audit_id"] == second_id
     manifest = importlib.import_module("services.schema_migration_service").migration_manifest()
-    assert [item["version"] for item in manifest[-2:]] == ["2026_08_26_077", "2026_08_26_078"]
+    assert [item["version"] for item in manifest[-2:]] == ["2026_08_26_078", "2026_11_08_079"]
     assert all(item["rollback_notes"] for item in manifest[-2:])
 
 

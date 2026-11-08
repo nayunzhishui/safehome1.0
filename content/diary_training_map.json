@@ -306,6 +306,192 @@
       "not_suitable_when": "如果日记包含自伤、自杀、暴力、严重失控或现实安全风险，应优先进入人工支持和现实支持。",
       "boundary_notice": "今日建议只是一条轻量练习路径，不评价家长或学生，也不构成治疗方案。",
       "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_scene_fallback_homework",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "作业拖延"
+      },
+      "theme": [
+        "scene_fallback",
+        "homework"
+      ],
+      "recommended_card_ids": [
+        "three_second_pause",
+        "parent_body_signal_check"
+      ],
+      "card_roles": [
+        {
+          "card_id": "three_second_pause",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "parent_body_signal_check",
+          "role": "备用练习"
+        }
+      ],
+      "reason": "反馈规则没有命中时，先按作业拖延场景给一张最低负担的暂停或身体信号练习。",
+      "today_suggestion": "今天先选一张最容易开始的卡，只做一次。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
+      "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_scene_fallback_bedtime",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "睡前冲突"
+      },
+      "theme": [
+        "scene_fallback",
+        "bedtime"
+      ],
+      "recommended_card_ids": [
+        "parent_repair_question",
+        "emotion_naming"
+      ],
+      "card_roles": [
+        {
+          "card_id": "parent_repair_question",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "emotion_naming",
+          "role": "备用练习"
+        }
+      ],
+      "reason": "反馈规则没有命中时，先按睡前冲突场景给一张修复提问或情绪命名练习。",
+      "today_suggestion": "今天先选一个最短的练习，不要求当晚解决全部问题。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
+      "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_scene_fallback_phone",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "手机使用"
+      },
+      "theme": [
+        "scene_fallback",
+        "phone_use"
+      ],
+      "recommended_card_ids": [
+        "three_second_pause",
+        "specific_request_replace_threat"
+      ],
+      "card_roles": [
+        {
+          "card_id": "three_second_pause",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "specific_request_replace_threat",
+          "role": "备用练习"
+        }
+      ],
+      "reason": "反馈规则没有命中时，先按手机使用场景给一张暂停或具体请求练习。",
+      "today_suggestion": "今天先把一句催促改成一个具体、可执行的请求。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
+      "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_scene_fallback_leave_home",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "出门准备"
+      },
+      "theme": [
+        "scene_fallback",
+        "leave_home"
+      ],
+      "recommended_card_ids": [
+        "three_second_pause",
+        "emotion_naming"
+      ],
+      "card_roles": [
+        {
+          "card_id": "three_second_pause",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "emotion_naming",
+          "role": "备用练习"
+        }
+      ],
+      "reason": "反馈规则没有命中时，先按出门准备场景给一张暂停或情绪命名练习。",
+      "today_suggestion": "今天先在自己着急的那一刻停三秒，再决定下一句话。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
+      "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_scene_fallback_communication",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "亲子沟通"
+      },
+      "theme": [
+        "scene_fallback",
+        "communication"
+      ],
+      "recommended_card_ids": [
+        "nonjudgmental_response",
+        "one_open_question"
+      ],
+      "card_roles": [
+        {
+          "card_id": "nonjudgmental_response",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "one_open_question",
+          "role": "备用练习"
+        }
+      ],
+      "reason": "反馈规则没有命中时，先按亲子沟通场景给一张非评判回应或开放问题练习。",
+      "today_suggestion": "今天先把一句评价改写成一句具体观察，或只问一个开放问题。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
+      "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_scene_fallback_other",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "其他"
+      },
+      "theme": [
+        "scene_fallback",
+        "other"
+      ],
+      "recommended_card_ids": [
+        "emotion_naming",
+        "three_second_pause"
+      ],
+      "card_roles": [
+        {
+          "card_id": "emotion_naming",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "three_second_pause",
+          "role": "备用练习"
+        }
+      ],
+      "reason": "反馈规则没有命中时，先按“其他”场景给一张情绪命名或暂停练习。",
+      "today_suggestion": "今天先给此刻的情绪起一个具体的名字。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
+      "review_status": "draft"
     }
   ]
 }

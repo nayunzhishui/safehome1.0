@@ -875,6 +875,53 @@ def _apply_2026_08_26_078(conn) -> None:
     _create_index_if_missing(conn, "idx_audit_logs_sequence", "audit_logs", "sequence_no")
 
 
+def _apply_2026_11_08_079(conn) -> None:
+    _execute_schema(
+        conn,
+        """CREATE TABLE IF NOT EXISTS orders (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            sku_id TEXT NOT NULL,
+            amount_fen INTEGER NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'CNY',
+            provider TEXT NOT NULL,
+            platform TEXT,
+            status TEXT NOT NULL,
+            out_trade_no VARCHAR(191) NOT NULL,
+            provider_txn_id TEXT,
+            sku_snapshot_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            paid_at TEXT,
+            delivered_at TEXT,
+            closed_at TEXT,
+            refunded_at TEXT,
+            updated_at TEXT NOT NULL
+        )""",
+    )
+    _execute_schema(
+        conn,
+        """CREATE TABLE IF NOT EXISTS entitlements (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            entitlement_type VARCHAR(191) NOT NULL,
+            source_order_id TEXT,
+            starts_at TEXT NOT NULL,
+            ends_at TEXT,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+    )
+    _create_index_if_missing(conn, "idx_orders_out_trade_no_unique", "orders", "out_trade_no")
+    _create_index_if_missing(conn, "idx_orders_user_created", "orders", "user_id, created_at")
+    _create_index_if_missing(
+        conn,
+        "idx_entitlements_user_type_status",
+        "entitlements",
+        "user_id, entitlement_type, status",
+    )
+
+
 MIGRATIONS = (
     Migration(
         version="2026_08_07_062",
@@ -1048,6 +1095,16 @@ MIGRATIONS = (
             "Stop audit writers before application rollback.",
             "Preserve sequence and chain hash columns as audit evidence.",
             "The chain detects modification but is not an external immutable archive.",
+        ),
+    ),
+    Migration(
+        version="2026_11_08_079",
+        name="commerce_orders_entitlements",
+        apply=_apply_2026_11_08_079,
+        rollback_notes=(
+            "Stop commerce writes before application rollback.",
+            "Export orders and entitlements for reconciliation; never delete paid entitlements silently.",
+            "Disable COMMERCE_ENABLED before application rollback.",
         ),
     ),
 )

@@ -59,8 +59,8 @@
     {
       "artifact_type": "rule",
       "path": "content/diary_training_map.json",
-      "sha256": "188b73ee79de5416fb0f58a4e00699f3b127c23313a77a66cfe11ba9ddcdc6b8",
-      "size_bytes": 11281
+      "sha256": "09e0976d92a20aa1026d0528059f37e91bd63ddc787da184a26376efb5eab7ab",
+      "size_bytes": 18030
     },
     {
       "artifact_type": "rule",
@@ -77,8 +77,8 @@
     {
       "artifact_type": "rule",
       "path": "content/readfeedback/parent_report_rules.json",
-      "sha256": "42748fb62aae4dd6f676c6284949a4ff893ed824394796a45b505134bcd18896",
-      "size_bytes": 3302
+      "sha256": "2be46511e5606eea7c6cd8e078bbe45c847e5d4b742259e78c9f83becb3968f4",
+      "size_bytes": 3527
     },
     {
       "artifact_type": "dictionary",
@@ -155,8 +155,8 @@
     {
       "artifact_type": "capability_registry",
       "path": "content/operations_capability_registry.json",
-      "sha256": "66239ee673646cfa18c6a8ca9102460c8245bb2c92b770e5ffd7b65664c28956",
-      "size_bytes": 85397
+      "sha256": "ca81b9b449342db1e6cac1377b93925e0f7856dba856c9f419894e926b8e0192",
+      "size_bytes": 87776
     }
   ],
   "fixed_replay_suites": [
@@ -172,5 +172,5 @@
   "revision_policy": "never_edit_verified_package_create_new_version",
   "atomic_runtime_switch": true,
   "production_release_approved": false,
-  "manifest_hash": "e48531519e1884a3224b0d71d3045ad2131e26b0fd18f8b822cef8b77974bd10"
+  "manifest_hash": "d6a70552269d74d4c1d8e6205bbe79a79708f1ed1e50ace666c4245c77d59998"
 }

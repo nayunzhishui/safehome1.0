@@ -3,7 +3,7 @@
 from collections import Counter
 from datetime import date, datetime, timedelta
 
-from database import get_connection, json_loads, rows_to_dicts
+from database import get_connection, json_loads, load_content_json, rows_to_dicts
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.progress_summary_service import build_training_effectiveness, assessments_comparable
 
@@ -90,24 +90,68 @@ def _avg(values: list[int]) -> float | None:
     return round(sum(values) / len(values), 2) if values else None
 
 
-def _build_thermometer_summary(thermometers: list[dict]) -> dict:
+def _median(values: list[int]) -> float:
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return float(ordered[middle])
+    return (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def _row_date(value) -> date | None:
+    try:
+        return datetime.fromisoformat(str(value)).date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _week_halves(thermometers: list[dict], week_start: date | None) -> tuple[list[dict], list[dict]]:
+    """按周的前 3 天 / 后 4 天分组；记录集中在一半时退回按时间顺序对半分。
+
+    周报查询本身仍用 created_at 的 UTC 日期切片（框架 1.4：旧口径先不改）。
+    """
+    if week_start is not None:
+        midpoint = week_start + timedelta(days=3)
+        first: list[dict] = []
+        second: list[dict] = []
+        for item in thermometers:
+            day = _row_date(item.get("created_at"))
+            if day is None:
+                continue
+            (first if day < midpoint else second).append(item)
+        if first and second:
+            return first, second
+
+    split_at = (len(thermometers) + 1) // 2
+    return thermometers[:split_at], thermometers[split_at:]
+
+
+def _build_thermometer_summary(thermometers: list[dict], week_start: date | None = None) -> dict:
     intensity = [int(item["intensity_level"]) for item in thermometers if item.get("intensity_level") is not None]
     valence = [int(item["valence_level"]) for item in thermometers if item.get("valence_level") is not None]
     arousal = [int(item["arousal_level"]) for item in thermometers if item.get("arousal_level") is not None]
     control = [int(item["control_level"]) for item in thermometers if item.get("control_level") is not None]
     trend_text = "本周还没有情绪温度计记录。"
     intensity_trend = "none"
+    first_half_median = None
+    second_half_median = None
     if len(intensity) >= 2:
-        delta = intensity[-1] - intensity[0]
-        if abs(delta) <= 1:
-            trend_text = "本周情绪温度整体变化不大，可以继续观察高频场景。"
-            intensity_trend = "steady"
-        elif delta > 1:
-            trend_text = "本周后段情绪温度比前段更高，建议优先选择短暂停顿类练习。"
-            intensity_trend = "up"
-        else:
-            trend_text = "本周后段情绪温度比前段更低，可以记录哪些练习或场景可能有帮助。"
-            intensity_trend = "down"
+        first_rows, second_rows = _week_halves(thermometers, week_start)
+        first_levels = [int(item["intensity_level"]) for item in first_rows if item.get("intensity_level") is not None]
+        second_levels = [int(item["intensity_level"]) for item in second_rows if item.get("intensity_level") is not None]
+        if first_levels and second_levels:
+            first_half_median = round(_median(first_levels), 1)
+            second_half_median = round(_median(second_levels), 1)
+            delta = second_half_median - first_half_median
+            if abs(delta) <= 1:
+                trend_text = "本周前半周和后半周的情绪温度整体变化不大，可以继续观察高频场景。"
+                intensity_trend = "steady"
+            elif delta > 1:
+                trend_text = "本周后半周的情绪温度比前半周更高，建议优先选择短暂停顿类练习。"
+                intensity_trend = "up"
+            else:
+                trend_text = "本周后半周的情绪温度比前半周更低，可以记录哪些练习或场景可能有帮助。"
+                intensity_trend = "down"
     elif len(intensity) == 1:
         trend_text = "本周已有 1 次情绪温度记录，继续记录后才能看趋势。"
         intensity_trend = "single"
@@ -119,9 +163,75 @@ def _build_thermometer_summary(thermometers: list[dict]) -> dict:
         "avg_valence": _avg(valence),
         "avg_arousal": _avg(arousal),
         "avg_control": _avg(control),
+        "first_half_median": first_half_median,
+        "second_half_median": second_half_median,
         "intensity_trend": intensity_trend,
         "trend_text": trend_text,
     }
+
+
+def _build_practice_pairs(user_id: str, start_iso: str, end_iso: str) -> list[dict]:
+    """本周练完的前后分数；优先用关联温度计，没有再用练习页滑块。"""
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.card_id, c.emotion_before, c.emotion_after, c.created_at,
+                   before_t.intensity_level AS before_thermometer_level,
+                   after_t.intensity_level AS after_thermometer_level
+            FROM checkins c
+            LEFT JOIN emotion_thermometer before_t
+              ON before_t.id = c.before_thermometer_id AND before_t.user_id = c.user_id
+            LEFT JOIN emotion_thermometer after_t
+              ON after_t.id = c.after_thermometer_id AND after_t.user_id = c.user_id
+            WHERE c.user_id = ? AND substr(c.created_at, 1, 10) BETWEEN ? AND ?
+            ORDER BY c.created_at ASC
+            """,
+            (user_id, start_iso, end_iso),
+        ).fetchall()
+    cards = {
+        card["id"]: card
+        for card in load_content_json("training_cards.json").get("cards", [])
+        if card.get("id")
+    }
+    pairs = []
+    for row in rows_to_dicts(rows):
+        before = row.get("before_thermometer_level")
+        after = row.get("after_thermometer_level")
+        if before is None or after is None:
+            before = row.get("emotion_before")
+            after = row.get("emotion_after")
+        if before is None or after is None:
+            continue
+        card_id = row.get("card_id")
+        card = cards.get(card_id, {})
+        pairs.append(
+            {
+                "card_id": card_id,
+                "title": card.get("user_facing_title") or card.get("title") or card_id,
+                "before": int(before),
+                "after": int(after),
+                "created_at": row.get("created_at"),
+            }
+        )
+    return pairs
+
+
+def _build_top_intensity_moments(diaries: list[dict]) -> list[dict]:
+    """本周情绪强度最高的三次；从日记取，因为日记同时有场景和强度。"""
+    moments = []
+    for item in diaries:
+        intensity = item.get("parent_emotion_intensity")
+        if intensity is None:
+            continue
+        moments.append(
+            {
+                "scene": item.get("scene"),
+                "intensity": int(intensity),
+                "event_time": item.get("event_time") or item.get("created_at"),
+            }
+        )
+    moments.sort(key=lambda item: item["intensity"], reverse=True)
+    return moments[:3]
 
 
 def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
@@ -208,7 +318,9 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
 
     completed_cards = [item["card_id"] for item in checkins if item.get("completed")]
     assessment_summary = _build_assessment_summary(assessments)
-    thermometer_summary = _build_thermometer_summary(thermometers)
+    thermometer_summary = _build_thermometer_summary(thermometers, start)
+    practice_pairs = _build_practice_pairs(user_id, start_iso, end_iso)
+    top_intensity_moments = _build_top_intensity_moments(diaries)
     training_effectiveness = build_training_effectiveness(user_id, "30d")
     training_effectiveness_summary = {
         "checkins": training_effectiveness.get("checkins", {}),
@@ -220,7 +332,10 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
     latest_profile_round = max((int(item.get("round") or 0) for item in profiles), default=0)
 
     if high_risk_count > 0 or review_count > 0:
-        suggestion = "下周优先安排人工关注和现实支持确认，暂不把高风险个案推入普通自动训练。"
+        suggestion = (
+            "这周的记录里有一些可能需要更多支持。下周先照顾好自己的休息和安全；"
+            "如果这种压力持续或影响到你和孩子，可以联系身边可信赖的人、当地紧急服务或线下专业机构。"
+        )
     elif assessment_summary.get("recommended_card_ids"):
         suggestion = "下周可以从本周测评推荐的一张训练卡开始，先做一次最小练习。"
     elif completed_cards:
@@ -232,6 +347,12 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
     else:
         suggestion = "本周记录较少。下周可以先从记录一次具体亲子互动场景开始。"
 
+    next_week_support = (
+        {"label": "需要时先找现实帮助", "url": "/pages/emergency-guide/index"}
+        if high_risk_count > 0 or review_count > 0
+        else None
+    )
+
     return {
         "user_id": user_id,
         "week_start": start_iso,
@@ -240,6 +361,8 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
         "frequent_emotions": emotion_counts.most_common(5),
         "common_patterns": pattern_counts.most_common(5),
         "completed_cards": completed_cards,
+        "practice_pairs": practice_pairs,
+        "top_intensity_moments": top_intensity_moments,
         "profile_trend": {
             "profile_count": len(profiles),
             "latest_round": latest_profile_round,
@@ -265,4 +388,5 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
             "interpretation_boundary": "这里仅记录参与和回看情况，不把完成次数解释为疗效。",
         },
         "next_week_suggestion": suggestion,
+        "next_week_support": next_week_support,
     }

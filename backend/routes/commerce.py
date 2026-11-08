@@ -1,14 +1,24 @@
 """B5 付费（先在测试环境走通）。
 
 见 docs/11_商业化开发/开发框架.md 第 7 节。
-COMMERCE_ENABLED 关闭时，所有 /api/commerce/* 都返回 404。config.py 加上这个开关之前读到的是 None，同样按关闭处理。
-骨架：开关打开后，实现前返回 501。
+COMMERCE_ENABLED 关闭时，所有 /api/commerce/* 都返回 404。
 """
 
-from flask import Blueprint, current_app
+from flask import Blueprint, current_app, request
 
 from routes.auth_utils import AuthError, auth_error_response, require_login, require_role
-from routes.utils import fail
+from routes.utils import fail, ok
+from services.commerce_service import (
+    CommerceError,
+    create_order,
+    get_active_entitlements,
+    get_order,
+    handle_payment_success,
+    load_skus,
+    refund_order,
+)
+from services.payment_provider import get_provider
+
 
 bp = Blueprint("commerce", __name__, url_prefix="/api/commerce")
 
@@ -28,66 +38,139 @@ def _login_error():
     return None
 
 
-def _not_implemented(name: str):
-    return fail("not_implemented", f"B5 {name} 尚未实现", status=501)
+def _provider_or_error():
+    try:
+        return get_provider(current_app.config.get("APP_ENV", "development")), None
+    except RuntimeError:
+        return None, fail("commerce_not_available", "这台设备暂不支持购买。", status=503)
 
 
 @bp.get("/skus")
 def list_skus():
-    """上架的商品。commerce_service.load_skus()。"""
+    """上架的商品。"""
     error = _login_error()
     if error is not None:
         return error
-    return _not_implemented("商品清单")
+    return ok({"enabled": True, "items": load_skus()})
 
 
 @bp.post("/orders")
-def create_order():
+def create_order_route():
     """请求体 {"sku_id", "platform"}。金额按 commerce_skus.json 计算，前端传来的金额一律忽略。"""
-    error = _login_error()
+    try:
+        actor = require_login(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return fail("validation_error", "请求体必须是 JSON 对象", status=400)
+    provider, error = _provider_or_error()
     if error is not None:
         return error
-    return _not_implemented("下单")
+    try:
+        result = create_order(
+            actor["id"],
+            str(body.get("sku_id") or "").strip(),
+            str(body.get("platform") or "").strip(),
+            provider,
+        )
+    except CommerceError as exc:
+        return fail(exc.code, str(exc), status=400)
+    except RuntimeError:
+        return fail("commerce_not_available", "这台设备暂不支持购买。", status=503)
+    return ok(result, status=201)
 
 
 @bp.get("/orders/<order_id>")
-def get_order(order_id: str):
-    """订单状态和已发放的权益；只能查自己的订单，查不到返回 404。"""
-    error = _login_error()
-    if error is not None:
-        return error
-    return _not_implemented("查询订单")
+def get_order_route(order_id: str):
+    """订单状态和已发放的权益；只能查自己的订单。"""
+    try:
+        actor = require_login(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    order = get_order(actor["id"], order_id)
+    if order is None:
+        return fail("not_found", "没有找到对应订单。", status=404)
+    return ok({"order": order, "entitlements": get_active_entitlements(actor["id"])})
 
 
 @bp.get("/entitlements/me")
 def list_my_entitlements():
-    """我的有效权益。commerce_service.get_active_entitlements(user_id)。"""
-    error = _login_error()
-    if error is not None:
-        return error
-    return _not_implemented("我的权益")
+    """我的有效权益。"""
+    try:
+        actor = require_login(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    return ok({"items": get_active_entitlements(actor["id"])})
 
 
 @bp.post("/notify/wechat-virtual")
 def wechat_virtual_notify():
-    """微信服务器推送的发货通知。不要求登录，靠验签（WechatVirtualPaymentProvider.verify_notification）。"""
-    return _not_implemented("虚拟支付通知")
+    """微信服务器推送的发货通知。不要求登录，靠验签。"""
+    provider, error = _provider_or_error()
+    if error is not None:
+        return error
+    try:
+        payload = provider.verify_notification(dict(request.headers), request.get_data())
+    except ValueError:
+        return fail("invalid_notification", "支付通知无效。", status=400)
+    if not payload.get("paid"):
+        return ok({"accepted": True, "paid": False})
+    try:
+        result = handle_payment_success(
+            payload["out_trade_no"],
+            payload.get("provider_txn_id") or "",
+            {"provider": provider.name},
+        )
+    except CommerceError as exc:
+        status = 404 if exc.code == "order_not_found" else 409
+        return fail(exc.code, str(exc), status=status)
+    return ok(result)
 
 
 @bp.post("/mock/pay")
 def mock_pay():
-    """只在非生产环境可用：模拟支付成功，走 commerce_service.handle_payment_success 同一条发货逻辑。"""
-    error = _login_error()
-    if error is not None:
-        return error
-    return _not_implemented("模拟支付")
+    """只在非生产环境可用：模拟支付成功，走同一条发货逻辑。"""
+    if str(current_app.config.get("APP_ENV", "development")).lower() == "production":
+        return fail("not_found", "接口不存在", status=404)
+    try:
+        actor = require_login(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not body.get("order_id"):
+        return fail("validation_error", "缺少订单号", status=400)
+    order = get_order(actor["id"], str(body["order_id"]))
+    if order is None:
+        return fail("not_found", "没有找到对应订单。", status=404)
+    if order["status"] != "created":
+        return fail("order_not_payable", "当前订单状态不能支付。", status=409)
+    try:
+        result = handle_payment_success(
+            order["out_trade_no"],
+            f"mock-{order['id']}",
+            {"mock": True},
+        )
+    except CommerceError as exc:
+        return fail(exc.code, str(exc), status=409)
+    return ok(result)
 
 
 @bp.post("/orders/<order_id>/refund")
-def refund_order(order_id: str):
+def refund_order_route(order_id: str):
     """只给 admin：标记退款并收回权益。"""
     try:
-        require_role("admin", allow_legacy_admin=False)
+        actor = require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
-    return _not_implemented("退款")
+    body = request.get_json(silent=True) or {}
+    reason = body.get("reason") if isinstance(body, dict) else ""
+    provider, error = _provider_or_error()
+    if error is not None:
+        return error
+    try:
+        result = refund_order(actor["id"], order_id, str(reason or ""), provider)
+    except CommerceError as exc:
+        status = 404 if exc.code == "order_not_found" else 409
+        return fail(exc.code, str(exc), status=status)
+    return ok(result)

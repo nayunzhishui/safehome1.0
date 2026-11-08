@@ -1941,6 +1941,32 @@
       }
     },
     {
+      "operation_id": "cards.get_quick_cards.get",
+      "method": "GET",
+      "path": "/api/cards/quick",
+      "object_type": "cards",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "cards.recommend.get",
       "method": "GET",
       "path": "/api/cards/recommend",
@@ -2015,6 +2041,179 @@
       }
     },
     {
+      "operation_id": "commerce.list_my_entitlements.get",
+      "method": "GET",
+      "path": "/api/commerce/entitlements/me",
+      "object_type": "commerce",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "commerce.mock_pay.post",
+      "method": "POST",
+      "path": "/api/commerce/mock/pay",
+      "object_type": "commerce",
+      "action": "create",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "commerce.wechat_virtual_notify.post",
+      "method": "POST",
+      "path": "/api/commerce/notify/wechat-virtual",
+      "object_type": "commerce",
+      "action": "create",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "commerce.create_order_route.post",
+      "method": "POST",
+      "path": "/api/commerce/orders",
+      "object_type": "commerce",
+      "action": "create",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "commerce.get_order_route.get",
+      "method": "GET",
+      "path": "/api/commerce/orders/<order_id>",
+      "object_type": "commerce",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "commerce.refund_order_route.post",
+      "method": "POST",
+      "path": "/api/commerce/orders/<order_id>/refund",
+      "object_type": "commerce",
+      "action": "create",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "commerce.list_skus.get",
+      "method": "GET",
+      "path": "/api/commerce/skus",
+      "object_type": "commerce",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "consent.list_consent_records.get",
       "method": "GET",
       "path": "/api/consent",
@@ -2077,6 +2276,32 @@
         "student",
         "researcher",
         "supervisor"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_next_step.get",
+      "method": "GET",
+      "path": "/api/content-map/next-step",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2575,6 +2800,78 @@
       }
     },
     {
+      "operation_id": "deep_report.generate_report.post",
+      "method": "POST",
+      "path": "/api/deep-report",
+      "object_type": "deep_report",
+      "action": "create",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "deep_report.get_latest_report.get",
+      "method": "GET",
+      "path": "/api/deep-report/latest",
+      "object_type": "deep_report",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "deep_report.get_preview.get",
+      "method": "GET",
+      "path": "/api/deep-report/preview",
+      "object_type": "deep_report",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "diaries.list_diaries.get",
       "method": "GET",
       "path": "/api/diaries",
@@ -2944,6 +3241,54 @@
       "object_type": "general_growth",
       "action": "read",
       "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "insights.get_personal_baseline.get",
+      "method": "GET",
+      "path": "/api/insights/baseline",
+      "object_type": "insights",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "insights.get_peer_scene_counts.get",
+      "method": "GET",
+      "path": "/api/insights/peer-scene-counts",
+      "object_type": "insights",
+      "action": "read",
+      "object_scope": "role_scoped",
       "allowed_roles": [
         "parent",
         "student",
@@ -10575,6 +10920,56 @@
       "object_type": "therapeutic_assessment",
       "action": "read",
       "object_scope": "module_resource_role_or_owner_scope_without_therapeutic_case_claim",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "thermometer_anchors.get_anchors.get",
+      "method": "GET",
+      "path": "/api/thermometer-anchors",
+      "object_type": "thermometer_anchors",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "thermometer_anchors.save_my_anchors.put",
+      "method": "PUT",
+      "path": "/api/thermometer-anchors/me",
+      "object_type": "thermometer_anchors",
+      "action": "update",
+      "object_scope": "role_scoped",
       "allowed_roles": [
         "parent",
         "student",

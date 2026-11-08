@@ -9,6 +9,27 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from database import (
+    get_connection,
+    load_content_json,
+    new_id,
+    now_iso,
+    row_to_dict,
+    rows_to_dicts,
+    write_audit_log,
+)
+from services.idempotency_service import (
+    IdempotencyConflictError,
+    IdempotencyValidationError,
+    reserve_idempotency,
+)
+
+
 SKUS_FILE = "commerce_skus.json"
 ORDER_STATUSES = ("created", "paid", "delivered", "refunded", "closed")
 ALLOWED_TRANSITIONS = {
@@ -19,6 +40,37 @@ ALLOWED_TRANSITIONS = {
 ENTITLEMENT_TYPES = ("deep_report", "four_week_plan", "full_courses")
 ORDER_TIMEOUT_MINUTES = 30
 NOTIFY_IDEMPOTENCY_ENDPOINT = "commerce_notify"
+PLATFORMS = ("android", "ios", "pc")
+ORDER_COLUMNS = (
+    "id",
+    "user_id",
+    "sku_id",
+    "amount_fen",
+    "currency",
+    "provider",
+    "platform",
+    "status",
+    "out_trade_no",
+    "provider_txn_id",
+    "sku_snapshot_json",
+    "created_at",
+    "paid_at",
+    "delivered_at",
+    "closed_at",
+    "refunded_at",
+    "updated_at",
+)
+ENTITLEMENT_COLUMNS = (
+    "id",
+    "user_id",
+    "entitlement_type",
+    "source_order_id",
+    "starts_at",
+    "ends_at",
+    "status",
+    "created_at",
+    "updated_at",
+)
 
 
 class CommerceError(ValueError):
@@ -28,35 +80,314 @@ class CommerceError(ValueError):
 
 
 def load_skus(include_off_sale: bool = False) -> list[dict]:
-    raise NotImplementedError("B5-后端(2)")
+    """只返回已定价、已上架（或显式要求包含下架）的商品。"""
+    payload = load_content_json(SKUS_FILE)
+    skus = payload.get("skus") if isinstance(payload, dict) else None
+    if not isinstance(skus, list):
+        raise CommerceError("sku_config_invalid", "商品清单格式不正确。")
+    result = []
+    for sku in skus:
+        if not isinstance(sku, dict) or not sku.get("id"):
+            continue
+        price = sku.get("price_fen")
+        priced = isinstance(price, int) and not isinstance(price, bool) and price > 0
+        if not include_off_sale and (not sku.get("on_sale") or not priced):
+            continue
+        result.append(sku)
+    return result
+
+
+def _sku_snapshot(sku: dict) -> str:
+    return json.dumps(sku, ensure_ascii=False, sort_keys=True)
+
+
+def _new_out_trade_no() -> str:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    return f"SH{stamp}{uuid.uuid4().hex[:6].upper()}"
+
+
+def _order_dict(row) -> dict | None:
+    item = row_to_dict(row)
+    if item is None:
+        return None
+    return {key: item.get(key) for key in ORDER_COLUMNS}
+
+
+def _entitlement_dicts(rows) -> list[dict]:
+    return [{key: item.get(key) for key in ENTITLEMENT_COLUMNS} for item in rows_to_dicts(rows)]
 
 
 def create_order(user_id: str, sku_id: str, platform: str, provider) -> dict:
     """建单（created），返回 {"order_id", "status", "payment": provider.create_payment(order)}。"""
-    raise NotImplementedError("B5-后端(2)")
+    platform = str(platform or "").strip().lower()
+    if platform not in PLATFORMS:
+        raise CommerceError("platform_not_supported", "这台设备暂不支持购买。")
+    sku = next((item for item in load_skus() if item.get("id") == sku_id), None)
+    if sku is None:
+        raise CommerceError("sku_not_available", "这个商品暂未上架。")
+    platforms = sku.get("platforms")
+    if isinstance(platforms, list) and platforms and platform not in platforms:
+        raise CommerceError("platform_not_supported", "这台设备暂不支持购买。")
+
+    timestamp = now_iso()
+    order_id = new_id("order")
+    out_trade_no = _new_out_trade_no()
+    amount_fen = int(sku["price_fen"])
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO orders (
+                id, user_id, sku_id, amount_fen, currency, provider, platform, status,
+                out_trade_no, provider_txn_id, sku_snapshot_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'CNY', ?, ?, 'created', ?, NULL, ?, ?, ?)
+            """,
+            (
+                order_id,
+                user_id,
+                sku.get("id"),
+                amount_fen,
+                getattr(provider, "name", "mock"),
+                platform,
+                out_trade_no,
+                _sku_snapshot(sku),
+                timestamp,
+                timestamp,
+            ),
+        )
+        write_audit_log(
+            conn,
+            "commerce_order_created",
+            user_id,
+            "order",
+            order_id,
+            {"sku_id": sku.get("id"), "amount_fen": amount_fen, "platform": platform},
+        )
+        conn.commit()
+        row = conn.execute(
+            f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ?", (order_id,)
+        ).fetchone()
+
+    order = _order_dict(row)
+    return {
+        "order_id": order_id,
+        "status": "created",
+        "payment": provider.create_payment(order),
+    }
 
 
 def get_order(user_id: str, order_id: str) -> dict | None:
-    raise NotImplementedError("B5-后端(2)")
+    with get_connection() as conn:
+        row = conn.execute(
+            f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ? AND user_id = ?",
+            (order_id, user_id),
+        ).fetchone()
+    return _order_dict(row)
+
+
+def _order_by_trade_no(conn, out_trade_no: str):
+    return conn.execute(
+        f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE out_trade_no = ?",
+        (out_trade_no,),
+    ).fetchone()
+
+
+def _grant_entitlements(conn, order: dict, sku_snapshot: dict, timestamp: str) -> None:
+    for item in sku_snapshot.get("entitlements") or []:
+        if not isinstance(item, dict):
+            continue
+        entitlement_type = item.get("type")
+        if entitlement_type not in ENTITLEMENT_TYPES:
+            continue
+        valid_days = item.get("valid_days")
+        ends_at = None
+        if isinstance(valid_days, int) and not isinstance(valid_days, bool) and valid_days > 0:
+            ends_at = (
+                datetime.now(timezone.utc) + timedelta(days=valid_days)
+            ).isoformat()
+        conn.execute(
+            """
+            INSERT INTO entitlements (
+                id, user_id, entitlement_type, source_order_id, starts_at, ends_at,
+                status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
+            """,
+            (
+                new_id("entitlement"),
+                order["user_id"],
+                entitlement_type,
+                order["id"],
+                timestamp,
+                ends_at,
+                timestamp,
+                timestamp,
+            ),
+        )
+        write_audit_log(
+            conn,
+            "commerce_entitlement_granted",
+            order["user_id"],
+            "entitlement",
+            order["id"],
+            {"type": entitlement_type},
+        )
+
+
+def _load_entitlements(conn, order_id: str, user_id: str) -> list[dict]:
+    rows = conn.execute(
+        f"SELECT {', '.join(ENTITLEMENT_COLUMNS)} FROM entitlements "
+        "WHERE source_order_id = ? AND user_id = ? ORDER BY created_at ASC",
+        (order_id, user_id),
+    ).fetchall()
+    return _entitlement_dicts(rows)
 
 
 def handle_payment_success(out_trade_no: str, provider_txn_id: str, raw_payload: dict) -> dict:
     """防重复 → paid → 写权益 → delivered。重复通知直接返回已有结果。raw_payload 只存摘要，不存密钥和签名原文。"""
-    raise NotImplementedError("B5-后端(2)")
+    payload_hash = hashlib.sha256(
+        json.dumps(raw_payload or {}, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()[:16]
+    with get_connection() as conn:
+        row = _order_by_trade_no(conn, out_trade_no)
+        if row is None:
+            raise CommerceError("order_not_found", "没有找到对应订单。")
+        order = _order_dict(row)
+        if order["status"] in {"delivered", "refunded"}:
+            return {
+                "order": order,
+                "entitlements": _load_entitlements(conn, order["id"], order["user_id"]),
+                "duplicate": True,
+            }
+        if order["status"] == "closed":
+            raise CommerceError("order_closed", "订单已关闭。")
+
+        try:
+            reservation = reserve_idempotency(
+                conn,
+                actor_id="payment_provider",
+                endpoint=NOTIFY_IDEMPOTENCY_ENDPOINT,
+                idempotency_key=out_trade_no,
+                request_hash=payload_hash,
+                resource_type="order",
+                resource_id=order["id"],
+            )
+        except IdempotencyConflictError as exc:
+            raise CommerceError("idempotency_conflict", "该支付通知已用于另一份请求。") from exc
+        except IdempotencyValidationError as exc:
+            raise CommerceError("invalid_notification", "支付通知缺少必要标识。") from exc
+        if not reservation.created:
+            return {
+                "order": order,
+                "entitlements": _load_entitlements(conn, order["id"], order["user_id"]),
+                "duplicate": True,
+            }
+
+        timestamp = now_iso()
+        conn.execute(
+            "UPDATE orders SET status = 'paid', provider_txn_id = ?, paid_at = ?, updated_at = ? WHERE id = ?",
+            (provider_txn_id, timestamp, timestamp, order["id"]),
+        )
+        write_audit_log(
+            conn,
+            "commerce_order_paid",
+            None,
+            "order",
+            order["id"],
+            {"amount_fen": order["amount_fen"], "payload_hash": payload_hash},
+        )
+        sku_snapshot = json.loads(order.get("sku_snapshot_json") or "{}")
+        _grant_entitlements(conn, order, sku_snapshot, timestamp)
+        conn.execute(
+            "UPDATE orders SET status = 'delivered', delivered_at = ?, updated_at = ? WHERE id = ?",
+            (timestamp, timestamp, order["id"]),
+        )
+        write_audit_log(conn, "commerce_order_delivered", None, "order", order["id"], {})
+        conn.commit()
+        updated = _order_dict(
+            conn.execute(
+                f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ?", (order["id"],)
+            ).fetchone()
+        )
+        return {
+            "order": updated,
+            "entitlements": _load_entitlements(conn, order["id"], order["user_id"]),
+            "duplicate": False,
+        }
 
 
-def refund_order(actor_id: str, order_id: str, reason: str) -> dict:
-    raise NotImplementedError("B5-后端(2)")
+def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> dict:
+    with get_connection() as conn:
+        row = conn.execute(
+            f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ?", (order_id,)
+        ).fetchone()
+        if row is None:
+            raise CommerceError("order_not_found", "没有找到对应订单。")
+        order = _order_dict(row)
+        if order["status"] not in {"paid", "delivered"}:
+            raise CommerceError("order_not_refundable", "当前订单状态不能退款。")
+        if provider is not None:
+            # 先走渠道退款；失败时不改本地状态，避免账实不一致。
+            provider.refund(order, reason)
+        timestamp = now_iso()
+        conn.execute(
+            "UPDATE orders SET status = 'refunded', refunded_at = ?, updated_at = ? WHERE id = ?",
+            (timestamp, timestamp, order_id),
+        )
+        conn.execute(
+            "UPDATE entitlements SET status = 'revoked', updated_at = ? "
+            "WHERE source_order_id = ? AND status = 'active'",
+            (timestamp, order_id),
+        )
+        write_audit_log(
+            conn,
+            "commerce_order_refunded",
+            actor_id,
+            "order",
+            order_id,
+            {"reason_present": bool(reason), "reason_length": len(str(reason or ""))},
+        )
+        conn.commit()
+        updated = _order_dict(
+            conn.execute(
+                f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ?", (order_id,)
+            ).fetchone()
+        )
+        return {
+            "order": updated,
+            "entitlements": _load_entitlements(conn, order_id, order["user_id"]),
+        }
 
 
 def close_expired_orders(now: str | None = None) -> int:
     """created 超过 ORDER_TIMEOUT_MINUTES 分钟的订单改成 closed，返回条数。"""
-    raise NotImplementedError("B5-后端(2)")
+    current = now or now_iso()
+    cutoff = (datetime.fromisoformat(current) - timedelta(minutes=ORDER_TIMEOUT_MINUTES)).isoformat()
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT id FROM orders WHERE status = 'created' AND created_at < ?", (cutoff,)
+        ).fetchall()
+        for row in rows:
+            conn.execute(
+                "UPDATE orders SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ?",
+                (current, current, row["id"]),
+            )
+            write_audit_log(conn, "commerce_order_closed", None, "order", row["id"], {})
+        conn.commit()
+    return len(rows)
 
 
 def get_active_entitlements(user_id: str) -> list[dict]:
-    raise NotImplementedError("B5-后端(2)")
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT {', '.join(ENTITLEMENT_COLUMNS)} FROM entitlements "
+            "WHERE user_id = ? AND status = 'active' AND (ends_at IS NULL OR ends_at >= ?) "
+            "ORDER BY created_at DESC",
+            (user_id, now_iso()),
+        ).fetchall()
+    return _entitlement_dicts(rows)
 
 
 def has_entitlement(user_id: str, entitlement_type: str) -> bool:
-    raise NotImplementedError("B5-后端(2)")
+    return any(
+        item["entitlement_type"] == entitlement_type
+        for item in get_active_entitlements(user_id)
+    )

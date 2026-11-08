@@ -2020,7 +2020,7 @@ relationship_initiation_intention_action
 | `POST /enrollments/<id>/longitudinal` | 本人 | 支持`Idempotency-Key`请求头，周记录/关键事件重试不重复保存 |
 | `POST /api/product-events` | 登录用户 | 只接受枚举事件和枚举元数据，拒绝自由文本、绘画、句子及开放叙事原文 |
 
-产品事件允许：`relationship_entry_clicked`、`relationship_step_completed`、`relationship_report_downloaded`、`relationship_task_save_failed`。报告确认继续复用服务端既有 `relationship_report_confirmed` 审计，不重复采集。元数据仅允许 `action`、`stage`、`status`、`source` 和布尔值 `retryable`，且字符串值必须命中服务端枚举。
+产品事件允许：`app_entry`、`quick_card_started`、`quick_card_completed`、`relationship_entry_clicked`、`relationship_step_completed`、`relationship_report_downloaded`、`relationship_task_save_failed`，以及既有的 journey/不适/人工升级事件。报告确认继续复用服务端既有 `relationship_report_confirmed` 审计，不重复采集。元数据仅允许 `action`、`stage`、`status`、`source`、`channel`、`quick_group` 和布尔值 `retryable`，且字符串值必须命中服务端枚举（渠道五类，急救卡分组只有 heat/after）。
 
 登录补充：`POST /api/auth/wechat-login`优先使用CloudBase注入的可信`X-WX-OPENID`/`X-WX-SOURCE`；`POST /api/auth/phone-login`用微信`getPhoneNumber`凭证换取手机号并仅保存HMAC摘要。生产环境需配置CloudBase开放接口 `/wxa/business/getuserphonenumber`，否则手机号快捷登录不会可用。
 
@@ -2721,3 +2721,17 @@ canonical v1 按字段名排序，保留显式空值，时间字段归一为 UTC
 - 微信一键登录在能力模式`cloudbase_identity`且实际使用callContainer时直接发起请求，不强依赖wx.login；标准jscode2session路线保留。可信头开关仍默认关闭。公网头伪造边界未完成前不得启用；本次没有修改真实云端开关。
 - 本轮不新增数据库表、接口路径或请求业务字段。小程序功能知情确认复用`GET/POST /api/consent`，类型`service_data`，版本`2026.09.08-service-notice-v1`，purpose区分功能；使用当前最新记录ID作为expected_latest_id。不同意不提交业务数据；同意保存失败不继续。
 - 教程完成状态只保存在本机，不是研究/模型训练/AI/关系分析同意，不替代项目参与条件或未成年人保护。本轮是小程序客户端交互门禁，不声明所有API调用方已获得新的服务端强制业务门禁。
+
+## 2026-11-08：商业化后端（A3、B1–B6、D1）
+
+- 渠道标记：`POST /api/product-events` 新增 `app_entry` 事件和 `channel` 元数据（gzh/sph/group/interview/other）；`backend/scripts/channel_summary.py --since` 只输出各渠道人数和 7 日留存，不输出用户标识。
+- 急救卡：`GET /api/cards/quick` 不要求登录，只返回 `version`、`ai_notice`、分组和每张卡的 `id/title/duration_minutes/audio_file_id`，不返回正文；配置引用的卡必须存在、启用且为 `production_approved`。产品事件新增 `quick_card_started`、`quick_card_completed` 和 `quick_group`（heat/after）。
+- 温度计刻度：`GET /api/thermometer-anchors` 不要求登录，登录时额外返回 `mine`；`PUT /api/thermometer-anchors/me` 要登录，level 0–10、每条文字最多 40 字、最多 3 条，存 `records.module_type=thermometer_anchor`，每人只留一条，审计只记条数。
+- 个人基线：`GET /api/insights/baseline` 要登录；第一条温度计记录满 14 天且近 28 天至少 6 条才返回 `available=true`，给出中位数、Q1、Q3；否则返回还差的天数和条数。
+- 同场景人数：`GET /api/insights/peer-scene-counts?week=YYYY-MM-DD` 要登录，周为北京时间周一；只返回本周记录人数不少于 10 的场景，不输出个人记录。
+- 深度报告：`GET /api/deep-report/preview`、`POST /api/deep-report`、`GET /api/deep-report/latest` 要登录；30 天内至少 8 条日记才可生成，各节有独立门槛；同一天重复 POST 返回同一份快照，快照存 `records.module_type=deep_report`；高风险时第一节为支持信息。生产环境在 `COMMERCE_ENABLED` 打开前三个接口返回 404，没有权益时 POST 返回 403 `entitlement_required`。
+- 付费：`COMMERCE_ENABLED` 默认 0，关闭时全部 `/api/commerce/*` 返回 404。`GET /api/commerce/skus`、`POST /api/commerce/orders`、`GET /api/commerce/orders/<id>`、`GET /api/commerce/entitlements/me`、`POST /api/commerce/notify/wechat-virtual`、`POST /api/commerce/mock/pay`（仅非生产）、`POST /api/commerce/orders/<id>/refund`（仅 admin）。金额只按 `content/commerce_skus.json` 计算；订单状态只允许 created→paid→delivered 和 paid/delivered→refunded、created→closed；支付通知按 `out_trade_no` 幂等，重复通知不重复发货。
+- 内容分流：`GET /api/content-map/next-step?id=类型:编号` 不要求登录，只返回已发布条目的下一步；`risk_level=high` 返回空列表；编号格式为 `card:`、`course:`、`video:`、`article:`、`story:`、`worksheet:`。
+- 数据库：新增 `orders`、`entitlements` 两张表，显式迁移 `2026_11_08_079`；生产迁移仍需负责人单独执行，未加进 `REQUIRED_HEALTH_TABLES`。
+- 家长报告：`parent_report_rules.json` 由 `course` 改为 `course_id` + `course_label`，API 同时保留 `course` 作为旧网页字段的兼容别名，前端改用 `course_id` 后可删除。
+- 日记场景兜底：反馈规则没有命中时，`diary_training_map.json` 按日记场景推荐 1 张轻量卡；高风险不推荐，现有反馈规则优先级不变。

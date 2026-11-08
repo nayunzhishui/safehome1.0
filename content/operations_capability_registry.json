@@ -2230,6 +2230,62 @@
         "ux_governance.public_status.get",
         "ux_governance.registry.get"
       ]
+    },
+    {
+      "id": "participant_safety_identity_convergence_20260807",
+      "name": "参与者安全、年龄保护、认证收敛与督导增强",
+      "intended_use": "覆盖本分支新增的年龄/监护人保护、风险复核身份、人工督导状态和相关机器API；仅用于受控试点与工程验收。",
+      "owner": "SafeHome project owner + security/supervision reviewer",
+      "dependencies": [
+        "shared/contracts/api-contract.json",
+        "participant_minor_policy.json",
+        "risk_keywords.json",
+        "explicit_schema_migrations",
+        "named Bearer actor authentication"
+      ],
+      "data": [
+        "age_band (under_14 / 14_or_over only; no DOB)",
+        "guardian/child safeguard decisions",
+        "risk-review operational metadata",
+        "supervision operational metadata and restricted contact"
+      ],
+      "open_roles": [
+        "parent",
+        "student",
+        "supervisor",
+        "admin"
+      ],
+      "feature_flags": [
+        "MINOR_SAFEGUARDS_ENFORCED",
+        "LEGACY_ADMIN_TOKEN_ENABLED (compatibility only)"
+      ],
+      "version": "2026-08-07-security-convergence-v1",
+      "tests": [
+        "backend/tests/test_security_convergence_20260807.py",
+        "backend/tests/test_risk_service.py",
+        ".github/workflows/check.yml"
+      ],
+      "rollback": "revert branch commits before merge; if already piloted, stop writes, retain audit evidence, then follow explicit_schema_migrations rollback notes and restore prior route adapters",
+      "governance_status": "engineering_ready_human_and_pilot_acceptance_required",
+      "contract_version": "2026-08-26.f24",
+      "operation_ids": [
+        "cards.get_quick_cards.get",
+        "commerce.create_order_route.post",
+        "commerce.get_order_route.get",
+        "commerce.list_my_entitlements.get",
+        "commerce.list_skus.get",
+        "commerce.mock_pay.post",
+        "commerce.refund_order_route.post",
+        "commerce.wechat_virtual_notify.post",
+        "content_map.get_next_step.get",
+        "deep_report.generate_report.post",
+        "deep_report.get_latest_report.get",
+        "deep_report.get_preview.get",
+        "insights.get_peer_scene_counts.get",
+        "insights.get_personal_baseline.get",
+        "thermometer_anchors.get_anchors.get",
+        "thermometer_anchors.save_my_anchors.put"
+      ]
     }
   ],
   "temporary_showcase_exception": {

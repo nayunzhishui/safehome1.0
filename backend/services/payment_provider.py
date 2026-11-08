@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import json
+
 
 class PaymentProvider:
     name = "base"
@@ -28,7 +30,40 @@ class MockPaymentProvider(PaymentProvider):
     """测试环境用。create_payment 返回 {"provider": "mock"}；支付成功由 POST /api/commerce/mock/pay 触发。"""
 
     name = "mock"
-    # TODO(B5-后端(2)): 实现四个方法
+
+    def create_payment(self, order: dict) -> dict:
+        return {
+            "provider": self.name,
+            "order_id": order["id"],
+            "out_trade_no": order["out_trade_no"],
+        }
+
+    def verify_notification(self, headers: dict, body: bytes) -> dict:
+        try:
+            payload = json.loads(body.decode("utf-8") if isinstance(body, bytes) else str(body))
+        except (TypeError, ValueError, UnicodeDecodeError) as exc:
+            raise ValueError("invalid_notification_payload") from exc
+        if not isinstance(payload, dict):
+            raise ValueError("invalid_notification_payload")
+        out_trade_no = str(payload.get("out_trade_no") or "").strip()
+        if not out_trade_no:
+            raise ValueError("missing_out_trade_no")
+        return {
+            "out_trade_no": out_trade_no,
+            "provider_txn_id": str(payload.get("provider_txn_id") or f"mock-{out_trade_no}"),
+            "paid": bool(payload.get("paid", True)),
+        }
+
+    def query(self, out_trade_no: str) -> dict:
+        return {"out_trade_no": out_trade_no, "status": "paid", "provider": self.name}
+
+    def refund(self, order: dict, reason: str) -> dict:
+        return {
+            "out_trade_no": order.get("out_trade_no"),
+            "refunded": True,
+            "provider": self.name,
+            "reason": reason,
+        }
 
 
 class WechatVirtualPaymentProvider(PaymentProvider):
@@ -47,5 +82,7 @@ class WechatVirtualPaymentProvider(PaymentProvider):
 
 
 def get_provider(app_env: str) -> PaymentProvider:
-    """非生产环境返回 MockPaymentProvider；生产环境在 B5-后端(3) 完成前抛错。"""
-    raise NotImplementedError("B5-后端(2)")
+    """非生产环境返回 MockPaymentProvider；生产环境在 B5-后端(3) 完成前拒绝下单。"""
+    if str(app_env).lower() == "production":
+        raise RuntimeError("wechat_virtual_payment_not_implemented")
+    return MockPaymentProvider()

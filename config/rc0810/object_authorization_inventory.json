@@ -235,6 +235,15 @@
       ]
     },
     {
+      "route": "/api/auth/accounts/<user_id>/role",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "user_id"
+      ]
+    },
+    {
       "route": "/api/auth/admin-account-merges/<workflow_id>",
       "methods": [
         "GET"
@@ -304,6 +313,24 @@
       ],
       "parameters": [
         "username"
+      ]
+    },
+    {
+      "route": "/api/commerce/orders/<order_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "order_id"
+      ]
+    },
+    {
+      "route": "/api/commerce/orders/<order_id>/refund",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "order_id"
       ]
     },
     {
@@ -1132,6 +1159,34 @@
       ]
     },
     {
+      "route": "/api/research/participants/<user_id>/assessment-invitations",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "user_id"
+      ]
+    },
+    {
+      "route": "/api/research/participants/<user_id>/assessment-invitations",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "user_id"
+      ]
+    },
+    {
+      "route": "/api/research/participants/<user_id>/assessments/<result_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "result_id",
+        "user_id"
+      ]
+    },
+    {
       "route": "/api/research/participants/<user_id>/modules/<module_key>",
       "methods": [
         "GET"
@@ -1840,27 +1895,27 @@
   "source_parameter_hits": [
     {
       "file": "backend/routes/admin.py",
-      "line": 885,
+      "line": 901,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 333,
+      "line": 346,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 380,
+      "line": 393,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 401,
+      "line": 414,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 444,
+      "line": 457,
       "parameter": "user_id"
     },
     {
@@ -1900,7 +1955,7 @@
     },
     {
       "file": "backend/routes/diaries.py",
-      "line": 159,
+      "line": 165,
       "parameter": "user_id"
     },
     {
