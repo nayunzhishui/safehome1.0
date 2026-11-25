@@ -436,10 +436,24 @@ def test_scale_explainer_video_streaming_range_and_security(tmp_path, monkeypatc
     ):
         assert client.get(bad_path).status_code == 404, f"应当返回 404：{bad_path}"
 
-    # 6. 校验自动探测真实媒体根目录（若本机存在真实 MP4，则全部 9 支可播且支持 206）
+    # 6. 校验解耦硬编码桌面路径：未配置媒体环境变量且仓库 content/media 无文件时，不依赖本机桌面路径
     monkeypatch.delenv("SAFEHOME_MEDIA_ROOT", raising=False)
-    real_media_dir = Path(r"D:\桌面\Desktop\2026.10work") / Path(landscape_rel)
-    if real_media_dir.is_file():
+    monkeypatch.delenv("SAFEHOME_LOCAL_MEDIA_FALLBACK", raising=False)
+    monkeypatch.delenv("SAFEHOME_ENV", raising=False)
+    monkeypatch.chdir(tmp_path)
+    repo_media_has_sa01 = (
+        (PROJECT_ROOT / "content" / "media" / landscape_rel).is_file()
+        or (PROJECT_ROOT / "content" / landscape_rel).is_file()
+    )
+    if not repo_media_has_sa01:
+        decoupled_list = client.get("/api/content-map/scale-explainers").get_json()["data"]["explainers"]
+        assert decoupled_list[0]["has_playable_video"] is False
+        assert client.get("/api/content-map/scale-explainers/SA-01/video?orientation=landscape").status_code == 404
+
+    # 7. 非生产环境下通过显式配置 SAFEHOME_LOCAL_MEDIA_FALLBACK 挂载本机媒体目录，验证 9 支真实 MP4 可播且支持 206
+    real_media_root = Path(r"D:\桌面\Desktop\2026.10work")
+    if (real_media_root / landscape_rel).is_file():
+        monkeypatch.setenv("SAFEHOME_LOCAL_MEDIA_FALLBACK", str(real_media_root))
         real_list = client.get("/api/content-map/scale-explainers").get_json()["data"]["explainers"]
         assert all(item["has_playable_video"] is True for item in real_list)
         real_range = client.get(
