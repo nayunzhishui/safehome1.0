@@ -2,6 +2,7 @@
 
 from database import now_iso
 from services.content_loader import load_student_profile_rules, load_training_cards
+from services.content_map_service import filter_and_decorate_clinical_items
 from services.risk_service import check_text_risk
 
 PROFILE_MODEL_VERSION = "profile-rules-v1"
@@ -45,7 +46,8 @@ def _extract_scores(payload: dict) -> dict[str, float]:
 
 
 def _valid_card_ids() -> set[str]:
-    return {card.get("id") for card in load_training_cards().get("cards", []) if card.get("id")}
+    visible = filter_and_decorate_clinical_items(load_training_cards().get("cards", []))
+    return {card.get("id") for card in visible if card.get("id")}
 
 
 def _filter_card_ids(card_ids: list[str]) -> list[str]:

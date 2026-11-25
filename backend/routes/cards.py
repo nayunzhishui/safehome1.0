@@ -4,7 +4,8 @@ from flask import Blueprint, current_app, request
 
 from routes.auth_utils import AuthError, auth_error_response, require_role
 from routes.utils import fail, ok, parse_bool, parse_int
-from services.card_service import list_cards, recommend_cards
+from services.card_service import get_card, list_cards, recommend_cards
+from services.content_map_service import CLINICAL_PREVIEW_BANNER
 from services.quick_card_service import QuickCardConfigError, load_quick_cards
 
 bp = Blueprint("cards", __name__, url_prefix="/api/cards")
@@ -18,7 +19,16 @@ def get_cards():
             require_role("researcher", "supervisor", "admin")
         except AuthError as exc:
             return auth_error_response(exc)
-    return ok({"items": list_cards(enabled_only=True, include_unapproved=include_unapproved), "preview_mode": include_unapproved})
+    items = list_cards(enabled_only=True, include_unapproved=include_unapproved)
+    has_preview = any(item.get("is_clinical_preview") is True for item in items)
+    return ok(
+        {
+            "items": items,
+            "preview_mode": include_unapproved,
+            "has_clinical_preview": has_preview,
+            "preview_banner": CLINICAL_PREVIEW_BANNER if has_preview else "",
+        }
+    )
 
 
 @bp.get("/quick")
@@ -36,4 +46,28 @@ def recommend():
     raw_tags = request.args.get("tags", "")
     tags = [tag.strip() for tag in raw_tags.split(",") if tag.strip()]
     limit = parse_int(request.args.get("limit"), 3)
-    return ok({"items": recommend_cards(tags=tags, limit=limit), "matched_tags": tags})
+    items = recommend_cards(tags=tags, limit=limit)
+    has_preview = any(item.get("is_clinical_preview") is True for item in items)
+    return ok(
+        {
+            "items": items,
+            "matched_tags": tags,
+            "has_clinical_preview": has_preview,
+            "preview_banner": CLINICAL_PREVIEW_BANNER if has_preview else "",
+        }
+    )
+
+
+@bp.get("/<card_id>")
+def get_card_detail(card_id: str):
+    """返回单张训练卡详情；正式生产模式下待临床审校卡片严格屏蔽返回 404。"""
+    include_unapproved = parse_bool(request.args.get("include_unapproved"), False)
+    if include_unapproved:
+        try:
+            require_role("researcher", "supervisor", "admin")
+        except AuthError as exc:
+            return auth_error_response(exc)
+    card = get_card(card_id, enabled_only=True, include_unapproved=include_unapproved)
+    if card is None:
+        return fail("not_found", "未找到对应的训练卡。", status=404)
+    return ok(card)

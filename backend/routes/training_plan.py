@@ -20,6 +20,7 @@ from database import (
 )
 from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
+from services.content_map_service import filter_and_decorate_clinical_items
 from services.participant_safeguard_service import (
     ParticipantSafeguardError,
     assert_participant_capability,
@@ -56,7 +57,8 @@ def _worksheet_map() -> dict[str, dict]:
 
 def _card_map() -> dict[str, dict]:
     payload = load_content_json("training_cards.json")
-    return {item.get("id"): item for item in payload.get("cards", []) if item.get("id")}
+    visible_cards = filter_and_decorate_clinical_items(payload.get("cards", []))
+    return {item.get("id"): item for item in visible_cards if item.get("id")}
 
 
 def _compact_cards(card_ids: list[str], cards_by_id: dict[str, dict]) -> list[dict]:
@@ -72,6 +74,14 @@ def _compact_cards(card_ids: list[str], cards_by_id: dict[str, dict]) -> list[di
                 "mechanism_code": card.get("mechanism_code") if card else None,
                 "safety_level": card.get("safety_level") if card else None,
                 "release_policy": card.get("release_policy") if card else None,
+                **(
+                    {
+                        "is_clinical_preview": True,
+                        "preview_banner": card.get("preview_banner") or "",
+                    }
+                    if card and card.get("is_clinical_preview") is True
+                    else {}
+                ),
             }
         )
     return cards

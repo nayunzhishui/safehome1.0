@@ -3,6 +3,12 @@
 from flask import current_app, has_app_context
 
 from database import get_connection, load_content_json
+from services.content_map_service import (
+    allow_pending_clinical_preview,
+    filter_and_decorate_clinical_items,
+    is_pending_clinical_item,
+    is_production_release_env,
+)
 from services.showcase_access_service import showcase_training_cards_open
 from services.temporary_content_access import temporary_content_open, boundary_with_temporary_notice
 
@@ -19,6 +25,8 @@ def list_cards(enabled_only: bool = True, include_unapproved: bool = False) -> l
     cards = payload.get("cards", [])
     if enabled_only:
         cards = [card for card in cards if card.get("enabled", True)]
+    if is_production_release_env() and not include_unapproved:
+        cards = [card for card in cards if not is_pending_clinical_item(card)]
     if _is_production() and not include_unapproved and not showcase_training_cards_open() and not temporary_content_open("training_cards"):
         cards = [card for card in cards if card.get("review_status") in APPROVED_REVIEW_STATUSES]
     if _is_production():
@@ -27,7 +35,20 @@ def list_cards(enabled_only: bool = True, include_unapproved: bool = False) -> l
             # Cards added by a release stay hidden until the admin content sync copies
             # them into the database that feedback and history lookups depend on.
             cards = [card for card in cards if card.get("id") in synced_ids]
-    return cards
+    return filter_and_decorate_clinical_items(
+        cards,
+        allow_preview=allow_pending_clinical_preview() or include_unapproved,
+    )
+
+
+def get_card(card_id: str, *, enabled_only: bool = True, include_unapproved: bool = False) -> dict | None:
+    target_id = str(card_id or "").strip()
+    if not target_id:
+        return None
+    for card in list_cards(enabled_only=enabled_only, include_unapproved=include_unapproved):
+        if str(card.get("id") or "") == target_id:
+            return card
+    return None
 
 
 def _database_card_ids() -> set[str] | None:

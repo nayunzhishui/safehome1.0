@@ -9,6 +9,7 @@ from typing import Any
 from config import Config
 from database import get_connection, json_dumps, json_loads, load_content_json, new_id, now_iso, row_to_dict, write_audit_log
 from services.assessment_dimension_guide_service import dimension_thresholds
+from services.content_map_service import filter_and_decorate_clinical_items
 
 
 EVALUATIONS_FOR_RECOMMENDATION = {"matches", "partly_matches", "does_not_match", "uncomfortable"}
@@ -61,9 +62,12 @@ def evaluate_training_rules(
 
 def flatten_card_ids(rules: list[dict]) -> list[str]:
     try:
+        visible_cards = filter_and_decorate_clinical_items(
+            load_content_json("training_cards.json").get("cards", [])
+        )
         cards = {
             card.get("id"): card
-            for card in load_content_json("training_cards.json").get("cards", [])
+            for card in visible_cards
             if isinstance(card, dict) and card.get("id")
         }
     except FileNotFoundError:
@@ -71,7 +75,9 @@ def flatten_card_ids(rules: list[dict]) -> list[str]:
     ids: list[str] = []
     for rule in rules:
         for card_id in rule.get("recommended_card_ids", []):
-            card = cards.get(card_id, {})
+            if card_id not in cards:
+                continue
+            card = cards[card_id]
             is_allowed = card.get("release_policy", "shared_choice_candidate") == "shared_choice_candidate"
             if card_id and is_allowed and card_id not in ids:
                 ids.append(card_id)

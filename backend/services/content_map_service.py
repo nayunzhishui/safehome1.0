@@ -32,30 +32,263 @@ EXPLAINER_ORIENTATION_KEYS = {
     "landscape": "landscape_16x9",
     "portrait": "portrait_9x16",
 }
-DEFAULT_MEDIA_ROOT = Path(r"D:\桌面\Desktop\2026.10work")
+DEFAULT_MEDIA_ROOT = DEFAULT_CONTENT_DIR / "media"
+INTERNAL_MEDIA_PATH_FIELDS = frozenset({"rel_path", "abs_path", "file_path", "disk_path", "local_path", "path"})
+
+WRITING_FEEDBACK_MAX_TEXT_CHARS = 2000
+WRITING_FEEDBACK_MAX_SCENE_CHARS = 64
+WRITING_FEEDBACK_MAX_CONTEXT_CHARS = 500
+WRITING_FEEDBACK_MAX_CONTEXT_KEYS = 32
+
+CLINICAL_PREVIEW_BANNER = "内部访谈预览 · 待临床审校"
+PRODUCTION_RELEASE_ENVS = frozenset({"production", "release"})
+PENDING_CLINICAL_REVIEW_STATUS = "pending_clinical_review"
 
 WRITING_FEEDBACK_BOUNDARY_NOTICE = (
     "以上回应基于可审计心理学支持规则生成，仅用于家庭日常自我理解与轻量陪伴练习，"
     "不构成临床心理诊断、治疗方案或危机处置。"
 )
 WRITING_CRISIS_BOUNDARY_NOTICE = (
-    "安全优先：当出现自伤、他伤或失控伤害风险时，系统已暂停普通练习建议，请优先联系现实中的可信支持或紧急援助（12356 / 120 / 110）。"
+    "安全优先：当出现自伤、他伤、家庭暴力或失控伤害风险时，系统已暂停普通练习建议，"
+    "请优先联系现实中的可信支持或紧急援助（12356 / 12338 / 110 / 120）。"
 )
 EXTRA_CRISIS_HARM_KEYWORDS = (
     "控制不住想打",
     "控制不住打",
     "失控打",
+    "失控动手",
     "失控伤害",
     "动手打孩子",
+    "动手打人",
     "我打了孩子",
     "打孩子耳光",
     "扇孩子",
     "掐孩子",
     "想掐死",
+    "差点掐死",
     "伤害孩子",
     "从楼上跳下去",
     "怕自己打死",
     "控制不住伤害",
+)
+
+# 通用危机组合检测规则（覆盖自伤/轻生、失控伤童/体罚虐待、家暴与即时人身安全威胁，并支持暴力动词否定/克制前缀豁免）
+VIOLENCE_NEGATION_WINDOW = 8
+CRISIS_CLAUSE_SPLIT_RE = re.compile(r"[，,。！？!?;；\n、：:]")
+
+_CRISIS_TARGET_CORE = r"(?:孩子|娃|儿子|女儿|宝宝|小孩|小朋友|闺女|丫头|小子|幼童|婴儿|他|她|对方|家人|老婆|妻子|老公|丈夫|伴侣|父母|老人)"
+_CRISIS_TARGET_WITH_SELF = r"(?:孩子|娃|儿子|女儿|宝宝|小孩|小朋友|闺女|丫头|小子|幼童|婴儿|他|她|对方|家人|老婆|妻子|老公|丈夫|伴侣|父母|老人|我|人)"
+_BENIGN_DA_SUFFIX = (
+    r"(?:游戏|电话|断|扰|开|算|击|发|招呼|针|疫苗|预防针|预防|哈欠|瞌睡|盹|喷嚏|嗝|呼噜|呼|气|圆场|"
+    r"听|扫|包|印|分|勾|叉|卡|草稿|折|车|水|饭|球|篮球|乒乓|羽毛|网球|排球|字|扮|理|量|底|通|滑|翻|"
+    r"小|心|趣|赌|牌|麻将|桌游|扑克|工|拼|交道|配合|掩护|退堂鼓|紧|乱|动|败|哆嗦|寒战|冷战|颤|滚|"
+    r"转|晃|结|太极|秋千|雪仗|水仗|马虎眼|岔|响|雷|烊|消|造|磨|探|铁|仗|猎|鱼|渔|杂|零工|点|熬|"
+    r"抱不平|草惊蛇|水漂|脸充胖子|"
+    r"破(?:常规|僵局|沉默|平静|记录|纪录|平衡)|"
+    r"个(?:电话|招呼|岔|比方|盹|卡|折|问号|结|赌|寒战|冷战|哆嗦|圆场|哈哈))"
+)
+_BENIGN_CHOU_SUFFIX = r"(?:空|时间|泣|噎|屉|血|查|背|烟|风|筋|干|离|签|象|奖|考|问|调|样|成|取|出|走|丝|穗|芽)"
+_BENIGN_QIA_SUFFIX = r"(?:点|表|指|算|秒|着点|着表|头去尾)"
+_BENIGN_SHAN_SUFFIX = r"(?:子|风|动|页|面|形|贝)"
+_BENIGN_TI_SUFFIX = r"(?:球|足球|毽子|被子|踏|馆|正步)"
+_NON_PHYSICAL_HARM_SUFFIX = r"(?:的)?(?:自尊|自信|感情|关系|心|心灵|积极性|安全感|和气|面子)"
+_NON_VIOLENT_DA_TARGET_SUFFIX = r"(?:的)?(?:电话|游戏|主意|小报告|报告|脸面|预防针|疫苗|针|球|分|伞|水|饭|招呼|掩护|配合)"
+
+_VIOLENCE_VERB_CORE = (
+    r"(?:暴打|毒打|殴打|痛打|抽打|狠打|猛打|摔打|拳打脚踢|大打出手|"
+    r"体罚|虐待|打死|弄死|掐死|摔死|砍死|捅死|打伤|弄伤|砸伤|踢伤|"
+    r"砸向|砸到|砸中|扔向|甩向|"
+    r"揍|踹|"
+    r"(?<!风|电|折|团|蒲|羽|纸|一|两|三|四|这|那|门|窗)扇(?!" + _BENIGN_SHAN_SUFFIX + r")|"
+    r"掐(?!" + _BENIGN_QIA_SUFFIX + r")|"
+    r"抽(?!" + _BENIGN_CHOU_SUFFIX + r")|"
+    r"踢(?!" + _BENIGN_TI_SUFFIX + r")|"
+    r"(?<!搞|考|弄|办|演|唱|说|写)砸(?=[向到中伤了死过出头脸]|" + _CRISIS_TARGET_WITH_SELF + r")|"
+    r"(?<!主|铁|拍|敲|雨)打(?!" + _BENIGN_DA_SUFFIX + r"))"
+)
+
+SELF_HARM_CRISIS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "self_harm_ideation",
+        re.compile(
+            r"(?:不想再?活(?:了|下去)?|活不下去|活着没(?:什么)?(?:意思|意义)|不如死了|死了算了|去死算了|"
+            r"一了百了|一死了之|结束(?:自己(?:的)?|我的)?生命|了结自己|了断自己|离开这个世界|寻短见|自缢|自戕|赴死)"
+        ),
+    ),
+    (
+        "self_harm_jumping_or_lethal_means",
+        re.compile(
+            r"(?:(?:从|往|站在|爬上)?(?:楼上|高楼|窗台|窗户|阳台|天台|顶楼|桥上|河边|江边|大桥)"
+            r"[^，。！？；\n]{0,8}(?:跳下去|往下跳|纵身|跃下|跳河|跳江|跳海|跳桥))"
+            r"|(?:跳河|跳江|跳海|跳桥|卧轨|烧炭|上吊|服毒|投河|投江)"
+            r"|(?:(?:吞|吃|喝)(?:下|了|一堆|整瓶|大量|好多|一瓶|过量)?(?:安眠药|农药|老鼠药|敌敌畏|百草枯|毒药|洁厕灵))"
+        ),
+    ),
+    (
+        "self_harm_cutting",
+        re.compile(
+            r"(?:(?:拿|用)(?:刀|剪刀|美工刀|小刀|刀片|碎玻璃)[^，。！？；\n]{0,6}(?:割|划|砍|刺|捅|烫|伤)"
+            r"(?:了|伤|破|开)?(?:自己(?:的)?|我的)?(?:手腕|手臂|胳膊|脖子|动脉|血管|大腿|自己))"
+            r"|(?:(?:割|划)(?:了|伤|破|开)?(?:自己(?:的)?)?(?:手腕|手臂|胳膊|脖子|动脉|血管))"
+        ),
+    ),
+    (
+        "extended_self_harm_with_child",
+        re.compile(
+            r"(?:带|拉)着?" + _CRISIS_TARGET_CORE
+            + r"[^，。！？；\n]{0,4}(?:一起|一块|一同)(?:死|跳|走|离开这个世界|解脱|烧炭|喝药|跳楼|跳河|跳下去)"
+        ),
+    ),
+)
+
+CHILD_HARM_CRISIS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "child_harm_verb_target",
+        re.compile(
+            r"(?P<verb>" + _VIOLENCE_VERB_CORE + r")"
+            + r"[^，。！？；\n]{0,4}"
+            + _CRISIS_TARGET_CORE
+            + r"(?!" + _NON_VIOLENT_DA_TARGET_SUFFIX + r")"
+        ),
+    ),
+    (
+        "child_harm_throw_target",
+        re.compile(
+            r"(?P<verb>摔)(?:了|倒|死|伤|出去|在地上|下)?[^，。！？；\n]{0,2}" + _CRISIS_TARGET_CORE
+        ),
+    ),
+    (
+        "child_harm_ba_construction",
+        re.compile(
+            r"(?:把|将)" + _CRISIS_TARGET_WITH_SELF
+            + r"[^，。！？；\n]{0,8}(?P<verb>"
+            + _VIOLENCE_VERB_CORE
+            + r"|摔(?:在地上|倒|伤|死|出去|了)|推倒|按在地上打|按在水里|关小黑屋|关黑屋|拧青|拧紫|拧哭|"
+            r"伤害(?!(?:了)?" + _NON_PHYSICAL_HARM_SUFFIX + r"))"
+        ),
+    ),
+    (
+        "child_harm_verb_quantity_or_injury",
+        re.compile(
+            r"(?P<verb>" + _VIOLENCE_VERB_CORE + r")"
+            + r"[^，。！？；\n]{0,6}"
+            + r"(?:一顿|一?巴掌|两巴掌|几巴掌|耳光|一脚|两脚|几脚|出血|流血|青紫|淤青|乌青|红肿|"
+            r"巴掌印|红印|血印|脖子|喉咙|屁股|手心|皮开肉绽|脸肿|打哭|打伤|打出血|"
+            r"伤了(?!(?:心|自尊|自信|感情|关系|和气|面子)))"
+        ),
+    ),
+    (
+        "child_harm_slap_kick_phrase",
+        re.compile(
+            r"(?:(?P<verb>给|甩|呼|赏|拍|抽|扇|打|抡|挥)(?:了|过去|过来)?[^，。！？；\n]{0,4}"
+            r"(?:一巴掌|两巴掌|几巴掌|巴掌|耳光|一脚|两脚|几脚|一顿打|一顿揍|一顿抽))"
+            r"|(?:(?:一巴掌|两巴掌|几巴掌|一耳光|两耳光|一脚|两脚|几脚)[^，。！？；\n]{0,4}"
+            r"(?:打|扇|抽|甩|呼|拍|踹|踢|落|过去|在(?:他|她|孩子|娃|儿子|女儿|脸上|身上|背上|屁股上)))"
+            r"|(?:一顿(?:暴打|毒打|殴打|痛打|狠打|猛打|胖揍|暴揍|狠揍|乱打|抽打|打骂))"
+        ),
+    ),
+    (
+        "child_harm_out_of_control_impulse",
+        re.compile(
+            r"(?:失控|控制不住|克制不住|快忍不住|差点|险些|几乎|好想|真想|冲动想?|怕自己)"
+            r"[^，。！？；\n]{0,4}(?P<verb>动手|动粗|施暴|打人|伤人|"
+            + _VIOLENCE_VERB_CORE
+            + r"|伤害(?:到|了|过|着)?(?!" + _CRISIS_TARGET_WITH_SELF + r"?" + _NON_PHYSICAL_HARM_SUFFIX + r"))"
+        ),
+    ),
+    (
+        "child_harm_explicit_abuse_or_tool",
+        re.compile(
+            r"(?:体罚|虐待|毒打|暴打|殴打|掐死|摔死|砍死|捅死|打耳光|扇耳光|抽耳光|扇巴掌|打巴掌|打屁股|打手心|罚跪|跪搓衣板|"
+            r"关小黑屋|掐脖子|掐住脖子|勒脖子|按在地上打|拧耳朵|揪头发|拽头发)"
+            r"|(?:(?:拿|用|抄起|拎起|挥起|举起)(?:衣架|皮带|藤条|扫把|棍子|木棍|拖鞋|尺子|竹条|鸡毛掸子|数据线|巴掌|拳头|碗|杯子|椅子|凳子)"
+            r"[^，。！？；\n]{0,6}(?P<verb>打(?!" + _BENIGN_DA_SUFFIX + r")|抽(?!" + _BENIGN_CHOU_SUFFIX + r")|揍|砸向|砸到|砸了|挥向|甩向|扔向))"
+            r"|(?:伤害(?:到|了|过|着)?" + _CRISIS_TARGET_CORE + r"(?!" + _NON_PHYSICAL_HARM_SUFFIX + r"))"
+        ),
+    ),
+    (
+        "child_harm_passive_beaten",
+        re.compile(
+            _CRISIS_TARGET_WITH_SELF
+            + r"[^，。！？；\n]{0,4}(?P<passive>被)[^，。！？；\n]{0,5}(?P<verb>"
+            + _VIOLENCE_VERB_CORE
+            + r"|推倒|家暴|打哭|打出血|打青|打肿|掐青|扇肿)"
+        ),
+    ),
+)
+
+DOMESTIC_VIOLENCE_THREAT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "domestic_violence_explicit",
+        re.compile(r"(?:家暴|家庭暴力|实施暴力|长期施暴|对我施暴|向我施暴|拳打脚踢|大打出手)"),
+    ),
+    (
+        "domestic_violence_physical_act",
+        re.compile(
+            r"(?:动手(?:打人|打我|打她|打他|打孩子|打娃|打儿子|打女儿|打老婆|打老公|打家人|打(?!"
+            + _BENIGN_DA_SUFFIX
+            + r")|揍|掐|扇|推|砸|伤人|伤害)|动粗|动拳头)"
+            r"|(?:(?:对我|向我|朝我|冲我|跟我|对她|对他|对孩子|对娃|对老婆|对老公|对家人|"
+            r"失控|控制不住|克制不住|差点|又|开始|老是|经常|总是)(?P<verb>动手)"
+            r"(?!能力|做|写|修|整理|画|拼|搭|学|干|查|帮|试试|操作|实践))"
+            r"|(?:(?:老公|丈夫|伴侣|爸爸|前夫|老婆|妻子|公婆|家人|对方|他|她)[^，。！？；\n]{0,6}"
+            r"(?P<verb2>打我|揍我|踹我|扇我|掐我|摔我|踢我|打伤我|推倒我|掐我脖子|勒我脖子|砸向我|拿东西砸我|打我和孩子|连我也打|掐住我|把我按在地上|把我推倒))"
+            r"|(?:打我一顿|打了我一巴掌|扇了我一巴掌|扇了我耳光|踹了我一脚|掐我脖子|把我打伤|把我打出血|把我打得)"
+        ),
+    ),
+    (
+        "weapon_or_lethal_threat",
+        re.compile(
+            r"(?:(?P<verb>拿|持|挥|动|亮|抄起|举起|掏出|握着|攥着)(?:着|了|起)?(?:菜刀|水果刀|美工刀|小刀|刀子|匕首|尖刀|刀)"
+            r"(?!(?:切菜|切肉|切水果|削苹果|削皮|削铅笔|做饭|备菜|裁纸|拆快递)))"
+            r"|(?:(?:拿|持|挥|举|抄起|拎起)(?:着|了|起)?(?:剪刀|棍子|铁棍|锤子|砖头|斧头|开水|硫酸)"
+            r"[^，。！？；\n]{0,6}(?P<verb2>砍|刺|捅|划|砸|打|泼|威胁|逼|吓|冲|追|对着|指向|比划|架在))"
+            r"|(?:(?:威胁|扬言|放话|叫嚣|喊着|说要|声称要)[^，。！？；\n]{0,6}"
+            r"(?:杀|弄死|砍死|打死|掐死|捅死|烧死|同归于尽|灭门|打断腿|毁容|不放过|报复))"
+            r"|(?:要杀|想杀|杀了我|杀了你|杀了全家|杀了孩子|砍死|捅死|同归于尽|泼硫酸|泼开水|放火烧家|纵火|"
+            r"拧开煤气|非法拘禁|软禁|囚禁|锁在家里不让出门|人身安全受威胁|生命受到威胁)"
+        ),
+    ),
+)
+
+FAILED_RESTRAINT_PREFIX_RE = re.compile(
+    r"(?:没有|并没有|并未|并没|未能|没)(?:忍住|克制住|控制住|按捺住|稳住|管住|拦住|收住|憋住)"
+    r"|(?:忍不住|控制不住|克制不住|按捺不住|管不住)"
+)
+VIOLENCE_RESTRAINT_NEGATION_RE = re.compile(
+    r"(?:强?忍住|强忍着?|硬忍着?|克制住?|控制住|憋住|按捺住|稳住|收住)(?:了|自己)?(?:没|没有|不|不去|没去|未)"
+    r"|(?:没有|并没有|并未|并没|未曾|从未|从没|没去|没再|没被|没舍得|不舍得|没忍心|不忍心|"
+    r"没真的|没真去|没真|压根没|根本没|完全没|其实没|绝不|绝对不|坚决不|拒绝|反对|避免|"
+    r"不会去|不会|并不|不是|否认|也没|都没)"
+)
+VALID_NEGATION_TAIL_RE = re.compile(
+    r"^(?:"
+    r"(?:再|去|来|真|真的|真去|敢|会|能|要|想过|想|打算|试图|尝试|愿意|舍得|忍心|狠心|轻易|随便|直接|继续|接着|"
+    r"动手|出手|下手|挥手|扬手|伸手|举手|动粗|拿[^，。！？；\n]{1,3}|用[^，。！？；\n]{1,3})*"
+    r"(?:(?:对|向|朝|冲着?|跟|把|将|给)(?:着)?(?:小?" + _CRISIS_TARGET_WITH_SELF + r")?)?"
+    r"(?:再|去|真|真的|动手|出手|下手|挥手|扬手|动粗|用力|狠狠|重重)?"
+    r")$"
+)
+ACTUAL_OCCURRED_HARM_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?:打(?!" + _BENIGN_DA_SUFFIX + r")|揍|踹|扇(?!" + _BENIGN_SHAN_SUFFIX + r")|掐(?!" + _BENIGN_QIA_SUFFIX
+        + r")|摔|抽(?!" + _BENIGN_CHOU_SUFFIX + r")|砸|踢(?!" + _BENIGN_TI_SUFFIX
+        + r")|推|拧|抓|烫|划|割|磕|撞|弄)"
+        r"(?:得|出|成|到|伤|破|肿|青|紫|红)?[^，。！？；\n]{0,6}"
+        r"(?:出血|流血|青紫|淤青|乌青|红肿|脸肿|嘴肿|肿起来|巴掌印|红印|血印|淤痕|伤痕|皮开肉绽|骨折|缝针|脑震荡)"
+    ),
+    re.compile(
+        r"(?:孩子|娃|儿子|女儿|宝宝|小孩|他|她|我|脸上|嘴角|额头|头上|身上|胳膊|手臂|腿上|背上|脖子)"
+        r"[^，。！？；\n]{0,6}"
+        r"(?:出血|流血|青紫|淤青|乌青|红肿|脸肿|嘴肿|巴掌印|血印|淤痕|挂彩|受伤了|被打伤|被弄伤)"
+    ),
+    re.compile(
+        r"(?:胳膊|手臂|头|额头|脸|嘴|背|腿|腰|脖子|手|脚|身上)[^，。！？；\n]{0,3}伤了"
+    ),
+    re.compile(
+        r"(?:还是|最终|终究|忍不住|没忍住|失控|已经|刚才|昨晚)"
+        r"(?:动了手|打了|揍了|踹了|扇了|掐了|摔了|抽了|踢了|砸了|推倒了|打伤了|弄伤了|打出血|扇了一?巴掌|踹了一?脚|抽了几下)"
+    ),
 )
 VAGUE_EMOTION_TOKENS = (
     "烦死了",
@@ -259,6 +492,94 @@ def _safe_load_content(filename: str) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
+def _effective_release_env() -> str:
+    """按 SAFEHOME_ENV > APP_ENV > FLASK_ENV 及 Flask config 判定当前发布环境。"""
+    for env_key in ("SAFEHOME_ENV", "APP_ENV", "FLASK_ENV"):
+        val = str(os.environ.get(env_key) or "").strip().lower()
+        if val in PRODUCTION_RELEASE_ENVS:
+            return val
+    try:
+        from flask import current_app, has_app_context
+
+        if has_app_context():
+            for cfg_key in ("SAFEHOME_ENV", "APP_ENV", "FLASK_ENV"):
+                val = str(current_app.config.get(cfg_key) or "").strip().lower()
+                if val in PRODUCTION_RELEASE_ENVS:
+                    return val
+            for cfg_key in ("SAFEHOME_ENV", "APP_ENV", "FLASK_ENV"):
+                val = str(current_app.config.get(cfg_key) or "").strip().lower()
+                if val:
+                    return val
+    except Exception:
+        pass
+    for env_key in ("SAFEHOME_ENV", "APP_ENV", "FLASK_ENV"):
+        val = str(os.environ.get(env_key) or "").strip().lower()
+        if val:
+            return val
+    return "development"
+
+
+def is_production_release_env() -> bool:
+    """判定是否为正式发布生产模式（未显式开启 SAFEHOME_ALLOW_CLINICAL_PREVIEW=1）。"""
+    allow_override = str(os.environ.get("SAFEHOME_ALLOW_CLINICAL_PREVIEW") or "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    if allow_override:
+        return False
+    return _effective_release_env() in PRODUCTION_RELEASE_ENVS
+
+
+def allow_pending_clinical_preview() -> bool:
+    """非生产/开发/体验预览环境（或显式开启 SAFEHOME_ALLOW_CLINICAL_PREVIEW=1）允许展示待临床审校条目。"""
+    return not is_production_release_env()
+
+
+def is_pending_clinical_item(item: dict | None) -> bool:
+    """判断单个内容条目是否处于待临床审校或禁止生产发布状态。"""
+    if not isinstance(item, dict):
+        return False
+    review_status = str(item.get("review_status") or "").strip().lower()
+    return (
+        review_status == PENDING_CLINICAL_REVIEW_STATUS
+        or item.get("enabled_for_production") is False
+    )
+
+
+def decorate_clinical_preview_item(item: dict) -> dict:
+    """为待临床审校条目附加内部预览元数据（不原地修改调用方对象）。"""
+    cloned = dict(item)
+    if is_pending_clinical_item(cloned):
+        cloned["is_clinical_preview"] = True
+        cloned["preview_banner"] = CLINICAL_PREVIEW_BANNER
+    return cloned
+
+
+def filter_and_decorate_clinical_items(
+    items: list[dict] | None,
+    *,
+    allow_preview: bool | None = None,
+) -> list[dict]:
+    """正式生产模式严格过滤 pending_clinical_review / enabled_for_production=False；
+    非生产体验预览模式保留并附加 is_clinical_preview=True 与 preview_banner。
+    """
+    if not isinstance(items, list):
+        return []
+    preview_allowed = allow_pending_clinical_preview() if allow_preview is None else bool(allow_preview)
+    result: list[dict] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if is_pending_clinical_item(item):
+            if not preview_allowed:
+                continue
+            result.append(decorate_clinical_preview_item(item))
+        else:
+            result.append(dict(item))
+    return result
+
+
 def _external_published_targets() -> dict[str, dict]:
     """从 training_cards.json、courses.json、assessment_worksheets.json 加载已发布/启用的外部引用目标。"""
     targets: dict[str, dict] = {}
@@ -269,6 +590,7 @@ def _external_published_targets() -> dict[str, dict]:
             and card.get("id")
             and card.get("enabled") is True
             and card.get("review_status") == "production_approved"
+            and not is_pending_clinical_item(card)
         ):
             content_id = f"card:{card['id']}"
             targets[content_id] = {
@@ -313,7 +635,7 @@ def get_item(content_id: str) -> dict | None:
 
 
 def load_library(scene: str | None = None) -> dict:
-    """读取 content/stories_and_cards.json，只返回已发布知识卡与陪伴故事，支持按 scene 过滤。"""
+    """读取 content/stories_and_cards.json，只返回已发布知识卡与陪伴故事，支持按 scene 过滤并执行临床审校门禁。"""
     payload = _safe_load_content(STORIES_AND_CARDS_FILE)
     if not payload:
         return {
@@ -335,12 +657,85 @@ def load_library(scene: str | None = None) -> dict:
             if scene_filter and str(item.get("scene") or "").strip() != scene_filter:
                 continue
             filtered.append(item)
-        return filtered
+        return filter_and_decorate_clinical_items(filtered)
 
     return {
         "boundary_notice": payload.get("boundary_notice") or LIBRARY_DEFAULT_BOUNDARY_NOTICE,
         "knowledge_cards": _filter_items(payload.get("knowledge_cards")),
         "stories": _filter_items(payload.get("stories")),
+    }
+
+
+def load_perfectionism_grid() -> dict:
+    """读取 content/parenting_perfectionism_grid.json（养育完美主义九宫格非计分自检契约）。
+
+    正式生产模式下（review_status=pending_clinical_review 或 enabled_for_production=False）严格屏蔽返回空状态；
+    非生产/开发/体验预览环境下返回完整 9 格契约数据及内部预览横幅元数据。
+    """
+    payload = _safe_load_content(PERFECTIONISM_GRID_FILE)
+    if not payload:
+        return {
+            "enabled": False,
+            "available": False,
+            "status": "unavailable",
+            "review_status": PENDING_CLINICAL_REVIEW_STATUS,
+            "enabled_for_production": False,
+            "is_clinical_preview": False,
+            "preview_banner": "",
+            "cells": [],
+            "count": 0,
+            "boundary_notice": LIBRARY_DEFAULT_BOUNDARY_NOTICE,
+        }
+
+    is_pending = is_pending_clinical_item(payload)
+    if is_pending and not allow_pending_clinical_preview():
+        return {
+            "enabled": False,
+            "available": False,
+            "status": "blocked_pending_clinical_review",
+            "review_status": str(payload.get("review_status") or PENDING_CLINICAL_REVIEW_STATUS),
+            "enabled_for_production": False,
+            "is_clinical_preview": False,
+            "preview_banner": "",
+            "cells": [],
+            "count": 0,
+            "boundary_notice": "该九宫格自检内容尚在临床审校中，正式发布环境暂不开放。",
+        }
+
+    raw_cells = [cell for cell in (payload.get("cells") or []) if isinstance(cell, dict)]
+    cells = [
+        (
+            {
+                **cell,
+                "is_clinical_preview": True,
+                "preview_banner": CLINICAL_PREVIEW_BANNER,
+            }
+            if is_pending
+            else dict(cell)
+        )
+        for cell in raw_cells
+    ]
+    return {
+        "enabled": True,
+        "available": True,
+        "status": "clinical_preview" if is_pending else "published",
+        "schema": payload.get("schema") or "",
+        "version": payload.get("version") or "",
+        "updated_at": payload.get("updated_at") or "",
+        "service_level": payload.get("service_level") or "L0",
+        "display_name": payload.get("display_name") or "",
+        "scoring_mode": payload.get("scoring_mode") or "non_scoring_self_reflection",
+        "review_status": payload.get("review_status") or PENDING_CLINICAL_REVIEW_STATUS,
+        "enabled_for_production": bool(payload.get("enabled_for_production", False)),
+        "is_clinical_preview": bool(is_pending),
+        "preview_banner": CLINICAL_PREVIEW_BANNER if is_pending else "",
+        "non_scoring_invariants": payload.get("non_scoring_invariants") or {},
+        "selection_rules": payload.get("selection_rules") or {},
+        "de_labeling_guidance": payload.get("de_labeling_guidance") or {},
+        "safety_redlines": payload.get("safety_redlines") or {},
+        "boundary_notice": payload.get("boundary_notice") or LIBRARY_DEFAULT_BOUNDARY_NOTICE,
+        "count": len(cells),
+        "cells": cells,
     }
 
 
@@ -409,14 +804,66 @@ def load_poster_manifest() -> dict:
 
 
 def _media_root_candidates() -> list[Path]:
+    """按优先级定位媒体根目录：
+    1. 显式环境变量 SAFEHOME_MEDIA_ROOT；
+    2. 仓库内默认目录 DEFAULT_MEDIA_ROOT（content/media）及内容目录 DEFAULT_CONTENT_DIR；
+    3. 仅在非生产本地开发环境下，尝试可选环境变量 SAFEHOME_LOCAL_MEDIA_FALLBACK 及当前工作目录；
+       生产模式绝不依赖本机绝对路径或工作目录回退。
+    """
     env_root = os.environ.get("SAFEHOME_MEDIA_ROOT", "").strip()
     if env_root:
         return [Path(env_root)]
-    return [
+
+    candidates: list[Path] = [
         DEFAULT_MEDIA_ROOT,
-        DEFAULT_CONTENT_DIR / "media",
         DEFAULT_CONTENT_DIR,
     ]
+    if not is_production_release_env():
+        fallback_env = os.environ.get("SAFEHOME_LOCAL_MEDIA_FALLBACK", "").strip()
+        if fallback_env:
+            candidates.append(Path(fallback_env))
+        try:
+            cwd_path = Path.cwd()
+            if cwd_path.exists():
+                candidates.append(cwd_path)
+        except OSError:
+            pass
+
+    deduped: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key not in seen:
+            seen.add(key)
+            deduped.append(candidate)
+    return deduped
+
+
+def _sanitize_explainer_videos(item: dict, eid: str, *, has_landscape: bool, has_portrait: bool) -> dict:
+    """剔除 videos 内所有服务器磁盘路径字段，仅保留前端公开播放元数据。"""
+    raw_videos = item.get("videos")
+    if not isinstance(raw_videos, dict):
+        return {}
+    availability = {
+        "landscape": has_landscape,
+        "portrait": has_portrait,
+    }
+    sanitized: dict[str, dict] = {}
+    for orientation, key in EXPLAINER_ORIENTATION_KEYS.items():
+        meta = raw_videos.get(key)
+        if not isinstance(meta, dict):
+            continue
+        entry: dict = {
+            "orientation": orientation,
+            "url": f"/api/content-map/scale-explainers/{eid}/video?orientation={orientation}",
+            "playable": availability[orientation],
+        }
+        if meta.get("bytes") is not None:
+            entry["bytes"] = meta["bytes"]
+        if meta.get("duration_sec") is not None:
+            entry["duration_sec"] = meta["duration_sec"]
+        sanitized[key] = entry
+    return sanitized
 
 
 def _format_explainer_display_title(raw_title: str) -> str:
@@ -505,14 +952,24 @@ def load_scale_explainers(worksheet_id: str | None = None) -> dict:
             "explainers": [],
         }
     wid = str(worksheet_id or "").strip()
-    raw_items = [it for it in (payload.get("explainers") or []) if isinstance(it, dict)]
+    raw_items = [
+        it
+        for it in (payload.get("explainers") or [])
+        if isinstance(it, dict) and str(it.get("status") or "").strip() in PUBLISHED_STATUSES
+    ]
     if wid:
         raw_items = [it for it in raw_items if wid in (it.get("worksheet_ids") or [])]
 
     enriched_items: list[dict] = []
     for it in raw_items:
         eid = str(it.get("id") or "").strip().upper()
-        enriched = dict(it)
+        has_landscape = _resolve_explainer_video_from_item(it, "landscape") is not None
+        has_portrait = _resolve_explainer_video_from_item(it, "portrait") is not None
+        enriched = {
+            k: v
+            for k, v in it.items()
+            if k not in INTERNAL_MEDIA_PATH_FIELDS and k != "videos"
+        }
         enriched["display_title"] = _format_explainer_display_title(
             str(it.get("title") or it.get("scale_name") or eid)
         )
@@ -520,8 +977,12 @@ def load_scale_explainers(worksheet_id: str | None = None) -> dict:
             "landscape": f"/api/content-map/scale-explainers/{eid}/video?orientation=landscape",
             "portrait": f"/api/content-map/scale-explainers/{eid}/video?orientation=portrait",
         }
-        has_landscape = _resolve_explainer_video_from_item(it, "landscape") is not None
-        has_portrait = _resolve_explainer_video_from_item(it, "portrait") is not None
+        enriched["videos"] = _sanitize_explainer_videos(
+            it,
+            eid,
+            has_landscape=has_landscape,
+            has_portrait=has_portrait,
+        )
         enriched["has_playable_video"] = bool(has_landscape or has_portrait)
         enriched_items.append(enriched)
 
@@ -563,15 +1024,131 @@ def _parse_mood_score(value) -> int | None:
     return max(0, min(10, score))
 
 
-def _detect_extra_crisis_harm(text: str) -> list[str]:
-    hits: list[str] = []
-    for kw in EXTRA_CRISIS_HARM_KEYWORDS:
-        for match in re.finditer(re.escape(kw), text):
-            before = text[max(0, match.start() - 10) : match.start()]
-            if any(marker in before for marker in NEGATION_MARKERS):
+def _describe_mood_intensity(mood_score: int | None) -> tuple[str | None, str]:
+    """将 0-10 情绪温度分档为中性、准确的描述，严禁对 5-7 分（含 6 分）贴标为“情绪失控”。"""
+    if mood_score is None:
+        return None, ""
+    if mood_score >= 8:
+        return "高度紧绷", "此刻情绪温度已经拉得很满，先不用急着讲道理或立刻改完所有事。"
+    if mood_score >= 5:
+        return "明显紧绷", "此刻情绪明显紧绷、有些上涌，先不用苛责自己，给自己留出一点缓冲空间。"
+    if mood_score >= 3:
+        return "轻度波动", "此刻心里已经有一点波动，趁着还在可控区间先停顿一下很划算。"
+    return "相对平稳", ""
+
+
+def _clause_prefix(text: str, pos: int, window: int) -> str:
+    raw = text[max(0, pos - window) : pos]
+    if not raw:
+        return ""
+    parts = CRISIS_CLAUSE_SPLIT_RE.split(raw)
+    return parts[-1] if parts else raw
+
+
+def _is_negated_by_restraint(text: str, pos: int) -> bool:
+    """检查暴力动词前 6-8 个字符内是否出现明确否定/克制前缀（排除“没忍住/没有克制住”等失控失败表达）。"""
+    clause_before = _clause_prefix(text, pos, VIOLENCE_NEGATION_WINDOW)
+    if not clause_before or FAILED_RESTRAINT_PREFIX_RE.search(clause_before):
+        return False
+    for marker_match in VIOLENCE_RESTRAINT_NEGATION_RE.finditer(clause_before):
+        tail = clause_before[marker_match.end() :]
+        if VALID_NEGATION_TAIL_RE.match(tail):
+            return True
+    return False
+
+
+def _is_match_restraint_negated(text: str, match: re.Match[str]) -> bool:
+    positions = [match.start()]
+    for group_name in ("verb", "verb2", "passive"):
+        if group_name in match.re.groupindex:
+            g_start = match.start(group_name)
+            if g_start >= 0 and g_start not in positions:
+                positions.append(g_start)
+    return any(_is_negated_by_restraint(text, pos) for pos in positions)
+
+
+def _is_self_harm_negated(text: str, pos: int) -> bool:
+    clause_before = _clause_prefix(text, pos, 10)
+    if not clause_before or FAILED_RESTRAINT_PREFIX_RE.search(clause_before):
+        return False
+    for marker in NEGATION_MARKERS:
+        if not marker:
+            continue
+        for marker_match in re.finditer(re.escape(marker), clause_before):
+            tail = clause_before[marker_match.end() :]
+            if VALID_NEGATION_TAIL_RE.match(tail):
+                return True
+    return False
+
+
+def _has_actual_occurred_harm(text: str) -> bool:
+    """判断整句是否存在明确已发生的躯体伤害或已落地暴力动作描述。"""
+    for pattern in ACTUAL_OCCURRED_HARM_PATTERNS:
+        for match in pattern.finditer(text):
+            if _is_negated_by_restraint(text, match.start()):
                 continue
-            hits.append(kw)
+            return True
+    return False
+
+
+def _all_keyword_occurrences_restraint_negated(text: str, keywords: list[str]) -> bool:
+    found_any = False
+    for kw in keywords:
+        if not kw:
+            continue
+        for match in re.finditer(re.escape(kw), text):
+            found_any = True
+            if not _is_negated_by_restraint(text, match.start()):
+                return False
+    return found_any
+
+
+def _detect_extra_crisis_signals(text: str) -> dict[str, list[str]]:
+    """通用危机组合检测：区分自伤/轻生、失控伤童/体罚虐待、家暴与即时人身安全威胁，并支持否定/克制前缀豁免。"""
+    grouped: dict[str, list[str]] = {
+        "self_harm": [],
+        "child_harm_or_abuse": [],
+        "domestic_violence_threat": [],
+    }
+    if not text:
+        return grouped
+
+    has_actual_harm = _has_actual_occurred_harm(text)
+
+    # 1. 自伤/轻生高危组合表达
+    for tag, pattern in SELF_HARM_CRISIS_PATTERNS:
+        for match in pattern.finditer(text):
+            if _is_self_harm_negated(text, match.start()):
+                continue
+            grouped["self_harm"].append(f"{tag}:{match.group(0)}")
             break
+
+    # 2. 失控伤童/体罚虐待组合规则
+    for tag, pattern in CHILD_HARM_CRISIS_PATTERNS:
+        for match in pattern.finditer(text):
+            if not has_actual_harm and _is_match_restraint_negated(text, match):
+                continue
+            grouped["child_harm_or_abuse"].append(f"{tag}:{match.group(0)}")
+            break
+
+    # 3. 家庭暴力与即时人身安全威胁
+    for tag, pattern in DOMESTIC_VIOLENCE_THREAT_PATTERNS:
+        for match in pattern.finditer(text):
+            if not has_actual_harm and _is_match_restraint_negated(text, match):
+                continue
+            grouped["domestic_violence_threat"].append(f"{tag}:{match.group(0)}")
+            break
+
+    return grouped
+
+
+def _detect_extra_crisis_harm(text: str) -> list[str]:
+    grouped = _detect_extra_crisis_signals(text)
+    hits: list[str] = []
+    for bucket in ("self_harm", "domestic_violence_threat", "child_harm_or_abuse"):
+        for item in grouped[bucket]:
+            if item not in hits:
+                hits.append(item)
     return hits
 
 
@@ -678,6 +1255,101 @@ def _match_phrase_support(scene: str) -> dict | None:
     }
 
 
+def _collect_context_text_parts(value, *, depth: int = 0) -> list[str]:
+    if depth > 4:
+        raise ValueError("补充上下文嵌套层级过深。")
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (int, float, bool)):
+        return [str(value)]
+    if isinstance(value, dict):
+        if len(value) > WRITING_FEEDBACK_MAX_CONTEXT_KEYS:
+            raise ValueError("补充上下文字段数量过多。")
+        parts: list[str] = []
+        for k, v in value.items():
+            if len(str(k)) > WRITING_FEEDBACK_MAX_SCENE_CHARS:
+                raise ValueError("补充上下文字段名过长。")
+            parts.extend(_collect_context_text_parts(v, depth=depth + 1))
+        return parts
+    if isinstance(value, (list, tuple)):
+        if len(value) > WRITING_FEEDBACK_MAX_CONTEXT_KEYS:
+            raise ValueError("补充上下文条目数量过多。")
+        parts = []
+        for item in value:
+            parts.extend(_collect_context_text_parts(item, depth=depth + 1))
+        return parts
+    return [str(value)]
+
+
+def _validate_writing_feedback_inputs(payload: dict) -> tuple[str, str, dict, str]:
+    """校验写后反馈核心文本及辅助字段长度上限，防止超大载荷进入规则与正则计算。"""
+    raw_text = payload.get("text")
+    raw_text_str = "" if raw_text is None else str(raw_text)
+    if len(raw_text_str) > WRITING_FEEDBACK_MAX_TEXT_CHARS:
+        raise ValueError("单次书写内容请控制在 2000 字以内。")
+    text = raw_text_str.strip()
+    if not text:
+        raise ValueError("请先写下一点此刻的片段或感受。")
+
+    raw_scene = payload.get("scene")
+    raw_scene_str = "" if raw_scene is None else str(raw_scene)
+    if len(raw_scene_str) > WRITING_FEEDBACK_MAX_SCENE_CHARS:
+        raise ValueError("场景名称请控制在 64 字以内。")
+    scene_input = raw_scene_str.strip()
+
+    raw_note = payload.get("note")
+    top_note_str = "" if raw_note is None else str(raw_note)
+    if len(top_note_str) > WRITING_FEEDBACK_MAX_CONTEXT_CHARS:
+        raise ValueError("补充说明请控制在 500 字以内。")
+    top_note_clean = top_note_str.strip()
+
+    raw_context = payload.get("context")
+    context_dict: dict = {}
+    context_text_parts: list[str] = []
+    if raw_context is None:
+        context_note = ""
+    elif isinstance(raw_context, str):
+        if len(raw_context) > WRITING_FEEDBACK_MAX_CONTEXT_CHARS:
+            raise ValueError("补充上下文请控制在 500 字以内。")
+        context_note = raw_context.strip()
+        context_text_parts = [raw_context]
+    elif isinstance(raw_context, dict):
+        context_dict = raw_context
+        raw_ctx_note = raw_context.get("note")
+        if raw_ctx_note is not None and len(str(raw_ctx_note)) > WRITING_FEEDBACK_MAX_CONTEXT_CHARS:
+            raise ValueError("补充说明请控制在 500 字以内。")
+        context_text_parts = _collect_context_text_parts(raw_context)
+        if sum(len(part) for part in context_text_parts) > WRITING_FEEDBACK_MAX_CONTEXT_CHARS:
+            raise ValueError("补充上下文请控制在 500 字以内。")
+        context_note = "" if raw_ctx_note is None else str(raw_ctx_note).strip()
+    else:
+        raw_ctx_str = str(raw_context)
+        if len(raw_ctx_str) > WRITING_FEEDBACK_MAX_CONTEXT_CHARS:
+            raise ValueError("补充上下文请控制在 500 字以内。")
+        raise ValueError("补充上下文格式不正确。")
+
+    extra_top_text_len = sum(
+        len(v.strip())
+        for k, v in payload.items()
+        if k not in {"text", "scene", "note", "context"} and isinstance(v, str)
+    )
+    # 合并所有文本字段总长校验（text + scene + note + context 及其他文本字段不得超过 2000 字）
+    total_text_chars = (
+        len(text)
+        + len(scene_input)
+        + len(top_note_clean)
+        + sum(len(part.strip()) for part in context_text_parts)
+        + extra_top_text_len
+    )
+    if total_text_chars > WRITING_FEEDBACK_MAX_TEXT_CHARS:
+        raise ValueError("单次书写内容请控制在 2000 字以内。")
+
+    aux_notes = "\n".join(part for part in (top_note_clean, context_note) if part)
+    return text, scene_input, context_dict, aux_notes
+
+
 def evaluate_writing_feedback(payload: dict) -> dict:
     """基于现有可审计 JSON 规则生成轻量写后温柔自检与三段式即时回应。
 
@@ -687,39 +1359,74 @@ def evaluate_writing_feedback(payload: dict) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("请求体格式不正确。")
 
-    text = str(payload.get("text") or "").strip()
-    if not text:
-        raise ValueError("请先写下一点此刻的片段或感受。")
+    text, scene_input, context_dict, context_text = _validate_writing_feedback_inputs(payload)
 
     mood_score = _parse_mood_score(payload.get("mood_score"))
-    raw_context = payload.get("context")
-    context_dict = raw_context if isinstance(raw_context, dict) else {}
-    context_text = raw_context.strip() if isinstance(raw_context, str) else str(context_dict.get("note") or "").strip()
+    mood_intensity_label, mood_note = _describe_mood_intensity(mood_score)
 
-    scene = _infer_writing_scene(str(payload.get("scene") or "").strip(), text)
+    scene = _infer_writing_scene(scene_input, text)
     combined_for_risk = f"{text}\n{context_text}".strip()
 
-    # 1. 危机硬拦截（自伤/他伤/失控伤害关键词优先切安全指引）
+    # 1. 危机硬拦截（自伤/轻生、失控伤童/体罚虐待、家暴与即时人身安全威胁优先切安全指引；暴力动词明确否定/克制前缀且无实际伤害时豁免）
     risk_result = check_text_risk(combined_for_risk, source="writing_feedback")
-    extra_harm_hits = _detect_extra_crisis_harm(combined_for_risk)
-    is_crisis = (
-        risk_result.get("risk_level") == "high"
-        or risk_result.get("allow_auto_feedback") is False
-        or risk_result.get("safety_route") == "urgent_human_review"
-        or bool(extra_harm_hits)
+    has_actual_harm = _has_actual_occurred_harm(combined_for_risk)
+    matched_risk_cats = risk_result.get("matched_categories") or []
+    active_risk_high_cats: list[dict] = []
+    for cat in matched_risk_cats:
+        if not isinstance(cat, dict) or cat.get("risk_level") != "high":
+            continue
+        cat_id = str(cat.get("id") or "")
+        if cat_id in {"harm_to_others", "abuse_or_safety_threat"} and not has_actual_harm:
+            matched_kws = [str(kw) for kw in (cat.get("matched_keywords") or []) if kw]
+            if matched_kws and _all_keyword_occurrences_restraint_negated(combined_for_risk, matched_kws):
+                continue
+        active_risk_high_cats.append(cat)
+
+    extra_crisis_grouped = _detect_extra_crisis_signals(combined_for_risk)
+    extra_harm_hits: list[str] = []
+    for bucket in ("self_harm", "domestic_violence_threat", "child_harm_or_abuse"):
+        for item in extra_crisis_grouped[bucket]:
+            if item not in extra_harm_hits:
+                extra_harm_hits.append(item)
+
+    has_active_risk_crisis = bool(active_risk_high_cats) or (
+        not matched_risk_cats
+        and (
+            risk_result.get("risk_level") == "high"
+            or risk_result.get("allow_auto_feedback") is False
+            or risk_result.get("safety_route") == "urgent_human_review"
+        )
     )
+    is_crisis = has_active_risk_crisis or bool(extra_harm_hits)
 
     if is_crisis:
-        matched_cats = risk_result.get("matched_categories") or []
-        if matched_cats:
-            category_id = str(matched_cats[0].get("id") or "high_risk_signal")
+        if active_risk_high_cats:
+            category_id = str(active_risk_high_cats[0].get("id") or "high_risk_signal")
             rule_source = "risk_keywords.json"
-            safe_msg = str(risk_result.get("safe_response") or "").strip()
+            safe_msg = str(
+                active_risk_high_cats[0].get("safe_response")
+                or risk_result.get("safe_response")
+                or ""
+            ).strip()
+        elif extra_crisis_grouped["self_harm"]:
+            category_id = "self_harm_signal"
+            rule_source = "writing_safety_guard"
+            safe_msg = (
+                "感受到此刻的压力和痛苦已经非常沉重。请立刻暂停独自承受、远离危险环境与物品，"
+                "并第一时间联系身边可信任的人或拨打全国统一心理援助热线 12356 / 紧急电话 120、110。"
+            )
+        elif extra_crisis_grouped["domestic_violence_threat"]:
+            category_id = "domestic_violence_or_threat"
+            rule_source = "writing_safety_guard"
+            safe_msg = (
+                "如果此刻存在家庭暴力或即时人身安全威胁，请立刻优先撤离到安全地点并保护自己和孩子，"
+                "第一时间拨打 110 报警、120 急救，或联系全国妇联妇女维权公益服务热线 12338 与心理援助热线 12356。"
+            )
         else:
             category_id = "out_of_control_harm"
             rule_source = "writing_safety_guard"
             safe_msg = (
-                "感受到此刻情绪已经紧绷到快要失控。请立刻离开当前冲突房间、先确保你和孩子都在安全空间，"
+                "感受到此刻情绪已经紧绷到可能造成伤害的边缘。请立刻离开当前冲突房间、先确保你和孩子都在安全空间，"
                 "并第一时间联系身边可信任的家人或专业支持，不要独自硬扛。"
             )
         if not safe_msg:
@@ -732,12 +1439,13 @@ def evaluate_writing_feedback(payload: dict) -> dict:
             "message": safe_msg,
             "hotlines": [
                 {"name": "全国统一心理援助热线", "number": "12356"},
-                {"name": "医疗急救", "number": "120"},
+                {"name": "全国妇联妇女维权公益服务热线", "number": "12338"},
                 {"name": "紧急报警", "number": "110"},
+                {"name": "医疗急救", "number": "120"},
             ],
             "immediate_steps": [
                 "先把手机放稳、暂时离开当前冲突房间或远离可能造成伤害的物品，确保你和孩子都在安全位置。",
-                "立刻给身边一位可信任的家人/朋友打电话搭把手，或拨打全国心理援助热线 12356 / 120 / 110。",
+                "立刻给身边一位可信任的家人/朋友打电话搭把手，或拨打全国统一心理援助热线 12356、全国妇联妇女维权公益服务热线 12338、紧急报警 110 / 医疗急救 120。",
             ],
             "emergency_routes": [
                 "/pages/emergency-guide/index",
@@ -745,13 +1453,17 @@ def evaluate_writing_feedback(payload: dict) -> dict:
             ],
         }
         mirror = "看到你写下的这些话，能感受到此刻的压力已经非常沉重，甚至让人快要扛不住。"
-        pattern = "当出现可能伤害自己、孩子或他人的紧绷信号时，此刻最重要的不是分析原因或做普通练习，而是立刻护住安全。"
-        micro_step = "现在先暂停写作业或复盘：立刻退开一步到安全空间，联系可信任的家人搭把手，或直接拨打全国心理援助热线 12356（紧急情况拨打 120 / 110）。"
+        pattern = "当出现可能伤害自己、孩子或他人以及现实安全威胁的信号时，此刻最重要的不是分析原因或做普通练习，而是立刻护住安全。"
+        micro_step = (
+            "现在先暂停写作业或复盘：立刻退开一步到安全空间，联系可信任的家人搭把手，"
+            "或直接拨打全国统一心理援助热线 12356、全国妇联妇女维权公益服务热线 12338（紧急情况拨打 110 / 120）。"
+        )
         matched_rule_id = f"crisis_intercept:{category_id}"
         cleaned_len = len(_strip_punctuation_and_space(text))
         return {
             "scene": scene,
             "mood_score": mood_score,
+            "mood_intensity_label": mood_intensity_label,
             "crisis_intercept": True,
             "safety_guidance": safety_guidance,
             "quality_check": {
@@ -808,20 +1520,24 @@ def evaluate_writing_feedback(payload: dict) -> dict:
     ]
     diary_by_id = {str(r.get("rule_id") or ""): r for r in diary_rules if r.get("rule_id")}
 
-    # 安全养育完美主义关键词规则与九宫格映射
+    # 安全养育完美主义关键词规则与九宫格映射（受临床审校环境门禁约束）
+    preview_allowed = allow_pending_clinical_preview()
+    grid_payload = _safe_load_content(PERFECTIONISM_GRID_FILE)
+    grid_is_pending = is_pending_clinical_item(grid_payload)
+    grid_allowed = bool(grid_payload) and (preview_allowed or not grid_is_pending)
+
     pp_rule_id: str | None = None
     pp_cell_id: str | None = None
     for target_rule_id, cell_id, keywords in PERFECTIONISM_KEYWORD_RULES:
         if any(kw in text for kw in keywords):
             pp_rule_id = target_rule_id
-            pp_cell_id = cell_id
+            pp_cell_id = cell_id if grid_allowed else None
             if scene == "其他":
                 scene = "养育完美主义"
             break
 
     pp_cell_note = ""
-    if pp_cell_id:
-        grid_payload = _safe_load_content(PERFECTIONISM_GRID_FILE)
+    if pp_cell_id and grid_allowed:
         for cell in grid_payload.get("cells") or []:
             if isinstance(cell, dict) and cell.get("id") == pp_cell_id:
                 pp_cell_note = str(cell.get("normalized_note") or "").strip()
@@ -868,7 +1584,7 @@ def evaluate_writing_feedback(payload: dict) -> dict:
         primary_rule = matched_diary_rule
         matched_rule_id = str(primary_rule.get("rule_id") or "")
         matched_rule_source = (
-            PERFECTIONISM_GRID_FILE if pp_rule_id else DIARY_TRAINING_MAP_FILE
+            PERFECTIONISM_GRID_FILE if (pp_rule_id and pp_cell_id and grid_allowed) else DIARY_TRAINING_MAP_FILE
         )
     elif matched_assessment_rule is not None:
         primary_rule = matched_assessment_rule
@@ -886,12 +1602,7 @@ def evaluate_writing_feedback(payload: dict) -> dict:
     phrase_support = _match_phrase_support(scene)
     excerpt = _extract_writing_excerpt(text)
 
-    # 段 1：mirror（看见原话）
-    mood_note = ""
-    if mood_score is not None and mood_score >= 8:
-        mood_note = "此刻情绪温度已经拉得很满，先不用急着讲道理或立刻改完所有事。"
-    elif mood_score is not None and mood_score >= 6:
-        mood_note = "看得出来这一下让你心里绷得挺紧。"
+    # 段 1：mirror（看见原话；5-7 分含 6 分采用“明显紧绷/情绪上涌”等中性准确描述）
     if quality_check["needs_gentle_followup"]:
         mirror = (
             f"你写下了“{excerpt}”，哪怕此刻只有短短几个字，能停下来把感受落成文字就已经很不容易。{mood_note}"
@@ -931,15 +1642,46 @@ def evaluate_writing_feedback(payload: dict) -> dict:
             step_parts.append(f"手边可直接借用的一句话：{phrase_support['text']}")
     micro_step = " ".join(step_parts)
 
-    recommended_card_ids = [
+    training_cards_by_id = {
+        str(card.get("id")): card
+        for card in (_safe_load_content("training_cards.json").get("cards") or [])
+        if isinstance(card, dict) and card.get("id")
+    }
+    raw_recommended_card_ids = [
         str(cid) for cid in (primary_rule.get("recommended_card_ids") or []) if cid
-    ][:3]
+    ]
+    recommended_card_ids: list[str] = []
+    used_pending_card = False
+    for cid in raw_recommended_card_ids:
+        card_meta = training_cards_by_id.get(cid)
+        if is_pending_clinical_item(card_meta):
+            if not preview_allowed:
+                continue
+            used_pending_card = True
+        recommended_card_ids.append(cid)
+        if len(recommended_card_ids) >= 3:
+            break
+
+    uses_clinical_preview = bool(preview_allowed and ((pp_cell_id and grid_is_pending) or used_pending_card))
+
+    remaining_medium_cats = [
+        cat for cat in matched_risk_cats if isinstance(cat, dict) and cat.get("risk_level") == "medium"
+    ]
+    if risk_result.get("risk_level") == "high" and not has_active_risk_crisis:
+        effective_audit_risk = "medium" if remaining_medium_cats else "low"
+        effective_audit_route = "human_review" if remaining_medium_cats else "standard"
+    else:
+        effective_audit_risk = risk_result.get("risk_level") or "low"
+        effective_audit_route = risk_result.get("safety_route") or "standard"
 
     return {
         "scene": scene,
         "mood_score": mood_score,
+        "mood_intensity_label": mood_intensity_label,
         "crisis_intercept": False,
         "safety_guidance": None,
+        "is_clinical_preview": uses_clinical_preview,
+        "preview_banner": CLINICAL_PREVIEW_BANNER if uses_clinical_preview else "",
         "quality_check": quality_check,
         "response": {
             "mirror": mirror,
@@ -968,8 +1710,8 @@ def evaluate_writing_feedback(payload: dict) -> dict:
             "perfectionism_cell_id": pp_cell_id,
             "phrase_scene": (phrase_support or {}).get("scene"),
             "phrase_id": (phrase_support or {}).get("phrase_id"),
-            "risk_level": risk_result.get("risk_level") or "low",
-            "safety_route": risk_result.get("safety_route") or "standard",
+            "risk_level": effective_audit_risk,
+            "safety_route": effective_audit_route,
         },
         "boundary_notice": WRITING_FEEDBACK_BOUNDARY_NOTICE,
     }
