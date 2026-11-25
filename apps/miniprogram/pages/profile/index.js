@@ -5,7 +5,7 @@ const { localDisplayIdentity } = require("../../utils/wechatProfile");
 
 const api = createSafeHomeApi();
 
-// 入口分组来自页面配置（Figma 643:932 GroupRow）；说明文字在“专业支持”和紧急分组里显示，其余只作读屏补充。
+// 入口分组来自页面配置（Figma 643:932 GroupRow）；说明文字在“求助与支持”和紧急分组里显示，其余只作读屏补充。
 const RECORD_ENTRIES = [
   { title: "本周复盘", subtitle: "查看本周变化", icon: "calendar", iconTone: "ink", url: "/pages/weekly-report/index", private: true },
   { title: "历次反馈", subtitle: "查看消息和补充反馈", icon: "message", url: "/pages/messages/index", private: true },
@@ -36,7 +36,7 @@ const BASE_SUPPORT_ENTRIES = [
   },
   {
     title: "人工支持",
-    subtitle: "提交补充理解请求",
+    subtitle: "请工作人员看一条记录",
     icon: "person",
     url: "/pages/supervision/index",
     private: true,
@@ -49,36 +49,15 @@ const BASE_SUPPORT_ENTRIES = [
   },
 ];
 
-function buildSupportEntries(participantEntryVisible, capability = null) {
-  if (!participantEntryVisible) return BASE_SUPPORT_ENTRIES;
-  const simulated = capability && capability.response_origin === "synthetic_simulation";
-  const label = simulated ? "合成问答演示" : "支持性问答";
-  return [
-    BASE_SUPPORT_ENTRIES[0],
-    {
-      title: label,
-      subtitle: simulated
-        ? "仅用于本地合成数据演示，不代表真实供应商回答"
-        : "根据已审核内容整理一个可暂停的小步骤",
-      icon: "message",
-      url: "/pages/support-assistant/index?focus=ai",
-      private: true,
-    },
-    {
-      title: simulated ? "合成知识检索演示" : "知识库问答",
-      subtitle: "从已审核项目内容检索并显示参考来源",
-      icon: "info",
-      url: "/pages/support-assistant/index?focus=rag",
-      private: true,
-    },
-    ...BASE_SUPPORT_ENTRIES.slice(1),
-  ];
+function buildSupportEntries(participantEntryVisible, aiEntries = []) {
+  if (!participantEntryVisible || !aiEntries.length) return BASE_SUPPORT_ENTRIES;
+  return [BASE_SUPPORT_ENTRIES[0], ...aiEntries, ...BASE_SUPPORT_ENTRIES.slice(1)];
 }
 
 function buildEntryGroups(supportEntries) {
   return [
     { key: "recordEntries", title: "我的记录", entries: RECORD_ENTRIES },
-    { key: "supportEntries", title: "专业支持", entries: supportEntries, showSubtitles: true },
+    { key: "supportEntries", title: "求助与支持", entries: supportEntries, showSubtitles: true },
     {
       key: "safetyEntries",
       title: "紧急时先找现实帮助",
@@ -143,6 +122,29 @@ Page({
   onHide() { this._hidden = true; },
   onUnload() { this._consentDisposed = true; this._hidden = true; },
 
+  // 负责人2026-10-13决定AI先关闭：正式版打包时删除本方法（miniprogram_page_policy.json），“我的”页不出现AI入口。
+  aiSupportEntries(capability) {
+    const simulated = capability && capability.response_origin === "synthetic_simulation";
+    return [
+      {
+        title: simulated ? "合成问答演示" : "支持性问答",
+        subtitle: simulated
+          ? "仅用于本地合成数据演示，不代表真实供应商回答"
+          : "根据已审核内容整理一个可暂停的小步骤",
+        icon: "message",
+        url: "/pages/support-assistant/index?focus=ai",
+        private: true,
+      },
+      {
+        title: simulated ? "合成知识检索演示" : "知识库问答",
+        subtitle: "从已审核项目内容检索并显示参考来源",
+        icon: "info",
+        url: "/pages/support-assistant/index?focus=rag",
+        private: true,
+      },
+    ];
+  },
+
   async loadProfile() {
     const session = captureAuthSession();
     this._readSession = session;
@@ -158,9 +160,12 @@ Page({
       api.getAiQaConfig().catch(() => null),
     ]);
       if (!isCurrent()) return;
+    const aiEntries = typeof this.aiSupportEntries === "function"
+      ? this.aiSupportEntries(aiConfig && aiConfig.capability)
+      : [];
     const supportEntries = buildSupportEntries(
       Boolean(aiConfig && aiConfig.participant_entry_visible),
-      aiConfig && aiConfig.capability,
+      aiEntries,
     );
     const dismissedClaimId = wx.getStorageSync("safehome_dismissed_data_claim_id") || "";
     const dataClaim = claimPreview && claimPreview.available && claimPreview.claim_id !== dismissedClaimId

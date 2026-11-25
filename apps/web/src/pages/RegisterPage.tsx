@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AuthIntro } from "../components/WebUi";
+import { navigate } from "../router";
 
 import { saveAuthSession } from "../services/authState";
 import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
@@ -7,7 +8,13 @@ import { DataClaimPrompt } from "../components/DataClaimPrompt";
 import type { DataClaimPreview } from "../../../../shared/types/api";
 
 function destinationForRole(role: string): string {
-  return role === "student" ? "/student" : "/";
+  if (typeof window !== "undefined") {
+    const raw = new URLSearchParams(window.location.search).get("next") || "";
+    if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/api/")) {
+      return raw;
+    }
+  }
+  return role === "student" ? "/student" : "/companion";
 }
 
 const ROLES = [
@@ -56,7 +63,7 @@ export function RegisterPage() {
         setMessage("注册成功。你可以先决定是否合并本机试用记录。");
         return;
       }
-      window.location.href = nextDestination;
+      navigate(nextDestination);
     } catch (error) {
       setStatus("error");
       setMessage(formatSafeHomeError(error, "注册失败，请稍后重试。"));
@@ -70,7 +77,7 @@ export function RegisterPage() {
     try {
       const result = await safeHomeApi.claimAnonymousData(claimPreview.claim_id);
       setMessage(`已合并 ${result.total_records} 条记录。`);
-      window.location.href = destination;
+      navigate(destination);
     } catch (error) {
       setStatus("error");
       setMessage(formatSafeHomeError(error, "合并失败，请稍后重新登录处理。"));

@@ -13,6 +13,17 @@
       <button class="p3-btn {{riskSummary.riskLevel === 'high' ? 'p3-btn--primary' : 'p3-btn--secondary'}} risk-action" bindtap="openEmergencyResources">查看紧急求助资源</button>
     </view>
 
+    <companion-guide-strip
+      wx:if="{{guideStrip}}"
+      explainer-id="{{guideStrip.explainerId}}"
+      video-url="{{guideStrip.videoUrl}}"
+      title="{{guideStrip.title}}"
+      duration-label="{{guideStrip.durationLabel}}"
+      steps="{{guideStrip.steps}}"
+      writing-prompt="{{guideStrip.writingPrompt}}"
+      dismiss-label="{{guideStrip.dismissLabel}}"
+    />
+
     <view wx:if="{{profilePosition}}" class="result-card">
       <view class="profile-card__head">
         <text class="profile-card__kicker">画像位置</text>
@@ -207,6 +218,8 @@
       </view>
       <button wx:if="{{(!riskSummary || riskSummary.riskLevel !== 'high') && (!profileSummary || profileSummary.canOpenRecommendedCards)}}" class="p3-btn p3-btn--primary" bindtap="openRecommendedCards">查看可练习任务</button>
     </view>
+
+    <next-step-card wx:if="{{!highRisk && nextSteps.length}}" items="{{nextSteps}}" />
 
     <view class="result-footer">
       <text wx:if="{{sourceNotice}}" class="result-footer__text">{{sourceNotice.title}} · {{sourceNotice.content}}</text>

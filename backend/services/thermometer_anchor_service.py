@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 
-from database import get_connection, json_loads, load_content_json, new_id, now_iso, write_audit_log
+from database import get_connection, is_mysql_enabled, json_loads, load_content_json, now_iso, write_audit_log
+from services.risk_review_service import ensure_risk_review_record
+from services.risk_service import check_text_risk
 
 
 ANCHORS_FILE = "thermometer_anchors.json"
@@ -39,6 +41,7 @@ def _normalize(anchors: list[dict]) -> list[dict]:
     if len(anchors) > MAX_ANCHORS:
         raise AnchorValidationError(f"最多写 {MAX_ANCHORS} 条")
     cleaned = []
+    seen_levels: set[int] = set()
     for item in anchors:
         if not isinstance(item, dict):
             raise AnchorValidationError("每条刻度必须是对象")
@@ -47,6 +50,8 @@ def _normalize(anchors: list[dict]) -> list[dict]:
             raise AnchorValidationError("level 必须是 0–10 的整数")
         if level < LEVEL_MIN or level > LEVEL_MAX:
             raise AnchorValidationError("level 必须是 0–10 的整数")
+        if level in seen_levels:
+            raise AnchorValidationError("同一个刻度分数不能重复")
         text = item.get("text")
         if not isinstance(text, str):
             raise AnchorValidationError("text 必须是文字")
@@ -55,7 +60,9 @@ def _normalize(anchors: list[dict]) -> list[dict]:
             raise AnchorValidationError("text 不能为空")
         if len(text) > MAX_TEXT_LENGTH:
             raise AnchorValidationError(f"每条最多 {MAX_TEXT_LENGTH} 个字")
+        seen_levels.add(level)
         cleaned.append({"level": level, "text": text})
+    cleaned.sort(key=lambda item: item["level"])
     return cleaned
 
 
@@ -64,7 +71,7 @@ def get_user_anchors(user_id: str) -> list[dict]:
     with get_connection() as conn:
         row = conn.execute(
             "SELECT data_json FROM records WHERE user_id = ? AND module_type = ? "
-            "ORDER BY created_at DESC LIMIT 1",
+            "ORDER BY updated_at DESC, created_at DESC LIMIT 1",
             (user_id, RECORD_MODULE_TYPE),
         ).fetchone()
     if row is None:
@@ -74,31 +81,59 @@ def get_user_anchors(user_id: str) -> list[dict]:
     return anchors if isinstance(anchors, list) else []
 
 
-def save_user_anchors(user_id: str, anchors: list[dict]) -> list[dict]:
-    """校验后覆盖保存；写审计 thermometer_anchor_saved，metadata 只记条数，不记文字。"""
+def save_user_anchors(user_id: str, anchors: list[dict]) -> tuple[list[dict], dict]:
+    """校验后原子更新/插入保存；写审计 thermometer_anchor_saved，metadata 只记条数，不记文字。"""
     cleaned = _normalize(anchors)
+    risk_result = check_text_risk([item["text"] for item in cleaned], source=RECORD_MODULE_TYPE)
     timestamp = now_iso()
-    record_id = new_id("record")
+    record_id = f"anchor_{user_id}"
     with get_connection() as conn:
-        conn.execute(
-            "DELETE FROM records WHERE user_id = ? AND module_type = ?",
-            (user_id, RECORD_MODULE_TYPE),
-        )
         if cleaned:
+            payload_json = json.dumps({"anchors": cleaned, "version": 1}, ensure_ascii=False)
+            if is_mysql_enabled():
+                conn.execute(
+                    """
+                    INSERT INTO records (id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed)
+                    VALUES (?, ?, ?, NULL, ?, ?, ?, 0)
+                    ON DUPLICATE KEY UPDATE
+                        data_json = VALUES(data_json),
+                        updated_at = VALUES(updated_at),
+                        export_allowed = 0
+                    """,
+                    (
+                        record_id,
+                        user_id,
+                        RECORD_MODULE_TYPE,
+                        payload_json,
+                        timestamp,
+                        timestamp,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO records (id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed)
+                    VALUES (?, ?, ?, NULL, ?, ?, ?, 0)
+                    ON CONFLICT(id) DO UPDATE SET
+                        data_json = excluded.data_json,
+                        updated_at = excluded.updated_at,
+                        export_allowed = 0
+                    """,
+                    (
+                        record_id,
+                        user_id,
+                        RECORD_MODULE_TYPE,
+                        payload_json,
+                        timestamp,
+                        timestamp,
+                    ),
+                )
+        else:
             conn.execute(
-                """
-                INSERT INTO records (id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed)
-                VALUES (?, ?, ?, NULL, ?, ?, ?, 1)
-                """,
-                (
-                    record_id,
-                    user_id,
-                    RECORD_MODULE_TYPE,
-                    json.dumps({"anchors": cleaned, "version": 1}, ensure_ascii=False),
-                    timestamp,
-                    timestamp,
-                ),
+                "DELETE FROM records WHERE id = ? OR (user_id = ? AND module_type = ?)",
+                (record_id, user_id, RECORD_MODULE_TYPE),
             )
+        ensure_risk_review_record(conn, user_id, RECORD_MODULE_TYPE, record_id, risk_result, repeatable_source=True)
         write_audit_log(
             conn,
             AUDIT_ACTION,
@@ -108,4 +143,4 @@ def save_user_anchors(user_id: str, anchors: list[dict]) -> list[dict]:
             {"count": len(cleaned)},
         )
         conn.commit()
-    return cleaned
+    return cleaned, risk_result

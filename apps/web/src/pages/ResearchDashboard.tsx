@@ -15,6 +15,25 @@ import {
 } from "../services/safehomeApi";
 import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
 import { getStoredAuthUser } from "../services/authState";
+import {
+  changeStaffAccountRole,
+  formatResearchSyncError,
+  getGroupInsights,
+  getParticipantAssessmentDetail,
+  GROUP_INSIGHTS_WINDOWS,
+  listAssessmentCatalog,
+  listParticipantAssessmentInvitations,
+  listStaffAccounts,
+  sendParticipantAssessmentInvitation,
+  type AssessmentInvitationItem,
+  type GrantableStaffRole,
+  type GroupInsightsPayload,
+  type GroupInsightsWindow,
+  type ParticipantAssessmentDetail,
+  type ResearchAssessmentCatalogItem,
+  type StaffAccountItem,
+  type StaffAccountRole,
+} from "../services/domains/researchSyncApi";
 import { displayActorRole, displayNotificationRetry, displayQualityStatus, displayStatus, displayWorkAction, displayWorkPriority, displayWorkQueue } from "../utils/displayLabels";
 import type {
   AssessmentProfilePosition,
@@ -151,6 +170,62 @@ function isOpenProfileReview(item: StudentProfileRecord) {
   return Boolean(item.requires_review) && !["reviewed", "closed"].includes(latestStatus || "");
 }
 
+const GROUP_WINDOW_LABELS: Record<GroupInsightsWindow, string> = {
+  30: "近 30 天",
+  90: "近 90 天",
+  180: "近 180 天",
+  365: "近一年",
+};
+
+const INVITATION_STATE_LABELS: Record<string, string> = {
+  sent: "未读",
+  read: "已读，还没填",
+  completed: "已填写",
+  withdrawn: "已撤回",
+};
+
+const STAFF_ROLE_LABELS: Record<string, string> = {
+  parent: "普通账号",
+  researcher: "研究员",
+  supervisor: "督导",
+  admin: "总管理",
+};
+
+const STAFF_ROLE_FILTERS: ReadonlyArray<{ id: StaffAccountRole | ""; label: string }> = [
+  { id: "", label: "全部" },
+  { id: "researcher", label: "研究员" },
+  { id: "supervisor", label: "督导" },
+  { id: "parent", label: "普通账号" },
+];
+
+const STAFF_ROLE_ACTIONS: Record<string, ReadonlyArray<{ role: GrantableStaffRole; label: string }>> = {
+  parent: [
+    { role: "researcher", label: "授予研究员" },
+    { role: "supervisor", label: "授予督导" },
+  ],
+  researcher: [
+    { role: "supervisor", label: "改为督导" },
+    { role: "parent", label: "收回资格" },
+  ],
+  supervisor: [
+    { role: "researcher", label: "改为研究员" },
+    { role: "parent", label: "收回资格" },
+  ],
+};
+
+function sharePercent(value: number | null | undefined): string {
+  return `${Math.round(Number(value || 0) * 100)}%`;
+}
+
+function barPercent(value: number | null | undefined, max: number): string {
+  const ratio = Number(value || 0) / Math.max(max, 1e-9);
+  return `${Math.max(6, Math.min(100, Math.round(ratio * 100)))}%`;
+}
+
+function fixedMetric(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : Number(value).toFixed(2);
+}
+
 export function ResearchDashboard() {
   const [adminToken, setAdminToken] = useState(getStoredAdminToken);
   const [participantSearch, setParticipantSearch] = useState("");
@@ -197,8 +272,44 @@ export function ResearchDashboard() {
     operations: null,
   });
 
+  const currentAuthUser = getStoredAuthUser();
+  const isAdminOwner = currentAuthUser?.role === "admin";
+  const canInviteAssessments = Boolean(
+    currentAuthUser && ["researcher", "supervisor", "admin"].includes(currentAuthUser.role),
+  );
+
+  // ① 群体趋势洞察（双端同步）
+  const [groupPanelOpen, setGroupPanelOpen] = useState(false);
+  const [groupWindow, setGroupWindow] = useState<GroupInsightsWindow>(90);
+  const [groupInsights, setGroupInsights] = useState<GroupInsightsPayload | null>(null);
+  const [groupInsightsStatus, setGroupInsightsStatus] = useState<LoadStatus>("idle");
+  const [groupInsightsMessage, setGroupInsightsMessage] = useState("");
+
+  // ② 参与者测评逐题答卷检视 & 定向量表邀请（双端同步）
+  const [assessmentCatalog, setAssessmentCatalog] = useState<ResearchAssessmentCatalogItem[]>([]);
+  const [assessmentCatalogLoaded, setAssessmentCatalogLoaded] = useState(false);
+  const [selectedAssessmentDetail, setSelectedAssessmentDetail] = useState<ParticipantAssessmentDetail | null>(null);
+  const [assessmentDetailLoadingId, setAssessmentDetailLoadingId] = useState("");
+  const [assessmentDetailError, setAssessmentDetailError] = useState("");
+  const [invitePanelOpen, setInvitePanelOpen] = useState(false);
+  const [selectedInviteWorksheetId, setSelectedInviteWorksheetId] = useState("");
+  const [dossierInvitations, setDossierInvitations] = useState<AssessmentInvitationItem[]>([]);
+  const [invitationStatus, setInvitationStatus] = useState<LoadStatus>("idle");
+  const [invitationMessage, setInvitationMessage] = useState("");
+  const [sendingInvitation, setSendingInvitation] = useState(false);
+
+  // ③ 项目组成员角色授权管理（仅 admin 可见，双端同步）
+  const [staffPanelOpen, setStaffPanelOpen] = useState(false);
+  const [staffQuery, setStaffQuery] = useState("");
+  const [staffRoleFilter, setStaffRoleFilter] = useState<StaffAccountRole | "">("");
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccountItem[]>([]);
+  const [staffTotal, setStaffTotal] = useState(0);
+  const [staffStatus, setStaffStatus] = useState<LoadStatus>("idle");
+  const [staffMessage, setStaffMessage] = useState("");
+  const [staffBusyId, setStaffBusyId] = useState("");
+
   const latestDiary = state.diaries[0];
-  const canManageSensitiveWorkItems = Boolean(adminToken.trim()) || ["admin", "supervisor"].includes(getStoredAuthUser()?.role || "");
+  const canManageSensitiveWorkItems = Boolean(adminToken.trim()) || ["admin", "supervisor"].includes(currentAuthUser?.role || "");
   const latestGoal = state.goals[0];
   const activeGoals = useMemo(() => state.goals.filter((goal) => goal.status === "active"), [state.goals]);
   const completedCheckins = useMemo(() => state.checkins.filter((checkin) => checkin.completed === 1), [state.checkins]);
@@ -498,6 +609,16 @@ export function ResearchDashboard() {
     }
   }
 
+  function resetParticipantSyncState() {
+    setSelectedAssessmentDetail(null);
+    setAssessmentDetailLoadingId("");
+    setAssessmentDetailError("");
+    setInvitePanelOpen(false);
+    setDossierInvitations([]);
+    setInvitationStatus("idle");
+    setInvitationMessage("");
+  }
+
   async function searchParticipants() {
     try {
       const payload = await api.listResearchParticipants(
@@ -510,6 +631,7 @@ export function ResearchDashboard() {
         : null;
       setParticipantDossier(selected);
       setParticipantModule(null);
+      resetParticipantSyncState();
     } catch (error) {
       setState((current) => ({
         ...current,
@@ -523,6 +645,7 @@ export function ResearchDashboard() {
     try {
       setParticipantDossier(await api.getResearchParticipant(userId, getStoredAdminToken().trim()));
       setParticipantModule(null);
+      resetParticipantSyncState();
     } catch (error) {
       setState((current) => ({
         ...current,
@@ -535,6 +658,8 @@ export function ResearchDashboard() {
   async function loadParticipantModule(moduleKey: ResearchParticipantModuleKey, page = 1) {
     if (!participantDossier) return;
     setParticipantModuleStatus("loading");
+    setSelectedAssessmentDetail(null);
+    setAssessmentDetailError("");
     try {
       const payload = await api.getResearchParticipantModule(
         participantDossier.participant.user_id,
@@ -549,6 +674,176 @@ export function ResearchDashboard() {
     } catch (error) {
       setParticipantModuleStatus("error");
       setState((current) => ({ ...current, status: "error", message: formatSafeHomeError(error, "该档案标签暂时无法读取。") }));
+    }
+  }
+
+  async function loadGroupInsightsPanel(windowDays: GroupInsightsWindow = groupWindow) {
+    setGroupWindow(windowDays);
+    setGroupInsightsStatus("loading");
+    setGroupInsightsMessage("");
+    try {
+      const payload = await getGroupInsights(windowDays, getStoredAdminToken().trim());
+      setGroupInsights(payload);
+      setGroupInsightsStatus("success");
+    } catch (error) {
+      setGroupInsightsStatus("error");
+      setGroupInsightsMessage(formatResearchSyncError(error, "群体趋势洞察暂时无法读取。"));
+    }
+  }
+
+  function toggleGroupInsightsPanel() {
+    const next = !groupPanelOpen;
+    setGroupPanelOpen(next);
+    if (next && !groupInsights && groupInsightsStatus !== "loading") {
+      void loadGroupInsightsPanel(groupWindow);
+    }
+  }
+
+  async function inspectParticipantAssessment(resultId: string) {
+    if (!participantDossier || !resultId) return;
+    if (selectedAssessmentDetail?.id === resultId) {
+      setSelectedAssessmentDetail(null);
+      setAssessmentDetailError("");
+      return;
+    }
+    setAssessmentDetailLoadingId(resultId);
+    setAssessmentDetailError("");
+    try {
+      const detail = await getParticipantAssessmentDetail(
+        participantDossier.participant.user_id,
+        resultId,
+        getStoredAdminToken().trim(),
+      );
+      setSelectedAssessmentDetail(detail);
+    } catch (error) {
+      setAssessmentDetailError(formatResearchSyncError(error, "该份量表逐题答卷暂时无法读取。"));
+    } finally {
+      setAssessmentDetailLoadingId("");
+    }
+  }
+
+  async function loadDossierInvitations(userId: string) {
+    setInvitationStatus("loading");
+    setInvitationMessage("");
+    try {
+      const [catalogItems, invitations] = await Promise.all([
+        assessmentCatalogLoaded
+          ? Promise.resolve(assessmentCatalog)
+          : listAssessmentCatalog(getStoredAdminToken().trim()),
+        listParticipantAssessmentInvitations(userId, getStoredAdminToken().trim()),
+      ]);
+      if (!assessmentCatalogLoaded) {
+        setAssessmentCatalog(catalogItems);
+        setAssessmentCatalogLoaded(true);
+        setSelectedInviteWorksheetId((current) => current || catalogItems[0]?.id || "");
+      }
+      setDossierInvitations(invitations);
+      setInvitationStatus("success");
+    } catch (error) {
+      setInvitationStatus("error");
+      setInvitationMessage(formatResearchSyncError(error, "量表目录或邀请记录暂时无法读取。"));
+    }
+  }
+
+  function toggleInvitePanel() {
+    if (!participantDossier) return;
+    const next = !invitePanelOpen;
+    setInvitePanelOpen(next);
+    if (next) {
+      void loadDossierInvitations(participantDossier.participant.user_id);
+    }
+  }
+
+  async function submitAssessmentInvitation() {
+    if (!participantDossier || !selectedInviteWorksheetId || sendingInvitation) return;
+    const targetScale = assessmentCatalog.find((item) => item.id === selectedInviteWorksheetId);
+    const label = targetScale ? `《${targetScale.title}》` : selectedInviteWorksheetId;
+    const confirmed = window.confirm(
+      `${label}会发送到该参与者的消息中心，填写与否由对方自愿决定。确定发送吗？`,
+    );
+    if (!confirmed) return;
+    setSendingInvitation(true);
+    setInvitationMessage("");
+    try {
+      await sendParticipantAssessmentInvitation(
+        participantDossier.participant.user_id,
+        selectedInviteWorksheetId,
+        getStoredAdminToken().trim(),
+      );
+      setInvitationMessage(`已向参与者发送 ${label} 测评邀请。`);
+      await loadDossierInvitations(participantDossier.participant.user_id);
+    } catch (error) {
+      setInvitationStatus("error");
+      setInvitationMessage(formatResearchSyncError(error, "定向量表邀请发送失败。"));
+    } finally {
+      setSendingInvitation(false);
+    }
+  }
+
+  async function loadStaffAccountsPanel(
+    reset: boolean,
+    overrides?: { q?: string; role?: StaffAccountRole | "" },
+  ) {
+    if (!isAdminOwner) return;
+    const nextQuery = overrides?.q !== undefined ? overrides.q : staffQuery;
+    const nextRole = overrides?.role !== undefined ? overrides.role : staffRoleFilter;
+    const offset = reset ? 0 : staffAccounts.length;
+    setStaffStatus("loading");
+    setStaffMessage("");
+    try {
+      const page = await listStaffAccounts({
+        q: nextQuery.trim() || undefined,
+        role: nextRole || undefined,
+        limit: 20,
+        offset,
+      });
+      setStaffAccounts((current) => (reset ? page.items : [...current, ...page.items]));
+      setStaffTotal(page.total);
+      setStaffStatus("success");
+    } catch (error) {
+      setStaffStatus("error");
+      setStaffMessage(formatResearchSyncError(error, "项目组成员账号列表暂时无法读取。"));
+    }
+  }
+
+  function toggleStaffPanel() {
+    if (!isAdminOwner) return;
+    const next = !staffPanelOpen;
+    setStaffPanelOpen(next);
+    if (next && staffStatus === "idle") {
+      void loadStaffAccountsPanel(true);
+    }
+  }
+
+  async function handleChangeStaffRole(account: StaffAccountItem, nextRole: GrantableStaffRole) {
+    if (!isAdminOwner || staffBusyId || !account.grantable) return;
+    const displayName = account.nickname || account.id;
+    const currentLabel = STAFF_ROLE_LABELS[account.role] || account.role;
+    const targetLabel = STAFF_ROLE_LABELS[nextRole] || nextRole;
+    const actionDesc =
+      nextRole === "parent"
+        ? `收回「${displayName}」的${currentLabel}资格`
+        : `将「${displayName}」设置为${targetLabel}`;
+    if (!window.confirm(`${actionDesc}？对方会被强制退出登录，重新登录后生效。`)) {
+      return;
+    }
+    setStaffBusyId(account.id);
+    setStaffMessage("");
+    try {
+      const result = await changeStaffAccountRole(account.id, nextRole);
+      setStaffAccounts((current) =>
+        current.map((item) => (item.id === account.id ? result.account : item)),
+      );
+      setStaffMessage(
+        result.changed
+          ? `已更新「${displayName}」为${targetLabel}，对方重新登录后生效。`
+          : `「${displayName}」当前已是${targetLabel}。`,
+      );
+    } catch (error) {
+      setStaffStatus("error");
+      setStaffMessage(formatResearchSyncError(error, "角色变更未能完成，请刷新后重试。"));
+    } finally {
+      setStaffBusyId("");
     }
   }
 
@@ -667,6 +962,17 @@ export function ResearchDashboard() {
         </div>
         <p className="analysisBoundary">这些结果属于离线、脱敏、聚合研究线索；数据不足或质量门禁未通过时只显示状态，不生成个人或家庭结论。</p>
       </section>
+
+      <GroupInsightsSection
+        open={groupPanelOpen}
+        windowDays={groupWindow}
+        status={groupInsightsStatus}
+        message={groupInsightsMessage}
+        payload={groupInsights}
+        onToggle={toggleGroupInsightsPanel}
+        onSelectWindow={(days) => void loadGroupInsightsPanel(days)}
+        onRefresh={() => void loadGroupInsightsPanel(groupWindow)}
+      />
 
       {state.operations ? (
         <section className="operationsPanel" aria-label="研究运营与通知监控">
@@ -896,11 +1202,105 @@ export function ResearchDashboard() {
                 {participantModuleStatus === "loading" ? <div className="emptyState">正在按需读取当前标签…</div> : null}
                 {participantModule ? (
                   <>
-                    <DossierModuleSection title={participantModule.module_label} items={participantModule.items} primaryKeys={["title", "worksheet_title", "scene", "card_id", "status", "created_at"]} />
+                    <DossierModuleSection
+                      title={participantModule.module_label}
+                      items={participantModule.items}
+                      primaryKeys={["title", "worksheet_title", "total_score", "scene", "card_id", "status", "created_at"]}
+                      isAssessmentModule={participantModule.module === "assessments"}
+                      selectedAssessmentDetail={selectedAssessmentDetail}
+                      loadingAssessmentId={assessmentDetailLoadingId}
+                      assessmentDetailError={assessmentDetailError}
+                      onInspectAssessment={(resultId) => void inspectParticipantAssessment(resultId)}
+                    />
                     {participantModule.has_more ? <button type="button" className="secondaryButton" onClick={() => void loadParticipantModule(participantModule.module, participantModule.page + 1)}>加载下一页</button> : null}
                     <p className="analysisBoundary">{participantModule.boundary_notice}</p>
                   </>
                 ) : <div className="emptyState">选择一个标签后才会读取详情，避免一次加载全部长文本。</div>}
+
+                <section className="guidanceBox" aria-label="定向量表邀请与发送记录" style={{ marginTop: "12px" }}>
+                  <div className="sectionTitleRow">
+                    <h4>定向量表邀请（双端同步）</h4>
+                    <button
+                      type="button"
+                      className="secondaryButton"
+                      onClick={toggleInvitePanel}
+                    >
+                      {invitePanelOpen ? "收起邀请面板" : "展开定向量表邀请"}
+                    </button>
+                  </div>
+                  {invitePanelOpen ? (
+                    <div style={{ display: "grid", gap: "10px", marginTop: "10px" }}>
+                      {invitationMessage ? (
+                        <div className={`status compact ${invitationStatus === "error" ? "error" : "success"}`}>
+                          {invitationMessage}
+                        </div>
+                      ) : null}
+                      {canInviteAssessments ? (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "flex-end" }}>
+                          <label className="tokenField" style={{ flex: "1 1 220px", margin: 0 }}>
+                            选择测一测开放量表
+                            <select
+                              value={selectedInviteWorksheetId}
+                              onChange={(event) => setSelectedInviteWorksheetId(event.target.value)}
+                              disabled={invitationStatus === "loading" || assessmentCatalog.length === 0}
+                            >
+                              {assessmentCatalog.length === 0 ? (
+                                <option value="">暂无可发放量表</option>
+                              ) : null}
+                              {assessmentCatalog.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                  {item.title}（{item.question_count} 题）
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            className="primaryButton"
+                            disabled={!selectedInviteWorksheetId || sendingInvitation}
+                            onClick={() => void submitAssessmentInvitation()}
+                          >
+                            {sendingInvitation ? "发送中..." : "发送量表邀请"}
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="muted">发送量表邀请需要正式的研究员、督导或总管理账号；当前仅可查看历史发送记录。</p>
+                      )}
+                      <div>
+                        <div className="sectionTitleRow">
+                          <strong>历史邀请记录</strong>
+                          <span className="countBadge">{dossierInvitations.length} 条</span>
+                        </div>
+                        {invitationStatus === "loading" ? (
+                          <div className="emptyState">正在读取量表邀请记录...</div>
+                        ) : dossierInvitations.length > 0 ? (
+                          <div className="dossierModuleList">
+                            {dossierInvitations.map((inv) => (
+                              <article className="dossierRecord" key={inv.id}>
+                                <div className="dossierField">
+                                  <span>量表</span>
+                                  <p>{inv.worksheet_title || inv.title}</p>
+                                </div>
+                                <div className="dossierField">
+                                  <span>状态</span>
+                                  <p>{INVITATION_STATE_LABELS[inv.state] || inv.state}</p>
+                                </div>
+                                <div className="dossierField">
+                                  <span>时间</span>
+                                  <p>{formatTime(inv.state === "completed" ? inv.completed_at : inv.created_at)}</p>
+                                </div>
+                              </article>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="emptyState">暂未向该参与者发送过定向量表邀请。</p>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="muted">支持从“测一测”开放量表目录向该参与者定向推送测评邀请，并追踪未读/已读/已填写状态。</p>
+                  )}
+                </section>
                 <p className="analysisBoundary">{participantDossier.boundary_notice}</p>
               </>
             ) : (
@@ -1180,6 +1580,28 @@ export function ResearchDashboard() {
 
       </details>
 
+      {isAdminOwner ? (
+        <StaffAccountsSection
+          open={staffPanelOpen}
+          query={staffQuery}
+          roleFilter={staffRoleFilter}
+          items={staffAccounts}
+          total={staffTotal}
+          status={staffStatus}
+          message={staffMessage}
+          busyId={staffBusyId}
+          onToggle={toggleStaffPanel}
+          onQueryChange={setStaffQuery}
+          onSearch={() => void loadStaffAccountsPanel(true)}
+          onSelectRoleFilter={(role) => {
+            setStaffRoleFilter(role);
+            void loadStaffAccountsPanel(true, { role });
+          }}
+          onLoadMore={() => void loadStaffAccountsPanel(false)}
+          onChangeRole={(account, nextRole) => void handleChangeStaffRole(account, nextRole)}
+        />
+      ) : null}
+
       <section className="guidanceBox" aria-label="研究者平台边界">
         <h2>平台边界</h2>
         <p>
@@ -1272,10 +1694,20 @@ function DossierModuleSection({
   title,
   items = [],
   primaryKeys,
+  isAssessmentModule = false,
+  selectedAssessmentDetail = null,
+  loadingAssessmentId = "",
+  assessmentDetailError = "",
+  onInspectAssessment,
 }: {
   title: string;
   items?: Array<Record<string, unknown>>;
   primaryKeys: string[];
+  isAssessmentModule?: boolean;
+  selectedAssessmentDetail?: ParticipantAssessmentDetail | null;
+  loadingAssessmentId?: string;
+  assessmentDetailError?: string;
+  onInspectAssessment?: (resultId: string) => void;
 }) {
   return (
     <section className="dossierModule">
@@ -1283,23 +1715,499 @@ function DossierModuleSection({
         <h4>{title}</h4>
         <span className="countBadge">{items.length} 条</span>
       </div>
+      {isAssessmentModule && assessmentDetailError ? (
+        <div className="status compact error">{assessmentDetailError}</div>
+      ) : null}
       {items.length ? (
         <div className="dossierModuleList">
-          {items.slice(0, 20).map((item, index) => (
-            <article className="dossierRecord" key={String(item.id || index)}>
-              {primaryKeys.map((key) =>
-                item[key] !== undefined && item[key] !== null && item[key] !== "" ? (
-                  <div className="dossierField" key={key}>
-                    <span>{DOSSIER_FIELD_LABELS[key] || key}</span>
-                    <p>{dossierValue(item[key])}</p>
+          {items.slice(0, 20).map((item, index) => {
+            const itemId = typeof item.id === "string" ? item.id : "";
+            const isExpanded = Boolean(isAssessmentModule && itemId && selectedAssessmentDetail?.id === itemId);
+            const isLoading = Boolean(isAssessmentModule && itemId && loadingAssessmentId === itemId);
+            return (
+              <article className="dossierRecord" key={String(item.id || index)}>
+                {primaryKeys.map((key) =>
+                  item[key] !== undefined && item[key] !== null && item[key] !== "" ? (
+                    <div className="dossierField" key={key}>
+                      <span>{DOSSIER_FIELD_LABELS[key] || key}</span>
+                      <p>{key === "created_at" ? formatTime(String(item[key])) : dossierValue(item[key])}</p>
+                    </div>
+                  ) : null,
+                )}
+                {isAssessmentModule && itemId && onInspectAssessment ? (
+                  <div style={{ marginTop: "8px", width: "100%" }}>
+                    <button
+                      type="button"
+                      className="secondaryButton"
+                      disabled={isLoading}
+                      onClick={() => onInspectAssessment(itemId)}
+                    >
+                      {isLoading ? "读取答卷中..." : isExpanded ? "收起逐题答卷" : "查看逐题答卷"}
+                    </button>
+                    {isExpanded && selectedAssessmentDetail ? (
+                      <div
+                        className="guidanceBox"
+                        aria-label="参与者单次测评逐题答卷"
+                        style={{ marginTop: "10px", display: "grid", gap: "8px" }}
+                      >
+                        <div className="sectionTitleRow">
+                          <strong>{selectedAssessmentDetail.worksheet_title}</strong>
+                          <span className="countBadge">
+                            {selectedAssessmentDetail.total_score !== null && selectedAssessmentDetail.total_score !== undefined
+                              ? `总分 ${selectedAssessmentDetail.total_score}`
+                              : "逐题明细"}
+                          </span>
+                        </div>
+                        {selectedAssessmentDetail.result_summary ? (
+                          <p className="muted">{selectedAssessmentDetail.result_summary}</p>
+                        ) : null}
+                        {selectedAssessmentDetail.dimensions.length > 0 ? (
+                          <div className="operationsDetails" aria-label="维度得分">
+                            {selectedAssessmentDetail.dimensions.map((dim) => {
+                              const rangeText =
+                                dim.score_range &&
+                                dim.score_range.minimum !== null &&
+                                dim.score_range.minimum !== undefined
+                                  ? `（${dim.score_range.minimum}–${dim.score_range.maximum ?? ""}）`
+                                  : "";
+                              return (
+                                <span key={`${dim.label}-${String(dim.score)}`}>
+                                  {dim.label}：{dim.score ?? "—"}{rangeText}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                        {selectedAssessmentDetail.answers.length > 0 ? (
+                          <ol style={{ margin: 0, paddingLeft: "20px", display: "grid", gap: "6px" }}>
+                            {selectedAssessmentDetail.answers.map((ans, ansIndex) => (
+                              <li key={`${ansIndex}-${ans.question_id}`} style={{ wordBreak: "break-word" }}>
+                                <div>{ans.prompt}</div>
+                                <strong style={{ fontSize: "0.95em" }}>作答：{ans.answer || "未作答"}</strong>
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p className="emptyState">该次测评未保存逐题作答记录。</p>
+                        )}
+                      </div>
+                    ) : null}
                   </div>
-                ) : null,
-              )}
-            </article>
-          ))}
+                ) : null}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <p className="emptyState">暂无{title}。</p>
+      )}
+    </section>
+  );
+}
+
+function GroupInsightsSection({
+  open,
+  windowDays,
+  status,
+  message,
+  payload,
+  onToggle,
+  onSelectWindow,
+  onRefresh,
+}: {
+  open: boolean;
+  windowDays: GroupInsightsWindow;
+  status: LoadStatus;
+  message: string;
+  payload: GroupInsightsPayload | null;
+  onToggle: () => void;
+  onSelectWindow: (days: GroupInsightsWindow) => void;
+  onRefresh: () => void;
+}) {
+  const maxEmotionCount =
+    payload && payload.availability === "available"
+      ? Math.max(1, ...payload.affect.emotions.map((item) => item.participant_count))
+      : 1;
+  const maxSceneCount =
+    payload && payload.availability === "available"
+      ? Math.max(1, ...payload.affect.scenes.map((item) => item.participant_count))
+      : 1;
+
+  return (
+    <section className="guidanceBox" id="overview-group-insights" aria-label="群体趋势洞察面板">
+      <div className="sectionTitleRow">
+        <div>
+          <p className="eyebrow">双端同步 · 群体趋势洞察</p>
+          <h2>群体趋势洞察面板（去标识化聚合）</h2>
+        </div>
+        <div className="dashboardActions">
+          {open ? (
+            <button
+              type="button"
+              className="secondaryButton"
+              disabled={status === "loading"}
+              onClick={onRefresh}
+            >
+              {status === "loading" ? "同步中..." : "刷新洞察"}
+            </button>
+          ) : null}
+          <button type="button" className="primaryButton" onClick={onToggle}>
+            {open ? "收起群体洞察" : "展开群体趋势洞察"}
+          </button>
+        </div>
+      </div>
+
+      {!open ? (
+        <p className="muted">
+          与小程序端一致的 30 / 90 / 180 / 365 天群体趋势聚合视图，仅纳入明确研究授权的成人记录，含小样本阈值保护且不含原文与个体指标。
+        </p>
+      ) : (
+        <div style={{ display: "grid", gap: "14px", marginTop: "12px" }}>
+          <div className="operationsDetails" aria-label="群体统计时间窗口">
+            {GROUP_INSIGHTS_WINDOWS.map((days) => (
+              <button
+                key={days}
+                type="button"
+                className={windowDays === days ? "primaryButton" : "secondaryButton"}
+                disabled={status === "loading"}
+                onClick={() => onSelectWindow(days)}
+              >
+                {GROUP_WINDOW_LABELS[days]}
+              </button>
+            ))}
+          </div>
+
+          {status === "loading" ? <div className="status compact loading">正在汇总 {GROUP_WINDOW_LABELS[windowDays]} 群体趋势...</div> : null}
+          {status === "error" && message ? <div className="status compact error">{message}</div> : null}
+
+          {payload ? (
+            <>
+              <div className="operationsDetails">
+                <span>范围：{payload.scope === "assigned_participants" ? "分配给我的参与者" : "全部授权参与者"}</span>
+                <span>窗口：{GROUP_WINDOW_LABELS[windowDays]}</span>
+                <span>生成时间：{formatTime(payload.generated_at)}</span>
+                <span>
+                  保护阈值：总人数 ≥ {payload.thresholds.minimum_participants} · 单项 ≥ {payload.thresholds.minimum_cell_participants} · 单周 ≥ {payload.thresholds.minimum_week_participants}
+                </span>
+              </div>
+              {payload.consent_rule ? <p className="muted">{payload.consent_rule}</p> : null}
+
+              {payload.availability === "suppressed" ? (
+                <div className="emptyState">
+                  <strong>已触发小样本隐私保护（{payload.participant_count_band}）</strong>
+                  <p>{payload.reason}</p>
+                </div>
+              ) : (
+                <>
+                  {payload.summary_text ? <p><strong>{payload.summary_text}</strong></p> : null}
+                  {payload.excluded_record_count > 0 ? (
+                    <p className="muted">另有 {payload.excluded_record_count} 条记录缺少场景、情绪或有效强度，未计入汇总。</p>
+                  ) : null}
+
+                  <div className="metricGrid" aria-label="群体趋势核心指标">
+                    <article className="metricCard">
+                      <span>纳入参与者</span>
+                      <strong>{payload.participant_count} 人</strong>
+                    </article>
+                    <article className="metricCard">
+                      <span>可汇总记录</span>
+                      <strong>{payload.usable_record_count} 条</strong>
+                    </article>
+                    <article className="metricCard">
+                      <span>平均情绪强度</span>
+                      <strong>{payload.affect.average_intensity ?? "—"} / 10</strong>
+                    </article>
+                    <article className="metricCard">
+                      <span>中位情绪强度</span>
+                      <strong>{payload.affect.median_intensity ?? "—"} / 10</strong>
+                    </article>
+                  </div>
+
+                  <div className="dashboardGrid overviewGrid">
+                    <section className="listPanel" aria-label="高频情绪分布">
+                      <h3>高频情绪分布</h3>
+                      {payload.affect.emotions.length > 0 ? (
+                        <div style={{ display: "grid", gap: "8px" }}>
+                          {payload.affect.emotions.map((row) => (
+                            <div key={row.label}>
+                              <div className="detailRow">
+                                <span>{row.label}</span>
+                                <span>{row.participant_count} 人 · {row.record_count} 条 · 均值 {row.average_intensity ?? "—"}</span>
+                              </div>
+                              <div style={{ height: "8px", background: "#e6efec", borderRadius: "4px", overflow: "hidden" }}>
+                                <div style={{ width: barPercent(row.participant_count, maxEmotionCount), height: "100%", background: "#2e6f5e" }} />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="emptyState">暂无达到人数阈值的情绪分类。</p>
+                      )}
+                      {payload.affect.emotion_hidden.hidden_category_count > 0 ? (
+                        <p className="muted">另有 {payload.affect.emotion_hidden.hidden_category_count} 种情绪因记录人数不足 {payload.thresholds.minimum_cell_participants} 人未单独列出。</p>
+                      ) : null}
+                    </section>
+
+                    <section className="detailPanel" aria-label="高频场景分布">
+                      <h3>高频场景分布</h3>
+                      {payload.affect.scenes.length > 0 ? (
+                        <div style={{ display: "grid", gap: "8px" }}>
+                          {payload.affect.scenes.map((row) => (
+                            <div key={row.label}>
+                              <div className="detailRow">
+                                <span>{row.label}</span>
+                                <span>{row.participant_count} 人 · {row.record_count} 条 · 均值 {row.average_intensity ?? "—"}</span>
+                              </div>
+                              <div style={{ height: "8px", background: "#e6efec", borderRadius: "4px", overflow: "hidden" }}>
+                                <div style={{ width: barPercent(row.participant_count, maxSceneCount), height: "100%", background: "#4b8575" }} />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="emptyState">暂无达到人数阈值的场景分类。</p>
+                      )}
+                      {payload.affect.scene_hidden.hidden_category_count > 0 ? (
+                        <p className="muted">另有 {payload.affect.scene_hidden.hidden_category_count} 个场景因记录人数不足 {payload.thresholds.minimum_cell_participants} 人未单独列出。</p>
+                      ) : null}
+                    </section>
+                  </div>
+
+                  <div className="dashboardGrid overviewGrid">
+                    <section className="listPanel" aria-label="强度分布与按周趋势">
+                      <h3>情绪强度区间与按周趋势</h3>
+                      <div className="operationsDetails" style={{ marginBottom: "10px" }}>
+                        {payload.affect.intensity_bands.map((band) => (
+                          <span key={band.key}>
+                            {band.label}：{sharePercent(band.record_share)}（{band.record_count} 条）
+                          </span>
+                        ))}
+                      </div>
+                      {payload.affect.weekly_trend.items.length > 0 ? (
+                        <div className="recordList">
+                          {payload.affect.weekly_trend.items.map((week) => (
+                            <div className="detailRow" key={week.week_start}>
+                              <span>{week.week_start} 周</span>
+                              <span>{week.participant_count} 人 · {week.record_count} 条 · 均强 {week.average_intensity ?? "—"}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="emptyState">暂无达到单周人数阈值的周趋势数据。</p>
+                      )}
+                      {payload.affect.weekly_trend.suppressed_week_count > 0 ? (
+                        <p className="muted">
+                          {payload.affect.weekly_trend.suppressed_week_count} 周因人数少于 {payload.affect.weekly_trend.minimum_week_participants} 人已隐藏。
+                        </p>
+                      ) : null}
+                    </section>
+
+                    <section className="detailPanel" aria-label="情绪共现网络与场景关联">
+                      <h3>情绪共现网络与场景关联</h3>
+                      <div className="operationsDetails">
+                        <span>节点 {payload.network.emotion_cooccurrence.node_count}</span>
+                        <span>连边 {payload.network.emotion_cooccurrence.edge_count}</span>
+                        <span>连通分量 {payload.network.emotion_cooccurrence.component_count}</span>
+                        <span>密度 {fixedMetric(payload.network.emotion_cooccurrence.density)}</span>
+                        <span>聚类 {fixedMetric(payload.network.emotion_cooccurrence.average_clustering)}</span>
+                        <span>中心化 {fixedMetric(payload.network.emotion_cooccurrence.degree_centralization)}</span>
+                        <span>
+                          前后稳定{" "}
+                          {payload.network.emotion_cooccurrence.persistence.persistence_rate === null
+                            ? "—"
+                            : sharePercent(payload.network.emotion_cooccurrence.persistence.persistence_rate)}
+                        </span>
+                      </div>
+                      {payload.network.emotion_cooccurrence.central_emotions.length > 0 ? (
+                        <p className="muted">
+                          核心连接情绪：
+                          {payload.network.emotion_cooccurrence.central_emotions
+                            .map((item) => `${item.emotion}（连 ${item.linked_emotion_count} 种）`)
+                            .join("、")}
+                        </p>
+                      ) : null}
+                      {payload.network.scene_emotion.links.length > 0 ? (
+                        <div style={{ display: "grid", gap: "4px", marginTop: "8px" }}>
+                          {payload.network.scene_emotion.links.slice(0, 6).map((link) => (
+                            <div className="detailRow" key={`${link.scene}:${link.emotion}`}>
+                              <span>{link.scene} → {link.emotion}</span>
+                              <span>{link.participant_count} 人 · 场景内 {sharePercent(link.share_in_scene)} · 提升度 {link.lift}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {payload.affect.parent_child.pairs.length > 0 ? (
+                        <div style={{ display: "grid", gap: "4px", marginTop: "8px" }}>
+                          <strong>家长 × 孩子情绪共现（非因果）</strong>
+                          {payload.affect.parent_child.pairs.slice(0, 5).map((pair) => (
+                            <div className="detailRow" key={`${pair.parent_emotion}:${pair.child_emotion}`}>
+                              <span>家长“{pair.parent_emotion}” × 孩子“{pair.child_emotion}”</span>
+                              <span>{pair.participant_count} 人 · {sharePercent(pair.share_of_parent_emotion)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </section>
+                  </div>
+                </>
+              )}
+              <p className="analysisBoundary">{payload.boundary_notice}</p>
+            </>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function StaffAccountsSection({
+  open,
+  query,
+  roleFilter,
+  items,
+  total,
+  status,
+  message,
+  busyId,
+  onToggle,
+  onQueryChange,
+  onSearch,
+  onSelectRoleFilter,
+  onLoadMore,
+  onChangeRole,
+}: {
+  open: boolean;
+  query: string;
+  roleFilter: StaffAccountRole | "";
+  items: StaffAccountItem[];
+  total: number;
+  status: LoadStatus;
+  message: string;
+  busyId: string;
+  onToggle: () => void;
+  onQueryChange: (value: string) => void;
+  onSearch: () => void;
+  onSelectRoleFilter: (role: StaffAccountRole | "") => void;
+  onLoadMore: () => void;
+  onChangeRole: (account: StaffAccountItem, nextRole: GrantableStaffRole) => void;
+}) {
+  return (
+    <section className="guidanceBox" id="overview-staff-accounts" aria-label="项目组成员角色授权管理面板">
+      <div className="sectionTitleRow">
+        <div>
+          <p className="eyebrow">总管理专属 · 双端同步</p>
+          <h2>项目组成员角色授权管理</h2>
+        </div>
+        <button type="button" className="primaryButton" onClick={onToggle}>
+          {open ? "收起角色管理" : "展开角色授权管理"}
+        </button>
+      </div>
+
+      {!open ? (
+        <p className="muted">
+          仅总管理（admin）可见：按昵称或账号编号检索微信快捷登录账号，授予或收回研究员（researcher）与督导（supervisor）角色；角色变更后对方需重新登录生效并写入审计。
+        </p>
+      ) : (
+        <div style={{ display: "grid", gap: "12px", marginTop: "12px" }}>
+          <form
+            className="participantSearch"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSearch();
+            }}
+          >
+            <label>
+              <span>搜索账号（昵称或编号）</span>
+              <input
+                value={query}
+                onChange={(event) => onQueryChange(event.target.value)}
+                placeholder="输入昵称或账号 ID"
+              />
+            </label>
+            <button type="submit" className="primaryButton" disabled={status === "loading"}>
+              {status === "loading" ? "查询中..." : "查找账号"}
+            </button>
+          </form>
+
+          <div className="operationsDetails" aria-label="按角色筛选账号">
+            {STAFF_ROLE_FILTERS.map((filter) => (
+              <button
+                key={filter.id || "all"}
+                type="button"
+                className={roleFilter === filter.id ? "primaryButton" : "secondaryButton"}
+                disabled={status === "loading"}
+                onClick={() => onSelectRoleFilter(filter.id)}
+              >
+                {filter.label}
+              </button>
+            ))}
+            <span className="countBadge">共 {total} 个账号</span>
+          </div>
+
+          {message ? (
+            <div className={`status compact ${status === "error" ? "error" : "success"}`}>{message}</div>
+          ) : null}
+
+          {items.length > 0 ? (
+            <div className="dossierModuleList">
+              {items.map((account) => {
+                const actions = account.grantable ? STAFF_ROLE_ACTIONS[account.role] || [] : [];
+                const lastSeen = String(account.last_login_at || account.created_at || "").slice(0, 10);
+                return (
+                  <article className="dossierRecord" key={account.id}>
+                    <div className="sectionTitleRow" style={{ width: "100%", flexWrap: "wrap", gap: "8px" }}>
+                      <div>
+                        <strong>{account.nickname || "未设置昵称"}</strong>
+                        <p className="muted" style={{ margin: "2px 0 0" }}>
+                          {STAFF_ROLE_LABELS[account.role] || account.role} · 尾号 {account.id.slice(-6)}
+                          {lastSeen ? ` · 最近活跃 ${lastSeen}` : ""}
+                        </p>
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                        {actions.length > 0 ? (
+                          actions.map((action) => (
+                            <button
+                              key={action.role}
+                              type="button"
+                              className="secondaryButton"
+                              disabled={busyId === account.id}
+                              onClick={() => onChangeRole(account, action.role)}
+                            >
+                              {busyId === account.id ? "处理中..." : action.label}
+                            </button>
+                          ))
+                        ) : (
+                          <span className="muted">
+                            {account.role === "admin"
+                              ? "总管理账号"
+                              : "非微信登录账号，此处不可变更资格"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : status === "loading" ? (
+            <div className="emptyState">正在读取项目组账号目录...</div>
+          ) : (
+            <div className="emptyState">当前筛选条件下暂无匹配账号。</div>
+          )}
+
+          {items.length < total ? (
+            <div>
+              <button
+                type="button"
+                className="secondaryButton"
+                disabled={status === "loading"}
+                onClick={onLoadMore}
+              >
+                加载更多账号（已显示 {items.length} / {total}）
+              </button>
+            </div>
+          ) : null}
+        </div>
       )}
     </section>
   );

@@ -2,6 +2,7 @@ const { createSafeHomeApi } = require("../../services/api");
 const { captureAuthSession, isCurrentAuthSession, isLoggedIn, requireLogin } = require("../../utils/authGuard");
 const { loadQuickCards } = require("../../utils/quickCards");
 const quickCardStore = require("../../utils/quickCardStore");
+const { VERSION: SERVICE_CONSENT_VERSION, hasLocalNotice, latest: latestConsent, agreed: consentAgreed } = require("../../utils/serviceConsent");
 const { buildGreeting } = require("../../utils/greeting");
 const { navMetrics } = require("../../utils/nav-metrics");
 
@@ -193,11 +194,38 @@ Page({
     todayJourneyLoading: true,
     todayJourneyError: "",
     // B1 急救卡浮层（docs/11_商业化开发/开发框架.md 第 3 节）
-    quickCard: { show: false, group: "heat", cards: [], loggedIn: false, saveMessage: "" },
+    quickCard: { show: false, group: "heat", cards: [], loadError: false, loggedIn: false, saveMessage: "" },
+    pendingQuickSyncCount: 0,
   },
 
   onLoad() {
     this.setData({ hero: heroLayout() });
+  },
+
+  async hasSilentCheckinConsent() {
+    if (!hasLocalNotice()) return false;
+    if (typeof wx.getPrivacySetting === "function") {
+      const needAuth = await new Promise((resolve) => {
+        wx.getPrivacySetting({
+          success: (res) => resolve(Boolean(res && res.needAuthorization)),
+          fail: () => resolve(true),
+        });
+      });
+      if (needAuth) return false;
+    }
+    const payload = await api.listConsentRecords().catch(() => null);
+    const items = (payload && Array.isArray(payload.items)) ? payload.items : [];
+    if (!items.length) return false;
+    const current = latestConsent(items, "service_data");
+    const withdrawal = Math.max(0, ...items
+      .filter((item) => item.consent_type === "service_data" && !consentAgreed(item))
+      .map((item) => Number(item.event_version || 0)));
+    const matching = items.find((item) => item.consent_type === "service_data"
+      && consentAgreed(item)
+      && item.consent_version === SERVICE_CONSENT_VERSION
+      && item.purpose === "practice_checkin"
+      && Number(item.event_version || 0) > withdrawal);
+    return Boolean(consentAgreed(current) && matching);
   },
 
   onShow() {
@@ -214,10 +242,25 @@ Page({
     }
     this._homeSession = captureAuthSession();
     const privacyNoticeVisible = wx.getStorageSync(PRIVACY_NOTICE_KEY) !== PRIVACY_NOTICE_VERSION;
-    this.setData({ privacyNoticeVisible });
+    const pendingCount = isLoggedIn() ? quickCardStore.listPending().length : 0;
+    this.setData({ privacyNoticeVisible, pendingQuickSyncCount: pendingCount });
     this.refreshHomeData();
-    // 没登录时做过的急救卡记录，登录后在这里补传
-    if (isLoggedIn()) quickCardStore.uploadPending(api).catch(() => {});
+    // 没登录时做过的急救卡记录，先静默确认用户已有打卡知情同意再补传；未同意时改由用户主动点击按钮同步，避免 onShow 弹窗死循环。
+    if (isLoggedIn()) {
+      quickCardStore.uploadPendingEvents(api).catch(() => {});
+      if (pendingCount > 0) {
+        this.hasSilentCheckinConsent()
+          .then((ok) => {
+            if (!ok || this._homeHidden || this._homeDisposed) return;
+            return quickCardStore.uploadPending(api).then(() => {
+              if (!this._homeHidden && !this._homeDisposed) {
+                this.setData({ pendingQuickSyncCount: quickCardStore.listPending().length });
+              }
+            });
+          })
+          .catch(() => {});
+      }
+    }
     if (!privacyNoticeVisible && !this.data.tourVisible && wx.getStorageSync(HOME_TOUR_KEY) !== HOME_TOUR_VERSION) this.startGuide();
   },
 
@@ -231,10 +274,50 @@ Page({
   // 急救卡：第一次点击打开浮层，第二次点分数就开始。没登录也能做，记录先存在手机上。
   openQuickCard(event) {
     const group = (event.detail && event.detail.group) || "heat";
-    this.setData({ quickCard: { show: true, group, cards: [], loggedIn: isLoggedIn(), saveMessage: "" } });
-    loadQuickCards(api, group, (cards) => {
-      if (this.data.quickCard.show && this.data.quickCard.group === group) this.setData({ "quickCard.cards": cards });
+    this.setData({ quickCard: { show: true, group, cards: [], loadError: false, loggedIn: isLoggedIn(), saveMessage: "" } });
+    loadQuickCards(api, group, (cards, meta = {}) => {
+      if (this.data.quickCard.show && this.data.quickCard.group === group) {
+        this.setData({
+          "quickCard.cards": cards,
+          "quickCard.loadError": Boolean(meta.failed) && !cards.length,
+        });
+      }
     });
+  },
+
+  retryQuickCard() {
+    const group = (this.data.quickCard && this.data.quickCard.group) || "heat";
+    this.setData({ "quickCard.loadError": false });
+    loadQuickCards(api, group, (cards, meta = {}) => {
+      if (this.data.quickCard.show && this.data.quickCard.group === group) {
+        this.setData({
+          "quickCard.cards": cards,
+          "quickCard.loadError": Boolean(meta.failed) && !cards.length,
+        });
+      }
+    });
+  },
+
+  syncPendingQuickCards() {
+    if (!isLoggedIn() || this._syncingQuickPending) return;
+    this._syncingQuickPending = true;
+    quickCardStore.uploadPending(api)
+      .then((uploaded) => {
+        const remaining = quickCardStore.listPending().length;
+        this.setData({ pendingQuickSyncCount: remaining });
+        if (uploaded > 0 && remaining === 0) {
+          wx.showToast({ title: "已同步未保存记录", icon: "success" });
+        }
+      })
+      .catch((error) => {
+        const msg = (error && (error.code === "consent_declined" || error.code === "consent_required"))
+          ? "尚未同意数据处理说明，暂未同步"
+          : ((error && error.message) || "暂时没能同步，请稍后再试");
+        wx.showToast({ title: msg, icon: "none" });
+      })
+      .finally(() => {
+        this._syncingQuickPending = false;
+      });
   },
 
   closeQuickCard() {
@@ -242,12 +325,30 @@ Page({
   },
 
   onQuickCardStarted(event) {
-    // 产品事件要登录；后端放行 quick_card_started 以前会失败，不影响练习
-    if (isLoggedIn()) api.trackProductEvent("quick_card_started", { quick_group: event.detail.group }).catch(() => {});
+    const detail = event.detail || {};
+    const metadata = { quick_group: detail.group || "heat" };
+    const clientEventId = `quick_card_started:${detail.card_id || "card"}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    if (!isLoggedIn()) {
+      quickCardStore.addPendingEvent({
+        event_name: "quick_card_started",
+        metadata,
+        client_event_id: clientEventId,
+      });
+      return;
+    }
+    api.trackProductEvent("quick_card_started", metadata, clientEventId).catch(() => {
+      quickCardStore.addPendingEvent({
+        event_name: "quick_card_started",
+        metadata,
+        client_event_id: clientEventId,
+      });
+    });
   },
 
   onQuickCardCompleted(event) {
     const detail = event.detail || {};
+    const metadata = { quick_group: detail.group || "heat" };
+    const clientEventId = `quick_card_completed:${detail.card_id || "card"}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     const record = {
       card_id: detail.card_id,
       completed: true,
@@ -257,15 +358,33 @@ Page({
     };
     if (!isLoggedIn()) {
       quickCardStore.addPending(record);
+      quickCardStore.addPendingEvent({
+        event_name: "quick_card_completed",
+        metadata,
+        client_event_id: clientEventId,
+      });
       this.setData({ "quickCard.saveMessage": "这次记录先存在手机上，登录后会自动保存。" });
       return;
     }
-    api.trackProductEvent("quick_card_completed", { quick_group: detail.group }).catch(() => {});
+    api.trackProductEvent("quick_card_completed", metadata, clientEventId).catch(() => {
+      quickCardStore.addPendingEvent({
+        event_name: "quick_card_completed",
+        metadata,
+        client_event_id: clientEventId,
+      });
+    });
     api.createCheckin(record)
       .then(() => this.setData({ "quickCard.saveMessage": "已保存到练习记录。" }))
-      .catch(() => {
+      .catch((error) => {
+        if (error && (error.code === "consent_declined" || error.code === "consent_required")) {
+          this.setData({ "quickCard.saveMessage": "尚未同意数据处理说明，本次未保存。" });
+          return;
+        }
         quickCardStore.addPending(record);
-        this.setData({ "quickCard.saveMessage": "网络不太好，这次记录先存在手机上，下次打开会自动补上。" });
+        this.setData({
+          "quickCard.saveMessage": "网络不太好，这次记录先存在手机上，下次打开会自动补上。",
+          pendingQuickSyncCount: quickCardStore.listPending().length,
+        });
       });
   },
 
@@ -519,6 +638,7 @@ Page({
   },
 
   openAssessment() { wx.navigateTo({ url: "/pages/assessment/index" }); },
+  openPerfectionismTopic() { wx.navigateTo({ url: "/pages/hot-topics/index?tab=topic" }); },
   openMessages() { wx.navigateTo({ url: "/pages/messages/index" }); },
   openIntegrationTest() { wx.navigateTo({ url: "/pages/integration-test/index" }); },
   openGettingStarted() { wx.navigateTo({ url: "/pages/getting-started/index" }); },

@@ -5,11 +5,11 @@ import hashlib
 import json
 from io import StringIO
 
-from flask import Blueprint, Response, request
+from flask import Blueprint, Response, current_app, request
 
 from database import get_connection, json_dumps, json_loads, load_content_json, now_iso, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_capability, require_role
-from services.privacy_request_service import research_revoked_filter
+from services.privacy_request_service import research_authorized_filter, research_revoked_filter
 from services.research_assessment_service import item_export_rows, person_wide_export_rows, wide_export_rows
 from services.research_text_export_service import (
     ASSESSMENT_TEXT_SOURCE,
@@ -243,7 +243,10 @@ def _active_assessment_ids() -> list[str]:
 
 
 def _append_research_consent_filter(conn, where_clauses: list[str], params: list, column: str = "user_id") -> None:
-    clause, clause_params = research_revoked_filter(conn, column)
+    if current_app.config.get("STRICT_RESEARCH_EXPORT_OPT_IN"):
+        clause, clause_params = research_authorized_filter(conn, column)
+    else:
+        clause, clause_params = research_revoked_filter(conn, column)
     if clause:
         where_clauses.append(clause)
         params.extend(clause_params)
@@ -951,7 +954,14 @@ def export_csv():
                     )
                 rows = _profile_export_rows(rows)
             elif export_type == "records":
-                where_clauses = ["export_allowed = 1"]
+                where_clauses = [
+                    "export_allowed = 1",
+                    "module_type <> 'thermometer_anchor'",
+                    "(module_type <> 'parent_assessment' OR EXISTS ("
+                    "SELECT 1 FROM parent_assessment_submissions p "
+                    "WHERE p.id = records.source_id AND p.user_id = records.user_id "
+                    "AND p.research_consent = 1 AND p.export_allowed = 1))",
+                ]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
                 if user_id:
@@ -1133,10 +1143,7 @@ def export_csv():
                 where_clauses = []
                 params = []
                 if table != "training_cards":
-                    revoked_clause, revoked_params = research_revoked_filter(conn, "user_id")
-                    if revoked_clause:
-                        where_clauses.append(revoked_clause)
-                        params.extend(revoked_params)
+                    _append_research_consent_filter(conn, where_clauses, params, "user_id")
                 if user_id and table != "training_cards":
                     where_clauses.append("user_id = ?")
                     params.append(user_id)

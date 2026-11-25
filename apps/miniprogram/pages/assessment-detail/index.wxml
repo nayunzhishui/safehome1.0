@@ -18,6 +18,17 @@
       </view>
     </view>
 
+    <companion-guide-strip
+      wx:if="{{guideStrip}}"
+      explainer-id="{{guideStrip.explainerId}}"
+      video-url="{{guideStrip.videoUrl}}"
+      title="{{guideStrip.title}}"
+      duration-label="{{guideStrip.durationLabel}}"
+      steps="{{guideStrip.steps}}"
+      writing-prompt="{{guideStrip.writingPrompt}}"
+      dismiss-label="{{guideStrip.dismissLabel}}"
+    />
+
     <view wx:if="{{worksheet.instructions}}" class="p3-notice">
       <text class="p3-notice__body">{{worksheet.instructions}}</text>
     </view>

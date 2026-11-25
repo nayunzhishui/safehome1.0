@@ -4,6 +4,11 @@ from flask import Blueprint, request
 
 from routes.auth_utils import AuthError, auth_error_response, require_login, require_role
 from routes.utils import fail, ok
+from services.participant_safeguard_service import (
+    ParticipantSafeguardError,
+    assert_participant_capability,
+    safeguards_enforced,
+)
 from services.feedback_ledger_service import (
     FeedbackLedgerError,
     apply_feedback_action,
@@ -26,6 +31,8 @@ def create_entry():
         actor = require_login(allow_legacy_admin=False)
         if actor.get("role") not in {"parent", "student"}:
             raise AuthError("当前接口只供参与者本人使用", status=403)
+        if safeguards_enforced():
+            assert_participant_capability(str(actor["id"]), "sensitive_text")
         item, status = create_feedback_entry(
             str(actor["id"]),
             request.get_json(silent=True) or {},
@@ -33,6 +40,8 @@ def create_entry():
         )
     except AuthError as exc:
         return auth_error_response(exc)
+    except ParticipantSafeguardError as exc:
+        return fail(exc.code, exc.message, status=exc.status, details=exc.details)
     except FeedbackLedgerError as exc:
         return _service_error(exc)
     return ok(item, status=status)

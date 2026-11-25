@@ -24,10 +24,22 @@
   letter-spacing: 0.6rpx;
 }
 
-.step-row__text {
+.step-row__copy {
   flex: 1 0 0;
   min-width: 0;
-  padding-top: 2rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.step-row__title {
+  color: var(--p3-ink);
+  font-size: 32rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.step-row__text {
   color: var(--p3-ink);
   font-size: 30rpx;
   line-height: 52rpx;

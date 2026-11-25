@@ -16,7 +16,7 @@
   </view>
 
   <view class="register-section">
-    <p3-section-header title="使用身份" subtitle="学生注册后会先完成未成年人保护确认" />
+    <p3-section-header title="使用身份" subtitle="{{studentEntryEnabled ? '学生注册后会先完成未成年人保护确认' : '当前版本仅面向家长开放注册'}}" />
     <view class="p3-segment" role="radiogroup" aria-label="使用身份">
       <button
         wx:for="{{roleOptions}}"

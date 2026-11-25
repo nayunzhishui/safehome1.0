@@ -9,6 +9,7 @@ reference from the same JSON contract.
 from __future__ import annotations
 
 import argparse
+import importlib
 import inspect
 import json
 import os
@@ -177,8 +178,26 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
         return {"mode": "role", "roles": roles or ALL_AUTHENTICATED_ROLES, "legacy_admin_token": "allow_legacy_admin=True" in role_call.group(1), "showcase_read_bypass": False}
     if "_researcher(" in source:
         return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": method == "GET"}
-    if "require_login(" in source or "_actor()" in source:
-        return {"mode": "authenticated", "roles": ALL_AUTHENTICATED_ROLES, "legacy_admin_token": True, "showcase_read_bypass": method == "GET" and path.startswith("/api/relationship-pilot/")}
+    if "require_login(" in source or "_actor()" in source or "_login_error()" in source:
+        check_source = source
+        if ("_actor()" in source or "_login_error()" in source) and "require_login(" not in source:
+            mod = sys.modules.get(module)
+            if mod is None and module:
+                try:
+                    mod = importlib.import_module(module)
+                except Exception:
+                    mod = None
+            for helper_name in ("_actor", "_login_error"):
+                if f"{helper_name}()" in source and mod is not None and hasattr(mod, helper_name):
+                    check_source += "\n" + _source(getattr(mod, helper_name))
+        login_call = re.search(r"require_login\((.*?)\)", check_source, flags=re.DOTALL)
+        legacy_admin = "allow_legacy_admin=False" not in (login_call.group(1) if login_call else "")
+        return {
+            "mode": "authenticated",
+            "roles": ALL_AUTHENTICATED_ROLES,
+            "legacy_admin_token": legacy_admin,
+            "showcase_read_bypass": method == "GET" and path.startswith("/api/relationship-pilot/"),
+        }
     if any(token in source for token in ["require_user_id(", "resolve_actor_user_id(", "resolve_user_id_for_query(", "require_admin_or_owner(", "resolve_privacy_owner(", "_resolve_message_user_id("]):
         return {"mode": "owner_or_authorized", "roles": ALL_AUTHENTICATED_ROLES, "legacy_admin_token": True, "showcase_read_bypass": False}
     if "require_admin_token(" in source:

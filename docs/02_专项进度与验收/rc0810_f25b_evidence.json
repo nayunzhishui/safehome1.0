@@ -1,33 +1,33 @@
 {
   "schema": "safehome.rc0810.f25b-evidence.v1",
   "phase": "F25-B",
-  "generated_at": "2026-08-26T09:10:39.086840+00:00",
+  "generated_at": "2026-11-17T19:21:45.844310+00:00",
   "engineering_status": "evidence_ready",
   "external_verification_complete": false,
   "production_gate_eligible": false,
   "release_recommendation": "NO_GO",
   "artifact_source": {
-    "commit": "11eeeb253f0fddad17b77eefd9762083b8659d25",
-    "source_tree": "babc4f4c19a7f4494d8df620a4945aa0df747c38",
-    "release_input_sha256": "4cfc3b8bfc06f10c0c09daa1a2e29b68d5ac69ced3e1e8db1ec7a1bf84155d35",
-    "backend_build_context_sha256": "ae280fc705e9f2686ceeab244aa52916391ae413b3d9349505209babe4d1ae36",
+    "commit": "92fbbfb4d8ecad390e380dec8c3ae0cce3b50552",
+    "source_tree": "1fb4c3b8e65267e14f78db338ec5625a301e5c8f",
+    "release_input_sha256": "763862d705a2d709854e2af3d8d35b676822d3ce69bb396844163629c3ac182c",
+    "backend_build_context_sha256": "903396a5f24d7ce08016342266feb5cdb1902780e1084d137b8e42c565e9a668",
     "files": {
-      "apps/miniprogram/app.json": "2dfaa5009db98bd1dcbb7961eda8a1911daf54113b8e2c56ccb645112f8cecaf",
-      "apps/miniprogram/project.config.json": "b5f76b3605b7940c414b44141850aac9302bdba9a8fdea02155a2dbddfee1cad",
+      "apps/miniprogram/app.json": "873aafda66db7ccdd3b9a30d1d95016239bda648554db3590534a194f5ceb7b9",
+      "apps/miniprogram/project.config.json": "63ead8884647399258164c1cefe62a9571d40f70b29a9e2648d91c49bdf8b481",
       "apps/miniprogram/services/cloudConfig.js": "0d3b6a77279b5954783444dad5bf62384d8627df7d9b798fd3e053449673e75f",
       "config/rc0810/miniprogram_cloud_targets.json": "9ed6b32dc52ebecacd0c98f65848ced8376981c68b8e5154ca2ad2a596d5b179",
-      "config/rc0810/miniprogram_page_policy.json": "d8eddf2e0c0c44f1601ffc4ea7d07f36b40ce53b6c4928ed80aa20fc9b46a42c",
-      "content/privacy.md": "8021cb639acfba388c33a0a32f6d36c6c596b8d475c2b7f0c4c22cc053f269e7"
+      "config/rc0810/miniprogram_page_policy.json": "b26cd13895943329b1095457ff5bb387be59d6ccfe90d2b7d74156a987bbdaf1",
+      "content/privacy.md": "e701451d44cb59fcd37bf6a05c08fdb7f5d98333b6339328a9b1356da45c0b9f"
     }
   },
   "artifact_binding": {
     "miniprogram_package": {
-      "path": ".codex_tmp/rc0810/f25b/11eeeb253f0fddad17b77eefd9762083b8659d25/safehome-miniprogram-production.zip",
-      "sha256": "6707a314a86a3f42c5c0e9048a3a7f81bf1a963b488fbbe1866dd9dec7984383",
+      "path": ".codex_tmp/rc0810/f25b/92fbbfb4d8ecad390e380dec8c3ae0cce3b50552/safehome-miniprogram-production.zip",
+      "sha256": "5e1111a0c55e1581a0d212029b7ec90cd3b00d22cc43ac7af25054280dd658e4",
       "status": "evidence_ready",
       "profile": "production",
       "static_journey_gate_passed": true,
-      "size_bytes": 997087
+      "size_bytes": 702226
     },
     "backend_image": {
       "status": "pending_external",
@@ -38,7 +38,7 @@
     "cloudbase_env_id": "prod-d3gl35otiaa7c8d24",
     "cloudbase_service": "flask-gh3l",
     "cloudbase_config_sha256": "9ed6b32dc52ebecacd0c98f65848ced8376981c68b8e5154ca2ad2a596d5b179",
-    "privacy_text_sha256": "8021cb639acfba388c33a0a32f6d36c6c596b8d475c2b7f0c4c22cc053f269e7",
+    "privacy_text_sha256": "e701451d44cb59fcd37bf6a05c08fdb7f5d98333b6339328a9b1356da45c0b9f",
     "base_library_version": "3.8.12"
   },
   "platform_checks": [

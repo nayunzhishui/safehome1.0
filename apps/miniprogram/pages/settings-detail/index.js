@@ -73,6 +73,8 @@ const NOTICE_MAP = {
           "手机号快捷登录（可选）：只在你点击并同意微信授权后获取手机号，并且只保存用于识别账号的手机号摘要，不保存完整手机号。拒绝授权不影响其他登录方式。",
           "账号密码登录：我们只保存经过加密处理的密码校验信息，不保存密码原文。请不要在记录或说明中填写密码。",
           "你主动填写的内容：目标、亲子互动记录（场景、经过、情绪及强度、想法和做法等）、测评作答及结果、练习打卡、阶段复盘和人工支持说明。这些内容可能反映你和孩子的心理状况，属于敏感个人信息。我们会在你首次提交前单独征求同意，只用于保存和回看、生成支持性反馈与练习建议，以及在出现安全提示时由负责人员进行人工关注。",
+          "自定义温度计刻度（可选）：你可以自行填写 0–10 分的个人状态描述（最多 3 条，每条不超过 40 字），仅用于本人在情绪温度计页面对照回看。",
+          "同伴场景汇总计数：按自然周统计记录过同一互动场景的不同用户总数，仅在人数不少于 10 人时在复盘页显示汇总人数（如“本周有 N 位妈妈也记了某场景”），不显示任何个人身份、账号或具体记录内容。",
           "人工支持中的联系方式（可选）：你自愿填写时，只用于负责人员处理该请求时与你联系；一般列表中只显示部分号码。请不要填写他人的联系方式。",
           "本机草稿：部分表单在你同意后，会把尚未提交的内容暂存在你的手机上，提交前不会上传；草稿按账号区分，提交成功后自动清除，你也可以在微信中清除本小程序的缓存来删除它们。",
           "运行与安全日志：为保障账号安全和排查故障，我们记录登录状态、请求时间、请求编号、错误码和同意版本等必要信息，不记录你填写的正文。",
@@ -325,6 +327,8 @@ Page({
     consentLoading: false,
     consentError: "",
     consentBusy: false,
+    anonymousResearchAgreed: false,
+    anonymousResearchRecord: null,
     protectionLoading: false,
     protectionError: "",
     protectionNeedsLogin: false,
@@ -358,7 +362,7 @@ Page({
 
   onShow() {
     this._hidden = false;
-    if (this._readSession && !isCurrentAuthSession(this._readSession)) this.setData({ consentDecisions: [], privacyRequests: [], protectionStatus: null, guardianChildren: [], generatedBindCode: "", bindCodeInput: "" });
+    if (this._readSession && !isCurrentAuthSession(this._readSession)) this.setData({ consentDecisions: [], anonymousResearchAgreed: false, anonymousResearchRecord: null, privacyRequests: [], protectionStatus: null, guardianChildren: [], generatedBindCode: "", bindCodeInput: "" });
     if (this.data.noticeType === "privacy") {
       this.loadPrivacyRequests();
       this.loadConsentDecisions();
@@ -546,13 +550,60 @@ Page({
       ordered.forEach((item) => {
         if (OPTIONAL_CONSENT_LABELS[item.consent_type] && !latest.has(item.consent_type)) latest.set(item.consent_type, item);
       });
-      const consentDecisions = Array.from(latest.values()).map((item) => ({
-        ...item, label: OPTIONAL_CONSENT_LABELS[item.consent_type], agreed: item.agreed === true || item.agreed === 1,
-      }));
-      this.setData({ consentLoading: false, consentDecisions });
+      const anonymousResearchRecord = latest.get("anonymous_research") || null;
+      const anonymousResearchAgreed = Boolean(
+        anonymousResearchRecord && (anonymousResearchRecord.agreed === true || anonymousResearchRecord.agreed === 1),
+      );
+      const consentDecisions = Array.from(latest.values())
+        .filter((item) => item.consent_type !== "anonymous_research")
+        .map((item) => ({
+          ...item, label: OPTIONAL_CONSENT_LABELS[item.consent_type], agreed: item.agreed === true || item.agreed === 1,
+        }));
+      this.setData({
+        consentLoading: false,
+        consentDecisions,
+        anonymousResearchRecord,
+        anonymousResearchAgreed,
+      });
     } catch (error) {
       if (!isCurrent()) return;
-      this.setData({ consentLoading: false, consentError: error.message || "用途决定暂时没有读取成功，请登录或重试。" });
+      this.setData({
+        consentLoading: false,
+        anonymousResearchAgreed: false,
+        consentError: error.message || "用途决定暂时没有读取成功，请登录或重试。",
+      });
+    }
+  },
+
+  async toggleAnonymousResearch(event) {
+    if (this.data.consentBusy) return;
+    if (!isLoggedIn()) {
+      this.setData({ anonymousResearchAgreed: false });
+      wx.showToast({ title: "请先登录后再调整授权", icon: "none" });
+      return;
+    }
+    const nextAgreed = Boolean(event.detail && event.detail.value);
+    const current = this.data.anonymousResearchRecord;
+    this.setData({ consentBusy: true, consentError: "", anonymousResearchAgreed: nextAgreed });
+    try {
+      await api.createConsent({
+        consent_type: "anonymous_research",
+        agreed: nextAgreed,
+        consent_version: "2026.11-research-optin-v1",
+        purpose: "anonymous_research",
+        processor: "safehome",
+        reason: nextAgreed ? "用户在授权管理主动开启匿名研究" : "用户在授权管理主动撤回匿名研究",
+        expected_latest_id: current ? current.id : undefined,
+      });
+      await this.loadConsentDecisions();
+      wx.showToast({ title: nextAgreed ? "已开启匿名研究授权" : "已撤回匿名研究授权", icon: "none" });
+    } catch (error) {
+      this.setData({
+        anonymousResearchAgreed: Boolean(current && (current.agreed === true || current.agreed === 1)),
+        consentError: (error && error.message) || "授权状态更新失败，请稍后重试。",
+      });
+    } finally {
+      this.setData({ consentBusy: false });
     }
   },
 

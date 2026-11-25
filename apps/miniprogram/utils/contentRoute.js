@@ -2,8 +2,8 @@
 const ROUTES = {
   card: (id) => `/pages/checkin/index?card_id=${encodeURIComponent(id)}`,
   course: (id) => `/pages/course-detail/index?id=${encodeURIComponent(id)}`,
+  story: (id) => `/pages/hot-topics/index?id=${encodeURIComponent(id)}`,
   worksheet: (id) => `/pages/assessment-detail/index?id=${encodeURIComponent(id)}`,
-  // TODO(B6-前端): story 指向 pages/hot-topics 的哪个参数；video 用 channel-video 放在哪里；article 怎么打开
 };
 
 function parseContentId(contentId) {

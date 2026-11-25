@@ -1,1 +1,91 @@
-<therapeutic-flow-step ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title}}" description="{{description}}" prompt="{{prompt}}" placeholder="{{placeholder}}" mode="{{mode}}" value="{{value}}" selected="{{selected}}" options="{{options}}" original-text="{{originalText}}" system-text="{{systemText}}" next-label="{{nextLabel}}" save-status="{{saveStatus}}" notice="{{prefillNotice}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind}}" state-title="{{stateTitle}}" state-description="{{stateDescription}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack" />
+<view wx:if="{{selfCheckMode}}" class="p3-page self-check-page" role="main" aria-label="2 分钟自查">
+  <view class="self-check-header">
+    <text class="p3-page-title" role="heading" aria-level="1">最近哪些时刻最耗你？</text>
+    <text class="p3-body p3-text-muted">选 1–2 个就好，也可以都不选。</text>
+  </view>
+
+  <companion-guide-strip
+    explainer-id="{{selfCheckGuide.explainerId}}"
+    video-url="{{selfCheckGuide.videoUrl}}"
+    title="{{selfCheckGuide.title}}"
+    duration-label="{{selfCheckGuide.durationLabel}}"
+    steps="{{selfCheckGuide.steps}}"
+    writing-prompt="{{selfCheckGuide.writingPrompt}}"
+    dismiss-label="{{selfCheckGuide.dismissLabel}}"
+  />
+
+  <view class="self-check-grid" role="group" aria-label="最近容易消耗精力的育儿时刻">
+    <button
+      wx:for="{{selfCheckTiles}}"
+      wx:key="id"
+      class="self-check-tile {{item.selected ? 'self-check-tile--selected' : ''}}"
+      role="checkbox"
+      aria-checked="{{item.selected}}"
+      aria-label="{{item.label}}"
+      data-id="{{item.id}}"
+      bindtap="toggleSelfCheckTile"
+    >
+      <view wx:if="{{item.selected}}" class="self-check-tile__check" aria-hidden="true">
+        <p3-icon name="check" size="18" tone="primary" />
+      </view>
+      <text class="self-check-tile__label">{{item.label}}</text>
+    </button>
+  </view>
+
+  <view class="self-check-section">
+    <p3-section-header title="想多了解一点" subtitle="可选" />
+    <button
+      class="self-check-row"
+      aria-label="再做一份问卷，养育倦怠、自我关怀、情绪回避，每份约 5 分钟，结果分开看"
+      bindtap="openAssessmentsFromSelfCheck"
+    >
+      <p3-icon name="chart" size="24" tone="muted" />
+      <view class="self-check-row__copy">
+        <text class="p3-item-title">再做一份问卷</text>
+        <text class="p3-body-compact">养育倦怠、自我关怀、情绪回避，每份约 5 分钟，结果分开看</text>
+      </view>
+      <text class="self-check-row__action">去看看</text>
+      <p3-icon name="chevron-right" size="18" tone="muted" />
+    </button>
+  </view>
+
+  <view class="self-check-footer">
+    <text class="p3-meta self-check-footer__count" aria-live="polite">{{selectedSelfCheckCount > 0 ? '已选 ' + selectedSelfCheckCount + ' 项' : '可以选 1–2 项，也可以先跳过'}}</text>
+    <button class="p3-btn p3-btn--primary" bindtap="saveSelfCheckAndPractice">保存，看看从哪练起</button>
+    <button class="p3-btn p3-btn--quiet" bindtap="skipSelfCheck">先跳过</button>
+  </view>
+</view>
+<therapeutic-flow-step wx:else ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title}}" description="{{description}}" prompt="{{prompt}}" placeholder="{{placeholder}}" mode="{{mode}}" value="{{value}}" selected="{{selected}}" options="{{options}}" original-text="{{originalText}}" system-text="{{systemText}}" next-label="{{nextLabel}}" save-status="{{saveStatus}}" notice="{{prefillNotice}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind}}" state-title="{{stateTitle}}" state-description="{{stateDescription}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack">
+  <companion-guide-strip
+    slot="guide"
+    explainer-id="{{issueGuide.explainerId}}"
+    video-url="{{issueGuide.videoUrl}}"
+    title="{{issueGuide.title}}"
+    duration-label="{{issueGuide.durationLabel}}"
+    steps="{{issueGuide.steps}}"
+    writing-prompt="{{issueGuide.writingPrompt}}"
+    vague-example="{{issueGuide.vagueExample}}"
+    good-example="{{issueGuide.goodExample}}"
+    dismiss-label="{{issueGuide.dismissLabel}}"
+  />
+  <instant-feedback-card
+    slot="feedback"
+    wx:if="{{instantFeedbackMode}}"
+    mode="{{instantFeedbackMode}}"
+    quality-title="{{qualityCheck.title}}"
+    quality-message="{{qualityCheck.message}}"
+    refine-label="{{qualityCheck.refineLabel}}"
+    submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
+    quote="{{instantFeedback.quote}}"
+    mirror="{{instantFeedback.mirror}}"
+    effort="{{instantFeedback.effort}}"
+    micro-step="{{instantFeedback.microStep}}"
+    primary-action-label="保存并进入下一步"
+    primary-button-style="secondary"
+    secondary-action-label="再改改刚才的话"
+    bind:refine="onQualityRefine"
+    bind:submitanyway="onQualitySubmitAnyway"
+    bind:primaryaction="confirmAndContinue"
+    bind:secondaryaction="onQualityRefine"
+  />
+</therapeutic-flow-step>

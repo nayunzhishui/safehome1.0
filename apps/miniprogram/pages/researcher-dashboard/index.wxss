@@ -96,11 +96,11 @@
 .tab-badge {
   margin-left: 8rpx;
   padding: 0 12rpx;
-  border-radius: 999rpx;
+  border-radius: 10rpx;
   background: var(--p3-warm-soft);
   color: var(--p3-warm-ink);
-  font-size: 22rpx;
-  line-height: 32rpx;
+  font-size: 24rpx;
+  line-height: 36rpx;
 }
 
 .workspace-panel {
@@ -735,8 +735,8 @@
 /* 状态小标签 */
 .priority-pill {
   flex: 0 0 auto;
-  padding: 4rpx 20rpx;
-  border-radius: 999rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 10rpx;
   background: var(--p3-soft);
   color: var(--p3-primary);
   font-size: 24rpx;
@@ -919,13 +919,13 @@
 .bar-row-track {
   overflow: hidden;
   height: 12rpx;
-  border-radius: 999rpx;
+  border-radius: 6rpx;
   background: var(--p3-paper);
 }
 
 .bar-row-fill {
   height: 100%;
-  border-radius: 999rpx;
+  border-radius: 6rpx;
   background: var(--p3-primary);
 }
 
@@ -1097,4 +1097,58 @@
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+}
+
+.admin-orders__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+}
+
+.admin-orders__row {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  min-height: 88rpx;
+  padding: 28rpx 0;
+}
+
+.priority-dot--muted {
+  background: var(--p3-hairline);
+}
+
+.admin-orders__info {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.admin-orders__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.admin-orders__title {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.admin-orders__amount {
+  flex: 0 0 auto;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-orders__action {
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
 }

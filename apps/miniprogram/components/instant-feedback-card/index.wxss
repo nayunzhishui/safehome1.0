@@ -1,0 +1,196 @@
+/* 写后温柔质检与三段式即时回应（UIproduct3 青瓷竹节左脊线 SpineNote · 零阴影 · 零硬编码色） */
+:host {
+  display: block;
+  width: 100%;
+}
+
+.ifc-crisis {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 32rpx 36rpx;
+  border: 1rpx solid var(--p3-risk-ink);
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-risk-soft);
+}
+
+.ifc-crisis__title {
+  display: block;
+  color: var(--p3-risk-ink);
+  font-size: 32rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.ifc-crisis__body {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.ifc-crisis__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.ifc-crisis__step {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.ifc-crisis__btn {
+  margin-top: 8rpx;
+}
+
+.ifc-quality {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 32rpx 36rpx;
+  border: 1rpx solid var(--p3-warm-line);
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-warm-soft);
+}
+
+.ifc-quality__title {
+  display: block;
+  color: var(--p3-warm-ink);
+  font-size: 32rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.ifc-quality__body {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.ifc-quality__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-top: 8rpx;
+}
+
+.ifc-quality__btn {
+  width: 100%;
+}
+
+.ifc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--p3-card);
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-card);
+  background: var(--p3-surface);
+}
+
+.ifc-kicker {
+  display: block;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
+}
+
+.ifc-spine {
+  display: flex;
+  align-items: stretch;
+  gap: 20rpx;
+}
+
+.ifc-spine__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  padding-top: 12rpx;
+  flex: 0 0 auto;
+}
+
+.ifc-spine__joint {
+  width: 20rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: var(--p3-primary);
+}
+
+.ifc-spine__line {
+  flex: 1 0 0;
+  width: 4rpx;
+  min-height: 24rpx;
+  background: var(--p3-primary);
+  opacity: 0.35;
+}
+
+.ifc-spine__sections {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.ifc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.ifc-section--divided {
+  padding-top: 22rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.ifc-section__label {
+  display: block;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.ifc-quote {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 52rpx;
+  overflow-wrap: anywhere;
+}
+
+.ifc-section__body {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  overflow-wrap: anywhere;
+}
+
+.ifc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 8rpx;
+}
+
+.ifc-footnote {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}

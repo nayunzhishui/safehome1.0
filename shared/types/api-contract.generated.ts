@@ -3618,7 +3618,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -3735,7 +3735,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -3800,7 +3800,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -3871,7 +3871,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -3930,7 +3930,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -3989,7 +3989,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -4170,7 +4170,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -4229,7 +4229,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -4291,7 +4291,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -4350,7 +4350,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -4515,6 +4515,7 @@ export const GENERATED_API_ENDPOINTS = [
     "error_codes": [
       "http_error",
       "internal_error",
+      "student_entry_disabled",
       "username_exists",
       "validation_error"
     ],
@@ -4923,6 +4924,64 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "commerce.list_admin_orders_route.get",
+    "method": "GET",
+    "path": "/api/commerce/admin/orders",
+    "handler": "commerce.list_admin_orders_route",
+    "module": "routes.commerce",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "limit",
+        "status"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.commerce.list_admin_orders_route.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "commerce.list_my_entitlements.get",
     "method": "GET",
     "path": "/api/commerce/entitlements/me",
@@ -4937,7 +4996,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -4996,7 +5055,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -5116,7 +5175,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -5148,6 +5207,7 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "age_verification_required",
       "commerce_not_available",
       "forbidden",
       "http_error",
@@ -5177,7 +5237,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -5272,6 +5332,7 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
+      "refund_unavailable",
       "unauthorized"
     ],
     "enum_refs": [],
@@ -5288,14 +5349,18 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "commerce.list_skus",
     "module": "routes.commerce",
     "access": {
-      "mode": "public",
+      "mode": "authenticated",
       "roles": [
-        "public"
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": null,
       "path_parameters": [],
@@ -5324,8 +5389,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5538,6 +5605,61 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "content_map.get_content_library.get",
+    "method": "GET",
+    "path": "/api/content-map/library",
+    "handler": "content_map.get_content_library",
+    "module": "routes.content_map",
+    "access": {
+      "mode": "public",
+      "roles": [
+        "public"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "not_applicable_or_development_legacy",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "scene"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.content_map.get_content_library.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "content_map.get_next_step.get",
     "method": "GET",
     "path": "/api/content-map/next-step",
@@ -5587,6 +5709,171 @@ export const GENERATED_API_ENDPOINTS = [
       "internal_error",
       "not_found",
       "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "content_map.get_phrase_library.get",
+    "method": "GET",
+    "path": "/api/content-map/phrases",
+    "handler": "content_map.get_phrase_library",
+    "module": "routes.content_map",
+    "access": {
+      "mode": "public",
+      "roles": [
+        "public"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "not_applicable_or_development_legacy",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "scene"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.content_map.get_phrase_library.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "content_map.get_poster_manifest.get",
+    "method": "GET",
+    "path": "/api/content-map/posters",
+    "handler": "content_map.get_poster_manifest",
+    "module": "routes.content_map",
+    "access": {
+      "mode": "public",
+      "roles": [
+        "public"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "not_applicable_or_development_legacy",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.content_map.get_poster_manifest.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "content_map.get_poster_image.get",
+    "method": "GET",
+    "path": "/api/content-map/posters/<edition>/<filename>",
+    "handler": "content_map.get_poster_image",
+    "module": "routes.content_map",
+    "access": {
+      "mode": "public",
+      "roles": [
+        "public"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "not_applicable_or_development_legacy",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "edition",
+        "filename"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.content_map.get_poster_image.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error",
+      "not_found"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -6691,7 +6978,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -6753,7 +7040,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -6785,6 +7072,7 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "entitlement_required",
       "forbidden",
       "http_error",
       "internal_error",
@@ -6813,7 +7101,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -7277,7 +7565,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -7336,7 +7624,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -7396,7 +7684,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -7458,7 +7746,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -7519,7 +7807,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -7901,7 +8189,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -7960,7 +8248,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -8022,7 +8310,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -8664,7 +8952,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -11015,7 +11303,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "self",
@@ -11080,7 +11368,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "self",
@@ -11209,7 +11497,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -27341,7 +27629,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -27583,7 +27871,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -27645,7 +27933,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",

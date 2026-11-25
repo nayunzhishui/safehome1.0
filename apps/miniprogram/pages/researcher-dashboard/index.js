@@ -700,6 +700,12 @@ Page({
     supervisionCase: null,
     supervisionReply: "",
     supervisionBusy: "",
+    ordersPanelOpen: false,
+    adminOrdersLoading: false,
+    adminOrdersError: "",
+    commerceDisabled: false,
+    adminOrders: [],
+    refundingOrderId: "",
   },
 
   async onLoad() {
@@ -766,6 +772,7 @@ Page({
       return Promise.all([this.loadWorkbench(), this.loadDashboard()]);
     }
     if (this.data.activeWorkspace === "analysis") return Promise.all([this.loadGroupInsights(), this.loadAnalysisJobs()]);
+    if (this.data.activeWorkspace === "manage" && this.data.isOwner && this.data.ordersPanelOpen) return this.loadAdminOrders();
     return this.loadWorkbench();
   },
 
@@ -777,6 +784,101 @@ Page({
     if (id === "projects") await this.loadProjectView(this.data.projectView);
     if (id === "analysis" && !this.data.groupInsights) this.loadGroupInsights();
     if (id === "analysis" && !this.data.analysisJobs.length) await this.loadAnalysisJobs();
+  },
+
+  toggleAdminOrdersPanel() {
+    if (!this.data.isOwner) return;
+    const next = !this.data.ordersPanelOpen;
+    this.setData({ ordersPanelOpen: next });
+    if (next && !this.data.adminOrders.length && !this.data.adminOrdersLoading) {
+      this.loadAdminOrders();
+    }
+  },
+
+  async loadAdminOrders() {
+    if (!this.data.isOwner || this.data.adminOrdersLoading) return;
+    this.setData({ adminOrdersLoading: true, adminOrdersError: "", commerceDisabled: false });
+    const ORDER_STATUS_LABELS = {
+      created: "待支付",
+      paid: "已支付",
+      delivered: "已生效",
+      refunded: "已退款",
+      closed: "已关闭",
+    };
+    const SKU_LABELS = {
+      deep_report_single: "近 30 天深度报告",
+      four_week_plan: "四周陪伴方案",
+      full_courses: "全部课程小节",
+    };
+    const resolveSkuLabel = (order) => {
+      if (order.sku_name) return order.sku_name;
+      if (order.sku_snapshot_json) {
+        try {
+          const snap = JSON.parse(order.sku_snapshot_json);
+          if (snap && (snap.title || snap.name)) return snap.title || snap.name;
+        } catch (_err) {
+          // ignore
+        }
+      }
+      return SKU_LABELS[order.sku_id] || order.sku_id || "陪伴方案";
+    };
+    try {
+      const payload = await api.listAdminOrders({ limit: 20 });
+      if (payload && payload.enabled === false) {
+        this.setData({ commerceDisabled: true, adminOrdersLoading: false, adminOrders: [] });
+        return;
+      }
+      const rawItems = Array.isArray(payload)
+        ? payload
+        : (payload && (payload.items || payload.orders)) || [];
+      const adminOrders = rawItems.map((order) => ({
+        ...order,
+        displayOrderNo: order.out_trade_no || order.id,
+        skuLabel: resolveSkuLabel(order),
+        amountText: `¥${(Number(order.amount_fen || 0) / 100).toFixed(2)}`,
+        statusLabel: ORDER_STATUS_LABELS[order.status] || "待核对",
+        createdText: localTime(order.created_at),
+        canRefund: order.status === "paid" || order.status === "delivered",
+      }));
+      this.setData({ adminOrders, adminOrdersLoading: false });
+    } catch (error) {
+      if (error && error.status === 404) {
+        this.setData({ commerceDisabled: true, adminOrdersLoading: false, adminOrders: [] });
+        return;
+      }
+      this.setData({
+        adminOrdersLoading: false,
+        adminOrdersError: (error && error.message) || "订单列表暂时无法读取。",
+      });
+    }
+  },
+
+  refundAdminOrder(event) {
+    if (!this.data.isOwner || this.data.refundingOrderId) return;
+    const orderId = event.currentTarget.dataset.id;
+    const target = this.data.adminOrders.find((item) => item.id === orderId);
+    if (!target || !target.canRefund) return;
+    wx.showModal({
+      title: "退款并收回权益",
+      content: `确认对订单 ${target.displayOrderNo}（${target.amountText}）退款并收回对应权益？`,
+      editable: true,
+      placeholderText: "请输入退款原因（可选）",
+      confirmText: "确认退款",
+      success: async (result) => {
+        if (!result.confirm) return;
+        const reason = String(result.content || "").trim() || "管理员操作退款";
+        this.setData({ refundingOrderId: orderId });
+        try {
+          await api.refundCommerceOrder(orderId, reason);
+          wx.showToast({ title: "已退款并收回权益", icon: "success" });
+          await this.loadAdminOrders();
+        } catch (error) {
+          wx.showToast({ title: (error && error.message) || "退款操作失败", icon: "none" });
+        } finally {
+          this.setData({ refundingOrderId: "" });
+        }
+      },
+    });
   },
 
   // “项目与评估”里分关系试点和评估证据两块，各自第一次打开时才读取。

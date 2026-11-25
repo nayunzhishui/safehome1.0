@@ -8,6 +8,8 @@
 
   <text class="p3-serif-title taf-title" role="heading" aria-level="1">{{title}}</text>
 
+  <slot name="guide"></slot>
+
   <page-state
     wx:if="{{loading}}"
     kind="loading"
@@ -126,6 +128,8 @@
 
     <text wx:if="{{saveStatus}}" class="taf-status" aria-live="polite">{{saveStatus}}</text>
   </view>
+
+  <slot name="feedback"></slot>
 
   <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired'}}" class="taf-actions">
     <button class="p3-btn p3-btn--secondary taf-actions__back" aria-label="返回上一步" bindtap="handleBack">上一步</button>

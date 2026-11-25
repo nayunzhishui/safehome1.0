@@ -58,6 +58,29 @@ def test_commerce_hidden_when_disabled(tmp_path):
     assert client.post("/api/commerce/orders", headers=headers, json={"sku_id": "x"}).status_code == 404
 
 
+def test_course_details_hide_paid_sections_until_entitlement(tmp_path):
+    app = _fresh_app(tmp_path, enabled=True)
+    client = app.test_client()
+    user_id, headers = _register(client, "course-access")
+    database = importlib.import_module("database")
+    path = "/api/courses/understand_child_emotion"
+
+    sections = client.get(path).get_json()["data"]["course"]["sections"]
+    assert sections[0]["body"]
+    assert set(sections[1]) == {"title", "free_preview"}
+
+    timestamp = database.now_iso()
+    with database.get_connection() as conn:
+        conn.execute(
+            "INSERT INTO entitlements (id, user_id, entitlement_type, starts_at, status, created_at, updated_at) "
+            "VALUES ('course-access', ?, 'full_courses', ?, 'active', ?, ?)",
+            (user_id, timestamp, timestamp, timestamp),
+        )
+        conn.commit()
+    sections = client.get(path, headers=headers).get_json()["data"]["course"]["sections"]
+    assert sections[1]["body"] and sections[1]["video"]
+
+
 def test_commerce_order_uses_server_price_and_mock_payment_grants_entitlement(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, enabled=True)
     service = _patch_skus(monkeypatch)
@@ -109,6 +132,8 @@ def test_commerce_refund_revokes_entitlement(tmp_path, monkeypatch):
     called = {}
 
     def fake_refund(self, order, reason):
+        if reason == "合成失败":
+            raise RuntimeError("channel unavailable")
         called["order_id"] = order["id"]
         called["reason"] = reason
         return {"refunded": True}
@@ -128,8 +153,11 @@ def test_commerce_refund_revokes_entitlement(tmp_path, monkeypatch):
         conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
         conn.commit()
 
+    refund_path = f"/api/commerce/orders/{order_id}/refund"
+    assert client.post(refund_path, headers=headers, json={"reason": "合成失败"}).status_code == 503
+    assert client.get(f"/api/commerce/orders/{order_id}", headers=headers).get_json()["data"]["order"]["status"] == "delivered"
     refunded = client.post(
-        f"/api/commerce/orders/{order_id}/refund",
+        refund_path,
         headers=headers,
         json={"reason": "合成测试退款"},
     )
@@ -138,6 +166,8 @@ def test_commerce_refund_revokes_entitlement(tmp_path, monkeypatch):
     assert refunded.get_json()["data"]["order"]["status"] == "refunded"
     assert [item["status"] for item in refunded.get_json()["data"]["entitlements"]] == ["revoked"]
     assert called == {"order_id": order_id, "reason": "合成测试退款"}
+    assert client.post(refund_path, headers=headers, json={"reason": "重复提交"}).status_code == 200
+    assert called["reason"] == "合成测试退款"
     mine = client.get("/api/commerce/entitlements/me", headers=headers).get_json()["data"]["items"]
     assert mine == []
 
@@ -194,6 +224,19 @@ def test_expired_created_orders_are_closed(tmp_path, monkeypatch):
     assert row["status"] == "closed"
     assert client.post("/api/commerce/mock/pay", headers=headers, json={"order_id": order_id}).status_code == 409
 
+    second = client.post(
+        "/api/commerce/orders",
+        headers=headers,
+        json={"sku_id": "deep_report_single", "platform": "android"},
+    ).get_json()["data"]["order_id"]
+    expired_at = (datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat()
+    with service.get_connection() as conn:
+        conn.execute("UPDATE orders SET created_at = ? WHERE id = ?", (expired_at, second))
+        conn.commit()
+    result = client.get(f"/api/commerce/orders/{second}", headers=headers)
+    assert result.get_json()["data"]["order"]["status"] == "closed"
+    assert client.post("/api/commerce/mock/pay", headers=headers, json={"order_id": second}).status_code == 409
+
 
 def test_commerce_rejects_unknown_sku_and_production_provider(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, enabled=True)
@@ -212,3 +255,55 @@ def test_commerce_rejects_unknown_sku_and_production_provider(tmp_path, monkeypa
     provider = importlib.import_module("services.payment_provider")
     with pytest.raises(RuntimeError):
         provider.get_provider("production")
+
+
+def test_commerce_platform_aliases_student_safeguard_and_admin_orders(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, enabled=True)
+    service = importlib.import_module("services.commerce_service")
+    pc_sku = {**FAKE_SKU, "id": "pc_only_sku", "platforms": ["pc"]}
+    monkeypatch.setattr(service, "load_skus", lambda include_off_sale=False: [FAKE_SKU, pc_sku])
+    client = app.test_client()
+    parent_id, parent_headers = _register(client, "commerce-parent-admin")
+
+    # devtools/windows/mac 映射为 pc：不支持 pc 的 sku 报错“这台设备暂不支持购买。”，支持 pc 的 sku 正常建单且记录为 pc
+    devtools_blocked = client.post(
+        "/api/commerce/orders",
+        headers=parent_headers,
+        json={"sku_id": "deep_report_single", "platform": "devtools"},
+    )
+    assert devtools_blocked.status_code == 400
+    assert devtools_blocked.get_json()["error"]["code"] == "platform_not_supported"
+
+    devtools_ok = client.post(
+        "/api/commerce/orders",
+        headers=parent_headers,
+        json={"sku_id": "pc_only_sku", "platform": "devtools"},
+    )
+    assert devtools_ok.status_code == 201
+    order_id = devtools_ok.get_json()["data"]["order_id"]
+
+    # 未完成未成年人保护校验的学生不能下单
+    student_reg = client.post(
+        "/api/auth/register",
+        json={"username": "commerce-student", "password": "password123", "role": "student"},
+    ).get_json()["data"]
+    student_headers = {"Authorization": f"Bearer {student_reg['token']}"}
+    student_blocked = client.post(
+        "/api/commerce/orders",
+        headers=student_headers,
+        json={"sku_id": "deep_report_single", "platform": "android"},
+    )
+    assert student_blocked.status_code == 403
+    assert student_blocked.get_json()["error"]["code"] == "age_verification_required"
+
+    # 管理端订单列表：非 admin 403，legacy admin token 401，具名 admin 200
+    assert client.get("/api/commerce/admin/orders", headers=parent_headers).status_code == 403
+    assert client.get("/api/commerce/admin/orders", headers={"X-Admin-Token": "safehome-local-admin-token"}).status_code == 401
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (parent_id,))
+        conn.commit()
+    admin_list = client.get("/api/commerce/admin/orders?status=created", headers=parent_headers)
+    assert admin_list.status_code == 200
+    items = admin_list.get_json()["data"]["items"]
+    assert any(item["id"] == order_id and item["platform"] == "pc" for item in items)

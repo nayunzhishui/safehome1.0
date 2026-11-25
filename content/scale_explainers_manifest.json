@@ -1,0 +1,433 @@
+{
+  "version": "2026.11-scale-explainers-v1",
+  "updated_at": "2026-11-24",
+  "visual_style": "博物学手账水彩动画（24fps · 零右上角角标 · 两遍 -14 LUFS 母带）",
+  "boundary_notice": "量表科普动画与测评自评仅用于家庭情绪理解、自我观察与心理教育支持，绝不构成临床医学诊断或心理治疗；中重度持续困扰或涉及自伤、体罚、忽视及儿童安全风险时，请立即寻求专业医疗或危机援助（全国心理援助热线 12356 / 120 / 110）。",
+  "clinical_review_notice": "所有脚本、分镜与分级反馈文案均为循证初稿，面向用户正式开放播放前须由临床心理学或精神科专业人员审校签字。",
+  "count": 9,
+  "explainers": [
+    {
+      "id": "SA-01",
+      "stage": 1,
+      "scale_code": "ERQ",
+      "scale_name": "情绪调节问卷",
+      "worksheet_ids": [
+        "emotion_regulation_erq"
+      ],
+      "title": "SA-01：情绪调节问卷（ERQ）——60 秒读懂“换角度看”和“硬憋回去”",
+      "duration_sec": 75.359,
+      "shot_count": 5,
+      "pre_test_guide": {
+        "measures": "测你在平时心里难受、着急或生气时，更习惯用哪种方式处理——是先帮自己换个角度看（认知重评），还是习惯把情绪憋在心里不露出来（表达抑制）。",
+        "does_not_measure": "它**不测**你是不是心理健康、不测你是不是一个“情绪稳定”的好家长，更不是任何精神医学诊断。",
+        "how_to_use": "帮你看清自己最近常用的情绪“惯性动作”，挑一个当下最省力的小练习，两周后再对照看看有没有松动一点。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-01 情绪调节问卷ERQ 60秒读懂重评与压抑 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-01 情绪调节问卷ERQ 60秒读懂重评与压抑 16x9.mp4",
+          "bytes": 10733322,
+          "sha256": "2aef5931a84982297a71a3d1e8824d96d780e812051352f5c7e12339e2825165"
+        },
+        "portrait_9x16": {
+          "filename": "SA-01 情绪调节问卷ERQ 60秒读懂重评与压抑 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-01 情绪调节问卷ERQ 60秒读懂重评与压抑 9x16.mp4",
+          "bytes": 5923015,
+          "sha256": "20f9e8d46295477c7b1ae3a3edf0a3e4708deaba68e0d70595a49781593836a2"
+        }
+      },
+      "related_cards": [
+        "K-38",
+        "K-46"
+      ],
+      "recommended_training_cards": [
+        "card:cognitive_flexibility",
+        "card:emotion_naming"
+      ],
+      "evidence_refs": [
+        "L263",
+        "L262",
+        "L259"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-02",
+      "stage": 1,
+      "scale_code": "AAQ-II",
+      "scale_name": "接纳与行动问卷",
+      "worksheet_ids": [
+        "acceptance_action_aaq2"
+      ],
+      "title": "SA-02：接纳与行动问卷（AAQ-II）——60 秒看懂“越想躲开难受，反而越被困住”",
+      "duration_sec": 78.558,
+      "shot_count": 5,
+      "pre_test_guide": {
+        "measures": "测你最近有多容易被“不舒服的感受和念头”牵着走——比如一焦虑、一愧疚就想立刻逃开、转移或吼出去，只想赶紧把难受灭掉。",
+        "does_not_measure": "它**不测**你是否脆弱、是不是“玻璃心”，也不代表你得了某种心理疾病。",
+        "how_to_use": "帮你认出跨诊断方案里最常见的一个“情绪维持因素”——情绪回避，找到从“跟情绪死磕”转向“带着一点不舒服继续做重要小事”的切口。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-02 接纳与行动问卷AAQ-II 60秒看懂情绪回避 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-02 接纳与行动问卷AAQ-II 60秒看懂情绪回避 16x9.mp4",
+          "bytes": 10193381,
+          "sha256": "fd047093c3c29eca45c5b51200283f7f69c07465d3b2386ba1bd03c5fd8ba016"
+        },
+        "portrait_9x16": {
+          "filename": "SA-02 接纳与行动问卷AAQ-II 60秒看懂情绪回避 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-02 接纳与行动问卷AAQ-II 60秒看懂情绪回避 9x16.mp4",
+          "bytes": 5996376,
+          "sha256": "84a8170da5838e84be5b12ff8b7649a41ea30c421e732c38ae5e7f2fc4515a77"
+        }
+      },
+      "related_cards": [
+        "K-37",
+        "K-38",
+        "K-40"
+      ],
+      "recommended_training_cards": [
+        "card:parent_body_grounding",
+        "card:three_second_pause"
+      ],
+      "evidence_refs": [
+        "L264",
+        "L265",
+        "L253"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-03",
+      "stage": 1,
+      "scale_code": "PBA",
+      "scale_name": "父母养育倦怠问卷",
+      "worksheet_ids": [
+        "parental_burnout_pba"
+      ],
+      "title": "SA-03：父母养育倦怠问卷（PBA）——90 秒分清“累垮没电”和“不是好妈妈”",
+      "duration_sec": 106.883,
+      "shot_count": 5,
+      "pre_test_guide": {
+        "measures": "测你最近在长期带娃重担下，身心“电量”消耗到了哪一步——包括累不累、有没有怀念从前更有耐心的自己、有没有觉得一想到带娃就发怵，以及有没有开始机械应付。",
+        "does_not_measure": "它**绝不测**你爱不爱孩子、称不称职、适不适合当父母，也不是精神科诊断工具。",
+        "how_to_use": "帮你把模糊的“我快撑不住了”拆成 4 个看得见的信号——轻度时用日常微喘息和减负补电；如果耗竭和疏离已经很重，立刻提醒你找家人搭把手或求助专业支持。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-03 父母养育倦怠问卷PBA 90秒分清累垮不是坏妈妈 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-03 父母养育倦怠问卷PBA 90秒分清累垮不是坏妈妈 16x9.mp4",
+          "bytes": 12958207,
+          "sha256": "e182733ffaa93bce3f4acd66b0075c03bcc8b279adeb83843a6c5a22a26a857f"
+        },
+        "portrait_9x16": {
+          "filename": "SA-03 父母养育倦怠问卷PBA 90秒分清累垮不是坏妈妈 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-03 父母养育倦怠问卷PBA 90秒分清累垮不是坏妈妈 9x16.mp4",
+          "bytes": 7708005,
+          "sha256": "048d970f1e0c1afbb4978144fe1fa0f8ad29efcca6696ca0d7dffcd1b2ec9aa2"
+        }
+      },
+      "related_cards": [
+        "K-21",
+        "K-23",
+        "K-39",
+        "K-47"
+      ],
+      "recommended_training_cards": [
+        "card:scs_common_humanity",
+        "card:support_reach_out"
+      ],
+      "evidence_refs": [
+        "L267",
+        "L276"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-04",
+      "stage": 1,
+      "scale_code": "PRFQ",
+      "scale_name": "家长反思功能问卷",
+      "worksheet_ids": [
+        "parent_reflective_functioning_prfq"
+      ],
+      "title": "SA-04：家长反思功能问卷（PRFQ）——90 秒走出“高压下的恶意猜测”",
+      "duration_sec": 94.334,
+      "shot_count": 5,
+      "pre_test_guide": {
+        "measures": "测你在带娃互动里，平时是怎样理解孩子行为背后的想法和感受的——包括压力大时会不会容易把孩子想成“故意跟我作对”、是不是觉得“我一眼就能看穿他”，以及有多常愿意好奇问一句。",
+        "does_not_measure": "它**不测**你是不是“好家长”、不测你懂不懂心理学，也不评价你对孩子的爱够不够。",
+        "how_to_use": "帮你分辨三个独立视角（不合总分、更不是每项越高越好），在快要自动给孩子下坏结论前，学会多留一条“也许还有别的原因”的门缝。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-04 家长反思功能问卷PRFQ 90秒走出高压恶意猜测 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-04 家长反思功能问卷PRFQ 90秒走出高压恶意猜测 16x9.mp4",
+          "bytes": 11550839,
+          "sha256": "146269cbaeda863d23cc022fce509716c930fd8aed41caf199e37a503c13ad4a"
+        },
+        "portrait_9x16": {
+          "filename": "SA-04 家长反思功能问卷PRFQ 90秒走出高压恶意猜测 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-04 家长反思功能问卷PRFQ 90秒走出高压恶意猜测 9x16.mp4",
+          "bytes": 6796402,
+          "sha256": "43bc41570d7af34ce928737668446df9dc6434e5d75a29e1da39bf931651226e"
+        }
+      },
+      "related_cards": [
+        "K-41",
+        "K-42",
+        "K-44"
+      ],
+      "recommended_training_cards": [
+        "card:one_open_question",
+        "card:prfq_cm_tolerance"
+      ],
+      "evidence_refs": [
+        "L266",
+        "L268"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-05",
+      "stage": 1,
+      "scale_code": "GAD-7 / PHQ-9",
+      "scale_name": "焦虑与低落自评量表",
+      "worksheet_ids": [
+        "gad7_anxiety",
+        "phq9_cesd10_depression"
+      ],
+      "title": "SA-05：焦虑与低落自评（GAD-7 与 PHQ-9）——90 秒看懂“筛查、分级与求助边界”",
+      "duration_sec": 109.499,
+      "shot_count": 5,
+      "pre_test_guide": {
+        "measures": "帮你记录**过去两周**里，心里紧绷担心的频率（GAD-7）和情绪低落、提不起劲、睡不好觉的频率（PHQ-9）。",
+        "does_not_measure": "它们**绝不是**医院诊断书，不能替你诊断“得了焦虑症或抑郁症”，也不代表你软弱、脆弱或不配带孩子。",
+        "how_to_use": "像给情绪量一次体温——轻度波动时用具体小练习温和照料；持续中重度偏高，或出现睡不着、撑不住、甚至闪过伤害自己念头时，第一时间找正规医院和专业人士，绝不硬扛。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-05 焦虑与低落自评GAD-7与PHQ-9 90秒看懂筛查与求助边界 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-05 焦虑与低落自评GAD-7与PHQ-9 90秒看懂筛查与求助边界 16x9.mp4",
+          "bytes": 13223918,
+          "sha256": "c969ba73f8cd5e53aa3e636b4dfdbdb7e2be770109a7cc8ee648fc9a67774c47"
+        },
+        "portrait_9x16": {
+          "filename": "SA-05 焦虑与低落自评GAD-7与PHQ-9 90秒看懂筛查与求助边界 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-05 焦虑与低落自评GAD-7与PHQ-9 90秒看懂筛查与求助边界 9x16.mp4",
+          "bytes": 7939426,
+          "sha256": "78d9dc5299dbaa7b82af355874040a7c573c9495935638c2693edb3522439423"
+        }
+      },
+      "related_cards": [
+        "K-39",
+        "K-45",
+        "K-47",
+        "K-48"
+      ],
+      "recommended_training_cards": [
+        "card:parent_body_signal_check",
+        "card:sleep_wind_down"
+      ],
+      "evidence_refs": [
+        "L269",
+        "P13",
+        "P10"
+      ],
+      "requires_crisis_intercept": true,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-06",
+      "stage": 2,
+      "scale_code": "SCS",
+      "scale_name": "自我关怀量表",
+      "worksheet_ids": [
+        "self_compassion_scs_cn"
+      ],
+      "title": "SA-06：自我关怀量表（SCS）——90 秒听懂“善待自己不是纵容，是先止住内耗”",
+      "duration_sec": 88.294,
+      "shot_count": 5,
+      "pre_test_guide": {
+        "measures": "测你在带娃出错、发了火或者觉得撑不住的时候，心里是怎么跟自己说话的——是像严厉监工一样反复骂自己、觉得“只有我这么糟”，还是能稳住呼吸、像安慰好朋友那样先扶自己一把。",
+        "does_not_measure": "它**不测**你是不是“自私、纵容自己”，更不是临床心理诊断。",
+        "how_to_use": "帮你看清“吼完之后那种扎心的自我苛责”到底耗掉了多少力气，选出 1 个最顺手的自我缓冲小动作。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-06 自我关怀量表SCS 90秒听懂善待自己不是纵容 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-06 自我关怀量表SCS 90秒听懂善待自己不是纵容 16x9.mp4",
+          "bytes": 11418669,
+          "sha256": "c67bd0925ffd04e862be68fb0625d70f7b2266296f41d5f9315826bd4ae24bae"
+        },
+        "portrait_9x16": {
+          "filename": "SA-06 自我关怀量表SCS 90秒听懂善待自己不是纵容 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-06 自我关怀量表SCS 90秒听懂善待自己不是纵容 9x16.mp4",
+          "bytes": 6533528,
+          "sha256": "831d17e31abc663e09b95fb1c5c03878ded7fe34b58a8784f66ac470fe88a11b"
+        }
+      },
+      "related_cards": [
+        "K-22",
+        "K-23",
+        "K-43",
+        "K-51"
+      ],
+      "recommended_training_cards": [
+        "card:scs_common_humanity",
+        "card:parent_after_conflict_repair"
+      ],
+      "evidence_refs": [
+        "L271"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-07",
+      "stage": 2,
+      "scale_code": "MAAS",
+      "scale_name": "正念注意觉察量表",
+      "worksheet_ids": [
+        "mindful_attention_awareness_maas"
+      ],
+      "title": "SA-07：正念注意觉察量表（MAAS）——60 秒走出带娃时的“自动驾驶模式”",
+      "duration_sec": 64.084,
+      "shot_count": 4,
+      "pre_test_guide": {
+        "measures": "测你平时生活和带娃时，有多少时候处于“人在这里、心飞在别处”的自动驾驶状态——比如边催作业边回工作消息、话冲出口才发现语气太重。",
+        "does_not_measure": "它**不测**你能不能盘腿静坐一小时，更**不测**多动症或注意力缺陷诊断。",
+        "how_to_use": "帮你看清自己最近是不是连轴转太忙、注意被切太碎，用 30 秒生活里的小停顿，替自己把方向盘拿回来。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-07 正念注意觉察量表MAAS 60秒走出自动驾驶模式 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-07 正念注意觉察量表MAAS 60秒走出自动驾驶模式 16x9.mp4",
+          "bytes": 8022062,
+          "sha256": "ba18b7d1326594de9cc1f7665b1a564e447e460967e1daec07fc6750fe83a007"
+        },
+        "portrait_9x16": {
+          "filename": "SA-07 正念注意觉察量表MAAS 60秒走出自动驾驶模式 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-07 正念注意觉察量表MAAS 60秒走出自动驾驶模式 9x16.mp4",
+          "bytes": 4750592,
+          "sha256": "03b1561c805f64206c87d497eed6b1dea78d98aca0020d2794e50f4685be359b"
+        }
+      },
+      "related_cards": [
+        "K-44",
+        "K-52"
+      ],
+      "recommended_training_cards": [
+        "card:parent_body_grounding",
+        "card:parent_body_signal_check"
+      ],
+      "evidence_refs": [
+        "L272",
+        "L273"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-08",
+      "stage": 2,
+      "scale_code": "CD-RISC-10",
+      "scale_name": "心理韧性简表",
+      "worksheet_ids": [
+        "cd_risc10_brief_resilience"
+      ],
+      "title": "SA-08：心理韧性简表（CD-RISC-10）——60 秒看懂“弹性复原”不是“咬牙硬扛”",
+      "duration_sec": 68.03,
+      "shot_count": 4,
+      "pre_test_guide": {
+        "measures": "测你最近这段时间，遇到突发状况、计划被打乱或者带娃受挫后，有多容易帮自己缓过来、重新调整节奏。",
+        "does_not_measure": "它**不测**你是不是“玻璃心”或“意志不坚定”，也**绝不是**要求你一个人咬牙硬扛所有难处。",
+        "how_to_use": "把它当成看“弹簧回弹力”的小仪表——暂时弹不动时，先挪走一块重担、补一点休息和帮手，而不是责怪弹簧不够硬。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-08 心理韧性简表CD-RISC-10 60秒看懂弹性复原不是硬扛 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-08 心理韧性简表CD-RISC-10 60秒看懂弹性复原不是硬扛 16x9.mp4",
+          "bytes": 8370966,
+          "sha256": "180deafbc36e37a72a98540c5de4a7b3d251d6c49bf957b48deded04b4a9ab0c"
+        },
+        "portrait_9x16": {
+          "filename": "SA-08 心理韧性简表CD-RISC-10 60秒看懂弹性复原不是硬扛 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-08 心理韧性简表CD-RISC-10 60秒看懂弹性复原不是硬扛 9x16.mp4",
+          "bytes": 4957524,
+          "sha256": "00644c276844c9449073a40ffa3b346f451d44a3ffe774477339c764a2f2dcc7"
+        }
+      },
+      "related_cards": [
+        "K-49",
+        "K-52"
+      ],
+      "recommended_training_cards": [
+        "card:sleep_wind_down",
+        "card:support_reach_out"
+      ],
+      "evidence_refs": [
+        "L274"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    },
+    {
+      "id": "SA-09",
+      "stage": 2,
+      "scale_code": "PSSS",
+      "scale_name": "领悟社会支持量表",
+      "worksheet_ids": [
+        "perceived_social_support_psss"
+      ],
+      "title": "SA-09：领悟社会支持量表（PSSS）——60 秒盘点“身边谁能搭把手”",
+      "duration_sec": 66.593,
+      "shot_count": 4,
+      "pre_test_guide": {
+        "measures": "帮你盘点心里真切感受到的“后盾”在哪里——遇到难处时，家里人、朋友、或者同事/师长/邻里里，有没有人能听你说句实话、顺手搭一把。",
+        "does_not_measure": "它**不测**你人缘好不好、会不会交朋友，更不是因为“你自己不合群”才得分低。",
+        "how_to_use": "配合养育倦怠自评一起看清“压力—支持天平”——如果发现自己一直在孤军奋战，就把“补上一根具体拐杖”当成接下来两周的头等大事。"
+      },
+      "videos": {
+        "landscape_16x9": {
+          "filename": "SA-09 领悟社会支持量表PSSS 60秒盘点身边能搭把手的人 16x9.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-09 领悟社会支持量表PSSS 60秒盘点身边能搭把手的人 16x9.mp4",
+          "bytes": 9049611,
+          "sha256": "0931ed17293d0cc9bac09ecac194960fd70d3afa356caef0e19c40f7cf4e33a2"
+        },
+        "portrait_9x16": {
+          "filename": "SA-09 领悟社会支持量表PSSS 60秒盘点身边能搭把手的人 9x16.mp4",
+          "rel_path": "视频与图文制作工程/05 成品视频/量表科普动画/SA-09 领悟社会支持量表PSSS 60秒盘点身边能搭把手的人 9x16.mp4",
+          "bytes": 5161025,
+          "sha256": "f356757b4862c8fe85746fc12c2166ecd962d8cb8ec0532ffaa5a038cc428b65"
+        }
+      },
+      "related_cards": [
+        "K-50",
+        "K-52"
+      ],
+      "recommended_training_cards": [
+        "card:support_reach_out"
+      ],
+      "evidence_refs": [
+        "L275",
+        "L276"
+      ],
+      "requires_crisis_intercept": false,
+      "review_status": "pending_clinical_review",
+      "status": "published"
+    }
+  ]
+}

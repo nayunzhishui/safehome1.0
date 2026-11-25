@@ -1,5 +1,6 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { reportStatusLabel } = require("../../utils/relationshipStatus.generated");
+const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
 
 const api = createSafeHomeApi();
 const FEEDBACK_LABELS = {
@@ -50,16 +51,6 @@ function mechanismCards(report, feedbackRows) {
     response: feedbackMap[index] || "",
     responseText: FEEDBACK_LABELS[feedbackMap[index]] || "尚未核对",
   }));
-}
-
-function wrapText(text, maxChars = 28) {
-  const value = String(text || "").trim();
-  if (!value) return [];
-  const lines = [];
-  value.split("\n").forEach((paragraph) => {
-    for (let index = 0; index < paragraph.length; index += maxChars) lines.push(paragraph.slice(index, index + maxChars));
-  });
-  return lines;
 }
 
 Page({
@@ -181,57 +172,17 @@ Page({
       { title: "建议的探索任务", lines: (report.recommended_project_tasks || []).flatMap((item) => wrapText(`• ${item}`, 28)) },
       { title: "边界说明", lines: wrapText(report.boundary_notice, 28) },
     ];
-    const totalLines = blocks.reduce((sum, block) => sum + block.lines.length + 2, 0);
-    const height = Math.min(3900, Math.max(1500, 330 + totalLines * 48));
-    this.setData({ shareCanvasHeight: height, exporting: true }, () => {
-      const ctx = wx.createCanvasContext("reportShareCanvas", this);
-      ctx.setFillStyle("#f6f4ef");
-      ctx.fillRect(0, 0, 640, height);
-      ctx.setFillStyle("#173c43");
-      ctx.setFontSize(20);
-      ctx.fillText("安心陪伴 · 关系探索", 42, 58);
-      ctx.setFillStyle("#173c43");
-      ctx.setFontSize(34);
-      ctx.fillText(report.title || "阶段性关系探索报告", 42, 112);
-      ctx.setFillStyle("#23666e");
-      ctx.setFontSize(22);
-      ctx.fillText(this.data.statusText, 42, 154);
-      ctx.setStrokeStyle("#e7e1d6");
-      ctx.moveTo(42, 184);
-      ctx.lineTo(598, 184);
-      ctx.stroke();
-      let y = 228;
-      blocks.forEach((block) => {
-        if (!block.lines.length || y > height - 120) return;
-        ctx.setFillStyle("#173c43");
-        ctx.setFontSize(23);
-        ctx.fillText(block.title, 42, y);
-        y += 42;
-        ctx.setFillStyle("#173c43");
-        ctx.setFontSize(20);
-        block.lines.forEach((line) => {
-          if (y <= height - 90) ctx.fillText(line, 42, y);
-          y += 38;
-        });
-        y += 26;
-      });
-      ctx.setFillStyle("#536e73");
-      ctx.setFontSize(17);
-      ctx.fillText("本长图不含模型中心、内部字段或研究备注", 42, height - 42);
-      ctx.draw(false, () => setTimeout(() => this.exportLongImage(height), 120));
-    });
-  },
-
-  exportLongImage(height) {
-    wx.canvasToTempFilePath({
+    drawAndExportLongImage({
+      context: this,
       canvasId: "reportShareCanvas",
-      width: 640,
-      height,
-      destWidth: 1280,
-      destHeight: height * 2,
-      fileType: "png",
-      quality: 1,
-      success: ({ tempFilePath }) => {
+      headerKicker: "安心陪伴 · 关系探索",
+      title: report.title || "阶段性关系探索报告",
+      subtitle: this.data.statusText,
+      blocks,
+      footnote: "本长图不含模型中心、内部字段或研究备注",
+      minHeight: 1500,
+      onHeight: (height, done) => this.setData({ shareCanvasHeight: height, exporting: true }, done),
+      onSuccess: () => {
         this.setData({ exporting: false });
         api.trackProductEvent("relationship_report_downloaded", {
           action: "long_image",
@@ -239,12 +190,11 @@ Page({
           status: "success",
           source: "report",
         }).catch(() => {});
-        wx.previewImage({ current: tempFilePath, urls: [tempFilePath] });
       },
-      fail: () => {
+      onFail: () => {
         this.setData({ exporting: false });
         wx.showToast({ title: "长图生成失败，请稍后重试", icon: "none" });
       },
-    }, this);
+    });
   },
 });

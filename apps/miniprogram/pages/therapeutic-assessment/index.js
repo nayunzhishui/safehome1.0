@@ -1,5 +1,6 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { FLOW_STEPS, STEP_TITLES, entryUrl, formatDay, statusText, stepUrl } = require("../../utils/supportiveReview");
+const { getPageGuide, evaluateWritingAndBuildFeedback } = require("../../utils/companionGuides");
 
 const api = createSafeHomeApi();
 
@@ -64,7 +65,6 @@ Page({
     adultLaunchScope: null,
     childPolicy: null,
     multiPartyPolicy: null,
-    aiAssistPolicy: null,
     methodCatalog: null,
     launchScreening: null,
     defaultServiceLevel: {
@@ -72,6 +72,10 @@ Page({
       display_name: "支持性评估准备",
       short_name: "自助准备",
     },
+    guideStrip: getPageGuide("ta_hub"),
+    instantFeedbackMode: "",
+    qualityCheck: {},
+    instantFeedback: {},
   },
 
   onShow() {
@@ -186,14 +190,14 @@ Page({
   async loadCases() {
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const [result, levelStatus, productionContract, adultLaunchScope, childPolicy, multiPartyPolicy, aiAssistPolicy, methodCatalog] = await Promise.all([
+      // 负责人2026-10-13决定AI先关闭，参与者页不再读取和展示AI辅助政策。
+      const [result, levelStatus, productionContract, adultLaunchScope, childPolicy, multiPartyPolicy, methodCatalog] = await Promise.all([
         api.listTherapeuticAssessmentCases(),
         api.getTherapeuticAssessmentServiceLevels(),
         api.getTherapeuticAssessmentProductionContract(),
         api.getTherapeuticAssessmentAdultLaunchScope(),
         api.getTherapeuticAssessmentChildPolicy(),
         api.getTherapeuticAssessmentMultiPartyPolicy(),
-        api.getTherapeuticAssessmentAiAssistPolicy(),
         api.getTherapeuticAssessmentMethodLibrary(),
       ]);
       const cases = (result.items || []).map((item) => ({
@@ -210,7 +214,6 @@ Page({
         adultLaunchScope,
         childPolicy,
         multiPartyPolicy,
-        aiAssistPolicy,
         methodCatalog,
       });
       if (cases[0]) {
@@ -266,7 +269,23 @@ Page({
   },
 
   onQuestionInput(event) {
-    this.setData({ question: event.detail.value });
+    const patch = { question: event.detail.value };
+    if (this.data.instantFeedbackMode === "quality") {
+      patch.instantFeedbackMode = "";
+    }
+    this.setData(patch);
+  },
+
+  onQualityRefine() {
+    this.setData({ instantFeedbackMode: "" });
+  },
+
+  onQualitySubmitAnyway() {
+    this.performCreateCase(true);
+  },
+
+  dismissInstantFeedback() {
+    this.setData({ instantFeedbackMode: "" });
   },
 
   onActionInput(event) {
@@ -281,7 +300,11 @@ Page({
     });
   },
 
-  async createCase() {
+  createCase() {
+    return this.performCreateCase(false);
+  },
+
+  async performCreateCase(skipQualityCheck = false) {
     const question = this.data.question.trim();
     const sharedScope = [];
     if (this.data.shareQuestion) sharedScope.push("question");
@@ -290,13 +313,27 @@ Page({
       this.setData({ errorMessage: "请写下想共同理解的问题，并至少选择一项共享范围。" });
       return;
     }
-    this.setData({ saving: true, errorMessage: "", notice: "" });
+    const review = evaluateWritingAndBuildFeedback({ kind: "ta_question", text: question });
+    if (!skipQualityCheck && review.qualityCheck.needsDetail) {
+      this.setData({
+        instantFeedbackMode: "quality",
+        qualityCheck: review.qualityCheck,
+        errorMessage: "",
+      });
+      return;
+    }
+    this.setData({ saving: true, errorMessage: "", notice: "", instantFeedbackMode: "" });
     try {
       await api.createTherapeuticAssessmentCase(
         { assessment_question: question, shared_scope: sharedScope, consent: true },
         submissionKey("mini-ta-case"),
       );
-      this.setData({ question: "", notice: "问题已提交。你仍可修改共享范围、表达不同意见或撤回。" });
+      this.setData({
+        question: "",
+        notice: "问题已提交。你仍可修改共享范围、表达不同意见或撤回。",
+        instantFeedbackMode: "feedback",
+        instantFeedback: review.feedback,
+      });
       await this.loadCases();
     } catch (error) {
       this.setData({ errorMessage: error.message || "问题暂时没有提交成功。" });

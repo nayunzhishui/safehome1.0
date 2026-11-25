@@ -1,11 +1,13 @@
 """Weekly report service for the MVP backend."""
 
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from database import get_connection, json_loads, load_content_json, rows_to_dicts
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.progress_summary_service import build_training_effectiveness, assessments_comparable
+from services.risk_review_service import has_high_risk_review
 
 
 def _parse_date(value: str | None) -> date:
@@ -183,7 +185,7 @@ def _build_practice_pairs(user_id: str, start_iso: str, end_iso: str) -> list[di
               ON before_t.id = c.before_thermometer_id AND before_t.user_id = c.user_id
             LEFT JOIN emotion_thermometer after_t
               ON after_t.id = c.after_thermometer_id AND after_t.user_id = c.user_id
-            WHERE c.user_id = ? AND substr(c.created_at, 1, 10) BETWEEN ? AND ?
+            WHERE c.user_id = ? AND c.completed = 1 AND substr(c.created_at, 1, 10) BETWEEN ? AND ?
             ORDER BY c.created_at ASC
             """,
             (user_id, start_iso, end_iso),
@@ -230,7 +232,7 @@ def _build_top_intensity_moments(diaries: list[dict]) -> list[dict]:
                 "event_time": item.get("event_time") or item.get("created_at"),
             }
         )
-    moments.sort(key=lambda item: item["intensity"], reverse=True)
+    moments.sort(key=lambda item: (item["intensity"], str(item.get("event_time") or "")), reverse=True)
     return moments[:3]
 
 
@@ -239,6 +241,9 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
     end = start + timedelta(days=6)
     start_iso = start.isoformat()
     end_iso = end.isoformat()
+    beijing = ZoneInfo("Asia/Shanghai")
+    risk_start = datetime.combine(start, time.min, beijing).astimezone(timezone.utc).isoformat()
+    risk_end = datetime.combine(end + timedelta(days=1), time.min, beijing).astimezone(timezone.utc).isoformat()
 
     with get_connection() as conn:
         diary_rows = conn.execute(
@@ -265,6 +270,7 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
             """,
             (user_id, start_iso, end_iso),
         ).fetchall()
+        has_queued_high_risk = has_high_risk_review(conn, user_id, risk_start, risk_end)
         profile_rows = conn.execute(
             """
             SELECT * FROM student_profiles
@@ -331,11 +337,18 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
     high_risk_count = sum(1 for item in profiles if item.get("risk_level") == "high")
     latest_profile_round = max((int(item.get("round") or 0) for item in profiles), default=0)
 
-    if high_risk_count > 0 or review_count > 0:
+    needs_support = (
+        has_queued_high_risk
+        or any(item.get("risk_level") == "high" for item in feedback)
+        or bool(high_risk_count or review_count)
+    )
+    if needs_support:
         suggestion = (
             "这周的记录里有一些可能需要更多支持。下周先照顾好自己的休息和安全；"
             "如果这种压力持续或影响到你和孩子，可以联系身边可信赖的人、当地紧急服务或线下专业机构。"
         )
+        assessment_summary["recommended_card_ids"] = []
+        training_effectiveness_summary["next_action"] = suggestion
     elif assessment_summary.get("recommended_card_ids"):
         suggestion = "下周可以从本周测评推荐的一张训练卡开始，先做一次最小练习。"
     elif completed_cards:
@@ -349,7 +362,7 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
 
     next_week_support = (
         {"label": "需要时先找现实帮助", "url": "/pages/emergency-guide/index"}
-        if high_risk_count > 0 or review_count > 0
+        if needs_support
         else None
     )
 

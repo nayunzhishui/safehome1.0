@@ -1,0 +1,61 @@
+<view wx:if="{{mode === 'crisis'}}" class="ifc-crisis" role="alert" aria-label="安全支持提示">
+  <text class="ifc-crisis__title">{{crisisTitle}}</text>
+  <text class="ifc-crisis__body">{{crisisMessage}}</text>
+  <view wx:if="{{crisisSteps.length}}" class="ifc-crisis__steps">
+    <text wx:for="{{crisisSteps}}" wx:key="*this" class="ifc-crisis__step">{{index + 1}}. {{item}}</text>
+  </view>
+  <button class="p3-btn p3-btn--risk ifc-crisis__btn" bindtap="onEmergencyAction">打开紧急求助指引</button>
+</view>
+
+<view wx:elif="{{mode === 'quality'}}" class="ifc-quality" role="region" aria-label="写后温和提示">
+  <text class="ifc-quality__title">{{qualityTitle}}</text>
+  <text class="ifc-quality__body">{{qualityMessage}}</text>
+  <view class="ifc-quality__actions">
+    <button class="p3-btn p3-btn--secondary ifc-quality__btn" bindtap="onRefine">{{refineLabel}}</button>
+    <button class="p3-btn p3-btn--quiet ifc-quality__btn" bindtap="onSubmitAnyway">{{submitAnywayLabel}}</button>
+  </view>
+</view>
+
+<view wx:elif="{{mode === 'feedback'}}" class="ifc-card" role="region" aria-label="写后即时回应">
+  <text class="ifc-kicker">{{kicker}}</text>
+
+  <view class="ifc-spine">
+    <view class="ifc-spine__rail" aria-hidden="true">
+      <view class="ifc-spine__joint"></view>
+      <view class="ifc-spine__line"></view>
+    </view>
+
+    <view class="ifc-spine__sections">
+      <view class="ifc-section">
+        <text class="ifc-section__label">看见你的原话</text>
+        <text wx:if="{{quote}}" class="ifc-quote">“{{quote}}”</text>
+        <text wx:if="{{mirror}}" class="ifc-section__body">{{mirror}}</text>
+      </view>
+
+      <view class="ifc-section ifc-section--divided">
+        <text class="ifc-section__label">刚才悄悄发力的地方</text>
+        <text class="ifc-section__body">{{effort}}</text>
+      </view>
+
+      <view class="ifc-section ifc-section--divided">
+        <text class="ifc-section__label">今晚可以试的一小步</text>
+        <text class="ifc-section__body">{{microStep}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{primaryActionLabel || secondaryActionLabel}}" class="ifc-actions">
+    <button
+      wx:if="{{primaryActionLabel}}"
+      class="p3-btn {{primaryButtonStyle === 'primary' ? 'p3-btn--primary' : 'p3-btn--secondary'}}"
+      bindtap="onPrimaryAction"
+    >{{primaryActionLabel}}</button>
+    <button
+      wx:if="{{secondaryActionLabel}}"
+      class="p3-btn p3-btn--quiet"
+      bindtap="onSecondaryAction"
+    >{{secondaryActionLabel}}</button>
+  </view>
+
+  <text wx:if="{{boundaryNote}}" class="ifc-footnote">{{boundaryNote}}</text>
+</view>

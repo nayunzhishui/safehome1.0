@@ -289,7 +289,7 @@
           <button class="p3-btn p3-btn--primary" loading="{{dossierBusy === 'invite'}}" disabled="{{!!dossierBusy || !inviteLabels.length}}" bindtap="sendAssessmentInvitation">发送</button>
           <text wx:if="{{dossierInvitations.length}}" class="rd-label">发过的量表</text>
           <view wx:for="{{dossierInvitations}}" wx:key="id" class="invite-row">
-            <view class="invite-row__head" data-id="{{item.result_id}}" bindtap="toggleAssessmentResult">
+            <view class="invite-row__head" role="button" aria-label="{{item.worksheet_title}}，展开或收起答卷" data-id="{{item.result_id}}" bindtap="toggleAssessmentResult">
               <text class="detail-line">{{item.worksheet_title}} · {{item.stateText}} · {{item.timeText}}</text>
               <text wx:if="{{item.result_id}}" class="answer-toggle">{{assessmentDetail.id === item.result_id ? '收起' : '看答卷'}}</text>
             </view>
@@ -751,6 +751,50 @@
 
   <view wx:if="{{activeWorkspace === 'manage'}}" class="workspace-panel">
     <staff-accounts wx:if="{{isOwner}}" />
+    <view wx:if="{{isOwner}}" class="rd-section admin-orders-section">
+      <view class="rd-section__head">
+        <text class="p3-item-title">方案订单与退款</text>
+        <view class="admin-orders__head-actions">
+          <button wx:if="{{ordersPanelOpen}}" class="rd-link" bindtap="loadAdminOrders" disabled="{{adminOrdersLoading}}">刷新</button>
+          <button class="rd-link" bindtap="toggleAdminOrdersPanel">{{ordersPanelOpen ? '收起' : '查看订单'}}</button>
+        </view>
+      </view>
+      <text class="p3-meta">总管理可在此核对近期方案订单；办理退款后会同步收回对应权益。</text>
+      <block wx:if="{{ordersPanelOpen}}">
+        <view wx:if="{{adminOrdersLoading}}" class="rd-group rd-empty">
+          <text class="p3-meta">正在读取订单台账…</text>
+        </view>
+        <view wx:elif="{{commerceDisabled}}" class="rd-group rd-empty">
+          <text class="p3-item-title">当前未开启付费服务</text>
+          <text class="p3-meta">体验阶段不产生付费订单，开启后可在此核对台账与办理退款。</text>
+        </view>
+        <view wx:elif="{{adminOrdersError}}" class="rd-group rd-empty">
+          <text class="p3-form-message p3-form-message--error">{{adminOrdersError}}</text>
+        </view>
+        <view wx:elif="{{adminOrders.length}}" class="rd-group">
+          <view wx:for="{{adminOrders}}" wx:key="id" class="admin-orders__row {{index < adminOrders.length - 1 ? 'rd-row--divided' : ''}}">
+            <view class="priority-dot {{item.canRefund ? '' : 'priority-dot--muted'}}"></view>
+            <view class="admin-orders__info">
+              <view class="admin-orders__title-row">
+                <text class="admin-orders__title">{{item.skuLabel}}</text>
+                <text class="admin-orders__amount">{{item.amountText}}</text>
+              </view>
+              <text class="p3-meta">{{item.statusLabel}} · {{item.createdText}} · 单号 {{item.displayOrderNo}}</text>
+            </view>
+            <button
+              wx:if="{{item.canRefund}}"
+              class="rd-link admin-orders__action"
+              data-id="{{item.id}}"
+              disabled="{{refundingOrderId === item.id}}"
+              bindtap="refundAdminOrder"
+            >{{refundingOrderId === item.id ? '处理中…' : '办理退款'}}</button>
+          </view>
+        </view>
+        <view wx:else class="rd-group rd-empty">
+          <text class="p3-meta">近期还没有方案订单记录。</text>
+        </view>
+      </block>
+    </view>
     <privacy-review />
     <research-export wx:if="{{isOwner}}" />
     <content-browser />

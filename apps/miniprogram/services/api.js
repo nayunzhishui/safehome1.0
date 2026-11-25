@@ -79,6 +79,13 @@ const ERROR_MESSAGES_BY_CODE = {
   merge_version_conflict: "账号合并流程已更新，请重新读取后操作。",
   account_inactive: "当前账号暂不可用，请改用其他账号或联系项目负责人。",
   password_change_required: "首次登录需要先设置新密码。",
+  not_eligible: "最近 30 天记录还不够 8 条，继续记录后即可生成。",
+  entitlement_required: "需要先解锁对应权益后再查看。",
+  sku_not_available: "该方案暂未开放购买。",
+  platform_not_supported: "当前设备暂不支持购买。",
+  commerce_not_available: "支付功能暂未开放。",
+  order_not_payable: "当前订单状态无法重复支付。",
+  student_entry_disabled: "当前版本仅面向家长开放注册。",
 };
 
 const API_ENDPOINTS = {
@@ -90,6 +97,7 @@ const API_ENDPOINTS = {
   emotionThermometerDay: "/api/emotion-thermometer/day",
   feedbackGenerate: "/api/feedback/generate",
   cards: "/api/cards",
+  cardsQuick: "/api/cards/quick",
   cardsRecommend: "/api/cards/recommend",
   trainingPlan: "/api/training-plan",
   journeyToday: "/api/journey/today",
@@ -187,6 +195,26 @@ const API_ENDPOINTS = {
   reliability: "/api/reliability",
   uxGovernance: "/api/ux-governance",
   operationsGovernance: "/api/operations-governance",
+  thermometerAnchors: "/api/thermometer-anchors",
+  thermometerAnchorsMe: "/api/thermometer-anchors/me",
+  insightsBaseline: "/api/insights/baseline",
+  insightsPeerSceneCounts: "/api/insights/peer-scene-counts",
+  deepReportPreview: "/api/deep-report/preview",
+  deepReport: "/api/deep-report",
+  deepReportLatest: "/api/deep-report/latest",
+  commerceSkus: "/api/commerce/skus",
+  commerceOrders: "/api/commerce/orders",
+  commerceOrderBase: "/api/commerce/orders/:id",
+  commerceAdminOrders: "/api/commerce/admin/orders",
+  commerceOrderRefundBase: "/api/commerce/orders/:id/refund",
+  commerceEntitlementsMe: "/api/commerce/entitlements/me",
+  commerceMockPay: "/api/commerce/mock/pay",
+  contentMapNextStep: "/api/content-map/next-step",
+  contentMapLibrary: "/api/content-map/library",
+  contentMapPhrases: "/api/content-map/phrases",
+  contentMapPosters: "/api/content-map/posters",
+  contentMapScaleExplainers: "/api/content-map/scale-explainers",
+  contentMapWritingFeedback: "/api/content-map/writing-feedback",
 };
 
 function createSafeHomeApi(options = {}) {
@@ -231,6 +259,9 @@ function createSafeHomeApi(options = {}) {
     wx.removeStorageSync("safehome:selectedTrainingCard");
     wx.removeStorageSync("safehome:latestTrainingRecommendation");
     wx.removeStorageSync("safehome:threeDayLightPlan");
+    wx.removeStorageSync("safehome.quickCard.pending");
+    wx.removeStorageSync("safehome.quickCard.pendingEvents");
+    wx.removeStorageSync("safehome.channel");
     try {
       const app = typeof getApp === "function" ? getApp() : null;
       if (app && app.globalData) {
@@ -2187,6 +2218,138 @@ function createSafeHomeApi(options = {}) {
         data: withDefaultUser(data),
         requiresAuth: true,
       });
+    },
+
+    getQuickCards() {
+      return request(API_ENDPOINTS.cardsQuick);
+    },
+
+    getThermometerAnchors() {
+      return request(API_ENDPOINTS.thermometerAnchors);
+    },
+
+    saveMyThermometerAnchors(anchors) {
+      return request(API_ENDPOINTS.thermometerAnchorsMe, {
+        method: "PUT",
+        data: { anchors },
+        requiresAuth: true,
+      });
+    },
+
+    getPersonalBaseline() {
+      return request(API_ENDPOINTS.insightsBaseline, { requiresAuth: true });
+    },
+
+    getPeerSceneCounts(week = "") {
+      return request(`${API_ENDPOINTS.insightsPeerSceneCounts}${queryString({ week })}`, {
+        requiresAuth: true,
+      });
+    },
+
+    getDeepReportPreview() {
+      return request(API_ENDPOINTS.deepReportPreview, { requiresAuth: true });
+    },
+
+    generateDeepReport() {
+      return request(API_ENDPOINTS.deepReport, {
+        method: "POST",
+        data: {},
+        requiresAuth: true,
+      });
+    },
+
+    getLatestDeepReport() {
+      return request(API_ENDPOINTS.deepReportLatest, { requiresAuth: true });
+    },
+
+    getCommerceSkus() {
+      return request(API_ENDPOINTS.commerceSkus, { requiresAuth: true });
+    },
+
+    createCommerceOrder(data) {
+      return request(API_ENDPOINTS.commerceOrders, {
+        method: "POST",
+        data,
+        requiresAuth: true,
+      });
+    },
+
+    getCommerceOrder(orderId) {
+      return request(endpointWithId(API_ENDPOINTS.commerceOrderBase, orderId), {
+        requiresAuth: true,
+      });
+    },
+
+    getMyEntitlements() {
+      return request(API_ENDPOINTS.commerceEntitlementsMe, { requiresAuth: true });
+    },
+
+    mockPayCommerceOrder(orderId) {
+      return request(API_ENDPOINTS.commerceMockPay, {
+        method: "POST",
+        data: { order_id: orderId },
+        requiresAuth: true,
+      });
+    },
+
+    listAdminOrders(params = {}) {
+      return request(`${API_ENDPOINTS.commerceAdminOrders}${queryString(params)}`, {
+        requiresAuth: true,
+      });
+    },
+
+    refundCommerceOrder(orderId, reason = "") {
+      return request(endpointWithId(API_ENDPOINTS.commerceOrderRefundBase, orderId), {
+        method: "POST",
+        data: { reason: String(reason || "") },
+        requiresAuth: true,
+      });
+    },
+
+    getContentMapNextStep(id, riskLevel = "") {
+      return request(`${API_ENDPOINTS.contentMapNextStep}${queryString({ id, risk_level: riskLevel })}`);
+    },
+
+    getContentLibrary(scene = "") {
+      return request(`${API_ENDPOINTS.contentMapLibrary}${queryString(scene ? { scene } : {})}`);
+    },
+
+    getPhraseLibrary(scene = "") {
+      return request(`${API_ENDPOINTS.contentMapPhrases}${queryString(scene ? { scene } : {})}`);
+    },
+
+    getPosterManifest() {
+      return request(API_ENDPOINTS.contentMapPosters);
+    },
+
+    getScaleExplainers(worksheetId = "") {
+      return request(`${API_ENDPOINTS.contentMapScaleExplainers}${queryString(worksheetId ? { worksheet_id: worksheetId } : {})}`);
+    },
+
+    evaluateWritingFeedback(data = {}) {
+      return request(API_ENDPOINTS.contentMapWritingFeedback, {
+        method: "POST",
+        data,
+      });
+    },
+
+    buildMediaUrl(pathOrUrl) {
+      const raw = String(pathOrUrl || "").trim();
+      if (!raw) return "";
+      if (/^(https?:\/\/|cloud:\/\/)/i.test(raw)) return raw;
+      if (!raw.startsWith("/")) return "";
+      const base = (useLocalHttp ? localHttpBaseUrl : httpBaseUrl) || "";
+      if (!base) return "";
+      return `${base.replace(/\/$/, "")}${raw}`;
+    },
+
+    buildPosterImageUrl(edition, cardId) {
+      const ed = edition === "celadon" ? "celadon" : "watercolor";
+      const id = String(cardId || "").trim().toUpperCase();
+      if (!/^K-(?:0[1-9]|[12]\d|3[0-6])$/.test(id)) return "";
+      const base = (useLocalHttp ? localHttpBaseUrl : httpBaseUrl) || "";
+      if (!base) return "";
+      return `${base.replace(/\/$/, "")}${API_ENDPOINTS.contentMapPosters}/${ed}/${id}.jpg`;
     },
 
     buildAdminExportUrl(params = {}) {

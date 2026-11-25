@@ -24,6 +24,8 @@ ALLOWED_EVENTS = {
     "journey_action_recovery",
     "feedback_discomfort_recorded",
     "human_support_escalated",
+    "weekly_report_viewed",
+    "paywall_shown",
 }
 ALLOWED_METADATA_VALUES = {
     "action": {
@@ -41,6 +43,8 @@ ALLOWED_METADATA_VALUES = {
     "channel": {"gzh", "sph", "group", "interview", "other"},
     # B1 急救卡：只记录 heat / after 两组。
     "quick_group": {"heat", "after"},
+    # E4 付费墙展示来源
+    "paywall_source": {"deep_report", "four_week_plan", "full_courses"},
 }
 
 

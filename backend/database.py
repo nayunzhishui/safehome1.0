@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -752,7 +753,8 @@ def get_connection(database_path: str | Path | None = None):
         return MySQLConnection()
     path = Path(database_path or Config.DATABASE_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, timeout=10.0)
+    conn.execute("PRAGMA busy_timeout = 5000")
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -1706,7 +1708,9 @@ def verify_audit_chain(conn) -> dict:
     }
 
 
+_CONTENT_CACHE_LOCK = threading.RLock()
 _CONTENT_ARTIFACT_CACHE: dict[tuple[str, str], str] = {}
+_CONTENT_FILE_CACHE: dict[tuple[str, int, int], str] = {}
 
 
 class ContentArtifactIntegrityError(RuntimeError):
@@ -1714,7 +1718,9 @@ class ContentArtifactIntegrityError(RuntimeError):
 
 
 def clear_content_artifact_cache() -> None:
-    _CONTENT_ARTIFACT_CACHE.clear()
+    with _CONTENT_CACHE_LOCK:
+        _CONTENT_ARTIFACT_CACHE.clear()
+        _CONTENT_FILE_CACHE.clear()
 
 
 def load_content_text(filename: str) -> str:
@@ -1744,12 +1750,30 @@ def load_content_text(filename: str) -> str:
                 f"active content artifact integrity failed: {filename}"
             )
         cache_key = (filename, artifact_hash)
-        cached = _CONTENT_ARTIFACT_CACHE.get(cache_key)
-        if cached is None:
-            _CONTENT_ARTIFACT_CACHE[cache_key] = payload_text
-            cached = payload_text
+        with _CONTENT_CACHE_LOCK:
+            cached = _CONTENT_ARTIFACT_CACHE.get(cache_key)
+            if cached is None:
+                _CONTENT_ARTIFACT_CACHE[cache_key] = payload_text
+                cached = payload_text
         return cached
-    return (Config.CONTENT_DIR / filename).read_text(encoding="utf-8")
+    resolved_path = (Config.CONTENT_DIR / filename).resolve()
+    stat = resolved_path.stat()
+    file_cache_key = (str(resolved_path), stat.st_mtime_ns, stat.st_size)
+    with _CONTENT_CACHE_LOCK:
+        cached_text = _CONTENT_FILE_CACHE.get(file_cache_key)
+    if cached_text is not None:
+        return cached_text
+    text = resolved_path.read_text(encoding="utf-8")
+    with _CONTENT_CACHE_LOCK:
+        stale_keys = [
+            key
+            for key in _CONTENT_FILE_CACHE
+            if key[0] == file_cache_key[0] and key != file_cache_key
+        ]
+        for stale_key in stale_keys:
+            _CONTENT_FILE_CACHE.pop(stale_key, None)
+        _CONTENT_FILE_CACHE[file_cache_key] = text
+    return text
 
 
 def load_content_json(filename: str) -> dict:

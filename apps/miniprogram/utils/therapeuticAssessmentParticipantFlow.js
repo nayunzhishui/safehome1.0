@@ -109,11 +109,11 @@ function previousStep(stepId) {
   return STEPS[STEPS.indexOf(stepId) - 1] || "";
 }
 
-function registerTherapeuticAssessmentStepPage(stepId) {
+function createTherapeuticAssessmentStepPageConfig(stepId) {
   const config = CONFIG[stepId];
   if (!config) throw new Error(`Unknown therapeutic assessment step: ${stepId}`);
 
-  Page({
+  return {
     data: {
       ...config,
       placeholder: config.placeholder || "只写你愿意记录的部分，可以稍后修改。",
@@ -494,7 +494,16 @@ function registerTherapeuticAssessmentStepPage(stepId) {
       if (previous) wx.redirectTo({ url: route(previous, this.data.caseId) });
       else wx.navigateBack();
     },
-  });
+  };
 }
 
-module.exports = { registerTherapeuticAssessmentStepPage, STEPS, CONFIG };
+function registerTherapeuticAssessmentStepPage(stepId) {
+  Page(createTherapeuticAssessmentStepPageConfig(stepId));
+}
+
+module.exports = {
+  registerTherapeuticAssessmentStepPage,
+  createTherapeuticAssessmentStepPageConfig,
+  STEPS,
+  CONFIG,
+};

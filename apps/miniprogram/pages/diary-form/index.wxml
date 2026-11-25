@@ -3,7 +3,138 @@
   <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
 </view>
 <block wx:if="{{serviceReady}}">
-<view class="diary-page" role="main" aria-label="情绪事件记录">
+<view class="diary-page" role="main" aria-label="记一件事">
+  <view class="p3-segment" role="tablist" aria-label="记录方式">
+    <button
+      class="p3-segment__item {{entryMode === 'free' ? 'p3-segment__item--active' : ''}}"
+      role="tab"
+      aria-selected="{{entryMode === 'free'}}"
+      data-mode="free"
+      bindtap="switchEntryMode"
+    >随手写</button>
+    <button
+      class="p3-segment__item {{entryMode === 'six_step' ? 'p3-segment__item--active' : ''}}"
+      role="tab"
+      aria-selected="{{entryMode === 'six_step'}}"
+      data-mode="six_step"
+      bindtap="switchEntryMode"
+    >按六步拆开</button>
+  </view>
+
+  <companion-guide-strip
+    explainer-id="{{guideStrip.explainerId}}"
+    video-url="{{guideStrip.videoUrl}}"
+    title="{{guideStrip.title}}"
+    duration-label="{{guideStrip.durationLabel}}"
+    steps="{{guideStrip.steps}}"
+    writing-prompt="{{guideStrip.writingPrompt}}"
+    vague-example="{{guideStrip.vagueExample}}"
+    good-example="{{guideStrip.goodExample}}"
+    dismiss-label="{{guideStrip.dismissLabel}}"
+  />
+
+  <!-- 模式二：按六步拆开（Figma 8vocq2yUvjQavYpaxGotPs · 718:131） -->
+  <block wx:if="{{entryMode === 'six_step'}}">
+    <view class="diary-six-thermo">
+      <text class="p3-item-title">此刻有多着急</text>
+      <view class="diary-slider">
+        <text class="diary-slider__label">{{parentIntensitySet ? parentIntensity + ' / 10' : '拖动滑条选强度'}}</text>
+        <p3-intensity-slider min="0" max="10" value="{{parentIntensity}}" aria-label="此刻有多着急" bind:change="onParentIntensityChange" />
+      </view>
+      <text class="p3-meta">到 8 分时，会先给你一张稳一稳的卡。</text>
+      <view wx:if="{{parentIntensitySet && parentIntensity >= 8}}" class="p3-notice p3-notice--warm">
+        <text class="p3-notice__title">此刻情绪已经偏高</text>
+        <text class="p3-notice__body">先不急着分析，可以先稳一稳呼吸再回来写。</text>
+        <button class="p3-btn p3-btn--quiet diary-six-calm-link" bindtap="openQuickCalmSupport">先去稳一稳</button>
+      </view>
+    </view>
+
+    <view class="p3-field">
+      <text class="p3-field__label">发生了什么</text>
+      <textarea
+        class="p3-field__input p3-field__input--multi"
+        aria-label="发生了什么"
+        placeholder-class="p3-field__placeholder"
+        value="{{eventDescription}}"
+        placeholder="例如：晚上 9 点，语文作业还差两行，孩子又在玩橡皮。"
+        bindinput="onTextInput"
+        data-key="eventDescription"
+      />
+    </view>
+
+    <view class="p3-field">
+      <text class="p3-field__label">当时脑子里冒出的那句话</text>
+      <input
+        class="p3-field__input"
+        aria-label="当时脑子里冒出的那句话"
+        placeholder-class="p3-field__placeholder"
+        value="{{automaticThought}}"
+        placeholder="例如：我都说到这份上了，他怎么还这样。"
+        bindinput="onTextInput"
+        data-key="automaticThought"
+      />
+    </view>
+
+    <view class="diary-six-body">
+      <text class="p3-item-title">身体有什么感觉</text>
+      <view class="diary-chips" role="group" aria-label="身体有什么感觉">
+        <button
+          wx:for="{{sixStepBodyChips}}"
+          wx:key="word"
+          class="p3-chip {{item.selected ? 'p3-chip--selected' : ''}}"
+          role="checkbox"
+          aria-checked="{{item.selected}}"
+          data-word="{{item.word}}"
+          bindtap="toggleBody"
+        >{{item.word}}</button>
+      </view>
+    </view>
+
+    <view class="p3-field">
+      <text class="p3-field__label">你接下来做了什么</text>
+      <input
+        class="p3-field__input"
+        aria-label="你接下来做了什么"
+        placeholder-class="p3-field__placeholder"
+        value="{{behavior}}"
+        placeholder="例如：嗓门一下子提高，催了两遍。"
+        bindinput="onTextInput"
+        data-key="behavior"
+      />
+    </view>
+
+    <view class="diary-six-more">
+      <button class="diary-six-more__toggle" aria-expanded="{{showMoreFields}}" bindtap="toggleMoreFields">
+        <view class="diary-more__text">
+          <text class="diary-more__title">短期和长期会怎样</text>
+          <text class="diary-more__subtitle">可以不填</text>
+        </view>
+        <view class="diary-more__chevron {{showMoreFields ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
+          <p3-icon name="chevron-down" size="24" tone="muted" />
+        </view>
+      </button>
+      <view wx:if="{{showMoreFields}}" class="diary-six-more__body">
+        <view class="p3-field">
+          <text class="p3-field__label">当下结果</text>
+          <textarea class="p3-field__input p3-field__input--multi" aria-label="当下结果" placeholder-class="p3-field__placeholder" value="{{shortTermResult}}" placeholder="当下有没有暂时停下来，或情绪有没有更强？" bindinput="onTextInput" data-key="shortTermResult" />
+        </view>
+        <view class="p3-field">
+          <text class="p3-field__label">长期会怎样</text>
+          <textarea class="p3-field__input p3-field__input--multi" aria-label="长期会怎样" placeholder-class="p3-field__placeholder" value="{{longTermImpact}}" placeholder="如果类似方式经常出现，你担心它可能带来什么影响？" bindinput="onTextInput" data-key="longTermImpact" />
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{instantFeedbackMode !== 'feedback'}}" class="diary-six-footer">
+      <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
+      <text class="p3-meta diary-six-footer__note" aria-live="polite">{{draftRestored ? '已恢复草稿 · ' : ''}}{{saveStatus === '尚未填写' ? '草稿自动保存在本机' : saveStatus}}</text>
+      <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>
+      <button class="p3-btn p3-btn--primary" bindtap="submitDiary" disabled="{{submitting}}">{{submitting ? '保存中...' : '保存并看建议'}}</button>
+    </view>
+  </block>
+
+  <!-- 模式一：随手写（保留原有完整情绪事件记录表单） -->
+  <block wx:else>
   <status-pill wx:if="{{goalId}}" class="diary-goal" label="已关联本周小目标" tone="success" />
   <view class="p3-notice p3-notice--warm">
     <text class="p3-notice__body">请不要填写姓名、学校、电话等可识别身份的信息。</text>
@@ -162,7 +293,7 @@
     </view>
   </view>
 
-  <view class="diary-save">
+  <view wx:if="{{instantFeedbackMode !== 'feedback'}}" class="diary-save">
     <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
     <view class="diary-save__note">
       <text aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
@@ -171,5 +302,26 @@
     <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>
     <button class="p3-btn p3-btn--primary" bindtap="submitDiary" disabled="{{submitting}}">{{submitting ? '提交中...' : '保存并查看反馈'}}</button>
   </view>
+  </block>
+
+  <instant-feedback-card
+    wx:if="{{instantFeedbackMode}}"
+    mode="{{instantFeedbackMode}}"
+    quality-title="{{qualityCheck.title}}"
+    quality-message="{{qualityCheck.message}}"
+    refine-label="{{qualityCheck.refineLabel}}"
+    submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
+    quote="{{instantFeedback.quote}}"
+    mirror="{{instantFeedback.mirror}}"
+    effort="{{instantFeedback.effort}}"
+    micro-step="{{instantFeedback.microStep}}"
+    primary-action-label="查看完整反馈与练习"
+    primary-button-style="primary"
+    secondary-action-label="再记一件事"
+    bind:refine="onQualityRefine"
+    bind:submitanyway="onQualitySubmitAnyway"
+    bind:primaryaction="openSubmittedFeedbackDetail"
+    bind:secondaryaction="resetForAnotherDiary"
+  />
 </view>
 </block>

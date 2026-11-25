@@ -8,6 +8,7 @@ from math import sqrt
 
 from database import get_connection, json_loads, rows_to_dicts
 from services.emotion_vocabulary_service import load_emotion_vocabulary
+from services.risk_review_service import has_high_risk_review
 
 
 RANGE_DAYS = {"7d": 7, "14d": 14, "30d": 30}
@@ -274,7 +275,9 @@ def _summary_text(status: str, diary_summary: dict, assessment_summary: dict) ->
 
 def build_progress_summary(user_id: str, range_key: str = "7d") -> dict:
     start_iso, end_iso, days = _date_window(range_key)
+    risk_end = datetime.fromisoformat(end_iso).replace(tzinfo=timezone.utc) + timedelta(days=1)
     with get_connection() as conn:
+        needs_support = has_high_risk_review(conn, user_id, f"{start_iso}T00:00:00+00:00", risk_end.isoformat())
         assessment_rows = conn.execute(
             """
             SELECT id, worksheet_id, worksheet_title, scores_json, total_score,
@@ -330,6 +333,10 @@ def build_progress_summary(user_id: str, range_key: str = "7d") -> dict:
         next_action = "下次可以继续选择一张最容易完成的训练卡，并记录练习前后的情绪变化。"
     if diary.get("frequent_scenes"):
         next_action = f"下次可以围绕“{diary['frequent_scenes'][0][0]}”场景，先选一张最短的练习卡。"
+    summary_text = _summary_text(status, diary, assessment)
+    if needs_support:
+        summary_text = "近期记录中有可能需要更多支持的内容。"
+        next_action = "先照顾好眼下的安全，必要时联系身边可信赖的人或专业支持。"
 
     return {
         "user_id": user_id,
@@ -338,7 +345,7 @@ def build_progress_summary(user_id: str, range_key: str = "7d") -> dict:
         "start_date": start_iso,
         "end_date": end_iso,
         "stability_status": status,
-        "summary_text": _summary_text(status, diary, assessment),
+        "summary_text": summary_text,
         "assessment": assessment,
         "thermometer": thermometer,
         "checkins": checkin,

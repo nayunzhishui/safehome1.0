@@ -1,6 +1,6 @@
 """B6 由内容盘点表生成内容地图初稿。
 
-    python backend/scripts/build_content_map.py --inventory "D:/桌面/Desktop/2026.10work/内容库/00_现有内容盘点_内容地图初稿.csv"
+    python backend/scripts/build_content_map.py --inventory "D:/桌面/Desktop/2026.10work/内容库/00 现有内容地图.csv"
 
 盘点表在 Excel 里改，改完另存为 CSV（UTF-8）再运行，后端不为此加 openpyxl 依赖。
 输出 content/content_map.json：已有条目保留人工补的标签，只补新增条目。
@@ -31,50 +31,110 @@ from services.content_map_service import (  # noqa: E402
 )
 
 
+TYPE_ALIASES = {
+    "视频": "video",
+    "短课": "course",
+    "陪伴案例": "story",
+    "文章": "article",
+    "训练卡": "card",
+    "量表": "worksheet",
+}
+STEP_ALIASES = {
+    "知道": 1,
+    "理解": 2,
+    "会做": 3,
+    "一起做": 4,
+    "个别辅导": 5,
+}
+ECO_LAYER_ALIASES = {
+    "家庭内": "family",
+    "家校之间": "family_school",
+    "父母工作": "parent_work",
+    "更大的环境": "wider_environment",
+}
+SOURCE_TYPE_ALIASES = {
+    "真实": "real",
+    "真实经验": "real",
+    "真实故事": "real",
+    "文献": "literature",
+    "文献改编": "literature",
+    "AI": "ai",
+    "AI生成": "ai",
+    "ai": "ai",
+}
+ACCESS_ALIASES = {
+    "免费": "free",
+    "付费": "paid",
+}
+STATUS_ALIASES = {
+    "草稿": "draft",
+    "已发布": "published",
+    "发布": "published",
+}
+
+
 def _split_cell(value) -> list[str]:
-    return [part.strip() for part in re.split(r"[;|,，]", str(value or "")) if part.strip()]
+    return [part.strip() for part in re.split(r"[;|,，、]", str(value or "")) if part.strip()]
+
+
+def _pick_cell(row: dict, *keys: str) -> str:
+    for key in keys:
+        value = row.get(key)
+        if value is not None and str(value).strip() != "":
+            return str(value).strip()
+    return ""
 
 
 def _normalize_row(row: dict, problems: list[str]) -> dict | None:
-    content_id = str(row.get("id") or "").strip()
+    content_id = _pick_cell(row, "id", "编号")
     try:
         content_type, _item_id = parse_content_id(content_id)
     except ValueError as exc:
         problems.append(f"{content_id or '<空>'}：{exc}")
         return None
-    if row.get("type") and str(row["type"]).strip() != content_type:
+    raw_type = _pick_cell(row, "type", "类型")
+    mapped_type = TYPE_ALIASES.get(raw_type, raw_type)
+    if mapped_type and mapped_type != content_type:
         problems.append(f"{content_id}：类型与编号不一致")
         return None
-    title = str(row.get("title") or "").strip()
+    title = _pick_cell(row, "title", "标题")
     if not title:
         problems.append(f"{content_id}：缺少 title")
         return None
-    try:
-        step = int(str(row.get("step") or "").strip() or 0)
-    except ValueError:
-        step = 0
+    raw_step = _pick_cell(row, "step", "台阶")
+    if raw_step in STEP_ALIASES:
+        step = STEP_ALIASES[raw_step]
+    else:
+        try:
+            step = int(raw_step or 0)
+        except ValueError:
+            step = 0
     if step not in {1, 2, 3, 4, 5}:
         problems.append(f"{content_id}：step 必须是 1–5")
         return None
-    scenes = [scene for scene in _split_cell(row.get("scenes")) if scene in SCENES]
-    eco_layer = str(row.get("eco_layer") or "").strip()
+    scenes = [scene for scene in _split_cell(_pick_cell(row, "scenes", "场景")) if scene in SCENES]
+    raw_eco = _pick_cell(row, "eco_layer", "生态层")
+    eco_layer = ECO_LAYER_ALIASES.get(raw_eco, raw_eco)
     if eco_layer and eco_layer not in ECO_LAYERS:
         problems.append(f"{content_id}：eco_layer 不在允许范围")
         return None
-    source_type = str(row.get("source_type") or "literature").strip()
+    raw_source = _pick_cell(row, "source_type", "来源类型") or "literature"
+    source_type = SOURCE_TYPE_ALIASES.get(raw_source, raw_source)
     if source_type not in SOURCE_TYPES:
         problems.append(f"{content_id}：source_type 不在允许范围")
         return None
-    access = str(row.get("access") or "free").strip()
+    raw_access = _pick_cell(row, "access", "免费或付费") or "free"
+    access = ACCESS_ALIASES.get(raw_access, raw_access)
     if access not in {"free", "paid"}:
         problems.append(f"{content_id}：access 只能是 free / paid")
         return None
-    status = str(row.get("status") or "draft").strip()
+    raw_status = _pick_cell(row, "status", "状态") or "draft"
+    status = STATUS_ALIASES.get(raw_status, raw_status)
     if status not in {"draft", "published"}:
         problems.append(f"{content_id}：status 只能是 draft / published")
         return None
     next_ids = []
-    for next_id in _split_cell(row.get("next")):
+    for next_id in _split_cell(_pick_cell(row, "next", "下一步（编号，用分号隔开）", "下一步")):
         try:
             parse_content_id(next_id)
         except ValueError as exc:

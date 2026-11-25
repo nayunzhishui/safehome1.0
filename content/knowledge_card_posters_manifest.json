@@ -1,0 +1,1685 @@
+{
+  "version": "2026.11-knowledge-card-posters-v4-dual",
+  "updated_at": "2026-11-24",
+  "design_spec": "双版本知识卡海报体系：博物学手账水彩版（4版式全手绘水彩）× 青瓷叠层书页 V3 版",
+  "default_edition": "watercolor",
+  "editions": [
+    {
+      "id": "watercolor",
+      "label": "博物学手账水彩",
+      "description": "暖米水彩纸湿接湿渲染与钢笔手绘标本图鉴"
+    },
+    {
+      "id": "celadon",
+      "label": "青瓷叠层书页",
+      "description": "极简青瓷米纸书页排印与柔和留白卡片"
+    }
+  ],
+  "count": 64,
+  "posters": [
+    {
+      "id": "K-01",
+      "editions": {
+        "watercolor": {
+          "filename": "K-01.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-01.jpg",
+          "size_px": "750x1000",
+          "bytes": 91163,
+          "sha256": "2573e4628a0fbca065fd8a24bfa27efb9d239bfd1019bc9f9634e8d335addc7c"
+        },
+        "celadon": {
+          "filename": "K-01.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-01.jpg",
+          "size_px": "750x1000",
+          "bytes": 95324,
+          "sha256": "67bf9b479449c7e4d4f01c365d7da006a0c2b426cd8ffa6e6b52812880de35fe"
+        }
+      },
+      "filename": "K-01 作业磨蹭到很晚正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-01 作业磨蹭到很晚正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 320584,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "88089e2f0d1f9d076f256c50925e0010e873981432503b80687f8774e3a23a4a"
+    },
+    {
+      "id": "K-02",
+      "editions": {
+        "watercolor": {
+          "filename": "K-02.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-02.jpg",
+          "size_px": "750x1000",
+          "bytes": 108135,
+          "sha256": "3cb878b8bd3f088745d1b3c1c317d3acfad4dfd582eda1eac904ae978e447268"
+        },
+        "celadon": {
+          "filename": "K-02.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-02.jpg",
+          "size_px": "750x1000",
+          "bytes": 102429,
+          "sha256": "2a002d504dc552969c74e0ec0063f8fa740234b5d0d013f4c22ad960b65cd488"
+        }
+      },
+      "filename": "K-02 为什么作业越催越不想动.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-02 为什么作业越催越不想动.png",
+      "size_px": "1080x1440",
+      "bytes": 340047,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "351675b8d63ed1f5fb8bfd8a799b585c0a5a1b448565a99bbd9545c38725851c"
+    },
+    {
+      "id": "K-03",
+      "editions": {
+        "watercolor": {
+          "filename": "K-03.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-03.jpg",
+          "size_px": "750x1000",
+          "bytes": 107906,
+          "sha256": "c559f70a63923fce17efb96ed141fbe3272631cbb1978c1c758cc429b396294a"
+        },
+        "celadon": {
+          "filename": "K-03.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-03.jpg",
+          "size_px": "750x1000",
+          "bytes": 101578,
+          "sha256": "cb3c047ea976661c15aad8f92039341d32db1ad21224c823f498d2dacaeb1b02"
+        }
+      },
+      "filename": "K-03 误解不盯着写作业就会掉队.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-03 误解不盯着写作业就会掉队.png",
+      "size_px": "1080x1440",
+      "bytes": 344424,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "94152f93c241f11944657dfa8e55b1b1ad226fc2c38ad13f7afa9b2f8c783388"
+    },
+    {
+      "id": "K-04",
+      "editions": {
+        "watercolor": {
+          "filename": "K-04.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-04.jpg",
+          "size_px": "750x1000",
+          "bytes": 103208,
+          "sha256": "7b6c4f1a36b3c8354a5026c50607db284c7a5d1dbeb23f818ce9acac9fcedf17"
+        },
+        "celadon": {
+          "filename": "K-04.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-04.jpg",
+          "size_px": "750x1000",
+          "bytes": 98391,
+          "sha256": "b42a95246f7fc2cba4704dc43b089e2b284926b3c97907b79942265b2e2b43f1"
+        }
+      },
+      "filename": "K-04 作业卡住时先做这一个动作.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-04 作业卡住时先做这一个动作.png",
+      "size_px": "1080x1440",
+      "bytes": 334220,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "c330bd37af9a976d00ebdf5ccb6cd93e6e66b7e45b0d1202e81275c8f5a62743"
+    },
+    {
+      "id": "K-05",
+      "editions": {
+        "watercolor": {
+          "filename": "K-05.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-05.jpg",
+          "size_px": "750x1000",
+          "bytes": 90806,
+          "sha256": "47a75be5b9e1f302a77b63a15eecca8d239853befb897b77f24de654fbec7126"
+        },
+        "celadon": {
+          "filename": "K-05.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-05.jpg",
+          "size_px": "750x1000",
+          "bytes": 102785,
+          "sha256": "b16d54038eff89b3ae00bcc7c70329b7c2d97c60aeb96982be382e299a6f5793"
+        }
+      },
+      "filename": "K-05 孩子十点多还不睡正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-05 孩子十点多还不睡正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 336468,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "d48e7ccdabd0689d3432a28fe9955b00f9a38ceeb282dbfeeb611f7f9ef7d01c"
+    },
+    {
+      "id": "K-06",
+      "editions": {
+        "watercolor": {
+          "filename": "K-06.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-06.jpg",
+          "size_px": "750x1000",
+          "bytes": 108167,
+          "sha256": "667b3232495ba9d7da230cdd0e7542581ae0844907e0f439cec7fe8184eebbda"
+        },
+        "celadon": {
+          "filename": "K-06.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-06.jpg",
+          "size_px": "750x1000",
+          "bytes": 105768,
+          "sha256": "f44281639ffaedf89e149ca7d96146874c8f744d320b11f9b2ea0744af336e2c"
+        }
+      },
+      "filename": "K-06 为什么青春期孩子总想熬夜.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-06 为什么青春期孩子总想熬夜.png",
+      "size_px": "1080x1440",
+      "bytes": 334010,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "9b98ea749182493c34f1d2026e09bb7bdb5aa094e23082501f36ce3b5aa75df2"
+    },
+    {
+      "id": "K-07",
+      "editions": {
+        "watercolor": {
+          "filename": "K-07.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-07.jpg",
+          "size_px": "750x1000",
+          "bytes": 111292,
+          "sha256": "9f5ae62f521bbe3a77567b9f5d7f216542c17611b40c2461ed841a427533a247"
+        },
+        "celadon": {
+          "filename": "K-07.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-07.jpg",
+          "size_px": "750x1000",
+          "bytes": 106437,
+          "sha256": "2269d059b343d61e8a2ed2bec2c2325799e862ece26dc8f7805afc52ca06fca3"
+        }
+      },
+      "filename": "K-07 误解睡不好只是因为贪玩.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-07 误解睡不好只是因为贪玩.png",
+      "size_px": "1080x1440",
+      "bytes": 360614,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "5753cb06e6173a9f539ab681b1d14695fa90cd6355e9631aa87cbaa425ad005e"
+    },
+    {
+      "id": "K-08",
+      "editions": {
+        "watercolor": {
+          "filename": "K-08.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-08.jpg",
+          "size_px": "750x1000",
+          "bytes": 102559,
+          "sha256": "1e050d54935c84ab6916c4f9398f1d00773d65e502f0fcc2aa8361dfb01e30bf"
+        },
+        "celadon": {
+          "filename": "K-08.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-08.jpg",
+          "size_px": "750x1000",
+          "bytes": 107092,
+          "sha256": "d8beddd7dfba0e1cddefd1270800c4c2254a7072d8ee3e07a633837f3fa5632a"
+        }
+      },
+      "filename": "K-08 睡前拉锯时可以先做什么.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-08 睡前拉锯时可以先做什么.png",
+      "size_px": "1080x1440",
+      "bytes": 347822,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "4cf399b266299093704b99d1524211b6e6112d1bcbce53f1dcba84a3f5840ea7"
+    },
+    {
+      "id": "K-09",
+      "editions": {
+        "watercolor": {
+          "filename": "K-09.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-09.jpg",
+          "size_px": "750x1000",
+          "bytes": 89695,
+          "sha256": "e269875cb00f8e1cc8005446f30fbd235b9aa5f2a6424f571dcaaf7188a2cd09"
+        },
+        "celadon": {
+          "filename": "K-09.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-09.jpg",
+          "size_px": "750x1000",
+          "bytes": 98882,
+          "sha256": "ae10e84e8932ddfd6a7b0208a930c9df5980415b1ea12df0d17b7a55581da500"
+        }
+      },
+      "filename": "K-09 天天抱着手机看正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-09 天天抱着手机看正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 326537,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "b26fce66113b16b567fcf34029ba4c1345bbcb6a9185eb1b7d428c8c22249886"
+    },
+    {
+      "id": "K-10",
+      "editions": {
+        "watercolor": {
+          "filename": "K-10.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-10.jpg",
+          "size_px": "750x1000",
+          "bytes": 107788,
+          "sha256": "4cb07981725c79def116c9d10cadd478cd8e85537d18ef56481cf318bbd4201c"
+        },
+        "celadon": {
+          "filename": "K-10.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-10.jpg",
+          "size_px": "750x1000",
+          "bytes": 110326,
+          "sha256": "ad08f35ee76335b66612bf921e24d3009617a068ae55d8243970b7f8dfd75349"
+        }
+      },
+      "filename": "K-10 为什么手机越收越起冲突.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-10 为什么手机越收越起冲突.png",
+      "size_px": "1080x1440",
+      "bytes": 351766,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "8b41ae89fdb56440f93f7ac465b388d29465459bf5a43e6597a3f68d198c3131"
+    },
+    {
+      "id": "K-11",
+      "editions": {
+        "watercolor": {
+          "filename": "K-11.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-11.jpg",
+          "size_px": "750x1000",
+          "bytes": 109657,
+          "sha256": "9494d93053ac675d93010d1943c296770bd5680bc1efc3d37297346b43d8ac19"
+        },
+        "celadon": {
+          "filename": "K-11.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-11.jpg",
+          "size_px": "750x1000",
+          "bytes": 114429,
+          "sha256": "5d8c635f73d49d51875a5de305417c42a105e7ef318b373bf080f5043551e9dd"
+        }
+      },
+      "filename": "K-11 误解只靠限时长就管好了.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-11 误解只靠限时长就管好了.png",
+      "size_px": "1080x1440",
+      "bytes": 373119,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "c2104ec2a594a679d39c6b263f7bfe9f966e0e6e43c59f93f0649b6e42a8b1e6"
+    },
+    {
+      "id": "K-12",
+      "editions": {
+        "watercolor": {
+          "filename": "K-12.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-12.jpg",
+          "size_px": "750x1000",
+          "bytes": 106047,
+          "sha256": "920329b8e2d29bf641c905e2413f939a5f0b3bb57aa99d4ac5e63159102f5542"
+        },
+        "celadon": {
+          "filename": "K-12.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-12.jpg",
+          "size_px": "750x1000",
+          "bytes": 108387,
+          "sha256": "93cecff0f578fb426308ed0b4e278d4d022ac4d8b230f72cfb53d77eac855bdb"
+        }
+      },
+      "filename": "K-12 谈手机规矩先从哪一步开始.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-12 谈手机规矩先从哪一步开始.png",
+      "size_px": "1080x1440",
+      "bytes": 359096,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "e604e27e85e88f2a4cd39594c774021c2fe92aaf366eeca1b85ae4ea7435449a"
+    },
+    {
+      "id": "K-13",
+      "editions": {
+        "watercolor": {
+          "filename": "K-13.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-13.jpg",
+          "size_px": "750x1000",
+          "bytes": 88110,
+          "sha256": "e93de01492bcb8d86a799a390a2fc5436df55dba3c9c358f5684a409a4361036"
+        },
+        "celadon": {
+          "filename": "K-13.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-13.jpg",
+          "size_px": "750x1000",
+          "bytes": 103112,
+          "sha256": "56ab48e12ea445d548a49b3d1f35fef5b2059b205e9ad2eddc5fdcfa7c0eeade"
+        }
+      },
+      "filename": "K-13 天天早上像打仗正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-13 天天早上像打仗正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 339519,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "ba3ff9f9d35de295b8496bbe52afccc95f1ae55266c68b64e8c1dfd3e99893c0"
+    },
+    {
+      "id": "K-14",
+      "editions": {
+        "watercolor": {
+          "filename": "K-14.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-14.jpg",
+          "size_px": "750x1000",
+          "bytes": 106144,
+          "sha256": "a1c8708b3cce5749a64ebb9159c7b0c6b022cffe8882feae3ea37f3e59706ab7"
+        },
+        "celadon": {
+          "filename": "K-14.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-14.jpg",
+          "size_px": "750x1000",
+          "bytes": 107072,
+          "sha256": "73d29115ae5de4245e6f8ce25b1859b5c7521fc426aeade84bec658c5808ba53"
+        }
+      },
+      "filename": "K-14 为什么出门前总是丢三落四.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-14 为什么出门前总是丢三落四.png",
+      "size_px": "1080x1440",
+      "bytes": 337739,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "caccca82a41c41deb2a4ba158f2f9d075362a6d323dcd2a48d9ff7a799a17911"
+    },
+    {
+      "id": "K-15",
+      "editions": {
+        "watercolor": {
+          "filename": "K-15.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-15.jpg",
+          "size_px": "750x1000",
+          "bytes": 109608,
+          "sha256": "5d1fefaf0a7c814bdcb0afa5aab21b61e65f3bb132c63f43e944844d00b56fd9"
+        },
+        "celadon": {
+          "filename": "K-15.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-15.jpg",
+          "size_px": "750x1000",
+          "bytes": 112019,
+          "sha256": "a40f12eecd28c63cfcafa1bd25f975cf9ea731805440cbb664f8be490b290d60"
+        }
+      },
+      "filename": "K-15 误解喊得越大声走得越快.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-15 误解喊得越大声走得越快.png",
+      "size_px": "1080x1440",
+      "bytes": 372604,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "3e72cc4f5cc26862c7ea2dbbb22a1f01b532ab5c364535787d2e995d63d1ba8a"
+    },
+    {
+      "id": "K-16",
+      "editions": {
+        "watercolor": {
+          "filename": "K-16.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-16.jpg",
+          "size_px": "750x1000",
+          "bytes": 104340,
+          "sha256": "cd6ccdd01418d72c8df9a2a557525861d709bfc89651a4a33542ece5e48354b2"
+        },
+        "celadon": {
+          "filename": "K-16.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-16.jpg",
+          "size_px": "750x1000",
+          "bytes": 110980,
+          "sha256": "bb542aebf6b79fedcf7c6e557d7613a13c1cb41e915e664a83239046af19e770"
+        }
+      },
+      "filename": "K-16 出门不再鸡飞狗跳的微动作.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-16 出门不再鸡飞狗跳的微动作.png",
+      "size_px": "1080x1440",
+      "bytes": 359568,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "2416d8a3e6b903046f7fbdcedb95fcab7ea0c54cc3316a487bcb8e61c1292e87"
+    },
+    {
+      "id": "K-17",
+      "editions": {
+        "watercolor": {
+          "filename": "K-17.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-17.jpg",
+          "size_px": "750x1000",
+          "bytes": 91066,
+          "sha256": "99b516a2febc409d3d2b3085fdc46b744f087a9c886b80569d6426a425d874aa"
+        },
+        "celadon": {
+          "filename": "K-17.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-17.jpg",
+          "size_px": "750x1000",
+          "bytes": 104422,
+          "sha256": "6a18022bf324381d8a3dd4cb28fb405f2c705c9f6ddf78e8afa15544779aa272"
+        }
+      },
+      "filename": "K-17 孩子越长话越少正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-17 孩子越长话越少正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 343491,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "df61d3897fa0802037c4e61b3ed195fe88f208e66a23c4eaa672ee971faa1df7"
+    },
+    {
+      "id": "K-18",
+      "editions": {
+        "watercolor": {
+          "filename": "K-18.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-18.jpg",
+          "size_px": "750x1000",
+          "bytes": 110156,
+          "sha256": "b4f5ea5b10924f9e59e4cffb305f8cfe712392a1a400ac4ec9bdfb55f668da5e"
+        },
+        "celadon": {
+          "filename": "K-18.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-18.jpg",
+          "size_px": "750x1000",
+          "bytes": 107125,
+          "sha256": "ddc0231b8165af9b58dfee22fc622640e353565c126c65c0a9e5f5338a9b8076"
+        }
+      },
+      "filename": "K-18 为什么越想沟通孩子越躲.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-18 为什么越想沟通孩子越躲.png",
+      "size_px": "1080x1440",
+      "bytes": 346817,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "a05644cc3577332d0fe0640be76213db3f699803c84366e7bd847b9f3de2ed18"
+    },
+    {
+      "id": "K-19",
+      "editions": {
+        "watercolor": {
+          "filename": "K-19.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-19.jpg",
+          "size_px": "750x1000",
+          "bytes": 109744,
+          "sha256": "9f10db8921ed8b76d807223491b3e99b1b3aa280bd9becad8ad03ee1e514d559"
+        },
+        "celadon": {
+          "filename": "K-19.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-19.jpg",
+          "size_px": "750x1000",
+          "bytes": 111524,
+          "sha256": "f3d7c806404b13e2f709072966ea12ba74da66a9f0dad8ef0c7cc62134146291"
+        }
+      },
+      "filename": "K-19 误解不管就会彻底失控.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-19 误解不管就会彻底失控.png",
+      "size_px": "1080x1440",
+      "bytes": 370399,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "609c73ca44e7b7ea644e9aeb35d715f813409a4ab34b37aff571e911a4b33bef"
+    },
+    {
+      "id": "K-20",
+      "editions": {
+        "watercolor": {
+          "filename": "K-20.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-20.jpg",
+          "size_px": "750x1000",
+          "bytes": 105215,
+          "sha256": "3813e410b188cf1730fcb54b8f62dd2de91f1eb9052ad85753672d5037cc4592"
+        },
+        "celadon": {
+          "filename": "K-20.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-20.jpg",
+          "size_px": "750x1000",
+          "bytes": 106945,
+          "sha256": "afb8ae4bd3b51527ff4c13c3675cc536eb9c6890811b877ae012ad6adb870f15"
+        }
+      },
+      "filename": "K-20 沟通卡住时先换这一句开口.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-20 沟通卡住时先换这一句开口.png",
+      "size_px": "1080x1440",
+      "bytes": 363360,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "a6a4d427eb4fbd18100d7980828167d831e88a5fc77f87092daa2520fa0970fa"
+    },
+    {
+      "id": "K-21",
+      "editions": {
+        "watercolor": {
+          "filename": "K-21.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-21.jpg",
+          "size_px": "750x1000",
+          "bytes": 92336,
+          "sha256": "e0422d26b1277ea666fa56e4007710866113c7ad84386070a796af45eed5e029"
+        },
+        "celadon": {
+          "filename": "K-21.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-21.jpg",
+          "size_px": "750x1000",
+          "bytes": 106594,
+          "sha256": "22ee53f6c6371d8e0c7425989409c31d96869a70a9d6a6890cbb897ca6e3b26f"
+        }
+      },
+      "filename": "K-21 当妈觉得快撑不住正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-21 当妈觉得快撑不住正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 350343,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "7e736376aef8c02ac25d0809c27649876d86752940bc2413d91da9dfb8ad1750"
+    },
+    {
+      "id": "K-22",
+      "editions": {
+        "watercolor": {
+          "filename": "K-22.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-22.jpg",
+          "size_px": "750x1000",
+          "bytes": 107988,
+          "sha256": "11792e1ae2225a8b86ae527c364bcb04d23af7aab50f07d9039f1e172d10691e"
+        },
+        "celadon": {
+          "filename": "K-22.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-22.jpg",
+          "size_px": "750x1000",
+          "bytes": 103688,
+          "sha256": "12f8ee094c02284d02a9f11d2c5c0cd136a13213335c156d82cb1f7d0d7fec80"
+        }
+      },
+      "filename": "K-22 为什么吼完孩子又特别后悔.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-22 为什么吼完孩子又特别后悔.png",
+      "size_px": "1080x1440",
+      "bytes": 334762,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "e4a12bba30e83838461a6bebc5d4cb6cb33947fcecc0eb4b40c32a4cca803fdc"
+    },
+    {
+      "id": "K-23",
+      "editions": {
+        "watercolor": {
+          "filename": "K-23.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-23.jpg",
+          "size_px": "750x1000",
+          "bytes": 111733,
+          "sha256": "6a1a95711a4f9b0de79e9f2490184a16aba26f5bf3ae9d3d21d0bf7cdf37571a"
+        },
+        "celadon": {
+          "filename": "K-23.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-23.jpg",
+          "size_px": "750x1000",
+          "bytes": 107257,
+          "sha256": "6615326ff863bc14640dca5666efa9786cb824c361bf3177a290b06d85d33b7a"
+        }
+      },
+      "filename": "K-23 误解好妈妈就不该发脾气.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-23 误解好妈妈就不该发脾气.png",
+      "size_px": "1080x1440",
+      "bytes": 363443,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "ed6203da3902b8ef0c0a33ff31c55448ba8641808a8c81a54ac0c9ec331f8ec5"
+    },
+    {
+      "id": "K-24",
+      "editions": {
+        "watercolor": {
+          "filename": "K-24.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-24.jpg",
+          "size_px": "750x1000",
+          "bytes": 108015,
+          "sha256": "9ca5447477de0ba90e70ad4f853afbb8b2341bdcca526c6494f22e0a939b314b"
+        },
+        "celadon": {
+          "filename": "K-24.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-24.jpg",
+          "size_px": "750x1000",
+          "bytes": 103108,
+          "sha256": "cdc27b373940ee33b3d31b2c477272bc1566ee5537b563fa9bb1c43a7d2448e5"
+        }
+      },
+      "filename": "K-24 觉得快冒火时先稳住自己.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-24 觉得快冒火时先稳住自己.png",
+      "size_px": "1080x1440",
+      "bytes": 358866,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "69d2deab1f7efb04449bb2bb59d1ad18a9ef6a0662c5c88acd1cb031de5f0db0"
+    },
+    {
+      "id": "K-25",
+      "editions": {
+        "watercolor": {
+          "filename": "K-25.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-25.jpg",
+          "size_px": "750x1000",
+          "bytes": 92745,
+          "sha256": "e66e6977e9c33947f69bb0b17f78e3aa6e0191751ff2901eac5bc358096236d8"
+        },
+        "celadon": {
+          "filename": "K-25.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-25.jpg",
+          "size_px": "750x1000",
+          "bytes": 100295,
+          "sha256": "d1b92ff3c485697d33cb1ea6e1d98857d04bf165ac1078ed8a47ef1ddc3c1f88"
+        }
+      },
+      "filename": "K-25 考砸后闷头不说话正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-25 考砸后闷头不说话正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 336053,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "bc3cfc4425f8bdfff64ddaa72bd52cd77e3a0edc858b12ebd506f896a0094457"
+    },
+    {
+      "id": "K-26",
+      "editions": {
+        "watercolor": {
+          "filename": "K-26.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-26.jpg",
+          "size_px": "750x1000",
+          "bytes": 109232,
+          "sha256": "f665c4b5ce2b5ede732d47a37d35e8434b720859642523cf6b23ce967dc35337"
+        },
+        "celadon": {
+          "filename": "K-26.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-26.jpg",
+          "size_px": "750x1000",
+          "bytes": 106681,
+          "sha256": "2b7a274abba0980ca9643ed2b0fd5d1574cbbcabf51b83ca7422a43623a20628"
+        }
+      },
+      "filename": "K-26 为什么越提排名孩子越慌.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-26 为什么越提排名孩子越慌.png",
+      "size_px": "1080x1440",
+      "bytes": 342532,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "928a82d865850d086096c84e8ff6282eb62da4a6c3023d0b7f2606151ebeb8c2"
+    },
+    {
+      "id": "K-27",
+      "editions": {
+        "watercolor": {
+          "filename": "K-27.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-27.jpg",
+          "size_px": "750x1000",
+          "bytes": 109616,
+          "sha256": "21bd06bcb9813bb65f68eeab8ac06bef69a7bb252cba604739a1b98e73ef1474"
+        },
+        "celadon": {
+          "filename": "K-27.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-27.jpg",
+          "size_px": "750x1000",
+          "bytes": 108092,
+          "sha256": "396e066c67cff66707b581295194c2459babcf85baf76d0711ef8bdce6bb66ed"
+        }
+      },
+      "filename": "K-27 误解不施压孩子就会躺平.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-27 误解不施压孩子就会躺平.png",
+      "size_px": "1080x1440",
+      "bytes": 360999,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "a1cedb4af96bd948356d45d2ef4e34b90e157da00a7214f979b05d0977f57023"
+    },
+    {
+      "id": "K-28",
+      "editions": {
+        "watercolor": {
+          "filename": "K-28.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-28.jpg",
+          "size_px": "750x1000",
+          "bytes": 107143,
+          "sha256": "cb54fd73e3f53df70938aae8926823c865f93759ee2a63d0087b61679d09e6a4"
+        },
+        "celadon": {
+          "filename": "K-28.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-28.jpg",
+          "size_px": "750x1000",
+          "bytes": 108036,
+          "sha256": "5b8a768af57d42cc9038b6d94df81802df563567478b2f0c4c1ca40f5e545321"
+        }
+      },
+      "filename": "K-28 出分那晚先做哪一步.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-28 出分那晚先做哪一步.png",
+      "size_px": "1080x1440",
+      "bytes": 361275,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "e9cac6bea1e2e9725d08ac37a4ffae85bef2502aeec97abc9d2a020e1663f060"
+    },
+    {
+      "id": "K-29",
+      "editions": {
+        "watercolor": {
+          "filename": "K-29.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-29.jpg",
+          "size_px": "750x1000",
+          "bytes": 93462,
+          "sha256": "7f94afd19b410a6b1f85a7f64d469a07ab1a4b9f48fbc94544a168d6fe3bc345"
+        },
+        "celadon": {
+          "filename": "K-29.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-29.jpg",
+          "size_px": "750x1000",
+          "bytes": 101258,
+          "sha256": "65be9d2e6f8fe253c2f01e481be597eb25ed7ac7848aee2c8b4fd0004b18b109"
+        }
+      },
+      "filename": "K-29 周日晚上喊肚子疼正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-29 周日晚上喊肚子疼正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 344089,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "b7096c0b274caf066bdc54a414852355da0b0bfda3cf6c60d7a53c135ed3ffaa"
+    },
+    {
+      "id": "K-30",
+      "editions": {
+        "watercolor": {
+          "filename": "K-30.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-30.jpg",
+          "size_px": "750x1000",
+          "bytes": 109111,
+          "sha256": "112503dacbae954a91e9a9b8447166fdea7d432514d76bba981c971c3b4412d8"
+        },
+        "celadon": {
+          "filename": "K-30.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-30.jpg",
+          "size_px": "750x1000",
+          "bytes": 101264,
+          "sha256": "ae931c0ec0e1b521766e0b69b33aa29fc95b7fea4b22801e47116fdf19af182d"
+        }
+      },
+      "filename": "K-30 为什么受了委屈却不跟妈说.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-30 为什么受了委屈却不跟妈说.png",
+      "size_px": "1080x1440",
+      "bytes": 330656,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "4da83b29d97d4f4cb6654c2db3aa878e9fc88fa5f82edf256d54d2c6052cffae"
+    },
+    {
+      "id": "K-31",
+      "editions": {
+        "watercolor": {
+          "filename": "K-31.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-31.jpg",
+          "size_px": "750x1000",
+          "bytes": 110403,
+          "sha256": "8632059b081690d9cc789350235a8c78b0d0b88b877e3a21054913a1a078855f"
+        },
+        "celadon": {
+          "filename": "K-31.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-31.jpg",
+          "size_px": "750x1000",
+          "bytes": 110204,
+          "sha256": "21dcc9ffbb9eec7097d01983848ae374e24d4aaa384c355f763ea150988bb227"
+        }
+      },
+      "filename": "K-31 误解只要讲通道理就肯去学校.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-31 误解只要讲通道理就肯去学校.png",
+      "size_px": "1080x1440",
+      "bytes": 362882,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "2fe9af1b89c8f06afeb5d7c22ad6e7906c485af7e427e2be984056a2898e3ae4"
+    },
+    {
+      "id": "K-32",
+      "editions": {
+        "watercolor": {
+          "filename": "K-32.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-32.jpg",
+          "size_px": "750x1000",
+          "bytes": 107622,
+          "sha256": "fdb5ee1f71a4f89a3e96927021babc3ea12bacf40e9092d9f597be41be605503"
+        },
+        "celadon": {
+          "filename": "K-32.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-32.jpg",
+          "size_px": "750x1000",
+          "bytes": 111319,
+          "sha256": "72d5989099cdbaf2693dc28333d1320522b3c3b4f4507a0461010b451404eb7a"
+        }
+      },
+      "filename": "K-32 说不想上学时怎么接第一句.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-32 说不想上学时怎么接第一句.png",
+      "size_px": "1080x1440",
+      "bytes": 368251,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "69d3dfc0c34e796d14b6dba06afc6435ce0fe3856cc1610695b17dad0286fd65"
+    },
+    {
+      "id": "K-33",
+      "editions": {
+        "watercolor": {
+          "filename": "K-33.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-33.jpg",
+          "size_px": "750x1000",
+          "bytes": 90481,
+          "sha256": "51b9e9236feafad4698c765e4bf7338b68eb30a6370f780fafd95c835401f1e0"
+        },
+        "celadon": {
+          "filename": "K-33.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-33.jpg",
+          "size_px": "750x1000",
+          "bytes": 104395,
+          "sha256": "bf97fc41e8ef99b898cb3e62985385086855b716077ef7bceb5baaadc4831406"
+        }
+      },
+      "filename": "K-33 一个唱红脸一个唱白脸正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-33 一个唱红脸一个唱白脸正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 344300,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "24d02630e937376f2acbb385cfcb34bb2e772899d6cab674fe9f5c2325d203ad"
+    },
+    {
+      "id": "K-34",
+      "editions": {
+        "watercolor": {
+          "filename": "K-34.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-34.jpg",
+          "size_px": "750x1000",
+          "bytes": 108313,
+          "sha256": "05b8f41546bb6ced03efd10deb611a8ab5e2feaf93399672025062a945476ad9"
+        },
+        "celadon": {
+          "filename": "K-34.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-34.jpg",
+          "size_px": "750x1000",
+          "bytes": 104507,
+          "sha256": "cd68b49cfa0af64213eff46b996ee0cc16055c36984736c992d24ff72a2fd22d"
+        }
+      },
+      "filename": "K-34 为什么当着孩子吵管教最伤人.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-34 为什么当着孩子吵管教最伤人.png",
+      "size_px": "1080x1440",
+      "bytes": 338602,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "f250d916f3ac73b11afb92393b33bc38c19d3a229bfb7b5606e2ecd8336e400c"
+    },
+    {
+      "id": "K-35",
+      "editions": {
+        "watercolor": {
+          "filename": "K-35.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-35.jpg",
+          "size_px": "750x1000",
+          "bytes": 111694,
+          "sha256": "0033d02cffd1757984a4c04f09f91066457beb0e9f81a144df84bb0898acbc75"
+        },
+        "celadon": {
+          "filename": "K-35.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-35.jpg",
+          "size_px": "750x1000",
+          "bytes": 110315,
+          "sha256": "d8eee6340f211111165563fcf402b1a9658ea2362afbad5551b19fccee15a43b"
+        }
+      },
+      "filename": "K-35 误解全家管教口径必须完全一样.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-35 误解全家管教口径必须完全一样.png",
+      "size_px": "1080x1440",
+      "bytes": 373093,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "8090b9bdff69107528ddfc348fd37daf46dbe31134ae80a9bbfb3e19cb3150a7"
+    },
+    {
+      "id": "K-36",
+      "editions": {
+        "watercolor": {
+          "filename": "K-36.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-36.jpg",
+          "size_px": "750x1000",
+          "bytes": 106733,
+          "sha256": "54b16c7b09c9de760917689b57cca0c6e21baeb9b1bacf4b983241f1c0672ae5"
+        },
+        "celadon": {
+          "filename": "K-36.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-36.jpg",
+          "size_px": "750x1000",
+          "bytes": 109868,
+          "sha256": "780487a3a34450d548894ffe30fd68fffa83d8ca99db79af6601b47596f94e25"
+        }
+      },
+      "filename": "K-36 另一半在火头上怎么先稳住场面.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-36 另一半在火头上怎么先稳住场面.png",
+      "size_px": "1080x1440",
+      "bytes": 362551,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "63d37d7b8d1d350fd725b6162d64f259f61fe3f6179af0cc31f9ffb2c51cc468"
+    },
+    {
+      "id": "K-37",
+      "editions": {
+        "watercolor": {
+          "filename": "K-37.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-37.jpg",
+          "size_px": "750x1000",
+          "bytes": 82511,
+          "sha256": "6d761b9e12a48d21347dca07d1d9da1ca34489e21902285c75557c4c09b5afe8"
+        },
+        "celadon": {
+          "filename": "K-37.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-37.jpg",
+          "size_px": "750x1000",
+          "bytes": 96901,
+          "sha256": "b9fd3c7c176ae6531c51ab8a7aae603d132467c445c235417bb0959291f67f54"
+        }
+      },
+      "filename": "K-37 情绪一上来就想躲或想吼正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-37 情绪一上来就想躲或想吼正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 349752,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "57e26f0893663186e81989cbfc29278ad27c3d96569fcae42b02531f354971b3"
+    },
+    {
+      "id": "K-38",
+      "editions": {
+        "watercolor": {
+          "filename": "K-38.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-38.jpg",
+          "size_px": "750x1000",
+          "bytes": 99154,
+          "sha256": "92d2fc87d2ae585768bb137fe605d9ad100f24f8b8c542a34819b14ca3e63d33"
+        },
+        "celadon": {
+          "filename": "K-38.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-38.jpg",
+          "size_px": "750x1000",
+          "bytes": 105901,
+          "sha256": "f0df222e2f46f40cd4e7c90a23f0edde9b7108bf6a8bd344a18114274372c9c4"
+        }
+      },
+      "filename": "K-38 为什么越压着火气或逃避反而越易反弹.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-38 为什么越压着火气或逃避反而越易反弹.png",
+      "size_px": "1080x1440",
+      "bytes": 360915,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "d1c3a03172fbc70f655860aa682d4312cfc2096323ae3a903f80100bdecaf751"
+    },
+    {
+      "id": "K-39",
+      "editions": {
+        "watercolor": {
+          "filename": "K-39.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-39.jpg",
+          "size_px": "750x1000",
+          "bytes": 99463,
+          "sha256": "392dc373787eea14798c04ec2a593a46caaa24069ea33098f86f11a1634388b3"
+        },
+        "celadon": {
+          "filename": "K-39.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-39.jpg",
+          "size_px": "750x1000",
+          "bytes": 109575,
+          "sha256": "20d1b9e81985caa67c9ff198e2235080a49941c50a246ec36322d35f6162589b"
+        }
+      },
+      "filename": "K-39 误解测出焦虑或倦怠分高就是心理有病.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-39 误解测出焦虑或倦怠分高就是心理有病.png",
+      "size_px": "1080x1440",
+      "bytes": 384770,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "5f3faed76e433033cc7130d79a46905f1248ea35b3718bbe97b70ceff8c61994"
+    },
+    {
+      "id": "K-40",
+      "editions": {
+        "watercolor": {
+          "filename": "K-40.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-40.jpg",
+          "size_px": "750x1000",
+          "bytes": 97489,
+          "sha256": "ea27cecfb7bc98b53dc29e7c2115ab3725f8d16bb30b8377f2218b705d1bf75b"
+        },
+        "celadon": {
+          "filename": "K-40.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-40.jpg",
+          "size_px": "750x1000",
+          "bytes": 99206,
+          "sha256": "e79dd53be1b55e9ac65d060c9f674c39f317dea691723becb5c08259f17e024a"
+        }
+      },
+      "filename": "K-40 情绪快顶满时用UP反向行动先松一口气.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-40 情绪快顶满时用UP反向行动先松一口气.png",
+      "size_px": "1080x1440",
+      "bytes": 357366,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "2305ac55df9a15a3346566003d74f82bfbccff684dc78291cd863502f82e786b"
+    },
+    {
+      "id": "K-41",
+      "editions": {
+        "watercolor": {
+          "filename": "K-41.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-41.jpg",
+          "size_px": "750x1000",
+          "bytes": 82930,
+          "sha256": "1b45d946929aa6d5e06b9285e72cbd00ebf1d6ee87eabe1b47d0b8715bcae14d"
+        },
+        "celadon": {
+          "filename": "K-41.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-41.jpg",
+          "size_px": "750x1000",
+          "bytes": 98402,
+          "sha256": "9072369c0f35f6cf75afd71b5c00ee02ab451d72bdb7b6121d2bee4283113531"
+        }
+      },
+      "filename": "K-41 一着急就把孩子发呆当成故意磨蹭正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-41 一着急就把孩子发呆当成故意磨蹭正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 353622,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "ea3a75bdf8fbdc538b5f1c97e1a61792383092ec64eba2694adcc6fa602a439b"
+    },
+    {
+      "id": "K-42",
+      "editions": {
+        "watercolor": {
+          "filename": "K-42.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-42.jpg",
+          "size_px": "750x1000",
+          "bytes": 97964,
+          "sha256": "b9951659f61bee10121a7b194af7577608d3d8b4a45c66c71e2503559f1752af"
+        },
+        "celadon": {
+          "filename": "K-42.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-42.jpg",
+          "size_px": "750x1000",
+          "bytes": 98588,
+          "sha256": "42dab38bf7f0bc278dfadf1b8340450a71b514b11d9ba1ee1e6965eaed4ac290"
+        }
+      },
+      "filename": "K-42 为什么大人的坏情绪会在餐桌前绕成死循环.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-42 为什么大人的坏情绪会在餐桌前绕成死循环.png",
+      "size_px": "1080x1440",
+      "bytes": 339994,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "35cde5a1ce5ed7e56768c91d06d27d7bdd40aa6a5158d86a02836c977143beb4"
+    },
+    {
+      "id": "K-43",
+      "editions": {
+        "watercolor": {
+          "filename": "K-43.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-43.jpg",
+          "size_px": "750x1000",
+          "bytes": 99561,
+          "sha256": "aff33792c10e19b32af66e24600805393bdd0b2f77c83b59dc6c23c061e387f7"
+        },
+        "celadon": {
+          "filename": "K-43.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-43.jpg",
+          "size_px": "750x1000",
+          "bytes": 96848,
+          "sha256": "fd8b5966834bd972da75e0739813076fd245f13bdaa672c32620886b2e0cc815"
+        }
+      },
+      "filename": "K-43 误解情绪稳定就是绝不在孩子面前流露难过.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-43 误解情绪稳定就是绝不在孩子面前流露难过.png",
+      "size_px": "1080x1440",
+      "bytes": 363495,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "7885e09d6932a863c88cf83417ffaec4c49eea52345e40d5183ff4ddc8a23301"
+    },
+    {
+      "id": "K-44",
+      "editions": {
+        "watercolor": {
+          "filename": "K-44.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-44.jpg",
+          "size_px": "750x1000",
+          "bytes": 96693,
+          "sha256": "08b091bef422e29c0c4633c2a02dbb190713769fc85ca187e3fc3abed3b496be"
+        },
+        "celadon": {
+          "filename": "K-44.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-44.jpg",
+          "size_px": "750x1000",
+          "bytes": 96166,
+          "sha256": "901536c7a5faa1889483719edd9319c68085bd566490354a3708f469977d36cb"
+        }
+      },
+      "filename": "K-44 感觉快自动开火前三步分清过载窄化还是灾难化.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-44 感觉快自动开火前三步分清过载窄化还是灾难化.png",
+      "size_px": "1080x1440",
+      "bytes": 350103,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "cdddcc1705fe8dd12d66cc851e090c33d11be00954c29a5542940ede1d96ad6a"
+    },
+    {
+      "id": "K-45",
+      "editions": {
+        "watercolor": {
+          "filename": "K-45.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-45.jpg",
+          "size_px": "750x1000",
+          "bytes": 82712,
+          "sha256": "cccbdddac1097cd6912714b4a1943613b5a765d8f1ce94af51a34d6b73f8fc0d"
+        },
+        "celadon": {
+          "filename": "K-45.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-45.jpg",
+          "size_px": "750x1000",
+          "bytes": 100494,
+          "sha256": "a6c4c9b2274f86a254df6f884f57db100d864500e9ca105aaab2694f824a49f0"
+        }
+      },
+      "filename": "K-45 做完量表只看到一个分数心里更慌正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-45 做完量表只看到一个分数心里更慌正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 349968,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "5e0d4871a84d10f0f1f5468ea65648f7e6c57aae008e9ab3a0c2fc3ae809f916"
+    },
+    {
+      "id": "K-46",
+      "editions": {
+        "watercolor": {
+          "filename": "K-46.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-46.jpg",
+          "size_px": "750x1000",
+          "bytes": 97625,
+          "sha256": "d3d22594d864cb31759d5ec2ec0c9fb4a223249f4d29d834f90442e4fb4a4e9d"
+        },
+        "celadon": {
+          "filename": "K-46.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-46.jpg",
+          "size_px": "750x1000",
+          "bytes": 97668,
+          "sha256": "6285c93751252740b001cf40976732beff0835d1fa8571fcb1989c20fa043046"
+        }
+      },
+      "filename": "K-46 为什么同一个家庭要从调节回避倦怠反思多面看.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-46 为什么同一个家庭要从调节回避倦怠反思多面看.png",
+      "size_px": "1080x1440",
+      "bytes": 338271,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "10014dcf445b191d39dab75ef6b6c315e6a8faefbe31fbfbcfe21f543a7f3947"
+    },
+    {
+      "id": "K-47",
+      "editions": {
+        "watercolor": {
+          "filename": "K-47.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-47.jpg",
+          "size_px": "750x1000",
+          "bytes": 101202,
+          "sha256": "577caa72399cb64e2bc2f68bc882fcfe0bc17f426e6e0d700eb1e9c76f28333b"
+        },
+        "celadon": {
+          "filename": "K-47.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-47.jpg",
+          "size_px": "750x1000",
+          "bytes": 104977,
+          "sha256": "303aeb62eccbb4eae9eb9b2a64a906d71f5c7b278e8640071b1751556b12a0db"
+        }
+      },
+      "filename": "K-47 误解轻度不用管重度只靠自己硬练就能好.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-47 误解轻度不用管重度只靠自己硬练就能好.png",
+      "size_px": "1080x1440",
+      "bytes": 379944,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "ebf8481307ce9f33bfb38cf2cdefcac6d9103e52af9f48ecf589ba52f33b494e"
+    },
+    {
+      "id": "K-48",
+      "editions": {
+        "watercolor": {
+          "filename": "K-48.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-48.jpg",
+          "size_px": "750x1000",
+          "bytes": 96324,
+          "sha256": "3591071224c14adf531f66050bc26d3fc355ec24b68ed5fd8182c94c8c543718"
+        },
+        "celadon": {
+          "filename": "K-48.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-48.jpg",
+          "size_px": "750x1000",
+          "bytes": 92290,
+          "sha256": "1f37be6b5cd48302c46e287bc12928a6908208c563b01ee4b9e4fce5a5a35613"
+        }
+      },
+      "filename": "K-48 做完一次自评后接下来两周怎么用小练习看变化.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-48 做完一次自评后接下来两周怎么用小练习看变化.png",
+      "size_px": "1080x1440",
+      "bytes": 342812,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "35cdca4bd6b2b96cfa7fa03660ac8e1d5e94831fa2a7b413c9eec2c0e7f088f1"
+    },
+    {
+      "id": "K-49",
+      "editions": {
+        "watercolor": {
+          "filename": "K-49.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-49.jpg",
+          "size_px": "750x1000",
+          "bytes": 82297,
+          "sha256": "9589453f9f6be0755f285b566fa6e30e374c2bfdb6e6ee42879a564616a5c677"
+        },
+        "celadon": {
+          "filename": "K-49.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-49.jpg",
+          "size_px": "750x1000",
+          "bytes": 100928,
+          "sha256": "3ed1659f8cc534e972ca4780ced074d863bb630103885e732e1763efe3a24cf8"
+        }
+      },
+      "filename": "K-49 连熬几晚后看娃更容易炸正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-49 连熬几晚后看娃更容易炸正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 359037,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "2d983161759282d35cb005c9870ddbed7b71986b8a88fa132410399f7cffd809"
+    },
+    {
+      "id": "K-50",
+      "editions": {
+        "watercolor": {
+          "filename": "K-50.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-50.jpg",
+          "size_px": "750x1000",
+          "bytes": 98521,
+          "sha256": "bbafaa51a2541381a28bf4d732e3e69ec005eb345b3158a946848e6a1deace13"
+        },
+        "celadon": {
+          "filename": "K-50.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-50.jpg",
+          "size_px": "750x1000",
+          "bytes": 105673,
+          "sha256": "073ef0885b11bbde56751538e212f4fcb20e816188caef1a6bfc3a3f448e417d"
+        }
+      },
+      "filename": "K-50 为什么越孤军奋战带娃越容易崩.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-50 为什么越孤军奋战带娃越容易崩.png",
+      "size_px": "1080x1440",
+      "bytes": 362973,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "21683873054e40f4e164c037999b5e0ce1c2d700191e6cc518c03e397458e476"
+    },
+    {
+      "id": "K-51",
+      "editions": {
+        "watercolor": {
+          "filename": "K-51.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-51.jpg",
+          "size_px": "750x1000",
+          "bytes": 97322,
+          "sha256": "449d91d24188ba90e4e7e15d235cf503296a40b9bfabc4c8fa514b862794f2cd"
+        },
+        "celadon": {
+          "filename": "K-51.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-51.jpg",
+          "size_px": "750x1000",
+          "bytes": 105071,
+          "sha256": "c506a0a5fd1248334204c44fbca9b4d3004de42a64a5341bd11f644f77235faf"
+        }
+      },
+      "filename": "K-51 误解对自己宽容一点就是纵容发火.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-51 误解对自己宽容一点就是纵容发火.png",
+      "size_px": "1080x1440",
+      "bytes": 374012,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "3d2b73584a8445d91247e04b21d1a687e7fe4c6e9e549f91c857639800ab23b2"
+    },
+    {
+      "id": "K-52",
+      "editions": {
+        "watercolor": {
+          "filename": "K-52.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-52.jpg",
+          "size_px": "750x1000",
+          "bytes": 95995,
+          "sha256": "1276e1073e2fffa3fd296b8b1a6e036afbf4b149aaba5efcb6fb3334e958a3f2"
+        },
+        "celadon": {
+          "filename": "K-52.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-52.jpg",
+          "size_px": "750x1000",
+          "bytes": 101741,
+          "sha256": "dad0eac633ac7e8ce7f04fa2adbba3d91d3d2ff3b7c3513a9ac07ddfa1f98e9d"
+        }
+      },
+      "filename": "K-52 觉察到快撑不住时怎么先补支持网.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-52 觉察到快撑不住时怎么先补支持网.png",
+      "size_px": "1080x1440",
+      "bytes": 366751,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "3937510f1d72946b02887a2e962f28aeb9502835ea376f15c3f5738f1d332f91"
+    },
+    {
+      "id": "K-53",
+      "editions": {
+        "watercolor": {
+          "filename": "K-53.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-53.jpg",
+          "size_px": "750x1000",
+          "bytes": 82065,
+          "sha256": "df290fde13d58b5367cbfa0a0a690713076c84d590a1c285377ea2dc8597e1fd"
+        },
+        "celadon": {
+          "filename": "K-53.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-53.jpg",
+          "size_px": "750x1000",
+          "bytes": 94288,
+          "sha256": "e40d273da38098d48b4aa94382c95b4beb4c2022cfa4e20fd831ceda81d2a569"
+        }
+      },
+      "filename": "K-53 总觉得自己不够好算完美主义吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-53 总觉得自己不够好算完美主义吗.png",
+      "size_px": "1080x1440",
+      "bytes": 343150,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "f82144392448a1a6bc90d7f55d9eff68e9a0a0c60d7473f1fd1c86b49316b42c"
+    },
+    {
+      "id": "K-54",
+      "editions": {
+        "watercolor": {
+          "filename": "K-54.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-54.jpg",
+          "size_px": "750x1000",
+          "bytes": 101943,
+          "sha256": "690b6899d7364985319a2f330e21920e64d5b515eeb842f5acb0bdffb0a1b7ce"
+        },
+        "celadon": {
+          "filename": "K-54.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-54.jpg",
+          "size_px": "750x1000",
+          "bytes": 98946,
+          "sha256": "ca6d2300c77c44d525eae0bcc687b2daf1e098629225c7c229a22030506f58fe"
+        }
+      },
+      "filename": "K-54 为什么越逼自己完美越容易发火.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-54 为什么越逼自己完美越容易发火.png",
+      "size_px": "1080x1440",
+      "bytes": 350440,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "2e3a50cf874d0c80228e4fa40a603e3556bcf4ecdf8d7e536084e760d2c20f9d"
+    },
+    {
+      "id": "K-55",
+      "editions": {
+        "watercolor": {
+          "filename": "K-55.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-55.jpg",
+          "size_px": "750x1000",
+          "bytes": 100174,
+          "sha256": "b28af96c88c62e1a2a181f3497de106b7a754ad1a897bfefeab401d285da174a"
+        },
+        "celadon": {
+          "filename": "K-55.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-55.jpg",
+          "size_px": "750x1000",
+          "bytes": 99584,
+          "sha256": "c0f1859c3e0669cb6a04c9052e62a94e6e249650c419c0da7d7c4522fb141cd0"
+        }
+      },
+      "filename": "K-55 误解松动完美就是对娃放任不管.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-55 误解松动完美就是对娃放任不管.png",
+      "size_px": "1080x1440",
+      "bytes": 360544,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "48da32ecf79769f1f4e3226ed3194c372a772d86d5ad5cfe864f031713ef2be5"
+    },
+    {
+      "id": "K-56",
+      "editions": {
+        "watercolor": {
+          "filename": "K-56.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-56.jpg",
+          "size_px": "750x1000",
+          "bytes": 97669,
+          "sha256": "ca0596985b98a762f8253c7ec3502b42226796b077b4b226c8153e8ecbefff7a"
+        },
+        "celadon": {
+          "filename": "K-56.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-56.jpg",
+          "size_px": "750x1000",
+          "bytes": 99874,
+          "sha256": "a966a5b2d7ccee52f888b7fd4bc37a302dec8e3e132ba69b960cf60c8aa5d8ff"
+        }
+      },
+      "filename": "K-56 30秒给耳边育儿裁判调低音量.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-56 30秒给耳边育儿裁判调低音量.png",
+      "size_px": "1080x1440",
+      "bytes": 364131,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "d7e86e767c3adfbdc53eaa519893d3304ca38747c1b4805cdbdfea9c10f956c5"
+    },
+    {
+      "id": "K-57",
+      "editions": {
+        "watercolor": {
+          "filename": "K-57.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-57.jpg",
+          "size_px": "750x1000",
+          "bytes": 82535,
+          "sha256": "83d48dc125e8e8ac8fdb6f5e9a00b7dc6fac058b13f400857733962f6dd4adf9"
+        },
+        "celadon": {
+          "filename": "K-57.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-57.jpg",
+          "size_px": "750x1000",
+          "bytes": 97264,
+          "sha256": "04b0f481188acbd7e0ad9c2c990b7a5cb24e4ff22bf2b47921ea9f663977bb16"
+        }
+      },
+      "filename": "K-57 孩子出点小岔子就慌正常吗.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-57 孩子出点小岔子就慌正常吗.png",
+      "size_px": "1080x1440",
+      "bytes": 345072,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "878ca4d309e2a9a08ea375017310f543a2c96fd08b4bed9fe94ff0eb8f377662"
+    },
+    {
+      "id": "K-58",
+      "editions": {
+        "watercolor": {
+          "filename": "K-58.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-58.jpg",
+          "size_px": "750x1000",
+          "bytes": 99355,
+          "sha256": "10940c9fcda19af88e6baeaf91ff92c8f761a872e74162fdbbd46cd7e1e7e488"
+        },
+        "celadon": {
+          "filename": "K-58.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-58.jpg",
+          "size_px": "750x1000",
+          "bytes": 98583,
+          "sha256": "70484b938663fe76faf19e503f2af59c1b18a1e962e94050b5b9631ffdafd653"
+        }
+      },
+      "filename": "K-58 盯错不盯对怎样把小事放大.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-58 盯错不盯对怎样把小事放大.png",
+      "size_px": "1080x1440",
+      "bytes": 339339,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "a2109d884df8cba1fb379182a22b58ef996eedddc415784852c687ae55dde92c"
+    },
+    {
+      "id": "K-59",
+      "editions": {
+        "watercolor": {
+          "filename": "K-59.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-59.jpg",
+          "size_px": "750x1000",
+          "bytes": 100582,
+          "sha256": "8d93ee6b16670820d5cd104974e4539a58ea61882e8c0613bd0a518c24991ed1"
+        },
+        "celadon": {
+          "filename": "K-59.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-59.jpg",
+          "size_px": "750x1000",
+          "bytes": 101266,
+          "sha256": "79663ee7cc405807254183264f0a68606dddd0314b2815f69ccf3c50d8694e0f"
+        }
+      },
+      "filename": "K-59 误解微瑕实验是故意不管孩子.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-59 误解微瑕实验是故意不管孩子.png",
+      "size_px": "1080x1440",
+      "bytes": 377521,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "4f61153c78b78193e776453b4b7abcca013a889c8404a91eae082554297c3c73"
+    },
+    {
+      "id": "K-60",
+      "editions": {
+        "watercolor": {
+          "filename": "K-60.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-60.jpg",
+          "size_px": "750x1000",
+          "bytes": 98563,
+          "sha256": "45286e30551d6d89a87f138464501f65fb18e5b32831e54f9a2edb2121d1afc1"
+        },
+        "celadon": {
+          "filename": "K-60.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-60.jpg",
+          "size_px": "750x1000",
+          "bytes": 101844,
+          "sha256": "77dc24425dc721504e42e8f524aba7f68cb664efed28e2c7b842f0fa156142bd"
+        }
+      },
+      "filename": "K-60 一句话把育儿必须改成灵活指南.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-60 一句话把育儿必须改成灵活指南.png",
+      "size_px": "1080x1440",
+      "bytes": 373659,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "22358628f6c3b82ae78919e99c94a7ace5469c89efedbdd5cac0a6d2258231fc"
+    },
+    {
+      "id": "K-61",
+      "editions": {
+        "watercolor": {
+          "filename": "K-61.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-61.jpg",
+          "size_px": "750x1000",
+          "bytes": 81956,
+          "sha256": "ad85804b089372d8938bef83842a245017b8d9a17c047321150ef6686cb642d5"
+        },
+        "celadon": {
+          "filename": "K-61.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-61.jpg",
+          "size_px": "750x1000",
+          "bytes": 95173,
+          "sha256": "5ca603837f07a7162475cb552aa00acdc0d1838d7de473daa4a61cdd5b9691a2"
+        }
+      },
+      "filename": "K-61 吼完孩子反复自责怎么停下来.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-61 吼完孩子反复自责怎么停下来.png",
+      "size_px": "1080x1440",
+      "bytes": 341471,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "217d1647c6694bdececfaca419756507d602d8114a447b9c13c730fb16d3e632"
+    },
+    {
+      "id": "K-62",
+      "editions": {
+        "watercolor": {
+          "filename": "K-62.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-62.jpg",
+          "size_px": "750x1000",
+          "bytes": 100584,
+          "sha256": "2d91a72e3e6531920b150225e4a1fd75a313a774a2d38f5a161f9837c1ca1980"
+        },
+        "celadon": {
+          "filename": "K-62.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-62.jpg",
+          "size_px": "750x1000",
+          "bytes": 100505,
+          "sha256": "38009ce5bf49ffa898afcc15d4d9aadbc0298a43491440e84752da2ff2fa3e15"
+        }
+      },
+      "filename": "K-62 只留娃表现一个篮子为何更易崩.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-62 只留娃表现一个篮子为何更易崩.png",
+      "size_px": "1080x1440",
+      "bytes": 344562,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "a65c3851986803d09176d2e27dbd4818ec2b2cdea16ca57722eb6106b4fb1540"
+    },
+    {
+      "id": "K-63",
+      "editions": {
+        "watercolor": {
+          "filename": "K-63.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-63.jpg",
+          "size_px": "750x1000",
+          "bytes": 99885,
+          "sha256": "d7a18f9e5e1bbb3f8a0cb0bf6313de5262c6719544dec6a34f042185bab200f3"
+        },
+        "celadon": {
+          "filename": "K-63.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-63.jpg",
+          "size_px": "750x1000",
+          "bytes": 102211,
+          "sha256": "04d875d27e2e8f373cdab8c4cccc997f3dbefb205857f66a613abda6fb1f326f"
+        }
+      },
+      "filename": "K-63 误解好父母从不对孩子失控发火.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-63 误解好父母从不对孩子失控发火.png",
+      "size_px": "1080x1440",
+      "bytes": 373530,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "e6beaedad1343668d0cc701fc0488030f82874e5c88c0b3bb842c5b9c3549389"
+    },
+    {
+      "id": "K-64",
+      "editions": {
+        "watercolor": {
+          "filename": "K-64.jpg",
+          "api_path": "/api/content-map/posters/watercolor/K-64.jpg",
+          "size_px": "750x1000",
+          "bytes": 97545,
+          "sha256": "0895da19970eecbf8e5cffc6c3cb1be6fe37e860fab7c70f3d66510f9f8dfaf1"
+        },
+        "celadon": {
+          "filename": "K-64.jpg",
+          "api_path": "/api/content-map/posters/celadon/K-64.jpg",
+          "size_px": "750x1000",
+          "bytes": 100088,
+          "sha256": "c9b3046d40e484e0f4a1f6433ec6c63c2bc222008cea27862dc41cbdeed4d4a7"
+        }
+      },
+      "filename": "K-64 冲突后三句话温和修复亲子关系.png",
+      "rel_path": "视频与图文制作工程/01 知识卡成图/K-64 冲突后三句话温和修复亲子关系.png",
+      "size_px": "1080x1440",
+      "bytes": 362124,
+      "design_version": "v3-celadon-layered-book",
+      "figma_master": "https://www.figma.com/design/kbPcxvTHtWDwAPbewMlZ5B",
+      "sha256": "e8ef35d0207d9d88432b4d86c8caf8cc1729b8d50fbdd0aa1fac094e28914c20"
+    }
+  ]
+}

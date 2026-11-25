@@ -1,6 +1,6 @@
 {
-  "version": "2026.07-diary-training-map-v2",
-  "updated_at": "2026-06-30",
+  "version": "2026.11-diary-training-map-v6-11scenes-pp",
+  "updated_at": "2026-11-24",
   "boundary_notice": "情绪日记到训练卡的映射只生成今日轻量练习建议，不构成诊断、治疗方案或危机处理。若日记包含现实安全风险或高风险文本，应优先进入人工支持和现实支持。",
   "rules": [
     {
@@ -40,6 +40,123 @@
       "not_suitable_when": "如果日记中出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
       "boundary_notice": "今日建议只是一张轻量练习卡，不评价家长好坏，也不构成治疗方案。",
       "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_pp_high_demand_control",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "养育完美主义",
+        "feedback_rule_id": "high_demand_language",
+        "risk_level": "low"
+      },
+      "theme": [
+        "parent_perfectionism",
+        "high_demand_language",
+        "rule_flexibility"
+      ],
+      "recommended_card_ids": [
+        "pp_rule_to_guide",
+        "pp_safe_micro_experiment",
+        "pp_six_part_slice"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_rule_to_guide",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_safe_micro_experiment",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_six_part_slice",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "在养育完美主义场景中出现“必须马上、一定要、不能再”等高要求铁律或控制冲动时，先把死规条改写成留有情境余地的指南，或在低后果小事里做一次安全微瑕实验。",
+      "today_suggestion": "今天先练「把育儿必须改成灵活指南」，挑出日记里最紧绷的那一句“必须”，加上情境词和允许例外的余地。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果日记中出现自伤、自杀、暴力、体罚失控或涉及儿童安全与基本照护的现实风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "本规则处于待人工审校状态；今日建议只用于日常非安全类规条的轻量松动练习，不评价家长好坏，也不构成诊断或治疗方案。",
+      "review_status": "pending_review"
+    },
+    {
+      "rule_id": "diary_pp_catastrophic_error_layers",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "养育完美主义",
+        "feedback_rule_id": "catastrophic_prediction",
+        "risk_level": "medium"
+      },
+      "theme": [
+        "parent_perfectionism",
+        "catastrophic_prediction",
+        "concern_over_mistakes"
+      ],
+      "recommended_card_ids": [
+        "pp_error_three_layers",
+        "pp_inner_referee",
+        "pp_six_part_slice"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_error_three_layers",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_inner_referee",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_six_part_slice",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "在养育完美主义场景中因细节疏漏触发“全都毁了、以后完了”等灾难化联想时，先按事件层、实际后果层和自我附加评价层拆开，并给耳边的育儿裁判调低音量。",
+      "today_suggestion": "今天先练「错误三层解剖：拿掉自我附加评价」，把眼前这件小失误的真实后果和额外自我审判分开写。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果日记中出现自伤、自杀、暴力、真实安全事故或持续绝望等高风险线索，应优先寻求现实支持和人工支持，暂停普通练习。",
+      "boundary_notice": "本规则处于待人工审校状态；今日建议只用于低后果生活失误的轻量认知松动，不构成诊断或治疗方案。",
+      "review_status": "pending_review"
+    },
+    {
+      "rule_id": "diary_pp_repair_self_blame",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "养育完美主义",
+        "feedback_rule_id": "parent_repair_attempt",
+        "risk_level": "low"
+      },
+      "theme": [
+        "parent_perfectionism",
+        "parent_repair_attempt",
+        "self_compassion"
+      ],
+      "recommended_card_ids": [
+        "pp_inner_referee",
+        "pp_conflict_repair_3step",
+        "pp_value_basket"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_inner_referee",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_conflict_repair_3step",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_value_basket",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "发完火后一方面想修复、另一方面又容易痛骂自己时，先给苛责的育儿裁判调低音量，再用三句话温和修复亲子连接，不要求自己永不犯错。",
+      "today_suggestion": "今天先练「给耳边的育儿裁判调低音量」，情绪平稳后再用「没稳住发火后：三句话温和修复」重新连接孩子。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果记录中涉及反复体罚、辱骂、暴力、自伤或现实安全风险，应优先保障安全并寻求人工支持与专业帮助。",
+      "boundary_notice": "本规则处于待人工审校状态；今日建议只用于日常非暴力摩擦后的自我安抚与关系修复，不构成诊断或治疗方案。",
+      "review_status": "pending_review"
     },
     {
       "rule_id": "diary_high_demand_language_pause",
@@ -319,7 +436,8 @@
       ],
       "recommended_card_ids": [
         "three_second_pause",
-        "parent_body_signal_check"
+        "parent_body_signal_check",
+        "exam_effort_process_notice"
       ],
       "card_roles": [
         {
@@ -329,10 +447,14 @@
         {
           "card_id": "parent_body_signal_check",
           "role": "备用练习"
+        },
+        {
+          "card_id": "exam_effort_process_notice",
+          "role": "长期练习"
         }
       ],
-      "reason": "反馈规则没有命中时，先按作业拖延场景给一张最低负担的暂停或身体信号练习。",
-      "today_suggestion": "今天先选一张最容易开始的卡，只做一次。",
+      "reason": "当作业或订正场景出现卡顿时，先停三秒稳住身体信号，看卷或看作业时先找一处孩子做对的具体步骤。",
+      "today_suggestion": "今天先选一张最容易开始的暂停卡，或在看作业时先指出一处做对的步骤。",
       "long_term_suggestion": "",
       "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
       "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
@@ -349,21 +471,26 @@
         "bedtime"
       ],
       "recommended_card_ids": [
-        "parent_repair_question",
-        "emotion_naming"
+        "bedtime_15min_preview",
+        "bedtime_phone_dock_together",
+        "co_ten_min_no_phone_tea"
       ],
       "card_roles": [
         {
-          "card_id": "parent_repair_question",
+          "card_id": "bedtime_15min_preview",
           "role": "今日练习"
         },
         {
-          "card_id": "emotion_naming",
+          "card_id": "bedtime_phone_dock_together",
           "role": "备用练习"
+        },
+        {
+          "card_id": "co_ten_min_no_phone_tea",
+          "role": "长期练习"
         }
       ],
-      "reason": "反馈规则没有命中时，先按睡前冲突场景给一张修复提问或情绪命名练习。",
-      "today_suggestion": "今天先选一个最短的练习，不要求当晚解决全部问题。",
+      "reason": "反馈规则没有命中时，优先按睡前冲突场景推荐“睡前十五分预告”等专属睡前过渡练习。",
+      "today_suggestion": "今天先试一张睡前十五分预告卡，在熄灯前留出一段不争吵的缓冲。",
       "long_term_suggestion": "",
       "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
       "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
@@ -380,21 +507,26 @@
         "phone_use"
       ],
       "recommended_card_ids": [
-        "three_second_pause",
-        "specific_request_replace_threat"
+        "phone_curiosity_before_rule",
+        "family_media_agreement_3rules",
+        "three_second_pause"
       ],
       "card_roles": [
         {
-          "card_id": "three_second_pause",
+          "card_id": "phone_curiosity_before_rule",
           "role": "今日练习"
         },
         {
-          "card_id": "specific_request_replace_threat",
+          "card_id": "family_media_agreement_3rules",
           "role": "备用练习"
+        },
+        {
+          "card_id": "three_second_pause",
+          "role": "长期练习"
         }
       ],
-      "reason": "反馈规则没有命中时，先按手机使用场景给一张暂停或具体请求练习。",
-      "today_suggestion": "今天先把一句催促改成一个具体、可执行的请求。",
+      "reason": "反馈规则没有命中时，优先按手机使用场景推荐先问兴趣、再定三条家庭约定的专属练习。",
+      "today_suggestion": "今天先练“先问他在看什么”，用好奇替代直接收手机引发的对立。",
       "long_term_suggestion": "",
       "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
       "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
@@ -411,21 +543,26 @@
         "leave_home"
       ],
       "recommended_card_ids": [
-        "three_second_pause",
-        "emotion_naming"
+        "morning_one_line_handoff",
+        "morning_bag_prep_3min",
+        "co_morning_checklist_together"
       ],
       "card_roles": [
         {
-          "card_id": "three_second_pause",
+          "card_id": "morning_one_line_handoff",
           "role": "今日练习"
         },
         {
-          "card_id": "emotion_naming",
+          "card_id": "morning_bag_prep_3min",
           "role": "备用练习"
+        },
+        {
+          "card_id": "co_morning_checklist_together",
+          "role": "长期练习"
         }
       ],
-      "reason": "反馈规则没有命中时，先按出门准备场景给一张暂停或情绪命名练习。",
-      "today_suggestion": "今天先在自己着急的那一刻停三秒，再决定下一句话。",
+      "reason": "反馈规则没有命中时，优先按出门准备场景推荐早间只报一次点或睡前归位等专属练习。",
+      "today_suggestion": "今天先练“早间只报一次点”，用停三秒后的小选择替代早晨连环催促。",
       "long_term_suggestion": "",
       "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
       "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
@@ -443,7 +580,8 @@
       ],
       "recommended_card_ids": [
         "nonjudgmental_response",
-        "one_open_question"
+        "one_open_question",
+        "coparent_warmth_buffer"
       ],
       "card_roles": [
         {
@@ -453,10 +591,14 @@
         {
           "card_id": "one_open_question",
           "role": "备用练习"
+        },
+        {
+          "card_id": "coparent_warmth_buffer",
+          "role": "长期练习"
         }
       ],
-      "reason": "反馈规则没有命中时，先按亲子沟通场景给一张非评判回应或开放问题练习。",
-      "today_suggestion": "今天先把一句评价改写成一句具体观察，或只问一个开放问题。",
+      "reason": "亲子或家庭沟通出现摩擦时，先把评判句换成具体观察或单个开放问题；若遇伴侣也在气头上，先递杯温茶做缓冲。",
+      "today_suggestion": "今天先把一句评价改写成具体观察，或用伴侣火气缓冲手势稳住餐桌气氛。",
       "long_term_suggestion": "",
       "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
       "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
@@ -474,7 +616,8 @@
       ],
       "recommended_card_ids": [
         "emotion_naming",
-        "three_second_pause"
+        "three_second_pause",
+        "sunday_night_school_transition"
       ],
       "card_roles": [
         {
@@ -484,14 +627,280 @@
         {
           "card_id": "three_second_pause",
           "role": "备用练习"
+        },
+        {
+          "card_id": "sunday_night_school_transition",
+          "role": "长期练习"
         }
       ],
-      "reason": "反馈规则没有命中时，先按“其他”场景给一张情绪命名或暂停练习。",
-      "today_suggestion": "今天先给此刻的情绪起一个具体的名字。",
+      "reason": "日常其他场景或周日晚返校过渡出现情绪起伏时，先给此刻感受起个名字，并用三分钟软着陆陪伴减少对抗。",
+      "today_suggestion": "今天先给此刻的情绪起一个具体的名字，若是周日晚收心可试一次三分钟软着陆。",
       "long_term_suggestion": "",
       "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
       "boundary_notice": "场景兜底只用于推荐一张轻量练习，不评价家长，也不构成诊断或治疗方案。",
       "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_exam_score_night_buffer",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "考试出分",
+        "risk_level": "low"
+      },
+      "theme": [
+        "exam_pressure",
+        "post_exam_buffer",
+        "process_affirmation"
+      ],
+      "recommended_card_ids": [
+        "exam_score_night_split_two_days",
+        "co_exam_pause_before_score",
+        "exam_effort_process_notice"
+      ],
+      "card_roles": [
+        {
+          "card_id": "exam_score_night_split_two_days",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "co_exam_pause_before_score",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "exam_effort_process_notice",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "拿到不理想考卷当晚孩子羞愧感最高，把“今晚接住心情保睡眠”和“明晚看错题”拆成两步走，更能护住沟通。",
+      "today_suggestion": "今晚先练“出分当晚先拆两步”，不在饭桌上批错题，约好明晚再用十五分钟一起看。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "今日建议只用于考试后家庭沟通缓冲，不评价孩子能力，也不构成诊断或治疗方案。",
+      "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_morning_rush_evening_prep",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "早晨赶时间",
+        "risk_level": "low"
+      },
+      "theme": [
+        "leave_home",
+        "morning_routine",
+        "commute_repair"
+      ],
+      "recommended_card_ids": [
+        "morning_clothes_weather_night_before",
+        "morning_car_walk_no_nag",
+        "door_visual_checklist"
+      ],
+      "card_roles": [
+        {
+          "card_id": "morning_clothes_weather_night_before",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "morning_car_walk_no_nag",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "door_visual_checklist",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "早晨赶时间丢三落四时，把挑衣鞋挪到前一晚两分钟，并在跨出家门后停下数落，能帮母子平顺开启一天。",
+      "today_suggestion": "今晚睡前先花两分钟和孩子搭好明早衣鞋，明早送学路上不翻旧账。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果出现暴力、自伤、自杀、严重失控或现实安全风险，应优先寻求现实支持和人工支持。",
+      "boundary_notice": "今日建议只用于家庭晨间作息与沟通练习，不评价家长，也不构成诊断或治疗方案。",
+      "review_status": "draft"
+    },
+    {
+      "rule_id": "diary_scene_fallback_burnout",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "妈妈耗竭"
+      },
+      "theme": [
+        "diary_feedback",
+        "training_recommendation",
+        "parent_burnout"
+      ],
+      "recommended_card_ids": [
+        "parent_recharge_break",
+        "parent_self_compassion_break",
+        "scs_common_humanity"
+      ],
+      "card_roles": [
+        {
+          "card_id": "parent_recharge_break",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "parent_self_compassion_break",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "scs_common_humanity",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "累透时先照顾好自己这一口电，挑一张 3–5 分钟小卡帮自己先松一口气。",
+      "today_suggestion": "今晚先放过一件不打紧的家务，给自己留出五分钟不看群、不催促的补能时间。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果日记包含自伤、自杀、暴力、严重失控或现实安全风险，应优先进入人工支持和现实支持。",
+      "boundary_notice": "今日建议只是一条轻量练习路径，不评价家长或学生，不构成诊断或治疗方案。",
+      "review_status": "enabled"
+    },
+    {
+      "rule_id": "diary_scene_fallback_school_refusal",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "周日返校"
+      },
+      "theme": [
+        "diary_feedback",
+        "training_recommendation",
+        "school_transition"
+      ],
+      "recommended_card_ids": [
+        "sunday_night_school_transition",
+        "validation_before_advice",
+        "one_open_question"
+      ],
+      "card_roles": [
+        {
+          "card_id": "sunday_night_school_transition",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "validation_before_advice",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "one_open_question",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "周日晚或返校前心里发怵、肚子发紧很常见，先接住身体难受再温和聊卡点。",
+      "today_suggestion": "今晚先不讲上学大道理，坐下来温和确认孩子此刻最发怵的具体那一件小事。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果日记包含自伤、自杀、暴力、严重失控或现实安全风险，应优先进入人工支持和现实支持。",
+      "boundary_notice": "今日建议只是一条轻量练习路径，不评价家长或学生，不构成诊断或治疗方案。",
+      "review_status": "enabled"
+    },
+    {
+      "rule_id": "diary_scene_fallback_coparent",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "伴侣温差"
+      },
+      "theme": [
+        "diary_feedback",
+        "training_recommendation",
+        "coparenting"
+      ],
+      "recommended_card_ids": [
+        "coparent_warmth_buffer",
+        "parent_after_conflict_repair",
+        "support_reach_out"
+      ],
+      "card_roles": [
+        {
+          "card_id": "coparent_warmth_buffer",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "parent_after_conflict_repair",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "support_reach_out",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "两个大人脾气与松紧有差异很正常，先稳住孩子面前的场面，关上门再私下对齐底线。",
+      "today_suggestion": "发现另一半正在火头上时，先递杯温水温和换手，把沟通留到孩子睡后私下聊。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果日记包含自伤、自杀、暴力、严重失控或现实安全风险，应优先进入人工支持和现实支持。",
+      "boundary_notice": "今日建议只是一条轻量练习路径，不评价家长或学生，不构成诊断或治疗方案。",
+      "review_status": "enabled"
+    },
+    {
+      "rule_id": "diary_scene_fallback_professional_help",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "专业求助"
+      },
+      "theme": [
+        "diary_feedback",
+        "training_recommendation",
+        "professional_support"
+      ],
+      "recommended_card_ids": [
+        "support_reach_out",
+        "emotion_naming",
+        "parent_body_grounding"
+      ],
+      "card_roles": [
+        {
+          "card_id": "support_reach_out",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "emotion_naming",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "parent_body_grounding",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "遇到持续困扰时，先把身边能搭把手的人和正规专业支持渠道备在手边，不一个人硬扛。",
+      "today_suggestion": "记下学校心理老师与当地正规医院精神心理科预约方式；如有紧急安全风险请立刻就医。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果日记包含自伤、自杀、暴力、严重失控或现实安全风险，应优先进入人工支持和现实支持。",
+      "boundary_notice": "今日建议只是一条轻量练习路径，不评价家长或学生，不构成诊断或治疗方案。",
+      "review_status": "enabled"
+    },
+    {
+      "rule_id": "diary_scene_fallback_parenting_perfectionism",
+      "source_type": "diary",
+      "trigger_condition": {
+        "scene": "养育完美主义",
+        "risk_level": "low"
+      },
+      "theme": [
+        "scene_fallback",
+        "parent_perfectionism",
+        "self_compassion"
+      ],
+      "recommended_card_ids": [
+        "pp_inner_referee",
+        "pp_grid_checkin",
+        "pp_six_part_slice"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_inner_referee",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_grid_checkin",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_six_part_slice",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "在养育完美主义场景下感到强烈自责、紧绷或总觉得自己不够好时，先给苛责的育儿裁判调低音量，再用九宫格或六成分切片把笼统挫败拆成看得清的一小步。",
+      "today_suggestion": "今天先练「给耳边的育儿裁判调低音量」，或用「认出我的育儿完美时刻」只圈出此刻最耗神的 1 个场景。",
+      "long_term_suggestion": "",
+      "not_suitable_when": "如果日记包含自伤、自杀、暴力、体罚失控或现实安全风险，应优先进入紧急求助和人工支持。",
+      "boundary_notice": "本规则处于待人工审校状态；场景兜底只用于推荐一张轻量自助练习卡，不评价家长好坏，也不构成诊断或治疗方案。",
+      "review_status": "pending_review"
     }
   ]
 }

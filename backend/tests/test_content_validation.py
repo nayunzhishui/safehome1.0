@@ -44,7 +44,21 @@ def test_current_content_validation_passes():
 def test_training_cards_keep_low_load_and_safety_contract():
     payload = json.loads((CONTENT_ROOT / "training_cards.json").read_text(encoding="utf-8"))
 
-    assert len(payload["cards"]) == 58
+    assert len(payload["cards"]) == 84
+    pp_cards = [card for card in payload["cards"] if card.get("type") == "parent_perfectionism"]
+    assert len(pp_cards) == 8
+    assert {card["id"] for card in pp_cards} == {
+        "pp_grid_checkin",
+        "pp_value_basket",
+        "pp_inner_referee",
+        "pp_six_part_slice",
+        "pp_error_three_layers",
+        "pp_safe_micro_experiment",
+        "pp_rule_to_guide",
+        "pp_conflict_repair_3step",
+    }
+    for card in pp_cards:
+        assert card["review_status"] == "pending_clinical_review", card["id"]
     for card in payload["cards"]:
         assert 1 <= card["duration_minutes"] <= 10, card["id"]
         assert 2 <= len(card["steps"]) <= 4, card["id"]
@@ -53,6 +67,94 @@ def test_training_cards_keep_low_load_and_safety_contract():
         assert card["stop_rules"], card["id"]
         assert card["release_policy"] in {"shared_choice_candidate", "manual_context_required"}, card["id"]
         assert card["governance_review_status"] == "manual_review_required", card["id"]
+
+
+def test_parenting_perfectionism_grid_keeps_l0_non_scoring_and_valid_references():
+    grid = json.loads((CONTENT_ROOT / "parenting_perfectionism_grid.json").read_text(encoding="utf-8"))
+    cards_list = json.loads((CONTENT_ROOT / "training_cards.json").read_text(encoding="utf-8"))["cards"]
+    cards = {card["id"] for card in cards_list}
+    worksheets_map = {
+        item["id"]: item
+        for item in json.loads((CONTENT_ROOT / "assessment_worksheets.json").read_text(encoding="utf-8"))["worksheets"]
+    }
+    worksheets = set(worksheets_map)
+
+    def _valid_dim_codes(worksheet_id: str) -> set[str]:
+        ws = worksheets_map[worksheet_id]
+        codes = {
+            d.get("code")
+            for d in (ws.get("dimensions") or []) + (ws.get("derived_dimensions") or [])
+            if isinstance(d, dict) and d.get("code")
+        }
+        codes.add("TOTAL")
+        return codes
+
+    assert grid["service_level"] == "L0"
+    assert grid["scoring_mode"] == "non_scoring_self_reflection"
+    assert grid["review_status"] == "pending_clinical_review"
+    assert grid["enabled_for_production"] is False
+    assert grid["non_scoring_invariants"] == {
+        "has_total_score": False,
+        "has_cutoff_bands": False,
+        "has_personality_typing": False,
+        "diagnostic_claim_allowed": False,
+        "child_rating_parent_allowed": False,
+    }
+    assert grid["selection_rules"]["recommended_focus_min"] == 1
+    assert grid["selection_rules"]["recommended_focus_max"] == 2
+    assert len(grid["cells"]) == 9
+    for cell in grid["cells"]:
+        assert cell["mapped_card_ids"]
+        assert set(cell["mapped_card_ids"]).issubset(cards), cell["id"]
+        for ref in cell["mapped_worksheets"]:
+            assert ref["worksheet_id"] in worksheets, (cell["id"], ref["worksheet_id"])
+            valid_dims = _valid_dim_codes(ref["worksheet_id"])
+            assert set(ref["dimensions"]).issubset(valid_dims), (cell["id"], ref["worksheet_id"], ref["dimensions"])
+    assert set(grid["phase_a_linked_worksheets"]).issubset(worksheets)
+    assert "不构成心理诊断" in grid["boundary_notice"]
+    for placeholder in grid["phase_b_scale_placeholders"]:
+        assert placeholder["evidence_ref"] == "E-106"
+        assert placeholder["enabled_for_user"] is False
+        assert placeholder["requires_written_license"] is True
+        assert placeholder["parent_norm_available"] is False
+
+
+def test_parenting_perfectionism_assessment_and_diary_routing_respects_crisis_block():
+    if str(BACKEND_ROOT) not in sys.path:
+        sys.path.insert(0, str(BACKEND_ROOT))
+    rec_service = importlib.import_module("services.training_recommendation_service")
+    feedback_routes = importlib.import_module("routes.feedback")
+
+    # Phase A: AAQ-II high experiential avoidance matches pp_v1_aaq2_high_avoidance_micro_exp on low risk
+    aaq_matched = rec_service.evaluate_training_rules(
+        "acceptance_action_aaq2",
+        {"dimensions": [{"key": "TOTAL", "score": 28}], "risk": {"risk_level": "low"}},
+    )
+    assert any(rule["rule_id"] == "pp_v1_aaq2_high_avoidance_micro_exp" for rule in aaq_matched)
+    # High risk must suppress all ordinary training rules
+    assert (
+        rec_service.evaluate_training_rules(
+            "acceptance_action_aaq2",
+            {"dimensions": [{"key": "TOTAL", "score": 28}], "risk": {"risk_level": "high"}},
+        )
+        == []
+    )
+
+    # Diary routing: parenting perfectionism scene + feedback rule & fallback
+    pp_demand = feedback_routes._match_diary_training_rules(
+        {"risk_level": "low", "tags": ["high_demand_language"], "emotion_overview": {"scene": "养育完美主义"}}
+    )
+    assert pp_demand and pp_demand[0]["rule_id"] == "diary_pp_high_demand_control"
+    pp_fallback = feedback_routes._match_diary_training_rules(
+        {"risk_level": "low", "tags": [], "emotion_overview": {"scene": "养育完美主义"}}
+    )
+    assert pp_fallback and pp_fallback[0]["rule_id"] == "diary_scene_fallback_parenting_perfectionism"
+    assert (
+        feedback_routes._match_diary_training_rules(
+            {"risk_level": "high", "tags": ["high_demand_language"], "emotion_overview": {"scene": "养育完美主义"}}
+        )
+        == []
+    )
 
 
 def test_missing_training_card_title_reports_specific_field(tmp_path):

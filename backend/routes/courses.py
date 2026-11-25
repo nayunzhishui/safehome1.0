@@ -5,8 +5,9 @@ import json
 from flask import Blueprint, current_app, request
 
 from database import ensure_user, get_connection, json_loads, load_content_json, new_id, now_iso, row_to_dict
-from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
+from routes.auth_utils import AuthError, auth_error_response, get_current_actor, require_role, resolve_actor_user_id
 from routes.utils import fail, ok, parse_bool, parse_int
+from services.commerce_service import has_entitlement
 from services.showcase_access_service import showcase_courses_open
 
 
@@ -222,5 +223,25 @@ def get_course(course_id: str):
         return error_response
     for course in payload.get("courses", []):
         if course.get("id") == course_id and (include_unapproved or _is_course_available(course)):
+            sections = course.get("sections", [])
+            commerce_enabled = current_app.config.get("COMMERCE_ENABLED")
+            is_production = current_app.config.get("APP_ENV") == "production"
+            if not include_unapproved and (commerce_enabled or is_production) and any(
+                section.get("free_preview") is False for section in sections
+            ):
+                try:
+                    actor = get_current_actor(allow_legacy_admin=False)
+                except AuthError as exc:
+                    return auth_error_response(exc)
+                if not (commerce_enabled and actor and has_entitlement(actor["id"], "full_courses")):
+                    course = {
+                        **course,
+                        "sections": [
+                            section if section.get("free_preview", index == 0) else
+                            {"title": section.get("title"), "free_preview": False}
+                            for index, section in enumerate(sections)
+                            if commerce_enabled or section.get("free_preview", index == 0)
+                        ],
+                    }
             return ok({"version": payload.get("version"), "course": course, "preview_mode": include_unapproved})
     return fail("not_found", "未找到对应课程内容。", status=404)

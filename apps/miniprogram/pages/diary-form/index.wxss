@@ -60,10 +60,10 @@ page {
   width: 36rpx;
   height: 36rpx;
   margin-left: 12rpx;
-  border-radius: 999rpx;
+  border-radius: 18rpx;
   background: var(--p3-primary);
   color: var(--p3-on-primary);
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 36rpx;
 }
 
@@ -173,4 +173,57 @@ page {
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
+}
+
+/* 按六步拆开（Figma 8vocq2yUvjQavYpaxGotPs · 718:131） */
+.diary-six-thermo {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.diary-six-calm-link {
+  justify-content: flex-start;
+  min-height: 88rpx;
+}
+
+.diary-six-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.diary-six-more {
+  display: flex;
+  flex-direction: column;
+  border-top: 2rpx solid var(--p3-hairline);
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.diary-six-more__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  width: 100%;
+  min-height: 88rpx;
+  padding: 32rpx 0;
+  text-align: left;
+  background: transparent;
+}
+
+.diary-six-more__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding-bottom: 32rpx;
+}
+
+.diary-six-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.diary-six-footer__note {
+  text-align: center;
 }

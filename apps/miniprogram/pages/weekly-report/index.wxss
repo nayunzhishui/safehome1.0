@@ -199,3 +199,118 @@ page {
   flex-direction: column;
   gap: var(--p3-stack);
 }
+
+.weekly-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 48rpx;
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.weekly-tab {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 12rpx 4rpx 20rpx;
+  font-size: 30rpx;
+  line-height: 44rpx;
+  color: var(--p3-muted);
+  background: transparent;
+}
+
+.weekly-tab--active {
+  color: var(--p3-ink);
+  font-weight: 500;
+}
+
+.weekly-tab__label {
+  letter-spacing: 1rpx;
+}
+
+.weekly-tab__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background: var(--p3-primary);
+}
+
+.weekly-peers {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 4rpx 0 4rpx 24rpx;
+  border-left: 4rpx solid var(--p3-primary);
+}
+
+.weekly-peers__line {
+  font-size: 28rpx;
+  line-height: 44rpx;
+  color: var(--p3-muted);
+}
+
+.weekly-moment__info {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.weekly-moment__time {
+  font-size: 26rpx;
+  line-height: 40rpx;
+  color: var(--p3-muted);
+}
+
+.weekly-pair {
+  padding: 24rpx 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.weekly-pair__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.weekly-pair__title {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: var(--p3-ink);
+}
+
+.weekly-pair__time {
+  font-size: 26rpx;
+  line-height: 40rpx;
+  color: var(--p3-muted);
+}
+
+.weekly-next__support {
+  margin-top: 12rpx;
+}
+
+.weekly-deep-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8rpx;
+  padding-top: 24rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.weekly-deep-entry__text {
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}

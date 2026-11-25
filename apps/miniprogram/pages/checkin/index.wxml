@@ -50,6 +50,7 @@
   </view>
 
   <view class="checkin-save">
+    <before-after-badge wx:if="{{submitted && beforeSet && afterSet}}" before="{{emotionBefore}}" after="{{emotionAfter}}" />
     <text wx:if="{{successMessage}}" class="p3-form-message p3-form-message--success" role="status">{{successMessage}}</text>
     <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
     <text class="checkin-save__status" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>

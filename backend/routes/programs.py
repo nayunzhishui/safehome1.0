@@ -7,6 +7,12 @@ from flask import Blueprint, current_app, request
 from database import ensure_user, get_connection, json_loads, load_content_json, new_id, now_iso, row_to_dict, rows_to_dicts
 from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
 from routes.utils import fail, ok, parse_bool, parse_int
+from services.participant_safeguard_service import (
+    ParticipantSafeguardError,
+    assert_participant_capability,
+    safeguards_enforced,
+)
+from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
 from services.risk_service import check_text_risk
 from services.showcase_access_service import showcase_programs_open
 from services.temporary_content_access import temporary_content_open, boundary_with_temporary_notice
@@ -176,6 +182,11 @@ def create_program_entry(program_id: str):
         user_id = resolve_actor_user_id(payload=payload)
     except AuthError as exc:
         return auth_error_response(exc)
+    if safeguards_enforced():
+        try:
+            assert_participant_capability(user_id, "sensitive_text")
+        except ParticipantSafeguardError as exc:
+            return fail(exc.code, exc.message, status=exc.status, details=exc.details)
 
     programs_payload = _load_programs_payload()
     program = next(
@@ -258,6 +269,8 @@ def create_program_entry(program_id: str):
                 1 if analysis_consent else 0,
             ),
         )
+        if should_create_risk_review(risk_result):
+            ensure_risk_review_record(conn, user_id, "program_entry", record_id, risk_result)
         conn.commit()
         row = conn.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
 

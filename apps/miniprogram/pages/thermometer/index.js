@@ -54,6 +54,9 @@ Page({
     errorMessage: "",
     saveError: "",
     receipt: null,
+    anchorBands: [],
+    anchorMine: [],
+    savingAnchors: false,
     boundaryNotice: "情绪温度计只用于自我观察和练习提示，不构成诊断或筛查。",
   },
 
@@ -61,6 +64,7 @@ Page({
     // 首页点刻度会带上初始强度；只作为默认值，确认“记录一次”后才保存。
     const initial = Number(options.intensity);
     const startLevel = initial >= 1 && initial <= 10 ? initial : this.data.intensityLevel;
+    this.loadAnchors();
     if (!requireLogin({
       redirectUrl: initial >= 1 && initial <= 10 ? `/pages/thermometer/index?intensity=${Math.round(initial)}` : "/pages/thermometer/index",
       message: "请先登录后再记录情绪温度。",
@@ -69,6 +73,36 @@ Page({
     }
     this.syncIntensityVisual(startLevel);
     this.loadDay();
+  },
+
+  loadAnchors() {
+    api.getThermometerAnchors()
+      .then((data) => {
+        if (!data) return;
+        this.setData({
+          anchorBands: Array.isArray(data.bands) ? data.bands : [],
+          anchorMine: Array.isArray(data.mine) ? data.mine : [],
+        });
+      })
+      .catch(() => {});
+  },
+
+  saveAnchors(event) {
+    const anchors = (event.detail && event.detail.anchors) || [];
+    if (this.data.savingAnchors) return;
+    this.setData({ savingAnchors: true });
+    api.saveMyThermometerAnchors(anchors)
+      .then((res) => {
+        this.setData({
+          anchorMine: (res && Array.isArray(res.anchors) ? res.anchors : anchors),
+          savingAnchors: false,
+        });
+        wx.showToast({ title: "已保存刻度", icon: "success" });
+      })
+      .catch((error) => {
+        this.setData({ savingAnchors: false });
+        wx.showToast({ title: error.message || "刻度保存失败", icon: "none" });
+      });
   },
 
   clampIntensity(value) {

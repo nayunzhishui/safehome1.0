@@ -16,7 +16,7 @@
     {
       "source_file": "assessment_training_map.json",
       "source_version": "2026.07-task18-reviewed-scales-v1",
-      "source_sha256": "321ab6c55959e8cfb435c11a589a4f9a23dd2a9163b0254e3ceb3a07125fde00",
+      "source_sha256": "8d80b9fd98dca68be1b4d252eaf02cd742babe35c582e1fa0f4e05c02b62ddfa",
       "content_types": [
         "assessment_training_rule"
       ],
@@ -27,7 +27,7 @@
     {
       "source_file": "assessment_worksheets.json",
       "source_version": "2026.07-task18-reviewed-scales-v1",
-      "source_sha256": "98b033d5776f62ccb819c44f15370f8817eec8581cd7ba6596ad8c528f600ad7",
+      "source_sha256": "a7919be5518052e47701fb811348752be172bece9f2959766845b246b6a34d7a",
       "content_types": [
         "worksheet"
       ],
@@ -38,7 +38,7 @@
     {
       "source_file": "consent.md",
       "source_version": "2026.07-task24",
-      "source_sha256": "184f80029f6cff602ccc847da743f3bbbeb7d699a6cc13b7eb2211e9db521994",
+      "source_sha256": "8e100dcabd1f146c1ec7e32250036e7d1aa963695f8dc92434ae6af9947eacd9",
       "content_types": [
         "consent_text"
       ],
@@ -49,7 +49,7 @@
     {
       "source_file": "courses.json",
       "source_version": "2026.07-task17-course-v2",
-      "source_sha256": "b57d4322388d9cf7b5f3e734fc778c12a2e2e7a637625c3e03e2d5374b2ded61",
+      "source_sha256": "0f175fb695be88d1ad58dbf19874ecd09bd182e79a7f646a8c2d6ac74cf78d9b",
       "content_types": [
         "course"
       ],
@@ -60,7 +60,7 @@
     {
       "source_file": "diary_training_map.json",
       "source_version": "2026.07-diary-training-map-v2",
-      "source_sha256": "188b73ee79de5416fb0f58a4e00699f3b127c23313a77a66cfe11ba9ddcdc6b8",
+      "source_sha256": "38598b0e1d78f33fec8154db58850a0f3d6a30d045343ca85edd7f2d4b77aea0",
       "content_types": [
         "diary_training_rule"
       ],
@@ -91,9 +91,20 @@
       "raw_participant_text_included": false
     },
     {
+      "source_file": "emotion_vocabulary.json",
+      "source_version": "2026.10-emotion-vocabulary-v1",
+      "source_sha256": "d9817569c70b952e1904650023a0d47573add21b41a5e6c5697d3a476c154b0b",
+      "content_types": [
+        "emotion_vocabulary"
+      ],
+      "governance_status": "engineering_complete_expert_review_pending",
+      "runtime_admission": "requires_t27_published_version_and_active_release",
+      "raw_participant_text_included": false
+    },
+    {
       "source_file": "feedback_rules.json",
-      "source_version": "2026.07-feedback-rules-v3",
-      "source_sha256": "ec36d030ef471258e1f2b408a51039121f1c0b2cb2c8cfb575e7ac9fbb99d9cc",
+      "source_version": "2026.10-feedback-rules-v4",
+      "source_sha256": "83883b91d0ab3cf6ee5829fbaf6e871c164111716ac3fc6942a7b07bff2659c4",
       "content_types": [
         "feedback_rule"
       ],
@@ -161,7 +172,7 @@
     {
       "source_file": "operations_capability_registry.json",
       "source_version": "2026-07-21-t34-v1",
-      "source_sha256": "ea5fc9b2cacac5b465b1e842fb6a9f424f92d042256998e44db5e6408e6cd4f3",
+      "source_sha256": "da0e600ba075a52d2fb2910ff3625b112e1f2eae0ef6d50c5891dfca4977c601",
       "content_types": [
         "capability_registry",
         "release_gate",
@@ -174,7 +185,7 @@
     {
       "source_file": "privacy.md",
       "source_version": "2026.07-task24",
-      "source_sha256": "8021cb639acfba388c33a0a32f6d36c6c596b8d475c2b7f0c4c22cc053f269e7",
+      "source_sha256": "590b3b43dc4080c69c49f09b7d4361a50a61f0e3cf73431bad0692b78142deb8",
       "content_types": [
         "privacy_text"
       ],
@@ -185,7 +196,7 @@
     {
       "source_file": "programs.json",
       "source_version": "2026.07-task17-program-protocol-v1",
-      "source_sha256": "b17ee963a6efc4c15376d3d1169ba73ac2cb11c599d7bc7b7a7f80bd793ab420",
+      "source_sha256": "d3fb19f5171b1ba9590adba3a84a2e0641c0dc052d8f1ae635e7709881a36fba",
       "content_types": [
         "program"
       ],
@@ -209,7 +220,7 @@
     {
       "source_file": "research_methodology_registry.json",
       "source_version": "2026-07-20-t30-methodology-v1",
-      "source_sha256": "8e2d11dc78d769f04e95a4c749327ccc2ac21cf565b53c6ccd4faa77bc564653",
+      "source_sha256": "48c96e3fe8638275d489c4149857f3597cfa6b254670635c43793781dacba994",
       "content_types": [
         "research_methodology_registry",
         "measurement_registry",
@@ -222,7 +233,7 @@
     {
       "source_file": "scales_catalog.json",
       "source_version": "2026.07-task18-reviewed-scales-v1",
-      "source_sha256": "31008441e0add2bc110efb2c22ee39ded71ef354a25576f56b09e04833de2070",
+      "source_sha256": "750da26fe9ff7945090cbc82fb2071c656a57707972944592838c6ba17602e5e",
       "content_types": [
         "scale"
       ],
@@ -233,7 +244,7 @@
     {
       "source_file": "security_privacy_abuse_registry.json",
       "source_version": "2026-07-20-t31-security-v1",
-      "source_sha256": "ec2982084c6d300edf180f2a9167045c1b4bfdfc717e2527fa32b074f6f8edfd",
+      "source_sha256": "080e0bc78967c995a1e29adcf96ec2ef65189565cba4c59c17543d47d5285512",
       "content_types": [
         "security_asset_inventory",
         "authorization_matrix",
@@ -268,7 +279,7 @@
     {
       "source_file": "training_cards.json",
       "source_version": "2026.07-task21-experience-review-v1",
-      "source_sha256": "fe86cffa851732fb868d10ce1d44ec47556bab760961da1753bc72ff4445f289",
+      "source_sha256": "22fc5244403553f0e20cd9deadbb8e437df15872029e1fd5b224e905946dbcc8",
       "content_types": [
         "training_card"
       ],
@@ -279,7 +290,7 @@
     {
       "source_file": "ux_experience_registry.json",
       "source_version": "2026.07-task33-v1",
-      "source_sha256": "fc6bf0417b47e5e17602a8e78c634534dbc6b6ab4a78fdca880a01c7330b4cbc",
+      "source_sha256": "0fe8cdd1b3b7ee5fc7aa13b2d213f4d42dc6e34923a4bc27db9b219ab1c65fa6",
       "content_types": [
         "page_inventory",
         "information_architecture",
@@ -294,5 +305,5 @@
   "draft_or_internal_notes_indexed": false,
   "participant_text_indexed": false,
   "production_release_approved": false,
-  "index_hash": "8b28f7f8e7bccc4eb6cdb9375ffcb09fcdcac6813cdb0dcaedb647c6a54348d2"
+  "index_hash": "082d1f70876b1b7c1b48456c219d8354da4422d3340bdf4695dd4e3f2db81d8c"
 }

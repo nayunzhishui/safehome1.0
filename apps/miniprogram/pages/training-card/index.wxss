@@ -1,4 +1,4 @@
-/* 训练卡（Figma 652:1612）：推荐依据浅底条 → 唯一优先卡（唯一实心按钮）→ 也可以改练。 */
+/* 训练卡与养育完美主义四套交互微练（UIproduct3 青瓷米纸 · 零违规） */
 .training-card-page {
   display: flex;
   flex-direction: column;
@@ -52,7 +52,6 @@
   min-width: 0;
 }
 
-/* 适用与安全说明：标题行 + 收起/展开；三行“标签 · 内容”；“可以这样说”左侧青瓷竖线 */
 .card-details {
   display: flex;
   flex-direction: column;
@@ -131,4 +130,560 @@
   width: 100%;
   min-height: 0;
   text-align: left;
+}
+
+/* 养育完美主义交互微练 */
+.pp-practice-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.pp-seg-btn {
+  font-size: 26rpx;
+  color: var(--p3-muted);
+  background: transparent;
+}
+
+.pp-seg-btn--active {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.pp-guide-card {
+  gap: 20rpx;
+}
+
+.pp-guide-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  width: 100%;
+  min-height: 88rpx;
+  text-align: left;
+}
+
+.pp-guide-toggle__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.pp-guide-toggle__action {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.pp-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-top: 16rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.pp-preline {
+  white-space: pre-line;
+}
+
+.pp-guide-example {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding-top: 14rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.pp-guide-example__good {
+  color: var(--p3-ink);
+}
+
+.pp-guide-prompt {
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.pp-practice-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.pp-practice-step {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.pp-practice-step--spaced {
+  padding-top: 32rpx;
+}
+
+.pp-letter-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 24rpx 28rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-surface);
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.pp-letter-quote--externalized {
+  border-color: var(--p3-primary);
+  background: var(--p3-mist);
+}
+
+.pp-letter-quote__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.pp-letter-quote__tools {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex: 0 0 auto;
+}
+
+.pp-caption-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 16rpx 20rpx;
+  border-left: 4rpx solid var(--p3-primary);
+  background: var(--p3-paper);
+}
+
+.pp-caption-strip__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.pp-caption-strip__text {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 50rpx;
+}
+
+.pp-volume__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.pp-letter-quote__edit {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 8rpx;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  background: transparent;
+}
+
+.pp-letter-quote__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.pp-letter-quote__mark {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif);
+  font-size: 48rpx;
+  line-height: 64rpx;
+  font-weight: 500;
+}
+
+.pp-letter-quote__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
+  line-height: 56rpx;
+  letter-spacing: 0.6rpx;
+}
+
+.pp-volume {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.pp-volume__label {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.pp-spine {
+  display: flex;
+  align-items: stretch;
+  gap: var(--p3-tight);
+}
+
+.pp-spine__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  padding-top: 14rpx;
+  flex: 0 0 auto;
+}
+
+.pp-spine__joint {
+  width: 20rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: var(--p3-primary);
+}
+
+.pp-spine__line {
+  flex: 1 0 0;
+  width: 4rpx;
+  min-height: 2rpx;
+  background: var(--p3-primary);
+  opacity: 0.35;
+}
+
+.pp-spine__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.pp-spine__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.pp-options {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.pp-option-row {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 104rpx;
+  padding: 28rpx 32rpx;
+  border: 2rpx solid var(--p3-hairline);
+  border-radius: 28rpx;
+  background: var(--p3-surface);
+  text-align: left;
+}
+
+.pp-option-row--selected {
+  border: 3rpx solid var(--p3-primary);
+  background: var(--p3-soft);
+}
+
+.pp-option-row__radio {
+  flex: 0 0 auto;
+  width: 40rpx;
+  height: 40rpx;
+}
+
+.pp-option-row__label {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+/* 自我价值饼图 */
+.pp-pie-card {
+  gap: 28rpx;
+}
+
+.pp-pie-stage {
+  display: flex;
+  justify-content: center;
+  padding: 8rpx 0;
+}
+
+.pp-pie-canvas {
+  width: 240px;
+  height: 240px;
+}
+
+.pp-pie-touch-hint {
+  text-align: center;
+}
+
+.pp-pie-dual {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 28rpx;
+  background: var(--p3-paper);
+}
+
+.pp-pie-dual__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.pp-pie-dual__row--divided {
+  padding-top: 14rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.pp-pie-dual__tag {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.pp-pie-dual__tag--ease {
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.pp-pie-dual__text {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.pp-pie-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.pp-pie-custom-row__input {
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.pp-pie-custom-row__btn {
+  flex: 0 0 auto;
+}
+
+.pp-pie-merge {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.pp-pie-merge__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.pp-pie-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.pp-pie-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.pp-pie-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pp-pie-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.pp-pie-add {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.pp-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+/* 微瑕实验两行对照 */
+.pp-compare-card {
+  gap: 20rpx;
+}
+
+.pp-compare-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.pp-compare-row--divided {
+  padding-top: 20rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+/* 1 分钟着陆暂停、30 秒呼吸引导与温柔三部曲 */
+.pp-grounding-card {
+  gap: 20rpx;
+}
+
+.pp-grounding-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.pp-grounding-copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.pp-grounding-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.pp-grounding-step {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 50rpx;
+}
+
+.pp-breath-card {
+  gap: 24rpx;
+}
+
+.pp-breath-head {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.pp-breath-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 112rpx;
+  height: 112rpx;
+  border: 3rpx solid var(--p3-primary);
+  border-radius: 50%;
+  background: var(--p3-mist);
+  transition: transform 0.9s ease, background-color 0.9s ease;
+}
+
+.pp-breath-ring--inhale {
+  transform: scale(1.08);
+  background: var(--p3-soft);
+}
+
+.pp-breath-ring--exhale {
+  transform: scale(0.94);
+  background: var(--p3-paper);
+}
+
+.pp-breath-copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.pp-trilogy {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-top: 12rpx;
+  transition: transform 0.24s ease, opacity 0.24s ease;
+}
+
+.pp-trilogy--flipping {
+  transform: scale(0.98);
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-breath-ring,
+  .pp-trilogy,
+  .pp-letter-quote {
+    transition: none;
+  }
+}
+
+/* 质检提示与三段式实时反馈 */
+.pp-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 32rpx;
+  margin-top: 8rpx;
+}
+
+.pp-feedback-card {
+  gap: 20rpx;
+}
+
+.pp-feedback-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.pp-feedback-part--divided {
+  padding-top: 18rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.pp-practice-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.pp-practice-footer__hint {
+  text-align: center;
 }

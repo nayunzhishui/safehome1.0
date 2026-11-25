@@ -386,11 +386,17 @@ def create_app(
             duration_ms,
         )
         actor_scope = "anonymous"
-        try:
-            actor = get_current_actor(allow_legacy_admin=True)
-            actor_scope = str(actor.get("role") or "anonymous") if actor else "anonymous"
-        except AuthError:
-            pass
+        cached_actor_map = getattr(g, "_safehome_actor_cache", None)
+        if isinstance(cached_actor_map, dict) and cached_actor_map:
+            cached_actor, _cached_err = next(iter(cached_actor_map.values()))
+            if cached_actor:
+                actor_scope = str(cached_actor.get("role") or "anonymous")
+        else:
+            try:
+                actor = get_current_actor(allow_legacy_admin=True)
+                actor_scope = str(actor.get("role") or "anonymous") if actor else "anonymous"
+            except AuthError:
+                pass
         error_code = None
         body = response.get_json(silent=True)
         if isinstance(body, dict) and isinstance(body.get("error"), dict):

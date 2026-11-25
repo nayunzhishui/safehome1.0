@@ -4,14 +4,14 @@
   "inventory_sources": {
     "app_json": {
       "path": "apps/miniprogram/app.json",
-      "sha256": "2dfaa5009db98bd1dcbb7961eda8a1911daf54113b8e2c56ccb645112f8cecaf"
+      "sha256": "873aafda66db7ccdd3b9a30d1d95016239bda648554db3590534a194f5ceb7b9"
     },
     "api_client": {
       "path": "apps/miniprogram/services/api.js",
-      "sha256": "93f509bf9517db304e4fe85e3349fa96fb311fe819dfd43b137e51f4194d0c41"
+      "sha256": "8340f44953c1550999223ce9757f5c401c197c029d93562eca0d4635767c1930"
     },
-    "registered_pages_count": 53,
-    "registered_pages_sha256": "2156f9a04788bef886f1d8d5d791c2c15f1941fd1e6a2136763893f8c49b2a78"
+    "registered_pages_count": 55,
+    "registered_pages_sha256": "715566305f9e572389ec70b53fa1598e65fb2bbfabd05d1cfcf66c3a1a6bfd54"
   },
   "capabilities": [
     {
@@ -300,6 +300,16 @@
     },
     {
       "page": "pages/therapeutic-assessment-quality/index",
+      "classification": "blocker_pending_mapping",
+      "capability_id": null
+    },
+    {
+      "page": "pages/supportive-review-step/index",
+      "classification": "blocker_pending_mapping",
+      "capability_id": null
+    },
+    {
+      "page": "pages/supportive-review-letter/index",
       "classification": "blocker_pending_mapping",
       "capability_id": null
     },

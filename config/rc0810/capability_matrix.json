@@ -11,6 +11,7 @@
     {"name": "CONTENT_GOVERNANCE_PUBLISH_ENABLED", "default": true, "production": false, "owner": "content_owner", "rollback": "set_0_and_rebuild"},
     {"name": "WECHAT_SUBSCRIBE_SEND_ENABLED", "default": false, "production": false, "owner": "wechat_platform_owner", "rollback": "set_0_and_rebuild"},
     {"name": "COMMERCE_ENABLED", "default": false, "production": false, "owner": "commerce_owner", "rollback": "set_0_and_rebuild"},
+    {"name": "STUDENT_ENTRY_ENABLED", "default": true, "production": false, "owner": "product_owner", "rollback": "set_0_and_rebuild"},
     {"name": "PRIVACY_EXECUTION_ENABLED", "default": false, "production": false, "owner": "privacy_owner", "rollback": "set_0_and_rebuild"},
     {"name": "PRIVACY_RETENTION_POLICY_APPROVED", "default": false, "production": false, "owner": "privacy_owner", "rollback": "set_0_and_rebuild"},
     {"name": "PRIVACY_PRODUCTION_EXECUTION_ENABLED", "default": false, "production": false, "owner": "privacy_owner", "rollback": "set_0_and_rebuild"},

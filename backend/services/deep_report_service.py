@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,7 @@ from database import (
     write_audit_log,
 )
 from services.progress_summary_service import assessments_comparable
+from services.risk_review_service import has_high_risk_review
 
 
 REPORT_VERSION = "deep-v1"
@@ -67,7 +69,7 @@ def _parse_moment(value) -> datetime | None:
     except (TypeError, ValueError):
         return None
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=BEIJING)
+        parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
 
 
@@ -154,7 +156,7 @@ def _load_checkins(user_id: str, start: date, end: date) -> list[dict]:
               ON before_t.id = c.before_thermometer_id AND before_t.user_id = c.user_id
             LEFT JOIN emotion_thermometer after_t
               ON after_t.id = c.after_thermometer_id AND after_t.user_id = c.user_id
-            WHERE c.user_id = ? AND c.created_at >= ? AND c.created_at < ?
+            WHERE c.user_id = ? AND c.completed = 1 AND c.created_at >= ? AND c.created_at < ?
             ORDER BY c.created_at ASC
             """,
             (user_id, start_iso, end_iso),
@@ -275,6 +277,7 @@ def _worksheet_compare(results: list[dict]) -> dict:
     by_worksheet: dict[str, list[dict]] = {}
     for item in results:
         by_worksheet.setdefault(str(item.get("worksheet_id")), []).append(item)
+    incomparable_seen = False
     for worksheet_id, items in by_worksheet.items():
         ordered = sorted(items, key=lambda item: item.get("created_at") or "")
         if len(ordered) < SECTION_THRESHOLDS["worksheet_compare"]["min_results"]:
@@ -284,14 +287,12 @@ def _worksheet_compare(results: list[dict]) -> dict:
         latest_at = _parse_moment(latest.get("created_at"))
         if earliest_at is None or latest_at is None:
             continue
-        days_apart = (latest_at.date() - earliest_at.date()).days
+        days_apart = (latest_at.astimezone(BEIJING).date() - earliest_at.astimezone(BEIJING).date()).days
         if days_apart < SECTION_THRESHOLDS["worksheet_compare"]["min_days_apart"]:
             continue
         if not assessments_comparable(latest, earliest):
-            return {
-                "available": False,
-                "reason": "同一份问卷的版本或量尺不同，本次不比较分数变化。",
-            }
+            incomparable_seen = True
+            continue
         if earliest.get("total_score") is None or latest.get("total_score") is None:
             continue
         return {
@@ -304,6 +305,11 @@ def _worksheet_compare(results: list[dict]) -> dict:
             "earliest_at": earliest.get("created_at"),
             "latest_at": latest.get("created_at"),
             "days_apart": days_apart,
+        }
+    if incomparable_seen:
+        return {
+            "available": False,
+            "reason": "同一份问卷的版本或量尺不同，本次不比较分数变化。",
         }
     return {"available": False, "reason": "同一份问卷还没有间隔 14 天的两次填写"}
 
@@ -336,11 +342,46 @@ def _own_words(diaries: list[dict]) -> dict:
 
 
 def _support_first(user_id: str, start: date, end: date) -> bool:
-    return bool(_load_high_risk_profiles(user_id, start, end))
+    start_iso, end_iso = _utc_bounds(start, end)
+    with get_connection() as conn:
+        profile_row = conn.execute(
+            "SELECT id FROM student_profiles WHERE user_id = ? AND created_at >= ? AND created_at < ? "
+            "AND (risk_level = 'high' OR requires_review = 1) LIMIT 1",
+            (user_id, start_iso, end_iso),
+        ).fetchone()
+        if profile_row is not None:
+            return True
+        feedback_row = conn.execute(
+            "SELECT id FROM feedback_results WHERE user_id = ? AND created_at >= ? AND created_at < ? "
+            "AND risk_level = 'high' LIMIT 1",
+            (user_id, start_iso, end_iso),
+        ).fetchone()
+        if feedback_row is not None:
+            return True
+        return has_high_risk_review(conn, user_id, start_iso, end_iso)
 
 
 def _commerce_enabled() -> bool:
     return bool(has_app_context() and current_app.config.get("COMMERCE_ENABLED"))
+
+
+def with_current_safety(user_id: str, snapshot: dict) -> dict:
+    """Overlay current support guidance without modifying the saved snapshot."""
+    end = _today()
+    start, _ = _window(end)
+    support_first = _support_first(user_id, start, end)
+    sections = {key: value for key, value in snapshot.get("sections", {}).items() if key != "support"}
+    if support_first:
+        sections = {
+            "support": {"available": True, "message": SUPPORT_MESSAGE, "url": SUPPORT_URL},
+            **sections,
+        }
+    return {
+        **snapshot,
+        "safety": {**snapshot.get("safety", {}), "show_support_first": support_first},
+        "sections": sections,
+        "plan_seed": {"card_ids": []} if support_first else snapshot.get("plan_seed", {"card_ids": []}),
+    }
 
 
 def build_deep_report(user_id: str, end_date: str | None = None) -> dict:
@@ -431,13 +472,19 @@ def build_preview(user_id: str) -> dict:
         "sections_available": sections_available,
         "entitled": entitled,
         "commerce_enabled": _commerce_enabled(),
+        "show_support_first": _support_first(user_id, start, end),
     }
+
+
+def _is_integrity_error(exc: Exception) -> bool:
+    return isinstance(exc, sqlite3.IntegrityError) or exc.__class__.__name__ == "IntegrityError"
 
 
 def generate_or_get_today(user_id: str) -> dict:
     """当天已有快照就直接返回；没有就调用 build_deep_report 生成，存进 records。"""
     today = _today()
     today_key = today.isoformat()
+    record_id = f"deep_report:{user_id}:{today_key}"
     with get_connection() as conn:
         existing = conn.execute(
             "SELECT data_json FROM records WHERE user_id = ? AND module_type = ? AND source_id = ? "
@@ -449,35 +496,47 @@ def generate_or_get_today(user_id: str) -> dict:
 
         snapshot = build_deep_report(user_id, today_key)
         timestamp = now_iso()
-        record_id = new_id("record")
-        conn.execute(
-            """
-            INSERT INTO records (id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
-            """,
-            (
-                record_id,
+        try:
+            conn.execute(
+                """
+                INSERT INTO records (id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                """,
+                (
+                    record_id,
+                    user_id,
+                    RECORD_MODULE_TYPE,
+                    today_key,
+                    json.dumps(snapshot, ensure_ascii=False),
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            write_audit_log(
+                conn,
+                "deep_report_generated",
                 user_id,
-                RECORD_MODULE_TYPE,
-                today_key,
-                json.dumps(snapshot, ensure_ascii=False),
-                timestamp,
-                timestamp,
-            ),
-        )
-        write_audit_log(
-            conn,
-            "deep_report_generated",
-            user_id,
-            "deep_report",
-            record_id,
-            {
-                "window_start": snapshot["window"]["start"],
-                "window_end": snapshot["window"]["end"],
-                "record_count": snapshot["eligibility"]["records"],
-            },
-        )
-        conn.commit()
+                "deep_report",
+                record_id,
+                {
+                    "window_start": snapshot["window"]["start"],
+                    "window_end": snapshot["window"]["end"],
+                    "record_count": snapshot["eligibility"]["records"],
+                },
+            )
+            conn.commit()
+        except Exception as exc:
+            if not _is_integrity_error(exc):
+                raise
+            conn.rollback()
+            reread = conn.execute(
+                "SELECT data_json FROM records WHERE id = ? OR (user_id = ? AND module_type = ? AND source_id = ?) "
+                "ORDER BY created_at DESC LIMIT 1",
+                (record_id, user_id, RECORD_MODULE_TYPE, today_key),
+            ).fetchone()
+            if reread is not None:
+                return json_loads(reread["data_json"], {}) or {}
+            raise
     return snapshot
 
 

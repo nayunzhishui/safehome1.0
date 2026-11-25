@@ -117,4 +117,66 @@ def test_save_requires_login_and_rejects_invalid_values(tmp_path):
         headers,
         [{"level": level, "text": "四" + str(level)} for level in (1, 2, 3, 4)],
     ).status_code == 400
+    assert _save(
+        client,
+        headers,
+        [{"level": 8, "text": "第一条"}, {"level": 8, "text": "重复分"}],
+    ).status_code == 400
     assert client.put("/api/thermometer-anchors/me", headers=headers, json={"anchors": "x"}).status_code == 400
+
+    # 不同分数会按 level 升序排列
+    ordered = _save(
+        client,
+        headers,
+        [{"level": 9, "text": "快控制不住"}, {"level": 4, "text": "有点急"}],
+    )
+    assert ordered.status_code == 200
+    assert ordered.get_json()["data"]["anchors"] == [
+        {"level": 4, "text": "有点急"},
+        {"level": 9, "text": "快控制不住"},
+    ]
+
+
+def test_save_anchors_risk_screening_and_safeguards(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    user_id, headers = _register(client, "anchor-risk-student")
+
+    high_risk = _save(client, headers, [{"level": 10, "text": "我觉得活着没意思我想伤害自己"}])
+    assert high_risk.status_code == 200
+    body = high_risk.get_json()["data"]
+    assert body["risk_level"] == "high"
+    assert body["safe_response"]
+
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        review = conn.execute(
+            "SELECT source_type, source_id, risk_level FROM risk_review_records WHERE user_id = ? AND source_type = 'thermometer_anchor'",
+            (user_id,),
+        ).fetchone()
+    assert review is not None
+    assert review["source_id"] == f"anchor_{user_id}"
+    assert review["risk_level"] == "high"
+    with database.get_connection() as conn:
+        assert conn.execute(
+            "SELECT export_allowed FROM records WHERE id = ?", (f"anchor_{user_id}",),
+        ).fetchone()["export_allowed"] == 0
+        conn.execute(
+            "UPDATE risk_review_records SET review_status = 'closed' WHERE user_id = ? AND source_type = 'thermometer_anchor'",
+            (user_id,),
+        )
+        conn.commit()
+
+    assert _save(client, headers, [{"level": 9, "text": "我想伤害自己"}]).status_code == 200
+    assert _save(client, headers, [{"level": 9, "text": "我想伤害自己"}]).status_code == 200
+    with database.get_connection() as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) AS n FROM risk_review_records "
+            "WHERE user_id = ? AND source_type = 'thermometer_anchor' AND review_status <> 'closed'",
+            (user_id,),
+        ).fetchone()["n"] == 1
+
+    monkeypatch.setattr(importlib.import_module("config").Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
+    blocked = _save(client, headers, [{"level": 3, "text": "有点累"}])
+    assert blocked.status_code == 403
+    assert blocked.get_json()["error"]["code"] == "age_verification_required"

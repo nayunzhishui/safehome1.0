@@ -32,3 +32,9 @@ scripts
 !content/privacy.md
 .vscode
 .idea
+.codex_tmp
+.resume_tmp
+.a11y-audit
+build_resume2.py
+*_dump.txt
+pelican-cycling.html

@@ -1,11 +1,10 @@
-/* 紧急安全指引（Figma 671:3171）：宋体大标题 + 风险提示、两组编号步骤、重要边界；底部行动区固定。 */
+/* 紧急安全指引（Figma 8vocq2yUvjQavYpaxGotPs · 719:337）：衬线标题 + 浅红提示 + 60 秒三步 + 热线列表 + 双按钮 + 边界脚注。 */
 .emergency-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
-  padding-top: 16rpx;
-  /* 给固定的底部行动区留出空间：两个按钮 + 间距 + 上下内边距 */
-  padding-bottom: calc(320rpx + env(safe-area-inset-bottom));
+  padding-top: 32rpx;
+  padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
 }
 
 .emergency-head {
@@ -14,40 +13,60 @@
   gap: var(--p3-stack);
 }
 
-/* UIproduct3/Greeting：宋体 30/40，字距 1 */
-.emergency-title {
-  color: var(--p3-ink);
-  font-family: var(--p3-font-serif);
-  font-size: 60rpx;
-  line-height: 80rpx;
-  font-weight: 500;
-  letter-spacing: 2rpx;
-}
-
 .emergency-section {
   display: flex;
   flex-direction: column;
+  gap: var(--p3-stack);
 }
 
-.emergency-section__head {
+.emergency-steps,
+.emergency-hotlines {
+  display: flex;
+  flex-direction: column;
+}
+
+.emergency-hotline {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 88rpx;
+  background: transparent;
+  text-align: left;
+}
+
+.emergency-hotline__main {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+  width: 100%;
+  padding: 28rpx 0;
+}
+
+.emergency-hotline__copy {
+  flex: 1 0 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4rpx;
-  padding-bottom: 8rpx;
 }
 
-/* 底部行动区：米纸底、上方细线，固定在屏幕底部 */
-.safety-action-dock {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 8;
+.emergency-hotline__number {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
+}
+
+.emergency-hotline__divider {
+  width: auto;
+  height: 2rpx;
+  margin-left: 76rpx;
+  background: var(--p3-hairline);
+}
+
+.emergency-footer {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
-  box-sizing: border-box;
-  padding: 32rpx 40rpx calc(32rpx + env(safe-area-inset-bottom));
-  border-top: 2rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
+  gap: var(--p3-stack);
 }

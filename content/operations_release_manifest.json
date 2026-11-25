@@ -5,14 +5,14 @@
     {
       "artifact_type": "content",
       "path": "content/training_cards.json",
-      "sha256": "5e9d0b9536253cc30b1a5d1999919872b49c417cc755120a464627ea3b852f71",
-      "size_bytes": 265818
+      "sha256": "22fc5244403553f0e20cd9deadbb8e437df15872029e1fd5b224e905946dbcc8",
+      "size_bytes": 475802
     },
     {
       "artifact_type": "content",
       "path": "content/courses.json",
-      "sha256": "b57d4322388d9cf7b5f3e734fc778c12a2e2e7a637625c3e03e2d5374b2ded61",
-      "size_bytes": 20864
+      "sha256": "0f175fb695be88d1ad58dbf19874ecd09bd182e79a7f646a8c2d6ac74cf78d9b",
+      "size_bytes": 111937
     },
     {
       "artifact_type": "content",
@@ -41,8 +41,8 @@
     {
       "artifact_type": "content",
       "path": "content/privacy.md",
-      "sha256": "e701451d44cb59fcd37bf6a05c08fdb7f5d98333b6339328a9b1356da45c0b9f",
-      "size_bytes": 7036
+      "sha256": "590b3b43dc4080c69c49f09b7d4361a50a61f0e3cf73431bad0692b78142deb8",
+      "size_bytes": 7520
     },
     {
       "artifact_type": "rule",
@@ -53,14 +53,14 @@
     {
       "artifact_type": "rule",
       "path": "content/assessment_training_map.json",
-      "sha256": "e40eedb7916ce1c32278ae3cb5063cc51b545c2228f07026521806757711f699",
-      "size_bytes": 163615
+      "sha256": "8d80b9fd98dca68be1b4d252eaf02cd742babe35c582e1fa0f4e05c02b62ddfa",
+      "size_bytes": 180985
     },
     {
       "artifact_type": "rule",
       "path": "content/diary_training_map.json",
-      "sha256": "09e0976d92a20aa1026d0528059f37e91bd63ddc787da184a26376efb5eab7ab",
-      "size_bytes": 18030
+      "sha256": "38598b0e1d78f33fec8154db58850a0f3d6a30d045343ca85edd7f2d4b77aea0",
+      "size_bytes": 34340
     },
     {
       "artifact_type": "rule",
@@ -77,8 +77,8 @@
     {
       "artifact_type": "rule",
       "path": "content/readfeedback/parent_report_rules.json",
-      "sha256": "2be46511e5606eea7c6cd8e078bbe45c847e5d4b742259e78c9f83becb3968f4",
-      "size_bytes": 3527
+      "sha256": "5ce516fffbc47e75cd1fecd53efef17dbe2a041be9fac8afc5b3732adfce38b2",
+      "size_bytes": 4105
     },
     {
       "artifact_type": "dictionary",
@@ -143,8 +143,8 @@
     {
       "artifact_type": "knowledge_index",
       "path": "content/operations_knowledge_index.json",
-      "sha256": "f4ca44921d760b5605216f580624fa00b4fc0ee3b551987eb50ea166cc3cf8f1",
-      "size_bytes": 12397
+      "sha256": "e83bcc1be097b43f8085fe4f92b9307ae4fdce2fa6578ba7a63ddbf691ecb2d7",
+      "size_bytes": 12867
     },
     {
       "artifact_type": "governance_card",
@@ -155,8 +155,8 @@
     {
       "artifact_type": "capability_registry",
       "path": "content/operations_capability_registry.json",
-      "sha256": "ca81b9b449342db1e6cac1377b93925e0f7856dba856c9f419894e926b8e0192",
-      "size_bytes": 87776
+      "sha256": "da0e600ba075a52d2fb2910ff3625b112e1f2eae0ef6d50c5891dfca4977c601",
+      "size_bytes": 92840
     }
   ],
   "fixed_replay_suites": [
@@ -172,5 +172,5 @@
   "revision_policy": "never_edit_verified_package_create_new_version",
   "atomic_runtime_switch": true,
   "production_release_approved": false,
-  "manifest_hash": "d6a70552269d74d4c1d8e6205bbe79a79708f1ed1e50ace666c4245c77d59998"
+  "manifest_hash": "c91ad1c3f8b80ae8265664c6e09f4ed0a72e1cceb54176106a80329557f89531"
 }

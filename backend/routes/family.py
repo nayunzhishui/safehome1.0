@@ -34,6 +34,40 @@ def _new_bind_code() -> str:
     return generate_bind_code()
 
 
+def _allocate_unique_bind_code(conn) -> tuple[str, str]:
+    candidates: list[tuple[str, str]] = []
+    seen_hashes: set[str] = set()
+    for _ in range(8):
+        code = _new_bind_code()
+        code_hash = hash_bind_code(code)
+        if code_hash not in seen_hashes:
+            seen_hashes.add(code_hash)
+            candidates.append((code, code_hash))
+    placeholders = ", ".join("?" for _ in candidates)
+    existing_hashes = {
+        row["bind_code_hash"]
+        for row in conn.execute(
+            f"SELECT bind_code_hash FROM family_links WHERE bind_code_hash IN ({placeholders})",
+            tuple(code_hash for _, code_hash in candidates),
+        ).fetchall()
+    }
+    for code, code_hash in candidates:
+        if code_hash not in existing_hashes:
+            return code, code_hash
+    all_existing = {
+        row["bind_code_hash"]
+        for row in conn.execute(
+            "SELECT bind_code_hash FROM family_links WHERE bind_code_hash IS NOT NULL"
+        ).fetchall()
+    }
+    for _ in range(32):
+        code = _new_bind_code()
+        code_hash = hash_bind_code(code)
+        if code_hash not in all_existing:
+            return code, code_hash
+    return candidates[0]
+
+
 def _expires_at(timestamp: str) -> str:
     return (datetime.fromisoformat(timestamp) + timedelta(hours=BIND_CODE_EXPIRES_HOURS)).isoformat()
 
@@ -65,8 +99,6 @@ def create_bind_code():
     timestamp = now_iso()
     expires_at = _expires_at(timestamp)
     link_id = new_id("family")
-    bind_code = _new_bind_code()
-    bind_code_hash = hash_bind_code(bind_code)
     with get_connection() as conn:
         apply_pending_schema_migrations(conn)
         revoked_pending = conn.execute(
@@ -78,12 +110,7 @@ def create_bind_code():
             """,
             (timestamp, timestamp, actor["id"]),
         ).rowcount
-        while conn.execute(
-            "SELECT id FROM family_links WHERE bind_code_hash = ?",
-            (bind_code_hash,),
-        ).fetchone():
-            bind_code = _new_bind_code()
-            bind_code_hash = hash_bind_code(bind_code)
+        bind_code, bind_code_hash = _allocate_unique_bind_code(conn)
         conn.execute(
             """
             INSERT INTO family_links (

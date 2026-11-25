@@ -2,6 +2,7 @@ const { captureAuthSession, isCurrentAuthSession } = require("../../utils/authGu
 const { createSafeHomeApi } = require("../../services/api");
 const { buildDimensionVisualization } = require("../../utils/assessment-dimension-visualization");
 const { buildEmotionInsightsView } = require("../../utils/emotion-insights-view");
+const { fetchScaleExplainer } = require("../../utils/companionGuides");
 
 const api = createSafeHomeApi();
 // 图表颜色与 UIproduct3 令牌一致（画布里不能用 CSS 变量）。
@@ -528,7 +529,7 @@ Page({
   onShow() {
     this._hidden = false;
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ result: null, worksheet: null, profileSummary: null, profilePosition: null, exploratoryAnalysis: null, scaleDimensions: [], scaleVisualization: null, trainingRecommendation: null, riskSummary: null, sourceNotice: null, totalScoreText: "", recommendedCardsText: "" });
+      this.setData({ result: null, worksheet: null, profileSummary: null, profilePosition: null, exploratoryAnalysis: null, scaleDimensions: [], scaleVisualization: null, trainingRecommendation: null, riskSummary: null, highRisk: false, nextSteps: [], sourceNotice: null, totalScoreText: "", recommendedCardsText: "", guideStrip: null });
       this.loadResult();
     } else if (this.data.loading && this._readSession) { this.loadResult(); }
   },
@@ -549,8 +550,11 @@ Page({
     scaleDimensions: [],
     scaleVisualization: null,
     riskSummary: null,
+    highRisk: false,
+    nextSteps: [],
     profilePosition: null,
     exploratoryAnalysis: null,
+    guideStrip: null,
   },
 
   onLoad(options) {
@@ -573,12 +577,18 @@ Page({
     const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._resultRequestId && isCurrentAuthSession(session);
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const [result, worksheet, cards, exploratoryPayload] = await Promise.all([
+      const [result, worksheet, cards, exploratoryPayload, initialGuide] = await Promise.all([
         api.getAssessmentResult(this.data.resultId),
         this.data.worksheetId ? api.getAssessment(this.data.worksheetId).catch(() => null) : Promise.resolve(null),
         api.listCards().catch(() => ({ items: [] })),
         api.getAssessmentExploratoryAnalysis(this.data.resultId).catch(() => null),
+        this.data.worksheetId ? fetchScaleExplainer(api, this.data.worksheetId, "result").catch(() => null) : Promise.resolve(null),
       ]);
+      if (!isCurrent()) return;
+      const effectiveWorksheetId = this.data.worksheetId || (result && result.worksheet_id) || (worksheet && worksheet.id) || "";
+      const guideStrip = initialGuide || (effectiveWorksheetId
+        ? await fetchScaleExplainer(api, effectiveWorksheetId, "result").catch(() => null)
+        : null);
       if (!isCurrent()) return;
       const profileSummary = buildProfileSummary(result);
       let profilePosition = null;
@@ -623,8 +633,11 @@ Page({
           sourceNotice,
           trainingRecommendation,
           riskSummary,
+          highRisk,
+          nextSteps: [],
           profilePosition,
           exploratoryAnalysis,
+          guideStrip,
         },
         () => {
           this.drawProfilePositionCharts();
@@ -881,6 +894,13 @@ Page({
       wx.navigateTo({
         url: `/pages/training-card/index?card_ids=${encodeURIComponent(profileSummary.recommendedCardIds.join(","))}`,
       });
+      return;
+    }
+    const targetUrl = (this.data.result && this.data.result.target_url)
+      || (this.data.profilePosition && this.data.profilePosition.target_url)
+      || "";
+    if (targetUrl) {
+      wx.navigateTo({ url: targetUrl });
       return;
     }
     wx.switchTab({ url: "/pages/training/index" });

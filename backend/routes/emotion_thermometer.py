@@ -11,6 +11,8 @@ from services.participant_safeguard_service import ParticipantSafeguardError, as
 from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, rows_to_dicts
 from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
 from routes.utils import fail, ok
+from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
+from services.risk_service import check_text_risk
 
 
 bp = Blueprint("emotion_thermometer", __name__, url_prefix="/api/emotion-thermometer")
@@ -167,6 +169,7 @@ def create_emotion_thermometer_record():
         _local_datetime(created_at)
     except (TypeError, ValueError):
         return fail("invalid_created_at", "created_at 必须是有效的ISO时间", status=400)
+    risk_result = check_text_risk([emotion_label, brief_text], source="emotion_thermometer")
     record_id = new_id("thermo")
     with get_connection() as conn:
         ensure_user(conn, user_id, payload.get("nickname"))
@@ -191,9 +194,15 @@ def create_emotion_thermometer_record():
                 now_iso(),
             ),
         )
+        if should_create_risk_review(risk_result):
+            ensure_risk_review_record(conn, user_id, "emotion_thermometer", record_id, risk_result)
         row = conn.execute("SELECT * FROM emotion_thermometer WHERE id = ?", (record_id,)).fetchone()
         record = row_to_dict(row)
         record["receipt"] = _build_receipt(conn, user_id, record)
+        conn.commit()
+    record["risk_level"] = risk_result["risk_level"]
+    if risk_result.get("risk_level") == "high":
+        record["safe_response"] = risk_result.get("safe_response")
     return ok(record, status=201)
 
 

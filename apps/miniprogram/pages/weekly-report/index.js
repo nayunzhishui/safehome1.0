@@ -1,16 +1,18 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { requireLogin } = require("../../utils/authGuard");
+const { getPlatform } = require("../../utils/commerce");
 
 const api = createSafeHomeApi();
 
 const DISPLAY_LABELS = {
-  general_support: "一般支持线索",
+  general_support: "日常陪伴线索",
   high_demand_language: "要求较密集",
   repeated_prompting: "重复提醒",
+  three_second_pause: "开口前停三秒",
   one_open_question: "一次只问一个开放问题",
   validation_before_advice: "先回应感受，再讨论办法",
   emotion_naming: "给情绪起一个名字",
-  nonjudgmental_response: "减少判断，先描述事实",
+  nonjudgmental_response: "减少评判，先描述事实",
 };
 
 function userLabel(value, fallback = "可继续观察的线索") {
@@ -60,6 +62,13 @@ function formatRange(start, end) {
   return `${toText(start)} – ${toText(end)}`;
 }
 
+function formatMomentTime(value) {
+  const text = String(value || "");
+  const matched = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+  if (!matched) return text.slice(0, 16);
+  return `${Number(matched[2])}月${Number(matched[3])}日${matched[4] ? ` ${matched[4]}:${matched[5]}` : ""}`;
+}
+
 // 近 7 天阶段反馈（原首页“阶段性反馈”，随设计移到本周复盘）。
 const PROGRESS_STATUS_TEXT = {
   insufficient: "记录还不够",
@@ -81,9 +90,16 @@ function formatProgressSummary(summary) {
 
 Page({
   data: {
+    activeTab: "weekly", // weekly | deep
     loading: true,
     errorMessage: "",
     report: null,
+    baseline: null,
+    practicePairs: [],
+    topMoments: [],
+    peerSceneItems: [],
+    isHighRisk: false,
+    nextSteps: [],
     frequentScenes: [],
     frequentEmotions: [],
     commonPatterns: [],
@@ -98,6 +114,15 @@ Page({
     statCells: [],
     commonRows: [],
     progressSummary: null,
+    // B4 深度报告与 B5 付费
+    deepLoading: false,
+    deepErrorMessage: "",
+    deepPreview: null,
+    deepReport: null,
+    generatingDeep: false,
+    platform: getPlatform(),
+    paywallShow: false,
+    paywallSkus: [],
   },
 
   onLoad() {
@@ -111,20 +136,57 @@ Page({
     this.loadReport();
   },
 
+  switchTab(event) {
+    const tab = event.currentTarget.dataset.tab;
+    if (!tab || tab === this.data.activeTab) return;
+    this.setData({ activeTab: tab });
+    if (tab === "deep" && !this.data.deepPreview && !this.data.deepReport && !this.data.deepLoading) {
+      this.loadDeepTab();
+    }
+  },
+
   async loadReport() {
     this.setData({ loading: true, errorMessage: "" });
 
     try {
-      const [report, progress] = await Promise.all([
+      const [report, progress, baseline, peerCounts] = await Promise.all([
         api.getWeeklyReport(),
         api.getProgressSummary({ range: "7d" }).catch(() => null),
+        api.getPersonalBaseline().catch(() => null),
+        api.getPeerSceneCounts().catch(() => null),
       ]);
       const frequentScenes = formatPairs(report.frequent_scenes || []);
       const frequentEmotions = formatPairs(report.frequent_emotions || []);
       const commonPatterns = formatPairs(report.common_patterns || []);
       const completedCards = report.completed_cards || [];
+      const practicePairs = (report.practice_pairs || []).map((item, index) => ({
+        key: `${item.card_id || "card"}-${item.created_at || index}-${index}`,
+        title: item.title || userLabel(item.card_id, "练习卡"),
+        before: Number(item.before),
+        after: Number(item.after),
+        timeLabel: formatMomentTime(item.created_at),
+      }));
+      const topMoments = (report.top_intensity_moments || []).map((item, index) => ({
+        key: `${item.scene || "scene"}-${item.event_time || index}-${index}`,
+        scene: item.scene || "亲子互动",
+        intensity: item.intensity,
+        timeLabel: formatMomentTime(item.event_time),
+      }));
+      const peerSceneItems = (peerCounts && Array.isArray(peerCounts.items) ? peerCounts.items : [])
+        .filter((item) => item && item.scene && Number(item.n) > 0);
+      const isHighRisk = Boolean(
+        report.next_week_support
+        || (report.profile_trend && (report.profile_trend.high_risk_count > 0 || report.profile_trend.requires_review_count > 0)),
+      );
+
       this.setData({
         report,
+        baseline,
+        practicePairs,
+        topMoments,
+        peerSceneItems,
+        isHighRisk,
+        nextSteps: [],
         frequentScenes,
         frequentEmotions,
         commonPatterns,
@@ -159,6 +221,11 @@ Page({
         trainingEffectivenessText: this.formatTrainingEffectiveness(report.training_effectiveness_summary),
         loading: false,
       });
+
+      api.trackProductEvent("weekly_report_viewed", {
+        stage: "growth",
+        status: "shown",
+      }, `weekly_report_viewed:${report.week_start || "current"}`).catch(() => {});
     } catch (error) {
       this.setData({
         loading: false,
@@ -167,7 +234,104 @@ Page({
     }
   },
 
+  async loadDeepTab() {
+    this.setData({ deepLoading: true, deepErrorMessage: "" });
+    try {
+      const [preview, latest] = await Promise.all([
+        api.getDeepReportPreview(),
+        api.getLatestDeepReport().catch(() => null),
+      ]);
+      this.setData({
+        deepLoading: false,
+        deepPreview: preview || null,
+        deepReport: (latest && latest.sections) ? latest : null,
+      });
+    } catch (error) {
+      const isClosed = error && error.status === 404;
+      this.setData({
+        deepLoading: false,
+        deepErrorMessage: isClosed
+          ? "近 30 天深度报告当前暂未开放。"
+          : ((error && error.message) || "近 30 天深度报告暂时没有加载成功。"),
+      });
+    }
+  },
+
+  async onGenerateDeepReport() {
+    if (this.data.generatingDeep) return;
+    this.setData({ generatingDeep: true });
+    try {
+      const snapshot = await api.generateDeepReport();
+      const preview = await api.getDeepReportPreview().catch(() => this.data.deepPreview);
+      this.setData({
+        generatingDeep: false,
+        deepReport: snapshot,
+        deepPreview: preview,
+      });
+    } catch (error) {
+      this.setData({ generatingDeep: false });
+      if (error && error.code === "entitlement_required") {
+        this.openPaywall();
+        return;
+      }
+      wx.showToast({ title: (error && error.message) || "暂时没能生成报告", icon: "none" });
+    }
+  },
+
+  async openPaywall() {
+    if (this.data.isHighRisk
+      || (this.data.deepReport && this.data.deepReport.safety && this.data.deepReport.safety.show_support_first)
+      || (this.data.deepPreview && this.data.deepPreview.show_support_first)) {
+      return;
+    }
+    try {
+      const payload = await api.getCommerceSkus();
+      const items = (payload && payload.enabled && Array.isArray(payload.items)) ? payload.items : [];
+      const deepSkus = items.filter((sku) => Array.isArray(sku.entitlements)
+        && sku.entitlements.some((ent) => ent.type === "deep_report"));
+      const finalSkus = deepSkus.length ? deepSkus : items;
+      if (!finalSkus.length) {
+        wx.showToast({ title: "当前体验阶段暂未开启付费", icon: "none" });
+        return;
+      }
+      this.setData({
+        paywallSkus: finalSkus,
+        paywallShow: true,
+      });
+      api.trackProductEvent("paywall_shown", {
+        paywall_source: "deep_report",
+        stage: "growth",
+        status: "shown",
+      }).catch(() => {});
+    } catch (error) {
+      const msg = error && error.status === 404
+        ? "当前体验阶段暂未开启付费"
+        : ((error && error.message) || "付费功能暂未开放");
+      wx.showToast({ title: msg, icon: "none" });
+    }
+  },
+
+  closePaywall() {
+    this.setData({ paywallShow: false });
+  },
+
+  onDeepReportPurchased() {
+    this.setData({ paywallShow: false });
+    wx.showToast({ title: "已解锁深度报告", icon: "success" });
+    this.loadDeepTab().then(() => this.onGenerateDeepReport());
+  },
+
+  openNextWeekSupport() {
+    const support = this.data.report && this.data.report.next_week_support;
+    const url = (support && support.url) || "/pages/emergency-guide/index";
+    wx.navigateTo({ url });
+  },
+
   refreshReport() {
+    if (this.data.activeTab === "deep") {
+      this.loadDeepTab();
+      return;
+    }
     this.loadReport();
   },
 
@@ -185,12 +349,12 @@ Page({
   formatTrainingEffectiveness(summary) {
     const perCard = summary && summary.per_card_effectiveness ? summary.per_card_effectiveness : [];
     if (!perCard.length) {
-      return "本周训练效用样本还不够，先记录一次练习前后感受。";
+      return "本周练习前后的记录还不多，可以先记一次练习前后的感受变化。";
     }
     const first = perCard[0];
     const delta = first.average_intensity_delta;
-    const deltaText = delta < 0 ? `平均下降 ${Math.abs(delta)} 分` : delta > 0 ? `平均上升 ${delta} 分` : "平均变化不大";
-    return `${userLabel(first.card_id, "本次练习")}：${deltaText}，${first.sample_note}`;
+    const deltaText = delta < 0 ? `练习后强度平均低 ${Math.abs(delta)} 分` : delta > 0 ? `练习后强度平均高 ${delta} 分` : "练习前后强度变化不大";
+    return `${userLabel(first.card_id, "本次练习")}：${ first.sample_note ? `${first.sample_note}，` : "" }${deltaText}。`;
   },
 
   goHome() {

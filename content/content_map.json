@@ -1,6 +1,6 @@
 {
-  "version": "2026.11-content-map-v1",
-  "updated_at": "2026-11-05",
+  "version": "2026.11-content-map-v3-11scenes",
+  "updated_at": "2026-11-24",
   "review_status": "draft_owner_review",
   "notice": "内容地图：训练卡以外的内容和它们的下一步。条目由内容盘点表生成，负责人补标签。见 docs/11_商业化开发/开发框架.md 第 8 节。",
   "steps": {
@@ -16,6 +16,12 @@
     "手机使用",
     "出门准备",
     "亲子沟通",
+    "妈妈耗竭",
+    "考试出分",
+    "周日返校",
+    "伴侣温差",
+    "专业求助",
+    "养育完美主义",
     "其他"
   ],
   "eco_layers": {
@@ -24,5 +30,1097 @@
     "parent_work": "父母工作",
     "wider_environment": "更大的环境"
   },
-  "items": []
+  "items": [
+    {
+      "id": "video:intro_v1",
+      "type": "video",
+      "title": "心安处介绍视频",
+      "step": 1,
+      "scenes": [
+        "亲子沟通",
+        "其他"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "course:understand_child_emotion",
+      "type": "course",
+      "title": "理解孩子的情绪",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:emotion_naming",
+        "card:one_open_question"
+      ]
+    },
+    {
+      "id": "course:parent_emotion_regulation_intro",
+      "type": "course",
+      "title": "家长情绪调节入门",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause",
+        "card:parent_body_grounding"
+      ]
+    },
+    {
+      "id": "course:nonjudgmental_companion",
+      "type": "course",
+      "title": "非评判陪伴方法",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:nonjudgmental_response",
+        "card:validation_before_advice"
+      ]
+    },
+    {
+      "id": "course:repair_after_conflict_course",
+      "type": "course",
+      "title": "冲突后的关系修复",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_after_conflict_repair",
+        "card:parent_repair_question"
+      ]
+    },
+    {
+      "id": "course:exam_pressure_communication",
+      "type": "course",
+      "title": "考试压力下的亲子沟通",
+      "step": 2,
+      "scenes": [
+        "作业拖延",
+        "亲子沟通"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:exam_micro_start",
+        "card:body_scan_before_study"
+      ]
+    },
+    {
+      "id": "story:exam-setback",
+      "type": "story",
+      "title": "孩子考试失利后，家长第一句话怎么说？",
+      "step": 2,
+      "scenes": [
+        "考试出分",
+        "作业拖延"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:validation_before_advice",
+        "card:nonjudgmental_response"
+      ]
+    },
+    {
+      "id": "story:emotion-outburst",
+      "type": "story",
+      "title": "孩子发脾气时，为什么讲道理没用？",
+      "step": 2,
+      "scenes": [
+        "亲子沟通",
+        "睡前冲突"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:emotion_naming",
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "story:communication-stuck",
+      "type": "story",
+      "title": "如何用非评判的方式陪伴孩子？",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:nonjudgmental_response",
+        "card:one_open_question"
+      ]
+    },
+    {
+      "id": "story:repair-after-conflict",
+      "type": "story",
+      "title": "亲子冲突后，如何重新连接？",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_after_conflict_repair",
+        "card:repair_after_rupture"
+      ]
+    },
+    {
+      "id": "story:homework-delay",
+      "type": "story",
+      "title": "写作业拖延时，家长如何减少指责？",
+      "step": 2,
+      "scenes": [
+        "作业拖延",
+        "亲子沟通"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause",
+        "card:specific_request_replace_threat"
+      ]
+    },
+    {
+      "id": "story:adolescent-distance",
+      "type": "story",
+      "title": "青春期孩子越来越少说话，家长可以怎么靠近？",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:one_open_question",
+        "card:parent_connection_moment"
+      ]
+    },
+    {
+      "id": "video:V-01",
+      "type": "video",
+      "title": "情绪温度计怎么用（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "亲子沟通",
+        "妈妈耗竭"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "video:V-02",
+      "type": "video",
+      "title": "作业为什么越催越慢（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "作业拖延"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:exam_micro_start"
+      ]
+    },
+    {
+      "id": "video:V-03",
+      "type": "video",
+      "title": "气头上先做的一件事（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "妈妈耗竭",
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_body_grounding"
+      ]
+    },
+    {
+      "id": "video:V-04",
+      "type": "video",
+      "title": "吵完以后怎么开口（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_after_conflict_repair"
+      ]
+    },
+    {
+      "id": "video:V-05",
+      "type": "video",
+      "title": "孩子为什么睡得越来越晚（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "睡前冲突"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:sleep_wind_down"
+      ]
+    },
+    {
+      "id": "video:V-06",
+      "type": "video",
+      "title": "手机约定怎么谈（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "手机使用"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:one_open_question"
+      ]
+    },
+    {
+      "id": "video:V-07",
+      "type": "video",
+      "title": "早上出门为什么总是急（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "出门准备"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:co_morning_checklist_together"
+      ]
+    },
+    {
+      "id": "video:V-08",
+      "type": "video",
+      "title": "妈妈累了怎么办（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "妈妈耗竭"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:scs_common_humanity"
+      ]
+    },
+    {
+      "id": "video:V-09",
+      "type": "video",
+      "title": "什么时候该找专业帮助（4 分钟混合精讲片）",
+      "step": 1,
+      "scenes": [
+        "专业求助",
+        "周日返校"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:support_reach_out"
+      ]
+    },
+    {
+      "id": "story:s01-li-week",
+      "type": "story",
+      "title": "李女士的一周：从连环催促到先停三秒",
+      "step": 2,
+      "scenes": [
+        "其他"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "story:s02-homework-ten-min",
+      "type": "story",
+      "title": "作业拖延：先把整晚大山缩成十分钟",
+      "step": 2,
+      "scenes": [
+        "作业拖延"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:exam_micro_start"
+      ]
+    },
+    {
+      "id": "story:s03-bedtime-tug",
+      "type": "story",
+      "title": "睡前冲突：十点半熄灯前的拉锯",
+      "step": 2,
+      "scenes": [
+        "睡前冲突"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:sleep_wind_down"
+      ]
+    },
+    {
+      "id": "story:s04-phone-agreement",
+      "type": "story",
+      "title": "手机使用：从伸手抢手机到一起写三条约定",
+      "step": 2,
+      "scenes": [
+        "手机使用"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:one_open_question"
+      ]
+    },
+    {
+      "id": "story:s05-conflict-repair-opening",
+      "type": "story",
+      "title": "冲突修复：吵完之后门边那杯热牛奶",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_after_conflict_repair"
+      ]
+    },
+    {
+      "id": "story:s06-exam-fruit-plate",
+      "type": "story",
+      "title": "月考成绩出来那晚，留在料理台上的果盘",
+      "step": 2,
+      "scenes": [
+        "考试出分"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:co_exam_pause_before_score"
+      ]
+    },
+    {
+      "id": "story:s07-locked-door-day3",
+      "type": "story",
+      "title": "初二女儿把房门反锁的第三天",
+      "step": 2,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:prfq_cm_tolerance"
+      ]
+    },
+    {
+      "id": "story:s08-morning-missing-shoe",
+      "type": "story",
+      "title": "早上七点十二分，玄关少了一只运动鞋之后",
+      "step": 2,
+      "scenes": [
+        "出门准备"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:co_morning_checklist_together"
+      ]
+    },
+    {
+      "id": "story:s09-tea-before-table-slap",
+      "type": "story",
+      "title": "丈夫刚要拍桌子时，她递过去的那杯热茶",
+      "step": 2,
+      "scenes": [
+        "伴侣温差"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_after_conflict_repair"
+      ]
+    },
+    {
+      "id": "story:s10-ten-min-in-car",
+      "type": "story",
+      "title": "在下班车里多坐了十分钟的周四傍晚",
+      "step": 2,
+      "scenes": [
+        "妈妈耗竭"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:scs_common_humanity"
+      ]
+    },
+    {
+      "id": "article:K-01",
+      "type": "article",
+      "title": "作业磨蹭到很晚，正常吗？",
+      "step": 1,
+      "scenes": [
+        "作业拖延"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "article:K-02",
+      "type": "article",
+      "title": "为什么作业越催越不想动？",
+      "step": 1,
+      "scenes": [
+        "作业拖延"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:specific_request_replace_threat"
+      ]
+    },
+    {
+      "id": "article:K-03",
+      "type": "article",
+      "title": "不盯着写作业就会掉队吗？",
+      "step": 1,
+      "scenes": [
+        "作业拖延"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:nonjudgmental_response"
+      ]
+    },
+    {
+      "id": "article:K-04",
+      "type": "article",
+      "title": "作业卡住时，先做哪一步？",
+      "step": 1,
+      "scenes": [
+        "作业拖延"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:exam_micro_start"
+      ]
+    },
+    {
+      "id": "article:K-05",
+      "type": "article",
+      "title": "孩子十点多还不睡，正常吗？",
+      "step": 1,
+      "scenes": [
+        "睡前冲突"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:sleep_wind_down"
+      ]
+    },
+    {
+      "id": "article:K-06",
+      "type": "article",
+      "title": "为什么青春期孩子总想熬夜？",
+      "step": 1,
+      "scenes": [
+        "睡前冲突"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:emotion_naming"
+      ]
+    },
+    {
+      "id": "article:K-07",
+      "type": "article",
+      "title": "孩子睡得晚，只是因为贪玩吗？",
+      "step": 1,
+      "scenes": [
+        "睡前冲突"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_body_grounding"
+      ]
+    },
+    {
+      "id": "article:K-08",
+      "type": "article",
+      "title": "睡前拉锯时，可以先做什么？",
+      "step": 1,
+      "scenes": [
+        "睡前冲突"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:sleep_wind_down"
+      ]
+    },
+    {
+      "id": "article:K-09",
+      "type": "article",
+      "title": "天天抱着手机看，这正常吗？",
+      "step": 1,
+      "scenes": [
+        "手机使用"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:cognitive_flexibility"
+      ]
+    },
+    {
+      "id": "article:K-10",
+      "type": "article",
+      "title": "为什么手机越收越起冲突？",
+      "step": 1,
+      "scenes": [
+        "手机使用"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "article:K-11",
+      "type": "article",
+      "title": "管手机，只靠限时长就够吗？",
+      "step": 1,
+      "scenes": [
+        "手机使用"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:one_open_question"
+      ]
+    },
+    {
+      "id": "article:K-12",
+      "type": "article",
+      "title": "谈手机规矩，先从哪一步开始？",
+      "step": 1,
+      "scenes": [
+        "手机使用"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_connection_moment"
+      ]
+    },
+    {
+      "id": "article:K-13",
+      "type": "article",
+      "title": "天天早上像打仗，正常吗？",
+      "step": 1,
+      "scenes": [
+        "出门准备"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "article:K-14",
+      "type": "article",
+      "title": "为什么出门前总丢三落四？",
+      "step": 1,
+      "scenes": [
+        "出门准备"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_body_signal_check"
+      ]
+    },
+    {
+      "id": "article:K-15",
+      "type": "article",
+      "title": "早上喊得越大声，走得越快吗？",
+      "step": 1,
+      "scenes": [
+        "出门准备"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:alternative_behavior"
+      ]
+    },
+    {
+      "id": "article:K-16",
+      "type": "article",
+      "title": "怎么让早上出门少一点慌乱？",
+      "step": 1,
+      "scenes": [
+        "出门准备"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:specific_request_replace_threat"
+      ]
+    },
+    {
+      "id": "article:K-17",
+      "type": "article",
+      "title": "孩子越长话越少，正常吗？",
+      "step": 1,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:prfq_cm_tolerance"
+      ]
+    },
+    {
+      "id": "article:K-18",
+      "type": "article",
+      "title": "为什么越想聊，孩子越往后躲？",
+      "step": 1,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:one_open_question"
+      ]
+    },
+    {
+      "id": "article:K-19",
+      "type": "article",
+      "title": "少唠叨几句，孩子就会失控吗？",
+      "step": 1,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:nonjudgmental_response"
+      ]
+    },
+    {
+      "id": "article:K-20",
+      "type": "article",
+      "title": "话赶话卡住时，先怎么开口？",
+      "step": 1,
+      "scenes": [
+        "亲子沟通"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_after_conflict_repair"
+      ]
+    },
+    {
+      "id": "article:K-21",
+      "type": "article",
+      "title": "当妈觉得快撑不住，正常吗？",
+      "step": 1,
+      "scenes": [
+        "妈妈耗竭"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:support_reach_out"
+      ]
+    },
+    {
+      "id": "article:K-22",
+      "type": "article",
+      "title": "为什么吼完孩子又特别后悔？",
+      "step": 1,
+      "scenes": [
+        "妈妈耗竭"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_body_signal_check"
+      ]
+    },
+    {
+      "id": "article:K-23",
+      "type": "article",
+      "title": "好妈妈，就真的不该发脾气吗？",
+      "step": 1,
+      "scenes": [
+        "妈妈耗竭"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:scs_common_humanity"
+      ]
+    },
+    {
+      "id": "article:K-24",
+      "type": "article",
+      "title": "觉得快冒火时，怎么先稳住？",
+      "step": 1,
+      "scenes": [
+        "妈妈耗竭"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_body_grounding"
+      ]
+    },
+    {
+      "id": "article:K-25",
+      "type": "article",
+      "title": "考砸后闷头不说话，正常吗？",
+      "step": 1,
+      "scenes": [
+        "考试出分"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:prfq_cm_tolerance"
+      ]
+    },
+    {
+      "id": "article:K-26",
+      "type": "article",
+      "title": "为什么越提排名，孩子越慌？",
+      "step": 1,
+      "scenes": [
+        "考试出分"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_body_signal_check"
+      ]
+    },
+    {
+      "id": "article:K-27",
+      "type": "article",
+      "title": "不拿分数施压，孩子会躺平吗？",
+      "step": 1,
+      "scenes": [
+        "考试出分"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:cognitive_flexibility"
+      ]
+    },
+    {
+      "id": "article:K-28",
+      "type": "article",
+      "title": "出分那晚，大人先做哪一步？",
+      "step": 1,
+      "scenes": [
+        "考试出分"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:exam_micro_start"
+      ]
+    },
+    {
+      "id": "article:K-29",
+      "type": "article",
+      "title": "周日晚上喊肚子疼，正常吗？",
+      "step": 1,
+      "scenes": [
+        "周日返校"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:emotion_naming"
+      ]
+    },
+    {
+      "id": "article:K-30",
+      "type": "article",
+      "title": "为什么受了委屈却不跟妈说？",
+      "step": 1,
+      "scenes": [
+        "周日返校"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:nonjudgmental_response"
+      ]
+    },
+    {
+      "id": "article:K-31",
+      "type": "article",
+      "title": "只要把道理讲通，他就肯去吗？",
+      "step": 1,
+      "scenes": [
+        "周日返校"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:one_open_question"
+      ]
+    },
+    {
+      "id": "article:K-32",
+      "type": "article",
+      "title": "说不想上学时，怎么接第一句？",
+      "step": 1,
+      "scenes": [
+        "周日返校"
+      ],
+      "eco_layer": "family_school",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_connection_moment"
+      ]
+    },
+    {
+      "id": "article:K-33",
+      "type": "article",
+      "title": "爸妈管孩子总不一致，正常吗？",
+      "step": 1,
+      "scenes": [
+        "伴侣温差"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:cognitive_flexibility"
+      ]
+    },
+    {
+      "id": "article:K-34",
+      "type": "article",
+      "title": "为什么当着孩子吵管教最伤人？",
+      "step": 1,
+      "scenes": [
+        "伴侣温差"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:three_second_pause"
+      ]
+    },
+    {
+      "id": "article:K-35",
+      "type": "article",
+      "title": "全家管教口径，必须一模一样吗？",
+      "step": 1,
+      "scenes": [
+        "伴侣温差"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:scs_common_humanity"
+      ]
+    },
+    {
+      "id": "article:K-36",
+      "type": "article",
+      "title": "另一半在火头上，怎么先稳住？",
+      "step": 1,
+      "scenes": [
+        "伴侣温差"
+      ],
+      "eco_layer": "family",
+      "source_type": "literature",
+      "access": "free",
+      "status": "published",
+      "next": [
+        "card:parent_after_conflict_repair"
+      ]
+    }
+  ]
 }

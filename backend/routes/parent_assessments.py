@@ -2,7 +2,7 @@
 
 import hashlib
 
-from flask import Blueprint, request
+from flask import Blueprint, current_app, request
 
 from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts
 from routes.consent import DEFAULT_CONSENT_VERSION, get_latest_consent
@@ -141,7 +141,7 @@ def create_parent_assessment():
     submission_id = new_id("parent")
     timestamp = now_iso()
     completed_at = payload.get("completed_at") or timestamp
-    research_consent = parse_bool(payload.get("research_consent"), True)
+    research_consent = parse_bool(payload.get("research_consent"), False)
     consent_version = str(payload.get("consent_version") or DEFAULT_CONSENT_VERSION).strip() or DEFAULT_CONSENT_VERSION
     expected_answers = {
         "scale_answers": result.get("answers"),
@@ -203,8 +203,15 @@ def create_parent_assessment():
                 item["boundary_notice"] = risk_result.get("boundary_notice")
                 item["idempotency_replayed"] = True
                 return ok(item)
-        consent_summary = _ensure_research_consent(conn, user_id, research_consent, consent_version, timestamp)
-        if reservation is not None:
+        legacy_grant = research_consent and not current_app.config.get("STRICT_RESEARCH_EXPORT_OPT_IN")
+        consent_summary = {
+            "research_authorization": "agreed" if research_consent else "declined",
+            "consent_version": consent_version,
+            "record_id": None,
+        }
+        if legacy_grant:
+            consent_summary = _ensure_research_consent(conn, user_id, True, consent_version, timestamp)
+        if legacy_grant and reservation is not None:
             record_side_effect(
                 conn,
                 idempotency_record_id=reservation.id,
@@ -244,7 +251,7 @@ def create_parent_assessment():
                 json_dumps(result.get("quality_flags", {})),
                 client_submission_id or None,
                 request_hash,
-                1,
+                int(research_consent),
                 timestamp,
                 timestamp,
             ),
@@ -284,7 +291,7 @@ def create_parent_assessment():
                     ),
                     timestamp,
                     timestamp,
-                    1,
+                    int(research_consent),
                 ),
             )
         if reservation is None or record_side_effect(

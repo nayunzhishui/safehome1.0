@@ -1,10 +1,14 @@
 {
-  "navigationBarTitleText": "训练卡",
+  "navigationBarTitleText": "小练习",
   "usingComponents": {
+    "companion-guide-strip": "/components/companion-guide-strip/index",
     "feedback-rating": "/components/feedback-rating/index",
+    "instant-feedback-card": "/components/instant-feedback-card/index",
     "page-state": "/components/page-state/index",
     "p3-course-row": "/components/p3-course-row/index",
+    "p3-intensity-slider": "/components/p3-intensity-slider/index",
     "p3-section-header": "/components/p3-section-header/index",
+    "safety-action-row": "/components/safety-action-row/index",
     "status-pill": "/components/status-pill/index"
   }
 }

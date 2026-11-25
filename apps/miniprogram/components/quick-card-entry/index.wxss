@@ -1,3 +1,64 @@
-.quick-entry { display: flex; gap: 24rpx; }
-.quick-entry__btn { flex: 1; margin: 0; padding: 28rpx 0; border-radius: 24rpx; background: var(--p3-warm-soft); color: var(--p3-ink); font-size: 32rpx; line-height: 1.4; }
-.quick-entry__btn::after { border: none; }
+.quick-entry {
+  display: flex;
+  gap: 20rpx;
+}
+
+/* 两个并列入口：平涂淡青/暖杏底 + 细线，无渐变、无阴影 */
+.quick-entry__btn {
+  flex: 1;
+  min-height: 96rpx;
+  margin: 0;
+  padding: 24rpx 28rpx 28rpx;
+  border-radius: 36rpx;
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-hairline);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8rpx;
+  text-align: left;
+}
+
+.quick-entry__btn::after {
+  border: none;
+}
+
+.quick-entry__btn--warm {
+  background: var(--p3-warm-soft);
+  border-color: var(--p3-warm-line);
+}
+
+.quick-entry__btn--calm {
+  background: var(--p3-soft);
+  border-color: var(--p3-soft);
+}
+
+.quick-entry__top {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.quick-entry__dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 6rpx;
+  background: var(--p3-primary);
+}
+
+.quick-entry__btn--warm .quick-entry__dot {
+  background: var(--p3-warm-ink);
+}
+
+.quick-entry__kicker {
+  font-size: 26rpx;
+  line-height: 40rpx;
+  color: var(--p3-muted);
+}
+
+.quick-entry__label {
+  font-size: 32rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+  color: var(--p3-ink);
+}

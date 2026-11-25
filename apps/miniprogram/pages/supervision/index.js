@@ -72,7 +72,7 @@ Page({
         api.listAssessmentResults({ limit: 8 }),
       ]);
       // 选项按日期称呼（Figma 671:3354：“10月8日 的情绪记录”），说明写记录内容；
-      // 提交给老师的 source_title 仍用带类型的原格式，便于对方一眼看出是什么记录。
+      // 提交给工作人员的 source_title 仍用带类型的原格式，便于对方一眼看出是什么记录。
       const diaryOptions = (diariesPayload.items || []).map((item) => ({
         type: "diary",
         id: item.id,
@@ -135,7 +135,7 @@ Page({
     const message = this.data.message.trim();
 
     if (!message) {
-      this.setData({ errorMessage: "请先写下你想请老师进一步看的内容。" });
+      this.setData({ errorMessage: "请先写下你想请工作人员看的内容。" });
       return;
     }
 
@@ -159,7 +159,7 @@ Page({
       if (this.draftController) this.draftController.clear();
 
       this.setData({
-        successMessage: "已提交。老师后续可以基于这条记录补充理解和练习建议，请不要把这里当作紧急求助入口。",
+        successMessage: "已提交，工作人员会在 5 个工作日内查看并回复。紧急情况请不要在这里等待。",
         message: "",
         contact: "",
         riskHint: "",

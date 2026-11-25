@@ -137,7 +137,7 @@ def test_f25a_capability_map_links_page_api_data_and_keeps_missing_platform_clai
     app_pages = json.loads((ROOT / "apps/miniprogram/app.json").read_text(encoding="utf-8"))["pages"]
     inventory = mapping["registered_page_inventory"]
     assert [item["page"] for item in inventory] == app_pages
-    assert len({item["page"] for item in inventory}) == len(app_pages) == 53
+    assert len({item["page"] for item in inventory}) == len(app_pages) == 55
     assert {item["classification"] for item in inventory} <= set(mapping["allowed_page_classifications"])
     mapped_pages = {
         page

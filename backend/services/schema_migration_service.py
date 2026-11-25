@@ -15,6 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from flask import current_app, has_app_context
+
 from database import (
     ensure_mysql_index_columns,
     audit_event_hash,
@@ -887,7 +889,7 @@ def _apply_2026_11_08_079(conn) -> None:
             provider TEXT NOT NULL,
             platform TEXT,
             status TEXT NOT NULL,
-            out_trade_no VARCHAR(191) NOT NULL,
+            out_trade_no VARCHAR(191) NOT NULL UNIQUE,
             provider_txn_id TEXT,
             sku_snapshot_json TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL,
@@ -912,7 +914,6 @@ def _apply_2026_11_08_079(conn) -> None:
             updated_at TEXT NOT NULL
         )""",
     )
-    _create_index_if_missing(conn, "idx_orders_out_trade_no_unique", "orders", "out_trade_no")
     _create_index_if_missing(conn, "idx_orders_user_created", "orders", "user_id, created_at")
     _create_index_if_missing(
         conn,
@@ -1128,6 +1129,8 @@ def apply_pending_schema_migrations(conn) -> list[str]:
     for the lock, every migration is rechecked before it is applied.
     """
 
+    if _provider(conn) == "mysql" and has_app_context() and str(current_app.config.get("APP_ENV")).lower() == "production":
+        return []
     pending = _pending_migrations(conn)
     if not pending:
         return []

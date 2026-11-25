@@ -22,16 +22,76 @@
 
     <view wx:if="{{course.sections.length}}" class="course-section">
       <p3-section-header title="课程小节" />
-      <view class="course-timeline">
-        <p3-timeline-item
-          wx:for="{{course.sections}}"
-          wx:key="title"
-          state="{{index === 0 ? 'current' : 'upcoming'}}"
-          kicker="第 {{index + 1}} 节"
-          title="{{item.title}}"
-          body="{{item.body}}"
-          show-line="{{index < course.sections.length - 1}}"
-        />
+      <view class="course-spine">
+        <view wx:for="{{course.sections}}" wx:key="sectionNo" class="course-spine__item">
+          <view class="course-spine__rail" aria-hidden="true">
+            <view class="course-spine__joint {{index === 0 ? 'course-spine__joint--current' : (item.isLocked ? 'course-spine__joint--locked' : 'course-spine__joint--upcoming')}}"></view>
+            <view wx:if="{{index < course.sections.length - 1}}" class="course-spine__line"></view>
+          </view>
+
+          <view class="course-spine__main {{index === course.sections.length - 1 ? 'course-spine__main--last' : ''}}">
+            <text class="course-spine__kicker {{index === 0 ? 'course-spine__kicker--current' : ''}}">第 {{item.sectionNo}} 节 · {{item.videoDurationText}}</text>
+            <text class="p3-item-title">{{item.cleanTitle}}</text>
+
+            <block wx:if="{{item.isLocked}}">
+              <text class="course-spine__preview">{{item.guideLead}}</text>
+            </block>
+
+            <block wx:else>
+              <view class="course-video">
+                <channel-video
+                  wx:if="{{item.hasChannelVideo}}"
+                  class="course-video__player"
+                  finder-user-name="{{item.video.finder_user_name}}"
+                  feed-id="{{item.video.feed_id}}"
+                />
+                <video
+                  wx:elif="{{item.hasCloudVideo}}"
+                  class="course-video__player"
+                  src="{{item.video.file_id}}"
+                  controls
+                  show-center-play-btn
+                />
+                <view wx:else class="course-video__note">
+                  <view class="course-video__note-head">
+                    <text class="course-video__note-kicker">本节导读</text>
+                    <text class="course-video__note-duration">{{item.videoDurationText}}</text>
+                  </view>
+                  <text class="course-video__note-title">{{item.videoTitle}}</text>
+                  <text class="course-video__note-lead">{{item.guideLead}}</text>
+                  <text class="course-video__ai">{{item.aiNotice}}</text>
+                </view>
+                <text wx:if="{{item.hasChannelVideo || item.hasCloudVideo}}" class="course-video__ai">{{item.aiNotice}}</text>
+              </view>
+
+              <text class="course-spine__body">{{item.body}}</text>
+
+              <view wx:if="{{item.keyPoints.length}}" class="course-points">
+                <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
+                  <view class="course-point__dot" aria-hidden="true"></view>
+                  <text class="course-point__text">{{pt}}</text>
+                </view>
+              </view>
+
+              <view wx:if="{{item.homePractice || item.practiceCardId}}" class="course-practice-note">
+                <text class="course-practice-note__label">回家练一次</text>
+                <text wx:if="{{item.homePractice}}" class="course-practice-note__text">{{item.homePractice}}</text>
+                <button
+                  wx:if="{{item.practiceCardId}}"
+                  class="p3-btn p3-btn--secondary course-practice-note__btn"
+                  data-card-id="{{item.practiceCardId}}"
+                  data-card-title="{{item.cleanTitle}}"
+                  bindtap="openPracticeCard"
+                >去练这张卡</button>
+              </view>
+            </block>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{course.hasLockedSections}}" class="course-locked-note">
+        <text class="p3-body-compact">第 2、3 节收录在四周陪伴方案中</text>
+        <button class="p3-btn p3-btn--secondary" bindtap="openPaywall">了解四周陪伴方案</button>
       </view>
     </view>
 
@@ -73,6 +133,7 @@
             wx:for-item="option"
             class="course-option {{check.selectedValue === option.value ? 'course-option--active' : ''}}"
             role="radio"
+            aria-label="{{option.label}}"
             aria-checked="{{check.selectedValue === option.value}}"
             data-check-id="{{check.id}}"
             data-value="{{option.value}}"
@@ -89,7 +150,7 @@
     <view wx:if="{{course.guided_practice.instruction || course.transfer_task}}" class="course-section">
       <p3-section-header title="现在练一次" />
       <text wx:if="{{course.guided_practice.instruction}}" class="p3-body">{{course.guided_practice.instruction}}</text>
-      <text wx:if="{{course.transfer_task}}" class="p3-body-compact">真实场景迁移 · {{course.transfer_task}}</text>
+      <text wx:if="{{course.transfer_task}}" class="p3-body-compact">放到生活里试试：{{course.transfer_task}}</text>
       <view wx:if="{{course.reflection_prompts.length}}" class="course-reflect">
         <text class="p3-meta">练习后想一想</text>
         <text wx:for="{{course.reflection_prompts}}" wx:key="*this" class="p3-body-compact">{{index + 1}}. {{item}}</text>
@@ -110,6 +171,17 @@
       <button class="p3-btn p3-btn--primary" loading="{{savingProgress}}" disabled="{{savingProgress}}" bindtap="markCourseComplete">记录课程完成</button>
     </view>
 
+    <next-step-card wx:if="{{nextSteps.length}}" items="{{nextSteps}}" />
+
     <text wx:if="{{course.boundary_notice}}" class="p3-footnote">{{course.boundary_notice}}</text>
   </block>
+
+  <paywall-sheet
+    show="{{paywallShow}}"
+    skus="{{paywallSkus}}"
+    platform="{{platform}}"
+    source="full_courses"
+    bind:purchased="onCoursePurchased"
+    bind:close="closePaywall"
+  />
 </view>

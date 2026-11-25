@@ -41,6 +41,7 @@ ENTITLEMENT_TYPES = ("deep_report", "four_week_plan", "full_courses")
 ORDER_TIMEOUT_MINUTES = 30
 NOTIFY_IDEMPOTENCY_ENDPOINT = "commerce_notify"
 PLATFORMS = ("android", "ios", "pc")
+PLATFORM_ALIASES = {"windows": "pc", "mac": "pc", "devtools": "pc"}
 ORDER_COLUMNS = (
     "id",
     "user_id",
@@ -119,7 +120,8 @@ def _entitlement_dicts(rows) -> list[dict]:
 
 def create_order(user_id: str, sku_id: str, platform: str, provider) -> dict:
     """建单（created），返回 {"order_id", "status", "payment": provider.create_payment(order)}。"""
-    platform = str(platform or "").strip().lower()
+    raw_platform = str(platform or "").strip().lower()
+    platform = PLATFORM_ALIASES.get(raw_platform, raw_platform)
     if platform not in PLATFORMS:
         raise CommerceError("platform_not_supported", "这台设备暂不支持购买。")
     sku = next((item for item in load_skus() if item.get("id") == sku_id), None)
@@ -162,16 +164,16 @@ def create_order(user_id: str, sku_id: str, platform: str, provider) -> dict:
             order_id,
             {"sku_id": sku.get("id"), "amount_fen": amount_fen, "platform": platform},
         )
-        conn.commit()
         row = conn.execute(
             f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ?", (order_id,)
         ).fetchone()
+        payment = provider.create_payment(_order_dict(row))
+        conn.commit()
 
-    order = _order_dict(row)
     return {
         "order_id": order_id,
         "status": "created",
-        "payment": provider.create_payment(order),
+        "payment": payment,
     }
 
 
@@ -181,7 +183,14 @@ def get_order(user_id: str, order_id: str) -> dict | None:
             f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ? AND user_id = ?",
             (order_id, user_id),
         ).fetchone()
-    return _order_dict(row)
+        order = _order_dict(row)
+        if order and _close_expired_order(conn, order, now_iso()):
+            conn.commit()
+            order = _order_dict(conn.execute(
+                f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ? AND user_id = ?",
+                (order_id, user_id),
+            ).fetchone())
+    return order
 
 
 def _order_by_trade_no(conn, out_trade_no: str):
@@ -251,6 +260,9 @@ def handle_payment_success(out_trade_no: str, provider_txn_id: str, raw_payload:
         if row is None:
             raise CommerceError("order_not_found", "没有找到对应订单。")
         order = _order_dict(row)
+        if _close_expired_order(conn, order, now_iso()):
+            conn.commit()
+            raise CommerceError("order_closed", "订单已关闭。")
         if order["status"] in {"delivered", "refunded"}:
             return {
                 "order": order,
@@ -282,10 +294,25 @@ def handle_payment_success(out_trade_no: str, provider_txn_id: str, raw_payload:
             }
 
         timestamp = now_iso()
-        conn.execute(
-            "UPDATE orders SET status = 'paid', provider_txn_id = ?, paid_at = ?, updated_at = ? WHERE id = ?",
+        paid_cursor = conn.execute(
+            "UPDATE orders SET status = 'paid', provider_txn_id = ?, paid_at = ?, updated_at = ? "
+            "WHERE id = ? AND status = 'created'",
             (provider_txn_id, timestamp, timestamp, order["id"]),
         )
+        if paid_cursor.rowcount == 0:
+            conn.rollback()
+            latest = _order_dict(
+                conn.execute(
+                    f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ?", (order["id"],)
+                ).fetchone()
+            )
+            if latest and latest["status"] in {"paid", "delivered", "refunded"}:
+                return {
+                    "order": latest,
+                    "entitlements": _load_entitlements(conn, latest["id"], latest["user_id"]),
+                    "duplicate": True,
+                }
+            raise CommerceError("order_closed", "订单已关闭。")
         write_audit_log(
             conn,
             "commerce_order_paid",
@@ -297,7 +324,8 @@ def handle_payment_success(out_trade_no: str, provider_txn_id: str, raw_payload:
         sku_snapshot = json.loads(order.get("sku_snapshot_json") or "{}")
         _grant_entitlements(conn, order, sku_snapshot, timestamp)
         conn.execute(
-            "UPDATE orders SET status = 'delivered', delivered_at = ?, updated_at = ? WHERE id = ?",
+            "UPDATE orders SET status = 'delivered', delivered_at = ?, updated_at = ? "
+            "WHERE id = ? AND status = 'paid'",
             (timestamp, timestamp, order["id"]),
         )
         write_audit_log(conn, "commerce_order_delivered", None, "order", order["id"], {})
@@ -316,22 +344,28 @@ def handle_payment_success(out_trade_no: str, provider_txn_id: str, raw_payload:
 
 def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> dict:
     with get_connection() as conn:
+        timestamp = now_iso()
+        refund_cursor = conn.execute(
+            "UPDATE orders SET status = 'refunded', refunded_at = ?, updated_at = ? "
+            "WHERE id = ? AND status IN ('paid', 'delivered')",
+            (timestamp, timestamp, order_id),
+        )
         row = conn.execute(
             f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders WHERE id = ?", (order_id,)
         ).fetchone()
         if row is None:
             raise CommerceError("order_not_found", "没有找到对应订单。")
         order = _order_dict(row)
-        if order["status"] not in {"paid", "delivered"}:
+        if refund_cursor.rowcount != 1:
+            if order["status"] == "refunded":
+                return {"order": order, "entitlements": _load_entitlements(conn, order_id, order["user_id"])}
             raise CommerceError("order_not_refundable", "当前订单状态不能退款。")
         if provider is not None:
-            # 先走渠道退款；失败时不改本地状态，避免账实不一致。
-            provider.refund(order, reason)
-        timestamp = now_iso()
-        conn.execute(
-            "UPDATE orders SET status = 'refunded', refunded_at = ?, updated_at = ? WHERE id = ?",
-            (timestamp, timestamp, order_id),
-        )
+            try:
+                provider.refund(order, reason)
+            except Exception:
+                conn.rollback()
+                raise
         conn.execute(
             "UPDATE entitlements SET status = 'revoked', updated_at = ? "
             "WHERE source_order_id = ? AND status = 'active'",
@@ -357,22 +391,59 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
         }
 
 
+def _close_expired_order(conn, order: dict, current: str) -> bool:
+    if order["status"] != "created" or order["provider"] != "mock":
+        return False
+    cutoff = (datetime.fromisoformat(current) - timedelta(minutes=ORDER_TIMEOUT_MINUTES)).isoformat()
+    if order["created_at"] > cutoff:
+        return False
+    cursor = conn.execute(
+        "UPDATE orders SET status = 'closed', closed_at = ?, updated_at = ? "
+        "WHERE id = ? AND status = 'created' AND created_at <= ?",
+        (current, current, order["id"], cutoff),
+    )
+    if cursor.rowcount != 1:
+        return False
+    write_audit_log(conn, "commerce_order_closed", None, "order", order["id"], {})
+    return True
+
+
 def close_expired_orders(now: str | None = None) -> int:
     """created 超过 ORDER_TIMEOUT_MINUTES 分钟的订单改成 closed，返回条数。"""
     current = now or now_iso()
     cutoff = (datetime.fromisoformat(current) - timedelta(minutes=ORDER_TIMEOUT_MINUTES)).isoformat()
+    closed_count = 0
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT id FROM orders WHERE status = 'created' AND created_at < ?", (cutoff,)
+            "SELECT id, status, provider, created_at FROM orders "
+            "WHERE provider = 'mock' AND status = 'created' AND created_at <= ?",
+            (cutoff,),
         ).fetchall()
         for row in rows:
-            conn.execute(
-                "UPDATE orders SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ?",
-                (current, current, row["id"]),
-            )
-            write_audit_log(conn, "commerce_order_closed", None, "order", row["id"], {})
+            if _close_expired_order(conn, row, current):
+                closed_count += 1
         conn.commit()
-    return len(rows)
+    return closed_count
+
+
+def list_admin_orders(limit: int = 50, status: str | None = None) -> list[dict]:
+    bounded_limit = max(1, min(int(limit or 50), 200))
+    where_sql = ""
+    params: list = []
+    if status:
+        status_clean = str(status).strip()
+        if status_clean not in ORDER_STATUSES:
+            raise CommerceError("validation_error", "订单状态不合法。")
+        where_sql = "WHERE status = ?"
+        params.append(status_clean)
+    params.append(bounded_limit)
+    close_expired_orders()
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders {where_sql} ORDER BY created_at DESC LIMIT ?",
+            tuple(params),
+        ).fetchall()
+    return [_order_dict(row) for row in rows if row is not None]
 
 
 def get_active_entitlements(user_id: str) -> list[dict]:

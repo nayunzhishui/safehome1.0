@@ -30,52 +30,76 @@
       </view>
     </view>
 
-    <view class="home-quick" aria-label="急救卡">
-      <text class="home-quick__title">急救卡</text>
-      <text class="home-quick__hint">不用登录，点一下就能开始一段一到四分钟的练习</text>
-      <quick-card-entry bind:open="openQuickCard" />
+    <!-- 层一：一般性情绪底座（今天的一小步 / 3 秒急救 / 日常记录） -->
+    <view class="home-section" aria-label="日常稳住情绪">
+      <p3-section-header title="日常稳住情绪" subtitle="每天稳住情绪、记一件小事与 3 秒急救" />
+
+      <page-state
+        wx:if="{{homeOverviewError}}"
+        kind="error"
+        title="首页摘要暂时不可用"
+        description="{{homeOverviewError}}"
+        action-label="重新加载"
+        bind:action="retryHomeData"
+      />
+
+      <journey-action-card
+        id="guide-today"
+        class="today-step-entry"
+        loading="{{todayJourneyLoading}}"
+        error-message="{{todayJourneyError}}"
+        state="{{todayJourney ? todayJourney.state : 'not_due'}}"
+        state-label="{{todayJourney ? todayJourney.stateLabel : '按节奏进行'}}"
+        title="{{todayJourney ? todayJourney.title : '继续今天的一小步'}}"
+        description="{{todayJourney ? todayJourney.description : ''}}"
+        meta-text="{{todayJourney ? todayJourney.metaText : ''}}"
+        button-label="{{todayJourney ? todayJourney.buttonLabel : '继续'}}"
+        action-aria-label="{{todayJourney ? todayJourney.actionAriaLabel : '继续今天的一小步'}}"
+        bind:action="openTodayAction"
+        bind:retry="retryTodayJourney"
+      />
+
+      <view class="home-rescue" aria-label="3 秒急救">
+        <text class="home-rescue__title">3 秒急救</text>
+        <text class="home-rescue__hint">不用登录，点一下就能开始一段一到四分钟的稳住练习</text>
+        <quick-card-entry bind:open="openQuickCard" />
+        <button wx:if="{{pendingQuickSyncCount > 0}}" class="p3-link home-rescue__sync" bindtap="syncPendingQuickCards">确认说明并同步未保存记录（{{pendingQuickSyncCount}} 条）</button>
+      </view>
+
+      <view class="home-capture" id="guide-capture">
+        <button
+          wx:for="{{quickActions}}"
+          wx:key="key"
+          class="home-entry"
+          aria-label="{{item.title}}，{{item.subtitle}}"
+          data-key="{{item.key}}"
+          bindtap="openCoreEntry"
+        >
+          <text class="home-entry__title">{{item.title}}</text>
+          <text class="home-entry__subtitle">{{item.subtitle}}</text>
+        </button>
+      </view>
     </view>
 
-    <page-state
-      wx:if="{{homeOverviewError}}"
-      kind="error"
-      title="首页摘要暂时不可用"
-      description="{{homeOverviewError}}"
-      action-label="重新加载"
-      bind:action="retryHomeData"
-    />
+    <!-- 层二：特异性话题板块（首发专题「松动完美」+ 后续话题预留） -->
+    <view class="home-section" aria-label="专题陪伴">
+      <p3-section-header title="专题陪伴" subtitle="围绕具体育儿困扰，按话题深入一点" />
 
-    <journey-action-card
-      id="guide-today"
-      class="today-step-entry"
-      loading="{{todayJourneyLoading}}"
-      error-message="{{todayJourneyError}}"
-      state="{{todayJourney ? todayJourney.state : 'not_due'}}"
-      state-label="{{todayJourney ? todayJourney.stateLabel : '按节奏进行'}}"
-      title="{{todayJourney ? todayJourney.title : '继续今天的一小步'}}"
-      description="{{todayJourney ? todayJourney.description : ''}}"
-      meta-text="{{todayJourney ? todayJourney.metaText : ''}}"
-      button-label="{{todayJourney ? todayJourney.buttonLabel : '继续'}}"
-      action-aria-label="{{todayJourney ? todayJourney.actionAriaLabel : '继续今天的一小步'}}"
-      bind:action="openTodayAction"
-      bind:retry="retryTodayJourney"
-    />
-
-    <view class="home-capture" id="guide-capture">
       <button
-        wx:for="{{quickActions}}"
-        wx:key="key"
-        class="home-quick"
-        aria-label="{{item.title}}，{{item.subtitle}}"
-        data-key="{{item.key}}"
-        bindtap="openCoreEntry"
+        class="home-topic-card"
+        aria-label="进入首发专题：松动完美，给自己松松绑"
+        bindtap="openPerfectionismTopic"
       >
-        <view class="home-quick__badge home-quick__badge--{{item.badge}}">
-          <p3-icon name="{{item.icon}}" size="24" tone="ink" />
-        </view>
-        <text class="home-quick__title">{{item.title}}</text>
-        <text class="home-quick__subtitle">{{item.subtitle}}</text>
+        <text class="home-topic-card__kicker">首发专题 · 给自己松松绑</text>
+        <text class="home-topic-card__title">松动完美</text>
+        <text class="home-topic-card__desc">高标准本身是你的用心，让人累的是把“够不够好”押在每一件小事上。先看一段短片、做 2 分钟自查，选一件小事试试。</text>
+        <text class="home-topic-card__action">进入专题 ›</text>
       </button>
+
+      <view class="home-topic-upcoming" aria-label="后续话题预告">
+        <text class="home-topic-upcoming__title">后续专题将陆续开放</text>
+        <text class="home-topic-upcoming__body">作业拖延与自主感、睡前拉扯与情绪降温、伴侣养育温差等专题正在整理中；平时可先用上方日常底座记录与稳住当下。</text>
+      </view>
     </view>
 
     <view class="home-section">
@@ -103,9 +127,6 @@
         <text class="home-recent__action">重新加载 ›</text>
       </button>
       <button wx:elif="{{latestRecord}}" class="home-recent" aria-label="最近记录：{{latestRecord.time}} {{latestRecord.trigger}}，{{latestRecord.status}}" bindtap="openDiaryHistory">
-        <view class="home-recent__badge" aria-hidden="true">
-          <p3-icon name="diary" size="24" tone="ink" />
-        </view>
         <view class="home-recent__text">
           <text class="home-recent__title">{{latestRecord.trigger}}</text>
           <text class="home-recent__subtitle">{{latestRecord.time}} · {{latestRecord.mood}}</text>
@@ -139,6 +160,6 @@
   </view>
 </view>
 
-<quick-card-player show="{{quickCard.show}}" group="{{quickCard.group}}" cards="{{quickCard.cards}}" loggedIn="{{quickCard.loggedIn}}" saveMessage="{{quickCard.saveMessage}}" bind:close="closeQuickCard" bind:started="onQuickCardStarted" bind:completed="onQuickCardCompleted" bind:login="loginForQuickCard" />
+<quick-card-player show="{{quickCard.show}}" group="{{quickCard.group}}" cards="{{quickCard.cards}}" loadError="{{quickCard.loadError}}" loggedIn="{{quickCard.loggedIn}}" saveMessage="{{quickCard.saveMessage}}" bind:close="closeQuickCard" bind:started="onQuickCardStarted" bind:completed="onQuickCardCompleted" bind:login="loginForQuickCard" bind:retry="retryQuickCard" />
 
 <onboarding-guide visible="{{tourVisible}}" step="{{tourStep}}" index="{{tourIndex}}" total="{{tourTotal}}" rect="{{tourRect}}" position="{{tourPosition}}" bind:next="nextGuide" bind:previous="previousGuide" bind:skip="endGuide" />

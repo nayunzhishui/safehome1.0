@@ -44,12 +44,12 @@ export function SiteBrand({ href = "/", compact = false }: { href?: string; comp
 
 export function SiteHeader({ home = false }: { home?: boolean }) {
   const links = home
-    ? [["#home", "首页"], ["#flow", "核心流程"], ["/student", "学生画像"], ["/assessment", "家长测评"], ["#usage", "使用说明"], ["#privacy", "隐私边界"]]
-    : [["/", "首页"], ["/student", "学生画像"], ["/assessment", "家长测评"], ["/about-study", "研究说明"], ["/privacy", "隐私中心"]];
+    ? [["/companion", "今日工作台"], ["/companion/topic", "松动完美"], ["/companion/library", "内容库"], ["/assessment", "支持性测评"], ["/emergency", "安全支持"]]
+    : [["/", "首页"], ["/companion", "今日工作台"], ["/companion/topic", "松动完美"], ["/companion/library", "内容库"], ["/emergency", "安全支持"], ["/privacy", "隐私中心"]];
   return <header className="siteHeader"><div className="siteHeaderInner">
     <SiteBrand />
     <nav className="siteDesktopNav" aria-label="网站导航">{links.map(([href, label]) => <a href={href} key={href}>{label}</a>)}</nav>
-    <a className="siteResearchLink" href="/dashboard">研究者平台 <UiIcon name="external" size={16} /></a>
+    <a className="siteResearchLink" href="/dashboard">研究者平台</a>
     <details className="siteMobileNav"
       onKeyDown={(event) => {
         if (event.key === "Escape" && event.currentTarget.open) {
@@ -68,7 +68,15 @@ export function SiteHeader({ home = false }: { home?: boolean }) {
 }
 
 export function SiteFooter() {
-  return <footer className="siteFooter"><div><SiteBrand compact /><p>家长情绪管理与亲子陪伴支持系统</p></div><nav aria-label="页脚导航"><a href="/">网站首页</a><a href="/privacy">隐私中心</a><a href="/dashboard">研究者平台 <UiIcon name="external" size={16} /></a></nav></footer>;
+  return <footer className="siteFooter"><div><SiteBrand compact /><p>家长情绪管理与亲子陪伴支持系统</p></div><nav aria-label="页脚导航"><a href="/">网站首页</a><a href="/companion">陪伴工作台</a><a href="/emergency">紧急支持（免费）</a><a href="/privacy">隐私中心</a><a href="/dashboard">研究者平台 <UiIcon name="external" size={16} /></a></nav></footer>;
+}
+
+export function PageSkeleton({ label = "正在加载页面内容…" }: { label?: string }) {
+  return (
+    <section className="dashboardShell" aria-live="polite" aria-busy="true" aria-label="页面加载中">
+      <div className="status">{label}</div>
+    </section>
+  );
 }
 
 export function AuthIntro({ registering = false }: { registering?: boolean }) {

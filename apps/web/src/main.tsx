@@ -1,18 +1,20 @@
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
   clearAuthSession,
-  clearPendingLogout,
   clearPendingLogoutForUser,
   getStoredAuthToken,
+  getStoredAuthUser,
   markPendingLogout,
   saveAuthSession,
   type AuthUser,
 } from "./services/authState";
 import { safeHomeApi, SafeHomeApiError } from "./services/safehomeApi";
+import { CompanionShell } from "./components/CompanionShell";
 import { ErrorBoundary, lazyWithRetry as lazy } from "./components/ErrorBoundary";
-import { SiteBrand, SiteHeader, SiteFooter, UiIcon, navigationIcon } from "./components/WebUi";
+import { PageSkeleton, SiteBrand, SiteHeader, SiteFooter, UiIcon, navigationIcon } from "./components/WebUi";
+import { RouterProvider, navigate, usePathname } from "./router";
 import { displayActorRole } from "./utils/displayLabels";
 import "./styles.css";
 
@@ -54,8 +56,19 @@ const SecurityPrivacyWorkbench = lazy(() => import("./pages/SecurityPrivacyWorkb
 const ReliabilityReleaseWorkbench = lazy(() => import("./pages/ReliabilityReleaseWorkbench").then((module) => ({ default: module.ReliabilityReleaseWorkbench })));
 const ExperienceGovernanceWorkbench = lazy(() => import("./pages/ExperienceGovernanceWorkbench").then((module) => ({ default: module.ExperienceGovernanceWorkbench })));
 const OperationsGovernanceWorkbench = lazy(() => import("./pages/OperationsGovernanceWorkbench").then((module) => ({ default: module.OperationsGovernanceWorkbench })));
+const CommerceOrdersManagement = lazy(() => import("./pages/CommerceOrdersManagement").then((module) => ({ default: module.CommerceOrdersManagement })));
 const TherapeuticAssessmentWorkbench = lazy(() => import("./pages/TherapeuticAssessmentWorkbench").then((module) => ({ default: module.TherapeuticAssessmentWorkbench })));
 const TherapeuticAssessmentQualityWorkbench = lazy(() => import("./pages/TherapeuticAssessmentQualityWorkbench").then((module) => ({ default: module.TherapeuticAssessmentQualityWorkbench })));
+const CompanionHomePage = lazy(() => import("./pages/companion/CompanionHomePage").then((module) => ({ default: module.CompanionHomePage })));
+const CompanionTopicPage = lazy(() => import("./pages/companion/CompanionTopicPage").then((module) => ({ default: module.CompanionTopicPage })));
+const CompanionThermometerPage = lazy(() => import("./pages/companion/CompanionThermometerPage").then((module) => ({ default: module.CompanionThermometerPage })));
+const CompanionDiaryPage = lazy(() => import("./pages/companion/CompanionDiaryPage").then((module) => ({ default: module.CompanionDiaryPage })));
+const CompanionTrainingPage = lazy(() => import("./pages/companion/CompanionTrainingPage").then((module) => ({ default: module.CompanionTrainingPage })));
+const CompanionLibraryPage = lazy(() => import("./pages/companion/CompanionLibraryPage").then((module) => ({ default: module.CompanionLibraryPage })));
+const CompanionCoursesPage = lazy(() => import("./pages/companion/CompanionCoursesPage").then((module) => ({ default: module.CompanionCoursesPage })));
+const CompanionGrowthPage = lazy(() => import("./pages/companion/CompanionGrowthPage").then((module) => ({ default: module.CompanionGrowthPage })));
+const CompanionSupervisionPage = lazy(() => import("./pages/companion/CompanionSupervisionPage").then((module) => ({ default: module.CompanionSupervisionPage })));
+const EmergencySupportPage = lazy(() => import("./pages/companion/EmergencySupportPage").then((module) => ({ default: module.EmergencySupportPage })));
 
 interface AdminLink {
   href: string;
@@ -90,6 +103,7 @@ const allAdminLinks: AdminLink[] = [
   { href: "/reliability/release", label: "可靠性与发布证据", match: (p) => p === "/reliability/release", roles: ["admin", "researcher", "supervisor"] },
   { href: "/system/experience", label: "体验与无障碍", match: (p) => p === "/system/experience", roles: ["admin", "researcher", "supervisor"] },
   { href: "/system/operations-governance", label: "运营治理", match: (p) => p === "/system/operations-governance", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/commerce-orders", label: "商业化订单", match: (p) => p === "/commerce-orders", roles: ["admin"] },
   { href: "/export", label: "数据导出", match: (p) => p === "/export", roles: ["admin", "researcher"] },
   { href: "/integration-test", label: "联调测试", match: (p) => p === "/integration-test", roles: ["admin"] },
   { href: "/privacy", label: "隐私中心", match: (p) => p === "/privacy" },
@@ -107,7 +121,7 @@ const researcherWorkspaces = [
   { label: "参与者", paths: ["/diaries", "/goals", "/checkins", "/reports", "/profiles", "/family", "/privacy"] },
   { label: "内容", paths: ["/content/review", "/content/scales", "/content/worksheets", "/content/cards", "/content/rules"] },
   { label: "研究/导出", paths: ["/ai-sandbox", "/research/analysis", "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/research/benchmarks", "/research/methodology", "/export"] },
-  { label: "系统状态", paths: ["/security/privacy", "/reliability/release", "/system/experience", "/system/operations-governance", "/integration-test"] },
+  { label: "系统状态", paths: ["/security/privacy", "/reliability/release", "/system/experience", "/system/operations-governance", "/commerce-orders", "/integration-test"] },
 ];
 
 function groupedVisibleLinks(user: AuthUser | null, showcaseEnabled = false) {
@@ -169,11 +183,20 @@ function RouteFallback() {
   );
 }
 
-function App({ authUser, showcaseEnabled }: { authUser: AuthUser | null; showcaseEnabled: boolean }) {
+function App({ initialAuthUser, showcaseEnabled }: { initialAuthUser: AuthUser | null; showcaseEnabled: boolean }) {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(initialAuthUser);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
-  const path = window.location.pathname;
+  const path = usePathname();
+
+  useEffect(() => {
+    setAuthUser(getStoredAuthUser());
+    setMobileNavOpen(false);
+  }, [path]);
+
   const isLandingPath = path === "/";
+  const isCompanionPath = path === "/companion" || path.startsWith("/companion/");
+  const isEmergencyPath = path === "/emergency";
   const isAboutStudyPath = path === "/about-study";
   const isParentAssessmentPath = path === "/assessment";
   const isParentReportPath = path.startsWith("/assessment/report/");
@@ -207,6 +230,7 @@ function App({ authUser, showcaseEnabled }: { authUser: AuthUser | null; showcas
   const isReliabilityReleasePath = path === "/reliability/release";
   const isExperienceGovernancePath = path === "/system/experience";
   const isOperationsGovernancePath = path === "/system/operations-governance";
+  const isCommerceOrdersPath = path === "/commerce-orders";
   const isKnownAdminPath = [
     "/dashboard",
     "/goals",
@@ -236,6 +260,7 @@ function App({ authUser, showcaseEnabled }: { authUser: AuthUser | null; showcas
     "/reliability/release",
     "/system/experience",
     "/system/operations-governance",
+    "/commerce-orders",
   ].some((route) => path === route || path.startsWith(`${route}/`));
   const matchedAdminLink = findAdminLink(path);
   const shouldBlockAdminPath = isKnownAdminPath && matchedAdminLink && !canAccessPath(matchedAdminLink, authUser, showcaseEnabled);
@@ -261,6 +286,7 @@ function App({ authUser, showcaseEnabled }: { authUser: AuthUser | null; showcas
     !isReliabilityReleasePath &&
     !isExperienceGovernancePath &&
     !isOperationsGovernancePath &&
+    !isCommerceOrdersPath &&
     !isSupervisionPath &&
     !isContentReviewPath &&
     !isScalesPath &&
@@ -280,7 +306,9 @@ function App({ authUser, showcaseEnabled }: { authUser: AuthUser | null; showcas
       markPendingLogout(authUser);
     } finally {
       clearAuthSession();
-      window.location.href = "/login";
+      setAuthUser(null);
+      setLogoutBusy(false);
+      navigate("/login");
     }
   }
 
@@ -289,6 +317,37 @@ function App({ authUser, showcaseEnabled }: { authUser: AuthUser | null; showcas
   ) : (
     <>
       {isLandingPath ? <LandingPage /> : null}
+      {path === "/companion" ? <CompanionHomePage /> : null}
+      {path === "/companion/topic" ? <CompanionTopicPage /> : null}
+      {path === "/companion/thermometer" ? <CompanionThermometerPage /> : null}
+      {path === "/companion/diary" ? <CompanionDiaryPage /> : null}
+      {path === "/companion/training" ? <CompanionTrainingPage /> : null}
+      {path === "/companion/library" ? (
+        <CompanionShell
+          title="内容库 · 知识卡、陪伴故事与说法速查"
+          subtitle="64 张双版知识卡 · 19 篇陪伴故事 · 10 场景 186 句说法与 48 组换法"
+        >
+          <CompanionLibraryPage />
+        </CompanionShell>
+      ) : null}
+      {path === "/companion/courses" ? (
+        <CompanionShell
+          title="主题短课与分节引导书写"
+          subtitle="5 门 15 节循证短课 · 3 个分节书写反思项目"
+        >
+          <CompanionCoursesPage />
+        </CompanionShell>
+      ) : null}
+      {path === "/companion/growth" ? (
+        <CompanionShell
+          title="看见变化、周报与 4 周安心方案"
+          subtitle="28 天个人基线 · 同行场景计数 · 近 30 天深度规律报告"
+        >
+          <CompanionGrowthPage />
+        </CompanionShell>
+      ) : null}
+      {path === "/companion/supervision" ? <CompanionSupervisionPage /> : null}
+      {isEmergencyPath ? <EmergencySupportPage /> : null}
       {isAboutStudyPath ? <AboutStudyPage /> : null}
       {path === "/login" ? <LoginPage /> : null}
       {path === "/register" ? <RegisterPage /> : null}
@@ -325,12 +384,26 @@ function App({ authUser, showcaseEnabled }: { authUser: AuthUser | null; showcas
       {isReliabilityReleasePath ? <ReliabilityReleaseWorkbench /> : null}
       {isExperienceGovernancePath ? <ExperienceGovernanceWorkbench /> : null}
       {isOperationsGovernancePath ? <OperationsGovernanceWorkbench /> : null}
+      {isCommerceOrdersPath ? <CommerceOrdersManagement /> : null}
       {path === "/integration-test" ? <IntegrationSmokeTest /> : null}
       {isDiariesPath ? <AdminDashboard /> : null}
       {shouldRenderDeferredAdmin ? <DeferredAdminPage path={path} /> : null}
     </>
   );
-  const suspendedPageContent = <Suspense fallback={<RouteFallback />}>{pageContent}</Suspense>;
+  const suspendedPageContent = (
+    <ErrorBoundary key={path}>
+      <Suspense fallback={<PageSkeleton />}>{pageContent}</Suspense>
+    </ErrorBoundary>
+  );
+
+  if (isCompanionPath || isEmergencyPath) {
+    return (
+      <>
+        <a className="skipLink" href="#main-content">跳到主要内容</a>
+        <div className="webPageContent" data-route={path} id="main-content">{suspendedPageContent}</div>
+      </>
+    );
+  }
 
   if (!isKnownAdminPath) {
     return (
@@ -432,7 +505,9 @@ function renderApp(authUser: AuthUser | null, showcaseEnabled = false) {
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
-        <App authUser={authUser} showcaseEnabled={showcaseEnabled} />
+        <RouterProvider>
+          <App initialAuthUser={authUser} showcaseEnabled={showcaseEnabled} />
+        </RouterProvider>
       </ErrorBoundary>
     </React.StrictMode>,
   );

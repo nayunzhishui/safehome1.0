@@ -705,7 +705,6 @@
       "access_paths": [
         "backend/routes/auth.py",
         "backend/routes/product_events.py",
-        "backend/routes/profile.py",
         "backend/services/privacy_request_service.py",
         "backend/services/research_participant_service.py",
         "backend/services/schema_migration_service.py"
@@ -1470,6 +1469,7 @@
         "backend/routes/admin.py",
         "backend/routes/feedback.py",
         "backend/services/data_claim_service.py",
+        "backend/services/deep_report_service.py",
         "backend/services/feedback_ledger_service.py",
         "backend/services/operations_governance_service.py",
         "backend/services/participant_exploratory_analysis_service.py",
@@ -3654,6 +3654,7 @@
       "access_paths": [
         "backend/routes/research_workspace.py",
         "backend/services/data_claim_service.py",
+        "backend/services/deep_report_service.py",
         "backend/services/participant_exploratory_analysis_service.py",
         "backend/services/privacy_request_service.py",
         "backend/services/referential_integrity_service.py",
@@ -5347,7 +5348,7 @@
   "source_bindings": {
     "models_sha256": "3a38e9db82a8db113683b7a179f789ef0bd89917926cfb79aa9446e53bbeb789",
     "migration_manifest_sha256": "08eedec062d01f6e535c65ac153b97050eb291592da79f832ec80f296dabed72",
-    "route_manifest_sha256": "9a6b47ee3a466ee909aa56464b4914d0fb617953e87aa89abeebe6a123c51c6e",
-    "service_manifest_sha256": "d92388f49f5987c7eeed6022e08a05fbb09260215df76147625aaf007f92b93a"
+    "route_manifest_sha256": "511b03d4befeace202d7504320057ee5481deb89427b9a8edbbffa827efdea57",
+    "service_manifest_sha256": "0318e0116d9b743f264c4b59d9e13b69717ae9d3d1264b9b98ad93b97b0f29e7"
   }
 }

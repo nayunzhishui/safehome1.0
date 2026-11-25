@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, request
 
-from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts
+from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.content_loader import ContentLoadError
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.psychological_content_governance_service import (
@@ -580,20 +580,13 @@ def get_profile_result(profile_id: str):
             """,
             (profile_id,),
         ).fetchone()
-        conn.execute(
-            """
-            INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, metadata_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                new_id("audit"),
-                actor_id,
-                "view_profile",
-                "student_profile",
-                profile_id,
-                json_dumps({"route": "/api/profile-results/<id>"}),
-                now_iso(),
-            ),
+        write_audit_log(
+            conn,
+            "view_profile",
+            actor_id,
+            "student_profile",
+            profile_id,
+            {"route": "/api/profile-results/<id>"},
         )
         conn.commit()
     data = row_to_dict(row)
@@ -927,27 +920,18 @@ def create_profile_review(profile_id: str):
                 timestamp,
             ),
         )
-        conn.execute(
-            """
-            INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, metadata_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                new_id("audit"),
-                actor_id,
-                "review_profile",
-                "student_profile",
-                profile_id,
-                json_dumps(
-                    {
-                        "review_id": review_id,
-                        "review_status": review_status,
-                        "review_decision": review_decision,
-                        "visible_to_student": bool(visible_to_student),
-                    }
-                ),
-                timestamp,
-            ),
+        write_audit_log(
+            conn,
+            "review_profile",
+            actor_id,
+            "student_profile",
+            profile_id,
+            {
+                "review_id": review_id,
+                "review_status": review_status,
+                "review_decision": review_decision,
+                "visible_to_student": bool(visible_to_student),
+            },
         )
         conn.commit()
         row = conn.execute("SELECT * FROM profile_reviews WHERE id = ?", (review_id,)).fetchone()

@@ -4,12 +4,13 @@
   "classifications": ["participant", "role_gated", "internal", "debug"],
   "production_allowlist_rule": "classification in [participant, role_gated]",
   "role_gated_note": "研究者工作台与评估质量与更正随正式版发布，页面内按登录角色显示，接口按角色授权（负责人2026-10-10决定）。",
+  "ai_closed_note": "负责人2026-10-13决定AI功能先关闭：AI支持性问答页不进正式版，“我的”页的AI入口在正式版打包时删除；服务器端正式环境AI本就强制关闭。",
   "pages": [
     {"page": "pages/home/index", "classification": "participant"},
     {"page": "pages/login/index", "classification": "participant"},
     {"page": "pages/register/index", "classification": "participant"},
     {"page": "pages/messages/index", "classification": "participant"},
-    {"page": "pages/support-assistant/index", "classification": "participant"},
+    {"page": "pages/support-assistant/index", "classification": "internal"},
     {"page": "pages/message-detail/index", "classification": "participant"},
     {"page": "pages/emergency-guide/index", "classification": "participant"},
     {"page": "pages/emergency-resources/index", "classification": "participant"},
@@ -68,7 +69,8 @@
   ],
   "production_route_rewrites": {
     "pages/home/index.js": ["openIntegrationTest"],
-    "pages/assessment/index.js": ["openIntegrationTest"]
+    "pages/assessment/index.js": ["openIntegrationTest"],
+    "pages/profile/index.js": ["aiSupportEntries"]
   },
   "production_template_handlers": {
     "pages/home/index.wxml": ["openIntegrationTest"],

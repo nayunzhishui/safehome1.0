@@ -1534,7 +1534,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1584,7 +1584,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1608,7 +1608,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": true,
@@ -1632,7 +1632,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1656,7 +1656,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1680,7 +1680,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1756,7 +1756,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1780,7 +1780,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1804,7 +1804,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1828,7 +1828,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2041,6 +2041,31 @@
       }
     },
     {
+      "operation_id": "commerce.list_admin_orders_route.get",
+      "method": "GET",
+      "path": "/api/commerce/admin/orders",
+      "object_type": "commerce",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "commerce.list_my_entitlements.get",
       "method": "GET",
       "path": "/api/commerce/entitlements/me",
@@ -2055,7 +2080,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2079,7 +2104,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2129,7 +2154,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2153,7 +2178,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2193,17 +2218,15 @@
       "path": "/api/commerce/skus",
       "object_type": "commerce",
       "action": "read",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
         "parent",
         "student",
         "researcher",
         "supervisor",
         "admin"
       ],
+      "denied_roles": [],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
@@ -2287,9 +2310,113 @@
       }
     },
     {
+      "operation_id": "content_map.get_content_library.get",
+      "method": "GET",
+      "path": "/api/content-map/library",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "content_map.get_next_step.get",
       "method": "GET",
       "path": "/api/content-map/next-step",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_phrase_library.get",
+      "method": "GET",
+      "path": "/api/content-map/phrases",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_poster_manifest.get",
+      "method": "GET",
+      "path": "/api/content-map/posters",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_poster_image.get",
+      "method": "GET",
+      "path": "/api/content-map/posters/<edition>/<filename>",
       "object_type": "content_map",
       "action": "read",
       "object_scope": "not_applicable_or_development_legacy",
@@ -2814,7 +2941,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2838,7 +2965,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2862,7 +2989,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3032,7 +3159,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3056,7 +3183,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3080,7 +3207,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3104,7 +3231,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": true,
@@ -3128,7 +3255,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": true,
@@ -3273,7 +3400,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3297,7 +3424,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3321,7 +3448,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3566,7 +3693,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -4509,7 +4636,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": true,
@@ -4533,7 +4660,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": true,
@@ -4581,7 +4708,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -10978,7 +11105,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -11074,7 +11201,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -11098,7 +11225,7 @@
         "admin"
       ],
       "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": true,
@@ -11337,7 +11464,7 @@
     }
   ],
   "authorization_summary": {
-    "operation_count": 417,
+    "operation_count": 460,
     "showcase_bypass_operation_count": 10,
     "formal_permission_acceptance_passed": false,
     "reason": "临时展示越权按负责人要求保留，不能作为正式权限验收证据。"

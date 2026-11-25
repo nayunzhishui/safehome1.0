@@ -2,6 +2,7 @@ const { createSafeHomeApi } = require("../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../utils/serviceConsent");
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { createResilientForm } = require("../../utils/resilientForm");
+const { fetchScaleExplainer } = require("../../utils/companionGuides");
 
 const api = createSafeHomeApi();
 
@@ -81,6 +82,7 @@ Page({
     slowSubmitting: false,
     answeredCount: 0,
     remainingCount: 0,
+    guideStrip: null,
   },
 
   onLoad(options = {}) { return beginServiceEntry(this, api, "assessment", options, "/pages/assessment-detail/index"); },
@@ -141,7 +143,10 @@ Page({
 
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const worksheet = await api.getAssessment(worksheetId);
+      const [worksheet, guideStrip] = await Promise.all([
+        api.getAssessment(worksheetId),
+        fetchScaleExplainer(api, worksheetId, "pre").catch(() => null),
+      ]);
       if (!isCurrent()) return;
       const hydrated = withAnswerState(worksheet);
       const restoredAnswers = this.pendingDraft && this.pendingDraft.values && this.pendingDraft.values.answers;
@@ -155,6 +160,7 @@ Page({
       const answeredCount = answeredCountOf(hydrated);
       this.setData({
         worksheet: hydrated,
+        guideStrip,
         answeredCount,
         remainingCount: hydrated.questions.length - answeredCount,
         loading: false,

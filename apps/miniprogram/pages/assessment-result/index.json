@@ -1,9 +1,11 @@
 {
   "navigationBarTitleText": "测一测结果",
   "usingComponents": {
+    "companion-guide-strip": "/components/companion-guide-strip/index",
     "page-state": "/components/page-state/index",
     "status-pill": "/components/status-pill/index",
     "p3-section-header": "/components/p3-section-header/index",
-    "visualization-state": "/components/visualization-state/index"
+    "visualization-state": "/components/visualization-state/index",
+    "next-step-card": "/components/next-step-card/index"
   }
 }

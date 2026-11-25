@@ -4,6 +4,7 @@
     "page-state": "/components/page-state/index",
     "status-pill": "/components/status-pill/index",
     "p3-section-header": "/components/p3-section-header/index",
-    "p3-timeline-item": "/components/p3-timeline-item/index"
+    "p3-timeline-item": "/components/p3-timeline-item/index",
+    "baseline-card": "/components/baseline-card/index"
   }
 }

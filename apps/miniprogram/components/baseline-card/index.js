@@ -10,8 +10,17 @@ Component({
         this.setData({ waitingText: "" });
         return;
       }
-      // TODO(B3-前端): need_records 或 need_days 为 0 时只说另一半
-      this.setData({ waitingText: `再记 ${value.need_records} 次、再过 ${value.need_days} 天，就能看到你自己的基线` });
+      const needRecords = Math.max(0, Number(value.need_records) || 0);
+      const needDays = Math.max(0, Number(value.need_days) || 0);
+      let waitingText = "继续记录后就能看到你自己的基线";
+      if (needRecords > 0 && needDays > 0) {
+        waitingText = `再记 ${needRecords} 次、再过 ${needDays} 天，就能看到你自己的基线`;
+      } else if (needDays > 0) {
+        waitingText = `再过 ${needDays} 天，就能看到你自己的基线`;
+      } else if (needRecords > 0) {
+        waitingText = `再记 ${needRecords} 次，就能看到你自己的基线`;
+      }
+      this.setData({ waitingText });
     },
   },
 });

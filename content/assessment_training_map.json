@@ -1,6 +1,6 @@
 {
-  "version": "2026.10-dimension-rules-v4",
-  "updated_at": "2026-10-08",
+  "version": "2026.11-dimension-rules-v6-parent-perfectionism",
+  "updated_at": "2026-11-24",
   "boundary_notice": "测评结果到训练卡的映射只作为支持性练习建议，不构成诊断、治疗方案、危机干预或固定评价。真实量表、草稿量表和试用内容正式开放前必须经过人工复核。",
   "rules": [
     {
@@ -46,7 +46,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -92,7 +92,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -138,7 +138,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -177,7 +177,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -196,7 +196,7 @@
       "recommended_card_ids": [
         "prfq_pm_awareness",
         "three_second_pause",
-        "repair_after_rupture"
+        "parent_after_conflict_repair"
       ],
       "card_roles": [
         {
@@ -208,13 +208,13 @@
           "role": "备用练习"
         },
         {
-          "card_id": "repair_after_rupture",
+          "card_id": "parent_after_conflict_repair",
           "role": "长期练习"
         }
       ],
       "reason": "前心智化分数较高，说明有时会很快把孩子的行为理解成针对自己。先把判断换成观察，再暂停和修复。",
       "today_suggestion": "今天先做「把判断换成观察」，只完成第一步：察觉冒出的判断，先不说出口。",
-      "long_term_suggestion": "接下来一周，隔天练一次「把判断换成观察」；不合适时换成「开口前停三秒」；把「冲突后修复三步」慢慢变成习惯。",
+      "long_term_suggestion": "接下来一周，隔天练一次「把判断换成观察」；不合适时换成「开口前停三秒」；把「冲突后一句修复」慢慢变成习惯。",
       "not_suitable_when": "如果出现自伤、自杀、暴力或其他现实安全风险，请先联系身边可信的人或专业支持，暂停普通练习。",
       "boundary_notice": "练习建议只用于自我观察和自助练习，不构成诊断、治疗方案或固定评价。",
       "review_status": "draft",
@@ -223,7 +223,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -269,7 +269,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -310,7 +310,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -351,7 +351,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -390,7 +390,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -431,7 +431,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -472,7 +472,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -513,7 +513,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -554,7 +554,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -595,7 +595,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -636,7 +636,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -675,7 +675,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -716,7 +716,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -755,7 +755,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -801,7 +801,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -847,7 +847,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -886,7 +886,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -932,7 +932,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -973,7 +973,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1019,7 +1019,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1058,7 +1058,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1104,7 +1104,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1143,7 +1143,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1189,7 +1189,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1235,7 +1235,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1276,7 +1276,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1317,7 +1317,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1362,7 +1362,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1408,7 +1408,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1447,7 +1447,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1488,7 +1488,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1529,7 +1529,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1570,7 +1570,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1611,7 +1611,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1652,7 +1652,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1697,7 +1697,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1743,7 +1743,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1782,7 +1782,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1828,7 +1828,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1867,7 +1867,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1913,7 +1913,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -1952,7 +1952,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -1993,7 +1993,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2033,7 +2033,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2079,7 +2079,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -2118,7 +2118,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2159,7 +2159,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2200,7 +2200,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2241,7 +2241,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2282,7 +2282,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2323,7 +2323,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2364,7 +2364,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2403,7 +2403,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2449,7 +2449,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -2488,7 +2488,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2534,7 +2534,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -2575,7 +2575,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2615,7 +2615,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2656,7 +2656,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2697,7 +2697,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2738,7 +2738,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2777,7 +2777,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2823,7 +2823,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -2870,7 +2870,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -2911,7 +2911,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -2957,7 +2957,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3004,7 +3004,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3045,7 +3045,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3091,7 +3091,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3130,7 +3130,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3176,7 +3176,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3217,7 +3217,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3258,7 +3258,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3297,7 +3297,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3343,7 +3343,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3382,7 +3382,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3428,7 +3428,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3467,7 +3467,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3513,7 +3513,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3552,7 +3552,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3598,7 +3598,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3638,7 +3638,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3679,7 +3679,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3719,7 +3719,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 2
     },
     {
@@ -3763,7 +3763,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3807,7 +3807,7 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
       "max_candidates": 3
     },
     {
@@ -3851,7 +3851,380 @@
       "selection_policy": "shared_choice",
       "recommendation_source": "assessment_rule",
       "approval_status": "draft_requires_psychology_review",
-      "allow_controlled_cards": true,
+      "allow_controlled_cards": false,
+      "max_candidates": 3
+    },
+    {
+      "rule_id": "v4_tipi_emotional_stability_low",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "big_five_tipi_10",
+        "dimension": "EMOTIONAL_STABILITY",
+        "level": "needs_support"
+      },
+      "theme": [
+        "assessment_result",
+        "big_five_tipi_10",
+        "EMOTIONAL_STABILITY"
+      ],
+      "recommended_card_ids": [
+        "parent_body_grounding",
+        "self_support_statement",
+        "scs_mindful_moment"
+      ],
+      "card_roles": [
+        {
+          "card_id": "parent_body_grounding",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "self_support_statement",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "scs_mindful_moment",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "近期情绪平稳感偏弱时，用身体落地与自我支持句给自己多留一点缓冲空间；这只是阶段性状态参考，不是固定标签。",
+      "today_suggestion": "今天先做「先让身体落地」，只完成第一步：双脚踩实地面，慢呼气一次。",
+      "long_term_suggestion": "接下来一周，隔天练一次「先让身体落地」；需要安慰时换成「把责备换成支持句」或「一分钟情绪观察」。",
+      "not_suitable_when": "如果出现自伤、自杀、暴力或其他现实安全风险，请先联系身边可信的人或专业支持，暂停普通练习。",
+      "boundary_notice": "练习建议只用于自我观察和自助练习，不构成诊断、治疗方案或固定评价。",
+      "review_status": "draft",
+      "rule_version": "2026.11-v5",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
+      "max_candidates": 3
+    },
+    {
+      "rule_id": "v4_tipi_default",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "big_five_tipi_10"
+      },
+      "theme": [
+        "assessment_result",
+        "big_five_tipi_10",
+        "default"
+      ],
+      "recommended_card_ids": [
+        "strengths_in_context",
+        "self_support_statement"
+      ],
+      "card_roles": [
+        {
+          "card_id": "strengths_in_context",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "self_support_statement",
+          "role": "备用练习"
+        }
+      ],
+      "reason": "十项目特征只是当下状态的大致参考，没有好坏之分；可以挑一个熟悉的特点用在今天的小互动里。",
+      "today_suggestion": "今天先做「把一个特点用在今天」，写下一个在日常中有助于稳住局面的自身特点。",
+      "long_term_suggestion": "接下来一周，按需要交替练习「把一个特点用在今天」与「把责备换成支持句」。",
+      "not_suitable_when": "如果出现自伤、自杀、暴力或其他现实安全风险，请先联系身边可信的人或专业支持，暂停普通练习。",
+      "boundary_notice": "练习建议只用于自我观察和自助练习，不构成诊断、治疗方案或固定评价。",
+      "review_status": "draft",
+      "rule_version": "2026.11-v5",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
+      "max_candidates": 2
+    },
+    {
+      "rule_id": "pp_v1_scs_sj_self_judgment",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "self_compassion_scs_cn",
+        "dimension": "SCS_SJ",
+        "level": "needs_support",
+        "risk_level": "low_or_medium"
+      },
+      "theme": [
+        "assessment_result",
+        "parent_perfectionism",
+        "self_compassion_scs_cn",
+        "SCS_SJ"
+      ],
+      "recommended_card_ids": [
+        "pp_inner_referee",
+        "pp_error_three_layers",
+        "pp_rule_to_guide"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_inner_referee",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_error_three_layers",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_rule_to_guide",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "自我评判反向得分偏低（提示苛责自己的音量偏高）时，常把育儿小失误当成对自身价值的否定。先外化“育儿裁判”调低音量，再拆开错误三层，把僵硬的“必须”改写成留有余地的指南。",
+      "today_suggestion": "今天先做「给耳边的育儿裁判调低音量」，只完成第一步：捉住那句最刺耳的自责原话，给它起个名字。",
+      "long_term_suggestion": "接下来两周，睡前自责时先用「给耳边的育儿裁判调低音量」；遇到低后果小失误时用「错误三层解剖：拿掉自我附加评价」；每周挑一条高压铁律做「把育儿必须改成灵活指南」。",
+      "not_suitable_when": "如果出现自伤、自杀、持续绝望、家庭暴力或现实安全风险，请先联系身边可信的人、紧急求助页或专业支持，暂停普通练习。",
+      "boundary_notice": "本映射建议处于待心理专业人员审校阶段，只用于自我观察与自助练习选择，不构成诊断、治疗方案或养育能力评价。",
+      "review_status": "pending_review",
+      "rule_version": "2026.11-pp-v1",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
+      "max_candidates": 3
+    },
+    {
+      "rule_id": "pp_v1_scs_over_overidentification",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "self_compassion_scs_cn",
+        "dimension": "SCS_OVER",
+        "level": "needs_support",
+        "risk_level": "low_or_medium"
+      },
+      "theme": [
+        "assessment_result",
+        "parent_perfectionism",
+        "self_compassion_scs_cn",
+        "SCS_OVER"
+      ],
+      "recommended_card_ids": [
+        "pp_six_part_slice",
+        "pp_inner_referee",
+        "pp_conflict_repair_3step"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_six_part_slice",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_inner_referee",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_conflict_repair_3step",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "较少被情绪卷入维度得分偏低（提示容易反复陷入失误后的自责反刍）时，先用六成分切片把事件和评价拉开距离，再降噪裁判音量，并在发火后用三句话温和修复。",
+      "today_suggestion": "今天在情绪回落后先做「用六成分拆开一次育儿挫败」，只区分“发生了什么事”和“我给自己加了哪句评价”。",
+      "long_term_suggestion": "接下来两周，每周做 2 次「用六成分拆开一次育儿挫败」；睡前反刍时换成「给耳边的育儿裁判调低音量」；把「没稳住发火后：三句话温和修复」作为冲突后的常态收束。",
+      "not_suitable_when": "如果当前情绪温度达到 8 分以上或出现自伤、暴力、体罚冲突等现实安全风险，请先降温并联系紧急求助或专业支持，暂停普通练习。",
+      "boundary_notice": "本映射建议处于待心理专业人员审校阶段，只用于自我观察与自助练习选择，不构成诊断、治疗方案或养育能力评价。",
+      "review_status": "pending_review",
+      "rule_version": "2026.11-pp-v1",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
+      "max_candidates": 3
+    },
+    {
+      "rule_id": "pp_v1_pba_exhaustion_perfectionism",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "parental_burnout_pba",
+        "dimension": "EXHAUSTION",
+        "level": "high",
+        "risk_level": "low_or_medium"
+      },
+      "theme": [
+        "assessment_result",
+        "parent_perfectionism",
+        "parental_burnout_pba",
+        "EXHAUSTION"
+      ],
+      "recommended_card_ids": [
+        "pp_grid_checkin",
+        "pp_value_basket",
+        "pp_rule_to_guide"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_grid_checkin",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_value_basket",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_rule_to_guide",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "养育角色耗竭偏高时，长期逼自己事事满分往往是隐藏的耗能放大器。先用九宫格圈出最耗神的 1 到 2 个场景，再拓宽非育儿价值篮子并松动过满的“必须”清单。",
+      "today_suggestion": "今天先做「认出我的育儿完美时刻」，只从九宫格里圈出最耗你心力的 1 到 2 格，不必一次改完所有事。",
+      "long_term_suggestion": "接下来两周，用「看看我的自我价值装在几个篮子里」为自己保留每周 1 件 15 分钟非育儿喘息小事，并用「把育儿必须改成灵活指南」逐条松动高消耗铁律。",
+      "not_suitable_when": "如果耗竭已伴随持续抑郁绝望、自伤念头、无法照护基本生活或家庭暴力风险，请立即优先寻求医疗与现实支持，暂停普通自助练习。",
+      "boundary_notice": "本映射建议处于待心理专业人员审校阶段，只用于自我观察与自助练习选择，不构成诊断、治疗方案或养育能力评价。",
+      "review_status": "pending_review",
+      "rule_version": "2026.11-pp-v1",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
+      "max_candidates": 3
+    },
+    {
+      "rule_id": "pp_v1_pba_contrast_value_basket",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "parental_burnout_pba",
+        "dimension": "CONTRAST",
+        "level": "high",
+        "risk_level": "low_or_medium"
+      },
+      "theme": [
+        "assessment_result",
+        "parent_perfectionism",
+        "parental_burnout_pba",
+        "CONTRAST"
+      ],
+      "recommended_card_ids": [
+        "pp_value_basket",
+        "pp_inner_referee",
+        "pp_conflict_repair_3step"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_value_basket",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_inner_referee",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_conflict_repair_3step",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "与理想或过去养育自我的反差感偏高时，很容易滑向“我不是好父母”的羞耻感。先检视自我价值是否全押在单一表现上，调低裁判音量，并用冲突后三步修复代替持续自责。",
+      "today_suggestion": "今天先做「看看我的自我价值装在几个篮子里」，温和看见自己是不是把几乎全部筹码都押在了育儿达标这一处。",
+      "long_term_suggestion": "接下来两周，羞耻感升起时用「给耳边的育儿裁判调低音量」降噪；若偶有失控，用「没稳住发火后：三句话温和修复」稳住关系而不是痛骂自己。",
+      "not_suitable_when": "如果出现自伤、自杀、暴力、体罚失控或其他现实安全风险，请优先联系身边可信的人或专业支持，暂停普通练习。",
+      "boundary_notice": "本映射建议处于待心理专业人员审校阶段，只用于自我观察与自助练习选择，不构成诊断、治疗方案或养育能力评价。",
+      "review_status": "pending_review",
+      "rule_version": "2026.11-pp-v1",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
+      "max_candidates": 3
+    },
+    {
+      "rule_id": "pp_v1_aaq2_high_avoidance_micro_exp",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "acceptance_action_aaq2",
+        "dimension": "TOTAL",
+        "score_at_least": 24,
+        "risk_level": "low_or_medium"
+      },
+      "theme": [
+        "assessment_result",
+        "parent_perfectionism",
+        "acceptance_action_aaq2",
+        "TOTAL"
+      ],
+      "recommended_card_ids": [
+        "pp_six_part_slice",
+        "pp_safe_micro_experiment",
+        "pp_error_three_layers"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_six_part_slice",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_safe_micro_experiment",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_error_three_layers",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "心理不灵活或经验性回避得分偏高（总分 24 及以上）时，常通过反复核对、过度接管来躲避“出错带来的不舒服”。先切片看清维持环路，再在绝对低后果生活细节中做一次微瑕实验。",
+      "today_suggestion": "今天先做「用六成分拆开一次育儿挫败」，看清自己为了躲开哪种不舒服感而忍不住反复纠偏。",
+      "long_term_suggestion": "接下来两周，每周挑 1 件严格排除儿童安全与基本照护的低后果小事做「低风险育儿微瑕实验」，并配合「错误三层解剖：拿掉自我附加评价」校验实际后果。",
+      "not_suitable_when": "如果出现自伤、自杀、暴力或其他现实安全风险，请先联系身边可信的人或专业支持；严禁在涉及儿童安全与基本照护的事项上做微瑕实验。",
+      "boundary_notice": "本映射建议处于待心理专业人员审校阶段，只用于自我观察与自助练习选择，不构成诊断、治疗方案或养育能力评价。",
+      "review_status": "pending_review",
+      "rule_version": "2026.11-pp-v1",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
+      "max_candidates": 3
+    },
+    {
+      "rule_id": "pp_v1_erq_es_suppression_cycle",
+      "source_type": "assessment",
+      "trigger_condition": {
+        "worksheet_id": "emotion_regulation_erq",
+        "dimension": "ERQ_ES",
+        "level": "high",
+        "risk_level": "low_or_medium"
+      },
+      "theme": [
+        "assessment_result",
+        "parent_perfectionism",
+        "emotion_regulation_erq",
+        "ERQ_ES"
+      ],
+      "recommended_card_ids": [
+        "pp_grid_checkin",
+        "pp_six_part_slice",
+        "pp_conflict_repair_3step"
+      ],
+      "card_roles": [
+        {
+          "card_id": "pp_grid_checkin",
+          "role": "今日练习"
+        },
+        {
+          "card_id": "pp_six_part_slice",
+          "role": "备用练习"
+        },
+        {
+          "card_id": "pp_conflict_repair_3step",
+          "role": "长期练习"
+        }
+      ],
+      "reason": "表达抑制偏高时，养育完美主义容易推动家长先硬忍委屈与疲惫，直到过载爆发后又陷入强烈内疚。先认出高压触发格、拆解情绪循环，并备好冲突后温和修复三句话。",
+      "today_suggestion": "今天先做「认出我的育儿完美时刻」，标出最容易让你硬憋着不敢喊累的 1 到 2 个场景。",
+      "long_term_suggestion": "接下来两周，在情绪回落后做「用六成分拆开一次育儿挫败」，并在偶发失控后用「没稳住发火后：三句话温和修复」打破压抑与自责的循环。",
+      "not_suitable_when": "如果出现自伤、自杀、暴力、反复体罚失控或其他现实安全风险，请优先联系身边可信的人或专业支持，暂停普通练习。",
+      "boundary_notice": "本映射建议处于待心理专业人员审校阶段，只用于自我观察与自助练习选择，不构成诊断、治疗方案或养育能力评价。",
+      "review_status": "pending_review",
+      "rule_version": "2026.11-pp-v1",
+      "recommendation_mode": "candidate_set",
+      "selection_policy": "shared_choice",
+      "recommendation_source": "assessment_rule",
+      "approval_status": "draft_requires_psychology_review",
+      "allow_controlled_cards": false,
       "max_candidates": 3
     }
   ],

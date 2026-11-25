@@ -46,6 +46,7 @@ Page({
     loading: true,
     errorMessage: "",
     growth: null,
+    baseline: null,
     activeSection: "activity",
     sectionTabs: buildSectionTabs(),
     activityTimeline: [],
@@ -71,7 +72,10 @@ Page({
   async loadGrowth() {
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const growth = await api.getGrowthOverview();
+      const [growth, baseline] = await Promise.all([
+        api.getGrowthOverview(),
+        api.getPersonalBaseline().catch(() => null),
+      ]);
       const sections = growth.sections || {};
       const timeline = (growth.timeline || []).map((item) => {
         const dated = { ...item, dateText: formatDate(item.created_at) };
@@ -82,6 +86,7 @@ Page({
       this.setData({
         loading: false,
         growth,
+        baseline,
         sectionTabs: buildSectionTabs(sections, this.data.activeSection),
         thermometer: (growth.thermometer || []).map((item) => ({
           ...item,

@@ -1,5 +1,514 @@
-<view class="p3-page training-card-page" role="main" aria-label="训练卡">
-  <page-state wx:if="{{loading}}" kind="loading" title="正在整理适合今天的小练习" description="每次只优先呈现一张卡。" />
+<view class="p3-page training-card-page" role="main" aria-label="小练习">
+  <!-- 松动完美四套可切换交互微练（青瓷米纸 · 细线描边 · 单实心主按钮） -->
+  <block wx:if="{{perfectionismGuidedMode}}">
+    <view class="pp-practice-header">
+      <text class="p3-meta">松动完美 · 交互微练</text>
+      <text class="p3-page-title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
+    </view>
+
+    <!-- 四套微练分段切换 -->
+    <view class="p3-segment" role="tablist" aria-label="选择松动完美微练">
+      <button
+        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'referee' ? 'pp-seg-btn--active' : ''}}"
+        role="tab"
+        aria-selected="{{activeWorkshop === 'referee'}}"
+        data-workshop="referee"
+        bindtap="switchWorkshop"
+      >调小裁判</button>
+      <button
+        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'pie' ? 'pp-seg-btn--active' : ''}}"
+        role="tab"
+        aria-selected="{{activeWorkshop === 'pie'}}"
+        data-workshop="pie"
+        bindtap="switchWorkshop"
+      >价值饼图</button>
+      <button
+        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'experiment' ? 'pp-seg-btn--active' : ''}}"
+        role="tab"
+        aria-selected="{{activeWorkshop === 'experiment'}}"
+        data-workshop="experiment"
+        bindtap="switchWorkshop"
+      >微瑕实验</button>
+      <button
+        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'up' ? 'pp-seg-btn--active' : ''}}"
+        role="tab"
+        aria-selected="{{activeWorkshop === 'up'}}"
+        data-workshop="up"
+        bindtap="switchWorkshop"
+      >先降温再写</button>
+    </view>
+
+    <!-- 统一伴随短片与写法导览条 -->
+    <companion-guide-strip
+      explainer-id="{{currentGuide.explainerId}}"
+      video-url="{{currentGuideVideoUrl}}"
+      title="{{currentGuide.title}}"
+      duration-label="{{currentGuide.duration}}"
+      steps="{{currentGuide.stepsList}}"
+      writing-prompt="{{currentGuide.prompt}}"
+      vague-example="{{currentGuide.vague}}"
+      good-example="{{currentGuide.concrete}}"
+      dismiss-label="{{currentGuide.dismissLabel}}"
+    />
+
+    <!-- 微练 1：内在裁判调音台 -->
+    <block wx:if="{{activeWorkshop === 'referee'}}">
+      <view class="pp-practice-steps">
+        <view class="pp-practice-step">
+          <safety-action-row marker="1" title="听见并外化它" text="把脑子里责备自己的原话放到身旁的“内在裁判”区，不用急着反驳它。" show-divider="{{false}}" />
+          <view class="pp-letter-quote {{thoughtExternalized ? 'pp-letter-quote--externalized' : ''}}">
+            <view class="pp-letter-quote__head">
+              <text class="p3-meta">{{thoughtExternalized ? '已外化 · 放进“内在裁判”区' : '刚才冒出来的话'}}</text>
+              <view class="pp-letter-quote__tools">
+                <button class="pp-letter-quote__edit" bindtap="toggleRefereeSpeech">{{refereeSpeaking ? '停止朗读' : '温和听一遍'}}</button>
+                <button class="pp-letter-quote__edit" bindtap="toggleThoughtEditor">{{editingThought ? '完成' : '改写一句'}}</button>
+              </view>
+            </view>
+            <textarea
+              wx:if="{{editingThought}}"
+              class="p3-field__input p3-field__input--auto"
+              auto-height
+              aria-label="写下刚才脑子里冒出来的话"
+              placeholder-class="p3-field__placeholder"
+              value="{{refereeThought}}"
+              placeholder="写下刚才脑子里责备自己的那句话"
+              bindinput="onRefereeThoughtInput"
+            />
+            <view wx:else class="pp-letter-quote__body">
+              <text class="pp-letter-quote__mark" aria-hidden="true">“</text>
+              <text class="pp-letter-quote__text">{{refereeThought}}</text>
+            </view>
+            <view wx:if="{{refereeSpeaking && refereeSubtitle}}" class="pp-caption-strip" role="status" aria-live="polite">
+              <text class="pp-caption-strip__label">放慢语气跟听</text>
+              <text class="pp-caption-strip__text">{{refereeSubtitle}}</text>
+            </view>
+            <text wx:if="{{thoughtExternalized}}" class="p3-meta">这句话此刻被安放在“内在裁判”收音机里，它只是压力发出的警报声，不等于你本人。</text>
+          </view>
+          <button
+            class="p3-btn {{thoughtExternalized ? 'p3-btn--quiet' : 'p3-btn--secondary'}}"
+            bindtap="toggleExternalizeThought"
+          >{{thoughtExternalized ? '收回脑海，重新编辑这句话' : '点击外化，移入“内在裁判”区'}}</button>
+        </view>
+
+        <view class="pp-practice-step pp-practice-step--spaced">
+          <safety-action-row marker="2" title="把音量拧小" text="把它当成一台收音机，从高音量慢慢拧到你听得下去的位置。" show-divider="{{false}}" />
+          <view class="pp-volume">
+            <view class="pp-volume__head">
+              <text class="pp-volume__label">音量 {{refereeVolume}} / 10（初始 {{refereeInitialVolume}}）</text>
+              <button wx:if="{{refereeVolume > 3}}" class="pp-letter-quote__edit" bindtap="tuneRefereeToThree">试着拧到 3 格</button>
+            </view>
+            <p3-intensity-slider min="0" max="10" value="{{refereeVolume}}" aria-label="把育儿裁判的音量调小" bind:change="onRefereeVolumeChange" />
+          </view>
+          <view class="pp-spine">
+            <view class="pp-spine__rail" aria-hidden="true">
+              <view class="pp-spine__joint"></view>
+              <view class="pp-spine__line"></view>
+            </view>
+            <view class="pp-spine__copy">
+              <text class="pp-spine__label">换一句对自己说</text>
+              <text class="p3-body">{{refereeKindReply}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="pp-practice-step pp-practice-step--spaced">
+          <safety-action-row marker="3" title="试一个很小的“不完美”" text="选一件就算没做好、也不会有真实后果的小事。" show-divider="{{false}}" />
+          <view class="pp-options" role="radiogroup" aria-label="选一件安全的小事来试">
+            <button
+              wx:for="{{experimentOptions}}"
+              wx:key="id"
+              class="pp-option-row {{selectedExperimentId === item.id ? 'pp-option-row--selected' : ''}}"
+              role="radio"
+              aria-checked="{{selectedExperimentId === item.id}}"
+              data-id="{{item.id}}"
+              bindtap="selectExperimentOption"
+            >
+              <image
+                class="pp-option-row__radio"
+                src="{{selectedExperimentId === item.id ? '/assets/icons/p3/radio-20-selected.svg' : '/assets/icons/p3/radio-20-default.svg'}}"
+                mode="aspectFit"
+                aria-hidden="true"
+              />
+              <text class="pp-option-row__label">{{item.label}}</text>
+            </button>
+          </view>
+          <textarea
+            class="p3-field__input p3-field__input--auto"
+            auto-height
+            aria-label="补充一句刚才的具体情境"
+            placeholder-class="p3-field__placeholder"
+            value="{{refereeNote}}"
+            placeholder="可选：补一句刚才的具体情境或感受"
+            bindinput="onRefereeNoteInput"
+          />
+        </view>
+      </view>
+
+      <view class="p3-notice p3-notice--warm">
+        <text class="p3-notice__title">这些不拿来试</text>
+        <text class="p3-notice__body">孩子的安全、基本照护、答应过的事和重要考试，不在练习范围内。</text>
+      </view>
+    </block>
+
+    <!-- 微练 2：自我价值饼图 -->
+    <block wx:elif="{{activeWorkshop === 'pie'}}">
+      <view class="p3-segment" role="tablist" aria-label="切换现在的分配与想松动一点">
+        <button
+          class="p3-segment__item pp-seg-btn {{pieMode === 'now' ? 'pp-seg-btn--active' : ''}}"
+          role="tab"
+          aria-selected="{{pieMode === 'now'}}"
+          data-mode="now"
+          bindtap="switchPieMode"
+        >现在的分配</button>
+        <button
+          class="p3-segment__item pp-seg-btn {{pieMode === 'ease' ? 'pp-seg-btn--active' : ''}}"
+          role="tab"
+          aria-selected="{{pieMode === 'ease'}}"
+          data-mode="ease"
+          bindtap="switchPieMode"
+        >想松动一点</button>
+      </view>
+
+      <view class="p3-card pp-pie-card">
+        <view class="pp-pie-stage">
+          <canvas
+            canvas-id="valuePieCanvas"
+            class="pp-pie-canvas"
+            aria-label="自我价值角色占比饼图，支持触摸点选和向外拖动扇区"
+            bindtouchstart="onPieTouchStart"
+            bindtouchmove="onPieTouchMove"
+            bindtouchend="onPieTouchEnd"
+            bindtouchcancel="onPieTouchEnd"
+          ></canvas>
+        </view>
+        <text class="p3-meta pp-pie-touch-hint">直接在圆盘上点选或向外拖出一块扇区，向内推回原位</text>
+        <text wx:if="{{pulledSliceSummary}}" class="p3-body-compact">{{pulledSliceSummary}}</text>
+
+        <view wx:if="{{pieImbalanceHint}}" class="p3-notice p3-notice--warm" role="status">
+          <text class="p3-notice__title">单块占去大半时的晃动感</text>
+          <text class="p3-notice__body">{{pieImbalanceHint}}</text>
+        </view>
+
+        <!-- 双态轻对照（无评分、无标准比例） -->
+        <view class="pp-pie-dual" role="region" aria-label="现在与想松动一点的双态对照">
+          <view class="pp-pie-dual__row">
+            <text class="pp-pie-dual__tag">现在的分配</text>
+            <text class="pp-pie-dual__text">{{pieNowSummary}}</text>
+          </view>
+          <view class="pp-pie-dual__row pp-pie-dual__row--divided">
+            <text class="pp-pie-dual__tag pp-pie-dual__tag--ease">想松动一点</text>
+            <text class="pp-pie-dual__text">{{pieEaseSummary}}</text>
+          </view>
+        </view>
+
+        <view class="pp-pie-list">
+          <view wx:for="{{activeSlices}}" wx:key="id" class="pp-pie-row">
+            <view class="pp-pie-row__head">
+              <text class="p3-item-title">{{item.label}} · {{item.pct}}%</text>
+              <button
+                class="pp-letter-quote__edit"
+                data-id="{{item.id}}"
+                bindtap="togglePullPieSlice"
+              >{{pulledSliceId === item.id ? '放回圆盘' : '拉出看看'}}</button>
+            </view>
+            <p3-intensity-slider
+              min="1"
+              max="10"
+              value="{{item.weight}}"
+              aria-label="调整{{item.label}}占比"
+              data-id="{{item.id}}"
+              bind:change="onPieSliceWeightChange"
+            />
+          </view>
+        </view>
+
+        <!-- 切开新一块 -->
+        <view class="pp-pie-add">
+          <text class="p3-meta">切开新一块（留回其他角色，总和保持 100%）</text>
+          <view class="pp-chip-wrap">
+            <button
+              wx:for="{{piePresetRoles}}"
+              wx:key="*this"
+              class="p3-chip"
+              data-role="{{item}}"
+              bindtap="addPieRoleSlice"
+            >+ {{item}}</button>
+          </view>
+          <view class="pp-pie-custom-row">
+            <input
+              class="p3-field__input pp-pie-custom-row__input"
+              aria-label="自定义一个新角色名称"
+              placeholder-class="p3-field__placeholder"
+              maxlength="12"
+              value="{{customRoleInput}}"
+              placeholder="或者自己写一个角色名"
+              bindinput="onCustomRoleInput"
+            />
+            <button class="p3-chip pp-pie-custom-row__btn" bindtap="addCustomPieRole">切开加入</button>
+          </view>
+        </view>
+
+        <!-- 两块合并（组合） -->
+        <view wx:if="{{activeSlices.length >= 2}}" class="pp-pie-merge">
+          <view class="pp-pie-merge__head">
+            <text class="p3-meta">两块合并（把相近的两块合为一块）</text>
+            <button class="pp-letter-quote__edit" bindtap="togglePieMergeMode">{{mergeMode ? '取消合并' : '合并两块'}}</button>
+          </view>
+          <block wx:if="{{mergeMode}}">
+            <text class="p3-body-compact">点选任意两块，给合并后的新块命名：</text>
+            <view class="pp-chip-wrap" role="group" aria-label="选择要合并的两块">
+              <button
+                wx:for="{{activeSlices}}"
+                wx:key="id"
+                class="p3-chip {{mergeSelectedMap[item.id] ? 'p3-chip--selected' : ''}}"
+                data-id="{{item.id}}"
+                aria-pressed="{{mergeSelectedMap[item.id] ? true : false}}"
+                bindtap="toggleMergeSlicePick"
+              >{{item.label}} · {{item.pct}}%</button>
+            </view>
+            <block wx:if="{{mergeSelectedIds.length === 2}}">
+              <input
+                class="p3-field__input"
+                aria-label="合并后的新块名称"
+                placeholder-class="p3-field__placeholder"
+                maxlength="16"
+                value="{{mergeCustomLabel}}"
+                placeholder="给合并后的这一块起个名字"
+                bindinput="onMergeLabelInput"
+              />
+              <button class="p3-btn p3-btn--secondary" bindtap="confirmMergePieSlices">合并为一块</button>
+            </block>
+          </block>
+        </view>
+
+        <textarea
+          class="p3-field__input p3-field__input--auto"
+          auto-height
+          aria-label="写一句对这张饼图的观察"
+          placeholder-class="p3-field__placeholder"
+          value="{{pieNote}}"
+          placeholder="写一句你对这张饼图的观察，保存在本机"
+          bindinput="onPieNoteInput"
+        />
+      </view>
+    </block>
+
+    <!-- 微练 3：微瑕小实验 -->
+    <block wx:elif="{{activeWorkshop === 'experiment'}}">
+      <view class="pp-practice-steps">
+        <safety-action-row marker="1" title="选一件安全低后果小事" text="不触碰安全和基本照护，只选一件小瑕疵来观察。" show-divider="{{false}}" />
+        <view class="pp-options" role="radiogroup" aria-label="安全微瑕实验清单">
+          <button
+            wx:for="{{safeExperimentOptions}}"
+            wx:key="id"
+            class="pp-option-row {{selectedSafeExpId === item.id ? 'pp-option-row--selected' : ''}}"
+            role="radio"
+            aria-checked="{{selectedSafeExpId === item.id}}"
+            data-id="{{item.id}}"
+            bindtap="selectSafeExperiment"
+          >
+            <image
+              class="pp-option-row__radio"
+              src="{{selectedSafeExpId === item.id ? '/assets/icons/p3/radio-20-selected.svg' : '/assets/icons/p3/radio-20-default.svg'}}"
+              mode="aspectFit"
+              aria-hidden="true"
+            />
+            <text class="pp-option-row__label">{{item.label}}</text>
+          </button>
+        </view>
+
+        <view class="pp-practice-step pp-practice-step--spaced">
+          <safety-action-row marker="2" title="记下事前担心与事后感受" text="先如实记下此刻有多担心，做完后再回头补事后刻度。" show-divider="{{false}}" />
+          <view class="pp-volume">
+            <text class="pp-volume__label">事前有多担心：{{worryScore}} / 10</text>
+            <p3-intensity-slider min="0" max="10" value="{{worryScore}}" aria-label="事前有多担心会出事刻度" bind:change="onWorryScoreChange" />
+          </view>
+          <view class="pp-volume">
+            <text class="pp-volume__label">事后实际感受：{{afterWorrySet ? afterWorryScore + ' / 10' : '试做后可再拖动'}}</text>
+            <p3-intensity-slider min="0" max="10" value="{{afterWorryScore}}" aria-label="事后实际感受刻度" bind:change="onAfterWorryScoreChange" />
+          </view>
+        </view>
+
+        <view class="pp-practice-step pp-practice-step--spaced">
+          <safety-action-row marker="3" title="担心与实际两行对照" text="写下做前的担心，再补上实际发生了什么。" show-divider="{{false}}" />
+          <textarea
+            class="p3-field__input p3-field__input--auto"
+            auto-height
+            aria-label="写下担心会发生什么"
+            placeholder-class="p3-field__placeholder"
+            value="{{worryText}}"
+            placeholder="担心会发生……"
+            bindinput="onWorryTextInput"
+          />
+          <textarea
+            class="p3-field__input p3-field__input--auto"
+            auto-height
+            aria-label="写下实际发生了什么"
+            placeholder-class="p3-field__placeholder"
+            value="{{actualText}}"
+            placeholder="实际发生……（试做完回来补这一行也可以）"
+            bindinput="onActualTextInput"
+          />
+          <view class="p3-card pp-compare-card" role="region" aria-label="担心与实际两行纯文字对照">
+            <text class="p3-meta">担心 {{worryScore}} → 实际 {{afterWorrySet ? afterWorryScore : '待补'}}</text>
+            <view class="pp-compare-row">
+              <text class="p3-meta">担心会发生</text>
+              <text class="p3-body">{{worryText || '尚未填写'}}</text>
+            </view>
+            <view class="pp-compare-row pp-compare-row--divided">
+              <text class="pp-spine__label">实际发生</text>
+              <text class="p3-body">{{actualText || '做完回来补这一行即可'}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="p3-notice p3-notice--warm">
+        <text class="p3-notice__title">安全红线提示</text>
+        <text class="p3-notice__body">孩子的安全、按时接送、医疗与基本照护、答应过的约定与重要考试，不在微瑕实验范围内。</text>
+      </view>
+    </block>
+
+    <!-- 微练 4：先降温再写 -->
+    <block wx:else>
+      <view class="pp-practice-steps">
+        <view class="pp-practice-step">
+          <safety-action-row marker="1" title="先给身体降一点温" text="情绪上头时先照顾呼吸和身体，不急着分析对错。" show-divider="{{false}}" />
+          <view class="pp-volume">
+            <text class="pp-volume__label">此刻情绪温度 {{upTemp}} / 10</text>
+            <p3-intensity-slider min="1" max="10" value="{{upTemp}}" aria-label="此刻情绪温度" bind:change="onUpTempChange" />
+          </view>
+
+          <!-- 情绪温度 ≥8 分自动切出 1 分钟着陆暂停 -->
+          <view wx:if="{{groundingActive}}" class="p3-notice p3-notice--warm pp-grounding-card" role="region" aria-label="1 分钟着陆暂停">
+            <view class="pp-grounding-head">
+              <view class="pp-grounding-copy">
+                <text class="p3-notice__title">此刻情绪已到 {{upTemp}} 分，先着陆 1 分钟</text>
+                <text class="p3-notice__body">先不急着分析或写作，跟着下面三步让身体稳下来。</text>
+              </view>
+              <text class="p3-serif-number">{{groundingLeft}}s</text>
+            </view>
+            <view class="pp-grounding-steps">
+              <text wx:for="{{groundingSteps}}" wx:key="*this" class="pp-grounding-step">{{index + 1}}. {{item}}</text>
+            </view>
+            <button class="p3-btn p3-btn--secondary" bindtap="toggleGroundingTimer">{{groundingRunning ? '暂停着陆计时' : groundingLeft === 0 ? '再稳 1 分钟' : '开始 1 分钟着陆'}}</button>
+            <button class="p3-btn p3-btn--quiet" bindtap="dismissGroundingPause">我稳下来一点了，继续往下写</button>
+          </view>
+
+          <text class="p3-meta">身体最紧绷的位置（可多选）</text>
+          <view class="pp-chip-wrap" role="group" aria-label="选择身体紧绷部位">
+            <button
+              wx:for="{{bodyTensionOptions}}"
+              wx:key="*this"
+              class="p3-chip {{selectedBodyMap[item] ? 'p3-chip--selected' : ''}}"
+              data-part="{{item}}"
+              aria-pressed="{{selectedBodyMap[item] ? true : false}}"
+              bindtap="toggleBodyPart"
+            >{{item}}</button>
+          </view>
+
+          <view class="p3-card pp-breath-card">
+            <view class="pp-breath-head">
+              <view class="pp-breath-ring {{breathPhaseKind === 'inhale' ? 'pp-breath-ring--inhale' : breathPhaseKind === 'exhale' ? 'pp-breath-ring--exhale' : ''}}" aria-hidden="true">
+                <text class="p3-serif-number">{{breathLeft}}s</text>
+              </view>
+              <view class="pp-breath-copy">
+                <text class="p3-item-title">30 秒呼吸引导</text>
+                <text class="p3-meta">{{breathPhaseText}} · 吸 4 秒、呼 6 秒</text>
+              </view>
+            </view>
+            <button class="p3-btn p3-btn--secondary" bindtap="toggleBreathCountdown">{{breathRunning ? '暂停呼吸' : breathLeft === 0 ? '再做一次' : '开始呼吸'}}</button>
+          </view>
+        </view>
+
+        <view wx:if="{{!groundingActive}}" class="pp-practice-step pp-practice-step--spaced">
+          <safety-action-row marker="2" title="先写给朋友，再翻转给自己" text="先写你会怎么安慰遇到同样挫败的好朋友，再翻给自己。" show-divider="{{false}}" />
+          <textarea
+            class="p3-field__input p3-field__input--auto"
+            auto-height
+            aria-label="写给好朋友的安慰话"
+            placeholder-class="p3-field__placeholder"
+            value="{{friendComfortText}}"
+            placeholder="如果好朋友遇到这件事，你会怎么安慰她？"
+            bindinput="onFriendComfortInput"
+          />
+          <button class="p3-btn p3-btn--secondary" bindtap="flipComfortToSelf">{{flippedToSelf ? '重新翻转给自己' : '翻转给自己'}}</button>
+
+          <view wx:if="{{flippedToSelf}}" class="pp-trilogy {{flipTransitioning ? 'pp-trilogy--flipping' : ''}}">
+            <text class="p3-meta">1. 看见此刻的难受</text>
+            <textarea
+              class="p3-field__input p3-field__input--auto"
+              auto-height
+              aria-label="看见此刻的难受"
+              placeholder-class="p3-field__placeholder"
+              value="{{selfNoticeText}}"
+              placeholder="例如：刚才真的很累，心里绷得很紧"
+              bindinput="onSelfNoticeInput"
+            />
+            <text class="p3-meta">2. 提醒自己不是只有我这样</text>
+            <textarea
+              class="p3-field__input p3-field__input--auto"
+              auto-height
+              aria-label="提醒自己不是只有我这样"
+              placeholder-class="p3-field__placeholder"
+              value="{{selfCommonText}}"
+              bindinput="onSelfCommonInput"
+            />
+            <text class="p3-meta">3. 翻转给自己的友善一句</text>
+            <textarea
+              class="p3-field__input p3-field__input--auto"
+              auto-height
+              aria-label="翻转给自己的友善一句"
+              placeholder-class="p3-field__placeholder"
+              value="{{selfKindText}}"
+              bindinput="onSelfKindInput"
+            />
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- 唯一实心主按钮 -->
+    <view class="pp-practice-footer">
+      <text class="p3-meta pp-practice-footer__hint">保存后原地生成三段回应，可随时在复盘页回看</text>
+      <button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="completePerfectionismPractice">{{submittingFeedback ? '正在整理回应...' : '保存并看回应'}}</button>
+    </view>
+
+    <!-- 统一写后温柔质检 / 危机引导 / 三段式即时回应组件 -->
+    <instant-feedback-card
+      wx:if="{{instantFeedbackMode}}"
+      mode="{{instantFeedbackMode}}"
+      crisis-title="{{crisisGuidance.title}}"
+      crisis-message="{{crisisGuidance.message}}"
+      crisis-steps="{{crisisGuidance.steps}}"
+      quality-title="{{qualityCheck.title}}"
+      quality-message="{{qualityCheck.message}}"
+      refine-label="{{qualityCheck.refineLabel}}"
+      submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
+      quote="{{instantFeedback.quote}}"
+      mirror="{{instantFeedback.mirror}}"
+      effort="{{instantFeedback.effort}}"
+      micro-step="{{instantFeedback.microStep}}"
+      primary-action-label="查看近期尝试记录"
+      primary-button-style="secondary"
+      boundary-note="{{feedbackBoundaryNote}}"
+      bind:refine="dismissQualityPrompt"
+      bind:submitanyway="submitForcePractice"
+      bind:primaryaction="goReviewPage"
+    />
+
+    <feedback-rating
+      wx:if="{{primaryCard}}"
+      value="{{primaryCard.feedbackEvaluation}}"
+      disabled="{{feedbackEvaluationSaving}}"
+      prompt="这张练习适合你吗？"
+      compact="{{true}}"
+      data-id="{{primaryCard.id}}"
+      bind:select="submitTrainingFeedback"
+    />
+  </block>
+
+  <page-state wx:elif="{{loading}}" kind="loading" title="正在整理适合今天的小练习" description="每次只优先呈现一张卡。" />
 
   <page-state wx:elif="{{errorMessage}}" kind="error" title="训练建议暂时没有读取成功" description="{{errorMessage}} {{errorDetail}}" action-label="重新加载" bind:action="retryLoadCards" />
 

@@ -1,55 +1,89 @@
 <page-container show="{{show}}" position="bottom" round bind:afterleave="onClose">
   <view class="qc" aria-label="急救卡练习">
+    <view class="qc__handle" aria-hidden="true"></view>
+
     <block wx:if="{{!cards.length}}">
-      <view class="qc__title">正在准备练习…</view>
-      <view class="qc__hint">等的时候，可以先慢慢呼气三次。</view>
+      <block wx:if="{{loadError}}">
+        <view class="qc__title">练习内容暂时没能读取出来</view>
+        <view class="qc__hint">可以先检查网络再试一次；或者先把双脚踩实地面，慢慢呼气三次。</view>
+        <button class="p3-btn p3-btn--secondary qc__retry" bindtap="onRetry">重新读取</button>
+      </block>
+      <block wx:else>
+        <view class="qc__title">正在翻开这张练习笺…</view>
+        <view class="qc__hint">等的时候，可以先慢慢吐出一口气。</view>
+      </block>
     </block>
 
     <block wx:else>
+      <view class="qc__kicker">当下短练习{{cards[index].duration_minutes ? ' · 约 ' + cards[index].duration_minutes + ' 分钟' : ''}}</view>
       <view class="qc__title">{{cards[index].title}}</view>
-      <view wx:if="{{cards[index].duration_minutes}}" class="qc__meta">大约 {{cards[index].duration_minutes}} 分钟</view>
 
       <block wx:if="{{phase === 'before'}}">
-        <view class="qc__ask">先给现在的情绪打个分，点一下就开始。0 是平静，10 是快控制不住。</view>
-        <view class="qc__scores">
-          <button wx:for="{{scores}}" wx:for-index="i" wx:key="*this" class="qc__score" data-score="{{item}}" aria-label="{{item}} 分，开始练习" bindtap="onPickBefore">{{item}}</button>
+        <view class="qc__ask">先看看现在心里大概在几分，点一下就开始。0 分是平静，10 分是快压不住火。</view>
+        <view class="qc__scores" role="group" aria-label="练习前情绪分数">
+          <button
+            wx:for="{{scores}}"
+            wx:for-index="i"
+            wx:key="*this"
+            class="qc__score {{item >= 7 ? 'qc__score--warm' : (item <= 3 ? 'qc__score--calm' : '')}}"
+            data-score="{{item}}"
+            aria-label="{{item}} 分，开始练习"
+            bindtap="onPickBefore"
+          >{{item}}</button>
         </view>
-        <button class="p3-link qc__skip" bindtap="onStartWithoutScore">不打分，直接开始</button>
+        <button class="p3-link qc__skip" bindtap="onStartWithoutScore">先不打分，直接开始</button>
       </block>
 
       <block wx:elif="{{phase === 'playing'}}">
-        <view wx:if="{{hasAudio && !audioFailed}}" class="qc__hint">听不到声音的话，打开声音或戴上耳机。</view>
+        <view wx:if="{{hasAudio && !audioFailed}}" class="qc__audio-note">
+          <text wx:if="{{cards[index].ai_notice}}" class="qc__audio-tag">{{cards[index].ai_notice}}</text>
+          <text class="qc__audio-tip">如未听到语音，可调高媒体音量或照着下面文字慢读。</text>
+        </view>
         <view class="qc__steps">
           <view wx:for="{{cards[index].steps}}" wx:for-index="stepNo" wx:key="*this" class="qc__step">
-            <text class="qc__step-no">{{stepNo + 1}}</text>
+            <view class="qc__step-rail" aria-hidden="true">
+              <text class="qc__step-no">{{stepNo + 1}}</text>
+              <view wx:if="{{stepNo < cards[index].steps.length - 1}}" class="qc__step-line"></view>
+            </view>
             <text class="qc__step-text">{{item}}</text>
           </view>
         </view>
-        <view wx:if="{{cards[index].example}}" class="qc__example">比如：{{cards[index].example}}</view>
+        <view wx:if="{{cards[index].example}}" class="qc__example">
+          <text class="qc__example-label">嘴边可以这样说</text>
+          <text class="qc__example-text">“{{cards[index].example}}”</text>
+        </view>
         <view wx:if="{{cards[index].stopRule}}" class="qc__stop">{{cards[index].stopRule}}</view>
         <button class="p3-btn p3-btn--primary" bindtap="onFinishPractice">做完了</button>
-        <button wx:if="{{cards.length > 1}}" class="p3-link qc__skip" bindtap="onSwitchCard">换一张</button>
+        <button wx:if="{{cards.length > 1}}" class="p3-link qc__skip" bindtap="onSwitchCard">换一张试试</button>
       </block>
 
       <block wx:elif="{{phase === 'after'}}">
-        <view class="qc__ask">现在几分？点一下看看前后。</view>
-        <view class="qc__scores">
-          <button wx:for="{{scores}}" wx:for-index="i" wx:key="*this" class="qc__score" data-score="{{item}}" aria-label="{{item}} 分" bindtap="onPickAfter">{{item}}</button>
+        <view class="qc__ask">做完这一小步，现在大概几分？</view>
+        <view class="qc__scores" role="group" aria-label="练习后情绪分数">
+          <button
+            wx:for="{{scores}}"
+            wx:for-index="i"
+            wx:key="*this"
+            class="qc__score {{item >= 7 ? 'qc__score--warm' : (item <= 3 ? 'qc__score--calm' : '')}}"
+            data-score="{{item}}"
+            aria-label="{{item}} 分"
+            bindtap="onPickAfter"
+          >{{item}}</button>
         </view>
-        <button class="p3-link qc__skip" bindtap="onFinishWithoutScore">不打分</button>
+        <button class="p3-link qc__skip" bindtap="onFinishWithoutScore">跳过打分</button>
       </block>
 
       <block wx:else>
         <before-after-badge before="{{emotionBefore}}" after="{{emotionAfter}}" />
-        <view class="qc__done">这次练习做完了。</view>
+        <view class="qc__done">刚刚这一小步已经记下了。</view>
         <view wx:if="{{saveMessage}}" class="qc__hint" role="status">{{saveMessage}}</view>
-        <button wx:if="{{!loggedIn}}" class="p3-btn p3-btn--secondary" bindtap="onLogin">登录后保存</button>
-        <button class="p3-btn p3-btn--primary" bindtap="onClose">关闭</button>
+        <button wx:if="{{!loggedIn}}" class="p3-btn p3-btn--secondary qc__login-btn" bindtap="onLogin">登录后保存到我的记录</button>
+        <button class="p3-btn p3-btn--primary" bindtap="onClose">收起</button>
       </block>
     </block>
 
     <view class="qc__safety" bindtap="onOpenEmergency">
-      <safety-action-row marker="!" text="紧急求助" showDivider="{{false}}" />
+      <safety-action-row marker="!" text="遇到紧急情况 · 查看安全指引" showDivider="{{false}}" />
     </view>
   </view>
 </page-container>

@@ -1,5 +1,12 @@
 const { createSafeHomeApi } = require("../../services/api");
+const { getAuthUser, requireLogin } = require("../../utils/authGuard");
 const { firstSentence } = require("../../utils/card-text");
+const { getPlatform } = require("../../utils/commerce");
+const {
+  formatTwoWeekRange,
+  loadPracticeLogs,
+  resolveRecurringQuote,
+} = require("../../utils/perfectionismFlow");
 
 const api = createSafeHomeApi();
 
@@ -63,6 +70,16 @@ const STATUS_OPTIONS = [
 
 Page({
   data: {
+    viewTab: "review", // review | rhythm
+    twoWeekRange: formatTwoWeekRange(new Date()),
+    practiceLogs: loadPracticeLogs(),
+    recurringQuote: resolveRecurringQuote(),
+    nextRecommendedCard: {
+      id: "pp_rule_to_guide",
+      title: "把“必须”改成“尽量”",
+      subtitle: "约 1 分钟 · 写一句更有余地的说法",
+    },
+    paywallSource: "four_week_plan",
     loading: true,
     plan: null,
     planItems: [],
@@ -88,12 +105,104 @@ Page({
       preference: { consent_status: "unknown" },
     },
     errorMessage: "",
-    boundaryNotice: "个性化训练计划只用于阶段性练习建议，不构成诊断、筛查或治疗方案。",
+    boundaryNotice: "练习建议只用于自我观察和自助练习，不构成诊断、治疗方案或固定评价。",
+    platform: getPlatform(),
+    commerceAvailable: false,
+    hasFourWeekEntitlement: false,
+    paywallSkus: [],
+    paywallShow: false,
+  },
+
+  onLoad(options = {}) {
+    if (options.tab === "rhythm") {
+      this.setData({ viewTab: "rhythm" });
+    } else if (options.tab === "review") {
+      this.setData({ viewTab: "review" });
+    }
   },
 
   onShow() {
+    this.setData({
+      twoWeekRange: formatTwoWeekRange(new Date()),
+      practiceLogs: loadPracticeLogs(),
+      recurringQuote: resolveRecurringQuote(),
+    });
+    const authUser = getAuthUser();
+    if (!authUser) {
+      if (this.data.viewTab === "rhythm") {
+        requireLogin({
+          redirectUrl: "/pages/personalized-plan/index?tab=rhythm",
+          message: "请先登录后查看训练方案。",
+        });
+      }
+      this.setData({ loading: false });
+      return;
+    }
     this.loadPlan();
     this.loadNotificationConfig();
+    this.loadCommerceState();
+  },
+
+  switchViewTab(event) {
+    const tab = event.currentTarget.dataset.tab === "rhythm" ? "rhythm" : "review";
+    if (tab === this.data.viewTab) return;
+    if (tab === "rhythm" && !getAuthUser()) {
+      requireLogin({
+        redirectUrl: "/pages/personalized-plan/index?tab=rhythm",
+        message: "请先登录后设置练习节奏。",
+      });
+      return;
+    }
+    this.setData({ viewTab: tab });
+    if (tab === "rhythm" && !this.data.plan) {
+      this.loadPlan();
+      this.loadNotificationConfig();
+      this.loadCommerceState();
+    }
+  },
+
+  loadCommerceState() {
+    Promise.all([
+      api.getCommerceSkus().catch(() => null),
+      api.getMyEntitlements().catch(() => null),
+    ]).then(([skuPayload, entPayload]) => {
+      const skus = (skuPayload && skuPayload.enabled && Array.isArray(skuPayload.items)) ? skuPayload.items : [];
+      const planSkus = skus.filter((sku) => Array.isArray(sku.entitlements)
+        && sku.entitlements.some((ent) => ent.type === "four_week_plan"));
+      const entitlements = (entPayload && Array.isArray(entPayload.items)) ? entPayload.items : [];
+      const hasFourWeekEntitlement = entitlements.some(
+        (item) => item && item.entitlement_type === "four_week_plan" && item.status === "active",
+      );
+      this.setData({
+        commerceAvailable: planSkus.length > 0,
+        paywallSkus: planSkus,
+        hasFourWeekEntitlement,
+      });
+    });
+  },
+
+  openPaywall() {
+    if (!this.data.paywallSkus.length) {
+      wx.showToast({ title: "当前体验阶段暂未开启付费", icon: "none" });
+      return;
+    }
+    this.setData({ paywallShow: true });
+    api.trackProductEvent("paywall_shown", {
+      paywall_source: "four_week_plan",
+      stage: "growth",
+      status: "shown",
+    }).catch(() => {});
+  },
+
+  closePaywall() {
+    this.setData({ paywallShow: false });
+  },
+
+  onPlanPurchased() {
+    this.setData({ hasFourWeekEntitlement: true, paywallShow: false });
+    wx.showToast({ title: "已解锁 4 周方案", icon: "success" });
+    this.loadCommerceState();
+    this.loadPlan();
   },
 
   loadNotificationConfig() {

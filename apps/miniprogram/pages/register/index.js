@@ -56,6 +56,7 @@ Page({
       { value: "parent", label: "家长", segmentLabel: "我是家长" },
       { value: "student", label: "学生", segmentLabel: "我是学生" },
     ],
+    studentEntryEnabled: true,
     agreed: false,
     loading: false,
     status: "idle",
@@ -64,6 +65,17 @@ Page({
 
   onLoad(options = {}) {
     this.setData({ redirectUrl: normalizeRedirect(options.redirect) });
+    api.getAuthCapabilities()
+      .then((caps) => {
+        if (caps && caps.student_entry_enabled === false) {
+          this.setData({
+            studentEntryEnabled: false,
+            roleIndex: 0,
+            roleOptions: [{ value: "parent", label: "家长", segmentLabel: "我是家长" }],
+          });
+        }
+      })
+      .catch(() => {});
   },
 
   onAgreementChange(event) {

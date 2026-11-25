@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "填写测评",
   "usingComponents": {
+    "companion-guide-strip": "/components/companion-guide-strip/index",
     "page-state": "/components/page-state/index",
     "service-consent": "/components/service-consent/index"
   }

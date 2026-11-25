@@ -10,7 +10,14 @@
       <button class="thermo-step" aria-label="情绪强度减一" bindtap="decreaseIntensity">−</button>
       <button class="thermo-step" aria-label="情绪强度加一" bindtap="increaseIntensity">＋</button>
     </view>
-    <thermometer-anchor-note value="{{intensityLevel}}" />
+    <thermometer-anchor-note
+      bands="{{anchorBands}}"
+      mine="{{anchorMine}}"
+      value="{{intensityLevel}}"
+      editable="{{true}}"
+      saving="{{savingAnchors}}"
+      bind:save="saveAnchors"
+    />
   </view>
 
   <view class="thermo-section">

@@ -1,37 +1,165 @@
 <view class="deep-report">
-  <view class="deep-report__notice">这是你自己的记录，帮你找规律，不是疗效证明，也不能代替就医。</view>
-  <view class="deep-report__support" bindtap="onOpenSupport">需要帮助时，点这里看紧急安全指引</view>
+  <view class="deep-report__preface">
+    <text class="deep-report__notice">这是你近期的记录回看，用来帮自己看清规律，不构成医学判断或疗效证明，也不能代替线下就医。</text>
+    <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况 · 查看安全指引 ›</button>
+  </view>
 
-  <block wx:if="{{report}}">
-    <view wx:if="{{report.safety.show_support_first}}" class="deep-report__section">
-      <!-- TODO(B4-前端): “先照顾好自己”的支持信息和求助入口；这种情况下不出现任何购买引导 -->
+  <block wx:if="{{reportView}}">
+    <view wx:if="{{reportView.windowText}}" class="deep-report__window">回看时段：{{reportView.windowText}}</view>
+
+    <view wx:if="{{reportView.showSupportFirst}}" class="deep-report__section deep-report__section--support" role="alert">
+      <view class="deep-report__h deep-report__h--risk">先照顾好眼前的安全与稳定</view>
+      <view class="deep-report__body">{{reportView.supportMessage}}</view>
+      <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
     </view>
-    <view wx:if="{{report.sections.scene_time.available}}" class="deep-report__section">
-      <view class="deep-report__h">什么时候、什么场景最容易起冲突</view>
+
+    <view wx:if="{{reportView.sceneTimeAvailable}}" class="deep-report__section">
+      <view class="deep-report__head">
+        <view class="deep-report__mark" aria-hidden="true">
+          <view class="deep-report__node deep-report__node--long"></view>
+          <view class="deep-report__node deep-report__node--short"></view>
+        </view>
+        <text class="deep-report__h">什么时刻、哪件事容易拉紧</text>
+      </view>
+      <view class="deep-report__sheet">
+        <view
+          wx:for="{{reportView.sceneTimeCells}}"
+          wx:key="key"
+          class="deep-report__row {{index < reportView.sceneTimeCells.length - 1 ? 'deep-report__row--divided' : ''}}"
+        >
+          <text class="deep-report__row-title">{{item.scene}} · {{item.slotLabel}}</text>
+          <text class="deep-report__row-meta">记下 {{item.count}} 次 · 温度中位数 {{item.medianIntensity}} 分</text>
+        </view>
+      </view>
     </view>
-    <view wx:if="{{report.sections.scene_words.available}}" class="deep-report__section">
-      <view class="deep-report__h">每个场景里常出现的感受</view>
+
+    <view wx:if="{{reportView.sceneWordsAvailable}}" class="deep-report__section">
+      <view class="deep-report__head">
+        <view class="deep-report__mark" aria-hidden="true">
+          <view class="deep-report__node deep-report__node--long"></view>
+          <view class="deep-report__node deep-report__node--short"></view>
+        </view>
+        <text class="deep-report__h">不同场景常浮现的感受</text>
+      </view>
+      <view class="deep-report__sheet">
+        <view
+          wx:for="{{reportView.sceneWordItems}}"
+          wx:key="key"
+          class="deep-report__row {{index < reportView.sceneWordItems.length - 1 ? 'deep-report__row--divided' : ''}}"
+        >
+          <text class="deep-report__row-title">{{item.scene}}</text>
+          <text class="deep-report__row-meta">{{item.emotionsText}}{{item.medianText ? ' · ' + item.medianText : ''}}</text>
+        </view>
+      </view>
     </view>
-    <view wx:if="{{report.sections.scene_cards.available}}" class="deep-report__section">
-      <view class="deep-report__h">在各个场景里，哪张卡练完降得多</view>
+
+    <view wx:if="{{reportView.sceneCardsAvailable}}" class="deep-report__section">
+      <view class="deep-report__head">
+        <view class="deep-report__mark" aria-hidden="true">
+          <view class="deep-report__node deep-report__node--long"></view>
+          <view class="deep-report__node deep-report__node--short"></view>
+        </view>
+        <text class="deep-report__h">练完小练习前后的温度变化</text>
+      </view>
+      <view class="deep-report__sheet">
+        <view
+          wx:for="{{reportView.sceneCardItems}}"
+          wx:key="key"
+          class="deep-report__row {{index < reportView.sceneCardItems.length - 1 ? 'deep-report__row--divided' : ''}}"
+        >
+          <text class="deep-report__row-title">{{item.scene}} · {{item.title}}</text>
+          <text class="deep-report__row-meta">{{item.dropText}}</text>
+        </view>
+      </view>
+      <view class="deep-report__footnote">注：温度回落也受停顿休息与自然平复影响，这里只如实呈现记录变化。</view>
     </view>
-    <view wx:if="{{report.sections.worksheet_compare.available}}" class="deep-report__section">
-      <view class="deep-report__h">同一份问卷，前后两次</view>
+
+    <view wx:if="{{reportView.worksheetCompareAvailable}}" class="deep-report__section">
+      <view class="deep-report__head">
+        <view class="deep-report__mark" aria-hidden="true">
+          <view class="deep-report__node deep-report__node--long"></view>
+          <view class="deep-report__node deep-report__node--short"></view>
+        </view>
+        <text class="deep-report__h">同一份问卷的前后对照</text>
+      </view>
+      <view class="deep-report__sheet deep-report__sheet--pad">
+        <view class="deep-report__body">
+          {{reportView.worksheetCompare.worksheet_title}}（相隔 {{reportView.worksheetCompare.days_apart}} 天）：前次 {{reportView.worksheetCompare.earliest_score}} 分 → 本次 {{reportView.worksheetCompare.latest_score}} 分（变化 {{reportView.worksheetCompare.score_delta}}）。分数仅作阶段性自我观察。
+        </view>
+      </view>
     </view>
-    <view wx:if="{{report.sections.vs_previous.available}}" class="deep-report__section">
-      <view class="deep-report__h">和前 30 天比</view>
+
+    <view wx:if="{{reportView.vsPreviousAvailable}}" class="deep-report__section">
+      <view class="deep-report__head">
+        <view class="deep-report__mark" aria-hidden="true">
+          <view class="deep-report__node deep-report__node--long"></view>
+          <view class="deep-report__node deep-report__node--short"></view>
+        </view>
+        <text class="deep-report__h">和上一个 30 天相比</text>
+      </view>
+      <view class="deep-report__sheet deep-report__sheet--pad">
+        <view class="deep-report__body">{{reportView.vsPreviousText}}</view>
+      </view>
     </view>
-    <view wx:if="{{report.sections.own_words.available}}" class="deep-report__section">
-      <view class="deep-report__h">你自己写下的话</view>
+
+    <view wx:if="{{reportView.ownWordsAvailable}}" class="deep-report__section">
+      <view class="deep-report__head">
+        <view class="deep-report__mark" aria-hidden="true">
+          <view class="deep-report__node deep-report__node--long"></view>
+          <view class="deep-report__node deep-report__node--short"></view>
+        </view>
+        <text class="deep-report__h">你当时写下的原话</text>
+      </view>
+      <view wx:for="{{reportView.ownWordGroups}}" wx:key="scene" class="deep-report__quote-group">
+        <text class="deep-report__quote-scene">{{item.scene}}</text>
+        <text wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="deep-report__quote">“{{line}}”</text>
+      </view>
     </view>
-    <button class="p3-btn p3-btn--secondary" bindtap="onExportImage">保存为长图</button>
+
+    <view class="deep-report__actions">
+      <button wx:if="{{!reportView.showSupportFirst}}" class="p3-btn p3-btn--primary" bindtap="onOpenPlan">安排接下来的小步练习</button>
+      <button class="p3-btn p3-btn--secondary" loading="{{exporting}}" disabled="{{exporting}}" bindtap="onExportImage">保存为手账长图</button>
+    </view>
   </block>
 
   <block wx:elif="{{preview}}">
-    <view wx:if="{{!preview.eligible}}" class="deep-report__section">再记录几次就能生成：现在 {{preview.record_count}} 条，需要 {{preview.threshold}} 条</view>
+    <view wx:if="{{preview.show_support_first}}" class="deep-report__section deep-report__section--support" role="alert">
+      <view class="deep-report__h deep-report__h--risk">先照顾好自己</view>
+      <view class="deep-report__body">近期记录里有需要优先照顾自己的信号。先联系身边可信的人或专业支持，找规律可以以后再看。</view>
+      <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
+    </view>
+
+    <view wx:if="{{!preview.eligible}}" class="deep-report__section">
+      <view class="deep-report__sheet deep-report__sheet--pad">
+        <view class="deep-report__h">记录还在慢慢积累</view>
+        <view class="deep-report__body">近 30 天已记下 {{preview.record_count}} 条，攒够 {{preview.threshold}} 条就能整理出更清晰的波动脉络。</view>
+      </view>
+    </view>
     <block wx:else>
-      <!-- TODO(B4-前端): 列出 preview.sections_available 对应的节名，让她知道能生成哪几节 -->
-      <button wx:if="{{!preview.entitled}}" class="p3-btn" bindtap="onPurchase">看看能生成哪些内容</button>
+      <view class="deep-report__section">
+        <view class="deep-report__head">
+          <view class="deep-report__mark" aria-hidden="true">
+            <view class="deep-report__node deep-report__node--long"></view>
+            <view class="deep-report__node deep-report__node--short"></view>
+          </view>
+          <text class="deep-report__h">本次可为你整理出的线索</text>
+        </view>
+        <view class="deep-report__sheet deep-report__sheet--pad">
+          <view wx:if="{{previewSections.length}}" class="deep-report__preview-list">
+            <view wx:for="{{previewSections}}" wx:key="key" class="deep-report__preview-item">
+              <view class="deep-report__preview-dot" aria-hidden="true"></view>
+              <text class="deep-report__preview-text">{{item.label}}</text>
+            </view>
+          </view>
+          <view wx:else class="deep-report__body">近期观察记录已达门槛，可生成本次阶段回看。</view>
+        </view>
+      </view>
+      <view class="deep-report__actions">
+        <button wx:if="{{preview.entitled || !preview.commerce_enabled}}" class="p3-btn p3-btn--primary" loading="{{generating}}" disabled="{{generating}}" bindtap="onGenerate">整理近 30 天记录回看</button>
+        <button wx:elif="{{!preview.show_support_first}}" class="p3-btn p3-btn--primary" bindtap="onPurchase">开启近 30 天深度回看</button>
+      </view>
     </block>
   </block>
+
+  <canvas canvas-id="deepReportShareCanvas" class="deep-report__canvas" style="width:640px;height:{{shareCanvasHeight}}px;" width="640" height="{{shareCanvasHeight}}" aria-hidden="true"></canvas>
 </view>

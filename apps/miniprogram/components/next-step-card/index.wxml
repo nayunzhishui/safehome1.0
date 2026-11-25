@@ -1,4 +1,23 @@
-<view wx:if="{{items.length}}" class="next-step">
-  <view class="next-step__h">下一步</view>
-  <view wx:for="{{items}}" wx:key="id" class="next-step__item" data-id="{{item.id}}" bindtap="onOpen">{{item.title}}</view>
+<view wx:if="{{items.length}}" class="next-step" aria-label="延伸练习与阅读">
+  <view class="next-step__header">
+    <view class="next-step__mark" aria-hidden="true">
+      <view class="next-step__node next-step__node--long"></view>
+      <view class="next-step__node next-step__node--short"></view>
+    </view>
+    <text class="next-step__h">顺着往下看</text>
+  </view>
+  <view class="next-step__group">
+    <view
+      wx:for="{{items}}"
+      wx:key="id"
+      class="next-step__item {{index < items.length - 1 ? 'next-step__item--divided' : ''}}"
+      data-id="{{item.id}}"
+      data-target-url="{{item.target_url || ''}}"
+      role="button"
+      bindtap="onOpen"
+    >
+      <text class="next-step__title">{{item.title}}</text>
+      <text class="next-step__chevron" aria-hidden="true">›</text>
+    </view>
+  </view>
 </view>

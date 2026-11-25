@@ -1,0 +1,356 @@
+{
+  "schema": "safehome.parenting-perfectionism-grid.v1",
+  "version": "2026.11-l0-grid-v1",
+  "updated_at": "2026-11-24",
+  "service_level": "L0",
+  "display_name": "养育完美主义九宫格自检（非计分）",
+  "scoring_mode": "non_scoring_self_reflection",
+  "review_status": "pending_clinical_review",
+  "governance_review_status": "manual_review_required",
+  "enabled_for_production": false,
+  "owner_notice": "本配置用于 L0 支持性评估准备与个人养育困扰聚焦；处于待临床/心理学专业人员审校状态（pending_clinical_review），不得绕过人工审校发布，亦不得据此开放 L1/L2 真人入口或亲子共评。",
+  "non_scoring_invariants": {
+    "has_total_score": false,
+    "has_cutoff_bands": false,
+    "has_personality_typing": false,
+    "diagnostic_claim_allowed": false,
+    "child_rating_parent_allowed": false
+  },
+  "selection_rules": {
+    "min_selected": 0,
+    "recommended_focus_min": 1,
+    "recommended_focus_max": 2,
+    "hard_max_selected": 9,
+    "allow_skip": true,
+    "allow_deselect_anytime": true,
+    "draft_field_name": "perfectionism_grid_selected",
+    "focus_field_name": "perfectionism_grid_focus",
+    "focus_prompt": "不需要一次全改，先圈出此刻最耗神、最想先松动一点的 1–2 个格子。"
+  },
+  "de_labeling_guidance": {
+    "opening_title": "保留用心，松动完美",
+    "opening_copy": "想把孩子照顾好，本身是一份很珍贵的用心。下面 9 个画面不是给你打分，也不是给你贴“完美主义父母”标签；请只勾选最近让你觉得紧绷或消耗的日常瞬间，再选出 1–2 格作为本周最想松动的一小步。",
+    "post_selection_copy": "勾选越多，只说明这段时间你扛着的标准和压力越重，不代表你做错了什么。我们先从你圈出的 1–2 格开始，用最小负担的方式腾出一点喘息空间。",
+    "recommended_phrases": [
+      "保留用心，松动完美",
+      "把自我苛责音量调低",
+      "把必须改成指南",
+      "先稳住自己再回应孩子",
+      "冲突后可以修复，不需要零犯错"
+    ],
+    "prohibited_phrases": [
+      "降低要求",
+      "别那么要强",
+      "你太追求完美了",
+      "你是完美主义型父母",
+      "你是焦虑型或控制型父母",
+      "做不好孩子就毁了"
+    ]
+  },
+  "safety_redlines": {
+    "trigger_conditions": [
+      "填写或自检过程中出现强烈自责、持续绝望、伤害自己或他人的念头",
+      "关联量表 PHQ-9 第 9 题得分 >= 1 或命中 risk_keywords.json 高危关键词",
+      "家庭中存在反复体罚、羞辱、忽视、家庭暴力、强制控制或儿童现实安全风险",
+      "当前情绪温度 >= 8 分且难以平静"
+    ],
+    "action_on_trigger": "pause_self_reflection_and_route_to_emergency_guide",
+    "bypass_paywall_on_high_risk": true,
+    "emergency_routes": [
+      "/pages/emergency-guide/index",
+      "/pages/emergency-resources/index",
+      "/pages/supervision/index"
+    ],
+    "micro_experiment_hard_boundary": "任何后续微瑕实验严禁选择涉及儿童人身安全、基本生理照护、按时接送承诺、体罚忽视或重要升学考核的高后果事项；仅允许绝对低后果的生活细节。",
+    "crisis_notice": "如果你此刻感到极度自责、绝望，或家里正在发生让你和孩子感到不安全的冲突，请先停下自检，优先点击免费紧急求助指引或联系可信任的人与专业机构。"
+  },
+  "boundary_notice": "本九宫格仅用于 L0 支持性评估准备与个人养育困扰聚焦，不计总分、不设切分区间、不划分父母类型，不构成心理诊断、治疗方案或危机干预。",
+  "cells": [
+    {
+      "id": "pp_cell_01_outcome_self_worth",
+      "row": 1,
+      "col": 1,
+      "short_title": "小岔子就怀疑自己",
+      "prompt": "孩子作业错几道、辅食没按表吃，心里立刻冒出“我这个家长又搞砸了”。",
+      "eco_layer": "family",
+      "dimension_focus": "value_binding_discrepancy",
+      "normalized_note": "把“这次小事没按计划走”和“我不是好父母”绑在一起，是很多用心家长最容易消耗的起点。",
+      "mapped_card_ids": [
+        "pp_grid_checkin",
+        "pp_error_three_layers"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "self_compassion_scs_cn",
+          "dimensions": ["SCS_SJ"],
+          "rationale": "观察自我批评音量与价值绑定倾向"
+        },
+        {
+          "worksheet_id": "parental_burnout_pba",
+          "dimensions": ["CONTRAST"],
+          "rationale": "观察理想与现实养育自我的反差消耗"
+        }
+      ],
+      "suggested_l0_question": "为什么一件很小的育儿岔子，就会让我迅速怀疑自己整体做得不好？"
+    },
+    {
+      "id": "pp_cell_02_public_crying_shame",
+      "row": 1,
+      "col": 2,
+      "short_title": "公开场合怕被评判",
+      "prompt": "孩子在商场哭闹或在家长群出小状况，第一反应是脸上发烫、担心别人觉得我没教好。",
+      "eco_layer": "wider_environment",
+      "dimension_focus": "socially_prescribed_perfectionism",
+      "normalized_note": "社会对“完美父母”的隐性期待，会让人在公共场合把孩子情绪瞬间转化成自己的羞耻警报。",
+      "mapped_card_ids": [
+        "pp_six_part_slice",
+        "pp_error_three_layers"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "self_compassion_scs_cn",
+          "dimensions": ["SCS_ISO", "SCS_OVER"],
+          "rationale": "观察孤立感与被羞耻卷入的程度"
+        },
+        {
+          "worksheet_id": "acceptance_action_aaq2",
+          "dimensions": ["TOTAL"],
+          "rationale": "观察对丢脸或尴尬感受的回避强度"
+        }
+      ],
+      "suggested_l0_question": "当别人注视我和孩子时，我最害怕被贴上什么评价？"
+    },
+    {
+      "id": "pp_cell_03_bedtime_self_replay",
+      "row": 1,
+      "col": 3,
+      "short_title": "睡前反复回放失误",
+      "prompt": "哪怕今天九件事都顺，只因晚上吼了一句，躺下反复回放把前九件全划掉。",
+      "eco_layer": "family",
+      "dimension_focus": "concern_over_mistakes_rumination",
+      "normalized_note": "大脑在疲惫时容易给唯一一次失误打上聚光灯，同时把一整天的稳定付出静音。",
+      "mapped_card_ids": [
+        "pp_inner_referee",
+        "pp_conflict_repair_3step"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "self_compassion_scs_cn",
+          "dimensions": ["SCS_SJ", "SCS_OVER"],
+          "rationale": "观察睡前自我苛责与反刍卷入线索"
+        }
+      ],
+      "suggested_l0_question": "耳边那个一到晚上就专门挑错的“育儿裁判”，到底想帮我防住什么？"
+    },
+    {
+      "id": "pp_cell_04_homework_micro_correct",
+      "row": 2,
+      "col": 1,
+      "short_title": "忍不住处处纠偏接管",
+      "prompt": "看到孩子涂改作业、练琴错拍或做事慢，手忍不住伸过去改对或替他重做。",
+      "eco_layer": "family_school",
+      "dimension_focus": "other_oriented_overcontrol",
+      "normalized_note": "看到不工整就想帮他修好，常是高压下想替孩子免于受挫的保护反射，而非恶意控制。",
+      "mapped_card_ids": [
+        "pp_safe_micro_experiment",
+        "pp_rule_to_guide"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "parent_reflective_functioning_prfq",
+          "dimensions": ["PRFQ_CM", "PRFQ_PM"],
+          "rationale": "观察高压下对孩子想法的过度确定与回应窄化"
+        },
+        {
+          "worksheet_id": "acceptance_action_aaq2",
+          "dimensions": ["TOTAL"],
+          "rationale": "观察忍受“眼前不完美”的心理弹性"
+        }
+      ],
+      "suggested_l0_question": "我伸手替孩子改作业或纠正细节时，如果停三秒不管，我最担心发生什么？"
+    },
+    {
+      "id": "pp_cell_05_rigid_must_list",
+      "row": 2,
+      "col": 2,
+      "short_title": "立满“必须”清单",
+      "prompt": "营养、作息、陪伴、情绪每项都立满“必须达标”，破例一次就像全盘失守。",
+      "eco_layer": "family",
+      "dimension_focus": "rigid_rules_shoulds",
+      "normalized_note": "没有例外条款的死规条，在精力满格时像动力，在疲惫那晚就会变成压垮自己的石头。",
+      "mapped_card_ids": [
+        "pp_rule_to_guide",
+        "pp_safe_micro_experiment"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "acceptance_action_aaq2",
+          "dimensions": ["TOTAL"],
+          "rationale": "观察规则僵化与心理不灵活线索"
+        },
+        {
+          "worksheet_id": "parental_burnout_pba",
+          "dimensions": ["EXHAUSTION"],
+          "rationale": "观察长期满负荷执行高标准的耗竭信号"
+        }
+      ],
+      "suggested_l0_question": "我给自己立下的哪条“必须”规条，最近最让我喘不过气？"
+    },
+    {
+      "id": "pp_cell_06_single_value_basket",
+      "row": 2,
+      "col": 3,
+      "short_title": "价值全押在娃表现上",
+      "prompt": "孩子状态好我才敢松口气，孩子一卡壳我就整天焦虑、完全没法安心休息。",
+      "eco_layer": "family_school",
+      "dimension_focus": "narrow_self_worth_basket",
+      "normalized_note": "在乎孩子没有错，但把全部自我价值放进同一个篮子，会让孩子的一点起伏都变成自己的地震。",
+      "mapped_card_ids": [
+        "pp_value_basket",
+        "pp_grid_checkin"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "parental_burnout_pba",
+          "dimensions": ["EXHAUSTION", "CONTRAST"],
+          "rationale": "观察养育角色过载与自我认同反差"
+        },
+        {
+          "worksheet_id": "self_compassion_scs_cn",
+          "dimensions": ["SCS_SK"],
+          "rationale": "观察自我善待与自我照护资源"
+        }
+      ],
+      "suggested_l0_question": "除了孩子的日常表现，我生活里还有哪些小篮子可以重新稳住我自己？"
+    },
+    {
+      "id": "pp_cell_07_work_parenting_squeeze",
+      "row": 3,
+      "col": 1,
+      "short_title": "职场育儿都要满分",
+      "prompt": "白天工作不敢松懈，晚上回家还要全程高质量陪伴，累到透支也不敢喊停。",
+      "eco_layer": "parent_work",
+      "dimension_focus": "dual_role_exhaustion",
+      "normalized_note": "职场和家庭两头都按满分标准拉满，并不是个人毅力不够，而是现实精力客观有限。",
+      "mapped_card_ids": [
+        "pp_value_basket",
+        "pp_rule_to_guide"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "parental_burnout_pba",
+          "dimensions": ["EXHAUSTION", "SATURATION"],
+          "rationale": "观察双重高标准下的角色耗竭与厌倦感"
+        },
+        {
+          "worksheet_id": "emotion_regulation_erq",
+          "dimensions": ["ERQ_ES"],
+          "rationale": "观察双重压力下的情绪压抑习惯"
+        }
+      ],
+      "suggested_l0_question": "在工作和育儿同时压过来的时候，哪一件低后果小事我可以先按 60 分过关？"
+    },
+    {
+      "id": "pp_cell_08_suppress_then_explode",
+      "row": 3,
+      "col": 2,
+      "short_title": "一直忍到爆发又内疚",
+      "prompt": "明明很委屈很累却逼自己必须温柔，憋到顶不住吼完又在自责和更严厉间摇摆。",
+      "eco_layer": "family",
+      "dimension_focus": "suppression_rupture_guilt_cycle",
+      "normalized_note": "靠硬忍维持“完美温柔”往往会蓄满火药；真正护住亲子关系的是提前降压和事后修复。",
+      "mapped_card_ids": [
+        "pp_six_part_slice",
+        "pp_conflict_repair_3step"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "emotion_regulation_erq",
+          "dimensions": ["ERQ_ES"],
+          "rationale": "观察表达抑制在完美主义到倦怠中的中介线索"
+        },
+        {
+          "worksheet_id": "parental_burnout_pba",
+          "dimensions": ["SATURATION"],
+          "rationale": "观察忍耐过载后的情绪饱和与易爆点"
+        }
+      ],
+      "suggested_l0_question": "在我从“硬忍”滑向“突然发火再极度自责”的链条里，身体最先发出什么信号？"
+    },
+    {
+      "id": "pp_cell_09_family_handoff_fear",
+      "row": 3,
+      "col": 3,
+      "short_title": "标准不同不敢放手",
+      "prompt": "觉得伴侣或长辈带得不够细致、怕出岔子，最后把事全揽在自己手里又累又孤单。",
+      "eco_layer": "family",
+      "dimension_focus": "coparenting_handoff_control",
+      "normalized_note": "分工温差常夹着真实照护压力与社会期待，不必把全家的担子都归因成自己心态不够好。",
+      "mapped_card_ids": [
+        "pp_safe_micro_experiment",
+        "pp_value_basket"
+      ],
+      "mapped_worksheets": [
+        {
+          "worksheet_id": "parental_burnout_pba",
+          "dimensions": ["EXHAUSTION", "DISTANCING"],
+          "rationale": "观察独自扛下全部照护引发的耗竭与疏离"
+        },
+        {
+          "worksheet_id": "self_compassion_scs_cn",
+          "dimensions": ["SCS_ISO"],
+          "rationale": "观察孤立感与求助困难线索"
+        }
+      ],
+      "suggested_l0_question": "在不涉及孩子安全底线的小事上，有没有哪一件我可以先尝试交给伴侣或家人按他们的方式做一次？"
+    }
+  ],
+  "phase_a_linked_worksheets": [
+    "parental_burnout_pba",
+    "self_compassion_scs_cn",
+    "acceptance_action_aaq2",
+    "emotion_regulation_erq",
+    "parent_reflective_functioning_prfq",
+    "gad7_anxiety",
+    "phq9_cesd10_depression"
+  ],
+  "phase_b_scale_placeholders": [
+    {
+      "reserved_scale_id": "saps_perfectionism",
+      "name": "Short Almost Perfect Scale (SAPS, 8-item)",
+      "evidence_ref": "E-106",
+      "source_citations": [
+        "Slaney et al. (2001) APS-R",
+        "Rice, Richardson, & Tueller (2014) SAPS",
+        "杨丽、梁宝勇等 (2007) 中文 APS-R 修订"
+      ],
+      "target_dimensions": ["STANDARDS", "DISCREPANCY"],
+      "status": "blocked_pending_copyright_and_clinical_review",
+      "enabled_for_user": false,
+      "requires_written_license": true,
+      "parent_norm_available": false,
+      "note": "依据 E-106：Phase B 优先移动端轻量自评候选（标准 4 题 + 落差 4 题）；非公有领域工具，须先取得原作者（Dr. Kenneth G. Rice / Slaney 团队）及中文修订者书面商业授权，再走 scale_item_drafts.json 双人专业审校流程，且因缺乏中国家长专项常模，禁止输出家长百分位或诊断等级。"
+    },
+    {
+      "reserved_scale_id": "cfmps_perfectionism",
+      "name": "Chinese Frost Multidimensional Perfectionism Scale (CFMPS, 27-item)",
+      "evidence_ref": "E-106",
+      "source_citations": [
+        "Frost et al. (1990) FMPS",
+        "訾非、周旭 (2006) 中文 Frost 多维度完美主义问卷信效度检验"
+      ],
+      "target_dimensions": ["CM", "O", "PE", "PS", "D"],
+      "status": "blocked_pending_copyright_and_clinical_review",
+      "enabled_for_user": false,
+      "requires_written_license": true,
+      "parent_norm_available": false,
+      "note": "依据 E-106：Phase B/C 团体前后测候选（27 题 5 维度，重点跟踪 CM 担心错误维度）；须核验 Springer/Frost 等及訾非、周旭的商业许可，且原常模基于大学生样本（N=1280），缺乏中国家长专项常模，禁止输出家长百分位或临床诊断切分。"
+    }
+  ],
+  "prohibited_unlicensed_scales": [
+    {
+      "scale_name": "HMPS (Hewitt-Flett Multidimensional Perfectionism Scale)",
+      "reason": "由 MHS 商业出版发行并严格收费授权；严禁将原题或计分表搬运入小程序，科普中仅可讨论心理学维度概念。"
+    }
+  ]
+}

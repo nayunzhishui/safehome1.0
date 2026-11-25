@@ -21,7 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -84,6 +84,7 @@ def build_summary(entries, activity, since: str, excluded: set[str] | None = Non
     activity 是回访证据行（user_id、created_at），可来自任意产品事件或业务记录。
     """
     excluded = excluded or set()
+    cutoff = since_cutoff_utc(since)
     first_entry: dict[str, tuple[datetime, str]] = {}
     skipped_rows = 0
 
@@ -99,6 +100,13 @@ def build_summary(entries, activity, since: str, excluded: set[str] | None = Non
         current = first_entry.get(actor_id)
         if current is None or created_at < current[0]:
             first_entry[actor_id] = (created_at, channel)
+
+    # 全局最早进入早于 --since 的老用户不计入本期新增统计（即使后续重发 app_entry）
+    first_entry = {
+        actor_id: pair
+        for actor_id, pair in first_entry.items()
+        if pair[0] >= cutoff
+    }
 
     moments: dict[str, list[datetime]] = {}
     for row in activity:
@@ -118,8 +126,7 @@ def build_summary(entries, activity, since: str, excluded: set[str] | None = Non
     for actor_id, (first_seen, channel) in first_entry.items():
         bucket = buckets.get(channel, unknown)
         bucket["users"] += 1
-        window_end = first_seen + timedelta(days=RETENTION_DAYS)
-        if any(first_seen < moment <= window_end for moment in moments.get(actor_id, ())):
+        if returned_within_7_days(first_seen, moments.get(actor_id, ())):
             bucket["retained_7d"] += 1
 
     total_users = sum(bucket["users"] for bucket in buckets.values()) + unknown["users"]
@@ -137,13 +144,31 @@ def build_summary(entries, activity, since: str, excluded: set[str] | None = Non
     }
 
 
+def returned_within_7_days(first_seen: datetime, moments) -> bool:
+    first_day = first_seen.astimezone(BEIJING).date()
+    return any(
+        1 <= (moment.astimezone(BEIJING).date() - first_day).days <= RETENTION_DAYS
+        for moment in moments
+    )
+
+
 def load_app_entries(conn, cutoff: datetime) -> list[dict]:
     rows = conn.execute(
         "SELECT actor_id, metadata_json, created_at FROM audit_logs "
-        "WHERE action = ? AND created_at >= ?",
-        (ENTRY_ACTION, cutoff.isoformat()),
+        "WHERE action = ? ORDER BY created_at ASC",
+        (ENTRY_ACTION,),
     ).fetchall()
-    return [dict(row) for row in rows]
+    earliest: dict[str, tuple[datetime, dict]] = {}
+    for row in rows:
+        row_dict = dict(row)
+        actor_id = row_dict.get("actor_id")
+        created_at = _parse_time(row_dict.get("created_at"))
+        if not actor_id or created_at is None:
+            continue
+        current = earliest.get(actor_id)
+        if current is None or created_at < current[0]:
+            earliest[actor_id] = (created_at, row_dict)
+    return [row_dict for created_at, row_dict in earliest.values() if created_at >= cutoff]
 
 
 def load_activity(conn, cutoff: datetime) -> list[dict]:

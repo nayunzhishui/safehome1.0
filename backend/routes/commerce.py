@@ -7,16 +7,18 @@ COMMERCE_ENABLED 关闭时，所有 /api/commerce/* 都返回 404。
 from flask import Blueprint, current_app, request
 
 from routes.auth_utils import AuthError, auth_error_response, require_login, require_role
-from routes.utils import fail, ok
+from routes.utils import fail, ok, parse_int
 from services.commerce_service import (
     CommerceError,
     create_order,
     get_active_entitlements,
     get_order,
     handle_payment_success,
+    list_admin_orders,
     load_skus,
     refund_order,
 )
+from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability
 from services.payment_provider import get_provider
 
 
@@ -61,6 +63,20 @@ def create_order_route():
         actor = require_login(allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
+    if actor.get("role") == "student":
+        try:
+            safeguard_status = assert_participant_capability(actor["id"], "research")
+        except ParticipantSafeguardError as exc:
+            return fail(exc.code, exc.message, status=exc.status, details=exc.details)
+        if safeguard_status.get("age_verification_required"):
+            return fail("age_verification_required", "继续前需要先完成年龄确认。", status=403, details=safeguard_status)
+        if safeguard_status.get("age_band") != "14_or_over" and safeguard_status.get("status") != "active":
+            return fail(
+                str(safeguard_status.get("status") or "minor_safeguard_required"),
+                "未满14周岁参与者需先完成监护人绑定与同意。",
+                status=403,
+                details=safeguard_status,
+            )
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return fail("validation_error", "请求体必须是 JSON 对象", status=400)
@@ -156,6 +172,22 @@ def mock_pay():
     return ok(result)
 
 
+@bp.get("/admin/orders")
+def list_admin_orders_route():
+    """只给具名 admin：查看订单列表。"""
+    try:
+        require_role("admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    limit = parse_int(request.args.get("limit"), 50) or 50
+    status = str(request.args.get("status") or "").strip() or None
+    try:
+        items = list_admin_orders(limit=limit, status=status)
+    except CommerceError as exc:
+        return fail(exc.code, str(exc), status=400)
+    return ok({"items": items, "count": len(items)})
+
+
 @bp.post("/orders/<order_id>/refund")
 def refund_order_route(order_id: str):
     """只给 admin：标记退款并收回权益。"""
@@ -173,4 +205,6 @@ def refund_order_route(order_id: str):
     except CommerceError as exc:
         status = 404 if exc.code == "order_not_found" else 409
         return fail(exc.code, str(exc), status=status)
+    except RuntimeError:
+        return fail("refund_unavailable", "暂时无法退款，请稍后再试。", status=503)
     return ok(result)

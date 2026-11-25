@@ -34,6 +34,7 @@
 
       <view class="growth-section">
         <p3-section-header title="情绪温度" subtitle="1—10 分，只与同一量尺的记录比较" />
+        <baseline-card wx:if="{{baseline}}" baseline="{{baseline}}" />
         <view wx:if="{{thermometer.length}}" class="p3-group">
           <view wx:for="{{thermometer}}" wx:key="id" class="growth-bar-row {{index < thermometer.length - 1 ? 'growth-bar-row--divided' : ''}}">
             <view class="growth-bar-row__head">

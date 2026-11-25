@@ -7,14 +7,14 @@
   <view class="supervision-boundary">
     <view class="p3-notice p3-notice--warm" role="note">
       <text class="p3-notice__title">先确认边界</text>
-      <text class="p3-notice__body">人工反馈可能需要等待，适合补充理解一条记录，不适合处理紧急安全风险。</text>
+      <text class="p3-notice__body">由项目工作人员查看，一般 5 个工作日内回复。这里不是心理咨询，也不处理紧急情况。</text>
     </view>
     <text class="supervision-risk">如果你或孩子正在经历自伤、自杀、暴力、失控或其他安全风险，请先联系身边可信赖的人、当地紧急服务或线下专业机构。</text>
   </view>
 
   <view class="supervision-form">
-    <view class="supervision-sources" role="radiogroup" aria-label="选择想请老师一起看的记录">
-      <text class="p3-field__label">选择想请老师一起看的记录</text>
+    <view class="supervision-sources" role="radiogroup" aria-label="选择想请工作人员一起看的记录">
+      <text class="p3-field__label">选择想请工作人员一起看的记录</text>
       <text wx:if="{{loadingSources}}" class="p3-meta" aria-live="polite">正在读取可关联记录…</text>
       <view wx:if="{{sourceError}}" class="supervision-source-error">
         <text class="p3-form-message p3-form-message--error">{{sourceError}}</text>
@@ -34,8 +34,8 @@
     </view>
 
     <view class="p3-field">
-      <text class="p3-field__label">想请老师补充看的内容</text>
-      <textarea aria-label="想请老师补充看的内容" placeholder-class="p3-field__placeholder"
+      <text class="p3-field__label">想请工作人员补充看的内容</text>
+      <textarea aria-label="想请工作人员补充看的内容" placeholder-class="p3-field__placeholder"
         class="p3-field__input p3-field__input--multi"
         value="{{message}}"
         placeholder="例如：这次记录里，我想知道可以先从哪个小动作开始练。"
@@ -61,7 +61,7 @@
       <textarea aria-label="风险提示，可选" placeholder-class="p3-field__placeholder"
         class="p3-field__input p3-field__input--multi"
         value="{{riskHint}}"
-        placeholder="可不填。如果有需要老师特别留意的安全或压力信息，可以简单写一句。紧急情况请先找现实支持。"
+        placeholder="可不填。如果有需要工作人员特别留意的安全或压力信息，可以简单写一句。紧急情况请先找现实支持。"
         bindinput="onTextInput"
         data-key="riskHint"
       />
@@ -73,7 +73,7 @@
     <text class="p3-meta" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
     <text wx:if="{{slowSubmitting}}" class="p3-form-message p3-form-message--error">网络响应较慢；草稿仍在本机，请不要重复点击。</text>
 
-    <button class="p3-btn p3-btn--primary" bindtap="submitSupervision" disabled="{{submitting}}">{{submitting ? '提交中...' : '提交给老师补充看看'}}</button>
+    <button class="p3-btn p3-btn--primary" bindtap="submitSupervision" disabled="{{submitting}}">{{submitting ? '提交中...' : '提交给工作人员'}}</button>
     <button class="p3-btn p3-btn--secondary" bindtap="goHome">回到首页</button>
   </view>
 </view>

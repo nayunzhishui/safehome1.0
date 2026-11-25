@@ -1,0 +1,476 @@
+// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { triggerQuickCardModal } from "../CompanionShell";
+
+export const FRIEND_PRESETS = [
+  "你今天已经撑了一整天了，刚才急了一下，不代表你不是好妈妈。",
+  "换作谁连着加班又盯作业都会绷不住，先歇五分钟再说。",
+] as const;
+
+interface BodyHotspot {
+  id: string;
+  label: string;
+  short: string;
+  cx: number;
+  cy: number;
+}
+
+const BODY_HOTSPOTS: readonly BodyHotspot[] = [
+  { id: "throat", label: "喉咙发堵", short: "喉咙", cx: 76, cy: 58 },
+  { id: "shoulder", label: "肩颈僵硬", short: "肩颈", cx: 108, cy: 74 },
+  { id: "chest", label: "胸口发紧", short: "胸口", cx: 76, cy: 96 },
+  { id: "stomach", label: "胃部发沉", short: "胃", cx: 76, cy: 132 },
+];
+
+export function flipFriendSentenceToSelf(raw: string): string {
+  const text = raw.trim();
+  if (!text) return "我今天已经撑了很久了，刚才绷紧一下不代表我不够用心，先给自己缓一口气。";
+  return text
+    .replace(/换作谁/g, "很多妈妈遇到这样")
+    .replace(/你/g, "我")
+    .replace(/她/g, "我自己");
+}
+
+export interface CoolingCompassionWorkshopProps {
+  upTemp: number;
+  onChangeUpTemp: (value: number) => void;
+  bodyParts: string[];
+  onToggleBodyPart: (part: string) => void;
+  friendText: string;
+  onChangeFriendText: (value: string) => void;
+  flippedToSelf: boolean;
+  onFlipToSelf: (flipped: boolean) => void;
+  selfNotice: string;
+  onChangeSelfNotice: (value: string) => void;
+  selfCommon: string;
+  onChangeSelfCommon: (value: string) => void;
+  selfKind: string;
+  onChangeSelfKind: (value: string) => void;
+}
+
+export function CoolingCompassionWorkshop({
+  upTemp,
+  onChangeUpTemp,
+  bodyParts,
+  onToggleBodyPart,
+  friendText,
+  onChangeFriendText,
+  flippedToSelf,
+  onFlipToSelf,
+  selfNotice,
+  onChangeSelfNotice,
+  selfCommon,
+  onChangeSelfCommon,
+  selfKind,
+  onChangeSelfKind,
+}: CoolingCompassionWorkshopProps) {
+  // 30s Breath countdown: 4s inhale expand / 6s exhale contract (10s per cycle x 3)
+  const [breathRunning, setBreathRunning] = useState(false);
+  const [breathLeft, setBreathLeft] = useState(30);
+  const breathTimerRef = useRef<number | null>(null);
+
+  // 1-minute grounding pause timer when emotion temperature >= 8
+  const [groundRunning, setGroundRunning] = useState(false);
+  const [groundLeft, setGroundLeft] = useState(60);
+  const groundTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!breathRunning) {
+      if (breathTimerRef.current !== null) {
+        window.clearInterval(breathTimerRef.current);
+        breathTimerRef.current = null;
+      }
+      return;
+    }
+    breathTimerRef.current = window.setInterval(() => {
+      setBreathLeft((prev) => {
+        if (prev <= 1) {
+          setBreathRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => {
+      if (breathTimerRef.current !== null) {
+        window.clearInterval(breathTimerRef.current);
+        breathTimerRef.current = null;
+      }
+    };
+  }, [breathRunning]);
+
+  useEffect(() => {
+    if (!groundRunning) {
+      if (groundTimerRef.current !== null) {
+        window.clearInterval(groundTimerRef.current);
+        groundTimerRef.current = null;
+      }
+      return;
+    }
+    groundTimerRef.current = window.setInterval(() => {
+      setGroundLeft((prev) => {
+        if (prev <= 1) {
+          setGroundRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => {
+      if (groundTimerRef.current !== null) {
+        window.clearInterval(groundTimerRef.current);
+        groundTimerRef.current = null;
+      }
+    };
+  }, [groundRunning]);
+
+  const breathPhase = useMemo(() => {
+    if (!breathRunning && breathLeft === 30) {
+      return { cls: "", label: "准备开始", sub: "吸 4 秒 · 呼 6 秒" };
+    }
+    if (breathLeft === 0) {
+      return { cls: "", label: "已完成 30 秒", sub: "感受肩膀落下来一点" };
+    }
+    const elapsed = 30 - breathLeft;
+    const cycle = elapsed % 10;
+    if (cycle < 4) {
+      return { cls: "is-inhale", label: "慢慢吸气", sub: `吸气 ${4 - cycle} 秒 · 胸廓展开` };
+    }
+    return { cls: "is-exhale", label: "舒缓呼气", sub: `呼气 ${10 - cycle} 秒 · 肩膀下沉` };
+  }, [breathRunning, breathLeft]);
+
+  function handleTriggerFlipToSelf() {
+    const flipped = flipFriendSentenceToSelf(friendText);
+    onChangeSelfKind(flipped);
+    if (!selfNotice.trim()) {
+      onChangeSelfNotice(
+        bodyParts.length
+          ? `此刻情绪在 ${upTemp} 分，${bodyParts.join("、")}，我确实觉得不好受。`
+          : `此刻情绪在 ${upTemp} 分，我心里确实绷得很紧。`,
+      );
+    }
+    onFlipToSelf(true);
+  }
+
+  return (
+    <section className="cp-card cp-stack" aria-label="先降温，再对自己说">
+      {/* STEP 1: Cool Down */}
+      <div>
+        <span className="cp-kicker">第一步 · 先给身体降一点温</span>
+        <h3 className="cp-card-title">情绪上头时不急着讲道理，先让身体慢下来</h3>
+      </div>
+
+      {/* Emotion Temperature Slider */}
+      <div className="cp-field">
+        <div className="cp-row-between">
+          <label className="cp-label" htmlFor="up-temp">
+            此刻情绪温度
+          </label>
+          <strong style={{ color: "var(--cp-primary)" }}>{upTemp} / 10</strong>
+        </div>
+        <input
+          id="up-temp"
+          type="range"
+          min={1}
+          max={10}
+          step={1}
+          value={upTemp}
+          className="cp-range"
+          onChange={(e) => onChangeUpTemp(Number(e.target.value))}
+        />
+        <div className="cp-row-between cp-help">
+          <span>1 · 较平稳</span>
+          <span>5 · 有点绷紧</span>
+          <span>8–10 · 先着陆暂停</span>
+        </div>
+      </div>
+
+      {/* Automatic 1-Minute Grounding Pause Card when Temp >= 8 */}
+      {upTemp >= 8 && (
+        <div className="cp-banner cp-banner-warn" role="status" aria-live="polite">
+          <div className="cp-row-between">
+            <strong>1 分钟着陆暂停卡（此刻 {upTemp} / 10）</strong>
+            <span className="cp-help" style={{ color: "var(--cp-warm-ink)", fontWeight: 600 }}>
+              {groundLeft > 0 ? `剩余 ${groundLeft} 秒` : "已完成 1 分钟着陆"}
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: "0.88rem", lineHeight: 1.65 }}>
+            此刻先不必写字或分析对错。把双脚踩实地面，看看房间里 3 样安静的物件，跟着下面计时停住 1 分钟。
+          </p>
+          <div className="cp-row">
+            <button
+              type="button"
+              className="cp-btn cp-btn-warm cp-btn-sm"
+              onClick={() => {
+                if (groundLeft === 0) setGroundLeft(60);
+                setGroundRunning((prev) => !prev);
+              }}
+            >
+              {groundRunning ? "暂停着陆" : groundLeft === 0 ? "再着陆 1 分钟" : "开始 1 分钟着陆"}
+            </button>
+            <button
+              type="button"
+              className="cp-btn cp-btn-outline cp-btn-sm"
+              onClick={() => triggerQuickCardModal({ group: "heat" })}
+            >
+              打开 3 秒急救卡
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Minimalist Vector Human Silhouette for Body Tension Spots */}
+      <div className="cp-field">
+        <span className="cp-label">点出身体此刻最紧绷的位置（可直接在轮廓上点选）</span>
+        <div className="cp-body-map-wrap">
+          <svg
+            viewBox="0 0 152 210"
+            className="cp-body-svg"
+            role="group"
+            aria-label="极简人体轮廓紧绷点选图"
+          >
+            {/* Minimalist celadon-ink outline silhouette */}
+            <circle cx="76" cy="30" r="16" fill="#fffdf9" stroke="#6d9294" strokeWidth="1.6" />
+            <path
+              d="M68 46 L68 58 Q50 62 42 78 L34 128 Q33 136 40 137 Q46 137 49 128 L55 92 L55 196 Q55 202 62 202 L68 202 L72 152 L80 152 L84 202 L90 202 Q97 202 97 196 L97 92 L103 128 Q106 137 112 137 Q119 136 118 128 L110 78 Q102 62 84 58 L84 46"
+              fill="#fffdf9"
+              stroke="#6d9294"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+
+            {/* Interactive Hotspots: 胸口 / 喉咙 / 胃 / 肩颈 */}
+            {BODY_HOTSPOTS.map((spot) => {
+              const active = bodyParts.includes(spot.label);
+              return (
+                <g
+                  key={spot.id}
+                  className="cp-body-hotspot"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${spot.label}（${active ? "已选中" : "点击选中"}）`}
+                  aria-pressed={active}
+                  onClick={() => onToggleBodyPart(spot.label)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onToggleBodyPart(spot.label);
+                    }
+                  }}
+                >
+                  <circle
+                    className="cp-body-ring"
+                    cx={spot.cx}
+                    cy={spot.cy}
+                    r={active ? 15 : 12}
+                    fill={active ? "rgba(35, 102, 110, 0.16)" : "rgba(109, 146, 148, 0.08)"}
+                    stroke={active ? "#23666e" : "transparent"}
+                    strokeWidth="1.2"
+                  />
+                  <circle
+                    className="cp-body-dot"
+                    cx={spot.cx}
+                    cy={spot.cy}
+                    r={active ? 6.5 : 5}
+                    fill={active ? "#23666e" : "#fffdf9"}
+                    stroke="#23666e"
+                    strokeWidth="1.8"
+                  />
+                </g>
+              );
+            })}
+          </svg>
+
+          <div className="cp-stack-sm">
+            <p className="cp-help">
+              点击轮廓上的圆点或下方按钮，标注身体发紧的位置：
+            </p>
+            <div className="cp-pills" role="group" aria-label="身体紧绷部位选择">
+              {BODY_HOTSPOTS.map((spot) => {
+                const active = bodyParts.includes(spot.label);
+                return (
+                  <button
+                    key={spot.id}
+                    type="button"
+                    className={`cp-pill${active ? " is-active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => onToggleBodyPart(spot.label)}
+                  >
+                    {spot.short} · {spot.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="cp-help">
+              {bodyParts.length > 0
+                ? `已注意到：${bodyParts.join("、")}`
+                : "也可以不选，直接跟着下面呼吸 30 秒"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Dynamic Breathing Ring (30s Countdown: 4s Inhale Expand / 6s Exhale Contract) */}
+      <div className="cp-breath-stage">
+        <div className={`cp-breath-ring ${breathPhase.cls}`} aria-live="polite">
+          <div>
+            <div style={{ fontSize: "1.1rem", lineHeight: 1.1 }}>{breathLeft}s</div>
+            <div style={{ fontSize: "0.72rem", fontWeight: 500, marginTop: 2 }}>
+              {breathPhase.label}
+            </div>
+          </div>
+        </div>
+        <div className="cp-stack-sm" style={{ flex: 1 }}>
+          <strong>30 秒呼吸引导 · {breathPhase.sub}</strong>
+          <p className="cp-help">
+            吸气 4 秒让圆环轻轻胀开，呼气 6 秒让圆环舒缓收拢，肩膀顺着呼气松下来。
+          </p>
+          <div className="cp-row">
+            <button
+              type="button"
+              className="cp-btn cp-btn-secondary cp-btn-sm"
+              onClick={() => {
+                if (breathLeft === 0) setBreathLeft(30);
+                setBreathRunning((prev) => !prev);
+              }}
+            >
+              {breathRunning ? "暂停呼吸" : breathLeft === 0 ? "再做 30 秒" : "开始 30 秒呼吸"}
+            </button>
+            {breathLeft < 30 && (
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost cp-btn-sm"
+                onClick={() => {
+                  setBreathRunning(false);
+                  setBreathLeft(30);
+                }}
+              >
+                重置
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* STEP 2: Real 3D Card Flip Animation (Friend Comfort -> Self-Compassion Trilogy) */}
+      <div className="cp-stack-sm">
+        <div className="cp-row-between">
+          <span className="cp-kicker" style={{ marginBottom: 0 }}>
+            第二步 · 朋友视角 3D 翻转给自己
+          </span>
+          <button
+            type="button"
+            className="cp-btn cp-btn-ghost cp-btn-sm"
+            onClick={() => (flippedToSelf ? onFlipToSelf(false) : handleTriggerFlipToSelf())}
+          >
+            {flippedToSelf ? "翻回正面（好朋友视角）" : "翻转到背面（写给自己）"}
+          </button>
+        </div>
+
+        <div className="cp-flip-scene">
+          <div className={`cp-flip-inner${flippedToSelf ? " is-flipped" : ""}`}>
+            {/* FRONT FACE: Comforting a close friend */}
+            <div className="cp-flip-face cp-flip-face--front" aria-hidden={flippedToSelf}>
+              <div className="cp-row-between">
+                <strong style={{ fontSize: "0.96rem" }}>
+                  正面 · 如果好朋友遇到这件事，我会怎么安慰她？
+                </strong>
+                <span className="cp-help">对朋友说，往往更容易温和</span>
+              </div>
+
+              <div className="cp-pills" role="group" aria-label="安慰好朋友参考句">
+                {FRIEND_PRESETS.map((preset, idx) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`cp-pill${friendText === preset ? " is-active" : ""}`}
+                    onClick={() => onChangeFriendText(preset)}
+                  >
+                    参考 {idx + 1}：{preset.slice(0, 13)}…
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                id="friend-comfort"
+                className="cp-textarea"
+                style={{ minHeight: 82 }}
+                value={friendText}
+                onChange={(e) => onChangeFriendText(e.target.value)}
+                placeholder="写一句你会对好朋友说的安慰话"
+              />
+
+              <div className="cp-row-between">
+                <span className="cp-help">写好后点右侧按钮，把这句话翻转送给自己</span>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary cp-btn-sm"
+                  onClick={handleTriggerFlipToSelf}
+                >
+                  翻转给自己 ↻
+                </button>
+              </div>
+            </div>
+
+            {/* BACK FACE: Self-Compassion Gentle Trilogy */}
+            <div className="cp-flip-face cp-flip-face--back" aria-hidden={!flippedToSelf}>
+              <div className="cp-row-between">
+                <strong style={{ fontSize: "0.96rem", color: "var(--cp-primary)" }}>
+                  背面 · 翻转给自己的温柔三部曲
+                </strong>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost cp-btn-sm"
+                  onClick={() => onFlipToSelf(false)}
+                >
+                  翻回正面修改
+                </button>
+              </div>
+
+              <div className="cp-field">
+                <label className="cp-label" htmlFor="up-card-notice">
+                  1. 看见此刻的难受
+                </label>
+                <input
+                  id="up-card-notice"
+                  type="text"
+                  className="cp-input"
+                  value={selfNotice}
+                  onChange={(e) => onChangeSelfNotice(e.target.value)}
+                  placeholder="例如：刚才我真的很累，胸口一下子绷紧了"
+                />
+              </div>
+
+              <div className="cp-field">
+                <label className="cp-label" htmlFor="up-card-common">
+                  2. 提醒自己不是只有我这样
+                </label>
+                <input
+                  id="up-card-common"
+                  type="text"
+                  className="cp-input"
+                  value={selfCommon}
+                  onChange={(e) => onChangeSelfCommon(e.target.value)}
+                />
+              </div>
+
+              <div className="cp-field">
+                <label className="cp-label" htmlFor="up-card-kind">
+                  3. 把安慰朋友的话留给自己
+                </label>
+                <textarea
+                  id="up-card-kind"
+                  className="cp-textarea"
+                  style={{ minHeight: 74 }}
+                  value={selfKind}
+                  onChange={(e) => onChangeSelfKind(e.target.value)}
+                  placeholder="按你自己的语气再顺一句"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

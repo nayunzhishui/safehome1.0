@@ -8,10 +8,10 @@ Component({
   },
   methods: {
     onOpen(event) {
-      const { id } = event.currentTarget.dataset;
-      const url = pathFor(id);
+      const { id, targetUrl } = event.currentTarget.dataset;
+      const url = targetUrl || pathFor(id);
       if (url) wx.navigateTo({ url });
-      this.triggerEvent("open", { id });
+      this.triggerEvent("open", { id, target_url: targetUrl || "" });
     },
   },
 });

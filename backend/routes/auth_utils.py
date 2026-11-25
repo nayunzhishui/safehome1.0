@@ -1,6 +1,6 @@
 """Signed-token auth helpers for the formal pilot account MVP."""
 
-from flask import current_app, request
+from flask import current_app, g, has_request_context, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from config import Config
@@ -95,7 +95,7 @@ def verify_auth_token(token: str) -> dict:
     return user
 
 
-def get_current_actor(allow_legacy_admin: bool = True) -> dict | None:
+def _resolve_actor_uncached(allow_legacy_admin: bool = True) -> dict | None:
     if allow_legacy_admin and request.headers.get("X-Admin-Token"):
         if not legacy_admin_token_enabled():
             raise AuthError(
@@ -135,6 +135,36 @@ def get_current_actor(allow_legacy_admin: bool = True) -> dict | None:
         "legacy_auth": False,
         "user": user,
     }
+
+
+def get_current_actor(allow_legacy_admin: bool = True) -> dict | None:
+    if not has_request_context():
+        return _resolve_actor_uncached(allow_legacy_admin=allow_legacy_admin)
+    legacy_header = request.headers.get("X-Admin-Token", "")
+    use_legacy = bool(allow_legacy_admin and legacy_header)
+    cache_key = (
+        use_legacy,
+        legacy_header if use_legacy else "",
+        request.headers.get("Authorization", ""),
+        request.path,
+        request.method,
+    )
+    cache = getattr(g, "_safehome_actor_cache", None)
+    if cache is None:
+        cache = {}
+        g._safehome_actor_cache = cache
+    if cache_key in cache:
+        cached_actor, cached_error = cache[cache_key]
+        if cached_error is not None:
+            raise cached_error
+        return cached_actor
+    try:
+        actor = _resolve_actor_uncached(allow_legacy_admin=allow_legacy_admin)
+    except AuthError as exc:
+        cache[cache_key] = (None, exc)
+        raise
+    cache[cache_key] = (actor, None)
+    return actor
 
 
 def require_login(allow_legacy_admin: bool = True) -> dict:

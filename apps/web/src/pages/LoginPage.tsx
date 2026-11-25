@@ -1,15 +1,27 @@
 import { useState } from "react";
 import { AuthIntro } from "../components/WebUi";
+import { navigate } from "../router";
 
 import { saveAuthSession } from "../services/authState";
 import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
 import type { DataClaimPreview } from "../../../../shared/types/api";
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
 
+function resolveSafeNextParam(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("next") || "";
+  if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/api/")) {
+    return raw;
+  }
+  return null;
+}
+
 function destinationForRole(role: string): string {
+  const explicitNext = resolveSafeNextParam();
+  if (explicitNext) return explicitNext;
   if (["admin", "researcher", "supervisor"].includes(role)) return "/dashboard";
   if (role === "student") return "/student";
-  return "/";
+  return "/companion";
 }
 
 export function LoginPage() {
@@ -53,7 +65,7 @@ export function LoginPage() {
         setMessage("登录成功。你可以先决定是否合并本机试用记录。");
         return;
       }
-      window.location.href = nextDestination;
+      navigate(nextDestination);
     } catch (error) {
       setStatus("error");
       setMessage(formatSafeHomeError(error, "登录失败，请确认账号密码。"));
@@ -75,7 +87,7 @@ export function LoginPage() {
         new_password: newPassword,
       });
       saveAuthSession(data.token, data.user);
-      window.location.href = destination;
+      navigate(destination);
     } catch (error) {
       setStatus("error");
       setMessage(formatSafeHomeError(error, "密码更新失败，请检查后重试。"));
@@ -89,7 +101,7 @@ export function LoginPage() {
     try {
       const result = await safeHomeApi.claimAnonymousData(claimPreview.claim_id, claimPreview.version);
       setMessage(`已合并 ${result.total_records} 条记录。`);
-      window.location.href = destination;
+      navigate(destination);
     } catch (error) {
       setStatus("error");
       setMessage(formatSafeHomeError(error, "合并失败，请稍后在账号页面重试。"));

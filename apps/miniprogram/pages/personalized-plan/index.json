@@ -1,9 +1,12 @@
 {
-  "navigationBarTitleText": "个性化训练方案",
+  "navigationBarTitleText": "这两周",
   "usingComponents": {
     "page-state": "/components/page-state/index",
     "p3-course-row": "/components/p3-course-row/index",
     "p3-icon": "/components/p3-icon/index",
-    "status-pill": "/components/status-pill/index"
+    "p3-section-header": "/components/p3-section-header/index",
+    "p3-timeline-item": "/components/p3-timeline-item/index",
+    "status-pill": "/components/status-pill/index",
+    "paywall-sheet": "/components/paywall-sheet/index"
   }
 }

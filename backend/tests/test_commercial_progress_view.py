@@ -63,15 +63,15 @@ def _insert_diary(database, user_id, scene, intensity, created_at, event_time=No
         conn.commit()
 
 
-def _insert_checkin(database, user_id, before, after, created_at):
+def _insert_checkin(database, user_id, before, after, created_at, completed=1):
     with database.get_connection() as conn:
         conn.execute(
             """
             INSERT INTO checkins (
                 id, user_id, card_id, completed, emotion_before, emotion_after, created_at
-            ) VALUES (?, ?, ?, 1, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (database.new_id("checkin"), user_id, "three_second_pause", before, after, created_at),
+            (database.new_id("checkin"), user_id, "three_second_pause", completed, before, after, created_at),
         )
         conn.commit()
 
@@ -160,6 +160,7 @@ def test_weekly_report_adds_practice_pairs_and_top_moments(tmp_path):
     _insert_diary(database, user_id, "睡前冲突", 4, "2026-11-05T04:00:00+00:00", "2026-11-05T21:00:00+08:00")
     _insert_diary(database, user_id, "作业拖延", 7, "2026-11-07T04:00:00+00:00", "2026-11-07T18:00:00+08:00")
     _insert_checkin(database, user_id, 7, 4, "2026-11-06T04:00:00+00:00")
+    _insert_checkin(database, user_id, 8, 6, "2026-11-06T05:00:00+00:00", completed=0)
     for level, day in (("3", "2026-11-02"), ("4", "2026-11-03"), ("7", "2026-11-06"), ("8", "2026-11-07")):
         _insert_thermometer(database, user_id, int(level), f"{day}T04:00:00+00:00")
 

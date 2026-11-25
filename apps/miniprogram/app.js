@@ -77,5 +77,8 @@ App({
     wx.removeStorageSync("safehome:selectedTrainingCard");
     wx.removeStorageSync("safehome:latestTrainingRecommendation");
     wx.removeStorageSync("safehome:threeDayLightPlan");
+    wx.removeStorageSync("safehome.quickCard.pending");
+    wx.removeStorageSync("safehome.quickCard.pendingEvents");
+    wx.removeStorageSync("safehome.channel");
   },
 });

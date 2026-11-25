@@ -1,9 +1,22 @@
 import { PageHeader } from "../components/WebUi";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ADMIN_EXPORT_TYPES } from "../../../../shared/constants/api";
 import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
 import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
+import {
+  buildResearchExportUrl,
+  downloadResearchExport,
+  fetchResearchExport,
+  formatResearchSyncError,
+  listAssessmentCatalog,
+  RESEARCH_TEXT_SOURCES,
+  type ResearchAssessmentCatalogItem,
+  type ResearchExportFormat,
+  type ResearchTextSourceKey,
+  type ResearchWideExportType,
+} from "../services/domains/researchSyncApi";
+import { DomainApiError } from "../services/domains/httpClient";
 
 type ExportType = (typeof ADMIN_EXPORT_TYPES)[number];
 type LoadStatus = "idle" | "loading" | "success" | "error";
@@ -13,6 +26,45 @@ interface ExportState {
   message: string;
   previewText: string;
 }
+
+const RESEARCH_WIDE_TYPES: ReadonlyArray<{
+  id: ResearchWideExportType;
+  label: string;
+  unit: string;
+  scaleMode: "multi" | "one" | "optional" | "none";
+  note: string;
+}> = [
+  {
+    id: "assessment_person_wide",
+    label: "每人一行多量表并排宽表",
+    unit: "人",
+    scaleMode: "multi",
+    note: "每人一行，所选量表依次并排；同一量表多次填写自动展开为“第1次、第2次…”并附北京时间。不勾选量表则默认导出全部。",
+  },
+  {
+    id: "assessment_wide",
+    label: "单量表按题宽表（问卷星式）",
+    unit: "份答卷",
+    scaleMode: "one",
+    note: "必选一份量表，每份答卷一行：总分、各维度分，随后每道题一列（列名为题干，格内为该题得分）。",
+  },
+  {
+    id: "assessment_items",
+    label: "测评逐题作答长表",
+    unit: "份答卷",
+    scaleMode: "optional",
+    note: "每道已作答题一行：题号、题干、选项、原始分与计分维度。自由文字题仅导出字数，原文需在脱敏原文导出中获取。",
+  },
+  {
+    id: "texts",
+    label: "4 源脱敏自由文本原文导出",
+    unit: "条",
+    scaleMode: "none",
+    note: "导出用户自由填写原文（情绪日记 / 练习感想 / 温度计备注 / 量表文字题）。手机号、邮箱、证件号与 IP 自动遮盖，人名与学校名无法自动识别，每次导出均需伦理二次确认并记入审计。",
+  },
+];
+
+const RESEARCH_EXPORT_LIMITS: readonly number[] = [1000, 5000];
 
 const api = new SafeHomeApiClient();
 
@@ -154,6 +206,183 @@ export function ExportManagement() {
     message: "请选择导出类型，可先预览 CSV 前几行，再按需保存文件。",
     previewText: "",
   });
+
+  // 双端同步：问卷星式科研宽表与 4 源脱敏文本导出状态
+  const [researchType, setResearchType] = useState<ResearchWideExportType>("assessment_person_wide");
+  const [researchLimit, setResearchLimit] = useState<number>(1000);
+  const [researchFormat, setResearchFormat] = useState<ResearchExportFormat>("csv");
+  const [researchCatalog, setResearchCatalog] = useState<ResearchAssessmentCatalogItem[]>([]);
+  const [researchCatalogStatus, setResearchCatalogStatus] = useState<LoadStatus>("idle");
+  const [researchCatalogNote, setResearchCatalogNote] = useState("");
+  const [selectedWorksheetId, setSelectedWorksheetId] = useState("");
+  const [selectedWorksheetIds, setSelectedWorksheetIds] = useState<string[]>([]);
+  const [selectedTextSource, setSelectedTextSource] = useState<ResearchTextSourceKey>("diaries");
+  const [researchUserId, setResearchUserId] = useState("");
+  const [researchEthicsPurpose, setResearchEthicsPurpose] = useState("");
+  const [confirmRawText, setConfirmRawText] = useState(false);
+  const [researchHighRiskConfirmed, setResearchHighRiskConfirmed] = useState(false);
+  const [researchState, setResearchState] = useState<ExportState>({
+    status: "idle",
+    message: "支持与小程序研究者工作台一致的 4 种科研宽表与脱敏原文格式，下载时自动携带身份令牌并记录审计。",
+    previewText: "",
+  });
+
+  const activeResearchMeta = useMemo(
+    () => RESEARCH_WIDE_TYPES.find((item) => item.id === researchType) || RESEARCH_WIDE_TYPES[0],
+    [researchType],
+  );
+
+  async function refreshResearchCatalog(tokenOverride?: string) {
+    setResearchCatalogStatus("loading");
+    setResearchCatalogNote("");
+    try {
+      const items = await listAssessmentCatalog(tokenOverride ?? adminToken.trim());
+      setResearchCatalog(items);
+      setResearchCatalogStatus("success");
+      setSelectedWorksheetId((current) => current || items[0]?.id || "");
+    } catch (error) {
+      setResearchCatalogStatus("error");
+      setResearchCatalogNote(formatResearchSyncError(error, "量表目录暂未加载，登录后可点击“刷新量表目录”重试。"));
+    }
+  }
+
+  useEffect(() => {
+    void refreshResearchCatalog(getStoredAdminToken().trim());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const researchExportParams = useMemo(
+    () => ({
+      type: researchType,
+      limit: researchLimit,
+      format: researchFormat,
+      user_id: researchUserId.trim() || undefined,
+      worksheet_id:
+        activeResearchMeta.scaleMode === "one" || activeResearchMeta.scaleMode === "optional"
+          ? selectedWorksheetId.trim() || undefined
+          : undefined,
+      worksheet_ids:
+        activeResearchMeta.scaleMode === "multi" && selectedWorksheetIds.length > 0
+          ? selectedWorksheetIds
+          : undefined,
+      source: researchType === "texts" ? selectedTextSource : undefined,
+      confirm_high_risk: researchHighRiskConfirmed || undefined,
+      confirm_raw_text: researchType === "texts" ? confirmRawText : undefined,
+      confirm_text_export: researchType === "texts" ? confirmRawText : undefined,
+      adminToken: adminToken.trim(),
+    }),
+    [
+      activeResearchMeta.scaleMode,
+      adminToken,
+      confirmRawText,
+      researchFormat,
+      researchHighRiskConfirmed,
+      researchLimit,
+      researchType,
+      researchUserId,
+      selectedTextSource,
+      selectedWorksheetId,
+      selectedWorksheetIds,
+    ],
+  );
+
+  const researchExportUrl = useMemo(
+    () => buildResearchExportUrl(researchExportParams),
+    [researchExportParams],
+  );
+
+  function toggleMultiWorksheet(worksheetId: string) {
+    setSelectedWorksheetIds((current) =>
+      current.includes(worksheetId)
+        ? current.filter((item) => item !== worksheetId)
+        : [...current, worksheetId],
+    );
+  }
+
+  function validateResearchExport(): string | null {
+    if (researchType === "assessment_wide" && !selectedWorksheetId.trim()) {
+      return "单量表按题宽表导出前，请先选择一份量表。";
+    }
+    if (researchType === "texts") {
+      if (!researchEthicsPurpose.trim()) {
+        return "导出脱敏自由文本前，请先填写本次伦理研究用途说明。";
+      }
+      if (!confirmRawText) {
+        return "请先勾选脱敏原文二次确认框，确认仅用于授权研究且使用后及时清理。";
+      }
+    }
+    return null;
+  }
+
+  async function previewResearchExport() {
+    const validationError = validateResearchExport();
+    if (validationError) {
+      setResearchState({ status: "error", message: validationError, previewText: "" });
+      return;
+    }
+    setResearchState({ status: "loading", message: "正在读取科研导出预览...", previewText: "" });
+    try {
+      const result = await fetchResearchExport(researchExportParams);
+      const preview =
+        result.format === "json"
+          ? result.text.slice(0, 2600)
+          : researchType === "texts"
+            ? result.text.split(/\r?\n/).slice(0, 8).join("\n")
+            : buildSafeCsvPreview(result.text);
+      setResearchState({
+        status: "success",
+        message:
+          result.rowCount > 0
+            ? `已读取预览（共 ${result.rowCount} 行数据，格式：${result.format.toUpperCase()}）。`
+            : "当前筛选条件下暂无可导出的数据记录。",
+        previewText: preview || "empty",
+      });
+    } catch (error) {
+      if (error instanceof DomainApiError && error.code === "high_risk_export_confirmation_required") {
+        setResearchState({
+          status: "error",
+          message: `${error.message} 请勾选下方“高风险记录二次确认”后重试。`,
+          previewText: "",
+        });
+        return;
+      }
+      setResearchState({
+        status: "error",
+        message: formatResearchSyncError(error, "科研导出预览失败，请确认权限与后端状态。"),
+        previewText: "",
+      });
+    }
+  }
+
+  async function saveResearchExport() {
+    const validationError = validateResearchExport();
+    if (validationError) {
+      setResearchState((current) => ({ ...current, status: "error", message: validationError }));
+      return;
+    }
+    setResearchState((current) => ({
+      ...current,
+      status: "loading",
+      message: "正在生成并下载科研数据文件...",
+    }));
+    try {
+      const result = await downloadResearchExport(researchExportParams);
+      setResearchState((current) => ({
+        ...current,
+        status: "success",
+        message:
+          result.rowCount > 0
+            ? `已触发下载：${result.filename}（共 ${result.rowCount} 行数据，已写入后台审计日志）。`
+            : `已下载 ${result.filename}，但当前筛选条件下无可导出数据行。`,
+      }));
+    } catch (error) {
+      setResearchState((current) => ({
+        ...current,
+        status: "error",
+        message: formatResearchSyncError(error, "科研导出下载失败，请确认账号权限与参数后重试。"),
+      }));
+    }
+  }
 
   const exportUrl = useMemo(() => {
     return api.buildAdminExportUrl({
@@ -380,6 +609,240 @@ export function ExportManagement() {
           </div>
         </section>
       </div>
+
+      <section
+        className="guidanceBox"
+        aria-label="问卷星式科研宽表与脱敏文本导出"
+        style={{ marginTop: "24px" }}
+      >
+        <div className="sectionTitleRow">
+          <div>
+            <p className="eyebrow">双端同步 · 科研导出</p>
+            <h2>问卷星式科研宽表与脱敏文本导出（双端同步）</h2>
+          </div>
+          <span className="countBadge">{researchType}</span>
+        </div>
+        <p>
+          与小程序研究者工作台保持同一套后端字段与脱敏口径，支持 SPSS / R / Excel 直接分析的宽表、逐题长表以及 4 源脱敏自由文本原文导出。
+        </p>
+
+        <div className={`status compact ${researchState.status}`}>{researchState.message}</div>
+
+        <div className="dashboardGrid goalsGrid" style={{ marginTop: "16px" }}>
+          <section className="listPanel" aria-label="科研宽表与脱敏文本参数设置">
+            <div className="sectionTitleRow">
+              <h3>导出格式与参数</h3>
+              <button
+                className="secondaryButton"
+                type="button"
+                onClick={() => void refreshResearchCatalog()}
+                disabled={researchCatalogStatus === "loading"}
+              >
+                {researchCatalogStatus === "loading" ? "刷新量表中..." : "刷新量表目录"}
+              </button>
+            </div>
+
+            <label className="tokenField">
+              科研导出类型
+              <select
+                value={researchType}
+                onChange={(event) => {
+                  setResearchType(event.target.value as ResearchWideExportType);
+                  setConfirmRawText(false);
+                }}
+              >
+                {RESEARCH_WIDE_TYPES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}（{item.id}）
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <p className="muted">{activeResearchMeta.note}</p>
+
+            {activeResearchMeta.scaleMode === "one" || activeResearchMeta.scaleMode === "optional" ? (
+              <label className="tokenField">
+                {activeResearchMeta.scaleMode === "one" ? "选择量表（必选）" : "筛选量表（可选，留空为全部量表）"}
+                <select
+                  value={selectedWorksheetId}
+                  onChange={(event) => setSelectedWorksheetId(event.target.value)}
+                >
+                  <option value="">
+                    {activeResearchMeta.scaleMode === "one" ? "请选择一份量表" : "全部量表"}
+                  </option>
+                  {researchCatalog.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}（{item.question_count} 题）
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
+            {activeResearchMeta.scaleMode === "multi" ? (
+              <fieldset className="participantMessageBox">
+                <legend>选择并排量表（不勾选则导出全部量表）</legend>
+                {researchCatalog.length > 0 ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                    {researchCatalog.map((item) => {
+                      const checked = selectedWorksheetIds.includes(item.id);
+                      return (
+                        <label
+                          key={item.id}
+                          className="tokenField inlineCheck"
+                          style={{ margin: 0, width: "auto" }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleMultiWorksheet(item.id)}
+                          />
+                          {item.title}（{item.question_count} 题）
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="muted">
+                    {researchCatalogNote || "尚未读取到开放量表；直接下载仍会按全部量表导出。"}
+                  </p>
+                )}
+              </fieldset>
+            ) : null}
+
+            {researchType === "texts" ? (
+              <>
+                <label className="tokenField">
+                  脱敏文本来源（4 源）
+                  <select
+                    value={selectedTextSource}
+                    onChange={(event) => {
+                      setSelectedTextSource(event.target.value as ResearchTextSourceKey);
+                      setConfirmRawText(false);
+                    }}
+                  >
+                    {RESEARCH_TEXT_SOURCES.map((source) => (
+                      <option key={source.id} value={source.id}>
+                        {source.label} — {source.description}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="tokenField">
+                  伦理与研究用途说明（必填）
+                  <input
+                    type="text"
+                    value={researchEthicsPurpose}
+                    onChange={(event) => setResearchEthicsPurpose(event.target.value)}
+                    placeholder="例如：2026 秋季试点定性编码复核，仅团队内部加密环境使用"
+                  />
+                </label>
+
+                <label className="tokenField inlineCheck">
+                  <input
+                    type="checkbox"
+                    checked={confirmRawText}
+                    onChange={(event) => setConfirmRawText(event.target.checked)}
+                  />
+                  我已确认本次导出包含用户自由填写原文（手机号、邮箱、证件号与 IP 自动遮盖，人名与学校名需人工通读复核），仅用于已授权研究用途，用完及时删除本地文件并接受审计记录。
+                </label>
+              </>
+            ) : null}
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
+              <label className="tokenField">
+                导出上限（{activeResearchMeta.unit}）
+                <select
+                  value={researchLimit}
+                  onChange={(event) => setResearchLimit(Number(event.target.value))}
+                >
+                  {RESEARCH_EXPORT_LIMITS.map((limitValue) => (
+                    <option key={limitValue} value={limitValue}>
+                      最多 {limitValue} {activeResearchMeta.unit}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="tokenField">
+                文件格式
+                <select
+                  value={researchFormat}
+                  onChange={(event) => setResearchFormat(event.target.value as ResearchExportFormat)}
+                >
+                  <option value="csv">CSV（Excel UTF-8 BOM）</option>
+                  <option value="json">JSON（结构化研究数组）</option>
+                </select>
+              </label>
+            </div>
+
+            <label className="tokenField">
+              指定用户 ID（可选）
+              <input
+                type="text"
+                value={researchUserId}
+                onChange={(event) => setResearchUserId(event.target.value)}
+                placeholder="留空则导出全部研究授权参与者"
+              />
+            </label>
+
+            <label className="tokenField inlineCheck">
+              <input
+                type="checkbox"
+                checked={researchHighRiskConfirmed}
+                onChange={(event) => setResearchHighRiskConfirmed(event.target.checked)}
+              />
+              高风险记录二次确认（若后端返回高风险确认提示，勾选后继续）
+            </label>
+
+            <div className="dashboardActions exportActions">
+              <button
+                className="secondaryButton"
+                type="button"
+                onClick={() => void previewResearchExport()}
+                disabled={researchState.status === "loading"}
+              >
+                {researchState.status === "loading" ? "读取中..." : "预览科研导出"}
+              </button>
+              <button
+                className="primaryButton"
+                type="button"
+                onClick={() => void saveResearchExport()}
+                disabled={
+                  researchState.status === "loading" ||
+                  (researchType === "texts" && (!confirmRawText || !researchEthicsPurpose.trim()))
+                }
+              >
+                下载 {researchFormat.toUpperCase()} 文件
+              </button>
+            </div>
+          </section>
+
+          <section className="detailPanel" aria-label="科研宽表与脱敏文本导出详情">
+            <div className="sectionTitleRow">
+              <h3>同步导出详情与预览</h3>
+              <span className="countBadge">{researchFormat.toUpperCase()}</span>
+            </div>
+            <div className="detailContent">
+              <DetailRow label="导出类型" value={activeResearchMeta.label} />
+              <DetailRow label="认证方式" value="Authorization: Bearer + 可选 X-Admin-Token" />
+              <DetailRow label="确认参数" value={researchType === "texts" ? "confirm_raw_text=1" : "默认脱敏无原文"} />
+              <DetailRow label="请求地址" value={researchExportUrl} />
+              {researchCatalogNote ? <p className="muted">{researchCatalogNote}</p> : null}
+              <section className="guidanceBox" aria-label="科研导出预览">
+                <h4>导出内容预览</h4>
+                {researchState.previewText ? (
+                  <pre className="csvPreview">{researchState.previewText}</pre>
+                ) : (
+                  <p>点击“预览科研导出”可先核对表头与前几行脱敏结构，确认无误后再下载文件。</p>
+                )}
+              </section>
+            </div>
+          </section>
+        </div>
+      </section>
     </section>
   );
 }

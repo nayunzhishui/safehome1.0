@@ -1,6 +1,11 @@
 {
   "file": "courses.json",
-  "root_required": ["version", "boundary_notice", "courses", "pathways"],
+  "root_required": [
+    "version",
+    "boundary_notice",
+    "courses",
+    "pathways"
+  ],
   "lists": [
     {
       "field": "courses",
@@ -30,14 +35,30 @@
         "sections": 3,
         "relation_to_cards_or_programs": 1,
         "learning_objectives": 2,
-        "common_misconceptions": 1,
-        "knowledge_checks": 1,
+        "common_misconceptions": 2,
+        "knowledge_checks": 2,
         "reflection_prompts": 2
-      }
+      },
+      "section_required": [
+        "title",
+        "body",
+        "free_preview",
+        "key_points",
+        "home_practice",
+        "practice_card_id",
+        "video"
+      ]
     },
     {
       "field": "pathways",
-      "item_required": ["id", "title", "audiences", "review_status", "boundary_notice", "nodes"],
+      "item_required": [
+        "id",
+        "title",
+        "audiences",
+        "review_status",
+        "boundary_notice",
+        "nodes"
+      ],
       "item_list_min_lengths": {
         "audiences": 1,
         "nodes": 7

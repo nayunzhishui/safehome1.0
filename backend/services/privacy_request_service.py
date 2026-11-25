@@ -42,7 +42,7 @@ SCOPE_TABLES = {
         "goals", "emotion_diaries", "emotion_thermometer", "assessment_results",
         "student_profiles", "student_profile_followups", "student_sandplay_entries",
         "parent_assessment_submissions", "parent_report_actions", "risk_review_records",
-        "orders", "entitlements",
+        "orders", "entitlements", "records_personal",
     ),
     "feedback_and_training": (
         "feedback_results", "feedback_ledger", "feedback_ledger_actions", "recommendation_snapshots",
@@ -215,6 +215,54 @@ def research_revoked_filter(conn, column: str = "user_id") -> tuple[str, list[st
         return "", []
     placeholders = ",".join("?" for _ in revoked_ids)
     return f"{column} NOT IN ({placeholders})", revoked_ids
+
+
+def authorized_research_user_ids(conn) -> set[str]:
+    rows = conn.execute(
+        "SELECT * FROM consent_records WHERE consent_type IN (?, ?) "
+        "AND COALESCE(source, '') <> 'embedded_parent_assessment' "
+        "ORDER BY COALESCE(subject_id, user_id) ASC, consent_type ASC, event_version DESC, created_at DESC, id DESC",
+        ("anonymous_research", "research_authorization"),
+    ).fetchall()
+    latest_by_key: dict[tuple[str, str], dict] = {}
+    for row in rows:
+        item = row_to_dict(row)
+        subject_id = str(item.get("subject_id") or item.get("user_id") or "")
+        if subject_id:
+            latest_by_key.setdefault((subject_id, item["consent_type"]), item)
+
+    by_user: dict[str, list[dict]] = {}
+    for (user_id, _), item in latest_by_key.items():
+        by_user.setdefault(user_id, []).append(item)
+
+    authorized: set[str] = set()
+    for user_id, items in by_user.items():
+        has_valid = any(
+            bool(item.get("agreed")) and is_verified_participant_event(item, user_id)
+            for item in items
+        )
+        has_revoked = any(
+            not item.get("agreed") or not is_verified_participant_event(item, user_id)
+            for item in items
+        )
+        if has_valid and not has_revoked:
+            authorized.add(user_id)
+    return authorized
+
+
+def research_authorized_filter(conn=None, column: str = "user_id") -> tuple[str, list[str]]:
+    if isinstance(conn, str):
+        column = conn
+        conn = None
+    if conn is None:
+        with get_connection() as db_conn:
+            authorized_ids = sorted(authorized_research_user_ids(db_conn))
+    else:
+        authorized_ids = sorted(authorized_research_user_ids(conn))
+    if not authorized_ids:
+        return "1 = 0", []
+    placeholders = ",".join("?" for _ in authorized_ids)
+    return f"{column} IN ({placeholders})", authorized_ids
 
 
 def export_participant_privacy_summary(user_id: str) -> dict:
@@ -649,6 +697,18 @@ def _table_count(conn, table: str, user_id: str) -> int:
             "SELECT COUNT(*) AS count FROM ai_capability_decisions WHERE actor_id = ?",
             (user_id,),
         )
+    if table == "records_personal":
+        return _count(
+            conn,
+            "SELECT COUNT(*) AS count FROM records WHERE user_id = ? AND module_type IN ('thermometer_anchor', 'deep_report')",
+            (user_id,),
+        )
+    if table == "records":
+        return _count(
+            conn,
+            "SELECT COUNT(*) AS count FROM records WHERE user_id = ? AND (module_type IS NULL OR module_type NOT IN ('thermometer_anchor', 'deep_report'))",
+            (user_id,),
+        )
     if table in DIRECT_USER_TABLES:
         return _count(conn, f"SELECT COUNT(*) AS count FROM {table} WHERE user_id = ?", (user_id,))
     if table == "family_links":
@@ -835,6 +895,16 @@ def _delete_table_rows(
         return conn.execute(
             "UPDATE orders SET user_id = ? WHERE user_id = ?",
             (replacement_user_id, user_id),
+        ).rowcount
+    if table == "records_personal":
+        return conn.execute(
+            "DELETE FROM records WHERE user_id = ? AND module_type IN ('thermometer_anchor', 'deep_report')",
+            (user_id,),
+        ).rowcount
+    if table == "records":
+        return conn.execute(
+            "DELETE FROM records WHERE user_id = ? AND (module_type IS NULL OR module_type NOT IN ('thermometer_anchor', 'deep_report'))",
+            (user_id,),
         ).rowcount
     if table in DIRECT_USER_TABLES:
         return conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,)).rowcount

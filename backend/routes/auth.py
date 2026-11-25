@@ -531,6 +531,7 @@ def auth_capabilities():
                     else "not_configured"
                 ),
             },
+            "student_entry_enabled": bool(current_app.config.get("STUDENT_ENTRY_ENABLED", True)),
             "privacy_notice": "能力检查不返回 openid、手机号、令牌或密钥。",
         }
     )
@@ -552,6 +553,8 @@ def register():
         return fail("validation_error", "密码至少需要 8 个字符", status=400)
     if role not in PUBLIC_REGISTER_ROLES:
         return fail("validation_error", "公开注册仅支持家长或学生账号", status=400)
+    if role == "student" and not current_app.config.get("STUDENT_ENTRY_ENABLED", True):
+        return fail("student_entry_disabled", "当前版本仅面向家长开放注册。", status=403)
 
     timestamp = now_iso()
     user_id = new_id("user")

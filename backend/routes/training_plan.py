@@ -20,6 +20,13 @@ from database import (
 )
 from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
+from services.participant_safeguard_service import (
+    ParticipantSafeguardError,
+    assert_participant_capability,
+    safeguards_enforced,
+)
+from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
+from services.risk_service import check_text_risk
 from services.training_recommendation_service import (
     ADAPTIVE_STRATEGY_VERSION,
     LEGACY_STRATEGY_VERSION,
@@ -489,11 +496,17 @@ def save_training_plan_assignment():
         user_id = resolve_actor_user_id(payload=payload)
     except AuthError as exc:
         return auth_error_response(exc)
+    if safeguards_enforced():
+        try:
+            assert_participant_capability(user_id, "sensitive_text")
+        except ParticipantSafeguardError as exc:
+            return fail(exc.code, exc.message, status=exc.status, details=exc.details)
 
     assignment, error = _normalize_assignment(payload)
     if error:
         return fail(error[0], error[1], status=400)
 
+    risk_result = check_text_risk(assignment["goal_text"], source="training_plan_assignment")
     timestamp = now_iso()
     with get_connection() as conn:
         existing = conn.execute(
@@ -530,6 +543,10 @@ def save_training_plan_assignment():
                     timestamp,
                 ),
             )
+        if should_create_risk_review(risk_result):
+            ensure_risk_review_record(
+                conn, user_id, "training_plan_assignment", record_id, risk_result, repeatable_source=True,
+            )
         write_audit_log(
             conn,
             action="training_plan_assignment_saved",
@@ -545,11 +562,13 @@ def save_training_plan_assignment():
         )
         conn.commit()
 
-    return ok(
-        {
-            "id": record_id,
-            "user_id": user_id,
-            **(assignment_schedule(assignment) or assignment),
-            "updated_at": timestamp,
-        }
-    )
+    response_data = {
+        "id": record_id,
+        "user_id": user_id,
+        **(assignment_schedule(assignment) or assignment),
+        "updated_at": timestamp,
+        "risk_level": risk_result["risk_level"],
+    }
+    if risk_result.get("risk_level") == "high":
+        response_data["safe_response"] = risk_result.get("safe_response")
+    return ok(response_data)

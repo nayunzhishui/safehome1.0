@@ -11,7 +11,7 @@ function dateText(value) {
 }
 
 Component({
-  options: { styleIsolation: "apply-shared" },
+  options: { styleIsolation: "apply-shared", multipleSlots: true },
   data: {
     reminderOptions: ["不提醒", "仅站内提醒", "微信订阅提醒"],
     joints: progressJoints(1, 8),

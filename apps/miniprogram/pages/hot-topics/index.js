@@ -1,165 +1,716 @@
-const topics = [
-  {
-    id: "exam-setback",
-    scene: "成绩不理想时，先接住失落，再谈下一步。",
-    title: "孩子考试失利后，家长第一句话怎么说？",
-    tag: "考试压力",
-    readTime: "4 分钟阅读",
-    summary: "成绩不理想时，第一句话常常决定后面对话能不能继续。这个案例提供一个更稳的开场方式。",
-    situation: "孩子拿到不理想的成绩，家长看到后很着急，也担心孩子后面更难跟上。",
-    usualResponse: "常见反应是马上分析原因、指出问题，或者把一次成绩和未来联系得很重。",
-    supportiveResponse: "可以先回应孩子可能有的失落，再约定晚一点一起看下一步怎么补。",
-    practiceCard: {
-      title: "情绪觉察",
-      subtitle: "先把感受说清楚，再进入讨论",
-      tag: "新手",
-      duration: "3-5 分钟",
-      scenario: "考试失利、情绪低落",
-      tags: "emotion_awareness,exam_stress",
-    },
-  },
-  {
-    id: "emotion-outburst",
-    scene: "情绪最高的时候，先停下来，再回应。",
-    title: "孩子发脾气时，为什么讲道理没用？",
-    tag: "情绪爆发",
-    readTime: "4 分钟阅读",
-    summary: "孩子情绪升高时，大脑很难立刻接收道理。这个案例帮助家长先稳定现场，再慢慢进入问题讨论。",
-    situation: "孩子因为作业或规则突然发脾气，家长越解释，孩子声音越大，双方都更难停下来。",
-    usualResponse: "常见反应是马上讲道理、要求孩子冷静，或者用更大的声音压住现场。",
-    supportiveResponse: "可以先降低语言密度，用一句情绪确认和一个短暂停顿，让双方都有一点缓冲。",
-    practiceCard: {
-      title: "暂停训练",
-      subtitle: "在继续回应前，先给自己一个停顿",
-      tag: "推荐",
-      duration: "3-5 分钟",
-      scenario: "情绪爆发、声音升高前",
-      tags: "high_emotion_intensity,emotional_behavior",
-    },
-  },
-  {
-    id: "communication-stuck",
-    scene: "孩子不愿说时，先换一种更容易被听见的表达。",
-    title: "如何用非评判的方式陪伴孩子？",
-    tag: "亲子沟通",
-    readTime: "5 分钟阅读",
-    summary: "当孩子沉默、顶嘴或不回应时，家长可以先换一种更容易被听见的表达，而不是马上追问原因。",
-    situation: "家长想了解孩子发生了什么，但孩子不愿意说。家长越追问，孩子越回避。",
-    usualResponse: "常见反应是不断追问、解释自己是为孩子好，或者把沉默理解成不尊重。",
-    supportiveResponse: "可以先降低问题强度，用一句观察和一个可选择的问题开始。",
-    practiceCard: {
-      title: "非评判陪伴",
-      subtitle: "先接住情绪，再讨论问题",
-      tag: "推荐",
-      duration: "5-10 分钟",
-      scenario: "沟通卡住、冲突后",
-      tags: "judgmental_language,validation",
-    },
-  },
-  {
-    id: "repair-after-conflict",
-    scene: "冲突后先做一个小的修复动作。",
-    title: "亲子冲突后，如何重新连接？",
-    tag: "关系修复",
-    readTime: "5 分钟阅读",
-    summary: "冲突后不需要马上讲清所有道理，可以先做一个小的修复动作，让关系重新有一点空间。",
-    situation: "双方都说了重话，后来家长有点后悔，但又不知道怎么重新开口。",
-    usualResponse: "常见反应是装作没发生，或者再次强调自己当时为什么生气。",
-    supportiveResponse: "可以先用一句简短的话承认刚才不容易，再邀请孩子晚一点继续说。",
-    practiceCard: {
-      title: "关系修复",
-      subtitle: "冲突后重新连接",
-      tag: "适合",
-      duration: "5-10 分钟",
-      scenario: "争吵后、冷场后",
-      tags: "repair,conflict",
-    },
-  },
-  {
-    id: "homework-delay",
-    scene: "先把任务放小，再约定一个很短的开始。",
-    title: "写作业拖延时，家长如何减少指责？",
-    tag: "亲子沟通",
-    readTime: "3 分钟阅读",
-    summary: "当孩子迟迟没有开始写作业时，家长很容易从提醒变成催促。这个案例帮助你先看见情绪，再选择一个更小的回应动作。",
-    situation: "孩子说马上写，但过了一会儿还没有开始。家长提醒几次后，声音慢慢变大，孩子也开始不耐烦。",
-    usualResponse: "常见反应是继续催促、反复讲道理，或者把这件事升级成态度问题。",
-    supportiveResponse: "可以先把任务放小一点，先说出看到的状态，再和孩子约定一个很短的开始动作。",
-    practiceCard: {
-      title: "暂停训练",
-      subtitle: "在继续提醒前，先给自己一个停顿",
-      tag: "推荐",
-      duration: "3-5 分钟",
-      scenario: "作业拖延、反复催促前",
-      tags: "emotional_behavior,repeated_urging",
-    },
-  },
-  {
-    id: "adolescent-distance",
-    scene: "少一点追问，用低压力的方式保持连接。",
-    title: "青春期孩子越来越少说话，家长可以怎么靠近？",
-    tag: "青春期",
-    readTime: "5 分钟阅读",
-    summary: "青春期的沉默不一定代表拒绝家长。这个案例帮助家长减少追问，用更低压力的方式保持连接。",
-    situation: "孩子回家后不太说话，家长想了解近况，但问得越多，孩子越简单回答。",
-    usualResponse: "常见反应是连续追问、要求孩子必须说清楚，或者把沉默理解成不尊重。",
-    supportiveResponse: "可以把问题变小，先表达愿意陪在旁边，再给孩子选择什么时候说。",
-    practiceCard: {
-      title: "非评判陪伴",
-      subtitle: "先接住孩子的状态，再等待合适时机",
-      tag: "适合",
-      duration: "5-10 分钟",
-      scenario: "青春期沟通、孩子沉默",
-      tags: "judgmental_language,validation",
-    },
-  },
-];
+const { createSafeHomeApi } = require("../../services/api");
+const { pathFor } = require("../../utils/contentRoute");
+const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
+const { FEATURED_CARDS_FALLBACK, loadTonightPhrases, saveTonightPhrase } = require("../../utils/perfectionismFlow");
+const { createGentleSpeaker } = require("../../utils/companionGuides");
+
+const api = createSafeHomeApi();
+
+const SOURCE_LABELS = {
+  example: "示例故事",
+  literature: "研究文献整理",
+  ai_assisted: "AI 辅助生成",
+  clinical_consensus: "专业共识整理",
+};
+
+function resolveSourceLabel(item = {}) {
+  if (item.source_label) return item.source_label;
+  if (item.is_example) return "示例故事";
+  return SOURCE_LABELS[item.source_type] || "研究文献整理";
+}
+
+function extractReplyQuote(guide = "") {
+  const text = String(guide || "").trim();
+  if (!text) return "";
+  const matches = text.match(/“([^”]{8,90})”/g);
+  if (matches && matches.length) {
+    return matches[matches.length - 1];
+  }
+  return text;
+}
+
+function decorateCard(item = {}) {
+  const rawCategory = item.category || "常见疑问";
+  const categoryDisplay = rawCategory === "知识卡" ? "常见疑问" : rawCategory;
+  const deep = item.deep_read && typeof item.deep_read === "object" ? item.deep_read : {};
+  const evidencePlain = String(deep.evidence_plain || "").trim();
+  const replyQuote = extractReplyQuote(deep.child_response_guide || "");
+  const tonightStep = String(deep.tonight_micro_step || "").trim();
+  const authorityText = String(item.authority_source || "").trim();
+  return {
+    ...item,
+    scene: item.scene || "日常陪伴",
+    category: rawCategory,
+    categoryDisplay,
+    coreBody: String(item.body || "").trim(),
+    evidencePlain,
+    replyQuote,
+    tonightStep,
+    authorityText,
+    sourceLabel: resolveSourceLabel(item),
+  };
+}
+
+function decorateStory(item = {}) {
+  return {
+    ...item,
+    tag: item.tag || item.scene || "陪伴故事",
+    readTime: item.read_time || item.readTime || "4 分钟阅读",
+    usualResponse: item.usual_response || item.usualResponse || "",
+    supportiveResponse: item.supportive_response || item.supportiveResponse || "",
+    sourceLabel: resolveSourceLabel(item),
+  };
+}
+
+function uniqueTags(items, key) {
+  const tags = ["全部"];
+  items.forEach((item) => {
+    const val = item && item[key];
+    if (val && !tags.includes(val)) tags.push(val);
+  });
+  return tags;
+}
 
 Page({
   data: {
-    activeTag: "全部",
-    tags: ["全部", "考试压力", "情绪爆发", "亲子沟通", "关系修复", "青春期"],
-    topics,
-    visibleTopics: topics,
-    selectedTopic: topics[0],
+    loading: true,
+    errorMessage: "",
+    boundaryNotice: "",
+    activeTab: "topic", // topic | cards | stories | phrases
+    requestedId: "",
+    // 养育完美主义专题（Figma 717:15）
+    topicVideoOpen: false,
+    topicFeaturedCards: FEATURED_CARDS_FALLBACK,
+    topicCardCount: 12,
+    topicSceneName: "养育完美主义",
+    // 知识卡与双版本手账海报
+    cards: [],
+    cardTags: ["全部"],
+    activeCardTag: "全部",
+    visibleCards: [],
+    selectedCard: null,
+    posterEdition: "watercolor", // watercolor | celadon
+    activePosterUrl: "",
+    posterLoadError: false,
+    // 陪伴故事
+    stories: [],
+    storyTags: ["全部"],
+    activeStoryTag: "全部",
+    visibleStories: [],
+    selectedStory: null,
+    nextSteps: [],
+    // 说法速查（10 场景 / 186 句 / 48 换法 / 60 原声）
+    phraseLoaded: false,
+    phraseBoundary: "",
+    phraseScenes: [],
+    phraseSceneMeta: {},
+    allPhrases: [],
+    allSwaps: [],
+    allVoices: [],
+    activePhraseScene: "",
+    currentSceneMeta: null,
+    sceneSwaps: [],
+    swapIndex: 0,
+    swapIndexDisplay: "01",
+    swapTotalDisplay: "01",
+    currentSwap: null,
+    swapFlipped: false,
+    swapFlipping: false,
+    swapSpeaking: false,
+    swapSubtitle: "",
+    tonightPhrases: [],
+    currentSwapSaved: false,
+    sceneVoices: [],
+    voiceIndex: 0,
+    currentVoice: null,
+    sceneAllPhrases: [],
+    scenePhraseTotal: 0,
+    phraseGroups: ["全部"],
+    activePhraseGroup: "全部",
+    showAllScenePhrases: false,
+    visibleScenePhrases: [],
+    hiddenPhraseCount: 0,
+    scenePhrasesPreview: [],
+    // 分享长图
+    shareCanvasHeight: 1200,
+    exportingCard: false,
   },
 
-  onLoad(options) {
-    // 指定案例时停在它的主题下；直接进入时停在“全部”（Figma 655:2053）。
-    const selected = topics.find((topic) => topic.id === options.id);
-    if (!selected) return;
+  swapSpeaker: null,
+  swapFlipTimer: null,
+
+  onLoad(options = {}) {
+    this.swapSpeaker = createGentleSpeaker();
+    const allowedTabs = ["topic", "cards", "stories", "phrases"];
+    const tab = allowedTabs.includes(options.tab) ? options.tab : "";
+    const requestedId = decodeURIComponent(options.id || "");
     this.setData({
-      selectedTopic: selected,
-      activeTag: selected.tag,
-      visibleTopics: topics.filter((topic) => topic.tag === selected.tag),
+      activeTab: tab || (requestedId ? "stories" : "topic"),
+      requestedId,
     });
+    this.loadLibrary();
+  },
+
+  onHide() {
+    this.stopSwapMedia();
+  },
+
+  onUnload() {
+    this.stopSwapMedia();
+  },
+
+  stopSwapMedia() {
+    if (this.swapFlipTimer) {
+      clearTimeout(this.swapFlipTimer);
+      this.swapFlipTimer = null;
+    }
+    if (this.swapSpeaker) {
+      this.swapSpeaker.stop((state) => {
+        this.setData({ swapSpeaking: state.speaking, swapSubtitle: state.subtitle });
+      });
+    }
+  },
+
+  async loadLibrary() {
+    this.setData({ loading: true, errorMessage: "" });
+    try {
+      const [payload, phrasePayload] = await Promise.all([
+        api.getContentLibrary(),
+        api.getPhraseLibrary().catch(() => null),
+      ]);
+      const cards = ((payload && payload.knowledge_cards) || []).map(decorateCard);
+      const stories = ((payload && payload.stories) || []).map(decorateStory);
+      const cardTags = uniqueTags(cards, "scene");
+      const storyTags = uniqueTags(stories, "tag");
+
+      const reqId = this.data.requestedId;
+      const matchedStory = reqId ? stories.find((item) => item.id === reqId) : null;
+      const matchedCard = !matchedStory && reqId ? cards.find((item) => item.id === reqId) : null;
+
+      let activeTab = this.data.activeTab;
+      if (matchedStory) activeTab = "stories";
+      else if (matchedCard) activeTab = "cards";
+      else if (!cards.length && stories.length && activeTab === "cards") activeTab = "stories";
+
+      const activeCardTag = matchedCard ? matchedCard.scene : "全部";
+      const visibleCards = activeCardTag === "全部" ? cards : cards.filter((item) => item.scene === activeCardTag);
+      const selectedCard = matchedCard || visibleCards[0] || cards[0] || null;
+
+      const activeStoryTag = matchedStory ? matchedStory.tag : "全部";
+      const visibleStories = activeStoryTag === "全部" ? stories : stories.filter((item) => item.tag === activeStoryTag);
+      const selectedStory = matchedStory || visibleStories[0] || stories[0] || null;
+
+      // 整理说法库数据
+      const rawScenes = (phrasePayload && Array.isArray(phrasePayload.scenes) ? phrasePayload.scenes : []);
+      const phraseScenes = rawScenes.map((s) => s.scene).filter(Boolean);
+      const phraseSceneMeta = {};
+      rawScenes.forEach((s) => {
+        if (s && s.scene) phraseSceneMeta[s.scene] = s;
+      });
+      const allPhrases = (phrasePayload && Array.isArray(phrasePayload.phrases) ? phrasePayload.phrases : []);
+      const allSwaps = (phrasePayload && Array.isArray(phrasePayload.swaps) ? phrasePayload.swaps : []);
+      const allVoices = (phrasePayload && Array.isArray(phrasePayload.parent_voices) ? phrasePayload.parent_voices : []);
+      const firstPhraseScene = phraseScenes[0] || "";
+
+      const topicCards = cards.filter((item) => String(item.scene || "").includes("完美主义") || String(item.id || "").startsWith("K-5") || String(item.id || "").startsWith("K-6"));
+      const perfectionismCards = topicCards.filter((item) => {
+        const num = Number(String(item.id || "").replace(/^K-/, ""));
+        return String(item.scene || "").includes("完美主义") || (num >= 53 && num <= 64);
+      });
+      const topicSceneName = (perfectionismCards[0] && perfectionismCards[0].scene) || "养育完美主义";
+      const topicFeaturedCards = perfectionismCards.length >= 3
+        ? perfectionismCards.slice(0, 3).map((item) => ({
+            id: item.id,
+            title: item.title,
+            subtitle: item.categoryDisplay || "专题知识卡",
+          }))
+        : FEATURED_CARDS_FALLBACK;
+
+      this.setData({
+        loading: false,
+        boundaryNotice: (payload && payload.boundary_notice) || "",
+        activeTab,
+        topicFeaturedCards,
+        topicCardCount: perfectionismCards.length || 12,
+        topicSceneName,
+        cards,
+        cardTags,
+        activeCardTag,
+        visibleCards,
+        selectedCard,
+        activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
+        posterLoadError: false,
+        stories,
+        storyTags,
+        activeStoryTag,
+        visibleStories,
+        selectedStory,
+        phraseLoaded: Boolean(phraseScenes.length),
+        phraseBoundary: (phrasePayload && phrasePayload.boundary_notice) || "",
+        phraseScenes,
+        phraseSceneMeta,
+        allPhrases,
+        allSwaps,
+        allVoices,
+      });
+
+      if (firstPhraseScene) {
+        this.applyPhraseScene(firstPhraseScene);
+      }
+
+      if (activeTab === "stories" && selectedStory) {
+        this.loadNextSteps(selectedStory.id);
+      } else {
+        this.setData({ nextSteps: [] });
+      }
+    } catch (error) {
+      this.setData({
+        loading: false,
+        errorMessage: (error && error.message) || "内容库暂时没能加载，请检查网络后重试。",
+      });
+    }
+  },
+
+  padTwo(n) {
+    return String(Math.max(1, Number(n) || 1)).padStart(2, "0");
+  },
+
+  resolvePosterUrl(card, edition = "watercolor") {
+    if (!card || !card.id || typeof api.buildPosterImageUrl !== "function") return "";
+    return api.buildPosterImageUrl(edition, card.id);
+  },
+
+  computeVisiblePhrases(scenePhrases, group = "全部", showAll = false) {
+    const filtered = group === "全部"
+      ? scenePhrases
+      : scenePhrases.filter((it) => it && it.group === group);
+    const limit = showAll ? filtered.length : 4;
+    const visible = filtered.slice(0, limit);
+    return {
+      visibleScenePhrases: visible,
+      hiddenPhraseCount: Math.max(0, filtered.length - visible.length),
+      scenePhrasesPreview: visible,
+    };
+  },
+
+  applyPhraseScene(scene) {
+    this.stopSwapMedia();
+    const meta = this.data.phraseSceneMeta[scene] || null;
+    const swaps = this.data.allSwaps.filter((it) => it.scene === scene);
+    const voices = this.data.allVoices.filter((it) => it.scene === scene);
+    const sceneAllPhrases = this.data.allPhrases.filter((it) => it.scene === scene);
+    const phraseGroups = uniqueTags(sceneAllPhrases, "group");
+    const slice = this.computeVisiblePhrases(sceneAllPhrases, "全部", false);
+    const savedList = loadTonightPhrases();
+    const firstSwap = swaps[0] || null;
+    this.setData({
+      activePhraseScene: scene,
+      currentSceneMeta: meta,
+      sceneSwaps: swaps,
+      swapIndex: 0,
+      swapIndexDisplay: this.padTwo(1),
+      swapTotalDisplay: this.padTwo(swaps.length),
+      currentSwap: firstSwap,
+      swapFlipped: false,
+      tonightPhrases: savedList,
+      currentSwapSaved: Boolean(firstSwap && savedList.includes(firstSwap.better_phrase)),
+      sceneVoices: voices,
+      voiceIndex: 0,
+      currentVoice: voices[0] || null,
+      sceneAllPhrases,
+      scenePhraseTotal: sceneAllPhrases.length,
+      phraseGroups,
+      activePhraseGroup: "全部",
+      showAllScenePhrases: false,
+      ...slice,
+    });
+  },
+
+  selectPhraseGroup(event) {
+    const group = event.currentTarget.dataset.group || "全部";
+    const slice = this.computeVisiblePhrases(this.data.sceneAllPhrases || [], group, false);
+    this.setData({
+      activePhraseGroup: group,
+      showAllScenePhrases: false,
+      ...slice,
+    });
+  },
+
+  toggleExpandPhrases() {
+    const nextShowAll = !this.data.showAllScenePhrases;
+    const slice = this.computeVisiblePhrases(
+      this.data.sceneAllPhrases || [],
+      this.data.activePhraseGroup || "全部",
+      nextShowAll,
+    );
+    this.setData({
+      showAllScenePhrases: nextShowAll,
+      ...slice,
+    });
+  },
+
+  copyPhrase(event) {
+    const text = String(event.currentTarget.dataset.text || "").trim();
+    if (!text) return;
+    if (typeof wx.setClipboardData === "function") {
+      wx.setClipboardData({
+        data: text,
+        success: () => wx.showToast({ title: "已复制这句温和说法", icon: "none" }),
+      });
+    }
+  },
+
+  switchPosterEdition(event) {
+    const edition = event.currentTarget.dataset.edition === "celadon" ? "celadon" : "watercolor";
+    if (edition === this.data.posterEdition) return;
+    this.setData({
+      posterEdition: edition,
+      activePosterUrl: this.resolvePosterUrl(this.data.selectedCard, edition),
+      posterLoadError: false,
+    });
+  },
+
+  onPosterImageError() {
+    this.setData({ posterLoadError: true });
+  },
+
+  previewKnowledgePosters() {
+    const card = this.data.selectedCard;
+    if (!card || this.data.posterLoadError) return;
+    const wcUrl = this.resolvePosterUrl(card, "watercolor");
+    const celUrl = this.resolvePosterUrl(card, "celadon");
+    const current = this.data.posterEdition === "celadon" ? celUrl : wcUrl;
+    const urls = [wcUrl, celUrl].filter(Boolean);
+    if (urls.length && typeof wx.previewImage === "function") {
+      wx.previewImage({ current: current || urls[0], urls });
+    }
+  },
+
+  saveActivePoster() {
+    const url = this.data.activePosterUrl;
+    if (!url || this.data.posterLoadError || typeof wx.downloadFile !== "function") {
+      this.exportKnowledgeCard();
+      return;
+    }
+    if (this.data.exportingCard) return;
+    this.setData({ exportingCard: true });
+    wx.downloadFile({
+      url,
+      success: (res) => {
+        if (res && res.statusCode === 200 && res.tempFilePath) {
+          if (typeof wx.saveImageToPhotosAlbum === "function") {
+            wx.saveImageToPhotosAlbum({
+              filePath: res.tempFilePath,
+              success: () => {
+                this.setData({ exportingCard: false });
+                wx.showToast({ title: "已保存海报到相册", icon: "success" });
+              },
+              fail: () => {
+                this.setData({ exportingCard: false });
+                wx.showToast({ title: "请长按大图保存", icon: "none" });
+                this.previewKnowledgePosters();
+              },
+            });
+            return;
+          }
+        }
+        this.setData({ exportingCard: false });
+        this.exportKnowledgeCard();
+      },
+      fail: () => {
+        this.setData({ exportingCard: false });
+        this.exportKnowledgeCard();
+      },
+    });
+  },
+
+  switchTab(event) {
+    const tab = event.currentTarget.dataset.tab;
+    if (!tab || tab === this.data.activeTab) return;
+    this.stopSwapMedia();
+    this.setData({ activeTab: tab });
+    if (tab === "stories" && this.data.selectedStory) {
+      this.loadNextSteps(this.data.selectedStory.id);
+    } else {
+      this.setData({ nextSteps: [] });
+    }
   },
 
   selectTag(event) {
-    const tag = event.currentTarget.dataset.tag;
-    const visibleTopics = tag === "全部" ? topics : topics.filter((topic) => topic.tag === tag);
+    const tag = event.currentTarget.dataset.tag || "全部";
+    if (this.data.activeTab === "cards") {
+      const visibleCards = tag === "全部" ? this.data.cards : this.data.cards.filter((item) => item.scene === tag);
+      const nextCard = visibleCards[0] || this.data.cards[0] || null;
+      this.setData({
+        activeCardTag: tag,
+        visibleCards,
+        selectedCard: nextCard,
+        activePosterUrl: this.resolvePosterUrl(nextCard, this.data.posterEdition),
+        posterLoadError: false,
+      });
+      return;
+    }
+    if (this.data.activeTab === "phrases") {
+      this.applyPhraseScene(tag);
+      return;
+    }
+    const visibleStories = tag === "全部" ? this.data.stories : this.data.stories.filter((item) => item.tag === tag);
+    const selectedStory = visibleStories[0] || this.data.stories[0] || null;
     this.setData({
-      activeTag: tag,
-      visibleTopics,
-      selectedTopic: visibleTopics[0] || topics[0],
+      activeStoryTag: tag,
+      visibleStories,
+      selectedStory,
+    });
+    if (selectedStory) this.loadNextSteps(selectedStory.id);
+  },
+
+  toggleSwapFlip() {
+    if (this.data.swapFlipping) return;
+    this.stopSwapMedia();
+    const targetFlipped = !this.data.swapFlipped;
+    this.setData({ swapFlipping: true });
+    this.swapFlipTimer = setTimeout(() => {
+      this.setData({ swapFlipped: targetFlipped }, () => {
+        this.swapFlipTimer = setTimeout(() => {
+          this.setData({ swapFlipping: false });
+          this.swapFlipTimer = null;
+        }, 30);
+      });
+    }, 170);
+  },
+
+  toggleSwapReadAlong() {
+    const swap = this.data.currentSwap;
+    if (!swap || !swap.better_phrase) return;
+    if (!this.swapSpeaker) this.swapSpeaker = createGentleSpeaker();
+    if (this.data.swapSpeaking) {
+      this.swapSpeaker.stop((state) => {
+        this.setData({ swapSpeaking: state.speaking, swapSubtitle: state.subtitle });
+      });
+      return;
+    }
+    if (!this.data.swapFlipped) {
+      this.setData({ swapFlipped: true });
+    }
+    const audioUrl = swap.audio_url && typeof api.buildMediaUrl === "function"
+      ? api.buildMediaUrl(swap.audio_url)
+      : (swap.audio_url || "");
+    const readText = `先停三秒，放轻语气试着这样说。${swap.better_phrase}`;
+    this.swapSpeaker.play({
+      audioUrl,
+      text: readText,
+      onStateChange: (state) => {
+        this.setData({
+          swapSpeaking: Boolean(state.speaking),
+          swapSubtitle: state.subtitle || "",
+        });
+      },
     });
   },
 
-  selectTopic(event) {
+  saveCurrentSwapTonight() {
+    const swap = this.data.currentSwap;
+    if (!swap || !swap.better_phrase) return;
+    const next = saveTonightPhrase(swap.better_phrase);
+    this.setData({
+      tonightPhrases: next,
+      currentSwapSaved: true,
+    });
+    wx.showToast({ title: "已收藏为今晚想试的一句", icon: "none" });
+  },
+
+  nextSwap() {
+    const list = this.data.sceneSwaps || [];
+    if (list.length <= 1) return;
+    this.stopSwapMedia();
+    const nextIdx = (this.data.swapIndex + 1) % list.length;
+    const nextSwap = list[nextIdx];
+    const saved = this.data.tonightPhrases || [];
+    this.setData({
+      swapIndex: nextIdx,
+      swapIndexDisplay: this.padTwo(nextIdx + 1),
+      currentSwap: nextSwap,
+      swapFlipped: false,
+      swapFlipping: false,
+      currentSwapSaved: Boolean(nextSwap && saved.includes(nextSwap.better_phrase)),
+    });
+  },
+
+  nextVoice() {
+    const list = this.data.sceneVoices || [];
+    if (list.length <= 1) return;
+    const nextIdx = (this.data.voiceIndex + 1) % list.length;
+    this.setData({ voiceIndex: nextIdx, currentVoice: list[nextIdx] });
+  },
+
+  selectCard(event) {
     const id = event.currentTarget.dataset.id;
-    const selectedTopic = topics.find((topic) => topic.id === id);
-    if (!selectedTopic) return;
-    // 列表较长时，点选后把拆解卡滚到眼前。
-    this.setData({ selectedTopic }, () => {
-      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ selector: ".topic-breakdown", duration: 300 });
+    const selectedCard = this.data.cards.find((item) => item.id === id);
+    if (!selectedCard) return;
+    this.setData({
+      selectedCard,
+      activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
+      posterLoadError: false,
+    }, () => {
+      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ selector: ".topic-breakdown", duration: 280 });
     });
   },
 
-  openPractice() {
-    const tags = this.data.selectedTopic.practiceCard.tags;
-    wx.navigateTo({
-      url: `/pages/training-card/index?tags=${encodeURIComponent(tags)}`,
+  selectStory(event) {
+    const id = event.currentTarget.dataset.id;
+    const selectedStory = this.data.stories.find((item) => item.id === id);
+    if (!selectedStory) return;
+    this.setData({ selectedStory }, () => {
+      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ selector: ".topic-breakdown", duration: 280 });
     });
+    this.loadNextSteps(selectedStory.id);
+  },
+
+  loadNextSteps(storyId) {
+    if (!storyId) {
+      this.setData({ nextSteps: [] });
+      return;
+    }
+    api.getContentMapNextStep(`story:${storyId}`)
+      .then((res) => {
+        if (this.data.selectedStory && this.data.selectedStory.id === storyId) {
+          this.setData({ nextSteps: (res && Array.isArray(res.next) ? res.next : []) });
+        }
+      })
+      .catch(() => {
+        if (this.data.selectedStory && this.data.selectedStory.id === storyId) {
+          this.setData({ nextSteps: [] });
+        }
+      });
+  },
+
+  openNextStepTarget(event) {
+    const nextId = event.currentTarget.dataset.nextId || "";
+    const url = pathFor(nextId);
+    if (url) {
+      wx.navigateTo({ url });
+      return;
+    }
+    wx.switchTab({ url: "/pages/training/index" });
+  },
+
+  openCardById(event) {
+    const cardId = event.currentTarget.dataset.cardId || "";
+    if (!cardId) return;
+    const url = pathFor(`card:${cardId}`);
+    if (url) {
+      wx.navigateTo({ url });
+      return;
+    }
+    wx.switchTab({ url: "/pages/training/index" });
+  },
+
+  exportKnowledgeCard() {
+    const card = this.data.selectedCard;
+    if (!card || this.data.exportingCard) return;
+    const blocks = [
+      {
+        kind: "quote",
+        title: `${card.scene}`,
+        lines: wrapText(card.coreBody || card.body || "", 24),
+      },
+    ];
+    if (card.evidencePlain) {
+      blocks.push({
+        kind: "note",
+        title: "研究与标准",
+        lines: wrapText(card.evidencePlain, 24),
+      });
+    }
+    if (card.replyQuote) {
+      blocks.push({
+        kind: "body",
+        title: "遇冷脸或顶嘴时，顺手接一句",
+        lines: wrapText(card.replyQuote, 24),
+      });
+    }
+    if (card.tonightStep || card.next_title) {
+      blocks.push({
+        kind: "practice",
+        title: "今晚一分钟试做",
+        lines: wrapText(card.tonightStep || card.next_title, 24),
+      });
+    }
+    drawAndExportLongImage({
+      context: this,
+      canvasId: "knowledgeCardShareCanvas",
+      headerKicker: `${card.scene || "日常陪伴"}`,
+      title: card.title || "家庭陪伴手账",
+      subtitle: card.authorityText || "",
+      blocks,
+      footnote: card.authorityText ? `权威参考：${card.authorityText}` : "日常情绪理解与亲子沟通参考 · 非医疗诊断",
+      previewOnSuccess: false,
+      onHeight: (height, done) => this.setData({ shareCanvasHeight: height, exportingCard: true }, done),
+      onSuccess: (tempFilePath) => {
+        this.setData({ exportingCard: false });
+        if (typeof wx.saveImageToPhotosAlbum === "function") {
+          wx.saveImageToPhotosAlbum({
+            filePath: tempFilePath,
+            success: () => wx.showToast({ title: "已保存到相册", icon: "success" }),
+            fail: () => {
+              wx.showToast({ title: "请长按预览图保存", icon: "none" });
+              if (typeof wx.previewImage === "function") {
+                wx.previewImage({ current: tempFilePath, urls: [tempFilePath] });
+              }
+            },
+          });
+        } else if (typeof wx.previewImage === "function") {
+          wx.previewImage({ current: tempFilePath, urls: [tempFilePath] });
+        }
+      },
+      onFail: () => {
+        this.setData({ exportingCard: false });
+        wx.showToast({ title: "分享卡片生成失败，请稍后重试", icon: "none" });
+      },
+    });
+  },
+
+  toggleTopicVideo() {
+    this.setData({ topicVideoOpen: !this.data.topicVideoOpen });
+  },
+
+  openTopicCard(event) {
+    const id = event.currentTarget.dataset.id || "";
+    const cards = this.data.cards || [];
+    const matched = cards.find((item) => item.id === id) || cards[0] || null;
+    const tag = (matched && matched.scene) || "全部";
+    const visibleCards = tag === "全部" ? cards : cards.filter((item) => item.scene === tag);
+    this.setData({
+      activeTab: "cards",
+      activeCardTag: tag,
+      visibleCards: visibleCards.length ? visibleCards : cards,
+      selectedCard: matched,
+      activePosterUrl: this.resolvePosterUrl(matched, this.data.posterEdition),
+      posterLoadError: false,
+    }, () => {
+      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ selector: ".topic-breakdown", duration: 280 });
+    });
+  },
+
+  openAllTopicCards() {
+    const cards = this.data.cards || [];
+    const sceneName = this.data.topicSceneName || "养育完美主义";
+    const hasScene = (this.data.cardTags || []).includes(sceneName);
+    const activeCardTag = hasScene ? sceneName : "全部";
+    const visibleCards = activeCardTag === "全部" ? cards : cards.filter((item) => item.scene === activeCardTag);
+    const selectedCard = visibleCards[0] || cards[0] || null;
+    this.setData({
+      activeTab: "cards",
+      activeCardTag,
+      visibleCards,
+      selectedCard,
+      activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
+      posterLoadError: false,
+    });
+  },
+
+  startPerfectionismSelfCheck() {
+    wx.navigateTo({ url: "/pages/therapeutic-assessment-issue/index?mode=self_check" });
   },
 
   goHome() {

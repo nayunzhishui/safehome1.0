@@ -1,138 +1,245 @@
-<view class="p3-page plan-page" role="main" aria-label="个性化训练方案">
-  <view class="p3-card plan-rhythm">
-    <view class="plan-rhythm__head">
-      <text class="p3-action-title plan-rhythm__title" role="heading" aria-level="1">安排练习节奏</text>
-      <status-pill label="{{assignment.agreement_status === 'researcher_confirmed' ? '已共同确认' : '本人设置'}}" tone="success" />
-    </view>
-    <text class="p3-body-compact">先选一个当前可承受的频率，之后可以随时调整。</text>
-
-    <text class="p3-meta">当前阶段</text>
-    <view class="p3-segment" role="radiogroup" aria-label="当前阶段">
-      <button
-        wx:for="{{phaseOptions}}"
-        wx:key="value"
-        class="p3-segment__item {{assignment.phase === item.value ? 'p3-segment__item--active' : ''}}"
-        role="radio"
-        aria-checked="{{assignment.phase === item.value}}"
-        data-field="phase"
-        data-value="{{item.value}}"
-        bindtap="selectAssignmentOption"
-      >{{item.label}}</button>
-    </view>
-
-    <text class="p3-meta">练习频率</text>
-    <view class="plan-chips" role="radiogroup" aria-label="练习频率">
-      <button
-        wx:for="{{cadenceOptions}}"
-        wx:key="value"
-        class="p3-chip {{assignment.cadence === item.value ? 'p3-chip--selected' : ''}}"
-        role="radio"
-        aria-checked="{{assignment.cadence === item.value}}"
-        data-field="cadence"
-        data-value="{{item.value}}"
-        bindtap="selectAssignmentOption"
-      >{{item.label}}</button>
-    </view>
-
-    <view class="p3-field">
-      <text class="p3-field__label">开始日期</text>
-      <picker aria-label="选择练习开始日期" mode="date" value="{{assignment.start_date}}" bindchange="onStartDateChange">
-        <view class="p3-field__input plan-date">{{startDateText}}</view>
-      </picker>
-    </view>
-
-    <text class="p3-meta">计划状态</text>
-    <view class="p3-segment" role="radiogroup" aria-label="计划状态">
-      <button
-        wx:for="{{statusOptions}}"
-        wx:key="value"
-        class="p3-segment__item {{assignment.status === item.value ? 'p3-segment__item--active' : ''}}"
-        role="radio"
-        aria-checked="{{assignment.status === item.value}}"
-        data-field="status"
-        data-value="{{item.value}}"
-        bindtap="selectAssignmentOption"
-      >{{item.label}}</button>
-    </view>
-
-    <view class="p3-field">
-      <label for="plan-goal" class="p3-field__label">这一阶段的小目标（可选）</label>
-      <textarea
-        id="plan-goal"
-        class="p3-field__input p3-field__input--multi"
-        aria-label="这一阶段的小目标，可选，最多200字"
-        placeholder-class="p3-field__placeholder"
-        value="{{assignment.goal_text}}"
-        maxlength="200"
-        placeholder="可选：写下这一阶段最想练习的一小步"
-        bindinput="onGoalInput"
-      />
-      <text class="p3-field__hint">{{goalCount}} / 200</text>
-    </view>
-
-    <button class="p3-btn p3-btn--primary" loading="{{savingAssignment}}" disabled="{{savingAssignment}}" bindtap="saveAssignment">保存练习节奏</button>
-
-    <view wx:if="{{assignment.due_reason}}" class="plan-cadence">
-      <text class="plan-cadence__title">{{assignment.is_due_today ? '今天可以练一次' : assignment.cadence_label}}</text>
-      <text class="plan-cadence__text">{{assignment.due_reason}}</text>
-    </view>
-    <text class="p3-footnote">{{assignment.boundary_notice || '练习节奏由用户自行设置，研究者共同确认前不代表正式干预安排。'}}</text>
+<view class="p3-page plan-page" role="main" aria-label="这两周的复盘与练习节奏">
+  <view class="p3-segment" role="tablist" aria-label="视图切换">
+    <button
+      class="p3-segment__item {{viewTab === 'review' ? 'p3-segment__item--active' : ''}}"
+      role="tab"
+      aria-selected="{{viewTab === 'review'}}"
+      data-tab="review"
+      bindtap="switchViewTab"
+    >这两周</button>
+    <button
+      class="p3-segment__item {{viewTab === 'rhythm' ? 'p3-segment__item--active' : ''}}"
+      role="tab"
+      aria-selected="{{viewTab === 'rhythm'}}"
+      data-tab="rhythm"
+      bindtap="switchViewTab"
+    >练习节奏</button>
   </view>
 
-  <view wx:if="{{plan && plan.assignment}}" class="plan-reminder">
-    <view class="plan-reminder__head">
-      <view class="plan-reminder__badge" aria-hidden="true">
-        <p3-icon name="bell" size="20" tone="primary" />
-      </view>
-      <view class="plan-reminder__copy">
-        <text class="p3-item-title" role="heading" aria-level="2">微信练习提醒</text>
-        <text class="p3-meta">只在你主动授权后发送；关闭提醒不影响训练。</text>
-      </view>
-    </view>
-    <text class="plan-reminder__state">{{reminder.title}} · {{reminder.text}}</text>
-    <button wx:if="{{reminder.showRequest}}" class="p3-btn p3-btn--secondary" loading="{{requestingReminder}}" disabled="{{requestingReminder}}" bindtap="requestTrainingReminder">开启一次微信提醒</button>
-    <button wx:if="{{reminder.showSettings}}" class="p3-btn p3-btn--secondary" bindtap="openNotificationSettings">前往微信设置</button>
-  </view>
-
-  <page-state wx:if="{{loading}}" kind="loading" title="正在读取训练方案" />
-  <page-state wx:elif="{{errorMessage}}" kind="error" title="暂时没能读取训练方案" description="{{errorMessage}}" action-label="重试" bind:action="loadPlan" />
-
-  <block wx:else>
-    <view wx:if="{{plan && !plan.has_assessment}}" class="plan-empty">
-      <text class="p3-item-title">{{plan.next_action.title}}</text>
-      <text class="p3-body-compact">{{plan.next_action.description}}</text>
-      <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">去测一测</button>
+  <!-- 视图一：这两周的复盘（Figma 8vocq2yUvjQavYpaxGotPs · 719:228） -->
+  <block wx:if="{{viewTab === 'review'}}">
+    <view class="plan-review-header">
+      <text class="p3-meta">{{twoWeekRange}}</text>
+      <text class="p3-page-title" role="heading" aria-level="1">这两周的复盘</text>
     </view>
 
-    <view wx:for="{{planItems}}" wx:key="source_result_id" class="plan-item">
-      <view class="plan-item__source">
-        <status-pill label="{{item.sourceLabel}}" tone="success" />
-        <text class="p3-meta plan-item__worksheet">{{item.source_worksheet.title}}</text>
-      </view>
-      <text wx:if="{{item.cluster_name}}" class="p3-item-title">{{item.cluster_name}}</text>
-      <text class="plan-item__reason">{{item.reason}}</text>
-      <view class="p3-group p3-group--course">
-        <button
-          wx:for="{{item.cards}}"
-          wx:for-item="card"
-          wx:for-index="cardIndex"
+    <view class="plan-review-section">
+      <p3-section-header title="你试过的" />
+      <view class="plan-review-timeline">
+        <p3-timeline-item
+          wx:for="{{practiceLogs}}"
           wx:key="id"
-          class="plan-item__card"
-          data-card-id="{{card.id}}"
-          aria-label="打开训练卡：{{card.title}}"
-          bindtap="openSingleCard"
-        >
-          <p3-course-row title="{{card.title}}" scene="{{card.sceneText}}" meta="{{card.metaText}}" show-divider="{{cardIndex < item.cards.length - 1}}" />
-        </button>
+          state="done"
+          kicker="{{item.dateLabel}}"
+          title="{{item.title}}"
+          body="{{item.body}}"
+          show-line="{{index < practiceLogs.length - 1}}"
+        />
       </view>
-      <text wx:if="{{item.boundary_notice}}" class="p3-footnote">{{item.boundary_notice}}</text>
     </view>
 
-    <view wx:if="{{plan && plan.has_assessment && !planItems.length}}" class="plan-empty">
-      <text class="p3-item-title">{{plan.assignment && !plan.assignment.is_due_today ? '今天不用赶进度' : '暂未匹配到训练卡'}}</text>
-      <text class="p3-body-compact">{{plan.assignment && !plan.assignment.is_due_today ? plan.assignment.due_reason : '可以先从通用训练里选择一张最容易完成的卡。'}}</text>
+    <view class="plan-review-section">
+      <p3-section-header title="最常冒出来的一句" />
+      <view class="plan-quote">
+        <text class="p3-meta">{{recurringQuote.label}}</text>
+        <view class="plan-quote__row">
+          <text class="plan-quote__mark" aria-hidden="true">“</text>
+          <text class="plan-quote__text">{{recurringQuote.text}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="plan-review-section">
+      <p3-section-header title="下一步可以试" />
+      <button
+        class="plan-list-row"
+        data-card-id="{{nextRecommendedCard.id}}"
+        aria-label="打开练习：{{nextRecommendedCard.title}}，{{nextRecommendedCard.subtitle}}"
+        bindtap="openSingleCard"
+      >
+        <p3-icon name="pen" size="24" tone="muted" />
+        <view class="plan-list-row__copy">
+          <text class="p3-item-title">{{nextRecommendedCard.title}}</text>
+          <text class="p3-body-compact">{{nextRecommendedCard.subtitle}}</text>
+        </view>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </button>
+      <button
+        class="p3-btn p3-btn--primary"
+        data-card-id="{{nextRecommendedCard.id}}"
+        bindtap="openSingleCard"
+      >开始这张练习</button>
+    </view>
+
+    <view class="plan-review-section">
+      <p3-section-header title="想系统地练" />
+      <button
+        class="plan-list-row"
+        aria-label="了解四周自助方案，12 张练习卡，配一份前后对照，价格确定后开放"
+        bindtap="openPaywall"
+      >
+        <p3-icon name="leaf" size="24" tone="muted" />
+        <view class="plan-list-row__copy">
+          <text class="p3-item-title">四周自助方案</text>
+          <text class="p3-body-compact">12 张练习卡，配一份前后对照。价格确定后开放。</text>
+        </view>
+        <text class="plan-list-row__action">了解</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </button>
     </view>
   </block>
 
-  <text class="p3-footnote">{{boundaryNotice}}</text>
+  <!-- 视图二：练习节奏设置与方案推荐（保留原有完整功能） -->
+  <block wx:else>
+    <view class="p3-card plan-rhythm">
+      <view class="plan-rhythm__head">
+        <text class="p3-action-title plan-rhythm__title" role="heading" aria-level="1">安排练习节奏</text>
+        <status-pill label="{{assignment.agreement_status === 'researcher_confirmed' ? '已共同确认' : '本人设置'}}" tone="success" />
+      </view>
+      <text class="p3-body-compact">先选一个当前可承受的频率，之后可以随时调整。</text>
+
+      <text class="p3-meta">当前阶段</text>
+      <view class="p3-segment" role="radiogroup" aria-label="当前阶段">
+        <button
+          wx:for="{{phaseOptions}}"
+          wx:key="value"
+          class="p3-segment__item {{assignment.phase === item.value ? 'p3-segment__item--active' : ''}}"
+          role="radio"
+          aria-checked="{{assignment.phase === item.value}}"
+          data-field="phase"
+          data-value="{{item.value}}"
+          bindtap="selectAssignmentOption"
+        >{{item.label}}</button>
+      </view>
+
+      <text class="p3-meta">练习频率</text>
+      <view class="plan-chips" role="radiogroup" aria-label="练习频率">
+        <button
+          wx:for="{{cadenceOptions}}"
+          wx:key="value"
+          class="p3-chip {{assignment.cadence === item.value ? 'p3-chip--selected' : ''}}"
+          role="radio"
+          aria-checked="{{assignment.cadence === item.value}}"
+          data-field="cadence"
+          data-value="{{item.value}}"
+          bindtap="selectAssignmentOption"
+        >{{item.label}}</button>
+      </view>
+
+      <view class="p3-field">
+        <text class="p3-field__label">开始日期</text>
+        <picker aria-label="选择练习开始日期" mode="date" value="{{assignment.start_date}}" bindchange="onStartDateChange">
+          <view class="p3-field__input plan-date">{{startDateText}}</view>
+        </picker>
+      </view>
+
+      <text class="p3-meta">计划状态</text>
+      <view class="p3-segment" role="radiogroup" aria-label="计划状态">
+        <button
+          wx:for="{{statusOptions}}"
+          wx:key="value"
+          class="p3-segment__item {{assignment.status === item.value ? 'p3-segment__item--active' : ''}}"
+          role="radio"
+          aria-checked="{{assignment.status === item.value}}"
+          data-field="status"
+          data-value="{{item.value}}"
+          bindtap="selectAssignmentOption"
+        >{{item.label}}</button>
+      </view>
+
+      <view class="p3-field">
+        <label for="plan-goal" class="p3-field__label">这一阶段的小目标（可选）</label>
+        <textarea
+          id="plan-goal"
+          class="p3-field__input p3-field__input--multi"
+          aria-label="这一阶段的小目标，可选，最多200字"
+          placeholder-class="p3-field__placeholder"
+          value="{{assignment.goal_text}}"
+          maxlength="200"
+          placeholder="可选：写下这一阶段最想练习的一小步"
+          bindinput="onGoalInput"
+        />
+        <text class="p3-field__hint">{{goalCount}} / 200</text>
+      </view>
+
+      <button class="p3-btn p3-btn--primary" loading="{{savingAssignment}}" disabled="{{savingAssignment}}" bindtap="saveAssignment">保存练习节奏</button>
+
+      <view wx:if="{{assignment.due_reason}}" class="plan-cadence">
+        <text class="plan-cadence__title">{{assignment.is_due_today ? '今天可以练一次' : assignment.cadence_label}}</text>
+        <text class="plan-cadence__text">{{assignment.due_reason}}</text>
+      </view>
+      <text class="p3-footnote">{{assignment.boundary_notice || '练习节奏由用户自行设置，研究者共同确认前不代表正式干预安排。'}}</text>
+    </view>
+
+    <view wx:if="{{plan && plan.assignment}}" class="plan-reminder">
+      <view class="plan-reminder__head">
+        <view class="plan-reminder__badge" aria-hidden="true">
+          <p3-icon name="bell" size="20" tone="primary" />
+        </view>
+        <view class="plan-reminder__copy">
+          <text class="p3-item-title" role="heading" aria-level="2">微信练习提醒</text>
+          <text class="p3-meta">只在你主动授权后发送；关闭提醒不影响训练。</text>
+        </view>
+      </view>
+      <text class="plan-reminder__state">{{reminder.title}} · {{reminder.text}}</text>
+      <button wx:if="{{reminder.showRequest}}" class="p3-btn p3-btn--secondary" loading="{{requestingReminder}}" disabled="{{requestingReminder}}" bindtap="requestTrainingReminder">开启一次微信提醒</button>
+      <button wx:if="{{reminder.showSettings}}" class="p3-btn p3-btn--secondary" bindtap="openNotificationSettings">前往微信设置</button>
+    </view>
+
+    <page-state wx:if="{{loading}}" kind="loading" title="正在读取训练方案" />
+    <page-state wx:elif="{{errorMessage}}" kind="error" title="暂时没能读取训练方案" description="{{errorMessage}}" action-label="重试" bind:action="loadPlan" />
+
+    <block wx:else>
+      <view wx:if="{{plan && !plan.has_assessment}}" class="plan-empty">
+        <text class="p3-item-title">{{plan.next_action.title}}</text>
+        <text class="p3-body-compact">{{plan.next_action.description}}</text>
+        <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">去测一测</button>
+      </view>
+
+      <view wx:for="{{planItems}}" wx:key="source_result_id" class="plan-item">
+        <view class="plan-item__source">
+          <status-pill label="{{item.sourceLabel}}" tone="success" />
+          <text class="p3-meta plan-item__worksheet">{{item.source_worksheet.title}}</text>
+        </view>
+        <text wx:if="{{item.cluster_name}}" class="p3-item-title">{{item.cluster_name}}</text>
+        <text class="plan-item__reason">{{item.reason}}</text>
+        <view class="p3-group p3-group--course">
+          <button
+            wx:for="{{item.cards}}"
+            wx:for-item="card"
+            wx:for-index="cardIndex"
+            wx:key="id"
+            class="plan-item__card"
+            data-card-id="{{card.id}}"
+            aria-label="打开训练卡：{{card.title}}"
+            bindtap="openSingleCard"
+          >
+            <p3-course-row title="{{card.title}}" scene="{{card.sceneText}}" meta="{{card.metaText}}" show-divider="{{cardIndex < item.cards.length - 1}}" />
+          </button>
+        </view>
+        <text wx:if="{{item.boundary_notice}}" class="p3-footnote">{{item.boundary_notice}}</text>
+      </view>
+
+      <view wx:if="{{plan && plan.has_assessment && !planItems.length}}" class="plan-empty">
+        <text class="p3-item-title">{{plan.assignment && !plan.assignment.is_due_today ? '今天不用赶进度' : '暂未匹配到训练卡'}}</text>
+        <text class="p3-body-compact">{{plan.assignment && !plan.assignment.is_due_today ? plan.assignment.due_reason : '可以先从通用训练里选择一张最容易完成的卡。'}}</text>
+      </view>
+    </block>
+
+    <view wx:if="{{commerceAvailable && !hasFourWeekEntitlement}}" class="plan-unlock-note">
+      <text class="p3-body-compact">如需更完整的四周陪伴安排、近 30 天阶段回看与全部课程小节，可以按需了解。</text>
+      <button class="p3-btn p3-btn--secondary" bindtap="openPaywall">了解四周陪伴方案</button>
+    </view>
+
+    <text class="p3-footnote">{{boundaryNotice}}</text>
+  </block>
+
+  <paywall-sheet
+    show="{{paywallShow}}"
+    skus="{{paywallSkus}}"
+    platform="{{platform}}"
+    source="{{paywallSource}}"
+    bind:purchased="onPlanPurchased"
+    bind:close="closePaywall"
+  />
 </view>

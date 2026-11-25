@@ -156,6 +156,26 @@
 
   <block wx:if="{{noticeType === 'privacy'}}">
     <view class="sd-block">
+      <p3-section-header title="授权管理" />
+      <text class="p3-meta">默认不勾选；开启与否不影响日常记录、练习与复盘使用，可随时撤回。</text>
+      <view class="sd-list">
+        <view class="sd-row">
+          <view class="sd-row__text">
+            <text class="p3-item-title">参与匿名研究数据分析</text>
+            <text class="p3-meta">只用于隐去姓名与账号后的整体趋势统计，不展示个人身份信息。</text>
+          </view>
+          <switch
+            checked="{{anonymousResearchAgreed}}"
+            disabled="{{consentBusy || privacyNeedsLogin}}"
+            color="#23666E"
+            aria-label="参与匿名研究数据分析"
+            bindchange="toggleAnonymousResearch"
+          />
+        </view>
+      </view>
+    </view>
+
+    <view class="sd-block">
       <p3-section-header title="我的可选用途决定" />
       <text class="p3-meta">各用途分别决定。此处只查看已有决定与撤回；浏览说明不会新增同意。撤回不等于即时删除历史数据。</text>
       <page-state wx:if="{{consentLoading || consentError}}" kind="{{consentLoading ? 'loading' : 'error'}}" title="{{consentLoading ? '正在读取用途决定' : '用途决定暂时不可用'}}" description="{{consentError}}" action-label="{{consentLoading ? '' : '重新读取'}}" bind:action="loadConsentDecisions" />
@@ -187,11 +207,11 @@
         <view wx:for="{{privacyRequests}}" wx:key="id" class="sd-request {{index < privacyRequests.length - 1 ? 'sd-row--divided' : ''}}">
           <view class="sd-card__head">
             <text class="p3-item-title">删除申请</text>
-            <status-pill label="{{item.statusLabel}}" tone="{{item.status === 'completed' ? 'success' : (item.status === 'pending' || item.status === 'processing' ? 'warning' : 'neutral')}}" />
+            <text class="sd-status {{item.status === 'completed' ? 'sd-status--done' : ''}}">{{item.statusLabel}}</text>
           </view>
           <text class="p3-meta">提交于 {{item.createdDate}} · 更新于 {{item.updatedDate}}</text>
           <text wx:if="{{item.participant_notice}}" class="sd-card__text">{{item.participant_notice}}</text>
-          <text wx:if="{{item.execution_proof_hash}}" class="p3-meta sd-proof">执行证明：{{item.execution_proof_hash}}</text>
+          <text wx:if="{{item.execution_proof_hash}}" class="p3-meta sd-proof">处理回执：{{item.execution_proof_hash}}</text>
           <button
             wx:if="{{item.canCancel}}"
             class="sd-row__action"

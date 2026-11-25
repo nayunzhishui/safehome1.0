@@ -1,4 +1,4 @@
-/* 陪伴案例（Figma 655:2036）：来源说明 → 横滑主题 → 案例列表（选中项浅青瓷块）→ 案例拆解卡 → 关联练习 → 边界说明。 */
+/* 常见疑问、陪伴故事与说法速查（青瓷米纸：行动卡内只用细线与留白分组，不再嵌套彩色底块；无阴影；按钮圆角沿用全局胶囊 token） */
 .hot-topics-page {
   display: flex;
   flex-direction: column;
@@ -7,7 +7,49 @@
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
-/* 主题标签横向滑动，右侧可露出半个提示还能滑 */
+/* 顶部底线式分栏：松动完美 / 常见疑问 / 陪伴故事 / 说法速查 */
+.topic-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 32rpx;
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.topic-tab {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88rpx;
+  padding: 12rpx 4rpx 20rpx;
+  background: transparent;
+  color: var(--p3-muted);
+  font-size: 30rpx;
+  line-height: 44rpx;
+}
+
+.topic-tab--active {
+  color: var(--p3-ink);
+  font-weight: 500;
+}
+
+.topic-tab__label {
+  letter-spacing: 1rpx;
+}
+
+.topic-tab__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background: var(--p3-primary);
+}
+
+/* 场景横滑筛选（每屏唯一一行筛选标签，沿用 p3-chip） */
 .topic-tags {
   width: auto;
   margin: 0 calc(-1 * var(--p3-page-x));
@@ -17,7 +59,7 @@
 .topic-tags__row {
   display: inline-flex;
   align-items: center;
-  gap: var(--p3-tight);
+  gap: 20rpx;
   padding: 0 var(--p3-page-x);
 }
 
@@ -49,28 +91,774 @@
   line-height: 40rpx;
 }
 
+/* 详情行动卡：标题 → 正文 → 细线分节 → 单一主按钮 */
 .topic-breakdown {
-  gap: var(--p3-stack);
+  gap: 32rpx;
 }
 
-.topic-block {
+.sheet-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.sheet-scene {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.topic-sheet__title {
+  font-family: var(--p3-font-serif-open);
+}
+
+.sheet-core {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.sheet-section,
+.sheet-celadon-block,
+.sheet-whisper,
+.sheet-apricot-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 28rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.sheet-plain-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.sheet-label {
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 40rpx;
+}
+
+.sheet-label--warm {
+  color: var(--p3-warm-ink);
+}
+
+.sheet-sub-label {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.sheet-body {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  white-space: pre-line;
+}
+
+.sheet-muted-body {
+  color: var(--p3-muted);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  white-space: pre-line;
+}
+
+/* 小状态标签：低圆角，不做胶囊 */
+.sheet-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.sheet-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+  font-size: 24rpx;
+  line-height: 36rpx;
+}
+
+.sheet-pill--celadon {
+  background: var(--p3-mist);
+  color: var(--p3-primary);
+}
+
+.sheet-pill--apricot {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+}
+
+/* 可以直接说出口的话：衬线引语 */
+.sheet-celadon-block__quote,
+.sheet-whisper__quote {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 54rpx;
+}
+
+.sheet-ref {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+/* 单一主按钮 + 底部文字链接 */
+.sheet-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 6rpx;
+}
+
+.sheet-cta .p3-btn--primary {
+  width: 100%;
+}
+
+.sheet-text-link,
+.sheet-inline-link,
+.voice-inline-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 40rpx;
+}
+
+/* 双版本知识卡海报 */
+.poster-gallery {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 24rpx;
+}
+
+.poster-segment {
+  display: flex;
+  gap: 8rpx;
+  padding: 8rpx;
+  border-radius: var(--p3-radius-tile);
+  background: var(--p3-paper);
+  border: 2rpx solid var(--p3-hairline);
+}
+
+.poster-segment__btn {
+  flex: 1 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 72rpx;
+  margin: 0;
+  padding: 8rpx 16rpx;
+  border-radius: var(--p3-radius-pill);
+  background: transparent;
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 40rpx;
+}
+
+.poster-segment__btn--active {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.poster-stage {
+  width: 100%;
+  border-radius: 24rpx;
+  overflow: hidden;
+  background: var(--p3-paper);
+  border: 2rpx solid var(--p3-hairline);
+}
+
+.poster-stage__img {
+  display: block;
+  width: 100%;
+}
+
+.poster-fallback {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  padding: 40rpx 28rpx;
+  border-radius: 24rpx;
+  border: 2rpx solid var(--p3-hairline);
+  text-align: center;
+}
+
+.poster-fallback__title {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+}
+
+.poster-fallback__hint {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.poster-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.poster-act-pill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  border-radius: var(--p3-radius-pill);
+  background: transparent;
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 40rpx;
+}
+
+.poster-act-pill--quiet {
+  color: var(--p3-primary);
+}
+
+.poster-act-pill--celadon {
+  box-shadow: inset 0 0 0 2rpx var(--p3-control);
+  color: var(--p3-primary);
+}
+
+/* 说法速查 */
+.phrase-epigraph {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.phrase-epigraph__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.phrase-epigraph__title {
+  color: var(--p3-ink);
+  font-size: 40rpx;
+  font-weight: 600;
+  line-height: 56rpx;
+}
+
+.phrase-epigraph__count {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  flex-shrink: 0;
+}
+
+/* 开口前定调：开放段落，不加底色 */
+.phrase-tip-card {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
 }
 
-.topic-block__label {
+.phrase-tip-card__kicker {
   color: var(--p3-primary);
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 40rpx;
+}
+
+.phrase-tip-card__body {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.phrase-card {
+  gap: 28rpx;
+}
+
+.phrase-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.phrase-card__head-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.phrase-card__title {
+  color: var(--p3-ink);
+  font-size: 32rpx;
+  font-weight: 500;
+  line-height: 48rpx;
+}
+
+.phrase-card__sub {
+  color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
-.topic-block__label--warm {
+.sheet-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.sheet-counter {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  flex-shrink: 0;
+}
+
+/* 急话换法翻卡：正面急躁原话 → 平滑 3D 翻转至背面稳住说法（无阴影无渐变，仅用细线和浅青态） */
+.swap-flip-box {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 220rpx;
+  padding: 28rpx;
+  border-radius: 28rpx;
+  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  text-align: left;
+  transform: perspective(1000rpx) rotateY(0deg) scale(1);
+  opacity: 1;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.28s ease, border-color 0.28s ease;
+}
+
+.swap-flip-box--back {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+}
+
+.swap-flip-box--flipping {
+  transform: perspective(1000rpx) rotateY(88deg) scale(0.98);
+  opacity: 0.45;
+}
+
+.swap-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 18rpx 22rpx;
+  border-left: 4rpx solid var(--p3-primary);
+  background: var(--p3-mist);
+}
+
+.swap-caption__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.swap-caption__text {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 50rpx;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swap-flip-box {
+    transition: none;
+  }
+}
+
+.swap-raw-box,
+.swap-good-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.swap-pause {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20rpx;
+}
+
+.swap-pause__line {
+  flex: 1;
+  height: 2rpx;
+  background: var(--p3-hairline);
+}
+
+.swap-pause__label {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.swap-tag {
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.swap-tag--raw {
   color: var(--p3-warm-ink);
 }
 
-.topic-block__text {
+.swap-tag--good {
+  color: var(--p3-primary);
+}
+
+.swap-raw {
+  color: var(--p3-muted);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.swap-good {
   color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
+  line-height: 56rpx;
+}
+
+.phrase-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+/* 次级操作：描边胶囊按钮，圆角沿用全局 --p3-radius-pill */
+.phrase-pill-btn,
+.voice-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 32rpx;
+  border-radius: var(--p3-radius-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 2rpx var(--p3-control);
+  color: var(--p3-primary);
   font-size: 28rpx;
-  line-height: 44rpx;
+  font-weight: 500;
+  line-height: 40rpx;
+}
+
+/* 孩子顶嘴或冷脸时：触发句 + 衬线回应，细线分隔 */
+.reply-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.reply-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 24rpx 0;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.reply-unit__trigger {
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  font-weight: 500;
+  line-height: 40rpx;
+}
+
+.reply-unit__reply {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+/* 顺口温和说法：分组用文字分段（不再做第二行胶囊） */
+.phrase-group-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx 24rpx;
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.phrase-group-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 72rpx;
+  margin: 0;
+  padding: 0 4rpx;
+  border-radius: 0;
+  background: transparent;
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 40rpx;
+}
+
+.phrase-group-chip--active {
+  color: var(--p3-primary);
+  font-weight: 500;
+  box-shadow: inset 0 -4rpx 0 var(--p3-primary);
+}
+
+.phrase-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.phrase-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  padding: 8rpx 0 24rpx;
+}
+
+.phrase-item--divided {
+  padding-top: 20rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.phrase-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.phrase-item__group {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.phrase-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 72rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  font-weight: 500;
+  line-height: 40rpx;
+}
+
+.phrase-item__text {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.phrase-expand-btn {
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0;
+  border-top: 2rpx solid var(--p3-hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 88rpx;
+  text-align: center;
+}
+
+/* 其他妈妈的心里话：开放分节 + 衬线引语（用户原话） */
+.voice-parchment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  padding-top: 40rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.voice-parchment-card__title {
+  color: var(--p3-ink);
+  font-size: 32rpx;
+  font-weight: 500;
+  line-height: 48rpx;
+}
+
+.voice-parchment-card__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+  font-size: 24rpx;
+  line-height: 36rpx;
+}
+
+.voice-parchment-card__quote {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-text);
+  font-size: 32rpx;
+  line-height: 56rpx;
+  white-space: pre-line;
+}
+
+.voice-inline-link {
+  color: var(--p3-warm-ink);
+}
+
+.topic-share-canvas {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  pointer-events: none;
+}
+
+/* 养育完美主义专题入口（Figma 8vocq2yUvjQavYpaxGotPs · 717:15） */
+.pp-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.pp-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.pp-video-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 394rpx;
+  overflow: hidden;
+  border-radius: 32rpx;
+  background: var(--p3-soft);
+}
+
+.pp-video-thumb__art {
+  position: absolute;
+  left: -40rpx;
+  top: -140rpx;
+  width: 780rpx;
+  height: 580rpx;
+}
+
+.pp-video-thumb__play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 112rpx;
+  height: 112rpx;
+  transform: translate(-50%, -50%);
+}
+
+.pp-video-thumb__circle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 112rpx;
+  height: 112rpx;
+}
+
+.pp-video-thumb__triangle {
+  position: absolute;
+  left: 42rpx;
+  top: 38rpx;
+  width: 34rpx;
+  height: 36rpx;
+}
+
+.pp-video-thumb__duration {
+  position: absolute;
+  right: 24rpx;
+  bottom: 24rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 12rpx;
+  background: var(--p3-ink);
+  opacity: 0.72;
+}
+
+.pp-video-thumb__duration-text {
+  display: block;
+  color: var(--p3-on-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.pp-video-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.pp-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pp-list-row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 88rpx;
+  text-align: left;
+  background: transparent;
+}
+
+.pp-list-row__main {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+  width: 100%;
+  padding: 28rpx 0;
+}
+
+.pp-list-row__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.pp-list-row__divider {
+  width: auto;
+  height: 2rpx;
+  margin-left: 76rpx;
+  background: var(--p3-hairline);
+}
+
+.pp-action-card {
+  gap: var(--p3-stack);
 }

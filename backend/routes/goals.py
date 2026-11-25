@@ -4,6 +4,13 @@ from flask import Blueprint, request
 
 from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, rows_to_dicts
 from routes.utils import fail, ok, require_fields, require_user_id, resolve_user_id_for_query
+from services.participant_safeguard_service import (
+    ParticipantSafeguardError,
+    assert_participant_capability,
+    safeguards_enforced,
+)
+from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
+from services.risk_service import check_text_risk
 from services.idempotency_service import (
     IdempotencyConflictError,
     IdempotencyValidationError,
@@ -27,6 +34,11 @@ def create_goal():
         user_id = require_user_id(payload)
     except ValueError as exc:
         return fail("validation_error", str(exc), status=400)
+    if safeguards_enforced():
+        try:
+            assert_participant_capability(user_id, "sensitive_text")
+        except ParticipantSafeguardError as exc:
+            return fail(exc.code, exc.message, status=exc.status, details=exc.details)
     timestamp = now_iso()
     goal_id = new_id("goal")
     submission_id = str(request.headers.get("Idempotency-Key") or payload.get("client_submission_id") or "").strip()
@@ -100,9 +112,18 @@ def create_goal():
                 timestamp,
             ),
         )
+        risk_result = check_text_risk(
+            [str(payload.get("smart_goal") or ""), str(payload.get("motivation") or "")],
+            source="goal",
+        )
+        if should_create_risk_review(risk_result):
+            ensure_risk_review_record(conn, user_id, "goal", goal_id, risk_result)
         row = conn.execute("SELECT * FROM goals WHERE id = ?", (goal_id,)).fetchone()
         item = public_idempotent_resource(row_to_dict(row))
         item["idempotency_replayed"] = False
+        item["risk_level"] = risk_result["risk_level"]
+        if risk_result.get("risk_level") == "high":
+            item["safe_response"] = risk_result.get("safe_response")
         if submission_id:
             store_idempotency_response(
                 conn,

@@ -2,6 +2,18 @@
   <view wx:if="{{notice}}" class="p3-notice" role="status"><text class="p3-notice__body">{{notice}}</text></view>
   <view wx:if="{{errorMessage}}" class="p3-notice p3-notice--risk" role="alert"><text class="p3-notice__body">{{errorMessage}}</text></view>
 
+  <companion-guide-strip
+    explainer-id="{{guideStrip.explainerId}}"
+    video-url="{{guideStrip.videoUrl}}"
+    title="{{guideStrip.title}}"
+    duration-label="{{guideStrip.durationLabel}}"
+    steps="{{guideStrip.steps}}"
+    writing-prompt="{{guideStrip.writingPrompt}}"
+    vague-example="{{guideStrip.vagueExample}}"
+    good-example="{{guideStrip.goodExample}}"
+    dismiss-label="{{guideStrip.dismissLabel}}"
+  />
+
   <view class="p3-card ta-self" aria-label="自助整理">
     <p3-stage-header level="1" title="自助整理" subtitle="写下想弄清楚的问题，结合一两份问卷，整理成一封写给自己的回看信，再选一个小实验试试。" />
 
@@ -123,6 +135,24 @@
     <text class="p3-footnote">提交后仍可调整共享范围、表达不同意见或撤回。高风险内容会优先进入人工支持，不生成普通自动建议。</text>
   </view>
 
+  <instant-feedback-card
+    wx:if="{{instantFeedbackMode}}"
+    mode="{{instantFeedbackMode}}"
+    quality-title="{{qualityCheck.title}}"
+    quality-message="{{qualityCheck.message}}"
+    refine-label="{{qualityCheck.refineLabel}}"
+    submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
+    quote="{{instantFeedback.quote}}"
+    mirror="{{instantFeedback.mirror}}"
+    effort="{{instantFeedback.effort}}"
+    micro-step="{{instantFeedback.microStep}}"
+    primary-action-label="知道了，收起回应"
+    primary-button-style="secondary"
+    bind:refine="onQualityRefine"
+    bind:submitanyway="onQualitySubmitAnyway"
+    bind:primaryaction="dismissInstantFeedback"
+  />
+
   <view wx:if="{{humanReviewOpen || activeCase}}" class="ta-policy" aria-label="真人复核开始前了解">
     <button class="ta-policy__toggle" aria-expanded="{{policyOpen}}" bindtap="togglePolicy">
       <text class="p3-item-title ta-policy__title">真人复核开始前了解</text>
@@ -140,7 +170,7 @@
 
       <view wx:if="{{adultLaunchScope}}" class="ta-policy__row">
         <text class="ta-policy__name">当前首发范围</text>
-        <text class="ta-policy__copy">仅面向自愿参加、单人资料、非紧急议题的成年人，提供 L1/L2 真人支持性协作。</text>
+        <text class="ta-policy__copy">仅面向自愿参加、单人资料、非紧急议题的成年人，提供真人支持性协作。</text>
         <text class="p3-meta">{{adultLaunchScope.boundary_notice}}</text>
         <button wx:if="{{activeCase && (!launchScreening || launchScreening.decision === 'screening_required')}}" class="p3-btn p3-btn--secondary" loading="{{saving}}" disabled="{{saving}}" bindtap="confirmAdultLaunchScope">确认符合上述范围</button>
         <status-pill wx:elif="{{launchScreening}}" label="范围信息已记录" tone="success" />
@@ -156,12 +186,6 @@
         <text class="ta-policy__name">伴侣与多人子线</text>
         <text class="ta-policy__copy">当前入口未开放。每个人的个别披露默认不会进入共同反馈。</text>
         <text class="p3-meta">{{multiPartyPolicy.boundary_notice}}</text>
-      </view>
-
-      <view wx:if="{{aiAssistPolicy}}" class="ta-policy__row">
-        <text class="ta-policy__name">AI 只提供可拒绝的整理候选</text>
-        <text class="ta-policy__copy">原话、候选、人工修改入口和“都不符合”会同时保留；AI 不能发送反馈或冒充人工复核。</text>
-        <text class="p3-meta">{{aiAssistPolicy.boundary_notice}}</text>
       </view>
 
       <view wx:if="{{methodCatalog}}" class="ta-policy__row">

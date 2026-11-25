@@ -674,7 +674,8 @@ input {
   padding: var(--p3-card);
   border-radius: var(--p3-radius-card);
   background: var(--p3-surface);
-  box-shadow: var(--p3-shadow-float);
+  /* UIproduct3 提案第 3 条：普通内容去阴影，行动卡改为 1rpx 细线；阴影只留给浮层 */
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .p3-group {

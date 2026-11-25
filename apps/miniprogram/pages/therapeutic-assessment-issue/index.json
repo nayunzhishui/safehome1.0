@@ -1,1 +1,10 @@
-{"navigationBarTitleText": "真人支持性复核", "usingComponents": {"therapeutic-flow-step": "/components/therapeutic-flow-step/index"}}
+{
+  "navigationBarTitleText": "2 分钟自查",
+  "usingComponents": {
+    "companion-guide-strip": "/components/companion-guide-strip/index",
+    "instant-feedback-card": "/components/instant-feedback-card/index",
+    "p3-icon": "/components/p3-icon/index",
+    "p3-section-header": "/components/p3-section-header/index",
+    "therapeutic-flow-step": "/components/therapeutic-flow-step/index"
+  }
+}

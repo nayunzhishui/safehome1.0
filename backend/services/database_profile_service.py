@@ -83,7 +83,10 @@ def startup_profile_errors(settings: Any, contract: dict[str, Any] | None = None
         getattr(settings, "MYSQL_PORT", 0) or 0
     ):
         errors.append("production_database_port_not_approved")
-    if str(required["DB_APPROVED_MIGRATION_HEAD"]) != str(profile.get("approved_migration_head")):
+    approved_heads = {profile.get("approved_migration_head")}
+    if not getattr(settings, "COMMERCE_ENABLED", False) and profile.get("pre_commerce_explicit_migration_head"):
+        approved_heads.add(f"{profile['legacy_schema_version']}+{profile['pre_commerce_explicit_migration_head']}")
+    if required["DB_APPROVED_MIGRATION_HEAD"] not in approved_heads:
         errors.append("production_database_migration_head_not_approved")
     return errors
 
@@ -115,7 +118,8 @@ def runtime_profile_errors(settings: Any, facts: dict[str, Any], contract: dict[
         errors.append("connected_database_not_approved")
     if facts.get("legacy_schema_version") != profile.get("legacy_schema_version"):
         errors.append("legacy_schema_version_mismatch")
-    if facts.get("explicit_migration_head") != profile.get("explicit_migration_head"):
+    approved_head = str(getattr(settings, "DB_APPROVED_MIGRATION_HEAD", ""))
+    if facts.get("explicit_migration_head") != approved_head.rpartition("+")[2]:
         errors.append("explicit_migration_head_mismatch")
     if facts.get("server_read_only") is True:
         errors.append("database_server_read_only")

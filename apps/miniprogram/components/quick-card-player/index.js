@@ -10,6 +10,7 @@ Component({
     group: { type: String, value: "heat" },
     // [{ id, title, duration_minutes, steps, example, stopRule, audio_file_id }]
     cards: { type: Array, value: [] },
+    loadError: { type: Boolean, value: false },
     loggedIn: { type: Boolean, value: false },
     saveMessage: { type: String, value: "" },
   },
@@ -100,6 +101,9 @@ Component({
     },
     onLogin() {
       this.triggerEvent("login");
+    },
+    onRetry() {
+      this.triggerEvent("retry");
     },
     onClose() {
       this.stopAudio();

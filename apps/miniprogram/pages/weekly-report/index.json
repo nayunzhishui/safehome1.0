@@ -3,6 +3,11 @@
   "usingComponents": {
     "page-state": "/components/page-state/index",
     "status-pill": "/components/status-pill/index",
-    "p3-section-header": "/components/p3-section-header/index"
+    "p3-section-header": "/components/p3-section-header/index",
+    "baseline-card": "/components/baseline-card/index",
+    "before-after-badge": "/components/before-after-badge/index",
+    "deep-report-view": "/components/deep-report-view/index",
+    "paywall-sheet": "/components/paywall-sheet/index",
+    "next-step-card": "/components/next-step-card/index"
   }
 }

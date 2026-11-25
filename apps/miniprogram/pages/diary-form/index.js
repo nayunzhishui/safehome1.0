@@ -3,20 +3,28 @@ const { beginServiceEntry, finishServiceConsent } = require("../../utils/service
 const { requireLogin } = require("../../utils/authGuard");
 const { createResilientForm } = require("../../utils/resilientForm");
 const emotionEntry = require("../../utils/emotion-entry");
+const { saveLatestThought } = require("../../utils/perfectionismFlow");
+const { getPageGuide, evaluateWritingAndBuildFeedback } = require("../../utils/companionGuides");
 
 const api = createSafeHomeApi();
 
 const sceneOptions = ["作业拖延", "睡前冲突", "手机使用", "出门准备", "亲子沟通"];
+const SIX_STEP_BODY_WORDS = ["喉咙发紧", "胸口闷", "手心出汗", "头胀", "肩膀僵", "说不清"];
 const PARENT_GROUPS = emotionEntry.emotionGroups("parent");
 const CHILD_GROUPS = emotionEntry.emotionGroups("child");
 const BODY_REGIONS = emotionEntry.bodyRegions();
 const DRAFT_FIELDS = [
-  "goalId", "selectedScene", "customScene", "eventDescription",
+  "entryMode", "goalId", "selectedScene", "customScene", "eventDescription",
   "parentEmotions", "parentIntensity", "parentIntensitySet",
   "childEmotions", "childIntensity", "childIntensitySet",
   "automaticThought", "bodySensations", "bodySensationNote",
   "behavior", "childReaction", "shortTermResult", "longTermImpact", "showMoreFields",
 ];
+
+function decorateSixStepBody(selectedList) {
+  const set = new Set(Array.isArray(selectedList) ? selectedList : []);
+  return SIX_STEP_BODY_WORDS.map((word) => ({ word, selected: set.has(word) }));
+}
 
 // 场景、情绪、强度、身体感觉都不预选，避免没改的默认值进入记录和统计。
 Page({
@@ -24,6 +32,8 @@ Page({
   returnToPrivacyHome() { wx.switchTab({ url: "/pages/home/index" }); },
   data: {
     serviceReady: false,
+    entryMode: "free", // free | six_step
+    sixStepBodyChips: decorateSixStepBody([]),
     sceneOptions,
     categoryLabels: emotionEntry.customCategoryLabels(),
     customMaxLength: emotionEntry.CUSTOM_MAX_LENGTH,
@@ -61,6 +71,11 @@ Page({
     saveStatus: "尚未填写",
     draftRestored: false,
     slowSubmitting: false,
+    guideStrip: getPageGuide("diary_free"),
+    instantFeedbackMode: "",
+    qualityCheck: {},
+    instantFeedback: {},
+    submittedDiaryId: "",
   },
 
   onLoad(options = {}) { return beginServiceEntry(this, api, "diary", options, "/pages/diary-form/index"); },
@@ -74,6 +89,9 @@ Page({
     })) {
       return;
     }
+    if (options && options.mode === "six_step") {
+      this.setData({ entryMode: "six_step", guideStrip: getPageGuide("diary_six_step") });
+    }
     if (options && options.goal_id) {
       this.setData({ goalId: decodeURIComponent(options.goal_id) });
     }
@@ -85,7 +103,13 @@ Page({
     });
     const restored = this.draftController.restore();
     if (restored) {
-      this.setData({ ...restored.values, saveStatus: restored.saveStatus, draftRestored: true });
+      const restoredMode = restored.values && restored.values.entryMode === "six_step" ? "six_step" : (this.data.entryMode || "free");
+      this.setData({
+        ...restored.values,
+        guideStrip: getPageGuide(restoredMode === "six_step" ? "diary_six_step" : "diary_free"),
+        saveStatus: restored.saveStatus,
+        draftRestored: true,
+      });
       this.refreshChoiceViews();
     }
   },
@@ -113,7 +137,23 @@ Page({
       parentCustom: emotionEntry.customSelections(parentEmotions),
       childCustom: emotionEntry.customSelections(childEmotions),
       bodyRegions: emotionEntry.decorateBodyRegions(BODY_REGIONS, bodySensations),
+      sixStepBodyChips: decorateSixStepBody(bodySensations),
     });
+  },
+
+  switchEntryMode(event) {
+    const mode = event.currentTarget.dataset.mode === "six_step" ? "six_step" : "free";
+    if (mode === this.data.entryMode) return;
+    this.setData({
+      entryMode: mode,
+      guideStrip: getPageGuide(mode === "six_step" ? "diary_six_step" : "diary_free"),
+      errorMessage: "",
+      instantFeedbackMode: this.data.instantFeedbackMode === "quality" ? "" : this.data.instantFeedbackMode,
+    }, () => this.scheduleDraftSave());
+  },
+
+  openQuickCalmSupport() {
+    wx.navigateTo({ url: "/pages/emergency-guide/index" });
   },
 
   updateEmotions(role, result) {
@@ -126,7 +166,11 @@ Page({
 
   onTextInput(event) {
     const key = event.currentTarget.dataset.key;
-    this.setData({ [key]: event.detail.value, errorMessage: "" }, () => this.scheduleDraftSave());
+    const patch = { [key]: event.detail.value, errorMessage: "" };
+    if (this.data.instantFeedbackMode === "quality") {
+      patch.instantFeedbackMode = "";
+    }
+    this.setData(patch, () => this.scheduleDraftSave());
   },
 
   selectScene(event) {
@@ -187,12 +231,64 @@ Page({
     this.setData({ showMoreFields: !this.data.showMoreFields }, () => this.scheduleDraftSave());
   },
 
-  async submitDiary() {
-    const scene = (this.data.customScene.trim() || this.data.selectedScene).trim();
+  onQualityRefine() {
+    this.setData({ instantFeedbackMode: "" });
+  },
+
+  onQualitySubmitAnyway() {
+    this.performSubmitDiary(true);
+  },
+
+  openSubmittedFeedbackDetail() {
+    if (!this.data.submittedDiaryId) return;
+    wx.navigateTo({
+      url: `/pages/feedback-result/index?diary_id=${encodeURIComponent(this.data.submittedDiaryId)}`,
+    });
+  },
+
+  resetForAnotherDiary() {
+    this.setData({
+      selectedScene: "",
+      customScene: "",
+      eventDescription: "",
+      parentEmotions: [],
+      parentIntensity: 0,
+      parentIntensitySet: false,
+      childEmotions: [],
+      childIntensity: 0,
+      childIntensitySet: false,
+      automaticThought: "",
+      bodySensations: [],
+      bodySensationNote: "",
+      behavior: "",
+      childReaction: "",
+      shortTermResult: "",
+      longTermImpact: "",
+      showMoreFields: false,
+      errorMessage: "",
+      saveStatus: "尚未填写",
+      draftRestored: false,
+      instantFeedbackMode: "",
+      qualityCheck: {},
+      instantFeedback: {},
+      submittedDiaryId: "",
+    }, () => this.refreshChoiceViews());
+  },
+
+  submitDiary() {
+    return this.performSubmitDiary(false);
+  },
+
+  async performSubmitDiary(skipQualityCheck = false) {
+    const isSixStep = this.data.entryMode === "six_step";
+    const scene = (this.data.customScene.trim() || this.data.selectedScene || (isSixStep ? "养育完美主义" : "")).trim();
     const eventDescription = this.data.eventDescription.trim();
     const childReaction = this.data.childReaction.trim();
     const shortTermResult = this.data.shortTermResult.trim();
     const longTermImpact = this.data.longTermImpact.trim();
+    const effectiveEmotions = this.data.parentEmotions.length
+      ? this.data.parentEmotions
+      : (isSixStep ? [{ word: "着急", category: "anxious", label: "焦虑紧绷", order: 1 }] : []);
 
     const rawText = [
       childReaction ? `孩子反应：${childReaction}` : "",
@@ -210,7 +306,7 @@ Page({
       this.setData({ errorMessage: "请先写下发生了什么。" });
       return;
     }
-    if (!this.data.parentEmotions.length) {
+    if (!effectiveEmotions.length) {
       this.setData({ errorMessage: "请至少选一个你当时的情绪。" });
       return;
     }
@@ -219,9 +315,33 @@ Page({
       return;
     }
 
+    const combinedForReview = [eventDescription, this.data.automaticThought.trim(), this.data.behavior.trim()]
+      .filter(Boolean)
+      .join(" ");
+    const review = evaluateWritingAndBuildFeedback({
+      kind: "diary",
+      text: combinedForReview,
+      scene,
+      emotion: emotionEntry.composeEmotions(effectiveEmotions),
+      intensity: this.data.parentIntensity,
+      thought: this.data.automaticThought.trim(),
+      behavior: this.data.behavior.trim(),
+    });
+
+    if (!skipQualityCheck && review.qualityCheck.needsDetail) {
+      this.setData({
+        instantFeedbackMode: "quality",
+        qualityCheck: review.qualityCheck,
+        errorMessage: "",
+      });
+      return;
+    }
+
+    saveLatestThought(this.data.automaticThought);
+
     if (this.data.submitting) return;
     if (this.draftController) this.setData(this.draftController.flush(this.data));
-    this.setData({ submitting: true, slowSubmitting: false, errorMessage: "" });
+    this.setData({ submitting: true, slowSubmitting: false, errorMessage: "", instantFeedbackMode: "" });
     this.slowTimer = setTimeout(() => this.setData({ slowSubmitting: true }), 8000);
 
     const childEmotion = emotionEntry.composeEmotions(this.data.childEmotions);
@@ -230,7 +350,7 @@ Page({
         goal_id: this.data.goalId || undefined,
         scene,
         event_description: eventDescription,
-        parent_emotion: emotionEntry.composeEmotions(this.data.parentEmotions),
+        parent_emotion: emotionEntry.composeEmotions(effectiveEmotions),
         parent_emotion_intensity: this.data.parentIntensity,
         child_emotion: childEmotion || undefined,
         child_emotion_intensity: childEmotion && this.data.childIntensitySet ? this.data.childIntensity : undefined,
@@ -243,9 +363,13 @@ Page({
 
       if (this.draftController) this.draftController.clear();
 
-      wx.navigateTo({
-        url: `/pages/feedback-result/index?diary_id=${encodeURIComponent(diary.id)}`,
+      this.setData({
+        submittedDiaryId: diary && diary.id ? String(diary.id) : "",
+        instantFeedbackMode: "feedback",
+        instantFeedback: review.feedback,
+        saveStatus: "已保存",
       });
+      wx.showToast({ title: "已记下", icon: "success" });
     } catch (error) {
       this.setData({
         errorMessage: error.message || "这次记录暂时没能保存，可能是网络的原因。你写的内容还在，检查网络后再点一次保存就好。",

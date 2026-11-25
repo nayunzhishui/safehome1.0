@@ -35,6 +35,8 @@ def _register(client, username):
 
 def _insert_diary(database, user_id, scene, created_at):
     with database.get_connection() as conn:
+        database.ensure_user(conn, user_id)
+        conn.execute("UPDATE users SET role = 'parent', status = 'active' WHERE id = ?", (user_id,))
         conn.execute(
             """
             INSERT INTO emotion_diaries (
@@ -58,9 +60,14 @@ def test_peer_scene_counts_hides_small_groups_and_requires_login(tmp_path):
     created_at = f"{monday.isoformat()}T04:00:00+00:00"
     for index in range(10):
         _insert_diary(database, f"peer-a-{index}", "作业拖延", created_at)
+        _insert_diary(database, f"peer-a-{index}", "合成自填场景", created_at)
+        _insert_diary(database, f"peer-student-{index}", "出门准备", created_at)
     for index in range(9):
         _insert_diary(database, f"peer-b-{index}", "睡前冲突", created_at)
     _insert_diary(database, "peer-c-0", "手机使用", f"{monday.isoformat()}T04:00:00+00:00")
+    with database.get_connection() as conn:
+        conn.execute("UPDATE users SET role = 'student' WHERE id LIKE 'peer-student-%'")
+        conn.commit()
 
     assert client.get("/api/insights/peer-scene-counts").status_code == 401
 

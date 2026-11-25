@@ -3,9 +3,10 @@
 from flask import current_app, g, has_request_context, jsonify, request
 
 
-def ok(data=None, status: int = 200):
+def ok(data=None, status: int = 200, *, preserve_none: bool = False):
     request_id = getattr(g, "request_id", None) if has_request_context() else None
-    return jsonify({"ok": True, "data": data if data is not None else {}, "request_id": request_id}), status
+    payload_data = data if (preserve_none or data is not None) else {}
+    return jsonify({"ok": True, "data": payload_data, "request_id": request_id}), status
 
 
 def fail(code: str, message: str, status: int = 400, details: dict | list | None = None):

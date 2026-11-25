@@ -1,4 +1,107 @@
-.paywall { padding: 40rpx 32rpx 56rpx; background: var(--p3-surface); }
-.paywall__sku { padding: 24rpx 0; border-bottom: 1rpx solid var(--p3-hairline); }
-.paywall__name { font-size: 32rpx; color: var(--p3-ink); margin-bottom: 16rpx; }
-.paywall__note { margin: 16rpx 0; font-size: 26rpx; color: var(--p3-muted); }
+.paywall {
+  padding: 24rpx 40rpx 60rpx;
+  background: var(--p3-paper);
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.paywall__handle {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background: var(--p3-hairline);
+  margin: 0 auto 12rpx;
+}
+
+.paywall__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding-bottom: 8rpx;
+}
+
+.paywall__kicker {
+  font-size: 26rpx;
+  line-height: 40rpx;
+  color: var(--p3-primary);
+}
+
+.paywall__title {
+  font-size: 40rpx;
+  line-height: 56rpx;
+  font-weight: 500;
+  color: var(--p3-ink);
+}
+
+.paywall__sku {
+  padding: 28rpx 32rpx;
+  border-radius: 32rpx;
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.paywall__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.paywall__name {
+  font-size: 32rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  color: var(--p3-ink);
+}
+
+.paywall__price {
+  font-family: var(--p3-font-serif-open);
+  font-size: 36rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  color: var(--p3-primary);
+}
+
+.paywall__includes {
+  font-size: 26rpx;
+  color: var(--p3-muted);
+  line-height: 42rpx;
+}
+
+.paywall__buy-btn {
+  margin-top: 6rpx;
+}
+
+.paywall__note {
+  padding: 24rpx 28rpx;
+  border-radius: 24rpx;
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  font-size: 26rpx;
+  color: var(--p3-muted);
+  line-height: 42rpx;
+}
+
+.paywall__error {
+  padding: 18rpx 24rpx;
+  border-radius: 20rpx;
+  background: var(--p3-risk-soft);
+  font-size: 26rpx;
+  color: var(--p3-risk-ink);
+  line-height: 40rpx;
+}
+
+.paywall__boundary {
+  padding-top: 8rpx;
+}
+
+.paywall__footnote {
+  display: block;
+  font-size: 26rpx;
+  color: var(--p3-muted);
+  line-height: 40rpx;
+}

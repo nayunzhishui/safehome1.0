@@ -32,6 +32,14 @@ def should_create_risk_review(risk_result: dict | None) -> bool:
     return risk_level in REVIEWABLE_RISK_LEVELS or bool(risk_result.get("requires_review"))
 
 
+def has_high_risk_review(conn, user_id: str, start: str, end: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM risk_review_records WHERE user_id = ? AND risk_level = 'high' "
+        "AND created_at >= ? AND created_at < ? LIMIT 1",
+        (user_id, start, end),
+    ).fetchone() is not None
+
+
 def _deadline(route: str, timestamp: str) -> str | None:
     minutes = REVIEW_SLA_MINUTES.get(route)
     if not minutes:
@@ -127,6 +135,8 @@ def ensure_risk_review_record(
     source_type: str,
     source_id: str,
     risk_result: dict | None,
+    *,
+    repeatable_source: bool = False,
 ) -> dict | None:
     """Create a review unless the source already has one at the same or a more urgent route.
 
@@ -138,10 +148,10 @@ def ensure_risk_review_record(
         return None
     apply_pending_schema_migrations(conn)
     route = _route(risk_result)
-    rows = conn.execute(
-        "SELECT safety_route, risk_level FROM risk_review_records WHERE source_type = ? AND source_id = ?",
-        (source_type, source_id),
-    ).fetchall()
+    query = "SELECT safety_route, risk_level FROM risk_review_records WHERE source_type = ? AND source_id = ?"
+    if repeatable_source:
+        query += " AND review_status <> 'closed'"
+    rows = conn.execute(query, (source_type, source_id)).fetchall()
     for row in rows:
         existing = _route({"safety_route": row["safety_route"], "risk_level": row["risk_level"]})
         if ROUTE_PRIORITY[existing] >= ROUTE_PRIORITY[route]:

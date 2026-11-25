@@ -1,18 +1,36 @@
+// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 Page({
   data: {
-    groundingSteps: [
-      "说出你现在看到的 5 样东西。",
-      "触摸身边 4 个真实物品，确认自己在这里。",
-      "听见 3 个声音，不急着判断。",
-      "留意 2 个身体感觉，比如脚踩地面。",
-      "做 1 次慢呼吸，然后联系现实中的人。",
-    ],
     supportSteps: [
-      "先离开可能造成伤害的物品或场景。",
-      "联系身边可信赖的人，不要独自硬撑。",
-      "情况紧急时拨打当地紧急电话或前往线下医疗机构。",
-      "如果涉及孩子安全，优先联系学校老师、监护人或当地专业机构。",
+      "离开冲突的房间，站到门外或窗边。",
+      "请身边的家人或邻居先照看孩子。",
+      "用冷水洗把脸，慢慢呼气，再拨电话。",
     ],
+    hotlines: [
+      { title: "心理援助热线", subtitle: "24 小时，可以先说说现在的情况", number: "12356" },
+      { title: "急救", subtitle: "有人受伤或有生命危险", number: "120" },
+      { title: "报警", subtitle: "有人身安全威胁", number: "110" },
+      { title: "妇女儿童维权", subtitle: "家庭暴力、儿童保护", number: "12338" },
+    ],
+  },
+
+  dialHotline(event) {
+    const phoneNumber = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.phone) || "12356");
+    if (typeof wx.makePhoneCall === "function") {
+      wx.makePhoneCall({
+        phoneNumber,
+        fail: () => {
+          if (typeof wx.setClipboardData === "function") {
+            wx.setClipboardData({
+              data: phoneNumber,
+              success: () => wx.showToast({ title: `已复制号码 ${phoneNumber}`, icon: "none" }),
+            });
+          }
+        },
+      });
+      return;
+    }
+    wx.showToast({ title: `请拨打 ${phoneNumber}`, icon: "none" });
   },
 
   goHome() {

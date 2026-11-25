@@ -1,1 +1,11 @@
-.ba-badge { padding: 20rpx 24rpx; border-radius: 20rpx; background: var(--p3-soft); color: var(--p3-ink); font-size: 30rpx; }
+.ba-badge {
+  margin: 12rpx 0;
+  padding: 22rpx 28rpx;
+  border-radius: 24rpx;
+  background: var(--p3-soft);
+  border-left: 6rpx solid var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+}

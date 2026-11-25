@@ -7,8 +7,16 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("/node_modules/echarts/") || id.includes("/node_modules/zrender/")) {
+          const norm = id.replace(/\\/g, "/");
+          if (norm.includes("/node_modules/echarts/") || norm.includes("/node_modules/zrender/")) {
             return "echarts";
+          }
+          if (
+            norm.includes("/node_modules/react/") ||
+            norm.includes("/node_modules/react-dom/") ||
+            norm.includes("/node_modules/scheduler/")
+          ) {
+            return "react-vendor";
           }
           return undefined;
         },

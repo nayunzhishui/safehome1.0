@@ -1,4 +1,8 @@
 {
   "navigationBarTitleText": "紧急安全指引",
-  "usingComponents": {"safety-action-row": "/components/safety-action-row/index"}
+  "usingComponents": {
+    "p3-icon": "/components/p3-icon/index",
+    "p3-section-header": "/components/p3-section-header/index",
+    "safety-action-row": "/components/safety-action-row/index"
+  }
 }

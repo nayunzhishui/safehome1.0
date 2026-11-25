@@ -85,7 +85,7 @@
   flex: 0 0 auto;
   width: 72rpx;
   height: 72rpx;
-  border-radius: 999rpx;
+  border-radius: 36rpx;
   background: var(--p3-soft);
 }
 
@@ -108,4 +108,88 @@
   width: 100%;
   min-height: 0;
   text-align: left;
+}
+
+.plan-unlock-note {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-top: 24rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+/* 这两周的复盘（Figma 8vocq2yUvjQavYpaxGotPs · 719:228） */
+.plan-review-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.plan-review-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.plan-review-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.plan-quote__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.plan-quote__mark {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif);
+  font-size: 48rpx;
+  line-height: 64rpx;
+  font-weight: 500;
+}
+
+.plan-quote__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
+  line-height: 56rpx;
+  letter-spacing: 0.6rpx;
+}
+
+.plan-list-row {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 28rpx 0;
+  background: transparent;
+  text-align: left;
+}
+
+.plan-list-row__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.plan-list-row__action {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
 }
