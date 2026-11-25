@@ -293,7 +293,7 @@
     </view>
   </view>
 
-  <view wx:if="{{instantFeedbackMode !== 'feedback'}}" class="diary-save">
+  <view wx:if="{{instantFeedbackMode !== 'feedback' && instantFeedbackMode !== 'crisis'}}" class="diary-save">
     <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
     <view class="diary-save__note">
       <text aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
@@ -307,6 +307,12 @@
   <instant-feedback-card
     wx:if="{{instantFeedbackMode}}"
     mode="{{instantFeedbackMode}}"
+    crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+    safety-guidance="{{crisisGuidance}}"
+    crisis-title="{{crisisGuidance.title}}"
+    crisis-message="{{crisisGuidance.message}}"
+    crisis-steps="{{crisisGuidance.steps}}"
+    crisis-hotlines="{{crisisGuidance.hotlines}}"
     quality-title="{{qualityCheck.title}}"
     quality-message="{{qualityCheck.message}}"
     refine-label="{{qualityCheck.refineLabel}}"

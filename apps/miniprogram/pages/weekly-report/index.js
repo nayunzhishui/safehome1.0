@@ -123,6 +123,7 @@ Page({
     platform: getPlatform(),
     paywallShow: false,
     paywallSkus: [],
+    paywallSource: "deep_report",
   },
 
   onLoad() {

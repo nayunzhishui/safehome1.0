@@ -138,6 +138,12 @@
   <instant-feedback-card
     wx:if="{{instantFeedbackMode}}"
     mode="{{instantFeedbackMode}}"
+    crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+    safety-guidance="{{crisisGuidance}}"
+    crisis-title="{{crisisGuidance.title}}"
+    crisis-message="{{crisisGuidance.message}}"
+    crisis-steps="{{crisisGuidance.steps}}"
+    crisis-hotlines="{{crisisGuidance.hotlines}}"
     quality-title="{{qualityCheck.title}}"
     quality-message="{{qualityCheck.message}}"
     refine-label="{{qualityCheck.refineLabel}}"

@@ -30,9 +30,9 @@
       </view>
     </view>
 
-    <!-- 层一：一般性情绪底座（今天的一小步 / 3 秒急救 / 日常记录） -->
+    <!-- 层一：一般性日常支持底座（今天的一小步 / 3 秒急救 / 日常记录与复盘，全量保留） -->
     <view class="home-section" aria-label="日常稳住情绪">
-      <p3-section-header title="日常稳住情绪" subtitle="每天稳住情绪、记一件小事与 3 秒急救" />
+      <p3-section-header title="日常稳住情绪" subtitle="通用日常情绪支持 · 记一件小事与 3 秒急救" />
 
       <page-state
         wx:if="{{homeOverviewError}}"
@@ -81,24 +81,35 @@
       </view>
     </view>
 
-    <!-- 层二：特异性话题板块（首发专题「松动完美」+ 后续话题预留） -->
-    <view class="home-section" aria-label="专题陪伴">
-      <p3-section-header title="专题陪伴" subtitle="围绕具体育儿困扰，按话题深入一点" />
+    <!-- 层二：特异性专项模块（小橡树高投入养育家长专项 · 全年龄段覆盖） -->
+    <view class="home-section" aria-label="小橡树家长专项陪伴">
+      <p3-section-header title="松动完美 · 家长专项" subtitle="面向高教育投入、高责任感家庭，覆盖全年龄段日常" />
 
       <button
         class="home-topic-card"
-        aria-label="进入首发专题：松动完美，给自己松松绑"
+        aria-label="进入特异性专项模块：松动完美，面向全年龄段高投入家长，提供 2 分钟自查与交互微练"
         bindtap="openPerfectionismTopic"
       >
-        <text class="home-topic-card__kicker">首发专题 · 给自己松松绑</text>
-        <text class="home-topic-card__title">松动完美</text>
-        <text class="home-topic-card__desc">高标准本身是你的用心，让人累的是把“够不够好”押在每一件小事上。先看一段短片、做 2 分钟自查，选一件小事试试。</text>
-        <text class="home-topic-card__action">进入专题 ›</text>
+        <view class="home-topic-card__top">
+          <text class="home-topic-card__kicker">特异性专项 · 小橡树家长陪伴</text>
+          <text class="home-topic-card__scope">全年龄段适用</text>
+        </view>
+        <text class="home-topic-card__title">保留用心，松动完美</text>
+        <text class="home-topic-card__desc">想把孩子照顾好是珍贵的用心，真正耗神的是把“够不够好”押在每一次情绪或表现波动上。按孩子所处阶段，做 2 分钟自查与轻量微练。</text>
+        <view class="home-topic-card__stages" aria-label="覆盖全年龄段">
+          <text class="home-topic-card__stage">学龄前 0–6 岁</text>
+          <text class="home-topic-card__stage">小学阶段</text>
+          <text class="home-topic-card__stage">初高中青春期</text>
+        </view>
+        <view class="home-topic-card__footer">
+          <text class="home-topic-card__meta">先看短片 · 2 分钟自查 · 四套微练</text>
+          <text class="home-topic-card__action">进入专项 ›</text>
+        </view>
       </button>
 
-      <view class="home-topic-upcoming" aria-label="后续话题预告">
-        <text class="home-topic-upcoming__title">后续专题将陆续开放</text>
-        <text class="home-topic-upcoming__body">作业拖延与自主感、睡前拉扯与情绪降温、伴侣养育温差等专题正在整理中；平时可先用上方日常底座记录与稳住当下。</text>
+      <view class="home-topic-upcoming" aria-label="后续专项预告">
+        <text class="home-topic-upcoming__title">更多养育专项将陆续开放</text>
+        <text class="home-topic-upcoming__body">作业与自主节奏、睡前情绪降温、伴侣养育温差等专项正在整理中；日常可随时使用上方通用情绪底座记录与安抚。</text>
       </view>
     </view>
 

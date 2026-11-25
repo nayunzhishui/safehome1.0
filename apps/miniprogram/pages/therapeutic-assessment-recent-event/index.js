@@ -10,6 +10,7 @@ Page({
     ...baseConfig.data,
     eventGuide: getPageGuide("ta_recent_event"),
     instantFeedbackMode: "",
+    crisisGuidance: {},
     qualityCheck: {},
     instantFeedback: {},
     qualityBypassed: false,
@@ -36,6 +37,15 @@ Page({
 
   onQualitySubmitAnyway() {
     const review = evaluateWritingAndBuildFeedback({ kind: "ta_recent_event", text: this.data.value });
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+        stateKind: "",
+      });
+      return;
+    }
     this.setData({
       qualityBypassed: true,
       instantFeedbackMode: "feedback",
@@ -45,6 +55,15 @@ Page({
   },
 
   confirmAndContinue() {
+    const review = evaluateWritingAndBuildFeedback({ kind: "ta_recent_event", text: this.data.value });
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+      });
+      return;
+    }
     return baseConfig.onContinue.call(this);
   },
 
@@ -54,10 +73,22 @@ Page({
       return baseConfig.onContinue.call(this);
     }
     const text = String(this.data.value || "").trim();
-    if (!text || this.data.instantFeedbackMode === "feedback") {
+    if (!text) {
       return baseConfig.onContinue.call(this);
     }
     const review = evaluateWritingAndBuildFeedback({ kind: "ta_recent_event", text });
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+        stateKind: "",
+      });
+      return;
+    }
+    if (this.data.instantFeedbackMode === "feedback") {
+      return baseConfig.onContinue.call(this);
+    }
     if (!this.data.qualityBypassed && review.qualityCheck.needsDetail) {
       this.setData({
         instantFeedbackMode: "quality",

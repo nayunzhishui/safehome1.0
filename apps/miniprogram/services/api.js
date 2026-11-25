@@ -2346,7 +2346,7 @@ function createSafeHomeApi(options = {}) {
     buildPosterImageUrl(edition, cardId) {
       const ed = edition === "celadon" ? "celadon" : "watercolor";
       const id = String(cardId || "").trim().toUpperCase();
-      if (!/^K-(?:0[1-9]|[12]\d|3[0-6])$/.test(id)) return "";
+      if (!/^K-(?:0[1-9]|[1-5]\d|6[0-4])$/.test(id)) return "";
       const base = (useLocalHttp ? localHttpBaseUrl : httpBaseUrl) || "";
       if (!base) return "";
       return `${base.replace(/\/$/, "")}${API_ENDPOINTS.contentMapPosters}/${ed}/${id}.jpg`;

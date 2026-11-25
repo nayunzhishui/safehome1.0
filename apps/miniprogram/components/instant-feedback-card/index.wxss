@@ -7,21 +7,30 @@
 .ifc-crisis {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 18rpx;
   box-sizing: border-box;
   width: 100%;
-  padding: 32rpx 36rpx;
-  border: 1rpx solid var(--p3-risk-ink);
+  padding: 36rpx;
+  border: 2rpx solid var(--p3-risk-ink);
   border-radius: var(--p3-radius-group);
   background: var(--p3-risk-soft);
+}
+
+.ifc-crisis__kicker {
+  display: block;
+  color: var(--p3-risk-ink);
+  font-size: 24rpx;
+  line-height: 36rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
 }
 
 .ifc-crisis__title {
   display: block;
   color: var(--p3-risk-ink);
-  font-size: 32rpx;
-  line-height: 48rpx;
-  font-weight: 500;
+  font-size: 34rpx;
+  line-height: 50rpx;
+  font-weight: 600;
 }
 
 .ifc-crisis__body {
@@ -44,8 +53,82 @@
   line-height: 46rpx;
 }
 
+.ifc-crisis__hotlines {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 8rpx;
+}
+
+.ifc-crisis__hotlines-label {
+  display: block;
+  color: var(--p3-risk-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.ifc-crisis__hotline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 92rpx;
+  margin: 0;
+  padding: 18rpx 24rpx;
+  text-align: left;
+  border: 1rpx solid var(--p3-risk-ink);
+  border-radius: 24rpx;
+  background: var(--p3-surface);
+  line-height: 1.4;
+}
+
+.ifc-crisis__hotline::after {
+  border: 0;
+}
+
+.ifc-crisis__hotline-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.ifc-crisis__hotline-name {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.ifc-crisis__hotline-desc {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 24rpx;
+  line-height: 36rpx;
+}
+
+.ifc-crisis__hotline-number {
+  flex: 0 0 auto;
+  color: var(--p3-risk-ink);
+  font-size: 36rpx;
+  line-height: 44rpx;
+  font-weight: 600;
+}
+
 .ifc-crisis__btn {
   margin-top: 8rpx;
+}
+
+.ifc-crisis__footnote {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 24rpx;
+  line-height: 38rpx;
 }
 
 .ifc-quality {

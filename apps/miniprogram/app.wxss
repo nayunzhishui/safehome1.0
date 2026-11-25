@@ -50,19 +50,19 @@ page {
   --experience-font-body: 30rpx;
   --experience-font-title: 44rpx;
 
-  --p3-paper: #f6f4ef;
-  --p3-surface: #fffdf9;
-  --p3-hairline: #e7e1d6;
-  --p3-ink: #173c43;
-  --p3-muted: #536e73;
-  --p3-primary: #23666e;
+  --p3-paper: var(--experience-canvas);
+  --p3-surface: var(--experience-surface);
+  --p3-hairline: var(--experience-line);
+  --p3-ink: var(--experience-ink);
+  --p3-muted: var(--experience-muted);
+  --p3-primary: var(--experience-primary);
   --p3-soft: #e2f0ed;
   --p3-warm-soft: #f7e8d4;
   --p3-control: #6d9294;
   --p3-on-primary: #ffffff;
   --p3-risk-soft: #fbedea;
-  --p3-risk-ink: #8a2f2a;
-  --p3-warm-ink: #7a4a14;
+  --p3-risk-ink: var(--experience-danger);
+  --p3-warm-ink: var(--experience-warning);
   --p3-mist: #edf4f1;
   --p3-warm-line: #dcc7a8;
   --p3-intensity-1: #a5cec3;
@@ -96,16 +96,16 @@ page {
   --safe-primary: var(--p3-primary);
   --safe-primary-soft: var(--p3-soft);
   --safe-primary-pale: var(--p3-mist);
-  --safe-primary-deep: #195159;
+  --safe-primary-deep: var(--experience-primary-deep);
   --safe-orange: var(--p3-warm-ink);
   --safe-orange-soft: var(--p3-warm-soft);
-  --safe-yellow: #d9b85d;
+  --safe-yellow: var(--p3-warm-line);
   --safe-peach: var(--p3-warm-soft);
   --safe-blue: var(--p3-primary);
   --safe-blue-soft: var(--p3-mist);
   --safe-purple: var(--p3-primary);
   --safe-purple-soft: var(--p3-mist);
-  --safe-cyan: #a8c8c4;
+  --safe-cyan: var(--p3-intensity-1);
   --safe-bg: var(--p3-paper);
   --safe-bg-soft: var(--p3-paper);
   --safe-bg-leaf: var(--p3-mist);
@@ -126,7 +126,7 @@ page {
   --safe-radius-sm: 16rpx;
   --safe-radius-md: 40rpx;
   --safe-radius-lg: 48rpx;
-  --safe-radius-pill: 999rpx;
+  --safe-radius-pill: var(--p3-radius-pill);
   --safe-page-x: 40rpx;
   --safe-section-gap: 56rpx;
   --safe-card-pad: 40rpx;
@@ -212,7 +212,6 @@ input {
   border: 1rpx solid var(--safe-border);
   border-radius: var(--safe-radius-md);
   background: var(--safe-card);
-  box-shadow: var(--safe-shadow-card);
 }
 
 .safe-card {
@@ -220,10 +219,9 @@ input {
 }
 
 .safe-card--hero {
-  border-color: var(--safe-border-strong);
+  border: 1rpx solid var(--safe-border-strong);
   border-radius: var(--safe-radius-lg);
   background: var(--safe-card);
-  box-shadow: var(--safe-shadow-float);
 }
 
 .safe-card--green {
@@ -250,7 +248,7 @@ input {
 .safe-eyebrow {
   display: block;
   color: var(--safe-primary-deep);
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 800;
   letter-spacing: 2rpx;
   text-transform: uppercase;
@@ -307,7 +305,7 @@ input {
 .safe-caption {
   display: block;
   color: var(--safe-muted);
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 1.5;
 }
 
@@ -328,34 +326,32 @@ input {
 
 .safe-primary-button {
   background: var(--safe-primary);
-  color: #ffffff;
-  box-shadow: 0 3rpx 8rpx rgba(78, 124, 107, 0.16);
+  color: var(--p3-on-primary);
 }
 
 .safe-secondary-button {
-  border: 1rpx solid #d8e2ef;
+  border: 1rpx solid var(--p3-hairline);
   background: var(--safe-blue-soft);
-  color: #58749a;
+  color: var(--p3-primary);
 }
 
 .safe-outline-button {
   border: 1rpx solid var(--safe-primary);
-  background: #ffffff;
+  background: var(--p3-surface);
   color: var(--safe-primary-deep);
 }
 
 .safe-ghost-button {
   min-height: var(--safe-touch);
   border: 1rpx solid var(--safe-border);
-  background: #ffffff;
+  background: var(--p3-surface);
   color: var(--safe-muted);
   font-size: 24rpx;
 }
 
 .safe-orange-button {
   background: var(--safe-orange);
-  color: #ffffff;
-  box-shadow: 0 3rpx 8rpx rgba(217, 130, 67, 0.16);
+  color: var(--p3-on-primary);
 }
 
 .safe-button-sm {
@@ -416,18 +412,18 @@ input {
   border-radius: var(--safe-radius-pill);
   background: var(--safe-primary-soft);
   color: var(--safe-primary-deep);
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 700;
 }
 
 .safe-tag-orange {
   background: var(--safe-orange-soft);
-  color: #b36b1d;
+  color: var(--p3-warm-ink);
 }
 
 .safe-tag-blue {
   background: var(--safe-blue-soft);
-  color: #5d79a0;
+  color: var(--p3-primary);
 }
 
 .safe-list {
@@ -444,7 +440,6 @@ input {
   border: 1rpx solid var(--safe-border);
   border-radius: var(--safe-radius-md);
   background: var(--safe-card);
-  box-shadow: var(--safe-shadow-card);
   text-align: left;
 }
 
@@ -465,7 +460,7 @@ input {
   display: block;
   margin-top: 6rpx;
   color: var(--safe-muted);
-  font-size: 23rpx;
+  font-size: 24rpx;
   line-height: 1.45;
 }
 
@@ -534,8 +529,8 @@ input {
 }
 
 .draft-status--slow {
-  color: #8a5a20;
-  background: #fff7e8;
+  color: var(--p3-warm-ink);
+  background: var(--p3-warm-soft);
   border-radius: var(--safe-radius-sm);
   padding: 14rpx 18rpx;
 }
@@ -759,7 +754,7 @@ input {
   margin: 0;
   /* Figma P3/Chip 的描边计入布局：9/16 内边距 + 1px 描边（选中 1.5px） */
   padding: 20rpx 34rpx;
-  border-radius: 999rpx;
+  border-radius: var(--p3-radius-pill);
   background: var(--p3-surface);
   box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
   font-size: 28rpx;
@@ -797,7 +792,7 @@ input {
   min-height: 84rpx;
   margin: 0;
   padding: 18rpx 8rpx;
-  border-radius: 999rpx;
+  border-radius: var(--p3-radius-tile);
   background: transparent;
   font-size: 32rpx;
   line-height: 48rpx;
@@ -811,10 +806,10 @@ input {
   color: var(--p3-primary);
 }
 
-/* 米纸胶囊分段（Figma 回看信“像不像”、行动回看）：米纸底 + 细线 + 全圆角 */
+/* 米纸胶囊分段（Figma 回看信“像不像”、行动回看）：米纸底 + 细线 + 规范圆角 */
 .p3-segment--paper {
   gap: 0;
-  border-radius: 999rpx;
+  border-radius: var(--p3-radius-pill);
   background: var(--p3-paper);
 }
 

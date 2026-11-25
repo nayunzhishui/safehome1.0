@@ -1,9 +1,50 @@
 <view class="p3-page training-card-page" role="main" aria-label="小练习">
+  <!-- 开发版 / 体验版：待临床审校内容顶部常驻横幅 -->
+  <view wx:if="{{showPendingPreviewBanner}}" class="pp-preview-banner" role="status" aria-live="polite">
+    <text class="pp-preview-banner__text">{{pendingPreviewBannerText}}</text>
+  </view>
+
+  <!-- 正式版拦截提示：回退到已审校常规练习卡时给予温和说明 -->
+  <view wx:if="{{pendingReviewBlocked && primaryCard && !perfectionismGuidedMode}}" class="p3-notice p3-notice--warm" role="status">
+    <text class="p3-notice__title">{{pendingReviewBlockedNotice || '该专项练习审校中，敬请期待'}}</text>
+    <text class="p3-notice__body">以下为你展示已审校开放的常规小练习，按自己舒服的节奏挑选即可。</text>
+  </view>
+
   <!-- 松动完美四套可切换交互微练（青瓷米纸 · 细线描边 · 单实心主按钮） -->
   <block wx:if="{{perfectionismGuidedMode}}">
     <view class="pp-practice-header">
-      <text class="p3-meta">松动完美 · 交互微练</text>
-      <text class="p3-page-title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
+      <text class="pp-practice-header__kicker">松动完美 · 小橡树家长专项 · 约 {{guidedDuration}} 分钟</text>
+      <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
+    </view>
+
+    <!-- 孩子学段轻量切换条（覆盖 0–18 岁全年龄段，实时切换典型情境与微瑕清单） -->
+    <view class="pp-stage-panel" role="region" aria-label="孩子学段切换与典型情境">
+      <view class="pp-stage-bar" role="tablist" aria-label="选择孩子所处学段">
+        <button
+          wx:for="{{childStageOptions}}"
+          wx:key="id"
+          class="pp-stage-pill {{activeChildStage === item.id ? 'pp-stage-pill--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeChildStage === item.id}}"
+          data-stage="{{item.id}}"
+          bindtap="selectChildStage"
+        >{{item.shortLabel}}</button>
+      </view>
+      <view class="pp-stage-context">
+        <view class="pp-stage-context__head">
+          <text class="pp-stage-context__tag">{{activeStageProfile.label}} · 常见绷紧瞬间</text>
+          <button
+            wx:if="{{activeWorkshop === 'referee'}}"
+            class="pp-stage-context__apply"
+            bindtap="applyStageThoughtExample"
+          >代入裁判原话</button>
+        </view>
+        <text class="pp-stage-context__scene">{{activeStageProfile.triggerScene}}</text>
+        <view class="pp-stage-context__reframe">
+          <text class="pp-stage-context__reframe-label">换一句松动说法</text>
+          <text class="pp-stage-context__reframe-text">{{activeStageProfile.gentleReframe}}</text>
+        </view>
+      </view>
     </view>
 
     <!-- 四套微练分段切换 -->
@@ -184,11 +225,6 @@
         <text class="p3-meta pp-pie-touch-hint">直接在圆盘上点选或向外拖出一块扇区，向内推回原位</text>
         <text wx:if="{{pulledSliceSummary}}" class="p3-body-compact">{{pulledSliceSummary}}</text>
 
-        <view wx:if="{{pieImbalanceHint}}" class="p3-notice p3-notice--warm" role="status">
-          <text class="p3-notice__title">单块占去大半时的晃动感</text>
-          <text class="p3-notice__body">{{pieImbalanceHint}}</text>
-        </view>
-
         <!-- 双态轻对照（无评分、无标准比例） -->
         <view class="pp-pie-dual" role="region" aria-label="现在与想松动一点的双态对照">
           <view class="pp-pie-dual__row">
@@ -212,10 +248,10 @@
               >{{pulledSliceId === item.id ? '放回圆盘' : '拉出看看'}}</button>
             </view>
             <p3-intensity-slider
-              min="1"
-              max="10"
-              value="{{item.weight}}"
-              aria-label="调整{{item.label}}占比"
+              min="2"
+              max="95"
+              value="{{item.pct}}"
+              aria-label="调整{{item.label}}占比百分比"
               data-id="{{item.id}}"
               bind:change="onPieSliceWeightChange"
             />
@@ -469,7 +505,7 @@
     </block>
 
     <!-- 唯一实心主按钮 -->
-    <view class="pp-practice-footer">
+    <view wx:if="{{instantFeedbackMode !== 'crisis'}}" class="pp-practice-footer">
       <text class="p3-meta pp-practice-footer__hint">保存后原地生成三段回应，可随时在复盘页回看</text>
       <button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="completePerfectionismPractice">{{submittingFeedback ? '正在整理回应...' : '保存并看回应'}}</button>
     </view>
@@ -478,9 +514,12 @@
     <instant-feedback-card
       wx:if="{{instantFeedbackMode}}"
       mode="{{instantFeedbackMode}}"
+      crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+      safety-guidance="{{crisisGuidance}}"
       crisis-title="{{crisisGuidance.title}}"
       crisis-message="{{crisisGuidance.message}}"
       crisis-steps="{{crisisGuidance.steps}}"
+      crisis-hotlines="{{crisisGuidance.hotlines}}"
       quality-title="{{qualityCheck.title}}"
       quality-message="{{qualityCheck.message}}"
       refine-label="{{qualityCheck.refineLabel}}"
@@ -579,6 +618,15 @@
       </view>
     </view>
   </block>
+
+  <page-state
+    wx:elif="{{pendingReviewBlocked}}"
+    kind="empty"
+    title="该专项练习审校中，敬请期待"
+    description="该专项内容正在由专业人员进行审校，正式开放前暂不展示。你现在可以先去记录一件具体小事。"
+    action-label="去记录一件事"
+    bind:action="goDiary"
+  />
 
   <page-state wx:else kind="empty" title="暂时没有可用的训练卡" description="训练卡开放后会显示在这里，可以先继续记录具体事件。" action-label="去记录一件事" bind:action="goDiary" />
 </view>

@@ -1,5 +1,6 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 // 养育完美主义六屏与四套交互微练（Figma 8vocq2yUvjQavYpaxGotPs · 717:6）本地状态与共享文案配置。
+// 九宫格 9 格与待临床审校门禁与 content/parenting_perfectionism_grid.json、content/training_cards.json 保持同源一致。
 
 const STORAGE_KEYS = {
   selfCheck: "safehome:perfectionismSelfCheck",
@@ -7,19 +8,344 @@ const STORAGE_KEYS = {
   latestThought: "safehome:perfectionismLatestThought",
   pieSnapshots: "safehome:perfectionismPieSnapshots",
   tonightPhrases: "safehome:tonightPhrases",
+  childStage: "safehome:perfectionismChildStage",
 };
 
-const SELF_CHECK_TILES = [
-  { id: "pp_cell_05_rigid_must_list", label: "反复调整育儿计划和作息表", cardId: "pp_rule_to_guide" },
-  { id: "pp_cell_04_homework_micro_correct", label: "纠结作业、饮食里的小细节", cardId: "pp_safe_micro_experiment" },
-  { id: "pp_cell_03_bedtime_self_replay", label: "睡前总忍不住反复检查", cardId: "pp_inner_referee" },
-  { id: "pp_cell_07_work_parenting_squeeze", label: "累到不行也不敢歇一会儿", cardId: "pp_value_basket" },
-  { id: "pp_cell_02_public_crying_shame", label: "孩子一哭闹就慌着马上止住", cardId: "pp_six_part_slice" },
-  { id: "pp_cell_09_family_handoff_fear", label: "不放心交给伴侣或老人带", cardId: "pp_safe_micro_experiment" },
-  { id: "pp_cell_08_suppress_then_explode", label: "怕说不好，干脆回避深谈", cardId: "pp_conflict_repair_3step" },
-  { id: "pp_cell_06_single_value_basket", label: "忙了一天，还怪自己陪得少", cardId: "pp_error_three_layers" },
-  { id: "pp_cell_01_outcome_self_worth", label: "一次没忍住，就全盘否定自己", cardId: "pp_inner_referee" },
+const PENDING_CLINICAL_BANNER_TEXT = "内部访谈预览 · 待临床审校";
+
+const PENDING_CLINICAL_CARD_IDS = [
+  "pp_grid_checkin",
+  "pp_value_basket",
+  "pp_inner_referee",
+  "pp_six_part_slice",
+  "pp_error_three_layers",
+  "pp_safe_micro_experiment",
+  "pp_rule_to_guide",
+  "pp_conflict_repair_3step",
 ];
+
+const SELF_CHECK_GRID_META = {
+  schema: "safehome.parenting-perfectionism-grid.v1",
+  version: "2026.11-l0-grid-v1",
+  serviceLevel: "L0",
+  displayName: "养育完美主义九宫格自检（非计分）",
+  reviewStatus: "pending_clinical_review",
+  governanceReviewStatus: "manual_review_required",
+  enabledForProduction: false,
+  openingTitle: "保留用心，松动完美",
+  openingCopy: "想把孩子照顾好，本身是一份很珍贵的用心。下面 9 个画面不是给你打分，也不是给你贴“完美主义父母”标签；请只勾选最近让你觉得紧绷或消耗的日常瞬间，再选出 1–2 格作为本周最想松动的一小步。",
+  focusPrompt: "不需要一次全改，先圈出此刻最耗神、最想先松动一点的 1–2 个格子。",
+  boundaryNotice: "本九宫格仅用于 L0 支持性评估准备与个人养育困扰聚焦，不计总分、不设切分区间、不划分父母类型，不构成心理诊断、治疗方案或危机干预。",
+};
+
+// 与 content/parenting_perfectionism_grid.json 的 cells 逐条同源对齐（1~9 格）。
+const SELF_CHECK_TILES = [
+  {
+    id: "pp_cell_01_outcome_self_worth",
+    row: 1,
+    col: 1,
+    title: "小岔子就怀疑自己",
+    shortTitle: "小岔子就怀疑自己",
+    label: "小岔子就怀疑自己",
+    prompt: "孩子作业错几道、辅食没按表吃，心里立刻冒出“我这个家长又搞砸了”。",
+    normalizedNote: "把“这次小事没按计划走”和“我不是好父母”绑在一起，是很多用心家长最容易消耗的起点。",
+    mappedCardIds: ["pp_grid_checkin", "pp_error_three_layers"],
+    cardId: "pp_grid_checkin",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_02_public_crying_shame",
+    row: 1,
+    col: 2,
+    title: "公开场合怕被评判",
+    shortTitle: "公开场合怕被评判",
+    label: "公开场合怕被评判",
+    prompt: "孩子在商场哭闹或在家长群出小状况，第一反应是脸上发烫、担心别人觉得我没教好。",
+    normalizedNote: "社会对“完美父母”的隐性期待，会让人在公共场合把孩子情绪瞬间转化成自己的羞耻警报。",
+    mappedCardIds: ["pp_six_part_slice", "pp_error_three_layers"],
+    cardId: "pp_six_part_slice",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_03_bedtime_self_replay",
+    row: 1,
+    col: 3,
+    title: "睡前反复回放失误",
+    shortTitle: "睡前反复回放失误",
+    label: "睡前反复回放失误",
+    prompt: "哪怕今天九件事都顺，只因晚上吼了一句，躺下反复回放把前九件全划掉。",
+    normalizedNote: "大脑在疲惫时容易给唯一一次失误打上聚光灯，同时把一整天的稳定付出静音。",
+    mappedCardIds: ["pp_inner_referee", "pp_conflict_repair_3step"],
+    cardId: "pp_inner_referee",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_04_homework_micro_correct",
+    row: 2,
+    col: 1,
+    title: "忍不住处处纠偏接管",
+    shortTitle: "忍不住处处纠偏接管",
+    label: "忍不住处处纠偏接管",
+    prompt: "看到孩子涂改作业、练琴错拍或做事慢，手忍不住伸过去改对或替他重做。",
+    normalizedNote: "看到不工整就想帮他修好，常是高压下想替孩子免于受挫的保护反射，而非恶意控制。",
+    mappedCardIds: ["pp_safe_micro_experiment", "pp_rule_to_guide"],
+    cardId: "pp_safe_micro_experiment",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_05_rigid_must_list",
+    row: 2,
+    col: 2,
+    title: "立满“必须”清单",
+    shortTitle: "立满“必须”清单",
+    label: "立满“必须”清单",
+    prompt: "营养、作息、陪伴、情绪每项都立满“必须达标”，破例一次就像全盘失守。",
+    normalizedNote: "没有例外条款的死规条，在精力满格时像动力，在疲惫那晚就会变成压垮自己的石头。",
+    mappedCardIds: ["pp_rule_to_guide", "pp_safe_micro_experiment"],
+    cardId: "pp_rule_to_guide",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_06_single_value_basket",
+    row: 2,
+    col: 3,
+    title: "价值全押在娃表现上",
+    shortTitle: "价值全押在娃表现上",
+    label: "价值全押在娃表现上",
+    prompt: "孩子状态好我才敢松口气，孩子一卡壳我就整天焦虑、完全没法安心休息。",
+    normalizedNote: "在乎孩子没有错，但把全部自我价值放进同一个篮子，会让孩子的一点起伏都变成自己的地震。",
+    mappedCardIds: ["pp_value_basket", "pp_grid_checkin"],
+    cardId: "pp_value_basket",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_07_work_parenting_squeeze",
+    row: 3,
+    col: 1,
+    title: "职场育儿都要满分",
+    shortTitle: "职场育儿都要满分",
+    label: "职场育儿都要满分",
+    prompt: "白天工作不敢松懈，晚上回家还要全程高质量陪伴，累到透支也不敢喊停。",
+    normalizedNote: "职场和家庭两头都按满分标准拉满，并不是个人毅力不够，而是现实精力客观有限。",
+    mappedCardIds: ["pp_value_basket", "pp_rule_to_guide"],
+    cardId: "pp_value_basket",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_08_suppress_then_explode",
+    row: 3,
+    col: 2,
+    title: "一直忍到爆发又内疚",
+    shortTitle: "一直忍到爆发又内疚",
+    label: "一直忍到爆发又内疚",
+    prompt: "明明很委屈很累却逼自己必须温柔，憋到顶不住吼完又在自责和更严厉间摇摆。",
+    normalizedNote: "靠硬忍维持“完美温柔”往往会蓄满火药；真正护住亲子关系的是提前降压和事后修复。",
+    mappedCardIds: ["pp_six_part_slice", "pp_conflict_repair_3step"],
+    cardId: "pp_six_part_slice",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+  {
+    id: "pp_cell_09_family_handoff_fear",
+    row: 3,
+    col: 3,
+    title: "标准不同不敢放手",
+    shortTitle: "标准不同不敢放手",
+    label: "标准不同不敢放手",
+    prompt: "觉得伴侣或长辈带得不够细致、怕出岔子，最后把事全揽在自己手里又累又孤单。",
+    normalizedNote: "分工温差常夹着真实照护压力与社会期待，不必把全家的担子都归因成自己心态不够好。",
+    mappedCardIds: ["pp_safe_micro_experiment", "pp_value_basket"],
+    cardId: "pp_safe_micro_experiment",
+    reviewStatus: "pending_clinical_review",
+    enabledForProduction: false,
+  },
+];
+
+function getMiniProgramEnvVersion(envVersionOverride) {
+  if (typeof envVersionOverride === "string" && envVersionOverride.trim()) {
+    return envVersionOverride.trim().toLowerCase();
+  }
+  try {
+    if (typeof wx !== "undefined" && typeof wx.getAccountInfoSync === "function") {
+      const accountInfo = wx.getAccountInfoSync();
+      const envVersion = accountInfo && accountInfo.miniProgram && accountInfo.miniProgram.envVersion;
+      if (typeof envVersion === "string" && envVersion.trim()) {
+        return envVersion.trim().toLowerCase();
+      }
+    }
+  } catch (error) {
+    // 忽略非小程序或低版本基础库异常，回退为 develop
+  }
+  return "develop";
+}
+
+function canShowPendingClinicalContent(envVersionOverride) {
+  const envVersion = getMiniProgramEnvVersion(envVersionOverride);
+  if (envVersion === "release") {
+    return {
+      envVersion,
+      allowed: false,
+      showPreviewBanner: false,
+      previewBannerText: "",
+      blockedNotice: "该专项练习审校中，敬请期待。",
+    };
+  }
+  return {
+    envVersion,
+    allowed: true,
+    showPreviewBanner: true,
+    previewBannerText: PENDING_CLINICAL_BANNER_TEXT,
+    blockedNotice: "",
+  };
+}
+
+function isPendingClinicalCard(cardOrId) {
+  if (!cardOrId) return false;
+  if (typeof cardOrId === "string") {
+    const id = cardOrId.trim();
+    return Boolean(id) && (PENDING_CLINICAL_CARD_IDS.includes(id) || id.startsWith("pp_"));
+  }
+  if (typeof cardOrId === "object") {
+    const id = String(cardOrId.id || "").trim();
+    if (cardOrId.review_status === "pending_clinical_review" || cardOrId.reviewStatus === "pending_clinical_review") {
+      return true;
+    }
+    if (cardOrId.enabled_for_production === false || cardOrId.enabledForProduction === false) {
+      return true;
+    }
+    if (cardOrId.type === "parent_perfectionism") {
+      return true;
+    }
+    return Boolean(id) && (PENDING_CLINICAL_CARD_IDS.includes(id) || id.startsWith("pp_"));
+  }
+  return false;
+}
+
+// 小橡树高投入养育群体全年龄段学段切换（覆盖 0–18 岁全年龄段，不限制孩子年龄）
+const CHILD_STAGE_OPTIONS = [
+  { id: "all", shortLabel: "通用", label: "通用养育", ageRange: "全年龄段" },
+  { id: "preschool", shortLabel: "学龄前", label: "学龄前 0–6 岁", ageRange: "0–6 岁" },
+  { id: "primary", shortLabel: "小学", label: "小学阶段", ageRange: "小学" },
+  { id: "teen", shortLabel: "初高中", label: "初高中青春期", ageRange: "初高中" },
+];
+
+const CHILD_STAGE_PROFILES = {
+  all: {
+    id: "all",
+    shortLabel: "通用",
+    label: "通用养育",
+    ageRange: "全年龄段",
+    audienceNote: "面向高教育投入、高责任感家长：想把孩子照顾好是珍贵的用心，不必把“是不是好父母”押在每一次情绪波动或小岔子上。",
+    triggerScene: "孩子突然哭闹、拖延或出现状态起伏时，心里立刻冒出“都是我没带好”，紧接着把所有小事都算成自己的失职。",
+    refereeThought: "刚才又没稳住语气，我怎么连这点小事都处理不好，真不是个合格的父母。",
+    gentleReframe: "刚才那一刻我确实累了、绷紧了，这只说明我此刻需要缓一口气，不抹掉我这一整天的用心照顾。",
+    friendComfort: "你今天已经连轴转了一整天，刚才急了一下很正常，缓过来再跟孩子补一句也完全来得及。",
+    selfCheckFocusNote: "覆盖全年龄段养育日常：不需要一次全改，先圈出最近最让你心里一紧的 1–2 个瞬间。",
+    microExperiments: [
+      { id: "all_stain", label: "衣服上留一点小污渍，今晚不反复擦", worry: "担心：会被觉得邋遢、没把家里打理周全。" },
+      { id: "all_dish", label: "今晚晚饭少做一个菜，给自己省二十分钟", worry: "担心：家人会觉得我今天敷衍、没照顾周到。" },
+      { id: "all_repair", label: "跟孩子说一句“刚才我有点急了，现在慢慢来”", worry: "担心：承认自己急了会让孩子觉得我没威信。" },
+    ],
+    safeExperiments: [
+      { id: "all_wechat", label: "家长群或工作消息只检查一遍就发，不反复重读", worry: "担心：漏了一个字，别人觉得我粗心不靠谱。" },
+      { id: "all_livingroom", label: "客厅留一点日常凌乱，等明天有精力再收", worry: "担心：看着乱，像把整个生活都搞砸了。" },
+      { id: "all_meal", label: "今晚晚饭不追求摆盘和花样，简单做两样家常菜", worry: "担心：家人觉得我今天不够用心。" },
+      { id: "all_repair", label: "跟孩子温和说一句“刚才我急了，我们重来一次”", worry: "担心：主动放软语气会让孩子不再听我的。" },
+    ],
+  },
+  preschool: {
+    id: "preschool",
+    shortLabel: "学龄前",
+    label: "学龄前 0–6 岁",
+    ageRange: "0–6 岁",
+    audienceNote: "学龄前重在安全感与生活节律，绘本共读、精细作息与同龄对比，最容易让高投入家长连喘口气都觉得内疚。",
+    triggerScene: "绘本共读时孩子坐不住、辅食没按食谱吃、或入睡比计划表晚了半小时，想到别人家孩子习惯规律，心里立刻涌起“是不是耽误了启蒙黄金期”。",
+    refereeThought: "绘本没读完、睡觉又晚了半小时，别家娃生活习惯都养得那么好，我是不是把黄金期耽误了？",
+    gentleReframe: "0–6 岁孩子的节律本就是波浪式成长，少读两页绘本或晚睡二十分钟，不会抹掉他每天感受到的安稳陪伴。",
+    friendComfort: "带着这么小的孩子整天都在消耗体力，今天能把吃喝拉撒安稳接住，你已经做得足够用心了。",
+    selfCheckFocusNote: "学龄前常见消耗点：精细作息表破例、绘本/习惯养成对比焦虑，以及公共场合孩子哭闹带来的他人目光。",
+    microExperiments: [
+      { id: "pre_toy", label: "睡前玩具只一起收进大筐，不按颜色大小分类", worry: "担心：不按规矩归类，孩子以后会养成邋遢习惯。" },
+      { id: "pre_book", label: "今晚绘本只读孩子翻到的两页，不强求读完整本", worry: "担心：没从头读完，今天的亲子阅读启蒙就白费了。" },
+      { id: "pre_outfit", label: "明天出门让孩子穿自己挑的混搭衣服，不反复劝换", worry: "担心：出门遇到熟人，别人觉得我连穿衣都没打理好。" },
+    ],
+    safeExperiments: [
+      { id: "pre_toy", label: "客厅绘本角和玩具筐留一点凌乱，明早再一起收", worry: "担心：家里看着乱，说明我没把生活秩序带好。" },
+      { id: "pre_book", label: "绘本共读跳过孩子没兴趣的几页，顺着聊五分钟就收尾", worry: "担心：没有按计划读满二十分钟，耽误了语言发展。" },
+      { id: "pre_meal", label: "今晚儿童餐不做多格造型摆盘，简单做一碗营养均衡的饭", worry: "担心：没做精致造型，孩子吃得少是我不够用心。" },
+      { id: "pre_handoff", label: "把睡前讲故事交给伴侣按他的方式做一次，自己去歇十五分钟", worry: "担心：伴侣带得不够细致，会把孩子入睡节奏打乱。" },
+    ],
+  },
+  primary: {
+    id: "primary",
+    shortLabel: "小学",
+    label: "小学阶段",
+    ageRange: "小学",
+    audienceNote: "小学阶段作业订正、书写工整和时间管理天天摆在眼前，高责任感家长最容易把“每道题都改对”扛成自己的考卷。",
+    triggerScene: "晚上八点半数学作业还在抠橡皮、字写得歪歪扭扭、讲过三遍的错题又错，手忍不住伸过去替他擦掉重写，语气越催越紧。",
+    refereeThought: "这么简单的题讲了三遍还错、字也写不工整，我要是不盯紧，以后学习习惯彻底垮了怎么办？",
+    gentleReframe: "作业是孩子练手和试错的过程，而不是我的家长考核表。今晚先守住关系不僵，比把每个字擦到完美更重要。",
+    friendComfort: "下班回家还要接着盯作业，谁到晚上九点都会心焦。刚才忍不住拔高声音，是因为你太累也太怕他掉队了。",
+    selfCheckFocusNote: "小学阶段常见消耗点：作业订正拉锯、忍不住伸手替孩子纠偏，以及对作息时间表的满分执念。",
+    microExperiments: [
+      { id: "pri_handwriting", label: "普通家庭作业容许两个字不够工整，不擦掉让孩子重写", worry: "担心：今天放过两个丑字，以后书写习惯就彻底散了。" },
+      { id: "pri_pause", label: "看到作业涂改或走神时，先退后半步默数五秒再开口", worry: "担心：不立刻提醒纠正，今晚作业要磨蹭到十一点。" },
+      { id: "pri_bag", label: "只提醒一次核对非必需文具，允许孩子自己整理书包顺序", worry: "担心：我不亲自二次清点，明天漏带东西老师会怪家长。" },
+    ],
+    safeExperiments: [
+      { id: "pri_handwriting", label: "日常练习本里留下两处不够工整的字，不要求擦掉重写", worry: "担心：老师看到字迹不够漂亮，觉得家长在家没管严。" },
+      { id: "pri_group", label: "班级群接龙或回复只核对一遍就发出，不反复重读措辞", worry: "担心：格式有一点小错，在家长群里显得不够仔细。" },
+      { id: "pri_plan", label: "把今晚“必须八点半前全写完”改成先完成两项再歇五分钟", worry: "担心：时间表一松动，后面所有安排都会全盘失控。" },
+      { id: "pri_repair", label: "作业拉扯后跟孩子说一句“刚才我催太急了，歇两分钟再看这一道”", worry: "担心：主动放软语气会让孩子更不把时间当回事。" },
+    ],
+  },
+  teen: {
+    id: "teen",
+    shortLabel: "初高中",
+    label: "初高中青春期",
+    ageRange: "初高中",
+    audienceNote: "青春期孩子追求自主节奏，电子产品拉锯与升学压力叠加，高投入家长常在“想托底”与“怕说错话”之间反复内耗。",
+    triggerScene: "孩子回房间关上门、周末多刷了一会儿手机或一次月考成绩波动，心里立刻涌起升学焦虑，想敲门讲道理又怕一句话闹僵。",
+    refereeThought: "都快中高考了他还这么不紧不慢，我现在管不住他、沟通也总谈崩，以后考不好全怪我没引导好。",
+    gentleReframe: "青春期的自主节奏本就会有摇摆，一次测验或一个周末的松懈定不了人生；留住能对话的门缝，比今晚立刻说服他更有力量。",
+    friendComfort: "面对半大不小的孩子，既担心他未来又怕说重了伤感情，你夹在中间真的扛了太多无声的压力。",
+    selfCheckFocusNote: "初高中常见消耗点：把自我价值押在成绩起伏上、硬忍委屈后情绪爆发，以及对自主节奏与电子产品的不安。",
+    microExperiments: [
+      { id: "teen_room", label: "孩子书桌略乱时，今晚不推门顺手替他整理桌面", worry: "担心：不帮他收好桌面，他学习效率低、越来越散漫。" },
+      { id: "teen_listen", label: "聊天遇到不认同的小观点，先听完不立刻给出“正确建议”", worry: "担心：不马上点破问题，他会以为我默认了错误想法。" },
+      { id: "teen_dinner", label: "今晚餐桌上不主动提成绩或排名，只聊一件生活日常", worry: "担心：不趁吃饭提醒紧迫感，他会彻底松懈下来。" },
+    ],
+    safeExperiments: [
+      { id: "teen_desk", label: "容许孩子书桌保留一点自己的摆放方式，今晚不去替他规整", worry: "担心：看着乱心里堵，觉得他学习态度也不够端正。" },
+      { id: "teen_one_sentence", label: "提醒收手机或早睡只平静说一遍，不连续追问三遍", worry: "担心：只说一遍他当耳旁风，熬夜耽误明天听课。" },
+      { id: "teen_chat", label: "刻意留出一顿不谈学习进度的晚饭，只聊彼此轻松的见闻", worry: "担心：不抓住机会督促，进度一落千丈来不及补。" },
+      { id: "teen_repair", label: "发消息或当面补一句“刚才我焦虑成绩话重了，其实是担心你太累”", worry: "担心：向青春期孩子解释自己的焦虑，以后更没法立规矩。" },
+    ],
+  },
+};
+
+function getChildStageProfile(stageId) {
+  const key = String(stageId || "").trim().toLowerCase();
+  return CHILD_STAGE_PROFILES[key] || CHILD_STAGE_PROFILES.all;
+}
+
+function loadChildStage() {
+  const saved = readStorage(STORAGE_KEYS.childStage, "all");
+  return CHILD_STAGE_PROFILES[saved] ? saved : "all";
+}
+
+function saveChildStage(stageId) {
+  const profile = getChildStageProfile(stageId);
+  writeStorage(STORAGE_KEYS.childStage, profile.id);
+  return profile;
+}
 
 const FEATURED_CARDS_FALLBACK = [
   { id: "K-53", title: "总觉得自己不够好，算完美主义吗？", subtitle: "正常吗" },
@@ -59,17 +385,13 @@ const PIE_SLICE_COLORS = [
 ];
 
 const PIE_INITIAL_NOW = [
-  { id: "mother", label: "妈妈与养育", weight: 8, color: PIE_SLICE_COLORS[0] },
-  { id: "work", label: "工作与事务", weight: 2, color: PIE_SLICE_COLORS[1] },
-  { id: "rest", label: "身体与休息", weight: 1, color: PIE_SLICE_COLORS[3] },
+  { id: "mother", label: "妈妈与养育", weight: 65, pct: 65, color: PIE_SLICE_COLORS[0] },
+  { id: "work", label: "工作与事务", weight: 20, pct: 20, color: PIE_SLICE_COLORS[1] },
+  { id: "rest", label: "身体与休息", weight: 15, pct: 15, color: PIE_SLICE_COLORS[3] },
 ];
 
-const PIE_INITIAL_EASE = [
-  { id: "mother", label: "妈妈与养育", weight: 4, color: PIE_SLICE_COLORS[0] },
-  { id: "work", label: "工作与事务", weight: 2, color: PIE_SLICE_COLORS[1] },
-  { id: "rest", label: "身体与休息", weight: 2, color: PIE_SLICE_COLORS[3] },
-  { id: "self", label: "独处与兴趣", weight: 2, color: PIE_SLICE_COLORS[2] },
-];
+// 保留导出以兼容旧引用；页面中“想松动一点”默认从用户当前的“现在的分配”克隆起调，不硬套标准比例。
+const PIE_INITIAL_EASE = PIE_INITIAL_NOW.map((item) => ({ ...item }));
 
 const BODY_TENSION_OPTIONS = [
   "胸口发紧",
@@ -295,18 +617,15 @@ function saveTonightPhrase(phrase) {
   return next;
 }
 
-// 严格归一化为总和 = 100%（最大余数法 + 每块至少 1%）。
-function normalizePieSlices(slices) {
-  const source = Array.isArray(slices) && slices.length ? slices : PIE_INITIAL_NOW;
-  const list = source.map((item, idx) => ({
-    ...item,
-    weight: Math.max(1, Number(item.weight) || 1),
-    color: item.color || PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
-  }));
-  const totalWeight = list.reduce((sum, item) => sum + item.weight, 0) || 1;
-  const exact = list.map((item) => (item.weight / totalWeight) * 100);
-  const floors = exact.map((val) => Math.max(1, Math.floor(val)));
-  let remaining = 100 - floors.reduce((sum, v) => sum + v, 0);
+function distributeIntegerTotal(values, totalTarget, minEach = 1) {
+  const count = values.length;
+  if (!count) return [];
+  if (count === 1) return [totalTarget];
+  const safeValues = values.map((v) => (Number(v) > 0 ? Number(v) : 1));
+  const sum = safeValues.reduce((acc, v) => acc + v, 0) || count;
+  const exact = safeValues.map((v) => (v / sum) * totalTarget);
+  const floors = exact.map((val) => Math.max(minEach, Math.floor(val)));
+  let remaining = totalTarget - floors.reduce((acc, v) => acc + v, 0);
 
   if (remaining > 0) {
     const order = exact
@@ -320,86 +639,157 @@ function normalizePieSlices(slices) {
       .map((val, idx) => ({ idx, val }))
       .sort((a, b) => b.val - a.val);
     let idx = 0;
-    while (remaining < 0 && idx < order.length * 4) {
+    while (remaining < 0 && idx < order.length * 100) {
       const target = order[idx % order.length].idx;
-      if (floors[target] > 1) {
+      if (floors[target] > minEach) {
         floors[target] -= 1;
         remaining += 1;
       }
       idx += 1;
     }
   }
-
-  return list.map((item, idx) => ({
-    ...item,
-    pct: floors[idx],
-  }));
+  return floors;
 }
 
-// 任选两块无缝合并为新一块并支持自定义命名，合并后总和仍严格 = 100%。
+// 严格归一化为总和 = 100%（最大余数法 + 每块至少 1%，无权重截断上限）。
+function normalizePieSlices(slices) {
+  const source = Array.isArray(slices) && slices.length ? slices : PIE_INITIAL_NOW;
+  const list = source.map((item, idx) => {
+    const hasPct = Number(item.pct) > 0;
+    const hasWeight = Number(item.weight) > 0;
+    const basis = hasPct && (!hasWeight || Number(item.weight) === Number(item.pct))
+      ? Number(item.pct)
+      : (hasWeight ? Number(item.weight) : (hasPct ? Number(item.pct) : 1));
+    return {
+      ...item,
+      _basis: Math.max(1, basis),
+      color: item.color || PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
+    };
+  });
+  const pcts = distributeIntegerTotal(list.map((item) => item._basis), 100, 1);
+
+  return list.map((item, idx) => {
+    const next = { ...item };
+    delete next._basis;
+    next.pct = pcts[idx];
+    next.weight = pcts[idx];
+    return next;
+  });
+}
+
+// 拖动某块百分比滑块时，目标块保持目标百分比，其余扇区按原相对比例联动缩放，全盘总和严格 = 100%。
+function updatePieSlicePercent(slices, targetId, targetPct) {
+  const normalized = normalizePieSlices(slices);
+  if (normalized.length <= 1) return normalized;
+  const targetIdx = normalized.findIndex((item) => item.id === targetId);
+  if (targetIdx < 0) return normalized;
+
+  const otherCount = normalized.length - 1;
+  const maxAllowed = Math.max(1, 100 - otherCount);
+  const clampedTarget = Math.max(1, Math.min(maxAllowed, Math.round(Number(targetPct) || 1)));
+  const remainingTotal = 100 - clampedTarget;
+
+  const otherIndices = [];
+  const otherBases = [];
+  normalized.forEach((item, idx) => {
+    if (idx !== targetIdx) {
+      otherIndices.push(idx);
+      otherBases.push(item.pct);
+    }
+  });
+  const scaledOthers = distributeIntegerTotal(otherBases, remainingTotal, 1);
+
+  const next = normalized.map((item) => ({ ...item }));
+  next[targetIdx].pct = clampedTarget;
+  next[targetIdx].weight = clampedTarget;
+  otherIndices.forEach((origIdx, pos) => {
+    next[origIdx].pct = scaledOthers[pos];
+    next[origIdx].weight = scaledOthers[pos];
+  });
+  return next;
+}
+
+// 任选两块无缝合并为新一块并支持自定义命名：新块 pct 严格等于原两块占比之和，无权重截断，总和严格 = 100%。
 function mergePieSlices(slices, idA, idB, customLabel = "") {
-  const list = Array.isArray(slices) ? slices.map((item) => ({ ...item })) : [];
-  if (!idA || !idB || idA === idB || list.length < 2) {
-    return { slices: normalizePieSlices(list), mergedId: "" };
+  const normalized = normalizePieSlices(Array.isArray(slices) ? slices : []);
+  if (!idA || !idB || idA === idB || normalized.length < 2) {
+    return { slices: normalized, mergedId: "" };
   }
-  const idxA = list.findIndex((item) => item.id === idA);
-  const idxB = list.findIndex((item) => item.id === idB);
+  const idxA = normalized.findIndex((item) => item.id === idA);
+  const idxB = normalized.findIndex((item) => item.id === idB);
   if (idxA < 0 || idxB < 0) {
-    return { slices: normalizePieSlices(list), mergedId: "" };
+    return { slices: normalized, mergedId: "" };
   }
   const firstIdx = Math.min(idxA, idxB);
-  const sliceA = list[idxA];
-  const sliceB = list[idxB];
+  const sliceA = normalized[idxA];
+  const sliceB = normalized[idxB];
   const mergedLabel = String(customLabel || "").trim() || `${sliceA.label}与${sliceB.label}`;
   const mergedId = `merged-${Date.now()}`;
-  const combinedWeight = Math.min(20, (Number(sliceA.weight) || 1) + (Number(sliceB.weight) || 1));
+  const combinedPct = sliceA.pct + sliceB.pct;
   const mergedSlice = {
     id: mergedId,
     label: mergedLabel,
-    weight: combinedWeight,
+    weight: combinedPct,
+    pct: combinedPct,
     color: sliceA.color || PIE_SLICE_COLORS[firstIdx % PIE_SLICE_COLORS.length],
   };
   const next = [];
-  list.forEach((item, index) => {
+  normalized.forEach((item, index) => {
     if (index === firstIdx) {
       next.push(mergedSlice);
     } else if (item.id !== idA && item.id !== idB) {
-      next.push(item);
+      next.push({ ...item });
     }
   });
   return {
-    slices: normalizePieSlices(next),
+    slices: next,
     mergedId,
   };
 }
 
-// 温和观察说明（绝不使用“健康/不健康”标签，也不给标准比例）。
+// 客观复述当前分布（绝不设任何隐性健康阈值或标准比例）。
 function describePieBalance(slices, pulledSliceId) {
   const normalized = normalizePieSlices(slices);
   const largest = normalized.slice().sort((a, b) => b.pct - a.pct)[0] || null;
-  const dominantOver70 = Boolean(largest && largest.pct > 70);
-  const imbalanceHint = dominantOver70
-    ? `「${largest.label}」目前占了 ${largest.pct}%。当单块超过七成时，这一处稍微有点风吹草动，整张圆盘都会跟着晃动；你可以试着点住它往外拉出看看，或者切开新一块分担一点。`
-    : "";
+  const otherCount = Math.max(0, normalized.length - 1);
   const pulled = normalized.find((item) => item.id === pulledSliceId) || null;
-  const pulledSummary = pulled
-    ? pulled.pct > 70
-      ? `拉出「${pulled.label}」（${pulled.pct}%）时，它占去圆盘大半，一晃动就会牵动整张盘子。`
-      : `拉出「${pulled.label}」（${pulled.pct}%）时，其余 ${100 - pulled.pct}% 仍在托着你接住日常起伏。`
-    : "在圆盘上点选或向外拖动任意一块，感受每一块对整张盘子的牵动。";
+  const focus = pulled || largest;
+  const restPct = focus ? Math.max(0, 100 - focus.pct) : 0;
+
+  let pulledSummary = "点选或拖动任意一块，感受怎样的排布让你今天喘得过气。";
+  if (pulled) {
+    pulledSummary = otherCount > 0
+      ? `当前「${pulled.label}」占 ${pulled.pct}%，其余 ${otherCount} 块共占 ${restPct}%；点选或拖动任意一块，感受怎样的排布让你今天喘得过气。`
+      : `当前「${pulled.label}」占 ${pulled.pct}%；可以切开新一块，感受怎样的排布让你今天喘得过气。`;
+  } else if (largest) {
+    pulledSummary = otherCount > 0
+      ? `当前「${largest.label}」占 ${largest.pct}%，其余 ${otherCount} 块共占 ${restPct}%；点选或拖动任意一块，感受怎样的排布让你今天喘得过气。`
+      : `当前「${largest.label}」占 ${largest.pct}%；可以切开新一块，感受怎样的排布让你今天喘得过气。`;
+  }
+
   const compactSummary = normalized.map((item) => `${item.label} ${item.pct}%`).join(" · ");
   return {
     normalized,
-    dominantOver70,
     dominantSlice: largest,
-    imbalanceHint,
+    imbalanceHint: "",
     pulledSummary,
     compactSummary,
   };
 }
 
 module.exports = {
+  PENDING_CLINICAL_BANNER_TEXT,
+  PENDING_CLINICAL_CARD_IDS,
+  SELF_CHECK_GRID_META,
   SELF_CHECK_TILES,
+  CHILD_STAGE_OPTIONS,
+  CHILD_STAGE_PROFILES,
+  getChildStageProfile,
+  loadChildStage,
+  saveChildStage,
+  getMiniProgramEnvVersion,
+  canShowPendingClinicalContent,
+  isPendingClinicalCard,
   FEATURED_CARDS_FALLBACK,
   MICRO_EXPERIMENT_OPTIONS,
   SAFE_EXPERIMENT_OPTIONS,
@@ -412,6 +802,7 @@ module.exports = {
   WORKSHOP_GUIDES,
   DEFAULT_PRACTICE_ENTRIES,
   normalizePieSlices,
+  updatePieSlicePercent,
   mergePieSlices,
   describePieBalance,
   formatMonthDay,

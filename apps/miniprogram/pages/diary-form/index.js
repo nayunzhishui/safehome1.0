@@ -73,6 +73,7 @@ Page({
     slowSubmitting: false,
     guideStrip: getPageGuide("diary_free"),
     instantFeedbackMode: "",
+    crisisGuidance: {},
     qualityCheck: {},
     instantFeedback: {},
     submittedDiaryId: "",
@@ -327,6 +328,16 @@ Page({
       thought: this.data.automaticThought.trim(),
       behavior: this.data.behavior.trim(),
     });
+
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+        errorMessage: "",
+      });
+      return;
+    }
 
     if (!skipQualityCheck && review.qualityCheck.needsDetail) {
       this.setData({

@@ -168,7 +168,7 @@
     show="{{paywallShow}}"
     skus="{{paywallSkus}}"
     platform="{{platform}}"
-    source="deep_report"
+    source="{{paywallSource}}"
     bind:purchased="onDeepReportPurchased"
     bind:close="closePaywall"
   />

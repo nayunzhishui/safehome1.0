@@ -74,6 +74,7 @@ Page({
     },
     guideStrip: getPageGuide("ta_hub"),
     instantFeedbackMode: "",
+    crisisGuidance: {},
     qualityCheck: {},
     instantFeedback: {},
   },
@@ -314,6 +315,15 @@ Page({
       return;
     }
     const review = evaluateWritingAndBuildFeedback({ kind: "ta_question", text: question });
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+        errorMessage: "",
+      });
+      return;
+    }
     if (!skipQualityCheck && review.qualityCheck.needsDetail) {
       this.setData({
         instantFeedbackMode: "quality",

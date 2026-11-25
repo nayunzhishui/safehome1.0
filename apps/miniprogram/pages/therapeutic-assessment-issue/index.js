@@ -1,7 +1,13 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 const { createTherapeuticAssessmentStepPageConfig } = require("../../utils/therapeuticAssessmentParticipantFlow");
 const {
+  SELF_CHECK_GRID_META,
   SELF_CHECK_TILES,
+  CHILD_STAGE_OPTIONS,
+  getChildStageProfile,
+  loadChildStage,
+  saveChildStage,
+  canShowPendingClinicalContent,
   loadSelfCheckSelection,
   saveSelfCheckSelection,
 } = require("../../utils/perfectionismFlow");
@@ -17,30 +23,66 @@ function decorateTiles(selectedIds) {
   }));
 }
 
+function collectSelectedTiles(selectedIds) {
+  const set = new Set(Array.isArray(selectedIds) ? selectedIds : []);
+  return SELF_CHECK_TILES.filter((item) => set.has(item.id));
+}
+
 Page({
   ...baseConfig,
   data: {
     ...baseConfig.data,
     selfCheckMode: false,
+    gridMeta: SELF_CHECK_GRID_META,
+    childStageOptions: CHILD_STAGE_OPTIONS,
+    activeChildStage: "all",
+    activeStageProfile: getChildStageProfile("all"),
+    showPendingPreviewBanner: false,
+    pendingPreviewBannerText: "",
     selfCheckTiles: decorateTiles([]),
     selectedSelfCheckIds: [],
     selectedSelfCheckCount: 0,
+    selectedSelfCheckTiles: [],
     selfCheckGuide: getPageGuide("ta_issue_self_check"),
     issueGuide: getPageGuide("ta_issue"),
     instantFeedbackMode: "",
+    crisisGuidance: {},
     qualityCheck: {},
     instantFeedback: {},
     qualityBypassed: false,
   },
 
   onLoad(options = {}) {
+    const pendingGate = canShowPendingClinicalContent();
+    const isGridEnabledInProd = SELF_CHECK_GRID_META.enabledForProduction === true;
+
     if (options.mode === "self_check") {
+      if (!isGridEnabledInProd && !pendingGate.allowed) {
+        // 正式发布版严格屏蔽 enabled_for_production: false 的待临床审校九宫格，安全回退常规问题整理输入。
+        this.setData({
+          selfCheckMode: false,
+          showPendingPreviewBanner: false,
+          pendingPreviewBannerText: "",
+          prefillNotice: "该专项九宫格自检审校中，敬请期待。已为你切换为常规问题整理。",
+        });
+        if (typeof wx.setNavigationBarTitle === "function") {
+          wx.setNavigationBarTitle({ title: "我的议题" });
+        }
+        return baseConfig.onLoad.call(this, { ...options, mode: "" });
+      }
+
       const selectedIds = loadSelfCheckSelection();
+      const stageId = options.stage ? saveChildStage(options.stage).id : loadChildStage();
       this.setData({
         selfCheckMode: true,
+        activeChildStage: stageId,
+        activeStageProfile: getChildStageProfile(stageId),
+        showPendingPreviewBanner: Boolean(pendingGate.showPreviewBanner),
+        pendingPreviewBannerText: pendingGate.previewBannerText || "",
         loading: false,
         selectedSelfCheckIds: selectedIds,
         selectedSelfCheckCount: selectedIds.length,
+        selectedSelfCheckTiles: collectSelectedTiles(selectedIds),
         selfCheckTiles: decorateTiles(selectedIds),
       });
       if (typeof wx.setNavigationBarTitle === "function") {
@@ -48,7 +90,12 @@ Page({
       }
       return;
     }
-    this.setData({ selfCheckMode: false });
+
+    this.setData({
+      selfCheckMode: false,
+      showPendingPreviewBanner: false,
+      pendingPreviewBannerText: "",
+    });
     if (typeof wx.setNavigationBarTitle === "function") {
       wx.setNavigationBarTitle({ title: "我的议题" });
     }
@@ -76,6 +123,15 @@ Page({
 
   onQualitySubmitAnyway() {
     const review = evaluateWritingAndBuildFeedback({ kind: "ta_issue", text: this.data.value });
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+        stateKind: "",
+      });
+      return;
+    }
     this.setData({
       qualityBypassed: true,
       instantFeedbackMode: "feedback",
@@ -85,6 +141,15 @@ Page({
   },
 
   confirmAndContinue() {
+    const review = evaluateWritingAndBuildFeedback({ kind: "ta_issue", text: this.data.value });
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+      });
+      return;
+    }
     return baseConfig.onContinue.call(this);
   },
 
@@ -93,10 +158,19 @@ Page({
     if (validation) {
       return baseConfig.onContinue.call(this);
     }
+    const review = evaluateWritingAndBuildFeedback({ kind: "ta_issue", text: this.data.value });
+    if (review.crisisIntercept && review.safetyGuidance) {
+      this.setData({
+        instantFeedbackMode: "crisis",
+        crisisGuidance: review.safetyGuidance,
+        instantFeedback: {},
+        stateKind: "",
+      });
+      return;
+    }
     if (this.data.instantFeedbackMode === "feedback") {
       return baseConfig.onContinue.call(this);
     }
-    const review = evaluateWritingAndBuildFeedback({ kind: "ta_issue", text: this.data.value });
     if (!this.data.qualityBypassed && review.qualityCheck.needsDetail) {
       this.setData({
         instantFeedbackMode: "quality",
@@ -113,6 +187,15 @@ Page({
     });
   },
 
+  selectChildStage(event) {
+    const stageId = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.stage) || "all";
+    const profile = saveChildStage(stageId);
+    this.setData({
+      activeChildStage: profile.id,
+      activeStageProfile: profile,
+    });
+  },
+
   toggleSelfCheckTile(event) {
     const id = event.currentTarget.dataset.id || "";
     if (!id) return;
@@ -123,6 +206,7 @@ Page({
     this.setData({
       selectedSelfCheckIds: current,
       selectedSelfCheckCount: current.length,
+      selectedSelfCheckTiles: collectSelectedTiles(current),
       selfCheckTiles: decorateTiles(current),
     });
   },
@@ -132,10 +216,16 @@ Page({
   },
 
   saveSelfCheckAndPractice() {
+    const pendingGate = canShowPendingClinicalContent();
     const saved = saveSelfCheckSelection(this.data.selectedSelfCheckIds);
+    if (!pendingGate.allowed) {
+      wx.navigateTo({ url: "/pages/training-card/index" });
+      return;
+    }
     const cardId = (saved && saved.recommendedCardId) || "pp_inner_referee";
+    const stage = this.data.activeChildStage || "all";
     wx.navigateTo({
-      url: `/pages/training-card/index?mode=perfectionism&card_ids=${encodeURIComponent(cardId)}`,
+      url: `/pages/training-card/index?mode=perfectionism&card_ids=${encodeURIComponent(cardId)}&stage=${encodeURIComponent(stage)}`,
     });
   },
 

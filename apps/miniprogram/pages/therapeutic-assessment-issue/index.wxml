@@ -1,7 +1,29 @@
 <view wx:if="{{selfCheckMode}}" class="p3-page self-check-page" role="main" aria-label="2 分钟自查">
+  <!-- 开发版 / 体验版：待临床审校内容顶部克制贴边横幅 -->
+  <view wx:if="{{showPendingPreviewBanner}}" class="self-check-preview-banner" role="status" aria-live="polite">
+    <text class="self-check-preview-banner__text">{{pendingPreviewBannerText}}</text>
+  </view>
+
   <view class="self-check-header">
-    <text class="p3-page-title" role="heading" aria-level="1">最近哪些时刻最耗你？</text>
-    <text class="p3-body p3-text-muted">选 1–2 个就好，也可以都不选。</text>
+    <text class="self-check-header__kicker">养育完美主义 · 2 分钟自查（不计分）</text>
+    <text class="p3-serif-title self-check-header__title" role="heading" aria-level="1">{{gridMeta.openingTitle}}</text>
+    <text class="self-check-header__subtitle">{{gridMeta.focusPrompt}}</text>
+  </view>
+
+  <!-- 孩子学段轻量切换（不限制孩子年龄，全年龄段适用） -->
+  <view class="self-check-stage" role="region" aria-label="切换孩子所处学段参考">
+    <view class="self-check-stage__bar" role="tablist" aria-label="孩子学段">
+      <button
+        wx:for="{{childStageOptions}}"
+        wx:key="id"
+        class="self-check-stage__pill {{activeChildStage === item.id ? 'self-check-stage__pill--active' : ''}}"
+        role="tab"
+        aria-selected="{{activeChildStage === item.id}}"
+        data-stage="{{item.id}}"
+        bindtap="selectChildStage"
+      >{{item.shortLabel}}</button>
+    </view>
+    <text class="self-check-stage__note">{{activeStageProfile.selfCheckFocusNote}}</text>
   </view>
 
   <companion-guide-strip
@@ -21,15 +43,23 @@
       class="self-check-tile {{item.selected ? 'self-check-tile--selected' : ''}}"
       role="checkbox"
       aria-checked="{{item.selected}}"
-      aria-label="{{item.label}}"
+      aria-label="{{item.title}}：{{item.prompt}}"
       data-id="{{item.id}}"
       bindtap="toggleSelfCheckTile"
     >
       <view wx:if="{{item.selected}}" class="self-check-tile__check" aria-hidden="true">
-        <p3-icon name="check" size="18" tone="primary" />
+        <p3-icon name="check" size="16" tone="primary" />
       </view>
-      <text class="self-check-tile__label">{{item.label}}</text>
+      <text class="self-check-tile__label">{{item.title}}</text>
     </button>
+  </view>
+
+  <view wx:if="{{selectedSelfCheckTiles.length}}" class="self-check-notes" role="region" aria-label="已选画面说明">
+    <view wx:for="{{selectedSelfCheckTiles}}" wx:key="id" class="self-check-note-card">
+      <text class="self-check-note-card__title">{{item.title}}</text>
+      <text class="self-check-note-card__prompt">{{item.prompt}}</text>
+      <text wx:if="{{item.normalizedNote}}" class="self-check-note-card__hint">{{item.normalizedNote}}</text>
+    </view>
   </view>
 
   <view class="self-check-section">
@@ -72,6 +102,12 @@
     slot="feedback"
     wx:if="{{instantFeedbackMode}}"
     mode="{{instantFeedbackMode}}"
+    crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+    safety-guidance="{{crisisGuidance}}"
+    crisis-title="{{crisisGuidance.title}}"
+    crisis-message="{{crisisGuidance.message}}"
+    crisis-steps="{{crisisGuidance.steps}}"
+    crisis-hotlines="{{crisisGuidance.hotlines}}"
     quality-title="{{qualityCheck.title}}"
     quality-message="{{qualityCheck.message}}"
     refine-label="{{qualityCheck.refineLabel}}"
