@@ -3,28 +3,52 @@
 /* ==========================================================================
    SafeHome Parent Companion Workspace Design System (.cp-*)
    Aesthetic: UIproduct3 青瓷米纸 (Celadon & Rice-Paper Calm)
-   Tokens: #f6f4ef paper | #fffdf9 surface | #23666e primary | #173c43 ink | #e7e1d6 hairline
+   Tokens: --cp-paper | --cp-surface | --cp-primary | --cp-ink | --cp-line
    Accessibility: WCAG 2.1 AA contrast, 44px touch targets, reduced-motion safe
    ========================================================================== */
 
 :root {
   --cp-paper: #f6f4ef;
   --cp-surface: #fffdf9;
+  --cp-surface-pure: #ffffff;
+  --cp-surface-soft: #f9f7f2;
+  --cp-surface-media: #f3efe6;
   --cp-primary: #23666e;
   --cp-primary-deep: #195159;
+  --cp-teal: #23666e;
+  --cp-teal-deep: #195159;
+  --cp-teal-mid: #3a7c82;
+  --cp-teal-soft: #e2f0ed;
+  --cp-teal-wash: #d2e9e4;
+  --cp-teal-line: #bdd7d3;
   --cp-soft: #e2f0ed;
   --cp-mist: #edf4f1;
+  --cp-mist-line: #d4e3df;
+  --cp-on-primary: #ffffff;
+  --cp-warm-bg: #fdf7ee;
   --cp-warm-soft: #f7e8d4;
+  --cp-warm-hover: #f2dec3;
   --cp-warm-line: #dcc7a8;
   --cp-warm-ink: #7a4a14;
+  --cp-warm: #7a4a14;
+  --cp-warn: #8a561c;
   --cp-ink: #173c43;
   --cp-ink-soft: #31545a;
   --cp-muted: #536e73;
+  --cp-ink-muted: #536e73;
+  --cp-tag-muted-bg: #eef1ef;
   --cp-line: #e7e1d6;
+  --cp-border: #e7e1d6;
+  --cp-border-strong: #d5cdc0;
   --cp-control: #6d9294;
+  --cp-success-bg: #e4f2eb;
+  --cp-success-border: #2f7a53;
+  --cp-success-ink: #1e5745;
   --cp-danger-bg: #fbedea;
+  --cp-danger-soft: #f6dfdb;
   --cp-danger-border: #d9a49c;
   --cp-danger-ink: #8a2f2a;
+  --cp-danger: #a23f39;
   --cp-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   --cp-font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
 }
@@ -342,7 +366,7 @@
 
 .cp-btn-primary {
   background: var(--cp-primary);
-  color: #ffffff;
+  color: var(--cp-on-primary);
 }
 
 .cp-btn-primary:hover:not(:disabled) {
@@ -387,7 +411,7 @@
 }
 
 .cp-btn-warm:hover:not(:disabled) {
-  background: #f2dec3;
+  background: var(--cp-warm-hover);
 }
 
 .cp-btn-danger {
@@ -397,7 +421,7 @@
 }
 
 .cp-btn-danger:hover:not(:disabled) {
-  background: #f6dfdb;
+  background: var(--cp-danger-soft);
 }
 
 .cp-btn-full {
@@ -696,7 +720,7 @@
   height: 20px;
   border-radius: 6px;
   background: var(--cp-primary);
-  color: #ffffff;
+  color: var(--cp-on-primary);
   font-size: 0.75rem;
   display: inline-grid;
   place-items: center;
@@ -1055,7 +1079,7 @@
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--cp-line);
-  background: #f3efe6;
+  background: var(--cp-surface-media);
   width: 100%;
   aspect-ratio: 16 / 9;
 }
@@ -1066,7 +1090,7 @@
   height: auto;
   display: block;
   object-fit: contain;
-  background: #f3efe6;
+  background: var(--cp-surface-media);
 }
 
 .cp-media-video-fallback {
@@ -1519,7 +1543,7 @@
 
 .cp-breath-ring.is-inhale {
   transform: scale(1.16);
-  background: #d2e9e4;
+  background: var(--cp-teal-wash);
   transition: transform 3.9s ease-in-out, background-color 1s ease;
 }
 

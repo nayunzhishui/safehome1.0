@@ -17,7 +17,6 @@ import {
   RefereeMixerWorkshop,
 } from "../../components/topic/RefereeMixerWorkshop";
 import {
-  INITIAL_EASE_SLICES,
   INITIAL_NOW_SLICES,
   type PieSlice,
   type PieSnapshot,
@@ -43,10 +42,8 @@ const WORKSHOP_META: Record<
   {
     index: string;
     label: string;
-    explainerId: string;
     scene: string;
     guideTitle: string;
-    duration: string;
     steps: string[];
     vagueExample: string;
     concreteExample: string;
@@ -56,26 +53,22 @@ const WORKSHOP_META: Record<
   pie: {
     index: "01",
     label: "自我价值饼图",
-    explainerId: "SA-03",
     scene: "养育完美主义",
-    guideTitle: "自我价值饼图 · 怎么切开角色占比",
-    duration: "约 75 秒",
+    guideTitle: "自我价值饼图 · 看看日常角色占比",
     steps: [
       "在「现在的分配」里向外拖动任意扇区拉出观察，或拖动边缘圆点与滑块调节占比（总和自动保持 100%）。",
-      "留意单块超过 70% 时圆盘的轻微晃动；分散比例后，看看整张圆盘稳住的感觉。",
-      "切到「想松动一点」，试试「切开新一块」或「合并两块」，留出属于自己的小支点。",
+      "留意每一块目前在圆盘里占了多少空间，以及拉出不同角色时心里的直观感受。",
+      "切到「想松动一点」，从你当前的分配出发微调比例，或试试「切开新一块」为自己留出一小块留白。",
     ],
     vagueExample: "我整天围着家里转，好累。",
-    concreteExample: "刚才拉出「妈妈与养育」那块，发现占了七成多，孩子一顶嘴我整个人就慌；我想把「独处喘息」切出一小块。",
-    writeInstruction: "在右侧写下 1–2 句：拉出大块或切开新块时你注意到了什么？今晚想先给哪一小块留 5 分钟？",
+    concreteExample: "刚才拉出「妈妈与养育」那块，发现平时绝大部分心思都放在这儿，孩子一顶嘴我整个人就慌；我想把「独处喘息」切出一小块。",
+    writeInstruction: "在右侧写下 1–2 句：拉出某块或切开新块时你注意到了什么？今晚想先给哪一小块留 5 分钟？",
   },
   referee: {
     index: "02",
     label: "内在裁判调音台",
-    explainerId: "SA-06",
     scene: "自责内疚",
     guideTitle: "内在裁判调音台 · 三步调小苛责音量",
-    duration: "约 75 秒",
     steps: [
       "先把刚才脑子里责备自己的原话放进卡片，点「温和语音引导」听一听它听起来有多急。",
       "把卡片从「我的心里」拖进或移入「内在裁判」收音机，再用推子把音量从 10 拧到 3 格附近。",
@@ -88,10 +81,8 @@ const WORKSHOP_META: Record<
   experiment: {
     index: "03",
     label: "微瑕实验对照尺",
-    explainerId: "SA-02",
     scene: "养育完美主义",
     guideTitle: "微瑕实验对照尺 · 安全对照担心与实际",
-    duration: "约 75 秒",
     steps: [
       "从安全低后果清单挑 1 件留一点小瑕疵、也不会伤害安全或承诺的日常小事。",
       "标记事前「有多担心会出事」0–10，并在右侧如实记下那句最担心的预测。",
@@ -104,29 +95,25 @@ const WORKSHOP_META: Record<
   up: {
     index: "04",
     label: "先降温，再对自己说",
-    explainerId: "SA-06",
     scene: "情绪失控",
     guideTitle: "先降温再书写 · 身体稳住后再安慰自己",
-    duration: "约 75 秒",
     steps: [
       "先拉情绪温度滑轨（8 分以上先停在 1 分钟着陆暂停卡），再在人体轮廓上点出紧绷部位。",
       "跟着动态呼吸圆环做 30 秒吸 4 秒 / 呼 6 秒，让身体先松开一点。",
-      "在卡片正面写下你会怎么安慰好朋友，再点「翻转给自己」3D 翻入背面完成温柔三部曲。",
+      "在卡片正面写下你会怎么安慰好朋友，再点「翻看背面」把这句话留给自己，完成温柔三部曲。",
     ],
     vagueExample: "今天很焦虑，希望自己放松一点。",
-    concreteExample: "刚才温度 8 分、胸口发紧，呼气 30 秒后降了一点。对好朋友我会说“你已经撑了一整天了”，翻转过来我也想这样告诉自己。",
-    writeInstruction: "在左侧完成降温与 3D 翻卡书写，右侧可顺手补充一句具体情境后获取即时回应。",
+    concreteExample: "刚才温度 8 分、胸口发紧，呼气 30 秒后降了一点。对好朋友我会说“你已经撑了一整天了”，翻到背面我也想这样告诉自己。",
+    writeInstruction: "在左侧完成降温与翻卡书写，右侧可顺手补充一句具体情境后获取即时回应。",
   },
   phrases: {
     index: "05",
     label: "气话换法翻卡",
-    explainerId: "SA-01",
     scene: "亲子沟通",
     guideTitle: "气话换法翻卡 · 先停三秒换一句顺口的话",
-    duration: "约 75 秒",
     steps: [
       "按家庭场景筛选最近最容易卡壳的一组话。",
-      "点击卡片 3D 翻转：先看或听正面急躁脱口版，再翻到背面听一遍稳住重说版。",
+      "点击卡片翻看背面：先看或听正面急躁脱口版，再换个温和说法听一遍稳住重说版。",
       "挑一句最顺口的点「收藏今晚试一句」，不必一次记很多句。",
     ],
     vagueExample: "以后要好好说话。",
@@ -134,6 +121,21 @@ const WORKSHOP_META: Record<
     writeInstruction: "翻完卡片后，可以在右侧记一句你今晚最想试的场景与那句话。",
   },
 };
+
+const EXTENDED_SCALE_GUIDES = [
+  {
+    id: "SA-03" as const,
+    label: "养育倦怠量表导览（PBA）",
+    fallbackTitle: "养育倦怠自评导览",
+    writingPrompt: "如需进一步了解近期的养育消耗状态，可前往「成长与评估」完成自评。",
+  },
+  {
+    id: "SA-06" as const,
+    label: "自我关怀量表导览（SCS）",
+    fallbackTitle: "自我关怀自评导览",
+    writingPrompt: "如需了解日常对待自己的温和与苛责倾向，可前往「成长与评估」完成自评。",
+  },
+] as const;
 
 function loadJsonStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -171,11 +173,21 @@ export function CompanionTopicPage() {
 
   // --- Workshop 1: Value Pie ---
   const [pieMode, setPieMode] = useState<"now" | "ease">("now");
-  const [nowSlices, setNowSlices] = useState<PieSlice[]>(INITIAL_NOW_SLICES);
-  const [easeSlices, setEaseSlices] = useState<PieSlice[]>(INITIAL_EASE_SLICES);
+  const [nowSlices, setNowSlices] = useState<PieSlice[]>(() =>
+    INITIAL_NOW_SLICES.map((s) => ({ ...s })),
+  );
+  const [easeSlices, setEaseSlices] = useState<PieSlice[]>(() =>
+    INITIAL_NOW_SLICES.map((s) => ({ ...s })),
+  );
+  const [easeEdited, setEaseEdited] = useState<boolean>(false);
   const [pieSnapshots, setPieSnapshots] = useState<PieSnapshot[]>(() =>
     loadJsonStorage<PieSnapshot[]>(PIE_SNAPSHOT_KEY, []),
   );
+
+  // --- First-screen collapsible reference example & bottom extended scale drawer ---
+  const [showWritingExample, setShowWritingExample] = useState<boolean>(false);
+  const [extendedGuideOpen, setExtendedGuideOpen] = useState<boolean>(false);
+  const [extendedScaleId, setExtendedScaleId] = useState<"SA-03" | "SA-06">("SA-03");
 
   // --- Workshop 2: Inner Referee ---
   const [refereeQuote, setRefereeQuote] = useState<string>(REFEREE_PRESETS[0]);
@@ -230,12 +242,31 @@ export function CompanionTopicPage() {
   }, []);
 
   const activeMeta = WORKSHOP_META[activeWorkshop];
-  const currentSlices = pieMode === "now" ? nowSlices : easeSlices;
+  const currentSlices =
+    pieMode === "now" ? nowSlices : easeEdited ? easeSlices : nowSlices;
+  const activeExtendedScale =
+    EXTENDED_SCALE_GUIDES.find((item) => item.id === extendedScaleId) || EXTENDED_SCALE_GUIDES[0];
+
+  function handleChangePieMode(nextMode: "now" | "ease") {
+    if (nextMode === "ease" && !easeEdited) {
+      setEaseSlices(nowSlices.map((s) => ({ ...s })));
+    }
+    setPieMode(nextMode);
+  }
+
+  function handleChangeEaseSlices(action: React.SetStateAction<PieSlice[]>) {
+    setEaseEdited(true);
+    setEaseSlices((prev) => {
+      const base = easeEdited ? prev : nowSlices.map((s) => ({ ...s }));
+      return typeof action === "function" ? action(base) : action;
+    });
+  }
 
   function switchWorkshop(next: WorkshopKey) {
     setActiveWorkshop(next);
     setFeedbackResult(null);
     setQualityGateActive(false);
+    setShowWritingExample(false);
   }
 
   function savePieSnapshot(note: string) {
@@ -345,31 +376,17 @@ export function CompanionTopicPage() {
   return (
     <CompanionShell
       title="松动完美 · 专题交互工坊"
-      subtitle="保留用心，松动自我苛责 · 顶部伴随短片 + 左侧动手体验 + 右侧轻量书写与即时回应"
+      subtitle="保留用心，松动自我苛责 · 左侧动手体验 + 右侧轻量书写与即时回应"
     >
       {/* Top Topic Header */}
       <section className="cp-topic-hero" aria-label="专题概览">
         <div>
           <h2 className="cp-topic-title">高标准不是错，耗电的是把价值绑死在每件小事上</h2>
           <p className="cp-topic-lead">
-            先看 1 分钟伴随短片，再挑一个此刻最顺手的交互工坊动手体验；写下 1–2 句即可收到即时回应。
+            挑一个此刻最顺手的交互工坊动手体验，写下 1–2 句即可在原地收到温和回应。
           </p>
         </div>
       </section>
-
-      {/* Top Playable Companion Video & 4-Step Guide Strip */}
-      <CompanionMediaStrip
-        explainerId={activeMeta.explainerId}
-        kicker={`伴随短片 · ${activeMeta.index} ${activeMeta.label}`}
-        fallbackTitle={activeMeta.guideTitle}
-        fallbackDuration={activeMeta.duration}
-        steps={activeMeta.steps}
-        vagueExample={activeMeta.vagueExample}
-        concreteExample={activeMeta.concreteExample}
-        writingPrompt={activeMeta.writeInstruction}
-        defaultExpanded={true}
-        onReadyToWrite={() => noteInputRef.current?.focus()}
-      />
 
       {/* 5 Workshop Tabs */}
       <div className="cp-workshop-switcher" role="tablist" aria-label="切换松动完美交互工坊">
@@ -391,6 +408,67 @@ export function CompanionTopicPage() {
         })}
       </div>
 
+      {/* Top 3-Sentence Quick-Start Guide (Collapsible Writing Reference Examples) */}
+      <section className="cp-guide-box" aria-label="3 句话开练提示">
+        <div className="cp-row-between" style={{ gap: 12 }}>
+          <div className="cp-stack-sm" style={{ gap: 2 }}>
+            <span className="cp-kicker" style={{ marginBottom: 0 }}>
+              3 句话开练提示 · {activeMeta.label}
+            </span>
+            <strong style={{ fontSize: "0.98rem", color: "var(--cp-ink)" }}>
+              {activeMeta.guideTitle}
+            </strong>
+          </div>
+          <button
+            type="button"
+            className="cp-btn cp-btn-ghost cp-btn-sm"
+            aria-expanded={showWritingExample}
+            onClick={() => setShowWritingExample((prev) => !prev)}
+          >
+            {showWritingExample ? "收起填写参考示例" : "查看填写参考示例"}
+          </button>
+        </div>
+
+        <ol className="cp-step-list">
+          {activeMeta.steps.slice(0, 3).map((step, i) => (
+            <li key={`${activeWorkshop}-step-${i}`} className="cp-step-item">
+              <span className="cp-step-num">{i + 1}</span>
+              <span style={{ fontSize: "0.88rem", lineHeight: 1.6 }}>{step}</span>
+            </li>
+          ))}
+        </ol>
+
+        {showWritingExample && (
+          <div className="cp-stack-sm">
+            <div className="cp-guide-compare">
+              <div className="cp-guide-col">
+                <span className="cp-help">偏笼统的写法</span>
+                <span style={{ color: "var(--cp-muted)" }}>{activeMeta.vagueExample}</span>
+              </div>
+              <div className="cp-guide-col">
+                <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+                  具体可用的写法
+                </span>
+                <span style={{ color: "var(--cp-ink)" }}>{activeMeta.concreteExample}</span>
+              </div>
+            </div>
+            <div className="cp-guide-prompt cp-row-between">
+              <span>书写小提示：{activeMeta.writeInstruction}</span>
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost cp-btn-sm"
+                onClick={() => {
+                  setShowWritingExample(false);
+                  noteInputRef.current?.focus();
+                }}
+              >
+                去右侧写一句
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Dual-Pane Workspace */}
       <div className="cp-topic-workspace">
         {/* LEFT PANE: Dedicated Interactive Workshop */}
@@ -398,11 +476,12 @@ export function CompanionTopicPage() {
           {activeWorkshop === "pie" && (
             <ValuePieWorkshop
               pieMode={pieMode}
-              onChangePieMode={setPieMode}
+              onChangePieMode={handleChangePieMode}
               nowSlices={nowSlices}
               easeSlices={easeSlices}
+              easeEdited={easeEdited}
               onChangeNowSlices={setNowSlices}
-              onChangeEaseSlices={setEaseSlices}
+              onChangeEaseSlices={handleChangeEaseSlices}
               onQuickSaveSnapshot={() =>
                 savePieSnapshot(
                   noteText ||
@@ -532,7 +611,7 @@ export function CompanionTopicPage() {
               <p className="cp-help" style={{ color: "var(--cp-ink-soft)" }}>
                 {flippedToSelf && (selfNotice || selfKind)
                   ? `看见：${selfNotice || "已标注情绪温度"} · 给自己：${selfKind || "待微调"}`
-                  : "完成左侧 3D 翻卡后，你写给自己的三句话会自动汇总到这里一起保存。"}
+                  : "完成左侧翻卡后，你写给自己的三句话会自动汇总到这里一起保存。"}
               </p>
             </div>
           )}
@@ -610,6 +689,60 @@ export function CompanionTopicPage() {
           )}
         </aside>
       </div>
+
+      {/* Bottom Collapsed Secondary Drawer: Related Self-Assessment Scale Guides (PBA / SCS) */}
+      <details
+        className="cp-guide-box"
+        aria-label="延伸了解：相关自评量表导览（PBA / SCS）"
+        onToggle={(e) => setExtendedGuideOpen(e.currentTarget.open)}
+      >
+        <summary
+          style={{
+            cursor: "pointer",
+            fontWeight: 600,
+            fontSize: "0.94rem",
+            color: "var(--cp-ink)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            listStyle: "none",
+          }}
+        >
+          <span>延伸了解：相关自评量表导览（PBA / SCS）</span>
+          <span className="cp-help" style={{ color: "var(--cp-primary)", fontWeight: 500 }}>
+            {extendedGuideOpen ? "收起量表导览" : "展开查看相关量表导览"}
+          </span>
+        </summary>
+
+        {extendedGuideOpen && (
+          <div className="cp-stack-sm" style={{ paddingTop: 6 }}>
+            <p className="cp-help">
+              以下导览用于介绍养育倦怠（PBA）与自我关怀（SCS）自评量表的关注维度，仅供延伸了解，并非上方交互工坊的操作教学。
+            </p>
+            <div className="cp-pills" role="group" aria-label="选择延伸量表导览">
+              {EXTENDED_SCALE_GUIDES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`cp-pill${extendedScaleId === item.id ? " is-active" : ""}`}
+                  aria-pressed={extendedScaleId === item.id}
+                  onClick={() => setExtendedScaleId(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <CompanionMediaStrip
+              explainerId={activeExtendedScale.id}
+              kicker="延伸量表导览"
+              fallbackTitle={activeExtendedScale.fallbackTitle}
+              writingPrompt={activeExtendedScale.writingPrompt}
+              defaultExpanded={true}
+            />
+          </div>
+        )}
+      </details>
 
       <p className="cp-boundary-note">
         本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时点击右上角「安全支持」。

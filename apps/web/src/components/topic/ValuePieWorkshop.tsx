@@ -32,13 +32,6 @@ export const INITIAL_NOW_SLICES: PieSlice[] = [
   { id: "rest", label: "自己的休息", pct: 10, color: PIE_SLICE_PALETTE[3] },
 ];
 
-export const INITIAL_EASE_SLICES: PieSlice[] = [
-  { id: "mother", label: "妈妈与养育", pct: 40, color: PIE_SLICE_PALETTE[0] },
-  { id: "work", label: "工作与事务", pct: 22, color: PIE_SLICE_PALETTE[1] },
-  { id: "rest", label: "身体与休息", pct: 18, color: PIE_SLICE_PALETTE[3] },
-  { id: "self", label: "独处与兴趣", pct: 20, color: PIE_SLICE_PALETTE[2] },
-];
-
 const PRESET_NEW_ROLES = [
   "职场与专业",
   "朋友与人际",
@@ -136,6 +129,7 @@ export interface ValuePieWorkshopProps {
   onChangePieMode: (mode: "now" | "ease") => void;
   nowSlices: PieSlice[];
   easeSlices: PieSlice[];
+  easeEdited?: boolean;
   onChangeNowSlices: React.Dispatch<React.SetStateAction<PieSlice[]>>;
   onChangeEaseSlices: React.Dispatch<React.SetStateAction<PieSlice[]>>;
   onQuickSaveSnapshot?: () => void;
@@ -165,6 +159,7 @@ export function ValuePieWorkshop({
   onChangePieMode,
   nowSlices,
   easeSlices,
+  easeEdited = true,
   onChangeNowSlices,
   onChangeEaseSlices,
   onQuickSaveSnapshot,
@@ -181,14 +176,16 @@ export function ValuePieWorkshop({
 
   const dragRef = useRef<DragPullState | DragBoundaryState | null>(null);
 
-  const currentSlices = pieMode === "now" ? nowSlices : easeSlices;
+  const effectiveEaseSlices = easeEdited ? easeSlices : nowSlices;
+  const currentSlices = pieMode === "now" ? nowSlices : effectiveEaseSlices;
   const setCurrentSlices = pieMode === "now" ? onChangeNowSlices : onChangeEaseSlices;
 
   const largestSlice = useMemo(
     () => [...currentSlices].sort((a, b) => b.pct - a.pct)[0] || null,
     [currentSlices],
   );
-  const isTopHeavy = Boolean(largestSlice && largestSlice.pct > 70);
+  const remainingPct = Math.max(0, 100 - (largestSlice?.pct ?? 0));
+  const otherSliceCount = Math.max(0, currentSlices.length - 1);
 
   const pieGeometry = useMemo(() => {
     let cursor = 0;
@@ -449,16 +446,16 @@ export function ValuePieWorkshop({
         </div>
       </div>
 
-      {/* Gentle Center-of-Gravity Balance Bar (No healthy/unhealthy labels, no target ratios) */}
+      {/* Objective Distribution Summary Bar (No thresholds or preset target ratios) */}
       <div
-        className={`cp-pie-balance-bar ${isTopHeavy ? "is-unbalanced" : "is-steady"}`}
+        className="cp-pie-balance-bar is-steady"
         role="status"
         aria-live="polite"
       >
         <span>
-          {isTopHeavy && largestSlice
-            ? `重心晃动演示：「${largestSlice.label}」目前占 ${largestSlice.pct}%（超过 70%），单块偏重时整张圆盘容易一起晃。`
-            : `圆盘稳住了：当前最大一块占 ${largestSlice?.pct ?? 0}%，多个支点一起承接日常起伏。`}
+          {pieMode === "ease" && !easeEdited
+            ? `已从你「现在的分配」出发（共 ${currentSlices.length} 块，其中「${largestSlice?.label ?? ""}」占 ${largestSlice?.pct ?? 0}%）；可以自己微调比例，或切出一小块留白。`
+            : `当前分配共 ${currentSlices.length} 块：占比最大的是「${largestSlice?.label ?? ""}」（${largestSlice?.pct ?? 0}%），其余 ${remainingPct}% 分布在另外 ${otherSliceCount} 块。`}
         </span>
         {onQuickSaveSnapshot && (
           <button
@@ -485,7 +482,7 @@ export function ValuePieWorkshop({
           >
             {/* Subtle base rim */}
             <circle cx="120" cy="120" r="98" fill="none" stroke="#e7e1d6" strokeDasharray="3 4" />
-            <g className={`cp-pie-disk ${isTopHeavy ? "is-wobbling" : "is-steady"}`}>
+            <g className="cp-pie-disk is-steady">
               {pieGeometry.map((slice) => {
                 const isMergePicked = mergeSelectedIds.includes(slice.id);
                 const isPulled = pulledSliceId === slice.id;
@@ -632,12 +629,11 @@ export function ValuePieWorkshop({
       {pulledSlice && !mergeMode && (
         <div className="cp-banner cp-banner-info">
           <strong>
-            拉出「{pulledSlice.label}」（当前 {pulledSlice.pct}%）时的重心感受
+            已拉出「{pulledSlice.label}」（当前占 {pulledSlice.pct}%）
           </strong>
           <p className="cp-help" style={{ color: "var(--cp-ink-soft)" }}>
-            {pulledSlice.pct > 70
-              ? "当这一块占去超过七成，只要今天这里出现一点小摩擦，整张圆盘的重心就会跟着明显晃动。留出其他小支点，不是减少用心，而是让自己站得更稳。"
-              : "这一块被拉出来时，圆盘里还有其他支点托着你——一次小波折，不必动摇全部的你。"}
+            这一块目前占整张圆盘的 {pulledSlice.pct}%，其余 {Math.max(0, 100 - pulledSlice.pct)}% 分布在另外{" "}
+            {Math.max(0, currentSlices.length - 1)} 块里。看着这份分布，如果今天这里出现一点小起伏，你此刻心里是什么感受？
           </p>
         </div>
       )}
@@ -662,15 +658,19 @@ export function ValuePieWorkshop({
         <div className="cp-stack-sm" style={{ gap: 6 }}>
           <div className="cp-row-between">
             <strong style={{ fontSize: "0.86rem", color: "var(--cp-primary)" }}>想松动一点</strong>
-            <span className="cp-help">{easeSlices.length} 块</span>
+            <span className="cp-help">
+              {easeEdited ? `${effectiveEaseSlices.length} 块` : "尚未微调"}
+            </span>
           </div>
           <div className="cp-pie-bar-strip" aria-hidden="true">
-            {easeSlices.map((s) => (
+            {effectiveEaseSlices.map((s) => (
               <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
             ))}
           </div>
           <span className="cp-help" style={{ fontSize: "0.78rem" }}>
-            {easeSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")}
+            {easeEdited
+              ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")
+              : "切到「想松动一点」后，从你当前的分配出发自己微调一小块留白。"}
           </span>
         </div>
       </div>

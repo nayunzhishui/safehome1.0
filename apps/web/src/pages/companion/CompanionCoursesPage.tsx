@@ -51,11 +51,11 @@ const SCOPED_CSS = `
 .cp-crs {
   display: grid;
   gap: 20px;
-  color: var(--cp-ink, #173c43);
+  color: var(--cp-ink);
 }
 .cp-crs-hero {
-  background: var(--cp-surface, #fffdf9);
-  border: 1px solid var(--cp-line, #e7e1d6);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 18px;
   padding: 24px 26px;
   display: grid;
@@ -72,7 +72,7 @@ const SCOPED_CSS = `
   display: inline-block;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--cp-primary, #23666e);
+  color: var(--cp-primary);
   letter-spacing: 0.03em;
 }
 .cp-crs-hero h1 {
@@ -81,11 +81,11 @@ const SCOPED_CSS = `
   font-size: clamp(22px, 2.4vw, 28px);
   font-weight: 500;
   line-height: 1.28;
-  color: var(--cp-ink, #173c43);
+  color: var(--cp-ink);
 }
 .cp-crs-hero p {
   margin: 0;
-  color: var(--cp-muted, #536e73);
+  color: var(--cp-muted);
   line-height: 1.65;
   max-width: 780px;
 }
@@ -98,9 +98,9 @@ const SCOPED_CSS = `
   min-height: 44px;
   padding: 8px 18px;
   border-radius: 12px;
-  border: 1px solid var(--cp-line, #e7e1d6);
-  background: var(--cp-surface, #fffdf9);
-  color: var(--cp-ink-soft, #31545a);
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -109,9 +109,9 @@ const SCOPED_CSS = `
   gap: 8px;
 }
 .cp-crs-tab--active {
-  background: var(--cp-soft, #e2f0ed);
-  border-color: var(--cp-primary, #23666e);
-  color: var(--cp-primary, #23666e);
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary);
   font-weight: 600;
 }
 .cp-crs-layout {
@@ -121,8 +121,8 @@ const SCOPED_CSS = `
   align-items: start;
 }
 .cp-crs-tree {
-  background: var(--safe-card, #fffdfa);
-  border: 1px solid var(--safe-line, #e1d8cc);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 18px;
   padding: 14px;
   display: grid;
@@ -131,14 +131,14 @@ const SCOPED_CSS = `
   top: 16px;
 }
 .cp-crs-node {
-  border: 1px solid #e6dfd4;
+  border: 1px solid var(--cp-line);
   border-radius: 14px;
   overflow: hidden;
-  background: #fff;
+  background: var(--cp-surface-pure);
 }
 .cp-crs-node--active {
-  border-color: var(--safe-green, #4e7c6b);
-  box-shadow: 0 4px 14px rgba(47, 95, 72, 0.08);
+  border-color: var(--cp-primary);
+  box-shadow: 0 4px 14px rgba(35, 102, 110, 0.08);
 }
 .cp-crs-node__btn {
   width: 100%;
@@ -151,23 +151,23 @@ const SCOPED_CSS = `
   gap: 6px;
 }
 .cp-crs-node--active .cp-crs-node__btn {
-  background: #f2f8f4;
+  background: var(--cp-mist);
 }
 .cp-crs-sublist {
-  border-top: 1px solid #e9e4da;
-  background: #fcfbfa;
+  border-top: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
   display: grid;
 }
 .cp-crs-subitem {
   width: 100%;
   text-align: left;
   border: 0;
-  border-bottom: 1px solid #f0ebe2;
+  border-bottom: 1px solid var(--cp-line);
   background: transparent;
   padding: 10px 14px 10px 22px;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--safe-ink, #2d3832);
+  color: var(--cp-ink-soft);
   cursor: pointer;
   display: flex;
   justify-content: space-between;
@@ -178,42 +178,42 @@ const SCOPED_CSS = `
   border-bottom: 0;
 }
 .cp-crs-subitem--active {
-  background: #e6f2ec;
-  color: var(--safe-green-deep, #2f5f48);
+  background: var(--cp-soft);
+  color: var(--cp-primary);
   font-weight: 700;
 }
 .cp-crs-reader {
-  background: var(--safe-card, #fffdfa);
-  border: 1px solid var(--safe-line, #e1d8cc);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 20px;
   padding: 26px 28px;
   display: grid;
   gap: 20px;
 }
 .cp-crs-card {
-  background: #fff;
-  border: 1px solid #e4ddd1;
+  background: var(--cp-surface-pure);
+  border: 1px solid var(--cp-line);
   border-radius: 14px;
   padding: 16px 18px;
   display: grid;
   gap: 10px;
 }
 .cp-crs-card--accent {
-  background: #f2f8f4;
-  border-color: #c8ded0;
+  background: var(--cp-mist);
+  border-color: var(--cp-teal-line);
 }
 .cp-crs-card--warm {
-  background: #fff8ef;
-  border-color: #edd8be;
+  background: var(--cp-warm-bg);
+  border-color: var(--cp-warm-line);
 }
 .cp-crs-card--danger {
-  background: #fdf3f2;
-  border-color: #ebc8c4;
+  background: var(--cp-danger-bg);
+  border-color: var(--cp-danger-border);
 }
 .cp-crs-card h3,
 .cp-crs-card h4 {
   margin: 0;
-  color: var(--safe-green-deep, #2f5f48);
+  color: var(--cp-primary);
 }
 .cp-crs-tag {
   display: inline-flex;
@@ -222,16 +222,16 @@ const SCOPED_CSS = `
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 999px;
-  background: #eaf3ee;
-  color: var(--safe-green-deep, #2f5f48);
+  background: var(--cp-soft);
+  color: var(--cp-primary);
 }
 .cp-crs-tag--warm {
-  background: #fff0e0;
-  color: #8f4e1d;
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
 }
 .cp-crs-tag--muted {
-  background: #eff2f0;
-  color: #5b6760;
+  background: var(--cp-tag-muted-bg);
+  color: var(--cp-muted);
 }
 .cp-crs-compare {
   display: grid;
@@ -243,22 +243,22 @@ const SCOPED_CSS = `
   text-align: left;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid #d9d3c8;
-  background: #fff;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-surface-pure);
   font-size: 14px;
   line-height: 1.55;
   cursor: pointer;
 }
 .cp-crs-quiz-opt--correct {
-  border-color: #2f7a53;
-  background: #eaf7ef;
-  color: #1f5338;
+  border-color: var(--cp-success-border);
+  background: var(--cp-success-bg);
+  color: var(--cp-success-ink);
   font-weight: 600;
 }
 .cp-crs-quiz-opt--wrong {
-  border-color: #c25b52;
-  background: #fdf2f1;
-  color: #8e3630;
+  border-color: var(--cp-danger-border);
+  background: var(--cp-danger-bg);
+  color: var(--cp-danger-ink);
 }
 .cp-crs-scale {
   display: flex;
@@ -269,24 +269,24 @@ const SCOPED_CSS = `
   min-width: 38px;
   min-height: 38px;
   border-radius: 10px;
-  border: 1px solid #d5cfc4;
-  background: #fff;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-surface-pure);
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
 }
 .cp-crs-scale-btn--active {
-  background: var(--safe-green-deep, #2f5f48);
-  border-color: var(--safe-green-deep, #2f5f48);
-  color: #fff;
+  background: var(--cp-primary);
+  border-color: var(--cp-primary);
+  color: var(--cp-on-primary);
 }
 .cp-crs-btn {
   min-height: 40px;
   padding: 8px 16px;
   border-radius: 10px;
-  border: 1px solid var(--safe-green-deep, #2f5f48);
-  background: var(--safe-green-deep, #2f5f48);
-  color: #fff;
+  border: 1px solid var(--cp-primary);
+  background: var(--cp-primary);
+  color: var(--cp-on-primary);
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
@@ -301,21 +301,21 @@ const SCOPED_CSS = `
   cursor: not-allowed;
 }
 .cp-crs-btn--ghost {
-  background: #fff;
-  color: var(--safe-green-deep, #2f5f48);
-  border-color: #c6d7ce;
+  background: var(--cp-surface-pure);
+  color: var(--cp-primary);
+  border-color: var(--cp-teal-line);
 }
 .cp-crs-textarea {
   width: 100%;
   min-height: 112px;
   border-radius: 12px;
-  border: 1px solid #d4cdc1;
+  border: 1px solid var(--cp-border-strong);
   padding: 12px 14px;
   font-family: inherit;
   font-size: 14.5px;
   line-height: 1.65;
-  background: #fff;
-  color: var(--safe-ink, #242b27);
+  background: var(--cp-surface-pure);
+  color: var(--cp-ink);
   resize: vertical;
 }
 @media (max-width: 960px) {
@@ -758,7 +758,7 @@ export function CompanionCoursesPage() {
           <aside className="cp-crs-tree" aria-label="课程章节树">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 4px" }}>
               <strong style={{ fontSize: 14.5 }}>全部短课目录</strong>
-              <span style={{ fontSize: 12, color: "var(--safe-muted, #626e67)" }}>
+              <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                 共 {courses.reduce((acc, c) => acc + (c.section_count || 0), 0)} 节
               </span>
             </div>
@@ -786,7 +786,7 @@ export function CompanionCoursesPage() {
                         <span className="cp-crs-tag cp-crs-tag--muted">{course.theme}</span>
                       ) : null}
                       {isDone ? (
-                        <span className="cp-crs-tag" style={{ background: "#d7f0df", color: "#1c5938" }}>
+                        <span className="cp-crs-tag" style={{ background: "var(--cp-success-bg)", color: "var(--cp-success-ink)" }}>
                           已读完 ✓
                         </span>
                       ) : prog ? (
@@ -796,7 +796,7 @@ export function CompanionCoursesPage() {
                       ) : null}
                     </div>
                     <strong style={{ fontSize: 14.5, lineHeight: 1.4 }}>{course.title}</strong>
-                    <span style={{ fontSize: 12, color: "var(--safe-muted, #626e67)" }}>
+                    <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                       {course.section_count} 节 · 约 {course.duration_minutes || 25} 分钟
                     </span>
                   </button>
@@ -847,7 +847,7 @@ export function CompanionCoursesPage() {
                   </div>
                   <h2 style={{ margin: 0, fontSize: 23, lineHeight: 1.3 }}>{courseDetail.title}</h2>
                   {courseDetail.scene ? (
-                    <p style={{ margin: 0, color: "var(--safe-muted, #5c6861)", lineHeight: 1.6 }}>
+                    <p style={{ margin: 0, color: "var(--cp-muted)", lineHeight: 1.6 }}>
                       适用场景：{courseDetail.scene}
                     </p>
                   ) : null}
@@ -974,8 +974,8 @@ export function CompanionCoursesPage() {
                         currentSection.authority_references.length > 0 ? (
                           <details
                             style={{
-                              background: "#f8faf8",
-                              border: "1px solid #e2eae4",
+                              background: "var(--cp-surface-soft)",
+                              border: "1px solid var(--cp-mist-line)",
                               borderRadius: 12,
                               padding: "10px 14px",
                             }}
@@ -985,7 +985,7 @@ export function CompanionCoursesPage() {
                                 cursor: "pointer",
                                 fontWeight: 700,
                                 fontSize: 13.5,
-                                color: "var(--safe-green-deep, #2f5f48)",
+                                color: "var(--cp-primary)",
                               }}
                             >
                               查看本节心理学文献与权威依据（{currentSection.authority_references.length} 条）
@@ -998,7 +998,7 @@ export function CompanionCoursesPage() {
                                 gap: 6,
                                 fontSize: 13,
                                 lineHeight: 1.6,
-                                color: "var(--safe-muted, #5c6861)",
+                                color: "var(--cp-muted)",
                               }}
                             >
                               {currentSection.authority_references.map((ref, idx) => (
@@ -1017,7 +1017,7 @@ export function CompanionCoursesPage() {
                   <div className="cp-crs-compare">
                     {courseDetail.counter_example ? (
                       <div className="cp-crs-card cp-crs-card--danger">
-                        <h4 style={{ color: "#983a34" }}>容易把气氛推紧的常见反例</h4>
+                        <h4 style={{ color: "var(--cp-danger-ink)" }}>容易把气氛推紧的常见反例</h4>
                         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.7 }}>
                           {courseDetail.counter_example}
                         </p>
@@ -1046,13 +1046,13 @@ export function CompanionCoursesPage() {
                           style={{
                             padding: 12,
                             borderRadius: 12,
-                            background: "#faf9f5",
-                            border: "1px solid #eae4d8",
+                            background: "var(--cp-surface-soft)",
+                            border: "1px solid var(--cp-line)",
                             display: "grid",
                             gap: 6,
                           }}
                         >
-                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#8f4e1d" }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--cp-warm-ink)" }}>
                             常见误解：{item.statement}
                           </div>
                           <div style={{ fontSize: 14, lineHeight: 1.65 }}>
@@ -1109,8 +1109,8 @@ export function CompanionCoursesPage() {
                                   borderRadius: 10,
                                   fontSize: 13.5,
                                   lineHeight: 1.6,
-                                  background: isCorrect ? "#eaf7ef" : "#fff6ec",
-                                  color: isCorrect ? "#1f5338" : "#874e18",
+                                  background: isCorrect ? "var(--cp-success-bg)" : "var(--cp-warm-bg)",
+                                  color: isCorrect ? "var(--cp-success-ink)" : "var(--cp-warm-ink)",
                                 }}
                               >
                                 {isCorrect ? `✓ ${check.feedback_correct}` : `小提示：${check.feedback_incorrect}`}
@@ -1143,8 +1143,8 @@ export function CompanionCoursesPage() {
                           minHeight: 38,
                           padding: "4px 10px",
                           borderRadius: 8,
-                          border: "1px solid #c7d6cd",
-                          background: "#fff",
+                          border: "1px solid var(--cp-teal-line)",
+                          background: "var(--cp-surface-pure)",
                         }}
                       >
                         {TRANSFER_STATUS_OPTIONS.map((opt) => (
@@ -1173,9 +1173,9 @@ export function CompanionCoursesPage() {
                   </div>
 
                   {!loggedIn ? (
-                    <p style={{ margin: 0, fontSize: 13, color: "var(--safe-muted, #5c6861)" }}>
+                    <p style={{ margin: 0, fontSize: 13, color: "var(--cp-muted)" }}>
                       当前为免登录浏览模式，
-                      <AppLink to="/login" style={{ fontWeight: 700, color: "var(--safe-green-deep, #2f5f48)" }}>
+                      <AppLink to="/login" style={{ fontWeight: 700, color: "var(--cp-primary)" }}>
                         登录账号
                       </AppLink>
                       后可将进度跨设备同步到你的成长记录中。
@@ -1183,7 +1183,7 @@ export function CompanionCoursesPage() {
                   ) : null}
 
                   {progressMessage ? (
-                    <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "#1f5a3c" }}>
+                    <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--cp-success-ink)" }}>
                       {progressMessage}
                     </p>
                   ) : null}
@@ -1196,10 +1196,10 @@ export function CompanionCoursesPage() {
                         flexWrap: "wrap",
                         gap: 8,
                         paddingTop: 8,
-                        borderTop: "1px dashed #c6d9ce",
+                        borderTop: "1px dashed var(--cp-teal-line)",
                       }}
                     >
-                      <span style={{ fontSize: 13, color: "var(--safe-muted, #5c6861)", alignSelf: "center" }}>
+                      <span style={{ fontSize: 13, color: "var(--cp-muted)", alignSelf: "center" }}>
                         关联训练卡：
                       </span>
                       {courseDetail.relation_to_cards_or_programs.map((cardId) => (
@@ -1216,7 +1216,7 @@ export function CompanionCoursesPage() {
                 </div>
 
                 {courseDetail.boundary_notice || coursesNotice ? (
-                  <p style={{ margin: 0, fontSize: 12.5, color: "var(--safe-muted, #68736d)" }}>
+                  <p style={{ margin: 0, fontSize: 12.5, color: "var(--cp-muted)" }}>
                     边界提示：{courseDetail.boundary_notice || coursesNotice}
                   </p>
                 ) : null}
@@ -1233,7 +1233,7 @@ export function CompanionCoursesPage() {
             <div style={{ display: "grid", gap: 4, padding: "2px 4px" }}>
               <strong style={{ fontSize: 14.5 }}>3 个分节书写项目</strong>
               {programsAvailabilityMessage ? (
-                <span style={{ fontSize: 12, color: "var(--safe-muted, #626e67)", lineHeight: 1.5 }}>
+                <span style={{ fontSize: 12, color: "var(--cp-muted)", lineHeight: 1.5 }}>
                   {programsAvailabilityMessage}
                 </span>
               ) : null}
@@ -1262,7 +1262,7 @@ export function CompanionCoursesPage() {
                     </div>
                     <strong style={{ fontSize: 14.5, lineHeight: 1.4 }}>{prog.title}</strong>
                     {prog.summary ? (
-                      <span style={{ fontSize: 12.5, color: "var(--safe-muted, #606c65)", lineHeight: 1.5 }}>
+                      <span style={{ fontSize: 12.5, color: "var(--cp-muted)", lineHeight: 1.5 }}>
                         {prog.summary}
                       </span>
                     ) : null}
@@ -1290,7 +1290,7 @@ export function CompanionCoursesPage() {
                   </div>
                   <h2 style={{ margin: 0, fontSize: 22 }}>{programDetail.title}</h2>
                   {programDetail.summary ? (
-                    <p style={{ margin: 0, lineHeight: 1.65, color: "var(--safe-muted, #5c6861)" }}>
+                    <p style={{ margin: 0, lineHeight: 1.65, color: "var(--cp-muted)" }}>
                       {programDetail.summary}
                     </p>
                   ) : null}
@@ -1339,8 +1339,8 @@ export function CompanionCoursesPage() {
                           style={{
                             padding: 12,
                             borderRadius: 10,
-                            background: "#fff",
-                            border: "1px solid #d2e3d9",
+                            background: "var(--cp-surface-pure)",
+                            border: "1px solid var(--cp-teal-line)",
                             fontSize: 13.5,
                             lineHeight: 1.65,
                           }}
@@ -1350,7 +1350,7 @@ export function CompanionCoursesPage() {
                         </div>
                       ) : null}
                       {activeSession.stop_rule ? (
-                        <div style={{ fontSize: 12.5, color: "#8f4e1d" }}>
+                        <div style={{ fontSize: 12.5, color: "var(--cp-warm-ink)" }}>
                           停练提示：{activeSession.stop_rule}
                         </div>
                       ) : null}
@@ -1434,7 +1434,7 @@ export function CompanionCoursesPage() {
                           本节自由书写与反思（{reflectionText.length}/2000 字）
                         </span>
                         {activeSession.writing_prompt ? (
-                          <span style={{ fontSize: 12.5, color: "var(--safe-muted, #5c6861)" }}>
+                          <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                             参考句头：{activeSession.writing_prompt}
                           </span>
                         ) : null}
@@ -1489,7 +1489,7 @@ export function CompanionCoursesPage() {
                               minHeight: 38,
                               padding: "4px 10px",
                               borderRadius: 8,
-                              border: "1px solid #d4cdc1",
+                              border: "1px solid var(--cp-border-strong)",
                             }}
                           >
                             {PARTICIPATION_OPTIONS.map((opt) => (
@@ -1518,8 +1518,8 @@ export function CompanionCoursesPage() {
                           gap: 10,
                           padding: "10px 12px",
                           borderRadius: 10,
-                          background: "#f7faf8",
-                          border: "1px solid #dce8e1",
+                          background: "var(--cp-surface-soft)",
+                          border: "1px solid var(--cp-mist-line)",
                           fontSize: 13,
                           lineHeight: 1.55,
                           cursor: "pointer",
@@ -1549,7 +1549,7 @@ export function CompanionCoursesPage() {
                       </div>
 
                       {entryMessage ? (
-                        <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "#1f5a3c" }}>
+                        <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--cp-success-ink)" }}>
                           {entryMessage}
                         </p>
                       ) : null}
@@ -1561,11 +1561,11 @@ export function CompanionCoursesPage() {
                 <div className="cp-crs-card">
                   <h4>我的历史书写记录回看（{programEntries.length} 条）</h4>
                   {!loggedIn ? (
-                    <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                    <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                       登录后可在这里回看你写下的每一节记录与困扰度变化。
                     </p>
                   ) : programEntries.length === 0 ? (
-                    <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                    <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                       当前项目还没有书写记录，完成上方任意一节后会自动沉淀在这里。
                     </p>
                   ) : (
@@ -1576,8 +1576,8 @@ export function CompanionCoursesPage() {
                           style={{
                             padding: 14,
                             borderRadius: 12,
-                            background: "#fafaf8",
-                            border: "1px solid #e6e0d6",
+                            background: "var(--cp-surface-soft)",
+                            border: "1px solid var(--cp-line)",
                             display: "grid",
                             gap: 8,
                           }}
@@ -1591,18 +1591,18 @@ export function CompanionCoursesPage() {
                                 </span>
                               ) : null}
                               {entry.adverse_response ? (
-                                <span className="cp-crs-tag" style={{ background: "#fde8e6", color: "#9c3e38" }}>
+                                <span className="cp-crs-tag" style={{ background: "var(--cp-danger-bg)", color: "var(--cp-danger-ink)" }}>
                                   标记过不适
                                 </span>
                               ) : null}
                             </div>
-                            <span style={{ fontSize: 12, color: "var(--safe-muted, #69756e)" }}>
+                            <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                               {formatDateTime(entry.created_at)}
                             </span>
                           </div>
 
                           {entry.answers && Object.keys(entry.answers).length > 0 ? (
-                            <div style={{ display: "grid", gap: 4, fontSize: 13.5, color: "#435048" }}>
+                            <div style={{ display: "grid", gap: 4, fontSize: 13.5, color: "var(--cp-ink-soft)" }}>
                               {Object.entries(entry.answers).map(([k, val]) => (
                                 <div key={k}>
                                   <strong>{k}：</strong>
@@ -1626,8 +1626,8 @@ export function CompanionCoursesPage() {
                 {programDetail.evidence_basis && programDetail.evidence_basis.length > 0 ? (
                   <details
                     style={{
-                      background: "#f8faf8",
-                      border: "1px solid #e2eae4",
+                      background: "var(--cp-surface-soft)",
+                      border: "1px solid var(--cp-mist-line)",
                       borderRadius: 12,
                       padding: "12px 14px",
                     }}
@@ -1637,7 +1637,7 @@ export function CompanionCoursesPage() {
                         cursor: "pointer",
                         fontWeight: 700,
                         fontSize: 13.5,
-                        color: "var(--safe-green-deep, #2f5f48)",
+                        color: "var(--cp-primary)",
                       }}
                     >
                       查看本项目循证研究依据（{programDetail.evidence_basis.length} 项）
@@ -1646,7 +1646,7 @@ export function CompanionCoursesPage() {
                       {programDetail.evidence_basis.map((ev, idx) => (
                         <div key={idx} style={{ fontSize: 13, lineHeight: 1.6 }}>
                           <strong>{ev.practice}</strong>：{ev.finding}
-                          <div style={{ color: "var(--safe-muted, #69756e)" }}>{ev.citation}</div>
+                          <div style={{ color: "var(--cp-muted)" }}>{ev.citation}</div>
                         </div>
                       ))}
                     </div>
@@ -1654,7 +1654,7 @@ export function CompanionCoursesPage() {
                 ) : null}
 
                 {programDetail.boundary_notice || programsNotice ? (
-                  <p style={{ margin: 0, fontSize: 12.5, color: "var(--safe-muted, #68736d)" }}>
+                  <p style={{ margin: 0, fontSize: 12.5, color: "var(--cp-muted)" }}>
                     边界提示：{programDetail.boundary_notice || programsNotice}
                   </p>
                 ) : null}

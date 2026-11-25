@@ -135,11 +135,11 @@ const SCOPED_CSS = `
 .cp-grw {
   display: grid;
   gap: 20px;
-  color: var(--cp-ink, #173c43);
+  color: var(--cp-ink);
 }
 .cp-grw-hero {
-  background: var(--cp-surface, #fffdf9);
-  border: 1px solid var(--cp-line, #e7e1d6);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 18px;
   padding: 24px 26px;
   display: grid;
@@ -149,7 +149,7 @@ const SCOPED_CSS = `
   display: inline-block;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--cp-primary, #23666e);
+  color: var(--cp-primary);
   letter-spacing: 0.03em;
 }
 .cp-grw-hero h1 {
@@ -158,11 +158,11 @@ const SCOPED_CSS = `
   font-size: clamp(22px, 2.4vw, 28px);
   font-weight: 500;
   line-height: 1.28;
-  color: var(--cp-ink, #173c43);
+  color: var(--cp-ink);
 }
 .cp-grw-hero p {
   margin: 0;
-  color: var(--cp-muted, #536e73);
+  color: var(--cp-muted);
   line-height: 1.65;
   max-width: 780px;
 }
@@ -175,17 +175,17 @@ const SCOPED_CSS = `
   min-height: 44px;
   padding: 8px 18px;
   border-radius: 12px;
-  border: 1px solid var(--cp-line, #e7e1d6);
-  background: var(--cp-surface, #fffdf9);
-  color: var(--cp-ink-soft, #31545a);
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
 }
 .cp-grw-tab--active {
-  background: var(--cp-soft, #e2f0ed);
-  border-color: var(--cp-primary, #23666e);
-  color: var(--cp-primary, #23666e);
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary);
   font-weight: 600;
 }
 .cp-grw-grid-4 {
@@ -200,34 +200,34 @@ const SCOPED_CSS = `
   align-items: start;
 }
 .cp-grw-card {
-  background: var(--safe-card, #fffdfa);
-  border: 1px solid var(--safe-line, #e1d8cc);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 18px;
   padding: 20px 22px;
   display: grid;
   gap: 12px;
 }
 .cp-grw-card--accent {
-  background: #f2f8f4;
-  border-color: #c8ded0;
+  background: var(--cp-mist);
+  border-color: var(--cp-teal-line);
 }
 .cp-grw-card--warm {
-  background: #fff8ef;
-  border-color: #edd8be;
+  background: var(--cp-warm-bg);
+  border-color: var(--cp-warm-line);
 }
 .cp-grw-card--danger {
-  background: #fdf3f2;
-  border-color: #e9c2be;
+  background: var(--cp-danger-bg);
+  border-color: var(--cp-danger-border);
 }
 .cp-grw-card h2,
 .cp-grw-card h3,
 .cp-grw-card h4 {
   margin: 0;
-  color: var(--safe-green-deep, #2f5f48);
+  color: var(--cp-primary);
 }
 .cp-grw-kpi {
-  background: #fff;
-  border: 1px solid #e5ded3;
+  background: var(--cp-surface-pure);
+  border: 1px solid var(--cp-line);
   border-radius: 14px;
   padding: 16px;
   display: grid;
@@ -236,7 +236,7 @@ const SCOPED_CSS = `
 .cp-grw-kpi__num {
   font-size: 28px;
   font-weight: 800;
-  color: var(--safe-green-deep, #2f5f48);
+  color: var(--cp-primary);
   line-height: 1.15;
 }
 .cp-grw-tag {
@@ -246,24 +246,24 @@ const SCOPED_CSS = `
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 999px;
-  background: #eaf3ee;
-  color: var(--safe-green-deep, #2f5f48);
+  background: var(--cp-soft);
+  color: var(--cp-primary);
 }
 .cp-grw-tag--warm {
-  background: #fff0e0;
-  color: #8f4e1d;
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
 }
 .cp-grw-tag--muted {
-  background: #eff2f0;
-  color: #5b6760;
+  background: var(--cp-tag-muted-bg);
+  color: var(--cp-muted);
 }
 .cp-grw-btn {
   min-height: 40px;
   padding: 8px 16px;
   border-radius: 10px;
-  border: 1px solid var(--safe-green-deep, #2f5f48);
-  background: var(--safe-green-deep, #2f5f48);
-  color: #fff;
+  border: 1px solid var(--cp-primary);
+  background: var(--cp-primary);
+  color: var(--cp-on-primary);
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
@@ -278,28 +278,28 @@ const SCOPED_CSS = `
   cursor: not-allowed;
 }
 .cp-grw-btn--ghost {
-  background: #fff;
-  color: var(--safe-green-deep, #2f5f48);
-  border-color: #c6d7ce;
+  background: var(--cp-surface-pure);
+  color: var(--cp-primary);
+  border-color: var(--cp-teal-line);
 }
 .cp-grw-bar-track {
   height: 10px;
   border-radius: 999px;
-  background: #e7ede9;
+  background: var(--cp-tag-muted-bg);
   overflow: hidden;
   position: relative;
 }
 .cp-grw-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #4e7c6b, #2f5f48);
+  background: linear-gradient(90deg, var(--cp-teal-mid), var(--cp-primary));
 }
 .cp-grw-baseline-ruler {
   position: relative;
   height: 44px;
   border-radius: 12px;
-  background: #eef4f0;
-  border: 1px solid #d4e3da;
+  background: var(--cp-mist);
+  border: 1px solid var(--cp-teal-line);
   margin-top: 6px;
 }
 .cp-grw-baseline-band {
@@ -307,8 +307,8 @@ const SCOPED_CSS = `
   top: 8px;
   bottom: 8px;
   border-radius: 8px;
-  background: rgba(78, 124, 107, 0.28);
-  border: 1px solid #4e7c6b;
+  background: rgba(35, 102, 110, 0.24);
+  border: 1px solid var(--cp-teal-mid);
 }
 .cp-grw-baseline-median {
   position: absolute;
@@ -316,19 +316,19 @@ const SCOPED_CSS = `
   bottom: 4px;
   width: 4px;
   border-radius: 999px;
-  background: #224c38;
+  background: var(--cp-primary-deep);
   transform: translateX(-50%);
 }
 .cp-grw-input,
 .cp-grw-select,
 .cp-grw-textarea {
   border-radius: 10px;
-  border: 1px solid #d4cdc1;
+  border: 1px solid var(--cp-border-strong);
   padding: 9px 12px;
   font-family: inherit;
   font-size: 14px;
-  color: var(--safe-ink, #242b27);
-  background: #fff;
+  color: var(--cp-ink);
+  background: var(--cp-surface-pure);
 }
 .cp-grw-textarea {
   width: 100%;
@@ -686,10 +686,10 @@ export function CompanionGrowthPage() {
       {highRiskSupportFirst ? (
         <section className="cp-grw-card cp-grw-card--danger" role="alert">
           <div style={{ display: "grid", gap: 8 }}>
-            <span className="cp-grw-tag" style={{ background: "#f8d7d4", color: "#8e2c26", width: "fit-content" }}>
+            <span className="cp-grw-tag" style={{ background: "var(--cp-danger-soft)", color: "var(--cp-danger-ink)", width: "fit-content" }}>
               安全优先 · 已自动隐藏商业化与权益解锁入口
             </span>
-            <h2 style={{ color: "#8e2c26" }}>先照顾好眼下的安全与休息</h2>
+            <h2 style={{ color: "var(--cp-danger-ink)" }}>先照顾好眼下的安全与休息</h2>
             <p style={{ margin: 0, lineHeight: 1.7 }}>
               {deepReport?.sections?.support?.message ||
                 assignmentRiskAlert?.message ||
@@ -697,7 +697,7 @@ export function CompanionGrowthPage() {
             </p>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            <AppLink className="cp-grw-btn" style={{ background: "#a5453f", borderColor: "#a5453f" }} to="/emergency">
+            <AppLink className="cp-grw-btn" style={{ background: "var(--cp-danger)", borderColor: "var(--cp-danger)" }} to="/emergency">
               前往紧急支持（永久免费）→
             </AppLink>
             <AppLink className="cp-grw-btn cp-grw-btn--ghost" to="/companion/supervision">
@@ -785,7 +785,7 @@ export function CompanionGrowthPage() {
                 <span className="cp-grw-tag">
                   {STABILITY_LABELS[progressSummary.stability_status] || progressSummary.stability_status}
                 </span>
-                <span style={{ fontSize: 13, color: "var(--safe-muted, #5c6861)" }}>
+                <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>
                   统计窗口：{progressSummary.start_date} 至 {progressSummary.end_date}
                 </span>
               </div>
@@ -806,16 +806,16 @@ export function CompanionGrowthPage() {
             <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.6 }}>
               {progressSummary.summary_text}
             </p>
-            <p style={{ margin: 0, fontSize: 14, color: "var(--safe-muted, #526058)", lineHeight: 1.6 }}>
+            <p style={{ margin: 0, fontSize: 14, color: "var(--cp-muted)", lineHeight: 1.6 }}>
               建议下一步：{progressSummary.next_action}
             </p>
           </div>
 
           <div className="cp-grw-grid-4">
             <div className="cp-grw-kpi">
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>情绪日记</span>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>情绪日记</span>
               <span className="cp-grw-kpi__num">{progressSummary.diaries.count} 次</span>
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                 高频场景：
                 {progressSummary.diaries.frequent_scenes.length
                   ? progressSummary.diaries.frequent_scenes.map(([s, c]) => `${s}(${c})`).join(" · ")
@@ -823,11 +823,11 @@ export function CompanionGrowthPage() {
               </span>
             </div>
             <div className="cp-grw-kpi">
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>情绪温度计</span>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>情绪温度计</span>
               <span className="cp-grw-kpi__num">
                 {progressSummary.thermometer.avg !== null ? `${progressSummary.thermometer.avg} 分` : "—"}
               </span>
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                 共 {progressSummary.thermometer.count} 次
                 {progressSummary.thermometer.min !== null && progressSummary.thermometer.max !== null
                   ? `（${progressSummary.thermometer.min}–${progressSummary.thermometer.max} 分）`
@@ -835,18 +835,18 @@ export function CompanionGrowthPage() {
               </span>
             </div>
             <div className="cp-grw-kpi">
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>完成训练打卡</span>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>完成训练打卡</span>
               <span className="cp-grw-kpi__num">{progressSummary.checkins.completed_count} 次</span>
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                 {progressSummary.checkins.average_emotion_delta !== null
                   ? `练习前后平均变化 ${progressSummary.checkins.average_emotion_delta > 0 ? `+${progressSummary.checkins.average_emotion_delta}` : progressSummary.checkins.average_emotion_delta} 分`
                   : progressSummary.checkins.effectiveness_text}
               </span>
             </div>
             <div className="cp-grw-kpi">
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>支持性测评</span>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>支持性测评</span>
               <span className="cp-grw-kpi__num">{progressSummary.assessment.count} 次</span>
-              <span style={{ fontSize: 12.5, color: "var(--safe-muted, #626e67)" }}>
+              <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                 {progressSummary.assessment.latest
                   ? `最近：${progressSummary.assessment.latest.title}`
                   : "完成测评后可查看纵向变化"}
@@ -886,7 +886,7 @@ export function CompanionGrowthPage() {
                       title={`中位数：${baseline.median} 分`}
                     />
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--safe-muted, #626e67)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--cp-muted)" }}>
                     <span>1 分（松弛）</span>
                     <span>Q1={baseline.q1} · 中位数={baseline.median} · Q3={baseline.q3}</span>
                     <span>10 分（紧绷）</span>
@@ -894,7 +894,7 @@ export function CompanionGrowthPage() {
                 </>
               ) : (
                 <>
-                  <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: "var(--safe-muted, #5c6861)" }}>
+                  <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: "var(--cp-muted)" }}>
                     个人基线需要「首次记录满 14 天」且「近 28 天至少 6 条情绪温度计记录」后才会呈现，避免样本太少造成误读。
                   </p>
                   {baseline && !baseline.available ? (
@@ -956,8 +956,8 @@ export function CompanionGrowthPage() {
                         style={{
                           padding: 12,
                           borderRadius: 12,
-                          background: "#fff",
-                          border: "1px solid #e6e0d6",
+                          background: "var(--cp-surface-pure)",
+                          border: "1px solid var(--cp-line)",
                           display: "grid",
                           gap: 6,
                         }}
@@ -972,12 +972,12 @@ export function CompanionGrowthPage() {
                                 : `练完变化不大（${item.sample_count} 次）`}
                           </span>
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: "var(--safe-muted, #606c65)", flexWrap: "wrap", gap: 8 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: "var(--cp-muted)", flexWrap: "wrap", gap: 8 }}>
                           <span>
                             标记“有帮助”占比 {Math.round(item.helpful_rate * 100)}% · {item.sample_note}
                           </span>
                           <AppLink
-                            style={{ fontWeight: 700, color: "var(--safe-green-deep, #2f5f48)" }}
+                            style={{ fontWeight: 700, color: "var(--cp-primary)" }}
                             to={`/companion/training?card=${encodeURIComponent(item.card_id)}`}
                           >
                             再次练习 →
@@ -988,14 +988,14 @@ export function CompanionGrowthPage() {
                   })}
                 </div>
               ) : (
-                <p style={{ margin: 0, fontSize: 14, color: "var(--safe-muted, #606c65)", lineHeight: 1.65 }}>
+                <p style={{ margin: 0, fontSize: 14, color: "var(--cp-muted)", lineHeight: 1.65 }}>
                   完成几次带“练习前后分数”的训练打卡后，这里会按你的个人记录整理每张卡的温度变化趋势。
                 </p>
               )}
             </div>
           </div>
 
-          <p style={{ margin: 0, fontSize: 12.5, color: "var(--safe-muted, #68736d)" }}>
+          <p style={{ margin: 0, fontSize: 12.5, color: "var(--cp-muted)" }}>
             说明：{progressSummary.boundary_notice}
           </p>
         </section>
@@ -1008,7 +1008,7 @@ export function CompanionGrowthPage() {
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
               <div>
                 <h3>周度复盘</h3>
-                <p style={{ margin: "4px 0 0", fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                <p style={{ margin: "4px 0 0", fontSize: 13.5, color: "var(--cp-muted)" }}>
                   {weeklyReport ? `${weeklyReport.week_start} 至 ${weeklyReport.week_end}` : "请选择复盘周期"}
                 </p>
               </div>
@@ -1042,8 +1042,8 @@ export function CompanionGrowthPage() {
                     style={{
                       padding: "10px 14px",
                       borderRadius: 12,
-                      background: "#fff",
-                      border: "1px solid #cde0d5",
+                      background: "var(--cp-surface-pure)",
+                      border: "1px solid var(--cp-teal-line)",
                       fontSize: 14,
                     }}
                   >
@@ -1052,7 +1052,7 @@ export function CompanionGrowthPage() {
                 ))}
               </div>
             ) : (
-              <p style={{ margin: 0, fontSize: 14, color: "var(--safe-muted, #5c6861)", lineHeight: 1.65 }}>
+              <p style={{ margin: 0, fontSize: 14, color: "var(--cp-muted)", lineHeight: 1.65 }}>
                 你不是一个人在面对家庭里的摩擦。为保护隐私，单场景满 10 位家长同周记录后才会展示匿名同行人数。
               </p>
             )}
@@ -1076,7 +1076,7 @@ export function CompanionGrowthPage() {
                         ? weeklyReport.frequent_emotions.map(([e, n]) => `${e} (${n}次)`).join("、")
                         : "本周暂无情绪词记录"}
                     </div>
-                    <div style={{ fontSize: 13.5, color: "var(--safe-muted, #5c6861)", lineHeight: 1.6 }}>
+                    <div style={{ fontSize: 13.5, color: "var(--cp-muted)", lineHeight: 1.6 }}>
                       <strong>温度趋势：</strong>
                       {weeklyReport.thermometer_summary.trend_text}
                       {weeklyReport.thermometer_summary.first_half_median !== null &&
@@ -1115,8 +1115,8 @@ export function CompanionGrowthPage() {
                             style={{
                               padding: "10px 12px",
                               borderRadius: 10,
-                              background: "#fff",
-                              border: "1px solid #e6e0d6",
+                              background: "var(--cp-surface-pure)",
+                              border: "1px solid var(--cp-line)",
                               display: "flex",
                               justifyContent: "space-between",
                               alignItems: "center",
@@ -1126,7 +1126,7 @@ export function CompanionGrowthPage() {
                           >
                             <div>
                               <strong style={{ fontSize: 14 }}>{pair.title}</strong>
-                              <div style={{ fontSize: 12, color: "var(--safe-muted, #69756e)" }}>
+                              <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                                 {formatShortDate(pair.created_at)}
                               </div>
                             </div>
@@ -1140,7 +1140,7 @@ export function CompanionGrowthPage() {
                       })}
                     </div>
                   ) : (
-                    <p style={{ margin: 0, fontSize: 14, color: "var(--safe-muted, #606c65)" }}>
+                    <p style={{ margin: 0, fontSize: 14, color: "var(--cp-muted)" }}>
                       本周暂无带前后分数的打卡配对记录。
                     </p>
                   )}
@@ -1156,8 +1156,8 @@ export function CompanionGrowthPage() {
                           style={{
                             padding: "10px 12px",
                             borderRadius: 10,
-                            background: "#fffaf4",
-                            border: "1px solid #eedbc5",
+                            background: "var(--cp-warm-bg)",
+                            border: "1px solid var(--cp-warm-line)",
                             display: "flex",
                             justifyContent: "space-between",
                             alignItems: "center",
@@ -1165,7 +1165,7 @@ export function CompanionGrowthPage() {
                         >
                           <div>
                             <strong>{m.scene || "日常互动"}</strong>
-                            <div style={{ fontSize: 12, color: "var(--safe-muted, #69756e)" }}>
+                            <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                               {formatShortDate(m.event_time)}
                             </div>
                           </div>
@@ -1174,7 +1174,7 @@ export function CompanionGrowthPage() {
                       ))}
                     </div>
                   ) : (
-                    <p style={{ margin: 0, fontSize: 14, color: "var(--safe-muted, #606c65)" }}>
+                    <p style={{ margin: 0, fontSize: 14, color: "var(--cp-muted)" }}>
                       本周暂无高强度时刻记录，平时记一件事后会自动整理在这里。
                     </p>
                   )}
@@ -1201,7 +1201,7 @@ export function CompanionGrowthPage() {
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                   <div>
                     <h3>近 30 天深度规律报告（满 8 条记录可生成）</h3>
-                    <p style={{ margin: "4px 0 0", fontSize: 13.5, color: "var(--safe-muted, #5c6861)" }}>
+                    <p style={{ margin: "4px 0 0", fontSize: 13.5, color: "var(--cp-muted)" }}>
                       使用中位数刻画个人规律，仅在达到单节样本门槛后呈现，不替代任何临床诊断。
                     </p>
                   </div>
@@ -1228,7 +1228,7 @@ export function CompanionGrowthPage() {
 
                     {deepPreview.sections_available.length > 0 ? (
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                        <span style={{ fontSize: 13, color: "var(--safe-muted, #5c6861)" }}>当前已满足门槛维度：</span>
+                        <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>当前已满足门槛维度：</span>
                         {deepPreview.sections_available.map((sec) => (
                           <span key={sec} className="cp-grw-tag">
                             {SECTION_LABELS[sec] || sec}
@@ -1271,13 +1271,13 @@ export function CompanionGrowthPage() {
                 ) : null}
 
                 {deepEntitlementRequired && !highRiskSupportFirst ? (
-                  <p style={{ margin: 0, fontSize: 13.5, color: "#8f4e1d" }}>
+                  <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-warm-ink)" }}>
                     你已生成过深度报告，需持有有效「近 30 天深度规律报告」权益后回看。可在「4 周安心陪伴方案」标签页查看权益状态。
                   </p>
                 ) : null}
 
                 {deepMessage ? (
-                  <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "#1f5a3c" }}>
+                  <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--cp-success-ink)" }}>
                     {deepMessage}
                   </p>
                 ) : null}
@@ -1315,8 +1315,8 @@ export function CompanionGrowthPage() {
                                 justifyContent: "space-between",
                                 padding: "8px 12px",
                                 borderRadius: 10,
-                                background: "#fff",
-                                border: "1px solid #e6e0d6",
+                                background: "var(--cp-surface-pure)",
+                                border: "1px solid var(--cp-line)",
                                 fontSize: 13.5,
                               }}
                             >
@@ -1330,7 +1330,7 @@ export function CompanionGrowthPage() {
                           ))}
                         </div>
                       ) : (
-                        <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                        <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                           {deepReport.sections.scene_time?.reason || "当前样本未达到本节门槛。"}
                         </p>
                       )}
@@ -1348,8 +1348,8 @@ export function CompanionGrowthPage() {
                               style={{
                                 padding: "8px 12px",
                                 borderRadius: 10,
-                                background: "#fff",
-                                border: "1px solid #e6e0d6",
+                                background: "var(--cp-surface-pure)",
+                                border: "1px solid var(--cp-line)",
                                 fontSize: 13.5,
                               }}
                             >
@@ -1359,7 +1359,7 @@ export function CompanionGrowthPage() {
                           ))}
                         </div>
                       ) : (
-                        <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                        <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                           {deepReport.sections.scene_words?.reason || "当前样本未达到本节门槛。"}
                         </p>
                       )}
@@ -1377,22 +1377,22 @@ export function CompanionGrowthPage() {
                               style={{
                                 padding: "10px 12px",
                                 borderRadius: 10,
-                                background: "#f2f8f4",
-                                border: "1px solid #cce0d4",
+                                background: "var(--cp-mist)",
+                                border: "1px solid var(--cp-teal-line)",
                                 fontSize: 13.5,
                               }}
                             >
                               <div>
                                 <strong>{item.scene}</strong> · {item.title}
                               </div>
-                              <div style={{ color: "var(--safe-green-deep, #2f5f48)", fontWeight: 700 }}>
+                              <div style={{ color: "var(--cp-primary)", fontWeight: 700 }}>
                                 {formatDropStatement(item.median_drop, item.count)}
                               </div>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                        <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                           同一场景下同一张训练卡完成 3 次以上打卡后，会展示该卡的中位温度变化。
                         </p>
                       )}
@@ -1410,7 +1410,7 @@ export function CompanionGrowthPage() {
                             <strong>{deepReport.sections.worksheet_compare.latest_score}</strong> 分。
                           </p>
                         ) : (
-                          <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                          <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                             {deepReport.sections.worksheet_compare?.reason || "同一份问卷需间隔 14 天完成两次同版本测评。"}
                           </p>
                         )}
@@ -1431,7 +1431,7 @@ export function CompanionGrowthPage() {
                             条）。
                           </p>
                         ) : (
-                          <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                          <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                             {deepReport.sections.vs_previous?.reason || "前 30 天记录满 8 条后可与本周期对比。"}
                           </p>
                         )}
@@ -1450,8 +1450,8 @@ export function CompanionGrowthPage() {
                             style={{
                               padding: 12,
                               borderRadius: 12,
-                              background: "#fffbf5",
-                              border: "1px solid #ede2d1",
+                              background: "var(--cp-warm-bg)",
+                              border: "1px solid var(--cp-warm-line)",
                               display: "grid",
                               gap: 6,
                             }}
@@ -1468,7 +1468,7 @@ export function CompanionGrowthPage() {
                         ))}
                       </div>
                     ) : (
-                      <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)" }}>
+                      <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)" }}>
                         暂无可回看的文字原话。
                       </p>
                     )}
@@ -1492,10 +1492,10 @@ export function CompanionGrowthPage() {
                   style={{
                     padding: "10px 12px",
                     borderRadius: 10,
-                    background: "#eef7f2",
-                    border: "1px solid #cce0d4",
+                    background: "var(--cp-mist)",
+                    border: "1px solid var(--cp-teal-line)",
                     fontSize: 13.5,
-                    color: "#22533b",
+                    color: "var(--cp-success-ink)",
                   }}
                 >
                   当前排期：{trainingPlan.assignment.cadence_label || ""} · {trainingPlan.assignment.due_reason}
@@ -1514,8 +1514,8 @@ export function CompanionGrowthPage() {
                         gap: 10,
                         padding: "10px 12px",
                         borderRadius: 10,
-                        border: phase === opt.value ? "1.5px solid #2f5f48" : "1px solid #dfd8cc",
-                        background: phase === opt.value ? "#f1f8f4" : "#fff",
+                        border: phase === opt.value ? "1.5px solid var(--cp-primary)" : "1px solid var(--cp-border-strong)",
+                        background: phase === opt.value ? "var(--cp-mist)" : "var(--cp-surface-pure)",
                         cursor: "pointer",
                       }}
                     >
@@ -1527,7 +1527,7 @@ export function CompanionGrowthPage() {
                       />
                       <div>
                         <strong style={{ fontSize: 14 }}>{opt.label}</strong>
-                        <div style={{ fontSize: 12.5, color: "var(--safe-muted, #606c65)" }}>
+                        <div style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                           {opt.hint}
                         </div>
                       </div>
@@ -1592,7 +1592,7 @@ export function CompanionGrowthPage() {
 
               {seededCardIds.length > 0 && !highRiskSupportFirst ? (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                  <span style={{ fontSize: 12.5, color: "var(--safe-green-deep, #2f5f48)", fontWeight: 700 }}>
+                  <span style={{ fontSize: 12.5, color: "var(--cp-primary)", fontWeight: 700 }}>
                     来自深度报告的推荐种子卡：
                   </span>
                   {seededCardIds.map((cardId) => (
@@ -1615,7 +1615,7 @@ export function CompanionGrowthPage() {
               </div>
 
               {planMessage ? (
-                <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "#1f5a3c" }}>
+                <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--cp-success-ink)" }}>
                   {planMessage}
                 </p>
               ) : null}
@@ -1633,8 +1633,8 @@ export function CompanionGrowthPage() {
                         style={{
                           padding: "10px 12px",
                           borderRadius: 10,
-                          background: "#eef7f2",
-                          border: "1px solid #c6dfd0",
+                          background: "var(--cp-mist)",
+                          border: "1px solid var(--cp-teal-line)",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
@@ -1652,7 +1652,7 @@ export function CompanionGrowthPage() {
                     ))}
                   </div>
                 ) : (
-                  <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted, #536e73)", lineHeight: 1.65 }}>
+                  <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)", lineHeight: 1.65 }}>
                     当前账号暂无已开通的扩展权益。温度计、日记、6 张急救卡、84 张练习卡、64 张双版知识卡、19 篇陪伴故事、186 句说法库与每周复盘均永久免费开放。
                   </p>
                 )}
@@ -1662,10 +1662,10 @@ export function CompanionGrowthPage() {
                     style={{
                       padding: "10px 12px",
                       borderRadius: 10,
-                      background: "#fdf3f2",
-                      border: "1px solid #ebc8c4",
+                      background: "var(--cp-danger-bg)",
+                      border: "1px solid var(--cp-danger-border)",
                       fontSize: 13.5,
-                      color: "#8e2c26",
+                      color: "var(--cp-danger-ink)",
                       lineHeight: 1.6,
                     }}
                   >
@@ -1676,10 +1676,10 @@ export function CompanionGrowthPage() {
                     style={{
                       padding: "10px 12px",
                       borderRadius: 10,
-                      background: "#f6f8f6",
-                      border: "1px solid #dfe7e2",
+                      background: "var(--cp-surface-soft)",
+                      border: "1px solid var(--cp-mist-line)",
                       fontSize: 13.5,
-                      color: "var(--safe-muted, #5c6861)",
+                      color: "var(--cp-muted)",
                       lineHeight: 1.6,
                     }}
                   >
@@ -1687,7 +1687,7 @@ export function CompanionGrowthPage() {
                   </div>
                 ) : (
                   <div style={{ display: "grid", gap: 10, paddingTop: 6 }}>
-                    <div style={{ fontSize: 12.5, color: "#8f4e1d", fontWeight: 700 }}>
+                    <div style={{ fontSize: 12.5, color: "var(--cp-warm-ink)", fontWeight: 700 }}>
                       非生产测试环境：以下按钮仅调用测试态 Mock 支付闭环（无真实扣款）
                     </div>
                     {skus.map((sku) => {
@@ -1700,8 +1700,8 @@ export function CompanionGrowthPage() {
                           style={{
                             padding: 14,
                             borderRadius: 12,
-                            background: "#fff",
-                            border: "1px solid #e1d8cc",
+                            background: "var(--cp-surface-pure)",
+                            border: "1px solid var(--cp-line)",
                             display: "grid",
                             gap: 8,
                           }}
@@ -1712,7 +1712,7 @@ export function CompanionGrowthPage() {
                               {formatPriceYuan(sku.price_fen)}
                             </span>
                           </div>
-                          <div style={{ fontSize: 12.5, color: "var(--safe-muted, #606c65)" }}>
+                          <div style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                             包含权益：
                             {sku.entitlements
                               .map((e) => ENTITLEMENT_LABELS[e.type] || e.type)
@@ -1739,7 +1739,7 @@ export function CompanionGrowthPage() {
                 )}
 
                 {commerceNotice ? (
-                  <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "#1f5a3c" }}>
+                  <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--cp-success-ink)" }}>
                     {commerceNotice}
                   </p>
                 ) : null}
@@ -1756,13 +1756,13 @@ export function CompanionGrowthPage() {
                         style={{
                           padding: 12,
                           borderRadius: 12,
-                          background: "#fff",
-                          border: "1px solid #e6e0d6",
+                          background: "var(--cp-surface-pure)",
+                          border: "1px solid var(--cp-line)",
                           display: "grid",
                           gap: 8,
                         }}
                       >
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--safe-green-deep, #2f5f48)" }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--cp-primary)" }}>
                           {item.source_type === "profile_cluster" ? "画像线索推荐" : "测评维度推荐"} ·{" "}
                           {item.source_worksheet_title || "近期记录"}
                         </div>
@@ -1784,7 +1784,7 @@ export function CompanionGrowthPage() {
                     ))}
                   </div>
                 ) : (
-                  <p style={{ margin: 0, fontSize: 13.5, color: "var(--safe-muted, #606c65)", lineHeight: 1.65 }}>
+                  <p style={{ margin: 0, fontSize: 13.5, color: "var(--cp-muted)", lineHeight: 1.65 }}>
                     {trainingPlan?.empty_state?.description ||
                       "完成支持性测评或几次训练打卡后，系统会自动为你匹配更贴合的卡片清单。"}
                   </p>

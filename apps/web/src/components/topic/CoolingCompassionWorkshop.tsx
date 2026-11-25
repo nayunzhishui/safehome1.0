@@ -352,18 +352,18 @@ export function CoolingCompassionWorkshop({
         </div>
       </div>
 
-      {/* STEP 2: Real 3D Card Flip Animation (Friend Comfort -> Self-Compassion Trilogy) */}
+      {/* STEP 2: Card Flip (Friend Comfort -> Self-Compassion Trilogy) */}
       <div className="cp-stack-sm">
         <div className="cp-row-between">
           <span className="cp-kicker" style={{ marginBottom: 0 }}>
-            第二步 · 朋友视角 3D 翻转给自己
+            第二步 · 翻看背面，把安慰朋友的话留给自己
           </span>
           <button
             type="button"
             className="cp-btn cp-btn-ghost cp-btn-sm"
             onClick={() => (flippedToSelf ? onFlipToSelf(false) : handleTriggerFlipToSelf())}
           >
-            {flippedToSelf ? "翻回正面（好朋友视角）" : "翻转到背面（写给自己）"}
+            {flippedToSelf ? "翻回正面（好朋友视角）" : "翻看背面（写给自己）"}
           </button>
         </div>
 
@@ -401,13 +401,13 @@ export function CoolingCompassionWorkshop({
               />
 
               <div className="cp-row-between">
-                <span className="cp-help">写好后点右侧按钮，把这句话翻转送给自己</span>
+                <span className="cp-help">写好后点右侧按钮，翻看背面把这句话送给自己</span>
                 <button
                   type="button"
                   className="cp-btn cp-btn-secondary cp-btn-sm"
                   onClick={handleTriggerFlipToSelf}
                 >
-                  翻转给自己 ↻
+                  翻看背面送给自己 ↻
                 </button>
               </div>
             </div>
@@ -416,7 +416,7 @@ export function CoolingCompassionWorkshop({
             <div className="cp-flip-face cp-flip-face--back" aria-hidden={!flippedToSelf}>
               <div className="cp-row-between">
                 <strong style={{ fontSize: "0.96rem", color: "var(--cp-primary)" }}>
-                  背面 · 翻转给自己的温柔三部曲
+                  背面 · 送给自己的温柔三部曲
                 </strong>
                 <button
                   type="button"

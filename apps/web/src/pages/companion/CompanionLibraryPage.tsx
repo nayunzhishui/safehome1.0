@@ -89,11 +89,11 @@ const SCOPED_CSS = `
 .cp-lib {
   display: grid;
   gap: 20px;
-  color: var(--cp-ink, #173c43);
+  color: var(--cp-ink);
 }
 .cp-lib-hero {
-  background: var(--cp-surface, #fffdf9);
-  border: 1px solid var(--cp-line, #e7e1d6);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 18px;
   padding: 24px 26px;
   display: grid;
@@ -111,7 +111,7 @@ const SCOPED_CSS = `
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0.03em;
-  color: var(--cp-primary, #23666e);
+  color: var(--cp-primary);
 }
 .cp-lib-hero h1 {
   margin: 6px 0 6px;
@@ -119,11 +119,11 @@ const SCOPED_CSS = `
   font-size: clamp(22px, 2.4vw, 28px);
   font-weight: 500;
   line-height: 1.28;
-  color: var(--cp-ink, #173c43);
+  color: var(--cp-ink);
 }
 .cp-lib-hero p {
   margin: 0;
-  color: var(--cp-muted, #536e73);
+  color: var(--cp-muted);
   line-height: 1.65;
   max-width: 760px;
 }
@@ -136,9 +136,9 @@ const SCOPED_CSS = `
   min-height: 44px;
   padding: 8px 18px;
   border-radius: 12px;
-  border: 1px solid var(--cp-line, #e7e1d6);
-  background: var(--cp-surface, #fffdf9);
-  color: var(--cp-ink-soft, #31545a);
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -148,34 +148,34 @@ const SCOPED_CSS = `
   transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 .cp-lib-tab:hover {
-  border-color: var(--cp-control, #6d9294);
-  background: var(--cp-paper, #f6f4ef);
+  border-color: var(--cp-control);
+  background: var(--cp-paper);
 }
 .cp-lib-tab--active {
-  background: var(--cp-soft, #e2f0ed);
-  border-color: var(--cp-primary, #23666e);
-  color: var(--cp-primary, #23666e);
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary);
   font-weight: 600;
 }
 .cp-lib-tab--active:hover {
-  background: var(--cp-soft, #e2f0ed);
+  background: var(--cp-soft);
 }
 .cp-lib-tab__count {
   font-size: 12px;
   padding: 1px 7px;
   border-radius: 6px;
   background: rgba(35, 102, 110, 0.1);
-  color: var(--cp-primary, #23666e);
+  color: var(--cp-primary);
 }
 .cp-lib-tab--active .cp-lib-tab__count {
   background: rgba(35, 102, 110, 0.16);
-  color: var(--cp-primary, #23666e);
+  color: var(--cp-primary);
 }
 .cp-lib-toolbar {
   display: grid;
   gap: 12px;
-  background: var(--safe-card, #fffdfa);
-  border: 1px solid var(--safe-line, #e1d8cc);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 16px;
   padding: 16px 18px;
 }
@@ -191,14 +191,14 @@ const SCOPED_CSS = `
   min-height: 42px;
   padding: 8px 14px;
   border-radius: 12px;
-  border: 1px solid var(--safe-line, #d7d0c4);
-  background: #fff;
-  color: var(--safe-ink, #242b27);
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-surface-pure);
+  color: var(--cp-ink);
   font-size: 14px;
 }
 .cp-lib-edition-switch {
   display: inline-flex;
-  background: #eef3ef;
+  background: var(--cp-mist);
   padding: 4px;
   border-radius: 12px;
   gap: 4px;
@@ -209,15 +209,15 @@ const SCOPED_CSS = `
   border-radius: 9px;
   border: 0;
   background: transparent;
-  color: var(--safe-muted, #55625b);
+  color: var(--cp-muted);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 .cp-lib-edition-btn--active {
-  background: #fff;
-  color: var(--safe-green-deep, #2f5f48);
-  box-shadow: 0 2px 8px rgba(36, 43, 39, 0.08);
+  background: var(--cp-surface-pure);
+  color: var(--cp-primary);
+  box-shadow: 0 2px 8px rgba(23, 60, 67, 0.08);
 }
 .cp-lib-chips {
   display: flex;
@@ -228,17 +228,17 @@ const SCOPED_CSS = `
   min-height: 34px;
   padding: 5px 13px;
   border-radius: 999px;
-  border: 1px solid var(--safe-line, #dfd8cc);
-  background: #fff;
-  color: var(--safe-ink, #2d3832);
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-surface-pure);
+  color: var(--cp-ink-soft);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 .cp-lib-chip--active {
-  background: #e6f2ec;
-  border-color: var(--safe-green, #4e7c6b);
-  color: var(--safe-green-deep, #2f5f48);
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary);
 }
 .cp-lib-card-grid {
   display: grid;
@@ -246,8 +246,8 @@ const SCOPED_CSS = `
   gap: 18px;
 }
 .cp-lib-poster-card {
-  background: var(--cp-surface, #fffdf9);
-  border: 1px solid var(--cp-line, #e7e1d6);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 16px;
   overflow: hidden;
   display: flex;
@@ -258,12 +258,12 @@ const SCOPED_CSS = `
   transition: border-color 0.16s ease;
 }
 .cp-lib-poster-card:hover {
-  border-color: var(--cp-primary, #23666e);
+  border-color: var(--cp-primary);
 }
 .cp-lib-poster-thumb {
   width: 100%;
   aspect-ratio: 3 / 4;
-  background: var(--cp-paper, #f6f4ef);
+  background: var(--cp-paper);
   position: relative;
   overflow: hidden;
   display: flex;
@@ -281,7 +281,7 @@ const SCOPED_CSS = `
   display: grid;
   gap: 8px;
   text-align: left;
-  color: var(--safe-green-deep, #2f5f48);
+  color: var(--cp-primary);
 }
 .cp-lib-poster-body {
   padding: 14px 15px 16px;
@@ -302,28 +302,28 @@ const SCOPED_CSS = `
   font-weight: 700;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #edf4f0;
-  color: var(--safe-green-deep, #2f5f48);
+  background: var(--cp-soft);
+  color: var(--cp-primary);
 }
 .cp-lib-tag--warm {
-  background: #fff1e4;
-  color: #8f4e1d;
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
 }
 .cp-lib-tag--muted {
-  background: #f0f2f0;
-  color: #546059;
+  background: var(--cp-tag-muted-bg);
+  color: var(--cp-muted);
 }
 .cp-lib-poster-body h3 {
   margin: 0;
   font-size: 15px;
   line-height: 1.4;
-  color: var(--safe-ink, #242b27);
+  color: var(--cp-ink);
 }
 .cp-lib-poster-note {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--safe-muted, #606c65);
+  color: var(--cp-muted);
 }
 .cp-lib-modal-backdrop {
   position: fixed;
@@ -336,7 +336,7 @@ const SCOPED_CSS = `
   padding: 20px;
 }
 .cp-lib-modal {
-  background: var(--safe-card, #fffdfa);
+  background: var(--cp-surface);
   border-radius: 22px;
   max-width: 1080px;
   width: 100%;
@@ -348,7 +348,7 @@ const SCOPED_CSS = `
 }
 .cp-lib-modal__header {
   padding: 16px 22px;
-  border-bottom: 1px solid var(--safe-line, #e4ddd1);
+  border-bottom: 1px solid var(--cp-line);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -362,8 +362,8 @@ const SCOPED_CSS = `
 }
 .cp-lib-modal__media {
   padding: 22px;
-  background: #f6f2ea;
-  border-right: 1px solid var(--safe-line, #e4ddd1);
+  background: var(--cp-surface-media);
+  border-right: 1px solid var(--cp-line);
   display: grid;
   gap: 12px;
   align-content: start;
@@ -371,7 +371,7 @@ const SCOPED_CSS = `
 .cp-lib-modal__poster {
   width: 100%;
   border-radius: 14px;
-  box-shadow: 0 10px 26px rgba(36, 43, 39, 0.14);
+  box-shadow: 0 10px 26px rgba(23, 60, 67, 0.14);
   cursor: zoom-in;
   display: block;
 }
@@ -382,25 +382,25 @@ const SCOPED_CSS = `
   align-content: start;
 }
 .cp-lib-block {
-  background: #fff;
-  border: 1px solid var(--safe-line, #e6dfd4);
+  background: var(--cp-surface-pure);
+  border: 1px solid var(--cp-line);
   border-radius: 14px;
   padding: 14px 16px;
   display: grid;
   gap: 8px;
 }
 .cp-lib-block--accent {
-  background: #f2f8f4;
-  border-color: #cde0d5;
+  background: var(--cp-mist);
+  border-color: var(--cp-teal-line);
 }
 .cp-lib-block--warm {
-  background: #fff9f2;
-  border-color: #f0dcc6;
+  background: var(--cp-warm-bg);
+  border-color: var(--cp-warm-line);
 }
 .cp-lib-block h4 {
   margin: 0;
   font-size: 14px;
-  color: var(--safe-green-deep, #2f5f48);
+  color: var(--cp-primary);
 }
 .cp-lib-block p {
   margin: 0;
@@ -426,20 +426,20 @@ const SCOPED_CSS = `
   text-align: left;
   padding: 14px 16px;
   border-radius: 14px;
-  border: 1px solid var(--safe-line, #e1d8cc);
-  background: var(--safe-card, #fffdfa);
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
   cursor: pointer;
   display: grid;
   gap: 6px;
 }
 .cp-lib-story-item--active {
-  border-color: var(--safe-green-deep, #2f5f48);
-  background: #f1f8f4;
-  box-shadow: inset 3px 0 0 var(--safe-green-deep, #2f5f48);
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
 }
 .cp-lib-story-reader {
-  background: var(--safe-card, #fffdfa);
-  border: 1px solid var(--safe-line, #e1d8cc);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 18px;
   padding: 24px 26px;
   display: grid;
@@ -450,8 +450,8 @@ const SCOPED_CSS = `
   gap: 14px;
 }
 .cp-lib-swap-card {
-  background: var(--safe-card, #fffdfa);
-  border: 1px solid var(--safe-line, #e1d8cc);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
   border-radius: 16px;
   padding: 16px;
   display: grid;
@@ -470,16 +470,16 @@ const SCOPED_CSS = `
   align-content: start;
 }
 .cp-lib-swap-col--raw {
-  background: #fdf3f2;
-  border: 1px solid #f2d4d0;
+  background: var(--cp-danger-bg);
+  border: 1px solid var(--cp-danger-border);
 }
 .cp-lib-swap-col--hear {
-  background: #fff8ed;
-  border: 1px solid #f0dec2;
+  background: var(--cp-warm-bg);
+  border: 1px solid var(--cp-warm-line);
 }
 .cp-lib-swap-col--better {
-  background: #eef7f1;
-  border: 1px solid #c6e0cf;
+  background: var(--cp-mist);
+  border: 1px solid var(--cp-teal-line);
 }
 .cp-lib-phrase-grid {
   display: grid;
@@ -487,8 +487,8 @@ const SCOPED_CSS = `
   gap: 12px;
 }
 .cp-lib-phrase-card {
-  background: #fff;
-  border: 1px solid var(--safe-line, #e2dbd0);
+  background: var(--cp-surface-pure);
+  border: 1px solid var(--cp-line);
   border-radius: 14px;
   padding: 14px 16px;
   display: grid;
@@ -499,9 +499,9 @@ const SCOPED_CSS = `
   min-height: 36px;
   padding: 6px 14px;
   border-radius: 10px;
-  border: 1px solid var(--safe-green, #4e7c6b);
-  background: var(--safe-green-deep, #2f5f48);
-  color: #fff;
+  border: 1px solid var(--cp-primary);
+  background: var(--cp-primary);
+  color: var(--cp-on-primary);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -512,12 +512,12 @@ const SCOPED_CSS = `
   gap: 6px;
 }
 .cp-lib-btn--ghost {
-  background: #fff;
-  color: var(--safe-green-deep, #2f5f48);
-  border-color: #c8d8cf;
+  background: var(--cp-surface-pure);
+  color: var(--cp-primary);
+  border-color: var(--cp-teal-line);
 }
 .cp-lib-btn--ghost:hover {
-  background: #f1f7f3;
+  background: var(--cp-mist);
 }
 .cp-lib-lightbox {
   position: fixed;
@@ -545,7 +545,7 @@ const SCOPED_CSS = `
   }
   .cp-lib-modal__media {
     border-right: 0;
-    border-bottom: 1px solid var(--safe-line, #e4ddd1);
+    border-bottom: 1px solid var(--cp-line);
   }
   .cp-lib-story-list {
     max-height: 320px;
@@ -979,7 +979,7 @@ export function CompanionLibraryPage() {
                 className="cp-lib-search"
                 value={cardSearch}
                 onChange={(e) => setCardSearch(e.target.value)}
-                placeholder="搜索知识卡标题、场景、编号（如 K-01、作业、睡眠、手机）..."
+                placeholder="搜场景词，如：催作业、发火后悔、睡眠、手机..."
                 aria-label="搜索知识卡"
               />
               <div className="cp-lib-edition-switch" role="group" aria-label="切换海报视觉风格">
@@ -1038,7 +1038,7 @@ export function CompanionLibraryPage() {
                       {!failed ? (
                         <img
                           src={posterUrl}
-                          alt={`${card.id} ${card.title}`}
+                          alt={card.title}
                           loading="lazy"
                           onError={() =>
                             setFailedPosterKeys((prev) => ({ ...prev, [posterKey]: true }))
@@ -1046,7 +1046,7 @@ export function CompanionLibraryPage() {
                         />
                       ) : (
                         <div className="cp-lib-poster-fallback">
-                          <span className="cp-lib-tag">{card.id}</span>
+                          <span className="cp-lib-tag">{card.scene}</span>
                           <strong>{card.title}</strong>
                           <small>{card.hand_note || card.body.slice(0, 48)}</small>
                         </div>
@@ -1056,7 +1056,7 @@ export function CompanionLibraryPage() {
                       <div className="cp-lib-poster-meta">
                         <span className="cp-lib-tag">{card.scene}</span>
                         {card.category && (
-                          <span style={{ fontSize: 12, color: "var(--cp-muted, #536e73)" }}>
+                          <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                             {card.category}
                           </span>
                         )}
@@ -1087,7 +1087,7 @@ export function CompanionLibraryPage() {
                 placeholder="搜索陪伴故事标题、场景或启发关键词..."
                 aria-label="搜索陪伴故事"
               />
-              <span style={{ fontSize: 13, color: "var(--safe-muted, #606c65)" }}>
+              <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>
                 共 {filteredStories.length} 篇陪伴故事（均做去识别化处理）
               </span>
             </div>
@@ -1130,7 +1130,7 @@ export function CompanionLibraryPage() {
                         {badge.label}
                       </span>
                       {story.read_time ? (
-                        <span style={{ fontSize: 12, color: "var(--safe-muted, #69756e)" }}>
+                        <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                           {story.read_time}
                         </span>
                       ) : null}
@@ -1141,7 +1141,7 @@ export function CompanionLibraryPage() {
                         style={{
                           fontSize: 13,
                           lineHeight: 1.5,
-                          color: "var(--safe-muted, #606c65)",
+                          color: "var(--cp-muted)",
                         }}
                       >
                         {story.summary}
@@ -1164,7 +1164,7 @@ export function CompanionLibraryPage() {
                       来源标注：{resolveSourceBadge(selectedStory).label}
                     </span>
                     {selectedStory.read_time ? (
-                      <span style={{ fontSize: 12.5, color: "var(--safe-muted, #606c65)" }}>
+                      <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                         {selectedStory.read_time}
                       </span>
                     ) : null}
@@ -1177,7 +1177,7 @@ export function CompanionLibraryPage() {
                       style={{
                         margin: 0,
                         fontSize: 15,
-                        color: "var(--safe-green-deep, #2f5f48)",
+                        color: "var(--cp-primary)",
                         fontWeight: 600,
                         lineHeight: 1.6,
                       }}
@@ -1222,12 +1222,15 @@ export function CompanionLibraryPage() {
                     gap: 10,
                     alignItems: "center",
                     paddingTop: 8,
-                    borderTop: "1px solid var(--safe-line, #e6dfd4)",
+                    borderTop: "1px solid var(--cp-line)",
                   }}
                 >
                   {selectedStory.next_id ? (
                     <AppLink className="cp-lib-btn" to={resolveContentRoute(selectedStory.next_id)}>
-                      去练关联训练卡：{selectedStory.next_title || selectedStory.next_id} →
+                      {selectedStory.next_title
+                        ? `去练关联训练卡：${selectedStory.next_title}`
+                        : "去练关联训练卡"}{" "}
+                      →
                     </AppLink>
                   ) : null}
                   {storyNextSteps
@@ -1265,7 +1268,7 @@ export function CompanionLibraryPage() {
                 placeholder="搜索本场景里的说法、气话改写或家长原声..."
                 aria-label="搜索说法库"
               />
-              <span style={{ fontSize: 13, color: "var(--safe-muted, #606c65)" }}>
+              <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>
                 全库收录 {allPhrases.length} 句说法 · {allSwaps.length} 组气话换法 ·{" "}
                 {allVoices.length} 条原声
               </span>
@@ -1311,7 +1314,7 @@ export function CompanionLibraryPage() {
               {activeSceneMeta.action_tip ? <p>{activeSceneMeta.action_tip}</p> : null}
               {activeSceneMeta.reply_guides && activeSceneMeta.reply_guides.length > 0 ? (
                 <div style={{ display: "grid", gap: 10, marginTop: 6 }}>
-                  <strong style={{ fontSize: 13.5, color: "var(--safe-green-deep, #2f5f48)" }}>
+                  <strong style={{ fontSize: 13.5, color: "var(--cp-primary)" }}>
                     孩子如果顶嘴或沉默，现场怎么接：
                   </strong>
                   <div
@@ -1327,15 +1330,15 @@ export function CompanionLibraryPage() {
                         <div
                           key={key}
                           style={{
-                            background: "#fff",
-                            border: "1px solid #d2e2d8",
+                            background: "var(--cp-surface-pure)",
+                            border: "1px solid var(--cp-teal-line)",
                             borderRadius: 12,
                             padding: 12,
                             display: "grid",
                             gap: 6,
                           }}
                         >
-                          <div style={{ fontSize: 12.5, fontWeight: 700, color: "#8f4e1d" }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--cp-warm-ink)" }}>
                             {guide.trigger}
                           </div>
                           <div style={{ fontSize: 14, lineHeight: 1.6 }}>{guide.reply}</div>
@@ -1363,7 +1366,7 @@ export function CompanionLibraryPage() {
               <h2 style={{ margin: 0, fontSize: 19 }}>
                 气话三栏改写对照（{sceneSwaps.length} 组）
               </h2>
-              <span style={{ fontSize: 13, color: "var(--safe-muted, #606c65)" }}>
+              <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>
                 脱口而出的气话 → 孩子耳朵里听到的意思 → 稳住底线不伤关系的换法
               </span>
             </div>
@@ -1409,15 +1412,15 @@ export function CompanionLibraryPage() {
 
                     <div className="cp-lib-swap-cols">
                       <div className="cp-lib-swap-col cp-lib-swap-col--raw">
-                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--cp-muted, #536e73)" }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--cp-muted)" }}>
                           脱口而出的气话
                         </span>
-                        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, fontFamily: "var(--cp-font-serif)", color: "var(--cp-ink, #173c43)" }}>
+                        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, fontFamily: "var(--cp-font-serif)", color: "var(--cp-ink)" }}>
                           {swap.raw_phrase}
                         </p>
                       </div>
                       <div className="cp-lib-swap-col cp-lib-swap-col--hear">
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "#92571a" }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--cp-warm-ink)" }}>
                           孩子耳朵里听到的意思
                         </span>
                         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65 }}>
@@ -1425,7 +1428,7 @@ export function CompanionLibraryPage() {
                         </p>
                       </div>
                       <div className="cp-lib-swap-col cp-lib-swap-col--better">
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "#25583e" }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--cp-success-ink)" }}>
                           稳住底线不伤关系的换法
                         </span>
                         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, fontWeight: 600 }}>
@@ -1483,7 +1486,7 @@ export function CompanionLibraryPage() {
                         alignItems: "center",
                         gap: 8,
                         paddingTop: 6,
-                        borderTop: "1px dashed #e6e0d6",
+                        borderTop: "1px dashed var(--cp-line)",
                       }}
                     >
                       <button
@@ -1498,7 +1501,7 @@ export function CompanionLibraryPage() {
                           style={{
                             fontSize: 12.5,
                             fontWeight: 700,
-                            color: "var(--safe-green-deep, #2f5f48)",
+                            color: "var(--cp-primary)",
                           }}
                           to={`/companion/training?card=${encodeURIComponent(phrase.card_ids[0])}`}
                         >
@@ -1520,7 +1523,7 @@ export function CompanionLibraryPage() {
                   家长原声共鸣（本场景 {sceneVoices.length} 条）
                 </h2>
                 {voiceDisclosure ? (
-                  <p style={{ margin: 0, fontSize: 13, color: "var(--safe-muted, #606c65)" }}>
+                  <p style={{ margin: 0, fontSize: 13, color: "var(--cp-muted)" }}>
                     {voiceDisclosure}
                   </p>
                 ) : null}
@@ -1530,14 +1533,14 @@ export function CompanionLibraryPage() {
                   <blockquote
                     key={voice.id}
                     className="cp-lib-phrase-card"
-                    style={{ margin: 0, background: "#fffbf5" }}
+                    style={{ margin: 0, background: "var(--cp-warm-bg)" }}
                   >
                     <div className="cp-lib-poster-meta">
                       <span className="cp-lib-tag cp-lib-tag--warm">
                         {voice.source_label || "去识别化家长原声"}
                       </span>
                       {voice.context ? (
-                        <span style={{ fontSize: 12, color: "var(--safe-muted, #606c65)" }}>
+                        <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
                           {voice.context}
                         </span>
                       ) : null}
@@ -1560,16 +1563,16 @@ export function CompanionLibraryPage() {
                     style={{
                       padding: "10px 12px",
                       borderRadius: 10,
-                      background: "#f8faf8",
-                      border: "1px solid #e4ece7",
+                      background: "var(--cp-surface-soft)",
+                      border: "1px solid var(--cp-mist-line)",
                       display: "grid",
                       gap: 4,
                     }}
                   >
-                    <strong style={{ fontSize: 14, color: "var(--safe-green-deep, #2f5f48)" }}>
+                    <strong style={{ fontSize: 14, color: "var(--cp-primary)" }}>
                       {ref.topic}
                     </strong>
-                    <div style={{ fontSize: 13, color: "var(--safe-muted, #5c6861)" }}>
+                    <div style={{ fontSize: 13, color: "var(--cp-muted)" }}>
                       {ref.summary}
                     </div>
                     <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>{ref.source}</div>
@@ -1586,10 +1589,10 @@ export function CompanionLibraryPage() {
           style={{
             fontSize: 12.5,
             lineHeight: 1.6,
-            color: "var(--safe-muted, #68736d)",
+            color: "var(--cp-muted)",
             padding: "12px 16px",
             borderRadius: 12,
-            background: "#f4f6f4",
+            background: "var(--cp-surface-soft)",
           }}
         >
           说明：{boundaryNotice}
@@ -1610,7 +1613,6 @@ export function CompanionLibraryPage() {
           <div className="cp-lib-modal">
             <div className="cp-lib-modal__header">
               <div className="cp-lib-poster-meta">
-                <span className="cp-lib-tag">{selectedCard.id}</span>
                 <span className="cp-lib-tag">{selectedCard.scene}</span>
                 <span className="cp-lib-tag cp-lib-tag--warm">
                   {selectedCard.category || "常见疑问"}
@@ -1649,7 +1651,7 @@ export function CompanionLibraryPage() {
                   <img
                     className="cp-lib-modal__poster"
                     src={resolvePosterUrl(selectedCard.id, posterEdition)}
-                    alt={`${selectedCard.id} ${selectedCard.title}`}
+                    alt={selectedCard.title}
                     onClick={() => setLightboxCard(selectedCard)}
                     onError={() =>
                       setFailedPosterKeys((prev) => ({
@@ -1694,7 +1696,7 @@ export function CompanionLibraryPage() {
                       style={{
                         fontSize: 13,
                         fontWeight: 700,
-                        color: "var(--safe-green-deep, #2f5f48)",
+                        color: "var(--cp-primary)",
                       }}
                     >
                       手账划重点：{selectedCard.hand_note}
@@ -1732,7 +1734,7 @@ export function CompanionLibraryPage() {
                       </p>
                     ) : null}
                     {selectedCard.evidence_note ? (
-                      <p style={{ fontSize: 13, color: "var(--safe-muted, #5c6861)" }}>
+                      <p style={{ fontSize: 13, color: "var(--cp-muted)" }}>
                         {selectedCard.evidence_note}
                       </p>
                     ) : null}
@@ -1745,12 +1747,15 @@ export function CompanionLibraryPage() {
                     flexWrap: "wrap",
                     gap: 10,
                     paddingTop: 6,
-                    borderTop: "1px solid var(--safe-line, #e6dfd4)",
+                    borderTop: "1px solid var(--cp-line)",
                   }}
                 >
                   {selectedCard.next_id ? (
                     <AppLink className="cp-lib-btn" to={resolveContentRoute(selectedCard.next_id)}>
-                      下一步去练：{selectedCard.next_title || selectedCard.next_id} →
+                      {selectedCard.next_title
+                        ? `下一步去练：${selectedCard.next_title}`
+                        : "下一步去练"}{" "}
+                      →
                     </AppLink>
                   ) : null}
                   {cardNextSteps
@@ -1795,7 +1800,7 @@ export function CompanionLibraryPage() {
         >
           <img
             src={resolvePosterUrl(lightboxCard.id, posterEdition)}
-            alt={`${lightboxCard.id} ${lightboxCard.title} 高清海报`}
+            alt={`${lightboxCard.title} 高清海报`}
           />
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
             <button

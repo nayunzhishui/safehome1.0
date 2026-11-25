@@ -96,10 +96,10 @@ export function PhraseFlipWorkshop({
       <div className="cp-row-between">
         <div>
           <h3 className="cp-card-title">
-            气话换法翻卡（共 {allSwaps.length || 48} 组）
+            {allSwaps.length > 0 ? `气话换法翻卡（共 ${allSwaps.length} 组）` : "气话换法翻卡"}
           </h3>
           <p className="cp-help">
-            点击卡片 3D 翻转：正面看脱口而出的急话，背面听或读一遍稳住重说版。
+            点击卡片翻看背面：正面看脱口而出的急话，背面换个温和说法并可轻声朗读。
           </p>
         </div>
         {filteredSwaps.length > 0 && (
@@ -129,7 +129,7 @@ export function PhraseFlipWorkshop({
         ))}
       </div>
 
-      {/* True 3D Flip Card */}
+      {/* Flip Card */}
       {currentSwap ? (
         <div className="cp-stack-sm">
           <div className="cp-flip-scene">
