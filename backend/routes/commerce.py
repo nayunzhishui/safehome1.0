@@ -1,10 +1,10 @@
-"""B5 付费（先在测试环境走通）。
+# Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+"""B5 付费接口：建单幂等与事务外下单、V3 JSAPI / XPay / 退款 3 条独立回调、纯只读管理端列表。
 
-见 docs/11_商业化开发/开发框架.md 第 7 节。
 COMMERCE_ENABLED 关闭时，所有 /api/commerce/* 都返回 404。
 """
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, current_app, jsonify, request
 
 from routes.auth_utils import AuthError, auth_error_response, require_login, require_role
 from routes.utils import fail, ok, parse_int
@@ -13,13 +13,15 @@ from services.commerce_service import (
     create_order,
     get_active_entitlements,
     get_order,
+    get_order_payment_channel,
     handle_payment_success,
+    handle_refund_notification,
     list_admin_orders,
     load_skus,
     refund_order,
 )
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability
-from services.payment_provider import get_provider
+from services.payment_provider import PAYMENT_CHANNELS, get_provider
 from services.unified_risk_engine import get_user_safety_state
 
 
@@ -41,11 +43,30 @@ def _login_error():
     return None
 
 
-def _provider_or_error():
+def _provider_or_error(channel: str | None = None):
+    app_env = str(current_app.config.get("APP_ENV", "development"))
     try:
-        return get_provider(current_app.config.get("APP_ENV", "development")), None
+        return get_provider(app_env, channel=channel), None
     except RuntimeError:
         return None, fail("commerce_not_available", "这台设备暂不支持购买。", status=503)
+
+
+def _resolve_order_channel(platform: str, requested_channel: str | None) -> str | None:
+    if requested_channel:
+        return requested_channel
+    app_env = str(current_app.config.get("APP_ENV", "development")).strip().lower()
+    if app_env != "production":
+        return None
+    normalized = str(platform or "").strip().lower()
+    if normalized == "h5":
+        return "wechat_jsapi"
+    if normalized in {"android", "ios"}:
+        return "wechat_virtual"
+    return None
+
+
+def _wechat_v3_ack(success: bool, message: str, *, status: int = 200):
+    return jsonify({"code": "SUCCESS" if success else "FAIL", "message": message}), status
 
 
 @bp.get("/skus")
@@ -63,7 +84,7 @@ def list_skus():
 
 @bp.post("/orders")
 def create_order_route():
-    """请求体 {"sku_id", "platform"}。金额按 commerce_skus.json 计算，前端传来的金额一律忽略。"""
+    """请求体 {"sku_id", "platform", "payment_channel"?, "idempotency_key"?}，支持 Idempotency-Key 头。"""
     try:
         actor = require_login(allow_legacy_admin=False)
     except AuthError as exc:
@@ -93,21 +114,32 @@ def create_order_route():
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return fail("validation_error", "请求体必须是 JSON 对象", status=400)
-    provider, error = _provider_or_error()
+    sku_id = str(body.get("sku_id") or "").strip()
+    platform = str(body.get("platform") or "").strip()
+    requested_channel = str(body.get("payment_channel") or "").strip().lower() or None
+    if requested_channel and requested_channel not in PAYMENT_CHANNELS:
+        return fail("validation_error", "支付通道不合法。", status=400)
+    idempotency_key = (
+        str(request.headers.get("Idempotency-Key") or body.get("idempotency_key") or "").strip() or None
+    )
+    channel = _resolve_order_channel(platform, requested_channel)
+    provider, error = _provider_or_error(channel=channel)
     if error is not None:
         return error
     try:
         result = create_order(
             actor["id"],
-            str(body.get("sku_id") or "").strip(),
-            str(body.get("platform") or "").strip(),
+            sku_id,
+            platform,
             provider,
+            client_idempotency_key=idempotency_key,
+            payer_openid=(actor.get("user") or {}).get("wechat_oa_openid"),
         )
     except CommerceError as exc:
         return fail(exc.code, str(exc), status=exc.status, details=exc.details)
     except RuntimeError:
         return fail("commerce_not_available", "这台设备暂不支持购买。", status=503)
-    return ok(result, status=201)
+    return ok(result, status=200 if result.get("idempotent_replay") else 201)
 
 
 @bp.get("/orders/<order_id>")
@@ -133,10 +165,42 @@ def list_my_entitlements():
     return ok({"items": get_active_entitlements(actor["id"])})
 
 
+@bp.post("/notify/wechat-jsapi")
+def wechat_jsapi_notify():
+    """微信支付 V3 JSAPI 异步支付回调。不要求登录，严格验签、防重放与实付金额核对。"""
+    app_env = str(current_app.config.get("APP_ENV", "development"))
+    try:
+        provider = get_provider(app_env, channel="wechat_jsapi")
+        payload = provider.verify_notification(dict(request.headers), request.get_data())
+    except ValueError:
+        return _wechat_v3_ack(False, "支付通知验签失败", status=400)
+    except RuntimeError:
+        return _wechat_v3_ack(False, "支付通道配置缺失", status=500)
+
+    if not payload.get("paid"):
+        return _wechat_v3_ack(True, "成功", status=200)
+
+    try:
+        handle_payment_success(
+            payload["out_trade_no"],
+            payload.get("provider_txn_id") or "",
+            {"provider": provider.name, "mchid": payload.get("mchid")},
+            paid_amount_fen=payload.get("paid_amount_fen"),
+            currency=payload.get("currency") or "CNY",
+        )
+    except CommerceError as exc:
+        return _wechat_v3_ack(False, str(exc), status=400 if exc.status < 500 else 500)
+    except Exception:
+        return _wechat_v3_ack(False, "支付通知处理失败", status=500)
+    return _wechat_v3_ack(True, "成功", status=200)
+
+
 @bp.post("/notify/wechat-virtual")
 def wechat_virtual_notify():
-    """微信服务器推送的发货通知。不要求登录，靠验签。"""
-    provider, error = _provider_or_error()
+    """小程序虚拟支付（XPay）发货通知。不要求登录，靠强验签与实付金额核对。"""
+    app_env = str(current_app.config.get("APP_ENV", "development")).strip().lower()
+    channel = "wechat_virtual" if app_env == "production" else None
+    provider, error = _provider_or_error(channel=channel)
     if error is not None:
         return error
     try:
@@ -144,17 +208,45 @@ def wechat_virtual_notify():
     except ValueError:
         return fail("invalid_notification", "支付通知无效。", status=400)
     if not payload.get("paid"):
-        return ok({"accepted": True, "paid": False})
+        return ok({"accepted": True, "paid": False, "ErrCode": 0})
     try:
         result = handle_payment_success(
             payload["out_trade_no"],
             payload.get("provider_txn_id") or "",
             {"provider": provider.name},
+            paid_amount_fen=payload.get("paid_amount_fen"),
+            currency=payload.get("currency") or "CNY",
         )
     except CommerceError as exc:
-        status = 404 if exc.code == "order_not_found" else 409
+        status = exc.status if exc.status in {400, 404, 409} else 409
         return fail(exc.code, str(exc), status=status)
-    return ok(result)
+    return ok({**result, "ErrCode": 0})
+
+
+@bp.post("/notify/wechat-refund")
+def wechat_refund_notify():
+    """微信支付 V3 退款异步通知。不要求登录，严格验签并回写 refunds.status。"""
+    app_env = str(current_app.config.get("APP_ENV", "development"))
+    try:
+        provider = get_provider(app_env, channel="wechat_jsapi")
+        payload = provider.verify_refund_notification(dict(request.headers), request.get_data())
+    except ValueError:
+        return _wechat_v3_ack(False, "退款通知验签失败", status=400)
+    except RuntimeError:
+        return _wechat_v3_ack(False, "退款通知配置缺失", status=500)
+
+    try:
+        handle_refund_notification(
+            payload["out_refund_no"],
+            payload.get("refund_status") or "",
+            provider_refund_id=payload.get("provider_refund_id"),
+            raw_payload={"provider": provider.name, "mchid": payload.get("mchid")},
+        )
+    except CommerceError as exc:
+        return _wechat_v3_ack(False, str(exc), status=400 if exc.status < 500 else 500)
+    except Exception:
+        return _wechat_v3_ack(False, "退款通知处理失败", status=500)
+    return _wechat_v3_ack(True, "成功", status=200)
 
 
 @bp.post("/mock/pay")
@@ -179,15 +271,17 @@ def mock_pay():
             order["out_trade_no"],
             f"mock-{order['id']}",
             {"mock": True},
+            paid_amount_fen=int(order["amount_fen"]),
+            currency=order.get("currency") or "CNY",
         )
     except CommerceError as exc:
-        return fail(exc.code, str(exc), status=409)
+        return fail(exc.code, str(exc), status=exc.status if exc.status in {400, 404, 409} else 409)
     return ok(result)
 
 
 @bp.get("/admin/orders")
 def list_admin_orders_route():
-    """只给具名 admin：查看订单列表。"""
+    """只给具名 admin：纯只读查看订单列表（严禁隐式写库关单）。"""
     try:
         require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
@@ -203,20 +297,23 @@ def list_admin_orders_route():
 
 @bp.post("/orders/<order_id>/refund")
 def refund_order_route(order_id: str):
-    """只给 admin：标记退款并收回权益。"""
+    """只给 admin：事务外调用支付退款、收回权益并复用同一 out_refund_no 防双退。"""
     try:
         actor = require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     body = request.get_json(silent=True) or {}
     reason = body.get("reason") if isinstance(body, dict) else ""
-    provider, error = _provider_or_error()
+    requested_channel = str(body.get("payment_channel") or "").strip().lower() or None if isinstance(body, dict) else None
+    if requested_channel is None and str(current_app.config.get("APP_ENV", "development")).strip().lower() == "production":
+        requested_channel = get_order_payment_channel(order_id)
+    provider, error = _provider_or_error(channel=requested_channel)
     if error is not None:
         return error
     try:
         result = refund_order(actor["id"], order_id, str(reason or ""), provider)
     except CommerceError as exc:
-        status = 404 if exc.code == "order_not_found" else 409
+        status = exc.status if exc.status in {400, 404, 409, 502, 503} else 409
         return fail(exc.code, str(exc), status=status)
     except RuntimeError:
         return fail("refund_unavailable", "暂时无法退款，请稍后再试。", status=503)

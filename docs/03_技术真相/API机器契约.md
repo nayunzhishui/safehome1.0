@@ -89,8 +89,10 @@
 | GET | `/api/commerce/admin/orders` | role:admin | role_scoped | — | — | active |
 | GET | `/api/commerce/entitlements/me` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | POST | `/api/commerce/mock/pay` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
+| POST | `/api/commerce/notify/wechat-jsapi` | public:public | not_applicable_or_development_legacy | — | — | active |
+| POST | `/api/commerce/notify/wechat-refund` | public:public | not_applicable_or_development_legacy | — | — | active |
 | POST | `/api/commerce/notify/wechat-virtual` | public:public | not_applicable_or_development_legacy | — | — | active |
-| POST | `/api/commerce/orders` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
+| POST | `/api/commerce/orders` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | supported | active |
 | GET | `/api/commerce/orders/<order_id>` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | POST | `/api/commerce/orders/<order_id>/refund` | role:admin | role_scoped | — | — | active |
 | GET | `/api/commerce/skus` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |

@@ -990,6 +990,28 @@ def _apply_2026_12_01_083(conn) -> None:
     _create_unique_index_if_missing(conn, "uq_users_wechat_oa_openid", "users", "wechat_oa_openid")
 
 
+def _apply_2026_12_01_084(conn) -> None:
+    from models import SCHEMA_SQL
+
+    for column, definition in {
+        "client_idempotency_key": "TEXT",
+        "payment_channel": "TEXT NOT NULL DEFAULT 'mock'",
+        "prepay_id": "TEXT",
+        "paid_amount_fen": "INTEGER",
+        "expires_at": "TEXT",
+        "reconcile_status": "TEXT NOT NULL DEFAULT 'none'",
+    }.items():
+        ensure_column(conn, "orders", column, definition)
+    for statement in SCHEMA_SQL:
+        if "CREATE TABLE IF NOT EXISTS refunds (" in statement:
+            _execute_schema(conn, statement)
+    _create_unique_index_if_missing(conn, "uq_orders_user_idempotency", "orders", "user_id, client_idempotency_key")
+    _create_unique_index_if_missing(conn, "uq_entitlements_order_type", "entitlements", "source_order_id, entitlement_type")
+    _create_unique_index_if_missing(conn, "uq_refunds_out_refund_no", "refunds", "out_refund_no")
+    _create_index_if_missing(conn, "idx_refunds_order_status", "refunds", "order_id, status")
+    _create_index_if_missing(conn, "idx_refunds_user_created", "refunds", "user_id, created_at")
+
+
 MIGRATIONS = (
     Migration(
         version="2026_12_01_081",
@@ -1016,6 +1038,15 @@ MIGRATIONS = (
         rollback_notes=(
             "Stop WeChat login writers before application rollback.",
             "Keep wechat_unionid and wechat_oa_openid columns and unique indexes as additive identity metadata.",
+        ),
+    ),
+    Migration(
+        version="2026_12_01_084",
+        name="commerce_tx_out_of_band_and_refunds",
+        apply=_apply_2026_12_01_084,
+        rollback_notes=(
+            "Stop commerce payment and refund writers before application rollback.",
+            "Preserve orders reconciliation columns, unique indexes, and refunds ledger for financial audit.",
         ),
     ),
     Migration(

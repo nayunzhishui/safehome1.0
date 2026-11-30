@@ -315,6 +315,14 @@ MYSQL_VARCHAR_COLUMNS = {
     "wechat_openid",
     "wechat_unionid",
     "wechat_oa_openid",
+    "client_idempotency_key",
+    "source_order_id",
+    "entitlement_type",
+    "out_trade_no",
+    "out_refund_no",
+    "order_id",
+    "payment_channel",
+    "reconcile_status",
     "avatar_url",
     "status",
     "last_login_at",
@@ -1599,6 +1607,16 @@ def ensure_schema_columns(conn) -> None:
     for column, definition in ai_qa_session_columns.items():
         ensure_column(conn, "ai_qa_sessions", column, definition)
     ensure_column(conn, "therapeutic_assessment_authorizations", "status_reason", "TEXT")
+    order_columns = {
+        "client_idempotency_key": "TEXT",
+        "payment_channel": "TEXT NOT NULL DEFAULT 'mock'",
+        "prepay_id": "TEXT",
+        "paid_amount_fen": "INTEGER",
+        "expires_at": "TEXT",
+        "reconcile_status": "TEXT NOT NULL DEFAULT 'none'",
+    }
+    for column, definition in order_columns.items():
+        ensure_column(conn, "orders", column, definition)
     conn.execute(
         """
         UPDATE therapeutic_assessment_cases

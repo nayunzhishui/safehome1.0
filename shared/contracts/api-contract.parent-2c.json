@@ -1769,13 +1769,15 @@
         "path_parameters": [],
         "query_parameters": [],
         "body_fields": [],
-        "headers": [],
+        "headers": [
+          "Idempotency-Key"
+        ],
         "pagination": null,
         "idempotency": {
-          "supported": false,
+          "supported": true,
           "required": false,
-          "header": null,
-          "max_length": null
+          "header": "Idempotency-Key",
+          "max_length": 120
         }
       },
       "response": {

@@ -5231,6 +5231,124 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "commerce.wechat_jsapi_notify.post",
+    "method": "POST",
+    "path": "/api/commerce/notify/wechat-jsapi",
+    "handler": "commerce.wechat_jsapi_notify",
+    "module": "routes.commerce",
+    "access": {
+      "mode": "public",
+      "roles": [
+        "public"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "not_applicable_or_development_legacy",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [
+        "currency",
+        "mchid",
+        "out_trade_no",
+        "paid",
+        "paid_amount_fen",
+        "provider_txn_id"
+      ],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.commerce.wechat_jsapi_notify.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "commerce.wechat_refund_notify.post",
+    "method": "POST",
+    "path": "/api/commerce/notify/wechat-refund",
+    "handler": "commerce.wechat_refund_notify",
+    "module": "routes.commerce",
+    "access": {
+      "mode": "public",
+      "roles": [
+        "public"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "not_applicable_or_development_legacy",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [
+        "mchid",
+        "out_refund_no",
+        "provider_refund_id",
+        "refund_status"
+      ],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.commerce.wechat_refund_notify.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "commerce.wechat_virtual_notify.post",
     "method": "POST",
     "path": "/api/commerce/notify/wechat-virtual",
@@ -5250,8 +5368,10 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
+        "currency",
         "out_trade_no",
         "paid",
+        "paid_amount_fen",
         "provider_txn_id"
       ],
       "headers": [],
@@ -5312,13 +5432,15 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [],
-      "headers": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {

@@ -255,6 +255,19 @@ class Config:
     WECHAT_SECRET = os.environ.get("WECHAT_SECRET", "").strip()
     WECHAT_OA_APPID = os.environ.get("WECHAT_OA_APPID", "").strip()
     WECHAT_OA_SECRET = os.environ.get("WECHAT_OA_SECRET", "").strip()
+    WECHAT_PAY_MCHID = os.environ.get("WECHAT_PAY_MCHID", "").strip()
+    WECHAT_PAY_APPID = os.environ.get("WECHAT_PAY_APPID", "").strip()
+    WECHAT_PAY_SERIAL_NO = os.environ.get("WECHAT_PAY_SERIAL_NO", "").strip()
+    WECHAT_PAY_PRIVATE_KEY = os.environ.get("WECHAT_PAY_PRIVATE_KEY", "").strip()
+    WECHAT_PAY_API_V3_KEY = os.environ.get("WECHAT_PAY_API_V3_KEY", "").strip()
+    WECHAT_PAY_PLATFORM_CERT = os.environ.get("WECHAT_PAY_PLATFORM_CERT", "").strip()
+    WECHAT_PAY_NOTIFY_URL = os.environ.get("WECHAT_PAY_NOTIFY_URL", "").strip()
+    WECHAT_PAY_REFUND_NOTIFY_URL = os.environ.get("WECHAT_PAY_REFUND_NOTIFY_URL", "").strip()
+    WECHAT_PAY_VERIFY_HMAC_SECRET = os.environ.get("WECHAT_PAY_VERIFY_HMAC_SECRET", "").strip()
+    WECHAT_XPAY_OFFER_ID = os.environ.get("WECHAT_XPAY_OFFER_ID", "").strip()
+    WECHAT_XPAY_APP_KEY = os.environ.get("WECHAT_XPAY_APP_KEY", "").strip()
+    WECHAT_XPAY_TOKEN = os.environ.get("WECHAT_XPAY_TOKEN", "").strip()
+    WECHAT_XPAY_IOS_ENABLED = os.environ.get("WECHAT_XPAY_IOS_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
     CLOUDBASE_ACCESS_TOKEN_PATH = os.environ.get(
         "CLOUDBASE_ACCESS_TOKEN_PATH", "/.tencentcloudbase/wx/cloudbase_access_token"
     ).strip()

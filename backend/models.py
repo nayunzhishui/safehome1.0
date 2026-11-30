@@ -3095,10 +3095,16 @@ SCHEMA_SQL = [
         amount_fen INTEGER NOT NULL,
         currency TEXT NOT NULL DEFAULT 'CNY',
         provider TEXT NOT NULL,
+        payment_channel TEXT NOT NULL DEFAULT 'mock',
         platform TEXT,
         status TEXT NOT NULL,
         out_trade_no VARCHAR(191) NOT NULL,
         provider_txn_id TEXT,
+        client_idempotency_key VARCHAR(191),
+        prepay_id TEXT,
+        paid_amount_fen INTEGER,
+        expires_at TEXT,
+        reconcile_status TEXT NOT NULL DEFAULT 'none',
         sku_snapshot_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL,
         paid_at TEXT,
@@ -3117,6 +3123,21 @@ SCHEMA_SQL = [
         starts_at TEXT NOT NULL,
         ends_at TEXT,
         status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS refunds (
+        id TEXT PRIMARY KEY,
+        out_refund_no VARCHAR(191) NOT NULL,
+        order_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        provider_refund_id TEXT,
+        amount_fen INTEGER NOT NULL,
+        reason TEXT,
+        status TEXT NOT NULL,
+        operator_id TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )
@@ -3323,8 +3344,13 @@ INDEX_SQL = [
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_relationship_task_idempotency_unique ON relationship_pilot_tasks(user_id, idempotency_key)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_relationship_longitudinal_idempotency_unique ON relationship_longitudinal_entries(user_id, idempotency_key)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_out_trade_no_unique ON orders(out_trade_no)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_user_idempotency ON orders(user_id, client_idempotency_key)",
     "CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_entitlements_user_type_status ON entitlements(user_id, entitlement_type, status)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_entitlements_order_type ON entitlements(source_order_id, entitlement_type)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_refunds_out_refund_no ON refunds(out_refund_no)",
+    "CREATE INDEX IF NOT EXISTS idx_refunds_order_status ON refunds(order_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_refunds_user_created ON refunds(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_self_delete_user_status ON privacy_self_delete_requests(user_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_self_delete_status_scheduled ON privacy_self_delete_requests(status, scheduled_delete_at)",
 ]

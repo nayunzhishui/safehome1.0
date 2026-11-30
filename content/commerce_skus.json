@@ -1,15 +1,16 @@
 {
-  "version": "2026.11-skus-v1",
-  "updated_at": "2026-11-18",
+  "version": "2026.12-skus-v2",
+  "updated_at": "2026-12-01",
   "review_status": "draft_owner_review",
-  "notice": "价格单位是分。价格和有效期第 4 周按价格四问的区间定，定之前保持 null，on_sale 保持 false。见 docs/11_商业化开发/开发框架.md 第 7.4 节。",
+  "notice": "价格单位是分。价格与上架态待正式定价审批前一律保持 price_fen: null 与 on_sale: false。见 docs/11_商业化开发/开发框架.md 第 7.4 节。",
   "skus": [
     {
       "id": "deep_report_single",
-      "name": "深度报告（单次）",
+      "name": "个人养育压力模式图谱",
       "price_fen": null,
       "on_sale": false,
       "platforms": [
+        "h5",
         "android"
       ],
       "entitlements": [
@@ -20,15 +21,16 @@
       ],
       "suggested_price_range_fen": [
         990,
-        1990
+        2990
       ]
     },
     {
       "id": "four_week_plan",
-      "name": "4 周方案",
+      "name": "松动完美专题工具包",
       "price_fen": null,
       "on_sale": false,
       "platforms": [
+        "h5",
         "android"
       ],
       "entitlements": [
@@ -39,22 +41,17 @@
         {
           "type": "deep_report",
           "valid_days": null
-        },
-        {
-          "type": "full_courses",
-          "valid_days": null
         }
       ],
       "suggested_price_range_fen": [
-        6900,
+        4900,
         9900
       ]
     }
   ],
   "always_free_pages": [
     "pages/emergency-guide/index",
-    "pages/emergency-resources/index",
-    "pages/supervision/index"
+    "pages/emergency-resources/index"
   ],
   "free_by_decision": [
     "温度计",
