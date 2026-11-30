@@ -3142,6 +3142,21 @@ SCHEMA_SQL = [
         updated_at TEXT NOT NULL
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS product_events (
+        id TEXT PRIMARY KEY,
+        event_key VARCHAR(191),
+        anon_id VARCHAR(191),
+        user_id VARCHAR(191),
+        event_name VARCHAR(191) NOT NULL,
+        channel VARCHAR(191),
+        utm_source VARCHAR(191),
+        target_type TEXT,
+        target_id TEXT,
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+    )
+    """,
 ]
 
 
@@ -3351,6 +3366,10 @@ INDEX_SQL = [
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_refunds_out_refund_no ON refunds(out_refund_no)",
     "CREATE INDEX IF NOT EXISTS idx_refunds_order_status ON refunds(order_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_refunds_user_created ON refunds(user_id, created_at)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_product_events_key ON product_events(event_key)",
+    "CREATE INDEX IF NOT EXISTS idx_product_events_anon ON product_events(anon_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_product_events_user ON product_events(user_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_product_events_channel_name ON product_events(channel, event_name, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_self_delete_user_status ON privacy_self_delete_requests(user_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_self_delete_status_scheduled ON privacy_self_delete_requests(status, scheduled_delete_at)",
 ]

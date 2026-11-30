@@ -226,6 +226,10 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
 
 
 def _object_scope(path: str, method: str, access: dict[str, Any], source: str) -> str:
+    if path == "/api/product-events" and method == "POST":
+        return "authenticated_self_or_anonymous_funnel_id"
+    if path == "/api/product-events/merge-anon" and method == "POST":
+        return "authenticated_self_anon_event_merge"
     if path == "/api/auth/logout":
         return "optional_bearer_revoke_all_account_tokens_idempotent"
     if path in {"/api/auth/login", "/api/auth/wechat-login", "/api/auth/wechat-h5-login", "/api/auth/phone-login"}:

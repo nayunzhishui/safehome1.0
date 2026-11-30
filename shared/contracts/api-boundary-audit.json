@@ -69,55 +69,55 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:612",
+      "location": "backend/routes/auth.py:613",
       "handler": "register"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:656",
+      "location": "backend/routes/auth.py:658",
       "handler": "login"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1040",
+      "location": "backend/routes/auth.py:1045",
       "handler": "phone_login"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1119",
+      "location": "backend/routes/auth.py:1125",
       "handler": "bind_phone"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1173",
+      "location": "backend/routes/auth.py:1179",
       "handler": "admin_create_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1338",
+      "location": "backend/routes/auth.py:1344",
       "handler": "change_password"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1394",
+      "location": "backend/routes/auth.py:1400",
       "handler": "admin_unlock_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1443",
+      "location": "backend/routes/auth.py:1449",
       "handler": "admin_verify_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1457",
+      "location": "backend/routes/auth.py:1463",
       "handler": "admin_revoke_account"
     },
     {

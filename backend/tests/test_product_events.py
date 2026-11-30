@@ -43,14 +43,19 @@ def test_product_event_records_only_allowlisted_metadata(tmp_path):
         },
     )
 
-    assert response.status_code == 202
+    assert response.status_code == 201
     database = importlib.import_module("database")
     with database.get_connection() as conn:
         row = conn.execute(
-            "SELECT action, metadata_json FROM audit_logs WHERE action = ?",
-            ("product_event_relationship_entry_clicked",),
+            "SELECT event_name, payload_json FROM product_events WHERE event_name = ?",
+            ("relationship_entry_clicked",),
         ).fetchone()
-    metadata = json.loads(row["metadata_json"])
+        audit_count = conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'product_event_%'"
+        ).fetchone()[0]
+    assert row is not None
+    assert audit_count == 0
+    metadata = json.loads(row["payload_json"])
     assert metadata == {"action": "drawing", "source": "primary_action", "stage": "exploration"}
 
 

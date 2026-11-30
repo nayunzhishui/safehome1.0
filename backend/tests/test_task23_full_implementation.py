@@ -162,7 +162,7 @@ def test_journey_contract_and_privacy_minimized_events_cover_recovery(tmp_path, 
     }
     first = client.post("/api/product-events", headers=_headers(token), json=payload)
     second = client.post("/api/product-events", headers=_headers(token), json=payload)
-    assert first.status_code == 202
+    assert first.status_code == 201
     assert second.status_code == 200
     assert second.get_json()["data"]["duplicate"] is True
 

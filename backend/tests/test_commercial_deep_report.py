@@ -114,19 +114,29 @@ def test_deep_report_needs_eight_diaries(tmp_path):
     database = importlib.import_module("database")
     service = importlib.import_module("services.deep_report_service")
 
-    for index in range(7):
+    for index in range(2):
         day = (datetime.fromisoformat("2026-11-08").date() - timedelta(days=index)).isoformat()
         _insert_diary(database, user_id, "作业拖延", 5, day)
 
     snapshot = service.build_deep_report(user_id, end_date="2026-11-08")
-    assert snapshot["eligibility"] == {"records": 7, "threshold": 8}
+    assert snapshot["eligibility"]["records"] == 2
+    assert snapshot["eligibility"]["threshold"] == 3
+    assert snapshot["eligibility"]["unlock_stage"] == "locked"
     assert snapshot["sections"]["scene_time"]["available"] is False
 
-    day = (datetime.fromisoformat("2026-11-08").date() - timedelta(days=7)).isoformat()
+    day = (datetime.fromisoformat("2026-11-08").date() - timedelta(days=2)).isoformat()
     _insert_diary(database, user_id, "作业拖延", 4, day)
     snapshot = service.build_deep_report(user_id, end_date="2026-11-08")
-    assert snapshot["eligibility"]["records"] == 8
+    assert snapshot["eligibility"]["records"] == 3
+    assert snapshot["eligibility"]["unlock_stage"] == "initial_preview"
     assert snapshot["sections"]["scene_time"]["available"] is True
+
+    for index in range(3, 7):
+        day = (datetime.fromisoformat("2026-11-08").date() - timedelta(days=index)).isoformat()
+        _insert_diary(database, user_id, "作业拖延", 5, day)
+    deepened = service.build_deep_report(user_id, end_date="2026-11-08")
+    assert deepened["eligibility"]["records"] == 7
+    assert deepened["eligibility"]["unlock_stage"] == "deepened"
 
 
 def test_deep_report_builds_sections_and_plan_seed(tmp_path):

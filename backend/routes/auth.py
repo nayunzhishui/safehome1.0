@@ -26,6 +26,7 @@ from routes.auth_utils import (
 )
 from routes.utils import fail, ok, parse_int, require_admin_token
 from services.data_claim_service import claim_preview, claim_records, register_claim_candidate
+from services.product_events_service import merge_anon_events
 from services.redis_service import hash_component
 from services.request_rate_limit_service import rate_limit as database_rate_limit
 from services.identity_lifecycle_service import (
@@ -615,7 +616,7 @@ def register():
     password = str(payload.get("password") or "")
     role = str(payload.get("role") or "parent").strip()
     nickname = str(payload.get("nickname") or "").strip() or None
-    anonymous_id = str(payload.get("anonymous_id") or "").strip() or None
+    anonymous_id = str(payload.get("anonymous_id") or payload.get("anon_id") or "").strip() or None
     phone_or_email = str(payload.get("phone_or_email") or "").strip() or None
 
     if len(username) < 3:
@@ -645,6 +646,7 @@ def register():
             (username, phone_or_email, generate_password_hash(password), anonymous_id, role, timestamp, user_id),
         )
         register_claim_candidate(conn, user_id, anonymous_id)
+        merge_anon_events(conn, anonymous_id, user_id)
         conn.commit()
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
 
@@ -657,7 +659,7 @@ def login():
     payload = request.get_json(silent=True) or {}
     username = str(payload.get("username") or "").strip()
     password = str(payload.get("password") or "")
-    anonymous_id = str(payload.get("anonymous_id") or "").strip() or None
+    anonymous_id = str(payload.get("anonymous_id") or payload.get("anon_id") or "").strip() or None
     with get_connection() as conn:
         row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
         now = datetime.now(timezone.utc)
@@ -728,6 +730,7 @@ def login():
             (anonymous_id, timestamp, timestamp, row["id"]),
         )
         register_claim_candidate(conn, row["id"], anonymous_id)
+        merge_anon_events(conn, anonymous_id, row["id"])
         pending_logout_resolved, pending_logout_user_mismatch = _apply_pending_logout(
             conn, row_to_dict(row), payload
         )
@@ -949,6 +952,7 @@ def wechat_login():
             return _identity_error_response(exc)
         user_id = current["id"]
         register_claim_candidate(conn, user_id, anonymous_id)
+        merge_anon_events(conn, anonymous_id, user_id)
         pending_logout_resolved, pending_logout_user_mismatch = _apply_pending_logout(
             conn, current, payload
         )
@@ -1011,6 +1015,7 @@ def wechat_h5_login():
             return _identity_error_response(exc)
         user_id = current["id"]
         register_claim_candidate(conn, user_id, anon_id)
+        merge_anon_events(conn, anon_id, user_id)
         pending_logout_resolved, pending_logout_user_mismatch = _apply_pending_logout(
             conn, current, payload
         )
@@ -1040,7 +1045,7 @@ def wechat_h5_login():
 def phone_login():
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("code") or "").strip()
-    anonymous_id = str(payload.get("anonymous_id") or "").strip() or None
+    anonymous_id = str(payload.get("anonymous_id") or payload.get("anon_id") or "").strip() or None
     if not code:
         return fail("validation_error", "缺少手机号授权凭证", status=400)
 
@@ -1093,6 +1098,7 @@ def phone_login():
             (phone_hash, timestamp, cloudbase_openid, anonymous_id, timestamp, timestamp, user_id),
         )
         register_claim_candidate(conn, user_id, anonymous_id)
+        merge_anon_events(conn, anonymous_id, user_id)
         current = row_to_dict(
             conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         )
@@ -1182,7 +1188,7 @@ def admin_create_account():
     password = str(payload.get("password") or "")
     role = str(payload.get("role") or "researcher").strip()
     nickname = str(payload.get("nickname") or "").strip() or None
-    anonymous_id = str(payload.get("anonymous_id") or "").strip() or None
+    anonymous_id = str(payload.get("anonymous_id") or payload.get("anon_id") or "").strip() or None
     rotate_existing = payload.get("rotate_existing") is True
     temporary_credential = payload.get("temporary_credential") is True
     credential_receipt_id = str(payload.get("credential_receipt_id") or "").strip() or None

@@ -153,11 +153,26 @@ def returned_within_7_days(first_seen: datetime, moments) -> bool:
 
 
 def load_app_entries(conn, cutoff: datetime) -> list[dict]:
-    rows = conn.execute(
-        "SELECT actor_id, metadata_json, created_at FROM audit_logs "
-        "WHERE action = ? ORDER BY created_at ASC",
-        (ENTRY_ACTION,),
-    ).fetchall()
+    rows = list(
+        conn.execute(
+            "SELECT actor_id, metadata_json, created_at FROM audit_logs "
+            "WHERE action = ? ORDER BY created_at ASC",
+            (ENTRY_ACTION,),
+        ).fetchall()
+    )
+    try:
+        pe_rows = conn.execute(
+            "SELECT user_id AS actor_id, payload_json AS metadata_json, channel, created_at "
+            "FROM product_events WHERE event_name = 'app_entry' AND user_id IS NOT NULL "
+            "ORDER BY created_at ASC"
+        ).fetchall()
+        for pe in pe_rows:
+            item = dict(pe)
+            if item.get("channel") and not item.get("metadata_json"):
+                item["metadata_json"] = json.dumps({"channel": item["channel"]})
+            rows.append(item)
+    except Exception:
+        pass
     earliest: dict[str, tuple[datetime, dict]] = {}
     for row in rows:
         row_dict = dict(row)
@@ -181,6 +196,15 @@ def load_activity(conn, cutoff: datetime) -> list[dict]:
         (cutoff_iso,),
     ).fetchall()
     rows.extend(dict(row) for row in event_rows)
+    try:
+        pe_activity = conn.execute(
+            "SELECT user_id, created_at FROM product_events "
+            "WHERE user_id IS NOT NULL AND created_at >= ?",
+            (cutoff_iso,),
+        ).fetchall()
+        rows.extend(dict(row) for row in pe_activity)
+    except Exception:
+        pass
 
     for table in ("emotion_diaries", "checkins", "emotion_thermometer"):
         table_rows = conn.execute(

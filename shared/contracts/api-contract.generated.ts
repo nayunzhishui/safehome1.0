@@ -3547,6 +3547,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
+        "anon_id",
         "anonymous_id",
         "credential_expires_at",
         "credential_receipt_id",
@@ -4058,6 +4059,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
+        "anon_id",
         "anonymous_id",
         "password",
         "pending_logout_auth_epoch",
@@ -4422,6 +4424,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
+        "anon_id",
         "anonymous_id",
         "code",
         "pending_logout_auth_epoch",
@@ -4483,6 +4486,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
+        "anon_id",
         "anonymous_id",
         "nickname",
         "password",
@@ -12157,26 +12161,29 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "product_events.create_product_event",
     "module": "routes.product_events",
     "access": {
-      "mode": "authenticated",
+      "mode": "public",
       "roles": [
-        "parent",
-        "student",
-        "researcher",
-        "supervisor",
-        "admin"
+        "public"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "role_scoped",
+    "object_scope": "authenticated_self_or_anonymous_funnel_id",
     "request": {
       "content_type": "application/json",
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
+        "anon_id",
+        "anonymous_id",
+        "channel",
         "client_event_id",
+        "event_key",
         "event_name",
-        "metadata"
+        "metadata",
+        "target_id",
+        "target_type",
+        "utm_source"
       ],
       "headers": [],
       "pagination": null,
@@ -12191,6 +12198,68 @@ export const GENERATED_API_ENDPOINTS = [
       "envelope": "standard",
       "request_id": true,
       "data_contract": "routes.product_events.create_product_event.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "product_events.merge_anonymous_events_route.post",
+    "method": "POST",
+    "path": "/api/product-events/merge-anon",
+    "handler": "product_events.merge_anonymous_events_route",
+    "module": "routes.product_events",
+    "access": {
+      "mode": "authenticated",
+      "roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "authenticated_self_anon_event_merge",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [
+        "anon_id",
+        "anonymous_id"
+      ],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.product_events.merge_anonymous_events_route.data"
     },
     "error_envelope": {
       "ok": false,

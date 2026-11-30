@@ -21,6 +21,17 @@ ACCEPTED_OBJECT_SCOPE_STRENGTHENING = {
     "consent.create_consent_record.post": ("role_scoped", "self_or_authorized_role"),
 }
 
+# BE-20 / DEF-17: /api/product-events intentionally accepts anonymous public
+# funnel telemetry carrying a validated anon_id (without touching audit_logs),
+# while still binding authenticated Bearer users automatically.
+ACCEPTED_REVIEWED_PUBLIC_FUNNEL_OPENING = {
+    "product_events.create_product_event.post": (
+        "role_scoped",
+        "authenticated_self_or_anonymous_funnel_id",
+        {"public"},
+    ),
+}
+
 
 def _index(contract: dict) -> dict[str, dict]:
     return {item["operation_id"]: item for item in contract.get("endpoints", [])}
@@ -28,7 +39,15 @@ def _index(contract: dict) -> dict[str, dict]:
 
 def _accepted_scope_strengthening(operation_id: str, old_scope: object, new_scope: object) -> bool:
     expected = ACCEPTED_OBJECT_SCOPE_STRENGTHENING.get(operation_id)
-    return expected == (old_scope, new_scope)
+    if expected == (old_scope, new_scope):
+        return True
+    funnel = ACCEPTED_REVIEWED_PUBLIC_FUNNEL_OPENING.get(operation_id)
+    return funnel is not None and (old_scope, new_scope) == (funnel[0], funnel[1])
+
+
+def _accepted_public_funnel_roles(operation_id: str, new_roles: set[str]) -> bool:
+    funnel = ACCEPTED_REVIEWED_PUBLIC_FUNNEL_OPENING.get(operation_id)
+    return funnel is not None and new_roles == funnel[2]
 
 
 def compatibility_errors(baseline: dict, current: dict) -> list[str]:
@@ -54,7 +73,7 @@ def compatibility_errors(baseline: dict, current: dict) -> list[str]:
             errors.append(f"changed {key}: {operation_id}")
         old_roles = set((old.get("access") or {}).get("roles") or [])
         new_roles = set((new.get("access") or {}).get("roles") or [])
-        if not new_roles.issubset(old_roles):
+        if not new_roles.issubset(old_roles) and not _accepted_public_funnel_roles(operation_id, new_roles):
             errors.append(f"widened roles: {operation_id}")
         old_idem = ((old.get("request") or {}).get("idempotency") or {}).get("required")
         new_idem = ((new.get("request") or {}).get("idempotency") or {}).get("required")

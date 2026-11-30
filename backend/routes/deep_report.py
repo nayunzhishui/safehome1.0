@@ -1,19 +1,16 @@
-"""B4 深度报告。
-
-见 docs/11_商业化开发/开发框架.md 第 6 节。
-
-规则：
-- 生产环境（APP_ENV=production）在 COMMERCE_ENABLED 打开之前，三个接口都返回 404；
-- POST 没有权益时返回 403，code 为 entitlement_required；
-- 同一天重复 POST，返回当天已经生成的快照。
-"""
+# Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+"""B4 深度报告《个人养育压力模式图谱》接口（单连接收敛 · 3/7 次门槛 · 已购快照永久可读）。"""
 
 from flask import Blueprint, current_app
 
 from routes.auth_utils import AuthError, auth_error_response, require_login
 from routes.utils import fail, ok
-from services.commerce_service import has_entitlement
-from services.deep_report_service import build_preview, generate_or_get_today, get_latest, with_current_safety
+from services.deep_report_service import (
+    INITIAL_PREVIEW_THRESHOLD,
+    build_preview,
+    generate_deep_report_for_request,
+    get_latest_for_request,
+)
 from services.participant_safeguard_service import (
     ParticipantSafeguardError,
     assert_participant_capability,
@@ -45,7 +42,7 @@ def _check_profile_safeguard(user_id: str):
 
 @bp.get("/preview")
 def get_preview():
-    """能不能生成、能生成哪几节、有没有权益。"""
+    """能不能生成、处于 3/7 次哪一阶段、能生成哪几节、有没有权益。"""
     if _production_closed():
         return fail("not_found", "接口不存在", status=404)
     try:
@@ -60,7 +57,7 @@ def get_preview():
 
 @bp.post("")
 def generate_report():
-    """生成，或返回当天已有的快照。"""
+    """单连接生成，或返回当天已有的《个人养育压力模式图谱》快照。"""
     if _production_closed():
         return fail("not_found", "接口不存在", status=404)
     try:
@@ -70,17 +67,26 @@ def generate_report():
     safeguard_error = _check_profile_safeguard(actor["id"])
     if safeguard_error is not None:
         return safeguard_error
-    preview = build_preview(actor["id"])
-    if not preview["eligible"]:
-        return fail("not_eligible", "最近 30 天的记录还不够 8 条。", status=409, details=preview)
-    if current_app.config.get("COMMERCE_ENABLED") and not preview["entitled"]:
-        return fail("entitlement_required", "需要先获得深度报告权益。", status=403)
-    return ok(with_current_safety(actor["id"], generate_or_get_today(actor["id"])))
+
+    outcome, payload = generate_deep_report_for_request(
+        actor["id"],
+        commerce_enabled=bool(current_app.config.get("COMMERCE_ENABLED")),
+    )
+    if outcome == "not_eligible":
+        return fail(
+            "not_eligible",
+            f"最近 30 天的有效记录还不够 {INITIAL_PREVIEW_THRESHOLD} 条。",
+            status=409,
+            details=payload,
+        )
+    if outcome == "entitlement_required":
+        return fail("entitlement_required", "需要先获得个人养育压力模式图谱权益。", status=403)
+    return ok(payload)
 
 
 @bp.get("/latest")
 def get_latest_report():
-    """最近一份快照；没有时返回 data 为 null。"""
+    """最近一份快照；已买断历史快照即使期满仍永久可读，无快照时 data 为 null。"""
     if _production_closed():
         return fail("not_found", "接口不存在", status=404)
     try:
@@ -90,9 +96,13 @@ def get_latest_report():
     safeguard_error = _check_profile_safeguard(actor["id"])
     if safeguard_error is not None:
         return safeguard_error
-    snapshot = get_latest(actor["id"])
+
+    outcome, snapshot = get_latest_for_request(
+        actor["id"],
+        commerce_enabled=bool(current_app.config.get("COMMERCE_ENABLED")),
+    )
+    if outcome == "entitlement_required":
+        return fail("entitlement_required", "需要有效的个人养育压力模式图谱权益才能回看。", status=403)
     if snapshot is None:
         return ok(None, preserve_none=True)
-    if current_app.config.get("COMMERCE_ENABLED") and not has_entitlement(actor["id"], "deep_report"):
-        return fail("entitlement_required", "需要有效的深度报告权益才能回看。", status=403)
-    return ok(with_current_safety(actor["id"], snapshot))
+    return ok(snapshot)

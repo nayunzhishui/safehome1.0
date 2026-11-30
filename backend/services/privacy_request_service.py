@@ -49,7 +49,7 @@ SCOPE_TABLES = {
         "goals", "emotion_diaries", "emotion_thermometer", "assessment_results",
         "student_profiles", "student_profile_followups", "student_sandplay_entries",
         "parent_assessment_submissions", "parent_report_actions", "risk_review_records",
-        "orders", "refunds", "entitlements", "records_personal",
+        "orders", "refunds", "entitlements", "product_events", "records_personal",
     ),
     "feedback_and_training": (
         "feedback_results", "feedback_ledger", "feedback_ledger_actions", "recommendation_snapshots",
@@ -104,7 +104,7 @@ DIRECT_USER_TABLES = {
     "relationship_pilot_tasks", "relationship_narratives", "relationship_longitudinal_entries",
     "relationship_hypothesis_feedback", "records", "ai_qa_feedback", "ai_qa_messages",
     "ai_qa_safety_events", "ai_qa_provider_events", "ai_qa_sessions",
-    "orders", "refunds", "entitlements",
+    "orders", "refunds", "entitlements", "product_events",
 }
 
 

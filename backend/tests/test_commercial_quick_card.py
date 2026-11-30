@@ -145,5 +145,5 @@ def test_quick_card_events_accept_only_known_groups(tmp_path):
         json={"event_name": "quick_card_completed", "metadata": {"quick_group": "cold"}},
     )
 
-    assert accepted.status_code == 202
+    assert accepted.status_code == 201
     assert rejected.status_code == 400

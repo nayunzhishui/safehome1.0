@@ -346,6 +346,20 @@ def load_inputs(conn, cutoff: datetime) -> dict:
             ),
         ).fetchall()
     ]
+    try:
+        pe_rows = conn.execute(
+            "SELECT user_id AS actor_id, event_name, payload_json AS metadata_json, created_at "
+            "FROM product_events WHERE user_id IS NOT NULL "
+            "AND event_name IN ('quick_card_started', 'quick_card_completed', 'weekly_report_viewed', 'paywall_shown') "
+            "AND created_at >= ?",
+            (cutoff_iso,),
+        ).fetchall()
+        for row in pe_rows:
+            item = dict(row)
+            item["action"] = f"product_event_{item.pop('event_name')}"
+            product_events.append(item)
+    except Exception:
+        pass
     practice_rows = [
         dict(row)
         for row in conn.execute(

@@ -1012,6 +1012,18 @@ def _apply_2026_12_01_084(conn) -> None:
     _create_index_if_missing(conn, "idx_refunds_user_created", "refunds", "user_id, created_at")
 
 
+def _apply_2026_12_01_085(conn) -> None:
+    from models import SCHEMA_SQL
+
+    for statement in SCHEMA_SQL:
+        if "CREATE TABLE IF NOT EXISTS product_events (" in statement:
+            _execute_schema(conn, statement)
+    _create_unique_index_if_missing(conn, "uq_product_events_key", "product_events", "event_key")
+    _create_index_if_missing(conn, "idx_product_events_anon", "product_events", "anon_id, created_at")
+    _create_index_if_missing(conn, "idx_product_events_user", "product_events", "user_id, created_at")
+    _create_index_if_missing(conn, "idx_product_events_channel_name", "product_events", "channel, event_name, created_at")
+
+
 MIGRATIONS = (
     Migration(
         version="2026_12_01_081",
@@ -1047,6 +1059,15 @@ MIGRATIONS = (
         rollback_notes=(
             "Stop commerce payment and refund writers before application rollback.",
             "Preserve orders reconciliation columns, unique indexes, and refunds ledger for financial audit.",
+        ),
+    ),
+    Migration(
+        version="2026_12_01_085",
+        name="product_events_anonymous_funnel_table",
+        apply=_apply_2026_12_01_085,
+        rollback_notes=(
+            "Stop product_events writers before application rollback.",
+            "Keep product_events additive funnel table and indexes; audit_logs chain remains untouched.",
         ),
     ),
     Migration(

@@ -202,7 +202,8 @@
 | POST | `/api/privacy/self-delete/cancel` | authenticated:parent,student,researcher,supervisor,admin | self | — | — | active |
 | POST | `/api/privacy/self-delete/request` | authenticated:parent,student,researcher,supervisor,admin | self | — | — | active |
 | GET | `/api/privacy/self-delete/status` | authenticated:parent,student,researcher,supervisor,admin | self | — | — | active |
-| POST | `/api/product-events` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
+| POST | `/api/product-events` | public:public | authenticated_self_or_anonymous_funnel_id | — | — | active |
+| POST | `/api/product-events/merge-anon` | authenticated:parent,student,researcher,supervisor,admin | authenticated_self_anon_event_merge | — | — | active |
 | POST | `/api/profile` | owner_or_authorized:parent,student,researcher,supervisor,admin | role_scoped | — | supported | active |
 | GET | `/api/profile-results` | admin:admin | role_scoped | — | — | active |
 | GET | `/api/profile-results/<profile_id>` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |

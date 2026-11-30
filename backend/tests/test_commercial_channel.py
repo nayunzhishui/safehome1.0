@@ -55,14 +55,16 @@ def test_app_entry_accepts_allowlisted_channel(tmp_path):
         },
     )
 
-    assert response.status_code == 202
+    assert response.status_code == 201
     database = importlib.import_module("database")
     with database.get_connection() as conn:
         row = conn.execute(
-            "SELECT metadata_json FROM audit_logs WHERE action = ?",
-            ("product_event_app_entry",),
+            "SELECT channel, payload_json FROM product_events WHERE event_name = ?",
+            ("app_entry",),
         ).fetchone()
-    assert json.loads(row["metadata_json"]) == {"channel": "gzh"}
+    assert row is not None
+    assert row["channel"] == "gzh"
+    assert json.loads(row["payload_json"]) == {"channel": "gzh"}
 
 
 def test_app_entry_rejects_unknown_channel(tmp_path):
@@ -190,12 +192,12 @@ def test_commercial_events_and_metrics_summary(tmp_path):
         "/api/product-events",
         headers=headers,
         json={"event_name": "weekly_report_viewed", "metadata": {"stage": "growth", "status": "shown"}},
-    ).status_code == 202
+    ).status_code == 201
     assert client.post(
         "/api/product-events",
         headers=headers,
         json={"event_name": "paywall_shown", "metadata": {"paywall_source": "four_week_plan", "status": "shown"}},
-    ).status_code == 202
+    ).status_code == 201
     assert client.post(
         "/api/product-events",
         headers=headers,
