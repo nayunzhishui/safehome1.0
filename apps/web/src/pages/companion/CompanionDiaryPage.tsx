@@ -428,7 +428,7 @@ export function CompanionDiaryPage() {
       subtitle="3 分钟写下刚发生的亲子小事，获得温和、非评判的支持性反馈"
       requireAuth
       authPromptTitle="登录后开始记下这件小事"
-      authPromptDescription="情绪日记支持本机自动存草稿与防重复提交，提交后可立即看到非诊断的支持性反馈和匹配小练习。"
+      authPromptDescription="情绪日记支持本机自动存草稿与防重复提交，提交后即可看到非诊断的支持性反馈和匹配小练习。"
     >
       {/* Companion Teaching Video Strip for Diary Writing */}
       <CompanionMediaStrip
@@ -439,7 +439,7 @@ export function CompanionDiaryPage() {
         steps={[
           "先写客观画面：什么时候、哪句话或动作让你一下紧绷起来。",
           "点出当时的情绪词与身体紧绷感，不用急着判断谁对谁错。",
-          "提交后会立刻看到三段即时回应（支持语音播报）与 1 张匹配小练习。",
+          "提交后就能看到三段即时回应（支持语音播报）与 1 张匹配小练习。",
         ]}
         vagueExample="今天很烦，孩子不听话，我又生气了。"
         concreteExample="晚饭后催了三次写数学作业，孩子说“再等五分钟”，我胸口发紧忍不住吼了一句，之后特别自责。"
@@ -1100,7 +1100,7 @@ export function CompanionDiaryPage() {
           )}
 
           <div className="cp-row-between">
-            <span className="cp-help">支持自动幂等防重；保存后立即在此页呈现温和反馈。</span>
+            <span className="cp-help">支持自动幂等防重；保存后会在此页呈现温和反馈。</span>
             <button type="submit" className="cp-btn cp-btn-primary" disabled={submitting}>
               {submitting ? "正在保存并生成反馈…" : "保存并查看支持性反馈"}
             </button>

@@ -1,0 +1,62 @@
+<view wx:if="{{expanded}}" class="qrc-root" role="region" aria-label="30 秒帮我选">
+  <view class="qrc-head">
+    <view class="qrc-head__title">
+      <p3-section-header title="30 秒帮我选" subtitle="点一下此刻最像你的状态" />
+    </view>
+    <button
+      wx:if="{{collapsible}}"
+      class="qrc-close"
+      aria-label="收起 30 秒帮我选"
+      bindtap="handleClose"
+    >
+      收起
+    </button>
+  </view>
+
+  <view class="qrc-options" role="radiogroup" aria-label="选择此刻最像你的状态">
+    <button
+      wx:for="{{states}}"
+      wx:key="id"
+      class="qrc-option {{selectedId === item.id ? 'qrc-option--active' : ''}}"
+      role="radio"
+      aria-checked="{{selectedId === item.id}}"
+      aria-label="{{item.title}}，{{item.subtitle}}"
+      data-id="{{item.id}}"
+      bindtap="selectState"
+    >
+      <view class="qrc-option__top">
+        <text class="qrc-option__title">{{item.title}}</text>
+        <view wx:if="{{selectedId === item.id}}" class="qrc-option__check" aria-hidden="true">
+          <p3-icon name="check" size="18" tone="primary" />
+        </view>
+      </view>
+      <text class="qrc-option__sub">{{item.subtitle}}</text>
+    </button>
+  </view>
+
+  <view wx:if="{{selectedRoute}}" class="p3-card qrc-result" role="region" aria-live="polite" aria-label="为你推荐这一步">
+    <text class="p3-meta qrc-result__meta">为你推荐 · {{selectedRoute.duration}}</text>
+    <text class="qrc-result__title">{{selectedRoute.primaryTitle}}</text>
+    <text class="qrc-result__reason">{{selectedRoute.reason}}</text>
+
+    <button
+      class="p3-btn p3-btn--primary qrc-primary-btn"
+      aria-label="{{selectedRoute.actionType === 'quick_card' && inHome ? '开始 3 秒急救' : '进入这一步'}}，{{selectedRoute.primaryTitle}}"
+      bindtap="openPrimary"
+    >
+      {{selectedRoute.actionType === 'quick_card' && inHome ? '开始 3 秒急救' : '进入这一步'}}
+    </button>
+
+    <button
+      wx:if="{{selectedRoute.secondary}}"
+      class="p3-link qrc-secondary-link"
+      aria-label="也可以：{{selectedRoute.secondary.label}}"
+      bindtap="openSecondary"
+    >
+      <text class="qrc-secondary-link__text">也可以：{{selectedRoute.secondary.label}}</text>
+      <p3-icon name="chevron-right" size="18" tone="muted" />
+    </button>
+
+    <text class="p3-footnote qrc-footnote">按透明规则匹配，随时可以换另一条</text>
+  </view>
+</view>

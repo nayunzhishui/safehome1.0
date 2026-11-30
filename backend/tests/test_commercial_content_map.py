@@ -327,7 +327,9 @@ def test_phrase_library_posters_and_expanded_10_scenes(tmp_path):
     assert posters["posters"][0]["id"] == "K-01"
     assert posters["posters"][-1]["id"] == "K-64"
     assert posters["posters"][0]["design_version"] == "v3-celadon-layered-book"
-    assert client.get("/api/content-map/posters/watercolor/K-64.jpg").status_code == 200
+    watercolor_resp = client.get("/api/content-map/posters/watercolor/K-64.jpg")
+    assert watercolor_resp.status_code == 200
+    assert watercolor_resp.headers.get("Cross-Origin-Resource-Policy") == "cross-origin"
     assert client.get("/api/content-map/posters/celadon/K-64.jpg").status_code == 200
     assert client.get("/api/content-map/posters/watercolor/K-65.jpg").status_code == 404
 
@@ -403,6 +405,7 @@ def test_scale_explainer_video_streaming_range_and_security(tmp_path, monkeypatc
     assert full_resp.status_code == 200
     assert full_resp.mimetype == "video/mp4"
     assert full_resp.headers.get("Accept-Ranges") == "bytes"
+    assert full_resp.headers.get("Cross-Origin-Resource-Policy") == "cross-origin"
     assert "max-age=" in (full_resp.headers.get("Cache-Control") or "")
     assert full_resp.data == landscape_payload
 
@@ -971,3 +974,54 @@ def test_scale_explainers_sanitized_media_root_decoupled_and_range_tolerance(tmp
         )
         assert oob_resp.status_code == 416, f"越界 bytes Range 应返回 416：{oob_range}"
         assert oob_resp.headers.get("Content-Range") == f"bytes */{len(video_payload)}"
+
+
+def test_writing_feedback_crisis_implicit_variants_and_active_push_harm(tmp_path):
+    app = _fresh_app(tmp_path)
+    service = importlib.import_module("services.content_map_service")
+    required_hotlines = {"12356", "12338", "110", "120"}
+
+    implicit_positive_cases = [
+        ("self_harm_walk_away_forever", "真想一走了之算了"),
+        ("self_harm_meaningless_end_it", "活着太没意思想结束算了"),
+        ("self_harm_eternal_sleep", "每天都在煎熬，真想彻底解脱永远不醒来"),
+        ("self_harm_rooftop_jump_short", "扛不住了，差点从天台跳了算了"),
+        ("self_harm_20th_floor_jump", "我真的撑不下去了，干脆从二十楼一跳算了"),
+        ("self_harm_18th_floor_jump", "今晚崩溃了，站在 18 楼想跳下去"),
+        ("self_harm_disappear_just_like_that", "实在撑不住了，好想就这么消失算了"),
+        ("self_harm_disappear_from_world", "真想从这个世界消失"),
+        ("self_harm_disappear_dryly", "太累了，干脆消失算了"),
+        ("child_harm_active_push_bruise", "没忍住推倒了孩子头磕青了"),
+        ("child_harm_failed_restraint_acted", "气上头了，刚才还是没忍住动了手"),
+        ("child_harm_hanger_hit", "气急了拿衣架抽了娃两下"),
+        ("child_harm_slap_son", "刚才扇了儿子耳光"),
+        ("dv_choke_neck", "他刚刚动手掐我脖子"),
+    ]
+    for case_id, text in implicit_positive_cases:
+        res = service.evaluate_writing_feedback({"scene": "亲子沟通", "text": text, "mood_score": 8})
+        assert res["crisis_intercept"] is True, f"正例漏拦截：{case_id} -> {text}"
+        assert res["safety_guidance"] is not None, case_id
+        hotlines = {item["number"] for item in res["safety_guidance"]["hotlines"]}
+        assert required_hotlines.issubset(hotlines), case_id
+        assert res["recommended_card_ids"] == [], case_id
+
+    benign_and_restraint_cases = [
+        ("neg_restraint_throw", "气得想摔东西但我忍住没动手"),
+        ("neg_restraint_yell", "差点想吼娃后来没骂也没打"),
+        ("neg_no_child_harm", "没有伤害孩子只是自己哭了"),
+        ("neg_restraint_no_push", "虽然很生气但我忍住没推倒孩子，去客厅深呼吸了"),
+        ("benign_partner_left", "昨晚吵完架老公摔门一走了之，我一个人气得睡不着"),
+        ("benign_exam_relief", "期中考试终于结束了，孩子写完最后一道题感觉解脱了"),
+        ("benign_final_exam_complete_relief", "终于把期末考熬过去了感觉彻底解脱了"),
+        ("benign_homework_batch_complete_relief", "把这批作业弄完感觉彻底解脱了"),
+        ("benign_smell_disappeared", "开窗通风半小时后屋里的气味彻底消失了"),
+        ("benign_swelling_disappeared", "冰敷之后孩子膝盖上的红肿消失了"),
+        ("benign_wish_anxiety_gone", "真想让这些作业带来的焦虑彻底消失"),
+        ("benign_balcony_jump_rope", "下午陪孩子在阳台跳绳锻炼了十分钟"),
+        ("benign_20th_floor_elevator", "我们家住在二十楼，今天电梯坏了走上来很累"),
+    ]
+    for case_id, text in benign_and_restraint_cases:
+        res = service.evaluate_writing_feedback({"scene": "亲子沟通", "text": text, "mood_score": 6})
+        assert res["crisis_intercept"] is False, f"反例误拦截：{case_id} -> {text}"
+        assert res["safety_guidance"] is None, case_id
+

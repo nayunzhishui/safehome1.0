@@ -1,4 +1,8 @@
 <view class="getting-page" role="main" aria-label="三步开始">
+  <view id="usage-map" class="getting-usage-map">
+    <usage-map-guide />
+  </view>
+
   <view class="getting-intro">
     <text class="p3-serif-title" role="heading" aria-level="1">从一件具体小事开始</text>
     <text class="intro-text">把一次亲子冲突写成一个小片段，看看反馈里的线索，再挑一个今天能做的小动作。</text>
@@ -70,8 +74,14 @@
   <view class="getting-help" aria-label="需要帮助时">
     <text class="getting-help__title">需要帮助时</text>
     <view class="getting-help__links">
-      <navigator class="p3-link" url="/pages/emergency-resources/index">查看求助资源 ›</navigator>
-      <navigator class="p3-link" url="/pages/supervision/index">提交人工支持请求 ›</navigator>
+      <navigator class="p3-link getting-help__link" url="/pages/emergency-resources/index">
+        <text>查看求助资源</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </navigator>
+      <navigator class="p3-link getting-help__link" url="/pages/supervision/index">
+        <text>提交人工支持请求</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </navigator>
     </view>
   </view>
 </view>

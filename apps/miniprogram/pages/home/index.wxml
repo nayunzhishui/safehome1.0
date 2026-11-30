@@ -30,9 +30,70 @@
       </view>
     </view>
 
-    <!-- 层一：一般性日常支持底座（今天的一小步 / 3 秒急救 / 日常记录与复盘，全量保留） -->
-    <view class="home-section" aria-label="日常稳住情绪">
-      <p3-section-header title="日常稳住情绪" subtitle="通用日常情绪支持 · 记一件小事与 3 秒急救" />
+    <!-- 首次进入非阻塞使用地图轻提示条（无边框浅青 .p3-notice + 安静动词按钮） -->
+    <view
+      wx:if="{{!privacyNoticeVisible && usageMapBannerVisible}}"
+      class="p3-notice home-map-banner"
+      role="region"
+      aria-label="首次使用地图提示"
+    >
+      <text class="p3-notice__body">第一次用？1 分钟看懂“日常应急箱”和“专项陪伴”怎么选</text>
+      <view class="home-map-banner__actions">
+        <button
+          class="p3-link home-map-banner__primary"
+          aria-label="看使用地图"
+          bindtap="openUsageMapFromBanner"
+        >
+          看使用地图
+        </button>
+        <button
+          class="p3-link home-map-banner__dismiss"
+          aria-label="知道了，关闭使用地图轻提示"
+          bindtap="dismissUsageMapBanner"
+        >
+          知道了
+        </button>
+      </view>
+    </view>
+
+    <!-- 顶部轻量导览条：30 秒帮我选 + 1 分钟使用地图 -->
+    <view class="home-guide-bar" role="region" aria-label="快速选路与使用地图">
+      <button
+        class="home-guide-btn home-quick"
+        aria-expanded="{{quickChooserOpen}}"
+        aria-label="30 秒帮我选今天从哪开始，当前已{{quickChooserOpen ? '展开' : '收起'}}"
+        bindtap="openQuickChooser"
+      >
+        <view class="home-guide-btn__top">
+          <text class="home-guide-btn__title">30 秒帮我选</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
+        <text class="home-guide-btn__sub">{{quickChooserOpen ? '收起快速选路' : '不知从哪开始点这里'}}</text>
+      </button>
+      <button
+        class="home-guide-btn home-quick"
+        aria-label="1 分钟使用地图，看懂日常情绪应急箱与专项陪伴大厅的区别"
+        bindtap="openUsageMap"
+      >
+        <view class="home-guide-btn__top">
+          <text class="home-guide-btn__title">1 分钟使用地图</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
+        <text class="home-guide-btn__sub">认清两层用法</text>
+      </button>
+    </view>
+
+    <quick-route-chooser
+      expanded="{{quickChooserOpen}}"
+      in-home="{{true}}"
+      collapsible="{{true}}"
+      bind:quickcard="openQuickCard"
+      bind:close="closeQuickChooser"
+    />
+
+    <!-- 主区一：此刻稳住 · 日常情绪应急箱（一般性日常工具底座） -->
+    <view class="home-section" aria-label="此刻稳住，日常情绪应急箱">
+      <p3-section-header title="此刻稳住" subtitle="一般性日常工具 · 随时稳住情绪的应急箱" />
 
       <page-state
         wx:if="{{homeOverviewError}}"
@@ -70,7 +131,7 @@
         <button
           wx:for="{{quickActions}}"
           wx:key="key"
-          class="home-entry"
+          class="home-entry home-quick"
           aria-label="{{item.title}}，{{item.subtitle}}"
           data-key="{{item.key}}"
           bindtap="openCoreEntry"
@@ -81,35 +142,41 @@
       </view>
     </view>
 
-    <!-- 层二：特异性专项模块（小橡树高投入养育家长专项 · 全年龄段覆盖） -->
-    <view class="home-section" aria-label="小橡树家长专项陪伴">
-      <p3-section-header title="松动完美 · 家长专项" subtitle="面向高教育投入、高责任感家庭，覆盖全年龄段日常" />
+    <!-- 主区二：专项陪伴大厅 · 特异性方案统一入口 -->
+    <view class="home-section" id="guide-specialty" aria-label="专项陪伴大厅，特异性方案统一入口">
+      <p3-section-header title="专项陪伴大厅" subtitle="针对反复踩坑的老问题，挑一个用 2–4 周慢慢松动" />
 
-      <button
-        class="home-topic-card"
-        aria-label="进入特异性专项模块：松动完美，面向全年龄段高投入家长，提供 2 分钟自查与交互微练"
-        bindtap="openPerfectionismTopic"
-      >
-        <view class="home-topic-card__top">
-          <text class="home-topic-card__kicker">特异性专项 · 小橡树家长陪伴</text>
-          <text class="home-topic-card__scope">全年龄段适用</text>
+      <view class="p3-group home-hall-card">
+        <view class="home-hall-card__head">
+          <text class="home-hall-card__kicker">4 个专项方向</text>
+          <text class="home-hall-card__note">随时可换，按自己节奏来</text>
         </view>
-        <text class="home-topic-card__title">保留用心，松动完美</text>
-        <text class="home-topic-card__desc">想把孩子照顾好是珍贵的用心，真正耗神的是把“够不够好”押在每一次情绪或表现波动上。按孩子所处阶段，做 2 分钟自查与轻量微练。</text>
-        <view class="home-topic-card__stages" aria-label="覆盖全年龄段">
-          <text class="home-topic-card__stage">学龄前 0–6 岁</text>
-          <text class="home-topic-card__stage">小学阶段</text>
-          <text class="home-topic-card__stage">初高中青春期</text>
-        </view>
-        <view class="home-topic-card__footer">
-          <text class="home-topic-card__meta">先看短片 · 2 分钟自查 · 四套微练</text>
-          <text class="home-topic-card__action">进入专项 ›</text>
-        </view>
-      </button>
 
-      <view class="home-topic-upcoming" aria-label="后续专项预告">
-        <text class="home-topic-upcoming__title">更多养育专项将陆续开放</text>
-        <text class="home-topic-upcoming__body">作业与自主节奏、睡前情绪降温、伴侣养育温差等专项正在整理中；日常可随时使用上方通用情绪底座记录与安抚。</text>
+        <view class="home-hall-list">
+          <button
+            wx:for="{{specialtyHallItems}}"
+            wx:key="id"
+            class="home-hall-row"
+            aria-label="进入{{item.title}}，{{item.kicker}}，适合{{item.fitFor}}，{{item.duration}}"
+            data-url="{{item.url}}"
+            bindtap="openSpecialtyItem"
+          >
+            <view class="home-hall-row__top">
+              <text class="home-hall-row__title">{{item.title}}</text>
+              <p3-icon name="chevron-right" size="18" tone="muted" />
+            </view>
+            <text class="home-hall-row__fit">{{item.fitFor}}</text>
+            <text class="home-hall-row__duration">{{item.kicker}} · {{item.duration}}</text>
+          </button>
+        </view>
+
+        <button
+          class="p3-btn p3-btn--quiet home-hall-card__more"
+          aria-label="查看全部专项，进入完整专项陪伴大厅"
+          bindtap="openSpecialtyHall"
+        >
+          查看全部专项
+        </button>
       </view>
     </view>
 
@@ -121,7 +188,10 @@
           <text class="home-recent__title">登录后查看最近记录</text>
           <text class="home-recent__subtitle">登录后可以接着看你写过的小事</text>
         </view>
-        <text class="home-recent__action">去登录 ›</text>
+        <view class="home-recent__action">
+          <text class="home-recent__action-text">去登录</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
       </button>
       <view wx:elif="{{!latestRecordReady && !latestRecordError}}" class="home-recent" role="status" aria-live="polite">
         <image class="home-recent__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
@@ -135,14 +205,20 @@
           <text class="home-recent__title">暂时无法读取最近记录</text>
           <text class="home-recent__subtitle">{{latestRecordError}}</text>
         </view>
-        <text class="home-recent__action">重新加载 ›</text>
+        <view class="home-recent__action">
+          <text class="home-recent__action-text">重新加载</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
       </button>
       <button wx:elif="{{latestRecord}}" class="home-recent" aria-label="最近记录：{{latestRecord.time}} {{latestRecord.trigger}}，{{latestRecord.status}}" bindtap="openDiaryHistory">
         <view class="home-recent__text">
           <text class="home-recent__title">{{latestRecord.trigger}}</text>
           <text class="home-recent__subtitle">{{latestRecord.time}} · {{latestRecord.mood}}</text>
         </view>
-        <text class="home-recent__action">{{latestRecord.status}} ›</text>
+        <view class="home-recent__action">
+          <text class="home-recent__action-text">{{latestRecord.status}}</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
       </button>
       <button wx:else class="home-recent" aria-label="还没有记录，去写一件刚发生的小事" bindtap="startDiary">
         <image class="home-recent__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
@@ -150,8 +226,45 @@
           <text class="home-recent__title">还没有记录</text>
           <text class="home-recent__subtitle">写下一件刚发生的小事</text>
         </view>
-        <text class="home-recent__action">去写 ›</text>
+        <view class="home-recent__action">
+          <text class="home-recent__action-text">去写</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
       </button>
+    </view>
+
+    <!-- 低频与进阶入口折叠区（默认收起，单层宣纸白分组） -->
+    <view class="p3-group home-toolbox" aria-label="工具箱与更多探索">
+      <button
+        class="home-toolbox__toggle"
+        aria-expanded="{{toolboxExpanded}}"
+        aria-label="工具箱与更多探索，全部训练卡、量表清单与支持性评估，当前已{{toolboxExpanded ? '展开' : '收起'}}"
+        bindtap="toggleToolbox"
+      >
+        <view class="home-toolbox__toggle-text">
+          <text class="home-toolbox__title">工具箱与更多探索</text>
+          <text class="home-toolbox__subtitle">全部训练卡、量表清单与支持性评估</text>
+        </view>
+        <text class="home-toolbox__state">{{toolboxExpanded ? '收起' : '展开'}}</text>
+      </button>
+
+      <view wx:if="{{toolboxExpanded}}" class="home-toolbox__list">
+        <button
+          wx:for="{{toolboxEntries}}"
+          wx:key="id"
+          class="home-toolbox__item"
+          aria-label="进入{{item.title}}，{{item.subtitle}}"
+          data-url="{{item.url}}"
+          data-tab="{{item.isTab ? '1' : ''}}"
+          bindtap="openToolboxEntry"
+        >
+          <view class="home-toolbox__item-text">
+            <text class="home-toolbox__item-title">{{item.title}}</text>
+            <text class="home-toolbox__item-sub">{{item.subtitle}}</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
+      </view>
     </view>
 
     <view class="home-footer">

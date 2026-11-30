@@ -5,6 +5,12 @@ const quickCardStore = require("../../utils/quickCardStore");
 const { VERSION: SERVICE_CONSENT_VERSION, hasLocalNotice, latest: latestConsent, agreed: consentAgreed } = require("../../utils/serviceConsent");
 const { buildGreeting } = require("../../utils/greeting");
 const { navMetrics } = require("../../utils/nav-metrics");
+const {
+  SPECIALTY_HALL_ITEMS,
+  TOOLBOX_ENTRIES,
+  USAGE_MAP_VERSION,
+  USAGE_MAP_STORAGE_KEY,
+} = require("../../utils/entryGuidance");
 
 const api = createSafeHomeApi();
 const PRIVACY_NOTICE_VERSION = "2026.10-privacy-notice-v1";
@@ -16,10 +22,11 @@ const PRIVACY_NOTICE_KEY = "safehome_privacy_notice_seen";
 const HOME_TOUR_VERSION = "2026.10-home-tour-v1";
 const HOME_TOUR_KEY = "safehome_home_tour_seen";
 const HOME_TOUR_STEPS = [
-  { selector: "#guide-today", title: "每天先看这里", text: "“今天的一小步”会根据你的记录和练习节奏，提示今天可以做的一件事。还没登录时，它会先带你登录。" },
-  { selector: "#guide-capture", title: "两种开始方式，选一个就行", text: "想先了解自己，点“测一测”，大约 5 分钟；想处理刚发生的事，点“写日记”记一件小事，大约 3 分钟，只有“发生了什么”必须写。没时间写的话，在上方“情绪温度计”点一个刻度记下此刻的感受也可以。第一次提交前会先说明数据用途，请你单独确认。" },
-  { selector: "#guide-start", title: "想了解完整用法", text: "页面底部的“三步开始”有完整说明：记一件小事、看一条支持性反馈、做一个小练习。" },
-  { tabBarIndex: 1, title: "选一个小练习", text: "训练卡和三个分节书写的练习项目都在底部的“训练”里。按自己的节奏选一个，做完记下感受。" },
+  { selector: "#guide-today", title: "此刻稳住 · 日常情绪应急箱", text: "这里放着随时能用的日常工具：“今天的一小步”和“3 秒急救”帮你在情绪刚起浪时先降降温；还没登录时，它会先带你登录。" },
+  { selector: "#guide-capture", title: "记录与了解自己，选一个就行", text: "想处理刚发生的事，点“写日记”大约 3 分钟；想了解当下状态，点“测一测”约 5 分钟；没时间写时，点上方“情绪温度计”记一个刻度也可以。" },
+  { selector: "#guide-specialty", title: "专项陪伴大厅 · 慢工松动老问题", text: "遇到睡前总自责、长期睡不好、沟通卡壳等反复踩坑的问题，可以进“专项陪伴大厅”挑一个方向，用 2–4 周按自己的节奏慢慢松动，随时可换、没有连续打卡压力。" },
+  { selector: "#guide-start", title: "想看完整两层用法", text: "页面顶部“1 分钟使用地图”和底部“三步开始”都讲清了日常应急箱与专项陪伴的区别，拿不准从哪开始还可以点“30 秒帮我选”。" },
+  { tabBarIndex: 1, title: "全部日常训练卡在这里", text: "底部的“训练”收着全部日常情绪训练卡，按自己的节奏选一个，做完记下感受。" },
   { selector: "#guide-support", title: "需要时，找人帮忙", text: "这里可以提交人工支持请求。它不是实时聊天，也不是紧急救助；遇到紧急情况，请先联系身边可信任的人或当地紧急服务。" },
   { selector: "#guide-replay", title: "随时可以重看", text: "点“重看使用教程”可以再走一遍。教程只介绍入口，不会替你填写、提交或同意任何用途。" },
 ];
@@ -171,6 +178,11 @@ Page({
     ...buildGreeting(new Date()),
     hero: { offset: 0, greetingTop: 100, bellTop: 48 },
     quickActions: QUICK_ACTIONS,
+    specialtyHallItems: SPECIALTY_HALL_ITEMS,
+    toolboxEntries: TOOLBOX_ENTRIES,
+    toolboxExpanded: false,
+    quickChooserOpen: false,
+    usageMapBannerVisible: false,
     homeLoginRequired: false,
     privacyNoticeVisible: true,
     tourVisible: false,
@@ -242,8 +254,9 @@ Page({
     }
     this._homeSession = captureAuthSession();
     const privacyNoticeVisible = wx.getStorageSync(PRIVACY_NOTICE_KEY) !== PRIVACY_NOTICE_VERSION;
+    const usageMapBannerVisible = !privacyNoticeVisible && wx.getStorageSync(USAGE_MAP_STORAGE_KEY) !== USAGE_MAP_VERSION;
     const pendingCount = isLoggedIn() ? quickCardStore.listPending().length : 0;
-    this.setData({ privacyNoticeVisible, pendingQuickSyncCount: pendingCount });
+    this.setData({ privacyNoticeVisible, usageMapBannerVisible, pendingQuickSyncCount: pendingCount });
     this.refreshHomeData();
     // 没登录时做过的急救卡记录，先静默确认用户已有打卡知情同意再补传；未同意时改由用户主动点击按钮同步，避免 onShow 弹窗死循环。
     if (isLoggedIn()) {
@@ -273,8 +286,11 @@ Page({
 
   // 急救卡：第一次点击打开浮层，第二次点分数就开始。没登录也能做，记录先存在手机上。
   openQuickCard(event) {
-    const group = (event.detail && event.detail.group) || "heat";
-    this.setData({ quickCard: { show: true, group, cards: [], loadError: false, loggedIn: isLoggedIn(), saveMessage: "" } });
+    const group = (event && event.detail && event.detail.group) || "heat";
+    this.setData({
+      quickChooserOpen: false,
+      quickCard: { show: true, group, cards: [], loadError: false, loggedIn: isLoggedIn(), saveMessage: "" },
+    });
     loadQuickCards(api, group, (cards, meta = {}) => {
       if (this.data.quickCard.show && this.data.quickCard.group === group) {
         this.setData({
@@ -398,8 +414,20 @@ Page({
   acknowledgePrivacyNotice() {
     // Reading this reminder is not agreement to any data purpose.
     wx.setStorageSync(PRIVACY_NOTICE_KEY, PRIVACY_NOTICE_VERSION);
-    this.setData({ privacyNoticeVisible: false });
+    const usageMapBannerVisible = wx.getStorageSync(USAGE_MAP_STORAGE_KEY) !== USAGE_MAP_VERSION;
+    this.setData({ privacyNoticeVisible: false, usageMapBannerVisible });
     if (wx.getStorageSync(HOME_TOUR_KEY) !== HOME_TOUR_VERSION) this.startGuide();
+  },
+
+  openUsageMapFromBanner() {
+    wx.setStorageSync(USAGE_MAP_STORAGE_KEY, USAGE_MAP_VERSION);
+    this.setData({ usageMapBannerVisible: false });
+    wx.navigateTo({ url: "/pages/getting-started/index?section=usage-map" });
+  },
+
+  dismissUsageMapBanner() {
+    wx.setStorageSync(USAGE_MAP_STORAGE_KEY, USAGE_MAP_VERSION);
+    this.setData({ usageMapBannerVisible: false });
   },
 
   startGuide() {
@@ -639,6 +667,31 @@ Page({
 
   openAssessment() { wx.navigateTo({ url: "/pages/assessment/index" }); },
   openPerfectionismTopic() { wx.navigateTo({ url: "/pages/hot-topics/index?tab=topic" }); },
+  openQuickChooser() {
+    this.setData({ quickChooserOpen: !this.data.quickChooserOpen });
+  },
+  closeQuickChooser() {
+    if (this.data.quickChooserOpen) this.setData({ quickChooserOpen: false });
+  },
+  openUsageMap() { wx.navigateTo({ url: "/pages/getting-started/index?section=usage-map" }); },
+  openSpecialtyHall() { wx.navigateTo({ url: "/pages/program-list/index" }); },
+  openSpecialtyItem(event) {
+    const url = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.url;
+    if (url) wx.navigateTo({ url });
+  },
+  toggleToolbox() {
+    this.setData({ toolboxExpanded: !this.data.toolboxExpanded });
+  },
+  openToolboxEntry(event) {
+    const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
+    const url = dataset.url || "";
+    if (!url) return;
+    if (dataset.tab === "1") {
+      wx.switchTab({ url });
+      return;
+    }
+    wx.navigateTo({ url });
+  },
   openMessages() { wx.navigateTo({ url: "/pages/messages/index" }); },
   openIntegrationTest() { wx.navigateTo({ url: "/pages/integration-test/index" }); },
   openGettingStarted() { wx.navigateTo({ url: "/pages/getting-started/index" }); },

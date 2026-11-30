@@ -192,6 +192,7 @@ def get_scale_explainer_video(explainer_id: str):
     )
     resp.headers.setdefault("Accept-Ranges", "bytes")
     resp.headers["Cache-Control"] = "public, max-age=86400"
+    resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
     return resp
 
 
@@ -254,4 +255,5 @@ def get_poster_image(edition: str, filename: str):
         return fail("not_found", "知识卡海报图片尚未就绪。", status=404)
     resp = send_from_directory(poster_dir, f"{stem}.jpg", mimetype="image/jpeg", max_age=86400)
     resp.headers["Cache-Control"] = "public, max-age=86400"
+    resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
     return resp

@@ -42,6 +42,12 @@ Page({
     ],
   },
 
+  onLoad(options = {}) {
+    if (options && options.section === "usage-map" && typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
+      wx.pageScrollTo({ selector: "#usage-map", duration: 0 });
+    }
+  },
+
   openAssessment() {
     wx.navigateTo({ url: "/pages/assessment/index" });
   },

@@ -271,7 +271,7 @@ export function RefereeMixerWorkshop({
                   className="cp-btn cp-btn-outline cp-btn-sm"
                   onClick={() => setExternalized(true)}
                 >
-                  把这句话移到「内在裁判」→
+                  移到「内在裁判」区
                 </button>
               </div>
             </>

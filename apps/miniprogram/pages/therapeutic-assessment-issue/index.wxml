@@ -5,9 +5,9 @@
   </view>
 
   <view class="self-check-header">
-    <text class="self-check-header__kicker">养育完美主义 · 2 分钟自查（不计分）</text>
+    <text class="self-check-header__kicker">养育完美主义 · 2 分钟自查</text>
     <text class="p3-serif-title self-check-header__title" role="heading" aria-level="1">{{gridMeta.openingTitle}}</text>
-    <text class="self-check-header__subtitle">{{gridMeta.focusPrompt}}</text>
+    <text class="self-check-header__subtitle">{{gridMeta.focusPrompt || '按此刻直觉点选即可，也可以都不选'}}</text>
   </view>
 
   <!-- 孩子学段轻量切换（不限制孩子年龄，全年龄段适用） -->
@@ -48,7 +48,7 @@
       bindtap="toggleSelfCheckTile"
     >
       <view wx:if="{{item.selected}}" class="self-check-tile__check" aria-hidden="true">
-        <p3-icon name="check" size="16" tone="primary" />
+        <p3-icon name="check" size="18" tone="primary" />
       </view>
       <text class="self-check-tile__label">{{item.title}}</text>
     </button>

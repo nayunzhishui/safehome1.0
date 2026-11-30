@@ -22,21 +22,28 @@
 .pp-preview-banner__text {
   display: block;
   color: var(--p3-warm-ink);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   font-weight: 500;
   text-align: center;
   letter-spacing: 1rpx;
 }
 
-.card-basis,
-.card-goal {
+.card-basis {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
   padding: 28rpx 32rpx;
   border-radius: var(--p3-radius-group);
   background: var(--p3-soft);
+}
+
+.card-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .card-basis__label,
@@ -164,8 +171,8 @@
 .pp-practice-header__kicker {
   display: block;
   color: var(--p3-primary);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   font-weight: 500;
   letter-spacing: 1rpx;
 }
@@ -236,8 +243,8 @@
 
 .pp-stage-context__tag {
   color: var(--p3-primary);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   font-weight: 500;
 }
 
@@ -245,13 +252,13 @@
   display: inline-flex;
   align-items: center;
   width: auto;
-  min-height: 64rpx;
+  min-height: 88rpx;
   margin: 0;
   padding: 0 8rpx;
   background: transparent;
   color: var(--p3-primary);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -259,24 +266,22 @@
 .pp-stage-context__scene {
   display: block;
   color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 48rpx;
+  font-size: 30rpx;
+  line-height: 52rpx;
 }
 
 .pp-stage-context__reframe {
   display: flex;
   flex-direction: column;
   gap: 6rpx;
-  padding: 16rpx 20rpx;
+  padding: 4rpx 0 4rpx 20rpx;
   border-left: 4rpx solid var(--p3-primary);
-  border-radius: 0 16rpx 16rpx 0;
-  background: var(--p3-paper);
 }
 
 .pp-stage-context__reframe-label {
   color: var(--p3-primary);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   font-weight: 500;
 }
 
@@ -409,9 +414,8 @@
   display: flex;
   flex-direction: column;
   gap: 6rpx;
-  padding: 16rpx 20rpx;
+  padding: 8rpx 0 8rpx 20rpx;
   border-left: 4rpx solid var(--p3-primary);
-  background: var(--p3-paper);
 }
 
 .pp-caption-strip__label {
@@ -590,9 +594,9 @@
   display: flex;
   flex-direction: column;
   gap: 14rpx;
-  padding: 20rpx 24rpx;
-  border-radius: 28rpx;
-  background: var(--p3-paper);
+  padding: 20rpx 0;
+  border-top: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx solid var(--p3-hairline);
 }
 
 .pp-pie-dual__row {

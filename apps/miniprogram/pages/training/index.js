@@ -38,6 +38,7 @@ Page({
     recommendationReasonOpen: false,
     threeDayPlan: null,
     libraryStages: [],
+    libraryExpanded: false,
     cardsLoading: true,
     cardsError: "",
   },
@@ -176,6 +177,10 @@ Page({
 
   toggleRecommendationReason() {
     this.setData({ recommendationReasonOpen: !this.data.recommendationReasonOpen });
+  },
+
+  toggleLibrary() {
+    this.setData({ libraryExpanded: !this.data.libraryExpanded });
   },
 
   // 训练库类别只带开放清单里实际存在的卡；训练卡页按“自己从训练库选”记录来源。

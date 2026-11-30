@@ -20,6 +20,7 @@ const SAFETY_ENTRIES = [
 ];
 
 const SETTINGS_ENTRIES = [
+  { title: "1 分钟使用地图", subtitle: "看懂日常应急箱与专项陪伴怎么选", icon: "compass", url: "/pages/getting-started/index?section=usage-map" },
   { title: "参与者保护", subtitle: "年龄确认、家长绑定与未满14周岁保护", icon: "shield", url: "/pages/settings-detail/index?type=protection", private: true },
   { title: "知情与边界", subtitle: "了解本工具能做什么", icon: "info", url: "/pages/settings-detail/index?type=consent" },
   { title: "隐私说明", subtitle: "了解记录和研究数据如何使用", icon: "lock", url: "/pages/settings-detail/index?type=privacy" },

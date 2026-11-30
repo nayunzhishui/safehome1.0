@@ -199,7 +199,7 @@ export function CompanionSupervisionPage() {
             </p>
           </div>
           <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
-            立即去紧急支持（永久免费）
+            前往紧急支持（永久免费）
           </AppLink>
         </div>
       </section>

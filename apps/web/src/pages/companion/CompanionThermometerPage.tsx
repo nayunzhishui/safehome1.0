@@ -254,7 +254,7 @@ export function CompanionThermometerPage() {
           </p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              立即查看紧急支持（永久免费）
+              查看紧急支持（永久免费）
             </AppLink>
             <AppLink to="/companion/supervision" className="cp-btn cp-btn-outline">
               提交人工督导关注

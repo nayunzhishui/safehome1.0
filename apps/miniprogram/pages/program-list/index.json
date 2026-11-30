@@ -1,8 +1,10 @@
 {
-  "navigationBarTitleText": "项目测试",
+  "navigationBarTitleText": "专项陪伴大厅",
   "usingComponents": {
     "page-state": "/components/page-state/index",
     "p3-icon": "/components/p3-icon/index",
+    "p3-section-header": "/components/p3-section-header/index",
+    "quick-route-chooser": "/components/quick-route-chooser/index",
     "status-pill": "/components/status-pill/index"
   }
 }

@@ -19,8 +19,8 @@
 .ifc-crisis__kicker {
   display: block;
   color: var(--p3-risk-ink);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   font-weight: 600;
   letter-spacing: 1rpx;
 }
@@ -108,8 +108,8 @@
 .ifc-crisis__hotline-desc {
   display: block;
   color: var(--p3-muted);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
 }
 
 .ifc-crisis__hotline-number {
@@ -127,8 +127,8 @@
 .ifc-crisis__footnote {
   display: block;
   color: var(--p3-muted);
-  font-size: 24rpx;
-  line-height: 38rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
 }
 
 .ifc-quality {
@@ -138,7 +138,6 @@
   box-sizing: border-box;
   width: 100%;
   padding: 32rpx 36rpx;
-  border: 1rpx solid var(--p3-warm-line);
   border-radius: var(--p3-radius-group);
   background: var(--p3-warm-soft);
 }

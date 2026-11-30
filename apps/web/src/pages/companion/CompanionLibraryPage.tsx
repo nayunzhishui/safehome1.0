@@ -1348,7 +1348,7 @@ export function CompanionLibraryPage() {
                               className="cp-lib-btn cp-lib-btn--ghost"
                               onClick={() => void handleCopy(key, guide.reply)}
                             >
-                              {copiedId === key ? "已复制接法 ✓" : "一键复制接法"}
+                              {copiedId === key ? "已复制接法 ✓" : "复制这句接法"}
                             </button>
                           </div>
                         </div>
@@ -1494,7 +1494,7 @@ export function CompanionLibraryPage() {
                         className="cp-lib-btn cp-lib-btn--ghost"
                         onClick={() => void handleCopy(`phrase-${phrase.id}`, phrase.text)}
                       >
-                        {copiedId === `phrase-${phrase.id}` ? "已复制 ✓" : "一键复制"}
+                        {copiedId === `phrase-${phrase.id}` ? "已复制 ✓" : "复制这句话"}
                       </button>
                       {phrase.card_ids && phrase.card_ids.length > 0 ? (
                         <AppLink

@@ -8,6 +8,7 @@
     "p3-section-header": "/components/p3-section-header/index",
     "p3-thermometer": "/components/p3-thermometer/index",
     "quick-card-entry": "/components/quick-card-entry/index",
-    "quick-card-player": "/components/quick-card-player/index"
+    "quick-card-player": "/components/quick-card-player/index",
+    "quick-route-chooser": "/components/quick-route-chooser/index"
   }
 }

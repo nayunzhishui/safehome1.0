@@ -591,7 +591,7 @@ export function CompanionCoursesPage() {
       setProgressByCourse((prev) => ({ ...prev, [courseDetail.id]: res.progress }));
       setProgressMessage(
         markCompleted
-          ? "已记录完成本门短课（不代表必须立刻做到满分，按自己的节奏慢慢练即可）。"
+          ? "已记录完成本门短课（不代表必须一次做到满分，按自己的节奏慢慢练即可）。"
           : `已同步阅读进度：第 ${res.progress.completed_section_count}/${totalSections} 节。`,
       );
     } catch (error) {
@@ -907,7 +907,7 @@ export function CompanionCoursesPage() {
                             )
                           }
                         >
-                          下一节 →
+                          下一节
                         </button>
                       </div>
                     </div>

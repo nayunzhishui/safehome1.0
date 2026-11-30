@@ -1,0 +1,7 @@
+{
+  "component": true,
+  "usingComponents": {
+    "p3-icon": "/components/p3-icon/index",
+    "p3-section-header": "/components/p3-section-header/index"
+  }
+}

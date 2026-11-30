@@ -180,3 +180,53 @@ page {
   width: auto;
   flex: 0 0 auto;
 }
+
+.training-library-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 104rpx;
+  margin: 0;
+  padding: 24rpx 32rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-surface);
+  text-align: left;
+}
+
+.training-library-toggle__text {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.training-library-toggle__title {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.training-library-toggle__sub {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.training-library-toggle__state {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}

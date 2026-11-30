@@ -1249,7 +1249,7 @@ export function CompanionGrowthPage() {
                             className="cp-grw-btn"
                             onClick={() => switchTab("plan")}
                           >
-                            已达标！前往查看深度报告权益状态 →
+                            查看深度报告权益状态
                           </button>
                         )
                       ) : (
@@ -1263,7 +1263,7 @@ export function CompanionGrowthPage() {
                             ? "正在整理近 30 天规律…"
                             : deepReport
                               ? "刷新 / 查看今日深度报告快照"
-                              : "一键生成近 30 天深度规律报告"}
+                              : "生成近 30 天深度规律报告"}
                         </button>
                       )}
                     </div>
@@ -1295,7 +1295,7 @@ export function CompanionGrowthPage() {
                         className="cp-grw-btn"
                         onClick={handleImportSeedCardsToPlan}
                       >
-                        一键将推荐种子卡导入 4 周方案 →
+                        导入推荐卡到 4 周方案
                       </button>
                     ) : null}
                   </div>

@@ -23,7 +23,7 @@
     </button>
   </view>
   <button class="p3-btn p3-btn--risk ifc-crisis__btn" bindtap="onEmergencyAction">打开紧急求助指引</button>
-  <text class="ifc-crisis__footnote">本小程序不能替代现场救援或危机干预。如遇危险请立即拨打 12356 / 120 / 110 / 12338。</text>
+  <text class="ifc-crisis__footnote">本小程序不能替代现场救援或危机干预。如遇危险请先停下当前书写，直接拨打 12356 / 120 / 110 / 12338 或联系身边可信赖的人。</text>
 </view>
 
 <view wx:elif="{{mode === 'quality'}}" class="ifc-quality" role="region" aria-label="写后温和提示">

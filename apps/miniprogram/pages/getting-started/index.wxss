@@ -14,6 +14,11 @@ page {
   overflow-x: hidden;
 }
 
+.getting-usage-map {
+  width: 100%;
+  min-width: 0;
+}
+
 .getting-intro {
   display: flex;
   flex-direction: column;
@@ -66,7 +71,7 @@ page {
 .getting-arc__joint {
   width: 16rpx;
   height: 36rpx;
-  border-radius: 999rpx;
+  border-radius: 8rpx;
   background: var(--p3-primary);
 }
 
@@ -127,4 +132,8 @@ page {
   flex-wrap: wrap;
   justify-content: center;
   gap: 0 40rpx;
+}
+
+.getting-help__link {
+  gap: 4rpx;
 }

@@ -5,7 +5,7 @@
     <view class="p3-segment" role="tablist" aria-label="训练栏目">
       <view class="p3-segment__item p3-segment__item--active" role="tab" aria-selected="true">通用训练</view>
       <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openPersonalizedPlan">个性化方案</button>
-      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openProgramList">项目测试</button>
+      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openProgramList">专项大厅</button>
     </view>
 
     <view wx:if="{{latestRecommendation && latestRecommendation.primaryCard}}" class="p3-card training-today" aria-label="今天推荐">
@@ -18,7 +18,7 @@
       <text wx:if="{{latestRecommendation.primaryCard.recentlyCompleted}}" class="training-today__body">近期练过，需要巩固时可以再练。</text>
       <view class="training-today__meta">
         <text class="training-today__meta-text">{{latestRecommendation.metaText}}</text>
-        <button wx:if="{{latestRecommendation.reasonRows.length}}" class="training-today__why" aria-expanded="{{recommendationReasonOpen}}" bindtap="toggleRecommendationReason">{{recommendationReasonOpen ? '收起理由 ⌃' : '为什么推荐 ⌄'}}</button>
+        <button wx:if="{{latestRecommendation.reasonRows.length}}" class="training-today__why" aria-expanded="{{recommendationReasonOpen}}" bindtap="toggleRecommendationReason">{{recommendationReasonOpen ? '收起理由' : '为什么推荐'}}</button>
       </view>
       <view wx:if="{{recommendationReasonOpen}}" class="training-today__reason">
         <view wx:for="{{latestRecommendation.reasonRows}}" wx:key="label" class="training-today__reason-row">
@@ -64,21 +64,36 @@
       <page-state wx:elif="{{cardsError}}" kind="error" title="可用练习未加载成功" description="{{cardsError}}" action-label="重新读取" bind:action="loadAvailableCards" />
       <page-state wx:elif="{{!libraryStages.length}}" kind="empty" title="当前没有可用练习" description="临时开放内容需要登录；已登录时可能尚未开放，请稍后重试。" action-label="重新读取" bind:action="loadAvailableCards" />
       <block wx:else>
-        <view wx:for="{{libraryStages}}" wx:key="level" class="training-stage">
-          <p3-stage-header level="{{item.level}}" title="{{item.title}}" subtitle="{{item.subtitle}}" />
-          <view class="training-stage__chips">
-            <button
-              wx:for="{{item.categories}}"
-              wx:for-item="category"
-              wx:key="key"
-              class="p3-chip training-stage__chip"
-              aria-label="{{category.label}}，{{category.count}} 张练习卡"
-              data-label="{{category.label}}"
-              data-ids="{{category.cardIdsText}}"
-              bindtap="openLibraryCategory"
-            >{{category.label}}</button>
+        <button
+          class="training-library-toggle"
+          aria-expanded="{{libraryExpanded}}"
+          aria-label="全部训练卡库，按阶段展开浏览，当前已{{libraryExpanded ? '展开' : '收起'}}"
+          bindtap="toggleLibrary"
+        >
+          <view class="training-library-toggle__text">
+            <text class="training-library-toggle__title">全部训练卡库</text>
+            <text class="training-library-toggle__sub">按阶段展开浏览，不想挑时只做上方今日推荐</text>
           </view>
-        </view>
+          <text class="training-library-toggle__state">{{libraryExpanded ? '收起' : '展开'}}</text>
+        </button>
+
+        <block wx:if="{{libraryExpanded}}">
+          <view wx:for="{{libraryStages}}" wx:key="level" class="training-stage">
+            <p3-stage-header level="{{item.level}}" title="{{item.title}}" subtitle="{{item.subtitle}}" />
+            <view class="training-stage__chips">
+              <button
+                wx:for="{{item.categories}}"
+                wx:for-item="category"
+                wx:key="key"
+                class="p3-chip training-stage__chip"
+                aria-label="{{category.label}}，{{category.count}} 张练习卡"
+                data-label="{{category.label}}"
+                data-ids="{{category.cardIdsText}}"
+                bindtap="openLibraryCategory"
+              >{{category.label}}</button>
+            </view>
+          </view>
+        </block>
       </block>
     </view>
 

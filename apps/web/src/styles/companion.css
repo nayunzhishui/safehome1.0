@@ -979,7 +979,7 @@
 .cp-step-num {
   width: 26px;
   height: 26px;
-  border-radius: 999px;
+  border-radius: 50%;
   border: 1px solid var(--cp-primary);
   background: var(--cp-soft);
   color: var(--cp-primary);
@@ -1275,7 +1275,7 @@
 .cp-pie-bar-strip {
   display: flex;
   height: 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   overflow: hidden;
   gap: 2px;
   background: var(--cp-line);
@@ -1383,7 +1383,7 @@
 
 .cp-caption-bar {
   height: 3px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--cp-line);
   overflow: hidden;
 }
@@ -1528,7 +1528,7 @@
 .cp-breath-ring {
   width: 92px;
   height: 92px;
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--cp-soft);
   border: 2px solid var(--cp-primary);
   display: grid;

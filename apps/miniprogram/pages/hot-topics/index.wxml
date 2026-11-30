@@ -424,7 +424,10 @@
           class="sheet-inline-link"
           data-card-id="{{currentSwap.card_ids[0]}}"
           bindtap="openCardById"
-        >对应练习 ›</button>
+        >
+          <text>对应练习</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
       </view>
     </view>
 
@@ -448,7 +451,7 @@
       </view>
     </view>
 
-    <!-- 卡 3：顺口温和说法（分组轻筛 + 一键复制 + 舒展折叠） -->
+    <!-- 卡 3：顺口温和说法（分组轻筛 + 点击复制 + 舒展折叠） -->
     <view wx:if="{{visibleScenePhrases.length}}" class="p3-card phrase-card">
       <view class="sheet-row-head">
         <text class="phrase-card__title">顺口温和说法</text>
@@ -488,7 +491,7 @@
         wx:if="{{hiddenPhraseCount > 0 || showAllScenePhrases}}"
         class="phrase-expand-btn"
         bindtap="toggleExpandPhrases"
-      >{{showAllScenePhrases ? '收起部分说法' : '展开其余 ' + hiddenPhraseCount + ' 句温和说法 ›'}}</button>
+      >{{showAllScenePhrases ? '收起部分说法' : '展开其余 ' + hiddenPhraseCount + ' 句温和说法'}}</button>
     </view>
 
     <!-- 卡 4：其他妈妈的心里话（去嵌套 · 直接以暖杏书笺卡呈现） -->
@@ -507,7 +510,10 @@
           class="voice-inline-link"
           data-card-id="{{currentVoice.card_ids[0]}}"
           bindtap="openCardById"
-        >对应练习 ›</button>
+        >
+          <text>对应练习</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
       </view>
     </view>
   </block>
