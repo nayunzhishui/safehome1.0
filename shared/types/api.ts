@@ -2,6 +2,78 @@ export type ID = string;
 export type ISODateTime = string;
 export type ISODate = string;
 
+export type SceneClusterID = "CL-01" | "CL-02" | "CL-03" | "CL-04" | "CL-05" | "CL-06" | "CL-07";
+
+export interface TriageClusterConfig {
+  version: string;
+  enabled_for_production: false;
+  review_status: "pending_clinical_review";
+  boundary_notice: string;
+  temperature_bands: Array<{ band_id: string; range: [number, number]; label: string; routing_strategy: string }>;
+  safety_redline_interceptor: Record<string, unknown>;
+  scene_clusters: Array<{
+    cluster_id: SceneClusterID;
+    button_label: string;
+    member_scenarios: string[];
+    routes_by_temperature: Record<string, { primary_card_id: string; [key: string]: unknown }>;
+  }>;
+}
+
+export interface PeerSceneCounts {
+  week_start: ISODate;
+  min_n: number;
+  window_days: 30;
+  count_method: "distinct_parents_rounded_down_to_tens";
+  items: Array<{ scene: string; cluster_id: SceneClusterID; n: number }>;
+  clusters: Array<{
+    scene: string;
+    cluster_id: SceneClusterID;
+    n: number | null;
+    resonance_count: number | null;
+    status: "available" | "insufficient_data";
+  }>;
+}
+
+export interface PerfectionismState {
+  value_weights: Record<string, number>;
+  judge_scales: Record<string, number>;
+  imperfection_list: Array<string | Record<string, unknown>>;
+  repair_records: Array<string | Record<string, unknown>>;
+  self_check_grid: Partial<Record<"1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9", boolean>>;
+}
+
+export interface PerfectionismSnapshot {
+  state: PerfectionismState;
+  version: number;
+}
+
+export interface PerfectionismStateInput {
+  state: Partial<PerfectionismState>;
+  expected_version: number;
+}
+
+export interface HomeBootstrap {
+  triage_clusters: TriageClusterConfig;
+  today_thermometer: {
+    date: ISODate;
+    summary: EmotionThermometerDayResponse["summary"] & {
+      valence_avg: number | null;
+      arousal_avg: number | null;
+      control_avg: number | null;
+    };
+    latest: EmotionThermometerRecord | null;
+  };
+  recent_entry: EmotionDiary | null;
+  pattern_progress: {
+    record_count: number;
+    initial_threshold: 3;
+    deepened_threshold: 7;
+    unlock_stage: "locked" | "initial" | "deepened";
+  };
+  peer_counts: PeerSceneCounts;
+  safety_state: UnifiedRiskAssessment;
+}
+
 export type UserRole = "parent" | "student" | "admin" | "researcher" | "supervisor";
 export type GoalStatus = "active" | "done" | "paused";
 export type RiskLevel = "low" | "medium" | "high";

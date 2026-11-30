@@ -1024,7 +1024,25 @@ def _apply_2026_12_01_085(conn) -> None:
     _create_index_if_missing(conn, "idx_product_events_channel_name", "product_events", "channel, event_name, created_at")
 
 
+def _apply_2026_12_01_086(conn) -> None:
+    from models import SCHEMA_SQL
+
+    for statement in SCHEMA_SQL:
+        if any(f"CREATE TABLE IF NOT EXISTS {table} (" in statement for table in ("perfectionism_states", "peer_resonance_counts")):
+            _execute_schema(conn, statement)
+    _create_index_if_missing(conn, "idx_emotion_diaries_created_scene", "emotion_diaries", "created_at, scene")
+
+
 MIGRATIONS = (
+    Migration(
+        version="2026_12_01_086",
+        name="home_bootstrap_workshop_sync_and_peer_counts",
+        apply=_apply_2026_12_01_086,
+        rollback_notes=(
+            "Roll back application routes first; retain workshop states for privacy deletion and recovery.",
+            "The scene index and anonymous aggregate counter table are additive.",
+        ),
+    ),
     Migration(
         version="2026_12_01_081",
         name="unified_risk_state_and_minimal_telemetry",

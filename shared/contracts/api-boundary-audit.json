@@ -171,14 +171,8 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/emotion_thermometer.py:134",
+      "location": "backend/routes/emotion_thermometer.py:153",
       "handler": "create_emotion_thermometer_record"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/emotion_thermometer.py:214",
-      "handler": "get_emotion_thermometer_day"
     },
     {
       "severity": "warning",
@@ -221,6 +215,12 @@
       "rule": "possible_unbounded_list",
       "location": "backend/routes/goals.py:140",
       "handler": "list_goals"
+    },
+    {
+      "severity": "warning",
+      "rule": "select_star_in_http_adapter",
+      "location": "backend/routes/home.py:18",
+      "handler": "get_home_bootstrap"
     },
     {
       "severity": "warning",

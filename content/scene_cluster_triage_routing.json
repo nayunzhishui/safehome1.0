@@ -1,0 +1,636 @@
+{
+  "schema": "safehome.scene-cluster-triage-routing.v1",
+  "version": "2026.11-triage-draft-v1",
+  "author": "Antigravity (Google DeepMind Agent)",
+  "updated_at": "2026-11-30",
+  "review_status": "pending_clinical_review",
+  "governance_review_status": "manual_review_required",
+  "enabled_for_production": false,
+  "methodology_boundary_notice": "本路由表所依据的 7 个表层高频场景簇与 4 项主成分/5 项个体理论因子映射，源于对 36 个高频育儿冲突与情绪消耗场景单元×多维生态与心理学构念编码矩阵的探索性聚类（Ward 与 K-Means++）及主成分 Varimax 旋转分析，并非大样本（N>=300）人类受试者实测心理测量验证结果；在上线前须经临床/心理学专业人员人工审校，并于后续阶段开展大样本 EFA/CFA 与潜在剖面分析（LPA）实证检验。",
+  "triage_entry_design": {
+    "mode": "minimal_single_entry_triage",
+    "headline_prompt": "此刻哪件事最耗神？再点一下现在的紧绷分",
+    "step_1_scene_prompt": "先点一个最贴近眼下的画面（只选 1 个，不必想太久）",
+    "step_2_temperature_prompt": "这会儿胸口/太阳穴有多紧绷？（0 分很平稳 — 10 分快顶不住）",
+    "output_principle": "每次只推出今日唯一 1 个 3 分钟微动作，绝不堆砌长清单、不做打卡升级或分数羞辱；高紧绷（>=8 分）或触及安全红线优先直达免费紧急求助兜底页。",
+    "temperature_bands": [
+      {
+        "band_id": "low_steady",
+        "range": [
+          0,
+          3
+        ],
+        "label": "平稳蓄力期（0–3 分）",
+        "routing_strategy": "推出 1 个事前预防、边界协商或关系存钱微动作（3 分钟内可执行）"
+      },
+      {
+        "band_id": "mid_rising",
+        "range": [
+          4,
+          7
+        ],
+        "label": "紧绷升温期（4–7 分）",
+        "routing_strategy": "先 30 秒降一格温，再推出 1 个当下可开口/可换手的低防御微动作"
+      },
+      {
+        "band_id": "high_overload_or_crisis",
+        "range": [
+          8,
+          10
+        ],
+        "label": "临近失控或危机兜底期（8–10 分）",
+        "routing_strategy": "暂停全部任务讲道理与规则谈判；先弹出 1 题快速安全自检，若命中安全红线直接免费跳转紧急求助与专业转介；确认人身安全后仅推 60 秒纯躯体落地/离场缓冲卡"
+      }
+    ]
+  },
+  "safety_redline_interceptor": {
+    "priority": "override_all_routes_and_bypass_paywall",
+    "bypass_paywall_on_high_risk": true,
+    "trigger_conditions": [
+      "当前情绪温度 >= 8 分且伴随难以平静、强烈绝望或伤害自己/孩子的冲动",
+      "勾选或提及孩子持续两周以上明显低落、严重失眠厌食、持续拒学或自伤/轻生线索（SC-35）",
+      "勾选或提及母亲持续失眠绝望，或家庭中存在反复体罚、羞辱、经济控制或家庭暴力（SC-36）",
+      "关联量表 PHQ-9 第 9 题得分 >= 1 或命中系统高危关键词"
+    ],
+    "emergency_routes": [
+      "/pages/emergency-guide/index",
+      "/pages/emergency-resources/index"
+    ],
+    "tiered_hotlines_verified_dk09": {
+      "psychological_support": "12356（全国统一心理援助热线）及正规医院精神心理科门诊",
+      "acute_life_safety": "110 / 120（急性人身与生命危机）",
+      "domestic_violence_rights": "110 及 12338（全国妇联妇女维权公益服务热线）"
+    },
+    "safe_confirmed_grounding_fallback_card": "parent_body_grounding",
+    "non_medical_disclaimer": "本工具仅作家庭日常情绪稳态与沟通微练习参考，不替代医院精神心理科诊断、临床治疗或危机干预。"
+  },
+  "latent_factors_for_pattern_report": [
+    {
+      "factor_id": "LF-A",
+      "name": "养育完美主义自我苛责与社会评价羞耻",
+      "pca_anchor": "PCA Varimax F3（正端单极主载荷：X01 0.865、X03 0.860、X09 0.615）",
+      "scale_anchors": [
+        "self_compassion_scs_cn",
+        "parental_burnout_pba"
+      ],
+      "planned_external_scales": [
+        "SAPS",
+        "MPPQ"
+      ],
+      "report_insight_direction": "识别高标准与自我价值绑定的分界，区分具体事实与公开评价羞耻，减少睡前反刍与过度检查"
+    },
+    {
+      "factor_id": "LF-B",
+      "name": "亲子控制施压与儿童自主节律摩擦",
+      "pca_anchor": "PCA Varimax F1 负端（X05 -0.744、X04 -0.582）与 F2 正端（X06 +0.780、X02 +0.631）",
+      "scale_anchors": [
+        "parent_reflective_functioning_prfq",
+        "cfi2_cognitive_flexibility"
+      ],
+      "planned_external_scales": [
+        "PCS",
+        "P-PASS"
+      ],
+      "report_insight_direction": "识别紧迫时间点下由催促管控引发的逆反僵局，以外化清单与双向协商替代贴身盯控"
+    },
+    {
+      "factor_id": "LF-C",
+      "name": "情绪表达压抑、经验回避与冲动爆发",
+      "pca_anchor": "PCA Varimax F4（X08 +0.920）与 F2 负端（X07 -0.672、X09 -0.584）",
+      "scale_anchors": [
+        "emotion_regulation_erq",
+        "acceptance_action_aaq2",
+        "mindful_attention_awareness_maas"
+      ],
+      "planned_external_scales": [
+        "DERS-SF"
+      ],
+      "report_insight_direction": "识别硬憋委屈→琐事引爆→事后反刍的三轨环路，以躯体降温与温和我信息替代自动失控"
+    },
+    {
+      "factor_id": "LF-D",
+      "name": "风险-资源结构超载与社会支持缺位",
+      "pca_anchor": "PCA Varimax F1 正端（X10 +0.914、X12 +0.817、X11 +0.778）",
+      "scale_anchors": [
+        "parental_burnout_pba",
+        "perceived_social_support_psss",
+        "cd_risc10_brief_resilience"
+      ],
+      "planned_external_scales": [
+        "BR2-Checklist",
+        "CRS"
+      ],
+      "report_insight_direction": "将慢性耗竭去个人归咎，呈现隐形认知负荷与支持缺口，推动伴侣/隔代整包交接与应急减法"
+    },
+    {
+      "factor_id": "LF-E",
+      "name": "心智化窄化、关系破裂阻滞与安全边界",
+      "pca_anchor": "PCA Varimax F1 负端（X13 -0.819）与 F2 负端（X15 -0.722、X14 -0.638）",
+      "scale_anchors": [
+        "parent_reflective_functioning_prfq",
+        "gad7_anxiety",
+        "phq9_cesd10_depression"
+      ],
+      "planned_external_scales": [
+        "Safety-Redline-Screen"
+      ],
+      "report_insight_direction": "识别高压下敌意归因与冷战关门僵局，强化去防御真诚修复，并严格识别临床求助分界"
+    }
+  ],
+  "scene_clusters": [
+    {
+      "cluster_id": "CL-01",
+      "button_label": "作业考分催不动",
+      "academic_cluster_name": "学业作业与考试升学拉锯",
+      "member_scenarios": [
+        "SC-01",
+        "SC-02",
+        "SC-04",
+        "SC-05",
+        "SC-06",
+        "SC-11"
+      ],
+      "cluster_silhouette": 0.205,
+      "primary_latent_factors": [
+        "LF-B",
+        "LF-A",
+        "LF-C"
+      ],
+      "factor_weights_for_7_14d_map": {
+        "LF-A": 0.3,
+        "LF-B": 0.4,
+        "LF-C": 0.2,
+        "LF-D": 0.0,
+        "LF-E": 0.1
+      },
+      "routes_by_temperature": {
+        "0_to_3_low": {
+          "primary_card_id": "exam_micro_start",
+          "backup_card_id": "exam_effort_process_notice",
+          "why_this_card": "趁气氛平稳把成堆作业缩成 10 分钟单一步骤，或先肯定过程细节，避免陷入贴身监工。"
+        },
+        "4_to_7_mid": {
+          "primary_card_id": "three_second_pause",
+          "backup_card_id": "exam_score_night_split_two_days",
+          "why_this_card": "火气刚往上顶时先停三秒松开控制催促；若是出分当晚，先拆两步隔开 24 小时再看错题。"
+        },
+        "8_to_10_high": {
+          "safety_check_first": true,
+          "primary_card_id": "parent_body_grounding",
+          "post_cool_card_id": "co_exam_pause_before_score",
+          "why_this_card": "高紧绷时严禁在书桌边讲道理或审卷子；确认安全后先离场 60 秒躯体落地降温。"
+        }
+      },
+      "evidence_card_ids": [
+        "E-009",
+        "E-015",
+        "E-037",
+        "E-038",
+        "E-039",
+        "E-131"
+      ],
+      "library_ids": [
+        "L25",
+        "L26",
+        "L337",
+        "L338",
+        "L350",
+        "T17",
+        "T35",
+        "C05",
+        "C35"
+      ],
+      "recommended_worksheets_for_pattern_map": [
+        "parent_reflective_functioning_prfq",
+        "emotion_regulation_erq"
+      ]
+    },
+    {
+      "cluster_id": "CL-02",
+      "button_label": "早晨出门像打仗",
+      "academic_cluster_name": "早晨出门与日常自理节律战",
+      "member_scenarios": [
+        "SC-08",
+        "SC-09",
+        "SC-14"
+      ],
+      "cluster_silhouette": 0.533,
+      "primary_latent_factors": [
+        "LF-B",
+        "LF-D"
+      ],
+      "factor_weights_for_7_14d_map": {
+        "LF-A": 0.15,
+        "LF-B": 0.45,
+        "LF-C": 0.15,
+        "LF-D": 0.2,
+        "LF-E": 0.05
+      },
+      "routes_by_temperature": {
+        "0_to_3_low": {
+          "primary_card_id": "morning_bag_prep_3min",
+          "backup_card_id": "door_visual_checklist",
+          "why_this_card": "把 80% 早晨摩擦前移到睡前 3 分钟玄关归位与视觉清单，替掉人肉催促。"
+        },
+        "4_to_7_mid": {
+          "primary_card_id": "morning_one_line_handoff",
+          "backup_card_id": "morning_car_walk_no_nag",
+          "why_this_card": "早高峰只报一次客观时间点，跨出门后在送学路上不再翻旧账。"
+        },
+        "8_to_10_high": {
+          "safety_check_first": true,
+          "primary_card_id": "parent_body_signal_check",
+          "post_cool_card_id": "parent_after_conflict_repair",
+          "why_this_card": "怕考勤迟到快炸锅时先识别身体紧绷急刹车；到校门口或放学后补一句 1 分钟轻修复。"
+        }
+      },
+      "evidence_card_ids": [
+        "E-012",
+        "E-030",
+        "E-052",
+        "E-053",
+        "E-125",
+        "E-126"
+      ],
+      "library_ids": [
+        "L189",
+        "L190",
+        "L328",
+        "L329",
+        "L330",
+        "T34",
+        "C20",
+        "C33",
+        "F04"
+      ],
+      "recommended_worksheets_for_pattern_map": [
+        "emotion_regulation_erq",
+        "parental_burnout_pba"
+      ]
+    },
+    {
+      "cluster_id": "CL-03",
+      "button_label": "睡前手机拉扯烦",
+      "academic_cluster_name": "睡前熄灯与手机屏幕边界战",
+      "member_scenarios": [
+        "SC-10",
+        "SC-12",
+        "SC-13"
+      ],
+      "cluster_silhouette": 0.503,
+      "primary_latent_factors": [
+        "LF-B",
+        "LF-C"
+      ],
+      "factor_weights_for_7_14d_map": {
+        "LF-A": 0.1,
+        "LF-B": 0.45,
+        "LF-C": 0.25,
+        "LF-D": 0.05,
+        "LF-E": 0.15
+      },
+      "routes_by_temperature": {
+        "0_to_3_low": {
+          "primary_card_id": "family_media_agreement_3rules",
+          "backup_card_id": "phone_curiosity_before_rule",
+          "why_this_card": "在周末或饭后平稳期共同敲定 3 条双向用屏约定，先好奇内容再守边界。"
+        },
+        "4_to_7_mid": {
+          "primary_card_id": "bedtime_15min_preview",
+          "backup_card_id": "bedtime_phone_dock_together",
+          "why_this_card": "提前 15 分钟温和预告给大脑留换挡时间，大人小孩一起把手机停在客厅充电。"
+        },
+        "8_to_10_high": {
+          "safety_check_first": true,
+          "primary_card_id": "parent_body_grounding",
+          "post_cool_card_id": "specific_request_replace_threat",
+          "why_this_card": "严禁气头上突袭抢手机或拔网线；先稳住身体，再把狠话威胁换成具体收尾请求。"
+        }
+      },
+      "evidence_card_ids": [
+        "E-010",
+        "E-011",
+        "E-029",
+        "E-031",
+        "E-127",
+        "E-128",
+        "E-132"
+      ],
+      "library_ids": [
+        "L28",
+        "L30",
+        "L331",
+        "L332",
+        "L333",
+        "L339",
+        "T24",
+        "C17",
+        "C34",
+        "F27"
+      ],
+      "recommended_worksheets_for_pattern_map": [
+        "parent_reflective_functioning_prfq",
+        "acceptance_action_aaq2"
+      ]
+    },
+    {
+      "cluster_id": "CL-04",
+      "button_label": "顶嘴关门聊不拢",
+      "academic_cluster_name": "青春期沟通冷战与校内外摩擦",
+      "member_scenarios": [
+        "SC-15",
+        "SC-16",
+        "SC-17",
+        "SC-19",
+        "SC-20",
+        "SC-21"
+      ],
+      "cluster_silhouette": 0.279,
+      "primary_latent_factors": [
+        "LF-E",
+        "LF-C",
+        "LF-B"
+      ],
+      "factor_weights_for_7_14d_map": {
+        "LF-A": 0.15,
+        "LF-B": 0.2,
+        "LF-C": 0.2,
+        "LF-D": 0.05,
+        "LF-E": 0.4
+      },
+      "routes_by_temperature": {
+        "0_to_3_low": {
+          "primary_card_id": "one_open_question",
+          "backup_card_id": "parent_connection_moment",
+          "why_this_card": "平时用 5 分钟不问分数的轻松连接和一句带退路的开放问句，把沟通底座垫稳。"
+        },
+        "4_to_7_mid": {
+          "primary_card_id": "validation_before_advice",
+          "backup_card_id": "prfq_cm_tolerance",
+          "why_this_card": "孩子吐槽同伴委屈或沉默关门时，先接情绪不急着讲道理，给“我还没猜准”留空间。"
+        },
+        "8_to_10_high": {
+          "safety_check_first": true,
+          "primary_card_id": "parent_body_grounding",
+          "post_cool_card_id": "pp_conflict_repair_3step",
+          "why_this_card": "反锁门或公开大闹时严禁硬拧门把对吼；确认无安全红线后先降温，次日用三句话温和修复。"
+        }
+      },
+      "evidence_card_ids": [
+        "E-005",
+        "E-006",
+        "E-013",
+        "E-017",
+        "E-028",
+        "E-129",
+        "E-130"
+      ],
+      "library_ids": [
+        "L17",
+        "L203",
+        "L335",
+        "L336",
+        "L340",
+        "L347",
+        "L348",
+        "T19",
+        "T36",
+        "T39",
+        "C35",
+        "C38"
+      ],
+      "recommended_worksheets_for_pattern_map": [
+        "parent_reflective_functioning_prfq",
+        "self_compassion_scs_cn"
+      ],
+      "pending_new_card_gap_note": "SC-19（孩子同伴社交受挫与被孤立）目前已有循证文献 L347/L348、规程 T39 与案例 C38，建议下一迭代新增 1 张专属训练卡。"
+    },
+    {
+      "cluster_id": "CL-05",
+      "button_label": "班群通知心里慌",
+      "academic_cluster_name": "家校群评判与育儿圈攀比压",
+      "member_scenarios": [
+        "SC-03",
+        "SC-18",
+        "SC-29"
+      ],
+      "cluster_silhouette": 0.362,
+      "primary_latent_factors": [
+        "LF-A",
+        "LF-C",
+        "LF-D"
+      ],
+      "factor_weights_for_7_14d_map": {
+        "LF-A": 0.45,
+        "LF-B": 0.1,
+        "LF-C": 0.25,
+        "LF-D": 0.2,
+        "LF-E": 0.0
+      },
+      "routes_by_temperature": {
+        "0_to_3_low": {
+          "primary_card_id": "pp_value_basket",
+          "backup_card_id": "pp_safe_micro_experiment",
+          "why_this_card": "平时拓宽自我价值篮子，试着折叠静音非必要攀比打卡群，减轻长期评价紧绷。"
+        },
+        "4_to_7_mid": {
+          "primary_card_id": "pp_error_three_layers",
+          "backup_card_id": "defusion_noticing_thought",
+          "why_this_card": "班主任私信或群点名瞬间，把具体小疏漏与“我没教好丢脸了”的羞耻附加评价拆开。"
+        },
+        "8_to_10_high": {
+          "safety_check_first": true,
+          "primary_card_id": "breathing_space_3min",
+          "post_cool_card_id": "pp_inner_referee",
+          "why_this_card": "倒扣手机先做三分钟呼吸降温，绝不在羞耻顶峰秒回长道歉或进门拿孩子撒气。"
+        }
+      },
+      "evidence_card_ids": [
+        "E-041",
+        "E-098",
+        "E-110",
+        "E-111",
+        "E-123"
+      ],
+      "library_ids": [
+        "B118",
+        "L295",
+        "L297",
+        "L325",
+        "L345",
+        "L346",
+        "L350",
+        "T25",
+        "T37",
+        "C14",
+        "C36"
+      ],
+      "recommended_worksheets_for_pattern_map": [
+        "self_compassion_scs_cn",
+        "acceptance_action_aaq2"
+      ],
+      "pending_new_card_gap_note": "CL-05 在原 84 张训练卡中尚无专属家校微信群应对卡（当前由完美主义解离卡与规程 T37/案例 C36 承接），建议列为下一期训练卡优先增补项。"
+    },
+    {
+      "cluster_id": "CL-06",
+      "button_label": "分工带娃两头压",
+      "academic_cluster_name": "家庭分工、多孩隔代与双压负荷",
+      "member_scenarios": [
+        "SC-07",
+        "SC-22",
+        "SC-23",
+        "SC-24",
+        "SC-25",
+        "SC-26",
+        "SC-27",
+        "SC-28",
+        "SC-30"
+      ],
+      "cluster_silhouette": 0.197,
+      "primary_latent_factors": [
+        "LF-D",
+        "LF-A",
+        "LF-C"
+      ],
+      "factor_weights_for_7_14d_map": {
+        "LF-A": 0.2,
+        "LF-B": 0.1,
+        "LF-C": 0.2,
+        "LF-D": 0.45,
+        "LF-E": 0.05
+      },
+      "routes_by_temperature": {
+        "0_to_3_low": {
+          "primary_card_id": "pp_rule_to_guide",
+          "backup_card_id": "relationship_gentle_expression",
+          "why_this_card": "趁精力尚可把家务与日程里的“必须清单”松成弹性指南，温和商定 1 件伴侣整包交接。"
+        },
+        "4_to_7_mid": {
+          "primary_card_id": "coparent_warmth_buffer",
+          "backup_card_id": "support_reach_out",
+          "why_this_card": "伴侣拆台或突发发烧/多孩过载时先做温和换手，主动拉进伴侣或家人按时段切块接力。"
+        },
+        "8_to_10_high": {
+          "safety_check_first": true,
+          "primary_card_id": "parent_recharge_break",
+          "post_cool_card_id": "erq_suppression_release",
+          "why_this_card": "双压或一拖二快透支时先切入 5 分钟补能与 72 小时应急降档，不再硬憋装超人。"
+        }
+      },
+      "evidence_card_ids": [
+        "E-035",
+        "E-059",
+        "E-064",
+        "E-068",
+        "E-119",
+        "E-122",
+        "E-124"
+      ],
+      "library_ids": [
+        "L319",
+        "L320",
+        "L324",
+        "L327",
+        "L342",
+        "L343",
+        "L344",
+        "L349",
+        "T30",
+        "T32",
+        "T33",
+        "T38",
+        "T39",
+        "C32",
+        "C37",
+        "C38"
+      ],
+      "recommended_worksheets_for_pattern_map": [
+        "parental_burnout_pba",
+        "perceived_social_support_psss"
+      ],
+      "pending_new_card_gap_note": "CL-06 内 SC-25（二胎手足）、SC-28（突发疾病请假）与 SC-07（寒暑假托管）已完成文献/规程/案例补库（L342-L344, L349, T38, T39, C37, C38），建议下阶段转译为 2–3 张专属微练训练卡。"
+    },
+    {
+      "cluster_id": "CL-07",
+      "button_label": "忍不住火又自责",
+      "academic_cluster_name": "情绪失控、深夜自责与安全红线",
+      "member_scenarios": [
+        "SC-31",
+        "SC-32",
+        "SC-33",
+        "SC-34",
+        "SC-35",
+        "SC-36"
+      ],
+      "cluster_silhouette": 0.326,
+      "primary_latent_factors": [
+        "LF-C",
+        "LF-D",
+        "LF-E"
+      ],
+      "factor_weights_for_7_14d_map": {
+        "LF-A": 0.15,
+        "LF-B": 0.0,
+        "LF-C": 0.35,
+        "LF-D": 0.25,
+        "LF-E": 0.25
+      },
+      "routes_by_temperature": {
+        "0_to_3_low": {
+          "primary_card_id": "pp_six_part_slice",
+          "backup_card_id": "healthy_habit_micro",
+          "why_this_card": "情绪平稳时用六成分复盘拆清“硬憋→引爆→自责”的触发链条，留出一个 5 分钟自我照顾微习惯。"
+        },
+        "4_to_7_mid": {
+          "primary_card_id": "parent_self_compassion_break",
+          "backup_card_id": "pp_inner_referee",
+          "why_this_card": "吼完孩子深夜反复倒带攻击自己时，给耳边裁判调低音量，用自我关怀截断羞耻反刍。"
+        },
+        "8_to_10_high": {
+          "safety_check_first": true,
+          "mandatory_redline_screen": true,
+          "primary_card_id": "parent_body_grounding",
+          "post_cool_card_id": "scs_common_humanity",
+          "why_this_card": "强制优先弹出免费安全红线核查（SC-35/SC-36 直达紧急求助与 12356/110/12338）；确认安全后仅做 60 秒身体落地。"
+        }
+      },
+      "evidence_card_ids": [
+        "E-001",
+        "E-002",
+        "E-014",
+        "E-026",
+        "E-063",
+        "E-080",
+        "E-112",
+        "E-117",
+        "E-120"
+      ],
+      "library_ids": [
+        "L10",
+        "L13",
+        "L14",
+        "L100",
+        "L254",
+        "L299",
+        "L314",
+        "L318",
+        "T29",
+        "T31",
+        "C30",
+        "C31",
+        "P13"
+      ],
+      "recommended_worksheets_for_pattern_map": [
+        "parental_burnout_pba",
+        "self_compassion_scs_cn",
+        "gad7_anxiety",
+        "phq9_cesd10_depression"
+      ]
+    }
+  ],
+  "seven_to_fourteen_day_pattern_map_spec": {
+    "purpose": "将用户 7–14 天内每日 10 秒的“场景簇 + 温度计 + 微练反馈”自然沉淀为非诊断、去标签的《个人养育压力模式图谱》深度报告（核心付费转化锚点，严守不贴人格标签、不作疾病诊断红线）。",
+    "aggregation_formula": "对 7–14 天记录按场景簇命中频次 × (温度分 / 10) 加权投影至 5 个底层潜在因子（LF-A 至 LF-E），结合用户自选完成的核心自评量表（SCS/PBA/ERQ/AAQ-II/PRFQ/PSSS），输出 Top 2 主导消耗机制 + 1 项优势保护因子 + 未来 4 周极轻微练建议。",
+    "high_risk_report_override": "若 7–14 天内连续 >= 3 次温度 >= 8 分，或 PHQ-9/GAD-7 筛查偏高，或触发任何安全红线，深度报告首页置顶免费专业求助与线下医院/心理支持指引，不推销高价焦虑课程。"
+  }
+}

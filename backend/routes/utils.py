@@ -6,6 +6,8 @@ from flask import current_app, g, has_request_context, jsonify, request
 def ok(data=None, status: int = 200, *, preserve_none: bool = False):
     request_id = getattr(g, "request_id", None) if has_request_context() else None
     payload_data = data if (preserve_none or data is not None) else {}
+    if has_request_context():
+        g._safehome_response_data = payload_data
     return jsonify({"ok": True, "data": payload_data, "request_id": request_id}), status
 
 

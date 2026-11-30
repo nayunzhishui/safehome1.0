@@ -1,6 +1,7 @@
 """Flask application entrypoint for the SafeHome MVP backend."""
 
 import json
+import hashlib
 import logging
 from logging.config import dictConfig
 import os
@@ -27,12 +28,15 @@ from routes.diaries import bp as diaries_bp
 from routes.emotion_thermometer import bp as emotion_thermometer_bp
 from routes.safety import bp as safety_bp
 from services.unified_risk_engine import load_compiled_rules
+from services.content_loader import warm_parsed_content_cache
 from routes.feedback import bp as feedback_bp
 from routes.feedback_ledger import bp as feedback_ledger_bp
 from routes.family import bp as family_bp
 from routes.general_growth import bp as general_growth_bp
 from routes.goals import bp as goals_bp
 from routes.journey import bp as journey_bp
+from routes.home import bp as home_bp
+from routes.perfectionism import bp as perfectionism_bp
 from routes.messages import bp as messages_bp
 from routes.minor_safeguards import bp as minor_safeguards_bp
 from routes.notifications import bp as notifications_bp
@@ -312,12 +316,16 @@ def create_app(
                 with get_connection() as conn:
                     apply_pending_schema_migrations(conn)
                     conn.commit()
+    with app.app_context():
+        warm_parsed_content_cache()
     app.extensions["safehome_build_identity"] = load_build_identity(app.config["CONTENT_DIR"])
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(ai_qa_bp)
     app.register_blueprint(goals_bp)
     app.register_blueprint(journey_bp)
+    app.register_blueprint(home_bp)
+    app.register_blueprint(perfectionism_bp)
     app.register_blueprint(diaries_bp)
     app.register_blueprint(emotion_thermometer_bp)
     load_compiled_rules()
@@ -411,7 +419,8 @@ def create_app(
         origin = request.headers.get("Origin")
         if origin in app.config.get("ALLOWED_ORIGINS", []):
             response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Admin-Token, Authorization, Idempotency-Key, X-Request-ID, X-Retry-Count, X-Recovered, X-HTTP-Method-Override"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Admin-Token, Authorization, Idempotency-Key, X-Request-ID, X-Retry-Count, X-Recovered, X-HTTP-Method-Override, If-None-Match"
+        response.headers["Access-Control-Expose-Headers"] = "ETag, X-Request-ID"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -421,6 +430,19 @@ def create_app(
         response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         if request.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+            public_content_paths = {
+                "/api/content-map/triage-clusters", "/api/content-map/library",
+                "/api/content-map/phrases", "/api/content-map/posters",
+                "/api/content-map/perfectionism-grid", "/api/cards", "/api/cards/quick",
+                "/api/insights/peer-scene-counts",
+            }
+            if request.method in {"GET", "HEAD"} and response.status_code == 200 and request.path in public_content_paths and "include_unapproved" not in request.args:
+                data = g._safehome_response_data
+                serialized = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                response.set_etag(hashlib.sha1(serialized.encode("utf-8")).hexdigest(), weak=True)
+                response.headers["Cache-Control"] = "public, max-age=300"
+                response.vary.add("Origin")
+                response.make_conditional(request)
             response.headers.setdefault(
                 "Content-Security-Policy",
                 "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",

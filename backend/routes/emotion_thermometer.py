@@ -1,7 +1,7 @@
 """Emotion thermometer endpoints for lightweight daily mood tracking."""
 
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, request
@@ -34,6 +34,24 @@ def _local_datetime(value: str) -> datetime:
 
 def _local_day_key(value: str) -> str:
     return _local_datetime(value).date().isoformat()
+
+
+def _date_bounds(day: str, previous_days=0):
+    local_day = date.fromisoformat(day)
+    start = datetime.combine(local_day - timedelta(days=previous_days), time.min, tzinfo=LOCAL_TZ)
+    end = datetime.combine(local_day, time.max, tzinfo=LOCAL_TZ)
+    return start.astimezone(timezone.utc).isoformat(), end.isoformat()
+
+
+def thermometer_day_items(conn, user_id, day):
+    start, end = _date_bounds(day)
+    rows = conn.execute(
+        "SELECT * FROM emotion_thermometer WHERE user_id = ? AND created_at >= ? AND created_at <= ? ORDER BY created_at ASC",
+        (user_id, start, end),
+    ).fetchall()
+    items = [item for item in rows_to_dicts(rows) if _local_day_key(str(item["created_at"])) == day]
+    items.sort(key=lambda item: _local_datetime(item["created_at"]))
+    return items
 
 
 def _normalize_level(value, minimum=1) -> int | None:
@@ -80,14 +98,15 @@ def _summary(items: list[dict]) -> dict:
 def _build_receipt(conn, user_id: str, record: dict) -> dict:
     """生成非评判、描述性的记录回执；不推断好坏或疗效。"""
     record_day = _local_datetime(str(record["created_at"])).date()
+    start, end = _date_bounds(record_day.isoformat(), previous_days=7)
     rows = conn.execute(
         """
         SELECT intensity_level, control_level, created_at
         FROM emotion_thermometer
-        WHERE user_id = ?
+        WHERE user_id = ? AND created_at >= ? AND created_at <= ?
         ORDER BY created_at ASC
         """,
-        (user_id,),
+        (user_id, start, end),
     ).fetchall()
     today_rows = [row for row in rows if _local_datetime(str(row["created_at"])).date() == record_day]
     previous_week_rows = [
@@ -166,7 +185,7 @@ def create_emotion_thermometer_record():
 
     created_at = str(payload.get("created_at") or now_iso())
     try:
-        _local_datetime(created_at)
+        created_at = _local_datetime(created_at).astimezone(timezone.utc).isoformat()
     except (TypeError, ValueError):
         return fail("invalid_created_at", "created_at 必须是有效的ISO时间", status=400)
     record_id = new_id("thermo")
@@ -220,24 +239,12 @@ def get_emotion_thermometer_day():
     day = request.args.get("date") or _today_key()
     if not DATE_RE.match(day):
         return fail("invalid_date", "date 必须使用 YYYY-MM-DD 格式", status=400)
-
+    try:
+        _date_bounds(day)
+    except ValueError:
+        return fail("invalid_date", "date 必须是有效日期", status=400)
     with get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, user_id, intensity_level, valence_level, arousal_level,
-                   control_level, emotion_label, brief_text, created_at, updated_at
-            FROM emotion_thermometer
-            WHERE user_id = ?
-            ORDER BY created_at ASC
-            """,
-            (user_id,),
-        ).fetchall()
-
-    items = [
-        item
-        for item in rows_to_dicts(rows)
-        if _local_day_key(str(item["created_at"])) == day
-    ]
+        items = thermometer_day_items(conn, user_id, day)
     return ok(
         {
             "user_id": user_id,

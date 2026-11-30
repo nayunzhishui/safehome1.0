@@ -53,7 +53,7 @@ SCOPE_TABLES = {
     ),
     "feedback_and_training": (
         "feedback_results", "feedback_ledger", "feedback_ledger_actions", "recommendation_snapshots",
-        "checkins", "weekly_reports", "supervision_requests",
+        "checkins", "weekly_reports", "supervision_requests", "perfectionism_states",
     ),
     "messages_and_notifications": (
         "messages", "notification_preferences", "notification_deliveries",
@@ -95,6 +95,7 @@ SCOPE_TABLES = {
 
 DIRECT_USER_TABLES = {
     "user_safety_states",
+    "perfectionism_states",
     "consent_records", "goals", "emotion_diaries", "emotion_thermometer", "assessment_results",
     "student_profiles", "student_profile_followups", "student_sandplay_entries",
     "parent_assessment_submissions", "risk_review_records", "feedback_results", "feedback_ledger",

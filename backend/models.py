@@ -9,6 +9,8 @@ MVP_TABLES = [
     "goals",
     "emotion_diaries",
     "emotion_thermometer",
+    "perfectionism_states",
+    "peer_resonance_counts",
     "feedback_results",
     "training_cards",
     "checkins",
@@ -88,6 +90,23 @@ MVP_TABLES = [
 
 
 SCHEMA_SQL = [
+    """
+    CREATE TABLE IF NOT EXISTS perfectionism_states (
+        user_id TEXT PRIMARY KEY,
+        state_json LONGTEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS peer_resonance_counts (
+        cluster_id VARCHAR(16) NOT NULL,
+        day_key VARCHAR(10) NOT NULL,
+        resonance_count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (cluster_id, day_key)
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS user_safety_states (
         user_id TEXT PRIMARY KEY,
@@ -3166,6 +3185,7 @@ INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_rate_limit_buckets_dim_window ON rate_limit_buckets(dimension, window_key)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_consent_event_version ON consent_records(subject_id, consent_type, event_version)",
     "CREATE INDEX IF NOT EXISTS idx_emotion_diaries_user_created ON emotion_diaries(user_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_emotion_diaries_created_scene ON emotion_diaries(created_at, scene)",
     "CREATE INDEX IF NOT EXISTS idx_emotion_thermometer_user_created ON emotion_thermometer(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)",
     "CREATE INDEX IF NOT EXISTS idx_users_wechat_openid ON users(wechat_openid)",

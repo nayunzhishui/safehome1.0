@@ -6320,6 +6320,59 @@
       }
     },
     {
+      "operation_id": "content_map.get_triage_clusters.get",
+      "method": "GET",
+      "path": "/api/content-map/triage-clusters",
+      "handler": "content_map.get_triage_clusters",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_triage_clusters.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
       "operation_id": "content_map.post_writing_feedback.post",
       "method": "POST",
       "path": "/api/content-map/writing-feedback",
@@ -8669,6 +8722,59 @@
       }
     },
     {
+      "operation_id": "home.get_home_bootstrap.get",
+      "method": "GET",
+      "path": "/api/home/bootstrap",
+      "handler": "home.get_home_bootstrap",
+      "module": "routes.home",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_self_or_anonymous_empty_preview_with_public_aggregates",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.home.get_home_bootstrap.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
       "operation_id": "insights.get_personal_baseline.get",
       "method": "GET",
       "path": "/api/insights/baseline",
@@ -8728,24 +8834,78 @@
       }
     },
     {
+      "operation_id": "insights.post_peer_resonance.post",
+      "method": "POST",
+      "path": "/api/insights/peer-resonance",
+      "handler": "insights.post_peer_resonance",
+      "module": "routes.insights",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "anonymous_cluster_aggregates_without_user_text_or_identifiers",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "cluster_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.insights.post_peer_resonance.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "rate_limit_unavailable",
+        "rate_limited",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
       "operation_id": "insights.get_peer_scene_counts.get",
       "method": "GET",
       "path": "/api/insights/peer-scene-counts",
       "handler": "insights.get_peer_scene_counts",
       "module": "routes.insights",
       "access": {
-        "mode": "authenticated",
+        "mode": "public",
         "roles": [
-          "parent",
-          "student",
-          "researcher",
-          "supervisor",
-          "admin"
+          "public"
         ],
         "legacy_admin_token": false,
         "showcase_read_bypass": false
       },
-      "object_scope": "role_scoped",
+      "object_scope": "anonymous_cluster_aggregates_without_user_text_or_identifiers",
       "request": {
         "content_type": null,
         "path_parameters": [],
@@ -8776,10 +8936,8 @@
         "request_id": "string"
       },
       "error_codes": [
-        "forbidden",
         "http_error",
         "internal_error",
-        "unauthorized",
         "validation_error"
       ],
       "enum_refs": [],
@@ -11048,6 +11206,130 @@
         "missing_action_key",
         "not_found",
         "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "perfectionism.get_state.get",
+      "method": "GET",
+      "path": "/api/perfectionism/state",
+      "handler": "perfectionism.get_state",
+      "module": "routes.perfectionism",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_self_only_versioned_workshop_state",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.perfectionism.get_state.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "perfectionism.save_state.post",
+      "method": "POST",
+      "path": "/api/perfectionism/state",
+      "handler": "perfectionism.save_state",
+      "module": "routes.perfectionism",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_self_only_versioned_workshop_state",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "expected_version",
+          "state"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.perfectionism.save_state.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "payload_too_large",
+        "unauthorized",
+        "validation_error",
+        "version_conflict"
       ],
       "enum_refs": [],
       "deprecation": {

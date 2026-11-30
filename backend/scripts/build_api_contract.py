@@ -36,7 +36,7 @@ PARENT_2C_MODULES = {
     "routes.deep_report", "routes.diaries", "routes.emotion_thermometer",
     "routes.family", "routes.feedback", "routes.feedback_ledger",
     "routes.general_growth", "routes.goals", "routes.insights", "routes.journey",
-    "routes.messages", "routes.minor_safeguards", "routes.notifications",
+    "routes.messages", "routes.minor_safeguards", "routes.notifications", "routes.home", "routes.perfectionism",
     "routes.parent_assessments", "routes.privacy", "routes.product_events",
     "routes.profile", "routes.progress_summary", "routes.programs", "routes.reports",
     "routes.supportive_review", "routes.thermometer_anchors", "routes.training_plan",
@@ -226,6 +226,12 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
 
 
 def _object_scope(path: str, method: str, access: dict[str, Any], source: str) -> str:
+    if path == "/api/home/bootstrap":
+        return "authenticated_self_or_anonymous_empty_preview_with_public_aggregates"
+    if path == "/api/perfectionism/state":
+        return "authenticated_self_only_versioned_workshop_state"
+    if path.startswith("/api/insights/peer-"):
+        return "anonymous_cluster_aggregates_without_user_text_or_identifiers"
     if path == "/api/product-events" and method == "POST":
         return "authenticated_self_or_anonymous_funnel_id"
     if path == "/api/product-events/merge-anon" and method == "POST":

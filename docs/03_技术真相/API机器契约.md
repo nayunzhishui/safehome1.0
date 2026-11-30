@@ -107,6 +107,7 @@
 | GET | `/api/content-map/posters/<edition>/<filename>` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-map/scale-explainers` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-map/scale-explainers/<explainer_id>/video` | public:public | not_applicable_or_development_legacy | — | — | active |
+| GET | `/api/content-map/triage-clusters` | public:public | not_applicable_or_development_legacy | — | — | active |
 | POST | `/api/content-map/writing-feedback` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-review/active/<content_type>/<item_id>` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-review/inventory` | public:public | not_applicable_or_development_legacy | — | — | active |
@@ -146,8 +147,10 @@
 | GET | `/api/goals` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |
 | POST | `/api/goals` | owner_or_authorized:parent,student,researcher,supervisor,admin | role_scoped | — | supported | active |
 | GET | `/api/growth/overview` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |
+| GET | `/api/home/bootstrap` | public:public | authenticated_self_or_anonymous_empty_preview_with_public_aggregates | — | — | active |
 | GET | `/api/insights/baseline` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
-| GET | `/api/insights/peer-scene-counts` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
+| POST | `/api/insights/peer-resonance` | public:public | anonymous_cluster_aggregates_without_user_text_or_identifiers | — | — | active |
+| GET | `/api/insights/peer-scene-counts` | public:public | anonymous_cluster_aggregates_without_user_text_or_identifiers | — | — | active |
 | GET | `/api/journey/today` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | GET | `/api/messages` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_for_participant_active_assignment_for_researcher_supervisor_full_for_admin | page/page_size | — | active |
 | POST | `/api/messages` | role:researcher,supervisor,admin | explicit_active_assignment_for_research_message_send | — | supported | active |
@@ -185,6 +188,8 @@
 | POST | `/api/parent-assessments` | owner_or_authorized:parent,student,researcher,supervisor,admin | role_scoped | — | supported | active |
 | GET | `/api/parent-assessments/<submission_id>` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |
 | POST | `/api/parent-assessments/<submission_id>/actions` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_only_or_dedicated_domain_command | — | — | active |
+| GET | `/api/perfectionism/state` | authenticated:parent,student,researcher,supervisor,admin | authenticated_self_only_versioned_workshop_state | — | — | active |
+| POST | `/api/perfectionism/state` | authenticated:parent,student,researcher,supervisor,admin | authenticated_self_only_versioned_workshop_state | — | — | active |
 | GET | `/api/privacy/admin/requests` | role:supervisor,admin | full_for_supervisor_admin | page/page_size | — | active |
 | GET | `/api/privacy/admin/requests/<request_id>` | role:supervisor,admin | full_for_supervisor_admin | — | — | active |
 | POST | `/api/privacy/admin/requests/<request_id>/approvals` | role:supervisor,admin | full_for_supervisor_admin | — | supported | active |

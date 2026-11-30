@@ -299,13 +299,13 @@ def test_phrase_library_posters_and_expanded_10_scenes(tmp_path):
     app = _fresh_app(tmp_path)
     client = app.test_client()
 
-    # 1. 全量说法库（10 场景 186 句 / 48 换法 / 60 条原声）
+    # 1. 全量说法库（10 场景 250 句 / 80 换法 / 60 条原声）
     resp = client.get("/api/content-map/phrases")
     assert resp.status_code == 200
     pdata = resp.get_json()["data"]
     assert len(pdata["scenes"]) == 10
-    assert len(pdata["phrases"]) == 186
-    assert len(pdata["swaps"]) == 48
+    assert len(pdata["phrases"]) == 250
+    assert len(pdata["swaps"]) == 80
     assert len(pdata["parent_voices"]) == 60
     assert pdata["boundary_notice"]
     assert pdata["voice_disclosure"]

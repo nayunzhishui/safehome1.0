@@ -503,7 +503,7 @@ def load_perfectionism_grid() -> dict:
 
 
 def load_phrase_library(scene: str | None = None) -> dict:
-    """读取 content/phrase_library.json（10 场景说法、48 组换法、60 条去识别化原声），支持按 scene 过滤。"""
+    """读取单源生成的250句说法、80组换法、60条去识别化原声。"""
     payload = _safe_load_content(PHRASE_LIBRARY_FILE)
     if not payload:
         return {

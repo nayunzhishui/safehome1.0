@@ -1,5 +1,24 @@
 # API 接口文档
 
+## 2026-12-01 W4-01 首页聚合、工坊同步与公共缓存
+
+- 所有接口沿用现有响应封装；个人接口始终返回 `Cache-Control: no-store`，身份只取 Bearer，不接受他人 `user_id` 作为访问依据。
+- `GET /api/content-map/triage-clusters`：公开只读，返回 `scene_clusters` 七簇、0–10 `temperature_bands`、微动作路由及安全拦截配置。临床待审标记与生产禁用状态原样保留；紧急路线仅有 emergency-guide、emergency-resources，不指向 supervision。
+- `GET /api/home/bootstrap`：支持匿名空态预览或登录本人，返回 `triage_clusters/today_thermometer/recent_entry/pattern_progress/peer_counts/safety_state`；登录只用鉴权与聚合两条连接，匿名只用一条。匿名不读取个人记录，登录失败不降级为匿名。
+- `today_thermometer` 含上海时区日期、summary、latest；`recent_entry` 为最近一条本人日记或 null。温度查询和回执均先用 `user_id + created_at` 索引限定日期范围，再兼容历史 UTC/上海时间文本。
+- `pattern_progress` 按本人累计日记计数，不按连续天数清零：`record_count/initial_threshold:3/deepened_threshold:7/unlock_stage:locked|initial|deepened`，不返回 `streak_days`；依法删除的数据不继续累计。
+- `safety_state` 复用统一风险引擎，包含冷却/恢复状态、`commerce_suppression` 与 `recovery_prompt_eligible`，不绕过冷却或主动恢复要求。
+- `GET /api/perfectionism/state`：需登录，返回 `{state, version}`；初始 version=0，五项状态为空对象/列表。
+- `POST /api/perfectionism/state`：需登录，请求 `{state, expected_version}`，整包不超过 64 KB。state 为完整快照，省略字段回到空态：`value_weights` 为 0–100 数值字典，`judge_scales` 为 0–10 数值字典，`imperfection_list/repair_records` 为字符串/对象列表，`self_check_grid` 为键 1–9 的布尔字典。
+- `expected_version` 必须为非负整数；匹配后原子加一。冲突返回 HTTP 409，`error.code=version_conflict`，`error.details={state, version}` 为最新服务端快照，客户端应合并后重试，不能盲目覆盖。
+- `GET /api/insights/peer-scene-counts?week=YYYY-MM-DD` 改为公开脱敏统计，仅接受近八周的上海时区周一。默认窗口截止当前时间，历史周截止该周结束；均回溯30天，不再只统计单周。
+- 人数按七簇跨场景去重，排除非在用家长；保留 `week_start/min_n/items` 字段，并新增完整七簇 `clusters`。不足10人返回 `n:null/status:insufficient_data` 且不进入 items；其余向下取整到十位，减少日间抖动，不虚构冷启动人数。
+- `POST /api/insights/peer-resonance`：公开，只接受 `{cluster_id:"CL-01"}`，拒绝 UGC 附加字段；单向加一，不返回精确计数，每个来源IP每天最多7次，限流失效返回503，超限429。仅保存簇/日期汇总，共鸣次数不冒充独立人数。
+- 上述分诊、`/content-map/library/phrases/posters/perfectionism-grid`、`/cards`、`/cards/quick`、同行 GET 返回弱 ETag 与 `Cache-Control: public, max-age=300`；匹配 `If-None-Match` 返回304。后台 `include_unapproved` 预览及错误响应不进入公共缓存。
+- 说法库唯一编辑源为 `content/phrase_library_source.md`；运行 `python -B backend/scripts/build_phrase_library.py` 生成250句、80组换法、60条原声，`--check` 检查漂移，`--source` 可指定校验源稿。保留历史编号、字段与原始内容，增量保留待临床审校标记。
+- 内容进程启动预热只读解析快照；文件 mtime/size 变化或 `clear_parsed_content_cache()` 自动/显式失效。仅显式 `CONTENT_GOVERNANCE_PUBLISH_ENABLED=1` 才查数据库发布制品，默认不查；发布制品现有完整性校验保留。
+- 本工单只交付后端与共享合同，前端首页和双端工坊消费接口由总控继续接入；生产迁移、临床审校、上线均未执行。
+
 ## 2026-12-01 W2-01 统一安全分流
 
 - 温度计 POST 支持 `intensity_level=0..10` 整数及可选 `scene_cluster`；0–7 不因温度升级，8–10 至少 medium 并先着陆 60 秒。
@@ -2750,7 +2769,7 @@ canonical v1 按字段名排序，保留显式空值，时间字段归一为 UTC
 - 急救卡：`GET /api/cards/quick` 不要求登录，只返回 `version`、`ai_notice`、分组和每张卡的 `id/title/duration_minutes/audio_file_id`，不返回正文；配置引用的卡必须存在、启用且为 `production_approved`。产品事件新增 `quick_card_started`、`quick_card_completed` 和 `quick_group`（heat/after）。
 - 温度计刻度：`GET /api/thermometer-anchors` 不要求登录，登录时额外返回 `mine`；`PUT /api/thermometer-anchors/me` 要登录，level 0–10、每条文字最多 40 字、最多 3 条，存 `records.module_type=thermometer_anchor`，每人只留一条，审计只记条数。
 - 个人基线：`GET /api/insights/baseline` 要登录；第一条温度计记录满 14 天且近 28 天至少 6 条才返回 `available=true`，给出中位数、Q1、Q3；否则返回还差的天数和条数。
-- 同场景人数：`GET /api/insights/peer-scene-counts?week=YYYY-MM-DD` 要登录，周为北京时间周一；只返回本周记录人数不少于 10 的场景，不输出个人记录。
+- 同场景人数：以本页 W4-01 小节为准，现为免登录七簇30天滚动统计，保留10人隐私阈值，不输出个人记录。
 - 深度报告：`GET /api/deep-report/preview`、`POST /api/deep-report`、`GET /api/deep-report/latest` 要登录；30 天内至少 8 条日记才可生成，各节有独立门槛；同一天重复 POST 返回同一份快照，快照存 `records.module_type=deep_report`；高风险时第一节为支持信息。生产环境在 `COMMERCE_ENABLED` 打开前三个接口返回 404，没有权益时 POST 返回 403 `entitlement_required`。
 - 付费：`COMMERCE_ENABLED` 默认 0，关闭时全部 `/api/commerce/*` 返回 404。`GET /api/commerce/skus`、`POST /api/commerce/orders`、`GET /api/commerce/orders/<id>`、`GET /api/commerce/entitlements/me`、`POST /api/commerce/notify/wechat-virtual`、`POST /api/commerce/mock/pay`（仅非生产）、`POST /api/commerce/orders/<id>/refund`（仅 admin）。金额只按 `content/commerce_skus.json` 计算；订单状态只允许 created→paid→delivered 和 paid/delivered→refunded、created→closed；支付通知按 `out_trade_no` 幂等，重复通知不重复发货。
 - 内容分流：`GET /api/content-map/next-step?id=类型:编号` 不要求登录，只返回已发布条目的下一步；`risk_level=high` 返回空列表；编号格式为 `card:`、`course:`、`video:`、`article:`、`story:`、`worksheet:`。

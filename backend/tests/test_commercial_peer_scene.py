@@ -49,7 +49,7 @@ def _insert_diary(database, user_id, scene, created_at):
         conn.commit()
 
 
-def test_peer_scene_counts_hides_small_groups_and_requires_login(tmp_path):
+def test_peer_scene_counts_aggregates_seven_clusters_without_login(tmp_path):
     app = _fresh_app(tmp_path)
     client = app.test_client()
     _, headers = _register(client, "peer-scene")
@@ -69,7 +69,7 @@ def test_peer_scene_counts_hides_small_groups_and_requires_login(tmp_path):
         conn.execute("UPDATE users SET role = 'student' WHERE id LIKE 'peer-student-%'")
         conn.commit()
 
-    assert client.get("/api/insights/peer-scene-counts").status_code == 401
+    assert client.get("/api/insights/peer-scene-counts").status_code == 200
 
     response = client.get("/api/insights/peer-scene-counts", headers=headers)
 
@@ -77,11 +77,16 @@ def test_peer_scene_counts_hides_small_groups_and_requires_login(tmp_path):
     data = response.get_json()["data"]
     assert data["week_start"] == monday.isoformat()
     assert data["min_n"] == 10
-    assert data["items"] == [{"scene": "作业拖延", "n": 10}]
+    assert data["items"] == [
+        {"scene": "作业考分催不动", "cluster_id": "CL-01", "n": 10},
+        {"scene": "睡前手机拉扯烦", "cluster_id": "CL-03", "n": 10},
+    ]
+    assert len(data["clusters"]) == 7
 
     invalid = client.get("/api/insights/peer-scene-counts?week=2026-11-08", headers=headers)
     assert invalid.status_code == 400
 
-    empty = client.get("/api/insights/peer-scene-counts?week=2026-10-05", headers=headers)
+    last_week = (monday - timedelta(weeks=1)).isoformat()
+    empty = client.get("/api/insights/peer-scene-counts?week=" + last_week, headers=headers)
     assert empty.status_code == 200
     assert empty.get_json()["data"]["items"] == []

@@ -24,6 +24,7 @@ from services.content_map_service import (
 from services.redis_service import hash_component
 from services.media_url_service import resolve_poster_image
 from services.request_rate_limit_service import rate_limit as database_rate_limit
+from services.content_loader import load_required_content
 
 POSTER_EDITIONS = {"watercolor", "celadon"}
 POSTER_ID_RE = re.compile(r"^K-(?:0[1-9]|[1-5]\d|6[0-4])$")
@@ -34,6 +35,27 @@ WRITING_FEEDBACK_DEFAULT_WINDOW_SECONDS = 60
 
 
 bp = Blueprint("content_map", __name__, url_prefix="/api/content-map")
+
+
+def triage_cluster_config():
+    payload = load_required_content("scene_cluster_triage_routing.json")
+    return {
+        "version": payload["version"],
+        "enabled_for_production": payload["enabled_for_production"],
+        "review_status": payload["review_status"],
+        "boundary_notice": payload["methodology_boundary_notice"],
+        "temperature_bands": payload["triage_entry_design"]["temperature_bands"],
+        "safety_redline_interceptor": payload["safety_redline_interceptor"],
+        "scene_clusters": [
+            {key: cluster[key] for key in ("cluster_id", "button_label", "member_scenarios", "routes_by_temperature")}
+            for cluster in payload["scene_clusters"]
+        ],
+    }
+
+
+@bp.get("/triage-clusters")
+def get_triage_clusters():
+    return ok(triage_cluster_config())
 
 
 def _writing_feedback_rate_limit_config() -> tuple[int, int]:

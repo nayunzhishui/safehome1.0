@@ -33,6 +33,8 @@ REQUIRED_HEALTH_TABLES = [
     "assessment_results",
     "emotion_diaries",
     "emotion_thermometer",
+    "perfectionism_states",
+    "peer_resonance_counts",
     "feedback_results",
     "student_profiles",
     "risk_review_records",
@@ -1911,30 +1913,36 @@ class ContentArtifactIntegrityError(RuntimeError):
 
 
 def clear_content_artifact_cache() -> None:
+    from services.content_loader import clear_parsed_content_cache
+
+    clear_parsed_content_cache()
     with _CONTENT_CACHE_LOCK:
         _CONTENT_ARTIFACT_CACHE.clear()
         _CONTENT_FILE_CACHE.clear()
 
 
 def load_content_text(filename: str, conn=None) -> str:
+    from services.content_loader import governance_publish_enabled
+
     if conn is None:
         conn = getattr(_ACTIVE_CONNECTION, "connection", None)
-    try:
-        with nullcontext(conn) if conn is not None else get_connection() as conn:
-            row = conn.execute(
-                """
-                SELECT a.payload_text, a.artifact_hash, a.status
-                FROM content_active_artifacts p
-                JOIN content_release_artifacts a ON a.id = p.artifact_id
-                WHERE p.filename = ?
-                """,
-                (filename,),
-            ).fetchone()
-    except Exception as exc:
-        message = str(exc).lower()
-        if "no such table" not in message and "doesn't exist" not in message:
-            raise
-        row = None
+    row = None
+    if governance_publish_enabled():
+        try:
+            with nullcontext(conn) if conn is not None else get_connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT a.payload_text, a.artifact_hash, a.status
+                    FROM content_active_artifacts p
+                    JOIN content_release_artifacts a ON a.id = p.artifact_id
+                    WHERE p.filename = ?
+                    """,
+                    (filename,),
+                ).fetchone()
+        except Exception as exc:
+            message = str(exc).lower()
+            if "no such table" not in message and "doesn't exist" not in message:
+                raise
     if row is not None:
         payload_text = str(row["payload_text"])
         artifact_hash = str(row["artifact_hash"])
@@ -1972,7 +1980,9 @@ def load_content_text(filename: str, conn=None) -> str:
 
 
 def load_content_json(filename: str, conn=None) -> dict:
-    return json.loads(load_content_text(filename, conn=conn))
+    from services.content_loader import load_parsed_content
+
+    return load_parsed_content(filename, conn=conn)
 
 
 TRAINING_CARD_COLUMNS = (
