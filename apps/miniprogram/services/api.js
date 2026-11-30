@@ -760,6 +760,11 @@ function createSafeHomeApi(options = {}) {
       return request(API_ENDPOINTS.cards);
     },
 
+    // 单张训练卡详情；生产环境未过临床审校的卡返回 404，调用方需自行兜底。
+    getCardDetail(cardId) {
+      return request(`${API_ENDPOINTS.cards}/${encodeURIComponent(String(cardId || ""))}`);
+    },
+
     recommendCards(params = {}) {
       return request(
         `${API_ENDPOINTS.cardsRecommend}${queryString({

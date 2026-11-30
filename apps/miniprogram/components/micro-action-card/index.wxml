@@ -1,0 +1,98 @@
+<view wx:if="{{card}}" class="micro" role="region" aria-label="今天的 3 分钟小动作：{{card.title}}">
+  <button wx:if="{{grounding}}" class="micro-help" aria-label="需要时，免费紧急求助，打开紧急安全指引" bindtap="onEmergency">
+    <p3-icon name="phone" size="20" tone="warm" />
+    <text class="micro-help__text">需要时，免费紧急求助</text>
+    <p3-icon name="chevron-right" size="18" tone="warm" />
+  </button>
+
+  <view class="micro-head">
+    <text class="micro-kicker">{{grounding ? '先离场 60 秒，让身体落地' : '今天只做这一个 3 分钟小动作'}}</text>
+    <text class="micro-title" role="heading" aria-level="2">{{card.title}}</text>
+  </view>
+
+  <!-- 第 1 格：正常化共鸣 -->
+  <view class="micro-cell">
+    <text class="micro-normalize">{{card.normalize}}</text>
+    <text wx:if="{{card.why}}" class="micro-why">{{card.why}}</text>
+  </view>
+
+  <!-- 第 2 格：仅音频真实就绪时才出现播放；否则 60 秒纯文本呼吸节拍 -->
+  <view class="micro-cell" aria-label="60 秒跟练">
+    <block wx:if="{{card.audioReady && card.audioSrc && !audioFailed}}">
+      <text class="micro-label">跟着语音做一遍</text>
+      <button class="p3-btn p3-btn--secondary" aria-pressed="{{audioPlaying}}" bindtap="toggleAudio">{{audioPlaying ? '停止播放' : '播放语音'}}</button>
+    </block>
+    <block wx:else>
+      <text class="micro-label">60 秒呼吸节拍</text>
+      <view class="micro-breath micro-breath--{{breath.phase}}" aria-live="polite">
+        <text class="micro-breath__label">{{breath.label}}</text>
+        <text wx:if="{{breath.round > 0 && breath.phase !== 'done'}}" class="micro-breath__meta">第 {{breath.round}} / 6 轮 · 还剩 {{breath.remaining}} 秒</text>
+      </view>
+      <view class="micro-row">
+        <button class="p3-btn p3-btn--secondary micro-row__main" bindtap="toggleBreath">{{breath.running ? '暂停' : (breath.phase === 'idle' || breath.phase === 'done' ? '跟着呼气 60 秒' : '继续')}}</button>
+        <button wx:if="{{breath.phase !== 'idle'}}" class="p3-btn p3-btn--quiet micro-row__side" bindtap="resetBreath">重来</button>
+      </view>
+    </block>
+  </view>
+
+  <!-- 第 3 格：三步动手 + 孩子冷脸退路 -->
+  <view class="micro-cell" aria-label="三步照着做">
+    <text class="micro-label">{{card.loading ? '正在取这张卡的步骤' : '照着做三步'}}</text>
+    <view class="micro-steps" role="list">
+      <view wx:for="{{card.steps}}" wx:key="*this" class="micro-step" role="listitem">
+        <text class="micro-step__num" aria-hidden="true">{{index + 1}}</text>
+        <text class="micro-step__text">{{item}}</text>
+      </view>
+    </view>
+    <text class="micro-cold">{{card.coldLine}}</text>
+    <view class="micro-links">
+      <button wx:if="{{card.swapLabel}}" class="p3-link micro-link" bindtap="onSwap">{{card.swapLabel}}</button>
+      <button wx:if="{{!card.fallback}}" class="p3-link micro-link" bindtap="onDetail">查看完整卡片</button>
+    </view>
+  </view>
+
+  <!-- 第 4 格：同行计数 + 我也是 -->
+  <view wx:if="{{peer}}" class="micro-cell micro-peer">
+    <text class="micro-peer__text">{{peer.text}}</text>
+    <button
+      class="micro-peer__btn {{peer.resonated ? 'micro-peer__btn--on' : ''}}"
+      aria-pressed="{{peer.resonated}}"
+      disabled="{{peer.busy}}"
+      bindtap="onResonate"
+    >
+      <p3-icon wx:if="{{peer.resonated}}" name="check" size="18" tone="primary" />
+      <text>{{peer.resonated ? '你也在' : '我也是'}}</text>
+    </button>
+  </view>
+
+  <!-- 第 5 格：练后再滑温度 + 3/7 次图谱进度 + 单次提醒 -->
+  <view class="micro-cell" aria-label="做完再看看紧绷分">
+    <view class="micro-after__head">
+      <text class="micro-label">做完后，现在的紧绷分</text>
+      <text class="micro-after__value">{{afterSet ? afterValue + ' 分' : '滑一下'}}</text>
+    </view>
+    <p3-intensity-slider min="0" max="10" value="{{afterValue}}" unset="{{!afterSet}}" aria-label="练后紧绷分，0 到 10" bind:change="onAfterChange" />
+    <view class="micro-scale" aria-hidden="true">
+      <text>0 很平稳</text>
+      <text>10 快顶不住</text>
+    </view>
+    <button class="p3-btn p3-btn--primary" disabled="{{!afterSet || saving}}" loading="{{saving}}" bindtap="onRecord">记下这次降温</button>
+    <text wx:if="{{afterMessage}}" class="micro-after__msg" role="status">{{afterMessage}}</text>
+
+    <view wx:if="{{progress}}" class="micro-progress" aria-label="个人养育压力模式图谱进度">
+      <view class="micro-progress__track" aria-hidden="true">
+        <view class="micro-progress__fill" style="width: {{progress.percent}}%;"></view>
+        <view class="micro-progress__mark micro-progress__mark--initial"></view>
+      </view>
+      <text class="micro-progress__text">{{progress.text}}</text>
+      <button wx:if="{{progress.showWeekly}}" class="p3-link micro-link" bindtap="onWeekly">查看我的模式图谱</button>
+    </view>
+
+    <button class="micro-remind" role="switch" aria-checked="{{reminderOn}}" bindtap="onReminder">
+      <view class="micro-remind__box {{reminderOn ? 'micro-remind__box--on' : ''}}" aria-hidden="true">
+        <p3-icon wx:if="{{reminderOn}}" name="check" size="18" tone="primary" />
+      </view>
+      <text class="micro-remind__text">明天此时轻轻提醒我一次</text>
+    </button>
+  </view>
+</view>

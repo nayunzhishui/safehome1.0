@@ -1,14 +1,11 @@
 {
-  "navigationBarTitleText": "安心陪伴",
+  "navigationBarTitleText": "此刻",
   "navigationStyle": "custom",
   "usingComponents": {
-    "journey-action-card": "/components/journey-action-card/index",
-    "onboarding-guide": "/components/onboarding-guide/index",
+    "micro-action-card": "/components/micro-action-card/index",
     "p3-icon": "/components/p3-icon/index",
-    "p3-section-header": "/components/p3-section-header/index",
-    "p3-thermometer": "/components/p3-thermometer/index",
-    "quick-card-entry": "/components/quick-card-entry/index",
-    "quick-card-player": "/components/quick-card-player/index",
-    "quick-route-chooser": "/components/quick-route-chooser/index"
+    "p3-intensity-slider": "/components/p3-intensity-slider/index",
+    "page-state": "/components/page-state/index",
+    "safety-confirm-card": "/components/safety-confirm-card/index"
   }
 }

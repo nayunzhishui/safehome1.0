@@ -37,15 +37,9 @@ Page({
     ],
     boundaries: [
       "这里不会给孩子或家长下诊断结论。",
-      "高风险内容需要优先寻求人工支持或专业帮助。",
+      "高风险情况请优先联系身边可信赖的人、当地紧急服务（110、120）或 12356 心理援助热线。",
       "每次只完成一个小步骤，也算是在练习陪伴能力。",
     ],
-  },
-
-  onLoad(options = {}) {
-    if (options && options.section === "usage-map" && typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
-      wx.pageScrollTo({ selector: "#usage-map", duration: 0 });
-    }
   },
 
   openAssessment() {

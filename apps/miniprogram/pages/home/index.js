@@ -1,690 +1,573 @@
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 「此刻」首页（W4-03 · DEF-02/03/20/24/25/26）：5 秒 2 步免打字分诊 → 今日唯一 1 张 3 分钟微动作卡。
+// 首屏只发 1 个请求 GET /api/home/bootstrap（匿名也返回 200）；簇列表先用同源离线兜底包渲染，杜绝白屏。
+// 高紧绷（8–10）或风控要求确认时，先走「1 句安全确认卡」，再推 60 秒躯体落地卡；整页不挂任何付费元件。
 const { createSafeHomeApi } = require("../../services/api");
-const { captureAuthSession, isCurrentAuthSession, isLoggedIn, requireLogin } = require("../../utils/authGuard");
-const { loadQuickCards } = require("../../utils/quickCards");
-const quickCardStore = require("../../utils/quickCardStore");
-const { VERSION: SERVICE_CONSENT_VERSION, hasLocalNotice, latest: latestConsent, agreed: consentAgreed } = require("../../utils/serviceConsent");
+const { captureAuthSession, isCurrentAuthSession, isLoggedIn } = require("../../utils/authGuard");
 const { buildGreeting } = require("../../utils/greeting");
 const { navMetrics } = require("../../utils/nav-metrics");
-const {
-  SPECIALTY_HALL_ITEMS,
-  TOOLBOX_ENTRIES,
-  USAGE_MAP_VERSION,
-  USAGE_MAP_STORAGE_KEY,
-} = require("../../utils/entryGuidance");
+const rules = require("../../utils/generatedRiskRules");
+const triageBundle = require("../../utils/generatedTriageClusters");
+const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
+
 const PRIVACY_NOTICE_VERSION = "2026.10-privacy-notice-v1";
 const PRIVACY_NOTICE_KEY = "safehome_privacy_notice_seen";
-// The spotlight tour (components/onboarding-guide, ported from the
-// codex/cloudrun-login-onboarding branch) runs once after the privacy reminder is
-// acknowledged; “重看使用教程” replays it, and the longer three-step guide stays
-// under “如何开始”. It only points at entries and never records consent.
-const HOME_TOUR_VERSION = "2026.10-home-tour-v1";
-const HOME_TOUR_KEY = "safehome_home_tour_seen";
-const HOME_TOUR_STEPS = [
-  { selector: "#guide-today", title: "此刻稳住 · 日常情绪应急箱", text: "这里放着随时能用的日常工具：“今天的一小步”和“3 秒急救”帮你在情绪刚起浪时先降降温；还没登录时，它会先带你登录。" },
-  { selector: "#guide-capture", title: "记录与了解自己，选一个就行", text: "想处理刚发生的事，点“写日记”大约 3 分钟；想了解当下状态，点“测一测”约 5 分钟；没时间写时，点上方“情绪温度计”记一个刻度也可以。" },
-  { selector: "#guide-specialty", title: "专项陪伴大厅 · 慢工松动老问题", text: "遇到睡前总自责、长期睡不好、沟通卡壳等反复踩坑的问题，可以进“专项陪伴大厅”挑一个方向，用 2–4 周按自己的节奏慢慢松动，随时可换、没有连续打卡压力。" },
-  { selector: "#guide-start", title: "想看完整两层用法", text: "页面顶部“1 分钟使用地图”和底部“三步开始”都讲清了日常应急箱与专项陪伴的区别，拿不准从哪开始还可以点“30 秒帮我选”。" },
-  { tabBarIndex: 1, title: "全部日常训练卡在这里", text: "底部的“训练”收着全部日常情绪训练卡，按自己的节奏选一个，做完记下感受。" },
-  { selector: "#guide-emergency", title: "遇到危险，先找现实帮助", text: "“紧急求助”是免费的安全指引，按情况列出 12356、120、110、12338 一键拨号。心安处不提供人工支持与实时值班，紧急时请直接拨打电话。" },
-  { selector: "#guide-replay", title: "随时可以重看", text: "点“重看使用教程”可以再走一遍。教程只介绍入口，不会替你填写、提交或同意任何用途。" },
-];
-const TAB_COUNT = 4;
-// 常用入口与页尾链接是页面配置（Figma 643:553、643:607），模板只循环渲染。
-const QUICK_ACTIONS = [
-  { key: "diary", icon: "diary", badge: "warm", title: "写日记", subtitle: "得到支持性反馈" },
-  { key: "assessment", icon: "check", badge: "soft", title: "测一测", subtitle: "了解此刻状态" },
-  { key: "weekly", icon: "calendar", badge: "soft", title: "本周复盘", subtitle: "看看这一周" },
-];
+const RESONANCE_KEY = "safehome_peer_resonance";
+const REMINDER_KEY = "safehome_gentle_reminder_once";
+const LOCAL_RECORDS_KEY = "safehome_home_micro_records";
+const MAX_LOCAL_RECORDS = 30;
+const HIGH_MIN = 8;
+const RECORD_DEBOUNCE_MS = 1500;
+const HOUR_MS = 3600 * 1000;
 
-function heroLayout() {
-  const nav = navMetrics();
-  return {
-    offset: Math.max(0, Math.round(nav.offset)),
-    greetingTop: Math.round(nav.navBottom + 12),
-    bellTop: Math.round(nav.capsuleCenter - 18),
-  };
-}
-
-function thermometerCountText(loginRequired, ready, count) {
-  if (loginRequired) return "登录后记录";
-  if (!ready) return "记录次数待更新";
-  return `今天已记 ${count} 次`;
-}
-const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
-
-function trackJourneyEvent(eventName, journey, status, extra = {}) {
-  if (!journey || journey.type === "login_required") return;
-  const clientEventId = [eventName, journey.type || "unknown", journey.sourceId || "none", formatLocalDate(new Date())].join(":");
-  api.trackProductEvent(eventName, {
-    action: journey.type,
-    stage: journey.type === "read_feedback" || journey.type === "read_message" ? "message" : "journey",
-    status,
-    source: "today_journey",
-    ...extra,
-  }, clientEventId).catch(() => {});
-}
-
-function formatLocalDate(date) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-const JOURNEY_STATE_LABELS = {
-  ready: "可以继续",
-  paused: "已暂停",
-  completed: "今日完成",
-  not_due: "按节奏进行",
+// 第 1 格：每簇一句不评判的正常化共鸣（≤25 字）。
+const NORMALIZE = {
+  "CL-01": "催到这一步还在坚持，说明你很在意他。",
+  "CL-02": "早上兵荒马乱很正常，你已经在尽力了。",
+  "CL-03": "睡前的拉扯最磨人，累了也很正常。",
+  "CL-04": "被顶回来会难受，这不代表你做错了。",
+  "CL-05": "看到通知心里一紧，很多家长都会这样。",
+  "CL-06": "两头压着喘不过气，不是你不够好。",
+  "CL-07": "这一刻火气顶上来，说明你已经扛了很久。",
 };
+const DEFAULT_NORMALIZE = "这一刻不好受，先照顾好你自己。";
+const COLD_LINE = "如果孩子没回应、摆冷脸：先退半步，留一句“等你缓一缓我们再聊”就够了。";
+// 卡片正文取不到（离线或未过审）时的通用三步，只含安全的躯体降温动作。
+const GENERIC_STEPS = [
+  "先停下手里的事，两只脚踩稳地面。",
+  "慢慢呼气三次，让呼气比吸气长一些。",
+  "用比刚才低一点的声音说一句短话，或先去喝口水。",
+];
 
-function formatTodayJourney(payload) {
-  const action = payload && payload.primary_action ? payload.primary_action : null;
-  if (!action) {
-    return null;
-  }
-  const state = payload.state || "ready";
-  return {
-    state,
-    stateLabel: JOURNEY_STATE_LABELS[state] || "可以继续",
-    type: action.type || "continue",
-    title: action.title || "继续今天的一小步",
-    description: action.description || "选择一个现在容易完成的小动作。",
-    buttonLabel: action.button_label || "继续",
-    url: action.url || "",
-    sourceType: action.source_type || "",
-    sourceId: action.source_id || "",
-    estimatedMinutes: action.estimated_minutes || null,
-    metaText: action.estimated_minutes ? `约 ${action.estimated_minutes} 分钟` : "按自己的节奏",
-    actionAriaLabel: `${action.button_label || "继续"}：${action.title || "今天的一小步"}`,
-    boundaryNotice: payload.boundary_notice || "这只是一个可选建议，可按自己的节奏决定是否继续。",
-  };
-}
-
-function hasDraftContent(stored) {
-  if (!stored) return false;
-  if (typeof stored === "string") return !!stored.trim();
-  if (typeof stored !== "object") return false;
-  if (String(stored.draftText || "").trim()) return true;
-  if (String(stored.narration || "").trim() || (Array.isArray(stored.strokes) && stored.strokes.length)) return true;
-  if (Object.values(stored.answers || {}).some(value => String(value || "").trim())) return true;
-  return Object.values(stored.reflectionAnswers || {}).some((value) => String(value || "").trim());
-}
-
-function findLocalDraftAction() {
-  const ownerId = String((wx.getStorageSync("auth_user") || {}).id || "");
-  if (!ownerId) return null;
-  const ownerSuffix = `:user:${encodeURIComponent(ownerId)}`;
-  let keys = [];
+function readStorage(key, fallback) {
   try {
-    const storageInfo = wx.getStorageInfoSync();
-    keys = Array.isArray(storageInfo.keys) ? storageInfo.keys.filter(key => key.endsWith(ownerSuffix)) : [];
+    const value = wx.getStorageSync(key);
+    return value === "" || value === undefined || value === null ? fallback : value;
   } catch (error) {
-    return null;
+    return fallback;
   }
+}
 
-  for (const key of keys) {
-    if (!key.startsWith("safehome:programDraft:")) continue;
-    const stored = wx.getStorageSync(key);
-    if (!hasDraftContent(stored)) continue;
-    const parts = key.split(":");
-    const programId = parts[2];
-    const sessionNo = parts[3];
-    if (!programId || !sessionNo) continue;
-    return {
-      state: "ready",
-      primary_action: {
-        type: "continue_program_draft",
-        title: "继续未完成的项目记录",
-        description: "本机还有一份未提交的项目草稿，可以接着填写。",
-        button_label: "继续填写",
-        url: `/subpackages/tools/pages/program-detail/index?id=${encodeURIComponent(programId)}&session=${encodeURIComponent(sessionNo)}`,
-        source_type: "local_draft",
-        source_id: key,
-        estimated_minutes: 3,
-      },
-      boundary_notice: "草稿只保存在本机，提交前不会发送其中的文字。",
-    };
+function writeStorage(key, value) {
+  try {
+    wx.setStorageSync(key, value);
+  } catch (error) {
+    // 本机存储失败不影响当次使用。
   }
-  return null;
+}
+
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+function bandFor(temperature) {
+  if (temperature <= 3) return "0_to_3_low";
+  if (temperature <= 7) return "4_to_7_mid";
+  return "8_to_10_high";
+}
+
+function validClusters(raw) {
+  const list = raw && Array.isArray(raw.scene_clusters) ? raw.scene_clusters : [];
+  const usable = list.filter((item) => item && item.cluster_id && item.button_label && item.routes_by_temperature);
+  return usable.length ? usable : triageBundle.scene_clusters;
+}
+
+function clusterOptions(clusters, selectedId) {
+  return clusters.map((item) => ({ id: item.cluster_id, label: item.button_label, selected: item.cluster_id === selectedId }));
+}
+
+function peerText(peerCounts, cluster) {
+  const list = peerCounts && Array.isArray(peerCounts.clusters) ? peerCounts.clusters : [];
+  const minN = (peerCounts && Number(peerCounts.min_n)) || 10;
+  const entry = list.find((item) => item && item.cluster_id === cluster.cluster_id);
+  const n = entry ? Number(entry.n) : 0;
+  if (entry && entry.status === "ok" && Number.isFinite(n) && n >= minN) {
+    return `近 30 天，有 ${n}+ 位家长也卡在「${entry.scene || cluster.button_label}」`;
+  }
+  return "很多家长也常卡在这一步，你不用一个人硬扛。";
+}
+
+function progressView(pattern, loggedIn) {
+  if (!loggedIn) {
+    return { percent: 0, text: "登录后，每次记录都会算进 3/7 次《个人养育压力模式图谱》进度，永不清零。", showWeekly: false };
+  }
+  const p = pattern || {};
+  const count = Math.max(0, Number(p.record_count) || 0);
+  const initial = Number(p.initial_threshold) || 3;
+  const deep = Number(p.deepened_threshold) || 7;
+  const percent = Math.min(100, Math.round((count / deep) * 100));
+  if (count < initial) return { percent, text: `已记录 ${count} 次，再记 ${initial - count} 次，点亮你的初版模式图谱。`, showWeekly: false };
+  if (count < deep) return { percent, text: `已记录 ${count} 次，初版图谱已点亮，累计 ${deep} 次解锁深化版。`, showWeekly: true };
+  return { percent: 100, text: `已记录 ${count} 次，深化版模式图谱已就绪。`, showWeekly: true };
+}
+
+function cardView(options) {
+  const { cardId, cluster, route, detail, loading, swapLabel } = options;
+  const steps = detail && Array.isArray(detail.steps)
+    ? detail.steps.map((s) => String(s || "").trim()).filter(Boolean).slice(0, 3)
+    : [];
+  const audioSrc = detail ? String(detail.audio_url || detail.audio_file_id || detail.file_id || "") : "";
+  return {
+    id: cardId,
+    title: (detail && (detail.user_facing_title || detail.title)) || (loading ? "正在准备这张小卡" : "先让自己缓一缓"),
+    normalize: NORMALIZE[cluster.cluster_id] || DEFAULT_NORMALIZE,
+    why: (route && route.why_this_card) || "",
+    steps: steps.length ? steps : GENERIC_STEPS,
+    coldLine: COLD_LINE,
+    audioReady: Boolean(detail && detail.audio_ready === true && audioSrc),
+    audioSrc,
+    swapLabel: swapLabel || "",
+    loading: Boolean(loading),
+    fallback: !detail,
+  };
 }
 
 Page({
   data: {
     ...buildGreeting(new Date()),
-    hero: { offset: 0, greetingTop: 100, bellTop: 48 },
-    quickActions: QUICK_ACTIONS,
-    specialtyHallItems: SPECIALTY_HALL_ITEMS,
-    toolboxEntries: TOOLBOX_ENTRIES,
-    toolboxExpanded: false,
-    quickChooserOpen: false,
-    usageMapBannerVisible: false,
-    homeLoginRequired: false,
+    heroTop: 100,
+    prompts: triageBundle.prompts,
     privacyNoticeVisible: true,
-    tourVisible: false,
-    tourIndex: 0,
-    tourTotal: 0,
-    tourRect: null,
-    tourStep: {},
-    tourPosition: { top: 80 },
-    todayRecordCount: 0,
-    todayRecordCountReady: false,
-    thermometerRecordCount: 0,
-    thermometerRecordReady: false,
-    thermometerLatest: 0,
-    thermometerCountText: "记录次数待更新",
-    unreadMessageCount: 0,
+    recoveryVisible: false,
+    recoveryBusy: false,
+    reminderNoticeVisible: false,
+    clusters: clusterOptions(triageBundle.scene_clusters, ""),
+    selectedClusterId: "",
+    tempValue: 0,
+    tempSet: false,
+    flow: "pick", // pick → temp → card（grounding 时同一张卡带紧急求助行）
+    grounding: false,
+    card: null,
+    peer: null,
+    progress: null,
+    loggedIn: false,
+    afterValue: 0,
+    afterSet: false,
+    saving: false,
+    afterMessage: "",
+    reminderOn: false,
+    confirmShow: false,
+    confirmCard: null,
     homeOverviewError: "",
-    latestRecord: null,
-    latestRecordReady: false,
-    latestRecordError: "",
-    todayJourney: null,
-    todayJourneyLoading: true,
-    todayJourneyError: "",
-    // B1 急救卡浮层（docs/11_商业化开发/开发框架.md 第 3 节）
-    quickCard: { show: false, group: "heat", cards: [], loadError: false, loggedIn: false, saveMessage: "" },
-    pendingQuickSyncCount: 0,
+    disclaimer: triageBundle.non_medical_disclaimer,
   },
 
   onLoad() {
-    this.setData({ hero: heroLayout() });
-  },
-
-  async hasSilentCheckinConsent() {
-    if (!hasLocalNotice()) return false;
-    if (typeof wx.getPrivacySetting === "function") {
-      const needAuth = await new Promise((resolve) => {
-        wx.getPrivacySetting({
-          success: (res) => resolve(Boolean(res && res.needAuthorization)),
-          fail: () => resolve(true),
-        });
-      });
-      if (needAuth) return false;
-    }
-    const payload = await api.listConsentRecords().catch(() => null);
-    const items = (payload && Array.isArray(payload.items)) ? payload.items : [];
-    if (!items.length) return false;
-    const current = latestConsent(items, "service_data");
-    const withdrawal = Math.max(0, ...items
-      .filter((item) => item.consent_type === "service_data" && !consentAgreed(item))
-      .map((item) => Number(item.event_version || 0)));
-    const matching = items.find((item) => item.consent_type === "service_data"
-      && consentAgreed(item)
-      && item.consent_version === SERVICE_CONSENT_VERSION
-      && item.purpose === "practice_checkin"
-      && Number(item.event_version || 0) > withdrawal);
-    return Boolean(consentAgreed(current) && matching);
+    this._clusters = triageBundle.scene_clusters;
+    this._cardCache = {};
+    this._cardToken = 0;
+    const nav = navMetrics();
+    this.setData({ heroTop: Math.round(nav.navBottom + 12) });
   },
 
   onShow() {
-    this._homeHidden = false;
-    this.setData(buildGreeting(new Date()));
-    if (!this._homeSession || !isCurrentAuthSession(this._homeSession)) {
-      this.setData({
-        todayRecordCount: 0, todayRecordCountReady: false,
-        thermometerRecordCount: 0, thermometerRecordReady: false, thermometerLatest: 0,
-        thermometerCountText: thermometerCountText(false, false, 0), unreadMessageCount: 0,
-        homeOverviewError: "", latestRecord: null, latestRecordReady: false, latestRecordError: "",
-        todayJourney: null, todayJourneyLoading: false, todayJourneyError: "",
-      });
+    const loggedIn = isLoggedIn();
+    if (!this._session || !isCurrentAuthSession(this._session)) {
+      this._bootstrap = null;
+      this._triageRecorded = false;
     }
-    this._homeSession = captureAuthSession();
-    const privacyNoticeVisible = wx.getStorageSync(PRIVACY_NOTICE_KEY) !== PRIVACY_NOTICE_VERSION;
-    const usageMapBannerVisible = !privacyNoticeVisible && wx.getStorageSync(USAGE_MAP_STORAGE_KEY) !== USAGE_MAP_VERSION;
-    const pendingCount = isLoggedIn() ? quickCardStore.listPending().length : 0;
-    this.setData({ privacyNoticeVisible, usageMapBannerVisible, pendingQuickSyncCount: pendingCount });
-    this.refreshHomeData();
-    // 没登录时做过的急救卡记录，先静默确认用户已有打卡知情同意再补传；未同意时改由用户主动点击按钮同步，避免 onShow 弹窗死循环。
-    if (isLoggedIn()) {
-      quickCardStore.uploadPendingEvents(api).catch(() => {});
-      if (pendingCount > 0) {
-        this.hasSilentCheckinConsent()
-          .then((ok) => {
-            if (!ok || this._homeHidden || this._homeDisposed) return;
-            return quickCardStore.uploadPending(api).then(() => {
-              if (!this._homeHidden && !this._homeDisposed) {
-                this.setData({ pendingQuickSyncCount: quickCardStore.listPending().length });
-              }
-            });
-          })
-          .catch(() => {});
-      }
-    }
-    if (!privacyNoticeVisible && !this.data.tourVisible && wx.getStorageSync(HOME_TOUR_KEY) !== HOME_TOUR_VERSION) this.startGuide();
-  },
-
-  onHide() {
-    this._homeHidden = true;
-    // Leaving mid-tour closes it without marking it seen, so it resumes next time.
-    if (this.data.tourVisible) { this.setData({ tourVisible: false }); if (wx.showTabBar) wx.showTabBar({ animation: false }); }
-  },
-  onUnload() { this._homeDisposed = true; },
-
-  // 急救卡：第一次点击打开浮层，第二次点分数就开始。没登录也能做，记录先存在手机上。
-  openQuickCard(event) {
-    const group = (event && event.detail && event.detail.group) || "heat";
+    this._session = captureAuthSession();
+    const reminder = readStorage(REMINDER_KEY, null);
+    const now = Date.now();
+    const reminderDue = Boolean(reminder && reminder.enabled && now >= Number(reminder.remind_after) && now <= Number(reminder.remind_after) + 48 * HOUR_MS);
+    if (reminderDue) writeStorage(REMINDER_KEY, { enabled: false, shown_at: now });
     this.setData({
-      quickChooserOpen: false,
-      quickCard: { show: true, group, cards: [], loadError: false, loggedIn: isLoggedIn(), saveMessage: "" },
+      ...buildGreeting(new Date()),
+      loggedIn,
+      privacyNoticeVisible: readStorage(PRIVACY_NOTICE_KEY, "") !== PRIVACY_NOTICE_VERSION,
+      reminderNoticeVisible: reminderDue || this.data.reminderNoticeVisible,
+      reminderOn: Boolean(reminder && reminder.enabled && !reminderDue),
+      progress: progressView(this._bootstrap && this._bootstrap.pattern_progress, loggedIn),
     });
-    loadQuickCards(api, group, (cards, meta = {}) => {
-      if (this.data.quickCard.show && this.data.quickCard.group === group) {
-        this.setData({
-          "quickCard.cards": cards,
-          "quickCard.loadError": Boolean(meta.failed) && !cards.length,
-        });
-      }
-    });
+    this.loadBootstrap();
   },
 
-  retryQuickCard() {
-    const group = (this.data.quickCard && this.data.quickCard.group) || "heat";
-    this.setData({ "quickCard.loadError": false });
-    loadQuickCards(api, group, (cards, meta = {}) => {
-      if (this.data.quickCard.show && this.data.quickCard.group === group) {
-        this.setData({
-          "quickCard.cards": cards,
-          "quickCard.loadError": Boolean(meta.failed) && !cards.length,
-        });
-      }
-    });
+  onUnload() {
+    this._disposed = true;
+    if (this._recordTimer) clearTimeout(this._recordTimer);
+    this._recordTimer = null;
   },
 
-  syncPendingQuickCards() {
-    if (!isLoggedIn() || this._syncingQuickPending) return;
-    this._syncingQuickPending = true;
-    quickCardStore.uploadPending(api)
-      .then((uploaded) => {
-        const remaining = quickCardStore.listPending().length;
-        this.setData({ pendingQuickSyncCount: remaining });
-        if (uploaded > 0 && remaining === 0) {
-          wx.showToast({ title: "已同步未保存记录", icon: "success" });
-        }
+  // ---------- 单请求聚合底座 ----------
+  loadBootstrap() {
+    if (this._bootLoading) return;
+    this._bootLoading = true;
+    api
+      .getHomeBootstrap()
+      .then((data) => {
+        if (this._disposed) return;
+        this.applyBootstrap(data || {});
       })
       .catch((error) => {
-        const msg = (error && (error.code === "consent_declined" || error.code === "consent_required"))
-          ? "尚未同意数据处理说明，暂未同步"
-          : ((error && error.message) || "暂时没能同步，请稍后再试");
-        wx.showToast({ title: msg, icon: "none" });
+        if (this._disposed) return;
+        this.setData({ homeOverviewError: (error && error.message) || "同行数据和图谱进度暂时没取到，分诊和微动作照常可用。" });
       })
       .finally(() => {
-        this._syncingQuickPending = false;
+        this._bootLoading = false;
       });
   },
 
-  closeQuickCard() {
-    if (this.data.quickCard.show) this.setData({ "quickCard.show": false });
-  },
-
-  onQuickCardStarted(event) {
-    const detail = event.detail || {};
-    const metadata = { quick_group: detail.group || "heat" };
-    const clientEventId = `quick_card_started:${detail.card_id || "card"}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    if (!isLoggedIn()) {
-      quickCardStore.addPendingEvent({
-        event_name: "quick_card_started",
-        metadata,
-        client_event_id: clientEventId,
-      });
-      return;
+  applyBootstrap(data) {
+    this._bootstrap = data;
+    this._clusters = validClusters(data.triage_clusters);
+    const safety = data.safety_state && typeof data.safety_state === "object" ? data.safety_state : null;
+    if (safety) safetyState.applyRiskAssessment(safety);
+    const cluster = this.currentCluster();
+    this.setData({
+      homeOverviewError: "",
+      clusters: clusterOptions(this._clusters, this.data.selectedClusterId),
+      recoveryVisible: Boolean(safety && safety.recovery_prompt_eligible === true),
+      progress: progressView(data.pattern_progress, this.data.loggedIn),
+      peer: cluster && this.data.peer ? { ...this.data.peer, text: peerText(data.peer_counts, cluster) } : this.data.peer,
+    });
+    if (safety && safety.needs_confirmation === true && !this.data.confirmShow) {
+      this.openConfirm(safety.confirmation_card);
     }
-    api.trackProductEvent("quick_card_started", metadata, clientEventId).catch(() => {
-      quickCardStore.addPendingEvent({
-        event_name: "quick_card_started",
-        metadata,
-        client_event_id: clientEventId,
-      });
+  },
+
+  retryHomeData() {
+    this.loadBootstrap();
+  },
+
+  currentCluster() {
+    const id = this.data.selectedClusterId;
+    return id ? (this._clusters || []).find((item) => item.cluster_id === id) || null : null;
+  },
+
+  // ---------- Step 1：选画面 ----------
+  selectCluster(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id || id === this.data.selectedClusterId) return;
+    this._triageRecorded = false;
+    this._cardToken += 1;
+    this.setData({
+      selectedClusterId: id,
+      clusters: clusterOptions(this._clusters, id),
+      flow: "temp",
+      tempSet: false,
+      tempValue: 0,
+      card: null,
+      grounding: false,
+      afterSet: false,
+      afterMessage: "",
     });
   },
 
-  onQuickCardCompleted(event) {
-    const detail = event.detail || {};
-    const metadata = { quick_group: detail.group || "heat" };
-    const clientEventId = `quick_card_completed:${detail.card_id || "card"}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    const record = {
-      card_id: detail.card_id,
-      completed: true,
-      emotion_before: detail.emotion_before,
-      emotion_after: detail.emotion_after,
-      client_submission_id: `quick:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
-    };
-    if (!isLoggedIn()) {
-      quickCardStore.addPending(record);
-      quickCardStore.addPendingEvent({
-        event_name: "quick_card_completed",
-        metadata,
-        client_event_id: clientEventId,
-      });
-      this.setData({ "quickCard.saveMessage": "这次记录先存在手机上，登录后会自动保存。" });
+  // ---------- Step 2：滑紧绷分 ----------
+  onTempChange(event) {
+    this.setData({ tempValue: Number(event.detail.value) || 0, tempSet: true });
+  },
+
+  onTempCommit(event) {
+    const value = Math.max(0, Math.min(10, Math.round(Number(event.detail.value) || 0)));
+    this.setData({ tempValue: value, tempSet: true });
+    this.runTriage(value);
+  },
+
+  runTriage(temperature) {
+    const cluster = this.currentCluster();
+    if (!cluster) return;
+    const route = cluster.routes_by_temperature[bandFor(temperature)] || {};
+    let offline = null;
+    try {
+      offline = rules.evaluateOfflineRisk({ temperature, scene_cluster: cluster.cluster_id }, { state: safetyState.getEngineState() });
+      safetyState.applyRiskAssessment(offline);
+    } catch (error) {
+      offline = null;
+    }
+    this.scheduleRecord(temperature);
+    const needsConfirm = Boolean((offline && offline.needs_confirmation) || (cluster.cluster_id === "CL-07" && temperature >= HIGH_MIN));
+    if (needsConfirm) {
+      this.openConfirm(offline && offline.confirmation_card);
+      this.enterGrounding(cluster, true);
       return;
     }
-    api.trackProductEvent("quick_card_completed", metadata, clientEventId).catch(() => {
-      quickCardStore.addPendingEvent({
-        event_name: "quick_card_completed",
-        metadata,
-        client_event_id: clientEventId,
-      });
-    });
-    api.createCheckin(record)
-      .then(() => this.setData({ "quickCard.saveMessage": "已保存到练习记录。" }))
-      .catch((error) => {
-        if (error && (error.code === "consent_declined" || error.code === "consent_required")) {
-          this.setData({ "quickCard.saveMessage": "尚未同意数据处理说明，本次未保存。" });
-          return;
-        }
-        quickCardStore.addPending(record);
-        this.setData({
-          "quickCard.saveMessage": "网络不太好，这次记录先存在手机上，下次打开会自动补上。",
-          pendingQuickSyncCount: quickCardStore.listPending().length,
+    if (temperature >= HIGH_MIN) {
+      this.enterGrounding(cluster);
+      return;
+    }
+    this.showCard(route.primary_card_id, cluster, route, false);
+  },
+
+  // 已登录才记录温度并接收服务端风控；同一次分诊最多记 1 次，滑动停稳 1.5 秒后才发。
+  scheduleRecord(temperature) {
+    if (!isLoggedIn() || this._triageRecorded) return;
+    if (this._recordTimer) clearTimeout(this._recordTimer);
+    const clusterId = this.data.selectedClusterId;
+    this._recordTimer = setTimeout(() => {
+      this._recordTimer = null;
+      if (this._disposed || this._triageRecorded || clusterId !== this.data.selectedClusterId) return;
+      this._triageRecorded = true;
+      api.trackProductEvent("triage_complete", { cluster_id: clusterId, band: bandFor(temperature) }).catch(() => {});
+      api
+        .createEmotionThermometer({ intensity_level: temperature, scene_cluster: clusterId })
+        .then((record) => this.handleServerRisk(record && record.risk_assessment))
+        .catch(() => {
+          // 未同意数据说明或网络失败：已用离线引擎完成分流，不打断首屏。
         });
+    }, RECORD_DEBOUNCE_MS);
+  },
+
+  handleServerRisk(ra) {
+    if (!ra || typeof ra !== "object" || this._disposed) return;
+    safetyState.applyRiskAssessment(ra);
+    if (ra.risk_tier === "high" || ra.risk_level === "high") {
+      const subtype = ra.risk_subtype && ra.risk_subtype !== "none" ? ra.risk_subtype : "";
+      wx.navigateTo({ url: `/pages/emergency-guide/index${subtype ? `?subtype=${encodeURIComponent(subtype)}` : ""}` });
+      return;
+    }
+    if (ra.needs_confirmation && !this.data.confirmShow) {
+      this.openConfirm(ra.confirmation_card);
+      const cluster = this.currentCluster();
+      if (cluster) this.enterGrounding(cluster);
+    }
+  },
+
+  openConfirm(card) {
+    this.setData({ confirmShow: true, confirmCard: card && Array.isArray(card.options) ? card : null });
+  },
+
+  onSafetyConfirmResolve(event) {
+    const detail = event.detail || {};
+    const actionId = detail.action_id || "timeout_or_dismiss";
+    this.setData({ confirmShow: false });
+    let offlineResolved = null;
+    try {
+      offlineResolved = rules.resolveOfflineConfirmation(actionId, safetyState.getEngineState());
+      safetyState.applyRiskAssessment(offlineResolved);
+    } catch (error) {
+      offlineResolved = null;
+    }
+    if (isLoggedIn()) {
+      api
+        .confirmSafetyCard(actionId)
+        .then((res) => {
+          const ra = res && (res.risk_assessment || res);
+          if (ra && typeof ra === "object") safetyState.applyRiskAssessment(ra);
+        })
+        .catch(() => {});
+    }
+    if (actionId === "confirm_safety_help") {
+      const subtype = detail.subtype || (offlineResolved && offlineResolved.risk_subtype !== "none" ? offlineResolved.risk_subtype : "") || "H1_self_harm_parent";
+      wx.navigateTo({ url: `/pages/emergency-guide/index?subtype=${encodeURIComponent(subtype)}` });
+    }
+    const cluster = this.currentCluster();
+    if (cluster) this.enterGrounding(cluster, true);
+  },
+
+  // ---------- 微动作卡 ----------
+  enterGrounding(cluster, forceBodyGrounding = false) {
+    const route = cluster.routes_by_temperature["8_to_10_high"] || {};
+    const cardId = forceBodyGrounding
+      ? triageBundle.grounding_fallback_card
+      : (route.primary_card_id || triageBundle.grounding_fallback_card);
+    this.showCard(cardId, cluster, route, true);
+  },
+
+  swapLabelFor(cardId, route) {
+    if (!route) return "";
+    if (route.backup_card_id && cardId !== route.backup_card_id) return "换一张";
+    if (route.backup_card_id && cardId === route.backup_card_id) return "换回上一张";
+    if (route.post_cool_card_id && cardId !== route.post_cool_card_id) return "降温后看下一步";
+    if (route.post_cool_card_id && cardId === route.post_cool_card_id) return "回到身体落地";
+    return "";
+  },
+
+  showCard(cardId, cluster, route, grounding) {
+    const id = cardId || triageBundle.grounding_fallback_card;
+    this._route = route || {};
+    const resonance = readStorage(RESONANCE_KEY, {});
+    const resonated = Boolean(resonance && resonance[cluster.cluster_id] === todayKey());
+    this.setData({
+      flow: "card",
+      grounding,
+      peer: { text: peerText(this._bootstrap && this._bootstrap.peer_counts, cluster), resonated, busy: false },
+      afterValue: this.data.tempValue,
+      afterSet: false,
+      afterMessage: "",
+    });
+    this.loadCard(id, cluster);
+  },
+
+  loadCard(cardId, cluster) {
+    const token = ++this._cardToken;
+    const route = this._route || {};
+    const swapLabel = this.swapLabelFor(cardId, route);
+    const cached = this._cardCache[cardId];
+    if (cached !== undefined) {
+      this.setData({ card: cardView({ cardId, cluster, route, detail: cached, loading: false, swapLabel }) });
+      return;
+    }
+    this.setData({ card: cardView({ cardId, cluster, route, detail: null, loading: true, swapLabel }) });
+    api
+      .getCardDetail(cardId)
+      .then((detail) => {
+        this._cardCache[cardId] = detail && typeof detail === "object" ? detail : null;
+      })
+      .catch(() => {
+        this._cardCache[cardId] = null;
+      })
+      .finally(() => {
+        if (this._disposed || token !== this._cardToken) return;
+        this.setData({ card: cardView({ cardId, cluster, route, detail: this._cardCache[cardId], loading: false, swapLabel }) });
       });
   },
 
-  loginForQuickCard() {
-    this.setData({ "quickCard.show": false });
-    requireLogin({ redirectUrl: "/pages/home/index", message: "登录后保存这次练习" });
+  onCardSwap() {
+    const cluster = this.currentCluster();
+    const route = this._route || {};
+    const current = this.data.card && this.data.card.id;
+    if (!cluster || !current) return;
+    let target = "";
+    if (route.backup_card_id) target = current === route.backup_card_id ? route.primary_card_id : route.backup_card_id;
+    else if (route.post_cool_card_id) target = current === route.post_cool_card_id ? route.primary_card_id : route.post_cool_card_id;
+    if (target) this.loadCard(target, cluster);
   },
 
-  openPrivacyNotice() { wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" }); },
+  onCardDetail() {
+    const id = this.data.card && this.data.card.id;
+    if (id) wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(id)}` });
+  },
+
+  onResonate() {
+    const cluster = this.currentCluster();
+    const peer = this.data.peer;
+    if (!cluster || !peer || peer.resonated || this._resonating) return;
+    this._resonating = true;
+    const map = { ...readStorage(RESONANCE_KEY, {}) };
+    map[cluster.cluster_id] = todayKey();
+    writeStorage(RESONANCE_KEY, map);
+    this.setData({ peer: { ...peer, resonated: true, busy: true } });
+    api
+      .postPeerResonance(cluster.cluster_id)
+      .catch(() => null)
+      .then(() => {
+        if (this._disposed) return;
+        const lit = Object.keys(map).length;
+        this.setData({ "peer.busy": false });
+        wx.showToast({ title: lit > 1 ? `你已在 ${lit} 个画面点过“我也是”` : "收到，你不是一个人", icon: "none" });
+      })
+      .finally(() => {
+        this._resonating = false;
+      });
+  },
+
+  onAfterChange(event) {
+    this.setData({ afterValue: Number(event.detail.value) || 0, afterSet: true });
+  },
+
+  onRecordAfter(event) {
+    if (this.data.saving) return;
+    const after = Math.max(0, Math.min(10, Math.round(Number(event.detail.value) || 0)));
+    const before = this.data.tempValue;
+    const cluster = this.currentCluster();
+    let message = "分数没变也没关系，你已经停下来照顾了自己。";
+    if (after < before) message = `从 ${before} 分降到 ${after} 分，这 3 分钟没有白做。`;
+    if (after > before) message = "比刚才更紧了一点，先别硬撑，可以再跟一轮呼吸，或点上方的免费紧急求助。";
+    const localRecord = { cluster_id: cluster ? cluster.cluster_id : "", card_id: this.data.card ? this.data.card.id : "", before, after, at: Date.now() };
+    if (!isLoggedIn()) {
+      this.saveLocalRecord(localRecord);
+      this.setData({ afterMessage: `${message} 这次先记在手机上，登录后这样的积累可以算进 3/7 次模式图谱进度。` });
+      return;
+    }
+    this.setData({ saving: true });
+    api.trackProductEvent("micro_card_completed", { cluster_id: localRecord.cluster_id, card_id: localRecord.card_id }).catch(() => {});
+    api
+      .createEmotionThermometer({ intensity_level: after, scene_cluster: localRecord.cluster_id })
+      .then(async (record) => {
+        if (this._disposed) return;
+        this.handleServerRisk(record && record.risk_assessment);
+        const cardTitle = (this.data.card && this.data.card.title) || "微动作练习";
+        const parentEmotion = after <= 3 ? "平静" : after <= 6 ? "紧张" : "烦躁";
+        await api
+          .createDiary({
+            scene: (cluster && cluster.button_label) || "当下记录",
+            event_description: `首页微动作练习（${cardTitle}）：紧绷分从 ${before} 分到 ${after} 分`,
+            parent_emotion: parentEmotion,
+            parent_emotion_intensity: Math.max(1, Math.min(10, after || 1)),
+          })
+          .catch(() => null);
+        if (this._disposed) return;
+        this.setData({ saving: false, afterMessage: message });
+        this.loadBootstrap();
+      })
+      .catch((error) => {
+        if (this._disposed) return;
+        this.saveLocalRecord(localRecord);
+        const declined = error && (error.code === "consent_declined" || error.code === "consent_required");
+        this.setData({ saving: false, afterMessage: `${message} ${declined ? "尚未同意数据说明，这次只记在手机上。" : "网络不太好，这次先记在手机上。"}` });
+      });
+    if (after >= HIGH_MIN && cluster && !this.data.grounding) this.enterGrounding(cluster);
+  },
+
+  saveLocalRecord(record) {
+    const list = readStorage(LOCAL_RECORDS_KEY, []);
+    const next = (Array.isArray(list) ? list : []).concat([record]).slice(-MAX_LOCAL_RECORDS);
+    writeStorage(LOCAL_RECORDS_KEY, next);
+  },
+
+  onReminderToggle(event) {
+    const on = Boolean(event.detail && event.detail.value);
+    if (on) {
+      writeStorage(REMINDER_KEY, { enabled: true, set_at: Date.now(), remind_after: Date.now() + 22 * HOUR_MS });
+    } else {
+      writeStorage(REMINDER_KEY, { enabled: false });
+    }
+    this.setData({ reminderOn: on });
+    wx.showToast({ title: on ? "好，明天此时轻轻提醒你一次" : "已关闭这次提醒", icon: "none" });
+  },
+
+  dismissReminderNotice() {
+    this.setData({ reminderNoticeVisible: false });
+  },
+
+  // ---------- 恢复横幅 ----------
+  onResumeNormal() {
+    if (this.data.recoveryBusy) return;
+    if (!isLoggedIn()) {
+      const resumed = safetyState.resumeNormalPractice();
+      this.setData({ recoveryVisible: !resumed });
+      return;
+    }
+    this.setData({ recoveryBusy: true });
+    api
+      .resumeSafetyNormal()
+      .then(() => {
+        safetyState.resumeNormalPractice();
+        if (this._disposed) return;
+        this.setData({ recoveryVisible: false, recoveryBusy: false });
+        this.loadBootstrap();
+      })
+      .catch((error) => {
+        if (this._disposed) return;
+        this.setData({ recoveryBusy: false });
+        wx.showToast({ title: (error && error.message) || "暂时没能恢复，请稍后再试", icon: "none" });
+      });
+  },
+
+  // ---------- 隐私与跳转 ----------
+  openPrivacyNotice() {
+    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" });
+  },
 
   acknowledgePrivacyNotice() {
-    // Reading this reminder is not agreement to any data purpose.
-    wx.setStorageSync(PRIVACY_NOTICE_KEY, PRIVACY_NOTICE_VERSION);
-    const usageMapBannerVisible = wx.getStorageSync(USAGE_MAP_STORAGE_KEY) !== USAGE_MAP_VERSION;
-    this.setData({ privacyNoticeVisible: false, usageMapBannerVisible });
-    if (wx.getStorageSync(HOME_TOUR_KEY) !== HOME_TOUR_VERSION) this.startGuide();
+    // 点“知道了”只表示读过提醒，不代表同意任何数据用途。
+    writeStorage(PRIVACY_NOTICE_KEY, PRIVACY_NOTICE_VERSION);
+    this.setData({ privacyNoticeVisible: false });
   },
 
-  openUsageMapFromBanner() {
-    wx.setStorageSync(USAGE_MAP_STORAGE_KEY, USAGE_MAP_VERSION);
-    this.setData({ usageMapBannerVisible: false });
-    wx.navigateTo({ url: "/subpackages/tools/pages/getting-started/index?section=usage-map" });
+  openEmergencyGuide() {
+    wx.navigateTo({ url: "/pages/emergency-guide/index" });
   },
 
-  dismissUsageMapBanner() {
-    wx.setStorageSync(USAGE_MAP_STORAGE_KEY, USAGE_MAP_VERSION);
-    this.setData({ usageMapBannerVisible: false });
+  openEmergencyResources() {
+    wx.navigateTo({ url: "/pages/emergency-resources/index" });
   },
 
-  startGuide() {
-    this.setData({ tourVisible: true });
-    this.positionGuide(0);
+  openWeeklyReport() {
+    wx.navigateTo({ url: "/pages/weekly-report/index" });
   },
-
-  positionGuide(index) {
-    const step = HOME_TOUR_STEPS[index];
-    if (!step) return;
-    this.setData({ tourStep: step, tourIndex: index, tourTotal: HOME_TOUR_STEPS.length, tourRect: null, tourPosition: { top: 80 } });
-    const current = () => !this._homeHidden && this.data.tourVisible && this.data.tourIndex === index;
-    if (step.tabBarIndex !== undefined) {
-      // 训练入口在原生底部标签栏：这一步把标签栏露出来，提示框贴底并指向对应标签。
-      if (wx.showTabBar) wx.showTabBar({ animation: false });
-      const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-      const width = info.windowWidth;
-      this.setData({
-        tourPosition: {
-          top: Math.max(16, info.windowHeight - 330),
-          arrow: "down",
-          arrowLeft: Math.round((width / TAB_COUNT) * (step.tabBarIndex + 0.5) - 24),
-        },
-      });
-      return;
-    }
-    if (wx.hideTabBar) wx.hideTabBar({ animation: false });
-    const measure = () => {
-      if (!current() || !wx.createSelectorQuery) return;
-      wx.createSelectorQuery().select(step.selector).boundingClientRect((rect) => {
-        if (!current()) return;
-        const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-        const height = info.windowHeight;
-        const width = info.windowWidth;
-        const valid = rect && rect.height > 0 && rect.top >= 0 && rect.bottom <= height;
-        const below = valid && rect.bottom + 310 < height;
-        const above = valid && rect.top > 310;
-        const top = below ? rect.bottom + 18 : above ? rect.top - 300 : Math.max(16, (height - 300) / 2);
-        const arrowLeft = valid ? Math.max(20, Math.min(width - 68, rect.left + rect.width / 2 - 24)) : 20;
-        this.setData({ tourRect: valid ? rect : null, tourPosition: { top, arrow: below ? "up" : above ? "down" : "", arrowLeft } });
-      }).exec();
-    };
-    if (wx.pageScrollTo) wx.pageScrollTo({ selector: step.selector, offsetTop: -90, duration: 0, complete: measure });
-    else measure();
-  },
-
-  nextGuide() {
-    if (this.data.tourIndex + 1 >= HOME_TOUR_STEPS.length) this.endGuide();
-    else this.positionGuide(this.data.tourIndex + 1);
-  },
-
-  previousGuide() {
-    if (this.data.tourIndex > 0) this.positionGuide(this.data.tourIndex - 1);
-  },
-
-  endGuide() {
-    wx.setStorageSync(HOME_TOUR_KEY, HOME_TOUR_VERSION);
-    this.setData({ tourVisible: false });
-    if (wx.showTabBar) wx.showTabBar({ animation: false });
-  },
-
-  showLoginRequired() {
-    this._overviewRequestId = (this._overviewRequestId || 0) + 1;
-    this._journeyRequestId = (this._journeyRequestId || 0) + 1;
-    this.setData({
-      homeLoginRequired: true,
-      todayRecordCount: 0, todayRecordCountReady: false,
-      thermometerRecordCount: 0, thermometerRecordReady: false, thermometerLatest: 0,
-      thermometerCountText: thermometerCountText(true, false, 0), unreadMessageCount: 0,
-      homeOverviewError: "", latestRecord: null, latestRecordReady: true, latestRecordError: "",
-      todayJourney: formatTodayJourney({
-        state: "not_due",
-        primary_action: {
-          type: "login_required",
-          title: "登录后查看今天的一小步",
-          description: "登录后才能根据你的记录和练习节奏整理下一步。",
-          button_label: "去登录",
-          url: "/subpackages/tools/pages/login/index",
-          source_type: "auth",
-        },
-        boundary_notice: "登录前不会读取或上传本机草稿内容。",
-      }),
-      todayJourneyLoading: false, todayJourneyError: "",
-    });
-  },
-
-  async refreshHomeData() {
-    if (this._homeHidden || this._homeDisposed) return;
-    if (!isLoggedIn()) { this.showLoginRequired(); return; }
-    this.setData({ homeLoginRequired: false });
-    const session = captureAuthSession();
-    const requestId = this._overviewRequestId = (this._overviewRequestId || 0) + 1;
-    const current = () => {
-      if (this._homeHidden || this._homeDisposed || this._overviewRequestId !== requestId) return false;
-      if (!isLoggedIn()) { this.showLoginRequired(); return false; }
-      return isCurrentAuthSession(session);
-    };
-    this.loadTodayJourney();
-    try {
-      const todayKey = formatLocalDate(new Date());
-      const [todayResult, latestResult, stats, thermometerDay] = await Promise.all([
-        api.listDiaries({ date: todayKey, limit: 100 }).catch((error) => ({ __error: error })),
-        api.listDiaries({ limit: 1 }).catch((error) => ({ items: [], __error: error })),
-        api.getProfileStats().catch((error) => ({ __error: error })),
-        api.getEmotionThermometerDay({ date: todayKey }).catch((error) => ({ __error: error })),
-      ]);
-      if (!current()) return;
-      const todayError = todayResult && todayResult.__error ? todayResult.__error : null;
-      const statsError = stats && stats.__error ? stats.__error : null;
-      const thermometerError = thermometerDay && thermometerDay.__error ? thermometerDay.__error : null;
-      const overviewErrors = [todayError, statsError, thermometerError].filter(Boolean);
-      const todayItems = !todayError && todayResult && Array.isArray(todayResult.items) ? todayResult.items : [];
-      const latestItems = latestResult && Array.isArray(latestResult.items) ? latestResult.items : [];
-      const latestError = latestResult && latestResult.__error ? latestResult.__error : null;
-      const thermometerRecordCount = !thermometerError && thermometerDay && thermometerDay.summary ? thermometerDay.summary.count || 0 : 0;
-      const thermometerItems = !thermometerError && thermometerDay && Array.isArray(thermometerDay.items) ? thermometerDay.items : [];
-      const lastReading = thermometerItems.length ? Number(thermometerItems[thermometerItems.length - 1].intensity_level) || 0 : 0;
-      const latest = latestItems[0] || null;
-      this.setData({
-        todayRecordCount: todayItems.length,
-        todayRecordCountReady: !todayError,
-        thermometerRecordCount,
-        thermometerRecordReady: !thermometerError,
-        thermometerLatest: Math.max(0, Math.min(10, lastReading)),
-        thermometerCountText: thermometerCountText(false, !thermometerError, thermometerRecordCount),
-        unreadMessageCount: !statsError && stats ? stats.unread_message_count || 0 : 0,
-        homeOverviewError: overviewErrors.length ? "首页摘要暂时没有加载成功，请重新加载。" : "",
-        latestRecordReady: !latestError,
-        latestRecordError: latestError ? latestError.message || "暂时无法读取最近记录。" : "",
-        latestRecord: latest
-          ? {
-              mood: latest.parent_emotion || "一次记录",
-              time: (latest.event_time || latest.created_at || "").slice(0, 16).replace("T", " "),
-              trigger: latest.scene || latest.event_description || "亲子互动",
-              status: "查看记录",
-            }
-          : null,
-      });
-    } catch (error) {
-      if (!current()) return;
-      this.setData({
-        todayRecordCount: 0,
-        todayRecordCountReady: false,
-        thermometerRecordCount: 0,
-        thermometerRecordReady: false,
-        thermometerLatest: 0,
-        thermometerCountText: thermometerCountText(false, false, 0),
-        homeOverviewError: "首页摘要暂时没有加载成功，请重新加载。",
-        latestRecord: null,
-        latestRecordReady: false,
-        latestRecordError: "联网后可以查看最近记录。",
-      });
-    }
-  },
-
-  startGoalSetting() { wx.navigateTo({ url: "/subpackages/tools/pages/goal-setting/index" }); },
-  startDiary() { wx.navigateTo({ url: "/pages/diary-form/index" }); },
-  openDiaryHistory() { wx.navigateTo({ url: "/pages/diary-history/index" }); },
-  openThermometer() { wx.navigateTo({ url: "/pages/thermometer/index" }); },
-  pickThermometer(event) {
-    const value = Number(event.detail && event.detail.value);
-    const intensity = value >= 1 && value <= 10 ? Math.round(value) : 0;
-    // 只带入初始强度；温度计页确认“记录一次”后才保存。
-    wx.navigateTo({ url: intensity ? `/pages/thermometer/index?intensity=${intensity}` : "/pages/thermometer/index" });
-  },
-  openLogin() { wx.navigateTo({ url: "/subpackages/tools/pages/login/index" }); },
-  openEmergencyGuide() { wx.navigateTo({ url: "/pages/emergency-guide/index" }); },
-  openWeeklyReport() { wx.navigateTo({ url: "/pages/weekly-report/index" }); },
-  retryHomeData() { this.refreshHomeData(); },
-
-  async loadTodayJourney() {
-    if (this._homeHidden || this._homeDisposed) return;
-    if (!isLoggedIn()) { this.showLoginRequired(); return; }
-    this.setData({ homeLoginRequired: false });
-    const session = captureAuthSession();
-    const requestId = this._journeyRequestId = (this._journeyRequestId || 0) + 1;
-    const current = () => {
-      if (this._homeHidden || this._homeDisposed || this._journeyRequestId !== requestId) return false;
-      if (!isLoggedIn()) { this.showLoginRequired(); return false; }
-      return isCurrentAuthSession(session);
-    };
-    this.setData({ todayJourneyLoading: true, todayJourneyError: "" });
-    try {
-      const payload = await api.getTodayJourney();
-      if (!current()) return;
-      const protectedTypes = new Set(["read_feedback", "read_message", "training_paused", "training_stage_completed", "today_completed"]);
-      const localDraft = findLocalDraftAction();
-      const serverType = payload && payload.primary_action ? payload.primary_action.type : "";
-      const selectedPayload = localDraft && !protectedTypes.has(serverType) ? localDraft : payload;
-      const todayJourney = formatTodayJourney(selectedPayload);
-      this.setData({ todayJourney, todayJourneyLoading: false, todayJourneyError: "" });
-      trackJourneyEvent("journey_action_impression", todayJourney, "shown");
-    } catch (error) {
-      if (!current()) return;
-      if (error && error.code === "auth_required") {
-        this.showLoginRequired();
-        return;
-      }
-      if (error && ["age_verification_required", "guardian_link_required", "guardian_consent_required", "child_assent_required", "blocked_withdrawn_or_refused"].includes(error.code)) {
-        this.setData({
-          todayJourney: formatTodayJourney({
-            state: "ready",
-            primary_action: {
-              type: "participant_safeguard",
-              title: "先完成参与者保护设置",
-              description: "完成年龄确认和必要的监护人/本人确认后，再继续受保护功能。",
-              button_label: "去完成",
-              url: PROTECTION_URL,
-              source_type: "minor_safeguards",
-              estimated_minutes: 2,
-            },
-            boundary_notice: "年龄信息只用于未成年人保护，不用于诊断或能力判断。",
-          }),
-          todayJourneyLoading: false,
-          todayJourneyError: "",
-        });
-        return;
-      }
-      this.setData({ todayJourney: null, todayJourneyLoading: false, todayJourneyError: error && error.message ? error.message : "暂时没能整理今天的一小步。" });
-    }
-  },
-
-  retryTodayJourney() {
-    const journey = this.data.todayJourney;
-    if (journey) trackJourneyEvent("journey_action_recovery", journey, "recovered", { recovery_mode: "manual_retry" });
-    this.loadTodayJourney();
-  },
-
-  openTodayAction() {
-    if (this.data.todayJourneyError) { this.retryTodayJourney(); return; }
-    const url = this.data.todayJourney ? this.data.todayJourney.url : "";
-    if (!url) return;
-    trackJourneyEvent("journey_action_clicked", this.data.todayJourney, "clicked");
-    if (url.startsWith("/pages/training/index")) { wx.switchTab({ url: "/pages/training/index" }); return; }
-    wx.navigateTo({ url });
-  },
-
-  openAssessment() { wx.navigateTo({ url: "/pages/assessment/index" }); },
-  openPerfectionismTopic() { wx.navigateTo({ url: "/pages/hot-topics/index?tab=topic" }); },
-  openQuickChooser() {
-    this.setData({ quickChooserOpen: !this.data.quickChooserOpen });
-  },
-  closeQuickChooser() {
-    if (this.data.quickChooserOpen) this.setData({ quickChooserOpen: false });
-  },
-  openUsageMap() { wx.navigateTo({ url: "/subpackages/tools/pages/getting-started/index?section=usage-map" }); },
-  openSpecialtyHall() { wx.navigateTo({ url: "/subpackages/tools/pages/program-list/index" }); },
-  openSpecialtyItem(event) {
-    const url = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.url;
-    if (url) wx.navigateTo({ url });
-  },
-  toggleToolbox() {
-    this.setData({ toolboxExpanded: !this.data.toolboxExpanded });
-  },
-  openToolboxEntry(event) {
-    const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
-    const url = dataset.url || "";
-    if (!url) return;
-    if (dataset.tab === "1") {
-      wx.switchTab({ url });
-      return;
-    }
-    wx.navigateTo({ url });
-  },
-  openMessages() { wx.navigateTo({ url: "/subpackages/tools/pages/messages/index" }); },
-  openGettingStarted() { wx.navigateTo({ url: "/subpackages/tools/pages/getting-started/index" }); },
-
-  openCoreEntry(event) {
-    const key = (event.detail && event.detail.key) || event.currentTarget.dataset.key;
-    if (key === "diary") { this.startDiary(); return; }
-    if (key === "training") { wx.switchTab({ url: "/pages/training/index" }); return; }
-    if (key === "feedback") {
-      wx.showToast({ title: "请先记录一次事件", icon: "none" });
-      wx.navigateTo({ url: "/pages/diary-form/index" });
-      return;
-    }
-    if (key === "supervision") { this.openEmergencyGuide(); return; }
-    if (key === "weekly") { this.openWeeklyReport(); return; }
-    if (key === "assessment") wx.navigateTo({ url: "/pages/assessment/index" });
-  },
-
 });

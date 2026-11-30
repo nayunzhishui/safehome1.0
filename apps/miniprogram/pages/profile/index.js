@@ -21,7 +21,7 @@ const SAFETY_ENTRIES = [
 ];
 
 const SETTINGS_ENTRIES = [
-  { title: "1 分钟使用地图", subtitle: "看懂日常应急箱与模式图谱怎么用", url: "/subpackages/tools/pages/getting-started/index?section=usage-map" },
+  { title: "三步开始", subtitle: "从一件具体小事开始练习", url: "/subpackages/tools/pages/getting-started/index" },
   { title: "参与者保护", subtitle: "年龄确认、家长绑定与未满14周岁保护", url: "/subpackages/tools/pages/settings-detail/index?type=protection", private: true },
   { title: "知情与边界", subtitle: "了解本工具能做什么、不做什么", url: "/subpackages/tools/pages/settings-detail/index?type=consent" },
   { title: "隐私说明与账号注销", subtitle: "查看数据用途、撤回授权或申请删除", url: "/subpackages/tools/pages/settings-detail/index?type=privacy" },

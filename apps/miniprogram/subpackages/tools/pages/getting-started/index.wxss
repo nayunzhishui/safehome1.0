@@ -14,11 +14,6 @@ page {
   overflow-x: hidden;
 }
 
-.getting-usage-map {
-  width: 100%;
-  min-width: 0;
-}
-
 .getting-intro {
   display: flex;
   flex-direction: column;
@@ -105,7 +100,25 @@ page {
 }
 
 .getting-row {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  min-height: 88rpx;
+  padding: 24rpx 0;
+}
+
+.getting-row--divided {
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.getting-row__title {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 46rpx;
+  font-weight: 500;
 }
 
 .getting-actions {

@@ -17,6 +17,9 @@ function pick(card, meta = {}, aiNotice = "") {
     example: card.example_phrase || card.example || "",
     stopRule: Array.isArray(card.stop_rules) && card.stop_rules.length ? card.stop_rules[0] : "",
     audio_file_id: meta.audio_file_id || card.audio_file_id || "",
+    audio_url: meta.audio_url || card.audio_url || "",
+    // 只有后端明确 audio_ready=true 且有真实文件/地址时才允许播放（DEF-20），否则只展示文字与呼吸节拍。
+    audio_ready: meta.audio_ready === true || card.audio_ready === true,
     ai_notice: aiNotice || "",
   };
 }

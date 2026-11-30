@@ -1,7 +1,7 @@
-// B5 付费面板。只挂在三处：深度报告预览、4 周方案入口、完整短课入口。见 docs/11_商业化开发/开发框架.md 第 7.6 节。
-// 紧急安全指引、紧急求助资源这些页面，以及所有风险提示，都不能挂这个组件。
-// W2-04 双闸门：宿主传入 suppressed，或本地安全熔断（utils/safetyState）处于当次屏蔽 / 24h 升级 / 72h 冷却期，
-// 组件内部直接短路：不渲染面板（effectiveShow=false），并拒绝任何下单点击。宿主无需自己判断，避免页面竞态漏出。
+// 进阶陪伴透明说明与样图预览弹层（DEF-27 / DEF-15 / DEF-32）。
+// 紧急安全指引、紧急求助资源页及所有风险提示均不得挂载此组件。
+// W2-04 安全冷却双闸门：宿主传入 suppressed，或本地 safetyState 处于当次屏蔽 / 24h 升级 / 72h 冷却期时，
+// 组件内部直接短路：effectiveShow=false 且拒绝任何下单点击，避免页面竞态漏出。
 const { createSafeHomeApi } = require("../../services/api");
 const { canPurchase, formatPriceYuan, getPlatform, purchase } = require("../../utils/commerce");
 const safetyState = require("../../utils/safetyState");
@@ -9,15 +9,34 @@ const safetyState = require("../../utils/safetyState");
 const api = createSafeHomeApi();
 
 const ENTITLEMENT_LABELS = {
-  deep_report: "近 30 天深度报告",
-  four_week_plan: "4 周练习方案",
-  full_courses: "完整短课",
+  deep_report: "个人养育压力模式图谱（已购快照永久可读）",
+  four_week_plan: "松动完美专题工具包",
+};
+
+const SAMPLE_PATTERN_MAP = {
+  drainSlots: [
+    { rank: "01", slot: "工作日 19:30–21:00", note: "作业与考分拉扯期，紧绷最易堆高" },
+    { rank: "02", slot: "睡前 21:30–22:30", note: "体力耗尽叠加内疚，易出现自责反刍" },
+  ],
+  stressDimensions: [
+    { label: "高标准与自责", pct: 78, tone: "high" },
+    { label: "催促与失控感", pct: 68, tone: "high" },
+    { label: "身心耗竭感", pct: 62, tone: "mid" },
+    { label: "规则反复拉扯", pct: 54, tone: "mid" },
+    { label: "家庭分工摩擦", pct: 42, tone: "low" },
+  ],
+  effectiveCards: [
+    { title: "60 秒躯体落地卡", delta: "平均降 2.4 分" },
+    { title: "退半步留一句卡", delta: "平均降 1.9 分" },
+  ],
+  twoWeekTip: "作业前先留 5 分钟缓冲，胸口发紧超过 7 分时只说一句短句、不急着讲道理。",
 };
 
 function formatEntitlements(list) {
   if (!Array.isArray(list) || !list.length) return "";
   return list
     .map((item) => {
+      if (!item || item.type === "full_courses") return "";
       const label = ENTITLEMENT_LABELS[item.type] || item.type || "";
       const days = Number(item.valid_days);
       return Number.isFinite(days) && days > 0 ? `${label}（${days} 天）` : label;
@@ -26,22 +45,32 @@ function formatEntitlements(list) {
     .join(" · ");
 }
 
+function isSkuSaleable(item) {
+  if (!item || item.on_sale === false) return false;
+  if (item.price_fen === null || item.price_fen === undefined || item.price_fen === "") return false;
+  const fen = Number(item.price_fen);
+  return Number.isFinite(fen) && fen > 0;
+}
+
 Component({
   options: { styleIsolation: "apply-shared" },
   properties: {
     show: { type: Boolean, value: false },
-    skus: { type: Array, value: [] }, // GET /api/commerce/skus 的 items
+    skus: { type: Array, value: [] },
     platform: { type: String, value: "" },
-    source: { type: String, value: "" }, // deep_report / four_week_plan / full_courses
-    suppressed: { type: Boolean, value: false }, // 宿主已知的风险熔断态（如服务端 risk_assessment.commerce_suppression.suppressed）
+    source: { type: String, value: "" },
+    suppressed: { type: Boolean, value: false },
   },
   data: {
     purchasable: false,
     skuViews: [],
+    saleableSkus: [],
+    hasSaleableSku: false,
     buyingSkuId: "",
     errorMessage: "",
     commerceBlocked: false,
     effectiveShow: false,
+    sampleMap: SAMPLE_PATTERN_MAP,
   },
   lifetimes: {
     attached() {
@@ -62,12 +91,20 @@ Component({
     },
     skus(skus) {
       const list = Array.isArray(skus) ? skus : [];
-      this.setData({
-        skuViews: list.map((item) => ({
+      const skuViews = list.map((item) => {
+        const saleable = isSkuSaleable(item);
+        return {
           ...item,
-          priceText: formatPriceYuan(item.price_fen),
+          saleable,
+          priceText: saleable ? formatPriceYuan(item.price_fen) : "",
           includesText: formatEntitlements(item.entitlements),
-        })),
+        };
+      });
+      const saleableSkus = skuViews.filter((item) => item.saleable);
+      this.setData({
+        skuViews,
+        saleableSkus,
+        hasSaleableSku: saleableSkus.length > 0,
       });
     },
     "show, suppressed"(show) {
@@ -84,10 +121,13 @@ Component({
       const wanted = !!this.data.show;
       const nextShow = wanted && !blocked;
       if (blocked !== this.data.commerceBlocked || nextShow !== this.data.effectiveShow) {
-        this.setData({ commerceBlocked: blocked, effectiveShow: nextShow, buyingSkuId: blocked ? "" : this.data.buyingSkuId });
+        this.setData({
+          commerceBlocked: blocked,
+          effectiveShow: nextShow,
+          buyingSkuId: blocked ? "" : this.data.buyingSkuId,
+        });
       }
       if (blocked && wanted) {
-        // 通知宿主复位自身的 show 状态；面板本身已被短路，不会出现。
         this.triggerEvent("suppressed", { source: this.data.source, suppression: safetyState.getSuppression() });
         this.triggerEvent("close");
       }
@@ -98,7 +138,8 @@ Component({
         return;
       }
       const { sku } = event.currentTarget.dataset;
-      if (!sku || this.data.buyingSkuId || !this.data.purchasable) return;
+      const target = (this.data.skuViews || []).find((item) => item.id === sku);
+      if (!sku || !target || !target.saleable || this.data.buyingSkuId || !this.data.purchasable) return;
       this.setData({ buyingSkuId: sku, errorMessage: "" });
       this.triggerEvent("buy", { sku_id: sku, source: this.data.source });
       try {

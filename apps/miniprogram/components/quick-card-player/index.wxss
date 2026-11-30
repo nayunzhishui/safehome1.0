@@ -12,8 +12,8 @@
 }
 
 .qc__kicker {
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   letter-spacing: 1.5rpx;
   color: var(--p3-primary);
   margin-bottom: 8rpx;
@@ -89,8 +89,8 @@
 }
 
 .qc__audio-tag {
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   color: var(--p3-primary);
 }
 
@@ -123,14 +123,14 @@
 }
 
 .qc__step-no {
-  width: 40rpx;
-  height: 40rpx;
-  border-radius: 20rpx;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 16rpx;
   background: var(--p3-soft);
   color: var(--p3-primary);
   text-align: center;
-  line-height: 40rpx;
-  font-size: 24rpx;
+  line-height: 44rpx;
+  font-size: 26rpx;
   font-weight: 500;
 }
 
@@ -139,7 +139,7 @@
   width: 3rpx;
   min-height: 24rpx;
   margin: 6rpx 0;
-  background: rgba(35, 102, 110, 0.2);
+  background: var(--p3-hairline);
 }
 
 .qc__step-text {
@@ -160,8 +160,8 @@
 }
 
 .qc__example-label {
-  font-size: 24rpx;
-  line-height: 34rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   color: var(--p3-muted);
 }
 
@@ -174,8 +174,8 @@
 
 .qc__stop {
   margin-bottom: 28rpx;
-  font-size: 24rpx;
-  line-height: 38rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
   color: var(--p3-muted);
 }
 

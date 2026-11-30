@@ -1,34 +1,110 @@
 <page-container wx:if="{{!commerceBlocked}}" show="{{effectiveShow}}" position="bottom" round bind:afterleave="onClose">
-  <view class="paywall" role="dialog" aria-label="陪伴方案说明">
+  <view class="paywall" role="dialog" aria-label="进阶陪伴与图谱样张说明">
     <view class="paywall__handle" aria-hidden="true"></view>
-    <view class="paywall__header">
-      <text class="paywall__kicker">心安处 · 进阶陪伴</text>
-      <text class="paywall__title">按自己的节奏慢慢练</text>
-    </view>
+    <scroll-view scroll-y class="paywall__scroll">
+      <view class="paywall__body">
+        <view class="paywall__header">
+          <view class="paywall__header-top">
+            <text class="paywall__kicker">心安处 · 进阶陪伴</text>
+            <text class="paywall__sample-tag">示例图谱 · 脱敏样张</text>
+          </view>
+          <text class="paywall__title">先看清交付内容，再决定要不要开</text>
+          <text class="paywall__subtitle">基于你的日常记录整理成可回看的个人养育压力模式图谱，已购快照永久可读。</text>
+        </view>
 
-    <view wx:for="{{skuViews}}" wx:key="id" class="paywall__sku">
-      <view class="paywall__head">
-        <text class="paywall__name">{{item.name}}</text>
-        <text wx:if="{{item.priceText}}" class="paywall__price">¥{{item.priceText}}</text>
+        <view class="paywall__preview" aria-label="脱敏个人养育压力模式图谱示例">
+          <view class="paywall__preview-head">
+            <text class="paywall__preview-title">《个人养育压力模式图谱》样张预览</text>
+            <text class="paywall__preview-caption">以下为脱敏示例，真实图谱由你本人记录生成</text>
+          </view>
+
+          <view class="paywall__module">
+            <text class="paywall__module-title">① 高频耗电时段 Top 2</text>
+            <view class="paywall__slot-list">
+              <view wx:for="{{sampleMap.drainSlots}}" wx:key="rank" class="paywall__slot-item">
+                <text class="paywall__slot-rank">{{item.rank}}</text>
+                <view class="paywall__slot-copy">
+                  <text class="paywall__slot-time">{{item.slot}}</text>
+                  <text class="paywall__slot-note">{{item.note}}</text>
+                </view>
+              </view>
+            </view>
+          </view>
+
+          <view class="paywall__module">
+            <text class="paywall__module-title">② 5 维压力结构概览</text>
+            <view class="paywall__bars">
+              <view wx:for="{{sampleMap.stressDimensions}}" wx:key="label" class="paywall__bar-row">
+                <view class="paywall__bar-head">
+                  <text class="paywall__bar-label">{{item.label}}</text>
+                  <text class="paywall__bar-val">{{item.pct}}%</text>
+                </view>
+                <view class="paywall__bar-track">
+                  <view class="paywall__bar-fill paywall__bar-fill--{{item.tone}}" style="width: {{item.pct}}%;"></view>
+                </view>
+              </view>
+            </view>
+          </view>
+
+          <view class="paywall__module">
+            <text class="paywall__module-title">③ 实测最有效降温 2 张微卡</text>
+            <view class="paywall__card-list">
+              <view wx:for="{{sampleMap.effectiveCards}}" wx:key="title" class="paywall__card-item">
+                <p3-icon name="check" size="18" tone="primary" />
+                <text class="paywall__card-name">{{item.title}}</text>
+                <text class="paywall__card-delta">{{item.delta}}</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="paywall__module paywall__module--last">
+            <text class="paywall__module-title">④ 未来 2 周极轻微调建议</text>
+            <text class="paywall__tip-text">{{sampleMap.twoWeekTip}}</text>
+          </view>
+        </view>
+
+        <view class="paywall__fit">
+          <view class="paywall__fit-block">
+            <text class="paywall__fit-title">适合谁</text>
+            <text class="paywall__fit-text">想看清反复消耗自己的亲子触发点、复盘哪些降温微动作最管用、并慢慢松动自我苛责的家长。</text>
+          </view>
+          <view class="paywall__fit-block paywall__fit-block--boundary">
+            <text class="paywall__fit-title">不适合谁</text>
+            <text class="paywall__fit-text">如正处于急性危机、需要临床诊断或持续失眠低落，请优先使用免费官方求助渠道（12356、120、110）与医院精神心理科门诊，不必购买。</text>
+          </view>
+        </view>
+
+        <block wx:if="{{hasSaleableSku}}">
+          <view wx:for="{{saleableSkus}}" wx:key="id" class="paywall__sku">
+            <view class="paywall__head">
+              <text class="paywall__name">{{item.name}}</text>
+              <text wx:if="{{item.priceText}}" class="paywall__price">¥{{item.priceText}}</text>
+            </view>
+            <text wx:if="{{item.includesText}}" class="paywall__includes">包含内容：{{item.includesText}}</text>
+            <button
+              wx:if="{{purchasable}}"
+              class="p3-btn {{index === 0 ? 'p3-btn--primary' : 'p3-btn--secondary'}} paywall__buy-btn"
+              loading="{{buyingSkuId === item.id}}"
+              disabled="{{!!buyingSkuId || commerceBlocked}}"
+              data-sku="{{item.id}}"
+              bindtap="onBuy"
+            >{{buyingSkuId === item.id ? '正在确认…' : '开启这项陪伴'}}</button>
+          </view>
+          <view wx:if="{{!purchasable}}" class="paywall__note">当前设备环境暂不支持直接开通，日常分诊、急救降温卡、温度计与记录均可照常免费使用。</view>
+        </block>
+
+        <view wx:else class="paywall__note">当前进阶图谱与专题工具包仍在内测筹备中，日常分诊、急救降温卡、温度计与记录均可免费使用。</view>
+
+        <view wx:if="{{errorMessage}}" class="paywall__error" role="alert">{{errorMessage}}</view>
+
+        <view class="paywall__boundary">
+          <text class="paywall__footnote">所有记录整理与练习仅用于家庭日常自我观察，不替代医学诊断或心理治疗。透明标价、不设限时倒计时与焦虑促销，服务与退款规则详见用户协议。</text>
+        </view>
       </view>
-      <text wx:if="{{item.includesText}}" class="paywall__includes">包含内容：{{item.includesText}}</text>
-      <button
-        wx:if="{{purchasable}}"
-        class="p3-btn {{index === 0 ? 'p3-btn--primary' : 'p3-btn--secondary'}} paywall__buy-btn"
-        loading="{{buyingSkuId === item.id}}"
-        disabled="{{!!buyingSkuId || commerceBlocked}}"
-        data-sku="{{item.id}}"
-        bindtap="onBuy"
-      >{{buyingSkuId === item.id ? '正在确认…' : '开启这项陪伴'}}</button>
-    </view>
+    </scroll-view>
 
-    <view wx:if="{{!skuViews.length}}" class="paywall__note">当前阶段暂未开放付费方案，日常温度计、日记、急救卡与各课首节均可免费使用。</view>
-    <view wx:if="{{!purchasable && skuViews.length}}" class="paywall__note">当前设备环境暂不支持直接开通，基础记录与首节短课仍可照常使用。</view>
-    <view wx:if="{{errorMessage}}" class="paywall__error" role="alert">{{errorMessage}}</view>
-
-    <view class="paywall__boundary">
-      <text class="paywall__footnote">所有记录整理与练习仅用于家庭日常自我观察，不替代医学诊断或心理治疗。退款与服务规则详见用户协议。</text>
+    <view class="paywall__footer">
+      <button class="p3-btn p3-btn--secondary paywall__close-btn" bindtap="onClose">继续使用免费功能</button>
     </view>
-    <button class="p3-btn p3-btn--secondary" bindtap="onClose">先看看免费内容</button>
   </view>
 </page-container>

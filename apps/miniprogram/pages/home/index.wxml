@@ -1,284 +1,102 @@
-<view class="home-page" role="main" aria-hidden="{{tourVisible}}" aria-label="安心陪伴首页">
-  <view class="home-hero" style="padding-top: {{hero.greetingTop}}px;">
-    <view wx:if="{{hero.offset > 0}}" class="home-hero__sky" style="height: {{hero.offset}}px;" aria-hidden="true"></view>
-    <image class="home-hero__art" src="/assets/art/home-hero.svg" style="top: {{hero.offset}}px;" aria-hidden="true" />
-    <button class="home-bell" style="top: {{hero.bellTop}}px;" aria-label="打开消息中心{{unreadMessageCount > 0 ? '，有未读消息' : ''}}" bindtap="openMessages">
-      <p3-icon name="bell" size="20" tone="ink" />
-      <view wx:if="{{unreadMessageCount > 0}}" class="home-bell__dot" aria-hidden="true"></view>
-    </button>
-    <text class="p3-greeting home-greeting" role="heading" aria-level="1">{{greeting}}</text>
-    <text class="home-date">{{dateText}} · 安心陪伴</text>
-
-    <view class="home-thermo" id="guide-thermometer">
-      <view class="home-thermo__head">
-        <text class="home-thermo__title">情绪温度计</text>
-        <text class="home-thermo__count">{{thermometerCountText}}</text>
-      </view>
-      <text class="home-thermo__hint">此刻的情绪有多强？点一个刻度记下来</text>
-      <p3-thermometer value="{{thermometerLatest}}" aria-label="情绪温度计，点一个刻度去记录" bind:pick="pickThermometer" />
-    </view>
+<view class="home-page" role="main" aria-label="此刻">
+  <view class="home-head" style="padding-top: {{heroTop}}px;">
+    <text class="p3-greeting" role="heading" aria-level="1">{{greeting}}</text>
+    <text class="home-date">{{dateText}} · 此刻</text>
   </view>
 
   <view class="home-content">
+    <view wx:if="{{recoveryVisible}}" class="p3-notice home-recovery" role="region" aria-label="回到日常轻练习">
+      <text class="p3-notice__body">高紧绷阶段已缓和，按自己的节奏来，不急。</text>
+      <button class="p3-btn p3-btn--secondary home-recovery__btn" disabled="{{recoveryBusy}}" bindtap="onResumeNormal">我现在稳住多了，回到日常轻练习</button>
+    </view>
+
     <view wx:if="{{privacyNoticeVisible}}" class="home-privacy" aria-label="首次隐私说明">
       <text class="home-privacy__title">使用前，先了解记录与隐私</text>
-      <text class="home-privacy__copy">你提交的记录可与账号关联，用于反馈与复盘。这里不做诊断，也不提供实时监护或紧急救助。</text>
-      <text class="home-privacy__copy">查看说明或点“知道了”不代表同意研究、模型训练等可选用途。</text>
+      <text class="home-privacy__copy">不登录也能先分诊和做微动作；登录后的记录会与账号关联，用于反馈与复盘。这里不做诊断，也不提供实时监护或紧急救助。点“知道了”不代表同意研究等可选用途。</text>
       <view class="home-privacy__actions">
-        <button class="p3-link" bindtap="openPrivacyNotice">查看隐私与删除说明</button>
+        <button class="p3-link" bindtap="openPrivacyNotice">查看隐私说明</button>
         <button class="p3-btn p3-btn--secondary home-privacy__ok" bindtap="acknowledgePrivacyNotice">知道了</button>
       </view>
     </view>
 
-    <!-- 首次进入非阻塞使用地图轻提示条（无边框浅青 .p3-notice + 安静动词按钮） -->
-    <view
-      wx:if="{{!privacyNoticeVisible && usageMapBannerVisible}}"
-      class="p3-notice home-map-banner"
-      role="region"
-      aria-label="首次使用地图提示"
-    >
-      <text class="p3-notice__body">第一次用？1 分钟看懂“日常应急箱”和“专项陪伴”怎么选</text>
-      <view class="home-map-banner__actions">
+    <view wx:if="{{reminderNoticeVisible}}" class="home-reminder" role="status">
+      <text class="home-reminder__text">昨天你说想此时再练一次：选个画面、滑一下紧绷分就好。</text>
+      <button class="p3-link" bindtap="dismissReminderNotice">知道了</button>
+    </view>
+
+    <view class="home-step" role="region" aria-label="第一步，选一个画面">
+      <text class="home-step__kicker">第 1 步</text>
+      <text class="home-step__title" role="heading" aria-level="2">{{prompts.step_1}}</text>
+      <view class="home-clusters" role="radiogroup" aria-label="七个常见画面">
         <button
-          class="p3-link home-map-banner__primary"
-          aria-label="看使用地图"
-          bindtap="openUsageMapFromBanner"
+          wx:for="{{clusters}}"
+          wx:key="id"
+          class="home-cluster {{item.selected ? 'home-cluster--on' : ''}}"
+          role="radio"
+          aria-checked="{{item.selected}}"
+          aria-label="{{item.label}}"
+          data-id="{{item.id}}"
+          bindtap="selectCluster"
         >
-          看使用地图
-        </button>
-        <button
-          class="p3-link home-map-banner__dismiss"
-          aria-label="知道了，关闭使用地图轻提示"
-          bindtap="dismissUsageMapBanner"
-        >
-          知道了
+          <text class="home-cluster__label">{{item.label}}</text>
+          <p3-icon wx:if="{{item.selected}}" name="check" size="18" tone="primary" />
         </button>
       </view>
     </view>
 
-    <!-- 顶部轻量导览条：30 秒帮我选 + 1 分钟使用地图 -->
-    <view class="home-guide-bar" role="region" aria-label="快速选路与使用地图">
-      <button
-        class="home-guide-btn home-quick"
-        aria-expanded="{{quickChooserOpen}}"
-        aria-label="30 秒帮我选今天从哪开始，当前已{{quickChooserOpen ? '展开' : '收起'}}"
-        bindtap="openQuickChooser"
-      >
-        <view class="home-guide-btn__top">
-          <text class="home-guide-btn__title">30 秒帮我选</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
+    <view wx:if="{{flow !== 'pick'}}" class="home-step" role="region" aria-label="第二步，滑一下紧绷分">
+      <text class="home-step__kicker">第 2 步</text>
+      <text class="home-step__title" role="heading" aria-level="2">{{prompts.step_2}}</text>
+      <view class="home-temp">
+        <text class="home-temp__value">{{tempSet ? tempValue + ' 分' : '滑一下，松手就出今天的小动作'}}</text>
+        <p3-intensity-slider min="0" max="10" value="{{tempValue}}" unset="{{!tempSet}}" aria-label="此刻紧绷分，0 很平稳，10 快顶不住" bind:change="onTempChange" bind:commit="onTempCommit" />
+        <view class="home-temp__scale" aria-hidden="true">
+          <text>0 很平稳</text>
+          <text>10 快顶不住</text>
         </view>
-        <text class="home-guide-btn__sub">{{quickChooserOpen ? '收起快速选路' : '不知从哪开始点这里'}}</text>
-      </button>
-      <button
-        class="home-guide-btn home-quick"
-        aria-label="1 分钟使用地图，看懂日常情绪应急箱与专项陪伴大厅的区别"
-        bindtap="openUsageMap"
-      >
-        <view class="home-guide-btn__top">
-          <text class="home-guide-btn__title">1 分钟使用地图</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </view>
-        <text class="home-guide-btn__sub">认清两层用法</text>
-      </button>
+      </view>
     </view>
 
-    <quick-route-chooser
-      expanded="{{quickChooserOpen}}"
-      in-home="{{true}}"
-      collapsible="{{true}}"
-      bind:quickcard="openQuickCard"
-      bind:close="closeQuickChooser"
+    <micro-action-card
+      wx:if="{{flow === 'card' && card}}"
+      card="{{card}}"
+      grounding="{{grounding}}"
+      peer="{{peer}}"
+      progress="{{progress}}"
+      logged-in="{{loggedIn}}"
+      after-value="{{afterValue}}"
+      after-set="{{afterSet}}"
+      saving="{{saving}}"
+      after-message="{{afterMessage}}"
+      reminder-on="{{reminderOn}}"
+      bind:swap="onCardSwap"
+      bind:detail="onCardDetail"
+      bind:emergency="openEmergencyGuide"
+      bind:resonate="onResonate"
+      bind:afterchange="onAfterChange"
+      bind:record="onRecordAfter"
+      bind:weekly="openWeeklyReport"
+      bind:reminder="onReminderToggle"
     />
 
-    <!-- 主区一：此刻稳住 · 日常情绪应急箱（一般性日常工具底座） -->
-    <view class="home-section" aria-label="此刻稳住，日常情绪应急箱">
-      <p3-section-header title="此刻稳住" subtitle="一般性日常工具 · 随时稳住情绪的应急箱" />
-
-      <page-state
-        wx:if="{{homeOverviewError}}"
-        kind="error"
-        title="首页摘要暂时不可用"
-        description="{{homeOverviewError}}"
-        action-label="重新加载"
-        bind:action="retryHomeData"
-      />
-
-      <journey-action-card
-        id="guide-today"
-        class="today-step-entry"
-        loading="{{todayJourneyLoading}}"
-        error-message="{{todayJourneyError}}"
-        state="{{todayJourney ? todayJourney.state : 'not_due'}}"
-        state-label="{{todayJourney ? todayJourney.stateLabel : '按节奏进行'}}"
-        title="{{todayJourney ? todayJourney.title : '继续今天的一小步'}}"
-        description="{{todayJourney ? todayJourney.description : ''}}"
-        meta-text="{{todayJourney ? todayJourney.metaText : ''}}"
-        button-label="{{todayJourney ? todayJourney.buttonLabel : '继续'}}"
-        action-aria-label="{{todayJourney ? todayJourney.actionAriaLabel : '继续今天的一小步'}}"
-        bind:action="openTodayAction"
-        bind:retry="retryTodayJourney"
-      />
-
-      <view class="home-rescue" aria-label="3 秒急救">
-        <text class="home-rescue__title">3 秒急救</text>
-        <text class="home-rescue__hint">不用登录，点一下就能开始一段一到四分钟的稳住练习</text>
-        <quick-card-entry bind:open="openQuickCard" />
-        <button wx:if="{{pendingQuickSyncCount > 0}}" class="p3-link home-rescue__sync" bindtap="syncPendingQuickCards">确认说明并同步未保存记录（{{pendingQuickSyncCount}} 条）</button>
-      </view>
-
-      <view class="home-capture" id="guide-capture">
-        <button
-          wx:for="{{quickActions}}"
-          wx:key="key"
-          class="home-entry home-quick"
-          aria-label="{{item.title}}，{{item.subtitle}}"
-          data-key="{{item.key}}"
-          bindtap="openCoreEntry"
-        >
-          <text class="home-entry__title">{{item.title}}</text>
-          <text class="home-entry__subtitle">{{item.subtitle}}</text>
-        </button>
-      </view>
-    </view>
-
-    <!-- 主区二：专项陪伴大厅 · 特异性方案统一入口 -->
-    <view class="home-section" id="guide-specialty" aria-label="专项陪伴大厅，特异性方案统一入口">
-      <p3-section-header title="专项陪伴大厅" subtitle="针对反复踩坑的老问题，挑一个用 2–4 周慢慢松动" />
-
-      <view class="p3-group home-hall-card">
-        <view class="home-hall-card__head">
-          <text class="home-hall-card__kicker">4 个专项方向</text>
-          <text class="home-hall-card__note">随时可换，按自己节奏来</text>
-        </view>
-
-        <view class="home-hall-list">
-          <button
-            wx:for="{{specialtyHallItems}}"
-            wx:key="id"
-            class="home-hall-row"
-            aria-label="进入{{item.title}}，{{item.kicker}}，适合{{item.fitFor}}，{{item.duration}}"
-            data-url="{{item.url}}"
-            bindtap="openSpecialtyItem"
-          >
-            <view class="home-hall-row__top">
-              <text class="home-hall-row__title">{{item.title}}</text>
-              <p3-icon name="chevron-right" size="18" tone="muted" />
-            </view>
-            <text class="home-hall-row__fit">{{item.fitFor}}</text>
-            <text class="home-hall-row__duration">{{item.kicker}} · {{item.duration}}</text>
-          </button>
-        </view>
-
-        <button
-          class="p3-btn p3-btn--quiet home-hall-card__more"
-          aria-label="查看全部专项，进入完整专项陪伴大厅"
-          bindtap="openSpecialtyHall"
-        >
-          查看全部专项
-        </button>
-      </view>
-    </view>
-
-    <view class="home-section">
-      <p3-section-header title="最近" />
-      <button wx:if="{{homeLoginRequired}}" class="home-recent" aria-label="登录后查看最近记录" bindtap="openLogin">
-        <image class="home-recent__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
-        <view class="home-recent__text">
-          <text class="home-recent__title">登录后查看最近记录</text>
-          <text class="home-recent__subtitle">登录后可以接着看你写过的小事</text>
-        </view>
-        <view class="home-recent__action">
-          <text class="home-recent__action-text">去登录</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </view>
-      </button>
-      <view wx:elif="{{!latestRecordReady && !latestRecordError}}" class="home-recent" role="status" aria-live="polite">
-        <image class="home-recent__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
-        <view class="home-recent__text">
-          <text class="home-recent__title">正在读取最近记录</text>
-        </view>
-      </view>
-      <button wx:elif="{{latestRecordError}}" class="home-recent" aria-label="暂时无法读取最近记录，重新加载" bindtap="retryHomeData">
-        <image class="home-recent__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
-        <view class="home-recent__text">
-          <text class="home-recent__title">暂时无法读取最近记录</text>
-          <text class="home-recent__subtitle">{{latestRecordError}}</text>
-        </view>
-        <view class="home-recent__action">
-          <text class="home-recent__action-text">重新加载</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </view>
-      </button>
-      <button wx:elif="{{latestRecord}}" class="home-recent" aria-label="最近记录：{{latestRecord.time}} {{latestRecord.trigger}}，{{latestRecord.status}}" bindtap="openDiaryHistory">
-        <view class="home-recent__text">
-          <text class="home-recent__title">{{latestRecord.trigger}}</text>
-          <text class="home-recent__subtitle">{{latestRecord.time}} · {{latestRecord.mood}}</text>
-        </view>
-        <view class="home-recent__action">
-          <text class="home-recent__action-text">{{latestRecord.status}}</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </view>
-      </button>
-      <button wx:else class="home-recent" aria-label="还没有记录，去写一件刚发生的小事" bindtap="startDiary">
-        <image class="home-recent__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
-        <view class="home-recent__text">
-          <text class="home-recent__title">还没有记录</text>
-          <text class="home-recent__subtitle">写下一件刚发生的小事</text>
-        </view>
-        <view class="home-recent__action">
-          <text class="home-recent__action-text">去写</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </view>
-      </button>
-    </view>
-
-    <!-- 低频与进阶入口折叠区（默认收起，单层宣纸白分组） -->
-    <view class="p3-group home-toolbox" aria-label="工具箱与更多探索">
-      <button
-        class="home-toolbox__toggle"
-        aria-expanded="{{toolboxExpanded}}"
-        aria-label="工具箱与更多探索，全部训练卡、量表清单与支持性评估，当前已{{toolboxExpanded ? '展开' : '收起'}}"
-        bindtap="toggleToolbox"
-      >
-        <view class="home-toolbox__toggle-text">
-          <text class="home-toolbox__title">工具箱与更多探索</text>
-          <text class="home-toolbox__subtitle">全部训练卡、量表清单与支持性评估</text>
-        </view>
-        <text class="home-toolbox__state">{{toolboxExpanded ? '收起' : '展开'}}</text>
-      </button>
-
-      <view wx:if="{{toolboxExpanded}}" class="home-toolbox__list">
-        <button
-          wx:for="{{toolboxEntries}}"
-          wx:key="id"
-          class="home-toolbox__item"
-          aria-label="进入{{item.title}}，{{item.subtitle}}"
-          data-url="{{item.url}}"
-          data-tab="{{item.isTab ? '1' : ''}}"
-          bindtap="openToolboxEntry"
-        >
-          <view class="home-toolbox__item-text">
-            <text class="home-toolbox__item-title">{{item.title}}</text>
-            <text class="home-toolbox__item-sub">{{item.subtitle}}</text>
-          </view>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </button>
-      </view>
-    </view>
+    <page-state
+      wx:if="{{homeOverviewError}}"
+      kind="error"
+      title="同行数据暂时没取到"
+      description="{{homeOverviewError}}"
+      action-label="重新加载"
+      bind:action="retryHomeData"
+    />
 
     <view class="home-footer">
       <view class="home-footer__links">
-        <button id="guide-start" class="home-footer__link" bindtap="openGettingStarted">三步开始</button>
+        <button class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>
         <text class="home-footer__dot" aria-hidden="true">·</text>
-        <button id="guide-emergency" class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>
+        <button class="home-footer__link" bindtap="openEmergencyResources">求助资源</button>
       </view>
-      <text class="home-footer__note">心安处暂不提供人工支持与 24 小时值班，遇到危险请点“紧急求助”直接拨打官方热线。</text>
-      <button id="guide-replay" class="home-footer__link home-footer__replay" bindtap="startGuide">重看使用教程</button>
+      <text class="home-footer__note">{{disclaimer}}心安处不提供人工值班，遇到危险请点“紧急求助”免费拨打官方热线。</text>
     </view>
   </view>
 </view>
 
-<quick-card-player show="{{quickCard.show}}" group="{{quickCard.group}}" cards="{{quickCard.cards}}" loadError="{{quickCard.loadError}}" loggedIn="{{quickCard.loggedIn}}" saveMessage="{{quickCard.saveMessage}}" bind:close="closeQuickCard" bind:started="onQuickCardStarted" bind:completed="onQuickCardCompleted" bind:login="loginForQuickCard" bind:retry="retryQuickCard" />
-
-<onboarding-guide visible="{{tourVisible}}" step="{{tourStep}}" index="{{tourIndex}}" total="{{tourTotal}}" rect="{{tourRect}}" position="{{tourPosition}}" bind:next="nextGuide" bind:previous="previousGuide" bind:skip="endGuide" />
+<safety-confirm-card show="{{confirmShow}}" card="{{confirmCard}}" bind:resolve="onSafetyConfirmResolve" />

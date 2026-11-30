@@ -1,4 +1,4 @@
-// IntensitySlider（Figma 646:973）：米白细轨 + 从 intensity/1 渐变到当前强度色的液柱 + 青瓷描边圆点。
+// IntensitySlider（Figma 646:973）：米白细轨 + 当前强度色实色液柱（无渐变） + 青瓷描边圆点。
 // 透明的原生 slider 盖在轨道上，负责拖动、步进与读屏；视觉全部由 view 绘制。
 Component({
   options: { styleIsolation: "apply-shared" },
@@ -28,6 +28,12 @@ Component({
     },
     onChanging(event) {
       this.triggerEvent("change", { value: Number(event.detail.value) });
+    },
+    // 松手时额外发 commit：需要“滑完才出结果”的页面（如首页分诊）只监听它。
+    onCommit(event) {
+      const value = Number(event.detail.value);
+      this.triggerEvent("change", { value });
+      this.triggerEvent("commit", { value });
     },
   },
 });

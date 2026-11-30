@@ -5,6 +5,7 @@ const SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const UNSET = -1;
 
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
     show: { type: Boolean, value: false },
     group: { type: String, value: "heat" },
@@ -34,14 +35,20 @@ Component({
       this.stopAudio();
     },
   },
+  pageLifetimes: {
+    hide() {
+      this.stopAudio();
+    },
+  },
   methods: {
     currentCard() {
       return this.data.cards[this.data.index] || {};
     },
-    // 有语音文件就播放；没有或播放失败时只看文字步骤，练习照常继续
+    // 只有 audio_ready === true 且有真实非空文件/地址才播放（DEF-20）；否则不出现任何播放提示，只看文字步骤
     playAudio() {
       this.stopAudio();
-      const src = this.currentCard().audio_file_id;
+      const card = this.currentCard();
+      const src = card.audio_ready === true ? String(card.audio_url || card.audio_file_id || "").trim() : "";
       if (!src || !wx.createInnerAudioContext) {
         this.setData({ hasAudio: false });
         return;

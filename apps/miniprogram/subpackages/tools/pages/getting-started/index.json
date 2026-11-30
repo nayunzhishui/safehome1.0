@@ -3,8 +3,6 @@
   "usingComponents": {
     "p3-icon": "/components/p3-icon/index",
     "p3-section-header": "/components/p3-section-header/index",
-    "p3-timeline-item": "/components/p3-timeline-item/index",
-    "p3-group-row": "/components/p3-group-row/index",
-    "usage-map-guide": "/components/usage-map-guide/index"
+    "p3-timeline-item": "/components/p3-timeline-item/index"
   }
 }

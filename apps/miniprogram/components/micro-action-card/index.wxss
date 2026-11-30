@@ -1,0 +1,343 @@
+/* 今日唯一微动作卡（W4-03）：纸白卡 + 细线分格，不套卡；圆角 24rpx；正文 30rpx / 行高 1.73；最小 26rpx；
+   字重最高 500；可点区域 ≥ 88rpx；无渐变、无投影、无硬编码色值。 */
+:host {
+  display: block;
+}
+
+.micro {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8rpx var(--p3-card) 16rpx;
+  border: 2rpx solid var(--p3-hairline);
+  border-radius: 24rpx;
+  background: var(--p3-surface);
+}
+
+.micro-help {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 24rpx 0 0;
+  padding: 0 24rpx;
+  border-radius: 16rpx;
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+  text-align: left;
+}
+
+.micro-help__text {
+  flex: 1 0 0;
+  min-width: 0;
+  font-size: 30rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.micro-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 32rpx 0 24rpx;
+}
+
+.micro-kicker {
+  display: block;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.micro-title {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 40rpx;
+  line-height: 56rpx;
+  font-weight: 500;
+}
+
+.micro-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+  padding: 28rpx 0;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.micro-label {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.micro-normalize {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-text);
+  font-size: 34rpx;
+  line-height: 56rpx;
+}
+
+.micro-why {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 48rpx;
+}
+
+.micro-breath {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  min-height: 152rpx;
+  border-radius: 16rpx;
+  background: var(--p3-mist);
+  transition: background-color 0.6s ease;
+}
+
+.micro-breath--inhale {
+  background: var(--p3-soft);
+}
+
+.micro-breath--exhale,
+.micro-breath--done {
+  background: var(--p3-mist);
+}
+
+.micro-breath__label {
+  color: var(--p3-ink);
+  font-size: 34rpx;
+  line-height: 52rpx;
+  font-weight: 500;
+  text-align: center;
+  padding: 0 24rpx;
+}
+
+.micro-breath__meta {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.micro-row {
+  display: flex;
+  gap: var(--p3-tight);
+}
+
+.micro-row__main {
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.micro-row__side {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0 32rpx;
+}
+
+.micro-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.micro-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+}
+
+.micro-step__num {
+  flex: 0 0 40rpx;
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-text);
+  font-size: 32rpx;
+  line-height: 52rpx;
+}
+
+.micro-step__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.micro-cold {
+  display: block;
+  padding: 16rpx 20rpx;
+  border-radius: 16rpx;
+  background: var(--p3-paper);
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.micro-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32rpx;
+}
+
+.micro-link {
+  font-size: 28rpx;
+}
+
+.micro-peer {
+  flex-direction: row;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.micro-peer__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.micro-peer__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  flex: 0 0 auto;
+  min-width: 168rpx;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 24rpx;
+  border: 2rpx solid var(--p3-control);
+  border-radius: 16rpx;
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.micro-peer__btn--on {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+}
+
+.micro-after__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.micro-after__value {
+  color: var(--p3-primary);
+  font-size: 30rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.micro-scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.micro-after__msg {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.micro-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 8rpx;
+}
+
+.micro-progress__track {
+  position: relative;
+  height: 14rpx;
+  border-radius: 8rpx;
+  background: var(--p3-mist);
+  overflow: hidden;
+}
+
+.micro-progress__fill {
+  height: 100%;
+  border-radius: 8rpx;
+  background: var(--p3-primary);
+}
+
+.micro-progress__mark {
+  position: absolute;
+  top: 0;
+  width: 4rpx;
+  height: 100%;
+  background: var(--p3-surface);
+}
+
+.micro-progress__mark--initial {
+  left: 42.857%;
+}
+
+.micro-progress__text {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.micro-remind {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.micro-remind__box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 44rpx;
+  height: 44rpx;
+  border: 3rpx solid var(--p3-control);
+  border-radius: 10rpx;
+  background: var(--p3-surface);
+}
+
+.micro-remind__box--on {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+}
+
+.micro-remind__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .micro-breath {
+    transition: none;
+  }
+}

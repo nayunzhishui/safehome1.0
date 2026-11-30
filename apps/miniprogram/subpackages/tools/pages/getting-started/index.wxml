@@ -1,12 +1,8 @@
 <view class="getting-page" role="main" aria-label="三步开始">
-  <view id="usage-map" class="getting-usage-map">
-    <usage-map-guide />
-  </view>
-
   <view class="getting-intro">
     <text class="p3-serif-title" role="heading" aria-level="1">从一件具体小事开始</text>
     <text class="intro-text">把一次亲子冲突写成一个小片段，看看反馈里的线索，再挑一个今天能做的小动作。</text>
-    <text class="intro-text">也可以先“测一测”了解自己，大约 5 分钟；没时间写的话，在首页点一下“情绪温度计”记下此刻的感受。</text>
+    <text class="intro-text">也可以先“测一测”了解自己，大约 5 分钟；没时间写的话，回到首页「此刻」点一个画面、滑一下紧绷分，就会给你今天唯一一个 3 分钟小动作。</text>
   </view>
 
   <view class="getting-section">
@@ -54,13 +50,16 @@
     </view>
     <view class="p3-group">
       <navigator class="getting-row before-start-link" url="/subpackages/tools/pages/settings-detail/index?type=consent">
-        <p3-group-row icon="info" title="知情与边界" />
+        <text class="getting-row__title">知情与边界</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
       </navigator>
-      <navigator class="getting-row before-start-link" url="/subpackages/tools/pages/settings-detail/index?type=privacy">
-        <p3-group-row icon="lock" title="隐私说明" />
+      <navigator class="getting-row getting-row--divided before-start-link" url="/subpackages/tools/pages/settings-detail/index?type=privacy">
+        <text class="getting-row__title">隐私说明</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
       </navigator>
-      <navigator class="getting-row before-start-link" url="/subpackages/tools/pages/settings-detail/index?type=protection">
-        <p3-group-row icon="shield" title="参与者保护" show-divider="{{false}}" />
+      <navigator class="getting-row getting-row--divided before-start-link" url="/subpackages/tools/pages/settings-detail/index?type=protection">
+        <text class="getting-row__title">参与者保护</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
       </navigator>
     </view>
   </view>
