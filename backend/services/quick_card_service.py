@@ -1,13 +1,14 @@
 """B1 急救卡配置。
 
 见 docs/11_商业化开发/开发框架.md 第 3 节。
-只返回卡名、分组、时长和音频文件 ID，不返回卡片正文：正文由 GET /api/cards 提供，前端不能写死正文（第 1.6 节）。
+只返回卡名、分组、时长和音频可用状态，不返回卡片正文：正文由 GET /api/cards 提供，前端不能写死正文（第 1.6 节）。
 """
 
 from __future__ import annotations
 
 from database import load_content_json
 from services.card_service import list_cards
+from services.media_url_service import resolve_quick_card_audio
 
 
 QUICK_CARDS_FILE = "quick_cards.json"
@@ -17,14 +18,6 @@ APPROVED_STATUS = "production_approved"
 
 class QuickCardConfigError(ValueError):
     """quick_cards.json 引用了不存在或未发布（不是 production_approved）的卡。"""
-
-
-def _audio_file_id(audio, card_id: str) -> str:
-    entry = audio.get(card_id) if isinstance(audio, dict) else None
-    if not isinstance(entry, dict):
-        return ""
-    file_id = entry.get("file_id")
-    return file_id if isinstance(file_id, str) else ""
 
 
 def build_quick_cards(quick: dict, cards_by_id: dict[str, dict]) -> dict:
@@ -65,7 +58,7 @@ def build_quick_cards(quick: dict, cards_by_id: dict[str, dict]) -> dict:
                     "id": card_id,
                     "title": card.get("user_facing_title") or card.get("title") or "",
                     "duration_minutes": card.get("duration_minutes"),
-                    "audio_file_id": _audio_file_id(audio, card_id),
+                    **resolve_quick_card_audio(audio.get(card_id) if isinstance(audio, dict) else None),
                 }
             )
         built_groups.append({"key": key, "label": label, "cards": cards})

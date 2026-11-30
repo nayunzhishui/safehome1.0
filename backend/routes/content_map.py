@@ -5,9 +5,8 @@
 
 import os
 import re
-from flask import Blueprint, current_app, make_response, request, send_file, send_from_directory
+from flask import Blueprint, current_app, make_response, redirect, request, send_file, send_from_directory
 
-from config import DEFAULT_CONTENT_DIR
 from routes.utils import fail, ok
 from services.content_map_service import (
     ContentMapError,
@@ -22,6 +21,7 @@ from services.content_map_service import (
     resolve_scale_explainer_video,
 )
 from services.redis_service import hash_component
+from services.media_url_service import resolve_poster_image
 from services.request_rate_limit_service import rate_limit as database_rate_limit
 
 POSTER_EDITIONS = {"watercolor", "celadon"}
@@ -113,7 +113,10 @@ def get_poster_manifest():
 @bp.get("/scale-explainers")
 def get_scale_explainers():
     """GET /api/content-map/scale-explainers?worksheet_id=...。不要求登录，返回核心量表科普动画与测评前三句导览清单。"""
-    return ok(load_scale_explainers(request.args.get("worksheet_id")))
+    resp = make_response(ok(load_scale_explainers(request.args.get("worksheet_id"))))
+    if current_app.config.get("MEDIA_CDN_BASE_URL"):
+        resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 def _classify_byte_range_header(raw_range: str | None, file_size: int) -> str:
@@ -162,7 +165,7 @@ def _classify_byte_range_header(raw_range: str | None, file_size: int) -> str:
 def get_scale_explainer_video(explainer_id: str):
     """GET /api/content-map/scale-explainers/<explainer_id>/video?orientation=landscape|portrait。
 
-    严格按 scale_explainers_manifest.json 白名单映射磁盘真实 MP4，支持 HTTP Range 拖动播放（206 Partial Content），
+    CDN 模式跳转短期签名地址；本地开发按 manifest 白名单映射 MP4，支持 HTTP Range（206 Partial Content），
     并按 RFC 9110 忽略语法非法的 Range 请求头返回 200 完整视频，越界 bytes 范围返回 416。
     """
     orientation = request.args.get("orientation") or "landscape"
@@ -172,6 +175,11 @@ def get_scale_explainer_video(explainer_id: str):
         return fail("validation_error", str(exc), status=400)
     if video_path is None:
         return fail("not_found", "未找到对应的量表科普视频。", status=404)
+    if isinstance(video_path, str):
+        resp = redirect(video_path, code=302)
+        resp.headers["Cache-Control"] = "private, no-store"
+        resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+        return resp
 
     file_size = video_path.stat().st_size
     range_state = _classify_byte_range_header(request.headers.get("Range"), file_size)
@@ -249,11 +257,15 @@ def get_poster_image(edition: str, filename: str):
     stem = stem.upper()
     if not POSTER_ID_RE.match(stem):
         return fail("not_found", "未找到对应编号的知识卡海报。", status=404)
-    poster_dir = DEFAULT_CONTENT_DIR / "posters" / ed
-    target = poster_dir / f"{stem}.jpg"
+    target = resolve_poster_image(ed, f"{stem}.jpg")
+    if isinstance(target, str):
+        resp = redirect(target, code=302)
+        resp.headers["Cache-Control"] = "public, max-age=2592000"
+        resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+        return resp
     if not target.is_file():
         return fail("not_found", "知识卡海报图片尚未就绪。", status=404)
-    resp = send_from_directory(poster_dir, f"{stem}.jpg", mimetype="image/jpeg", max_age=86400)
+    resp = send_from_directory(target.parent, target.name, mimetype="image/jpeg", max_age=86400)
     resp.headers["Cache-Control"] = "public, max-age=86400"
     resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
     return resp

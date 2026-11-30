@@ -13,6 +13,16 @@ import re
 
 from config import DEFAULT_CONTENT_DIR
 from database import load_content_json
+from services import media_url_service
+from services.media_url_service import (
+    DEFAULT_MEDIA_ROOT,
+    EXPLAINER_ID_RE,
+    EXPLAINER_ORIENTATION_KEYS,
+    EXPLAINER_TITLE_PREFIX_RE,
+    INTERNAL_MEDIA_PATH_FIELDS,
+    SCALE_EXPLAINERS_MANIFEST_FILE,
+    _media_root_candidates,
+)
 from services.risk_service import NEGATION_MARKERS, check_text_risk
 
 
@@ -20,20 +30,10 @@ CONTENT_MAP_FILE = "content_map.json"
 STORIES_AND_CARDS_FILE = "stories_and_cards.json"
 PHRASE_LIBRARY_FILE = "phrase_library.json"
 POSTERS_MANIFEST_FILE = "knowledge_card_posters_manifest.json"
-SCALE_EXPLAINERS_MANIFEST_FILE = "scale_explainers_manifest.json"
 DIARY_TRAINING_MAP_FILE = "diary_training_map.json"
 ASSESSMENT_TRAINING_MAP_FILE = "assessment_training_map.json"
 FEEDBACK_RULES_FILE = "feedback_rules.json"
 PERFECTIONISM_GRID_FILE = "parenting_perfectionism_grid.json"
-
-EXPLAINER_ID_RE = re.compile(r"^SA-\d{2}$")
-EXPLAINER_TITLE_PREFIX_RE = re.compile(r"^[A-Za-z]{1,4}-\d{1,3}\s*[：:]\s*")
-EXPLAINER_ORIENTATION_KEYS = {
-    "landscape": "landscape_16x9",
-    "portrait": "portrait_9x16",
-}
-DEFAULT_MEDIA_ROOT = DEFAULT_CONTENT_DIR / "media"
-INTERNAL_MEDIA_PATH_FIELDS = frozenset({"rel_path", "abs_path", "file_path", "disk_path", "local_path", "path"})
 
 WRITING_FEEDBACK_MAX_TEXT_CHARS = 2000
 WRITING_FEEDBACK_MAX_SCENE_CHARS = 64
@@ -818,198 +818,15 @@ def load_poster_manifest() -> dict:
     }
 
 
-def _media_root_candidates() -> list[Path]:
-    """按优先级定位媒体根目录：
-    1. 显式环境变量 SAFEHOME_MEDIA_ROOT；
-    2. 仓库内默认目录 DEFAULT_MEDIA_ROOT（content/media）及内容目录 DEFAULT_CONTENT_DIR；
-    3. 仅在非生产本地开发环境下，尝试可选环境变量 SAFEHOME_LOCAL_MEDIA_FALLBACK 及当前工作目录；
-       生产模式绝不依赖本机绝对路径或工作目录回退。
-    """
-    env_root = os.environ.get("SAFEHOME_MEDIA_ROOT", "").strip()
-    if env_root:
-        return [Path(env_root)]
-
-    candidates: list[Path] = [
-        DEFAULT_MEDIA_ROOT,
-        DEFAULT_CONTENT_DIR,
-    ]
-    if not is_production_release_env():
-        fallback_env = os.environ.get("SAFEHOME_LOCAL_MEDIA_FALLBACK", "").strip()
-        if fallback_env:
-            candidates.append(Path(fallback_env))
-        try:
-            cwd_path = Path.cwd()
-            if cwd_path.exists():
-                candidates.append(cwd_path)
-        except OSError:
-            pass
-
-    deduped: list[Path] = []
-    seen: set[str] = set()
-    for candidate in candidates:
-        key = str(candidate)
-        if key not in seen:
-            seen.add(key)
-            deduped.append(candidate)
-    return deduped
-
-
-def _sanitize_explainer_videos(item: dict, eid: str, *, has_landscape: bool, has_portrait: bool) -> dict:
-    """剔除 videos 内所有服务器磁盘路径字段，仅保留前端公开播放元数据。"""
-    raw_videos = item.get("videos")
-    if not isinstance(raw_videos, dict):
-        return {}
-    availability = {
-        "landscape": has_landscape,
-        "portrait": has_portrait,
-    }
-    sanitized: dict[str, dict] = {}
-    for orientation, key in EXPLAINER_ORIENTATION_KEYS.items():
-        meta = raw_videos.get(key)
-        if not isinstance(meta, dict):
-            continue
-        entry: dict = {
-            "orientation": orientation,
-            "url": f"/api/content-map/scale-explainers/{eid}/video?orientation={orientation}",
-            "playable": availability[orientation],
-        }
-        if meta.get("bytes") is not None:
-            entry["bytes"] = meta["bytes"]
-        if meta.get("duration_sec") is not None:
-            entry["duration_sec"] = meta["duration_sec"]
-        sanitized[key] = entry
-    return sanitized
-
-
-def _format_explainer_display_title(raw_title: str) -> str:
-    text = str(raw_title or "").strip()
-    if not text:
-        return ""
-    stripped = EXPLAINER_TITLE_PREFIX_RE.sub("", text).strip()
-    return stripped or text
-
-
-def _safe_resolve_under_root(root: Path, rel_part: str) -> Path | None:
-    part = str(rel_part or "").strip()
-    if not part:
-        return None
-    rel_obj = Path(part)
-    if rel_obj.is_absolute() or ".." in rel_obj.parts:
-        return None
-    try:
-        resolved_root = root.resolve()
-        if not resolved_root.exists():
-            return None
-        candidate = (resolved_root / rel_obj).resolve()
-        if not candidate.is_relative_to(resolved_root):
-            return None
-    except (OSError, ValueError):
-        return None
-    if candidate.is_file() and candidate.suffix.lower() == ".mp4":
-        return candidate
-    return None
-
-
-def _resolve_explainer_video_from_item(item: dict, orientation: str = "landscape") -> Path | None:
-    ori = str(orientation or "landscape").strip().lower()
-    if ori not in EXPLAINER_ORIENTATION_KEYS:
-        raise ValueError("不支持的视频方向参数，请使用 landscape 或 portrait。")
-    videos = item.get("videos")
-    if not isinstance(videos, dict):
-        return None
-    meta = videos.get(EXPLAINER_ORIENTATION_KEYS[ori])
-    if not isinstance(meta, dict):
-        return None
-    rel_path = str(meta.get("rel_path") or "").strip()
-    filename = str(meta.get("filename") or "").strip()
-    for root in _media_root_candidates():
-        hit = _safe_resolve_under_root(root, rel_path)
-        if hit is not None:
-            return hit
-        if filename and "/" not in filename and "\\" not in filename and ".." not in filename:
-            flat_hit = _safe_resolve_under_root(root, filename)
-            if flat_hit is not None:
-                return flat_hit
-    return None
-
-
-def resolve_scale_explainer_video(explainer_id: str, orientation: str = "landscape") -> Path | None:
-    """按 manifest 白名单将 explainer_id (SA-01..SA-09) 与方向映射到磁盘真实 MP4，严格防路径穿越。"""
-    ori = str(orientation or "landscape").strip().lower()
-    if ori not in EXPLAINER_ORIENTATION_KEYS:
-        raise ValueError("不支持的视频方向参数，请使用 landscape 或 portrait。")
-    raw_id = str(explainer_id or "").strip()
-    if "/" in raw_id or "\\" in raw_id or ".." in raw_id:
-        return None
-    eid = raw_id.upper()
-    if not EXPLAINER_ID_RE.match(eid):
-        return None
-    payload = _safe_load_content(SCALE_EXPLAINERS_MANIFEST_FILE)
-    for item in payload.get("explainers") or []:
-        if not isinstance(item, dict):
-            continue
-        if item.get("status") not in PUBLISHED_STATUSES:
-            continue
-        if str(item.get("id") or "").strip().upper() == eid:
-            return _resolve_explainer_video_from_item(item, ori)
-    return None
+def resolve_scale_explainer_video(explainer_id: str, orientation: str = "landscape") -> Path | str | None:
+    return media_url_service.resolve_scale_explainer_video(explainer_id, orientation, loader=_safe_load_content)
 
 
 def load_scale_explainers(worksheet_id: str | None = None) -> dict:
-    """读取 content/scale_explainers_manifest.json（9 支核心量表科普动画与测评前导览清单），支持按 worksheet_id 过滤。"""
-    payload = _safe_load_content(SCALE_EXPLAINERS_MANIFEST_FILE)
-    if not payload:
-        return {
-            "version": "",
-            "boundary_notice": LIBRARY_DEFAULT_BOUNDARY_NOTICE,
-            "clinical_review_notice": "",
-            "count": 0,
-            "explainers": [],
-        }
-    wid = str(worksheet_id or "").strip()
-    raw_items = [
-        it
-        for it in (payload.get("explainers") or [])
-        if isinstance(it, dict) and str(it.get("status") or "").strip() in PUBLISHED_STATUSES
-    ]
-    if wid:
-        raw_items = [it for it in raw_items if wid in (it.get("worksheet_ids") or [])]
+    return media_url_service.list_scale_explainers(worksheet_id, loader=_safe_load_content)
 
-    enriched_items: list[dict] = []
-    for it in raw_items:
-        eid = str(it.get("id") or "").strip().upper()
-        has_landscape = _resolve_explainer_video_from_item(it, "landscape") is not None
-        has_portrait = _resolve_explainer_video_from_item(it, "portrait") is not None
-        enriched = {
-            k: v
-            for k, v in it.items()
-            if k not in INTERNAL_MEDIA_PATH_FIELDS and k != "videos"
-        }
-        enriched["display_title"] = _format_explainer_display_title(
-            str(it.get("title") or it.get("scale_name") or eid)
-        )
-        enriched["video_urls"] = {
-            "landscape": f"/api/content-map/scale-explainers/{eid}/video?orientation=landscape",
-            "portrait": f"/api/content-map/scale-explainers/{eid}/video?orientation=portrait",
-        }
-        enriched["videos"] = _sanitize_explainer_videos(
-            it,
-            eid,
-            has_landscape=has_landscape,
-            has_portrait=has_portrait,
-        )
-        enriched["has_playable_video"] = bool(has_landscape or has_portrait)
-        enriched_items.append(enriched)
 
-    return {
-        "version": payload.get("version") or "",
-        "updated_at": payload.get("updated_at") or "",
-        "visual_style": payload.get("visual_style") or "",
-        "boundary_notice": payload.get("boundary_notice") or LIBRARY_DEFAULT_BOUNDARY_NOTICE,
-        "clinical_review_notice": payload.get("clinical_review_notice") or "",
-        "count": len(enriched_items),
-        "explainers": enriched_items,
-    }
+list_scale_explainers = load_scale_explainers
 
 
 def _strip_punctuation_and_space(text: str) -> str:

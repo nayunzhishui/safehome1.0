@@ -33,7 +33,7 @@ def get_cards():
 
 @bp.get("/quick")
 def get_quick_cards():
-    """急救卡：不要求登录，只返回卡名、分组、时长和音频文件 ID。"""
+    """急救卡：公开返回卡名、分组、时长和音频可用状态，不返回正文。"""
     try:
         return ok(load_quick_cards())
     except QuickCardConfigError as exc:

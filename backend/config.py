@@ -62,6 +62,12 @@ class Config:
     DB_APPROVED_PORT = int(os.environ.get("DB_APPROVED_PORT", "0"))
     DB_APPROVED_MIGRATION_HEAD = os.environ.get("DB_APPROVED_MIGRATION_HEAD", "").strip()
     CONTENT_DIR = Path(os.environ.get("CONTENT_DIR", DEFAULT_CONTENT_DIR))
+    MEDIA_CDN_BASE_URL = os.environ.get("MEDIA_CDN_BASE_URL", "").strip()
+    MEDIA_SIGNING_SECRET = os.environ.get("MEDIA_SIGNING_SECRET", "").strip()
+    MEDIA_SIGNED_URL_TTL_SECONDS = int(os.environ.get("MEDIA_SIGNED_URL_TTL_SECONDS", "900"))
+    MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED = not is_non_dev_env(APP_ENV) and os.environ.get(
+        "MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED", "1"
+    ).strip().lower() in {"1", "true", "yes", "on"}
     SECRET_KEY = os.environ.get("SECRET_KEY", DEFAULT_SECRET_KEY)
     ADMIN_EXPORT_TOKEN = os.environ.get("ADMIN_EXPORT_TOKEN", DEFAULT_ADMIN_EXPORT_TOKEN)
     DEPLOYMENT_CLOUDBASE_ENV_ID = os.environ.get("DEPLOYMENT_CLOUDBASE_ENV_ID", "").strip()

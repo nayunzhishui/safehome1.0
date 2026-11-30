@@ -2722,6 +2722,16 @@ canonical v1 按字段名排序，保留显式空值，时间字段归一为 UTC
 - 本轮不新增数据库表、接口路径或请求业务字段。小程序功能知情确认复用`GET/POST /api/consent`，类型`service_data`，版本`2026.09.08-service-notice-v1`，purpose区分功能；使用当前最新记录ID作为expected_latest_id。不同意不提交业务数据；同意保存失败不继续。
 - 教程完成状态只保存在本机，不是研究/模型训练/AI/关系分析同意，不替代项目参与条件或未成年人保护。本轮是小程序客户端交互门禁，不声明所有API调用方已获得新的服务端强制业务门禁。
 
+## 2026-12-01：W1-04 统一媒体分发
+
+- 配置：`MEDIA_CDN_BASE_URL`、`MEDIA_SIGNING_SECRET` 默认空，`MEDIA_SIGNED_URL_TTL_SECONDS` 默认 900；`MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED` 开发默认开启，`is_non_dev_env(APP_ENV)` 为真时强制禁用，不接受本地媒体目录或临床预览开关绕过。
+- 腾讯云 CDN TypeA（官方文档 228/41623）：`sign=timestamp-rand-0-md5hash`，摘要为路径、timestamp、rand、0、密钥以连字符连接后的 MD5。timestamp 是签发时间，真实到期时间为 timestamp 加 CDN 控制台有效时长；控制台有效时长必须与配置 TTL 一致（默认 900 秒），不要把 timestamp 再加 900 导致实际 30 分钟有效。调用方可请求更短 TTL，不可超过配置值；中文与空格路径先编码再签名。
+- `GET /api/content-map/scale-explainers` 保留原结构及筛选，CDN 模式的 `video_urls`、`videos.*.url` 直接返回签名 URL，`videos.*.playable=true`，不要求本地 MP4。`videos.*.object_key` 优先作为 COS key；未填时沿用现有 manifest 的 `rel_path`，再回退 `filename`，上传 COS 时须保持相同对象路径。
+- `GET /api/content-map/scale-explainers/<id>/video`：CDN 模式 302，`Cache-Control: private, no-store`；非开发环境无 CDN 时为 404，元数据不可播；本地开发保留 200、206、416 及非法 Range 忽略行为。带签名 URL 的量表清单同样不缓存。
+- `GET /api/content-map/posters/<edition>/<filename>`：CDN 模式公开地址 `posters/<edition>/<filename>`，302 且 `Cache-Control: public, max-age=2592000`；无 CDN 时实时读取 `app.config["CONTENT_DIR"]` 的同一路径。视频和海报响应保留 `Cross-Origin-Resource-Policy: cross-origin`。
+- `GET /api/cards/quick` 每张卡新增 `audio_ready: boolean`、`audio_url: string`，保留 `audio_file_id`。六段音频沿用 `quick_cards.json.audio.<card_id>`，可填 `object_key`、`file_id` 或有效 HTTP(S) `audio_url`；COS key 在 CDN 配置后生成签名 URL，cloud file ID 有对象路径时同样转 CDN，否则交由客户端原生云文件解析。三者无可用来源时明确 `audio_ready=false`，前端应隐藏播放键并降级纯文本 60 秒呼吸节拍；本工单不修改前端。
+- 四支专家短片预留 `resolve_expert_demo_video(slot_id)`，复用 `content_map.json.expert_demos` 映射（`expert_demo_01` 至 `expert_demo_04`），各项支持同样的 `object_key/file_id/video_url`；返回 `video_ready/video_file_id/video_url`，未配置即不可播。不新增库表、接口路径或商业素材。
+
 ## 2026-11-08：商业化后端（A3、B1–B6、D1）
 
 - 渠道标记：`POST /api/product-events` 新增 `app_entry` 事件和 `channel` 元数据（gzh/sph/group/interview/other）；`backend/scripts/channel_summary.py --since` 只输出各渠道人数和 7 日留存，不输出用户标识。

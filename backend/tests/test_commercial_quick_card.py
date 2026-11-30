@@ -73,6 +73,8 @@ def test_quick_cards_payload_has_names_and_audio_but_no_body_text():
         "title": "卡A",
         "duration_minutes": 1,
         "audio_file_id": "cloud://a",
+        "audio_url": "",
+        "audio_ready": True,
     }
     assert payload["groups"][0]["cards"][1]["audio_file_id"] == ""
     rendered = json.dumps(payload)

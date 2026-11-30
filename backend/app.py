@@ -12,7 +12,7 @@ from flask import Flask, g, jsonify, request
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
-from config import Config
+from config import Config, is_non_dev_env
 from database import check_database_health, get_connection, init_db
 from routes.admin import bp as admin_bp
 from routes.ai_qa import bp as ai_qa_bp
@@ -283,6 +283,8 @@ def create_app(
             explicit_name = f"{name}_EXPLICIT"
             if name in config_overrides and explicit_name not in config_overrides:
                 app.config[explicit_name] = bool(config_overrides[name])
+    if is_non_dev_env(app.config["APP_ENV"]):
+        app.config["MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED"] = False
     runtime_config = type("AppConfig", (config_class,), {
         key: value for key, value in app.config.items() if key.isupper()
     })
