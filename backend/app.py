@@ -473,6 +473,9 @@ def create_app(
         return jsonify(payload), 200 if payload["ok"] else 503
 
     app.wsgi_app = PatchOverrideMiddleware(app.wsgi_app)
+    from services.runtime_bootstrap import configure_app
+
+    configure_app(app)
     return app
 
 

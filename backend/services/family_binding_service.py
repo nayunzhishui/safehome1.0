@@ -9,8 +9,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from database import row_to_dict
-from services.request_rate_limit_service import increment_db_limit
+from database import new_id, row_to_dict
 
 
 BIND_CODE_DIGITS = 10
@@ -64,8 +63,27 @@ def _increment_db_limit(
     dimension_hash: str,
     timestamp: str,
 ) -> int:
-    return increment_db_limit(conn, dimension=dimension, dimension_hash=dimension_hash,
-                              window_key=_window_key(timestamp), timestamp=timestamp)
+    window_key = _window_key(timestamp)
+    if getattr(conn, "provider", "sqlite") == "mysql":
+        update = """ON DUPLICATE KEY UPDATE attempt_count = attempt_count + 1,
+            last_attempt_at = VALUES(last_attempt_at), updated_at = VALUES(updated_at)"""
+    else:
+        update = """ON CONFLICT(dimension, dimension_hash, window_key) DO UPDATE SET
+            attempt_count = family_bind_rate_limits.attempt_count + 1,
+            last_attempt_at = excluded.last_attempt_at, updated_at = excluded.updated_at"""
+    conn.execute(
+        """INSERT INTO family_bind_rate_limits
+        (id, dimension, dimension_hash, window_key, attempt_count,
+         last_attempt_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 1, ?, ?, ?) """ + update,
+        (new_id("family_bind_limit"), dimension, dimension_hash, window_key, timestamp, timestamp, timestamp),
+    )
+    row = conn.execute(
+        """SELECT attempt_count FROM family_bind_rate_limits
+        WHERE dimension = ? AND dimension_hash = ? AND window_key = ?""",
+        (dimension, dimension_hash, window_key),
+    ).fetchone()
+    return int(row["attempt_count"])
 
 
 def enforce_redemption_rate_limits(

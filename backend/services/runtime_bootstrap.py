@@ -37,27 +37,69 @@ def install_pre_app() -> dict[str, Any]:
     return dict(_PRE_APP_STATUS)
 
 
-def _client_key(app) -> str:
-    value = str(request.remote_addr or "unknown")
+def _identity_key(app, value: str) -> str:
     secret = str(app.config.get("SECRET_KEY") or "safehome-runtime")
     return hashlib.sha256(f"{secret}:{value}".encode("utf-8")).hexdigest()[:24]
+
+
+def _client_key(app) -> str:
+    return _identity_key(app, str(request.remote_addr or "unknown"))
 
 
 def _limit_for_path(path: str, config: dict[str, Any]) -> tuple[str, int, int] | None:
     if path == "/api/auth/login":
         return "auth-login", int(config.get("REDIS_LOGIN_RATE_LIMIT_PER_MINUTE", 20)), 60
+    public_limits = {
+        "/api/auth/register": ("auth-register", "REGISTER_RATE_LIMIT_PER_MINUTE"),
+        "/api/auth/wechat-login": ("auth-wechat-login", "WECHAT_LOGIN_RATE_LIMIT_PER_MINUTE"),
+        "/api/auth/phone-login": ("auth-phone-login", "PHONE_LOGIN_RATE_LIMIT_PER_MINUTE"),
+        "/api/commerce/orders": ("commerce-orders", "COMMERCE_ORDER_RATE_LIMIT_PER_MINUTE"),
+    }
+    if path in public_limits:
+        dimension, setting = public_limits[path]
+        return dimension, int(config.get(setting, 30)), 60
     if path.startswith("/api/ai-qa/") and path not in {"/api/ai-qa/config", "/api/ai-qa/use-cases"}:
         return "ai-qa", int(config.get("REDIS_AI_RATE_LIMIT_PER_MINUTE", 60)), 60
     return None
 
 
+def _identity_limit_for_path(app) -> tuple[str, str, int] | None:
+    if request.path == "/api/commerce/orders":
+        from routes.auth_utils import AuthError, get_current_actor
+
+        try:
+            actor = get_current_actor(allow_legacy_admin=False)
+        except AuthError:
+            return None
+        if actor is not None:
+            return "commerce-orders-user", str(actor["id"]), int(app.config.get("COMMERCE_ORDER_USER_RATE_LIMIT_PER_MINUTE", 30))
+        return None
+    if request.path not in {"/api/auth/login", "/api/auth/phone-login"}:
+        return None
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return None
+    if request.path == "/api/auth/login":
+        username = str(payload.get("username") or "").strip().casefold()
+        if username:
+            return "auth-login-account", username, int(app.config.get("LOGIN_ACCOUNT_RATE_LIMIT_PER_MINUTE", 60))
+    else:
+        for field in ("phone", "phone_number", "anonymous_id"):
+            identifier = str(payload.get(field) or "").strip()
+            if identifier:
+                return f"auth-phone-login-{field}", identifier, int(app.config.get("PHONE_LOGIN_IDENTIFIER_RATE_LIMIT_PER_MINUTE", 60))
+    return None
+
+
 def configure_app(app) -> dict[str, Any]:
     """Apply infrastructure-only WSGI/runtime controls; no UI behavior lives here."""
+    if "safehome_engineering_runtime" in app.extensions:
+        return app.extensions["safehome_engineering_runtime"]
     max_body = int(app.config.get("MAX_REQUEST_BODY_BYTES", 1024 * 1024))
     app.config["MAX_CONTENT_LENGTH"] = max_body
 
     proxy_hops = int(app.config.get("TRUST_PROXY_HOPS", 0))
-    if proxy_hops:
+    if proxy_hops >= 1:
         app.wsgi_app = ProxyFix(
             app.wsgi_app,
             x_for=proxy_hops,
@@ -68,7 +110,12 @@ def configure_app(app) -> dict[str, Any]:
 
     @app.before_request
     def distributed_runtime_rate_limit():
-        if request.method == "OPTIONS":
+        if request.method in {"GET", "HEAD", "OPTIONS"}:
+            return None
+        if request.path in {
+            "/api/auth/login", "/api/auth/register", "/api/auth/wechat-login",
+            "/api/auth/phone-login", "/api/commerce/orders",
+        } and request.method != "POST":
             return None
         spec = _limit_for_path(request.path, app.config)
         if spec is None:
@@ -79,6 +126,15 @@ def configure_app(app) -> dict[str, Any]:
             limit=limit,
             window_seconds=window,
         )
+        if decision["allowed"]:
+            identity_spec = _identity_limit_for_path(app)
+            if identity_spec is not None:
+                dimension, identity, identity_limit = identity_spec
+                decision = rate_limit(
+                    f"{dimension}:{_identity_key(app, identity)}",
+                    limit=identity_limit,
+                    window_seconds=window,
+                )
         g.request_rate_limit = decision
         if decision["allowed"]:
             return None

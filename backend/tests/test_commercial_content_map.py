@@ -728,7 +728,7 @@ def test_writing_feedback_rate_limit_enforced_and_hashed_in_db(tmp_path, monkeyp
     # 2. 数据库计数表仅存储哈希摘要，不落盘明文 IP
     with database.get_connection() as conn:
         rows = conn.execute(
-            "SELECT dimension, dimension_hash, attempt_count FROM family_bind_rate_limits WHERE dimension = ?",
+            "SELECT dimension, dimension_hash, attempt_count FROM rate_limit_buckets WHERE dimension = ?",
             ("writing-feedback",),
         ).fetchall()
     assert len(rows) == 1
@@ -1024,4 +1024,3 @@ def test_writing_feedback_crisis_implicit_variants_and_active_push_harm(tmp_path
         res = service.evaluate_writing_feedback({"scene": "亲子沟通", "text": text, "mood_score": 6})
         assert res["crisis_intercept"] is False, f"反例误拦截：{case_id} -> {text}"
         assert res["safety_guidance"] is None, case_id
-

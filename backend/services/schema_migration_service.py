@@ -923,6 +923,29 @@ def _apply_2026_11_08_079(conn) -> None:
     )
 
 
+def _apply_2026_12_01_080(conn) -> None:
+    from models import SCHEMA_SQL, INDEX_SQL
+
+    for statement in SCHEMA_SQL:
+        if "CREATE TABLE IF NOT EXISTS rate_limit_buckets (" in statement:
+            _execute_schema(conn, statement)
+    for statement in INDEX_SQL:
+        if " ON rate_limit_buckets(" not in statement:
+            continue
+        if _provider(conn) == "mysql":
+            name = statement.split("IF NOT EXISTS ", 1)[1].split()[0]
+            exists = conn.execute(
+                """SELECT index_name FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ? LIMIT 1""",
+                ("rate_limit_buckets", name),
+            ).fetchone()
+            if exists is not None:
+                continue
+            ensure_mysql_index_columns(conn, [statement])
+            statement = statement.replace("IF NOT EXISTS ", "")
+        _execute_schema(conn, statement)
+
+
 MIGRATIONS = (
     Migration(
         version="2026_08_07_062",
@@ -1106,6 +1129,15 @@ MIGRATIONS = (
             "Stop commerce writes before application rollback.",
             "Export orders and entitlements for reconciliation; never delete paid entitlements silently.",
             "Disable COMMERCE_ENABLED before application rollback.",
+        ),
+    ),
+    Migration(
+        version="2026_12_01_080",
+        name="request_rate_limit_buckets",
+        apply=_apply_2026_12_01_080,
+        rollback_notes=(
+            "Stop request writers before application rollback.",
+            "Keep rate_limit_buckets and both indexes; no business records are moved or deleted.",
         ),
     ),
 )

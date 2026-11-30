@@ -35,6 +35,7 @@ REQUIRED_HEALTH_TABLES = [
     "risk_review_records",
     "audit_logs",
     "family_bind_rate_limits",
+    "rate_limit_buckets",
     "safety_scheduler_runtime",
     "safety_scheduler_runs",
     "safety_scheduler_events",
@@ -656,6 +657,15 @@ def _get_mysql_pool():
             if settings.MYSQL_SSL_CA else None,
         )
     return _MYSQL_POOL
+
+
+def close_mysql_pool():
+    """Release startup connections in the Gunicorn master before workers fork."""
+    global _MYSQL_POOL
+    with _MYSQL_POOL_LOCK:
+        if _MYSQL_POOL is not None:
+            _MYSQL_POOL.close()
+            _MYSQL_POOL = None
 
 
 class MySQLConnection:

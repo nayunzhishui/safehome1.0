@@ -28,16 +28,22 @@ graceful_timeout = _int("GUNICORN_GRACEFUL_TIMEOUT_SECONDS", 30, 5, 180)
 keepalive = _int("GUNICORN_KEEPALIVE_SECONDS", 5, 1, 30)
 max_requests = _int("GUNICORN_MAX_REQUESTS", 1000, 100, 100000)
 max_requests_jitter = _int("GUNICORN_MAX_REQUESTS_JITTER", 100, 0, 10000)
-preload_app = False
+preload_app = os.environ.get("GUNICORN_PRELOAD_APP", "1").strip().lower() in {"1", "true", "yes", "on"}
 capture_output = True
 accesslog = "-"
 errorlog = "-"
 loglevel = os.environ.get("LOG_LEVEL", "info").lower()
-forwarded_allow_ips = os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")
+forwarded_allow_ips = os.environ.get("FORWARDED_ALLOW_IPS", "*")
 
 # /dev/shm avoids slow temporary-file heartbeat writes in containerized Linux.
 if os.path.isdir("/dev/shm"):
     worker_tmp_dir = "/dev/shm"
+
+
+def pre_fork(server, worker):
+    from database import close_mysql_pool
+
+    close_mysql_pool()
 
 
 def when_ready(server):

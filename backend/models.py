@@ -1,6 +1,7 @@
 """SQLite schema for the SafeHome MVP backend."""
 
 MVP_TABLES = [
+    "rate_limit_buckets",
     "users",
     "schema_migrations",
     "goals",
@@ -1123,6 +1124,18 @@ SCHEMA_SQL = [
         agreed_at TEXT NOT NULL,
         revoked_at TEXT,
         created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+        id TEXT PRIMARY KEY,
+        dimension TEXT NOT NULL,
+        dimension_hash TEXT NOT NULL,
+        window_key TEXT NOT NULL,
+        attempt_count INTEGER NOT NULL DEFAULT 1,
+        last_attempt_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
     )
     """,
     """
@@ -3064,6 +3077,8 @@ SCHEMA_SQL = [
 
 
 INDEX_SQL = [
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_rate_limit_buckets_key ON rate_limit_buckets(dimension, dimension_hash, window_key)",
+    "CREATE INDEX IF NOT EXISTS idx_rate_limit_buckets_dim_window ON rate_limit_buckets(dimension, window_key)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_consent_event_version ON consent_records(subject_id, consent_type, event_version)",
     "CREATE INDEX IF NOT EXISTS idx_emotion_diaries_user_created ON emotion_diaries(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_emotion_thermometer_user_created ON emotion_thermometer(user_id, created_at)",
