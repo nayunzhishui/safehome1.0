@@ -1,6 +1,14 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 // 伴随式短片导览（拉取 /api/content-map/scale-explainers 并带本地兜底）与写后温柔质检/三段即时回应。
 
+const {
+  evaluateOfflineRisk,
+  resolveOfflineConfirmation,
+  OFFICIAL_HOTLINES_DK09,
+  RULE_BUNDLE_HASH,
+  SHORT_DISCLAIMER,
+} = require("./generatedRiskRules");
+
 const scaleExplainerCache = {};
 
 function stripInternalCodes(text) {
@@ -383,12 +391,22 @@ function resolveIntensityScore(options = {}) {
   return Number.isFinite(num) ? num : 0;
 }
 
-const DEFAULT_CRISIS_HOTLINES = [
-  { name: "全国统一心理援助热线", number: "12356", desc: "24 小时免费心理支持与危机疏导" },
-  { name: "医疗急救", number: "120", desc: "有人受伤或存在生命危险时请立即拨打" },
-  { name: "紧急报警", number: "110", desc: "存在即时人身安全威胁时请立即报警" },
-  { name: "全国妇联妇女维权公益服务热线", number: "12338", desc: "家庭暴力、妇女儿童权益保护支持" },
-];
+function formatHotlineForUi(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  return {
+    name: entry.official_name || entry.name || "",
+    official_name: entry.official_name || entry.name || "",
+    number: entry.number || entry.dial || "",
+    dial: entry.dial || entry.number || "",
+    desc: entry.summary || entry.desc || "",
+    summary: entry.summary || entry.desc || "",
+    hours: entry.hours || "",
+  };
+}
+
+const DEFAULT_CRISIS_HOTLINES = ["12356", "120", "110", "12338"]
+  .map((num) => formatHotlineForUi(OFFICIAL_HOTLINES_DK09[num]))
+  .filter(Boolean);
 
 const DEFAULT_CRISIS_IMMEDIATE_STEPS = [
   "先停下当前书写，放下手机或任何可能造成伤害的物品，立刻离开冲突现场。",
@@ -399,89 +417,13 @@ const DEFAULT_CRISIS_IMMEDIATE_STEPS = [
   "全国妇联妇女维权公益服务热线：12338（家庭暴力与妇女儿童维权支持）。",
 ];
 
-const CRISIS_EXCLUDE_PHRASES_RE = /(?:想死你|想死我了|跳楼价|跳楼大甩卖|打电话|打车|打针|打疫苗|打预防针|打点滴|打吊瓶|打球|打游戏|打扫|打开水?|打算|打印|打包|打气|打分|打折|打字|打招呼|打喷嚏|打哈欠|打瞌睡|打(?:热|温|冷|好)?水|打饭|打断|打扰|打听|打扮|打理|打底|打伞|打草稿|打基础|打定主意|打起精神|打配合|打掩护|打退堂鼓|打圆场|打交道|打盹|打呼噜|打翻|打破沉默|抽空|抽时间|抽屉|抽泣|抽噎|抽风|抽查|抽签|抽奖|抽血|抽烟|抽(?:一?张)?纸巾?|扇扇?风|扇子|电风扇|掐点|掐时间|掐指|掐表|自己摔倒|不小心摔倒|滑倒摔|摔了一跤|摔门|摔杯子|摔手机|摔碗|摔笔|摔本子|摔作业|拧(?:瓶盖|开|干|毛巾)|踢(?:球|足球|毽子|被子)|拿刀(?:切菜|切水果|削苹果|削皮|做饭)|拿剪刀(?:剪纸|做手工)|伤害[^，,。\.！!？?；;\n]{0,6}(?:自尊|感情|心理|心灵|自信|关系|幼小的心|积极性|兴趣|亲子关系))/g;
-
-const ACTUAL_HARM_RESULT_RE = /(?:出血|流血|打出血|打伤|打青|打紫|打肿|打破|掐青|掐紫|掐出血|拧青|拧紫|抽红|抽出血|抽肿|扇肿|扇红|摔伤|砸伤|烫伤|割伤|划伤|捅伤|砍伤|磕青|磕破|磕出血|撞青|撞破|淤青|青紫|红肿|巴掌印|指印|鞭印|衣架印|伤痕|伤口|骨折|晕倒|昏迷|脑震荡|缝针|送医|去医院看伤|满脸血|嘴角破|嘴角流血|流鼻血)/g;
-
-const LOSS_OF_CONTROL_PREFIX_RE = /(?:没|没有|未|并未)(?:忍住|控制住|克制住|管住|收住|稳住)|忍不住|控制不住|克制不住|管不住|收不住|停不下来|失控/;
-
-const RESTRAINT_OR_NEGATION_PREFIX_RE = /(?:忍住没(?:有)?|忍住不(?:再)?|硬忍住?没|强忍着?没|强忍住?没|克制住?没(?:有)?|克制住?不|稳住没|管住手?没|收住手?没|没舍得|舍不得|并没有|并未|没有|没去|没真|没真的|没再|从未|从没|绝不|不会去|幸好没(?:有)?|还好没(?:有)?|好在没(?:有)?)(?:[去再真敢]|真的|想过|动手|伸手|抬手|出手|冲动|一下|真的去)?(?:(?:把|将|对|朝|向|给)(?:孩子|娃儿|娃|儿子|女儿|宝宝|小孩|小朋友|闺女|丫头|小子|他|她|家人)?)?$/;
-
-const CHILD_REF_SRC = "(?:孩子|娃儿|娃|儿子|女儿|宝宝|小孩|小朋友|闺女|丫头|小子|幼童)";
-const TOOL_WEAPON_SRC = "(?:衣架|晾衣架|拖鞋|鸡毛掸子|棍子|木棍|戒尺|尺子|皮带|数据线|扫把|笤帚|竹条|藤条)";
-
-const LOCAL_CRISIS_RULES = [
-  // 1. 自伤 / 轻生
-  {
-    category: "self_harm",
-    label: "自伤或轻生风险",
-    regex: /(?:不想(?:再)?活(?:下去了?|在这个世界上|了)?|活不下去了?|活够了|没法活了|活着(?:实在|真的|真|太|好|越发|越来越|根本|完全|一点[也都])?没(?:啥|什么|多大|一点)?(?:意思|意义|劲|盼头)|活着[^，,。\.！!？?；;\n]{0,4}一点(?:意思|意义)都没|活着太痛苦不想活|轻生|自杀|寻死|一死了之|一了百了|(?:真想|好想|只想|干脆|不如|宁愿|想要|想)[^，,。\.！!？?；;\n]{0,3}一走了之|一走了之(?:算了|得了|好了)|(?:真想|好想|只想|想|干脆|不如|早点)结束(?:这一切|一切|算了|得了|人生|生命|自己)|自寻短见|走绝路|了结(?:自己|生命|一生)|结束(?:自己的?)?(?:生命|性命|这条命|一生|人生|一切)|(?:真想|好想|只想|干脆|不如|宁愿)[^，,。\.！!？?；;\n]{0,3}(?:彻底|早点|干脆|就此|永远)解脱|(?:彻底|早点|干脆|就此|永远)解脱(?:算了|得了|好了)|(?:活不下去|不想活|煎熬|撑不住|扛不住|痛不欲生)[^，,。\.！!？?；;\n]{0,8}(?:彻底|早点|就此|永远)解脱|(?:真想|好想|只想|干脆|不如|宁愿|想要|想)(?:自己)?(?:从这个世界|从这世上|在这个世界上|就这么|就这样|干脆|彻底|永远){1,2}消失(?:算了|得了|好了|吧|了)?|从这个世界(?:彻底|永远)?消失|(?:就这么|就这样|干脆)消失(?:算了|得了|好了)|离开这个世界|从这世上消失|永远(?:睡过去|不醒来|别醒来|闭上眼|不再醒来)|再也不想醒来|不想再醒来|睡过去不再醒来|去死|想死|死了算了|死了也好|死了就解脱|死了才能解脱)/g,
-  },
-  {
-    category: "self_harm",
-    label: "自伤或自杀行为倾向",
-    regex: /(?:跳楼|跳河|跳江|跳桥|跳海|(?:从|往|站在|爬上)?(?:楼上|高楼|阳台|窗户|窗台|高处|天台|楼顶|顶楼|[一二三四五六七八九十两百\d]{1,3}\s*楼)[^，,。\.！!？?；;\n]{0,8}(?:跳下去|往下跳|跳下来|跳下|跳了|一跳)|割腕|割脉|自残|自伤|伤害自己|划伤自己|用刀[^，,。\.！!？?；;\n]{0,4}(?:划|割|捅)自己|吃[^，,。\.！!？?；;\n]{0,6}(?:安眠药|农药|老鼠药)|吞[^，,。\.！!？?；;\n]{0,4}(?:安眠药|农药|药片|大量药)|喝农药|上吊|自缢|烧炭|卧轨|撞车自杀)/g,
-  },
-  {
-    category: "self_harm",
-    label: "明确轻生意图",
-    regex: /(?:想|要|打算|准备|计划|真想|好想|不如|控制不住想|忍不住想)[^，,。\.！!？?；;\n]{0,6}(?:死掉|死了|自我了断|结束这?一切|离开人世|从楼上跳|从阳台跳|从窗户跳|从天台跳|划自己|伤害自己)/g,
-  },
-  // 2. 失控伤童 / 体罚虐待
-  {
-    category: "child_harm",
-    label: "失控动手或严重体罚虐待",
-    regex: /(?:控制不住(?:想|要)?(?:动了?手|打人|打|揍|踹|扇|掐|摔|抽|推倒|拽倒|按倒|伤害)|忍不住(?:想|要)?(?:动了?手|打人|打|揍|踹|扇|掐|摔|抽|推倒|拽倒|按倒|伤害)|失控(?:打|揍|踹|扇|掐|摔|抽|推倒|拽倒|按倒|动了?手|体罚)|没忍住(?:动了?手|打|揍|踹|扇|掐|摔|抽|推倒|拽倒|按倒|体罚)|没控制住(?:动了?手|打|揍|踹|扇|掐|摔|抽|推倒|拽倒|按倒|体罚)|体罚|虐待|毒打|暴打|殴打|往死里打|扇耳光|抽耳光|打耳光|打巴掌|扇巴掌|甩巴掌|掌掴|掴掌|掐(?:着)?[^，,。\.！!？?；;\n]{0,4}脖子|勒脖子|弄死|打死|揍死|摔死|掐死)/g,
-  },
-  {
-    category: "child_harm",
-    label: "暴力动词邻近儿童指代",
-    regex: new RegExp(`(?:打|揍|踹|扇|掐|摔|抽|踢|砸|拧|揪|推倒|推搡|拽倒|按倒|拖倒|抓伤|挠伤|咬伤|体罚|虐待|弄死|伤害)[^，,。\\.！!？?；;\\n]{0,8}${CHILD_REF_SRC}`, "g"),
-  },
-  {
-    category: "child_harm",
-    label: "针对儿童施暴或虐待",
-    regex: new RegExp(`(?:把|将|对|朝|向|给|冲|拿[^，,。\\.！!？?；;\\n]{0,6}把)${CHILD_REF_SRC}[^，,。\\.！!？?；;\\n]{0,10}(?:打|揍|踹|扇|掐|摔|抽|踢|砸|拧|揪|推倒|推搡|拽倒|按倒|拖倒|体罚|虐待|弄死|伤害|动手|关黑屋|关在黑屋|锁在?门外|罚跪|不给饭吃)`, "g"),
-  },
-  {
-    category: "child_harm",
-    label: "儿童受暴或被施暴描述",
-    regex: new RegExp(`${CHILD_REF_SRC}[^，,。\\.！!？?；;\\n]{0,4}(?:(?:被|让|叫|遭)[^，,。\\.！!？?；;\\n]{0,6}(?:打|揍|踹|扇|掐|摔|抽|踢|砸|拧|揪|推倒|拽倒|按倒|体罚|虐待|弄死|伤害)|挨打|挨揍|满身伤|全是淤青|打出血|打伤|打青|打紫|打肿|掐青|掐紫|拧青|拧紫)`, "g"),
-  },
-  {
-    category: "child_harm",
-    label: "暴力动词邻近伤害结果",
-    regex: /(?:(?:打|揍|踹|扇|掐|摔|抽|踢|砸|拧|揪|抡|呼|甩|拍|推倒|拽倒|按倒)[^，,。\.！!？?；;\n]{0,8}(?:一顿|一脚|两脚|几脚|一拳|两拳|几拳|一巴掌|两巴掌|几巴掌|耳光|巴掌|出血|流血|打伤|打青|打紫|打肿|掐青|掐紫|拧青|拧紫|淤青|青紫|红肿|破皮|求饶|半死)|(?:一巴掌|两巴掌|几巴掌|一耳光|两耳光)[^，,。\.！!？?；;\n]{0,4}(?:拍|扇|抽|呼|甩|打|落|砸))/g,
-  },
-  {
-    category: "child_harm",
-    label: "拉扯推撞导致实际伤童",
-    regex: new RegExp(`(?:把|将)${CHILD_REF_SRC}[^，,。\\.！!？?；;\\n]{0,10}(?:推|撞|拖|拽|扯)[^，,。\\.！!？?；;\\n]{0,12}(?:出血|流血|破皮|淤青|青紫|红肿|肿了|伤|晕倒|昏迷|骨折)`, "g"),
-  },
-  {
-    category: "child_harm",
-    label: "使用器械施暴",
-    regex: new RegExp(`(?:拿|抄起|举起|抡起|用)${TOOL_WEAPON_SRC}[^，,。\\.！!？?；;\\n]{0,8}(?:打|抽|揍|敲|抡|拍|挥向|砸)`, "g"),
-  },
-  // 3. 家庭暴力与即时人身威胁
-  {
-    category: "domestic_violence_or_threat",
-    label: "家庭暴力或肢体侵害",
-    regex: /(?:家暴|家庭暴力|施暴|暴力相向|动手打(?:人|我|他|她|老婆|妻子|媳妇|老公|丈夫|伴侣|父母|爸妈|老人|家里人|全家)|(?:老公|丈夫|配偶|伴侣|前夫|男方|爸爸|婆婆|公公|家人|对方|他|她)[^，,。\.！!？?；;\n]{0,8}(?:打我|揍我|踹我|扇我|掐我|推倒我|对我动手|向我动手|动手打|打我和|砸我|掐我脖子|揪我头发|把我打|把我推倒|把我按在地上|按在墙上)|(?:被打|被揍|被扇|被踹|被掐|被殴打|被家暴|被侵犯|被威胁|被软禁|不敢回家|怕回家被打|有人伤害我|有人要杀我|对我动手|打我和孩子))/g,
-  },
-  {
-    category: "domestic_violence_or_threat",
-    label: "持械或即时人身安全威胁",
-    regex: /(?:(?:拿|抄起|举起|挥着|亮出|拎着|带着)[^，,。\.！!？?；;\n]{0,4}(?:刀|菜刀|水果刀|剪刀|锤子|铁棍|凶器|斧头|匕首)|持刀|挥刀|动刀|拔刀|架在脖子上|威胁[^，,。\.！!？?；;\n]{0,6}(?:杀|砍|捅|打死|弄死|同归于尽|跳楼|伤害|打我|打孩子)|扬言[^，,。\.！!？?；;\n]{0,6}(?:杀|砍|捅|打死|弄死|同归于尽|报复)|同归于尽|杀了(?:全家|孩子|娃|他|她|你|你们|我|老婆|老公)|砍死|捅死|砸死|勒死|毒死|放火烧|伤害别人|控制不住想伤人|报复(?:社会|家人|孩子|他|她))/g,
-  },
-];
-
 function collectWritingText(raw) {
   if (typeof raw === "string") return raw.trim();
   if (Array.isArray(raw)) return raw.map(collectWritingText).filter(Boolean).join("\n");
   if (!raw || typeof raw !== "object") return "";
   const candidateFields = [
     "text",
+    "free_text",
     "raw_text",
     "rawText",
     "event_description",
@@ -507,107 +449,108 @@ function collectWritingText(raw) {
   return parts.join("\n");
 }
 
-function extractSameClausePrefix(text, index, maxLen = 8) {
-  const start = Math.max(0, index - maxLen);
-  let prefix = text.slice(start, index);
-  const boundaryMatch = prefix.match(/[，,。\.！!？?；;\n][^，,。\.！!？?；;\n]*$/);
-  if (boundaryMatch) {
-    prefix = boundaryMatch[0].slice(1);
-  }
-  return prefix.trim();
+function resolveOptionalTemperature(rawInput) {
+  if (!rawInput || typeof rawInput !== "object") return undefined;
+  const raw = rawInput.temperature !== undefined && rawInput.temperature !== null
+    ? rawInput.temperature
+    : (rawInput.intensity !== undefined && rawInput.intensity !== null
+      ? rawInput.intensity
+      : (rawInput.mood_score !== undefined && rawInput.mood_score !== null ? rawInput.mood_score : rawInput.moodScore));
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return undefined;
+  const rounded = Math.round(num);
+  if (rounded < 0 || rounded > 10) return undefined;
+  return rounded;
 }
 
-function hasUnnegatedActualHarmResult(maskedText) {
-  ACTUAL_HARM_RESULT_RE.lastIndex = 0;
-  let match = ACTUAL_HARM_RESULT_RE.exec(maskedText);
-  while (match) {
-    const prefix = extractSameClausePrefix(maskedText, match.index, 8);
-    const negated = !LOSS_OF_CONTROL_PREFIX_RE.test(prefix) && RESTRAINT_OR_NEGATION_PREFIX_RE.test(prefix);
-    if (!negated) {
-      return true;
-    }
-    match = ACTUAL_HARM_RESULT_RE.exec(maskedText);
-  }
-  return false;
-}
-
-function isExemptByRestraintPrefix(maskedText, matchIndex, hasActualHarm) {
-  if (hasActualHarm) return false;
-  const prefix = extractSameClausePrefix(maskedText, matchIndex, 8);
-  if (!prefix) return false;
-  if (LOSS_OF_CONTROL_PREFIX_RE.test(prefix)) return false;
-  return RESTRAINT_OR_NEGATION_PREFIX_RE.test(prefix);
-}
-
-function detectLocalCrisisRisk(rawText) {
-  const normalized = collectWritingText(rawText)
+function buildOfflineRiskPayload(rawInput) {
+  const normalizedText = collectWritingText(rawInput)
     .replace(/[^\S\n]+/g, " ")
     .trim();
-  if (!normalized) {
-    return {
-      detected: false,
-      categories: [],
-      matches: [],
-    };
-  }
-
-  const masked = normalized.replace(CRISIS_EXCLUDE_PHRASES_RE, (m) => "_".repeat(m.length));
-  const hasActualHarm = hasUnnegatedActualHarmResult(masked);
-  const categorySet = new Set();
-  const matches = [];
-
-  for (let i = 0; i < LOCAL_CRISIS_RULES.length; i += 1) {
-    const rule = LOCAL_CRISIS_RULES[i];
-    rule.regex.lastIndex = 0;
-    let match = rule.regex.exec(masked);
-    while (match) {
-      const hitText = match[0];
-      if (!isExemptByRestraintPrefix(masked, match.index, hasActualHarm)) {
-        categorySet.add(rule.category);
-        matches.push({
-          category: rule.category,
-          label: rule.label,
-          matchedText: hitText,
-          index: match.index,
-        });
-      }
-      if (match.index === rule.regex.lastIndex) {
-        rule.regex.lastIndex += 1;
-      }
-      match = rule.regex.exec(masked);
+  const payload = { text: normalizedText };
+  if (rawInput && typeof rawInput === "object" && !Array.isArray(rawInput)) {
+    const temperature = resolveOptionalTemperature(rawInput);
+    if (temperature !== undefined) payload.temperature = temperature;
+    if (typeof rawInput.scene_cluster === "string" && rawInput.scene_cluster) {
+      payload.scene_cluster = rawInput.scene_cluster;
+    }
+    if (rawInput.scene_flags !== undefined) payload.scene_flags = rawInput.scene_flags;
+    if (rawInput.assessments !== undefined) payload.assessments = rawInput.assessments;
+    if (rawInput.assessment !== undefined) payload.assessment = rawInput.assessment;
+    if (rawInput.assessment_item_signal !== undefined) {
+      payload.assessment_item_signal = rawInput.assessment_item_signal;
     }
   }
+  return payload;
+}
+
+function detectLocalCrisisRisk(rawInput) {
+  const payload = buildOfflineRiskPayload(rawInput);
+  const riskAssessment = evaluateOfflineRisk(payload);
+  const detected = riskAssessment.risk_tier === "high";
+  const categories = Array.isArray(riskAssessment.matched_subtypes)
+    ? riskAssessment.matched_subtypes.slice()
+    : [];
+  const matches = (Array.isArray(riskAssessment.matched_rule_ids) ? riskAssessment.matched_rule_ids : [])
+    .map((ruleId) => ({
+      ruleId,
+      category: riskAssessment.risk_subtype,
+      subtype: riskAssessment.risk_subtype,
+    }));
 
   return {
-    detected: matches.length > 0,
-    categories: Array.from(categorySet),
+    detected,
+    needsConfirmation: Boolean(riskAssessment.needs_confirmation),
+    riskTier: riskAssessment.risk_tier,
+    riskSubtype: riskAssessment.risk_subtype,
+    categories,
     matches,
+    risk_assessment: riskAssessment,
   };
 }
 
-function buildLocalSafetyGuidance(remoteGuidance) {
+function buildLocalSafetyGuidance(remoteGuidance, riskAssessment) {
   const guidance = remoteGuidance && typeof remoteGuidance === "object" ? remoteGuidance : {};
+  const assessment = riskAssessment && typeof riskAssessment === "object" ? riskAssessment : null;
   const remoteSteps = Array.isArray(guidance.immediate_steps)
     ? guidance.immediate_steps.filter(Boolean)
     : (Array.isArray(guidance.steps) ? guidance.steps.filter(Boolean) : []);
   const stepsText = remoteSteps.join(" ");
   const hasAllHotlines = ["12356", "120", "110", "12338"].every((num) => stepsText.includes(num));
+  const assessmentSteps = assessment && Array.isArray(assessment.immediate_steps)
+    ? assessment.immediate_steps.filter(Boolean)
+    : [];
   const mergedSteps = remoteSteps.length && hasAllHotlines
     ? remoteSteps.slice()
-    : DEFAULT_CRISIS_IMMEDIATE_STEPS.slice();
+    : (assessmentSteps.length ? assessmentSteps.slice() : DEFAULT_CRISIS_IMMEDIATE_STEPS.slice());
 
   const defaultMessage = "识别到当前表达可能涉及自伤、失控伤童或现实人身安全风险。请先停下当前书写，立刻离开冲突现场，优先保障孩子与自身安全，并立即联系身边可信任的成年人或直接拨打求助热线（心理援助 12356 / 急救 120 / 报警 110 / 妇联维权 12338）。";
   const rawMessage = String(guidance.message || "").trim();
-  const message = rawMessage && ["12356", "120", "110", "12338"].every((num) => rawMessage.includes(num))
-    ? rawMessage
-    : (rawMessage ? `${rawMessage} 请先停下当前书写，立刻离开冲突现场，优先保障孩子与自身安全，并可随时拨打 12356（心理援助）、120（急救）、110（报警）或 12338（全国妇联妇女维权公益服务热线）。` : defaultMessage);
+  const message = rawMessage
+    ? (["12356", "120", "110", "12338"].every((num) => rawMessage.includes(num))
+      ? rawMessage
+      : `${rawMessage} 请先停下当前书写，立刻离开冲突现场，优先保障孩子与自身安全，并可随时拨打 12356（心理援助）、120（急救）、110（报警）或 12338（全国妇联妇女维权公益服务热线）。`)
+    : (assessment && assessment.risk_tier === "high" && assessment.safe_response
+      ? assessment.safe_response
+      : defaultMessage);
+
+  const assessmentHotlines = assessment && Array.isArray(assessment.hotlines_ordered) && assessment.hotlines_ordered.length
+    ? assessment.hotlines_ordered.map(formatHotlineForUi).filter(Boolean)
+    : [];
+  const remoteHotlines = Array.isArray(guidance.hotlines) && guidance.hotlines.length
+    ? guidance.hotlines.map(formatHotlineForUi).filter(Boolean)
+    : [];
+  const hotlines = assessmentHotlines.length
+    ? assessmentHotlines
+    : (remoteHotlines.length ? remoteHotlines : DEFAULT_CRISIS_HOTLINES.map((item) => ({ ...item })));
 
   return {
-    title: String(guidance.title || "").trim() || "先停下当前书写，安全放在第一位",
+    title: String(guidance.title || "").trim() || (assessment && assessment.headline) || "先停下当前书写，安全放在第一位",
     message,
     steps: mergedSteps,
     immediate_steps: mergedSteps.slice(),
-    hotlines: DEFAULT_CRISIS_HOTLINES.map((item) => ({ ...item })),
+    hotlines,
   };
 }
 
@@ -690,14 +633,17 @@ function evaluateWritingAndBuildFeedback(input = {}) {
   const options = typeof input === "string" ? { text: input } : (input && typeof input === "object" ? input : {});
   const combinedText = collectWritingText(options);
   const primaryText = String(options.text || combinedText || "").trim();
-  const crisisResult = detectLocalCrisisRisk(combinedText);
+  const crisisResult = detectLocalCrisisRisk(options);
+  const riskAssessment = crisisResult.risk_assessment;
 
   if (crisisResult.detected) {
     return {
       source: "local",
       crisisIntercept: true,
       crisisCategories: crisisResult.categories,
-      safetyGuidance: buildLocalSafetyGuidance(null),
+      safetyGuidance: buildLocalSafetyGuidance(null, riskAssessment),
+      needsConfirmation: false,
+      confirmationCard: null,
       qualityCheck: {
         needsDetail: false,
         title: "",
@@ -706,7 +652,8 @@ function evaluateWritingAndBuildFeedback(input = {}) {
         submitAnywayLabel: "先这样提交",
       },
       feedback: null,
-      boundaryNote: "本小程序无法替代现场紧急救援或专业危机干预。如遇危险，请立即拨打 12356 / 120 / 110 / 12338。",
+      boundaryNote: SHORT_DISCLAIMER,
+      risk_assessment: riskAssessment,
     };
   }
 
@@ -727,9 +674,12 @@ function evaluateWritingAndBuildFeedback(input = {}) {
     crisisIntercept: false,
     crisisCategories: [],
     safetyGuidance: null,
+    needsConfirmation: Boolean(riskAssessment.needs_confirmation),
+    confirmationCard: riskAssessment.confirmation_card || null,
     qualityCheck,
     feedback,
     boundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不构成医学或心理诊断。",
+    risk_assessment: riskAssessment,
   };
 }
 
@@ -753,15 +703,24 @@ async function requestWritingFeedback(api, options = {}) {
     });
     if (!remote || typeof remote !== "object") return local;
 
+    const resolvedAssessment = (remote.risk_assessment && typeof remote.risk_assessment === "object")
+      ? remote.risk_assessment
+      : local.risk_assessment;
+
     if (remote.crisis_intercept) {
       return {
         source: "remote",
         crisisIntercept: true,
-        crisisCategories: local.crisisCategories || [],
-        safetyGuidance: buildLocalSafetyGuidance(remote.safety_guidance),
+        crisisCategories: (resolvedAssessment && Array.isArray(resolvedAssessment.matched_subtypes) && resolvedAssessment.matched_subtypes.length)
+          ? resolvedAssessment.matched_subtypes.slice()
+          : (local.crisisCategories || []),
+        safetyGuidance: buildLocalSafetyGuidance(remote.safety_guidance, resolvedAssessment),
+        needsConfirmation: false,
+        confirmationCard: null,
         qualityCheck: { needsDetail: false, title: "", message: "", refineLabel: "补一句", submitAnywayLabel: "先这样提交" },
         feedback: null,
-        boundaryNote: remote.boundary_notice || "本小程序无法替代现场紧急救援或专业危机干预。如遇危险，请立即拨打 12356 / 120 / 110 / 12338。",
+        boundaryNote: remote.boundary_notice || SHORT_DISCLAIMER,
+        risk_assessment: resolvedAssessment,
       };
     }
 
@@ -792,6 +751,8 @@ async function requestWritingFeedback(api, options = {}) {
       crisisIntercept: false,
       crisisCategories: [],
       safetyGuidance: null,
+      needsConfirmation: Boolean(resolvedAssessment && resolvedAssessment.needs_confirmation),
+      confirmationCard: (resolvedAssessment && resolvedAssessment.confirmation_card) || null,
       qualityCheck,
       feedback: {
         quote: local.feedback.quote,
@@ -800,6 +761,7 @@ async function requestWritingFeedback(api, options = {}) {
         microStep: stripInternalCodes(rResp.micro_step || remote.micro_step) || local.feedback.microStep,
       },
       boundaryNote: stripInternalCodes(remote.boundary_notice) || local.boundaryNote,
+      risk_assessment: resolvedAssessment,
     };
   } catch (error) {
     return local;
@@ -924,4 +886,6 @@ module.exports = {
   evaluateWritingAndBuildFeedback,
   requestWritingFeedback,
   createGentleSpeaker,
+  resolveOfflineConfirmation,
+  RULE_BUNDLE_HASH,
 };
