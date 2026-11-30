@@ -25,6 +25,8 @@ from routes.content_review import bp as content_review_bp
 from routes.courses import bp as courses_bp
 from routes.diaries import bp as diaries_bp
 from routes.emotion_thermometer import bp as emotion_thermometer_bp
+from routes.safety import bp as safety_bp
+from services.unified_risk_engine import load_compiled_rules
 from routes.feedback import bp as feedback_bp
 from routes.feedback_ledger import bp as feedback_ledger_bp
 from routes.family import bp as family_bp
@@ -318,6 +320,8 @@ def create_app(
     app.register_blueprint(journey_bp)
     app.register_blueprint(diaries_bp)
     app.register_blueprint(emotion_thermometer_bp)
+    load_compiled_rules()
+    app.register_blueprint(safety_bp)
     app.register_blueprint(feedback_bp)
     app.register_blueprint(feedback_ledger_bp)
     app.register_blueprint(family_bp)

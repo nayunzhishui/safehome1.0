@@ -1,5 +1,17 @@
 # API 接口文档
 
+## 2026-12-01 W2-01 统一安全分流
+
+- 温度计 POST 支持 `intensity_level=0..10` 整数及可选 `scene_cluster`；0–7 不因温度升级，8–10 至少 medium 并先着陆 60 秒。
+- 日记、温度计、测评提交和写后反馈新增 `risk_assessment`，兼容 `risk_level`；测评使用服务端单题得分与总分，绝不采信客户端提交的总分。日记与测评幂等重放不重复累加安全事件。
+- 标准对象包含 risk_tier/risk_level、risk_subtype、matched_subtypes、matched_rule_ids、needs_confirmation、confirmation_card、safety_route、requires_human_review、ui_action、force_grounding_seconds、commerce_suppression、escalation_flags、hotlines_ordered、immediate_steps、short_disclaimer。
+- `GET /api/safety/state`：Bearer 登录，仅返回本人冷却状态、恢复资格与商业屏蔽；不接受目标用户选择。过期后不展示旧危机回忆横幅。
+- `POST /api/safety/confirm-card`：JSON `action_id` 为 confirm_safety_help、confirm_exhaustion_only、timeout_or_dismiss；分别进入 high/72h、medium/当次、medium/当次，不退回 low。
+- `POST /api/safety/resume-normal`：无必填请求字段；72h 满期后恢复 low 并解除商业静默；尚未满期返回 409/safety_cooldown_active。
+- high 复发顺延 72h；168h 内重复过载触发至少 medium 与 24h 静默。商品列表和新建订单在屏蔽期间返回 403/safety_commerce_suppressed，既有订单与免费求助不受影响。
+- 新分流公开 2C 不建立人工复核队列；2B 仅在受信配置具备值班名册、已签紧急协议及人工队列启用时允许人工路由，否则回落 2C。HTTP 请求不得自行选择 2B。
+- 本轮不改动页面，不生成正式离线包，不执行生产发布；统一规则仍为 enabled_for_production=false / pending_clinical_review。
+
 ## 2026-10-03 云托管登录合同接续
 
 - 恢复历史候选的`CLOUDBASE_OPENAPI_ENABLED`配置，默认false；只供已确认具备官方开放接口代理的服务版本使用。本轮未开启云端配置。`GET /api/auth/capabilities`对应phone_login.mode=cloudbase_openapi；这个状态表示配置选择，不证明微信资格／接口权限或真实调用已通过。

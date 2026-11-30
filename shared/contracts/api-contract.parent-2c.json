@@ -3220,6 +3220,7 @@
           "emotion_label",
           "intensity_level",
           "nickname",
+          "scene_cluster",
           "valence_level"
         ],
         "headers": [],

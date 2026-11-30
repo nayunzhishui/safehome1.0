@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict
-from services.assessment_item_safety_service import evaluate_item_safety, merge_risk_results
+from services.assessment_item_safety_service import evaluate_item_safety
 from services.assessment_profile_position_store import backfill_profile_position
 from services.assessment_profile_service import ProfilePositionUnavailable, build_assessment_profile_position
 from services.idempotency_service import (
@@ -21,7 +21,7 @@ from services.psychological_content_governance_service import (
     verify_snapshot,
 )
 from services.risk_review_service import create_risk_review_record, should_create_risk_review
-from services.risk_service import check_text_risk
+from services.unified_risk_engine import evaluate_unified_risk, evaluate_and_persist
 from services.training_recommendation_service import evaluate_training_rules, flatten_card_ids
 
 
@@ -64,8 +64,15 @@ def submit_assessment(
     answers = execution.answers
     scores = execution.scores
     score_provenance = build_score_provenance(worksheet, answers, scores)
-    text_risk = check_text_risk(execution.text_values, source="assessment") if execution.text_values else None
-    risk_result = merge_risk_results(text_risk, evaluate_item_safety(worksheet, answers))
+    risk_payload = {
+        "text": execution.text_values,
+        "assessment": {
+            "worksheet_id": worksheet["id"], "total_score": execution.total_score,
+            "item_scores": {answer["question_id"]: answer.get("score", 0) for answer in answers},
+        },
+        "assessment_item_signal": evaluate_item_safety(worksheet, answers),
+    }
+    risk_result = evaluate_unified_risk(risk_payload)
     if risk_result:
         scores["risk"] = {
             "risk_level": risk_result.get("risk_level"),
@@ -149,6 +156,8 @@ def submit_assessment(
                     )
                 replayed = True
         if not replayed:
+            risk_result = evaluate_and_persist(conn, user_id, risk_payload, source_type="assessment")
+            scores["risk"] = risk_result
             conn.execute(
                 """
                 INSERT INTO assessment_results (
@@ -268,6 +277,8 @@ def submit_assessment(
         result["recommended_card_ids"] = recommended_card_ids
         result["training_recommendation_rules"] = training_rules
         result["risk"] = risk_result
+        result["risk_assessment"] = risk_result
+        result["risk_level"] = (risk_result or {}).get("risk_level", "low")
         result["minor_safeguards"] = minor_safeguards
         result["boundary_notice"] = response_worksheet.get("boundary_notice")
         result["result_disclaimer"] = response_worksheet.get("result_disclaimer")

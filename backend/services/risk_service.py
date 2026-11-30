@@ -9,6 +9,7 @@ and routes records to human review.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from services.content_loader import load_risk_keywords
 
@@ -29,6 +30,11 @@ HYPOTHETICAL_MARKERS = ("如果", "假如", "比如", "例如", "举例", "新�
 # reaches this product, so reported speech is deliberately not a marker.
 QUOTATION_MARKERS = ("引用", "朋友说", "别人说", "同学说")
 IMMEDIACY_MARKERS = ("现在", "马上", "立刻", "今晚", "今天", "此刻", "已经准备", "已经计划", "控制不住")
+
+
+@lru_cache(maxsize=512)
+def _keyword_pattern(keyword: str):
+    return re.compile(re.escape(keyword))
 
 
 def _combine_text(value: str | list[str] | None) -> str:
@@ -135,7 +141,7 @@ def _keyword_occurrences(text: str, keyword: str, markers: dict, exclude_phrases
     if not keyword:
         return []
     occurrences: list[dict] = []
-    for match in re.finditer(re.escape(keyword), text):
+    for match in _keyword_pattern(keyword).finditer(text):
         if _excluded(text, match.start(), match.end(), exclude_phrases):
             continue
         occurrences.append(
@@ -229,8 +235,18 @@ def check_text_risk(text: str | list[str] | None, source: str = "student_profile
         allow_auto_feedback = False
         allow_cards = False
 
+    from services.unified_risk_engine import evaluate_unified_risk
+
+    unified = evaluate_unified_risk({"text": combined_text})
+    if risk_level == "low" and unified["risk_tier"] == "high":
+        risk_level = "high"
+        safe_response = unified["safe_response"]
+        safety_route = "urgent_human_review"
+        requires_review = True
+        allow_auto_feedback = allow_cards = False
     return {
         "source": source,
+        "risk_assessment": unified,
         "risk_level": risk_level,
         "safety_route": safety_route,
         "matched_categories": matched_categories,

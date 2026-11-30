@@ -24,6 +24,8 @@ from services.database_profile_service import (
 
 
 REQUIRED_HEALTH_TABLES = [
+    "user_safety_states",
+    "risk_triage_telemetry",
     "users",
     "schema_migrations",
     "assessment_worksheets",
@@ -189,6 +191,7 @@ CURRENT_SCHEMA_NAME = "rc0810_f07_consent_provenance"
 IDENTITY_FIELDS = ("username", "wechat_openid", "phone_hash")
 MYSQL_INDEXABLE_VARCHAR_LENGTH = 191
 MYSQL_VARCHAR_COLUMNS = {
+    "hashed_session_id",
     "id",
     "version",
     "name",

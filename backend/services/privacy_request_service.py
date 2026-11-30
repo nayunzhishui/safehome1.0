@@ -32,6 +32,7 @@ CONSENT_TYPES_FOR_STATUS = ["user_agreement", "privacy_policy", "non_diagnostic_
 
 SCOPE_TABLES = {
     "account_identity": (
+        "user_safety_states",
         "consent_record_annotations",
         "consent_records",
         "family_links",
@@ -87,6 +88,7 @@ SCOPE_TABLES = {
 }
 
 DIRECT_USER_TABLES = {
+    "user_safety_states",
     "consent_records", "goals", "emotion_diaries", "emotion_thermometer", "assessment_results",
     "student_profiles", "student_profile_followups", "student_sandplay_entries",
     "parent_assessment_submissions", "risk_review_records", "feedback_results", "feedback_ledger",

@@ -338,6 +338,9 @@
 | GET | `/api/risk-review` | role:supervisor,admin | role_scoped | — | — | active |
 | POST | `/api/risk-review/<review_id>/review` | role:supervisor,admin | role_scoped | — | — | active |
 | POST | `/api/risk/check` | public:public | not_applicable_or_development_legacy | — | — | active |
+| POST | `/api/safety/confirm-card` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
+| POST | `/api/safety/resume-normal` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
+| GET | `/api/safety/state` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | PATCH | `/api/security/accounts/<user_id>/status` | role:admin | admin_only_account_state_without_credentials | — | — | active |
 | POST | `/api/security/events/<event_id>/resolve` | role:admin | internal_redacted_security_evidence_no_secret_values | — | — | active |
 | GET | `/api/security/public-status` | public:public | non_sensitive_security_gate_status_only | — | — | active |

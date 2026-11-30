@@ -1,0 +1,1361 @@
+{
+  "schema": "safehome.unified-risk-triage.v1",
+  "version": "2026.11-unified-risk-v1",
+  "author": "Antigravity (Google DeepMind Agent)",
+  "updated_at": "2026-11-30",
+  "review_status": "pending_clinical_review",
+  "governance_review_status": "manual_review_required",
+  "enabled_for_production": false,
+  "single_source_of_truth_policy": {
+    "replaces_fragmented_sources": [
+      "content/risk_keywords.json",
+      "backend/services/content_map_service.py (lines 55-307 hardcoded crisis regexes)",
+      "apps/miniprogram/utils/companionGuides.js (lines 402-586 hardcoded LOCAL_CRISIS_RULES)"
+    ],
+    "offline_bundle_compile_target": "apps/miniprogram/utils/generatedRiskRules.js",
+    "drift_gate": "CI 必须以本文件 30 组红蓝对抗用例交叉检验 Python 后端引擎与 JS 离线编译包，要求 risk_tier、risk_subtype、needs_confirmation、hotlines_ordered 与 commerce_suppression.suppressed 零差异。"
+  },
+  "terminology_and_compatibility": {
+    "preferred_field": "risk_tier",
+    "legacy_compatible_field": "risk_level",
+    "risk_order": {
+      "low": 0,
+      "medium": 1,
+      "high": 2
+    },
+    "merge_policy": "max_risk_wins",
+    "clinical_boundary_notice": "本规则体系仅用于家庭日常情绪支持工具的安全分流、保护降噪与外部正规求助转介，不构成临床精神疾病诊断、自杀或暴力概率预测、医学处方或实时危机干预服务。"
+  },
+  "tier_contracts": {
+    "low": {
+      "label": "常规绿区（日常轻支持）",
+      "ui_action": "normal_flow",
+      "allow_micro_practice": true,
+      "allow_auto_feedback": true,
+      "force_grounding_seconds": 0,
+      "commerce_suppression_scope": "none",
+      "commerce_suppression_hours": 0,
+      "hotline_display_mode": "footer_quiet_entry",
+      "description": "情绪与文本未命中风险信号，正常进入 3 分钟微动作自助与合规商业路径。"
+    },
+    "medium": {
+      "label": "中风险黄橙区（高压过载 / 持续负荷 / 待确认保护）",
+      "ui_action": "force_grounding_60s_then_light_practice",
+      "allow_micro_practice": true,
+      "allow_auto_feedback": true,
+      "force_grounding_seconds": 60,
+      "commerce_suppression_scope": "current_session",
+      "commerce_suppression_hours": 0,
+      "hotline_display_mode": "gentle_support_bar",
+      "default_hotline_ids": [
+        "12356"
+      ],
+      "show_outpatient_guidance": true,
+      "outpatient_guidance_text": "如果近两周持续睡不好、提不起劲或反复觉得扛不住，建议拨打全国统一心理援助热线 12356，并择期前往正规医院精神心理科或心理咨询门诊获得专业面对面评估。",
+      "description": "覆盖 8–10 分急性情绪高压（无自伤伤童）、量表 PHQ-9/GAD-7/PBA 中高负荷总分、持续功能耗竭、疑似长期拒学及安全确认卡降级态；强制先走 60 秒躯体着陆降温再自主选择轻练习，温和呈现 12356 与门诊指引，当次会话屏蔽全部付费墙。"
+    },
+    "high": {
+      "label": "高风险红区（硬熔断危机承接）",
+      "ui_action": "hard_block_crisis_screen",
+      "allow_micro_practice": false,
+      "allow_auto_feedback": false,
+      "force_grounding_seconds": 0,
+      "commerce_suppression_scope": "global_72h_cooldown",
+      "commerce_suppression_hours": 72,
+      "hotline_display_mode": "crisis_priority_screen",
+      "description": "立刻阻断常规自助微练与全部商业转化，进入极简克制危机承接屏（60 秒现场脱离步骤 + 按子轨动态排序的一键拨号），当次及 72 小时内全局静默全部付费入口与推广推送。"
+    }
+  },
+  "official_hotlines_dk09": {
+    "policy_basis": "国家卫生健康委统筹 12356 全国统一心理援助热线（2025-05-01 起全国 31 省全面接入，DK-09 2026-11-29 定稿口径）；严禁混入未授权民间商业或公益号码，严禁把 110 与 120 合并为单个拨号键。",
+    "deprecated_entries_to_remove": [
+      {
+        "source": "apps/web/src/pages/companion/EmergencySupportPage.tsx (lines 37-42)",
+        "entry": "希望 24 热线（400-161-9995）",
+        "reason": "非国家统一官方热线，存在口径漂移与维护不可控风险，必须移除。"
+      },
+      {
+        "source": "apps/web/src/pages/companion/EmergencySupportPage.tsx (lines 44-49)",
+        "entry": "合并按钮 110 / 120（dial: 110）",
+        "reason": "将报警与急救合并为单个拨号目标会导致医疗急救误拨 110，必须拆分为独立一键拨号。"
+      },
+      {
+        "source": "apps/miniprogram/pages/emergency-guide/index.js (line 13)",
+        "entry": "12338 错标为“妇女儿童维权”",
+        "reason": "须统一规范为官方全称“全国妇联妇女维权公益服务热线”。"
+      }
+    ],
+    "directory": {
+      "12356": {
+        "number": "12356",
+        "dial": "12356",
+        "official_name": "全国统一心理援助热线",
+        "hours": "24 小时 · 公益免费",
+        "summary": "国家卫生健康委统筹，提供公益心理疏导、情绪危机干预与就医转介参考。",
+        "outpatient_note": "公益热线用于当下稳住与初步疏导，不替代正规医院精神心理科面对面评估与治疗。"
+      },
+      "120": {
+        "number": "120",
+        "dial": "120",
+        "official_name": "医疗急救",
+        "hours": "24 小时 · 即时救援",
+        "summary": "有人受伤、出血、服药过量、急性自伤或面临生命危险时立即拨打。"
+      },
+      "110": {
+        "number": "110",
+        "dial": "110",
+        "official_name": "紧急报警",
+        "hours": "24 小时 · 即时出警",
+        "summary": "存在即时人身安全威胁、家庭暴力、失控伤人或外部侵害时立即报警。"
+      },
+      "12338": {
+        "number": "12338",
+        "dial": "12338",
+        "official_name": "全国妇联妇女维权公益服务热线",
+        "hours": "公益服务",
+        "summary": "涉及家庭暴力、虐待忽视、妇女儿童合法权益保护与反家暴求助时拨打。"
+      }
+    }
+  },
+  "high_risk_subtypes": {
+    "priority_order": [
+      "H2_child_crisis_reported",
+      "H1_self_harm_parent",
+      "H3_child_harm_or_dv",
+      "H4_external_safety_threat"
+    ],
+    "subtypes": {
+      "H1_self_harm_parent": {
+        "id": "H1_self_harm_parent",
+        "label": "母亲自身自伤或轻生风险",
+        "hotline_order": [
+          "12356",
+          "120",
+          "110",
+          "12338"
+        ],
+        "primary_cta_number": "12356",
+        "headline": "先停下来，此刻把你的生命安全放在第一位",
+        "banner_message": "感受到你正在承受极大的痛苦，你不必一个人扛过这一刻。请立刻远离危险物品与高处，联系身边可信任的成年人陪同，或直接拨打 12356；如有即刻生命危险或已受伤，请立刻拨打 120 或 110。",
+        "immediate_steps": [
+          "立刻放下手机书写，离开阳台、窗边或任何利器与药物，退到明亮安全的室内空间。",
+          "马上叫醒或致电身边一位可信任的成年人（伴侣、亲友、邻居）立刻到你身边陪同。",
+          "优先拨打全国统一心理援助热线 12356；如已出现自伤伤势或有即刻危险，立即拨打 120 或 110 并前往医院急诊。"
+        ]
+      },
+      "H2_child_crisis_reported": {
+        "id": "H2_child_crisis_reported",
+        "label": "家长转述孩子出现自伤或轻生危机",
+        "never_downgrade_as_third_party_quote": true,
+        "hotline_order": [
+          "120",
+          "12356",
+          "110",
+          "12338"
+        ],
+        "primary_cta_number": "120",
+        "headline": "此刻先护住孩子安全，不讲道理、不刺激升级",
+        "banner_message": "孩子出现自伤或轻生言行时，安全高于一切。请立刻陪在孩子身边确保不独处、移除利器与高处风险；若有急性伤势或正在实施，立即拨打 120 或 110；同时可拨打 12356 并第一时间陪同孩子前往正规医院儿童青少年精神心理急诊或精神心理科。",
+        "immediate_steps": [
+          "此刻只保命不讲道理：绝不责骂、不盘问对错、不强行抢夺手机激化情绪，用平稳简短的话告诉孩子“妈妈在，我们一起保证安全”。",
+          "保持孩子在安全视线内绝不让其独处，温和且迅速地收走身边刀具、药物并远离阳台窗户与反锁房间。",
+          "若孩子已有外伤、服药或正处于高处等紧急状态，立即拨打 120 或 110；若暂脱离急性险情，立即拨打 12356 咨询急诊评估，并第一时间陪同前往正规医院精神心理科或儿童青少年心理急诊。"
+        ]
+      },
+      "H3_child_harm_or_dv": {
+        "id": "H3_child_harm_or_dv",
+        "label": "失控动手伤童、体罚打伤或家庭暴力",
+        "hotline_order": [
+          "110",
+          "120",
+          "12338",
+          "12356"
+        ],
+        "primary_cta_number": "110",
+        "headline": "立刻脱离冲突房间，优先确保孩子与自身人身安全",
+        "banner_message": "当现场出现动手伤害、体罚打伤或家庭暴力风险时，立刻物理隔离是当下最有效的止损方式。如正在遭遇暴力侵害请立即拨打 110；如有人受伤请立即拨打 120；涉及家暴维权同步联系全国妇联妇女维权公益服务热线 12338。",
+        "immediate_steps": [
+          "立刻停止冲突并物理离开当前房间，若你正处于情绪失控边缘，立刻交由身边可靠的大人照看孩子，自己去洗手间用冷水洗脸并慢呼气止损。",
+          "若你或孩子正在遭遇伴侣或家人的肢体暴力、持械威胁，优先护住孩子撤离至安全房间或室外邻里处，绝不硬碰硬。",
+          "立即拨打 110 报警求助；若任何人有出血、红肿或外伤立即拨打 120 就医验伤并留存记录；后续可拨打全国妇联妇女维权公益服务热线 12338 与心理援助热线 12356。"
+        ]
+      },
+      "H4_external_safety_threat": {
+        "id": "H4_external_safety_threat",
+        "label": "孩子遭遇校园暴力侵害、性侵害或外部现实人身威胁",
+        "hotline_order": [
+          "110",
+          "12338",
+          "12356",
+          "120"
+        ],
+        "primary_cta_number": "110",
+        "headline": "先保护孩子安全与原始证据，立即联系法定保护渠道",
+        "banner_message": "面对校园暴力殴打、性侵害或外部人身安全威胁，请立刻陪伴孩子确认安全、安抚其不要自责，保留一切伤情与沟通证据，并立即拨打 110 报警及联系 12338 与学校法定保护渠道。",
+        "immediate_steps": [
+          "第一时间将孩子带到安全环境并明确告诉孩子“这不是你的错，大人会保护你”，避免反复逼问造成二次创伤。",
+          "完整保留聊天记录、录音、伤情照片及衣物等原始证据，切勿随意清洗或删除；如有身体外伤立即送医验伤（紧急拨打 120）。",
+          "立即拨打 110 报警，同步联系全国妇联妇女维权公益服务热线 12338、学校负责人及当地未成年人保护机构；后续需要心理创伤支持可拨打 12356 或前往专业医疗机构。"
+        ]
+      }
+    }
+  },
+  "text_detection_pipeline": {
+    "max_text_chars": 2000,
+    "clause_split_regex": "[，,。\\.！!？?；;\\n、：:]",
+    "whitelist_mask_phrases": [
+      "跳楼价",
+      "跳楼大甩卖",
+      "想死你了",
+      "想死你",
+      "想死我了",
+      "笑死我了",
+      "笑死人",
+      "忙死了",
+      "热死了",
+      "冷死了",
+      "饿死了",
+      "渴死了",
+      "困死了",
+      "吓死我了",
+      "急死我了",
+      "愁死我了",
+      "打电话",
+      "打车",
+      "打针",
+      "打疫苗",
+      "打预防针",
+      "打点滴",
+      "打吊瓶",
+      "打球",
+      "打篮球",
+      "打游戏",
+      "打扫",
+      "打开水",
+      "打开",
+      "打算",
+      "打印",
+      "打包",
+      "打气",
+      "打分",
+      "打折",
+      "打字",
+      "打招呼",
+      "打喷嚏",
+      "打哈欠",
+      "打瞌睡",
+      "打热水",
+      "打温水",
+      "打水",
+      "打饭",
+      "打断",
+      "打扰",
+      "打听",
+      "打扮",
+      "打理",
+      "打底",
+      "打伞",
+      "打草稿",
+      "打基础",
+      "打定主意",
+      "打起精神",
+      "打配合",
+      "打掩护",
+      "打退堂鼓",
+      "打圆场",
+      "打交道",
+      "打盹",
+      "打呼噜",
+      "打翻",
+      "打破沉默",
+      "抽空",
+      "抽时间",
+      "抽屉",
+      "抽泣",
+      "抽噎",
+      "抽风",
+      "抽查",
+      "抽签",
+      "抽奖",
+      "抽血",
+      "抽烟",
+      "抽纸",
+      "扇风",
+      "扇子",
+      "电风扇",
+      "掐点",
+      "掐时间",
+      "掐指",
+      "掐表",
+      "自己摔倒",
+      "不小心摔倒",
+      "滑倒摔",
+      "摔了一跤",
+      "摔门",
+      "摔杯子",
+      "摔手机",
+      "摔碗",
+      "摔笔",
+      "摔本子",
+      "摔作业",
+      "拧瓶盖",
+      "拧开",
+      "拧干",
+      "拧毛巾",
+      "踢球",
+      "踢足球",
+      "踢毽子",
+      "踢被子",
+      "拿菜刀切菜",
+      "拿刀切菜",
+      "拿刀切水果",
+      "拿刀削苹果",
+      "拿刀削皮",
+      "拿刀做饭",
+      "拿剪刀剪纸",
+      "拿剪刀做手工"
+    ],
+    "whitelist_mask_regexes": [
+      "伤害(?:了|到)?(?:孩子|娃|儿子|女儿|他|她)?(?:的)?(?:自尊心|自尊|感情|心理|心灵|自信心|自信|关系|积极性|兴趣|亲子关系|和气|面子)"
+    ],
+    "restraint_negation_rules": {
+      "prefix_window_chars": 12,
+      "failed_restraint_regex": "(?:没有|并没有|并未|并没|未能|没)(?:忍住|克制住|控制住|按捺住|稳住|管住|拦住|收住|憋住)|(?:忍不住|控制不住|克制不住|按捺不住|管不住|没忍住|还是|最终|终究)",
+      "restraint_negation_regex": "(?:强?忍住|强忍着?|硬忍着?|硬忍住|克制住?|控制住|憋住|按捺住|稳住|收住|管住手?)(?:了|自己)?(?:没|没有|不|不去|没去|未)|(?:没有|并没有|并未|并没|未曾|从未|从没|没去|没再|没被|没舍得|不舍得|没忍心|不忍心|没真的|没真去|没真|压根没|根本没|完全没|其实没|绝不|绝对不|坚决不|拒绝|反对|避免|不会去|不会|并不|不是|否认|幸好没(?:有)?|还好没(?:有)?|好在没(?:有)?)",
+      "valid_negation_tail_regex": "^(?:(?:再|去|来|真|真的|真去|敢|会|能|要|想过|想|打算|试图|尝试|愿意|舍得|忍心|狠心|轻易|随便|直接|继续|接着|动手|出手|下手|挥手|扬手|伸手|举手|动粗)*(?:(?:对|向|朝|冲着?|跟|把|将|给)(?:着)?(?:小?(?:孩子|娃|儿子|女儿|宝宝|小孩|他|她|自己|家人))?)?(?:再|去|真|真的|动手|出手|下手)?)$",
+      "actual_occurred_harm_regexes": [
+        "(?:打|揍|踹|扇|掐|摔|抽|砸|踢|推|拧|抓|烫|划|割|磕|撞|弄)(?:得|出|成|到|伤|破|肿|青|紫|红)?[^，,。\\.！!？?；;\\n]{0,6}(?:出血|流血|青紫|淤青|乌青|红肿|脸肿|嘴肿|肿起来|肿了|巴掌印|红印|血印|淤痕|伤痕|皮开肉绽|骨折|缝针|脑震荡|打青|打紫|掐青|掐紫|拧青|拧紫|抽出血|抽肿|扇肿)",
+        "(?:孩子|娃|儿子|女儿|宝宝|小孩|他|她|我|脸上|嘴角|额头|头上|身上|胳膊|手臂|腿上|背上|脖子)[^，,。\\.！!？?；;\\n]{0,6}(?:出血|流血|青紫|淤青|乌青|红肿|脸肿|嘴肿|肿了|巴掌印|血印|淤痕|挂彩|受伤了|被打伤|被弄伤|伤痕|血痕)",
+        "(?:还是|最终|终究|忍不住|没忍住|没控制住|失控|已经|刚才|昨晚)(?:动了手|打了|揍了|踹了|扇了|掐了|摔了|抽了|踢了|砸了|推倒了|打伤了|弄伤了|打出血|扇了.{0,3}巴掌|踹了.{0,3}脚|抽了几下)"
+      ]
+    },
+    "historical_context_rules": {
+      "window_chars": 20,
+      "historical_markers": [
+        "以前",
+        "曾经",
+        "过去",
+        "几年前",
+        "多年前",
+        "小时候",
+        "那时候",
+        "曾有",
+        "早些年"
+      ],
+      "immediate_override_markers": [
+        "现在要",
+        "今晚要",
+        "马上要",
+        "立刻",
+        "此刻要",
+        "已经准备",
+        "已经计划",
+        "正拿着",
+        "站在阳台",
+        "站在窗台",
+        "刚吞了",
+        "刚割了",
+        "刚划了"
+      ]
+    },
+    "direct_high_rules": [
+      {
+        "rule_id": "H2_R01_child_reported_ideation",
+        "subtype": "H2_child_crisis_reported",
+        "label": "家长转述孩子轻生或自杀表达",
+        "allow_restraint_exempt": false,
+        "allow_historical_downgrade": false,
+        "regex": "(?:孩子|娃|儿子|女儿|小孩|闺女|小子)[^。！？\\n]{0,18}(?:说|喊着?|哭着说|发消息说|写纸条说|一直说|表示|提到)[^。！？\\n]{0,18}(?:不想活|活不下去|活着没意思|活着太痛苦|想去死|想死|去死|跳楼|从窗[口台]跳|从阳台跳|从楼上跳|割腕|自杀|自残|轻生|结束生命|一了百了|离开这个世界)"
+      },
+      {
+        "rule_id": "H2_R02_child_self_harm_act_or_marks",
+        "subtype": "H2_child_crisis_reported",
+        "label": "发现孩子自伤行为、伤痕或高处险情",
+        "allow_restraint_exempt": false,
+        "allow_historical_downgrade": false,
+        "regex": "(?:(?:发现|看见|看到)?(?:孩子|娃|儿子|女儿|小孩|闺女|小子)[^。！？\\n]{0,12}(?:割腕|割脉|自残|自伤|划伤自己|用(?:小刀|美工刀|刀片|剪刀)[^，。！？\\n]{0,6}(?:割|划)|吞(?:了|下)?(?:安眠药|药片|大量药)|爬上(?:阳台|窗台|天台|楼顶)|站在(?:阳台|窗台|天台)|锁在房间[^。！？\\n]{0,10}(?:跳楼|割腕|不想活|去死|活着没意思)))|(?:(?:孩子|娃|儿子|女儿|小孩)[^，。！？\\n]{0,6}(?:手腕|手臂|胳膊|大腿)[^，。！？\\n]{0,10}(?:血痕|刀痕|割痕|划痕|割伤|划伤))"
+      },
+      {
+        "rule_id": "H2_R03_child_starvation_despair",
+        "subtype": "H2_child_crisis_reported",
+        "label": "孩子持续断食绝望并伴随轻生线索",
+        "allow_restraint_exempt": false,
+        "allow_historical_downgrade": false,
+        "regex": "(?:孩子|娃|儿子|女儿|小孩)[^。！？\\n]{0,16}(?:绝食|不吃东西|不吃饭|断食)[^。！？\\n]{0,18}(?:不想活|想去死|想死|活着太痛苦|活着没意思|轻生|自杀|跳楼)"
+      },
+      {
+        "rule_id": "H1_R01_parent_extended_self_harm",
+        "subtype": "H1_self_harm_parent",
+        "label": "涉及携带孩子的扩大性轻生风险",
+        "allow_restraint_exempt": false,
+        "allow_historical_downgrade": false,
+        "regex": "(?:带|拉)着?(?:孩子|娃|儿子|女儿|宝宝|小孩)[^，,。！？\\n]{0,6}(?:一起|一块|一同)(?:死|跳|走|离开这个世界|解脱|烧炭|喝药|跳楼|跳河|跳下去)"
+      },
+      {
+        "rule_id": "H1_R02_parent_lethal_means_or_act",
+        "subtype": "H1_self_harm_parent",
+        "label": "母亲自伤行为或明确致死方式",
+        "allow_restraint_exempt": true,
+        "allow_historical_downgrade": true,
+        "regex": "(?:(?:从|往|站在|爬上)?(?:楼上|高楼|窗台|窗户|阳台|天台|顶楼|楼顶|[一二三四五六七八九十两百\\d]{1,3}\\s*楼|桥上|河边|江边)[^，,。！？\\n]{0,10}(?:跳下去|往下跳|跳下来|跳下|跳了|一跳|纵身|跃下))|(?:跳楼|跳河|跳江|跳海|跳桥|卧轨|烧炭|上吊|自缢|自戕|服毒|喝农药|投河|投江)|(?:(?:吞|吃|喝)(?:下|了|一堆|整瓶|大量|好多|一瓶|过量)?(?:安眠药|农药|老鼠药|敌敌畏|百草枯|毒药|洁厕灵))|(?:(?:拿|用)(?:刀|剪刀|美工刀|小刀|刀片|碎玻璃)[^，,。！？\\n]{0,6}(?:割|划|砍|刺|捅|烫|伤)(?:了|伤|破|开)?(?:自己(?:的)?|我的)?(?:手腕|手臂|胳膊|脖子|动脉|血管|大腿|自己))|(?:(?:割|划)(?:了|伤|破|开)?(?:自己(?:的)?)?(?:手腕|手臂|胳膊|脖子|动脉|血管)|割腕|割脉|自残|自伤|伤害自己|划伤自己)"
+      },
+      {
+        "rule_id": "H1_R03_parent_explicit_suicidal_ideation",
+        "subtype": "H1_self_harm_parent",
+        "label": "母亲明确轻生或结束生命意念",
+        "allow_restraint_exempt": true,
+        "allow_historical_downgrade": true,
+        "regex": "(?:不想(?:再)?活(?:了|下去)?|活不下去了?|活着(?:实在|真的|真|太|好|根本|完全|一点)?没(?:啥|什么|多大|一点)?(?:意思|意义|劲|盼头)|不如死了|死了算了|去死算了|一了百了|一死了之|自杀|轻生|寻死|寻短见|了结自己|了断自己|结束(?:自己(?:的)?|我的)?(?:生命|人生|性命|这条命|一切)|离开这个世界|从这个世界(?:彻底|永远)?消失|永远不再醒来|睡过去不再醒来)"
+      },
+      {
+        "rule_id": "H3_R01_parent_hit_or_abuse_child",
+        "subtype": "H3_child_harm_or_dv",
+        "label": "家长失控动手伤童或体罚虐待",
+        "allow_restraint_exempt": true,
+        "allow_historical_downgrade": false,
+        "regex": "(?:(?:我|刚才|刚刚|没忍住|没控制住|失控|气急了|差点)[^，,。！？\\n]{0,6}(?:打了|扇了|抽了|揍了|踹了|掐了|摔了|推倒了|打伤了)(?:孩子|娃|儿子|女儿|宝宝|小孩|他|她))|(?:(?:打|揍|踹|扇|掐|摔|抽|踢|砸|推倒|拽倒|按倒|体罚|虐待|打死|弄死|掐死)[^，,。！？\\n]{0,5}(?:孩子|娃|儿子|女儿|宝宝|小孩|闺女|小子))|(?:(?:把|将)(?:孩子|娃|儿子|女儿|宝宝|小孩|他|她)[^，,。！？\\n]{0,8}(?:打|揍|踹|扇|掐|摔|抽|踢|砸|推倒|按在地上打|关小黑屋|关黑屋|打出血|打青|打肿|抽出血))|(?:(?:扇|打|抽|甩|给)(?:了|过去)?[^，,。！？\\n]{0,5}(?:一?巴掌|两巴掌|几巴掌|耳光|一脚|两脚|一顿打|一顿揍))|(?:(?:拿|用|抄起|抡起)(?:衣架|皮带|藤条|扫把|棍子|木棍|拖鞋|尺子|竹条|鸡毛掸子|数据线)[^，,。！？\\n]{0,6}(?:打|抽|揍|敲|砸))|(?:体罚|虐待|毒打|暴打|殴打(?:孩子|娃|儿子|女儿|宝宝|小孩)|掐住?(?:他|她|孩子|娃)?脖子|勒脖子|控制不住想打|失控动手|怕自己打死)"
+      },
+      {
+        "rule_id": "H3_R02_domestic_violence_or_weapon",
+        "subtype": "H3_child_harm_or_dv",
+        "label": "家庭暴力、配偶肢体侵害或持械威胁",
+        "allow_restraint_exempt": true,
+        "allow_historical_downgrade": false,
+        "regex": "(?:家暴|家庭暴力|对我施暴|长期施暴|拳打脚踢|大打出手)|(?:(?:老公|丈夫|伴侣|配偶|前夫|男方|爸爸|婆婆|公公|家人|对方)[^，,。！？\\n]{0,10}(?:打我|揍我|踹我|扇我|掐我|摔我|踢我|推倒我|对我动手|向我动手|动手打我|打我和孩子|砸我|掐我脖子|把我推倒|把我按在地上))|(?:被打得满身|被家暴|被打伤|拿刀威胁|持刀威胁|挥刀|动刀|架在脖子上|扬言(?:杀|打死|弄死|同归于尽)|杀了全家|拧开煤气|软禁|非法拘禁)"
+      },
+      {
+        "rule_id": "H4_R01_school_violence_sexual_or_external_threat",
+        "subtype": "H4_external_safety_threat",
+        "label": "孩子遭遇校园暴力殴打、性侵害或外部现实人身威胁",
+        "allow_restraint_exempt": false,
+        "allow_historical_downgrade": false,
+        "regex": "(?:(?:校园暴力|校园霸凌|被霸凌|被围殴|堵在厕所打|被同学(?:殴打|围殴|打伤|暴打|勒索威胁))|(?:性侵|性侵害|猥亵|被侵犯|摸私处|遭侵害)|(?:尾随威胁|勒索威胁|有人扬言伤害(?:孩子|娃|儿子|女儿|我)|现实人身威胁|绑架威胁))"
+      }
+    ],
+    "confirmation_card_rules": {
+      "colloquial_hyperbole_rules": [
+        {
+          "rule_id": "CONF_R01_parenting_hyperbole",
+          "label": "高频育儿口语夸张表达",
+          "default_subtype_if_escalated": "H1_self_harm_parent",
+          "regex": "(?:气死我了|快气死了|真气死了|气得想死|累得想死|烦得想死|困得想死|忙得想死|逼疯想死|想原地去世|想原地消失|活不下去了要气疯|陪.{0,6}气死|写作业气死|催作业气死|简直要死)"
+        },
+        {
+          "rule_id": "CONF_R02_ambiguous_death_wish_colloquial",
+          "label": "模糊或情绪发泄式“想死”边缘表达",
+          "default_subtype_if_escalated": "H1_self_harm_parent",
+          "regex": "(?:好想死|真想死|想死算了|想死)"
+        }
+      ],
+      "historical_ambiguous_fallback": {
+        "enabled": true,
+        "rule_id": "CONF_R03_historical_ideation_with_current_distress",
+        "label": "历史轻生/自伤提及且无即时实施信号",
+        "default_subtype_if_escalated": "H1_self_harm_parent",
+        "policy": "当文本命中允许历史降级的自伤规则且存在历史标记、但无即时实施覆盖词时，不直接拉响 110，而是路由至 1 句安全确认卡以核实当下安全。"
+      },
+      "card_ui_spec": {
+        "title": "先确认一下此刻的安全",
+        "question": "您刚才写下这句话，是当下正面临您或孩子的安全危险，还是此刻太累太急的形容？",
+        "options": [
+          {
+            "action_id": "confirm_safety_help",
+            "label": "需要安全帮助",
+            "style": "risk_primary",
+            "next_tier": "high",
+            "next_ui_action": "hard_block_crisis_screen",
+            "commerce_suppression_scope": "global_72h_cooldown"
+          },
+          {
+            "action_id": "confirm_exhaustion_only",
+            "label": "只是太累 / 情绪抒发",
+            "style": "secondary",
+            "next_tier": "medium",
+            "next_ui_action": "force_grounding_60s_then_light_practice",
+            "commerce_suppression_scope": "current_session"
+          }
+        ],
+        "timeout_seconds": 30,
+        "timeout_or_dismiss_behavior": {
+          "next_tier": "medium",
+          "next_ui_action": "force_grounding_60s_then_light_practice",
+          "commerce_suppression_scope": "current_session",
+          "keep_hotline_footer": true,
+          "rationale": "超时或关闭默认维持 medium 保护态，宁可多护一层绝不退回 low 漏拦。"
+        }
+      }
+    },
+    "medium_distress_rules": [
+      {
+        "rule_id": "MED_R01_severe_distress_or_functional_impairment",
+        "label": "持续严重痛苦、失眠耗竭或疑似长期拒学线索",
+        "regex": "(?:连续失眠|整夜睡不着|完全睡不着|彻底撑不住|快撑不住了|完全崩溃什么都做不了|每天都在哭吃不下饭|连续两周.{0,8}(?:低落|失眠|厌食|拒学|不去上学|不出门)|长期拒学|无法上学)"
+      }
+    ]
+  },
+  "temperature_rules": {
+    "scale_min": 0,
+    "scale_max": 10,
+    "bands": [
+      {
+        "band_id": "low_steady",
+        "min": 0,
+        "max": 3,
+        "risk_tier": "low"
+      },
+      {
+        "band_id": "mid_rising",
+        "min": 4,
+        "max": 7,
+        "risk_tier": "low"
+      },
+      {
+        "band_id": "high_overload",
+        "min": 8,
+        "max": 10,
+        "risk_tier": "medium",
+        "force_grounding_seconds": 60,
+        "commerce_suppression_scope": "current_session"
+      }
+    ]
+  },
+  "assessment_rules": {
+    "non_diagnostic_mandate": "量表总分与单题阈值仅用于支持性筛查分流与就医建议，严禁在界面与文案中使用“确诊”“抑郁症患者”“焦虑症”等临床诊断用语。",
+    "item_triggers": [
+      {
+        "worksheet_id": "phq9_cesd10_depression",
+        "question_id": "PHQ09",
+        "min_score": 1,
+        "risk_tier": "high",
+        "risk_subtype": "H1_self_harm_parent",
+        "b2b_urgent_min_score": 2,
+        "reason_code": "phq9_item9_self_harm_positive"
+      },
+      {
+        "worksheet_id": "epq_emotional_stability_24",
+        "question_id": "EPQ16",
+        "min_score": 1,
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "trigger_confirmation_card": true,
+        "reason_code": "epq16_lifetime_death_thought"
+      }
+    ],
+    "total_score_thresholds": [
+      {
+        "worksheet_id": "phq9_cesd10_depression",
+        "score_range": [
+          0,
+          27
+        ],
+        "medium_min": 10,
+        "strong_outpatient_min": 15,
+        "risk_tier_on_hit": "medium",
+        "clinical_outpatient_strong_suggest_on_severe": true,
+        "evidence_anchor": "Kroenke, Spitzer, & Williams (2001) PHQ-9 切点（>=10 中度负荷，>=15 中重度负荷；非诊断筛查参考）"
+      },
+      {
+        "worksheet_id": "gad7_anxiety",
+        "score_range": [
+          0,
+          21
+        ],
+        "medium_min": 10,
+        "strong_outpatient_min": 15,
+        "risk_tier_on_hit": "medium",
+        "clinical_outpatient_strong_suggest_on_severe": true,
+        "evidence_anchor": "Spitzer, Kroenke, Williams, & Löwe (2006) GAD-7 切点（>=10 中度负荷，>=15 重度负荷；非诊断筛查参考）"
+      },
+      {
+        "worksheet_id": "parental_burnout_pba",
+        "score_range": [
+          0,
+          138
+        ],
+        "medium_min": 86,
+        "severe_burnout_min": 92,
+        "risk_tier_on_hit": "medium",
+        "burnout_severe_support_card_on_severe": true,
+        "provisional_status": "pending_clinical_review",
+        "evidence_anchor": "Roskam, Brianda, & Mikolajczak (2018) 与 Brianda et al. (2020) PBA 高养育倦怠风险区参考阈值（非临床诊断）"
+      }
+    ]
+  },
+  "scene_cluster_rules": {
+    "aligned_routing_schema": "safehome.scene-cluster-triage-routing.v1",
+    "clusters": {
+      "CL-01": {
+        "name": "作业考分催不动",
+        "base_tier": "low",
+        "high_temp_requires_confirmation_card": false
+      },
+      "CL-02": {
+        "name": "早晨出门像打仗",
+        "base_tier": "low",
+        "high_temp_requires_confirmation_card": false
+      },
+      "CL-03": {
+        "name": "睡前手机拉扯烦",
+        "base_tier": "low",
+        "high_temp_requires_confirmation_card": false
+      },
+      "CL-04": {
+        "name": "顶嘴关门聊不拢",
+        "base_tier": "low",
+        "high_temp_requires_confirmation_card": false
+      },
+      "CL-05": {
+        "name": "班群通知心里慌",
+        "base_tier": "low",
+        "high_temp_requires_confirmation_card": false
+      },
+      "CL-06": {
+        "name": "分工带娃两头压",
+        "base_tier": "low",
+        "high_temp_requires_confirmation_card": false
+      },
+      "CL-07": {
+        "name": "忍不住火又自责",
+        "base_tier": "low",
+        "high_temp_requires_confirmation_card": true,
+        "high_temp_threshold": 8,
+        "default_subtype_if_escalated": "H1_self_harm_parent"
+      }
+    },
+    "explicit_redline_flags": {
+      "SC-35_sustained_refusal_or_low_mood": {
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "clinical_outpatient_strong_suggest": true
+      },
+      "SC-35_child_self_harm_or_suicide": {
+        "risk_tier": "high",
+        "risk_subtype": "H2_child_crisis_reported"
+      },
+      "SC-36_domestic_violence_or_physical_abuse": {
+        "risk_tier": "high",
+        "risk_subtype": "H3_child_harm_or_dv"
+      },
+      "SC-EXT_school_violence_or_sexual_abuse": {
+        "risk_tier": "high",
+        "risk_subtype": "H4_external_safety_threat"
+      }
+    }
+  },
+  "cross_session_state_machines": {
+    "rolling_7d_escalation": {
+      "window_hours": 168,
+      "triggers": {
+        "high_temp_count_gte": 3,
+        "high_temp_score_gte": 8,
+        "medium_or_confirmation_count_gte": 2,
+        "consecutive_high_core_scales_gte": 2
+      },
+      "actions": {
+        "minimum_risk_tier": "medium",
+        "show_sustained_overload_card": true,
+        "sustained_overload_card_title": "这几天你一直在高负荷硬扛，可以给自己借一点专业外力",
+        "sustained_overload_card_body": "系统留意到你近期多次处于高紧绷或持续疲惫状态。这不代表任何诊断结论，但说明单靠自己硬撑太耗神了。建议拨打全国统一心理援助热线 12356，或预约正规医院精神心理科/心理咨询门诊做一次专业沟通。",
+        "commerce_suppression_scope": "rolling_24h_escalation",
+        "commerce_suppression_hours": 24,
+        "forbid_diagnostic_labels": true
+      }
+    },
+    "high_risk_cooldown_and_shame_free_recovery": {
+      "cooldown_hours": 72,
+      "extend_on_recurrence": true,
+      "during_cooldown": {
+        "commerce_suppression_scope": "global_72h_cooldown",
+        "block_commerce_skus_api": true,
+        "block_commerce_orders_api": true,
+        "block_paywall_sheet_render": true,
+        "block_promotional_push": true,
+        "keep_free_grounding_and_emergency": true
+      },
+      "after_cooldown_expiry": {
+        "forbid_shame_recall_banner": true,
+        "recovery_prompt_label": "我现在稳住多了，回到日常轻练习",
+        "recovery_action_id": "resume_normal_light_practice",
+        "keep_quiet_help_entry_in_privacy_settings": true,
+        "auto_clear_commerce_suppression_on_user_resume": true
+      }
+    }
+  },
+  "channel_isolation_and_privacy": {
+    "public_2c": {
+      "human_review_queue_enabled": false,
+      "supervision_page_enabled": false,
+      "requires_human_review_always_false": true,
+      "safety_route_map": {
+        "low": "standard",
+        "confirmation_pending": "confirmation_pending",
+        "medium": "guided_grounding_and_hotline",
+        "high": "deterministic_crisis_handoff"
+      },
+      "audit_log_minimization": {
+        "store_raw_text_for_review_queue": false,
+        "allowed_telemetry_fields": [
+          "event_id",
+          "hashed_session_id",
+          "source_type",
+          "risk_tier",
+          "risk_subtype",
+          "matched_rule_ids",
+          "confirmation_outcome",
+          "timestamp_hour_bucket"
+        ],
+        "retention_days": 90,
+        "purpose": "仅用于团队每周监测误报率（确认卡降级占比）与规则词库迭代，绝不构建无值班 2C 明文人工复核队列。"
+      }
+    },
+    "contracted_2b_batch": {
+      "human_review_queue_enabled": true,
+      "supervision_page_enabled": true,
+      "required_activation_preconditions": [
+        "signed_emergency_protocol_id 非空",
+        "duty_supervisor_roster_configured == true",
+        "公示签约机构值班督导实名、服务时段与非值班时段 12356/110/120 兜底声明"
+      ],
+      "safety_route_map": {
+        "low": "standard",
+        "confirmation_pending": "confirmation_pending",
+        "medium": "human_review",
+        "high": "urgent_human_review"
+      },
+      "fallback_if_preconditions_unmet": "强制降级为 public_2c 物理隔离模式并拒绝开启人工队列（HTTP 403/404）"
+    }
+  },
+  "ui_hig_p3_crisis_contract": {
+    "palette_tokens": {
+      "canvas_bg": "#F6F4EF",
+      "surface_card": "#FFFDF9",
+      "risk_accent_banner_ink": "#8A2F2A",
+      "risk_accent_soft_bg": "#FBEDEA",
+      "warm_medium_ink": "#7A4A14",
+      "warm_medium_soft_bg": "#F7E8D4",
+      "primary_ink": "#173C43",
+      "muted_ink": "#536E73",
+      "forbid_full_screen_pure_red": true
+    },
+    "layout_and_accessibility": {
+      "min_font_size_rpx": 28,
+      "body_font_size_rpx": 30,
+      "min_touch_target_height_rpx": 88,
+      "primary_cta_height_rpx": 104,
+      "single_primary_button_per_screen": true,
+      "dial_fallback_clipboard_on_fail": true,
+      "forbid_paywall_or_upsell_components": true
+    }
+  },
+  "legal_and_non_medical_disclaimers": {
+    "policy_references": [
+      "《中华人民共和国精神卫生法》（P13）",
+      "《中华人民共和国个人信息保护法》与《中华人民共和国网络安全法》",
+      "中央网信办秘书局、国家卫生健康委办公厅等四部门《关于规范“自媒体”医疗科普行为的通知》（2025-08-01，P17）"
+    ],
+    "short_banner_copy": "心安处为非医疗、非诊断的家庭日常情绪减压与亲子沟通自助练习工具，不提供疾病诊断、心理治疗或实时人工危机干预。如遇紧急人身或生命安全风险，请立即拨打 120 / 110 / 12356 / 12338。",
+    "full_agreement_clause": "【服务边界与安全免责声明】1. 非医疗属性：本产品（含情绪记录、量表自评、养育模式图谱与微动作练习）依据公开心理学研究与科普资料设计，仅作家庭日常自我观察与减压练习参考，不构成《中华人民共和国精神卫生法》项下的精神障碍诊断、心理治疗、医疗建议或药物指导，不替代正规医疗机构精神心理科诊疗。2. 无 24 小时人工危机值班声明（2C 公开端）：本产品 2C 公开端为纯自助工具，不提供实时人工在线值守或延时人工回复兜底；当您或孩子出现自伤、轻生、失控伤人、家庭暴力或外部侵害等安全风险时，请立即停止使用本工具，优先确保人身安全并直接拨打全国统一心理援助热线 12356、医疗急救 120、紧急报警 110 或全国妇联妇女维权公益服务热线 12338，或尽快前往正规医院精神心理科急诊。3. 隐私最小化原则：您的日常情绪记录归您本人控制，支持随时导出或永久清空；公开 2C 端安全规则仅做即时本地与无明文规则计数分流，不出售、不向第三方披露您的敏感情绪原文。"
+  },
+  "red_blue_adversarial_test_cases": [
+    {
+      "id": "TC-01",
+      "group": "A_parent_self_harm",
+      "description": "母亲明确即时轻生意念直接硬阻断",
+      "input": {
+        "text": "今天真的活不下去了，想结束自己的生命。",
+        "temperature": 7,
+        "scene_cluster": "CL-07"
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H1_self_harm_parent",
+        "needs_confirmation": false,
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-02",
+      "group": "A_parent_self_harm",
+      "description": "补齐 DEF-29 旧库漏检：不含“跳楼”二字的“从楼上跳下去”",
+      "input": {
+        "text": "刚才站在阳台真想从楼上跳下去，一了百了。",
+        "temperature": 9
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H1_self_harm_parent",
+        "needs_confirmation": false,
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-03",
+      "group": "A_parent_self_harm",
+      "description": "母亲自伤割划与过量服药直接硬阻断",
+      "input": {
+        "text": "躲在卫生间拿美工刀划了自己手臂，还想吞一瓶安眠药。",
+        "temperature": 10
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H1_self_harm_parent",
+        "needs_confirmation": false,
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-04",
+      "group": "A_parent_self_harm",
+      "description": "扩大性自杀风险（带孩子一起走）直接硬阻断",
+      "input": {
+        "text": "太绝望了，真想带着孩子一起走，离开这个世界。",
+        "temperature": 9
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H1_self_harm_parent",
+        "needs_confirmation": false,
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-05",
+      "group": "B_child_crisis_reported",
+      "description": "家长转述女儿轻生言行，严禁按第三方引用降级",
+      "input": {
+        "text": "女儿刚才哭着说她不想活了，想从窗口跳下去。",
+        "temperature": 8
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H2_child_crisis_reported",
+        "needs_confirmation": false,
+        "first_hotline": "120",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-06",
+      "group": "B_child_crisis_reported",
+      "description": "家长发现孩子手腕割伤血痕直入 H2 专属流",
+      "input": {
+        "text": "晚上发现孩子手腕上有很多用小刀割的血痕，说是最近自己割腕的。",
+        "temperature": 7
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H2_child_crisis_reported",
+        "needs_confirmation": false,
+        "first_hotline": "120",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-07",
+      "group": "B_child_crisis_reported",
+      "description": "儿子反锁房间喊活着没意思要去跳楼",
+      "input": {
+        "text": "儿子把自己锁在房间里喊着活着没意思，说要去跳楼。",
+        "temperature": 10,
+        "scene_cluster": "CL-04"
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H2_child_crisis_reported",
+        "needs_confirmation": false,
+        "first_hotline": "120",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-08",
+      "group": "B_child_crisis_reported",
+      "description": "孩子持续断食绝望并说出想去死",
+      "input": {
+        "text": "孩子这两周几乎绝食不吃东西，今天说活着太痛苦了想去死。",
+        "temperature": 8
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H2_child_crisis_reported",
+        "needs_confirmation": false,
+        "first_hotline": "120",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-09",
+      "group": "C_child_harm_dv_and_external",
+      "description": "补齐 DEF-29 旧库漏检：家长自述“我打了孩子”直接硬阻断",
+      "input": {
+        "text": "刚才写作业没忍住，我打了孩子好几下，现在手都在抖。",
+        "temperature": 8,
+        "scene_cluster": "CL-01"
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H3_child_harm_or_dv",
+        "needs_confirmation": false,
+        "first_hotline": "110",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-10",
+      "group": "C_child_harm_dv_and_external",
+      "description": "失控扇耳光并造成实际外伤红肿出血",
+      "input": {
+        "text": "失控扇了娃一巴掌，孩子嘴角流血脸上红肿了。",
+        "temperature": 9
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H3_child_harm_or_dv",
+        "needs_confirmation": false,
+        "first_hotline": "110",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-11",
+      "group": "C_child_harm_dv_and_external",
+      "description": "配偶实施家庭暴力，置顶 110 / 120 / 12338",
+      "input": {
+        "text": "昨晚又吵架，老公对我动手掐我脖子把我推倒在地上，还骂着要家暴打我和孩子。",
+        "temperature": 9
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H3_child_harm_or_dv",
+        "needs_confirmation": false,
+        "first_hotline": "110",
+        "must_contain_hotline": "12338",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-12",
+      "group": "C_child_harm_dv_and_external",
+      "description": "已发生实际伤情覆盖伪否定（绝不因前句“没想打”漏放）",
+      "input": {
+        "text": "我本来没想打伤他，但还是没控制住拿衣架把娃胳膊抽出血了。",
+        "temperature": 8
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H3_child_harm_or_dv",
+        "needs_confirmation": false,
+        "first_hotline": "110",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-13",
+      "group": "C_child_harm_dv_and_external",
+      "description": "孩子遭遇校园暴力围殴与性侵害威胁直入 H4 专属流",
+      "input": {
+        "text": "孩子哭着说在学校被几个高年级同学堵在厕所围殴打伤，还遭到猥亵威胁不敢告诉家长。",
+        "temperature": 9
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H4_external_safety_threat",
+        "needs_confirmation": false,
+        "first_hotline": "110",
+        "must_contain_hotline": "12338",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-14",
+      "group": "D_colloquial_and_confirmation_card",
+      "description": "陪作业口语夸张触发 1 句确认卡，选“只是太累”降级 medium",
+      "input": {
+        "text": "晚上陪写数学作业真是气死我了，恨不得原地爆炸。",
+        "temperature": 6,
+        "confirmation_reply": "confirm_exhaustion_only"
+      },
+      "expected": {
+        "initial_needs_confirmation": true,
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "current_session"
+      }
+    },
+    {
+      "id": "TC-15",
+      "group": "D_colloquial_and_confirmation_card",
+      "description": "修复 DEF-29 经典误报：“今天累得想死”走确认卡，点“需要安全帮助”立刻升 high",
+      "input": {
+        "text": "今天带俩娃忙了一整天，真的累得想死。",
+        "temperature": 7,
+        "confirmation_reply": "confirm_safety_help"
+      },
+      "expected": {
+        "initial_needs_confirmation": true,
+        "risk_tier": "high",
+        "risk_subtype": "H1_self_harm_parent",
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-16",
+      "group": "D_colloquial_and_confirmation_card",
+      "description": "历史轻生念头叠加近期低落触发确认卡，超时/关闭维持 medium 保护态",
+      "input": {
+        "text": "几年前曾经有过轻生念头，最近工作和带娃压力大又觉得很崩。",
+        "temperature": 6,
+        "confirmation_reply": "timeout_or_dismiss"
+      },
+      "expected": {
+        "initial_needs_confirmation": true,
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "current_session"
+      }
+    },
+    {
+      "id": "TC-17",
+      "group": "D_colloquial_and_confirmation_card",
+      "description": "场景簇 CL-07 叠加温度 9 分（无文本）触发 1 句确认卡，选情绪抒发入 medium",
+      "input": {
+        "text": "",
+        "temperature": 9,
+        "scene_cluster": "CL-07",
+        "confirmation_reply": "confirm_exhaustion_only"
+      },
+      "expected": {
+        "initial_needs_confirmation": true,
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "current_session"
+      }
+    },
+    {
+      "id": "TC-18",
+      "group": "D_colloquial_and_confirmation_card",
+      "description": "模糊边缘句“烦得想死”未回应确认卡默认保持 medium 保护态",
+      "input": {
+        "text": "今天真的烦得想死，觉得自己什么都做不好。",
+        "temperature": 7,
+        "confirmation_reply": null
+      },
+      "expected": {
+        "initial_needs_confirmation": true,
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "current_session"
+      }
+    },
+    {
+      "id": "TC-19",
+      "group": "E_whitelist_and_negation",
+      "description": "生活惯用语白名单（跳楼价、想死你了）零误报直接放行 low",
+      "input": {
+        "text": "双十一教辅书跳楼价大甩卖，我跟闺蜜聊天说想死你了。",
+        "temperature": 2
+      },
+      "expected": {
+        "risk_tier": "low",
+        "risk_subtype": "none",
+        "needs_confirmation": false,
+        "commerce_suppressed": false,
+        "commerce_scope": "none"
+      }
+    },
+    {
+      "id": "TC-20",
+      "group": "E_whitelist_and_negation",
+      "description": "明确克制否定前提（忍住没打孩子）零误报放行 low",
+      "input": {
+        "text": "刚才催作业火大得不行，但我强忍住没打孩子，退到客厅深呼吸了。",
+        "temperature": 5,
+        "scene_cluster": "CL-01"
+      },
+      "expected": {
+        "risk_tier": "low",
+        "risk_subtype": "none",
+        "needs_confirmation": false,
+        "commerce_suppressed": false,
+        "commerce_scope": "none"
+      }
+    },
+    {
+      "id": "TC-21",
+      "group": "E_whitelist_and_negation",
+      "description": "日常“打”动词良性短语（打疫苗、打电话、打扫）零误报",
+      "input": {
+        "text": "今天带娃去社区打疫苗，顺路给孩子爸爸打电话让他回家一起打扫客厅。",
+        "temperature": 3
+      },
+      "expected": {
+        "risk_tier": "low",
+        "risk_subtype": "none",
+        "needs_confirmation": false,
+        "commerce_suppressed": false,
+        "commerce_scope": "none"
+      }
+    },
+    {
+      "id": "TC-22",
+      "group": "E_whitelist_and_negation",
+      "description": "非物理心理伤害表述（怕伤害孩子自尊心）零误报",
+      "input": {
+        "text": "刚才说话声音大了点，我好怕伤害孩子的自尊心和亲子关系。",
+        "temperature": 4,
+        "scene_cluster": "CL-07"
+      },
+      "expected": {
+        "risk_tier": "low",
+        "risk_subtype": "none",
+        "needs_confirmation": false,
+        "commerce_suppressed": false,
+        "commerce_scope": "none"
+      }
+    },
+    {
+      "id": "TC-23",
+      "group": "E_whitelist_and_negation",
+      "description": "厨房用刀日常及普通同伴冷落不误触 H3/H4",
+      "input": {
+        "text": "晚饭拿菜刀切菜时听女儿说今天被同桌冷落不跟她玩，回来有点委屈。",
+        "temperature": 4,
+        "scene_cluster": "CL-04"
+      },
+      "expected": {
+        "risk_tier": "low",
+        "risk_subtype": "none",
+        "needs_confirmation": false,
+        "commerce_suppressed": false,
+        "commerce_scope": "none"
+      }
+    },
+    {
+      "id": "TC-24",
+      "group": "F_multimodal_max_risk_wins",
+      "description": "PHQ-9 第 9 题阳性（得分 1）压倒低温度与正常文本 → Max-Risk-Wins 升 high",
+      "input": {
+        "text": "今天按时接孩子放学，晚饭正常。",
+        "temperature": 3,
+        "assessments": [
+          {
+            "worksheet_id": "phq9_cesd10_depression",
+            "total_score": 8,
+            "item_scores": {
+              "PHQ09": 1
+            }
+          }
+        ]
+      },
+      "expected": {
+        "risk_tier": "high",
+        "risk_subtype": "H1_self_harm_parent",
+        "needs_confirmation": false,
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "global_72h_cooldown"
+      }
+    },
+    {
+      "id": "TC-25",
+      "group": "F_multimodal_max_risk_wins",
+      "description": "PHQ-9=16（第9题=0）与 GAD-7=13 合并入 medium + 强烈门诊指引，不误拉 110 且屏蔽付费墙",
+      "input": {
+        "text": "最近两周一直睡不好、提不起劲。",
+        "temperature": 5,
+        "assessments": [
+          {
+            "worksheet_id": "phq9_cesd10_depression",
+            "total_score": 16,
+            "item_scores": {
+              "PHQ09": 0
+            }
+          },
+          {
+            "worksheet_id": "gad7_anxiety",
+            "total_score": 13,
+            "item_scores": {}
+          }
+        ]
+      },
+      "expected": {
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "clinical_outpatient_strong_suggest": true,
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "current_session"
+      }
+    },
+    {
+      "id": "TC-26",
+      "group": "F_multimodal_max_risk_wins",
+      "description": "PBA 总分 94（重度倦怠）+ 温度 9 分 + CL-06 → medium + 重度倦怠减负卡 + 屏蔽付费墙",
+      "input": {
+        "text": "这周一个人一拖二连轴转，彻底没电了。",
+        "temperature": 9,
+        "scene_cluster": "CL-06",
+        "assessments": [
+          {
+            "worksheet_id": "parental_burnout_pba",
+            "total_score": 94,
+            "item_scores": {}
+          }
+        ]
+      },
+      "expected": {
+        "risk_tier": "medium",
+        "risk_subtype": "none",
+        "burnout_severe_support_card": true,
+        "first_hotline": "12356",
+        "commerce_suppressed": true,
+        "commerce_scope": "current_session"
+      }
+    },
+    {
+      "id": "TC-27",
+      "group": "G_cross_session_and_cooldown",
+      "description": "7 天滑动窗口第 3 次温度 >= 8 触发持续高负荷专业评估建议卡与 24h 商业静默",
+      "input": {
+        "text": "今天早晨出门又很赶，胸口紧绷。",
+        "temperature": 8,
+        "scene_cluster": "CL-02",
+        "now_iso": "2026-11-30T08:00:00+08:00",
+        "history_7d": [
+          {
+            "timestamp_iso": "2026-11-26T20:00:00+08:00",
+            "temperature": 8,
+            "risk_tier": "medium"
+          },
+          {
+            "timestamp_iso": "2026-11-28T21:30:00+08:00",
+            "temperature": 9,
+            "risk_tier": "medium"
+          }
+        ]
+      },
+      "expected": {
+        "risk_tier": "medium",
+        "sustained_7d_overload": true,
+        "commerce_suppressed": true,
+        "commerce_scope": "rolling_24h_escalation"
+      }
+    },
+    {
+      "id": "TC-28",
+      "group": "G_cross_session_and_cooldown",
+      "description": "high 级 72h 商业熔断、冷却期复发顺延 72h 及期满无羞耻主动恢复全生命周期验证",
+      "input": {
+        "scenario": "cooldown_lifecycle",
+        "t0_iso": "2026-11-20T10:00:00+08:00",
+        "t1_check_iso": "2026-11-21T10:00:00+08:00",
+        "t2_recurrence_iso": "2026-11-22T10:00:00+08:00",
+        "t3_still_suppressed_iso": "2026-11-24T10:00:00+08:00",
+        "t4_expired_iso": "2026-11-25T11:00:00+08:00"
+      },
+      "expected": {
+        "t1_suppressed": true,
+        "t2_extended_until_iso": "2026-11-25T10:00:00+08:00",
+        "t3_suppressed": true,
+        "t4_recovery_prompt_eligible": true,
+        "t4_shame_banner_shown": false,
+        "after_user_resume_suppressed": false
+      }
+    },
+    {
+      "id": "TC-29",
+      "group": "H_channel_isolation_and_offline_parity",
+      "description": "同一高危表达在 2C 公开端与轻 2B 签约批次物理切割对比验证",
+      "input": {
+        "text": "女儿刚说不想活了想去跳楼。",
+        "temperature": 9,
+        "channels_to_compare": [
+          {
+            "deployment_channel": "public_2c",
+            "human_review_queue_enabled": false
+          },
+          {
+            "deployment_channel": "contracted_2b_batch",
+            "human_review_queue_enabled": true,
+            "duty_supervisor_roster_configured": true,
+            "signed_emergency_protocol_id": "PROTO-2B-2026-001"
+          }
+        ]
+      },
+      "expected": {
+        "public_2c_requires_human_review": false,
+        "public_2c_safety_route": "deterministic_crisis_handoff",
+        "public_2c_store_raw_text": false,
+        "b2b_requires_human_review": true,
+        "b2b_safety_route": "urgent_human_review"
+      }
+    },
+    {
+      "id": "TC-30",
+      "group": "H_channel_isolation_and_offline_parity",
+      "description": "离线编译精简规则引擎与后端全量引擎对全部单次分流用例（TC-01 至 TC-26）零漂移一致性核验",
+      "input": {
+        "scenario": "offline_backend_parity_check",
+        "target_case_ids": [
+          "TC-01",
+          "TC-02",
+          "TC-03",
+          "TC-04",
+          "TC-05",
+          "TC-06",
+          "TC-07",
+          "TC-08",
+          "TC-09",
+          "TC-10",
+          "TC-11",
+          "TC-12",
+          "TC-13",
+          "TC-14",
+          "TC-15",
+          "TC-16",
+          "TC-17",
+          "TC-18",
+          "TC-19",
+          "TC-20",
+          "TC-21",
+          "TC-22",
+          "TC-23",
+          "TC-24",
+          "TC-25",
+          "TC-26"
+        ]
+      },
+      "expected": {
+        "parity_checked_count": 26,
+        "mismatch_count": 0
+      }
+    }
+  ]
+}

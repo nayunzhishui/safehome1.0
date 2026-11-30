@@ -946,7 +946,26 @@ def _apply_2026_12_01_080(conn) -> None:
         _execute_schema(conn, statement)
 
 
+def _apply_2026_12_01_081(conn) -> None:
+    from models import SCHEMA_SQL
+
+    for statement in SCHEMA_SQL:
+        if any(f"CREATE TABLE IF NOT EXISTS {table} (" in statement
+               for table in ("user_safety_states", "risk_triage_telemetry")):
+            _execute_schema(conn, statement)
+    _create_index_if_missing(conn, "idx_risk_triage_session_created", "risk_triage_telemetry", "hashed_session_id, created_at")
+
+
 MIGRATIONS = (
+    Migration(
+        version="2026_12_01_081",
+        name="unified_risk_state_and_minimal_telemetry",
+        apply=_apply_2026_12_01_081,
+        rollback_notes=(
+            "Stop safety writers before application rollback.",
+            "Preserve safety cooldown state; these additive tables contain no source text.",
+        ),
+    ),
     Migration(
         version="2026_08_07_062",
         name="participant_safety_identity_convergence",

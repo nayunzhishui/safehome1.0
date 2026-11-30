@@ -1,6 +1,8 @@
 """SQLite schema for the SafeHome MVP backend."""
 
 MVP_TABLES = [
+    "user_safety_states",
+    "risk_triage_telemetry",
     "rate_limit_buckets",
     "users",
     "schema_migrations",
@@ -86,6 +88,33 @@ MVP_TABLES = [
 
 
 SCHEMA_SQL = [
+    """
+    CREATE TABLE IF NOT EXISTS user_safety_states (
+        user_id TEXT PRIMARY KEY,
+        current_tier TEXT NOT NULL DEFAULT 'low',
+        active_subtype TEXT NOT NULL DEFAULT 'none',
+        cooldown_until_iso TEXT,
+        rolling_escalation_until_iso TEXT,
+        high_temp_timestamps_json TEXT NOT NULL DEFAULT '[]',
+        medium_event_timestamps_json TEXT NOT NULL DEFAULT '[]',
+        high_scale_streak INTEGER NOT NULL DEFAULT 0,
+        recovery_prompt_eligible INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS risk_triage_telemetry (
+        event_id TEXT PRIMARY KEY,
+        hashed_session_id TEXT NOT NULL,
+        source_type TEXT NOT NULL,
+        risk_tier TEXT NOT NULL,
+        risk_subtype TEXT NOT NULL,
+        matched_rule_ids_json TEXT NOT NULL,
+        confirmation_outcome TEXT,
+        timestamp_hour_bucket TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
@@ -3077,6 +3106,7 @@ SCHEMA_SQL = [
 
 
 INDEX_SQL = [
+    "CREATE INDEX IF NOT EXISTS idx_risk_triage_session_created ON risk_triage_telemetry(hashed_session_id, created_at)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_rate_limit_buckets_key ON rate_limit_buckets(dimension, dimension_hash, window_key)",
     "CREATE INDEX IF NOT EXISTS idx_rate_limit_buckets_dim_window ON rate_limit_buckets(dimension, window_key)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_consent_event_version ON consent_records(subject_id, consent_type, event_version)",

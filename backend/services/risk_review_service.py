@@ -28,6 +28,8 @@ REVIEW_SLA_MINUTES = {
 def should_create_risk_review(risk_result: dict | None) -> bool:
     if not risk_result:
         return False
+    if "requires_human_review" in risk_result:
+        return bool(risk_result["requires_human_review"])
     risk_level = risk_result.get("risk_level", "low")
     return risk_level in REVIEWABLE_RISK_LEVELS or bool(risk_result.get("requires_review"))
 

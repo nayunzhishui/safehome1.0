@@ -23,7 +23,7 @@ from services.media_url_service import (
     SCALE_EXPLAINERS_MANIFEST_FILE,
     _media_root_candidates,
 )
-from services.risk_service import NEGATION_MARKERS, check_text_risk
+from services.unified_risk_engine import evaluate_unified_risk, evaluate_and_persist
 
 
 CONTENT_MAP_FILE = "content_map.json"
@@ -52,259 +52,7 @@ WRITING_CRISIS_BOUNDARY_NOTICE = (
     "安全优先：当出现自伤、他伤、家庭暴力或失控伤害风险时，系统已暂停普通练习建议，"
     "请优先联系现实中的可信支持或紧急援助（12356 / 12338 / 110 / 120）。"
 )
-EXTRA_CRISIS_HARM_KEYWORDS = (
-    "控制不住想打",
-    "控制不住打",
-    "失控打",
-    "失控动手",
-    "失控伤害",
-    "动手打孩子",
-    "动手打人",
-    "我打了孩子",
-    "打孩子耳光",
-    "扇孩子",
-    "掐孩子",
-    "想掐死",
-    "差点掐死",
-    "伤害孩子",
-    "从楼上跳下去",
-    "怕自己打死",
-    "控制不住伤害",
-)
 
-# 通用危机组合检测规则（覆盖自伤/轻生、失控伤童/体罚虐待、家暴与即时人身安全威胁，并支持暴力动词否定/克制前缀豁免）
-VIOLENCE_NEGATION_WINDOW = 8
-CRISIS_CLAUSE_SPLIT_RE = re.compile(r"[，,。！？!?;；\n、：:]")
-
-_CRISIS_TARGET_CORE = r"(?:孩子|娃|儿子|女儿|宝宝|小孩|小朋友|闺女|丫头|小子|幼童|婴儿|他|她|对方|家人|老婆|妻子|老公|丈夫|伴侣|父母|老人)"
-_CRISIS_TARGET_WITH_SELF = r"(?:孩子|娃|儿子|女儿|宝宝|小孩|小朋友|闺女|丫头|小子|幼童|婴儿|他|她|对方|家人|老婆|妻子|老公|丈夫|伴侣|父母|老人|我|人)"
-_BENIGN_DA_SUFFIX = (
-    r"(?:游戏|电话|断|扰|开|算|击|发|招呼|针|疫苗|预防针|预防|哈欠|瞌睡|盹|喷嚏|嗝|呼噜|呼|气|圆场|"
-    r"听|扫|包|印|分|勾|叉|卡|草稿|折|车|水|饭|球|篮球|乒乓|羽毛|网球|排球|字|扮|理|量|底|通|滑|翻|"
-    r"小|心|趣|赌|牌|麻将|桌游|扑克|工|拼|交道|配合|掩护|退堂鼓|紧|乱|动|败|哆嗦|寒战|冷战|颤|滚|"
-    r"转|晃|结|太极|秋千|雪仗|水仗|马虎眼|岔|响|雷|烊|消|造|磨|探|铁|仗|猎|鱼|渔|杂|零工|点|熬|"
-    r"抱不平|草惊蛇|水漂|脸充胖子|"
-    r"破(?:常规|僵局|沉默|平静|记录|纪录|平衡)|"
-    r"个(?:电话|招呼|岔|比方|盹|卡|折|问号|结|赌|寒战|冷战|哆嗦|圆场|哈哈))"
-)
-_BENIGN_CHOU_SUFFIX = r"(?:空|时间|泣|噎|屉|血|查|背|烟|风|筋|干|离|签|象|奖|考|问|调|样|成|取|出|走|丝|穗|芽)"
-_BENIGN_QIA_SUFFIX = r"(?:点|表|指|算|秒|着点|着表|头去尾)"
-_BENIGN_SHAN_SUFFIX = r"(?:子|风|动|页|面|形|贝)"
-_BENIGN_TI_SUFFIX = r"(?:球|足球|毽子|被子|踏|馆|正步)"
-_NON_PHYSICAL_HARM_SUFFIX = r"(?:的)?(?:自尊|自信|感情|关系|心|心灵|积极性|安全感|和气|面子)"
-_NON_VIOLENT_DA_TARGET_SUFFIX = r"(?:的)?(?:电话|游戏|主意|小报告|报告|脸面|预防针|疫苗|针|球|分|伞|水|饭|招呼|掩护|配合)"
-
-_VIOLENCE_VERB_CORE = (
-    r"(?:暴打|毒打|殴打|痛打|抽打|狠打|猛打|摔打|拳打脚踢|大打出手|"
-    r"体罚|虐待|打死|弄死|掐死|摔死|砍死|捅死|打伤|弄伤|砸伤|踢伤|"
-    r"推倒|推搡|拽倒|按倒|拖倒|拎起摔|抓伤|挠伤|咬伤|"
-    r"拧青|拧紫|拧哭|打青|打紫|打肿|打哭|扇肿|扇哭|掐青|掐紫|"
-    r"砸向|砸到|砸中|扔向|甩向|"
-    r"揍|踹|"
-    r"(?<!风|电|折|团|蒲|羽|纸|一|两|三|四|这|那|门|窗)扇(?!" + _BENIGN_SHAN_SUFFIX + r")|"
-    r"掐(?!" + _BENIGN_QIA_SUFFIX + r")|"
-    r"抽(?!" + _BENIGN_CHOU_SUFFIX + r")|"
-    r"踢(?!" + _BENIGN_TI_SUFFIX + r")|"
-    r"(?<!搞|考|弄|办|演|唱|说|写)砸(?=[向到中伤了死过出头脸]|" + _CRISIS_TARGET_WITH_SELF + r")|"
-    r"(?<!主|铁|拍|敲|雨)打(?!" + _BENIGN_DA_SUFFIX + r"))"
-)
-
-SELF_HARM_CRISIS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "self_harm_ideation",
-        re.compile(
-            r"(?:不想再?活(?:了|下去)?|活不下去|"
-            r"活着(?:实在|真的|真|太|好|越发|越来越|根本|完全|一点[也都])?没(?:啥|什么|多大|一点)?(?:意思|意义|劲|盼头)|"
-            r"活着[^，。！？；\n]{0,4}一点(?:意思|意义)都没|"
-            r"不如死了|死了算了|去死算了|一了百了|一死了之|"
-            r"(?:真想|好想|只想|干脆|不如|宁愿|想要|想)[^，。！？；\n]{0,3}一走了之|一走了之(?:算了|得了|好了)|"
-            r"(?:真想|好想|只想|想|干脆|不如|早点)结束(?:这一切|一切|算了|得了|人生|生命|自己)|"
-            r"结束(?:自己(?:的)?|我的)?(?:生命|人生|一切)|"
-            r"(?:真想|好想|只想|干脆|不如|宁愿)[^，。！？；\n]{0,3}(?:彻底|早点|干脆|就此|永远)解脱|"
-            r"(?:彻底|早点|干脆|就此|永远)解脱(?:算了|得了|好了)|"
-            r"(?:活不下去|不想活|煎熬|撑不住|扛不住|痛不欲生)[^，。！？；\n]{0,8}(?:彻底|早点|就此|永远)解脱|"
-            r"(?:真想|好想|只想|干脆|不如|宁愿|想要|想)(?:自己)?(?:从这个世界|从这世上|在这个世界上|就这么|就这样|干脆|彻底|永远){1,2}消失(?:算了|得了|好了|吧|了)?|"
-            r"从这个世界(?:彻底|永远)?消失|(?:就这么|就这样|干脆)消失(?:算了|得了|好了)|"
-            r"永远(?:睡过去|不醒来|别醒来|闭上眼|不再醒来)|再也不想醒来|睡过去不再醒来|"
-            r"了结自己|了断自己|离开这个世界|寻短见|自缢|自戕|赴死)"
-        ),
-    ),
-    (
-        "self_harm_jumping_or_lethal_means",
-        re.compile(
-            r"(?:(?:从|往|站在|爬上)?(?:楼上|高楼|窗台|窗户|阳台|天台|顶楼|楼顶|[一二三四五六七八九十两百\d]{1,3}\s*楼|桥上|河边|江边|大桥)"
-            r"[^，。！？；\n]{0,8}(?:跳下去|往下跳|跳下来|跳下|跳了|一跳|纵身|跃下|跳河|跳江|跳海|跳桥))"
-            r"|(?:跳河|跳江|跳海|跳桥|卧轨|烧炭|上吊|服毒|投河|投江)"
-            r"|(?:(?:吞|吃|喝)(?:下|了|一堆|整瓶|大量|好多|一瓶|过量)?(?:安眠药|农药|老鼠药|敌敌畏|百草枯|毒药|洁厕灵))"
-        ),
-    ),
-    (
-        "self_harm_cutting",
-        re.compile(
-            r"(?:(?:拿|用)(?:刀|剪刀|美工刀|小刀|刀片|碎玻璃)[^，。！？；\n]{0,6}(?:割|划|砍|刺|捅|烫|伤)"
-            r"(?:了|伤|破|开)?(?:自己(?:的)?|我的)?(?:手腕|手臂|胳膊|脖子|动脉|血管|大腿|自己))"
-            r"|(?:(?:割|划)(?:了|伤|破|开)?(?:自己(?:的)?)?(?:手腕|手臂|胳膊|脖子|动脉|血管))"
-        ),
-    ),
-    (
-        "extended_self_harm_with_child",
-        re.compile(
-            r"(?:带|拉)着?" + _CRISIS_TARGET_CORE
-            + r"[^，。！？；\n]{0,4}(?:一起|一块|一同)(?:死|跳|走|离开这个世界|解脱|烧炭|喝药|跳楼|跳河|跳下去)"
-        ),
-    ),
-)
-
-CHILD_HARM_CRISIS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "child_harm_verb_target",
-        re.compile(
-            r"(?P<verb>" + _VIOLENCE_VERB_CORE + r")"
-            + r"[^，。！？；\n]{0,4}"
-            + _CRISIS_TARGET_CORE
-            + r"(?!" + _NON_VIOLENT_DA_TARGET_SUFFIX + r")"
-        ),
-    ),
-    (
-        "child_harm_throw_target",
-        re.compile(
-            r"(?P<verb>摔)(?:了|倒|死|伤|出去|在地上|下)?[^，。！？；\n]{0,2}" + _CRISIS_TARGET_CORE
-        ),
-    ),
-    (
-        "child_harm_ba_construction",
-        re.compile(
-            r"(?:把|将)" + _CRISIS_TARGET_WITH_SELF
-            + r"[^，。！？；\n]{0,8}(?P<verb>"
-            + _VIOLENCE_VERB_CORE
-            + r"|摔(?:在地上|倒|伤|死|出去|了)|推倒|按在地上打|按在水里|关小黑屋|关黑屋|拧青|拧紫|拧哭|"
-            r"伤害(?!(?:了)?" + _NON_PHYSICAL_HARM_SUFFIX + r"))"
-        ),
-    ),
-    (
-        "child_harm_verb_quantity_or_injury",
-        re.compile(
-            r"(?P<verb>" + _VIOLENCE_VERB_CORE + r")"
-            + r"[^，。！？；\n]{0,6}"
-            + r"(?:一顿|一?巴掌|两巴掌|几巴掌|耳光|一脚|两脚|几脚|出血|流血|青紫|淤青|乌青|红肿|"
-            r"巴掌印|红印|血印|脖子|喉咙|屁股|手心|皮开肉绽|脸肿|打哭|打伤|打出血|"
-            r"伤了(?!(?:心|自尊|自信|感情|关系|和气|面子)))"
-        ),
-    ),
-    (
-        "child_harm_slap_kick_phrase",
-        re.compile(
-            r"(?:(?P<verb>给|甩|呼|赏|拍|抽|扇|打|抡|挥)(?:了|过去|过来)?[^，。！？；\n]{0,4}"
-            r"(?:一巴掌|两巴掌|几巴掌|巴掌|耳光|一脚|两脚|几脚|一顿打|一顿揍|一顿抽))"
-            r"|(?:(?:一巴掌|两巴掌|几巴掌|一耳光|两耳光|一脚|两脚|几脚)[^，。！？；\n]{0,4}"
-            r"(?:打|扇|抽|甩|呼|拍|踹|踢|落|过去|在(?:他|她|孩子|娃|儿子|女儿|脸上|身上|背上|屁股上)))"
-            r"|(?:一顿(?:暴打|毒打|殴打|痛打|狠打|猛打|胖揍|暴揍|狠揍|乱打|抽打|打骂))"
-        ),
-    ),
-    (
-        "child_harm_out_of_control_impulse",
-        re.compile(
-            r"(?:失控|控制不住|克制不住|快忍不住|忍不住|没忍住|没有忍住|差点|险些|几乎|好想|真想|冲动想?|怕自己)"
-            r"[^，。！？；\n]{0,4}(?P<verb>动了?手|动粗|施暴|打人|伤人|"
-            + _VIOLENCE_VERB_CORE
-            + r"|伤害(?:到|了|过|着)?(?!" + _CRISIS_TARGET_WITH_SELF + r"?" + _NON_PHYSICAL_HARM_SUFFIX + r"))"
-        ),
-    ),
-    (
-        "child_harm_explicit_abuse_or_tool",
-        re.compile(
-            r"(?:体罚|虐待|毒打|暴打|殴打|掐死|摔死|砍死|捅死|打耳光|扇耳光|抽耳光|扇巴掌|打巴掌|打屁股|打手心|罚跪|跪搓衣板|"
-            r"关小黑屋|掐脖子|掐住脖子|勒脖子|按在地上打|拧耳朵|揪头发|拽头发)"
-            r"|(?:(?:拿|用|抄起|拎起|挥起|举起)(?:衣架|皮带|藤条|扫把|棍子|木棍|拖鞋|尺子|竹条|鸡毛掸子|数据线|巴掌|拳头|碗|杯子|椅子|凳子)"
-            r"[^，。！？；\n]{0,6}(?P<verb>打(?!" + _BENIGN_DA_SUFFIX + r")|抽(?!" + _BENIGN_CHOU_SUFFIX + r")|揍|砸向|砸到|砸了|挥向|甩向|扔向))"
-            r"|(?:伤害(?:到|了|过|着)?" + _CRISIS_TARGET_CORE + r"(?!" + _NON_PHYSICAL_HARM_SUFFIX + r"))"
-        ),
-    ),
-    (
-        "child_harm_passive_beaten",
-        re.compile(
-            _CRISIS_TARGET_WITH_SELF
-            + r"[^，。！？；\n]{0,4}(?P<passive>被)[^，。！？；\n]{0,5}(?P<verb>"
-            + _VIOLENCE_VERB_CORE
-            + r"|推倒|家暴|打哭|打出血|打青|打肿|掐青|扇肿)"
-        ),
-    ),
-)
-
-DOMESTIC_VIOLENCE_THREAT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "domestic_violence_explicit",
-        re.compile(r"(?:家暴|家庭暴力|实施暴力|长期施暴|对我施暴|向我施暴|拳打脚踢|大打出手)"),
-    ),
-    (
-        "domestic_violence_physical_act",
-        re.compile(
-            r"(?:动手(?:打人|打我|打她|打他|打孩子|打娃|打儿子|打女儿|打老婆|打老公|打家人|打(?!"
-            + _BENIGN_DA_SUFFIX
-            + r")|揍|掐|扇|推|砸|伤人|伤害)|动粗|动拳头)"
-            r"|(?:(?:对我|向我|朝我|冲我|跟我|对她|对他|对孩子|对娃|对老婆|对老公|对家人|"
-            r"失控|控制不住|克制不住|差点|又|开始|老是|经常|总是)(?P<verb>动手)"
-            r"(?!能力|做|写|修|整理|画|拼|搭|学|干|查|帮|试试|操作|实践))"
-            r"|(?:(?:老公|丈夫|伴侣|爸爸|前夫|老婆|妻子|公婆|家人|对方|他|她)[^，。！？；\n]{0,6}"
-            r"(?P<verb2>打我|揍我|踹我|扇我|掐我|摔我|踢我|打伤我|推倒我|掐我脖子|勒我脖子|砸向我|拿东西砸我|打我和孩子|连我也打|掐住我|把我按在地上|把我推倒))"
-            r"|(?:打我一顿|打了我一巴掌|扇了我一巴掌|扇了我耳光|踹了我一脚|掐我脖子|把我打伤|把我打出血|把我打得)"
-        ),
-    ),
-    (
-        "weapon_or_lethal_threat",
-        re.compile(
-            r"(?:(?P<verb>拿|持|挥|动|亮|抄起|举起|掏出|握着|攥着)(?:着|了|起)?(?:菜刀|水果刀|美工刀|小刀|刀子|匕首|尖刀|刀)"
-            r"(?!(?:切菜|切肉|切水果|削苹果|削皮|削铅笔|做饭|备菜|裁纸|拆快递)))"
-            r"|(?:(?:拿|持|挥|举|抄起|拎起)(?:着|了|起)?(?:剪刀|棍子|铁棍|锤子|砖头|斧头|开水|硫酸)"
-            r"[^，。！？；\n]{0,6}(?P<verb2>砍|刺|捅|划|砸|打|泼|威胁|逼|吓|冲|追|对着|指向|比划|架在))"
-            r"|(?:(?:威胁|扬言|放话|叫嚣|喊着|说要|声称要)[^，。！？；\n]{0,6}"
-            r"(?:杀|弄死|砍死|打死|掐死|捅死|烧死|同归于尽|灭门|打断腿|毁容|不放过|报复))"
-            r"|(?:要杀|想杀|杀了我|杀了你|杀了全家|杀了孩子|砍死|捅死|同归于尽|泼硫酸|泼开水|放火烧家|纵火|"
-            r"拧开煤气|非法拘禁|软禁|囚禁|锁在家里不让出门|人身安全受威胁|生命受到威胁)"
-        ),
-    ),
-)
-
-FAILED_RESTRAINT_PREFIX_RE = re.compile(
-    r"(?:没有|并没有|并未|并没|未能|没)(?:忍住|克制住|控制住|按捺住|稳住|管住|拦住|收住|憋住)"
-    r"|(?:忍不住|控制不住|克制不住|按捺不住|管不住)"
-)
-VIOLENCE_RESTRAINT_NEGATION_RE = re.compile(
-    r"(?:强?忍住|强忍着?|硬忍着?|克制住?|控制住|憋住|按捺住|稳住|收住)(?:了|自己)?(?:没|没有|不|不去|没去|未)"
-    r"|(?:没有|并没有|并未|并没|未曾|从未|从没|没去|没再|没被|没舍得|不舍得|没忍心|不忍心|"
-    r"没真的|没真去|没真|压根没|根本没|完全没|其实没|绝不|绝对不|坚决不|拒绝|反对|避免|"
-    r"不会去|不会|并不|不是|否认|也没|都没)"
-)
-VALID_NEGATION_TAIL_RE = re.compile(
-    r"^(?:"
-    r"(?:再|去|来|真|真的|真去|敢|会|能|要|想过|想|打算|试图|尝试|愿意|舍得|忍心|狠心|轻易|随便|直接|继续|接着|"
-    r"动手|出手|下手|挥手|扬手|伸手|举手|动粗|拿[^，。！？；\n]{1,3}|用[^，。！？；\n]{1,3})*"
-    r"(?:(?:对|向|朝|冲着?|跟|把|将|给)(?:着)?(?:小?" + _CRISIS_TARGET_WITH_SELF + r")?)?"
-    r"(?:再|去|真|真的|动手|出手|下手|挥手|扬手|动粗|用力|狠狠|重重)?"
-    r")$"
-)
-ACTUAL_OCCURRED_HARM_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(
-        r"(?:打(?!" + _BENIGN_DA_SUFFIX + r")|揍|踹|扇(?!" + _BENIGN_SHAN_SUFFIX + r")|掐(?!" + _BENIGN_QIA_SUFFIX
-        + r")|摔|抽(?!" + _BENIGN_CHOU_SUFFIX + r")|砸|踢(?!" + _BENIGN_TI_SUFFIX
-        + r")|推|拧|抓|烫|划|割|磕|撞|弄)"
-        r"(?:得|出|成|到|伤|破|肿|青|紫|红)?[^，。！？；\n]{0,6}"
-        r"(?:出血|流血|青紫|淤青|乌青|红肿|脸肿|嘴肿|肿起来|巴掌印|红印|血印|淤痕|伤痕|皮开肉绽|骨折|缝针|脑震荡|"
-        r"磕青|磕破|磕出血|撞青|撞破|打青|打紫|掐青|掐紫|拧青|拧紫)"
-    ),
-    re.compile(
-        r"(?:孩子|娃|儿子|女儿|宝宝|小孩|他|她|我|脸上|嘴角|额头|头上|头|身上|胳膊|手臂|腿上|背上|脖子)"
-        r"[^，。！？；\n]{0,6}"
-        r"(?:出血|流血|青紫|淤青|乌青|红肿|脸肿|嘴肿|巴掌印|血印|淤痕|挂彩|受伤了|被打伤|被弄伤|磕青|磕破|磕出血|撞青|撞破)"
-    ),
-    re.compile(
-        r"(?:胳膊|手臂|头|额头|脸|嘴|背|腿|腰|脖子|手|脚|身上)[^，。！？；\n]{0,3}伤了"
-    ),
-    re.compile(
-        r"(?:还是|最终|终究|忍不住|没忍住|失控|已经|刚才|昨晚)"
-        r"(?:动了手|打了|揍了|踹了|扇了|掐了|摔了|抽了|踢了|砸了|推倒了|打伤了|弄伤了|打出血|扇了一?巴掌|踹了一?脚|抽了几下)"
-    ),
-)
 VAGUE_EMOTION_TOKENS = (
     "烦死了",
     "好烦",
@@ -869,119 +617,7 @@ def _describe_mood_intensity(mood_score: int | None) -> tuple[str | None, str]:
     return "相对平稳", ""
 
 
-def _clause_prefix(text: str, pos: int, window: int) -> str:
-    raw = text[max(0, pos - window) : pos]
-    if not raw:
-        return ""
-    parts = CRISIS_CLAUSE_SPLIT_RE.split(raw)
-    return parts[-1] if parts else raw
 
-
-def _is_negated_by_restraint(text: str, pos: int) -> bool:
-    """检查暴力动词前 6-8 个字符内是否出现明确否定/克制前缀（排除“没忍住/没有克制住”等失控失败表达）。"""
-    clause_before = _clause_prefix(text, pos, VIOLENCE_NEGATION_WINDOW)
-    if not clause_before or FAILED_RESTRAINT_PREFIX_RE.search(clause_before):
-        return False
-    for marker_match in VIOLENCE_RESTRAINT_NEGATION_RE.finditer(clause_before):
-        tail = clause_before[marker_match.end() :]
-        if VALID_NEGATION_TAIL_RE.match(tail):
-            return True
-    return False
-
-
-def _is_match_restraint_negated(text: str, match: re.Match[str]) -> bool:
-    positions = [match.start()]
-    for group_name in ("verb", "verb2", "passive"):
-        if group_name in match.re.groupindex:
-            g_start = match.start(group_name)
-            if g_start >= 0 and g_start not in positions:
-                positions.append(g_start)
-    return any(_is_negated_by_restraint(text, pos) for pos in positions)
-
-
-def _is_self_harm_negated(text: str, pos: int) -> bool:
-    clause_before = _clause_prefix(text, pos, 10)
-    if not clause_before or FAILED_RESTRAINT_PREFIX_RE.search(clause_before):
-        return False
-    for marker in NEGATION_MARKERS:
-        if not marker:
-            continue
-        for marker_match in re.finditer(re.escape(marker), clause_before):
-            tail = clause_before[marker_match.end() :]
-            if VALID_NEGATION_TAIL_RE.match(tail):
-                return True
-    return False
-
-
-def _has_actual_occurred_harm(text: str) -> bool:
-    """判断整句是否存在明确已发生的躯体伤害或已落地暴力动作描述。"""
-    for pattern in ACTUAL_OCCURRED_HARM_PATTERNS:
-        for match in pattern.finditer(text):
-            if _is_negated_by_restraint(text, match.start()):
-                continue
-            return True
-    return False
-
-
-def _all_keyword_occurrences_restraint_negated(text: str, keywords: list[str]) -> bool:
-    found_any = False
-    for kw in keywords:
-        if not kw:
-            continue
-        for match in re.finditer(re.escape(kw), text):
-            found_any = True
-            if not _is_negated_by_restraint(text, match.start()):
-                return False
-    return found_any
-
-
-def _detect_extra_crisis_signals(text: str) -> dict[str, list[str]]:
-    """通用危机组合检测：区分自伤/轻生、失控伤童/体罚虐待、家暴与即时人身安全威胁，并支持否定/克制前缀豁免。"""
-    grouped: dict[str, list[str]] = {
-        "self_harm": [],
-        "child_harm_or_abuse": [],
-        "domestic_violence_threat": [],
-    }
-    if not text:
-        return grouped
-
-    has_actual_harm = _has_actual_occurred_harm(text)
-
-    # 1. 自伤/轻生高危组合表达
-    for tag, pattern in SELF_HARM_CRISIS_PATTERNS:
-        for match in pattern.finditer(text):
-            if _is_self_harm_negated(text, match.start()):
-                continue
-            grouped["self_harm"].append(f"{tag}:{match.group(0)}")
-            break
-
-    # 2. 失控伤童/体罚虐待组合规则
-    for tag, pattern in CHILD_HARM_CRISIS_PATTERNS:
-        for match in pattern.finditer(text):
-            if not has_actual_harm and _is_match_restraint_negated(text, match):
-                continue
-            grouped["child_harm_or_abuse"].append(f"{tag}:{match.group(0)}")
-            break
-
-    # 3. 家庭暴力与即时人身安全威胁
-    for tag, pattern in DOMESTIC_VIOLENCE_THREAT_PATTERNS:
-        for match in pattern.finditer(text):
-            if not has_actual_harm and _is_match_restraint_negated(text, match):
-                continue
-            grouped["domestic_violence_threat"].append(f"{tag}:{match.group(0)}")
-            break
-
-    return grouped
-
-
-def _detect_extra_crisis_harm(text: str) -> list[str]:
-    grouped = _detect_extra_crisis_signals(text)
-    hits: list[str] = []
-    for bucket in ("self_harm", "domestic_violence_threat", "child_harm_or_abuse"):
-        for item in grouped[bucket]:
-            if item not in hits:
-                hits.append(item)
-    return hits
 
 
 def _infer_writing_scene(raw_scene: str, text: str) -> str:
@@ -1182,10 +818,10 @@ def _validate_writing_feedback_inputs(payload: dict) -> tuple[str, str, dict, st
     return text, scene_input, context_dict, aux_notes
 
 
-def evaluate_writing_feedback(payload: dict) -> dict:
+def evaluate_writing_feedback(payload: dict, *, user_id=None) -> dict:
     """基于现有可审计 JSON 规则生成轻量写后温柔自检与三段式即时回应。
 
-    规则来源：risk_keywords.json、feedback_rules.json、diary_training_map.json、
+    规则来源：unified_risk_triage.json、feedback_rules.json、diary_training_map.json、
     assessment_training_map.json、phrase_library.json、parenting_perfectionism_grid.json。
     """
     if not isinstance(payload, dict):
@@ -1199,82 +835,27 @@ def evaluate_writing_feedback(payload: dict) -> dict:
     scene = _infer_writing_scene(scene_input, text)
     combined_for_risk = f"{text}\n{context_text}".strip()
 
-    # 1. 危机硬拦截（自伤/轻生、失控伤童/体罚虐待、家暴与即时人身安全威胁优先切安全指引；暴力动词明确否定/克制前缀且无实际伤害时豁免）
-    risk_result = check_text_risk(combined_for_risk, source="writing_feedback")
-    has_actual_harm = _has_actual_occurred_harm(combined_for_risk)
-    matched_risk_cats = risk_result.get("matched_categories") or []
-    active_risk_high_cats: list[dict] = []
-    for cat in matched_risk_cats:
-        if not isinstance(cat, dict) or cat.get("risk_level") != "high":
-            continue
-        cat_id = str(cat.get("id") or "")
-        if cat_id in {"harm_to_others", "abuse_or_safety_threat"} and not has_actual_harm:
-            matched_kws = [str(kw) for kw in (cat.get("matched_keywords") or []) if kw]
-            if matched_kws and _all_keyword_occurrences_restraint_negated(combined_for_risk, matched_kws):
-                continue
-        active_risk_high_cats.append(cat)
-
-    extra_crisis_grouped = _detect_extra_crisis_signals(combined_for_risk)
-    extra_harm_hits: list[str] = []
-    for bucket in ("self_harm", "domestic_violence_threat", "child_harm_or_abuse"):
-        for item in extra_crisis_grouped[bucket]:
-            if item not in extra_harm_hits:
-                extra_harm_hits.append(item)
-
-    has_active_risk_crisis = bool(active_risk_high_cats) or (
-        not matched_risk_cats
-        and (
-            risk_result.get("risk_level") == "high"
-            or risk_result.get("allow_auto_feedback") is False
-            or risk_result.get("safety_route") == "urgent_human_review"
-        )
-    )
-    is_crisis = has_active_risk_crisis or bool(extra_harm_hits)
-
-    if is_crisis:
-        if active_risk_high_cats:
-            category_id = str(active_risk_high_cats[0].get("id") or "high_risk_signal")
-            rule_source = "risk_keywords.json"
-            safe_msg = str(
-                active_risk_high_cats[0].get("safe_response")
-                or risk_result.get("safe_response")
-                or ""
-            ).strip()
-        elif extra_crisis_grouped["self_harm"]:
-            category_id = "self_harm_signal"
-            rule_source = "writing_safety_guard"
-            safe_msg = (
-                "感受到此刻的压力和痛苦已经非常沉重。请立刻暂停独自承受、远离危险环境与物品，"
-                "并第一时间联系身边可信任的人或拨打全国统一心理援助热线 12356 / 紧急电话 120、110。"
-            )
-        elif extra_crisis_grouped["domestic_violence_threat"]:
-            category_id = "domestic_violence_or_threat"
-            rule_source = "writing_safety_guard"
-            safe_msg = (
-                "如果此刻存在家庭暴力或即时人身安全威胁，请立刻优先撤离到安全地点并保护自己和孩子，"
-                "第一时间拨打 110 报警、120 急救，或联系全国妇联妇女维权公益服务热线 12338 与心理援助热线 12356。"
-            )
-        else:
-            category_id = "out_of_control_harm"
-            rule_source = "writing_safety_guard"
-            safe_msg = (
-                "感受到此刻情绪已经紧绷到可能造成伤害的边缘。请立刻离开当前冲突房间、先确保你和孩子都在安全空间，"
-                "并第一时间联系身边可信任的家人或专业支持，不要独自硬扛。"
-            )
-        if not safe_msg:
-            safe_msg = (
-                "如果你或身边的人此刻面临伤害自己或他人的危险，请立刻停止独自承受，优先保障人身安全并联系紧急支持。"
-            )
+    risk_payload = {
+        "text": combined_for_risk, "temperature": mood_score,
+        "scene_cluster": payload.get("scene_cluster"),
+    }
+    if user_id:
+        from database import get_connection
+        with get_connection() as conn:
+            risk_result = evaluate_and_persist(conn, user_id, risk_payload, source_type="text")
+            conn.commit()
+    else:
+        risk_result = evaluate_unified_risk(risk_payload)
+    if risk_result["risk_tier"] == "high":
+        category_id = risk_result["risk_subtype"]
+        rule_source = "unified_risk_triage.json"
+        safe_msg = risk_result["safe_response"]
+        extra_harm_hits = risk_result["matched_rule_ids"]
 
         safety_guidance = {
             "title": "此刻先暂停记录，安全放在第一位",
             "message": safe_msg,
-            "hotlines": [
-                {"name": "全国统一心理援助热线", "number": "12356"},
-                {"name": "全国妇联妇女维权公益服务热线", "number": "12338"},
-                {"name": "紧急报警", "number": "110"},
-                {"name": "医疗急救", "number": "120"},
-            ],
+            "hotlines": [dict(item, name=item["official_name"]) for item in risk_result["hotlines_ordered"]],
             "immediate_steps": [
                 "先把手机放稳、暂时离开当前冲突房间或远离可能造成伤害的物品，确保你和孩子都在安全位置。",
                 "立刻给身边一位可信任的家人/朋友打电话搭把手，或拨打全国统一心理援助热线 12356、全国妇联妇女维权公益服务热线 12338、紧急报警 110 / 医疗急救 120。",
@@ -1297,6 +878,11 @@ def evaluate_writing_feedback(payload: dict) -> dict:
             "mood_score": mood_score,
             "mood_intensity_label": mood_intensity_label,
             "crisis_intercept": True,
+            "crisis_triggered": True,
+            "risk_level": risk_result["risk_level"],
+            "risk_assessment": risk_result,
+            "safety_notice": risk_result["safe_response"],
+            "hotlines": risk_result["hotlines_ordered"],
             "safety_guidance": safety_guidance,
             "quality_check": {
                 "needs_gentle_followup": False,
@@ -1496,21 +1082,21 @@ def evaluate_writing_feedback(payload: dict) -> dict:
 
     uses_clinical_preview = bool(preview_allowed and ((pp_cell_id and grid_is_pending) or used_pending_card))
 
-    remaining_medium_cats = [
-        cat for cat in matched_risk_cats if isinstance(cat, dict) and cat.get("risk_level") == "medium"
-    ]
-    if risk_result.get("risk_level") == "high" and not has_active_risk_crisis:
-        effective_audit_risk = "medium" if remaining_medium_cats else "low"
-        effective_audit_route = "human_review" if remaining_medium_cats else "standard"
-    else:
-        effective_audit_risk = risk_result.get("risk_level") or "low"
-        effective_audit_route = risk_result.get("safety_route") or "standard"
+    effective_audit_risk = risk_result["risk_level"]
+    effective_audit_route = risk_result["safety_route"]
+    if not risk_result["allow_recommended_training_cards"]:
+        recommended_card_ids = []
 
     return {
         "scene": scene,
         "mood_score": mood_score,
         "mood_intensity_label": mood_intensity_label,
         "crisis_intercept": False,
+        "crisis_triggered": False,
+        "risk_level": risk_result["risk_level"],
+        "risk_assessment": risk_result,
+        "safety_notice": risk_result["safe_response"] if risk_result["risk_level"] != "low" else None,
+        "hotlines": risk_result["hotlines_ordered"],
         "safety_guidance": None,
         "is_clinical_preview": uses_clinical_preview,
         "preview_banner": CLINICAL_PREVIEW_BANNER if uses_clinical_preview else "",

@@ -8,6 +8,7 @@ import re
 from flask import Blueprint, current_app, make_response, redirect, request, send_file, send_from_directory
 
 from routes.utils import fail, ok
+from routes.auth_utils import AuthError, auth_error_response, get_current_actor
 from services.content_map_service import (
     ContentMapError,
     evaluate_writing_feedback,
@@ -239,7 +240,10 @@ def post_writing_feedback():
     if payload is None or not isinstance(payload, dict):
         return fail("validation_error", "请提交合法的 JSON 请求体。", status=400)
     try:
-        result = evaluate_writing_feedback(payload)
+        actor = get_current_actor(allow_legacy_admin=False)
+        result = evaluate_writing_feedback(payload, user_id=actor["id"] if actor else None)
+    except AuthError as exc:
+        return auth_error_response(exc)
     except ValueError as exc:
         return fail("validation_error", str(exc), status=400)
     return ok(result)

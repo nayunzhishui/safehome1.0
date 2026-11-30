@@ -5,6 +5,31 @@ export type ISODate = string;
 export type UserRole = "parent" | "student" | "admin" | "researcher" | "supervisor";
 export type GoalStatus = "active" | "done" | "paused";
 export type RiskLevel = "low" | "medium" | "high";
+
+export interface UnifiedRiskAssessment extends RiskCheckResult {
+  risk_tier: RiskLevel;
+  risk_subtype: "none" | "H1_self_harm_parent" | "H2_child_crisis_reported" | "H3_child_harm_or_dv" | "H4_external_safety_threat";
+  matched_subtypes: string[];
+  matched_rule_ids: string[];
+  needs_confirmation: boolean;
+  confirmation_card: Record<string, unknown> | null;
+  safety_route: string;
+  requires_human_review: boolean;
+  ui_action: string;
+  force_grounding_seconds: number;
+  commerce_suppression: {
+    suppressed: boolean;
+    scope: "none" | "current_session" | "rolling_24h_escalation" | "global_72h_cooldown";
+    until_iso: ISODateTime | null;
+  };
+  escalation_flags: Record<string, boolean>;
+  hotlines_ordered: Array<{ number: string; dial: string; official_name: string; hours: string; summary: string }>;
+  immediate_steps: string[];
+  short_disclaimer: string;
+  recovery_prompt_eligible: boolean;
+  forbid_shame_recall_banner: boolean;
+  safety_state: Record<string, unknown>;
+}
 export type SupervisionStatus = "pending" | "replied" | "closed";
 export type ProfileReviewStatus = "pending" | "in_progress" | "reviewed" | "escalated" | "closed";
 
@@ -1620,6 +1645,8 @@ export interface GoalInput {
 }
 
 export interface EmotionDiary extends IdempotentWriteReceipt {
+  risk_level?: RiskLevel;
+  risk_assessment?: UnifiedRiskAssessment;
   id: ID;
   user_id: ID;
   goal_id?: ID | null;
@@ -1667,6 +1694,9 @@ export interface EmotionThermometerReceipt {
 }
 
 export interface EmotionThermometerRecord {
+  risk_level?: RiskLevel;
+  risk_assessment?: UnifiedRiskAssessment;
+  safe_response?: string;
   id: ID;
   user_id: ID;
   intensity_level: number;
@@ -1702,6 +1732,7 @@ export interface AuthCapabilities {
 }
 
 export interface EmotionThermometerInput {
+  scene_cluster?: string;
   user_id?: ID;
   nickname?: string;
   intensity_level: number;
@@ -2428,6 +2459,8 @@ export interface AssessmentAnswer {
 }
 
 export interface AssessmentResult extends IdempotentWriteReceipt {
+  risk_level?: RiskLevel;
+  risk_assessment?: UnifiedRiskAssessment;
   id: ID;
   user_id: ID;
   worksheet_id: ID;

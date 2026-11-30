@@ -15,7 +15,7 @@ from routes.utils import (
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.input_validation_service import InputValidationError, validate_diary_payload
-from services.risk_review_service import screen_diary
+from services.unified_risk_engine import evaluate_and_persist
 from services.idempotency_service import (
     IdempotencyConflictError,
     IdempotencyValidationError,
@@ -145,8 +145,14 @@ def create_diary():
             ),
         )
         row = conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
-        screen_diary(conn, user_id, diary_id, row_to_dict(row))
         item = public_idempotent_resource(row_to_dict(row))
+        risk_assessment = evaluate_and_persist(conn, user_id, {
+            "text": [payload.get(key) for key in (
+                "scene", "event_description", "automatic_thought", "behavior", "raw_text",
+            )],
+        }, source_type="text")
+        item["risk_assessment"] = risk_assessment
+        item["risk_level"] = risk_assessment["risk_level"]
         item["idempotency_replayed"] = False
         if submission_id:
             store_idempotency_response(

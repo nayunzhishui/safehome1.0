@@ -992,7 +992,7 @@ def test_assessment_list_filters_by_audience_and_search(tmp_path):
     assert search_ids == ["self_compassion_scs_cn"]
 
 
-def test_assessment_text_answer_high_risk_creates_review_and_blocks_cards(tmp_path):
+def test_assessment_text_answer_high_risk_public_handoff_without_review_and_blocks_cards(tmp_path):
     app = _fresh_app(tmp_path)
     client = app.test_client()
     user_id, token = _wechat_login(client, "assessment-risk-check")
@@ -1010,7 +1010,8 @@ def test_assessment_text_answer_high_risk_creates_review_and_blocks_cards(tmp_pa
     data = response.get_json()["data"]
     assert data["scores"]["risk"]["risk_level"] == "high"
     assert data["recommended_card_ids"] == []
-    assert data["risk"]["requires_review"] is True
+    assert data["risk"]["requires_review"] is False
+    assert data["risk_assessment"]["safety_route"] == "deterministic_crisis_handoff"
 
     from database import get_connection
 
@@ -1020,7 +1021,7 @@ def test_assessment_text_answer_high_risk_creates_review_and_blocks_cards(tmp_pa
             (user_id, "assessment_result"),
         ).fetchone()[0]
 
-    assert saved_count == 1
+    assert saved_count == 0
 
 
 def test_assessment_profile_position_returns_cluster_for_modeled_scale(tmp_path):

@@ -12,7 +12,7 @@ from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, 
 from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
 from routes.utils import fail, ok
 from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
-from services.risk_service import check_text_risk
+from services.unified_risk_engine import evaluate_and_persist
 
 
 bp = Blueprint("emotion_thermometer", __name__, url_prefix="/api/emotion-thermometer")
@@ -36,14 +36,14 @@ def _local_day_key(value: str) -> str:
     return _local_datetime(value).date().isoformat()
 
 
-def _normalize_level(value) -> int | None:
+def _normalize_level(value, minimum=1) -> int | None:
     if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
         return None
     try:
         level = int(value)
     except (TypeError, ValueError, OverflowError):
         return None
-    if level < 1 or level > 10:
+    if level < minimum or level > 10:
         return None
     return level
 
@@ -143,9 +143,9 @@ def create_emotion_thermometer_record():
         except ParticipantSafeguardError as exc:
             return fail(exc.code, exc.message, status=exc.status, details=exc.details)
 
-    level = _normalize_level(payload.get("intensity_level"))
+    level = _normalize_level(payload.get("intensity_level"), minimum=0)
     if level is None:
-        return fail("invalid_intensity_level", "情绪强度必须是 1 到 10 之间的整数", status=400)
+        return fail("invalid_intensity_level", "情绪强度必须是 0 到 10 之间的整数", status=400)
     valence_level = _normalize_level(payload.get("valence_level")) if payload.get("valence_level") is not None else None
     arousal_level = _normalize_level(payload.get("arousal_level")) if payload.get("arousal_level") is not None else None
     control_level = _normalize_level(payload.get("control_level")) if payload.get("control_level") is not None else None
@@ -169,10 +169,13 @@ def create_emotion_thermometer_record():
         _local_datetime(created_at)
     except (TypeError, ValueError):
         return fail("invalid_created_at", "created_at 必须是有效的ISO时间", status=400)
-    risk_result = check_text_risk([emotion_label, brief_text], source="emotion_thermometer")
     record_id = new_id("thermo")
     with get_connection() as conn:
         ensure_user(conn, user_id, payload.get("nickname"))
+        risk_result = evaluate_and_persist(conn, user_id, {
+            "text": [emotion_label, brief_text], "temperature": level,
+            "scene_cluster": payload.get("scene_cluster"),
+        }, source_type="temperature")
         conn.execute(
             """
             INSERT INTO emotion_thermometer (
@@ -201,6 +204,7 @@ def create_emotion_thermometer_record():
         record["receipt"] = _build_receipt(conn, user_id, record)
         conn.commit()
     record["risk_level"] = risk_result["risk_level"]
+    record["risk_assessment"] = risk_result
     if risk_result.get("risk_level") == "high":
         record["safe_response"] = risk_result.get("safe_response")
     return ok(record, status=201)

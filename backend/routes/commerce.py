@@ -20,6 +20,7 @@ from services.commerce_service import (
 )
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability
 from services.payment_provider import get_provider
+from services.unified_risk_engine import get_user_safety_state
 
 
 bp = Blueprint("commerce", __name__, url_prefix="/api/commerce")
@@ -29,6 +30,15 @@ bp = Blueprint("commerce", __name__, url_prefix="/api/commerce")
 def _hide_when_disabled():
     if not current_app.config.get("COMMERCE_ENABLED"):
         return fail("not_found", "接口不存在", status=404)
+    if request.endpoint in {"commerce.list_skus", "commerce.create_order_route"}:
+        try:
+            actor = require_login(allow_legacy_admin=False)
+        except AuthError as exc:
+            return auth_error_response(exc)
+        suppression = get_user_safety_state(actor["id"])["commerce_suppression"]
+        if suppression["suppressed"]:
+            return fail("safety_commerce_suppressed", "此刻仅保留免费支持与求助入口。", status=403,
+                        details={"commerce_suppression": suppression})
     return None
 
 
