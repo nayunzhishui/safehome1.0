@@ -71,6 +71,10 @@ outputs/**/edge-profiles/
 .codex_tmp/
 .codex/
 .tmp/
+outputs/
 outputs/text_analysis/
 outputs/task12_relationship_profiles/private/
+artifacts/
+pelican-cycling.html
+.a11y-audit/
 *.zip

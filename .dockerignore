@@ -38,3 +38,9 @@ scripts
 build_resume2.py
 *_dump.txt
 pelican-cycling.html
+backend/scripts
+content/posters
+design
+analysis
+rag
+agents
