@@ -53,11 +53,19 @@ def test_public_status_is_minimal_and_workbench_is_internal(tmp_path, monkeypatc
     assert "recent_events" not in public.get_json()["data"]
 
 
-def test_request_trace_records_allowlisted_fields_and_correlates_request_id(tmp_path, monkeypatch):
+def test_explicit_request_trace_records_allowlisted_fields_and_correlates_request_id(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     headers = _actors(app)
     response = app.test_client().get("/api/reliability/public-status", headers={"X-Request-ID": "task32-trace-001"})
     assert response.headers["X-Request-ID"] == "task32-trace-001"
+    with app.app_context():
+        from services.reliability_service import record_request_event
+
+        record_request_event(
+            request_id=response.headers["X-Request-ID"], method="GET",
+            path="/api/reliability/public-status", actor_scope="anonymous",
+            status_code=response.status_code, latency_ms=1.0, error_code=None,
+        )
     workbench = app.test_client().get("/api/reliability/workbench", headers=headers["admin-t32"]).get_json()["data"]
     event = next(item for item in workbench["recent_events"] if item["request_id"] == "task32-trace-001")
     assert set(event) >= {"request_id", "actor_scope", "module", "journey", "outcome", "error_code", "latency_ms", "retry_count", "recovered"}

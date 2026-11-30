@@ -3,7 +3,6 @@
 from flask import current_app, g, has_request_context, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from config import Config
 from database import get_connection, row_to_dict, write_audit_log
 from routes.utils import fail, require_admin_token
 
@@ -55,7 +54,7 @@ def legacy_admin_token_enabled() -> bool:
     configured = current_app.config.get("LEGACY_ADMIN_TOKEN_ENABLED")
     if configured is not None:
         return bool(configured)
-    return str(Config.APP_ENV or "development").strip().lower() in {"development", "testing"}
+    return str(current_app.config.get("APP_ENV") or "development").strip().lower() in {"development", "testing"}
 
 
 def _serializer() -> URLSafeTimedSerializer:
@@ -319,7 +318,7 @@ def resolve_actor_user_id(
                 raise AuthError("后台查询需要指定 user_id", status=400)
         return str(actor["id"])
 
-    if allow_dev_fallback and str(Config.APP_ENV).lower() == "development":
+    if allow_dev_fallback and str(current_app.config.get("APP_ENV")).lower() == "development":
         return str(explicit_user_id or "demo-parent")
 
     raise AuthError("需要先登录", status=401)

@@ -21,7 +21,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "legacy-admin-token")
     monkeypatch.delenv("LEGACY_ADMIN_TOKEN_ENABLED", raising=False)
     app = importlib.import_module("app").app
-    monkeypatch.setattr(importlib.import_module("config").Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
+    app.config["MINOR_SAFEGUARDS_ENFORCED"] = True
     return app
 
 

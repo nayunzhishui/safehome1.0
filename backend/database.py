@@ -8,6 +8,9 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
+
+from flask import current_app, has_app_context
 
 from config import Config
 from models import IDENTITY_UNIQUE_INDEX_SQL, INDEX_SQL, SCHEMA_SQL
@@ -562,7 +565,11 @@ _VALID_COLUMN_NAME = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 
 def is_mysql_enabled() -> bool:
-    return Config.DB_PROVIDER == "mysql"
+    return _runtime_config().DB_PROVIDER == "mysql"
+
+
+def _runtime_config():
+    return SimpleNamespace(**current_app.config) if has_app_context() else Config
 
 
 class MySQLConnection:
@@ -578,20 +585,21 @@ class MySQLConnection:
 
         from services.database_recovery_service import mysql_ssl_context
 
+        settings = _runtime_config()
         self._connection = pymysql.connect(
-            host=Config.MYSQL_HOST,
-            port=Config.MYSQL_PORT,
-            user=Config.MYSQL_USER,
-            password=Config.MYSQL_PASSWORD,
-            database=Config.MYSQL_DATABASE,
+            host=settings.MYSQL_HOST,
+            port=settings.MYSQL_PORT,
+            user=settings.MYSQL_USER,
+            password=settings.MYSQL_PASSWORD,
+            database=settings.MYSQL_DATABASE,
             charset="utf8mb4",
             cursorclass=pymysql.cursors.DictCursor,
             autocommit=False,
-            connect_timeout=Config.MYSQL_CONNECT_TIMEOUT_SECONDS,
-            read_timeout=Config.MYSQL_READ_TIMEOUT_SECONDS,
-            write_timeout=Config.MYSQL_WRITE_TIMEOUT_SECONDS,
-            ssl=mysql_ssl_context(Config.MYSQL_SSL_CA, Config.MYSQL_TLS_MIN_VERSION)
-            if Config.MYSQL_SSL_CA
+            connect_timeout=settings.MYSQL_CONNECT_TIMEOUT_SECONDS,
+            read_timeout=settings.MYSQL_READ_TIMEOUT_SECONDS,
+            write_timeout=settings.MYSQL_WRITE_TIMEOUT_SECONDS,
+            ssl=mysql_ssl_context(settings.MYSQL_SSL_CA, settings.MYSQL_TLS_MIN_VERSION)
+            if settings.MYSQL_SSL_CA
             else None,
         )
 
@@ -751,7 +759,7 @@ def _parse_index_target(target: str) -> tuple[str, list[str]] | None:
 def get_connection(database_path: str | Path | None = None):
     if database_path is None and is_mysql_enabled():
         return MySQLConnection()
-    path = Path(database_path or Config.DATABASE_PATH)
+    path = Path(database_path or _runtime_config().DATABASE_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10.0)
     conn.execute("PRAGMA busy_timeout = 5000")
@@ -782,10 +790,11 @@ def init_db() -> None:
 
 def check_database_health() -> dict:
     """Run a read-only database health check for cloud and deploy diagnostics."""
-    path = Path(Config.DATABASE_PATH)
+    settings = _runtime_config()
+    path = Path(settings.DATABASE_PATH)
     result = {
         "ok": False,
-        "provider": Config.DB_PROVIDER,
+        "provider": settings.DB_PROVIDER,
         "database_path_parent_exists": path.parent.exists(),
         "database_file_exists": path.exists(),
         "expected_schema_version": CURRENT_SCHEMA_VERSION,
@@ -832,9 +841,9 @@ def check_database_health() -> dict:
             }
             if _connection_provider(conn) == "mysql":
                 runtime_facts.update(inspect_mysql_runtime(conn))
-            result["profile_errors"] = runtime_profile_errors(Config, runtime_facts)
+            result["profile_errors"] = runtime_profile_errors(settings, runtime_facts)
             result["profile_ok"] = not result["profile_errors"]
-            result["fingerprint"] = public_database_fingerprint(Config, runtime_facts)
+            result["fingerprint"] = public_database_fingerprint(settings, runtime_facts)
         existing_tables = {row["name"] for row in rows}
         missing_tables = [table for table in REQUIRED_HEALTH_TABLES if table not in existing_tables]
         content_training_cards = load_content_json("training_cards.json").get("cards", [])
@@ -1756,7 +1765,7 @@ def load_content_text(filename: str) -> str:
                 _CONTENT_ARTIFACT_CACHE[cache_key] = payload_text
                 cached = payload_text
         return cached
-    resolved_path = (Config.CONTENT_DIR / filename).resolve()
+    resolved_path = (_runtime_config().CONTENT_DIR / filename).resolve()
     stat = resolved_path.stat()
     file_cache_key = (str(resolved_path), stat.st_mtime_ns, stat.st_size)
     with _CONTENT_CACHE_LOCK:
@@ -1952,7 +1961,7 @@ def assessment_worksheet_row(worksheet: dict, timestamp: str, created_at: str | 
 
 
 def sync_assessment_worksheets(conn) -> None:
-    if not (Config.CONTENT_DIR / "assessment_worksheets.json").exists():
+    if not (_runtime_config().CONTENT_DIR / "assessment_worksheets.json").exists():
         return
     payload = load_content_json("assessment_worksheets.json")
     timestamp = now_iso()

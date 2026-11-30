@@ -88,10 +88,7 @@ def guard_runtime(profile: str) -> list[str]:
         # the field test (the image still defaults them to 0). Every flag below stays locked.
         for flag in (
             "PRODUCTION_FEATURES_UNLOCKED",
-            "COMMERCE_ENABLED",
             "CONTENT_GOVERNANCE_PUBLISH_ENABLED",
-            "PRIVACY_EXECUTION_ENABLED",
-            "PRIVACY_PRODUCTION_EXECUTION_ENABLED",
             "AI_QA_ENABLED",
             "AI_QA_SANDBOX_ENABLED",
             "AI_QA_REAL_PROVIDER_ENABLED",
@@ -108,6 +105,15 @@ def guard_runtime(profile: str) -> list[str]:
         ):
             if _is_enabled(os.environ.get(flag)):
                 errors.append(f"production: runtime override rejected for {flag}")
+        if _is_enabled(os.environ.get("COMMERCE_ENABLED")):
+            secret = os.environ.get("SECRET_KEY", "")
+            if secret == "safehome-local-dev-secret" or len(secret) < 32:
+                errors.append("production: COMMERCE_ENABLED requires a non-default SECRET_KEY of at least 32 characters")
+        if _is_enabled(os.environ.get("PRIVACY_PRODUCTION_EXECUTION_ENABLED")):
+            if not _is_enabled(os.environ.get("PRIVACY_EXECUTION_ENABLED")):
+                errors.append("production: PRIVACY_PRODUCTION_EXECUTION_ENABLED requires PRIVACY_EXECUTION_ENABLED")
+            if len(os.environ.get("PRIVACY_TOMBSTONE_SECRET", "")) < 32:
+                errors.append("production: PRIVACY_TOMBSTONE_SECRET must contain at least 32 characters")
     elif profile == "validation":
         for flag in (
             "PRIVACY_PRODUCTION_EXECUTION_ENABLED",

@@ -29,7 +29,7 @@ def install_pre_app() -> dict[str, Any]:
     global _PRE_APP_STATUS
     mysql = install_mysql_pool()
     rag = {"installed": False, "reason": "disabled"}
-    if _bool("RAG_V2_ENABLED", default=True):
+    if _bool("RAG_V2_ENABLED", default=False):
         from services.rag_v2_service import install_rag_v2
 
         rag = install_rag_v2()

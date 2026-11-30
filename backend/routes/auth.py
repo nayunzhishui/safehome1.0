@@ -14,7 +14,6 @@ from urllib.request import Request, urlopen
 from flask import Blueprint, current_app, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from config import Config
 from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, write_audit_log
 from routes.auth_utils import (
     PUBLIC_REGISTER_ROLES,
@@ -312,7 +311,7 @@ def _wechat_session_from_code(code: str) -> dict:
         if not payload.get("openid"):
             raise WechatAuthError("wechat_login_failed", "微信登录暂未完成，请重新尝试。", 400)
         return {**payload, "identity_source": "jscode2session"}
-    if Config.APP_ENV == "production":
+    if current_app.config.get("APP_ENV") == "production":
         raise WechatAuthError(
             "wechat_login_config_missing",
             "微信登录暂不可用，请尝试手机号快捷登录或账号密码登录。",

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from flask import current_app, has_app_context
+
 from config import Config
 from database import get_connection, new_id, now_iso, row_to_dict, write_audit_log
 from services.consent_service import ConsentError, append_consent_event
@@ -40,10 +42,11 @@ class Eligibility:
 
 
 def safeguards_enforced() -> bool:
-    configured = getattr(Config, "MINOR_SAFEGUARDS_ENFORCED", None)
+    configured = current_app.config.get("MINOR_SAFEGUARDS_ENFORCED") if has_app_context() else getattr(Config, "MINOR_SAFEGUARDS_ENFORCED", None)
     if configured is not None:
         return bool(configured)
-    return str(getattr(Config, "APP_ENV", "development") or "").strip().lower() in {
+    app_env = current_app.config.get("APP_ENV") if has_app_context() else Config.APP_ENV
+    return str(app_env or "").strip().lower() in {
         "pilot",
         "production",
     }

@@ -7,6 +7,7 @@ import json
 import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from functools import lru_cache
 
 from flask import current_app
 
@@ -41,7 +42,13 @@ class ReliabilityError(ValueError):
 
 
 def _registry() -> dict:
-    return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    path = REGISTRY_PATH.resolve()
+    return _cached_registry(path, path.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=1)
+def _cached_registry(path: Path, mtime_ns: int) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _task36_registry() -> dict:

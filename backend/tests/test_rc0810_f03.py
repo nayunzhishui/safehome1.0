@@ -47,7 +47,7 @@ def test_f03_profile_policy_matches_dockerfiles():
 
 
 def test_f03_verifier_accepts_current_profiles():
-    result = subprocess.run([sys.executable, str(VERIFY)], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run([sys.executable, "-B", str(VERIFY)], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["valid"] is True
 
@@ -55,7 +55,7 @@ def test_f03_verifier_accepts_current_profiles():
 def test_f03_verifier_rejects_production_unlock(tmp_path):
     bad = tmp_path / "Dockerfile"
     bad.write_text(PRODUCTION.read_text(encoding="utf-8") + "\nENV PRODUCTION_FEATURES_UNLOCKED=1\n", encoding="utf-8")
-    result = subprocess.run([sys.executable, str(VERIFY), "--production", str(bad)], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run([sys.executable, "-B", str(VERIFY), "--production", str(bad)], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     assert result.returncode != 0
     assert "production" in result.stdout.lower()
 
@@ -86,11 +86,15 @@ def test_f03_images_package_database_profile_contract():
 def test_f03_production_runtime_override_is_rejected():
     execution_flags = [
         "AI_QA_ENABLED",
+        "AI_QA_SANDBOX_ENABLED",
+        "AI_QA_REAL_PROVIDER_ENABLED",
         "PRODUCTION_FEATURES_UNLOCKED",
         "RESEARCH_METHODOLOGY_FORMAL_FREEZE_ALLOWED",
         "RESEARCH_OUTCOME_ANALYSIS_ALLOWED",
         "SECURITY_SCAN_EXECUTION_ENABLED",
         "RELIABILITY_JOB_EXECUTION_ENABLED",
+        "RELIABILITY_FAULT_INJECTION_ENABLED",
+        "OFFLINE_PRODUCTION_REPLACEMENT_ALLOWED",
         "RELIABILITY_GRADUAL_RELEASE_ENABLED",
         "OPERATIONS_LOCAL_RELEASE_ENABLED",
     ]
@@ -100,12 +104,14 @@ def test_f03_production_runtime_override_is_rejected():
         result = subprocess.run(
             [
                 sys.executable,
+                "-B",
                 str(VERIFY),
                 "--entrypoint",
                 "--profile",
                 "production",
                 "--",
                 sys.executable,
+                "-B",
                 "-c",
                 "print('must-not-run')",
             ],
@@ -136,12 +142,14 @@ def test_f03_production_runtime_accepts_owner_opened_research_flags():
     result = subprocess.run(
         [
             sys.executable,
+            "-B",
             str(VERIFY),
             "--entrypoint",
             "--profile",
             "production",
             "--",
             sys.executable,
+            "-B",
             "-c",
             "print('production-ready')",
         ],
@@ -171,12 +179,14 @@ def test_f03_validation_runtime_executes_allowed_command():
     result = subprocess.run(
         [
             sys.executable,
+            "-B",
             str(VERIFY),
             "--entrypoint",
             "--profile",
             "validation",
             "--",
             sys.executable,
+            "-B",
             "-c",
             "print('validation-ready')",
         ],

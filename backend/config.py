@@ -16,10 +16,15 @@ DB_PROVIDER_ENV_VALUE = os.environ.get("DB_PROVIDER")
 DATABASE_PATH_ENV_VALUE = os.environ.get("DATABASE_PATH")
 
 
+def is_non_dev_env(env: str) -> bool:
+    return str(env).strip().lower() not in {"development", "testing", "test", "local", "validation"}
+
+
 class Config:
     APP_NAME = "safehome"
     APP_ENV = os.environ.get("APP_ENV", os.environ.get("FLASK_ENV", "development"))
     DB_PROVIDER = (DB_PROVIDER_ENV_VALUE or "sqlite").strip().lower()
+    DB_PROVIDER_EXPLICIT = bool(DB_PROVIDER_ENV_VALUE)
     DATABASE_PATH = Path(os.environ.get("DATABASE_PATH", BASE_DIR / "safehome.sqlite3"))
     DATABASE_PATH_EXPLICIT = bool(DATABASE_PATH_ENV_VALUE)
     MYSQL_HOST = os.environ.get("MYSQL_HOST", "")
@@ -245,7 +250,24 @@ class Config:
     SAFETY_SCHEDULER_MAX_ATTEMPTS = int(os.environ.get("SAFETY_SCHEDULER_MAX_ATTEMPTS", "3"))
 
     @classmethod
+    def _validate_environment_security(cls) -> None:
+        if "*" in cls.ALLOWED_ORIGINS:
+            raise RuntimeError("生产环境 ALLOWED_ORIGINS 禁止使用通配符")
+        if not cls.ADMIN_EXPORT_TOKEN:
+            raise RuntimeError("生产环境必须配置 ADMIN_EXPORT_TOKEN")
+        if cls.ADMIN_EXPORT_TOKEN == DEFAULT_ADMIN_EXPORT_TOKEN:
+            raise RuntimeError("生产环境禁止使用默认 ADMIN_EXPORT_TOKEN")
+        if not cls.SECRET_KEY:
+            raise RuntimeError("生产环境必须配置 SECRET_KEY")
+        if cls.SECRET_KEY == DEFAULT_SECRET_KEY:
+            raise RuntimeError("生产环境禁止使用默认 SECRET_KEY")
+        if len(cls.SECRET_KEY) < 32:
+            raise RuntimeError("生产环境 SECRET_KEY 长度不能少于 32 个字符")
+
+    @classmethod
     def validate(cls) -> None:
+        if is_non_dev_env(cls.APP_ENV) and str(cls.APP_ENV).strip().lower() != "production":
+            cls._validate_environment_security()
         if cls.DB_PROVIDER not in {"sqlite", "mysql"}:
             raise RuntimeError("DB_PROVIDER 只能是 sqlite 或 mysql")
         if cls.DB_PROVIDER == "mysql":
@@ -285,7 +307,7 @@ class Config:
             raise RuntimeError("请求体或代理跳数配置超出允许范围")
         if str(cls.APP_ENV).lower() == "production" and cls.SAFETY_SCHEDULER_ENABLED:
             raise RuntimeError("F15 人工容量与值守证据未批准前禁止生产启用安全调度器")
-        if str(cls.APP_ENV).lower() == "production" and not DB_PROVIDER_ENV_VALUE:
+        if str(cls.APP_ENV).lower() == "production" and not cls.DB_PROVIDER_EXPLICIT:
             raise RuntimeError("生产环境必须显式配置 DB_PROVIDER")
         profile_errors = startup_profile_errors(cls)
         if profile_errors:
@@ -358,21 +380,10 @@ class Config:
             if missing:
                 raise RuntimeError(f"启用微信订阅发送前必须配置：{', '.join(missing)}")
         if str(cls.APP_ENV).lower() == "production":
-            if "*" in cls.ALLOWED_ORIGINS:
-                raise RuntimeError("生产环境 ALLOWED_ORIGINS 禁止使用通配符")
+            cls._validate_environment_security()
             if cls.PRIVACY_PRODUCTION_EXECUTION_ENABLED and not cls.PRIVACY_EXECUTION_ENABLED:
                 raise RuntimeError("启用生产隐私执行前必须同时开启 PRIVACY_EXECUTION_ENABLED")
             if cls.PRIVACY_PRODUCTION_EXECUTION_ENABLED and not cls.PRIVACY_RETENTION_POLICY_APPROVED:
                 raise RuntimeError("启用生产隐私执行前必须确认数据保存矩阵")
             if cls.PRIVACY_PRODUCTION_EXECUTION_ENABLED and len(str(cls.PRIVACY_TOMBSTONE_SECRET)) < 32:
                 raise RuntimeError("启用生产隐私执行前墓碑密钥长度不能少于32个字符")
-            if not cls.ADMIN_EXPORT_TOKEN:
-                raise RuntimeError("生产环境必须配置 ADMIN_EXPORT_TOKEN")
-            if cls.ADMIN_EXPORT_TOKEN == DEFAULT_ADMIN_EXPORT_TOKEN:
-                raise RuntimeError("生产环境禁止使用默认 ADMIN_EXPORT_TOKEN")
-            if not cls.SECRET_KEY:
-                raise RuntimeError("生产环境必须配置 SECRET_KEY")
-            if cls.SECRET_KEY == DEFAULT_SECRET_KEY:
-                raise RuntimeError("生产环境禁止使用默认 SECRET_KEY")
-            if len(cls.SECRET_KEY) < 32:
-                raise RuntimeError("生产环境 SECRET_KEY 长度不能少于 32 个字符")

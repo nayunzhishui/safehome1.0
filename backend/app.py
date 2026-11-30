@@ -66,12 +66,10 @@ from routes.deep_report import bp as deep_report_bp
 from routes.commerce import bp as commerce_bp
 from routes.content_map import bp as content_map_bp
 from services.runtime_metrics import record_response, snapshot as runtime_metrics_snapshot
-from services.reliability_service import record_request_event
 from services.operations_reliability_service import (
     protected_health_allowed,
     protected_runtime_components,
 )
-from routes.auth_utils import AuthError, get_current_actor
 from services.assessment_profile_service import model_artifact_hash_is_valid
 from services.build_fingerprint_service import (
     deployment_consistency,
@@ -221,20 +219,13 @@ class PatchOverrideMiddleware:
         return self.wsgi_app(environ, start_response)
 
 
-def apply_config_overrides(config_class: type[Config], config_overrides: dict | None) -> None:
-    if not config_overrides:
-        return
-    for key, value in config_overrides.items():
-        if hasattr(config_class, key):
-            setattr(config_class, key, value)
-
-
 def configure_logging(app: Flask) -> None:
     level = os.environ.get("LOG_LEVEL", "INFO").upper()
     handlers = {
         "console": {
             "class": "logging.StreamHandler",
-            "formatter": "default",
+            "formatter": "message",
+            "stream": "ext://sys.stdout",
         }
     }
     root_handlers = ["console"]
@@ -253,6 +244,7 @@ def configure_logging(app: Flask) -> None:
             "version": 1,
             "disable_existing_loggers": False,
             "formatters": {
+                "message": {"format": "%(message)s"},
                 "default": {
                     "format": LOG_FORMAT,
                 }
@@ -282,33 +274,40 @@ def create_app(
     config_overrides: dict | None = None,
     init_database: bool = True,
 ) -> Flask:
-    apply_config_overrides(config_class, config_overrides)
-    config_class.validate()
     app = Flask(__name__)
     app.json = SafeHomeJSONProvider(app)
     app.config.from_object(config_class)
     if config_overrides:
         app.config.update(config_overrides)
+        for name in ("DB_PROVIDER", "DATABASE_PATH"):
+            explicit_name = f"{name}_EXPLICIT"
+            if name in config_overrides and explicit_name not in config_overrides:
+                app.config[explicit_name] = bool(config_overrides[name])
+    runtime_config = type("AppConfig", (config_class,), {
+        key: value for key, value in app.config.items() if key.isupper()
+    })
+    runtime_config.validate()
     app.config.pop("JSON_AS_ASCII", None)
     configure_logging(app)
     if init_database:
-        if str(app.config.get("APP_ENV") or "").lower() == "production":
-            database_status = check_database_health()
-            if not database_status.get("ok"):
-                reasons = database_status.get("profile_errors") or [
-                    database_status.get("error_code") or "database_not_ready"
-                ]
-                raise RuntimeError("生产数据库启动检查失败：" + ", ".join(reasons))
-            if app.config.get("CONTENT_SYNC_ON_STARTUP"):
-                _sync_content_on_startup(app)
-        else:
-            init_db()
-            # Production never changes schema during application startup.
-            # Development/validation keep explicit additive migrations for
-            # isolated local or synthetic data only.
-            with get_connection() as conn:
-                apply_pending_schema_migrations(conn)
-                conn.commit()
+        with app.app_context():
+            if str(app.config.get("APP_ENV") or "").lower() == "production":
+                database_status = check_database_health()
+                if not database_status.get("ok"):
+                    reasons = database_status.get("profile_errors") or [
+                        database_status.get("error_code") or "database_not_ready"
+                    ]
+                    raise RuntimeError("生产数据库启动检查失败：" + ", ".join(reasons))
+                if app.config.get("CONTENT_SYNC_ON_STARTUP"):
+                    _sync_content_on_startup(app)
+            else:
+                init_db()
+                # Production never changes schema during application startup.
+                # Development/validation keep explicit additive migrations for
+                # isolated local or synthetic data only.
+                with get_connection() as conn:
+                    apply_pending_schema_migrations(conn)
+                    conn.commit()
     app.extensions["safehome_build_identity"] = load_build_identity(app.config["CONTENT_DIR"])
 
     app.register_blueprint(auth_bp)
@@ -377,49 +376,36 @@ def create_app(
         build_identity = app.extensions.get("safehome_build_identity") or {}
         response.headers["X-SafeHome-Build-ID"] = str(build_identity.get("build_id") or "unknown")
         response.headers["X-SafeHome-Service-Version"] = SERVICE_VERSION
-        app.logger.info(
-            "request_completed request_id=%s method=%s path=%s status=%s duration_ms=%.2f",
-            request_id,
-            request.method,
-            request.path,
-            response.status_code,
-            duration_ms,
-        )
         actor_scope = "anonymous"
         cached_actor_map = getattr(g, "_safehome_actor_cache", None)
         if isinstance(cached_actor_map, dict) and cached_actor_map:
             cached_actor, _cached_err = next(iter(cached_actor_map.values()))
             if cached_actor:
                 actor_scope = str(cached_actor.get("role") or "anonymous")
-        else:
-            try:
-                actor = get_current_actor(allow_legacy_admin=True)
-                actor_scope = str(actor.get("role") or "anonymous") if actor else "anonymous"
-            except AuthError:
-                pass
         error_code = None
-        body = response.get_json(silent=True)
-        if isinstance(body, dict) and isinstance(body.get("error"), dict):
-            error_code = str(body["error"].get("code") or "") or None
+        if response.status_code >= 400 and response.mimetype == "application/json":
+            body = response.get_json(silent=True)
+            if isinstance(body, dict) and isinstance(body.get("error"), dict):
+                error_code = str(body["error"].get("code") or "") or None
         try:
             retry_count = max(0, min(int(request.headers.get("X-Retry-Count") or 0), 100))
         except (TypeError, ValueError):
             retry_count = 0
-        record_request_event(
-            request_id=request_id,
-            method=request.method,
-            path=request.path,
-            actor_scope=actor_scope,
-            status_code=response.status_code,
-            latency_ms=duration_ms,
-            error_code=error_code,
-            retry_count=retry_count,
-            recovered=str(request.headers.get("X-Recovered") or "").lower() in {"1", "true", "yes"},
-        )
+        app.logger.info(json.dumps({
+            "event": "http_request",
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.path,
+            "status": response.status_code,
+            "duration_ms": duration_ms,
+            "actor_scope": actor_scope,
+            "error_code": error_code,
+            "retry_count": retry_count,
+        }, ensure_ascii=False))
         origin = request.headers.get("Origin")
         if origin in app.config.get("ALLOWED_ORIGINS", []):
             response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Admin-Token, Authorization, Idempotency-Key, X-Request-ID, X-Retry-Count, X-Recovered"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Admin-Token, Authorization, Idempotency-Key, X-Request-ID, X-Retry-Count, X-Recovered, X-HTTP-Method-Override"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")

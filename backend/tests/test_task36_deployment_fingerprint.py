@@ -48,12 +48,12 @@ def _build_info(content_dir=None):
     )
 
 
-def test_deep_health_requires_token_and_exposes_safe_build_identity(tmp_path, monkeypatch):
+def test_public_health_exposes_safe_build_identity_and_protected_readiness(tmp_path, monkeypatch):
     info = _build_info()
     app = _fresh_app(tmp_path, monkeypatch, build_info=info)
     from database import CURRENT_SCHEMA_NAME, CURRENT_SCHEMA_VERSION
 
-    response = app.test_client().get("/healthz/deep", headers={"X-Request-ID": "f09-health-001", "X-Operations-Token": "task36-f09-health-token"})
+    response = app.test_client().get("/healthz", headers={"X-Request-ID": "f09-health-001"})
     body = response.get_json()
 
     assert response.status_code == 200
@@ -61,7 +61,7 @@ def test_deep_health_requires_token_and_exposes_safe_build_identity(tmp_path, mo
     assert response.headers["X-SafeHome-Build-ID"] == info["build_id"]
     assert response.headers["X-SafeHome-Service-Version"] == body["version"]
     ready = app.test_client().get(
-        "/readyz", headers={"X-Operations-Token": "task36-f09-operations-token"}
+        "/readyz", headers={"X-Operations-Token": "task36-f09-health-token"}
     )
     ready_body = ready.get_json()
     assert ready.status_code == 200
