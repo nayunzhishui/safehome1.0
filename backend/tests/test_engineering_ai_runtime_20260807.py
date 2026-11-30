@@ -157,7 +157,10 @@ def test_mysql_adapter_releases_connection_on_transaction_failure(pooled, failur
     adapter = adapter_class.__new__(adapter_class)
     connection = BrokenConnection()
     adapter._connection = connection
-    if failure == "rollback":
+    if failure == "enter" and pooled:
+        with adapter:
+            pass
+    elif failure == "rollback":
         with pytest.raises(ValueError, match="original transaction failure"):
             with adapter:
                 raise ValueError("original transaction failure")
@@ -184,7 +187,11 @@ def test_mysql_disconnect_between_writes_does_not_commit_partial_transaction(poo
                 if not reconnect: raise OSError("synthetic connection lost")
                 self.lost = False
         def cursor(self): return self
-        def execute(self, sql, params): self.pending.append(params[0])
+        def execute(self, sql, params):
+            if self.lost:
+                self.pending = []
+                raise OSError("synthetic connection lost")
+            self.pending.append(params[0])
         def commit(self): self.saved.extend(self.pending); self.pending = []
         def rollback(self): self.pending = []
         def close(self): self.closed = True
@@ -196,7 +203,7 @@ def test_mysql_disconnect_between_writes_does_not_commit_partial_transaction(poo
             connection.lost = True
             adapter.execute("INSERT INTO synthetic VALUES (?)", ["second"])
     assert connection.saved == [] and connection.closed
-    assert connection.pings == [True, False, False]
+    assert connection.pings == ([] if pooled else [True])
     if pooled: assert connection.begins == 1
 
 

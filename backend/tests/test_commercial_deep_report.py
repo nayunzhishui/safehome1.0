@@ -370,7 +370,7 @@ def test_deep_report_latest_null_preview_support_first_and_completed_checkins(tm
         json={"username": "deep-student-guard", "password": "password123", "role": "student"},
     )
     student_headers = {"Authorization": f"Bearer {student_resp.get_json()['data']['token']}"}
-    monkeypatch.setattr(importlib.import_module("config").Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
+    monkeypatch.setitem(app.config, "MINOR_SAFEGUARDS_ENFORCED", True)
     for method, path in [
         ("get", "/api/deep-report/preview"),
         ("post", "/api/deep-report"),

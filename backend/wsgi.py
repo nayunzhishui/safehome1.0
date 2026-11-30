@@ -1,4 +1,4 @@
-"""Production WSGI entrypoint with infrastructure adapters installed first."""
+"""Production WSGI entrypoint; database pooling is native to database.py."""
 
 from services.runtime_bootstrap import configure_app, install_pre_app
 

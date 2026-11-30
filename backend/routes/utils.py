@@ -66,53 +66,57 @@ def require_admin_or_owner(record_user_id: str | None, *, conn=None) -> str:
                 require_participant_scope,
             )
 
-            access_conn = conn or get_connection()
+            access_conn = get_connection() if conn is None else conn
             owns_connection = conn is None
-            capability_id = "research.participant.read"
-            if request.method not in {"GET", "HEAD", "OPTIONS"}:
-                if request.path != "/api/feedback/generate":
+            try:
+                capability_id = "research.participant.read"
+                if request.method not in {"GET", "HEAD", "OPTIONS"}:
+                    if request.path != "/api/feedback/generate":
+                        write_audit_log(
+                            access_conn,
+                            "participant_object_scope_denied",
+                            str(actor["id"]),
+                            "participant_scope",
+                            "hidden",
+                            {"path": request.path, "reason": "generic_cross_write"},
+                        )
+                        if owns_connection:
+                            access_conn.commit()
+                        raise AuthError("没有找到可访问的记录", status=404, code="not_found")
+                    capability_id = "research.feedback.write"
+                try:
+                    require_participant_scope(
+                        access_conn,
+                        actor,
+                        str(record_user_id),
+                        capability_id=capability_id,
+                    )
+                except ResearchAccessError as exc:
                     write_audit_log(
                         access_conn,
                         "participant_object_scope_denied",
                         str(actor["id"]),
                         "participant_scope",
                         "hidden",
-                        {"path": request.path, "reason": "generic_cross_write"},
+                        {"path": request.path, "reason": exc.code},
                     )
                     if owns_connection:
                         access_conn.commit()
-                    raise AuthError("没有找到可访问的记录", status=404, code="not_found")
-                capability_id = "research.feedback.write"
-            try:
-                require_participant_scope(
-                    access_conn,
-                    actor,
-                    str(record_user_id),
-                    capability_id=capability_id,
-                )
-            except ResearchAccessError as exc:
+                    raise AuthError("没有找到可访问的记录", status=404, code="not_found") from exc
                 write_audit_log(
                     access_conn,
-                    "participant_object_scope_denied",
+                    "participant_object_scope_granted",
                     str(actor["id"]),
                     "participant_scope",
-                    "hidden",
-                    {"path": request.path, "reason": exc.code},
+                    str(record_user_id),
+                    {"path": request.path, "capability_id": capability_id},
                 )
                 if owns_connection:
                     access_conn.commit()
-                raise AuthError("没有找到可访问的记录", status=404, code="not_found") from exc
-            write_audit_log(
-                access_conn,
-                "participant_object_scope_granted",
-                str(actor["id"]),
-                "participant_scope",
-                str(record_user_id),
-                {"path": request.path, "capability_id": capability_id},
-            )
-            if owns_connection:
-                access_conn.commit()
-            return str(actor["id"])
+                return str(actor["id"])
+            finally:
+                if owns_connection:
+                    access_conn.close()
         raise AuthError("没有找到可访问的记录", status=404, code="not_found")
 
     if str(current_app.config.get("APP_ENV", "development")).lower() != "development":

@@ -2,10 +2,12 @@
 
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import threading
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -572,12 +574,101 @@ def _runtime_config():
     return SimpleNamespace(**current_app.config) if has_app_context() else Config
 
 
+_MYSQL_POOL = None
+_MYSQL_POOL_LOCK = threading.Lock()
+_ACTIVE_CONNECTION = threading.local()
+
+
+def _mysql_pool_enabled() -> bool:
+    return is_mysql_enabled() and os.environ.get("MYSQL_POOL_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _pool_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, min(value, maximum))
+
+
+def mysql_pool_settings() -> dict:
+    from services.database_recovery_service import load_recovery_policy, public_tls_contract
+
+    settings = _runtime_config()
+    max_connections = _pool_int("MYSQL_POOL_MAX_CONNECTIONS", 12, 1, 64)
+    max_cached = _pool_int("MYSQL_POOL_MAX_CACHED", 6, 0, max_connections)
+    tls_mode = str(load_recovery_policy().get("tls", {}).get("mode", "required"))
+    return {
+        "enabled": _mysql_pool_enabled(),
+        "min_cached": _pool_int("MYSQL_POOL_MIN_CACHED", 1, 0, max_cached or 1),
+        "max_cached": max_cached,
+        "max_connections": max_connections,
+        "blocking": True,
+        "connect_timeout_seconds": _pool_int("MYSQL_CONNECT_TIMEOUT_SECONDS", 5, 1, 60),
+        "read_timeout_seconds": _pool_int("MYSQL_READ_TIMEOUT_SECONDS", 10, 1, 120),
+        "write_timeout_seconds": _pool_int("MYSQL_WRITE_TIMEOUT_SECONDS", 10, 1, 120),
+        **public_tls_contract(
+            settings.MYSQL_SSL_CA,
+            settings.MYSQL_TLS_MIN_VERSION,
+            settings.MYSQL_SSL_VERIFY_IDENTITY,
+            mode=tls_mode,
+        ),
+    }
+
+
+def _get_mysql_pool():
+    global _MYSQL_POOL
+    if _MYSQL_POOL is not None:
+        return _MYSQL_POOL
+    with _MYSQL_POOL_LOCK:
+        if _MYSQL_POOL is not None:
+            return _MYSQL_POOL
+        try:
+            import pymysql
+            from dbutils.pooled_db import PooledDB
+        except ImportError as exc:
+            raise RuntimeError("MySQL连接池需要 PyMySQL 与 DBUtils") from exc
+        from services.database_recovery_service import mysql_ssl_context
+
+        settings = _runtime_config()
+        pool = mysql_pool_settings()
+        _MYSQL_POOL = PooledDB(
+            creator=pymysql,
+            mincached=pool["min_cached"],
+            maxcached=pool["max_cached"],
+            maxconnections=pool["max_connections"],
+            blocking=True,
+            maxusage=None,
+            setsession=[],
+            ping=1,
+            host=settings.MYSQL_HOST,
+            port=settings.MYSQL_PORT,
+            user=settings.MYSQL_USER,
+            password=settings.MYSQL_PASSWORD,
+            database=settings.MYSQL_DATABASE,
+            charset="utf8mb4",
+            cursorclass=pymysql.cursors.DictCursor,
+            autocommit=False,
+            connect_timeout=pool["connect_timeout_seconds"],
+            read_timeout=pool["read_timeout_seconds"],
+            write_timeout=pool["write_timeout_seconds"],
+            ssl=mysql_ssl_context(settings.MYSQL_SSL_CA, settings.MYSQL_TLS_MIN_VERSION)
+            if settings.MYSQL_SSL_CA else None,
+        )
+    return _MYSQL_POOL
+
+
 class MySQLConnection:
     """Small DB-API adapter so existing sqlite-style route code can run on MySQL."""
 
     provider = "mysql"
+    _pooled = False
 
     def __init__(self):
+        self._pooled = _mysql_pool_enabled()
+        if self._pooled:
+            self._connection = _get_mysql_pool().connection(shareable=False)
+            return
         try:
             import pymysql
         except ImportError as exc:
@@ -605,10 +696,13 @@ class MySQLConnection:
 
     def __enter__(self):
         try:
-            self._connection.ping(reconnect=True)
+            if not self._pooled:
+                self._connection.ping(reconnect=True)
         except Exception:
             self.close()
             raise
+        self._previous_connection = getattr(_ACTIVE_CONNECTION, "connection", None)
+        _ACTIVE_CONNECTION.connection = self
         return self
 
     def __exit__(self, exc_type, exc, traceback):
@@ -621,21 +715,27 @@ class MySQLConnection:
                 except Exception:
                     pass
         finally:
-            self.close()
+            try:
+                self.close()
+            finally:
+                _ACTIVE_CONNECTION.connection = self._previous_connection
         return False
 
     def execute(self, sql: str, params=None):
-        # A reconnect here would discard earlier uncommitted statements.
-        self._connection.ping(reconnect=False)
+        if self._pooled and not getattr(self, "_transaction_started", False):
+            self._connection.begin()
+            self._transaction_started = True
         cursor = self._connection.cursor()
         cursor.execute(_mysqlize_query(sql), tuple(params or ()))
         return cursor
 
     def commit(self) -> None:
         self._connection.commit()
+        self._transaction_started = False
 
     def rollback(self) -> None:
         self._connection.rollback()
+        self._transaction_started = False
 
     def close(self) -> None:
         self._connection.close()
@@ -670,6 +770,8 @@ def _mysqlize_query(sql: str) -> str:
             in_double_quote = not in_double_quote
         elif char == "?" and not in_single_quote and not in_double_quote:
             converted.append("%s")
+        elif char == "%":
+            converted.append("%%")
         else:
             converted.append(char)
         index += 1
@@ -702,6 +804,14 @@ def _mysql_column_line(line: str) -> str:
     return f"{indent}{column} {column_type}{rest}"
 
 
+def _mysqlize_real_type(statement: str) -> str:
+    return re.sub(
+        r"'(?:''|\\.|[^'\\])*'|\"(?:\"\"|\\.|[^\"\\])*\"|\x60(?:\x60\x60|[^\x60])*\x60|\[[^\]]*\]|\bREAL\b",
+        lambda match: "DOUBLE" if match.group() == "REAL" else match.group(),
+        statement,
+    )
+
+
 def mysqlize_schema_statement(statement: str) -> str:
     # Explicit migrations may put several columns on one line. Split table
     # definitions only at top-level commas, preserving literals and constraints.
@@ -730,14 +840,14 @@ def mysqlize_schema_statement(statement: str) -> str:
                     offset = index + 1
                 index += 1
             parts.append(_mysql_column_line(body[offset:]))
-            return (statement[:start + 1] + ",".join(parts) + statement[end:]).replace("REAL", "DOUBLE")
+            return _mysqlize_real_type(statement[:start + 1] + ",".join(parts) + statement[end:])
     lines = [_mysql_column_line(line) for line in statement.splitlines()]
-    return "\n".join(lines).replace("REAL", "DOUBLE")
+    return _mysqlize_real_type("\n".join(lines))
 
 
 def mysqlize_column_definition(column: str, definition: str) -> str:
     line = _mysql_column_line(f"{column} {definition}")
-    return line.split(" ", 1)[1].replace("REAL", "DOUBLE")
+    return _mysqlize_real_type(line.split(" ", 1)[1])
 
 
 def _parse_index_statement(statement: str) -> tuple[str, str] | None:
@@ -759,10 +869,22 @@ def _parse_index_target(target: str) -> tuple[str, list[str]] | None:
 def get_connection(database_path: str | Path | None = None):
     if database_path is None and is_mysql_enabled():
         return MySQLConnection()
-    path = Path(database_path or _runtime_config().DATABASE_PATH)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10.0)
-    conn.execute("PRAGMA busy_timeout = 5000")
+    path = str(database_path or _runtime_config().DATABASE_PATH)
+    is_uri = path.startswith("file:")
+    if path != ":memory:" and not is_uri:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=10.0, uri=is_uri)
+    try:
+        conn.execute("PRAGMA busy_timeout = 5000")
+        conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+        except sqlite3.OperationalError as exc:
+            if "readonly" not in str(exc).lower() and "read-only" not in str(exc).lower():
+                raise
+    except Exception:
+        conn.close()
+        raise
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -1732,9 +1854,11 @@ def clear_content_artifact_cache() -> None:
         _CONTENT_FILE_CACHE.clear()
 
 
-def load_content_text(filename: str) -> str:
+def load_content_text(filename: str, conn=None) -> str:
+    if conn is None:
+        conn = getattr(_ACTIVE_CONNECTION, "connection", None)
     try:
-        with get_connection() as conn:
+        with nullcontext(conn) if conn is not None else get_connection() as conn:
             row = conn.execute(
                 """
                 SELECT a.payload_text, a.artifact_hash, a.status
@@ -1785,8 +1909,8 @@ def load_content_text(filename: str) -> str:
     return text
 
 
-def load_content_json(filename: str) -> dict:
-    return json.loads(load_content_text(filename))
+def load_content_json(filename: str, conn=None) -> dict:
+    return json.loads(load_content_text(filename, conn=conn))
 
 
 TRAINING_CARD_COLUMNS = (

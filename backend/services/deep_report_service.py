@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -123,8 +124,8 @@ def _split_emotions(value) -> list[str]:
     return words
 
 
-def _load_diaries(user_id: str, start: date, end: date) -> list[dict]:
-    with get_connection() as conn:
+def _load_diaries(user_id: str, start: date, end: date, conn=None) -> list[dict]:
+    with nullcontext(conn) if conn is not None else get_connection() as conn:
         rows = conn.execute(
             """
             SELECT id, scene, event_time, parent_emotion, parent_emotion_intensity,
@@ -139,13 +140,13 @@ def _load_diaries(user_id: str, start: date, end: date) -> list[dict]:
     return [item for item in rows_to_dicts(rows) if start <= _event_date(item) <= end]
 
 
-def _load_previous_diaries(user_id: str, start: date, end: date) -> list[dict]:
-    return _load_diaries(user_id, start, end)
+def _load_previous_diaries(user_id: str, start: date, end: date, conn=None) -> list[dict]:
+    return _load_diaries(user_id, start, end, conn=conn)
 
 
-def _load_checkins(user_id: str, start: date, end: date) -> list[dict]:
+def _load_checkins(user_id: str, start: date, end: date, conn=None) -> list[dict]:
     start_iso, end_iso = _utc_bounds(start, end)
-    with get_connection() as conn:
+    with nullcontext(conn) if conn is not None else get_connection() as conn:
         rows = conn.execute(
             """
             SELECT c.card_id, c.diary_id, c.emotion_before, c.emotion_after, c.created_at,
@@ -175,8 +176,8 @@ def _load_high_risk_profiles(user_id: str, start: date, end: date) -> list[dict]
     return rows_to_dicts(rows)
 
 
-def _load_assessments(user_id: str) -> list[dict]:
-    with get_connection() as conn:
+def _load_assessments(user_id: str, conn=None) -> list[dict]:
+    with nullcontext(conn) if conn is not None else get_connection() as conn:
         rows = conn.execute(
             "SELECT id, worksheet_id, worksheet_title, total_score, raw_scale_json, scores_json, "
             "worksheet_version, scoring_version, created_at FROM assessment_results "
@@ -186,10 +187,10 @@ def _load_assessments(user_id: str) -> list[dict]:
     return rows_to_dicts(rows)
 
 
-def _cards() -> dict[str, dict]:
+def _cards(conn=None) -> dict[str, dict]:
     return {
         card["id"]: card
-        for card in load_content_json("training_cards.json").get("cards", [])
+        for card in load_content_json("training_cards.json", conn=conn).get("cards", [])
         if card.get("id")
     }
 
@@ -341,9 +342,9 @@ def _own_words(diaries: list[dict]) -> dict:
     return {"available": bool(by_scene), "by_scene": by_scene}
 
 
-def _support_first(user_id: str, start: date, end: date) -> bool:
+def _support_first(user_id: str, start: date, end: date, conn=None) -> bool:
     start_iso, end_iso = _utc_bounds(start, end)
-    with get_connection() as conn:
+    with nullcontext(conn) if conn is not None else get_connection() as conn:
         profile_row = conn.execute(
             "SELECT id FROM student_profiles WHERE user_id = ? AND created_at >= ? AND created_at < ? "
             "AND (risk_level = 'high' OR requires_review = 1) LIMIT 1",
@@ -384,18 +385,20 @@ def with_current_safety(user_id: str, snapshot: dict) -> dict:
     }
 
 
-def build_deep_report(user_id: str, end_date: str | None = None) -> dict:
+def build_deep_report(user_id: str, end_date: str | None = None, conn=None) -> dict:
     """返回开发框架第 6.3 节的快照结构。end_date 只给测试用（YYYY-MM-DD）。"""
     end = date.fromisoformat(end_date) if end_date else _today()
     start, _ = _window(end)
     previous_start = start - timedelta(days=WINDOW_DAYS)
     previous_end = start - timedelta(days=1)
 
-    diaries = _load_diaries(user_id, start, end)
-    previous_diaries = _load_previous_diaries(user_id, previous_start, previous_end)
-    checkins = _load_checkins(user_id, start, end)
-    assessments = _load_assessments(user_id)
-    cards = _cards()
+    with nullcontext(conn) if conn is not None else get_connection() as conn:
+        diaries = _load_diaries(user_id, start, end, conn=conn)
+        previous_diaries = _load_previous_diaries(user_id, previous_start, previous_end, conn=conn)
+        checkins = _load_checkins(user_id, start, end, conn=conn)
+        assessments = _load_assessments(user_id, conn=conn)
+        cards = _cards(conn=conn)
+        support_first = _support_first(user_id, start, end, conn=conn)
     diaries_by_id = {item["id"]: item for item in diaries if item.get("id")}
     current_levels = [
         int(item["parent_emotion_intensity"])
@@ -408,7 +411,6 @@ def build_deep_report(user_id: str, end_date: str | None = None) -> dict:
         if item.get("parent_emotion_intensity") is not None
     ]
 
-    support_first = _support_first(user_id, start, end)
     scene_cards = _scene_cards(checkins, diaries_by_id, cards)
     sections = {}
     if support_first:
@@ -494,7 +496,7 @@ def generate_or_get_today(user_id: str) -> dict:
         if existing is not None:
             return json_loads(existing["data_json"], {}) or {}
 
-        snapshot = build_deep_report(user_id, today_key)
+        snapshot = build_deep_report(user_id, today_key, conn=conn)
         timestamp = now_iso()
         try:
             conn.execute(
