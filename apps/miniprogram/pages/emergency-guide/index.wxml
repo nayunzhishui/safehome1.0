@@ -1,56 +1,74 @@
 <view class="p3-page emergency-page" role="main" aria-label="紧急安全指引">
-  <view class="emergency-head">
-    <text class="p3-display-name" role="heading" aria-level="1">先停一下，先确保安全</text>
-    <view class="p3-notice p3-notice--risk" role="note">
-      <text class="p3-notice__body">如果孩子或你此刻有危险，请先离开冲突现场，确保孩子身边有可靠的大人，再拨打下面的电话。</text>
-    </view>
+  <view class="emergency-tabs" role="radiogroup" aria-label="现在更接近哪种情况">
+    <button
+      wx:for="{{tabs}}"
+      wx:key="id"
+      class="emergency-tab {{item.active ? 'emergency-tab--active' : ''}}"
+      role="radio"
+      aria-checked="{{item.active}}"
+      aria-label="{{item.label}}"
+      data-subtype="{{item.id}}"
+      bindtap="switchSubtype"
+    >{{item.label}}</button>
+  </view>
+
+  <view class="emergency-band" role="alert">
+    <text class="emergency-band__title" role="heading" aria-level="1">{{headline}}</text>
+    <text class="emergency-band__body">{{banner}}</text>
+  </view>
+
+  <view class="emergency-cta">
+    <button
+      class="p3-btn p3-btn--primary emergency-cta__btn"
+      aria-label="拨打{{primary.name}}，号码{{primary.number}}"
+      bindtap="dialPrimary"
+    >拨打 {{primary.number}}</button>
+    <text class="emergency-cta__meta">{{primary.name}} · {{primary.hours}}</text>
   </view>
 
   <view class="emergency-section">
     <p3-section-header title="接下来 60 秒" />
     <view class="emergency-steps">
       <safety-action-row
-        wx:for="{{supportSteps}}"
+        wx:for="{{steps}}"
         wx:key="*this"
         marker="0{{index + 1}}"
         text="{{item}}"
-        show-divider="{{index < supportSteps.length - 1}}"
+        show-divider="{{index < steps.length - 1}}"
       />
     </view>
   </view>
 
   <view class="emergency-section">
-    <p3-section-header title="可以拨打" />
-    <view class="emergency-hotlines">
-      <block wx:for="{{hotlines}}" wx:key="number">
-        <button
-          class="emergency-hotline"
-          data-phone="{{item.number}}"
-          aria-label="拨打{{item.title}}，{{item.subtitle}}，号码{{item.number}}"
-          bindtap="dialHotline"
-        >
-          <view class="emergency-hotline__main">
-            <p3-icon name="phone" size="24" tone="muted" />
-            <view class="emergency-hotline__copy">
-              <text class="p3-item-title">{{item.title}}</text>
-              <text class="p3-body-compact">{{item.subtitle}}</text>
-            </view>
-            <text class="emergency-hotline__number">{{item.number}}</text>
-            <p3-icon name="chevron-right" size="18" tone="muted" />
-          </view>
-          <view wx:if="{{index < hotlines.length - 1}}" class="emergency-hotline__divider" aria-hidden="true"></view>
-        </button>
-      </block>
+    <p3-section-header title="全部求助电话" />
+    <view class="p3-group emergency-hotlines">
+      <button
+        wx:for="{{hotlines}}"
+        wx:key="number"
+        class="emergency-hotline {{index < hotlines.length - 1 ? 'emergency-hotline--divided' : ''}}"
+        data-phone="{{item.dial}}"
+        aria-label="拨打{{item.name}}，{{item.hours}}，号码{{item.number}}"
+        bindtap="dialHotline"
+      >
+        <text class="emergency-hotline__number">{{item.number}}</text>
+        <view class="emergency-hotline__copy">
+          <text class="emergency-hotline__name">{{item.name}}</text>
+          <text class="emergency-hotline__hours">{{item.hours}}</text>
+          <text class="emergency-hotline__summary">{{item.summary}}</text>
+        </view>
+        <p3-icon name="phone" size="24" tone="muted" />
+      </button>
     </view>
+    <text class="emergency-hint">拨号未成功时会自动复制号码，可粘贴到拨号盘。</text>
   </view>
 
-  <view class="emergency-footer" role="group" aria-label="紧急求助行动">
-    <button class="p3-btn p3-btn--primary" data-phone="12356" bindtap="dialHotline">拨打 12356</button>
-    <button class="p3-btn p3-btn--secondary" bindtap="goHome">回到首页</button>
+  <view class="emergency-actions" role="group" aria-label="其他操作">
+    <button class="p3-btn p3-btn--secondary" bindtap="openResources">查看求助资源</button>
+    <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
   </view>
 
   <view class="p3-boundary">
     <view class="p3-boundary__rule" aria-hidden="true"></view>
-    <text class="p3-meta">本小程序不能提供实时危机干预。紧急时请直接拨打电话。</text>
+    <text class="emergency-disclaimer">{{disclaimer}}</text>
   </view>
 </view>

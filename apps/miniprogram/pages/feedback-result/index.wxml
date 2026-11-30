@@ -10,7 +10,6 @@
       <text class="feedback-risk__note">这里不是实时危机服务，也不替代线下专业支持或当地紧急服务。</text>
       <view class="feedback-risk__actions">
         <button class="p3-btn p3-btn--primary" bindtap="openEmergencyGuide">查看安全指引</button>
-        <button class="p3-btn p3-btn--secondary" bindtap="openSupervision">提交人工关注</button>
       </view>
     </view>
 
@@ -73,8 +72,8 @@
       >
         <p3-group-row icon="leaf" title="{{item.title}}" subtitle="{{item.rowSubtitle}}" />
       </button>
-      <button class="feedback-row" aria-label="需要多一个人帮你看一看？提交给人工督导" bindtap="openSupervision">
-        <p3-group-row icon="person" title="需要多一个人帮你看一看？" subtitle="反复出现或担心撑不住时，提交给人工督导" show-divider="{{false}}" />
+      <button class="feedback-row" aria-label="担心撑不住时，查看免费紧急安全指引" bindtap="openEmergencyGuide">
+        <p3-group-row icon="phone" icon-tone="warm" title="担心撑不住时" subtitle="查看免费紧急安全指引，按情况一键拨打官方热线" show-divider="{{false}}" />
       </button>
     </view>
 

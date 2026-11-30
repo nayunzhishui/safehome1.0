@@ -1,0 +1,23 @@
+<view wx:if="{{show && view}}" class="confirm-layer" role="dialog" aria-modal="true" aria-label="{{view.title}}" catchtouchmove="noop">
+  <view class="confirm-mask" aria-label="关闭确认卡" bindtap="onDismiss"></view>
+  <view class="confirm-sheet" catchtap="noop">
+    <view class="confirm-sheet__handle" aria-hidden="true"></view>
+    <text class="confirm-sheet__title" role="heading" aria-level="2">{{view.title}}</text>
+    <text class="confirm-sheet__question">{{view.question}}</text>
+
+    <view class="confirm-sheet__actions" role="group" aria-label="请选择">
+      <button
+        wx:for="{{view.options}}"
+        wx:key="actionId"
+        class="p3-btn {{item.primary ? 'p3-btn--primary' : 'confirm-sheet__secondary'}}"
+        data-action="{{item.actionId}}"
+        aria-label="{{item.label}}"
+        bindtap="onChoose"
+      >{{item.label}}</button>
+    </view>
+
+    <text class="confirm-sheet__meta" aria-live="polite">{{remaining}} 秒内未选择，会先按“需要稳住”保护你，不会当作没事。</text>
+    <button class="confirm-sheet__footer" aria-label="拨打 {{footerNumber}}" bindtap="onDialFooter">紧急时可直接拨打 {{footerNumber}}</button>
+    <button class="confirm-sheet__close" bindtap="onDismiss">先关闭</button>
+  </view>
+</view>

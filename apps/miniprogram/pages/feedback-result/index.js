@@ -119,7 +119,7 @@ Page({
         text:
           (feedback.risk && feedback.risk.safe_response) ||
           "如果这次记录涉及现实安全风险，请优先联系现实中的可信成年人、学校老师、专业机构或当地紧急服务。",
-        buttonText: "提交人工关注",
+        buttonText: "查看安全指引",
       };
     }
 
@@ -137,7 +137,7 @@ Page({
     if (isHighRisk) {
       return {
         mainEmotion: "需要优先关注安全",
-        intensity: "建议人工关注",
+        intensity: "建议先找现实帮助",
         trigger: feedback.trigger_summary || "本次记录包含需要优先现实支持的线索。",
       };
     }
@@ -273,12 +273,6 @@ Page({
     const cardIds = Array.isArray(rule.recommended_card_ids) ? rule.recommended_card_ids.join(",") : "";
     wx.navigateTo({
       url: `/pages/training-card/index?tags=${encodeURIComponent(tags.join(","))}&card_ids=${encodeURIComponent(cardIds)}&diary_id=${encodeURIComponent(this.data.diaryId)}`,
-    });
-  },
-
-  openSupervision() {
-    wx.navigateTo({
-      url: `/pages/supervision/index?diary_id=${encodeURIComponent(this.data.diaryId)}`,
     });
   },
 

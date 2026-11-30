@@ -1,4 +1,5 @@
-/* 现实支持资源（Figma 671:3273）：宋体大标题与说明、四个竹节方向、使用边界、返回指引。 */
+/* 紧急帮助说明（DK-09 · UIproduct3）：宋体大标题、四号官方热线直接拨号、现实支持方向、非医疗声明。
+   正文 30rpx，最小 28rpx；可点区域 ≥ 88rpx；无渐变、无投影、无硬编码色值。 */
 .resources-page {
   display: flex;
   flex-direction: column;
@@ -27,6 +28,78 @@
   color: var(--p3-muted);
   font-size: 30rpx;
   line-height: 52rpx;
+}
+
+.resources-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.resources-hotlines {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.resources-hotline {
+  display: flex;
+  align-items: flex-start;
+  gap: 24rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 28rpx 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+}
+
+.resources-hotline--divided {
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.resources-hotline__number {
+  flex: 0 0 132rpx;
+  font-family: var(--p3-font-serif-open);
+  font-size: 40rpx;
+  line-height: 52rpx;
+  font-weight: 500;
+  color: var(--p3-primary);
+  white-space: nowrap;
+}
+
+.resources-hotline__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.resources-hotline__name {
+  display: block;
+  font-size: 30rpx;
+  line-height: 52rpx;
+  font-weight: 500;
+  color: var(--p3-ink);
+  white-space: normal;
+}
+
+.resources-hotline__summary {
+  display: block;
+  font-size: 28rpx;
+  line-height: 48rpx;
+  color: var(--p3-muted);
+  white-space: normal;
+}
+
+.resources-hint,
+.resources-disclaimer {
+  display: block;
+  font-size: 28rpx;
+  line-height: 48rpx;
+  color: var(--p3-muted);
 }
 
 .resources-list {

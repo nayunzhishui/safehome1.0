@@ -1,4 +1,8 @@
 {
   "navigationBarTitleText": "紧急帮助说明",
-  "usingComponents": {"resource-channel-row": "/components/resource-channel-row/index"}
+  "usingComponents": {
+    "p3-icon": "/components/p3-icon/index",
+    "p3-section-header": "/components/p3-section-header/index",
+    "resource-channel-row": "/components/resource-channel-row/index"
+  }
 }

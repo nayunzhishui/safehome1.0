@@ -36,13 +36,6 @@ const BASE_SUPPORT_ENTRIES = [
     private: true,
   },
   {
-    title: "人工支持",
-    subtitle: "请工作人员看一条记录",
-    icon: "person",
-    url: "/pages/supervision/index",
-    private: true,
-  },
-  {
     title: "专业资源说明",
     subtitle: "",
     icon: "book",

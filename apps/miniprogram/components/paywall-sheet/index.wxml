@@ -1,4 +1,4 @@
-<page-container show="{{show}}" position="bottom" round bind:afterleave="onClose">
+<page-container wx:if="{{!commerceBlocked}}" show="{{effectiveShow}}" position="bottom" round bind:afterleave="onClose">
   <view class="paywall" role="dialog" aria-label="陪伴方案说明">
     <view class="paywall__handle" aria-hidden="true"></view>
     <view class="paywall__header">
@@ -16,7 +16,7 @@
         wx:if="{{purchasable}}"
         class="p3-btn {{index === 0 ? 'p3-btn--primary' : 'p3-btn--secondary'}} paywall__buy-btn"
         loading="{{buyingSkuId === item.id}}"
-        disabled="{{!!buyingSkuId}}"
+        disabled="{{!!buyingSkuId || commerceBlocked}}"
         data-sku="{{item.id}}"
         bindtap="onBuy"
       >{{buyingSkuId === item.id ? '正在确认…' : '开启这项陪伴'}}</button>

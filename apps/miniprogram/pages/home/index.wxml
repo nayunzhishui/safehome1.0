@@ -271,10 +271,9 @@
       <view class="home-footer__links">
         <button id="guide-start" class="home-footer__link" bindtap="openGettingStarted">三步开始</button>
         <text class="home-footer__dot" aria-hidden="true">·</text>
-        <button id="guide-support" class="home-footer__link" data-key="supervision" bindtap="openCoreEntry">人工支持</button>
-        <text class="home-footer__dot" aria-hidden="true">·</text>
         <button id="guide-emergency" class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>
       </view>
+      <text class="home-footer__note">心安处暂不提供人工支持与 24 小时值班，遇到危险请点“紧急求助”直接拨打官方热线。</text>
       <button id="guide-replay" class="home-footer__link home-footer__replay" bindtap="startGuide">重看使用教程</button>
     </view>
 

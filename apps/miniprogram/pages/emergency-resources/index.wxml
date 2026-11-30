@@ -1,18 +1,43 @@
-<view class="p3-page resources-page" role="main" aria-label="现实支持资源">
+<view class="p3-page resources-page" role="main" aria-label="紧急帮助说明">
   <view class="resources-head">
     <text class="resources-title" role="heading" aria-level="1">先把人连接上</text>
-    <text class="resources-intro resource-intro" role="note">这里不提供热线号码库，也不判断你是否处于危机。紧急时，请优先找能真实到场或及时回应的帮助。</text>
+    <text class="resources-intro" role="note">心安处不判断你是否处于危机，也没有人工值班。紧急时，请直接拨打下面的官方电话，或找能真实到场的人。</text>
   </view>
 
-  <view class="resources-list" aria-label="现实支持方向">
-    <resource-channel-row wx:for="{{resources}}" wx:key="title" title="{{item.title}}" text="{{item.text}}" show-divider="{{index < resources.length - 1}}" />
+  <view class="resources-section">
+    <p3-section-header title="官方求助电话" />
+    <view class="p3-group resources-hotlines">
+      <button
+        wx:for="{{hotlines}}"
+        wx:key="number"
+        class="resources-hotline {{index < hotlines.length - 1 ? 'resources-hotline--divided' : ''}}"
+        data-phone="{{item.dial}}"
+        aria-label="拨打{{item.name}}，{{item.hours}}，号码{{item.number}}"
+        bindtap="dialHotline"
+      >
+        <text class="resources-hotline__number">{{item.number}}</text>
+        <view class="resources-hotline__copy">
+          <text class="resources-hotline__name">{{item.name}}</text>
+          <text class="resources-hotline__summary">{{item.hours}} · {{item.summary}}</text>
+          <text wx:if="{{item.note}}" class="resources-hotline__summary">{{item.note}}</text>
+        </view>
+        <p3-icon name="phone" size="24" tone="muted" />
+      </button>
+    </view>
+    <text class="resources-hint">拨号未成功时会自动复制号码，可粘贴到拨号盘。</text>
   </view>
 
-  <view class="p3-boundary">
-    <view class="p3-boundary__rule" aria-hidden="true"></view>
-    <text class="p3-boundary__title">使用边界</text>
-    <text class="p3-meta">本工具不能替代紧急服务、线下专业评估、法律判断或医疗诊断。安全风险出现时，请先停止独自处理。</text>
+  <view class="resources-section">
+    <p3-section-header title="身边的现实支持" />
+    <view class="resources-list" aria-label="现实支持方向">
+      <resource-channel-row wx:for="{{resources}}" wx:key="title" title="{{item.title}}" text="{{item.text}}" show-divider="{{index < resources.length - 1}}" />
+    </view>
   </view>
 
   <button class="p3-btn p3-btn--secondary" bindtap="goGuide">查看紧急安全指引</button>
+
+  <view class="p3-boundary">
+    <view class="p3-boundary__rule" aria-hidden="true"></view>
+    <text class="resources-disclaimer">{{disclaimer}}</text>
+  </view>
 </view>

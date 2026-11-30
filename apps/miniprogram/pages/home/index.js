@@ -27,7 +27,7 @@ const HOME_TOUR_STEPS = [
   { selector: "#guide-specialty", title: "专项陪伴大厅 · 慢工松动老问题", text: "遇到睡前总自责、长期睡不好、沟通卡壳等反复踩坑的问题，可以进“专项陪伴大厅”挑一个方向，用 2–4 周按自己的节奏慢慢松动，随时可换、没有连续打卡压力。" },
   { selector: "#guide-start", title: "想看完整两层用法", text: "页面顶部“1 分钟使用地图”和底部“三步开始”都讲清了日常应急箱与专项陪伴的区别，拿不准从哪开始还可以点“30 秒帮我选”。" },
   { tabBarIndex: 1, title: "全部日常训练卡在这里", text: "底部的“训练”收着全部日常情绪训练卡，按自己的节奏选一个，做完记下感受。" },
-  { selector: "#guide-support", title: "需要时，找人帮忙", text: "这里可以提交人工支持请求。它不是实时聊天，也不是紧急救助；遇到紧急情况，请先联系身边可信任的人或当地紧急服务。" },
+  { selector: "#guide-emergency", title: "遇到危险，先找现实帮助", text: "“紧急求助”是免费的安全指引，按情况列出 12356、120、110、12338 一键拨号。心安处不提供人工支持与实时值班，紧急时请直接拨打电话。" },
   { selector: "#guide-replay", title: "随时可以重看", text: "点“重看使用教程”可以再走一遍。教程只介绍入口，不会替你填写、提交或同意任何用途。" },
 ];
 const TAB_COUNT = 4;
@@ -705,7 +705,7 @@ Page({
       wx.navigateTo({ url: "/pages/diary-form/index" });
       return;
     }
-    if (key === "supervision") { wx.navigateTo({ url: "/pages/supervision/index" }); return; }
+    if (key === "supervision") { this.openEmergencyGuide(); return; }
     if (key === "weekly") { this.openWeeklyReport(); return; }
     if (key === "assessment") wx.navigateTo({ url: "/pages/assessment/index" });
   },

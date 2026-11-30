@@ -1979,3 +1979,305 @@
     transform: none !important;
   }
 }
+
+
+/* ---------- 紧急安全指引 DK-09（.cp-crisis-*，W2-04） ----------
+   米纸底 + 纸白卡；浅朱砂只用于页顶一次安全带；单屏唯一实心主按钮；
+   可点区域 ≥ 44px；正文 16px / 行高 1.72，单栏最大宽度 680px，辅助字号 ≥ 14px；无渐变、阴影只用于浮层提示。 */
+.cp-crisis {
+  font-family: var(--cp-font-sans);
+  font-size: 16px;
+  line-height: 1.72;
+}
+
+.cp-crisis *,
+.cp-crisis *::before,
+.cp-crisis *::after {
+  box-sizing: border-box;
+}
+
+.cp-crisis-inner {
+  max-width: 680px;
+}
+
+.cp-crisis .cp-btn {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.cp-crisis-title {
+  margin: 4px 0 0;
+  font-family: var(--cp-font-serif);
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--cp-ink);
+}
+
+.cp-crisis-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cp-crisis-tab {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cp-crisis-tab:hover {
+  border-color: var(--cp-control);
+}
+
+.cp-crisis-tab.is-active {
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary);
+  font-weight: 600;
+}
+
+.cp-crisis-tab:focus-visible,
+.cp-crisis-ground input:focus-visible,
+.cp-crisis-boundary summary:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.cp-crisis-band {
+  display: grid;
+  gap: 10px;
+  padding: 22px 24px;
+  border-radius: var(--cp-radius-md, 18px);
+  background: var(--cp-danger-bg);
+  color: var(--cp-danger-ink);
+}
+
+.cp-crisis-band h2 {
+  margin: 0;
+  font-family: var(--cp-font-serif);
+  font-size: 1.28rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--cp-danger-ink);
+}
+
+.cp-crisis-band p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+.cp-crisis-cta {
+  display: grid;
+  gap: 6px;
+}
+
+.cp-crisis-cta-btn {
+  width: 100%;
+  min-height: 52px;
+  font-size: 1.06rem;
+  font-weight: 600;
+}
+
+.cp-crisis-cta-meta {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--cp-muted);
+}
+
+.cp-crisis-note {
+  display: block;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--cp-muted);
+}
+
+.cp-crisis-steps,
+.cp-crisis-hotlines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.cp-crisis-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+  border-top: 1px solid var(--cp-line);
+  font-size: 16px;
+  line-height: 1.72;
+  color: var(--cp-ink);
+}
+
+.cp-crisis-step:first-child,
+.cp-crisis-hotline:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.cp-crisis-hotline {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  min-height: 44px;
+  padding: 14px 0;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-crisis-hotline-number {
+  font-family: var(--cp-font-serif);
+  font-size: 1.32rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--cp-primary);
+}
+
+.cp-crisis-hotline-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cp-crisis-hotline-copy strong {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--cp-ink);
+}
+
+.cp-crisis-hotline-actions {
+  display: grid;
+  gap: 6px;
+  justify-items: stretch;
+}
+
+.cp-crisis-breath {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+}
+
+.cp-crisis-ground {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 44px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-paper);
+  cursor: pointer;
+}
+
+.cp-crisis-ground.is-done {
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+}
+
+.cp-crisis-ground input {
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+  accent-color: var(--cp-primary);
+}
+
+.cp-crisis-ground strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--cp-ink);
+}
+
+.cp-crisis-boundary {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cp-line);
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--cp-muted);
+}
+
+.cp-crisis-boundary p {
+  margin: 0;
+}
+
+.cp-crisis-boundary summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--cp-primary);
+  cursor: pointer;
+}
+
+.cp-crisis-clipboard {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.cp-crisis-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 40;
+  max-width: min(92vw, 420px);
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--cp-ink);
+  color: var(--cp-on-primary);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+  box-shadow: 0 14px 40px rgba(23, 60, 67, 0.18);
+  transform: translate(-50%, 12px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.cp-crisis-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (max-width: 640px) {
+  .cp-crisis-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cp-crisis-hotline {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .cp-crisis-hotline-actions {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-crisis-tab,
+  .cp-crisis-toast {
+    transition: none !important;
+  }
+}

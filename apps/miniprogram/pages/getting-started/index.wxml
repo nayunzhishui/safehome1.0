@@ -78,8 +78,8 @@
         <text>查看求助资源</text>
         <p3-icon name="chevron-right" size="18" tone="muted" />
       </navigator>
-      <navigator class="p3-link getting-help__link" url="/pages/supervision/index">
-        <text>提交人工支持请求</text>
+      <navigator class="p3-link getting-help__link" url="/pages/emergency-guide/index">
+        <text>查看紧急安全指引</text>
         <p3-icon name="chevron-right" size="18" tone="muted" />
       </navigator>
     </view>

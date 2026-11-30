@@ -1,4 +1,5 @@
-/* 紧急安全指引（Figma 8vocq2yUvjQavYpaxGotPs · 719:337）：衬线标题 + 浅红提示 + 60 秒三步 + 热线列表 + 双按钮 + 边界脚注。 */
+/* 紧急安全指引（DK-09 · UIproduct3 P3 危机承接规范）：米纸底 + 子轨切换 + 页顶单次浅朱砂安全带 + 唯一实心拨号主按钮 + 60 秒三步 + 四号热线 + 非医疗声明。
+   字号：正文 30rpx / 行高 1.73，最小 28rpx；全部可点区域 ≥ 88rpx；无渐变、无投影、无硬编码色值。 */
 .emergency-page {
   display: flex;
   flex-direction: column;
@@ -7,10 +8,85 @@
   padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
 }
 
-.emergency-head {
+.emergency-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--p3-tight);
+}
+
+.emergency-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 16rpx 20rpx;
+  border-radius: var(--p3-radius-tile);
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-hairline);
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 400;
+  white-space: normal;
+  text-align: center;
+}
+
+.emergency-tab--active {
+  background: var(--p3-soft);
+  border: 3rpx solid var(--p3-primary);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.emergency-band {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: var(--p3-tight);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-risk-soft);
+  color: var(--p3-risk-ink);
+}
+
+.emergency-band__title {
+  display: block;
+  font-family: var(--p3-font-serif-open);
+  font-size: 40rpx;
+  line-height: 60rpx;
+  font-weight: 500;
+  color: var(--p3-risk-ink);
+}
+
+.emergency-band__body {
+  display: block;
+  font-size: 30rpx;
+  line-height: 52rpx;
+  color: var(--p3-risk-ink);
+}
+
+.emergency-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.emergency-cta__btn {
+  height: var(--p3-button);
+  min-height: var(--p3-button);
+  font-size: 34rpx;
+}
+
+.emergency-cta__meta {
+  display: block;
+  text-align: center;
+  font-size: 28rpx;
+  line-height: 44rpx;
+  color: var(--p3-muted);
 }
 
 .emergency-section {
@@ -19,27 +95,42 @@
   gap: var(--p3-stack);
 }
 
-.emergency-steps,
-.emergency-hotlines {
+.emergency-steps {
   display: flex;
   flex-direction: column;
+}
+
+.emergency-hotlines {
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .emergency-hotline {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
+  gap: 24rpx;
+  box-sizing: border-box;
   width: 100%;
   min-height: 88rpx;
+  margin: 0;
+  padding: 28rpx 0;
   background: transparent;
   text-align: left;
+  font-weight: 400;
 }
 
-.emergency-hotline__main {
-  display: flex;
-  align-items: center;
-  gap: 28rpx;
-  width: 100%;
-  padding: 28rpx 0;
+.emergency-hotline--divided {
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.emergency-hotline__number {
+  flex: 0 0 132rpx;
+  font-family: var(--p3-font-serif-open);
+  font-size: 40rpx;
+  line-height: 52rpx;
+  font-weight: 500;
+  color: var(--p3-primary);
+  white-space: nowrap;
 }
 
 .emergency-hotline__copy {
@@ -50,23 +141,40 @@
   gap: 4rpx;
 }
 
-.emergency-hotline__number {
-  flex: 0 0 auto;
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  white-space: nowrap;
+.emergency-hotline__name {
+  display: block;
+  font-size: 30rpx;
+  line-height: 52rpx;
+  font-weight: 500;
+  color: var(--p3-ink);
+  white-space: normal;
 }
 
-.emergency-hotline__divider {
-  width: auto;
-  height: 2rpx;
-  margin-left: 76rpx;
-  background: var(--p3-hairline);
+.emergency-hotline__hours,
+.emergency-hotline__summary {
+  display: block;
+  font-size: 28rpx;
+  line-height: 48rpx;
+  color: var(--p3-muted);
+  white-space: normal;
 }
 
-.emergency-footer {
+.emergency-hint {
+  display: block;
+  font-size: 28rpx;
+  line-height: 44rpx;
+  color: var(--p3-muted);
+}
+
+.emergency-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: var(--p3-tight);
+}
+
+.emergency-disclaimer {
+  display: block;
+  font-size: 28rpx;
+  line-height: 48rpx;
+  color: var(--p3-muted);
 }

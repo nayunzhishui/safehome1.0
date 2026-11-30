@@ -1,0 +1,126 @@
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 危机页与安全确认卡的同源内容读取层：热线、标题、60 秒步骤、确认卡文案全部来自 generatedRiskRules.js，
+// 本文件只负责“按子轨取出来”和“拨号失败复制兜底”，不另写任何号码或步骤文案。
+"use strict";
+
+const rules = require("./generatedRiskRules");
+
+const DEFAULT_SUBTYPE = "H1_self_harm_parent";
+
+// 切换条只放短标签（界面文字），排序按家长自述 H1 在前，便于默认态直达。
+const SUBTYPE_TABS = [
+  { id: "H1_self_harm_parent", short: "H1", label: "我自己撑不住" },
+  { id: "H2_child_crisis_reported", short: "H2", label: "孩子有轻生言行" },
+  { id: "H3_child_harm_or_dv", short: "H3", label: "家里有人动手" },
+  { id: "H4_external_safety_threat", short: "H4", label: "孩子遭受侵害" },
+];
+
+// 结构化探针：只用规则包自带的场景标记/量表信号命中对应子轨，不传任何用户原文，也不落盘状态。
+const SUBTYPE_PROBES = {
+  H1_self_harm_parent: { assessments: [{ worksheet_id: "phq9_cesd10_depression", item_scores: { PHQ09: 1 } }] },
+  H2_child_crisis_reported: { scene_flags: ["SC-35_child_self_harm_or_suicide"] },
+  H3_child_harm_or_dv: { scene_flags: ["SC-36_domestic_violence_or_physical_abuse"] },
+  H4_external_safety_threat: { scene_flags: ["SC-EXT_school_violence_or_sexual_abuse"] },
+};
+
+// 中温高负荷场景会要求确认卡，借它取出规则包里的确认卡原文。
+const CONFIRMATION_PROBE = { scene_cluster: "CL-07", temperature: 8 };
+const PROBE_OPTIONS = { now: "2026-01-01T00:00:00.000Z", state: {} };
+
+const viewCache = {};
+let confirmationCache = null;
+
+function normalizeSubtype(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return DEFAULT_SUBTYPE;
+  const upper = value.toUpperCase();
+  for (let i = 0; i < SUBTYPE_TABS.length; i += 1) {
+    const tab = SUBTYPE_TABS[i];
+    if (value === tab.id || upper === tab.short) return tab.id;
+  }
+  return DEFAULT_SUBTYPE;
+}
+
+function hotlineView(item) {
+  return {
+    number: item.number,
+    dial: item.dial || item.number,
+    name: item.official_name,
+    hours: item.hours,
+    summary: item.summary,
+    note: item.outpatient_note || "",
+  };
+}
+
+function getCrisisView(rawSubtype) {
+  const subtype = normalizeSubtype(rawSubtype);
+  if (viewCache[subtype]) return viewCache[subtype];
+  const result = rules.evaluateOfflineRisk(SUBTYPE_PROBES[subtype], PROBE_OPTIONS);
+  if (result.risk_subtype !== subtype || !result.hotlines_ordered.length) {
+    throw new Error(`危机规则包子轨不一致：${subtype}`);
+  }
+  const hotlines = result.hotlines_ordered.map(hotlineView);
+  const view = {
+    subtype,
+    headline: result.headline,
+    banner: result.safe_response,
+    steps: result.immediate_steps.slice(0, 3),
+    primary: hotlines[0],
+    hotlines,
+    disclaimer: rules.SHORT_DISCLAIMER,
+  };
+  viewCache[subtype] = view;
+  return view;
+}
+
+function getSubtypeTabs(activeSubtype) {
+  const active = normalizeSubtype(activeSubtype);
+  return SUBTYPE_TABS.map((tab) => ({ id: tab.id, label: tab.label, active: tab.id === active }));
+}
+
+function getConfirmationCard() {
+  if (confirmationCache) return confirmationCache;
+  const result = rules.evaluateOfflineRisk(CONFIRMATION_PROBE, PROBE_OPTIONS);
+  if (!result.confirmation_card) throw new Error("规则包缺少安全确认卡");
+  confirmationCache = result.confirmation_card;
+  return confirmationCache;
+}
+
+function showToast(title) {
+  if (typeof wx !== "undefined" && typeof wx.showToast === "function") wx.showToast({ title, icon: "none" });
+}
+
+function copyNumber(number) {
+  if (typeof wx === "undefined" || typeof wx.setClipboardData !== "function") {
+    showToast(`请拨打 ${number}`);
+    return;
+  }
+  wx.setClipboardData({
+    data: number,
+    success: () => showToast(`已复制号码 ${number}`),
+    fail: () => showToast(`请拨打 ${number}`),
+  });
+}
+
+// 直接拨号；拨号失败（含设备不支持）自动复制号码并轻提示。
+function dialNumber(rawNumber) {
+  const number = String(rawNumber || "").replace(/[^\d]/g, "");
+  if (!number) return;
+  if (typeof wx === "undefined" || typeof wx.makePhoneCall !== "function") {
+    copyNumber(number);
+    return;
+  }
+  wx.makePhoneCall({ phoneNumber: number, fail: () => copyNumber(number) });
+}
+
+module.exports = {
+  DEFAULT_SUBTYPE,
+  SUBTYPE_TABS,
+  normalizeSubtype,
+  getCrisisView,
+  getSubtypeTabs,
+  getConfirmationCard,
+  dialNumber,
+  OFFICIAL_HOTLINES_DK09: rules.OFFICIAL_HOTLINES_DK09,
+  SHORT_DISCLAIMER: rules.SHORT_DISCLAIMER,
+};

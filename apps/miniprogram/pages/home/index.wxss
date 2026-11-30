@@ -617,6 +617,16 @@ page {
   color: var(--p3-risk-ink);
 }
 
+/* W2-04：2C 公开端不承诺人工回复，页尾如实说明并指向免费紧急求助。 */
+.home-footer__note {
+  display: block;
+  max-width: 560rpx;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  text-align: center;
+}
+
 .home-footer__replay {
   color: var(--p3-muted);
 }
