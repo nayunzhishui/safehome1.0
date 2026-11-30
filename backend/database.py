@@ -189,7 +189,7 @@ REQUIRED_HEALTH_TABLES = [
 ]
 CURRENT_SCHEMA_VERSION = "2026_08_24_063"
 CURRENT_SCHEMA_NAME = "rc0810_f07_consent_provenance"
-IDENTITY_FIELDS = ("username", "wechat_openid", "phone_hash")
+IDENTITY_FIELDS = ("username", "wechat_openid", "wechat_unionid", "wechat_oa_openid", "phone_hash")
 MYSQL_INDEXABLE_VARCHAR_LENGTH = 191
 MYSQL_VARCHAR_COLUMNS = {
     "hashed_session_id",
@@ -313,6 +313,8 @@ MYSQL_VARCHAR_COLUMNS = {
     "dispatched_at",
     "password_hash",
     "wechat_openid",
+    "wechat_unionid",
+    "wechat_oa_openid",
     "avatar_url",
     "status",
     "last_login_at",
@@ -1098,6 +1100,8 @@ def identity_unique_indexes_present(conn) -> bool:
     expected = {
         "idx_users_username_unique",
         "idx_users_wechat_openid_unique",
+        "uq_users_wechat_unionid",
+        "uq_users_wechat_oa_openid",
         "idx_users_phone_hash_unique",
     }
     if _connection_provider(conn) == "mysql":
@@ -1331,6 +1335,8 @@ def ensure_schema_columns(conn) -> None:
         "password_hash": "TEXT",
         "anonymous_id": "TEXT",
         "wechat_openid": "TEXT",
+        "wechat_unionid": "TEXT",
+        "wechat_oa_openid": "TEXT",
         "phone_hash": "TEXT",
         "avatar_url": "TEXT",
         "status": "TEXT DEFAULT 'active'",

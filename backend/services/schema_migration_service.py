@@ -126,6 +126,23 @@ def _create_index_if_missing(conn, name: str, table: str, columns: str) -> None:
         conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})")
 
 
+def _create_unique_index_if_missing(conn, name: str, table: str, columns: str) -> None:
+    if _provider(conn) == "mysql":
+        exists = conn.execute(
+            """
+            SELECT index_name FROM information_schema.statistics
+            WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?
+            LIMIT 1
+            """,
+            (table, name),
+        ).fetchone()
+        if exists is None:
+            ensure_mysql_index_columns(conn, [f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})"])
+            conn.execute(f"CREATE UNIQUE INDEX {name} ON {table} ({columns})")
+    else:
+        conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})")
+
+
 def _acquire_mysql_migration_lock(conn) -> None:
     row = conn.execute(
         "SELECT GET_LOCK(?, ?) AS acquired",
@@ -966,6 +983,13 @@ def _apply_2026_12_01_082(conn) -> None:
     _create_index_if_missing(conn, "idx_self_delete_status_scheduled", "privacy_self_delete_requests", "status, scheduled_delete_at")
 
 
+def _apply_2026_12_01_083(conn) -> None:
+    ensure_column(conn, "users", "wechat_unionid", "TEXT")
+    ensure_column(conn, "users", "wechat_oa_openid", "TEXT")
+    _create_unique_index_if_missing(conn, "uq_users_wechat_unionid", "users", "wechat_unionid")
+    _create_unique_index_if_missing(conn, "uq_users_wechat_oa_openid", "users", "wechat_oa_openid")
+
+
 MIGRATIONS = (
     Migration(
         version="2026_12_01_081",
@@ -983,6 +1007,15 @@ MIGRATIONS = (
         rollback_notes=(
             "Stop self-delete writers before application rollback.",
             "Preserve pending cooling-off requests and deletion tombstones as audit evidence.",
+        ),
+    ),
+    Migration(
+        version="2026_12_01_083",
+        name="wechat_unionid_and_oa_openid",
+        apply=_apply_2026_12_01_083,
+        rollback_notes=(
+            "Stop WeChat login writers before application rollback.",
+            "Keep wechat_unionid and wechat_oa_openid columns and unique indexes as additive identity metadata.",
         ),
     ),
     Migration(

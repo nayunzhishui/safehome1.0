@@ -78,6 +78,7 @@
 | POST | `/api/auth/owner-claim` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | POST | `/api/auth/phone-login` | public:public | authenticated_identity_match_before_pending_logout_revoke | — | — | active |
 | POST | `/api/auth/register` | public:public | not_applicable_or_development_legacy | — | — | active |
+| POST | `/api/auth/wechat-h5-login` | public:public | authenticated_identity_match_before_pending_logout_revoke | — | — | active |
 | POST | `/api/auth/wechat-login` | public:public | authenticated_identity_match_before_pending_logout_revoke | — | — | active |
 | GET | `/api/cards` | role:researcher,supervisor,admin | role_scoped | — | — | active |
 | GET | `/api/cards/<card_id>` | role:researcher,supervisor,admin | role_scoped | — | — | active |

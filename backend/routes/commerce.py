@@ -30,19 +30,6 @@ bp = Blueprint("commerce", __name__, url_prefix="/api/commerce")
 def _hide_when_disabled():
     if not current_app.config.get("COMMERCE_ENABLED"):
         return fail("not_found", "接口不存在", status=404)
-    if request.endpoint == "commerce.create_order_route":
-        try:
-            actor = require_login(allow_legacy_admin=False)
-        except AuthError as exc:
-            return auth_error_response(exc)
-        suppression = get_user_safety_state(actor["id"])["commerce_suppression"]
-        if suppression["suppressed"]:
-            return fail(
-                "commerce_suppressed_for_safety",
-                "此刻仅保留免费支持与求助入口。",
-                status=403,
-                details={"commerce_suppression": suppression},
-            )
     return None
 
 
@@ -81,6 +68,14 @@ def create_order_route():
         actor = require_login(allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
+    suppression = get_user_safety_state(actor["id"])["commerce_suppression"]
+    if suppression["suppressed"]:
+        return fail(
+            "commerce_suppressed_for_safety",
+            "此刻仅保留免费支持与求助入口。",
+            status=403,
+            details={"commerce_suppression": suppression},
+        )
     if actor.get("role") == "student":
         try:
             safeguard_status = assert_participant_capability(actor["id"], "research")

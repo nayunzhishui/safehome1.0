@@ -8,7 +8,7 @@
   ],
   "counts": {
     "blocker": 0,
-    "warning": 61
+    "warning": 60
   },
   "quality_boundary": "Static findings are engineering review signals, not participant or researcher quality scores.",
   "findings": [
@@ -69,61 +69,55 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:540",
+      "location": "backend/routes/auth.py:612",
       "handler": "register"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:584",
+      "location": "backend/routes/auth.py:656",
       "handler": "login"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:677",
-      "handler": "wechat_login"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:763",
+      "location": "backend/routes/auth.py:1040",
       "handler": "phone_login"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:842",
+      "location": "backend/routes/auth.py:1119",
       "handler": "bind_phone"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:896",
+      "location": "backend/routes/auth.py:1173",
       "handler": "admin_create_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1061",
+      "location": "backend/routes/auth.py:1338",
       "handler": "change_password"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1117",
+      "location": "backend/routes/auth.py:1394",
       "handler": "admin_unlock_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1166",
+      "location": "backend/routes/auth.py:1443",
       "handler": "admin_verify_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1180",
+      "location": "backend/routes/auth.py:1457",
       "handler": "admin_revoke_account"
     },
     {
@@ -345,37 +339,37 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:134",
+      "location": "backend/routes/supervision.py:130",
       "handler": "create_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:330",
+      "location": "backend/routes/supervision.py:326",
       "handler": "get_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:347",
+      "location": "backend/routes/supervision.py:343",
       "handler": "get_supervision_request_for_reviewer"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:370",
+      "location": "backend/routes/supervision.py:366",
       "handler": "acknowledge_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:401",
+      "location": "backend/routes/supervision.py:397",
       "handler": "reply_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:452",
+      "location": "backend/routes/supervision.py:448",
       "handler": "resolve_supervision_request"
     }
   ]

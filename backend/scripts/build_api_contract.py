@@ -228,7 +228,7 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
 def _object_scope(path: str, method: str, access: dict[str, Any], source: str) -> str:
     if path == "/api/auth/logout":
         return "optional_bearer_revoke_all_account_tokens_idempotent"
-    if path in {"/api/auth/login", "/api/auth/wechat-login", "/api/auth/phone-login"}:
+    if path in {"/api/auth/login", "/api/auth/wechat-login", "/api/auth/wechat-h5-login", "/api/auth/phone-login"}:
         return "authenticated_identity_match_before_pending_logout_revoke"
     if path == "/api/therapeutic-assessment/quality/runtime":
         return "authenticated_quality_queue_counts_and_pause_state_no_participant_text"
@@ -422,6 +422,7 @@ def _request_contract(path: str, method: str, source: str) -> dict[str, Any]:
     auth_body_fields = {
         ("/api/auth/login", "POST"): ["revoke_previous_sessions", "pending_logout_user_id", "pending_logout_auth_epoch"],
         ("/api/auth/wechat-login", "POST"): ["revoke_previous_sessions", "pending_logout_user_id", "pending_logout_auth_epoch"],
+        ("/api/auth/wechat-h5-login", "POST"): ["revoke_previous_sessions", "pending_logout_user_id", "pending_logout_auth_epoch"],
         ("/api/auth/phone-login", "POST"): ["revoke_previous_sessions", "pending_logout_user_id", "pending_logout_auth_epoch"],
     }
     body_fields.update(auth_body_fields.get((path, method), []))

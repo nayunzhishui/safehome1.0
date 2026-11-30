@@ -126,6 +126,8 @@ SCHEMA_SQL = [
         password_hash TEXT,
         anonymous_id TEXT,
         wechat_openid TEXT,
+        wechat_unionid TEXT,
+        wechat_oa_openid TEXT,
         phone_hash TEXT,
         avatar_url TEXT,
         status TEXT DEFAULT 'active',
@@ -3330,6 +3332,8 @@ INDEX_SQL = [
 IDENTITY_UNIQUE_INDEX_SQL = [
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_unique ON users(username)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_wechat_openid_unique ON users(wechat_openid)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_wechat_unionid ON users(wechat_unionid)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_wechat_oa_openid ON users(wechat_oa_openid)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_hash_unique ON users(phone_hash)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_credential_receipt_unique ON users(credential_receipt_id)",
 ]

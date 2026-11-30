@@ -1023,7 +1023,7 @@ def _verify_deleted_scope(conn, user_id: str, scopes: list[str], preview: dict, 
         )
     if "account_identity" in scopes:
         user = conn.execute(
-            "SELECT status, username, phone_or_email, password_hash, wechat_openid, phone_hash, avatar_url FROM users WHERE id = ?",
+            "SELECT status, username, phone_or_email, password_hash, wechat_openid, wechat_unionid, wechat_oa_openid, phone_hash, avatar_url FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
         checks.append(
@@ -1031,8 +1031,8 @@ def _verify_deleted_scope(conn, user_id: str, scopes: list[str], preview: dict, 
                 "table": "users_identity",
                 "expected_count": 1,
                 "deleted_count": int(deleted.get("users_anonymized", 0)),
-                "post_count": 0 if user and user["status"] == "deleted" and not any(user[key] for key in ("username", "phone_or_email", "password_hash", "wechat_openid", "phone_hash", "avatar_url")) else 1,
-                "passed": bool(user and user["status"] == "deleted" and not any(user[key] for key in ("username", "phone_or_email", "password_hash", "wechat_openid", "phone_hash", "avatar_url"))),
+                "post_count": 0 if user and user["status"] == "deleted" and not any(user[key] for key in ("username", "phone_or_email", "password_hash", "wechat_openid", "wechat_unionid", "wechat_oa_openid", "phone_hash", "avatar_url")) else 1,
+                "passed": bool(user and user["status"] == "deleted" and not any(user[key] for key in ("username", "phone_or_email", "password_hash", "wechat_openid", "wechat_unionid", "wechat_oa_openid", "phone_hash", "avatar_url"))),
             }
         )
     return {
@@ -1116,7 +1116,7 @@ def execute_privacy_request(request_id: str, actor: dict, *, dry_run: bool, idem
             subject_hash = hmac.new(str(current_app.config.get("PRIVACY_TOMBSTONE_SECRET", "")).encode(), user_id.encode(), hashlib.sha256).hexdigest()
             if "account_identity" in scopes:
                 conn.execute(
-                    "UPDATE users SET nickname = '已删除用户', username = NULL, phone_or_email = NULL, password_hash = NULL, anonymous_id = ?, wechat_openid = NULL, phone_hash = NULL, avatar_url = NULL, status = 'deleted', auth_epoch = auth_epoch + 1, updated_at = ? WHERE id = ?",
+                    "UPDATE users SET nickname = '已删除用户', username = NULL, phone_or_email = NULL, password_hash = NULL, anonymous_id = ?, wechat_openid = NULL, wechat_unionid = NULL, wechat_oa_openid = NULL, phone_hash = NULL, avatar_url = NULL, status = 'deleted', auth_epoch = auth_epoch + 1, updated_at = ? WHERE id = ?",
                     (replacement, timestamp, user_id),
                 )
                 deleted["users_anonymized"] = 1
@@ -1421,6 +1421,7 @@ def execute_due_self_deletions(now: datetime | str | None = None) -> dict:
                 UPDATE users
                 SET nickname = '已删除用户', username = NULL, phone_or_email = NULL,
                     password_hash = NULL, anonymous_id = ?, wechat_openid = NULL,
+                    wechat_unionid = NULL, wechat_oa_openid = NULL,
                     phone_hash = NULL, avatar_url = NULL, status = 'deleted',
                     auth_epoch = auth_epoch + 1, updated_at = ?
                 WHERE id = ?

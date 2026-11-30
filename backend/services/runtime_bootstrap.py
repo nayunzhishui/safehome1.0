@@ -52,6 +52,7 @@ def _limit_for_path(path: str, config: dict[str, Any]) -> tuple[str, int, int] |
     public_limits = {
         "/api/auth/register": ("auth-register", "REGISTER_RATE_LIMIT_PER_MINUTE"),
         "/api/auth/wechat-login": ("auth-wechat-login", "WECHAT_LOGIN_RATE_LIMIT_PER_MINUTE"),
+        "/api/auth/wechat-h5-login": ("auth-wechat-h5-login", "WECHAT_LOGIN_RATE_LIMIT_PER_MINUTE"),
         "/api/auth/phone-login": ("auth-phone-login", "PHONE_LOGIN_RATE_LIMIT_PER_MINUTE"),
         "/api/commerce/orders": ("commerce-orders", "COMMERCE_ORDER_RATE_LIMIT_PER_MINUTE"),
     }
@@ -114,7 +115,7 @@ def configure_app(app) -> dict[str, Any]:
             return None
         if request.path in {
             "/api/auth/login", "/api/auth/register", "/api/auth/wechat-login",
-            "/api/auth/phone-login", "/api/commerce/orders",
+            "/api/auth/wechat-h5-login", "/api/auth/phone-login", "/api/commerce/orders",
         } and request.method != "POST":
             return None
         spec = _limit_for_path(request.path, app.config)

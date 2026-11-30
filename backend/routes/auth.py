@@ -60,7 +60,7 @@ _CLOUDBASE_OPENID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{6,128}$")
 NICKNAME_MAX_LENGTH = 20
 _NICKNAME_CONTROL_PATTERN = re.compile(r"[\x00-\x1f\x7f]")
 # Accounts created by WeChat or phone quick login; only these can be granted a staff role.
-WECHAT_ACCOUNT_SOURCES = frozenset({"wechat", "wechat_phone"})
+WECHAT_ACCOUNT_SOURCES = frozenset({"wechat", "wechat_h5", "wechat_phone"})
 GRANTABLE_ROLES = ("researcher", "supervisor", "parent")
 OWNER_CLAIM_ATTEMPTS_PER_HOUR = 5
 MAX_PASSWORD_FAILURES = 5
@@ -170,8 +170,8 @@ def _identity_error_response(exc: IdentityLifecycleError):
     return fail(exc.code, str(exc), status=exc.status)
 
 
-def _trusted_cloudbase_openid() -> str | None:
-    """Read the identity header injected by WeChat CloudBase callContainer.
+def _trusted_cloudbase_identity() -> dict | None:
+    """Read identity headers injected by WeChat CloudBase callContainer.
 
     This path is disabled by default. Deployments behind CloudBase callContainer
     must opt in explicitly after confirming that public traffic cannot bypass
@@ -179,6 +179,7 @@ def _trusted_cloudbase_openid() -> str | None:
     """
 
     openid = str(request.headers.get("X-WX-OPENID") or "").strip()
+    unionid = str(request.headers.get("X-WX-UNIONID") or "").strip()
     source = str(request.headers.get("X-WX-SOURCE") or "").strip()
     request_appid = str(request.headers.get("X-WX-APPID") or "").strip()
     explicit_trust = bool(current_app.config.get("TRUST_CLOUDBASE_IDENTITY_HEADERS", False))
@@ -189,6 +190,8 @@ def _trusted_cloudbase_openid() -> str | None:
     reason = ""
     if not _CLOUDBASE_OPENID_PATTERN.fullmatch(openid):
         reason = "openid"
+    elif unionid and not _CLOUDBASE_OPENID_PATTERN.fullmatch(unionid):
+        reason = "unionid"
     elif not source:
         # WeChat's header contract only says X-WX-SOURCE is present on calls from the WeChat
         # ecosystem and lists no values; real devices send e.g. "other", so check presence.
@@ -198,8 +201,8 @@ def _trusted_cloudbase_openid() -> str | None:
     ):
         reason = "appid"
     if reason:
-        if openid or source or request_appid:
-            # Never log the openid itself; the source value is a short platform label.
+        if openid or unionid or source or request_appid:
+            # Never log raw openid/unionid; the source value is a short platform label.
             current_app.logger.warning(
                 "cloudbase_identity_rejected reason=%s source=%s appid_present=%s",
                 reason,
@@ -207,7 +210,12 @@ def _trusted_cloudbase_openid() -> str | None:
                 bool(request_appid),
             )
         return None
-    return openid
+    return {"openid": openid, "unionid": unionid or None}
+
+
+def _trusted_cloudbase_openid() -> str | None:
+    identity = _trusted_cloudbase_identity()
+    return identity["openid"] if identity else None
 
 
 def _read_json_response(response) -> dict:
@@ -310,7 +318,12 @@ def _wechat_session_from_code(code: str) -> dict:
             )
         if not payload.get("openid"):
             raise WechatAuthError("wechat_login_failed", "微信登录暂未完成，请重新尝试。", 400)
-        return {**payload, "identity_source": "jscode2session"}
+        return {
+            **payload,
+            "openid": str(payload["openid"]).strip(),
+            "unionid": str(payload.get("unionid") or "").strip() or None,
+            "identity_source": "jscode2session",
+        }
     if current_app.config.get("APP_ENV") == "production":
         raise WechatAuthError(
             "wechat_login_config_missing",
@@ -320,7 +333,66 @@ def _wechat_session_from_code(code: str) -> dict:
     digest = hashlib.sha256(code.encode("utf-8")).hexdigest()[:24]
     return {
         "openid": f"dev_openid_{digest}",
+        "unionid": None,
         "session_key": None,
+        "dev_fallback": True,
+        "identity_source": "development_fallback",
+    }
+
+
+def _exchange_wechat_oa_code(code: str) -> dict:
+    """Exchange a WeChat Official Account (服务号) OAuth2 code for (openid, unionid)."""
+    oa_appid = str(current_app.config.get("WECHAT_OA_APPID") or "").strip()
+    oa_secret = str(current_app.config.get("WECHAT_OA_SECRET") or "").strip()
+    if oa_appid and oa_secret:
+        query = urlencode(
+            {
+                "appid": oa_appid,
+                "secret": oa_secret,
+                "code": code,
+                "grant_type": "authorization_code",
+            }
+        )
+        try:
+            api_request = Request(
+                f"https://api.weixin.qq.com/sns/oauth2/access_token?{query}",
+                headers={"Accept": "application/json", "User-Agent": "SafeHome-WeChat-Auth/1.0"},
+            )
+            with urlopen(api_request, timeout=8) as response:
+                payload = _read_json_response(response)
+        except (HTTPError, URLError, OSError, json.JSONDecodeError) as exc:
+            raise _wechat_transport_error("oa_oauth2_access_token", exc) from exc
+        errcode = _wechat_errcode(payload)
+        if errcode:
+            _log_wechat_errcode("oa_oauth2_access_token", errcode)
+            if errcode in _WECHAT_USER_CODE_ERRCODES:
+                raise WechatAuthError("wechat_login_failed", "微信登录凭证已失效，请重新尝试。", 400)
+            if errcode in _WECHAT_RETRYABLE_ERRCODES:
+                raise WechatAuthError("wechat_service_unavailable", "微信服务暂时没有响应，请稍后重试。", 503)
+            raise WechatAuthError(
+                "wechat_oa_config_missing",
+                "微信服务号登录暂不可用，请稍后重试。",
+                503,
+            )
+        if not payload.get("openid"):
+            raise WechatAuthError("wechat_login_failed", "微信登录暂未完成，请重新尝试。", 400)
+        return {
+            **payload,
+            "openid": str(payload["openid"]).strip(),
+            "unionid": str(payload.get("unionid") or "").strip() or None,
+            "dev_fallback": False,
+            "identity_source": "wechat_oa_oauth2",
+        }
+    if str(current_app.config.get("APP_ENV") or "").strip().lower() == "production":
+        raise WechatAuthError(
+            "wechat_oa_config_missing",
+            "微信服务号登录暂不可用，请稍后重试。",
+            503,
+        )
+    digest = hashlib.sha256(code.encode("utf-8")).hexdigest()[:24]
+    return {
+        "openid": f"dev_oa_openid_{digest}",
+        "unionid": None,
         "dev_fallback": True,
         "identity_source": "development_fallback",
     }
@@ -673,17 +745,172 @@ def login():
     )
 
 
+def _record_wechat_identity_conflict(conn, *, channel: str, union_user_id: str | None, openid_user_id: str | None) -> None:
+    current_app.logger.warning(
+        "wechat_identity_conflict channel=%s union_user=%s openid_user=%s",
+        channel,
+        union_user_id,
+        openid_user_id,
+    )
+    write_audit_log(
+        conn,
+        "wechat_identity_conflict",
+        None,
+        "user",
+        str(union_user_id or openid_user_id or ""),
+        {
+            "channel": channel,
+            "union_user_id": union_user_id,
+            "openid_user_id": openid_user_id,
+        },
+    )
+    conn.commit()
+
+
+def _resolve_or_create_wechat_user(
+    conn,
+    *,
+    openid_column: str,
+    openid: str,
+    unionid: str | None,
+    nickname: str | None,
+    avatar_url: str | None,
+    anonymous_id: str | None,
+    source: str,
+    timestamp: str,
+) -> dict:
+    """Two-stage WeChat identity merge: wechat_unionid -> openid_column, rejecting conflicts with 409."""
+    if openid_column not in {"wechat_openid", "wechat_oa_openid"}:
+        raise ValueError("Unsupported WeChat openid column")
+
+    clean_openid = str(openid or "").strip()
+    clean_unionid = str(unionid or "").strip() or None
+
+    union_row = (
+        conn.execute("SELECT * FROM users WHERE wechat_unionid = ?", (clean_unionid,)).fetchone()
+        if clean_unionid
+        else None
+    )
+    openid_row = conn.execute(
+        f"SELECT * FROM users WHERE {openid_column} = ?",
+        (clean_openid,),
+    ).fetchone()
+
+    union_participant = _participant_quick_login_row(conn, union_row) if union_row is not None else None
+    openid_participant = _participant_quick_login_row(conn, openid_row) if openid_row is not None else None
+
+    # Conflict 1: unionid and openid point to two distinct accounts.
+    if (
+        union_participant is not None
+        and openid_participant is not None
+        and str(union_participant["id"]) != str(openid_participant["id"])
+    ):
+        _record_wechat_identity_conflict(
+            conn,
+            channel=openid_column,
+            union_user_id=str(union_participant["id"]),
+            openid_user_id=str(openid_participant["id"]),
+        )
+        raise IdentityLifecycleError(
+            "wechat_identity_conflict",
+            "微信身份标识与已有账号存在冲突，系统已拒绝静默覆盖，请联系人工核对。",
+            409,
+        )
+
+    # Conflict 2: matched unionid account already holds a different openid on this channel.
+    if (
+        union_participant is not None
+        and union_participant.get(openid_column)
+        and str(union_participant[openid_column]) != clean_openid
+    ):
+        _record_wechat_identity_conflict(
+            conn,
+            channel=openid_column,
+            union_user_id=str(union_participant["id"]),
+            openid_user_id=None,
+        )
+        raise IdentityLifecycleError(
+            "wechat_identity_conflict",
+            "微信身份标识与已有账号存在冲突，系统已拒绝静默覆盖，请联系人工核对。",
+            409,
+        )
+
+    # Conflict 3: matched openid account already holds a different unionid.
+    if (
+        openid_participant is not None
+        and clean_unionid
+        and openid_participant.get("wechat_unionid")
+        and str(openid_participant["wechat_unionid"]) != clean_unionid
+    ):
+        _record_wechat_identity_conflict(
+            conn,
+            channel=openid_column,
+            union_user_id=None,
+            openid_user_id=str(openid_participant["id"]),
+        )
+        raise IdentityLifecycleError(
+            "wechat_identity_conflict",
+            "微信身份标识与已有账号存在冲突，系统已拒绝静默覆盖，请联系人工核对。",
+            409,
+        )
+
+    if union_participant is not None:
+        user_id = str(union_participant["id"])
+        conn.execute(
+            f"""
+            UPDATE users
+            SET {openid_column} = COALESCE({openid_column}, ?),
+                nickname = COALESCE(?, nickname),
+                avatar_url = COALESCE(?, avatar_url),
+                anonymous_id = COALESCE(?, anonymous_id),
+                last_login_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (clean_openid, nickname, avatar_url, anonymous_id, timestamp, timestamp, user_id),
+        )
+    elif openid_participant is not None:
+        user_id = str(openid_participant["id"])
+        conn.execute(
+            """
+            UPDATE users
+            SET wechat_unionid = COALESCE(wechat_unionid, ?),
+                nickname = COALESCE(?, nickname),
+                avatar_url = COALESCE(?, avatar_url),
+                anonymous_id = COALESCE(?, anonymous_id),
+                last_login_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (clean_unionid, nickname, avatar_url, anonymous_id, timestamp, timestamp, user_id),
+        )
+    else:
+        user_id = new_id("user")
+        ensure_user(conn, user_id, nickname)
+        conn.execute(
+            f"""
+            UPDATE users
+            SET {openid_column} = ?, wechat_unionid = ?, avatar_url = ?, anonymous_id = ?,
+                role = 'parent', source = ?, status = 'active',
+                last_login_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (clean_openid, clean_unionid, avatar_url, anonymous_id, source, timestamp, timestamp, user_id),
+        )
+
+    return row_to_dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+
 @bp.post("/wechat-login")
 def wechat_login():
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("code") or "").strip()
     nickname = str(payload.get("nickname") or payload.get("nickName") or "").strip() or None
     avatar_url = str(payload.get("avatar_url") or payload.get("avatarUrl") or "").strip() or None
-    anonymous_id = str(payload.get("anonymous_id") or "").strip() or None
-    cloudbase_openid = _trusted_cloudbase_openid()
-    if cloudbase_openid:
+    anonymous_id = str(payload.get("anonymous_id") or payload.get("anon_id") or "").strip() or None
+    cloudbase_identity = _trusted_cloudbase_identity()
+    if cloudbase_identity:
         session = {
-            "openid": cloudbase_openid,
+            "openid": cloudbase_identity["openid"],
+            "unionid": cloudbase_identity["unionid"],
             "dev_fallback": False,
             "identity_source": "cloudbase_header",
         }
@@ -703,56 +930,106 @@ def wechat_login():
             return _wechat_error_response(exc)
 
     openid = session["openid"]
+    unionid = str(session.get("unionid") or "").strip() or None
     timestamp = now_iso()
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM users WHERE wechat_openid = ?", (openid,)).fetchone()
-        if row is None:
-            user_id = new_id("user")
-            ensure_user(conn, user_id, nickname)
-            conn.execute(
-                """
-                UPDATE users
-                SET wechat_openid = ?, avatar_url = ?, anonymous_id = ?,
-                    role = 'parent', source = 'wechat', status = 'active',
-                    last_login_at = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (openid, avatar_url, anonymous_id, timestamp, timestamp, user_id),
+        try:
+            current = _resolve_or_create_wechat_user(
+                conn,
+                openid_column="wechat_openid",
+                openid=openid,
+                unionid=unionid,
+                nickname=nickname,
+                avatar_url=avatar_url,
+                anonymous_id=anonymous_id,
+                source="wechat",
+                timestamp=timestamp,
             )
-        else:
-            try:
-                participant = _participant_quick_login_row(conn, row)
-            except IdentityLifecycleError as exc:
-                return _identity_error_response(exc)
-            user_id = participant["id"]
-            conn.execute(
-                """
-                UPDATE users
-                SET nickname = COALESCE(?, nickname),
-                    avatar_url = COALESCE(?, avatar_url),
-                    anonymous_id = COALESCE(?, anonymous_id),
-                    last_login_at = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (nickname, avatar_url, anonymous_id, timestamp, timestamp, user_id),
-            )
+        except IdentityLifecycleError as exc:
+            return _identity_error_response(exc)
+        user_id = current["id"]
         register_claim_candidate(conn, user_id, anonymous_id)
-        current = row_to_dict(
-            conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-        )
         pending_logout_resolved, pending_logout_user_mismatch = _apply_pending_logout(
             conn, current, payload
         )
         conn.commit()
-        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        refreshed = row_to_dict(
+            conn.execute(
+                "SELECT id, username, role, nickname, anonymous_id, avatar_url, status, must_change_password, auth_epoch FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        )
 
-    user = _public_user(row_to_dict(row))
+    user = _public_user(refreshed)
     return ok(
         {
             "token": generate_auth_token(user),
             "user": user,
             "dev_fallback": bool(session.get("dev_fallback")),
             "identity_source": session.get("identity_source") or "jscode2session",
+            "pending_logout_resolved": pending_logout_resolved,
+            "pending_logout_user_mismatch": pending_logout_user_mismatch,
+        }
+    )
+
+
+@bp.post("/wechat-h5-login")
+def wechat_h5_login():
+    """微信服务号 H5 OAuth2 登录，按 wechat_unionid -> wechat_oa_openid 两级归并与小程序同账号互通。"""
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求体必须是 JSON 对象", status=400)
+    code = str(payload.get("code") or "").strip()
+    if not code:
+        return fail("validation_error", "缺少微信服务号 OAuth2 授权凭证", status=400)
+    nickname = str(payload.get("nickname") or payload.get("nickName") or "").strip() or None
+    avatar_url = str(payload.get("avatar_url") or payload.get("avatarUrl") or "").strip() or None
+    anon_id = str(payload.get("anon_id") or payload.get("anonymous_id") or "").strip() or None
+
+    try:
+        session = _exchange_wechat_oa_code(code)
+    except WechatAuthError as exc:
+        return _wechat_error_response(exc)
+
+    oa_openid = session["openid"]
+    unionid = str(session.get("unionid") or "").strip() or None
+    timestamp = now_iso()
+    with get_connection() as conn:
+        try:
+            current = _resolve_or_create_wechat_user(
+                conn,
+                openid_column="wechat_oa_openid",
+                openid=oa_openid,
+                unionid=unionid,
+                nickname=nickname,
+                avatar_url=avatar_url,
+                anonymous_id=anon_id,
+                source="wechat_h5",
+                timestamp=timestamp,
+            )
+        except IdentityLifecycleError as exc:
+            return _identity_error_response(exc)
+        user_id = current["id"]
+        register_claim_candidate(conn, user_id, anon_id)
+        pending_logout_resolved, pending_logout_user_mismatch = _apply_pending_logout(
+            conn, current, payload
+        )
+        conn.commit()
+        refreshed = row_to_dict(
+            conn.execute(
+                "SELECT id, username, role, nickname, anonymous_id, avatar_url, status, must_change_password, auth_epoch FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        )
+
+    user = _public_user(refreshed)
+    return ok(
+        {
+            "token": generate_auth_token(user),
+            "user": user,
+            "anon_id": anon_id or user.get("anonymous_id"),
+            "dev_fallback": bool(session.get("dev_fallback")),
+            "identity_source": session.get("identity_source") or "wechat_oa_oauth2",
             "pending_logout_resolved": pending_logout_resolved,
             "pending_logout_user_mismatch": pending_logout_user_mismatch,
         }

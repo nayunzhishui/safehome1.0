@@ -253,6 +253,8 @@ class Config:
     DEFAULT_PAGE_SIZE = 50
     WECHAT_APPID = os.environ.get("WECHAT_APPID", "").strip()
     WECHAT_SECRET = os.environ.get("WECHAT_SECRET", "").strip()
+    WECHAT_OA_APPID = os.environ.get("WECHAT_OA_APPID", "").strip()
+    WECHAT_OA_SECRET = os.environ.get("WECHAT_OA_SECRET", "").strip()
     CLOUDBASE_ACCESS_TOKEN_PATH = os.environ.get(
         "CLOUDBASE_ACCESS_TOKEN_PATH", "/.tencentcloudbase/wx/cloudbase_access_token"
     ).strip()
