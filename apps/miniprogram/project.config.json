@@ -41,12 +41,7 @@
   },
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [
-      {
-        "type": "file",
-        "value": "services/api-contract.generated.js"
-      }
-    ],
+    "ignore": [],
     "include": []
   },
   "editorSetting": {}

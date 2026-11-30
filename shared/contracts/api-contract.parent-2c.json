@@ -1,0 +1,7415 @@
+{
+  "schema": "safehome.api-contract.v1",
+  "version": "2026-08-26.f24",
+  "base_path": "/api",
+  "compatibility_policy": {
+    "additive_fields_allowed": true,
+    "deprecated_parameter_notice_days": 90,
+    "error_envelope": "standard",
+    "request_id_header": "X-Request-ID",
+    "rollback": "restore_previous_contract_snapshot_and_module_adapter_without_changing_public_urls"
+  },
+  "endpoints": [
+    {
+      "operation_id": "assessments.list_assessment_results.get",
+      "method": "GET",
+      "path": "/api/assessment-results",
+      "handler": "assessments.list_assessment_results",
+      "module": "routes.assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "limit",
+          "page",
+          "page_size",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": {
+          "page": "page",
+          "page_size": "page_size",
+          "max_page_size": 100,
+          "response": [
+            "items",
+            "page",
+            "page_size",
+            "total",
+            "has_more"
+          ],
+          "deprecated_aliases": [
+            {
+              "name": "limit",
+              "replacement": "page_size",
+              "remove_after": "2026-10-31"
+            }
+          ]
+        },
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.assessments.list_assessment_results.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "assessments.create_assessment_result.post",
+      "method": "POST",
+      "path": "/api/assessment-results",
+      "handler": "assessments.create_assessment_result",
+      "module": "routes.assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "answers",
+          "client_submission_id",
+          "nickname",
+          "result_summary",
+          "worksheet_id"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.assessments.create_assessment_result.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "assessment_not_enabled",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "missing_fields",
+        "not_found",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "assessments.get_assessment_result.get",
+      "method": "GET",
+      "path": "/api/assessment-results/<result_id>",
+      "handler": "assessments.get_assessment_result",
+      "module": "routes.assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "result_id"
+        ],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.assessments.get_assessment_result.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "assessments.get_assessment_exploratory_analysis.get",
+      "method": "GET",
+      "path": "/api/assessment-results/<result_id>/exploratory-analysis",
+      "handler": "assessments.get_assessment_exploratory_analysis",
+      "module": "routes.assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "result_id"
+        ],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.assessments.get_assessment_exploratory_analysis.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "assessments.get_assessment_profile_position.get",
+      "method": "GET",
+      "path": "/api/assessment-results/<result_id>/profile-position",
+      "handler": "assessments.get_assessment_profile_position",
+      "module": "routes.assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "result_id"
+        ],
+        "query_parameters": [
+          "model_id",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.assessments.get_assessment_profile_position.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "assessments.list_assessments.get",
+      "method": "GET",
+      "path": "/api/assessments",
+      "handler": "assessments.list_assessments",
+      "module": "routes.assessments",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "audience_class",
+          "category",
+          "q",
+          "query",
+          "reflex_node"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.assessments.list_assessments.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "assessments.get_assessment.get",
+      "method": "GET",
+      "path": "/api/assessments/<worksheet_id>",
+      "handler": "assessments.get_assessment",
+      "module": "routes.assessments",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "worksheet_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.assessments.get_assessment.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "not_found"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.bind_phone.post",
+      "method": "POST",
+      "path": "/api/auth/bind-phone",
+      "handler": "auth.bind_phone",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "code"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.bind_phone.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "backend_role_quick_login_forbidden",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "phone_account_conflict",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.auth_capabilities.get",
+      "method": "GET",
+      "path": "/api/auth/capabilities",
+      "handler": "auth.auth_capabilities",
+      "module": "routes.auth",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.auth_capabilities.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.change_password.post",
+      "method": "POST",
+      "path": "/api/auth/change-password",
+      "handler": "auth.change_password",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "current_password",
+          "new_password"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.change_password.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "invalid_credentials",
+        "password_reuse_forbidden",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.data_claim.post",
+      "method": "POST",
+      "path": "/api/auth/data-claim",
+      "handler": "auth.data_claim",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "claim_id",
+          "confirm",
+          "expected_version"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": true,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.data_claim.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "claim_unavailable",
+        "forbidden",
+        "http_error",
+        "idempotency_key_required",
+        "internal_error",
+        "not_found",
+        "rate_limit_unavailable",
+        "rate_limited",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.data_claim_preview.get",
+      "method": "GET",
+      "path": "/api/auth/data-claim-preview",
+      "handler": "auth.data_claim_preview",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.data_claim_preview.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.get_identity_status.get",
+      "method": "GET",
+      "path": "/api/auth/identity-status",
+      "handler": "auth.get_identity_status",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.get_identity_status.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.identity_unbind.post",
+      "method": "POST",
+      "path": "/api/auth/identity-unbind",
+      "handler": "auth.identity_unbind",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "confirm",
+          "expected_auth_epoch",
+          "identity_type"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.identity_unbind.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.login.post",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "handler": "auth.login",
+      "module": "routes.auth",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_identity_match_before_pending_logout_revoke",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "anonymous_id",
+          "password",
+          "pending_logout_auth_epoch",
+          "pending_logout_user_id",
+          "revoke_previous_sessions",
+          "username"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.login.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "account_inactive",
+        "account_locked",
+        "http_error",
+        "internal_error",
+        "invalid_credentials",
+        "temporary_credential_expired"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.logout.post",
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "handler": "auth.logout",
+      "module": "routes.auth",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "optional_bearer_revoke_all_account_tokens_idempotent",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.logout.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.me.get",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "handler": "auth.me",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.me.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.update_me.post",
+      "method": "POST",
+      "path": "/api/auth/me",
+      "handler": "auth.update_me",
+      "module": "routes.auth",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "nickname"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.update_me.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.phone_login.post",
+      "method": "POST",
+      "path": "/api/auth/phone-login",
+      "handler": "auth.phone_login",
+      "module": "routes.auth",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_identity_match_before_pending_logout_revoke",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "anonymous_id",
+          "code",
+          "pending_logout_auth_epoch",
+          "pending_logout_user_id",
+          "revoke_previous_sessions"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.phone_login.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "phone_account_conflict",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.register.post",
+      "method": "POST",
+      "path": "/api/auth/register",
+      "handler": "auth.register",
+      "module": "routes.auth",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "anonymous_id",
+          "nickname",
+          "password",
+          "phone_or_email",
+          "role",
+          "username"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.register.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "student_entry_disabled",
+        "username_exists",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "auth.wechat_login.post",
+      "method": "POST",
+      "path": "/api/auth/wechat-login",
+      "handler": "auth.wechat_login",
+      "module": "routes.auth",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_identity_match_before_pending_logout_revoke",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "anonymous_id",
+          "avatarUrl",
+          "avatar_url",
+          "code",
+          "nickName",
+          "nickname",
+          "pending_logout_auth_epoch",
+          "pending_logout_user_id",
+          "revoke_previous_sessions"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.auth.wechat_login.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "validation_error",
+        "wechat_login_config_missing"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "cards.get_quick_cards.get",
+      "method": "GET",
+      "path": "/api/cards/quick",
+      "handler": "cards.get_quick_cards",
+      "module": "routes.cards",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.cards.get_quick_cards.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "quick_card_config_invalid"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "cards.recommend.get",
+      "method": "GET",
+      "path": "/api/cards/recommend",
+      "handler": "cards.recommend",
+      "module": "routes.cards",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "limit",
+          "tags"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.cards.recommend.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "checkins.list_checkins.get",
+      "method": "GET",
+      "path": "/api/checkins",
+      "handler": "checkins.list_checkins",
+      "module": "routes.checkins",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "completed",
+          "limit",
+          "page",
+          "page_size",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": {
+          "page": "page",
+          "page_size": "page_size",
+          "max_page_size": 100,
+          "response": [
+            "items",
+            "page",
+            "page_size",
+            "total",
+            "has_more"
+          ],
+          "deprecated_aliases": [
+            {
+              "name": "limit",
+              "replacement": "page_size",
+              "remove_after": "2026-10-31"
+            }
+          ]
+        },
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.checkins.list_checkins.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "checkins.create_checkin.post",
+      "method": "POST",
+      "path": "/api/checkins",
+      "handler": "checkins.create_checkin",
+      "module": "routes.checkins",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "after_thermometer_id",
+          "before_thermometer_id",
+          "card_id",
+          "client_submission_id",
+          "completed",
+          "diary_id",
+          "emotion_after",
+          "emotion_before",
+          "helpfulness_rating",
+          "nickname",
+          "reflection",
+          "skip_reason",
+          "source_recommendation_id"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.checkins.create_checkin.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "card_not_available",
+        "forbidden",
+        "http_error",
+        "idempotency_conflict",
+        "idempotency_state_conflict",
+        "internal_error",
+        "missing_fields",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "commerce.list_my_entitlements.get",
+      "method": "GET",
+      "path": "/api/commerce/entitlements/me",
+      "handler": "commerce.list_my_entitlements",
+      "module": "routes.commerce",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.commerce.list_my_entitlements.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "commerce.create_order_route.post",
+      "method": "POST",
+      "path": "/api/commerce/orders",
+      "handler": "commerce.create_order_route",
+      "module": "routes.commerce",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.commerce.create_order_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "age_verification_required",
+        "commerce_not_available",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "commerce.get_order_route.get",
+      "method": "GET",
+      "path": "/api/commerce/orders/<order_id>",
+      "handler": "commerce.get_order_route",
+      "module": "routes.commerce",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "order_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.commerce.get_order_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "commerce.list_skus.get",
+      "method": "GET",
+      "path": "/api/commerce/skus",
+      "handler": "commerce.list_skus",
+      "module": "routes.commerce",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.commerce.list_skus.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "consent.list_consent_records.get",
+      "method": "GET",
+      "path": "/api/consent",
+      "handler": "consent.list_consent_records",
+      "module": "routes.consent",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_self_only_consent_event_history",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.consent.list_consent_records.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "consent_self_only",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "consent.create_consent_record.post",
+      "method": "POST",
+      "path": "/api/consent",
+      "handler": "consent.create_consent_record",
+      "module": "routes.consent",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "authenticated_self_only_consent_event_history",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "agreed",
+          "consent_type",
+          "consent_version",
+          "evidence_ref",
+          "expected_latest_id",
+          "processor",
+          "purpose",
+          "reason",
+          "subject_id",
+          "text_hash",
+          "user_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.consent.create_consent_record.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "age_verification_required",
+        "consent_self_only",
+        "consent_version_conflict",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "minor_safeguards_required",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_content_library.get",
+      "method": "GET",
+      "path": "/api/content-map/library",
+      "handler": "content_map.get_content_library",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "scene"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_content_library.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_next_step.get",
+      "method": "GET",
+      "path": "/api/content-map/next-step",
+      "handler": "content_map.get_next_step",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "id",
+          "risk_level"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_next_step.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "not_found",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_perfectionism_grid.get",
+      "method": "GET",
+      "path": "/api/content-map/perfectionism-grid",
+      "handler": "content_map.get_perfectionism_grid",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_perfectionism_grid.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_phrase_library.get",
+      "method": "GET",
+      "path": "/api/content-map/phrases",
+      "handler": "content_map.get_phrase_library",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "scene"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_phrase_library.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_poster_manifest.get",
+      "method": "GET",
+      "path": "/api/content-map/posters",
+      "handler": "content_map.get_poster_manifest",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_poster_manifest.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_poster_image.get",
+      "method": "GET",
+      "path": "/api/content-map/posters/<edition>/<filename>",
+      "handler": "content_map.get_poster_image",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "edition",
+          "filename"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_poster_image.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "not_found"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_scale_explainers.get",
+      "method": "GET",
+      "path": "/api/content-map/scale-explainers",
+      "handler": "content_map.get_scale_explainers",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "worksheet_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_scale_explainers.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_scale_explainer_video.get",
+      "method": "GET",
+      "path": "/api/content-map/scale-explainers/<explainer_id>/video",
+      "handler": "content_map.get_scale_explainer_video",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "explainer_id"
+        ],
+        "query_parameters": [
+          "orientation"
+        ],
+        "body_fields": [],
+        "headers": [
+          "Range"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_scale_explainer_video.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "not_found",
+        "range_not_satisfiable",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.post_writing_feedback.post",
+      "method": "POST",
+      "path": "/api/content-map/writing-feedback",
+      "handler": "content_map.post_writing_feedback",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.post_writing_feedback.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "rate_limit_unavailable",
+        "rate_limited",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "courses.list_courses.get",
+      "method": "GET",
+      "path": "/api/courses",
+      "handler": "courses.list_courses",
+      "module": "routes.courses",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.courses.list_courses.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "courses.get_course.get",
+      "method": "GET",
+      "path": "/api/courses/<course_id>",
+      "handler": "courses.get_course",
+      "module": "routes.courses",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "course_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.courses.get_course.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "not_found"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "courses.get_course_progress.get",
+      "method": "GET",
+      "path": "/api/courses/<course_id>/progress",
+      "handler": "courses.get_course_progress",
+      "module": "routes.courses",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "course_id"
+        ],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.courses.get_course_progress.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "courses.save_course_progress.post",
+      "method": "POST",
+      "path": "/api/courses/<course_id>/progress",
+      "handler": "courses.save_course_progress",
+      "module": "routes.courses",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "course_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [
+          "courses",
+          "version"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.courses.save_course_progress.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "invalid_completed_section_count",
+        "invalid_course_progress_status",
+        "invalid_knowledge_check",
+        "invalid_linked_card",
+        "invalid_transfer_task_status",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "courses.list_course_pathways.get",
+      "method": "GET",
+      "path": "/api/courses/pathways",
+      "handler": "courses.list_course_pathways",
+      "module": "routes.courses",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.courses.list_course_pathways.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "courses.list_course_progress.get",
+      "method": "GET",
+      "path": "/api/courses/progress",
+      "handler": "courses.list_course_progress",
+      "module": "routes.courses",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.courses.list_course_progress.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "deep_report.generate_report.post",
+      "method": "POST",
+      "path": "/api/deep-report",
+      "handler": "deep_report.generate_report",
+      "module": "routes.deep_report",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.deep_report.generate_report.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "entitlement_required",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_eligible",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "deep_report.get_latest_report.get",
+      "method": "GET",
+      "path": "/api/deep-report/latest",
+      "handler": "deep_report.get_latest_report",
+      "module": "routes.deep_report",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.deep_report.get_latest_report.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "entitlement_required",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "deep_report.get_preview.get",
+      "method": "GET",
+      "path": "/api/deep-report/preview",
+      "handler": "deep_report.get_preview",
+      "module": "routes.deep_report",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.deep_report.get_preview.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "diaries.list_diaries.get",
+      "method": "GET",
+      "path": "/api/diaries",
+      "handler": "diaries.list_diaries",
+      "module": "routes.diaries",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "date",
+          "limit",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [
+          "X-Admin-Token"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.diaries.list_diaries.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "diaries.create_diary.post",
+      "method": "POST",
+      "path": "/api/diaries",
+      "handler": "diaries.create_diary",
+      "module": "routes.diaries",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "automatic_thought",
+          "behavior",
+          "body_sensation",
+          "child_emotion",
+          "child_emotion_intensity",
+          "client_submission_id",
+          "event_description",
+          "event_time",
+          "goal_id",
+          "nickname",
+          "parent_emotion",
+          "parent_emotion_intensity",
+          "raw_text",
+          "scene"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.diaries.create_diary.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "idempotency_conflict",
+        "idempotency_state_conflict",
+        "internal_error",
+        "missing_fields",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "emotion_thermometer.create_emotion_thermometer_record.post",
+      "method": "POST",
+      "path": "/api/emotion-thermometer",
+      "handler": "emotion_thermometer.create_emotion_thermometer_record",
+      "module": "routes.emotion_thermometer",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "arousal_level",
+          "brief_text",
+          "control_level",
+          "created_at",
+          "emotion_label",
+          "intensity_level",
+          "nickname",
+          "valence_level"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.emotion_thermometer.create_emotion_thermometer_record.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "brief_text_too_long",
+        "emotion_label_too_long",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "invalid_arousal_level",
+        "invalid_control_level",
+        "invalid_created_at",
+        "invalid_intensity_level",
+        "invalid_valence_level",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "emotion_thermometer.get_emotion_thermometer_day.get",
+      "method": "GET",
+      "path": "/api/emotion-thermometer/day",
+      "handler": "emotion_thermometer.get_emotion_thermometer_day",
+      "module": "routes.emotion_thermometer",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "date",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.emotion_thermometer.get_emotion_thermometer_day.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "invalid_date",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "family.create_bind_code.post",
+      "method": "POST",
+      "path": "/api/family/create-bind-code",
+      "handler": "family.create_bind_code",
+      "module": "routes.family",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "relation_label"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.family.create_bind_code.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "family.members.get",
+      "method": "GET",
+      "path": "/api/family/members",
+      "handler": "family.members",
+      "module": "routes.family",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.family.members.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "family.unbind.delete",
+      "method": "DELETE",
+      "path": "/api/family/unbind",
+      "handler": "family.unbind",
+      "module": "routes.family",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.family.unbind.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "feedback_ledger.list_entries.get",
+      "method": "GET",
+      "path": "/api/feedback-ledger",
+      "handler": "feedback_ledger.list_entries",
+      "module": "routes.feedback_ledger",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "source_id",
+          "source_type"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.feedback_ledger.list_entries.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "feedback_ledger.create_entry.post",
+      "method": "POST",
+      "path": "/api/feedback-ledger",
+      "handler": "feedback_ledger.create_entry",
+      "module": "routes.feedback_ledger",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.feedback_ledger.create_entry.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "feedback_ledger.apply_entry_action.post",
+      "method": "POST",
+      "path": "/api/feedback-ledger/<entry_id>/actions",
+      "handler": "feedback_ledger.apply_entry_action",
+      "module": "routes.feedback_ledger",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "entry_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": true,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.feedback_ledger.apply_entry_action.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "feedback.generate.post",
+      "method": "POST",
+      "path": "/api/feedback/generate",
+      "handler": "feedback.generate",
+      "module": "routes.feedback",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_research_feedback_write_capability_and_active_assignment",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "diary_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.feedback.generate.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "goals.list_goals.get",
+      "method": "GET",
+      "path": "/api/goals",
+      "handler": "goals.list_goals",
+      "module": "routes.goals",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "status",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.goals.list_goals.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "goals.create_goal.post",
+      "method": "POST",
+      "path": "/api/goals",
+      "handler": "goals.create_goal",
+      "module": "routes.goals",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "client_submission_id",
+          "motivation",
+          "nickname",
+          "scene",
+          "smart_goal",
+          "start_date",
+          "status"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.goals.create_goal.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "idempotency_conflict",
+        "idempotency_state_conflict",
+        "internal_error",
+        "missing_fields",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "general_growth.get_growth_overview.get",
+      "method": "GET",
+      "path": "/api/growth/overview",
+      "handler": "general_growth.get_growth_overview",
+      "module": "routes.general_growth",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.general_growth.get_growth_overview.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "insights.get_personal_baseline.get",
+      "method": "GET",
+      "path": "/api/insights/baseline",
+      "handler": "insights.get_personal_baseline",
+      "module": "routes.insights",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.insights.get_personal_baseline.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "insights.get_peer_scene_counts.get",
+      "method": "GET",
+      "path": "/api/insights/peer-scene-counts",
+      "handler": "insights.get_peer_scene_counts",
+      "module": "routes.insights",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "week"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.insights.get_peer_scene_counts.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "journey.get_today_journey.get",
+      "method": "GET",
+      "path": "/api/journey/today",
+      "handler": "journey.get_today_journey",
+      "module": "routes.journey",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.journey.get_today_journey.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "messages.list_messages.get",
+      "method": "GET",
+      "path": "/api/messages",
+      "handler": "messages.list_messages",
+      "module": "routes.messages",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_for_participant_active_assignment_for_researcher_supervisor_full_for_admin",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "limit",
+          "message_type",
+          "page",
+          "page_size",
+          "status",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": {
+          "page": "page",
+          "page_size": "page_size",
+          "max_page_size": 100,
+          "response": [
+            "items",
+            "page",
+            "page_size",
+            "total",
+            "has_more"
+          ],
+          "deprecated_aliases": [
+            {
+              "name": "limit",
+              "replacement": "page_size",
+              "remove_after": "2026-10-31"
+            }
+          ]
+        },
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.messages.list_messages.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "message_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "messages.get_message.get",
+      "method": "GET",
+      "path": "/api/messages/<message_id>",
+      "handler": "messages.get_message",
+      "module": "routes.messages",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_for_participant_active_assignment_for_researcher_supervisor_full_for_admin",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "message_id"
+        ],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.messages.get_message.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "message_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "messages.mark_message_read.post",
+      "method": "POST",
+      "path": "/api/messages/<message_id>/read",
+      "handler": "messages.mark_message_read",
+      "module": "routes.messages",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_for_message_read_state_writes",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "message_id"
+        ],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [
+          "user_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.messages.mark_message_read.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "message_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "messages.mark_all_messages_read.post",
+      "method": "POST",
+      "path": "/api/messages/read-all",
+      "handler": "messages.mark_all_messages_read",
+      "module": "routes.messages",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_for_message_read_state_writes",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [
+          "user_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.messages.mark_all_messages_read.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "message_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "minor_safeguards.guardian_consent.post",
+      "method": "POST",
+      "path": "/api/minor-safeguards/guardian-consent",
+      "handler": "minor_safeguards.guardian_consent",
+      "module": "routes.minor_safeguards",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "agreed",
+          "child_user_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.minor_safeguards.guardian_consent.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "missing_fields",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "minor_safeguards.status.get",
+      "method": "GET",
+      "path": "/api/minor-safeguards/status",
+      "handler": "minor_safeguards.status",
+      "module": "routes.minor_safeguards",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "child_user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.minor_safeguards.status.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.model_info.get",
+      "method": "GET",
+      "path": "/api/model/info",
+      "handler": "profile.model_info",
+      "module": "routes.profile",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.model_info.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "content_load_error",
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "notifications.get_notification_config.get",
+      "method": "GET",
+      "path": "/api/notifications/config",
+      "handler": "notifications.get_notification_config",
+      "module": "routes.notifications",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.notifications.get_notification_config.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "notifications.save_notification_consent.post",
+      "method": "POST",
+      "path": "/api/notifications/consent",
+      "handler": "notifications.save_notification_consent",
+      "module": "routes.notifications",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "decision",
+          "template_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.notifications.save_notification_consent.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "parent_assessments.get_parent_assessment.get",
+      "method": "GET",
+      "path": "/api/parent-assessment",
+      "handler": "parent_assessments.get_parent_assessment",
+      "module": "routes.parent_assessments",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.parent_assessments.get_parent_assessment.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "content_load_error",
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "parent_assessments.create_parent_assessment.post",
+      "method": "POST",
+      "path": "/api/parent-assessments",
+      "handler": "parent_assessments.create_parent_assessment",
+      "module": "routes.parent_assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "client_submission_id",
+          "completed_at",
+          "consent_version",
+          "free_text",
+          "nickname",
+          "participant_code",
+          "raw_text",
+          "reflection_text",
+          "research_consent",
+          "source_channel",
+          "started_at",
+          "study_batch"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.parent_assessments.create_parent_assessment.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "content_load_error",
+        "forbidden",
+        "http_error",
+        "idempotency_conflict",
+        "idempotency_state_conflict",
+        "internal_error",
+        "missing_parent_assessment_answers",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "parent_assessments.get_parent_assessment_result.get",
+      "method": "GET",
+      "path": "/api/parent-assessments/<submission_id>",
+      "handler": "parent_assessments.get_parent_assessment_result",
+      "module": "routes.parent_assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "submission_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.parent_assessments.get_parent_assessment_result.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "parent_assessments.create_parent_report_action.post",
+      "method": "POST",
+      "path": "/api/parent-assessments/<submission_id>/actions",
+      "handler": "parent_assessments.create_parent_report_action",
+      "module": "routes.parent_assessments",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "submission_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [
+          "action_key"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.parent_assessments.create_parent_report_action.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "missing_action_key",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.consent_status.get",
+      "method": "GET",
+      "path": "/api/privacy/consent-status",
+      "handler": "privacy.consent_status",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.consent_status.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.delete_my_data.post",
+      "method": "POST",
+      "path": "/api/privacy/delete-my-data",
+      "handler": "privacy.delete_my_data",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "reason",
+          "user_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.delete_my_data.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.export_my_data.get",
+      "method": "GET",
+      "path": "/api/privacy/export-my-data",
+      "handler": "privacy.export_my_data",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.export_my_data.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.list_privacy_requests.get",
+      "method": "GET",
+      "path": "/api/privacy/requests",
+      "handler": "privacy.list_privacy_requests",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "page",
+          "page_size",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": {
+          "page": "page",
+          "page_size": "page_size",
+          "max_page_size": 100,
+          "response": [
+            "items",
+            "page",
+            "page_size",
+            "total",
+            "has_more"
+          ],
+          "deprecated_aliases": []
+        },
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.list_privacy_requests.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.appeal_privacy_request.post",
+      "method": "POST",
+      "path": "/api/privacy/requests/<request_id>/appeal",
+      "handler": "privacy.appeal_privacy_request",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "request_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.appeal_privacy_request.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.cancel_privacy_request.post",
+      "method": "POST",
+      "path": "/api/privacy/requests/<request_id>/cancel",
+      "handler": "privacy.cancel_privacy_request",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "request_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.cancel_privacy_request.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.revoke_consent.post",
+      "method": "POST",
+      "path": "/api/privacy/revoke-consent",
+      "handler": "privacy.revoke_consent",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "user_id"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.revoke_consent.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "product_events.create_product_event.post",
+      "method": "POST",
+      "path": "/api/product-events",
+      "handler": "product_events.create_product_event",
+      "module": "routes.product_events",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "client_event_id",
+          "event_name",
+          "metadata"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.product_events.create_product_event.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.create_profile.post",
+      "method": "POST",
+      "path": "/api/profile",
+      "handler": "profile.create_profile",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "client_submission_id"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.create_profile.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "assessment_not_in_production_manifest",
+        "content_load_error",
+        "forbidden",
+        "http_error",
+        "idempotency_conflict",
+        "internal_error",
+        "missing_profile_scores",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.get_profile_result.get",
+      "method": "GET",
+      "path": "/api/profile-results/<profile_id>",
+      "handler": "profile.get_profile_result",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "profile_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.get_profile_result.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.list_profile_followups.get",
+      "method": "GET",
+      "path": "/api/profile-results/<profile_id>/followups",
+      "handler": "profile.list_profile_followups",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "profile_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.list_profile_followups.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.create_profile_followup.post",
+      "method": "POST",
+      "path": "/api/profile-results/<profile_id>/followups",
+      "handler": "profile.create_profile_followup",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "profile_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [
+          "fit",
+          "round_no",
+          "state_score",
+          "task_done",
+          "text"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.create_profile_followup.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.list_profile_sandplay.get",
+      "method": "GET",
+      "path": "/api/profile-results/<profile_id>/sandplay",
+      "handler": "profile.list_profile_sandplay",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "profile_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.list_profile_sandplay.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.create_profile_sandplay.post",
+      "method": "POST",
+      "path": "/api/profile-results/<profile_id>/sandplay",
+      "handler": "profile.create_profile_sandplay",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "profile_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [
+          "reflection_text",
+          "scene",
+          "task_title"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.create_profile_sandplay.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "invalid_sandplay_scene",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.get_profile_visuals.get",
+      "method": "GET",
+      "path": "/api/profile-results/<profile_id>/visuals",
+      "handler": "profile.get_profile_visuals",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "profile_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.get_profile_visuals.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "progress_summary.get_profile_trend.get",
+      "method": "GET",
+      "path": "/api/profile-trend",
+      "handler": "progress_summary.get_profile_trend",
+      "module": "routes.progress_summary",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id",
+          "worksheet_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.progress_summary.get_profile_trend.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.get_profile_stats.get",
+      "method": "GET",
+      "path": "/api/profile/stats",
+      "handler": "profile.get_profile_stats",
+      "module": "routes.profile",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.get_profile_stats.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "programs.list_programs.get",
+      "method": "GET",
+      "path": "/api/programs",
+      "handler": "programs.list_programs",
+      "module": "routes.programs",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.programs.list_programs.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "programs.get_program.get",
+      "method": "GET",
+      "path": "/api/programs/<program_id>",
+      "handler": "programs.get_program",
+      "module": "routes.programs",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "program_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.programs.get_program.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "not_found"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "programs.list_program_entries.get",
+      "method": "GET",
+      "path": "/api/programs/<program_id>/entries",
+      "handler": "programs.list_program_entries",
+      "module": "routes.programs",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "program_id"
+        ],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.programs.list_program_entries.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "programs.create_program_entry.post",
+      "method": "POST",
+      "path": "/api/programs/<program_id>/entries",
+      "handler": "programs.create_program_entry",
+      "module": "routes.programs",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "program_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [
+          "adverse_response",
+          "analysis_consent",
+          "answers",
+          "boundary_notice",
+          "distress_after",
+          "distress_before",
+          "nickname",
+          "participation_status",
+          "programs",
+          "recommendation_source",
+          "reflection",
+          "session_no"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.programs.create_program_entry.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "invalid_distress_score",
+        "invalid_participation_status",
+        "invalid_recommendation_source",
+        "invalid_session",
+        "not_found",
+        "program_not_approved",
+        "reflection_too_long",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "progress_summary.get_progress_summary.get",
+      "method": "GET",
+      "path": "/api/progress-summary",
+      "handler": "progress_summary.get_progress_summary",
+      "module": "routes.progress_summary",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "range",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.progress_summary.get_progress_summary.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "profile.check_risk.post",
+      "method": "POST",
+      "path": "/api/risk/check",
+      "handler": "profile.check_risk",
+      "module": "routes.profile",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "free_text",
+          "raw_text",
+          "source",
+          "text"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.profile.check_risk.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "content_load_error",
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "supportive_review.get_guide_route.get",
+      "method": "GET",
+      "path": "/api/supportive-review/guide",
+      "handler": "supportive_review.get_guide_route",
+      "module": "routes.supportive_review",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent",
+          "student"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "participant_blank_self_review_guide_content_only",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.supportive_review.get_guide_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "supportive_review.get_reviews_route.get",
+      "method": "GET",
+      "path": "/api/supportive-review/reviews",
+      "handler": "supportive_review.get_reviews_route",
+      "module": "routes.supportive_review",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent",
+          "student"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "participant_owned_self_review_records_only_no_staff_access",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.supportive_review.get_reviews_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "supportive_review.post_review_route.post",
+      "method": "POST",
+      "path": "/api/supportive-review/reviews",
+      "handler": "supportive_review.post_review_route",
+      "module": "routes.supportive_review",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent",
+          "student"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "participant_owned_self_review_records_only_no_staff_access",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "question",
+          "question_history",
+          "topic_id"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": true,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.supportive_review.post_review_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "idempotency_conflict",
+        "internal_error",
+        "invalid_idempotency_key",
+        "missing_idempotency_key",
+        "not_found",
+        "review_limit_reached",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "supportive_review.delete_review_route.delete",
+      "method": "DELETE",
+      "path": "/api/supportive-review/reviews/<review_id>",
+      "handler": "supportive_review.delete_review_route",
+      "module": "routes.supportive_review",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent",
+          "student"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "participant_owned_self_review_records_only_no_staff_access",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "review_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.supportive_review.delete_review_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "supportive_review.get_review_route.get",
+      "method": "GET",
+      "path": "/api/supportive-review/reviews/<review_id>",
+      "handler": "supportive_review.get_review_route",
+      "module": "routes.supportive_review",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent",
+          "student"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "participant_owned_self_review_records_only_no_staff_access",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "review_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.supportive_review.get_review_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "supportive_review.patch_review_route.patch",
+      "method": "PATCH",
+      "path": "/api/supportive-review/reviews/<review_id>",
+      "handler": "supportive_review.patch_review_route",
+      "module": "routes.supportive_review",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "parent",
+          "student"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "participant_owned_self_review_records_only_no_staff_access",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "review_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [
+          "data",
+          "expected_version",
+          "section"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.supportive_review.patch_review_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "experiment_required",
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized",
+        "validation_error",
+        "version_conflict"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "thermometer_anchors.get_anchors.get",
+      "method": "GET",
+      "path": "/api/thermometer-anchors",
+      "handler": "thermometer_anchors.get_anchors",
+      "module": "routes.thermometer_anchors",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.thermometer_anchors.get_anchors.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "thermometer_anchors.save_my_anchors.put",
+      "method": "PUT",
+      "path": "/api/thermometer-anchors/me",
+      "handler": "thermometer_anchors.save_my_anchors",
+      "module": "routes.thermometer_anchors",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.thermometer_anchors.save_my_anchors.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "progress_summary.get_training_effectiveness.get",
+      "method": "GET",
+      "path": "/api/training-effectiveness",
+      "handler": "progress_summary.get_training_effectiveness",
+      "module": "routes.progress_summary",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "range",
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.progress_summary.get_training_effectiveness.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "training_plan.get_training_plan.get",
+      "method": "GET",
+      "path": "/api/training-plan",
+      "handler": "training_plan.get_training_plan",
+      "module": "routes.training_plan",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.training_plan.get_training_plan.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "training_plan.save_training_plan_assignment.post",
+      "method": "POST",
+      "path": "/api/training-plan/assignment",
+      "handler": "training_plan.save_training_plan_assignment",
+      "module": "routes.training_plan",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.training_plan.save_training_plan_assignment.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "training_plan.get_training_recommendation_snapshot.get",
+      "method": "GET",
+      "path": "/api/training-plan/recommendation-snapshots/<snapshot_id>",
+      "handler": "training_plan.get_training_recommendation_snapshot",
+      "module": "routes.training_plan",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "snapshot_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.training_plan.get_training_recommendation_snapshot.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "training_plan.replay_training_recommendation.post",
+      "method": "POST",
+      "path": "/api/training-plan/recommendations/replay",
+      "handler": "training_plan.replay_training_recommendation",
+      "module": "routes.training_plan",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "idempotency_key",
+          "source_result_id",
+          "strategy_version"
+        ],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.training_plan.replay_training_recommendation.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "reports.weekly_report.get",
+      "method": "GET",
+      "path": "/api/weekly-report",
+      "handler": "reports.weekly_report",
+      "module": "routes.reports",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id",
+          "week_start"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.reports.weekly_report.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "healthz.get",
+      "method": "GET",
+      "path": "/healthz",
+      "handler": "healthz",
+      "module": "app",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "health",
+        "request_id": true,
+        "data_contract": "app.healthz.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "readyz.get",
+      "method": "GET",
+      "path": "/readyz",
+      "handler": "readyz",
+      "module": "app",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "health",
+        "request_id": true,
+        "data_contract": "app.readyz.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    }
+  ],
+  "audience": "parent-2c"
+}

@@ -4660,6 +4660,68 @@
       }
     },
     {
+      "operation_id": "cards.get_card_detail.get",
+      "method": "GET",
+      "path": "/api/cards/<card_id>",
+      "handler": "cards.get_card_detail",
+      "module": "routes.cards",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "role_scoped",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "card_id"
+        ],
+        "query_parameters": [
+          "include_unapproved"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.cards.get_card_detail.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
       "operation_id": "cards.get_quick_cards.get",
       "method": "GET",
       "path": "/api/cards/quick",
@@ -5727,6 +5789,59 @@
       }
     },
     {
+      "operation_id": "content_map.get_perfectionism_grid.get",
+      "method": "GET",
+      "path": "/api/content-map/perfectionism-grid",
+      "handler": "content_map.get_perfectionism_grid",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_perfectionism_grid.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
       "operation_id": "content_map.get_phrase_library.get",
       "method": "GET",
       "path": "/api/content-map/phrases",
@@ -5883,6 +5998,179 @@
         "http_error",
         "internal_error",
         "not_found"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_scale_explainers.get",
+      "method": "GET",
+      "path": "/api/content-map/scale-explainers",
+      "handler": "content_map.get_scale_explainers",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "worksheet_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_scale_explainers.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_scale_explainer_video.get",
+      "method": "GET",
+      "path": "/api/content-map/scale-explainers/<explainer_id>/video",
+      "handler": "content_map.get_scale_explainer_video",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "explainer_id"
+        ],
+        "query_parameters": [
+          "orientation"
+        ],
+        "body_fields": [],
+        "headers": [
+          "Range"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.get_scale_explainer_video.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "not_found",
+        "range_not_satisfiable",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "content_map.post_writing_feedback.post",
+      "method": "POST",
+      "path": "/api/content-map/writing-feedback",
+      "handler": "content_map.post_writing_feedback",
+      "module": "routes.content_map",
+      "access": {
+        "mode": "public",
+        "roles": [
+          "public"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "not_applicable_or_development_legacy",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.content_map.post_writing_feedback.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "http_error",
+        "internal_error",
+        "rate_limit_unavailable",
+        "rate_limited",
+        "validation_error"
       ],
       "enum_refs": [],
       "deprecation": {

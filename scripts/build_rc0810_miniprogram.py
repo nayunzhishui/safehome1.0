@@ -57,8 +57,7 @@ def copy_source(output: Path, excluded: set[str]) -> None:
         page_stem = relative.rsplit(".", 1)[0]
         if page_stem in excluded:
             continue
-        # The generated API contract is never loaded at runtime and would push the main package past 2 MB.
-        if relative in {"project.private.config.json", "project.config.json", "app.json", "services/api-contract.generated.js"}:
+        if relative in {"project.private.config.json", "project.config.json", "app.json"}:
             continue
         target = output / relative
         target.parent.mkdir(parents=True, exist_ok=True)

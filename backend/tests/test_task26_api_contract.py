@@ -1,9 +1,14 @@
 import importlib.util
+from contextlib import nullcontext
 import inspect
 import json
+import os
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -46,8 +51,98 @@ def test_contract_inventory_and_generated_artifacts_match_flask(tmp_path, monkey
     assert len(contract["endpoints"]) >= 130
     assert len({item["operation_id"] for item in contract["endpoints"]}) == len(contract["endpoints"])
     assert builder.generated_files(contract)[builder.TS_PATH] == builder.TS_PATH.read_text(encoding="utf-8")
-    assert builder.generated_files(contract)[builder.MINIPROGRAM_PATH] == builder.MINIPROGRAM_PATH.read_text(encoding="utf-8")
+    assert builder.generated_files(contract)[builder.PARENT_2C_PATH] == builder.PARENT_2C_PATH.read_text(encoding="utf-8")
     assert builder.generated_files(contract)[builder.DOC_PATH] == builder.DOC_PATH.read_text(encoding="utf-8")
+
+
+def test_parent_2c_contract_excludes_internal_endpoints():
+    builder = _load_script("build_api_contract")
+    contract = json.loads(builder.CONTRACT_PATH.read_text(encoding="utf-8"))
+    parent_contract = json.loads(builder.PARENT_2C_PATH.read_text(encoding="utf-8"))
+    assert parent_contract["audience"] == "parent-2c"
+    assert 0 < len(parent_contract["endpoints"]) < len(contract["endpoints"])
+    assert not list((PROJECT_ROOT / "apps" / "miniprogram").rglob("api-contract.generated.js"))
+    internal_paths = re.compile(
+        r"/api/(?:admin|research|ai-qa|therapeutic-assessment|offline-benchmarks|"
+        r"operations-governance|security(?:-controls)?|reliability|ux-governance|"
+        r"relationship-pilot|supervision|content-review|risk-review|showcase-access)(?:/|$)"
+        r"|/admin(?:/|-|$)|/api/profile-results/[^/]+/reviews?(?:/|$)"
+        r"|/api/auth/(?:owner-claim|accounts)(?:/|$)"
+    )
+    for endpoint in parent_contract["endpoints"]:
+        assert endpoint in contract["endpoints"]
+        assert endpoint["access"]["mode"] == "public" or "parent" in endpoint["access"]["roles"]
+        assert not internal_paths.search(endpoint["path"]), endpoint["path"]
+    operations = {(endpoint["method"], endpoint["path"]) for endpoint in parent_contract["endpoints"]}
+    assert {
+        ("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/goals"),
+        ("POST", "/api/diaries"), ("POST", "/api/feedback/generate"),
+        ("GET", "/api/cards/recommend"), ("POST", "/api/checkins"),
+        ("GET", "/api/weekly-report"), ("POST", "/api/privacy/delete-my-data"),
+        ("POST", "/api/supportive-review/reviews"),
+    } <= operations
+
+
+@pytest.mark.parametrize("audience", ["all", "parent-2c"])
+def test_contract_cli_checks_selected_artifacts(tmp_path, monkeypatch, audience):
+    builder = _load_script("build_api_contract")
+    contract = json.loads(builder.CONTRACT_PATH.read_text(encoding="utf-8"))
+    for name in ["CONTRACT_PATH", "TS_PATH", "PARENT_2C_PATH", "DOC_PATH"]:
+        monkeypatch.setattr(builder, name, tmp_path / getattr(builder, name).name)
+    monkeypatch.setattr(builder, "ROOT", tmp_path)
+    monkeypatch.setattr(builder, "_load_runtime_app", lambda: nullcontext(None))
+    monkeypatch.setattr(builder, "build_contract", lambda app: contract)
+    arguments = ["build_api_contract.py"] + (["--audience", audience] if audience != "all" else [])
+    monkeypatch.setattr(sys, "argv", arguments)
+    assert builder.main() == 0
+    files = builder.generated_files(contract, audience=audience)
+    assert set(tmp_path.iterdir()) == set(files)
+    assert len(files) == (4 if audience == "all" else 1)
+    monkeypatch.setattr(sys, "argv", arguments + ["--check"])
+    assert builder.main() == 0
+    builder.PARENT_2C_PATH.write_text("{}", encoding="utf-8")
+    assert builder.main() == 1
+
+
+@pytest.mark.parametrize("temp_variable", ["TMP", "TEMP", None])
+def test_runtime_contract_database_uses_selected_temp_root_and_cleans_on_error(tmp_path, monkeypatch, temp_variable):
+    builder = _load_script("build_api_contract")
+    monkeypatch.setattr(builder, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setitem(sys.modules, "app", SimpleNamespace(app=object()))
+    for name in ["APP_ENV", "DB_PROVIDER", "DATABASE_PATH", "CONTENT_DIR"]:
+        monkeypatch.setenv(name, os.environ.get(name, ""))
+    monkeypatch.delenv("TMP", raising=False)
+    monkeypatch.delenv("TEMP", raising=False)
+    temp_root = tmp_path
+    if temp_variable:
+        temp_root = tmp_path / "temporary"
+        temp_root.mkdir()
+        monkeypatch.setenv(temp_variable, str(temp_root))
+    with pytest.raises(RuntimeError, match="contract failure"):
+        with builder._load_runtime_app():
+            database_path = Path(os.environ["DATABASE_PATH"])
+            assert database_path.parent.parent == temp_root
+            assert os.environ["DB_PROVIDER"] == "sqlite"
+            database_path.write_bytes(b"temporary database")
+            raise RuntimeError("contract failure")
+    assert not database_path.parent.exists()
+    assert not list(tmp_path.rglob("safehome.sqlite3"))
+
+
+def test_miniprogram_endpoint_references_and_error_keys_remain_valid():
+    root = PROJECT_ROOT / "apps" / "miniprogram"
+    source = (root / "services" / "api.js").read_text(encoding="utf-8")
+    endpoint_block = re.search(r"const API_ENDPOINTS = \{(.*?)\n\};", source, re.S).group(1)
+    endpoint_keys = set(re.findall(r"^  (\w+):", endpoint_block, re.M))
+    error_block = re.search(r"const ERROR_MESSAGES_BY_CODE = \{(.*?)\n\};", source, re.S).group(1)
+    error_keys = re.findall(r"^  (\w+):", error_block, re.M)
+    assert len(error_keys) == len(set(error_keys))
+    assert error_keys.count("account_inactive") == 1
+    for directory in ["pages", "components", "utils", "services"]:
+        for path in (root / directory).rglob("*.js"):
+            references = set(re.findall(r"API_ENDPOINTS\.(\w+)", path.read_text(encoding="utf-8")))
+            assert references <= endpoint_keys, f"{path}: {references - endpoint_keys}"
 
 
 def test_every_operation_declares_access_scope_error_request_id_and_compatibility_metadata():

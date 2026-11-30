@@ -142,7 +142,7 @@ try {
   Get-ChildItem -LiteralPath (Join-Path $Root "apps\miniprogram") -Force | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $MiniStage -Recurse -Force
   }
-  foreach ($relative in @("project.private.config.json", "services\api-contract.generated.js")) {
+  foreach ($relative in @("project.private.config.json")) {
     $target = Join-Path $MiniStage $relative
     if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
   }
@@ -178,7 +178,7 @@ try {
     "AppId=wxd548597e78862269",
     "CloudEnvId=prod-d3gl35otiaa7c8d24",
     "CloudService=flask-gh3l",
-    "Excluded=project.private.config.json,services/api-contract.generated.js,node_modules,dist,caches"
+    "Excluded=project.private.config.json,node_modules,dist,caches"
   ) | Set-Content -LiteralPath (Join-Path $MiniStage "MINIPROGRAM_UPLOAD_MANIFEST.txt") -Encoding UTF8
 
   New-PortableZip -SourceDirectory $CloudStage -ZipPath $CloudZip

@@ -80,6 +80,7 @@
 | POST | `/api/auth/register` | public:public | not_applicable_or_development_legacy | — | — | active |
 | POST | `/api/auth/wechat-login` | public:public | authenticated_identity_match_before_pending_logout_revoke | — | — | active |
 | GET | `/api/cards` | role:researcher,supervisor,admin | role_scoped | — | — | active |
+| GET | `/api/cards/<card_id>` | role:researcher,supervisor,admin | role_scoped | — | — | active |
 | GET | `/api/cards/quick` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/cards/recommend` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/checkins` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | page/page_size | — | active |
@@ -97,9 +98,13 @@
 | POST | `/api/consent/<consent_record_id>/annotations` | capability:admin | admin_consent_annotation_without_mutating_participant_event | — | — | active |
 | GET | `/api/content-map/library` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-map/next-step` | public:public | not_applicable_or_development_legacy | — | — | active |
+| GET | `/api/content-map/perfectionism-grid` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-map/phrases` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-map/posters` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-map/posters/<edition>/<filename>` | public:public | not_applicable_or_development_legacy | — | — | active |
+| GET | `/api/content-map/scale-explainers` | public:public | not_applicable_or_development_legacy | — | — | active |
+| GET | `/api/content-map/scale-explainers/<explainer_id>/video` | public:public | not_applicable_or_development_legacy | — | — | active |
+| POST | `/api/content-map/writing-feedback` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-review/active/<content_type>/<item_id>` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/content-review/inventory` | public:public | not_applicable_or_development_legacy | — | — | active |
 | POST | `/api/content-review/inventory/register` | public:public | not_applicable_or_development_legacy | — | — | active |
@@ -469,4 +474,4 @@
 
 ## 兼容与回滚
 
-旧参数在契约标记的期限内继续可用；CI会比较Flask路由、shared、小程序注册表和本文件。回滚时恢复上一提交的契约快照与对应模块适配器，公开URL保持不变。
+旧参数在契约标记的期限内继续可用；CI会比较Flask路由、shared/contracts中的全量契约、TypeScript注册表、parent-2c裁剪契约和本文件。parent-2c仅收录公开/家长业务模块及基础健康端点，排除内部管理、科研、AI与停用模块；不改变运行时权限或小程序已有调用。可用--audience parent-2c单独生成或校验；默认all处理全部生成物，小程序目录不存放生成契约。回滚时恢复上一提交的契约快照与对应模块适配器，公开URL保持不变。
