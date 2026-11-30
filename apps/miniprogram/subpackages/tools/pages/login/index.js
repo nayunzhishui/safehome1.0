@@ -1,0 +1,355 @@
+const { createSafeHomeApi } = require("../../../../services/api");
+const { getMinorSafeguardStatus } = require("../../../../services/minorSafeguardsApi");
+const { getCloudConfig } = require("../../../../services/cloudConfig");
+const { shouldOfferLocalProfile } = require("../../../../utils/wechatProfile");
+
+const api = createSafeHomeApi();
+const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
+const AGREEMENT_REQUIRED = "请先阅读并勾选同意《用户服务协议》和《隐私政策》。";
+
+// getPhoneNumber returns no code when the account has not enabled the capability or the
+// privacy guide does not declare phone numbers; say which, so the owner knows what to fix.
+function phoneAuthFailureMessage(detail) {
+  const errMsg = String(detail.errMsg || "");
+  const errno = Number(detail.errno);
+  if (errno === 112 || /scope is not declared/i.test(errMsg)) {
+    return "小程序的用户隐私保护指引还没有声明手机号，暂时不能用手机号登录，请先使用账号密码登录。";
+  }
+  if (errno === 104 || /privacy permission/i.test(errMsg)) {
+    return "需要先同意小程序隐私保护指引，才能用手机号登录。";
+  }
+  if (/no permission|not authorized|permission denied/i.test(errMsg)) {
+    return "这个小程序还没有开通手机号快速验证，暂时不能用手机号登录，请先使用账号密码登录。";
+  }
+  return `没有取得新的手机号授权凭证，请重新点击或使用账号密码登录。${errMsg ? `（${errMsg}）` : ""}`;
+}
+
+function normalizeRedirect(rawRedirect) {
+  if (!rawRedirect) return "";
+  const decoded = decodeURIComponent(rawRedirect);
+  return decoded.startsWith("/pages/") || decoded.startsWith("/subpackages/tools/pages/") ? decoded : "";
+}
+
+function navigateAfterAuth(redirectUrl) {
+  if (redirectUrl) {
+    const tabPages = ["/pages/home/index", "/pages/training/index", "/pages/profile/index"];
+    if (tabPages.includes(redirectUrl)) {
+      wx.switchTab({ url: redirectUrl });
+    } else {
+      wx.redirectTo({ url: redirectUrl });
+    }
+    return;
+  }
+  wx.switchTab({ url: "/pages/home/index" });
+}
+
+function needsMinorSafeguardFlow(status) {
+  if (!status) return true;
+  if (status.age_verification_required) return true;
+  if (!status.minor_safeguards_required) return false;
+  return status.status !== "active";
+}
+
+function navigateAfterParticipantGate(user, redirectUrl) {
+  if (!user || user.role !== "student") {
+    navigateAfterAuth(redirectUrl);
+    return;
+  }
+  getMinorSafeguardStatus()
+    .then((status) => {
+      if (needsMinorSafeguardFlow(status)) {
+        wx.redirectTo({ url: PROTECTION_URL });
+        return;
+      }
+      navigateAfterAuth(redirectUrl);
+    })
+    .catch(() => {
+      // For a student account, fail toward the protection flow. The page can
+      // show a retry state without exposing protected functions.
+      wx.redirectTo({ url: PROTECTION_URL });
+    });
+}
+
+Page({
+  data: {
+    username: "",
+    password: "",
+    redirectUrl: "",
+    agreed: false,
+    loading: false,
+    wechatLoading: false,
+    phoneLoading: false,
+    wechatAvailable: true,
+    wechatMode: "",
+    phoneAvailable: true,
+    status: "idle",
+    message: "",
+    capabilityMessage: "",
+    mustChangePassword: false,
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+    profileSheetVisible: false,
+    profileSheetUserId: "",
+  },
+
+  onLoad(options = {}) {
+    this.setData({ redirectUrl: normalizeRedirect(options.redirect) });
+    this.loadAuthCapabilities();
+  },
+
+  loadAuthCapabilities() {
+    api.getAuthCapabilities()
+      .then((capabilities) => {
+        const wechatAvailable = !!(capabilities.wechat_login && capabilities.wechat_login.available);
+        const phoneAvailable = !!(capabilities.phone_login && capabilities.phone_login.available);
+        let capabilityMessage = "";
+        if (!wechatAvailable && !phoneAvailable) {
+          capabilityMessage = "微信与手机号快捷登录尚未完成云端配置，请先使用账号密码登录。";
+        } else if (!wechatAvailable) {
+          capabilityMessage = "微信一键登录尚未完成云端配置，可使用手机号或账号密码登录。";
+        } else if (!phoneAvailable) {
+          capabilityMessage = "手机号快捷登录尚未完成云端配置，可使用微信或账号密码登录。";
+        }
+        this.setData({ capabilityMessage, wechatAvailable, phoneAvailable, wechatMode: capabilities.wechat_login.mode || "" });
+      })
+      .catch(() => {
+        // Older deployments may not expose capability probing yet; login buttons remain usable.
+      });
+  },
+
+  onAgreementChange(event) {
+    const values = (event.detail && event.detail.value) || [];
+    this.setData({ agreed: values.indexOf("agreed") !== -1 });
+  },
+
+  toggleAgreement() {
+    this.setData({ agreed: !this.data.agreed });
+  },
+
+  openAgreement() {
+    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=agreement" });
+  },
+
+  openPrivacy() {
+    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" });
+  },
+
+  ensureAgreed() {
+    if (this.data.agreed) return true;
+    this.setData({ status: "error", message: AGREEMENT_REQUIRED });
+    return false;
+  },
+
+  onUsernameInput(event) {
+    this.setData({ username: event.detail.value });
+  },
+
+  onPasswordInput(event) {
+    this.setData({ password: event.detail.value });
+  },
+
+  submitLogin() {
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    if (!this.ensureAgreed()) return;
+    const username = this.data.username.trim();
+    const password = this.data.password;
+    if (!username || !password) {
+      this.setData({ status: "error", message: "请填写用户名和密码" });
+      return;
+    }
+    this.setData({ loading: true, status: "loading", message: "正在登录..." });
+    api.login({ username, password })
+      .then((result) => {
+        this.completeLogin(result, "已登录");
+      })
+      .catch((error) => {
+        this.setData({ status: "error", message: error.message || "登录失败，请稍后重试。" });
+      })
+      .finally(() => {
+        this.setData({ loading: false });
+      });
+  },
+
+  completeLogin(result, toastTitle, offerWechatProfile = false) {
+    const app = getApp();
+    if (app && app.setAuthSession) {
+      app.setAuthSession(result.token, result.user);
+    }
+    if (result.user && result.user.must_change_password) {
+      this.setData({
+        mustChangePassword: true,
+        currentPassword: this.data.password,
+        password: "",
+        status: "idle",
+        message: "首次登录，请先设置新密码。完成后才可继续。",
+      });
+      return;
+    }
+    wx.showToast({ title: toastTitle, icon: "success" });
+    // 快捷登录后问一次要不要用微信头像和昵称；学生账号先走参与者保护流程，不在这里问。
+    const user = result.user || {};
+    const userId = user.id ? String(user.id) : "";
+    if (offerWechatProfile && user.role !== "student" && shouldOfferLocalProfile(userId)) {
+      this._pendingAuthUser = result.user;
+      this.setData({ profileSheetVisible: true, profileSheetUserId: userId });
+      return;
+    }
+    navigateAfterParticipantGate(result.user, this.data.redirectUrl);
+  },
+
+  onProfileSheetDone() {
+    const user = this._pendingAuthUser;
+    this._pendingAuthUser = null;
+    this.setData({ profileSheetVisible: false });
+    navigateAfterParticipantGate(user, this.data.redirectUrl);
+  },
+
+  onCurrentPasswordInput(event) {
+    this.setData({ currentPassword: event.detail.value });
+  },
+
+  onNewPasswordInput(event) {
+    this.setData({ newPassword: event.detail.value });
+  },
+
+  onConfirmPasswordInput(event) {
+    this.setData({ confirmPassword: event.detail.value });
+  },
+
+  submitPasswordChange() {
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    const currentPassword = this.data.currentPassword;
+    const newPassword = this.data.newPassword;
+    if (!currentPassword || !newPassword) {
+      this.setData({ status: "error", message: "请填写临时密码和新密码。" });
+      return;
+    }
+    if (newPassword !== this.data.confirmPassword) {
+      this.setData({ status: "error", message: "两次输入的新密码不一致。" });
+      return;
+    }
+    this.setData({ loading: true, status: "loading", message: "正在更新密码..." });
+    api.changePassword({ current_password: currentPassword, new_password: newPassword })
+      .then((result) => {
+        const app = getApp();
+        if (app && app.setAuthSession) app.setAuthSession(result.token, result.user);
+        wx.showToast({ title: "密码已更新", icon: "success" });
+        navigateAfterParticipantGate(result.user, this.data.redirectUrl);
+      })
+      .catch((error) => {
+        this.setData({ status: "error", message: error.message || "密码更新失败，请检查后重试。" });
+      })
+      .finally(() => this.setData({ loading: false }));
+  },
+
+  submitWechatLogin() {
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    if (!this.ensureAgreed()) return;
+    let cloudIdentity = false;
+    if (this.data.wechatMode === "cloudbase_identity") {
+      try {
+        cloudIdentity = !getCloudConfig().useLocalHttp;
+      } catch (error) {
+        this.setData({ status: "error", message: error.message || "连接配置不可用，请重新打开页面。" });
+        return;
+      }
+    }
+    if (cloudIdentity) {
+      this.setData({ wechatLoading: true, status: "loading", message: "正在完成微信登录..." });
+      api.wechatLogin({})
+        .then((result) => this.completeLogin(result, "微信登录成功", true))
+        .catch((error) => this.setData({ status: "error", message: error.message || "微信登录暂不可用，请稍后重试。" }))
+        .finally(() => this.setData({ wechatLoading: false }));
+      return;
+    }
+    if (!wx.login) {
+      this.setData({
+        status: "error",
+        message: "当前环境不支持微信登录，请使用账号密码登录。",
+      });
+      return;
+    }
+    this.setData({
+      wechatLoading: true,
+      status: "loading",
+      message: "正在获取微信登录凭证...",
+    });
+    wx.login({
+      success: (loginResult) => {
+        if (!loginResult.code) {
+          this.setData({
+            wechatLoading: false,
+            status: "error",
+            message: "没有拿到微信登录凭证，请稍后重试或使用账号密码登录。",
+          });
+          return;
+        }
+        api.wechatLogin({ code: loginResult.code })
+          .then((result) => {
+            this.completeLogin(result, "微信登录成功", true);
+          })
+          .catch((error) => {
+            this.setData({
+              status: "error",
+              message: error.message || "微信登录暂不可用，请尝试其他登录方式。",
+            });
+          })
+          .finally(() => {
+            this.setData({ wechatLoading: false });
+          });
+      },
+      fail: (error) => {
+        const canceled = String((error && error.errMsg) || "").includes("cancel");
+        this.setData({
+          wechatLoading: false,
+          status: canceled ? "idle" : "error",
+          message: canceled
+            ? "你已取消微信登录，可以继续选择其他登录方式。"
+            : "微信登录凭证获取失败，请重新尝试或使用账号密码登录。",
+        });
+      },
+    });
+  },
+
+  handlePhoneLogin(event) {
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    if (!this.ensureAgreed()) return;
+    const detail = event.detail || {};
+    const code = detail.code || "";
+    if (!code) {
+      const detailMessage = String(detail.errMsg || "");
+      const canceled = detailMessage.includes("deny") || detailMessage.includes("cancel");
+      this.setData({
+        status: canceled ? "idle" : "error",
+        message: canceled
+          ? "你已取消手机号授权，可以继续选择其他登录方式。"
+          : phoneAuthFailureMessage(detail),
+      });
+      return;
+    }
+    this.setData({
+      phoneLoading: true,
+      status: "loading",
+      message: "正在完成手机号登录...",
+    });
+    api.phoneLogin({ code })
+      .then((result) => {
+        this.completeLogin(result, "手机号登录成功", true);
+      })
+      .catch((error) => {
+        this.setData({
+          status: "error",
+          message: error.message || "手机号登录暂不可用，请尝试其他登录方式。",
+        });
+      })
+      .finally(() => {
+        this.setData({ phoneLoading: false });
+      });
+  },
+
+  goRegister() {
+    const redirectQuery = this.data.redirectUrl ? `?redirect=${encodeURIComponent(this.data.redirectUrl)}` : "";
+    wx.navigateTo({ url: `/subpackages/tools/pages/register/index${redirectQuery}` });
+  },
+});

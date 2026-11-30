@@ -33,7 +33,6 @@ function planDays(days, completed) {
 
 Page({
   data: {
-    relationshipPilotAvailable: false,
     latestRecommendation: null,
     recommendationReasonOpen: false,
     threeDayPlan: null,
@@ -66,13 +65,7 @@ Page({
   onUnload() { this.onHide(); },
 
   async onShow() {
-    const cardsReady = this.loadAvailableCards();
-    const loadId = this._cardsLoadId;
-    const token = wx.getStorageSync("auth_token");
-    const user = getAuthUser();
-    const showcase = await api.getShowcaseAccess().catch(() => ({ enabled: false }));
-    if (loadId === this._cardsLoadId && token === wx.getStorageSync("auth_token")) this.setData({ relationshipPilotAvailable: !!showcase.enabled || !!(user && user.role === "student") });
-    await cardsReady;
+    await this.loadAvailableCards();
   },
 
   async filterCompletedRecommendations(user) {
@@ -197,14 +190,10 @@ Page({
   },
 
   openPersonalizedPlan() {
-    wx.navigateTo({ url: "/pages/personalized-plan/index" });
+    wx.navigateTo({ url: "/subpackages/tools/pages/personalized-plan/index" });
   },
 
   openProgramList() {
-    wx.navigateTo({ url: "/pages/program-list/index" });
-  },
-
-  openRelationshipPilot() {
-    wx.navigateTo({ url: "/pages/relationship-pilot/index" });
+    wx.navigateTo({ url: "/subpackages/tools/pages/program-list/index" });
   },
 });

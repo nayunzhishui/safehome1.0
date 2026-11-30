@@ -93,7 +93,7 @@ Page({
       if (!await this.loadTask()) return;
       const task = this.data.task;
       const diaryQuery = this.data.diaryId ? `&diary_id=${encodeURIComponent(this.data.diaryId)}` : "";
-      wx.navigateTo({ url: `/pages/checkin/index?card_id=${encodeURIComponent(task.cardId)}&card_title=${encodeURIComponent(task.title)}${diaryQuery}` });
+      wx.navigateTo({ url: `/subpackages/tools/pages/checkin/index?card_id=${encodeURIComponent(task.cardId)}&card_title=${encodeURIComponent(task.title)}${diaryQuery}` });
     } finally { this._openingCheckin = false; }
   },
   recordFeeling() {

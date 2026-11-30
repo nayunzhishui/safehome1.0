@@ -1,4 +1,4 @@
-<view class="profile-page" role="main" aria-label="我的">
+<view class="profile-page" role="main" aria-label="档案">
   <view class="profile-hero" style="height: {{hero.height}}px;">
     <view wx:if="{{hero.offset > 0}}" class="profile-hero__sky" style="height: {{hero.offset}}px;" aria-hidden="true"></view>
     <image class="profile-hero__art" src="/assets/art/tab-hero.svg" style="top: {{hero.offset}}px;" aria-hidden="true" />
@@ -19,9 +19,21 @@
   </view>
 
   <view class="profile-content">
+    <view class="p3-card profile-pattern" aria-label="个人养育压力模式图谱进度">
+      <view class="profile-pattern__head">
+        <text class="profile-pattern__title">个人养育压力模式图谱</text>
+        <status-pill label="{{patternProgress.stageLabel}}" tone="info" />
+      </view>
+      <text class="profile-pattern__summary">{{patternProgress.summaryText}}</text>
+      <view class="profile-pattern__track" aria-hidden="true">
+        <view class="profile-pattern__fill" style="width: {{patternProgress.percent}}%;"></view>
+      </view>
+      <button class="p3-btn p3-btn--secondary" bindtap="openPatternMap">查看图谱与本周复盘</button>
+    </view>
+
     <view wx:if="{{!loggedIn}}" class="p3-card profile-account" aria-label="登录">
       <text class="profile-account__title">登录后保存你的记录</text>
-      <text class="profile-account__body">记录只用于本工具内的复盘、训练建议和必要的人工补充反馈。</text>
+      <text class="profile-account__body">记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
       <view class="profile-account__actions">
         <button class="p3-btn p3-btn--primary" bindtap="goLogin">去登录</button>
         <button class="p3-btn p3-btn--secondary" bindtap="goRegister">注册账号</button>
@@ -29,7 +41,7 @@
     </view>
     <view wx:else class="p3-card profile-account" aria-label="登录方式">
       <text class="profile-account__title">{{identityStatus ? '登录方式' : '账号已连接'}}</text>
-      <text wx:if="{{!identityStatus}}" class="profile-account__body">你的记录只会用于本工具内的复盘、训练建议和必要的人工补充反馈。</text>
+      <text wx:if="{{!identityStatus}}" class="profile-account__body">你的记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
       <block wx:else>
         <text class="profile-account__note">只显示连接状态，不显示身份值</text>
         <view class="profile-identity">
@@ -64,15 +76,6 @@
       </view>
     </view>
 
-    <view wx:if="{{ownerClaimAvailable}}" class="p3-card profile-claim" aria-label="认领总管理">
-      <text class="profile-account__title">认领总管理</text>
-      <text class="profile-account__body">输入云托管里设的认领码。认领后这个微信账号就是总管理，可以在研究者工作台给别人开研究员或督导资格。认领码只能用一次。</text>
-      <input class="p3-field__input" aria-label="认领码" placeholder-class="p3-field__placeholder" password value="{{ownerClaimCode}}" maxlength="64" placeholder="认领码" bindinput="onOwnerClaimInput" />
-      <view class="profile-account__actions">
-        <button class="p3-btn p3-btn--primary" bindtap="confirmOwnerClaim" loading="{{ownerClaimBusy}}" disabled="{{ownerClaimBusy || !ownerClaimCode}}">认领</button>
-      </view>
-    </view>
-
     <view wx:for="{{entryGroups}}" wx:for-item="group" wx:key="key" class="profile-section">
       <p3-section-header title="{{group.title}}" subtitle="{{group.subtitle}}" />
       <view class="p3-group {{group.tone === 'warm' ? 'p3-group--warm' : ''}}">
@@ -85,20 +88,20 @@
           data-index="{{index}}"
           bindtap="openEntry"
         >
-          <p3-group-row
-            icon="{{item.icon}}"
-            icon-tone="{{item.iconTone || 'primary'}}"
-            title="{{item.title}}"
-            subtitle="{{group.showSubtitles ? item.subtitle : ''}}"
-            tone="{{group.tone}}"
-            show-divider="{{index < group.entries.length - 1}}"
-          />
+          <view class="profile-list-row {{group.tone === 'warm' ? 'profile-list-row--warm' : ''}}">
+            <view class="profile-list-row__main">
+              <view class="profile-list-row__text">
+                <text class="profile-list-row__title">{{item.title}}</text>
+                <text wx:if="{{group.showSubtitles && item.subtitle}}" class="profile-list-row__subtitle">{{item.subtitle}}</text>
+              </view>
+              <view class="profile-list-row__chevron" aria-hidden="true">
+                <p3-icon name="chevron-right" size="18" tone="{{group.tone === 'warm' ? 'warm' : 'muted'}}" />
+              </view>
+            </view>
+            <view wx:if="{{index < group.entries.length - 1}}" class="profile-list-row__divider"></view>
+          </view>
         </button>
       </view>
-    </view>
-
-    <view class="profile-footer">
-      <button class="p3-link" bindtap="goResearcher">{{isResearcher ? '进入研究者工作台 ›' : '研究者登录 ›'}}</button>
     </view>
   </view>
 

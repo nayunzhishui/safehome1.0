@@ -72,7 +72,7 @@
         <text class="p3-notice__title">阶段性画像线索</text>
         <text class="p3-notice__body">{{report.profile_trend && report.profile_trend.profile_count ? '本周画像可以作为理解近期压力状态的补充线索。' : '本周还没有阶段性画像线索，也不影响你继续记录和练习。'}}</text>
         <text wx:if="{{profileTrendNamesText}}" class="p3-notice__body">{{profileTrendNamesText}}</text>
-        <text wx:if="{{report.profile_trend && report.profile_trend.requires_review_count}}" class="p3-notice__body">有内容需要人工关注，请优先等待或提交人工支持。</text>
+        <text wx:if="{{report.profile_trend && report.profile_trend.requires_review_count}}" class="p3-notice__body">若近期有持续高紧绷或安全困扰，请优先查看免费紧急安全指引或联系线下专业机构。</text>
       </view>
 
       <view class="weekly-section">

@@ -30,13 +30,7 @@
   },
   "condition": {
     "miniprogram": {
-      "list": [
-        {
-          "name": "联调测试页",
-          "pathName": "pages/integration-test/index",
-          "query": ""
-        }
-      ]
+      "list": []
     }
   },
   "simulatorPluginLibVersion": {},

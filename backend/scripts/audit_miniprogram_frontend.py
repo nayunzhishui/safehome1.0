@@ -24,12 +24,35 @@ def _component_base(page_base: Path, value: str) -> Path | None:
     return (page_base.parent / value).resolve()
 
 
+def _collect_pages(app: dict) -> tuple[list[str], list[str]]:
+    main_pages = [str(p).strip("/") for p in (app.get("pages") or []) if str(p).strip("/")]
+    subpackage_pages: list[str] = []
+    for pkg in app.get("subpackages") or app.get("subPackages") or []:
+        root = str(pkg.get("root") or "").strip("/")
+        for page in pkg.get("pages") or []:
+            rel = str(page).strip("/")
+            if rel:
+                subpackage_pages.append(f"{root}/{rel}" if root else rel)
+    return main_pages, subpackage_pages
+
+
 def audit() -> dict:
     app = json.loads((MINIPROGRAM / "app.json").read_text(encoding="utf-8"))
-    pages = app.get("pages", [])
+    main_pages, subpackage_pages = _collect_pages(app)
+    pages = main_pages + subpackage_pages
     issues: list[str] = []
     component_refs = 0
     canvas_count = 0
+
+    tab_items = (app.get("tabBar") or {}).get("list") or []
+    for tab in tab_items:
+        tab_page = str(tab.get("pagePath") or "").strip("/")
+        if tab_page not in main_pages:
+            issues.append(f"tabbar_page_not_in_main_package:{tab_page}")
+        for icon_key in ("iconPath", "selectedIconPath"):
+            icon_rel = str(tab.get(icon_key) or "").strip("/")
+            if icon_rel and not (MINIPROGRAM / icon_rel).exists():
+                issues.append(f"missing_tabbar_icon:{tab_page}:{icon_rel}")
 
     for page in pages:
         base = MINIPROGRAM / page
@@ -51,7 +74,6 @@ def audit() -> dict:
                 if not component.with_suffix(suffix).exists():
                     issues.append(f"missing_component_file:{page}:{name}:{value}{suffix}")
         wxml = wxml_path.read_text(encoding="utf-8")
-        js = js_path.read_text(encoding="utf-8")
         for pattern in INTERNAL_TEXT_PATTERNS:
             if pattern in wxml:
                 issues.append(f"internal_text_exposed:{page}:{pattern}")
@@ -61,14 +83,13 @@ def audit() -> dict:
             canvas_count += 1
             if "aria-label=" not in canvas_tag and "aria-hidden=" not in canvas_tag:
                 issues.append(f"canvas_without_text_alternative:{page}")
-        if page.startswith("pages/relationship-"):
-            for handler in EVENT_PATTERN.findall(wxml):
-                if not re.search(rf"\b{re.escape(handler)}\s*\(", js):
-                    issues.append(f"missing_relationship_handler:{page}:{handler}")
 
     return {
         "ok": not issues,
         "pages": len(pages),
+        "main_pages": len(main_pages),
+        "subpackage_pages": len(subpackage_pages),
+        "tab_count": len(tab_items),
         "component_references": component_refs,
         "canvas_count": canvas_count,
         "issues": issues,

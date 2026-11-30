@@ -1,3 +1,4 @@
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 const { createSafeHomeApi } = require("../../services/api");
 const { getAuthUser, isLoggedIn, logout, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { navMetrics, FIGMA_NAV_BOTTOM } = require("../../utils/nav-metrics");
@@ -5,66 +6,41 @@ const { localDisplayIdentity } = require("../../utils/wechatProfile");
 
 const api = createSafeHomeApi();
 
-// 入口分组来自页面配置（Figma 643:932 GroupRow）；说明文字在“求助与支持”和紧急分组里显示，其余只作读屏补充。
 const RECORD_ENTRIES = [
-  { title: "本周复盘", subtitle: "查看本周变化", icon: "calendar", iconTone: "ink", url: "/pages/weekly-report/index", private: true },
-  { title: "历次反馈", subtitle: "查看消息和补充反馈", icon: "message", url: "/pages/messages/index", private: true },
-  { title: "训练记录", subtitle: "查看已完成的训练卡记录", icon: "leaf", url: "/pages/training-history/index", private: true },
-  { title: "测评记录", subtitle: "查看全部支持性测评记录", icon: "check", url: "/pages/assessment-history/index", private: true },
-  { title: "我的成长仪表盘", subtitle: "分开查看记录、测评、关系探索与人工反馈", icon: "chart", url: "/pages/growth-dashboard/index", private: true },
+  { title: "本周复盘与模式图谱", subtitle: "回看近期节奏与 3/7 次个人养育压力模式图谱", url: "/pages/weekly-report/index", private: true },
+  { title: "情绪日记记录", subtitle: "翻看已保存的情绪与事件记录", url: "/pages/diary-history/index", private: true },
+  { title: "练习记录", subtitle: "查看已完成的放松与稳态练习", url: "/subpackages/tools/pages/training-history/index", private: true },
+  { title: "测评记录", subtitle: "查看全部支持性自评记录", url: "/subpackages/tools/pages/assessment-history/index", private: true },
+  { title: "我的成长档案", subtitle: "分别查看记录、温度计与测评线索", url: "/subpackages/tools/pages/growth-dashboard/index", private: true },
+  { title: "消息通知", subtitle: "查看系统提醒与历史通知", url: "/subpackages/tools/pages/messages/index", private: true },
 ];
 
 const SAFETY_ENTRIES = [
-  { title: "紧急安全指引", subtitle: "出现安全风险时先找现实帮助", icon: "alert", url: "/pages/emergency-guide/index" },
-  { title: "紧急帮助说明", subtitle: "可用的现实资源", icon: "phone", url: "/pages/emergency-resources/index" },
+  { title: "紧急安全指引", subtitle: "出现安全风险时优先联系现实帮助", url: "/pages/emergency-guide/index" },
+  { title: "官方热线与专业资源", subtitle: "可随时拨打的免费公开热线与机构说明", url: "/pages/emergency-resources/index" },
 ];
 
 const SETTINGS_ENTRIES = [
-  { title: "1 分钟使用地图", subtitle: "看懂日常应急箱与专项陪伴怎么选", icon: "compass", url: "/pages/getting-started/index?section=usage-map" },
-  { title: "参与者保护", subtitle: "年龄确认、家长绑定与未满14周岁保护", icon: "shield", url: "/pages/settings-detail/index?type=protection", private: true },
-  { title: "知情与边界", subtitle: "了解本工具能做什么", icon: "info", url: "/pages/settings-detail/index?type=consent" },
-  { title: "隐私说明", subtitle: "了解记录和研究数据如何使用", icon: "lock", url: "/pages/settings-detail/index?type=privacy" },
-  { title: "工具边界", subtitle: "不做诊断、不替代紧急帮助", icon: "slash", url: "/pages/settings-detail/index?type=boundary" },
+  { title: "1 分钟使用地图", subtitle: "看懂日常应急箱与模式图谱怎么用", url: "/subpackages/tools/pages/getting-started/index?section=usage-map" },
+  { title: "参与者保护", subtitle: "年龄确认、家长绑定与未满14周岁保护", url: "/subpackages/tools/pages/settings-detail/index?type=protection", private: true },
+  { title: "知情与边界", subtitle: "了解本工具能做什么、不做什么", url: "/subpackages/tools/pages/settings-detail/index?type=consent" },
+  { title: "隐私说明与账号注销", subtitle: "查看数据用途、撤回授权或申请删除", url: "/subpackages/tools/pages/settings-detail/index?type=privacy" },
+  { title: "工具边界", subtitle: "不做诊断、不替代紧急帮助", url: "/subpackages/tools/pages/settings-detail/index?type=boundary" },
 ];
 
-const BASE_SUPPORT_ENTRIES = [
+const ENTRY_GROUPS = [
+  { key: "recordEntries", title: "我的记录与档案", entries: RECORD_ENTRIES, showSubtitles: true },
   {
-    title: "支持性评估",
-    subtitle: "自助整理一个想弄清楚的问题",
-    icon: "compass",
-    url: "/pages/therapeutic-assessment/index",
-    private: true,
+    key: "safetyEntries",
+    title: "紧急时先找现实帮助",
+    subtitle: "本小程序不提供实时人工危机干预，请优先联系身边可信赖的人或拨打官方热线。",
+    entries: SAFETY_ENTRIES,
+    tone: "warm",
+    showSubtitles: true,
   },
-  {
-    title: "专业资源说明",
-    subtitle: "",
-    icon: "book",
-    url: "/pages/emergency-resources/index",
-  },
+  { key: "settingsEntries", title: "设置与说明", entries: SETTINGS_ENTRIES, showSubtitles: false },
 ];
 
-function buildSupportEntries(participantEntryVisible, aiEntries = []) {
-  if (!participantEntryVisible || !aiEntries.length) return BASE_SUPPORT_ENTRIES;
-  return [BASE_SUPPORT_ENTRIES[0], ...aiEntries, ...BASE_SUPPORT_ENTRIES.slice(1)];
-}
-
-function buildEntryGroups(supportEntries) {
-  return [
-    { key: "recordEntries", title: "我的记录", entries: RECORD_ENTRIES },
-    { key: "supportEntries", title: "求助与支持", entries: supportEntries, showSubtitles: true },
-    {
-      key: "safetyEntries",
-      title: "紧急时先找现实帮助",
-      subtitle: "本小程序不能提供实时危机干预，请先联系身边可信赖的人或当地紧急支持。",
-      entries: SAFETY_ENTRIES,
-      tone: "warm",
-      showSubtitles: true,
-    },
-    { key: "settingsEntries", title: "设置与说明", entries: SETTINGS_ENTRIES },
-  ];
-}
-
-// 自定义导航：头像距导航底 8px，整块高 196px（Figma 导航底 88）。
 function heroLayout() {
   const nav = navMetrics();
   return {
@@ -74,11 +50,43 @@ function heroLayout() {
   };
 }
 
+function buildPatternProgress(recordCount = 0) {
+  const count = Math.max(0, Number(recordCount) || 0);
+  if (count >= 7) {
+    return {
+      recordCount: count,
+      initialThreshold: 3,
+      deepenedThreshold: 7,
+      stageLabel: "已点亮深化版",
+      summaryText: `累计已留存 ${count} 次有效记录（永不清零），可随时查看深化版《个人养育压力模式图谱》。`,
+      percent: 100,
+    };
+  }
+  if (count >= 3) {
+    return {
+      recordCount: count,
+      initialThreshold: 3,
+      deepenedThreshold: 7,
+      stageLabel: "已点亮初版预览",
+      summaryText: `累计 ${count}/7 次记录（永不清零），已可看初版图谱；再记 ${7 - count} 次升级深化版。`,
+      percent: Math.round((count / 7) * 100),
+    };
+  }
+  return {
+    recordCount: count,
+    initialThreshold: 3,
+    deepenedThreshold: 7,
+    stageLabel: `${count}/3 次点亮初版`,
+    summaryText: `累计 ${count}/3 次有效记录即可点亮初版《个人养育压力模式图谱》（累计 7 次升级深化版，记录永不清零）。`,
+    percent: Math.round((count / 3) * 100),
+  };
+}
+
 const DEFAULT_USER = {
   nickname: "温暖的家长",
   avatarPath: "",
-  metaText: "试点体验 · 连续记录 0 天",
-  growthLevel: "本周待记录",
+  metaText: "自我觉察与日常稳态档案",
+  growthLevel: "随时可记，永不清零",
 };
 
 Page({
@@ -86,10 +94,9 @@ Page({
     hero: { offset: 0, top: 96, height: 196 },
     user: DEFAULT_USER,
     loggedIn: false,
-    entryGroups: buildEntryGroups(buildSupportEntries(false)),
+    entryGroups: ENTRY_GROUPS,
     stats: null,
-    isResearcher: false,
-    showcaseAccess: false,
+    patternProgress: buildPatternProgress(0),
     dataClaim: null,
     claimBusy: false,
     identityStatus: null,
@@ -97,9 +104,6 @@ Page({
     logoutBusy: false,
     profileSheetVisible: false,
     profileSheetUserId: "",
-    ownerClaimAvailable: false,
-    ownerClaimCode: "",
-    ownerClaimBusy: false,
   },
 
   onLoad() {
@@ -108,36 +112,22 @@ Page({
 
   onShow() {
     this._hidden = false;
-    if (this._readSession && !isCurrentAuthSession(this._readSession)) this.setData({ stats: null, dataClaim: null, identityStatus: null, user: DEFAULT_USER, loggedIn: false, logoutBusy: false });
+    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
+      this.setData({
+        stats: null,
+        patternProgress: buildPatternProgress(0),
+        dataClaim: null,
+        identityStatus: null,
+        user: DEFAULT_USER,
+        loggedIn: false,
+        logoutBusy: false,
+      });
+    }
     this.loadProfile();
-    this.loadOwnerClaim();
   },
 
   onHide() { this._hidden = true; },
   onUnload() { this._consentDisposed = true; this._hidden = true; },
-
-  // 负责人2026-10-13决定AI先关闭：正式版打包时删除本方法（miniprogram_page_policy.json），“我的”页不出现AI入口。
-  aiSupportEntries(capability) {
-    const simulated = capability && capability.response_origin === "synthetic_simulation";
-    return [
-      {
-        title: simulated ? "合成问答演示" : "支持性问答",
-        subtitle: simulated
-          ? "仅用于本地合成数据演示，不代表真实供应商回答"
-          : "根据已审核内容整理一个可暂停的小步骤",
-        icon: "message",
-        url: "/pages/support-assistant/index?focus=ai",
-        private: true,
-      },
-      {
-        title: simulated ? "合成知识检索演示" : "知识库问答",
-        subtitle: "从已审核项目内容检索并显示参考来源",
-        icon: "info",
-        url: "/pages/support-assistant/index?focus=rag",
-        private: true,
-      },
-    ];
-  },
 
   async loadProfile() {
     const session = captureAuthSession();
@@ -147,20 +137,12 @@ Page({
     const storedUser = getAuthUser();
     const loggedIn = isLoggedIn();
     const canClaim = loggedIn && storedUser && ["parent", "student", "user"].includes(storedUser.role);
-    const [showcase, claimPreview, identityStatus, aiConfig] = await Promise.all([
-      api.getShowcaseAccess().catch(() => ({ enabled: false })),
+    const [claimPreview, identityStatus, reportPreview] = await Promise.all([
       canClaim ? api.getDataClaimPreview().catch(() => null) : Promise.resolve(null),
       canClaim ? api.getIdentityStatus().catch(() => null) : Promise.resolve(null),
-      api.getAiQaConfig().catch(() => null),
+      loggedIn ? api.getDeepReportPreview().catch(() => null) : Promise.resolve(null),
     ]);
-      if (!isCurrent()) return;
-    const aiEntries = typeof this.aiSupportEntries === "function"
-      ? this.aiSupportEntries(aiConfig && aiConfig.capability)
-      : [];
-    const supportEntries = buildSupportEntries(
-      Boolean(aiConfig && aiConfig.participant_entry_visible),
-      aiEntries,
-    );
+    if (!isCurrent()) return;
     const dismissedClaimId = wx.getStorageSync("safehome_dismissed_data_claim_id") || "";
     const dataClaim = claimPreview && claimPreview.available && claimPreview.claim_id !== dismissedClaimId
       ? claimPreview
@@ -168,47 +150,49 @@ Page({
     try {
       const stats = await api.getProfileStats();
       if (!isCurrent()) return;
-      const roleText = storedUser && storedUser.role ? this.formatRole(storedUser.role) : "";
+      const totalCount = reportPreview && typeof reportPreview.record_count === "number"
+        ? reportPreview.record_count
+        : Number((stats && (stats.total_records || stats.diary_count || stats.weekly_record_count)) || 0);
+      const patternProgress = buildPatternProgress(totalCount);
       this.setData({
         stats,
+        patternProgress,
         loggedIn,
         user: {
           ...localDisplayIdentity(storedUser, DEFAULT_USER.nickname),
-          metaText: `${roleText || "试点体验"} · 连续记录 ${stats.streak_days || 0} 天`,
-          growthLevel: stats.weekly_record_count > 0 ? "本周有记录" : "本周待记录",
+          metaText: loggedIn ? `已累计留存 ${patternProgress.recordCount} 次记录` : "登录后保存记录并同步模式图谱",
+          growthLevel: patternProgress.stageLabel,
         },
-        isResearcher: !!showcase.enabled || !!(storedUser && ["researcher", "admin", "supervisor"].includes(storedUser.role)),
-        showcaseAccess: !!showcase.enabled,
         dataClaim,
         identityStatus,
-        entryGroups: buildEntryGroups(supportEntries),
       });
     } catch (error) {
       if (!isCurrent()) return;
-      const roleText = storedUser && storedUser.role ? this.formatRole(storedUser.role) : "";
+      const totalCount = reportPreview && typeof reportPreview.record_count === "number" ? reportPreview.record_count : 0;
+      const patternProgress = buildPatternProgress(totalCount);
       this.setData({
         loggedIn,
+        patternProgress,
         user: {
           ...this.data.user,
           ...localDisplayIdentity(storedUser, DEFAULT_USER.nickname),
-          metaText: storedUser ? `${roleText || "已登录"} · 本次暂时离线` : "试点体验 · 登录后查看记录",
+          metaText: storedUser ? "已登录 · 本次暂时离线" : "登录后保存记录并同步模式图谱",
+          growthLevel: patternProgress.stageLabel,
         },
         dataClaim,
         identityStatus,
-        entryGroups: buildEntryGroups(supportEntries),
       });
     }
   },
 
-  formatRole(role) {
-    const map = {
-      parent: "家长账号",
-      student: "学生账号",
-      researcher: "研究账号",
-      supervisor: "督导账号",
-      admin: "管理员",
-    };
-    return map[role] || role;
+  openPatternMap() {
+    if (!requireLogin({
+      redirectUrl: "/pages/weekly-report/index",
+      message: "请先登录，查看你的《个人养育压力模式图谱》进度。",
+    })) {
+      return;
+    }
+    wx.navigateTo({ url: "/pages/weekly-report/index" });
   },
 
   openEntry(event) {
@@ -224,10 +208,7 @@ Page({
       return;
     }
     if (!entry.url) {
-      wx.showToast({
-        title: "后续会补充更完整说明",
-        icon: "none",
-      });
+      wx.showToast({ title: "后续会补充更完整说明", icon: "none" });
       return;
     }
     if (entry.tab) {
@@ -238,7 +219,7 @@ Page({
   },
 
   goLogin() {
-    wx.navigateTo({ url: "/pages/login/index?redirect=%2Fpages%2Fprofile%2Findex" });
+    wx.navigateTo({ url: "/subpackages/tools/pages/login/index?redirect=%2Fpages%2Fprofile%2Findex" });
   },
 
   openProfileSheet() {
@@ -259,46 +240,7 @@ Page({
   },
 
   goRegister() {
-    wx.navigateTo({ url: "/pages/register/index?redirect=%2Fpages%2Fprofile%2Findex" });
-  },
-
-  goResearcher() {
-    const storedUser = getAuthUser();
-    if (storedUser && (this.data.showcaseAccess || ["researcher", "admin", "supervisor"].includes(storedUser.role))) {
-      wx.navigateTo({ url: "/pages/researcher-dashboard/index" });
-      return;
-    }
-    wx.navigateTo({ url: "/pages/login/index?redirect=%2Fpages%2Fresearcher-dashboard%2Findex" });
-  },
-
-  // 总管理认领卡只在云托管设了认领码、还没人认领时，对微信登录的普通账号出现。
-  async loadOwnerClaim() {
-    const storedUser = getAuthUser();
-    const session = captureAuthSession();
-    const available = isLoggedIn() && storedUser && storedUser.role === "parent"
-      ? await api.getOwnerClaim().then((result) => !!(result && result.available)).catch(() => false)
-      : false;
-    if (this._hidden || !isCurrentAuthSession(session)) return;
-    if (available !== this.data.ownerClaimAvailable) this.setData({ ownerClaimAvailable: available, ownerClaimCode: "" });
-  },
-
-  onOwnerClaimInput(event) {
-    this.setData({ ownerClaimCode: String(event.detail.value || "").trim() });
-  },
-
-  async confirmOwnerClaim() {
-    const code = this.data.ownerClaimCode;
-    if (!code || this.data.ownerClaimBusy) return;
-    this.setData({ ownerClaimBusy: true });
-    try {
-      await api.claimOwner(code);
-      this.setData({ ownerClaimAvailable: false, ownerClaimCode: "", ownerClaimBusy: false });
-      wx.showToast({ title: "已成为总管理", icon: "success" });
-      this.loadProfile();
-    } catch (error) {
-      this.setData({ ownerClaimBusy: false });
-      wx.showToast({ title: error.message || "认领没有成功，请稍后再试", icon: "none" });
-    }
+    wx.navigateTo({ url: "/subpackages/tools/pages/register/index?redirect=%2Fpages%2Fprofile%2Findex" });
   },
 
   dismissDataClaim() {
@@ -332,7 +274,7 @@ Page({
     const label = identityType === "wechat" ? "微信登录" : "手机号登录";
     wx.showModal({
       title: `撤销${label}`,
-      content: "撤销后会退出所有设备，但不会删除日记、测评或训练记录。确认继续吗？",
+      content: "撤销后会退出所有设备，但不会删除日记、测评或练习记录。确认继续吗？",
       confirmText: "确认撤销",
       confirmColor: "#9B4137",
       success: async (modalResult) => {
@@ -343,7 +285,7 @@ Page({
           logout();
           wx.showToast({ title: "绑定已撤销，请重新登录", icon: "none" });
           setTimeout(() => {
-            wx.redirectTo({ url: "/pages/login/index?redirect=%2Fpages%2Fprofile%2Findex" });
+            wx.redirectTo({ url: "/subpackages/tools/pages/login/index?redirect=%2Fpages%2Fprofile%2Findex" });
           }, 500);
         } catch (error) {
           this.setData({ identityBusy: false });

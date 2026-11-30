@@ -35,13 +35,6 @@
       <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">去测一测</button>
     </view>
 
-    <view wx:if="{{relationshipPilotAvailable}}" class="training-pilot">
-      <text class="training-pilot__kicker">项目试点 · 大学生关系探索</text>
-      <text class="training-pilot__title">从测一测到评估问题与微行动</text>
-      <text class="training-pilot__desc">聚合阶段性画像、初筛报告、关系绘画、句子补全和连续复盘。</text>
-      <button class="p3-btn p3-btn--secondary" bindtap="openRelationshipPilot">进入关系探索试点</button>
-    </view>
-
     <view wx:if="{{threeDayPlan}}" class="training-section">
       <p3-section-header title="3 天轻量练习" subtitle="隔天练一次，不合适就换一张" />
       <view class="training-timeline">

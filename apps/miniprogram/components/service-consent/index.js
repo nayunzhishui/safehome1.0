@@ -9,6 +9,6 @@ Component({
     toggle() { this.setData({ checked: !this.data.checked }); },
     agree() { if (this.data.checked) this.triggerEvent("decision", { agreed: true }); },
     refuse() { this.triggerEvent("decision", { agreed: false }); },
-    privacy() { wx.navigateTo({ url: "/pages/settings-detail/index?type=privacy" }); },
+    privacy() { wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" }); },
   },
 });

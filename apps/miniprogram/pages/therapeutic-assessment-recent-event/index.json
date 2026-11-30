@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "最近一次事件",
-  "usingComponents": {
-    "companion-guide-strip": "/components/companion-guide-strip/index",
-    "instant-feedback-card": "/components/instant-feedback-card/index",
-    "therapeutic-flow-step": "/components/therapeutic-flow-step/index"
-  }
-}

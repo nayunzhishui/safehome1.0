@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "阶段性报告",
-  "usingComponents": {
-    "feedback-rating": "/components/feedback-rating/index",
-    "page-state": "/components/page-state/index",
-    "status-pill": "/components/status-pill/index"
-  }
-}

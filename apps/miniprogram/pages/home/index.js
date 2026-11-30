@@ -52,7 +52,7 @@ function thermometerCountText(loginRequired, ready, count) {
   if (!ready) return "记录次数待更新";
   return `今天已记 ${count} 次`;
 }
-const PROTECTION_URL = "/pages/settings-detail/index?type=protection";
+const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
 
 function trackJourneyEvent(eventName, journey, status, extra = {}) {
   if (!journey || journey.type === "login_required") return;
@@ -126,28 +126,6 @@ function findLocalDraftAction() {
   }
 
   for (const key of keys) {
-    if (!key.startsWith("relationship_task_draft:")) continue;
-    const stored = wx.getStorageSync(key);
-    if (!hasDraftContent(stored)) continue;
-    const [, enrollmentId, type] = key.split(":");
-    if (!enrollmentId || !type) continue;
-    return {
-      state: "ready",
-      primary_action: {
-        type: "continue_relationship_draft",
-        title: "继续未完成的关系探索记录",
-        description: "本机还有一份未提交的草稿，可以从上次停下的位置继续。",
-        button_label: "继续填写",
-        url: `/pages/relationship-task/index?enrollment_id=${encodeURIComponent(enrollmentId)}&type=${encodeURIComponent(type)}`,
-        source_type: "local_draft",
-        source_id: key,
-        estimated_minutes: 3,
-      },
-      boundary_notice: "草稿只保存在本机，提交前不会发送其中的文字。",
-    };
-  }
-
-  for (const key of keys) {
     if (!key.startsWith("safehome:programDraft:")) continue;
     const stored = wx.getStorageSync(key);
     if (!hasDraftContent(stored)) continue;
@@ -162,7 +140,7 @@ function findLocalDraftAction() {
         title: "继续未完成的项目记录",
         description: "本机还有一份未提交的项目草稿，可以接着填写。",
         button_label: "继续填写",
-        url: `/pages/program-detail/index?id=${encodeURIComponent(programId)}&session=${encodeURIComponent(sessionNo)}`,
+        url: `/subpackages/tools/pages/program-detail/index?id=${encodeURIComponent(programId)}&session=${encodeURIComponent(sessionNo)}`,
         source_type: "local_draft",
         source_id: key,
         estimated_minutes: 3,
@@ -409,7 +387,7 @@ Page({
     requireLogin({ redirectUrl: "/pages/home/index", message: "登录后保存这次练习" });
   },
 
-  openPrivacyNotice() { wx.navigateTo({ url: "/pages/settings-detail/index?type=privacy" }); },
+  openPrivacyNotice() { wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" }); },
 
   acknowledgePrivacyNotice() {
     // Reading this reminder is not agreement to any data purpose.
@@ -422,7 +400,7 @@ Page({
   openUsageMapFromBanner() {
     wx.setStorageSync(USAGE_MAP_STORAGE_KEY, USAGE_MAP_VERSION);
     this.setData({ usageMapBannerVisible: false });
-    wx.navigateTo({ url: "/pages/getting-started/index?section=usage-map" });
+    wx.navigateTo({ url: "/subpackages/tools/pages/getting-started/index?section=usage-map" });
   },
 
   dismissUsageMapBanner() {
@@ -505,7 +483,7 @@ Page({
           title: "登录后查看今天的一小步",
           description: "登录后才能根据你的记录和练习节奏整理下一步。",
           button_label: "去登录",
-          url: "/pages/login/index",
+          url: "/subpackages/tools/pages/login/index",
           source_type: "auth",
         },
         boundary_notice: "登录前不会读取或上传本机草稿内容。",
@@ -583,7 +561,7 @@ Page({
     }
   },
 
-  startGoalSetting() { wx.navigateTo({ url: "/pages/goal-setting/index" }); },
+  startGoalSetting() { wx.navigateTo({ url: "/subpackages/tools/pages/goal-setting/index" }); },
   startDiary() { wx.navigateTo({ url: "/pages/diary-form/index" }); },
   openDiaryHistory() { wx.navigateTo({ url: "/pages/diary-history/index" }); },
   openThermometer() { wx.navigateTo({ url: "/pages/thermometer/index" }); },
@@ -593,7 +571,7 @@ Page({
     // 只带入初始强度；温度计页确认“记录一次”后才保存。
     wx.navigateTo({ url: intensity ? `/pages/thermometer/index?intensity=${intensity}` : "/pages/thermometer/index" });
   },
-  openLogin() { wx.navigateTo({ url: "/pages/login/index" }); },
+  openLogin() { wx.navigateTo({ url: "/subpackages/tools/pages/login/index" }); },
   openEmergencyGuide() { wx.navigateTo({ url: "/pages/emergency-guide/index" }); },
   openWeeklyReport() { wx.navigateTo({ url: "/pages/weekly-report/index" }); },
   retryHomeData() { this.refreshHomeData(); },
@@ -673,8 +651,8 @@ Page({
   closeQuickChooser() {
     if (this.data.quickChooserOpen) this.setData({ quickChooserOpen: false });
   },
-  openUsageMap() { wx.navigateTo({ url: "/pages/getting-started/index?section=usage-map" }); },
-  openSpecialtyHall() { wx.navigateTo({ url: "/pages/program-list/index" }); },
+  openUsageMap() { wx.navigateTo({ url: "/subpackages/tools/pages/getting-started/index?section=usage-map" }); },
+  openSpecialtyHall() { wx.navigateTo({ url: "/subpackages/tools/pages/program-list/index" }); },
   openSpecialtyItem(event) {
     const url = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.url;
     if (url) wx.navigateTo({ url });
@@ -692,9 +670,8 @@ Page({
     }
     wx.navigateTo({ url });
   },
-  openMessages() { wx.navigateTo({ url: "/pages/messages/index" }); },
-  openIntegrationTest() { wx.navigateTo({ url: "/pages/integration-test/index" }); },
-  openGettingStarted() { wx.navigateTo({ url: "/pages/getting-started/index" }); },
+  openMessages() { wx.navigateTo({ url: "/subpackages/tools/pages/messages/index" }); },
+  openGettingStarted() { wx.navigateTo({ url: "/subpackages/tools/pages/getting-started/index" }); },
 
   openCoreEntry(event) {
     const key = (event.detail && event.detail.key) || event.currentTarget.dataset.key;

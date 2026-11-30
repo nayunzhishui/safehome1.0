@@ -15,6 +15,9 @@ def _auditor():
 
 def test_miniprogram_pages_components_and_sensitive_ui_contracts():
     result = _auditor().audit()
-    assert result["pages"] >= 37
-    assert result["canvas_count"] >= 6
+    assert result["pages"] == 30
+    assert result["main_pages"] == 16
+    assert result["subpackage_pages"] == 14
+    assert result["tab_count"] == 3
+    assert result["canvas_count"] >= 5
     assert result["ok"] is True, result["issues"]

@@ -710,7 +710,7 @@ Page({
   },
 
   startPerfectionismSelfCheck() {
-    wx.navigateTo({ url: "/pages/therapeutic-assessment-issue/index?mode=self_check" });
+    wx.navigateTo({ url: "/pages/assessment/index" });
   },
 
   goHome() {

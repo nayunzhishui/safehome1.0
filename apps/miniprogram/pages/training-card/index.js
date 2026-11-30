@@ -1206,7 +1206,7 @@ Page({
   },
 
   goReviewPage() {
-    wx.navigateTo({ url: "/pages/personalized-plan/index?tab=review" });
+    wx.navigateTo({ url: "/subpackages/tools/pages/personalized-plan/index?tab=review" });
   },
 
   goDiary() {

@@ -31,7 +31,7 @@ function requireLogin(options = {}) {
   });
   const query = redirectUrl ? `?redirect=${encodeURIComponent(redirectUrl)}` : "";
   setTimeout(() => {
-    wx.navigateTo({ url: `/pages/login/index${query}` });
+    wx.navigateTo({ url: `/subpackages/tools/pages/login/index${query}` });
   }, 300);
   return false;
 }

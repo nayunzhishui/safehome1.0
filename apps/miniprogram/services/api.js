@@ -78,7 +78,9 @@ const ERROR_MESSAGES_BY_CODE = {
   identity_version_conflict: "账号状态已更新，请刷新后重试。",
   merge_version_conflict: "账号合并流程已更新，请重新读取后操作。",
   password_change_required: "首次登录需要先设置新密码。",
-  not_eligible: "最近 30 天记录还不够 8 条，继续记录后即可生成。",
+  not_eligible: "最近 30 天记录还不够 3 条，继续记录后即可生成。",
+  safety_cooldown_active: "当前仍在 24 小时安全冷静期内，请先照顾好当下的安全，冷静期后再恢复常规页面。",
+  version_conflict: "内容已在其他地方更新，请刷新后再试一次。",
   entitlement_required: "需要先解锁对应权益后再查看。",
   sku_not_available: "该方案暂未开放购买。",
   platform_not_supported: "当前设备暂不支持购买。",
@@ -103,13 +105,9 @@ const API_ENDPOINTS = {
   feedbackLedger: "/api/feedback-ledger",
   feedbackLedgerSummary: "/api/feedback-ledger/summary",
   trainingRecommendationReplay: "/api/training-plan/recommendations/replay",
-  trainingRecommendationSnapshots: "/api/training-plan/recommendation-snapshots",
   trainingPlanAssignment: "/api/training-plan/assignment",
   notificationConfig: "/api/notifications/config",
   notificationConsent: "/api/notifications/consent",
-  courses: "/api/courses",
-  courseDetailBase: "/api/courses/:id",
-  courseProgressBase: "/api/courses/:id/progress",
   programs: "/api/programs",
   programDetailBase: "/api/programs/:id",
   programEntriesBase: "/api/programs/:id/entries",
@@ -118,80 +116,28 @@ const API_ENDPOINTS = {
   assessmentProfilePositionBase: "/api/assessment-results/:id/profile-position",
   assessmentExploratoryAnalysisBase: "/api/assessment-results/:id/exploratory-analysis",
   consent: "/api/consent",
-  consentAnnotationBase: "/api/consent/:id/annotations",
   profile: "/api/profile",
   profileStats: "/api/profile/stats",
   progressSummary: "/api/progress-summary",
-  profileTrend: "/api/profile-trend",
-  trainingEffectiveness: "/api/training-effectiveness",
-  showcaseAccess: "/api/showcase-access",
-  profileResults: "/api/profile-results",
   messages: "/api/messages",
-  riskCheck: "/api/risk/check",
-  riskReview: "/api/risk-review",
-  modelInfo: "/api/model/info",
   authRegister: "/api/auth/register",
   authLogin: "/api/auth/login",
   authChangePassword: "/api/auth/change-password",
   authCapabilities: "/api/auth/capabilities",
   authWechatLogin: "/api/auth/wechat-login",
   authPhoneLogin: "/api/auth/phone-login",
-  authBindPhone: "/api/auth/bind-phone",
   authLogout: "/api/auth/logout",
   authMe: "/api/auth/me",
-  authOwnerClaim: "/api/auth/owner-claim",
-  authAccounts: "/api/auth/accounts",
   authIdentityStatus: "/api/auth/identity-status",
   authIdentityUnbind: "/api/auth/identity-unbind",
-  authAccountMerges: "/api/auth/admin-account-merges",
   authDataClaimPreview: "/api/auth/data-claim-preview",
   authDataClaim: "/api/auth/data-claim",
-  parentAssessments: "/api/parent-assessments",
   checkins: "/api/checkins",
   weeklyReport: "/api/weekly-report",
   growthOverview: "/api/growth/overview",
-  supervision: "/api/supervision",
-  adminExport: "/api/admin/export",
-  relationshipPilot: "/api/relationship-pilot",
-  therapeuticAssessment: "/api/therapeutic-assessment",
-  supportiveReview: "/api/supportive-review",
-  researchAccess: "/api/research/access",
-  researchAnalysis: "/api/research/analysis",
   productEvents: "/api/product-events",
   privacyRequests: "/api/privacy/requests",
   privacyDeleteMyData: "/api/privacy/delete-my-data",
-  privacyAdminRequests: "/api/privacy/admin/requests",
-  researchParticipants: "/api/research/participants",
-  researchAssessmentCatalog: "/api/research/assessment-catalog",
-  researchOperations: "/api/research/operations",
-  researchGroupInsights: "/api/research/group-insights",
-  researchQueues: "/api/research/queues",
-  researchWorkItems: "/api/research/work-items",
-  researchWorkItemMetrics: "/api/research/work-items/metrics",
-  researchDeliveries: "/api/research/deliveries",
-  contentGovernanceActive: "/api/content-review/active",
-  contentGovernanceInventory: "/api/content-review/inventory",
-  aiQaConfig: "/api/ai-qa/config",
-  aiQaReleaseStatus: "/api/ai-qa/release/status",
-  aiQaReleaseTransition: "/api/ai-qa/release/transition",
-  aiQaReleaseRollback: "/api/ai-qa/release/rollback",
-  aiQaReleaseEvidencePackages: "/api/ai-qa/release/evidence-packages",
-  aiQaUseCases: "/api/ai-qa/use-cases",
-  aiQaProviders: "/api/ai-qa/providers",
-  aiQaProviderEvidence: "/api/ai-qa/providers/evidence",
-  aiQaKnowledge: "/api/ai-qa/knowledge",
-  aiQaKnowledgeRebuild: "/api/ai-qa/knowledge/rebuild",
-  aiQaKnowledgeRetrieve: "/api/ai-qa/knowledge/retrieve",
-  aiQaKnowledgeCandidates: "/api/ai-qa/knowledge/candidates",
-  aiQaReviewCases: "/api/ai-qa/review-cases",
-  aiQaSessions: "/api/ai-qa/sessions",
-  offlineBenchmarks: "/api/research/benchmarks",
-  researchMethodology: "/api/research/methodology",
-  computationContract: "/api/research/computation-contract",
-  securityControls: "/api/security",
-  reliability: "/api/reliability",
-  uxGovernance: "/api/ux-governance",
-  operationsGovernance: "/api/operations-governance",
   thermometerAnchors: "/api/thermometer-anchors",
   thermometerAnchorsMe: "/api/thermometer-anchors/me",
   insightsBaseline: "/api/insights/baseline",
@@ -202,8 +148,6 @@ const API_ENDPOINTS = {
   commerceSkus: "/api/commerce/skus",
   commerceOrders: "/api/commerce/orders",
   commerceOrderBase: "/api/commerce/orders/:id",
-  commerceAdminOrders: "/api/commerce/admin/orders",
-  commerceOrderRefundBase: "/api/commerce/orders/:id/refund",
   commerceEntitlementsMe: "/api/commerce/entitlements/me",
   commerceMockPay: "/api/commerce/mock/pay",
   contentMapNextStep: "/api/content-map/next-step",
@@ -212,6 +156,16 @@ const API_ENDPOINTS = {
   contentMapPosters: "/api/content-map/posters",
   contentMapScaleExplainers: "/api/content-map/scale-explainers",
   contentMapWritingFeedback: "/api/content-map/writing-feedback",
+  homeBootstrap: "/api/home/bootstrap",
+  triageClusters: "/api/content-map/triage-clusters",
+  perfectionismState: "/api/perfectionism/state",
+  peerResonance: "/api/insights/peer-resonance",
+  safetyState: "/api/safety/state",
+  safetyConfirmCard: "/api/safety/confirm-card",
+  safetyResumeNormal: "/api/safety/resume-normal",
+  privacySelfDeleteRequest: "/api/privacy/self-delete/request",
+  privacySelfDeleteCancel: "/api/privacy/self-delete/cancel",
+  privacySelfDeleteStatus: "/api/privacy/self-delete/status",
 };
 
 function createSafeHomeApi(options = {}) {
@@ -587,10 +541,6 @@ function createSafeHomeApi(options = {}) {
       return request(API_ENDPOINTS.readyz);
     },
 
-    getShowcaseAccess() {
-      return request(API_ENDPOINTS.showcaseAccess);
-    },
-
     login(data) {
       return request(API_ENDPOINTS.authLogin, {
         method: "POST",
@@ -648,8 +598,6 @@ function createSafeHomeApi(options = {}) {
       });
     },
 
-    // 昵称保存到账号，换手机登录也在；头像只存在手机上，不经过这里。
-    // 用 POST：wx.request 和云托管调用都不接受 PATCH。
     updateMyNickname(nickname) {
       return request(API_ENDPOINTS.authMe, {
         method: "POST",
@@ -658,38 +606,6 @@ function createSafeHomeApi(options = {}) {
       }).then((result) => {
         if (result && result.user) wx.setStorageSync("auth_user", result.user);
         return result;
-      });
-    },
-
-    // 总管理认领：云托管设了认领码、还没人认领时才开放；认领后旧登录失效，换成新的。
-    getOwnerClaim() {
-      return request(API_ENDPOINTS.authOwnerClaim, { requiresAuth: true });
-    },
-
-    claimOwner(code) {
-      return request(API_ENDPOINTS.authOwnerClaim, {
-        method: "POST",
-        data: { code },
-        requiresAuth: true,
-      }).then((result) => {
-        if (result && result.token) {
-          wx.setStorageSync("auth_token", result.token);
-          wx.setStorageSync("auth_user", result.user || null);
-        }
-        return result;
-      });
-    },
-
-    // 总管理给微信登录的账号开、收研究员或督导资格；对方会退出登录，重新登录后生效。
-    listAccounts(params = {}) {
-      return request(`${API_ENDPOINTS.authAccounts}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    changeAccountRole(userId, role) {
-      return request(`${API_ENDPOINTS.authAccounts}/${encodeURIComponent(userId)}/role`, {
-        method: "POST",
-        data: { role },
-        requiresAuth: true,
       });
     },
 
@@ -711,14 +627,6 @@ function createSafeHomeApi(options = {}) {
           anonymous_id: defaultUserId,
         }),
       }).then(saveAuthResult);
-    },
-
-    bindWechatPhone(data) {
-      return request(API_ENDPOINTS.authBindPhone, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
     },
 
     register(data) {
@@ -773,10 +681,6 @@ function createSafeHomeApi(options = {}) {
         header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
         requiresAuth: true,
       });
-    },
-
-    listGoals(params = {}) {
-      return request(`${API_ENDPOINTS.goals}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
     createConsent(data) {
@@ -836,14 +740,6 @@ function createSafeHomeApi(options = {}) {
       });
     },
 
-    getProfileResult(id, params = {}) {
-      return request(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getProfileVisuals(id, params = {}) {
-      return request(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/visuals${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
     getProfileStats(params = {}) {
       return request(`${API_ENDPOINTS.profileStats}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
@@ -852,127 +748,12 @@ function createSafeHomeApi(options = {}) {
       return request(`${API_ENDPOINTS.progressSummary}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
-    getProfileTrend(params = {}) {
-      return request(`${API_ENDPOINTS.profileTrend}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getTrainingEffectiveness(params = {}) {
-      return request(`${API_ENDPOINTS.trainingEffectiveness}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
     listMessages(params = {}) {
       return request(`${API_ENDPOINTS.messages}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
     getMessage(id, params = {}) {
       return request(`${API_ENDPOINTS.messages}/${encodeURIComponent(id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    markMessageRead(id, data = {}) {
-      return request(`${API_ENDPOINTS.messages}/${encodeURIComponent(id)}/read`, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    markAllMessagesRead(data = {}) {
-      return request(`${API_ENDPOINTS.messages}/read-all`, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    sendResearcherMessage(data) {
-      const payload = { ...data };
-      const idempotencyKey = payload.idempotency_key || "";
-      delete payload.idempotency_key;
-      return request(API_ENDPOINTS.messages, {
-        method: "POST",
-        data: payload,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    createResearchDelivery(data, idempotencyKey) {
-      return request(API_ENDPOINTS.researchDeliveries, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    saveResearchDelivery(id, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.researchDeliveries}/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    runResearchDeliveryAction(id, action, expectedVersion, idempotencyKey, extra = {}) {
-      return request(`${API_ENDPOINTS.researchDeliveries}/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, {
-        method: "POST",
-        data: { expected_version: expectedVersion, ...extra },
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    listResearchDeliveries(enrollmentId, params = {}) {
-      return request(`${API_ENDPOINTS.researchDeliveries}${queryString({ enrollment_id: enrollmentId, ...params })}`, {
-        requiresAuth: true,
-      });
-    },
-
-    listProfileFollowups(id, params = {}) {
-      return request(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/followups${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    createProfileFollowup(id, data) {
-      return request(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/followups`, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    listProfileSandplay(id, params = {}) {
-      return request(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/sandplay${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    createProfileSandplay(id, data) {
-      return request(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/sandplay`, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    checkRisk(data) {
-      return request(API_ENDPOINTS.riskCheck, {
-        method: "POST",
-        data,
-      });
-    },
-
-    listRiskReviews(params = {}) {
-      return request(`${API_ENDPOINTS.riskReview}${queryString(params)}`);
-    },
-
-    updateRiskReview(id, data) {
-      return request(`${API_ENDPOINTS.riskReview}/${encodeURIComponent(id)}/review`, {
-        method: "POST",
-        data,
-      });
-    },
-
-    getModelInfo() {
-      return request(API_ENDPOINTS.modelInfo);
     },
 
     listCards() {
@@ -1007,10 +788,6 @@ function createSafeHomeApi(options = {}) {
       });
     },
 
-    listFeedbackLedgerEntries(params = {}) {
-      return request(`${API_ENDPOINTS.feedbackLedger}${queryString(params)}`, { requiresAuth: true });
-    },
-
     applyFeedbackLedgerAction(entryId, data = {}) {
       const payload = { ...data };
       const idempotencyKey = payload.idempotency_key || "";
@@ -1031,10 +808,6 @@ function createSafeHomeApi(options = {}) {
         header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
         requiresAuth: true,
       });
-    },
-
-    getTrainingRecommendationSnapshot(snapshotId) {
-      return request(`${API_ENDPOINTS.trainingRecommendationSnapshots}/${encodeURIComponent(snapshotId)}`, { requiresAuth: true });
     },
 
     getFeedbackLedgerSummary(params = {}) {
@@ -1071,57 +844,6 @@ function createSafeHomeApi(options = {}) {
       });
     },
 
-    // 导出研究数据（只有总管理）：返回 CSV 文本，页面写成文件后用微信发出去。
-    exportResearchCsv(params = {}) {
-      return request(`${API_ENDPOINTS.adminExport}${queryString(params)}`, { requiresAuth: true, rawText: true });
-    },
-
-    // 人工支持请求（督导和总管理）：看原文和联系方式、接单、回复参与者、结束。
-    getSupervisionForReviewer(requestId) {
-      return request(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/reviewer`, { requiresAuth: true });
-    },
-
-    actOnSupervision(requestId, action, data = {}) {
-      return request(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/${action}`, {
-        method: "POST", data, requiresAuth: true,
-      });
-    },
-
-    // 删除申请审核（督导和总管理）：受理、退回、预览范围、批准、试运行和正式执行。
-    listPrivacyRequestsForReview(params = {}) {
-      return request(`${API_ENDPOINTS.privacyAdminRequests}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    getPrivacyRequestForReview(requestId) {
-      return request(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}`, { requiresAuth: true });
-    },
-
-    transitionPrivacyRequest(requestId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/transition`, {
-        method: "POST", data, idempotencyKey, requiresAuth: true,
-      });
-    },
-
-    previewPrivacyRequest(requestId) {
-      return request(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/preview`, { requiresAuth: true });
-    },
-
-    approvePrivacyRequest(requestId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/approvals`, {
-        method: "POST", data, idempotencyKey, requiresAuth: true,
-      });
-    },
-
-    executePrivacyRequest(requestId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/execute`, {
-        method: "POST", data, idempotencyKey, requiresAuth: true,
-      });
-    },
-
-    getResearchQueue(params = {}) {
-      return request(`${API_ENDPOINTS.researchQueues}${queryString(params)}`, { requiresAuth: true });
-    },
-
     saveTrainingPlanAssignment(data) {
       return request(API_ENDPOINTS.trainingPlanAssignment, {
         method: "POST",
@@ -1136,26 +858,6 @@ function createSafeHomeApi(options = {}) {
 
     saveNotificationConsent(data) {
       return request(API_ENDPOINTS.notificationConsent, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    listCourses() {
-      return request(API_ENDPOINTS.courses);
-    },
-
-    getCourse(id) {
-      return request(endpointWithId(API_ENDPOINTS.courseDetailBase, id));
-    },
-
-    getCourseProgress(id) {
-      return request(endpointWithId(API_ENDPOINTS.courseProgressBase, id), { requiresAuth: true });
-    },
-
-    saveCourseProgress(id, data) {
-      return request(endpointWithId(API_ENDPOINTS.courseProgressBase, id), {
         method: "POST",
         data: withDefaultUser(data),
         requiresAuth: true,
@@ -1218,694 +920,6 @@ function createSafeHomeApi(options = {}) {
       return request(`${endpointWithId(API_ENDPOINTS.assessmentExploratoryAnalysisBase, id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
-    createRelationshipEnrollment(data) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments`, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    listRelationshipEnrollments() {
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments`, { requiresAuth: true });
-    },
-
-    getRelationshipEnrollment(id) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(id)}`, { requiresAuth: true });
-    },
-
-    createRelationshipReport(enrollmentId) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(enrollmentId)}/report`, {
-        method: "POST",
-        requiresAuth: true,
-      });
-    },
-
-    getRelationshipReport(id) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}`, { requiresAuth: true });
-    },
-
-    saveRelationshipHypothesisFeedback(id, hypothesisIndex, response) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}/hypotheses/${encodeURIComponent(hypothesisIndex)}`, {
-        method: "PUT",
-        data: { response },
-        requiresAuth: true,
-      });
-    },
-
-    confirmRelationshipReport(id) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}/confirm`, {
-        method: "POST",
-        requiresAuth: true,
-      });
-    },
-
-    updateRelationshipReport(id, data) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    sendRelationshipReport(id) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}/send`, {
-        method: "POST",
-        requiresAuth: true,
-      });
-    },
-
-    createRelationshipTask(enrollmentId, data) {
-      const payload = { ...data };
-      const idempotencyKey = payload.idempotency_key || "";
-      delete payload.idempotency_key;
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(enrollmentId)}/tasks`, {
-        method: "POST",
-        data: payload,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getRelationshipResearchDashboard() {
-      return request(`${API_ENDPOINTS.relationshipPilot}/researcher/dashboard`, { requiresAuth: true });
-    },
-
-    getResearchCapabilities() {
-      return request(`${API_ENDPOINTS.researchAccess}/capabilities`, { requiresAuth: true });
-    },
-
-    getResearchAnalysisJobs(params = {}) {
-      return request(`${API_ENDPOINTS.researchAnalysis}/jobs${queryString(params)}`, { requiresAuth: true });
-    },
-    getResearchAnalysisCatalog() {
-      return request(`${API_ENDPOINTS.researchAnalysis}/catalog`, { requiresAuth: true });
-    },
-
-    getResearchAnalysisJob(jobId) {
-      return request(`${API_ENDPOINTS.researchAnalysis}/jobs/${encodeURIComponent(jobId)}`, { requiresAuth: true });
-    },
-
-    createResearchAnalysisSnapshot(data) {
-      return request(`${API_ENDPOINTS.researchAnalysis}/snapshots`, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    createResearchAnalysisJob(data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.researchAnalysis}/jobs`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    getResearchOperations() {
-      return request(API_ENDPOINTS.researchOperations, { requiresAuth: true });
-    },
-
-    getResearchGroupInsights(windowDays) {
-      return request(`${API_ENDPOINTS.researchGroupInsights}${queryString({ window_days: windowDays })}`, { requiresAuth: true });
-    },
-
-    getResearchParticipants(params = {}) {
-      return request(`${API_ENDPOINTS.researchParticipants}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    getResearchParticipant(userId) {
-      return request(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}`, { requiresAuth: true });
-    },
-
-    getResearchParticipantModule(userId, moduleKey, params = {}) {
-      return request(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}/modules/${encodeURIComponent(moduleKey)}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    // 和测一测给用户看的是同一份量表清单，加了量表这里自动跟着多。
-    getResearchAssessmentCatalog() {
-      return request(API_ENDPOINTS.researchAssessmentCatalog, { requiresAuth: true });
-    },
-
-    getResearchParticipantAssessment(userId, resultId) {
-      return request(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}/assessments/${encodeURIComponent(resultId)}`, { requiresAuth: true });
-    },
-
-    listResearchAssessmentInvitations(userId) {
-      return request(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}/assessment-invitations`, { requiresAuth: true });
-    },
-
-    sendResearchAssessmentInvitation(userId, worksheetId) {
-      return request(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}/assessment-invitations`, {
-        method: "POST",
-        data: { worksheet_id: worksheetId },
-        requiresAuth: true,
-      });
-    },
-
-    listResearchAssignments(params = {}) {
-      return request(`${API_ENDPOINTS.researchAccess}/assignments${queryString(params)}`, { requiresAuth: true });
-    },
-
-    claimResearchEnrollment(enrollmentId, idempotencyKey) {
-      return request(`${API_ENDPOINTS.researchAccess}/enrollments/${encodeURIComponent(enrollmentId)}/claim`, {
-        method: "POST",
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    createRelationshipResearchNote(enrollmentId, data) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(enrollmentId)}/notes`, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    createRelationshipNarrative(enrollmentId, data = {}) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(enrollmentId)}/narrative`, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    confirmRelationshipNarrative(id) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/narratives/${encodeURIComponent(id)}/confirm`, {
-        method: "POST",
-        requiresAuth: true,
-      });
-    },
-
-    getRelationshipNarrative(id) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/narratives/${encodeURIComponent(id)}`, { requiresAuth: true });
-    },
-
-    createRelationshipLongitudinal(enrollmentId, data) {
-      const payload = { ...data };
-      const idempotencyKey = payload.idempotency_key || "";
-      delete payload.idempotency_key;
-      return request(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(enrollmentId)}/longitudinal`, {
-        method: "POST",
-        data: payload,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getRelationshipGrowth(params = {}) {
-      return request(`${API_ENDPOINTS.relationshipPilot}/growth${queryString(params)}`, { requiresAuth: true });
-    },
-
-  listTherapeuticAssessmentCases() {
-    return request(`${API_ENDPOINTS.therapeuticAssessment}/cases`, { requiresAuth: true });
-  },
-
-  listTherapeuticAssessmentAuthorizations(userId = "") {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/competency/authorizations${queryString(userId ? { user_id: userId } : {})}`,
-      { requiresAuth: true },
-    );
-  },
-
-  getTherapeuticAssessmentAuthorizationStatus(caseId, taskCode) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/competency/effective${queryString({
-        case_id: caseId,
-        task_code: taskCode,
-      })}`,
-      { requiresAuth: true },
-    );
-  },
-
-  createTherapeuticAssessmentAuthorization(data, idempotencyKey) {
-    return request(`${API_ENDPOINTS.therapeuticAssessment}/competency/authorizations`, {
-      method: "POST",
-      data,
-      idempotencyKey,
-      requiresAuth: true,
-    });
-  },
-
-  revokeTherapeuticAssessmentAuthorization(authorizationId, data, idempotencyKey) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/competency/authorizations/${encodeURIComponent(authorizationId)}/revoke`,
-      { method: "PATCH", data, idempotencyKey, requiresAuth: true },
-    );
-  },
-
-  getTherapeuticAssessmentQualityRuntime() {
-    return request(`${API_ENDPOINTS.therapeuticAssessment}/quality/runtime`, { requiresAuth: true });
-  },
-
-  listTherapeuticAssessmentQualityReviews(params = {}) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/quality/reviews${queryString(params)}`,
-      { requiresAuth: true },
-    );
-  },
-
-  claimTherapeuticAssessmentQualityReview(reviewId, expectedVersion, idempotencyKey) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/quality/reviews/${encodeURIComponent(reviewId)}/claim`,
-      {
-        method: "POST",
-        data: { expected_version: expectedVersion },
-        idempotencyKey,
-        requiresAuth: true,
-      },
-    );
-  },
-
-  completeTherapeuticAssessmentQualityReview(reviewId, data, idempotencyKey) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/quality/reviews/${encodeURIComponent(reviewId)}/complete`,
-      { method: "POST", data, idempotencyKey, requiresAuth: true },
-    );
-  },
-
-  createTherapeuticAssessmentQualityIncident(caseId, data, idempotencyKey) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/quality-incidents`,
-      { method: "POST", data, idempotencyKey, requiresAuth: true },
-    );
-  },
-
-  listTherapeuticAssessmentQualityIncidents(params = {}) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/quality/incidents${queryString(params)}`,
-      { requiresAuth: true },
-    );
-  },
-
-  analyzeTherapeuticAssessmentQualityIncident(incidentId, data, idempotencyKey) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/quality/incidents/${encodeURIComponent(incidentId)}/impact-analysis`,
-      { method: "POST", data, idempotencyKey, requiresAuth: true },
-    );
-  },
-
-  resolveTherapeuticAssessmentQualityIncident(incidentId, data, idempotencyKey) {
-    return request(
-      `${API_ENDPOINTS.therapeuticAssessment}/quality/incidents/${encodeURIComponent(incidentId)}/resolve`,
-      { method: "POST", data, idempotencyKey, requiresAuth: true },
-    );
-  },
-
-    getSupportiveReviewGuide() {
-      return request(`${API_ENDPOINTS.supportiveReview}/guide`, { requiresAuth: true });
-    },
-
-    listSupportiveReviews() {
-      return request(`${API_ENDPOINTS.supportiveReview}/reviews`, { requiresAuth: true });
-    },
-
-    createSupportiveReview(data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.supportiveReview}/reviews`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    getSupportiveReview(reviewId) {
-      return request(`${API_ENDPOINTS.supportiveReview}/reviews/${encodeURIComponent(reviewId)}`, { requiresAuth: true });
-    },
-
-    updateSupportiveReview(reviewId, data) {
-      return request(`${API_ENDPOINTS.supportiveReview}/reviews/${encodeURIComponent(reviewId)}`, {
-        method: "PATCH",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    deleteSupportiveReview(reviewId) {
-      return request(`${API_ENDPOINTS.supportiveReview}/reviews/${encodeURIComponent(reviewId)}`, {
-        method: "DELETE",
-        requiresAuth: true,
-      });
-    },
-
-    getTherapeuticAssessmentServiceLevels() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/service-levels`, { requiresAuth: true });
-    },
-
-    getTherapeuticAssessmentAdultLaunchScope() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/launch-scope`, { requiresAuth: true });
-    },
-
-    getTherapeuticAssessmentChildPolicy() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/child-safeguards`, { requiresAuth: true });
-    },
-
-    getTherapeuticAssessmentChildSafeguard(caseId) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/child-safeguards`,
-        { requiresAuth: true },
-      );
-    },
-
-    getTherapeuticAssessmentMultiPartyPolicy() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/multi-party-safeguards`, { requiresAuth: true });
-    },
-
-    getTherapeuticAssessmentMultiPartySafeguard(caseId) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/multi-party-safeguards`,
-        { requiresAuth: true },
-      );
-    },
-
-    getTherapeuticAssessmentAiAssistPolicy() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/ai-assist`, { requiresAuth: true });
-    },
-
-    getTherapeuticAssessmentMethodLibrary() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/method-library`, { requiresAuth: true });
-    },
-
-    getTherapeuticAssessmentResearchProtocol() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/research-protocol`, { requiresAuth: true });
-    },
-
-    previewTherapeuticAssessmentResearchExport(purpose) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/research-export/preview`, {
-        method: "POST",
-        data: { purpose },
-        requiresAuth: true,
-      });
-    },
-
-    getTherapeuticAssessmentPilotEvidence(stageId) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/pilot-evidence/${encodeURIComponent(stageId)}`,
-        { requiresAuth: true },
-      );
-    },
-
-    getTherapeuticAssessmentLaunchScreening(caseId) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/launch-screenings/latest`,
-        { requiresAuth: true },
-      );
-    },
-
-    submitTherapeuticAssessmentLaunchScreening(caseId, data, idempotencyKey) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/launch-screenings`,
-        {
-          method: "POST",
-          data,
-          header: { "Idempotency-Key": idempotencyKey },
-          requiresAuth: true,
-        },
-      );
-    },
-
-    getTherapeuticAssessmentProductionContract() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/production-contract`, { requiresAuth: true });
-    },
-
-    listTherapeuticAssessmentWorkQueue(status = "") {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/work-queue${status ? `?status=${encodeURIComponent(status)}` : ""}`,
-        { requiresAuth: true },
-      );
-    },
-
-    getTherapeuticAssessmentQueueRuntime() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/work-queue/runtime`, { requiresAuth: true });
-    },
-
-    listTherapeuticAssessmentDutyShifts(userId = "") {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/duty-shifts${userId ? `?user_id=${encodeURIComponent(userId)}` : ""}`,
-        { requiresAuth: true },
-      );
-    },
-
-    listPublicationCandidates(status = "", channel = "") {
-      const query = [];
-      if (status) query.push(`status=${encodeURIComponent(status)}`);
-      if (channel) query.push(`channel=${encodeURIComponent(channel)}`);
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/publication-candidates${query.length ? `?${query.join("&")}` : ""}`,
-        { requiresAuth: true },
-      );
-    },
-
-    recoverPublicationCandidate(candidateId, data, idempotencyKey) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/publication-candidates/${encodeURIComponent(candidateId)}/recover`,
-        {
-          method: "POST",
-          data,
-          header: { "Idempotency-Key": idempotencyKey },
-          requiresAuth: true,
-        },
-      );
-    },
-
-    withdrawPublicationCandidate(candidateId, data, idempotencyKey) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/publication-candidates/${encodeURIComponent(candidateId)}/withdraw`,
-        {
-          method: "POST",
-          data,
-          header: { "Idempotency-Key": idempotencyKey },
-          requiresAuth: true,
-        },
-      );
-    },
-
-    createTherapeuticAssessmentCase(data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    updateTherapeuticAssessmentScope(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/scope`, {
-        method: "PATCH",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    transitionTherapeuticAssessment(caseId, action, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/${action}`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    transitionTherapeuticAssessmentState(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/transitions`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    getTherapeuticAssessmentLifecycle(caseId) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/lifecycle`,
-        { requiresAuth: true },
-      );
-    },
-
-    getTherapeuticAssessmentLifecycleMetrics() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/lifecycle/metrics`, {
-        requiresAuth: true,
-      });
-    },
-
-    getTherapeuticAssessmentProductionGate() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/production-gate`, {
-        requiresAuth: true,
-      });
-    },
-
-    evaluateTherapeuticAssessmentProductionGate(idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/production-gate/evaluate`, {
-        method: "POST",
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    listTherapeuticAssessmentReleaseEvidence() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/production-gate/evidence`, {
-        requiresAuth: true,
-      });
-    },
-
-    listTherapeuticAssessmentEvidence(caseId) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/evidence`, {
-        requiresAuth: true,
-      });
-    },
-
-    getTherapeuticAssessmentResearcherWorkbench(caseId, params = {}) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/researcher-workbench${queryString(params)}`,
-        { requiresAuth: true },
-      );
-    },
-
-    saveTherapeuticAssessmentResearcherDraft(caseId, data, idempotencyKey) {
-      return request(
-        `${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/researcher-workbench/draft`,
-        {
-          method: "PUT",
-          data,
-          header: { "Idempotency-Key": idempotencyKey },
-          requiresAuth: true,
-        },
-      );
-    },
-
-    updateTherapeuticAssessmentQuestion(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/question`, {
-        method: "PATCH",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    createTherapeuticAssessmentEvidence(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/evidence`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    createTherapeuticAssessmentDataItem(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/data-items`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    updateTherapeuticAssessmentDataConsent(itemId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/data-items/${encodeURIComponent(itemId)}/consent`, {
-        method: "PATCH",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    getTherapeuticAssessmentParticipantDraft(caseId, stepId) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/participant-drafts/${encodeURIComponent(stepId)}`, {
-        requiresAuth: true,
-      });
-    },
-
-    saveTherapeuticAssessmentParticipantDraft(caseId, stepId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/participant-drafts/${encodeURIComponent(stepId)}`, {
-        method: "PUT",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    respondToTherapeuticAssessmentFeedback(feedbackId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/feedback-versions/${encodeURIComponent(feedbackId)}/responses`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    getTherapeuticAssessmentSafetyStatus() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/safety/status`, { requiresAuth: true });
-    },
-
-    getTherapeuticAssessmentStopRecoveryStatus() {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/stop-recovery/status`, { requiresAuth: true });
-    },
-
-    configureTherapeuticAssessmentResponsibilityChain(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/responsibility-chain`, {
-        method: "PUT",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    createTherapeuticAssessmentSafetySignal(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/safety-signals`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    resolveTherapeuticAssessmentSafetyEvent(eventId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/safety-events/${encodeURIComponent(eventId)}/resolve`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    restoreTherapeuticAssessmentRuntime(data) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/safety/runtime/restore`, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    createTherapeuticAssessmentAction(caseId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/cases/${encodeURIComponent(caseId)}/actions`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    updateTherapeuticAssessmentAction(actionId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/actions/${encodeURIComponent(actionId)}`, {
-        method: "PATCH",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    createTherapeuticAssessmentActionFollowup(actionId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.therapeuticAssessment}/actions/${encodeURIComponent(actionId)}/followups`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
     trackProductEvent(eventName, metadata = {}, clientEventId = "") {
       return request(API_ENDPOINTS.productEvents, {
         method: "POST",
@@ -1934,287 +948,6 @@ function createSafeHomeApi(options = {}) {
 
     getGrowthOverview(params = {}) {
       return request(`${API_ENDPOINTS.growthOverview}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    createSupervision(data) {
-      const idempotencyKey = data.client_submission_id || "";
-      return request(API_ENDPOINTS.supervision, {
-        method: "POST",
-        data: withDefaultUser(data),
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getResearchQueue(params = {}) {
-      return request(`${API_ENDPOINTS.researchQueues}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    getResearchWorkItem(id) {
-      return request(`${API_ENDPOINTS.researchWorkItems}/${encodeURIComponent(id)}`, { requiresAuth: true });
-    },
-
-    actOnResearchWorkItem(id, data) {
-      const idempotencyKey = data.idempotency_key || "";
-      return request(`${API_ENDPOINTS.researchWorkItems}/${encodeURIComponent(id)}/actions`, {
-        method: "POST",
-        data,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getResearchWorkItemMetrics(params = {}) {
-      return request(`${API_ENDPOINTS.researchWorkItemMetrics}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    getActiveContentDescriptor(contentType, itemId) {
-      return request(`${API_ENDPOINTS.contentGovernanceActive}/${encodeURIComponent(contentType)}/${encodeURIComponent(itemId)}`);
-    },
-
-    getAiQaConfig() {
-      return request(API_ENDPOINTS.aiQaConfig);
-    },
-
-    getAiQaReleaseStatus() {
-      return request(API_ENDPOINTS.aiQaReleaseStatus, { requiresAuth: true });
-    },
-
-    transitionAiQaRelease(data, idempotencyKey) {
-      return request(API_ENDPOINTS.aiQaReleaseTransition, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-        header: { "Idempotency-Key": idempotencyKey },
-      });
-    },
-
-    rollbackAiQaRelease(data, idempotencyKey) {
-      return request(API_ENDPOINTS.aiQaReleaseRollback, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-        header: { "Idempotency-Key": idempotencyKey },
-      });
-    },
-
-    createAiQaReleaseEvidencePackage() {
-      return request(API_ENDPOINTS.aiQaReleaseEvidencePackages, {
-        method: "POST",
-        requiresAuth: true,
-      });
-    },
-
-    getAiQaUseCases() {
-      return request(API_ENDPOINTS.aiQaUseCases);
-    },
-
-    listAiQaSessions() {
-      return request(API_ENDPOINTS.aiQaSessions, { requiresAuth: true });
-    },
-
-    createAiQaSession(data) {
-      return request(API_ENDPOINTS.aiQaSessions, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    getAiQaSession(sessionId) {
-      return request(`${API_ENDPOINTS.aiQaSessions}/${encodeURIComponent(sessionId)}`, {
-        requiresAuth: true,
-      });
-    },
-
-    sendAiQaMessage(sessionId, data) {
-      return request(
-        `${API_ENDPOINTS.aiQaSessions}/${encodeURIComponent(sessionId)}/messages`,
-        {
-          method: "POST",
-          data,
-          requiresAuth: true,
-        }
-      );
-    },
-
-    deleteAiQaSession(sessionId) {
-      return request(`${API_ENDPOINTS.aiQaSessions}/${encodeURIComponent(sessionId)}`, {
-        method: "DELETE",
-        requiresAuth: true,
-      });
-    },
-
-    getAiProviderSelection() {
-      return request(API_ENDPOINTS.aiQaProviders, { requiresAuth: true });
-    },
-
-    getAiProviderEvidence() {
-      return request(API_ENDPOINTS.aiQaProviderEvidence, { requiresAuth: true });
-    },
-
-    getAiKnowledgeInventory() {
-      return request(API_ENDPOINTS.aiQaKnowledge, { requiresAuth: true });
-    },
-
-    rebuildAiKnowledge() {
-      return request(API_ENDPOINTS.aiQaKnowledgeRebuild, {
-        method: "POST",
-        requiresAuth: true,
-      });
-    },
-
-    retrieveAiKnowledge(query, method = "hybrid") {
-      return request(`${API_ENDPOINTS.aiQaKnowledgeRetrieve}${queryString({
-        query,
-        method,
-        audience: "researcher",
-      })}`, { requiresAuth: true });
-    },
-
-    registerAiKnowledgeCandidate(data, idempotencyKey) {
-      return request(API_ENDPOINTS.aiQaKnowledgeCandidates, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    recordAiProviderEvidence(data, idempotencyKey) {
-      return request(API_ENDPOINTS.aiQaProviderEvidence, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    verifyAiProviderEvidence(evidenceId, data, idempotencyKey) {
-      return request(`${API_ENDPOINTS.aiQaProviderEvidence}/${encodeURIComponent(evidenceId)}/verify`, {
-        method: "POST",
-        data,
-        header: { "Idempotency-Key": idempotencyKey },
-        requiresAuth: true,
-      });
-    },
-
-    listAiQaReviewCases(params = {}) {
-      return request(`${API_ENDPOINTS.aiQaReviewCases}${queryString(params)}`, {
-        requiresAuth: true,
-      });
-    },
-
-    getAiQaReviewCase(caseId) {
-      return request(
-        `${API_ENDPOINTS.aiQaReviewCases}/${encodeURIComponent(caseId)}`,
-        { requiresAuth: true },
-      );
-    },
-
-    decideAiQaReviewCase(caseId, data, idempotencyKey) {
-      return request(
-        `${API_ENDPOINTS.aiQaReviewCases}/${encodeURIComponent(caseId)}/decisions`,
-        {
-          method: "POST",
-          data,
-          header: { "Idempotency-Key": idempotencyKey },
-          requiresAuth: true,
-        },
-      );
-    },
-
-    getOfflineBenchmarkConfig() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/config`, { requiresAuth: true });
-    },
-
-    getOfflineModelCandidates() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/model-candidates`, { requiresAuth: true });
-    },
-
-    listOfflineModelVersions() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/model-versions`, { requiresAuth: true });
-    },
-
-    listOfflineModelShadowRuns() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/shadow-runs`, { requiresAuth: true });
-    },
-
-    listOfflineModelReviewQueue() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/shadow-review-queue`, { requiresAuth: true });
-    },
-
-    getOfflineModelMonitoring() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/monitoring`, { requiresAuth: true });
-    },
-
-    getOfflineModelReleaseGate() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/release-gate`, { requiresAuth: true });
-    },
-
-    listOfflineBenchmarkRuns() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/runs`, { requiresAuth: true });
-    },
-
-    getGroupNetworkAnalysisPolicy() {
-      return request(`${API_ENDPOINTS.offlineBenchmarks}/network-policy`, { requiresAuth: true });
-    },
-
-    // 内容清单（只读）：训练卡、量表、规则等的当前版本和审核状态。
-    getContentInventory() {
-      return request(API_ENDPOINTS.contentGovernanceInventory, { requiresAuth: true });
-    },
-
-    getResearchMethodologyConfig() {
-      return request(`${API_ENDPOINTS.researchMethodology}/config`, { requiresAuth: true });
-    },
-
-    listResearchMethodologyVersions() {
-      return request(`${API_ENDPOINTS.researchMethodology}/versions`, { requiresAuth: true });
-    },
-
-    syncResearchMethodologyVersion() {
-      return request(`${API_ENDPOINTS.researchMethodology}/versions/sync`, { method: "POST", data: {}, requiresAuth: true });
-    },
-
-    runResearchMethodologyChecks(versionId) {
-      return request(`${API_ENDPOINTS.researchMethodology}/checks/run`, { method: "POST", data: { version_id: versionId }, requiresAuth: true });
-    },
-
-    getResearchMethodologyPublicStatus() {
-      return request(`${API_ENDPOINTS.researchMethodology}/public-status`);
-    },
-
-    getComputationContractPublicStatus() {
-      return request(`${API_ENDPOINTS.computationContract}/public-status`);
-    },
-
-    getSecurityPublicStatus() {
-      return request(`${API_ENDPOINTS.securityControls}/public-status`);
-    },
-
-    getReliabilityPublicStatus() {
-      return request(`${API_ENDPOINTS.reliability}/public-status`);
-    },
-
-    getUXGovernancePublicStatus() {
-      return request(`${API_ENDPOINTS.uxGovernance}/public-status`);
-    },
-
-    getOperationsGovernancePublicStatus() {
-      return request(`${API_ENDPOINTS.operationsGovernance}/public-status`);
-    },
-
-    getParentAssessmentResult(id, params = {}) {
-      return request(`${API_ENDPOINTS.parentAssessments}/${encodeURIComponent(id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    createParentReportAction(id, data) {
-      return request(`${API_ENDPOINTS.parentAssessments}/${encodeURIComponent(id)}/actions`, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
     },
 
     getQuickCards() {
@@ -2289,20 +1022,6 @@ function createSafeHomeApi(options = {}) {
       });
     },
 
-    listAdminOrders(params = {}) {
-      return request(`${API_ENDPOINTS.commerceAdminOrders}${queryString(params)}`, {
-        requiresAuth: true,
-      });
-    },
-
-    refundCommerceOrder(orderId, reason = "") {
-      return request(endpointWithId(API_ENDPOINTS.commerceOrderRefundBase, orderId), {
-        method: "POST",
-        data: { reason: String(reason || "") },
-        requiresAuth: true,
-      });
-    },
-
     getContentMapNextStep(id, riskLevel = "") {
       return request(`${API_ENDPOINTS.contentMapNextStep}${queryString({ id, risk_level: riskLevel })}`);
     },
@@ -2313,10 +1032,6 @@ function createSafeHomeApi(options = {}) {
 
     getPhraseLibrary(scene = "") {
       return request(`${API_ENDPOINTS.contentMapPhrases}${queryString(scene ? { scene } : {})}`);
-    },
-
-    getPosterManifest() {
-      return request(API_ENDPOINTS.contentMapPosters);
     },
 
     getScaleExplainers(worksheetId = "") {
@@ -2349,19 +1064,102 @@ function createSafeHomeApi(options = {}) {
       return `${base.replace(/\/$/, "")}${API_ENDPOINTS.contentMapPosters}/${ed}/${id}.jpg`;
     },
 
-    buildAdminExportUrl(params = {}) {
-      return `${httpBaseUrl}${API_ENDPOINTS.adminExport}${queryString(params)}`;
+    getHomeBootstrap() {
+      return request(API_ENDPOINTS.homeBootstrap);
+    },
+
+    getTriageClusters() {
+      return request(API_ENDPOINTS.triageClusters);
+    },
+
+    getPerfectionismState() {
+      return request(API_ENDPOINTS.perfectionismState, { requiresAuth: true });
+    },
+
+    savePerfectionismState(state, expectedVersion) {
+      const payload =
+        expectedVersion === undefined &&
+        state &&
+        typeof state === "object" &&
+        Object.prototype.hasOwnProperty.call(state, "state") &&
+        Object.prototype.hasOwnProperty.call(state, "expected_version")
+          ? state
+          : { state, expected_version: expectedVersion };
+      return request(API_ENDPOINTS.perfectionismState, {
+        method: "POST",
+        data: payload,
+        requiresAuth: true,
+      });
+    },
+
+    postPeerResonance(clusterId) {
+      const payload =
+        clusterId && typeof clusterId === "object"
+          ? { cluster_id: String(clusterId.cluster_id || "") }
+          : { cluster_id: String(clusterId || "") };
+      return request(API_ENDPOINTS.peerResonance, {
+        method: "POST",
+        data: payload,
+      });
+    },
+
+    getSafetyState() {
+      return request(API_ENDPOINTS.safetyState, { requiresAuth: true });
+    },
+
+    confirmSafetyCard(actionId) {
+      const payload =
+        actionId && typeof actionId === "object"
+          ? { action_id: String(actionId.action_id || "") }
+          : { action_id: String(actionId || "") };
+      return request(API_ENDPOINTS.safetyConfirmCard, {
+        method: "POST",
+        data: payload,
+        requiresAuth: true,
+      });
+    },
+
+    resumeSafetyNormal() {
+      return request(API_ENDPOINTS.safetyResumeNormal, {
+        method: "POST",
+        data: {},
+        requiresAuth: true,
+      });
+    },
+
+    requestPrivacySelfDelete(reason = "") {
+      const text = reason && typeof reason === "object" ? String(reason.reason || "") : String(reason || "");
+      return request(API_ENDPOINTS.privacySelfDeleteRequest, {
+        method: "POST",
+        data: { confirm_delete: true, reason: text },
+        requiresAuth: true,
+      });
+    },
+
+    cancelPrivacySelfDelete() {
+      return request(API_ENDPOINTS.privacySelfDeleteCancel, {
+        method: "POST",
+        data: {},
+        requiresAuth: true,
+      });
+    },
+
+    getPrivacySelfDeleteStatus() {
+      return request(API_ENDPOINTS.privacySelfDeleteStatus, { requiresAuth: true });
     },
   };
   const consentFeatures = {
-    createGoal: "goal", createDiary: "diary", createCheckin: "checkin",
-    createEmotionThermometer: "thermometer", createSupervision: "supervision",
-    createProfile: "assessment", createAssessmentResult: "assessment",
-    createProgramEntry: "program", createRelationshipEnrollment: "relationship",
-    createRelationshipTask: "relationship",
+    createGoal: "goal",
+    createDiary: "diary",
+    createCheckin: "checkin",
+    createEmotionThermometer: "thermometer",
+    createProfile: "assessment",
+    createAssessmentResult: "assessment",
+    createProgramEntry: "program",
   };
   Object.entries(consentFeatures).forEach(([name, feature]) => {
     const submit = client[name];
+    if (typeof submit !== "function") return;
     client[name] = async (...args) => {
       const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
       const page = pages[pages.length - 1];

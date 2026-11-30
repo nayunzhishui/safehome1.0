@@ -9,8 +9,8 @@ def _read(path: str) -> str:
 
 
 def test_miniprogram_privacy_center_exposes_status_submit_cancel_and_appeal():
-    js = _read("apps/miniprogram/pages/settings-detail/index.js")
-    wxml = _read("apps/miniprogram/pages/settings-detail/index.wxml")
+    js = _read("apps/miniprogram/subpackages/tools/pages/settings-detail/index.js")
+    wxml = _read("apps/miniprogram/subpackages/tools/pages/settings-detail/index.wxml")
     api = _read("apps/miniprogram/services/api.js")
 
     assert "loadPrivacyRequests" in js

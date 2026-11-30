@@ -322,8 +322,4 @@ Page({
       message: "登录后可以查看自己的测评记录。",
     });
   },
-
-  openIntegrationTest() {
-    wx.navigateTo({ url: "/pages/integration-test/index" });
-  },
 });

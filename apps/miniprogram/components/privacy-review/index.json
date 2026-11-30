@@ -1,7 +1,0 @@
-{
-  "component": true,
-  "styleIsolation": "apply-shared",
-  "usingComponents": {
-    "p3-icon": "/components/p3-icon/index"
-  }
-}

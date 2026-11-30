@@ -140,7 +140,7 @@ Component({
       const preview = this.data.preview;
       if ((view && view.showSupportFirst) || (preview && preview.show_support_first)) return;
       this.triggerEvent("openplan");
-      wx.navigateTo({ url: "/pages/personalized-plan/index" });
+      wx.navigateTo({ url: "/subpackages/tools/pages/personalized-plan/index" });
     },
     onExportImage() {
       const view = this.data.reportView;

@@ -276,10 +276,6 @@
       <text class="home-footer__note">心安处暂不提供人工支持与 24 小时值班，遇到危险请点“紧急求助”直接拨打官方热线。</text>
       <button id="guide-replay" class="home-footer__link home-footer__replay" bindtap="startGuide">重看使用教程</button>
     </view>
-
-    <view wx:if="{{showDevEntry}}" class="dev-entry-section">
-      <button class="p3-btn p3-btn--secondary" bindtap="openIntegrationTest">进入联调测试页</button>
-    </view>
   </view>
 </view>
 

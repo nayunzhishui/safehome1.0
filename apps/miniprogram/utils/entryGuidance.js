@@ -40,12 +40,12 @@ const QUICK_ROUTE_STATES = [
     subtitle: "晚上脑子停不下来、白天一直耗电",
     primaryTitle: "睡眠与疲惫支持",
     actionType: "navigate",
-    url: "/pages/program-detail/index?id=academic_pressure_sleep_health",
+    url: "/subpackages/tools/pages/program-detail/index?id=academic_pressure_sleep_health",
     reason: "先照看作息与持续疲惫感，再配合温和的自我关怀书写，不逼自己硬扛。",
     duration: "约 5–8 分钟",
     secondary: {
       label: "看看自我关怀书写",
-      url: "/pages/program-detail/index?id=self_compassion_exam_anxiety",
+      url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_exam_anxiety",
     },
   },
   {
@@ -59,7 +59,7 @@ const QUICK_ROUTE_STATES = [
     duration: "约 3–5 分钟",
     secondary: {
       label: "进入家庭与亲密关系专项",
-      url: "/pages/program-detail/index?id=self_compassion_relationship_growth",
+      url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_relationship_growth",
     },
   },
 ];
@@ -79,7 +79,7 @@ const SPECIALTY_HALL_ITEMS = [
     kicker: "情绪安抚专项",
     fitFor: "压力大、习惯苛责自己、想练温柔承接",
     duration: "每次 5–8 分钟 · 分节书写",
-    url: "/pages/program-detail/index?id=self_compassion_exam_anxiety",
+    url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_exam_anxiety",
     programId: "self_compassion_exam_anxiety",
   },
   {
@@ -88,7 +88,7 @@ const SPECIALTY_HALL_ITEMS = [
     kicker: "作息与恢复专项",
     fitFor: "入睡难、夜醒、长期带娃耗电",
     duration: "每次 5–8 分钟 · 节律微调",
-    url: "/pages/program-detail/index?id=academic_pressure_sleep_health",
+    url: "/subpackages/tools/pages/program-detail/index?id=academic_pressure_sleep_health",
     programId: "academic_pressure_sleep_health",
   },
   {
@@ -97,7 +97,7 @@ const SPECIALTY_HALL_ITEMS = [
     kicker: "关系沟通专项",
     fitFor: "亲子或伴侣沟通卡壳、易起摩擦",
     duration: "每次 5–8 分钟 · 配合说法库",
-    url: "/pages/program-detail/index?id=self_compassion_relationship_growth",
+    url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_relationship_growth",
     programId: "self_compassion_relationship_growth",
   },
 ];
@@ -118,13 +118,6 @@ const TOOLBOX_ENTRIES = [
     isTab: false,
   },
   {
-    id: "therapeutic_assessment",
-    title: "支持性评估整理",
-    subtitle: "一步步梳理一个反复困扰你的具体问题",
-    url: "/pages/therapeutic-assessment/index",
-    isTab: false,
-  },
-  {
     id: "cards_and_phrases",
     title: "常见疑问与说法速查",
     subtitle: "翻看知识卡、陪伴故事与气话换法",
@@ -135,7 +128,7 @@ const TOOLBOX_ENTRIES = [
     id: "usage_map",
     title: "1 分钟使用地图与三步开始",
     subtitle: "看懂日常应急箱与专项陪伴的区别",
-    url: "/pages/getting-started/index",
+    url: "/subpackages/tools/pages/getting-started/index",
     isTab: false,
   },
 ];
@@ -170,7 +163,7 @@ const USAGE_MAP_LAYERS = [
     ],
     duration: "每次 3–8 分钟，按自己节奏慢慢走",
     entryLabel: "逛逛专项陪伴大厅",
-    entryUrl: "/pages/program-list/index",
+    entryUrl: "/subpackages/tools/pages/program-list/index",
     isTab: false,
   },
 ];

@@ -1,60 +1,43 @@
 {
   "pages": [
     "pages/home/index",
-    "pages/login/index",
-    "pages/register/index",
-    "pages/messages/index",
-    "pages/support-assistant/index",
-    "pages/message-detail/index",
     "pages/emergency-guide/index",
     "pages/emergency-resources/index",
-    "pages/getting-started/index",
     "pages/thermometer/index",
     "pages/training/index",
-    "pages/training-history/index",
-    "pages/personalized-plan/index",
-    "pages/program-list/index",
-    "pages/program-detail/index",
-    "pages/relationship-pilot/index",
-    "pages/relationship-report/index",
-    "pages/relationship-task/index",
-    "pages/relationship-growth/index",
-    "pages/therapeutic-assessment/index",
-    "pages/therapeutic-assessment-boundary/index",
-    "pages/therapeutic-assessment-issue/index",
-    "pages/therapeutic-assessment-recent-event/index",
-    "pages/therapeutic-assessment-resources/index",
-    "pages/therapeutic-assessment-sharing/index",
-    "pages/therapeutic-assessment-summary/index",
-    "pages/therapeutic-assessment-feedback-check/index",
-    "pages/therapeutic-assessment-action-review/index",
-    "pages/therapeutic-assessment-action-followup/index",
-    "pages/therapeutic-assessment-quality/index",
-    "pages/supportive-review-step/index",
-    "pages/supportive-review-letter/index",
-    "pages/growth-dashboard/index",
-    "pages/relationship-narrative/index",
-    "pages/researcher-dashboard/index",
-    "pages/course/index",
-    "pages/course-detail/index",
     "pages/profile/index",
-    "pages/settings-detail/index",
-    "pages/goal-setting/index",
     "pages/diary-form/index",
     "pages/diary-history/index",
     "pages/feedback-result/index",
     "pages/assessment/index",
-    "pages/assessment-history/index",
     "pages/assessment-detail/index",
     "pages/assessment-result/index",
     "pages/hot-topics/index",
     "pages/task-detail/index",
     "pages/training-card/index",
-    "pages/checkin/index",
-    "pages/weekly-report/index",
-    "pages/supervision/index",
-    "pages/debug/index",
-    "pages/integration-test/index"
+    "pages/weekly-report/index"
+  ],
+  "subpackages": [
+    {
+      "root": "subpackages/tools",
+      "name": "tools",
+      "pages": [
+        "pages/login/index",
+        "pages/register/index",
+        "pages/messages/index",
+        "pages/message-detail/index",
+        "pages/getting-started/index",
+        "pages/training-history/index",
+        "pages/personalized-plan/index",
+        "pages/program-list/index",
+        "pages/program-detail/index",
+        "pages/growth-dashboard/index",
+        "pages/settings-detail/index",
+        "pages/goal-setting/index",
+        "pages/assessment-history/index",
+        "pages/checkin/index"
+      ]
+    }
   ],
   "window": {
     "navigationBarTitleText": "安心陪伴",
@@ -73,25 +56,19 @@
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "首页",
+        "text": "此刻",
         "iconPath": "assets/tabbar/home.png",
         "selectedIconPath": "assets/tabbar/home-active.png"
       },
       {
         "pagePath": "pages/training/index",
-        "text": "训练",
+        "text": "练习",
         "iconPath": "assets/tabbar/training.png",
         "selectedIconPath": "assets/tabbar/training-active.png"
       },
       {
-        "pagePath": "pages/course/index",
-        "text": "课程",
-        "iconPath": "assets/tabbar/course.png",
-        "selectedIconPath": "assets/tabbar/course-active.png"
-      },
-      {
         "pagePath": "pages/profile/index",
-        "text": "我的",
+        "text": "档案",
         "iconPath": "assets/tabbar/profile.png",
         "selectedIconPath": "assets/tabbar/profile-active.png"
       }
