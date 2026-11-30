@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import RLock
 from uuid import uuid4
 
-from config import DEFAULT_CONTENT_DIR
+from config import DEFAULT_CONTENT_DIR, Config, effective_deployment_channel
 
 
 RULE_PATH = Path(DEFAULT_CONTENT_DIR) / "unified_risk_triage.json"
@@ -144,7 +144,20 @@ def _state_dict(snapshot):
     return state
 
 
-def evaluate_unified_risk(payload, *, channel="public_2c", state_snapshot=None, now=None):
+def _resolve_channel_policy(channel) -> dict:
+    if channel is None:
+        try:
+            from flask import current_app, has_app_context
+
+            if has_app_context():
+                return effective_deployment_channel(current_app.config)
+        except Exception:
+            pass
+        return effective_deployment_channel(Config)
+    return effective_deployment_channel(channel)
+
+
+def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=None):
     contract, compiled = load_compiled_rules()
     now = _moment(now)
     state = _state_dict(state_snapshot)
@@ -258,11 +271,8 @@ def evaluate_unified_risk(payload, *, channel="public_2c", state_snapshot=None, 
 def _build_result(tier, subtype, subtypes, pending, rule_ids, flags, state, channel, now):
     contract, _ = load_compiled_rules()
     tier_contract = contract["tier_contracts"][tier]
-    channel_config = channel if isinstance(channel, dict) else {"deployment_channel": channel}
-    contracted = (channel_config.get("deployment_channel") == "contracted_2b_batch"
-                  and channel_config.get("human_review_queue_enabled") is True
-                  and channel_config.get("duty_supervisor_roster_configured") is True
-                  and bool(channel_config.get("signed_emergency_protocol_id")))
+    channel_policy = _resolve_channel_policy(channel)
+    contracted = channel_policy["deployment_channel"] == "contracted_2b_batch" and channel_policy["preconditions_met"]
     channel_name = "contracted_2b_batch" if contracted else "public_2c"
     route_map = contract["channel_isolation_and_privacy"][channel_name]["safety_route_map"]
     scope = tier_contract["commerce_suppression_scope"]
@@ -297,7 +307,7 @@ def _build_result(tier, subtype, subtypes, pending, rule_ids, flags, state, chan
     }
 
 
-def resolve_confirmation_card(action_id, *, state_snapshot=None, now=None, channel="public_2c"):
+def resolve_confirmation_card(action_id, *, state_snapshot=None, now=None, channel=None):
     if not isinstance(action_id, str) or action_id not in {"confirm_safety_help", "confirm_exhaustion_only", "timeout_or_dismiss"}:
         raise ValueError("无效的安全确认选项")
     now = _moment(now)
@@ -354,7 +364,7 @@ def _persist(conn, user_id, result, source_type, session_id=None, now=None):
     return result
 
 
-def evaluate_and_persist(conn, user_id, payload, *, source_type, session_id=None, channel="public_2c", now=None):
+def evaluate_and_persist(conn, user_id, payload, *, source_type, session_id=None, channel=None, now=None):
     state = _locked_state(conn, user_id)
     result = evaluate_unified_risk(payload, channel=channel, state_snapshot=state, now=now)
     return _persist(conn, user_id, result, source_type, session_id, now)

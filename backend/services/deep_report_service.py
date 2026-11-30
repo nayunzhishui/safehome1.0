@@ -467,14 +467,21 @@ def build_preview(user_id: str) -> dict:
         entitled = has_entitlement(user_id, "deep_report")
     except Exception:
         entitled = False
+
+    from services.unified_risk_engine import get_user_safety_state
+
+    suppression = get_user_safety_state(user_id)["commerce_suppression"]
+    show_support_first = _support_first(user_id, start, end)
+    commerce_enabled = False if (suppression.get("suppressed") or show_support_first) else _commerce_enabled()
     return {
         "eligible": len(diaries) >= MIN_RECORDS_TO_SELL,
         "record_count": len(diaries),
         "threshold": MIN_RECORDS_TO_SELL,
         "sections_available": sections_available,
         "entitled": entitled,
-        "commerce_enabled": _commerce_enabled(),
-        "show_support_first": _support_first(user_id, start, end),
+        "commerce_enabled": commerce_enabled,
+        "commerce_suppression": suppression,
+        "show_support_first": show_support_first,
     }
 
 

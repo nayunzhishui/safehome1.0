@@ -1,10 +1,11 @@
 """Consent record endpoints for user agreement and research authorization."""
 
-from flask import Blueprint, request
+from flask import Blueprint, current_app, request
 
+from config import effective_deployment_channel
 from database import get_connection, row_to_dict, rows_to_dicts
 from routes.auth_utils import AuthError, auth_error_response, require_capability, require_login
-from routes.utils import fail, ok, parse_bool
+from routes.utils import fail, ok, parse_bool, parse_int
 from services.participant_safeguard_service import ParticipantSafeguardError, public_status, safeguards_enforced
 from services.consent_service import (
     ConsentError,
@@ -30,6 +31,22 @@ ALLOWED_CONSENT_TYPES = {
     "secondary_research",
 }
 
+PUBLIC_2C_EXCLUDED_CONSENT_TYPES = {
+    "model_training",
+    "ai_assistance",
+    "relationship_analysis",
+    "secondary_research",
+    "research_authorization",
+}
+
+PUBLIC_2C_CONSENT_TYPES = ALLOWED_CONSENT_TYPES - PUBLIC_2C_EXCLUDED_CONSENT_TYPES
+
+CONSENT_RECORD_COLUMNS = (
+    "id, user_id, actor_id, subject_id, consent_type, consent_version, "
+    "purpose, processor, text_hash, source, reason, evidence_ref, "
+    "supersedes_id, event_type, event_version, agreed, agreed_at, revoked_at, created_at"
+)
+
 DEFAULT_CONSENT_VERSION = "2026.07-consent-v2"
 
 
@@ -52,6 +69,23 @@ def create_consent_record():
     consent_type = str(payload.get("consent_type") or "").strip()
     if consent_type not in ALLOWED_CONSENT_TYPES:
         return fail("validation_error", "consent_type 不在支持范围内")
+
+    channel_info = effective_deployment_channel(current_app.config)
+    is_prod = str(current_app.config.get("APP_ENV", "development")).strip().lower() == "production"
+    if (
+        channel_info["deployment_channel"] == "public_2c"
+        and is_prod
+        and consent_type not in PUBLIC_2C_CONSENT_TYPES
+    ):
+        return fail(
+            "consent_type_not_allowed_in_public_2c",
+            "当前公开 2C 端仅开放日常基础服务授权类型，不支持非 2C 科研或 AI 授权类型。",
+            status=403,
+            details={
+                "consent_type": consent_type,
+                "allowed_consent_types": sorted(PUBLIC_2C_CONSENT_TYPES),
+            },
+        )
 
     if "agreed" not in payload:
         return fail("validation_error", "缺少 agreed 字段")
@@ -114,17 +148,38 @@ def list_consent_records():
     if user_id != str(actor["id"]):
         return fail("consent_self_only", "只能查看本人的同意记录。", status=403)
 
+    raw_limit = parse_int(request.args.get("limit"), 50)
+    raw_offset = parse_int(request.args.get("offset"), 0)
+    limit = max(1, min(raw_limit if raw_limit is not None else 50, 200))
+    offset = max(0, raw_offset if raw_offset is not None else 0)
+
     with get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT * FROM consent_records
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            """,
+        total_row = conn.execute(
+            "SELECT COUNT(*) AS count FROM consent_records WHERE user_id = ?",
             (user_id,),
+        ).fetchone()
+        rows = conn.execute(
+            f"""
+            SELECT {CONSENT_RECORD_COLUMNS} FROM consent_records
+            WHERE user_id = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
+            """,
+            (user_id, limit, offset),
         ).fetchall()
 
-    return ok({"items": rows_to_dicts(rows), "count": len(rows)})
+    items = rows_to_dicts(rows)
+    total = int(total_row["count"] if total_row else 0)
+    return ok(
+        {
+            "items": items,
+            "count": len(items),
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "has_more": offset + len(items) < total,
+        }
+    )
 
 
 @bp.post("/<consent_record_id>/annotations")

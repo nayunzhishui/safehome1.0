@@ -2,8 +2,9 @@
 
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, request
+from flask import Blueprint, current_app, request
 
+from config import deployment_channel_explicit, effective_deployment_channel, is_non_dev_env
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 
 from database import ensure_user, get_connection, json_dumps, new_id, now_iso, row_to_dict, write_audit_log
@@ -25,6 +26,36 @@ from services.risk_service import check_text_risk
 from services.schema_migration_service import apply_pending_schema_migrations
 
 bp = Blueprint("supervision", __name__, url_prefix="/api/supervision")
+
+
+@bp.before_request
+def _enforce_channel_isolation():
+    channel_info = effective_deployment_channel(current_app.config)
+    requested = channel_info["requested_channel"]
+    if requested == "contracted_2b_batch":
+        if not channel_info["preconditions_met"]:
+            return fail(
+                "supervision_preconditions_unmet",
+                "轻 2B 人工督导前提未集齐（需开启人工队列、配置值班督导名录并签署应急协议）。",
+                status=403,
+                details={
+                    "missing_preconditions": channel_info["missing_preconditions"],
+                    "effective_channel": channel_info["deployment_channel"],
+                },
+            )
+        return None
+    if requested == "internal_admin":
+        return None
+
+    env = str(current_app.config.get("APP_ENV", "development")).strip().lower()
+    explicit_channel = deployment_channel_explicit(current_app.config)
+    if (
+        not is_non_dev_env(env)
+        and not explicit_channel
+        and current_app.config.get("SUPERVISION_LEGACY_DEV_ALLOW", False) is True
+    ):
+        return None
+    return fail("not_found", "接口不存在", status=404)
 
 SUPERVISION_TARGET_MINUTES = {
     "urgent_human_review": 15,

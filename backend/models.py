@@ -458,6 +458,23 @@ SCHEMA_SQL = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS privacy_self_delete_requests (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'cooling_off',
+        confirm_delete INTEGER NOT NULL DEFAULT 1,
+        reason TEXT,
+        requested_at TEXT NOT NULL,
+        scheduled_delete_at TEXT NOT NULL,
+        cancelled_at TEXT,
+        executed_at TEXT,
+        replacement_user_id TEXT,
+        proof_hash TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS content_governance_versions (
         id TEXT PRIMARY KEY,
         content_type TEXT NOT NULL,
@@ -3306,6 +3323,8 @@ INDEX_SQL = [
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_out_trade_no_unique ON orders(out_trade_no)",
     "CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_entitlements_user_type_status ON entitlements(user_id, entitlement_type, status)",
+    "CREATE INDEX IF NOT EXISTS idx_self_delete_user_status ON privacy_self_delete_requests(user_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_self_delete_status_scheduled ON privacy_self_delete_requests(status, scheduled_delete_at)",
 ]
 
 IDENTITY_UNIQUE_INDEX_SQL = [

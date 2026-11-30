@@ -1885,6 +1885,8 @@
         "content_type": null,
         "path_parameters": [],
         "query_parameters": [
+          "limit",
+          "offset",
           "user_id"
         ],
         "body_fields": [],
@@ -1985,6 +1987,7 @@
       "error_codes": [
         "age_verification_required",
         "consent_self_only",
+        "consent_type_not_allowed_in_public_2c",
         "consent_version_conflict",
         "forbidden",
         "http_error",
@@ -5427,6 +5430,193 @@
         "internal_error",
         "unauthorized",
         "validation_error"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.cancel_self_delete_route.post",
+      "method": "POST",
+      "path": "/api/privacy/self-delete/cancel",
+      "handler": "privacy.cancel_self_delete_route",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.cancel_self_delete_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.request_self_delete_route.post",
+      "method": "POST",
+      "path": "/api/privacy/self-delete/request",
+      "handler": "privacy.request_self_delete_route",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [
+          "confirm_delete",
+          "reason"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.request_self_delete_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "privacy_request_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "privacy.get_self_delete_status_route.get",
+      "method": "GET",
+      "path": "/api/privacy/self-delete/status",
+      "handler": "privacy.get_self_delete_status_route",
+      "module": "routes.privacy",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.privacy.get_self_delete_status_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
       ],
       "enum_refs": [
         "privacy_request_status"

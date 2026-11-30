@@ -5,15 +5,21 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+from datetime import datetime, timedelta, timezone
 
-from flask import current_app
+from flask import current_app, has_app_context
 
+from config import Config
 from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.consent_service import (
     append_consent_event,
     is_verified_participant_event,
     latest_consent_event,
 )
+from services.schema_migration_service import apply_pending_schema_migrations
+
+
+SELF_DELETE_COOLING_OFF_DAYS = 7
 
 
 PRIVACY_REQUEST_STATUSES = {"pending", "processing", "completed", "rejected", "cancelled"}
@@ -1107,13 +1113,28 @@ def execute_privacy_request(request_id: str, actor: dict, *, dry_run: bool, idem
                 deleted[table] = _delete_table_rows(
                     conn, table, user_id, replacement
                 )
-            if "account_identity" in scopes:
-                conn.execute("UPDATE users SET nickname = '已删除用户', username = NULL, phone_or_email = NULL, password_hash = NULL, anonymous_id = ?, wechat_openid = NULL, phone_hash = NULL, avatar_url = NULL, status = 'deleted', updated_at = ? WHERE id = ?", (replacement, timestamp, user_id))
-                deleted["users_anonymized"] = 1
-                conn.execute("UPDATE audit_logs SET actor_id = ? WHERE actor_id = ?", (replacement, user_id))
-                conn.execute("UPDATE audit_logs SET target_id = ?, metadata_json = '{\"privacy_redacted\":true}' WHERE target_id = ?", (replacement, user_id))
-                conn.execute("UPDATE privacy_request_actions SET actor_id = ?, note = NULL WHERE request_id = ? AND actor_id = ?", (replacement, request_id, user_id))
             subject_hash = hmac.new(str(current_app.config.get("PRIVACY_TOMBSTONE_SECRET", "")).encode(), user_id.encode(), hashlib.sha256).hexdigest()
+            if "account_identity" in scopes:
+                conn.execute(
+                    "UPDATE users SET nickname = '已删除用户', username = NULL, phone_or_email = NULL, password_hash = NULL, anonymous_id = ?, wechat_openid = NULL, phone_hash = NULL, avatar_url = NULL, status = 'deleted', auth_epoch = auth_epoch + 1, updated_at = ? WHERE id = ?",
+                    (replacement, timestamp, user_id),
+                )
+                deleted["users_anonymized"] = 1
+                conn.execute("UPDATE privacy_request_actions SET actor_id = ?, note = NULL WHERE request_id = ? AND actor_id = ?", (replacement, request_id, user_id))
+                # Append-only audit log: never UPDATE historical audit_logs rows, or the SHA-256 chain will break.
+                write_audit_log(
+                    conn,
+                    "privacy_account_deleted_redaction",
+                    replacement,
+                    "privacy_tombstone",
+                    replacement,
+                    {
+                        "request_id": request_id,
+                        "subject_hash": subject_hash,
+                        "replacement_user_id": replacement,
+                        "historical_audit_immutable": True,
+                    },
+                )
             verification = _verify_deleted_scope(conn, user_id, scopes, preview, deleted)
             if verification["status"] != "verified":
                 raise PrivacyRequestError("deletion_verification_failed", "删除后核验未通过，本次事务已回滚。", 409)
@@ -1161,3 +1182,317 @@ def get_deletion_verification(request_id: str, actor: dict) -> dict:
     item["verification"] = json_loads(item.pop("verification_json", None), {})
     item.pop("subject_hash", None)
     return item
+
+
+def _parse_utc_moment(value: datetime | str | None = None) -> datetime:
+    if isinstance(value, datetime):
+        parsed = value
+    elif value:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    else:
+        parsed = datetime.now(timezone.utc)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _tombstone_secret() -> str:
+    if has_app_context():
+        val = current_app.config.get("PRIVACY_TOMBSTONE_SECRET")
+        if val:
+            return str(val)
+    return str(getattr(Config, "PRIVACY_TOMBSTONE_SECRET", "") or Config.SECRET_KEY)
+
+
+def _self_delete_payload(row: dict) -> dict:
+    status = str(row.get("status") or "none")
+    can_cancel = status == "cooling_off"
+    return {
+        "has_request": True,
+        "id": row.get("id"),
+        "user_id": row.get("user_id"),
+        "status": status,
+        "requested_at": row.get("requested_at"),
+        "scheduled_delete_at": row.get("scheduled_delete_at"),
+        "cancelled_at": row.get("cancelled_at"),
+        "executed_at": row.get("executed_at"),
+        "cooling_off_days": SELF_DELETE_COOLING_OFF_DAYS,
+        "can_cancel": can_cancel,
+        "cancel_endpoint": "/api/privacy/self-delete/cancel",
+        "cancel_guidance": (
+            "在 7 天冷静期截止前任意时间登录并调用一键撤销，即可取消注销并完整保留账号与记录。"
+            if can_cancel
+            else ""
+        ),
+    }
+
+
+def request_self_deletion(
+    user_id: str,
+    actor: dict,
+    *,
+    confirm_delete: bool,
+    reason: str = "",
+    now: datetime | str | None = None,
+) -> tuple[dict, int]:
+    """2C self-service account deletion with explicit double confirmation and 7-day cooling-off."""
+    if confirm_delete is not True:
+        raise PrivacyRequestError(
+            "confirmation_required",
+            "发起自助注销必须完成二次确认（请传 confirm_delete: true）。",
+            400,
+        )
+    now_dt = _parse_utc_moment(now)
+    requested_at = now_dt.isoformat()
+    scheduled_delete_at = (now_dt + timedelta(days=SELF_DELETE_COOLING_OFF_DAYS)).isoformat()
+    clean_reason = str(reason or "").strip()[:500] or None
+
+    with get_connection() as conn:
+        apply_pending_schema_migrations(conn)
+        existing = conn.execute(
+            """
+            SELECT * FROM privacy_self_delete_requests
+            WHERE user_id = ? AND status = 'cooling_off'
+            ORDER BY requested_at DESC LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        if existing is not None:
+            item = _self_delete_payload(row_to_dict(existing))
+            item["already_scheduled"] = True
+            return item, 200
+
+        request_id = new_id("self_delete")
+        conn.execute(
+            """
+            INSERT INTO privacy_self_delete_requests (
+                id, user_id, status, confirm_delete, reason,
+                requested_at, scheduled_delete_at, created_at, updated_at
+            ) VALUES (?, ?, 'cooling_off', 1, ?, ?, ?, ?, ?)
+            """,
+            (request_id, user_id, clean_reason, requested_at, scheduled_delete_at, requested_at, requested_at),
+        )
+        write_audit_log(
+            conn,
+            "privacy_self_delete_requested",
+            str(actor["id"]),
+            "privacy_self_delete",
+            request_id,
+            {
+                "cooling_off_days": SELF_DELETE_COOLING_OFF_DAYS,
+                "scheduled_delete_at": scheduled_delete_at,
+                "reason_length": len(clean_reason or ""),
+            },
+            pseudonymize_actor=True,
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM privacy_self_delete_requests WHERE id = ?",
+            (request_id,),
+        ).fetchone()
+    item = _self_delete_payload(row_to_dict(row))
+    item["already_scheduled"] = False
+    return item, 201
+
+
+def cancel_self_deletion(
+    user_id: str,
+    actor: dict,
+    *,
+    now: datetime | str | None = None,
+) -> dict:
+    """Cancel an active cooling-off self-deletion request in one click."""
+    timestamp = _parse_utc_moment(now).isoformat()
+    with get_connection() as conn:
+        apply_pending_schema_migrations(conn)
+        existing = conn.execute(
+            """
+            SELECT * FROM privacy_self_delete_requests
+            WHERE user_id = ? AND status = 'cooling_off'
+            ORDER BY requested_at DESC LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        if existing is None:
+            raise PrivacyRequestError("not_found", "当前没有处于冷静期的自助注销申请。", 404)
+        request_id = existing["id"]
+        conn.execute(
+            """
+            UPDATE privacy_self_delete_requests
+            SET status = 'cancelled', cancelled_at = ?, updated_at = ?
+            WHERE id = ? AND status = 'cooling_off'
+            """,
+            (timestamp, timestamp, request_id),
+        )
+        write_audit_log(
+            conn,
+            "privacy_self_delete_cancelled",
+            str(actor["id"]),
+            "privacy_self_delete",
+            request_id,
+            {"cancelled_at": timestamp},
+            pseudonymize_actor=True,
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM privacy_self_delete_requests WHERE id = ?",
+            (request_id,),
+        ).fetchone()
+    item = _self_delete_payload(row_to_dict(row))
+    item["message"] = "已撤销自助注销申请，您的账号与历史数据已完整保留。"
+    return item
+
+
+def get_self_deletion_status(user_id: str) -> dict:
+    with get_connection() as conn:
+        apply_pending_schema_migrations(conn)
+        row = conn.execute(
+            """
+            SELECT * FROM privacy_self_delete_requests
+            WHERE user_id = ?
+            ORDER BY requested_at DESC LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+    if row is None:
+        return {
+            "has_request": False,
+            "id": None,
+            "user_id": user_id,
+            "status": "none",
+            "requested_at": None,
+            "scheduled_delete_at": None,
+            "cancelled_at": None,
+            "executed_at": None,
+            "cooling_off_days": SELF_DELETE_COOLING_OFF_DAYS,
+            "can_cancel": False,
+            "cancel_endpoint": "/api/privacy/self-delete/cancel",
+            "cancel_guidance": "",
+        }
+    return _self_delete_payload(row_to_dict(row))
+
+
+def execute_due_self_deletions(now: datetime | str | None = None) -> dict:
+    """Automatically execute cooling-off self-deletions whose 7-day window has elapsed.
+
+    Clears personal tables, anonymizes financial orders.user_id to an irreversible tombstone,
+    revokes all user sessions, and appends a single audit event without mutating historical audit_logs.
+    """
+    now_dt = _parse_utc_moment(now)
+    timestamp = now_dt.isoformat()
+    secret = _tombstone_secret().encode("utf-8")
+    all_scopes = sorted(PRIVACY_HANDLING_SCOPES)
+    ordered_tables = list(
+        dict.fromkeys(
+            [
+                "parent_report_actions",
+                "profile_reviews",
+                "relationship_research_notes",
+                *[
+                    table
+                    for scope in all_scopes
+                    for table in SCOPE_TABLES[scope]
+                    if table not in {"parent_report_actions", "profile_reviews", "relationship_research_notes"}
+                ],
+            ]
+        )
+    )
+
+    executed_items: list[dict] = []
+    with get_connection() as conn:
+        apply_pending_schema_migrations(conn)
+        rows = conn.execute(
+            "SELECT * FROM privacy_self_delete_requests WHERE status = 'cooling_off' ORDER BY scheduled_delete_at ASC"
+        ).fetchall()
+        due_rows = [
+            row_to_dict(row)
+            for row in rows
+            if _parse_utc_moment(row["scheduled_delete_at"]) <= now_dt
+        ]
+        for req in due_rows:
+            request_id = str(req["id"])
+            user_id = str(req["user_id"])
+            replacement = f"deleted_{_stable_hash({'request_id': request_id, 'user_id': user_id})[:16]}"
+            deleted: dict[str, int] = {}
+            for table in ordered_tables:
+                deleted[table] = _delete_table_rows(conn, table, user_id, replacement)
+            conn.execute(
+                """
+                UPDATE users
+                SET nickname = '已删除用户', username = NULL, phone_or_email = NULL,
+                    password_hash = NULL, anonymous_id = ?, wechat_openid = NULL,
+                    phone_hash = NULL, avatar_url = NULL, status = 'deleted',
+                    auth_epoch = auth_epoch + 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (replacement, timestamp, user_id),
+            )
+            deleted["users_anonymized"] = 1
+            subject_hash = hmac.new(secret, user_id.encode("utf-8"), hashlib.sha256).hexdigest()
+            proof_hash = _stable_hash(
+                {
+                    "request_id": request_id,
+                    "mode": "self_delete_2c",
+                    "scopes": all_scopes,
+                    "deleted": deleted,
+                    "executed_at": timestamp,
+                }
+            )
+            conn.execute(
+                """
+                INSERT INTO privacy_deletion_tombstones (
+                    id, request_id, subject_hash, replacement_user_id,
+                    policy_version, scope_json, proof_hash, created_at
+                ) VALUES (?, ?, ?, ?, 'self-delete-2c-v1', ?, ?, ?)
+                """,
+                (
+                    new_id("privacy_tombstone"),
+                    request_id,
+                    subject_hash,
+                    replacement,
+                    json_dumps(all_scopes),
+                    proof_hash,
+                    timestamp,
+                ),
+            )
+            conn.execute(
+                """
+                UPDATE privacy_self_delete_requests
+                SET user_id = ?, reason = NULL, status = 'executed',
+                    executed_at = ?, replacement_user_id = ?, proof_hash = ?, updated_at = ?
+                WHERE id = ? AND status = 'cooling_off'
+                """,
+                (replacement, timestamp, replacement, proof_hash, timestamp, request_id),
+            )
+            # Append-only audit trail: never UPDATE historical audit_logs rows.
+            write_audit_log(
+                conn,
+                "privacy_self_delete_executed",
+                replacement,
+                "privacy_tombstone",
+                replacement,
+                {
+                    "request_id": request_id,
+                    "subject_hash": subject_hash,
+                    "proof_hash": proof_hash,
+                    "total_deleted": sum(deleted.values()),
+                    "orders_anonymized": deleted.get("orders", 0),
+                    "historical_audit_immutable": True,
+                },
+            )
+            executed_items.append(
+                {
+                    "request_id": request_id,
+                    "replacement_user_id": replacement,
+                    "executed_at": timestamp,
+                    "total_deleted": sum(deleted.values()),
+                    "orders_anonymized": deleted.get("orders", 0),
+                    "proof_hash": proof_hash,
+                }
+            )
+        conn.commit()
+    return {
+        "executed_count": len(executed_items),
+        "executed": executed_items,
+        "checked_at": timestamp,
+    }

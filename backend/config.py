@@ -16,8 +16,115 @@ DB_PROVIDER_ENV_VALUE = os.environ.get("DB_PROVIDER")
 DATABASE_PATH_ENV_VALUE = os.environ.get("DATABASE_PATH")
 
 
+ALLOWED_DEPLOYMENT_CHANNELS = {"public_2c", "contracted_2b_batch", "internal_admin"}
+
+
 def is_non_dev_env(env: str) -> bool:
     return str(env).strip().lower() not in {"development", "testing", "test", "local", "validation"}
+
+
+def _channel_cfg_get(cfg, upper_key: str, lower_key: str, default=None):
+    if isinstance(cfg, dict):
+        if upper_key in cfg:
+            return cfg[upper_key]
+        if lower_key in cfg:
+            return cfg[lower_key]
+        return default
+    if hasattr(cfg, upper_key):
+        return getattr(cfg, upper_key)
+    if hasattr(cfg, lower_key):
+        return getattr(cfg, lower_key)
+    return default
+
+
+def deployment_channel_explicit(cfg=None) -> bool:
+    if os.environ.get("DEPLOYMENT_CHANNEL") is not None:
+        return True
+    if cfg is not None:
+        return bool(_channel_cfg_get(cfg, "DEPLOYMENT_CHANNEL_EXPLICIT", "deployment_channel_explicit", False))
+    return False
+
+
+def effective_deployment_channel(cfg=None) -> dict:
+    """Resolve effective 2C/2B channel and enforce 3 preconditions for contracted_2b_batch."""
+    if cfg is None:
+        cfg = Config
+    if isinstance(cfg, str):
+        cfg = {"deployment_channel": cfg}
+    requested = str(
+        _channel_cfg_get(cfg, "DEPLOYMENT_CHANNEL", "deployment_channel", "public_2c") or "public_2c"
+    ).strip().lower()
+    if requested not in ALLOWED_DEPLOYMENT_CHANNELS:
+        requested = "public_2c"
+
+    queue_enabled = _channel_cfg_get(cfg, "HUMAN_REVIEW_QUEUE_ENABLED", "human_review_queue_enabled", False) is True
+    roster_configured = (
+        _channel_cfg_get(cfg, "DUTY_SUPERVISOR_ROSTER_CONFIGURED", "duty_supervisor_roster_configured", False) is True
+    )
+    protocol_id = str(
+        _channel_cfg_get(cfg, "SIGNED_EMERGENCY_PROTOCOL_ID", "signed_emergency_protocol_id", "") or ""
+    ).strip()
+
+    if requested == "public_2c":
+        return {
+            "requested_channel": "public_2c",
+            "deployment_channel": "public_2c",
+            "human_review_queue_enabled": False,
+            "duty_supervisor_roster_configured": False,
+            "signed_emergency_protocol_id": "",
+            "requires_human_review_allowed": False,
+            "supervision_enabled": False,
+            "preconditions_met": False,
+            "missing_preconditions": [],
+            "downgraded": False,
+        }
+
+    if requested == "contracted_2b_batch":
+        missing = []
+        if not queue_enabled:
+            missing.append("HUMAN_REVIEW_QUEUE_ENABLED")
+        if not roster_configured:
+            missing.append("DUTY_SUPERVISOR_ROSTER_CONFIGURED")
+        if not protocol_id:
+            missing.append("SIGNED_EMERGENCY_PROTOCOL_ID")
+        if missing:
+            return {
+                "requested_channel": "contracted_2b_batch",
+                "deployment_channel": "public_2c",
+                "human_review_queue_enabled": False,
+                "duty_supervisor_roster_configured": roster_configured,
+                "signed_emergency_protocol_id": protocol_id,
+                "requires_human_review_allowed": False,
+                "supervision_enabled": False,
+                "preconditions_met": False,
+                "missing_preconditions": missing,
+                "downgraded": True,
+            }
+        return {
+            "requested_channel": "contracted_2b_batch",
+            "deployment_channel": "contracted_2b_batch",
+            "human_review_queue_enabled": True,
+            "duty_supervisor_roster_configured": True,
+            "signed_emergency_protocol_id": protocol_id,
+            "requires_human_review_allowed": True,
+            "supervision_enabled": True,
+            "preconditions_met": True,
+            "missing_preconditions": [],
+            "downgraded": False,
+        }
+
+    return {
+        "requested_channel": "internal_admin",
+        "deployment_channel": "internal_admin",
+        "human_review_queue_enabled": queue_enabled,
+        "duty_supervisor_roster_configured": roster_configured,
+        "signed_emergency_protocol_id": protocol_id,
+        "requires_human_review_allowed": False,
+        "supervision_enabled": True,
+        "preconditions_met": True,
+        "missing_preconditions": [],
+        "downgraded": False,
+    }
 
 
 class Config:
@@ -74,6 +181,16 @@ class Config:
     DEPLOYMENT_CLOUDBASE_SERVICE = os.environ.get("DEPLOYMENT_CLOUDBASE_SERVICE", "").strip()
     DEPLOYMENT_PUBLIC_BASE_URL = os.environ.get("DEPLOYMENT_PUBLIC_BASE_URL", "").strip().rstrip("/")
     DEPLOYMENT_TARGET_ENVIRONMENT = os.environ.get("DEPLOYMENT_TARGET_ENVIRONMENT", "").strip()
+    DEPLOYMENT_CHANNEL_EXPLICIT = os.environ.get("DEPLOYMENT_CHANNEL") is not None
+    DEPLOYMENT_CHANNEL = os.environ.get("DEPLOYMENT_CHANNEL", "public_2c").strip().lower() or "public_2c"
+    HUMAN_REVIEW_QUEUE_ENABLED = os.environ.get("HUMAN_REVIEW_QUEUE_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
+    DUTY_SUPERVISOR_ROSTER_CONFIGURED = os.environ.get("DUTY_SUPERVISOR_ROSTER_CONFIGURED", "0").strip().lower() in {"1", "true", "yes", "on"}
+    SIGNED_EMERGENCY_PROTOCOL_ID = os.environ.get("SIGNED_EMERGENCY_PROTOCOL_ID", "").strip()
+    SUPERVISION_LEGACY_DEV_ALLOW = (
+        not is_non_dev_env(APP_ENV)
+        and not DEPLOYMENT_CHANNEL_EXPLICIT
+        and os.environ.get("SUPERVISION_LEGACY_DEV_ALLOW", "1").strip().lower() in {"1", "true", "yes", "on"}
+    )
     # Only enable on a CloudRun version with the official OpenAPI proxy.
     CLOUDBASE_OPENAPI_ENABLED = os.environ.get("CLOUDBASE_OPENAPI_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
     # Separate owner-controlled access switches; never grant research/AI rights.
@@ -281,6 +398,8 @@ class Config:
     def validate(cls) -> None:
         if is_non_dev_env(cls.APP_ENV) and str(cls.APP_ENV).strip().lower() != "production":
             cls._validate_environment_security()
+        if cls.DEPLOYMENT_CHANNEL not in ALLOWED_DEPLOYMENT_CHANNELS:
+            raise RuntimeError("DEPLOYMENT_CHANNEL 只能是 public_2c、contracted_2b_batch 或 internal_admin")
         if cls.DB_PROVIDER not in {"sqlite", "mysql"}:
             raise RuntimeError("DB_PROVIDER 只能是 sqlite 或 mysql")
         if cls.DB_PROVIDER == "mysql":

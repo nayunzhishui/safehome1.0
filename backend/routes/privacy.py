@@ -10,14 +10,17 @@ from services.privacy_request_service import (
     appeal_participant_request,
     approve_privacy_execution,
     cancel_participant_request,
+    cancel_self_deletion,
     create_participant_delete_request,
     execute_privacy_request,
     export_participant_privacy_summary,
     get_participant_consent_status,
     get_deletion_verification,
     get_reviewer_request,
+    get_self_deletion_status,
     list_reviewer_requests,
     preview_privacy_request,
+    request_self_deletion,
     research_revoked_filter,
     revoke_research_consent,
     list_participant_requests,
@@ -270,3 +273,49 @@ def export_my_data():
         return fail("validation_error", str(exc), status=400)
 
     return ok(export_participant_privacy_summary(user_id))
+
+
+@bp.post("/self-delete/request")
+def request_self_delete_route():
+    """2C 自助注销申请：需登录与显式二次确认（confirm_delete: true），进入 7 天冷静期。"""
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求正文必须是JSON对象。", status=400)
+    try:
+        actor = require_login(allow_legacy_admin=False)
+        confirm_delete = payload.get("confirm_delete")
+        reason = str(payload.get("reason") or "").strip()[:500]
+        item, status = request_self_deletion(
+            str(actor["id"]),
+            actor,
+            confirm_delete=confirm_delete is True,
+            reason=reason,
+        )
+    except AuthError as exc:
+        return auth_error_response(exc)
+    except PrivacyRequestError as exc:
+        return fail(exc.code, str(exc), status=exc.status)
+    return ok(item, status=status)
+
+
+@bp.post("/self-delete/cancel")
+def cancel_self_delete_route():
+    """2C 自助注销冷静期一键撤销。"""
+    try:
+        actor = require_login(allow_legacy_admin=False)
+        item = cancel_self_deletion(str(actor["id"]), actor)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    except PrivacyRequestError as exc:
+        return fail(exc.code, str(exc), status=exc.status)
+    return ok(item)
+
+
+@bp.get("/self-delete/status")
+def get_self_delete_status_route():
+    """查询当前账号 2C 自助注销冷静期状态。"""
+    try:
+        actor = require_login(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    return ok(get_self_deletion_status(str(actor["id"])))

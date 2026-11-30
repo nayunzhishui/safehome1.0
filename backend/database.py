@@ -1,6 +1,7 @@
 """Database helpers for the SafeHome MVP backend."""
 
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -1704,6 +1705,18 @@ def ensure_user(conn, user_id: str, nickname: str | None = None) -> None:
         )
 
 
+def pseudonymize_audit_identifier(identifier: str | None, *, secret: str | None = None) -> str | None:
+    """Irreversibly pseudonymize a user identifier for append-only audit logs."""
+    if identifier is None:
+        return None
+    raw = str(identifier).strip()
+    if not raw or raw.startswith(("anon_", "deleted_")):
+        return raw or None
+    key = secret if secret is not None else str(getattr(Config, "PRIVACY_TOMBSTONE_SECRET", "") or Config.SECRET_KEY)
+    digest = hmac.new(key.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"anon_{digest[:20]}"
+
+
 def write_audit_log(
     conn,
     action: str,
@@ -1711,9 +1724,14 @@ def write_audit_log(
     target_type: str | None = None,
     target_id: str | None = None,
     metadata: dict | None = None,
+    *,
+    pseudonymize_actor: bool = False,
+    pseudonymize_target: bool = False,
 ) -> str:
     audit_id = new_id("audit")
     created_at = now_iso()
+    actor_id = pseudonymize_audit_identifier(actor_id) if pseudonymize_actor else actor_id
+    target_id = pseudonymize_audit_identifier(target_id) if pseudonymize_target else target_id
     metadata_json = json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     # Updating the singleton row first obtains the database row/write lock, so
     # concurrent writers cannot allocate the same chain position.
@@ -1834,6 +1852,7 @@ def verify_audit_chain(conn) -> dict:
         if not valid:
             return {
                 "ok": False,
+                "valid": False,
                 "checked_count": expected_sequence,
                 "first_invalid_audit_id": row["id"],
                 "reason": "audit_chain_mismatch",
@@ -1846,6 +1865,7 @@ def verify_audit_chain(conn) -> dict:
     state_ok = state is not None and int(state["last_sequence"]) == len(rows) and str(state["last_hash"] or "") == previous_hash
     return {
         "ok": state_ok,
+        "valid": state_ok,
         "checked_count": len(rows),
         "first_invalid_audit_id": None,
         "reason": "ok" if state_ok else "audit_chain_state_mismatch",

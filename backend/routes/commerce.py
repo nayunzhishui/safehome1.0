@@ -30,15 +30,19 @@ bp = Blueprint("commerce", __name__, url_prefix="/api/commerce")
 def _hide_when_disabled():
     if not current_app.config.get("COMMERCE_ENABLED"):
         return fail("not_found", "接口不存在", status=404)
-    if request.endpoint in {"commerce.list_skus", "commerce.create_order_route"}:
+    if request.endpoint == "commerce.create_order_route":
         try:
             actor = require_login(allow_legacy_admin=False)
         except AuthError as exc:
             return auth_error_response(exc)
         suppression = get_user_safety_state(actor["id"])["commerce_suppression"]
         if suppression["suppressed"]:
-            return fail("safety_commerce_suppressed", "此刻仅保留免费支持与求助入口。", status=403,
-                        details={"commerce_suppression": suppression})
+            return fail(
+                "commerce_suppressed_for_safety",
+                "此刻仅保留免费支持与求助入口。",
+                status=403,
+                details={"commerce_suppression": suppression},
+            )
     return None
 
 
@@ -59,11 +63,15 @@ def _provider_or_error():
 
 @bp.get("/skus")
 def list_skus():
-    """上架的商品。"""
-    error = _login_error()
-    if error is not None:
-        return error
-    return ok({"enabled": True, "items": load_skus()})
+    """上架的商品。安全熔断期内返回 200 空列表与熔断原因，便于前端平滑隐藏付费入口。"""
+    try:
+        actor = require_login(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    suppression = get_user_safety_state(actor["id"])["commerce_suppression"]
+    if suppression["suppressed"]:
+        return ok({"enabled": True, "items": [], "commerce_suppression": suppression})
+    return ok({"enabled": True, "items": load_skus(), "commerce_suppression": suppression})
 
 
 @bp.post("/orders")
@@ -101,7 +109,7 @@ def create_order_route():
             provider,
         )
     except CommerceError as exc:
-        return fail(exc.code, str(exc), status=400)
+        return fail(exc.code, str(exc), status=exc.status, details=exc.details)
     except RuntimeError:
         return fail("commerce_not_available", "这台设备暂不支持购买。", status=503)
     return ok(result, status=201)

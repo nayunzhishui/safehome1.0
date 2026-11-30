@@ -194,8 +194,13 @@ def test_safety_endpoints_telemetry_and_commerce(app):
     assert client.post("/api/safety/resume-normal").status_code == 409
     assert client.get("/api/safety/state").get_json()["data"]["commerce_suppression"]["suppressed"] is True
     app.config["COMMERCE_ENABLED"] = True
-    assert client.get("/api/commerce/skus").status_code == 403
-    assert client.post("/api/commerce/orders", json={"sku_id": "anything", "platform": "web"}).status_code == 403
+    skus_suppressed = client.get("/api/commerce/skus")
+    assert skus_suppressed.status_code == 200
+    assert skus_suppressed.get_json()["data"]["items"] == []
+    assert skus_suppressed.get_json()["data"]["commerce_suppression"]["suppressed"] is True
+    order_blocked = client.post("/api/commerce/orders", json={"sku_id": "anything", "platform": "web"})
+    assert order_blocked.status_code == 403
+    assert order_blocked.get_json()["error"]["code"] == "commerce_suppressed_for_safety"
     database = importlib.import_module("database")
     with database.get_connection() as conn:
         fields = {row["name"] for row in conn.execute("PRAGMA table_info(risk_triage_telemetry)").fetchall()}

@@ -75,9 +75,11 @@ ENTITLEMENT_COLUMNS = (
 
 
 class CommerceError(ValueError):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, status: int = 400, details: dict | None = None):
         super().__init__(message)
         self.code = code
+        self.status = status
+        self.details = details
 
 
 def load_skus(include_off_sale: bool = False) -> list[dict]:
@@ -120,6 +122,16 @@ def _entitlement_dicts(rows) -> list[dict]:
 
 def create_order(user_id: str, sku_id: str, platform: str, provider) -> dict:
     """建单（created），返回 {"order_id", "status", "payment": provider.create_payment(order)}。"""
+    from services.unified_risk_engine import get_user_safety_state
+
+    suppression = get_user_safety_state(user_id)["commerce_suppression"]
+    if suppression.get("suppressed"):
+        raise CommerceError(
+            "commerce_suppressed_for_safety",
+            "此刻仅保留免费支持与求助入口。",
+            status=403,
+            details={"commerce_suppression": suppression},
+        )
     raw_platform = str(platform or "").strip().lower()
     platform = PLATFORM_ALIASES.get(raw_platform, raw_platform)
     if platform not in PLATFORMS:

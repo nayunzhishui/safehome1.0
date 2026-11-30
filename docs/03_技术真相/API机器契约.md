@@ -196,6 +196,9 @@
 | POST | `/api/privacy/requests/<request_id>/appeal` | authenticated:parent,student,researcher,supervisor,admin | self | — | supported | active |
 | POST | `/api/privacy/requests/<request_id>/cancel` | authenticated:parent,student,researcher,supervisor,admin | self | — | supported | active |
 | POST | `/api/privacy/revoke-consent` | owner_or_authorized:parent,student,researcher,supervisor,admin | self | — | — | active |
+| POST | `/api/privacy/self-delete/cancel` | authenticated:parent,student,researcher,supervisor,admin | self | — | — | active |
+| POST | `/api/privacy/self-delete/request` | authenticated:parent,student,researcher,supervisor,admin | self | — | — | active |
+| GET | `/api/privacy/self-delete/status` | authenticated:parent,student,researcher,supervisor,admin | self | — | — | active |
 | POST | `/api/product-events` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | POST | `/api/profile` | owner_or_authorized:parent,student,researcher,supervisor,admin | role_scoped | — | supported | active |
 | GET | `/api/profile-results` | admin:admin | role_scoped | — | — | active |

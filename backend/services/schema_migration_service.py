@@ -956,6 +956,16 @@ def _apply_2026_12_01_081(conn) -> None:
     _create_index_if_missing(conn, "idx_risk_triage_session_created", "risk_triage_telemetry", "hashed_session_id, created_at")
 
 
+def _apply_2026_12_01_082(conn) -> None:
+    from models import SCHEMA_SQL
+
+    for statement in SCHEMA_SQL:
+        if "CREATE TABLE IF NOT EXISTS privacy_self_delete_requests (" in statement:
+            _execute_schema(conn, statement)
+    _create_index_if_missing(conn, "idx_self_delete_user_status", "privacy_self_delete_requests", "user_id, status")
+    _create_index_if_missing(conn, "idx_self_delete_status_scheduled", "privacy_self_delete_requests", "status, scheduled_delete_at")
+
+
 MIGRATIONS = (
     Migration(
         version="2026_12_01_081",
@@ -964,6 +974,15 @@ MIGRATIONS = (
         rollback_notes=(
             "Stop safety writers before application rollback.",
             "Preserve safety cooldown state; these additive tables contain no source text.",
+        ),
+    ),
+    Migration(
+        version="2026_12_01_082",
+        name="privacy_self_delete_cooling_off",
+        apply=_apply_2026_12_01_082,
+        rollback_notes=(
+            "Stop self-delete writers before application rollback.",
+            "Preserve pending cooling-off requests and deletion tombstones as audit evidence.",
         ),
     ),
     Migration(
