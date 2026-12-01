@@ -262,7 +262,7 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-height: 72rpx;
+  min-height: 88rpx;
   margin: 0;
   padding: 8rpx 16rpx;
   border-radius: var(--p3-radius-pill);
@@ -617,7 +617,7 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-height: 72rpx;
+  min-height: 88rpx;
   margin: 0;
   padding: 0 4rpx;
   border-radius: 0;
@@ -668,7 +668,7 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-height: 72rpx;
+  min-height: 88rpx;
   margin: 0;
   padding: 0 8rpx;
   background: transparent;

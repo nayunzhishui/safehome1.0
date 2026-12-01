@@ -2571,10 +2571,10 @@
       "legacy_admin_token": true,
       "showcase_read_bypass": false,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     {

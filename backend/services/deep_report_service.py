@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from flask import current_app, has_app_context
 
+from config import Config
 from database import (
     get_connection,
     json_loads,
@@ -70,76 +71,116 @@ SLOT_LABELS = {
     "late_night": "深夜（23:00-06:00）",
 }
 
-# CL-01 ~ CL-07 日常养育压力场景簇（非诊断分类）
-SCENE_CLUSTERS = {
+FACTOR_ORDER = ("LF-A", "LF-B", "LF-C", "LF-D", "LF-E")
+DEFAULT_CLUSTER_ID = "CL-07"
+
+# CL-01 ~ CL-07 中文关键词归类词表（覆盖 36 场景与 4 项盲区：二胎手足、班群私信点名、同伴排斥孤立欺凌、突发发烧请假）
+# 各簇名称、权重矩阵与分温微卡路由均单源动态读取自 content/scene_cluster_triage_routing.json
+CLUSTER_KEYWORD_RULES: dict[str, dict[str, tuple[str, ...]]] = {
     "CL-01": {
-        "label": "作业与学业拖延",
-        "keywords": ("作业", "写字", "学习", "拖延", "磨蹭", "考试", "成绩", "复习", "背书"),
+        "primary": (
+            "作业", "考分", "考试", "考卷", "试卷", "卷子", "错题", "成绩", "分数",
+            "排名", "升学", "补习", "补课", "听写", "背诵", "背书", "写字", "默写",
+            "月考", "期中", "期末", "小测", "网课", "辅导班", "学业",
+        ),
+        "secondary": (
+            "学习", "复习", "预习", "拖延", "磨蹭", "粗心", "马虎", "书桌", "橡皮", "课后",
+        ),
     },
     "CL-02": {
-        "label": "作息、睡前与起床拉扯",
-        "keywords": ("睡前", "睡觉", "起床", "早晨", "出门", "迟到", "刷牙", "吃饭", "作息"),
+        "primary": (
+            "早晨", "早上", "出门", "起床", "赖床", "迟到", "上学", "送学", "书包",
+            "早饭", "早餐", "穿衣", "洗漱", "刷牙", "系鞋带", "校门", "早高峰", "考勤",
+        ),
+        "secondary": (
+            "吃饭", "挑食", "磨叽", "自理", "整理", "收拾", "作息", "忘带",
+        ),
     },
     "CL-03": {
-        "label": "电子屏幕与规则边界",
-        "keywords": ("手机", "平板", "屏幕", "游戏", "电视", "规则", "不听话", "顶嘴", "约定"),
+        "primary": (
+            "睡前", "熄灯", "手机", "平板", "iPad", "屏幕", "电子屏幕", "游戏", "手游",
+            "短视频", "抖音", "刷视频", "看电视", "电视", "电脑", "拔网线", "抢手机",
+            "用屏", "熬夜", "不睡", "睡觉",
+        ),
+        "secondary": (
+            "规则", "约定", "边界", "关灯", "上床", "赖着不睡",
+        ),
     },
     "CL-04": {
-        "label": "完美标准与自我苛责",
-        "keywords": ("完美", "标准", "搞砸", "自责", "内疚", "愧疚", "不够好", "没做好", "失职", "焦虑"),
+        "primary": (
+            "顶嘴", "关门", "反锁", "摔门", "冷战", "不说话", "青春期", "叛逆",
+            "同伴", "排斥", "孤立", "被孤立", "欺凌", "霸凌", "受委屈", "被欺负",
+            "同学矛盾", "同学排斥", "同学孤立", "同学欺负", "社交受挫", "没朋友",
+            "不合群", "聊不拢", "拒绝沟通", "翻白眼", "甩脸", "公开大闹", "大闹",
+        ),
+        "secondary": (
+            "沟通", "不听话", "嫌弃", "嫌烦", "不理人", "沉默", "顶撞", "冲突",
+        ),
     },
     "CL-05": {
-        "label": "比较眼光与外界评价",
-        "keywords": ("比较", "别人家", "老师", "家长群", "丢脸", "面子", "眼光", "评价", "催促"),
+        "primary": (
+            "班群", "家长群", "微信群", "打卡群", "私信", "班主任", "老师", "点名",
+            "被点名", "请家长", "约谈", "通知", "群消息", "育儿圈", "朋友圈", "攀比",
+            "别人家", "比较", "同龄对比", "晒娃", "鸡娃", "丢脸", "面子", "外人眼光",
+            "公开评价",
+        ),
+        "secondary": (
+            "眼光", "评价", "评判", "告状", "反馈", "投诉", "差评", "对比",
+        ),
     },
     "CL-06": {
-        "label": "分工失衡与孤立耗竭",
-        "keywords": ("分工", "没人帮", "孤立", "累", "疲惫", "耗竭", "家务", "伴侣", "长辈", "独自"),
+        "primary": (
+            "二胎", "二孩", "多孩", "手足", "大宝", "二宝", "哥哥", "弟弟", "姐姐", "妹妹",
+            "一拖二", "突发", "发烧", "高烧", "生病", "看病", "医院", "急诊", "请假",
+            "停课", "寒暑假", "暑假", "寒假", "托管", "分工", "带娃", "丧偶式", "伴侣",
+            "老公", "丈夫", "爸爸不管", "拆台", "隔代", "公婆", "婆婆", "老人带娃",
+            "外婆", "奶奶", "家务", "职场", "加班", "两头压", "没人帮", "独自带",
+        ),
+        "secondary": (
+            "疲惫", "耗竭", "透支", "累", "太累", "扛不住", "孤立无援", "独自",
+            "超载", "忙不过来", "顾不过来", "接送",
+        ),
     },
     "CL-07": {
-        "label": "发火后的懊悔与破裂修复",
-        "keywords": ("发火", "吼", "崩溃", "失控", "后悔", "懊悔", "修复", "冷战", "冲突", "哭闹", "着急"),
+        "primary": (
+            "发火", "吼", "吼孩子", "大吼", "暴怒", "失控", "崩溃", "炸锅", "忍不住",
+            "自责", "深夜自责", "内疚", "愧疚", "懊悔", "后悔", "反刍", "搞砸",
+            "失职", "不够好", "没做好", "好妈妈", "完美", "苛责", "硬憋", "委屈爆发",
+            "冷暴力",
+        ),
+        "secondary": (
+            "修复", "哭闹", "着急", "焦虑", "烦躁", "绝望", "无力", "委屈", "生气", "气哭",
+        ),
     },
 }
 
-# LF-A ~ LF-E 5 维非诊断结构（严禁合并单一临床总分）
-LATENT_FACTORS = {
+# LF-A ~ LF-E 5 维非诊断白话定义（与 Web H5 / 小程序严格一致，0 内部码；card_ids 100% 对齐 training_cards.json 与路由表）
+LATENT_FACTOR_PLAIN_SPECS: dict[str, dict] = {
     "LF-A": {
-        "label": "养育完美主义自我苛责",
-        "week1_step": "选 1 个低后果生活小细节（如桌面整齐度或非关键练习字迹），刻意留出 10% 不完美空间，观察自己紧绷感如何自然回落。",
-        "card_ids": ["pp_error_three_layers", "pp_grid_checkin"],
+        "label": "高标准苛责与评价压力",
+        "week1_step": "遇到小疏漏或班群评价让你心头一紧时，先按三层把具体事实和“我没教好”拆开，选 1 个低后果细节刻意留出 10% 不完美空间。",
+        "card_ids": ["pp_error_three_layers", "pp_value_basket"],
     },
     "LF-B": {
-        "label": "亲子控制施压",
-        "week1_step": "在高频拉扯时段开口前先停 3 秒，把一句催促改成“先给 2 个有限选择，把节奏还给孩子一小步”。",
-        "card_ids": ["three_second_pause", "boundary_choice_card"],
+        "label": "催促控制与节律拉扯",
+        "week1_step": "在高频催促时段开口前先停 3 秒，把反复盯控换成“只报一次客观时间点，或把大任务缩成 10 分钟第一步”。",
+        "card_ids": ["three_second_pause", "morning_one_line_handoff"],
     },
     "LF-C": {
-        "label": "社会评价与比较羞耻",
-        "week1_step": "刷到同龄对比或群消息感到心里一紧时，先做 30 秒身体落地，用一句“我们只按自家节奏走”切回当下。",
-        "card_ids": ["body_grounding_30s", "self_compassion_pause"],
+        "label": "情绪压抑与冲动爆发",
+        "week1_step": "胸口发紧快顶不住或事后反复苛责自己时，先倒扣手机做 3 分钟呼吸落地，再用一句自我关怀打断硬憋与反刍循环。",
+        "card_ids": ["parent_self_compassion_break", "breathing_space_3min"],
     },
     "LF-D": {
-        "label": "分工孤立与资源耗竭",
-        "week1_step": "把本周最耗神的一件重复琐事拆出 10 分钟可外包或可降标的部分，先替自己腾出一段不被打断的喘息空隙。",
-        "card_ids": ["energy_mini_reset", "three_second_pause"],
+        "label": "精力透支与分工负荷",
+        "week1_step": "把本周最耗神的一件重复琐事拆出一小块整包交接给伴侣或家人，先替自己留出 5 分钟不被打断的补能空隙。",
+        "card_ids": ["coparent_warmth_buffer", "parent_recharge_break"],
     },
     "LF-E": {
-        "label": "情绪失控后的破裂修复",
-        "week1_step": "如果还是忍不住提高了音量，等双方都降温后用 2 句话做低压力修复：“刚才妈妈太急了，不是怪你，我们重新来一次。”",
-        "card_ids": ["after_conflict_repair", "three_second_pause"],
+        "label": "冲突冷战与修复空间",
+        "week1_step": "孩子顶嘴、受委屈或关门沉默时，先接住情绪再谈办法；若还是忍不住提高了音量，降温后用 3 句话做低压力修复。",
+        "card_ids": ["validation_before_advice", "pp_conflict_repair_3step"],
     },
-}
-
-# 透明权重矩阵：CL-01~CL-07 -> LF-A~LF-E（每行和为 1.0）
-CLUSTER_TO_FACTOR_WEIGHTS = {
-    "CL-01": {"LF-A": 0.3, "LF-B": 0.5, "LF-C": 0.2},
-    "CL-02": {"LF-B": 0.5, "LF-D": 0.3, "LF-E": 0.2},
-    "CL-03": {"LF-B": 0.6, "LF-D": 0.2, "LF-E": 0.2},
-    "CL-04": {"LF-A": 0.7, "LF-C": 0.2, "LF-E": 0.1},
-    "CL-05": {"LF-A": 0.2, "LF-C": 0.7, "LF-E": 0.1},
-    "CL-06": {"LF-D": 0.8, "LF-E": 0.2},
-    "CL-07": {"LF-E": 0.8, "LF-A": 0.2},
 }
 
 SUPPORT_MESSAGE = (
@@ -156,12 +197,120 @@ BEIJING = ZoneInfo(TIMEZONE)
 
 _PREVIEW_CACHE_LOCK = threading.RLock()
 _PREVIEW_CACHE: dict[str, tuple[float, tuple, dict]] = {}
+_ROUTING_CACHE_LOCK = threading.RLock()
+_ROUTING_CACHE: dict[str, tuple[object, dict]] = {}
+
+
+def _active_content_dir_key() -> str:
+    directory = current_app.config["CONTENT_DIR"] if has_app_context() else Config.CONTENT_DIR
+    return str(directory)
+
+
+def _parse_routing_model(raw: dict) -> dict:
+    """将单源 content/scene_cluster_triage_routing.json 编排为场景簇、权重矩阵与 5 维因子模型。"""
+    scene_clusters: dict[str, dict] = {}
+    cluster_to_factor_weights: dict[str, dict[str, float]] = {}
+
+    for entry in raw.get("scene_clusters") or ():
+        cluster_id = str(entry.get("cluster_id") or "").strip()
+        if not cluster_id:
+            continue
+        button_label = str(entry.get("button_label") or cluster_id).strip()
+        raw_weights = entry.get("factor_weights_for_7_14d_map") or {}
+        weights: dict[str, float] = {}
+        for fcode in FACTOR_ORDER:
+            weights[fcode] = float(raw_weights.get(fcode, 0.0))
+        for fcode, val in raw_weights.items():
+            if fcode not in weights:
+                weights[str(fcode)] = float(val)
+
+        kw_rule = CLUSTER_KEYWORD_RULES.get(cluster_id, {"primary": (), "secondary": ()})
+        primary_keywords = tuple(dict.fromkeys(k for k in (button_label, *kw_rule["primary"]) if k))
+        secondary_keywords = tuple(dict.fromkeys(k for k in kw_rule["secondary"] if k and k not in primary_keywords))
+        all_keywords = primary_keywords + secondary_keywords
+        routes_by_temp = {
+            str(band): dict(route_spec)
+            for band, route_spec in (entry.get("routes_by_temperature") or {}).items()
+            if isinstance(route_spec, dict)
+        }
+
+        scene_clusters[cluster_id] = {
+            "cluster_id": cluster_id,
+            "label": button_label,
+            "button_label": button_label,
+            "primary_keywords": primary_keywords,
+            "secondary_keywords": secondary_keywords,
+            "keywords": all_keywords,
+            "member_scenarios": list(entry.get("member_scenarios") or ()),
+            "primary_latent_factors": list(entry.get("primary_latent_factors") or ()),
+            "factor_weights_for_7_14d_map": dict(weights),
+            "routes_by_temperature": routes_by_temp,
+        }
+        cluster_to_factor_weights[cluster_id] = dict(weights)
+
+    raw_factors = {
+        str(item.get("factor_id") or "").strip(): item
+        for item in (raw.get("latent_factors_for_pattern_report") or ())
+        if item.get("factor_id")
+    }
+    factor_codes = list(FACTOR_ORDER)
+    for fcode in raw_factors:
+        if fcode not in factor_codes:
+            factor_codes.append(fcode)
+
+    latent_factors: dict[str, dict] = {}
+    for fcode in factor_codes:
+        plain = LATENT_FACTOR_PLAIN_SPECS.get(fcode)
+        raw_entry = raw_factors.get(fcode) or {}
+        if plain is not None:
+            label = plain["label"]
+            week1_step = plain["week1_step"]
+            card_ids = list(plain["card_ids"])
+        else:
+            label = str(raw_entry.get("name") or fcode).strip()
+            week1_step = str(raw_entry.get("report_insight_direction") or "先停三秒稳住呼吸，再选一件小事轻调。").strip()
+            card_ids = ["three_second_pause"]
+        latent_factors[fcode] = {
+            "code": fcode,
+            "label": label,
+            "week1_step": week1_step,
+            "card_ids": card_ids,
+        }
+
+    return {
+        "version": str(raw.get("version") or ""),
+        "scene_clusters": scene_clusters,
+        "latent_factors": latent_factors,
+        "cluster_to_factor_weights": cluster_to_factor_weights,
+    }
+
+
+def get_routing_model(conn=None) -> dict:
+    """动态单源加载 scene_cluster_triage_routing.json（按 CONTENT_DIR 与文件版本安全缓存）。"""
+    dir_key = _active_content_dir_key()
+    raw = load_content_json("scene_cluster_triage_routing.json", conn=conn)
+    with _ROUTING_CACHE_LOCK:
+        cached = _ROUTING_CACHE.get(dir_key)
+        if cached is not None and cached[0] is raw:
+            return cached[1]
+        model = _parse_routing_model(raw)
+        _ROUTING_CACHE[dir_key] = (raw, model)
+        return model
+
+
+# 模块级只读快照（源自单源 JSON，供直接引用校验；运行时函数统一通过 get_routing_model 动态读取）
+_BOOT_ROUTING_MODEL = get_routing_model()
+SCENE_CLUSTERS: dict[str, dict] = _BOOT_ROUTING_MODEL["scene_clusters"]
+LATENT_FACTORS: dict[str, dict] = _BOOT_ROUTING_MODEL["latent_factors"]
+CLUSTER_TO_FACTOR_WEIGHTS: dict[str, dict[str, float]] = _BOOT_ROUTING_MODEL["cluster_to_factor_weights"]
 
 
 def clear_preview_cache() -> None:
-    """清空进程内预览短缓存（供测试与变更后主动失效）。"""
+    """清空进程内预览与单源路由缓存（供测试与变更后主动失效）。"""
     with _PREVIEW_CACHE_LOCK:
         _PREVIEW_CACHE.clear()
+    with _ROUTING_CACHE_LOCK:
+        _ROUTING_CACHE.clear()
 
 
 def _today() -> date:
@@ -240,12 +389,58 @@ def _unlock_stage(record_count: int) -> str:
     return "locked"
 
 
-def _classify_cluster(scene: str, emotion_text: str = "", raw_text: str = "") -> str:
-    haystack = f"{scene} {emotion_text} {raw_text}"
-    for code, spec in SCENE_CLUSTERS.items():
-        if any(keyword in haystack for keyword in spec["keywords"]):
+def _classify_cluster(
+    scene: str,
+    emotion_text: str = "",
+    raw_text: str = "",
+    *,
+    explicit_cluster_id: str = "",
+    routing: dict | None = None,
+    conn=None,
+) -> str:
+    """按单源路由表与中文关键词规则将日常记录归入 CL-01 ~ CL-07（覆盖 36 场景与 4 项盲区）。"""
+    model = routing or get_routing_model(conn=conn)
+    clusters = model["scene_clusters"]
+
+    explicit = str(explicit_cluster_id or "").strip().upper()
+    if explicit in clusters:
+        return explicit
+
+    scene_text = str(scene or "").strip()
+    if scene_text.upper() in clusters:
+        return scene_text.upper()
+
+    for code, spec in clusters.items():
+        button_label = str(spec.get("button_label") or "").strip()
+        if button_label and (scene_text == button_label or button_label in scene_text):
             return code
-    return "CL-04"
+
+    scene_lower = scene_text.lower()
+    body_lower = f"{emotion_text or ''} {raw_text or ''}".lower()
+
+    best_code = ""
+    best_score = 0
+    for code, spec in clusters.items():
+        score = 0
+        for kw in spec.get("primary_keywords") or ():
+            kw_low = kw.lower()
+            if kw_low in scene_lower:
+                score += 6
+            elif kw_low in body_lower:
+                score += 3
+        for kw in spec.get("secondary_keywords") or ():
+            kw_low = kw.lower()
+            if kw_low in scene_lower:
+                score += 2
+            elif kw_low in body_lower:
+                score += 1
+        if score > best_score:
+            best_score = score
+            best_code = code
+
+    if best_code:
+        return best_code
+    return DEFAULT_CLUSTER_ID if DEFAULT_CLUSTER_ID in clusters else next(iter(clusters))
 
 
 def _load_diaries(user_id: str, start: date, end: date, conn=None) -> list[dict]:
@@ -346,8 +541,12 @@ def _build_effective_records(
     thermometers: list[dict],
     triage_records: list[dict],
     checkins: list[dict],
+    *,
+    routing: dict | None = None,
+    conn=None,
 ) -> list[dict]:
     """合并日记、独立温度计与分诊/九宫格记录并去重，作为 3/7 次门槛与图谱基础记录集。"""
+    model = routing or get_routing_model(conn=conn)
     records: list[dict] = []
     # 已绑定在关联日记打卡中的温度计记录不再重复计次
     linked_thermometer_ids = set()
@@ -381,7 +580,7 @@ def _build_effective_records(
                 "emotion_text": emotion_text,
                 "raw_text": raw_text,
                 "slot": _slot_for_moment(moment),
-                "cluster_id": _classify_cluster(scene, emotion_text, raw_text),
+                "cluster_id": _classify_cluster(scene, emotion_text, raw_text, routing=model),
             }
         )
 
@@ -409,7 +608,7 @@ def _build_effective_records(
                 "emotion_text": emotion_label,
                 "raw_text": brief_text,
                 "slot": _slot_for_moment(moment),
-                "cluster_id": _classify_cluster(scene, emotion_label, brief_text),
+                "cluster_id": _classify_cluster(scene, emotion_label, brief_text, routing=model),
             }
         )
 
@@ -423,6 +622,9 @@ def _build_effective_records(
         scene = str(data.get("scene") or ("养育完美标准自检" if item.get("module_type") == "perfectionism_grid" else "首页分诊记录"))
         intensity_val = data.get("intensity") or data.get("temperature")
         intensity = int(intensity_val) if isinstance(intensity_val, (int, float)) else 5
+        emotion_val = str(data.get("emotion") or "")
+        raw_text_val = str(data.get("raw_text") or data.get("note") or data.get("text") or "").strip()
+        explicit_cluster = str(data.get("cluster_id") or data.get("scene_cluster") or "").strip()
         moment = _event_moment(item)
         records.append(
             {
@@ -431,11 +633,17 @@ def _build_effective_records(
                 "scene": scene,
                 "intensity": max(1, min(10, intensity)),
                 "has_intensity": True,
-                "emotions": _split_emotions(data.get("emotion") or ""),
-                "emotion_text": str(data.get("emotion") or ""),
-                "raw_text": "",
+                "emotions": _split_emotions(emotion_val),
+                "emotion_text": emotion_val,
+                "raw_text": raw_text_val,
                 "slot": _slot_for_moment(moment),
-                "cluster_id": _classify_cluster(scene, str(data.get("emotion") or ""), ""),
+                "cluster_id": _classify_cluster(
+                    scene,
+                    emotion_val,
+                    raw_text_val,
+                    explicit_cluster_id=explicit_cluster,
+                    routing=model,
+                ),
             }
         )
 
@@ -621,23 +829,44 @@ def _own_words(diaries: list[dict]) -> dict:
     return {"available": bool(by_scene), "by_scene": by_scene}
 
 
+def _valid_card_ids(card_ids: list[str], cards: dict[str, dict]) -> list[str]:
+    """确保推荐微卡 ID 100% 存在且在 training_cards.json 中处于启用状态（0 死链）。"""
+    valid: list[str] = []
+    for cid in card_ids:
+        card = cards.get(cid)
+        if card is not None and card.get("enabled", True) and cid not in valid:
+            valid.append(cid)
+    return valid
+
+
 def _build_pattern_map(
     effective_records: list[dict],
     checkins: list[dict],
     cards: dict[str, dict],
     unlock_stage: str,
+    *,
+    routing: dict | None = None,
+    conn=None,
 ) -> dict:
-    """构建 4 模块结构化《个人养育压力模式图谱》与 CL-01~CL-07 -> LF-A~LF-E 透明权重映射。"""
+    """构建 4 模块结构化《个人养育压力模式图谱》与 CL-01~CL-07 -> LF-A~LF-E 单源透明权重映射。"""
+    model = routing or get_routing_model(conn=conn)
+    scene_clusters = model["scene_clusters"]
+    latent_factors = model["latent_factors"]
+    cluster_weights = model["cluster_to_factor_weights"]
+    fallback_cluster = DEFAULT_CLUSTER_ID if DEFAULT_CLUSTER_ID in scene_clusters else next(iter(scene_clusters))
+
     # 1. 高频耗电时空 Top 2
     window_buckets: dict[tuple[str, str, str], list[int]] = {}
-    cluster_loads: dict[str, float] = {code: 0.0 for code in SCENE_CLUSTERS}
-    cluster_counts: dict[str, int] = {code: 0 for code in SCENE_CLUSTERS}
+    cluster_loads: dict[str, float] = {code: 0.0 for code in scene_clusters}
+    cluster_counts: dict[str, int] = {code: 0 for code in scene_clusters}
 
     for rec in effective_records:
         tension = max(1, min(10, int(rec.get("intensity") or 5)))
-        cluster_id = str(rec.get("cluster_id") or "CL-04")
+        cluster_id = str(rec.get("cluster_id") or fallback_cluster)
+        if cluster_id not in scene_clusters:
+            cluster_id = fallback_cluster
         slot = str(rec.get("slot") or "daytime")
-        scene = str(rec.get("scene") or SCENE_CLUSTERS[cluster_id]["label"])
+        scene = str(rec.get("scene") or scene_clusters[cluster_id]["label"])
         window_buckets.setdefault((scene, slot, cluster_id), []).append(tension)
         # 透明权重核心：场景簇频次 × (紧绷分 / 10)
         cluster_loads[cluster_id] += tension / 10.0
@@ -652,7 +881,7 @@ def _build_pattern_map(
                 "slot": slot,
                 "slot_label": SLOT_LABELS.get(slot, slot),
                 "cluster_id": cluster_id,
-                "cluster_label": SCENE_CLUSTERS[cluster_id]["label"],
+                "cluster_label": scene_clusters[cluster_id]["label"],
                 "count": len(tensions),
                 "median_intensity": _clean(_median(tensions)),
                 "drain_score": drain_score,
@@ -661,20 +890,22 @@ def _build_pattern_map(
     ranked_windows.sort(key=lambda item: (-item["drain_score"], -item["count"], item["scene"], item["slot"]))
     top_drain_windows = ranked_windows[:2]
 
-    # 2. 5 维非诊断结构 LF-A ~ LF-E（按透明权重映射，严禁合并单一临床总分）
-    factor_loads: dict[str, float] = {code: 0.0 for code in LATENT_FACTORS}
-    factor_sources: dict[str, list[str]] = {code: [] for code in LATENT_FACTORS}
+    # 2. 5 维非诊断结构 LF-A ~ LF-E（按单源透明权重映射，严禁合并单一临床总分）
+    factor_loads: dict[str, float] = {code: 0.0 for code in latent_factors}
+    factor_sources: dict[str, list[str]] = {code: [] for code in latent_factors}
     for cluster_id, load_val in cluster_loads.items():
         if load_val <= 0:
             continue
-        for factor_code, weight in CLUSTER_TO_FACTOR_WEIGHTS[cluster_id].items():
+        for factor_code, weight in (cluster_weights.get(cluster_id) or {}).items():
+            if weight <= 0 or factor_code not in factor_loads:
+                continue
             factor_loads[factor_code] += load_val * weight
             if cluster_id not in factor_sources[factor_code]:
                 factor_sources[factor_code].append(cluster_id)
 
     total_factor_load = sum(factor_loads.values())
     five_factor_profile = []
-    for factor_code, spec in LATENT_FACTORS.items():
+    for factor_code, spec in latent_factors.items():
         load_index = round(factor_loads[factor_code], 2)
         share = round(load_index / total_factor_load, 3) if total_factor_load > 0 else 0.0
         five_factor_profile.append(
@@ -699,24 +930,28 @@ def _build_pattern_map(
         strengths.append("愿意打开图谱看看自己的节奏，已经是松动消耗循环的第一步。")
 
     # 4. 未来 2 周极轻微调路线
-    primary_factor = max(five_factor_profile, key=lambda item: (item["load_index"], -list(LATENT_FACTORS).index(item["code"])))
+    factor_keys = list(latent_factors)
+    primary_factor = max(five_factor_profile, key=lambda item: (item["load_index"], -factor_keys.index(item["code"])))
     primary_code = primary_factor["code"] if primary_factor["load_index"] > 0 else "LF-A"
-    primary_spec = LATENT_FACTORS[primary_code]
+    primary_spec = latent_factors[primary_code]
+    week1_cards = _valid_card_ids(list(primary_spec["card_ids"]), cards)
+    week2_fallback = _valid_card_ids(list(latent_factors["LF-E"]["card_ids"]), cards)
+    week2_cards = _valid_card_ids([item["card_id"] for item in top_cards], cards) or week2_fallback
     two_week_micro_route = {
         "stage": unlock_stage,
         "week_1": {
             "focus_factor_code": primary_code,
             "focus_factor_label": primary_spec["label"],
             "micro_action": primary_spec["week1_step"],
-            "suggested_card_ids": list(primary_spec["card_ids"]),
+            "suggested_card_ids": week1_cards,
         },
         "week_2": {
             "focus_factor_code": "LF-E",
-            "focus_factor_label": LATENT_FACTORS["LF-E"]["label"],
+            "focus_factor_label": latent_factors["LF-E"]["label"],
             "micro_action": (
                 "把第 1 周最顺手的那 1 个小动作放进高频时段前 3 分钟；若仍有摩擦，允许自己事后用 2 句话做低压力修复，不需要零犯错。"
             ),
-            "suggested_card_ids": [item["card_id"] for item in top_cards] or list(LATENT_FACTORS["LF-E"]["card_ids"]),
+            "suggested_card_ids": week2_cards,
         },
         "note": "每次只松动 1 个低后果日常细节，保留用心，先稳住自己再回应孩子。",
     }
@@ -858,8 +1093,16 @@ def _load_window_bundle(
     checkins = _load_checkins(user_id, start, end, conn=conn)
     assessments = _load_assessments(user_id, conn=conn)
     cards = _cards(conn=conn)
+    routing = get_routing_model(conn=conn)
     support_first = _support_first(user_id, start, end, conn=conn)
-    effective_records = _build_effective_records(diaries, thermometers, triage_records, checkins)
+    effective_records = _build_effective_records(
+        diaries,
+        thermometers,
+        triage_records,
+        checkins,
+        routing=routing,
+        conn=conn,
+    )
 
     active_entitlement = _active_deep_report_entitlement(conn, user_id) if include_entitlement else None
     suppression = {"suppressed": False, "scope": "none", "until_iso": None}
@@ -879,6 +1122,7 @@ def _load_window_bundle(
         "checkins": checkins,
         "assessments": assessments,
         "cards": cards,
+        "routing": routing,
         "support_first": support_first,
         "active_entitlement": active_entitlement,
         "suppression": suppression,
@@ -995,7 +1239,13 @@ def _snapshot_from_bundle(bundle: dict) -> dict:
     sections["vs_previous"] = _vs_previous(current_levels, previous_levels)
     sections["own_words"] = _own_words(diaries)
 
-    pattern_map = _build_pattern_map(effective_records, checkins, cards, stage)
+    pattern_map = _build_pattern_map(
+        effective_records,
+        checkins,
+        cards,
+        stage,
+        routing=bundle.get("routing"),
+    )
     plan_seed = [item["card_id"] for item in scene_cards.get("items", [])[:2]]
     return {
         "report_version": REPORT_VERSION,
@@ -1059,6 +1309,7 @@ def effective_record_progress(user_id: str | None, *, conn=None, end=None, effec
                     _load_thermometers(user_id, start, end, conn=active_conn),
                     _load_triage_records(user_id, start, end, conn=active_conn),
                     _load_checkins(user_id, start, end, conn=active_conn),
+                    conn=active_conn,
                 )
     count = len(effective_records)
     return {"record_count": count, "initial_threshold": INITIAL_PREVIEW_THRESHOLD,
