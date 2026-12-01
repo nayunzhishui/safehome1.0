@@ -17,7 +17,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _wechat_login(client, code):

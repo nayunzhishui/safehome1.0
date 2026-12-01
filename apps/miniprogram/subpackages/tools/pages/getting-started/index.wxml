@@ -32,7 +32,7 @@
         <view class="getting-arc__rail" aria-hidden="true">
           <view class="getting-arc__joint" style="opacity: {{item.opacity}};"></view>
         </view>
-        <text class="getting-arc__index">{{index + 1}}</text>
+        <text class="getting-arc__index">0{{index + 1}}</text>
         <text class="getting-arc__label">{{item.label}}</text>
       </view>
     </view>
@@ -67,7 +67,7 @@
   <view class="getting-actions">
     <button class="p3-btn p3-btn--primary" bindtap="startDiary">记录一次</button>
     <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">先测一测</button>
-    <button class="p3-btn p3-btn--secondary" bindtap="openTraining">去训练中心</button>
+    <button class="p3-btn p3-btn--secondary" bindtap="openTraining">去练习</button>
   </view>
 
   <view class="getting-help" aria-label="需要帮助时">

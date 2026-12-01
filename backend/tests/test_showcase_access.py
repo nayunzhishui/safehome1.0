@@ -20,7 +20,7 @@ def _fresh_app(tmp_path, monkeypatch, content_dir=None, app_env="validation"):
     monkeypatch.setenv("ALLOW_PRODUCTION_SQLITE", "1")
     monkeypatch.setenv("SECRET_KEY", "showcase-test-secret-key-that-is-long-enough")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "showcase-admin-token")
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def test_showcase_opens_programs_and_training_cards_in_validation(tmp_path, monkeypatch):

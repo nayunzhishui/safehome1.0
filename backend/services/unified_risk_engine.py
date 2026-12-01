@@ -158,7 +158,7 @@ def _resolve_channel_policy(channel) -> dict:
     return effective_deployment_channel(channel)
 
 
-def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=None):
+def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=None, text_categories=()):
     contract, compiled = load_compiled_rules()
     now = _moment(now)
     state = _state_dict(state_snapshot)
@@ -224,6 +224,10 @@ def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=Non
             if rule["risk_subtype"] != "none":
                 subtypes.add(rule["risk_subtype"])
             flags["clinical_outpatient_strong_suggest"] |= rule.get("clinical_outpatient_strong_suggest", False)
+    for category in text_categories:
+        category_tier = category["risk_level"]
+        tier = max((tier, category_tier), key=RISK_ORDER.__getitem__)
+        rule_ids.append("legacy_" + category["id"])
     if pending:
         tier = max((tier, "medium"), key=RISK_ORDER.__getitem__)
     if tier == "high":
@@ -366,8 +370,13 @@ def _persist(conn, user_id, result, source_type, session_id=None, now=None):
 
 
 def evaluate_and_persist(conn, user_id, payload, *, source_type, session_id=None, channel=None, now=None):
+    from services.risk_service import match_text_risk_categories
+
     state = _locked_state(conn, user_id)
-    result = evaluate_unified_risk(payload, channel=channel, state_snapshot=state, now=now)
+    result = evaluate_unified_risk(
+        payload, channel=channel, state_snapshot=state, now=now,
+        text_categories=match_text_risk_categories(_normalize_text(payload)),
+    )
     return _persist(conn, user_id, result, source_type, session_id, now)
 
 

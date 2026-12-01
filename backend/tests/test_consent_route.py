@@ -28,7 +28,7 @@ def _fresh_app(tmp_path, monkeypatch, app_env: str = "development"):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _headers_for_user(app, user_id: str, role: str = "parent") -> dict:

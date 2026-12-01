@@ -57,8 +57,15 @@ def test_diary_text_roundtrip_preserves_chinese_english_digits_punctuation_and_e
     with database.get_connection() as conn:
         row = conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (created["id"],)).fetchone()
 
-    assert row["event_description"] == mixed_text
-    assert row["raw_text"] == mixed_text
+    from services.field_crypto_service import decrypt_diary_fields
+
+    assert row["event_description"].startswith("v1:")
+    assert row["raw_text"].startswith("v1:")
+    assert mixed_text not in row["event_description"]
+    with app.app_context():
+        plaintext = decrypt_diary_fields(row)
+    assert plaintext["event_description"] == mixed_text
+    assert plaintext["raw_text"] == mixed_text
 
     list_response = client.get(
         f"/api/diaries?user_id={user_id}",

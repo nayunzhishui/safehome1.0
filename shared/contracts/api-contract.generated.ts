@@ -5997,6 +5997,7 @@ export const GENERATED_API_ENDPOINTS = [
       "body_fields": [
         "arousal_level",
         "brief_text",
+        "client_submission_id",
         "control_level",
         "created_at",
         "emotion_label",
@@ -6005,13 +6006,15 @@ export const GENERATED_API_ENDPOINTS = [
         "scene_cluster",
         "valence_level"
       ],
-      "headers": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {
@@ -6032,13 +6035,16 @@ export const GENERATED_API_ENDPOINTS = [
       "emotion_label_too_long",
       "forbidden",
       "http_error",
+      "idempotency_conflict",
+      "idempotency_state_conflict",
       "internal_error",
       "invalid_arousal_level",
       "invalid_control_level",
       "invalid_created_at",
       "invalid_intensity_level",
       "invalid_valence_level",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -18605,10 +18611,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
-        "free_text",
-        "raw_text",
-        "source",
-        "text"
+        "source"
       ],
       "headers": [],
       "pagination": null,

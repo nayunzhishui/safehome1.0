@@ -21,7 +21,7 @@ def _app(tmp_path, monkeypatch, *, lifecycle_enabled=True):
         "THERAPEUTIC_ASSESSMENT_LIFECYCLE_ENABLED",
         "1" if lifecycle_enabled else "0",
     )
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _seed(app):

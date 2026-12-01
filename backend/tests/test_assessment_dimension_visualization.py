@@ -99,10 +99,11 @@ def test_result_page_keeps_text_equivalent_and_non_diagnostic_wording():
     markup = (PAGE / "index.wxml").read_text(encoding="utf-8")
     script = (PAGE / "index.js").read_text(encoding="utf-8")
 
-    assert 'canvas-id="dimensionRadarCanvas"' in markup
+    assert 'id="dimensionRadarCanvas"' in markup
+    assert 'type="2d"' in markup
     assert "scaleVisualization.dimensions" in markup
     assert "量尺中点不是常模、目标值或好坏标准" in HELPER.read_text(encoding="utf-8")
-    assert 'wx.createCanvasContext("dimensionRadarCanvas", this)' in script
+    assert 'this.withCanvas2D("#dimensionRadarCanvas"' in script
 
 
 def test_mean_terms_fallback_uses_item_scale_instead_of_sum():

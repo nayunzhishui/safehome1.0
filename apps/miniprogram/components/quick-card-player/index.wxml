@@ -42,7 +42,7 @@
         <view class="qc__steps">
           <view wx:for="{{cards[index].steps}}" wx:for-index="stepNo" wx:key="*this" class="qc__step">
             <view class="qc__step-rail" aria-hidden="true">
-              <text class="qc__step-no">{{stepNo + 1}}</text>
+              <text class="qc__step-no">{{stepNo < 9 ? '0' + (stepNo + 1) : stepNo + 1}}</text>
               <view wx:if="{{stepNo < cards[index].steps.length - 1}}" class="qc__step-line"></view>
             </view>
             <text class="qc__step-text">{{item}}</text>

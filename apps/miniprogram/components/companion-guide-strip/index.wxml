@@ -35,7 +35,7 @@
 
     <view wx:if="{{steps.length}}" class="cgs-steps">
       <view wx:for="{{steps}}" wx:key="*this" class="cgs-step-row">
-        <text class="cgs-step-index" aria-hidden="true">{{index + 1}}</text>
+        <text class="cgs-step-index" aria-hidden="true">{{index < 9 ? '0' + (index + 1) : index + 1}}</text>
         <text class="cgs-step-text">{{item}}</text>
       </view>
     </view>

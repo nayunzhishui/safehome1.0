@@ -174,6 +174,7 @@ def test_ci_workflows_are_valid_utf8_and_have_all_five_gates():
     for step in mysql["steps"]:
         assert step.get("env", {}).get("DB_PROVIDER", "mysql") == "mysql"
     expected = {
+        "artifact": ("docker build --pull --tag safehome-ci:",),
         "mysql-redis": ("python backend/scripts/infrastructure_smoke.py", "test_mysql_integration_gate.py"),
         "web": ("npm run typecheck", "npm run build", "python3 backend/scripts/check_web_public_isolation.py",
                 "node scripts/audit_web_domain_boundaries.mjs", "npm run build:admin"),

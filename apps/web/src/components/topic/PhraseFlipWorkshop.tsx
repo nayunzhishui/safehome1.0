@@ -3,6 +3,17 @@ import React, { useMemo, useState } from "react";
 import type { PhraseSwapItem } from "../../services/domains/contentLibraryApi";
 import { useGentleSpeech } from "./voiceSpeech";
 
+const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
+
+function stripOuterQuotes(raw?: string | null): string {
+  return String(raw || "").trim().replace(OUTER_QUOTES_RE, "").trim();
+}
+
+function formatQuotedPhrase(raw?: string | null): string {
+  const clean = stripOuterQuotes(raw);
+  return clean ? `“${clean}”` : "";
+}
+
 const FALLBACK_SWAPS: PhraseSwapItem[] = [
   {
     id: "fallback-1",
@@ -55,7 +66,11 @@ export function PhraseFlipWorkshop({
 
   const safeIndex = filteredSwaps.length ? swapIndex % filteredSwaps.length : 0;
   const currentSwap = filteredSwaps[safeIndex] || null;
-  const isSavedTonight = Boolean(currentSwap && tonightPhrases.includes(currentSwap.better_phrase));
+  const currentRawClean = stripOuterQuotes(currentSwap?.raw_phrase);
+  const currentBetterClean = stripOuterQuotes(currentSwap?.better_phrase);
+  const isSavedTonight = Boolean(
+    currentBetterClean && tonightPhrases.some((p) => stripOuterQuotes(p) === currentBetterClean),
+  );
 
   function goPrev() {
     speech.stop();
@@ -81,8 +96,8 @@ export function PhraseFlipWorkshop({
     }
     const text =
       face === "front"
-        ? `急躁时容易脱口而出：${currentSwap.raw_phrase}`
-        : `先停三秒、放平音量，试着换成：${currentSwap.better_phrase}`;
+        ? `急躁时容易脱口而出：${currentRawClean}`
+        : `先停三秒、放平音量，试着换成：${currentBetterClean}`;
     speech.speak(text, {
       clipId,
       volume: face === "front" ? 0.78 : 0.88,
@@ -164,7 +179,7 @@ export function PhraseFlipWorkshop({
                 </div>
 
                 <p className="cp-quote-serif" style={{ border: 0, padding: "8px 0" }}>
-                  “{currentSwap.raw_phrase}”
+                  {formatQuotedPhrase(currentSwap.raw_phrase)}
                 </p>
 
                 {currentSwap.child_reaction && (
@@ -211,7 +226,7 @@ export function PhraseFlipWorkshop({
                 </div>
 
                 <p className="cp-quote-serif" style={{ border: 0, padding: "8px 0" }}>
-                  “{currentSwap.better_phrase}”
+                  {formatQuotedPhrase(currentSwap.better_phrase)}
                 </p>
 
                 <p className="cp-help" style={{ color: "var(--cp-ink-soft)" }}>
@@ -235,7 +250,7 @@ export function PhraseFlipWorkshop({
                     className="cp-btn cp-btn-secondary cp-btn-sm"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onSaveTonightPhrase(currentSwap.better_phrase);
+                      if (currentBetterClean) onSaveTonightPhrase(currentBetterClean);
                     }}
                   >
                     {isSavedTonight ? "已收藏今晚试一句" : "收藏今晚试一句"}
@@ -278,7 +293,9 @@ export function PhraseFlipWorkshop({
             <button
               type="button"
               className="cp-btn cp-btn-secondary cp-btn-sm"
-              onClick={() => onSaveTonightPhrase(currentSwap.better_phrase)}
+              onClick={() => {
+                if (currentBetterClean) onSaveTonightPhrase(currentBetterClean);
+              }}
             >
               {isSavedTonight ? "已收藏今晚试一句" : "收藏今晚试一句"}
             </button>
@@ -296,7 +313,7 @@ export function PhraseFlipWorkshop({
             {tonightPhrases.slice(0, 4).map((phrase) => (
               <div key={phrase} className="cp-hairline-row" style={{ cursor: "default" }}>
                 <span style={{ fontFamily: "var(--cp-font-serif)", lineHeight: 1.65 }}>
-                  “{phrase}”
+                  {formatQuotedPhrase(phrase)}
                 </span>
                 {onRemoveTonightPhrase && (
                   <button

@@ -25,7 +25,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(content_dir))
     module = importlib.import_module("app")
-    return module.app, content_dir
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"}), content_dir
 
 
 def test_content_review_update_requires_admin_token(tmp_path, monkeypatch):

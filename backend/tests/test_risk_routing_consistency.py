@@ -24,7 +24,12 @@ def _fresh_app(tmp_path):
     os.environ["CONTENT_DIR"] = str(PROJECT_ROOT / "content")
     os.environ.pop("APP_ENV", None)
     module = importlib.import_module("app")
-    return module.app
+    app = module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app.config.update(
+        DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+        DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="risk-routing-test",
+    )
+    return app
 
 
 def _wechat_login(client, code: str):
@@ -165,7 +170,10 @@ def test_multiple_fields_use_highest_risk_and_quoted_or_negated_text_is_conserva
     assert mixed.get_json()["data"]["recommended_card_ids"] == []
     assert quoted.status_code == 200
     assert negated.status_code == 200
-    assert quoted.get_json()["data"]["risk_level"] == "medium"
-    assert quoted.get_json()["data"]["safety_route"] == "human_review"
+    quoted_risk = quoted.get_json()["data"]
+    assert quoted_risk["risk_level"] == "high"
+    assert quoted_risk["safety_route"] == "urgent_human_review"
+    assert quoted_risk["allow_auto_feedback"] is False
+    assert quoted_risk["allow_recommended_training_cards"] is False
     assert negated.get_json()["data"]["risk_level"] == "medium"
     assert negated.get_json()["data"]["safety_route"] == "human_review"

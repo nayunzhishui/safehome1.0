@@ -19,7 +19,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
     monkeypatch.setenv("RELIABILITY_WORKBENCH_ENABLED", "1")
     monkeypatch.setenv("RELIABILITY_JOB_EXECUTION_ENABLED", "1")
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _seed(app):

@@ -33,7 +33,7 @@ def _fresh_app(tmp_path, monkeypatch, *, build_info=None, content_dir=None):
         monkeypatch.setenv("BUILD_INFO_PATH", str(build_path))
     else:
         monkeypatch.delenv("BUILD_INFO_PATH", raising=False)
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _build_info(content_dir=None):

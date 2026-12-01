@@ -23,7 +23,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("RESEARCH_PARTICIPANT_SCOPE", "all")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "research-invitations.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _wechat_login(client, code):

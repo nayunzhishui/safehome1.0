@@ -46,7 +46,7 @@ def _fresh_app(tmp_path, monkeypatch, *, app_env="production", ai_enabled=False)
     monkeypatch.setenv("AI_QA_ENABLED", "1" if ai_enabled else "0")
     monkeypatch.setenv("AI_QA_SANDBOX_ENABLED", "1" if ai_enabled else "0")
     monkeypatch.setenv("AI_QA_PROVIDER", "fake")
-    app = importlib.import_module("app").app
+    app = importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
     if app_env == "production":
         app.config.update(APP_ENV="production")
     return app

@@ -17,6 +17,7 @@ from services.field_crypto_service import DIARY_TEXT_FIELDS, decrypt_diary_field
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.input_validation_service import InputValidationError, validate_diary_payload
 from services.unified_risk_engine import evaluate_and_persist
+from services.risk_review_service import ensure_risk_review_record
 from services.idempotency_service import (
     IdempotencyConflictError,
     IdempotencyValidationError,
@@ -149,8 +150,9 @@ def create_diary():
         row = conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
         item = public_idempotent_resource(decrypt_diary_fields(row))
         risk_assessment = evaluate_and_persist(conn, user_id, {
-            "text": [payload.get(key) for key in ("scene", *DIARY_TEXT_FIELDS)],
+            "text": [payload.get(key) for key in ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS)],
         }, source_type="text")
+        ensure_risk_review_record(conn, user_id, "diary", diary_id, risk_assessment)
         item["risk_assessment"] = risk_assessment
         item["risk_level"] = risk_assessment["risk_level"]
         item["idempotency_replayed"] = False

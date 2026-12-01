@@ -527,6 +527,13 @@ page {
 
 .result-recommend__role {
   flex: 0 0 auto;
+  padding: 4rpx 16rpx;
+  border-radius: 12rpx;
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
 }
 
 .result-recommend__title {

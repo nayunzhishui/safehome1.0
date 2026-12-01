@@ -106,7 +106,7 @@
     <view class="pd-block">
       <p3-section-header title="练习步骤" />
       <view wx:for="{{selectedSession.steps}}" wx:key="*this" class="pd-step">
-        <text class="pd-step__index" aria-hidden="true">{{index + 1}}</text>
+        <text class="pd-step__index" aria-hidden="true">{{index < 9 ? '0' + (index + 1) : index + 1}}</text>
         <text class="pd-step__text">{{item}}</text>
       </view>
     </view>
@@ -208,14 +208,14 @@
   <view wx:if="{{!previewMode && submittedEntries.length}}" class="pd-card">
     <view class="pd-titles">
       <text class="p3-item-title">我已提交的项目记录</text>
-      <text class="p3-meta">提交内容会保留在本人记录中，并按授权范围供研究者只读查看。</text>
+      <text class="p3-meta">提交内容仅保留在你的个人记录中，随时可回看。</text>
     </view>
     <view wx:for="{{submittedEntries}}" wx:key="id" class="pd-history">
       <view class="pd-history__copy">
         <text class="pd-history__title">{{item.sessionText}} · {{item.createdAtText}}</text>
         <text class="p3-meta pd-history__text">{{item.reflection || '已完成本节填写'}}</text>
       </view>
-      <status-pill label="{{item.statusText}}" tone="{{item.participation_status === 'completed' || !item.participation_status ? 'success' : 'neutral'}}" />
+      <text class="pd-history__status {{item.participation_status === 'completed' || !item.participation_status ? 'pd-history__status--done' : ''}}">{{item.statusText}}</text>
     </view>
   </view>
 

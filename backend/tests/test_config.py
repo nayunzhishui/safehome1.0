@@ -20,6 +20,10 @@ def _clear_backend_modules():
 
 def _configure_production_mysql(monkeypatch):
     host = "mysql.internal.example"
+    monkeypatch.setenv("PHONE_HASH_PEPPER", "phone-test-pepper-independent-32-characters")
+    monkeypatch.setenv("ANONYMIZATION_SALT", "anonymous-test-salt-independent-32-characters")
+    monkeypatch.setenv("DATA_ENCRYPTION_KEY", "encryption-test-key-independent-32-characters")
+    monkeypatch.delenv("SESSION_SECRET_KEY", raising=False)
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("DB_PROVIDER", "mysql")
     monkeypatch.setenv("MYSQL_HOST", host)
@@ -102,6 +106,7 @@ def test_production_sqlite_is_rejected_even_with_legacy_override(tmp_path, monke
 
 def test_explicit_admin_export_token_requires_legacy_opt_in(tmp_path, monkeypatch):
     _clear_backend_modules()
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("APP_ENV", "testing")
     monkeypatch.setenv("DB_PROVIDER", "sqlite")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "production-test-token")
@@ -128,7 +133,7 @@ def test_production_rejects_default_secret_key(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
 
-    with pytest.raises(RuntimeError, match="生产环境禁止使用默认 SECRET_KEY"):
+    with pytest.raises(RuntimeError, match="独立强密钥 SESSION_SECRET_KEY"):
         importlib.import_module("app")
 
 
@@ -140,7 +145,7 @@ def test_production_rejects_short_secret_key(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
 
-    with pytest.raises(RuntimeError, match="SECRET_KEY 长度不能少于 32 个字符"):
+    with pytest.raises(RuntimeError, match="独立强密钥 SESSION_SECRET_KEY"):
         importlib.import_module("app")
 
 

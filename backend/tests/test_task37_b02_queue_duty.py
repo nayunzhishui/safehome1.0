@@ -17,7 +17,7 @@ def _app(tmp_path, monkeypatch):
             sys.modules.pop(name, None)
     monkeypatch.setenv("APP_ENV", "testing")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "b02.sqlite3"))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _seed(app):

@@ -99,6 +99,17 @@ function sanitizeDisplayText(raw?: string | null): string {
   return sanitizeParentCopy(raw);
 }
 
+const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
+
+function stripOuterQuotes(raw?: string | null): string {
+  return sanitizeDisplayText(raw).trim().replace(OUTER_QUOTES_RE, "").trim();
+}
+
+function formatQuotedPhrase(raw?: string | null): string {
+  const clean = stripOuterQuotes(raw);
+  return clean ? `“${clean}”` : "";
+}
+
 function matchClusterKey(scene?: string, title?: string, extra?: string): Exclude<ClusterKey, "all"> {
   const cleanScene = String(scene || "").trim();
   for (const cluster of SCENE_CLUSTERS) {
@@ -502,6 +513,10 @@ export function CompanionLibraryPage() {
   );
   const remainingCardCount = Math.max(0, filteredCards.length - visibleCards.length);
   const isCardsCatalogGrid = !loading && !errorMessage && activeTab === "cards" && !selectedCard;
+  const isImmersiveReader =
+    !loading &&
+    !errorMessage &&
+    ((activeTab === "cards" && Boolean(selectedCard)) || (activeTab === "stories" && Boolean(selectedStory)));
 
   const filteredStories = useMemo(() => {
     const kw = searchQuery.trim().toLowerCase();
@@ -625,7 +640,8 @@ export function CompanionLibraryPage() {
       }
     >
       <div className={`cp-lib-column${isCardsCatalogGrid ? " cp-lib-column--catalog" : ""}`}>
-        {/* 顶部分类切换 + 7 簇单行横滑筛选 */}
+        {/* 顶部分类切换 + 7 簇单行横滑筛选（进入单篇精读态时自动收起，让正文直接落进首屏黄金区） */}
+        {!isImmersiveReader ? (
         <section className="cp-lib-panel" aria-label="科普精读筛选">
           <nav className="cp-lib-tabs" aria-label="阅读分区">
             <button
@@ -694,6 +710,7 @@ export function CompanionLibraryPage() {
             ) : null}
           </div>
         </section>
+        ) : null}
 
         {errorMessage ? (
           <section className="cp-lib-notice cp-lib-notice--warm" role="alert">
@@ -1028,7 +1045,9 @@ export function CompanionLibraryPage() {
               </div>
             ) : (
               filteredSwaps.map((swap) => {
-                const betterText = sanitizeDisplayText(swap.better_phrase);
+                const rawDisplay = formatQuotedPhrase(swap.raw_phrase);
+                const betterClean = stripOuterQuotes(swap.better_phrase);
+                const betterDisplay = formatQuotedPhrase(swap.better_phrase);
                 const copyKey = `swap-${swap.id}`;
                 return (
                   <article key={swap.id} className="cp-lib-swap">
@@ -1039,7 +1058,7 @@ export function CompanionLibraryPage() {
                     </div>
                     <div className="cp-lib-swap-row cp-lib-swap-row--raw">
                       <span className="cp-lib-swap-label">脱口而出的急话</span>
-                      <p>{sanitizeDisplayText(swap.raw_phrase)}</p>
+                      <p>{rawDisplay}</p>
                     </div>
                     <div className="cp-lib-swap-row cp-lib-swap-row--hear">
                       <span className="cp-lib-swap-label">孩子听到的意思</span>
@@ -1047,13 +1066,13 @@ export function CompanionLibraryPage() {
                     </div>
                     <div className="cp-lib-swap-row cp-lib-swap-row--better">
                       <span className="cp-lib-swap-label">稳住底线不伤关系的换法</span>
-                      <p>{betterText}</p>
+                      <p>{betterDisplay}</p>
                     </div>
                     <div className="cp-lib-swap-actions">
                       <button
                         type="button"
                         className="cp-btn cp-btn-secondary cp-btn-sm"
-                        onClick={() => void handleCopy(copyKey, betterText)}
+                        onClick={() => void handleCopy(copyKey, betterClean)}
                       >
                         {copiedId === copyKey ? "已复制换法 ✓" : "复制这句换法"}
                       </button>
@@ -1077,7 +1096,8 @@ export function CompanionLibraryPage() {
               </div>
             ) : (
               filteredPhrases.map((phrase) => {
-                const phraseText = sanitizeDisplayText(phrase.text);
+                const phraseClean = stripOuterQuotes(phrase.text);
+                const phraseDisplay = formatQuotedPhrase(phrase.text);
                 const copyKey = `phrase-${phrase.id}`;
                 return (
                   <article key={phrase.id} className="cp-lib-phrase">
@@ -1087,12 +1107,12 @@ export function CompanionLibraryPage() {
                       </span>
                       {phrase.group ? <span className="cp-lib-meta-text">{sanitizeDisplayText(phrase.group)}</span> : null}
                     </div>
-                    <p className="cp-lib-phrase-text">{phraseText}</p>
+                    <p className="cp-lib-phrase-text">{phraseDisplay}</p>
                     <div>
                       <button
                         type="button"
                         className="cp-btn cp-btn-ghost cp-btn-sm"
-                        onClick={() => void handleCopy(copyKey, phraseText)}
+                        onClick={() => void handleCopy(copyKey, phraseClean)}
                       >
                         {copiedId === copyKey ? "已复制 ✓" : "复制这句话"}
                       </button>

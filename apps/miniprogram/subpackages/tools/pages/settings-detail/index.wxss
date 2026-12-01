@@ -46,8 +46,8 @@
   align-items: center;
   gap: var(--p3-tight);
   width: 100%;
-  min-height: 0;
-  padding: 28rpx 0;
+  min-height: 88rpx;
+  padding: 24rpx 0;
   text-align: left;
 }
 

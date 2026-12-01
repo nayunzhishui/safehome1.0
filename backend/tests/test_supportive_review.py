@@ -19,7 +19,7 @@ def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "testing")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "supportive-review.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _seed_user(app, user_id, role):
@@ -211,6 +211,8 @@ def test_full_flow_builds_layered_letter_and_followup(tmp_path, monkeypatch):
 
 def test_high_risk_text_routes_to_safety_once_and_hides_letter(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
+    app.config.update(DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+                      DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="supportive-review-test")
     parent = _seed_user(app, "parent_risk", "parent")
     client = app.test_client()
     review = _data(_create(client, parent))
@@ -271,11 +273,16 @@ def test_linked_results_must_belong_to_participant_and_delete(tmp_path, monkeypa
 def test_human_review_intake_closed_in_production_until_release_flag(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     levels = importlib.import_module("services.therapeutic_assessment_level_service")
+    registry = json.loads(json.dumps(levels.registry()))
+    registry["release"]["l1_l3_production_enabled"] = False
+    monkeypatch.setattr(levels, "registry", lambda: registry)
     with app.app_context():
         assert levels.human_review_intake_open() is True
         app.config["APP_ENV"] = "production"
         try:
             assert levels.human_review_intake_open() is False
+            registry["release"]["l1_l3_production_enabled"] = True
+            assert levels.human_review_intake_open() is True
         finally:
             app.config["APP_ENV"] = "testing"
 

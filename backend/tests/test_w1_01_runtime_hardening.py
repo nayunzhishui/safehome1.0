@@ -80,6 +80,8 @@ def app_module(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_DATA_WATERMARK", "local_fake_only")
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
     monkeypatch.setenv("SECRET_KEY", "w1-test-secret-at-least-32-characters")
+    for name in ("SESSION_SECRET_KEY", "PHONE_HASH_PEPPER", "ANONYMIZATION_SALT", "DATA_ENCRYPTION_KEY"):
+        monkeypatch.setenv(name, f"w1-independent-{name}-test-key-at-least-32-characters")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "w1-admin-token")
     return importlib.import_module("app")
 
@@ -254,8 +256,8 @@ def test_factory_production_accepts_explicit_override_provider(app_module, monke
 
 @pytest.mark.parametrize("env", ["prod", "staging", "preprod"])
 @pytest.mark.parametrize("unsafe,expected", [
-    ({"SECRET_KEY": "safehome-local-dev-secret"}, "默认 SECRET_KEY"),
-    ({"SECRET_KEY": "short"}, "SECRET_KEY 长度"),
+    ({"SESSION_SECRET_KEY": "safehome-local-dev-secret"}, "SESSION_SECRET_KEY"),
+    ({"SESSION_SECRET_KEY": "short"}, "SESSION_SECRET_KEY"),
     ({"ADMIN_EXPORT_TOKEN": "safehome-local-admin-token"}, "默认 ADMIN_EXPORT_TOKEN"),
     ({"ALLOWED_ORIGINS": "*"}, "ALLOWED_ORIGINS"),
 ])
@@ -263,6 +265,8 @@ def test_non_dev_environments_enforce_secrets_and_cors_before_database_profile(m
     _clear_backend(monkeypatch)
     monkeypatch.setenv("APP_ENV", env)
     monkeypatch.setenv("SECRET_KEY", "w1-valid-secret-at-least-32-characters")
+    for name in ("SESSION_SECRET_KEY", "PHONE_HASH_PEPPER", "ANONYMIZATION_SALT", "DATA_ENCRYPTION_KEY"):
+        monkeypatch.setenv(name, f"w1-independent-{name}-test-key-at-least-32-characters")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "w1-non-default-admin-token")
     monkeypatch.setenv("ALLOWED_ORIGINS", "https://example.test")
     for name, value in unsafe.items():

@@ -15,9 +15,10 @@ def _fresh_app(tmp_path, monkeypatch):
         if name in {"app", "config", "database", "models"} or name.startswith("routes.") or name.startswith("services."):
             sys.modules.pop(name, None)
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "task36-credentials.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _temporary_account_payload(**overrides):
@@ -346,8 +347,8 @@ def test_web_login_forces_temporary_account_to_change_password_before_navigation
 
 
 def test_miniprogram_login_forces_temporary_account_to_change_password_before_navigation():
-    page_js = (ROOT / "apps/miniprogram/pages/login/index.js").read_text(encoding="utf-8")
-    page_wxml = (ROOT / "apps/miniprogram/pages/login/index.wxml").read_text(encoding="utf-8")
+    page_js = (ROOT / "apps/miniprogram/subpackages/tools/pages/login/index.js").read_text(encoding="utf-8")
+    page_wxml = (ROOT / "apps/miniprogram/subpackages/tools/pages/login/index.wxml").read_text(encoding="utf-8")
     api = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
 
     assert "must_change_password" in page_js

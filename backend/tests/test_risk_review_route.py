@@ -25,7 +25,12 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     module = importlib.import_module("app")
-    return module.app
+    app = module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app.config.update(
+        DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+        DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="risk-review-test",
+    )
+    return app
 
 
 def _wechat_login(client, code: str):
@@ -52,7 +57,7 @@ def test_high_risk_feedback_creates_pending_risk_review_and_review_audit(tmp_pat
     assert feedback_response.status_code == 201
     feedback_id = feedback_response.get_json()["data"]["id"]
 
-    list_response = client.get("/api/risk-review?status=pending", headers=ADMIN_HEADERS)
+    list_response = client.get("/api/risk-review?status=priority_review", headers=ADMIN_HEADERS)
     assert list_response.status_code == 200
     reviews = list_response.get_json()["data"]["items"]
     review = next(item for item in reviews if item["source_id"] == feedback_id)
@@ -116,7 +121,7 @@ def test_high_risk_profile_creates_pending_risk_review(tmp_path, monkeypatch):
     assert profile_response.status_code == 201
     profile_id = profile_response.get_json()["data"]["student_profile_id"]
 
-    list_response = client.get("/api/risk-review?status=pending", headers=ADMIN_HEADERS)
+    list_response = client.get("/api/risk-review?status=priority_review", headers=ADMIN_HEADERS)
     assert list_response.status_code == 200
     reviews = list_response.get_json()["data"]["items"]
     review = next(item for item in reviews if item["source_id"] == profile_id)
@@ -162,7 +167,7 @@ def test_followup_and_sandplay_high_risk_text_create_pending_reviews(tmp_path, m
     assert sandplay_response.status_code == 201
     assert sandplay_response.get_json()["data"]["risk"]["risk_level"] == "high"
 
-    reviews_response = client.get("/api/risk-review?status=pending", headers=ADMIN_HEADERS)
+    reviews_response = client.get("/api/risk-review?status=priority_review", headers=ADMIN_HEADERS)
     reviews = reviews_response.get_json()["data"]["items"]
     source_types = {item["source_type"] for item in reviews}
     assert "student_profile_followup" in source_types
@@ -186,7 +191,7 @@ def test_supervision_high_risk_message_creates_pending_review(tmp_path, monkeypa
     assert data["risk_level"] == "high"
     assert data["risk"]["risk_level"] == "high"
 
-    reviews_response = client.get("/api/risk-review?status=pending", headers=ADMIN_HEADERS)
+    reviews_response = client.get("/api/risk-review?status=priority_review", headers=ADMIN_HEADERS)
     reviews = reviews_response.get_json()["data"]["items"]
     review = next(item for item in reviews if item["source_id"] == data["id"])
     assert review["source_type"] == "supervision"
@@ -231,7 +236,7 @@ def test_parent_assessment_open_text_high_risk_creates_pending_review(tmp_path, 
     assert data["risk"]["risk_level"] == "high"
     assert data["report"]["action_title"] == "优先确认现实支持"
 
-    reviews_response = client.get("/api/risk-review?status=pending", headers=ADMIN_HEADERS)
+    reviews_response = client.get("/api/risk-review?status=priority_review", headers=ADMIN_HEADERS)
     reviews = reviews_response.get_json()["data"]["items"]
     review = next(item for item in reviews if item["source_id"] == data["id"])
     assert review["source_type"] == "parent_assessment"

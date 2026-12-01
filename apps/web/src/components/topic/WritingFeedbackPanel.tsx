@@ -166,7 +166,7 @@ export function WritingFeedbackPanel({
               顺手可借用的一句话
             </span>
             <p style={{ margin: 0, fontFamily: "var(--cp-font-serif)", fontSize: "var(--cp-text-body)" }}>
-              “{result.suggested_phrase.text}”
+              {`“${String(result.suggested_phrase.text || "").trim().replace(/^[“"「『]+|[”"」』]+$/g, "").trim()}”`}
             </p>
           </div>
         </div>

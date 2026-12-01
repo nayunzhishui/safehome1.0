@@ -57,7 +57,8 @@ def test_student_entry_toggle_blocks_student_register_and_exposes_capability(tmp
 
 
 def test_all_free_text_routes_queue_high_risk_reviews(tmp_path, monkeypatch):
-    app = _fresh_app(tmp_path, monkeypatch)
+    app = _fresh_app(tmp_path, monkeypatch, DEPLOYMENT_CHANNEL="internal_admin")
+    app.config.update(DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True, DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="test-p0-review-protocol")
     client = app.test_client()
     user_id, headers = _register(client, "risk-closure-parent", "parent")
     database = importlib.import_module("database")
@@ -152,10 +153,10 @@ def test_all_free_text_routes_queue_high_risk_reviews(tmp_path, monkeypatch):
 
 
 def test_minor_safeguards_block_newly_guarded_sensitive_writes(tmp_path, monkeypatch):
-    app = _fresh_app(tmp_path, monkeypatch)
+    app = _fresh_app(tmp_path, monkeypatch, DEPLOYMENT_CHANNEL="internal_admin")
     client = app.test_client()
     user_id, headers = _register(client, "safeguard-student", "student")
-    monkeypatch.setattr(importlib.import_module("config").Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
+    app.config["MINOR_SAFEGUARDS_ENFORCED"] = True
 
     for method, path, payload in [
         ("post", "/api/goals", {"user_id": user_id, "scene": "作业拖延", "smart_goal": "暂停三秒"}),
@@ -169,7 +170,7 @@ def test_minor_safeguards_block_newly_guarded_sensitive_writes(tmp_path, monkeyp
 
 
 def test_privacy_personal_records_deletion_and_strict_opt_in_export(tmp_path, monkeypatch):
-    app = _fresh_app(tmp_path, monkeypatch, STRICT_RESEARCH_EXPORT_OPT_IN="1")
+    app = _fresh_app(tmp_path, monkeypatch, STRICT_RESEARCH_EXPORT_OPT_IN="1", DEPLOYMENT_CHANNEL="internal_admin")
     client = app.test_client()
     user_id, headers = _register(client, "privacy-optin-user", "parent")
     admin_id, admin_headers = _register(client, "privacy-optin-admin", "parent")

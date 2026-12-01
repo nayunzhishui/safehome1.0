@@ -19,7 +19,7 @@ def _fresh_app(tmp_path):
     os.environ.pop("APP_ENV", None)
     os.environ.pop("DB_PROVIDER", None)
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _fresh_production_app(tmp_path, monkeypatch):

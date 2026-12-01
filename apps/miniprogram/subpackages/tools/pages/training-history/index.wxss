@@ -46,6 +46,14 @@
   gap: var(--p3-tight);
 }
 
+.history-record__status {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
 .history-record__time {
   flex: 1 0 0;
   min-width: 0;
@@ -57,13 +65,15 @@
   line-height: 40rpx;
 }
 
-/* “再次练习 ›”：文字链大小（13/20），上下各补 12rpx 触控区，不改变排版位置 */
+/* “再次练习 ›”：保持文字链视觉位置，同时满足 >= 88rpx 触控热区 */
 .history-record__repeat {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
   width: auto;
-  min-height: 0;
-  margin: -12rpx 0;
-  padding: 12rpx 0;
+  min-height: 88rpx;
+  margin: -20rpx 0;
+  padding: 24rpx 0;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

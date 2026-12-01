@@ -20,7 +20,12 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "minor-sensitive-write-secret-key-long-enough")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "legacy-admin-token")
     monkeypatch.delenv("LEGACY_ADMIN_TOKEN_ENABLED", raising=False)
-    app = importlib.import_module("app").app
+    app = importlib.import_module("app").create_app(config_overrides={
+        "DEPLOYMENT_CHANNEL": "contracted_2b_batch",
+        "HUMAN_REVIEW_QUEUE_ENABLED": True,
+        "DUTY_SUPERVISOR_ROSTER_CONFIGURED": True,
+        "SIGNED_EMERGENCY_PROTOCOL_ID": "test-minor-sensitive-writes",
+    })
     app.config["MINOR_SAFEGUARDS_ENFORCED"] = True
     return app
 

@@ -464,9 +464,8 @@ def test_full_binding_code_never_enters_audit_or_request_logs(tmp_path, monkeypa
 def test_minor_binding_requires_age_confirmation_and_does_not_imply_guardian_consent(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
-    from services import participant_safeguard_service
 
-    monkeypatch.setattr(participant_safeguard_service.Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
+    app.config["MINOR_SAFEGUARDS_ENFORCED"] = True
     _, parent_token = _register(client, "f13-minor-parent", "parent")
     student_id, student_token = _register(client, "f13-minor-student", "student")
     parent_headers = {"Authorization": f"Bearer {parent_token}"}

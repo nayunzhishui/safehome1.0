@@ -18,7 +18,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     monkeypatch.delenv("PRIVACY_EXECUTION_ENABLED", raising=False)
     monkeypatch.delenv("PRIVACY_RETENTION_POLICY_APPROVED", raising=False)
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _login(client, code):
@@ -217,6 +217,10 @@ def test_execution_exception_rolls_back_all_selected_rows_and_execution_evidence
 
 def test_production_execution_requires_two_distinct_approvals_including_admin(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    owner = _login(client, "privacy-prod-owner")
+    supervisor = _login(client, "privacy-prod-supervisor")
+    admin = _login(client, "privacy-prod-admin")
     approved_content = tmp_path / "approved-content"
     approved_content.mkdir()
     policy = json.loads((PROJECT_ROOT / "content" / "privacy_retention_policy.json").read_text(encoding="utf-8"))
@@ -229,10 +233,6 @@ def test_production_execution_requires_two_distinct_approvals_including_admin(tm
         PRIVACY_RETENTION_POLICY_APPROVED=True,
         PRIVACY_PRODUCTION_EXECUTION_ENABLED=True,
     )
-    client = app.test_client()
-    owner = _login(client, "privacy-prod-owner")
-    supervisor = _login(client, "privacy-prod-supervisor")
-    admin = _login(client, "privacy-prod-admin")
     _set_role(app, supervisor["user"]["id"], "supervisor")
     _set_role(app, admin["user"]["id"], "admin")
     request_id, version = _claim(client, owner, supervisor, ["participant_records"])

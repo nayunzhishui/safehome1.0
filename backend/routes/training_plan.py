@@ -29,7 +29,7 @@ from services.participant_safeguard_service import (
     assert_participant_capability,
     safeguards_enforced,
 )
-from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
+from services.risk_review_service import screen_text
 from services.risk_service import check_text_risk
 from services.training_recommendation_service import (
     ADAPTIVE_STRATEGY_VERSION,
@@ -573,10 +573,9 @@ def save_training_plan_assignment():
                     timestamp,
                 ),
             )
-        if should_create_risk_review(risk_result):
-            ensure_risk_review_record(
-                conn, user_id, "training_plan_assignment", record_id, risk_result, repeatable_source=True,
-            )
+        risk_result = screen_text(
+            conn, user_id, "training_plan_assignment", record_id, assignment["goal_text"], repeatable_source=True,
+        )
         write_audit_log(
             conn,
             action="training_plan_assignment_saved",

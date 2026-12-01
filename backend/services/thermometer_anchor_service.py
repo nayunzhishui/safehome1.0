@@ -10,8 +10,7 @@ from __future__ import annotations
 import json
 
 from database import get_connection, is_mysql_enabled, json_loads, load_content_json, now_iso, write_audit_log
-from services.risk_review_service import ensure_risk_review_record
-from services.risk_service import check_text_risk
+from services.risk_review_service import screen_text
 
 
 ANCHORS_FILE = "thermometer_anchors.json"
@@ -84,7 +83,6 @@ def get_user_anchors(user_id: str) -> list[dict]:
 def save_user_anchors(user_id: str, anchors: list[dict]) -> tuple[list[dict], dict]:
     """校验后原子更新/插入保存；写审计 thermometer_anchor_saved，metadata 只记条数，不记文字。"""
     cleaned = _normalize(anchors)
-    risk_result = check_text_risk([item["text"] for item in cleaned], source=RECORD_MODULE_TYPE)
     timestamp = now_iso()
     record_id = f"anchor_{user_id}"
     with get_connection() as conn:
@@ -133,7 +131,10 @@ def save_user_anchors(user_id: str, anchors: list[dict]) -> tuple[list[dict], di
                 "DELETE FROM records WHERE id = ? OR (user_id = ? AND module_type = ?)",
                 (record_id, user_id, RECORD_MODULE_TYPE),
             )
-        ensure_risk_review_record(conn, user_id, RECORD_MODULE_TYPE, record_id, risk_result, repeatable_source=True)
+        risk_result = screen_text(
+            conn, user_id, RECORD_MODULE_TYPE, record_id,
+            [item["text"] for item in cleaned], repeatable_source=True,
+        )
         write_audit_log(
             conn,
             AUDIT_ACTION,

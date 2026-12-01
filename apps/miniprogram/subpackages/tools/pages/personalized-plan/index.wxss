@@ -103,10 +103,21 @@
   gap: var(--p3-stack);
 }
 
+.plan-item__source-tag {
+  flex: 0 0 auto;
+  padding: 4rpx 16rpx;
+  border-radius: 12rpx;
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
 .plan-item__card {
   display: block;
   width: 100%;
-  min-height: 0;
+  min-height: 88rpx;
   text-align: left;
 }
 

@@ -15,7 +15,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-task25.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    app = importlib.import_module("app").app
+    app = importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
     app.config["ADMIN_EXPORT_TOKEN"] = "task25-admin-token"
     app.config["RESEARCH_OPERATIONS_WRITE_ENABLED"] = True
     return app

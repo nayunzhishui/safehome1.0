@@ -79,7 +79,7 @@ page {
 
 .thermo-section__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--p3-tight);
 }
 
@@ -89,7 +89,7 @@ page {
 }
 
 .thermo-section__head .p3-link {
-  min-height: 40rpx;
+  min-height: 88rpx;
 }
 
 .thermo-save {
@@ -127,12 +127,16 @@ page {
 }
 
 .thermo-receipt__close {
-  width: 72rpx;
-  height: 72rpx;
-  min-height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88rpx;
+  height: 88rpx;
+  min-height: 88rpx;
+  margin: -8rpx -16rpx -8rpx 0;
   color: var(--p3-muted);
   font-size: 36rpx;
-  line-height: 72rpx;
+  line-height: 1;
 }
 
 .thermo-receipt__boundary {
@@ -174,10 +178,10 @@ page {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 64rpx;
-  height: 64rpx;
-  min-height: 64rpx;
-  margin: -32rpx 0 0 -32rpx;
+  width: 88rpx;
+  height: 88rpx;
+  min-height: 88rpx;
+  margin: -44rpx 0 0 -44rpx;
 }
 
 .thermo-curve__dot {

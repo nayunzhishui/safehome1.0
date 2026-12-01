@@ -21,7 +21,7 @@ def _fresh_app(tmp_path, content_dir: Path | None = None):
     else:
         os.environ["CONTENT_DIR"] = str(content_dir)
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _profile_payload(user_id: str = "student-test") -> dict:

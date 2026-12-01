@@ -19,7 +19,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def test_wechat_login_dev_fallback_creates_parent_user(tmp_path, monkeypatch):

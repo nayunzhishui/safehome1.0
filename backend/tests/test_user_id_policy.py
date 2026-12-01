@@ -27,7 +27,7 @@ def _fresh_app(tmp_path, monkeypatch, app_env: str = "development"):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def test_development_allows_demo_parent_for_write_endpoint(tmp_path, monkeypatch):

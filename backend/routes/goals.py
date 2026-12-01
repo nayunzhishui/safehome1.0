@@ -9,8 +9,7 @@ from services.participant_safeguard_service import (
     assert_participant_capability,
     safeguards_enforced,
 )
-from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
-from services.risk_service import check_text_risk
+from services.risk_review_service import screen_text
 from services.idempotency_service import (
     IdempotencyConflictError,
     IdempotencyValidationError,
@@ -112,12 +111,10 @@ def create_goal():
                 timestamp,
             ),
         )
-        risk_result = check_text_risk(
-            [str(payload.get("smart_goal") or ""), str(payload.get("motivation") or "")],
-            source="goal",
+        risk_result = screen_text(
+            conn, user_id, "goal", goal_id,
+            [str(payload.get(field) or "") for field in ("scene", "smart_goal", "motivation")],
         )
-        if should_create_risk_review(risk_result):
-            ensure_risk_review_record(conn, user_id, "goal", goal_id, risk_result)
         row = conn.execute("SELECT * FROM goals WHERE id = ?", (goal_id,)).fetchone()
         item = public_idempotent_resource(row_to_dict(row))
         item["idempotency_replayed"] = False

@@ -8,6 +8,8 @@ from flask import Blueprint, request
 from database import get_connection, now_iso
 from routes.auth_utils import AuthError, auth_error_response, require_login
 from routes.utils import fail, ok
+from services.input_validation_service import normalize_risk_text
+from services.risk_review_service import screen_text
 
 
 bp = Blueprint("perfectionism", __name__, url_prefix="/api/perfectionism")
@@ -76,6 +78,7 @@ def save_state():
         encoded = json.dumps({**initial_state(), **state}, ensure_ascii=False, allow_nan=False)
     except (ValueError, TypeError, UnicodeDecodeError, RecursionError):
         return fail("validation_error", "请提交合法 state 和非负整数 expected_version。", status=400)
+    normalize_risk_text(encoded)
     timestamp = now_iso()
     with get_connection() as conn:
         if expected == 0:
@@ -93,5 +96,9 @@ def save_state():
         snapshot = _snapshot(conn, actor["id"])
         if cursor.rowcount != 1:
             return fail("version_conflict", "另一端已更新，请合并最新状态后重试。", status=409, details=snapshot)
+        screen_text(
+            conn, actor["id"], "perfectionism", actor["id"], encoded,
+            repeatable_source=True,
+        )
         conn.commit()
     return ok(snapshot)

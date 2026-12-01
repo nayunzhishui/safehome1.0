@@ -137,15 +137,16 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 44rpx;
+  width: 48rpx;
   height: 44rpx;
   margin-top: 4rpx;
-  border-radius: 50%;
+  border-radius: 14rpx;
   background: var(--p3-soft);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 44rpx;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .cgs-step-text {

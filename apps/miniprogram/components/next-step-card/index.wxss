@@ -51,7 +51,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 20rpx;
-  padding: 28rpx 0;
+  box-sizing: border-box;
+  min-height: 88rpx;
+  padding: 24rpx 0;
 }
 
 .next-step__item--divided {

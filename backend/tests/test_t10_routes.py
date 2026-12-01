@@ -32,7 +32,7 @@ def _fresh_app(tmp_path, monkeypatch, app_env: str = "development"):
         monkeypatch.setenv("SECRET_KEY", "production-test-secret-key-32-chars")
         monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "production-test-token")
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _wechat_login(client, code: str):

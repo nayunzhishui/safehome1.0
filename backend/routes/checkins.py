@@ -8,8 +8,7 @@ from database import ensure_user, get_connection, load_content_json, new_id, now
 from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
 from routes.utils import fail, ok, parse_bool, parse_int, require_fields
 from services.card_service import list_cards
-from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
-from services.risk_service import check_text_risk
+from services.risk_review_service import screen_text
 from services.idempotency_service import (
     IdempotencyConflictError,
     IdempotencyValidationError,
@@ -156,12 +155,10 @@ def create_checkin():
                     "source": "today_journey",
                 },
             )
-        risk_result = check_text_risk(
+        risk_result = screen_text(
+            conn, user_id, "checkin", checkin_id,
             [str(payload.get("reflection") or ""), str(payload.get("skip_reason") or "")],
-            source="checkin",
         )
-        if should_create_risk_review(risk_result):
-            ensure_risk_review_record(conn, user_id, "checkin", checkin_id, risk_result)
         row = conn.execute("SELECT * FROM checkins WHERE id = ?", (checkin_id,)).fetchone()
         item = public_idempotent_resource(row_to_dict(row))
         item["idempotency_replayed"] = False

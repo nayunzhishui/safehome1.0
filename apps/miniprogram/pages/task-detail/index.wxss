@@ -75,7 +75,7 @@
 
 .task-step__rail {
   display: flex;
-  flex: 0 0 44rpx;
+  flex: 0 0 48rpx;
   flex-direction: column;
   align-items: center;
   gap: 8rpx;
@@ -86,12 +86,14 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 44rpx;
+  width: 48rpx;
   height: 44rpx;
-  border-radius: 999rpx;
+  border-radius: 14rpx;
   background: var(--p3-soft);
   color: var(--p3-primary);
   font-size: 26rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 40rpx;
 }
 

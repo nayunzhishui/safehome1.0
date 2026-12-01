@@ -24,6 +24,7 @@ from services.parent_assessment_service import (
 )
 from services.risk_review_service import create_risk_review_record, should_create_risk_review
 from services.risk_service import check_text_risk
+from services.unified_risk_engine import evaluate_and_persist
 
 bp = Blueprint("parent_assessments", __name__, url_prefix="/api")
 
@@ -202,6 +203,9 @@ def create_parent_assessment():
                 item["boundary_notice"] = risk_result.get("boundary_notice")
                 item["idempotency_replayed"] = True
                 return ok(item)
+        unified = evaluate_and_persist(conn, user_id, {"text": _parent_assessment_open_text(payload)}, source_type="parent_assessment")
+        risk_result = check_text_risk(_parent_assessment_open_text(payload), source="parent_assessment", unified_result=unified)
+        _apply_high_risk_parent_boundary(result, risk_result)
         legacy_grant = research_consent and not current_app.config.get("STRICT_RESEARCH_EXPORT_OPT_IN")
         consent_summary = {
             "research_authorization": "agreed" if research_consent else "declined",

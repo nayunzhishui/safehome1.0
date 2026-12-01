@@ -23,7 +23,7 @@ def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "a06.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(content_dir))
     monkeypatch.setenv("OFFLINE_BENCHMARK_ENABLED", "1")
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _headers(app):

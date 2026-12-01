@@ -37,7 +37,8 @@
             <view class="deep-report__node deep-report__node--long"></view>
             <view class="deep-report__node deep-report__node--short"></view>
           </view>
-          <text class="deep-report__h">① 高频耗电时段 Top 2</text>
+          <text class="deep-report__num" aria-hidden="true">01</text>
+          <text class="deep-report__h">高频耗电时段 Top 2</text>
         </view>
         <view class="deep-report__sheet">
           <view
@@ -57,7 +58,8 @@
             <view class="deep-report__node deep-report__node--long"></view>
             <view class="deep-report__node deep-report__node--short"></view>
           </view>
-          <text class="deep-report__h">② 5 维压力结构分布</text>
+          <text class="deep-report__num" aria-hidden="true">02</text>
+          <text class="deep-report__h">5 维压力结构分布</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
           <view wx:for="{{reportView.patternMap.fiveFactors}}" wx:key="key" class="deep-report__factor">
@@ -79,7 +81,8 @@
             <view class="deep-report__node deep-report__node--long"></view>
             <view class="deep-report__node deep-report__node--short"></view>
           </view>
-          <text class="deep-report__h">③ 实测降温微卡与保护力量</text>
+          <text class="deep-report__num" aria-hidden="true">03</text>
+          <text class="deep-report__h">实测降温微卡与保护力量</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
           <view wx:for="{{reportView.patternMap.topCoolingCards}}" wx:key="key" class="deep-report__cool-item">
@@ -98,7 +101,8 @@
             <view class="deep-report__node deep-report__node--long"></view>
             <view class="deep-report__node deep-report__node--short"></view>
           </view>
-          <text class="deep-report__h">④ 未来 2 周极轻微调路线</text>
+          <text class="deep-report__num" aria-hidden="true">04</text>
+          <text class="deep-report__h">未来 2 周极轻微调路线</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
           <view wx:if="{{reportView.patternMap.week1}}" class="deep-report__route-item">

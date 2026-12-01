@@ -19,11 +19,11 @@ const SAMPLE_PATTERN_MAP = {
     { rank: "02", slot: "睡前 21:30–22:30", note: "体力耗尽叠加内疚，易出现自责反刍" },
   ],
   stressDimensions: [
-    { label: "高标准与自责", pct: 78, tone: "high" },
-    { label: "催促与失控感", pct: 68, tone: "high" },
-    { label: "身心耗竭感", pct: 62, tone: "mid" },
-    { label: "规则反复拉扯", pct: 54, tone: "mid" },
-    { label: "家庭分工摩擦", pct: 42, tone: "low" },
+    { label: "高标准苛责与评价压力", pct: 78, tone: "high" },
+    { label: "催促控制与节律拉扯", pct: 72, tone: "high" },
+    { label: "情绪压抑与冲动爆发", pct: 64, tone: "mid" },
+    { label: "精力透支与分工负荷", pct: 56, tone: "mid" },
+    { label: "冲突冷战与修复空间", pct: 44, tone: "low" },
   ],
   effectiveCards: [
     { title: "60 秒躯体落地卡", delta: "平均降 2.4 分" },

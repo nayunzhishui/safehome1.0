@@ -7,13 +7,14 @@ from flask import Blueprint, current_app, request
 from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.content_loader import ContentLoadError
 from services.field_crypto_service import anonymized_digest
+from services.input_validation_service import bounded_text
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.psychological_content_governance_service import (
     build_assessment_snapshot,
     payload_hash,
     production_legacy_profile_allowed,
 )
-from services.risk_review_service import create_risk_review_record
+from services.risk_review_service import screen_text
 from services.risk_service import check_text_risk
 from services.sandplay_service import SandplayInputError, summarize_sandplay_scene, validate_sandplay_scene
 from services.student_profile_model_service import (
@@ -429,8 +430,7 @@ def _save_profile_result(payload: dict, result: dict, client_submission_id: str 
                 1,
             ),
         )
-        risk_result = check_text_risk(payload.get("free_text") or "", source="student_profile")
-        create_risk_review_record(conn, user_id, "student_profile", profile_id, risk_result)
+        risk_result = screen_text(conn, user_id, "student_profile", profile_id, payload.get("free_text") or "")
         conn.commit()
         row = conn.execute("SELECT * FROM assessment_results WHERE id = ?", (result_id,)).fetchone()
 
@@ -513,7 +513,7 @@ def check_risk():
     from services.input_validation_service import InputValidationError
 
     payload = request.get_json(silent=True) or {}
-    text = payload.get("text") or payload.get("free_text") or payload.get("raw_text") or ""
+    text = [payload.get(field) for field in ("text", "free_text", "raw_text")]
     source = payload.get("source") or "student_profile"
     try:
         return ok(check_text_risk(text, source=source))
@@ -658,8 +658,9 @@ def create_profile_followup(profile_id: str):
     payload = request.get_json(silent=True) or {}
     round_no = parse_int(payload.get("round_no"), 1) or 1
     state_score = parse_int(payload.get("state_score"))
-    text = str(payload.get("text") or "").strip()[:800]
-    risk_result = check_text_risk(text, source="student_profile_followup")
+    text = bounded_text(payload.get("text"), "text", limit_key="profile_followup_text") or ""
+    fit = bounded_text(payload.get("fit"), "fit", limit_key="profile_followup_choice") or ""
+    task_done = bounded_text(payload.get("task_done"), "task_done", limit_key="profile_followup_choice") or ""
     timestamp = now_iso()
     followup_id = new_id("followup")
 
@@ -677,6 +678,8 @@ def create_profile_followup(profile_id: str):
             except ParticipantSafeguardError as exc:
                 return fail(exc.code, exc.message, status=exc.status, details=exc.details)
         profile_item = row_to_dict(profile)
+        risk_result = screen_text(conn, profile["user_id"], "student_profile_followup", followup_id,
+                                  [text, fit, task_done])
         keywords = extract_keywords(text)
         conn.execute(
             """
@@ -691,8 +694,8 @@ def create_profile_followup(profile_id: str):
                 profile_id,
                 profile_item.get("user_id"),
                 round_no,
-                str(payload.get("fit") or "").strip()[:80],
-                str(payload.get("task_done") or "").strip()[:80],
+                fit,
+                task_done,
                 state_score,
                 text,
                 json_dumps(keywords),
@@ -728,7 +731,6 @@ def create_profile_followup(profile_id: str):
                 1,
             ),
         )
-        create_risk_review_record(conn, profile_item.get("user_id"), "student_profile_followup", followup_id, risk_result)
         conn.commit()
         row = conn.execute("SELECT * FROM student_profile_followups WHERE id = ?", (followup_id,)).fetchone()
     item = row_to_dict(row)
@@ -776,8 +778,7 @@ def create_profile_sandplay(profile_id: str):
     timestamp = now_iso()
     entry_id = new_id("sandplay")
     summary = summarize_sandplay_scene(scene)
-    reflection_text = str(payload.get("reflection_text") or "").strip()[:800]
-    risk_result = check_text_risk(reflection_text, source="student_sandplay")
+    reflection_text = bounded_text(payload.get("reflection_text"), "reflection_text", limit_key="profile_followup_text") or ""
 
     with get_connection() as conn:
         profile = conn.execute("SELECT * FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
@@ -794,7 +795,9 @@ def create_profile_sandplay(profile_id: str):
                 return fail(exc.code, exc.message, status=exc.status, details=exc.details)
         profile_item = row_to_dict(profile)
         report = json_loads(profile_item.get("report_json"), {})
-        task_title = str(payload.get("task_title") or report.get("sandplay_task", {}).get("title") or "沙盘式表达任务")
+        task_title = bounded_text(payload.get("task_title") or report.get("sandplay_task", {}).get("title") or "沙盘式表达任务", "task_title", limit_key="sandplay_task_title")
+        risk_result = screen_text(conn, profile["user_id"], "student_sandplay", entry_id,
+                                  [reflection_text, task_title, json_dumps(scene)])
         conn.execute(
             """
             INSERT INTO student_sandplay_entries (
@@ -807,7 +810,7 @@ def create_profile_sandplay(profile_id: str):
                 entry_id,
                 profile_id,
                 profile_item.get("user_id"),
-                task_title[:120],
+                task_title,
                 json_dumps(scene),
                 reflection_text,
                 json_dumps(summary),
@@ -843,7 +846,6 @@ def create_profile_sandplay(profile_id: str):
                 1,
             ),
         )
-        create_risk_review_record(conn, profile_item.get("user_id"), "student_sandplay", entry_id, risk_result)
         conn.commit()
         row = conn.execute("SELECT * FROM student_sandplay_entries WHERE id = ?", (entry_id,)).fetchone()
     item = row_to_dict(row)

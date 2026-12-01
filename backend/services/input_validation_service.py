@@ -35,6 +35,9 @@ TEXT_LIMITS = {
     "review_note": FieldLimit(5000),
     "action_taken": FieldLimit(1000),
     "closed_reason": FieldLimit(1000),
+    "profile_followup_text": FieldLimit(800),
+    "profile_followup_choice": FieldLimit(80),
+    "sandplay_task_title": FieldLimit(120),
 }
 
 MAX_RISK_TEXT_CHARS = 20000

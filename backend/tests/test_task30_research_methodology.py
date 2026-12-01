@@ -26,7 +26,7 @@ def _fresh_app(tmp_path, monkeypatch, *, enabled=True):
     monkeypatch.setenv("RESEARCH_OUTCOME_ANALYSIS_ALLOWED", "0")
     monkeypatch.setenv("AI_QA_ENABLED", "0")
     monkeypatch.setenv("AI_QA_PROVIDER", "fake")
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _actors(app):

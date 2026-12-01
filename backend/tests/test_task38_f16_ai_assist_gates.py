@@ -20,7 +20,7 @@ def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "testing")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "f16.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _seed(app):

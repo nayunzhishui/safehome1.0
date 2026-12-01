@@ -21,13 +21,13 @@ const SLOT_LABELS = {
   late_night: "深夜（23–6 点）",
 };
 
-// 5 维白话映射兜底（严禁把 LF-A~LF-E / PBA / SCS 等内部码渲染给家长）
+// 5 维白话映射兜底（与 content/scene_cluster_triage_routing.json 5 项潜在因子严格一致，严禁露出内部码）
 const FACTOR_PLAIN_LABELS = {
-  "LF-A": "高标准与自我苛责",
-  "LF-B": "时间催促与规则拉扯",
-  "LF-C": "他人目光与比较压力",
-  "LF-D": "家庭分工与孤立承压",
-  "LF-E": "情绪耗竭与爆发自责",
+  "LF-A": "高标准苛责与评价压力",
+  "LF-B": "催促控制与节律拉扯",
+  "LF-C": "情绪压抑与冲动爆发",
+  "LF-D": "精力透支与分工负荷",
+  "LF-E": "冲突冷战与修复空间",
 };
 
 const INTERNAL_CODE_RE = /\b(?:LF-[A-E]|CL-0[1-7]|PBA|SCS|PRFQ|RSCA|HPLP|SA-\d+|K-\d{2,3}|E-\d{2,3}|L[0-3])\b[：:\s·-]*/g;

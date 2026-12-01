@@ -1,5 +1,5 @@
 .qc {
-  padding: 24rpx 40rpx 60rpx;
+  padding: 24rpx 40rpx calc(60rpx + env(safe-area-inset-bottom));
   background: var(--p3-paper);
 }
 
@@ -118,12 +118,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 44rpx;
+  width: 48rpx;
   flex-shrink: 0;
 }
 
 .qc__step-no {
-  width: 44rpx;
+  width: 48rpx;
   height: 44rpx;
   border-radius: 16rpx;
   background: var(--p3-soft);
@@ -132,6 +132,7 @@
   line-height: 44rpx;
   font-size: 26rpx;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .qc__step-line {
@@ -192,6 +193,7 @@
 
 .qc__safety {
   margin-top: 32rpx;
+  min-height: 88rpx;
   padding-top: 20rpx;
   border-top: 1rpx solid var(--p3-hairline);
   color: var(--p3-risk-ink);

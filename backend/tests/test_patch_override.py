@@ -17,7 +17,9 @@ def test_post_with_patch_override_reaches_patch_routes_only(tmp_path, monkeypatc
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "patch-override.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    client = importlib.import_module("app").app.test_client()
+    client = importlib.import_module("app").create_app(
+        config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"}
+    ).test_client()
     path = "/api/research/deliveries/synthetic-workflow"
     override = {"X-HTTP-Method-Override": "PATCH"}
 

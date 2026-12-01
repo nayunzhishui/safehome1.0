@@ -338,9 +338,9 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   }
 
   function saveTonightPhrase(phrase: string) {
-    const clean = phrase.trim();
+    const clean = phrase.trim().replace(/^[“"「『]+|[”"」』]+$/g, "").trim();
     if (!clean) return;
-    const next = [clean, ...tonightPhrases.filter((p) => p !== clean)].slice(0, 8);
+    const next = [clean, ...tonightPhrases.filter((p) => p.trim().replace(/^[“"「『]+|[”"」』]+$/g, "").trim() !== clean)].slice(0, 8);
     setTonightPhrases(next);
     saveJsonStorage(TONIGHT_PHRASE_KEY, next, ownerUserId);
   }

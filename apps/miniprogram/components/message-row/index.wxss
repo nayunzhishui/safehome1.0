@@ -9,7 +9,7 @@
   gap: 8rpx;
   box-sizing: border-box;
   width: 100%;
-  min-height: 0;
+  min-height: 88rpx;
   margin: 0;
   padding: 28rpx 0;
   border-radius: 0;

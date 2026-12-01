@@ -26,7 +26,7 @@ def _highest_risk_level(*levels: str | None) -> str:
 
 
 def _feedback_risk_text(source_payload: dict) -> list[str | None]:
-    return [source_payload.get(field) for field in (*DIARY_TEXT_FIELDS, "text", "free_text")]
+    return [source_payload.get(field) for field in ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS, "text", "free_text")]
 
 
 def _high_risk_feedback_result(risk_result: dict) -> dict:
@@ -119,7 +119,7 @@ def generate():
     if not isinstance(payload, dict):
         return fail("validation_error", "请求正文必须是JSON对象。", status=400)
     try:
-        for field in (*DIARY_TEXT_FIELDS, "text", "free_text"):
+        for field in ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS, "text", "free_text"):
             if field in payload:
                 payload[field] = bounded_text(payload[field], field)
     except InputValidationError as exc:
@@ -152,16 +152,8 @@ def generate():
                 assert_participant_capability(user_id, "sensitive_text")
             except ParticipantSafeguardError as exc:
                 return fail(exc.code, exc.message, status=exc.status, details=exc.details)
-        try:
-            risk_result = check_text_risk(_feedback_risk_text(source_payload), source="feedback")
-        except InputValidationError as exc:
-            return fail(exc.code, exc.message, status=400, details={"field": exc.field})
         unified = evaluate_and_persist(conn, user_id, {"text": _feedback_risk_text(source_payload)}, source_type="feedback")
-        review = unified["requires_review"] or risk_result["requires_review"]
-        risk_result.update(risk_assessment=unified, requires_review=review, requires_human_review=review)
-        risk_result["risk_level"] = _highest_risk_level(risk_result["risk_level"], unified["risk_level"])
-        if unified["risk_level"] == "high":
-            risk_result.update(allow_auto_feedback=False, allow_recommended_training_cards=False)
+        risk_result = check_text_risk(_feedback_risk_text(source_payload), source="feedback", unified_result=unified)
         if authorized_diary_user_id is not None:
             # Diaries are screened when saved; this only covers diaries saved
             # before that and never queues the same diary twice.

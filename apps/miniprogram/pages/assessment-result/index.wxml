@@ -212,7 +212,7 @@
       <text wx:if="{{trainingRecommendation.todaySuggestion}}" class="result-recommend__today">{{trainingRecommendation.todaySuggestion}}</text>
       <view class="result-recommend__cards">
         <view wx:for="{{trainingRecommendation.recommendedCards}}" wx:key="id" class="result-recommend__row">
-          <status-pill class="result-recommend__role" label="{{item.role}}" tone="success" />
+          <text class="result-recommend__role">{{item.role}}</text>
           <text class="result-recommend__title">{{item.title}}</text>
         </view>
       </view>

@@ -15,7 +15,7 @@ def _fresh_app(tmp_path):
             sys.modules.pop(name, None)
     os.environ["DATABASE_PATH"] = str(tmp_path / "safehome-research-operations.sqlite3")
     os.environ["CONTENT_DIR"] = str(PROJECT_ROOT / "content")
-    app = importlib.import_module("app").app
+    app = importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
     app.config["ADMIN_EXPORT_TOKEN"] = "operations-admin-token"
     return app
 

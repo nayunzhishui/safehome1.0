@@ -21,7 +21,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.delenv("WECHAT_SECRET", raising=False)
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-task36-f12.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _register(client, username, role="parent"):

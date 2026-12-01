@@ -1,5 +1,5 @@
 .paywall {
-  padding: 20rpx 36rpx 40rpx;
+  padding: 20rpx 36rpx calc(40rpx + env(safe-area-inset-bottom));
   background: var(--p3-paper);
   box-shadow: var(--p3-shadow-float);
   display: flex;

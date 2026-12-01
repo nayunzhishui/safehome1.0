@@ -244,6 +244,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: python backend/scripts/print_release_artifact_hashes.py
+      - name: Build production runtime image
+        run: docker build --pull --tag safehome-ci:${{ github.sha }} .
       - name: Controlled failure
         run: python scripts/ci_fail_job.py artifact
       - name: Record evidence

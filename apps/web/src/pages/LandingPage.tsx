@@ -42,6 +42,33 @@ const CREDIBILITY_METRICS = [
   },
 ] as const;
 
+const RESEARCH_METHOD_STEPS = [
+  {
+    num: "01",
+    title: "高频育儿场景穷举",
+    detail:
+      "36 个互斥日常消耗画面，覆盖作业、早晨出门、睡前手机、亲子沟通、家校群、家庭分工与情绪自责。",
+  },
+  {
+    num: "02",
+    title: "双算法生态聚类",
+    detail:
+      "经层次聚类与 K-Means 交叉验证提取 7 大高频表层场景簇（跨算法一致性 ARI = 0.9084），浓缩为首页 5 秒免打字入口。",
+  },
+  {
+    num: "03",
+    title: "五维非诊断压力线索",
+    detail:
+      "经正交主成分分析（累计方差解释率 79.24%）展开 5 项养育压力线索，用于 3/7 次《个人养育压力模式图谱》，严守不合并临床总分、不给父母贴类型标签。",
+  },
+  {
+    num: "04",
+    title: "三层递进交付闭环",
+    detail:
+      "依托 629 条零断链资料库（84 张训练卡、64 张知识卡、250 句说法、80 组急话换法、19 篇陪伴故事），按“5 秒分诊 3 分钟微动作 → 3/7 次模式图谱 → 4 周《松动完美》工坊”递进呈现。",
+  },
+] as const;
+
 const COOPERATION_BOUNDARIES = [
   "不绑定人工个案督导或心理咨询，严守家庭自助微练习与专业医疗的清晰边界。",
   "绝不向学校、社区或家长社群合作方回传任何家长个人记录、分诊分数或自评数据。",
@@ -417,6 +444,46 @@ export function LandingPage() {
               ))}
             </div>
 
+            <details className="lp-method-details">
+              <summary className="lp-method-summary">
+                <div className="lp-method-summary-copy">
+                  <span className="lp-method-kicker">研究与内容架构</span>
+                  <span className="lp-method-title">查看循证研究方法与内容构建路径</span>
+                </div>
+                <span className="lp-method-chevron" aria-hidden="true">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    focusable="false"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <div className="lp-method-body">
+                <ol className="lp-method-grid">
+                  {RESEARCH_METHOD_STEPS.map((item) => (
+                    <li key={item.num} className="lp-method-cell">
+                      <div className="lp-method-cell-head">
+                        <span className="lp-num">{item.num}</span>
+                        <h3>{item.title}</h3>
+                      </div>
+                      <p>{item.detail}</p>
+                    </li>
+                  ))}
+                </ol>
+                <p className="lp-method-footnote">
+                  以上研究框架用于指导家庭日常情绪稳态与沟通轻练习的循证结构化交付，持续接受专业审校，不构成医学诊断或临床疗效承诺。
+                </p>
+              </div>
+            </details>
+
             <div className="lp-trust-notes">
               <div className="lp-trust-note">
                 <h3>诚实双端同步口径</h3>
@@ -456,7 +523,7 @@ export function LandingPage() {
                 面向学校、社区与家长社群的标准化轻交付
               </h2>
               <p className="lp-section-sub">
-                适合中小学家长课堂、社区家庭教育指导站及家长成长社群（如「小橡树」类合作），即领即用，零隐私回传负担。
+                适合中小学家长课堂、社区家庭教育指导站及家长成长社群，即领即用，零隐私回传负担。
               </p>
             </header>
 

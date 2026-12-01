@@ -1,19 +1,65 @@
 <view class="p3-page program-list-page" role="main" aria-label="专项陪伴">
   <view class="hall-intro">
     <text class="p3-serif-title" role="heading" aria-level="1">专项陪伴</text>
-    <text class="hall-intro__desc">针对反复让你内耗的老问题，挑一个慢慢松动。每次几分钟，随时可以暂停，按自己的节奏来。</text>
+    <text class="hall-intro__desc">针对反复让你内耗的老问题，按每周一小步慢慢松动。每次 3–5 分钟，随时可以暂停。</text>
   </view>
 
-  <view class="hall-section">
-    <p3-section-header title="可以开始的方向" />
-    <view class="p3-group hall-list" role="list" aria-label="专项方向列表">
+  <!-- 家长 2C 首推旗舰专题：《松动完美》4 周自助陪伴专题 -->
+  <view class="hall-section" aria-label="家长旗舰专题">
+    <p3-section-header title="家长首推 · 4 周自助陪伴专题" />
+    <view class="p3-card hall-flagship">
+      <text class="hall-flagship__kicker">心安处旗舰专题 · 适合高投入易自责家长</text>
+      <text class="hall-flagship__title" role="heading" aria-level="2">《松动完美》4 周自助陪伴专题</text>
+      <text class="hall-flagship__desc">给总觉得自己没做好、容易事后反复自责的父母：不追求满分，每周松开一格紧绷。</text>
+
+      <view class="hall-weeks" role="list" aria-label="四周练习节奏">
+        <view
+          wx:for="{{flagshipWeeks}}"
+          wx:key="num"
+          class="hall-week {{index > 0 ? 'hall-week--divided' : ''}}"
+          role="listitem"
+        >
+          <text class="hall-week__num" aria-hidden="true">{{item.num}}</text>
+          <view class="hall-week__copy">
+            <text class="hall-week__title">第 {{index + 1}} 周 · {{item.title}}</text>
+            <text class="hall-week__note">{{item.note}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="hall-flagship__actions">
+        <button class="p3-btn p3-btn--primary" bindtap="openPerfectionismTopic">进入《松动完美》专题</button>
+        <button class="p3-btn p3-btn--secondary" bindtap="openPerfectionismWorkshop">打开松动完美互动工坊</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 校园/学生专项：仅 student 账号默认展开，普通家长默认折叠收起，避免误入 -->
+  <view class="hall-section" aria-label="更多校园与学生专项">
+    <button
+      wx:if="{{!isStudent}}"
+      class="hall-fold"
+      aria-expanded="{{studentSectionOpen}}"
+      bindtap="toggleStudentSection"
+    >
+      <view class="hall-fold__copy">
+        <text class="hall-fold__title">更多校园 / 学生专项</text>
+        <text class="hall-fold__hint">面向在校学生与青年的自我关怀书写（家长日常无需进入）</text>
+      </view>
+      <view class="hall-fold__chevron {{studentSectionOpen ? 'hall-fold__chevron--open' : ''}}" aria-hidden="true">
+        <p3-icon name="chevron-down" size="24" tone="muted" />
+      </view>
+    </button>
+    <p3-section-header wx:else title="校园 / 学生自助专项" subtitle="面向在校学生的自我关怀与学业减压书写" />
+
+    <view wx:if="{{isStudent || studentSectionOpen}}" class="p3-group hall-list" role="list" aria-label="校园与学生专项列表">
       <button
-        wx:for="{{directions}}"
+        wx:for="{{studentPrograms}}"
         wx:key="id"
         class="hall-row {{index > 0 ? 'hall-row--divided' : ''}}"
         role="listitem"
         data-url="{{item.url}}"
-        aria-label="进入{{item.title}}，适合{{item.fitFor}}，{{item.duration}}"
+        aria-label="进入{{item.title}}，{{item.fitFor}}，{{item.duration}}"
         bindtap="openDirection"
       >
         <view class="hall-row__copy">

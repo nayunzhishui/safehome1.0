@@ -82,7 +82,7 @@ def test_public_registered_accounts_cannot_access_admin_export(tmp_path, monkeyp
 
         export_response = client.get("/api/admin/export?type=diaries", headers={"Authorization": f"Bearer {token}"})
 
-        assert export_response.status_code == 403
+        assert export_response.status_code == 404
 
 
 def test_admin_create_account_requires_valid_admin_token(tmp_path, monkeypatch):

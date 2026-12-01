@@ -47,7 +47,8 @@ page {
 .assessment-search__clear {
   flex: 0 0 auto;
   width: auto;
-  min-height: 72rpx;
+  min-height: 88rpx;
+  padding: 0 8rpx;
   display: flex;
   align-items: center;
   color: var(--p3-primary);
@@ -93,7 +94,7 @@ page {
 .assessment-recent {
   display: block;
   width: 100%;
-  min-height: 0;
+  min-height: 88rpx;
   text-align: left;
 }
 

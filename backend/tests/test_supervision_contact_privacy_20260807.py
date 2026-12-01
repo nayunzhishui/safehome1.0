@@ -22,7 +22,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "supervision-contact-privacy-secret-key")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "legacy-admin-token")
     monkeypatch.delenv("LEGACY_ADMIN_TOKEN_ENABLED", raising=False)
-    app = importlib.import_module("app").app
+    app = importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
     monkeypatch.setattr(importlib.import_module("config").Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
     return app
 

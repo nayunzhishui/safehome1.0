@@ -12,7 +12,7 @@ from services.participant_safeguard_service import (
     assert_participant_capability,
     safeguards_enforced,
 )
-from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
+from services.risk_review_service import screen_text
 from services.risk_service import check_text_risk
 from services.showcase_access_service import showcase_programs_open
 from services.temporary_content_access import temporary_content_open, boundary_with_temporary_notice
@@ -250,6 +250,8 @@ def create_program_entry(program_id: str):
 
     with get_connection() as conn:
         ensure_user(conn, user_id, payload.get("nickname"))
+        risk_result = screen_text(conn, user_id, "program_entry", record_id, [reflection, json.dumps(answers, ensure_ascii=False)])
+        data["risk"] = risk_result
         conn.execute(
             """
             INSERT INTO records (
@@ -269,8 +271,6 @@ def create_program_entry(program_id: str):
                 1 if analysis_consent else 0,
             ),
         )
-        if should_create_risk_review(risk_result):
-            ensure_risk_review_record(conn, user_id, "program_entry", record_id, risk_result)
         conn.commit()
         row = conn.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
 

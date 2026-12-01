@@ -47,11 +47,11 @@ const SAMPLE_DRAIN_WINDOWS = [
 ] as const;
 
 const SAMPLE_FIVE_FACTORS = [
-  { label: "时间与日程紧迫", pct: 78, tone: "primary" },
-  { label: "高标准自我苛责", pct: 72, tone: "warm" },
-  { label: "亲子互动拉扯", pct: 64, tone: "primary" },
-  { label: "家庭协作负荷", pct: 52, tone: "muted" },
-  { label: "睡眠与精力透支", pct: 46, tone: "muted" },
+  { label: "高标准苛责与评价压力", pct: 78, tone: "warm" },
+  { label: "催促控制与节律拉扯", pct: 72, tone: "primary" },
+  { label: "情绪压抑与冲动爆发", pct: 64, tone: "primary" },
+  { label: "精力透支与分工负荷", pct: 56, tone: "muted" },
+  { label: "冲突冷战与修复空间", pct: 44, tone: "muted" },
 ] as const;
 
 const SAMPLE_COOLING_CARDS = [

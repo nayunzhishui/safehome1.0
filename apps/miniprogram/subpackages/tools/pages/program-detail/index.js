@@ -70,7 +70,7 @@ function formatProgram(program) {
   const minutes = minutesText(sessions);
   return {
     ...program,
-    previewLabel: program.showcase_open ? "临时展示开放" : program.review_status === "pilot_approved" ? "已批准试点" : program.review_status === "production_approved" ? "已开放" : "开发预览，尚未正式开放",
+    previewLabel: program.showcase_open ? "临时展示开放" : program.review_status === "pilot_approved" ? "已开放" : program.review_status === "production_approved" ? "已开放" : "筹备预览，尚未正式开放",
     sessionCountText: sessions.length ? `共 ${sessions.length} 节${minutes ? `，每节约 ${minutes} 分钟` : ""}` : "",
     reviewText: REVIEW_TEXT[program.review_status] || program.review_status || "",
     evidence: (program.evidence_basis || []).filter((item) => item && item.finding),
@@ -81,7 +81,7 @@ function formatProgram(program) {
     measurementPlan: measurementPlan
       ? {
           ...measurementPlan,
-          statusLabel: measurementPlan.status === "pilot_approved" ? "试点已确认" : "待研究负责人确认",
+          statusLabel: measurementPlan.status === "pilot_approved" ? "节奏已确认" : "筹备确认中",
           outcomeText: (measurementPlan.primary_outcomes || []).join(" · "),
         }
       : null,

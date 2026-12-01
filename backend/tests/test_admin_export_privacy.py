@@ -18,7 +18,7 @@ def _fresh_app(tmp_path):
     os.environ["CONTENT_DIR"] = str(PROJECT_ROOT / "content")
     os.environ.pop("APP_ENV", None)
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _wechat_login(client, code: str):

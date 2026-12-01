@@ -62,7 +62,7 @@ function getReviewLabel(item) {
   if (item.enabled_for_user !== false) return "可填写";
   if (item.review_status === "needs_ethics_review") return "需伦理复核";
   if (item.review_status === "draft_only") return "草稿待审核";
-  if (item.review_status === "pilot_review_required") return "试点前复核";
+  if (item.review_status === "pilot_review_required") return "整理核对中";
   return "待人工审核";
 }
 

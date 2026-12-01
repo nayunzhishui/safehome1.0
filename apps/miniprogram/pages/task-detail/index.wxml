@@ -27,7 +27,7 @@
     <view class="task-steps">
       <view wx:for="{{task.steps}}" wx:key="*this" class="task-step {{index < task.steps.length - 1 ? 'task-step--linked' : ''}}">
         <view class="task-step__rail" aria-hidden="true">
-          <text class="task-step__number {{index === 0 ? 'task-step__number--first' : ''}}">{{index + 1}}</text>
+          <text class="task-step__number {{index === 0 ? 'task-step__number--first' : ''}}">{{index < 9 ? '0' + (index + 1) : index + 1}}</text>
           <view wx:if="{{index < task.steps.length - 1}}" class="task-step__line"></view>
         </view>
         <text class="task-step__text">{{item}}</text>

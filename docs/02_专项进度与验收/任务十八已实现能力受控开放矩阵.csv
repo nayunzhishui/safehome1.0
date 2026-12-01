@@ -102,6 +102,20 @@
 训练卡,co_ten_min_no_phone_tea,睡前十分钟无手机陪伴,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
 训练卡,co_morning_checklist_together,出门三件事共创卡,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
 训练卡,co_exam_pause_before_score,看卷前先停五分钟,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,morning_clothes_weather_night_before,睡前搭好明早衣鞋,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,morning_car_walk_no_nag,送学路上不翻旧账,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,exam_score_night_split_two_days,出分当晚先拆两步,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,exam_effort_process_notice,看卷先找做对的一步,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,coparent_warmth_buffer,伴侣火气缓冲手势,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,sunday_night_school_transition,周日晚收心软着陆,production_approved,True,完整,开放,治理批准、入口启用且技术链存在,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_grid_checkin,认出我的育儿完美时刻,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_value_basket,看看我的自我价值装在几个篮子里,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_inner_referee,给耳边的育儿裁判调低音量,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_six_part_slice,用六成分拆开一次育儿挫败,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_error_three_layers,错误三层解剖：拿掉自我附加评价,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_safe_micro_experiment,低风险育儿微瑕实验,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_rule_to_guide,把育儿必须改成灵活指南,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
+训练卡,pp_conflict_repair_3step,没稳住发火后：三句话温和修复,pending_clinical_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/training_cards.json；/api/cards；小程序 training-card 页面
 课程,understand_child_emotion,理解孩子的情绪,draft_requires_psychology_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/courses.json；/api/courses；小程序 course-detail 页面
 课程,parent_emotion_regulation_intro,家长情绪调节入门,draft_requires_psychology_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/courses.json；/api/courses；小程序 course-detail 页面
 课程,nonjudgmental_companion,非评判陪伴方法,draft_requires_psychology_review,True,完整,待人工签字,治理状态或独立审核证据未达到生产开放条件,content/courses.json；/api/courses；小程序 course-detail 页面
@@ -124,6 +138,6 @@
 研究分析,情感计算聚合,情感计算聚合,missing,False,离线脚本存在、当前产物缺失,继续隐藏,产物缺失、样本不足或质量状态未通过,analysis/text_analysis；outputs/text_analysis/text_analysis_summary.json；GET /api/text-analysis/summary
 研究分析,语义共现网络,语义共现网络,missing,False,离线脚本存在、当前产物缺失,继续隐藏,产物缺失、样本不足或质量状态未通过,analysis/text_analysis；outputs/text_analysis/semantic_network_summary.json；GET /api/text-analysis/summary
 研究分析,家庭拓扑审计,家庭拓扑审计,missing,False,离线脚本存在、当前产物缺失,继续隐藏,产物缺失、样本不足或质量状态未通过,analysis/text_analysis；outputs/text_analysis/family_topology_audit_summary.json；GET /api/text-analysis/summary
-技术入口,miniprogram_pages,小程序页面,implemented,True,55页已注册,开放,页面注册完整，具体内容仍受后端治理,apps/miniprogram/app.json
+技术入口,miniprogram_pages,小程序页面,implemented,True,16页已注册,开放,页面注册完整，具体内容仍受后端治理,apps/miniprogram/app.json
 技术入口,web_research_dashboard,Web研究后台,implemented,True,角色路由+API客户端,研究者受控,研究后台按角色授权，不向普通用户开放,apps/web/src/main.tsx；ResearchDashboard.tsx
 技术入口,risk_review,风险人工复核,implemented,True,API+数据库+后台,研究者受控,高风险只进入人工复核，不生成普通自动建议,backend/routes/risk_review.py；risk_review_records

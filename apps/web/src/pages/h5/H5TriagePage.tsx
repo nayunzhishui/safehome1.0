@@ -53,7 +53,10 @@ export function H5TriagePage() {
   const [resonanceBusy, setResonanceBusy] = useState<boolean>(false);
   const [resonanceMessage, setResonanceMessage] = useState<string>("");
   const [practiceDone, setPracticeDone] = useState<boolean>(false);
+  const [focusScrollNonce, setFocusScrollNonce] = useState<number>(0);
   const trackedTriageRef = useRef<string>("");
+  const safetyConfirmRef = useRef<HTMLElement | null>(null);
+  const resultCardRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     void trackH5Event("landing_view", { target_type: "page", target_id: "h5_triage" });
@@ -85,6 +88,22 @@ export function H5TriagePage() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [breathRunning]);
+
+  useEffect(() => {
+    if (focusScrollNonce === 0 || typeof window === "undefined") return;
+    const rafId = window.requestAnimationFrame(() => {
+      const target = safetyConfirmOpen ? safetyConfirmRef.current : resultCardRef.current;
+      if (!target) return;
+      const prefersReduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({
+        behavior: prefersReduced ? "auto" : "smooth",
+        block: "nearest",
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [focusScrollNonce, safetyConfirmOpen, tempCommitted]);
 
   const selectedCluster = useMemo(
     () => clusters.find((item) => item.cluster_id === selectedClusterId) || null,
@@ -152,6 +171,7 @@ export function H5TriagePage() {
       setSafetyConfirmOpen(false);
       setGroundingForced(nextVal >= 8);
     }
+    setFocusScrollNonce((prev) => prev + 1);
   }
 
   async function handlePeerResonance() {
@@ -302,6 +322,7 @@ export function H5TriagePage() {
           {/* 高危 1 句安全确认卡（CL-07 且 >= 8 分触发） */}
           {safetyConfirmOpen ? (
             <section
+              ref={safetyConfirmRef}
               className="h5-confirm-card"
               role="dialog"
               aria-modal="false"
@@ -326,6 +347,7 @@ export function H5TriagePage() {
                   onClick={() => {
                     setSafetyConfirmOpen(false);
                     setGroundingForced(true);
+                    setFocusScrollNonce((prev) => prev + 1);
                   }}
                 >
                   只是累极了，先做 60 秒躯体落地
@@ -336,7 +358,7 @@ export function H5TriagePage() {
 
           {/* 分诊结果卡：3 分钟微动作或 60 秒躯体落地 */}
           {selectedCluster && tempCommitted && !safetyConfirmOpen ? (
-            <article className="h5-card h5-result-card" aria-live="polite">
+            <article ref={resultCardRef} className="h5-card h5-result-card" aria-live="polite">
               <div className="h5-result-meta">
                 <span className="h5-scene-tag">{selectedCluster.button_label}</span>
                 <span className="h5-meta-muted">

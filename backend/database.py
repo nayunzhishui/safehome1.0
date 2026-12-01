@@ -445,6 +445,7 @@ MYSQL_VARCHAR_COLUMNS = {
     "last_prompted_at",
     "schedule_key",
     "scheduled_for",
+    "scheduled_delete_at",
     "sent_at",
     "provider_message_id",
     "error_code",

@@ -26,6 +26,141 @@
   gap: var(--p3-stack);
 }
 
+.hall-flagship {
+  gap: var(--p3-stack);
+}
+
+.hall-flagship__kicker {
+  display: block;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.hall-flagship__title {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 36rpx;
+  line-height: 52rpx;
+  font-weight: 500;
+}
+
+.hall-flagship__desc {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.hall-weeks {
+  display: flex;
+  flex-direction: column;
+  padding: 4rpx 28rpx;
+  border-radius: 24rpx;
+  background: var(--p3-paper);
+}
+
+.hall-week {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+  padding: 20rpx 0;
+}
+
+.hall-week--divided {
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.hall-week__num {
+  flex: 0 0 44rpx;
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.hall-week__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.hall-week__title {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.hall-week__note {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.hall-flagship__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.hall-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 24rpx 28rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-surface);
+  text-align: left;
+}
+
+.hall-fold__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.hall-fold__title {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.hall-fold__hint {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  white-space: normal;
+}
+
+.hall-fold__chevron {
+  display: flex;
+  flex: 0 0 auto;
+  transition: transform 0.2s ease;
+}
+
+.hall-fold__chevron--open {
+  transform: rotate(180deg);
+}
+
 .hall-row {
   display: flex;
   align-items: center;

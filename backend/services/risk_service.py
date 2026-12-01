@@ -192,7 +192,18 @@ def _safety_route(matched_categories: list[dict], risk_level: str) -> str:
     return "standard"
 
 
-def check_text_risk(text: str | list[str] | None, source: str = "student_profile") -> dict:
+def match_text_risk_categories(text: str | list[str] | None) -> list[dict]:
+    payload = load_risk_keywords()
+    markers = _context_markers(payload)
+    combined_text = _combine_text(text)
+    return [
+        matched
+        for category in payload.get("categories", [])
+        if combined_text and (matched := _category_match(category, combined_text, markers))
+    ]
+
+
+def check_text_risk(text: str | list[str] | None, source: str = "student_profile", *, unified_result: dict | None = None) -> dict:
     """Detect configured safety signals and return a human-review route.
 
     The result is intentionally descriptive: it is not a diagnosis, crisis
@@ -202,15 +213,8 @@ def check_text_risk(text: str | list[str] | None, source: str = "student_profile
     """
 
     payload = load_risk_keywords()
-    markers = _context_markers(payload)
     combined_text = _combine_text(text)
-    matched_categories: list[dict] = []
-
-    if combined_text:
-        for category in payload.get("categories", []):
-            matched = _category_match(category, combined_text, markers)
-            if matched:
-                matched_categories.append(matched)
+    matched_categories = match_text_risk_categories(combined_text)
 
     risk_level = _highest_risk([item.get("risk_level", "low") for item in matched_categories])
     safety_route = _safety_route(matched_categories, risk_level)
@@ -237,7 +241,7 @@ def check_text_risk(text: str | list[str] | None, source: str = "student_profile
 
     from services.unified_risk_engine import evaluate_unified_risk
 
-    unified = evaluate_unified_risk({"text": combined_text})
+    unified = unified_result if unified_result is not None else evaluate_unified_risk({"text": combined_text})
     allow_auto_feedback = allow_auto_feedback and unified["allow_auto_feedback"]
     allow_cards = allow_cards and unified["allow_recommended_training_cards"]
     if risk_level != "high" and unified["risk_tier"] == "high":
@@ -248,6 +252,8 @@ def check_text_risk(text: str | list[str] | None, source: str = "student_profile
         allow_auto_feedback = allow_cards = False
     risk_level = _highest_risk([risk_level, unified["risk_tier"]])
     review = unified["requires_review"] or (unified["deployment_channel"] == "contracted_2b_batch" and requires_review)
+    if review:
+        safety_route = "urgent_human_review" if risk_level == "high" else "human_review"
     return {
         "source": source,
         "risk_assessment": unified,

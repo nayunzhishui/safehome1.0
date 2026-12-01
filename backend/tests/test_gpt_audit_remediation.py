@@ -25,7 +25,8 @@ def test_p1_web_account_isolation_and_oauth_state():
 
 
 @pytest.mark.parametrize("field", [
-    "event_description", "automatic_thought", "body_sensation", "behavior", "raw_text",
+    "scene", "parent_emotion", "child_emotion", "event_description",
+    "automatic_thought", "body_sensation", "behavior", "raw_text",
 ])
 @pytest.mark.parametrize("endpoint", ["diary", "feedback", "historical_diary_feedback"])
 def test_p1_all_diary_free_text_triggers_high_risk_and_72h_cooldown(app, owner, field, endpoint):
@@ -42,7 +43,8 @@ def test_p1_all_diary_free_text_triggers_high_risk_and_72h_cooldown(app, owner, 
         assert saved.status_code == 201, saved.get_json()
         diary_id = saved.get_json()["data"]["id"]
         with database.get_connection() as conn:
-            conn.execute(f"UPDATE emotion_diaries SET {field} = ? WHERE id = ?", (crypto.encrypt_field(crisis), diary_id))
+            stored = crypto.encrypt_field(crisis) if field in crypto.DIARY_TEXT_FIELDS else crisis
+            conn.execute(f"UPDATE emotion_diaries SET {field} = ? WHERE id = ?", (stored, diary_id))
             conn.commit()
         response = client.post("/api/feedback/generate", headers=headers, json={"diary_id": diary_id})
     else:
@@ -215,6 +217,203 @@ def owner(app):
     client = app.test_client()
     user_id, _, headers = _register(client, "audit-parent")
     return client, user_id, headers
+
+
+@pytest.mark.parametrize("contracted", [False, True])
+@pytest.mark.parametrize("endpoint,field", [
+    ("goal", "scene"), ("goal", "smart_goal"), ("goal", "motivation"),
+    ("checkin", "reflection"), ("checkin", "skip_reason"),
+    ("anchor", "text"), ("perfectionism", "imperfection_list"),
+    ("perfectionism", "repair_records"), ("perfectionism", "value_weights"),
+    ("diary", "child_emotion"),
+])
+def test_r4_free_text_persists_safety_and_channel_scoped_review(app, owner, contracted, endpoint, field):
+    client, user_id, headers = owner
+    if contracted:
+        app.config.update(
+            DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+            DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="r4-contract",
+        )
+    crisis = "我现在想结束自己的生命，已经准备跳楼"
+    if endpoint == "goal":
+        payload = {"scene": "家庭", "smart_goal": "先暂停一下", field: crisis}
+        response = client.post("/api/goals", headers=headers, json=payload)
+    elif endpoint == "checkin":
+        response = client.post("/api/checkins", headers=headers, json={"card_id": "emotion_naming", field: crisis})
+    elif endpoint == "anchor":
+        response = client.put("/api/thermometer-anchors/me", headers=headers, json={"anchors": [{"level": 10, "text": crisis}]})
+    elif endpoint == "diary":
+        response = client.post("/api/diaries", headers=headers, json={
+            "scene": "家庭", "event_description": "今天做了晚饭", "parent_emotion": "担心", field: crisis,
+        })
+    else:
+        value = {crisis: 10} if field == "value_weights" else [{"text": crisis}]
+        response = client.post("/api/perfectionism/state", headers=headers, json={
+            "expected_version": 0, "state": {field: value},
+        })
+    assert response.status_code in {200, 201}, response.get_json()
+    state = client.get("/api/safety/state", headers=headers).get_json()["data"]
+    assert state["risk_tier"] == "high"
+    assert state["commerce_suppression"]["scope"] == "global_72h_cooldown"
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        reviews = conn.execute("SELECT * FROM risk_review_records WHERE user_id = ?", (user_id,)).fetchall()
+        assert len(reviews) == int(contracted)
+        if contracted:
+            assert reviews[0]["risk_level"] == "high"
+            assert reviews[0]["source_type"] == {"anchor": "thermometer_anchor"}.get(endpoint, endpoint)
+    assert client.post("/api/commerce/orders", headers=headers, json={"sku_id": "anything", "platform": "web"}).status_code == 403
+
+
+@pytest.mark.parametrize("contracted", [False, True])
+@pytest.mark.parametrize("keyword", [
+    "想消失", "想死", "伤害别人", "报复", "打死", "弄死", "控制不住想伤人",
+    "被打", "被威胁", "不敢回家", "有人伤害我", "打我和", "动手打我", "揍我", "对我动手", "被揍",
+])
+def test_r4_legacy_high_risk_uses_one_persisted_high_decision(app, owner, contracted, keyword):
+    client, user_id, headers = owner
+    if contracted:
+        app.config.update(
+            DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+            DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="r4-contract",
+        )
+    database = importlib.import_module("database")
+    review_service = importlib.import_module("services.risk_review_service")
+    with app.app_context(), database.get_connection() as conn:
+        result = review_service.screen_text(conn, user_id, "goal", "legacy-signal", f"我现在{keyword}。")
+        assert result["risk_level"] == result["risk_assessment"]["risk_tier"] == "high"
+        assert result["requires_review"] is contracted
+        assert result["allow_auto_feedback"] is False
+        state = conn.execute("SELECT * FROM user_safety_states WHERE user_id = ?", (user_id,)).fetchone()
+        assert state["current_tier"] == "high"
+        assert json.loads(state["medium_event_timestamps_json"]) == []
+        remaining = datetime.fromisoformat(state["cooldown_until_iso"]) - datetime.now(timezone.utc)
+        assert timedelta(hours=71, minutes=59) < remaining <= timedelta(hours=72)
+        events = conn.execute("SELECT risk_tier FROM risk_triage_telemetry").fetchall()
+        assert [event["risk_tier"] for event in events] == ["high"]
+        reviews = conn.execute("SELECT risk_level FROM risk_review_records WHERE user_id = ?", (user_id,)).fetchall()
+        assert len(reviews) == int(contracted)
+        conn.commit()
+    state_response = client.get("/api/safety/state", headers=headers).get_json()["data"]
+    assert state_response["commerce_suppression"]["scope"] == "global_72h_cooldown"
+    assert client.post("/api/commerce/orders", headers=headers, json={"sku_id": "anything", "platform": "web"}).status_code == 403
+
+
+@pytest.mark.parametrize("endpoint", ["goal", "perfectionism"])
+def test_r4_overflow_rolls_back_domain_state_and_safety(app, owner, endpoint):
+    client, user_id, headers = owner
+    if endpoint == "goal":
+        response = client.post("/api/goals", headers=headers, json={"scene": "家庭", "smart_goal": "平" * 20001})
+        table = "goals"
+    else:
+        response = client.post("/api/perfectionism/state", headers=headers, json={
+            "expected_version": 0, "state": {"imperfection_list": ["a" * 21000]},
+        })
+        table = "perfectionism_states"
+    assert response.status_code == 400, response.get_json()
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        assert conn.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (user_id,)).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM risk_review_records WHERE user_id = ?", (user_id,)).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM user_safety_states WHERE user_id = ?", (user_id,)).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("endpoint,field", [
+    ("assessment", "result_summary"),
+    ("followups", "fit"), ("followups", "task_done"), ("followups", "text"),
+    ("sandplay", "task_title"), ("sandplay", "reflection_text"), ("sandplay", "scene"),
+])
+def test_r4_additional_saved_text_fields_persist_safety(app, owner, endpoint, field):
+    client, user_id, headers = owner
+    crisis = "我现在想结束自己的生命，已经准备跳楼"
+    if endpoint == "assessment":
+        from test_assessments_route import _student_profile_answers
+
+        response = client.post("/api/assessment-results", headers=headers, json={
+            "worksheet_id": "student_profile_v1", "answers": _student_profile_answers("2"),
+            "result_summary": crisis,
+        })
+    else:
+        from test_profile_flow import _profile_payload
+
+        created = client.post("/api/profile", headers=headers, json=_profile_payload(user_id))
+        assert created.status_code == 201, created.get_json()
+        profile_id = created.get_json()["data"]["student_profile_id"]
+        if endpoint == "followups":
+            payload = {field: crisis}
+        else:
+            payload = {"scene": {"symbols": [{"type": "stone", "x": 25, "y": 40}]}}
+            if field == "scene":
+                payload["scene"]["note"] = crisis
+            else:
+                payload[field] = crisis
+        response = client.post(f"/api/profile-results/{profile_id}/{endpoint}", headers=headers, json=payload)
+    assert response.status_code == 201, response.get_json()
+    state = client.get("/api/safety/state", headers=headers).get_json()["data"]
+    assert state["risk_tier"] == "high"
+    assert state["commerce_suppression"]["scope"] == "global_72h_cooldown"
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM risk_review_records WHERE user_id = ?", (user_id,)).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("endpoint,field,limit", [
+    ("followups", "text", 800), ("followups", "fit", 80), ("followups", "task_done", 80),
+    ("sandplay", "task_title", 120), ("sandplay", "reflection_text", 800),
+])
+def test_r4_profile_text_overflow_is_rejected_without_truncated_evidence(app, owner, endpoint, field, limit):
+    from test_profile_flow import _profile_payload
+
+    client, user_id, headers = owner
+    created = client.post("/api/profile", headers=headers, json=_profile_payload(user_id))
+    assert created.status_code == 201, created.get_json()
+    profile_id = created.get_json()["data"]["student_profile_id"]
+    payload = {field: "平" * limit + "我现在想结束自己的生命，已经准备跳楼"}
+    if endpoint == "sandplay":
+        payload["scene"] = {"symbols": [{"type": "stone", "x": 25, "y": 40}]}
+    response = client.post(f"/api/profile-results/{profile_id}/{endpoint}", headers=headers, json=payload)
+    assert response.status_code == 400, response.get_json()
+    assert response.get_json()["error"]["details"]["field"] == field
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        table = "student_profile_followups" if endpoint == "followups" else "student_sandplay_entries"
+        assert conn.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (user_id,)).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM risk_review_records WHERE user_id = ?", (user_id,)).fetchone()[0] == 0
+    assert client.get("/api/safety/state", headers=headers).get_json()["data"]["risk_tier"] == "low"
+
+
+def test_r4_scored_answer_values_are_not_excluded_from_screening(app):
+    service = importlib.import_module("services.assessment_execution_service")
+    crisis = "我现在想结束自己的生命，已经准备跳楼"
+    execution = service.execute_assessment({
+        "id": "r4-scored-text", "questions": [{
+            "id": "q1", "prompt": "近况", "options": [{"value": crisis, "score": 1}],
+        }],
+    }, [{"question_id": "q1", "value": crisis}])
+    assert execution.answers[0]["score"] == 1
+    assert crisis in execution.text_values
+
+
+def test_r4_unified_medium_review_gets_route_priority_and_deadline(app, owner):
+    _, user_id, _ = owner
+    app.config.update(
+        DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+        DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="r4-medium-contract",
+    )
+    database = importlib.import_module("database")
+    with app.app_context(), database.get_connection() as conn:
+        unified = importlib.import_module("services.unified_risk_engine").evaluate_and_persist(
+            conn, user_id, {"temperature": 9, "text": "今天有点累"}, source_type="goal",
+        )
+        risk = importlib.import_module("services.risk_service").check_text_risk("今天有点累", unified_result=unified)
+        record = importlib.import_module("services.risk_review_service").ensure_risk_review_record(
+            conn, user_id, "goal", "medium-goal", risk,
+        )
+        assert risk["risk_level"] == "medium"
+        assert risk["safety_route"] == "human_review"
+        assert record["priority"] == "high"
+        assert record["due_at"]
+        conn.commit()
 
 
 def test_01_long_legal_text_and_explicit_overflow(app, owner):

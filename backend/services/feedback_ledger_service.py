@@ -5,8 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from database import get_connection, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
-from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
-from services.risk_service import check_text_risk
+from services.risk_review_service import screen_text
 
 
 EVALUATIONS = {"matches", "partly_matches", "does_not_match", "uncomfortable"}
@@ -192,9 +191,7 @@ def create_feedback_entry(user_id: str, payload: dict, idempotency_key: str = ""
                 entry_id,
                 {"event_name": "human_support_escalated", "source": "feedback_ledger", "status": "escalated"},
             )
-        risk_result = check_text_risk(values.get("reason_text"), source="feedback_ledger")
-        if should_create_risk_review(risk_result):
-            ensure_risk_review_record(conn, user_id, "feedback_ledger", entry_id, risk_result)
+        risk_result = screen_text(conn, user_id, "feedback_ledger", entry_id, values.get("reason_text"))
         conn.commit()
         item = row_to_dict(conn.execute("SELECT * FROM feedback_ledger WHERE id = ?", (entry_id,)).fetchone())
     public_item = _public(item)

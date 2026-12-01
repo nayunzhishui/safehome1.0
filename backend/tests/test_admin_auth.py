@@ -19,10 +19,11 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     module = importlib.import_module("app")
-    return module.app
+    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _create_high_risk_feedback(client):
+    client.application.config.update(DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True, DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="test-admin-review-protocol")
     response = client.post(
         "/api/feedback/generate",
         json={
@@ -32,6 +33,7 @@ def _create_high_risk_feedback(client):
         },
     )
     assert response.status_code == 201
+    client.application.config["DEPLOYMENT_CHANNEL"] = "internal_admin"
     return response.get_json()["data"]["id"]
 
 
@@ -78,7 +80,7 @@ def test_risk_review_update_requires_admin_token(tmp_path, monkeypatch):
     client = app.test_client()
 
     feedback_id = _create_high_risk_feedback(client)
-    list_response = client.get("/api/risk-review?status=pending", headers=ADMIN_HEADERS)
+    list_response = client.get("/api/risk-review?status=priority_review", headers=ADMIN_HEADERS)
     review = next(item for item in list_response.get_json()["data"]["items"] if item["source_id"] == feedback_id)
 
     no_token = client.post(

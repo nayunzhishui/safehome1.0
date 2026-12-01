@@ -26,7 +26,7 @@ def _fresh_app(tmp_path, monkeypatch, env="validation"):
     monkeypatch.delenv("LEGACY_ADMIN_TOKEN_ENABLED", raising=False)
     config = importlib.import_module("config")
     monkeypatch.setattr(config.Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _register(client, username, role):
@@ -139,6 +139,8 @@ def test_child_refusal_wins_over_guardian_consent(tmp_path, monkeypatch):
 
 def test_risk_review_rejects_client_selected_reviewer_and_audits_authenticated_actor(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
+    app.config.update(DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+                      DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="review-test")
     client = app.test_client()
     reviewer = _register(client, "risk-reviewer", "parent")
     reviewer_id = reviewer["user"]["id"]

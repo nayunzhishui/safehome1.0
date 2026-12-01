@@ -23,7 +23,7 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "task36-f06.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(content_dir))
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _participant(client, username):

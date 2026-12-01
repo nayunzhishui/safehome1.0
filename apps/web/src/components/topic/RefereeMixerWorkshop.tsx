@@ -33,6 +33,13 @@ export interface RefereeMixerWorkshopProps {
   onChangeReply: (value: string) => void;
 }
 
+const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
+
+function formatQuotedText(raw?: string | null, fallback = ""): string {
+  const clean = String(raw || "").trim().replace(OUTER_QUOTES_RE, "").trim() || fallback;
+  return clean ? `“${clean}”` : "";
+}
+
 export function RefereeMixerWorkshop({
   quote,
   onChangeQuote,
@@ -262,7 +269,7 @@ export function RefereeMixerWorkshop({
                     color: "var(--cp-ink)",
                   }}
                 >
-                  “{quote || "写下刚才那句苛责"}”
+                  {formatQuotedText(quote, "写下刚才那句苛责")}
                 </p>
               </div>
               <div>
@@ -305,7 +312,7 @@ export function RefereeMixerWorkshop({
                   color: "var(--cp-ink)",
                 }}
               >
-                “{quote || "写下刚才那句苛责"}”
+                {formatQuotedText(quote, "写下刚才那句苛责")}
               </blockquote>
               <div className="cp-row-between">
                 <span className="cp-help">

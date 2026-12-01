@@ -130,7 +130,8 @@ def test_course_progress_binds_content_version_and_requires_real_attempt(tmp_pat
     )
     assert response.status_code == 201
     progress = response.get_json()["data"]["progress"]
-    assert progress["course_version"] == "2026.07-task17-course-v2"
+    course = client.get("/api/courses/understand_child_emotion").get_json()["data"]
+    assert progress["course_version"] == course["version"]
     assert progress["status"] == "completed"
     assert "不代表掌握" in progress["completion_note"]
 

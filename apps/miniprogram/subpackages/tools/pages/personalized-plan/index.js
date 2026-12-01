@@ -40,7 +40,7 @@ function dateText(value) {
 function reminderView(notification) {
   const status = notification && notification.preference ? notification.preference.consent_status : "unknown";
   if (!notification || !notification.available) {
-    return { title: "暂未开放", text: "管理员完成微信模板审核后，这里可以开启。", showRequest: false, showSettings: false };
+    return { title: "暂未开放", text: "微信提醒功能筹备中，开放后即可在此按需开启。", showRequest: false, showSettings: false };
   }
   if (status === "accepted") {
     return { title: "已同意本次提醒", text: "到达下一次练习日期后发送；一次性授权使用后需要重新开启。", showRequest: false, showSettings: false };

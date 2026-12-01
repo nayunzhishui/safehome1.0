@@ -139,6 +139,10 @@ def test_save_requires_login_and_rejects_invalid_values(tmp_path):
 
 def test_save_anchors_risk_screening_and_safeguards(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path)
+    app.config.update(
+        DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+        DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="anchor-test-contract",
+    )
     client = app.test_client()
     user_id, headers = _register(client, "anchor-risk-student")
 
@@ -176,7 +180,7 @@ def test_save_anchors_risk_screening_and_safeguards(tmp_path, monkeypatch):
             (user_id,),
         ).fetchone()["n"] == 1
 
-    monkeypatch.setattr(importlib.import_module("config").Config, "MINOR_SAFEGUARDS_ENFORCED", True, raising=False)
+    app.config["MINOR_SAFEGUARDS_ENFORCED"] = True
     blocked = _save(client, headers, [{"level": 3, "text": "有点累"}])
     assert blocked.status_code == 403
     assert blocked.get_json()["error"]["code"] == "age_verification_required"

@@ -23,6 +23,7 @@ from services.idempotency_service import (
 from services.message_service import create_message
 from services.risk_review_service import create_risk_review_record, should_create_risk_review
 from services.risk_service import check_text_risk
+from services.unified_risk_engine import evaluate_and_persist
 from services.schema_migration_service import apply_pending_schema_migrations
 
 bp = Blueprint("supervision", __name__, url_prefix="/api/supervision")
@@ -234,6 +235,12 @@ def create_supervision_request():
                 return fail("source_not_found", "没有找到可关联的测评记录。", status=404)
             source_title = source_title or f"测一测 · {source_row['worksheet_title'] or '支持性测评'}"
 
+        unified = evaluate_and_persist(conn, user_id, {"text": [payload.get("message"), payload.get("risk_hint"), payload.get("source_title"), payload.get("contact")]}, source_type="supervision")
+        risk_result = check_text_risk([payload.get("message"), payload.get("risk_hint"), payload.get("source_title"), payload.get("contact")], source="supervision", unified_result=unified)
+        safety_route = str(risk_result.get("safety_route") or "standard")
+        stored_risk_level = str(risk_result.get("risk_level") or "low")
+        priority = _priority(safety_route)
+        due_at = _due_at(safety_route, timestamp)
         conn.execute(
             """
             INSERT INTO supervision_requests (

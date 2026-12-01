@@ -24,7 +24,7 @@ def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("OFFLINE_BENCHMARK_ENABLED", "1")
     monkeypatch.setenv("OFFLINE_EXTERNAL_INGEST_ENABLED", "0")
     monkeypatch.setenv("OFFLINE_PRODUCTION_REPLACEMENT_ALLOWED", "0")
-    return importlib.import_module("app").app
+    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
 def _headers(app):

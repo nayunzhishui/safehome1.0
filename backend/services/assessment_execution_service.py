@@ -65,7 +65,7 @@ def submit_assessment(
     scores = execution.scores
     score_provenance = build_score_provenance(worksheet, answers, scores)
     risk_payload = {
-        "text": execution.text_values,
+        "text": [*execution.text_values, str(result_summary or "")],
         "assessment": {
             "worksheet_id": worksheet["id"], "total_score": execution.total_score,
             "item_scores": {answer["question_id"]: answer.get("score", 0) for answer in answers},
@@ -400,7 +400,7 @@ def execute_assessment(worksheet: dict, submitted_answers: list[dict]) -> Assess
     text_values = [
         str(answer.get("value", "")).strip()
         for answer in answers
-        if str(answer.get("value", "")).strip() and "score" not in answer
+        if str(answer.get("value", "")).strip()
     ]
     return AssessmentExecutionResult(answers, scores, total_score, text_values)
 

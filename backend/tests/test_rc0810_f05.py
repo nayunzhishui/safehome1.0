@@ -20,7 +20,9 @@ def _fresh_app(tmp_path, monkeypatch, *, app_env="production", content_dir=None)
     monkeypatch.setenv("DB_PROVIDER", "sqlite")
     monkeypatch.setenv("SECRET_KEY", "f05-test-secret-key-that-is-long-enough")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "f05-admin-token")
-    app = importlib.import_module("app").app
+    app = importlib.import_module("app").create_app(
+        config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"}
+    )
     app.config["APP_ENV"] = app_env
     return app
 

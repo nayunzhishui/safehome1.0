@@ -154,8 +154,8 @@ function buildResultMeta(result, worksheet) {
 function buildSourceNotice(worksheet, profileSummary) {
   if (profileSummary) {
     return {
-      title: "项目版支持性画像",
-      statusText: "试点前复核",
+      title: "学生支持性画像",
+      statusText: "参考观察",
       content: "本结果来自项目版学生支持性画像规则，用于理解本次填写中的阶段性线索。它不是临床诊断，也不是固定标签；如页面提示需要人工关注，应优先联系现实中的可信成年人、学校老师或专业支持。",
       reviewNote: worksheet && worksheet.review_note ? worksheet.review_note : "",
     };
@@ -247,7 +247,7 @@ function matchingClarityText(position, interpretation) {
   const status = interpretation.status || position.interpretation_status;
   if (status === "outlier") return "样本范围外";
   if (status === "low_confidence") return "较低，暂不归纳";
-  if (status === "pending_approval") return "待研究者审核";
+  if (status === "pending_approval") return "整理核对中";
   const posterior = Number(position.posterior ?? position.confidence);
   if (!Number.isFinite(posterior)) return "仅作参考";
   // Distance-margin models report how much nearer the closest group is (0.15 is the usable floor);

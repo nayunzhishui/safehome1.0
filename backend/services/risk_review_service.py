@@ -10,7 +10,10 @@ from services.schema_migration_service import apply_pending_schema_migrations
 REVIEWABLE_RISK_LEVELS = {"medium", "high"}
 ROUTE_PRIORITY = {"standard": 0, "human_review": 1, "urgent_human_review": 2}
 # The stored diary fields that POST /api/feedback/generate also screens.
-DIARY_RISK_TEXT_FIELDS = ("event_description", "automatic_thought", "behavior", "raw_text")
+DIARY_RISK_TEXT_FIELDS = (
+    "scene", "event_description", "parent_emotion", "child_emotion",
+    "automatic_thought", "body_sensation", "behavior", "raw_text",
+)
 REVIEW_STATUSES = {
     "pending",
     "priority_review",
@@ -161,6 +164,18 @@ def ensure_risk_review_record(
     return create_risk_review_record(conn, user_id, source_type, source_id, risk_result)
 
 
+def screen_text(conn, user_id: str, source_type: str, source_id: str, text,
+                *, repeatable_source: bool = False) -> dict:
+    from services.unified_risk_engine import evaluate_and_persist
+
+    unified = evaluate_and_persist(conn, user_id, {"text": text}, source_type=source_type)
+    result = check_text_risk(text, source=source_type, unified_result=unified)
+    ensure_risk_review_record(
+        conn, user_id, source_type, source_id, result, repeatable_source=repeatable_source,
+    )
+    return result
+
+
 def screen_diary(conn, user_id: str, diary_id: str, diary: dict) -> dict:
     """Screen a saved diary and queue human review in the same transaction.
 
@@ -169,9 +184,7 @@ def screen_diary(conn, user_id: str, diary_id: str, diary: dict) -> dict:
     opened, still reaches the review queue.
     """
 
-    risk_result = check_text_risk([diary.get(field) for field in DIARY_RISK_TEXT_FIELDS], source="diary")
-    ensure_risk_review_record(conn, user_id, "diary", diary_id, risk_result)
-    return risk_result
+    return screen_text(conn, user_id, "diary", diary_id, [diary.get(field) for field in DIARY_RISK_TEXT_FIELDS])
 
 
 def list_risk_review_records(conn, status: str | None = None, limit: int = 50) -> dict:

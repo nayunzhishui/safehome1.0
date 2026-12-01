@@ -28,6 +28,7 @@ from routes.emotion_thermometer import bp as emotion_thermometer_bp
 from routes.safety import bp as safety_bp
 from services.unified_risk_engine import load_compiled_rules
 from services.content_loader import warm_parsed_content_cache
+from services.input_validation_service import InputValidationError
 from routes.feedback import bp as feedback_bp
 from routes.family import bp as family_bp
 from routes.general_growth import bp as general_growth_bp
@@ -326,10 +327,13 @@ def _sync_content_on_startup(app: Flask) -> None:
 
 
 def create_app(
-    config_class: type[Config] = Config,
+    config_class: type[Config] | dict = Config,
     config_overrides: dict | None = None,
     init_database: bool = True,
 ) -> Flask:
+    if isinstance(config_class, dict):
+        config_overrides = {**config_class, **(config_overrides or {})}
+        config_class = Config
     app = Flask(__name__)
     app.json = SafeHomeJSONProvider(app)
     app.config.from_object(config_class)
@@ -474,6 +478,14 @@ def create_app(
             # 200 response into a gateway 502. Keep the standard lifecycle
             # headers and publish migration guidance in the API contract.
         return response
+
+    @app.errorhandler(InputValidationError)
+    def handle_input_validation(error):
+        return jsonify({
+            "ok": False,
+            "error": {"code": error.code, "message": error.message, "details": {"field": error.field}},
+            "request_id": getattr(g, "request_id", None),
+        }), 400
 
     @app.errorhandler(Exception)
     def handle_exception(error):

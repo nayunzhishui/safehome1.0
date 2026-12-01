@@ -94,7 +94,7 @@
     <view class="p3-card plan-rhythm">
       <view class="plan-rhythm__head">
         <text class="p3-action-title plan-rhythm__title" role="heading" aria-level="1">安排练习节奏</text>
-        <status-pill label="{{assignment.agreement_status === 'researcher_confirmed' ? '已共同确认' : '本人设置'}}" tone="success" />
+        <status-pill label="{{assignment.agreement_status === 'researcher_confirmed' ? '已确认节奏' : '本人设置'}}" tone="success" />
       </view>
       <text class="p3-body-compact">先选一个当前可承受的频率，之后可以随时调整。</text>
 
@@ -168,7 +168,7 @@
         <text class="plan-cadence__title">{{assignment.is_due_today ? '今天可以练一次' : assignment.cadence_label}}</text>
         <text class="plan-cadence__text">{{assignment.due_reason}}</text>
       </view>
-      <text class="p3-footnote">{{assignment.boundary_notice || '练习节奏由用户自行设置，研究者共同确认前不代表正式干预安排。'}}</text>
+      <text class="p3-footnote">{{assignment.boundary_notice || '练习节奏由你自主安排，仅作家庭日常轻练习参考，不代表医学或心理治疗方案。'}}</text>
     </view>
 
     <view wx:if="{{plan && plan.assignment}}" class="plan-reminder">
@@ -198,7 +198,7 @@
 
       <view wx:for="{{planItems}}" wx:key="source_result_id" class="plan-item">
         <view class="plan-item__source">
-          <status-pill label="{{item.sourceLabel}}" tone="success" />
+          <text class="plan-item__source-tag">{{item.sourceLabel}}</text>
           <text class="p3-meta plan-item__worksheet">{{item.source_worksheet.title}}</text>
         </view>
         <text wx:if="{{item.cluster_name}}" class="p3-item-title">{{item.cluster_name}}</text>

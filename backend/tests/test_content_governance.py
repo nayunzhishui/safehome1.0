@@ -9,7 +9,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
 CONTENT_ROOT = PROJECT_ROOT / "content"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+ADMIN_HEADERS = {}
 
 
 def _fresh_app(tmp_path, monkeypatch, *, publish_enabled=True):
@@ -23,7 +23,17 @@ def _fresh_app(tmp_path, monkeypatch, *, publish_enabled=True):
     monkeypatch.setenv("CONTENT_DIR", str(content_dir))
     monkeypatch.setenv("CONTENT_GOVERNANCE_PUBLISH_ENABLED", "1" if publish_enabled else "0")
     module = importlib.import_module("app")
-    return module.app, content_dir
+    app = module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    database = importlib.import_module("database")
+    with app.app_context(), database.get_connection() as conn:
+        timestamp = database.now_iso()
+        conn.execute("INSERT INTO users (id, nickname, role, status, created_at, updated_at) VALUES ('admin-token', '内容测试管理员', 'admin', 'active', ?, ?)", (timestamp, timestamp))
+        conn.commit()
+        token = importlib.import_module("routes.auth_utils").generate_auth_token({"id": "admin-token", "role": "admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS["Authorization"] = f"Bearer {token}"
+    ADMIN_HEADERS["X-Admin-Token"] = app.config["ADMIN_EXPORT_TOKEN"]
+    return app, content_dir
 
 
 def _draft_payload(version="v2"):

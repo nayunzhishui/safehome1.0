@@ -158,6 +158,16 @@
   width: 6rpx;
 }
 
+.deep-report__num {
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--p3-primary);
+  flex-shrink: 0;
+}
+
 .deep-report__h {
   font-size: 30rpx;
   line-height: 44rpx;

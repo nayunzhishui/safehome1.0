@@ -34,7 +34,7 @@ page {
   flex-direction: column;
   gap: 4rpx;
   width: 100%;
-  min-height: 0;
+  min-height: 88rpx;
   padding: 28rpx 32rpx;
   border-radius: var(--p3-radius-tile);
   background: var(--p3-surface);
