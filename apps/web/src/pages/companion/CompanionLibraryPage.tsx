@@ -2,7 +2,7 @@
 // 科普精读页（W5-01 · DEF-11 / DEF-13）：单栏 max-width: 680px 静态科普 SEO 精读体验。
 // 100% --cp-* CSS 变量，零原始色值，零渐变，零图表库依赖；按 7 个高频育儿场景白话短名提供单行筛选，
 // 不向家长露出任何内部量表或卡片编码；研究文献依据默认折叠在阅读区底部；零死链。
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CompanionShell } from "../../components/CompanionShell";
 import { AppLink, navigate, useLocationState } from "../../router";
 import { sanitizeParentCopy } from "../../utils/parentCopySanitizer";
@@ -189,7 +189,9 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
     try {
       const textarea = document.createElement("textarea");
       textarea.value = clean;
+      textarea.setAttribute("readonly", "");
       textarea.style.position = "fixed";
+      textarea.style.left = "-9999px";
       textarea.style.opacity = "0";
       document.body.appendChild(textarea);
       textarea.select();
@@ -286,6 +288,15 @@ export function CompanionLibraryPage() {
   const [authorityRefs, setAuthorityRefs] = useState<AuthorityRefItem[]>([]);
   const [voiceDisclosure, setVoiceDisclosure] = useState("");
   const [copiedId, setCopiedId] = useState<string>("");
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync external URL changes (e.g., resolveContentRoute ?card=... or ?tab=...)
   useEffect(() => {
@@ -470,18 +481,23 @@ export function CompanionLibraryPage() {
     const map = new Map<string, Partial<Record<PosterEdition, string>>>();
     for (const entry of posterManifest?.posters || []) {
       if (!entry?.id) continue;
-      map.set(entry.id, {
-        watercolor: entry.editions?.watercolor?.filename || `${entry.id}.jpg`,
-        celadon: entry.editions?.celadon?.filename || `${entry.id}.jpg`,
-      });
+      const watercolorFile = entry.editions?.watercolor?.filename || "";
+      const celadonFile = entry.editions?.celadon?.filename || "";
+      if (watercolorFile || celadonFile) {
+        map.set(entry.id, {
+          ...(watercolorFile ? { watercolor: watercolorFile } : {}),
+          ...(celadonFile ? { celadon: celadonFile } : {}),
+        });
+      }
     }
     return map;
   }, [posterManifest]);
 
   const resolvePosterUrl = useCallback(
-    (cardId: string, edition: PosterEdition): string => {
+    (cardId: string, edition: PosterEdition): string | null => {
       const entry = posterLookup.get(cardId);
-      const filename = entry?.[edition] || `${cardId}.jpg`;
+      const filename = entry?.[edition];
+      if (!filename) return null;
       return getPosterImageUrl(edition, filename);
     },
     [posterLookup],
@@ -585,9 +601,15 @@ export function CompanionLibraryPage() {
     const ok = await copyTextToClipboard(text);
     if (ok) {
       setCopiedId(id);
-      window.setTimeout(() => {
-        setCopiedId((prev) => (prev === id ? "" : prev));
-      }, 1800);
+      if (typeof window !== "undefined") {
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedId((prev) => (prev === id ? "" : prev));
+          copyTimerRef.current = null;
+        }, 2000);
+      }
     }
   }, []);
 
@@ -777,47 +799,72 @@ export function CompanionLibraryPage() {
 
             {selectedCard.tonightMicroStep ? (
               <section className="cp-lib-section cp-lib-section--soft">
-                <h3>今晚可以试的一个小动作</h3>
+                <div className="cp-lib-section-head">
+                  <h3>今晚可以试的一个小动作</h3>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary cp-btn-sm cp-lib-copy-btn"
+                    aria-live="polite"
+                    onClick={() => void handleCopy(`tonight-${selectedCard.id}`, selectedCard.tonightMicroStep)}
+                  >
+                    {copiedId === `tonight-${selectedCard.id}` ? "已复制" : "复制今晚小动作"}
+                  </button>
+                </div>
                 <p>{selectedCard.tonightMicroStep}</p>
               </section>
             ) : null}
 
-            {/* 可选折叠：双风格视觉笔记海报预览 */}
+            {/* 可选折叠：双风格视觉笔记海报预览（未配置海报清单或加载失败时直接展示温和文字兜底，绝不露出碎图） */}
             <details className="cp-lib-details">
               <summary className="cp-lib-details-summary">查看这张知识卡的图文海报版</summary>
               <div className="cp-lib-details-body">
-                <div className="cp-lib-edition-row" role="group" aria-label="切换海报风格">
-                  <button
-                    type="button"
-                    className={`cp-lib-cluster-btn${posterEdition === "watercolor" ? " is-active" : ""}`}
-                    onClick={() => setPosterEdition("watercolor")}
-                  >
-                    手账水彩版
-                  </button>
-                  <button
-                    type="button"
-                    className={`cp-lib-cluster-btn${posterEdition === "celadon" ? " is-active" : ""}`}
-                    onClick={() => setPosterEdition("celadon")}
-                  >
-                    青瓷书页版
-                  </button>
-                </div>
-                {!failedPosterKeys[`${posterEdition}:${selectedCard.id}`] ? (
-                  <img
-                    className="cp-lib-poster-img"
-                    src={resolvePosterUrl(selectedCard.id, posterEdition)}
-                    alt={`${selectedCard.title} 图文海报`}
-                    loading="lazy"
-                    onError={() =>
-                      setFailedPosterKeys((prev) => ({
-                        ...prev,
-                        [`${posterEdition}:${selectedCard.id}`]: true,
-                      }))
-                    }
-                  />
-                ) : (
-                  <p className="cp-lib-muted">当前海报图暂不可用，上方文字已包含完整精读内容。</p>
-                )}
+                {(() => {
+                  const posterUrl = resolvePosterUrl(selectedCard.id, posterEdition);
+                  const posterKey = `${posterEdition}:${selectedCard.id}`;
+                  const hasAnyEdition = Boolean(posterLookup.get(selectedCard.id));
+                  return (
+                    <>
+                      {hasAnyEdition ? (
+                        <div className="cp-lib-edition-row" role="group" aria-label="切换海报风格">
+                          <button
+                            type="button"
+                            className={`cp-lib-cluster-btn${posterEdition === "watercolor" ? " is-active" : ""}`}
+                            onClick={() => setPosterEdition("watercolor")}
+                          >
+                            手账水彩版
+                          </button>
+                          <button
+                            type="button"
+                            className={`cp-lib-cluster-btn${posterEdition === "celadon" ? " is-active" : ""}`}
+                            onClick={() => setPosterEdition("celadon")}
+                          >
+                            青瓷书页版
+                          </button>
+                        </div>
+                      ) : null}
+                      {posterUrl && !failedPosterKeys[posterKey] ? (
+                        <img
+                          className="cp-lib-poster-img"
+                          src={posterUrl}
+                          alt={`${selectedCard.title} 图文海报`}
+                          loading="lazy"
+                          onError={() =>
+                            setFailedPosterKeys((prev) => ({
+                              ...prev,
+                              [posterKey]: true,
+                            }))
+                          }
+                        />
+                      ) : (
+                        <div className="cp-lib-poster-fallback" role="note">
+                          <p className="cp-lib-muted">
+                            当前图文海报暂未开启或加载受限，上方文字已完整保留这张知识卡的核心要点与今晚小动作，可直接阅读或复制使用。
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </details>
 

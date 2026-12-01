@@ -243,6 +243,13 @@ small {
   font-weight: 600;
 }
 
+/* 全站统一青瓷米纸键盘焦点环（specificity 高于旧 styles.css 的 :where 规则，确保任何入口无障碍清晰可见） */
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+html [data-web-ui] :is(.contentReadingNote, .authHelp) summary:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
 .cp-nav-item:focus-visible,
 .cp-btn:focus-visible,
 .cp-pill:focus-visible,
@@ -4049,6 +4056,19 @@ h2.cp-card-title {
   gap: 10px;
 }
 
+.cp-lib-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cp-lib-copy-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+}
+
 .cp-lib-section--warm {
   background: var(--cp-warm-bg);
   border-color: var(--cp-warm-line);
@@ -4100,6 +4120,13 @@ h2.cp-card-title {
   border-radius: 12px;
   border: 1px solid var(--cp-line);
   display: block;
+}
+
+.cp-lib-poster-fallback {
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--cp-border-strong);
+  background: var(--cp-paper);
 }
 
 .cp-lib-evidence-source {
