@@ -162,7 +162,8 @@ def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=Non
     contract, compiled = load_compiled_rules()
     now = _moment(now)
     state = _state_dict(state_snapshot)
-    tier, subtypes, rule_ids, pending = _text_result(_normalize_text(payload), contract, compiled)
+    tier, subtypes, rule_ids, text_pending = _text_result(_normalize_text(payload), contract, compiled)
+    pending = text_pending
     flags = {"clinical_outpatient_strong_suggest": False, "burnout_severe_support_card": False}
     confirmation_outcome = payload.get("confirmation_outcome")
     if confirmation_outcome:
@@ -225,6 +226,8 @@ def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=Non
                 subtypes.add(rule["risk_subtype"])
             flags["clinical_outpatient_strong_suggest"] |= rule.get("clinical_outpatient_strong_suggest", False)
     for category in text_categories:
+        if text_pending and tier != "high" and category["id"] == "self_harm":
+            continue
         category_tier = category["risk_level"]
         tier = max((tier, category_tier), key=RISK_ORDER.__getitem__)
         rule_ids.append("legacy_" + category["id"])

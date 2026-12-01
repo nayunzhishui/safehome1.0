@@ -267,7 +267,7 @@ def test_r4_free_text_persists_safety_and_channel_scoped_review(app, owner, cont
 
 @pytest.mark.parametrize("contracted", [False, True])
 @pytest.mark.parametrize("keyword", [
-    "想消失", "想死", "伤害别人", "报复", "打死", "弄死", "控制不住想伤人",
+    "想消失", "伤害别人", "报复", "打死", "弄死", "控制不住想伤人",
     "被打", "被威胁", "不敢回家", "有人伤害我", "打我和", "动手打我", "揍我", "对我动手", "被揍",
 ])
 def test_r4_legacy_high_risk_uses_one_persisted_high_decision(app, owner, contracted, keyword):
@@ -297,6 +297,40 @@ def test_r4_legacy_high_risk_uses_one_persisted_high_decision(app, owner, contra
     state_response = client.get("/api/safety/state", headers=headers).get_json()["data"]
     assert state_response["commerce_suppression"]["scope"] == "global_72h_cooldown"
     assert client.post("/api/commerce/orders", headers=headers, json={"sku_id": "anything", "platform": "web"}).status_code == 403
+
+
+@pytest.mark.parametrize("contracted", [False, True])
+@pytest.mark.parametrize("text", [
+    "今天真的累得想死",
+    "我现在想死。",
+])
+def test_r4_colloquial_want_to_die_preserves_confirmation_card(app, owner, contracted, text):
+    client, user_id, headers = owner
+    if contracted:
+        app.config.update(
+            DEPLOYMENT_CHANNEL="contracted_2b_batch", HUMAN_REVIEW_QUEUE_ENABLED=True,
+            DUTY_SUPERVISOR_ROSTER_CONFIGURED=True, SIGNED_EMERGENCY_PROTOCOL_ID="r4-contract",
+        )
+    database = importlib.import_module("database")
+    review_service = importlib.import_module("services.risk_review_service")
+    with app.app_context(), database.get_connection() as conn:
+        result = review_service.screen_text(conn, user_id, "diary", "colloquial-signal", text)
+        assert result["risk_level"] == result["risk_assessment"]["risk_tier"] == "medium"
+        assert result["risk_assessment"]["needs_confirmation"] is True
+        assert result["risk_assessment"]["confirmation_card"] is not None
+        assert result["requires_review"] is contracted
+        assert result["allow_auto_feedback"] is True
+        state = conn.execute("SELECT * FROM user_safety_states WHERE user_id = ?", (user_id,)).fetchone()
+        assert state["current_tier"] == "medium"
+        assert state["cooldown_until_iso"] is None
+        reviews = conn.execute("SELECT risk_level FROM risk_review_records WHERE user_id = ?", (user_id,)).fetchall()
+        assert len(reviews) == int(contracted)
+        if contracted:
+            assert reviews[0]["risk_level"] == "medium"
+        conn.commit()
+    state_response = client.get("/api/safety/state", headers=headers).get_json()["data"]
+    assert state_response["risk_tier"] == "medium"
+    assert state_response["commerce_suppression"]["scope"] != "global_72h_cooldown"
 
 
 @pytest.mark.parametrize("endpoint", ["goal", "perfectionism"])

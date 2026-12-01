@@ -484,3 +484,23 @@ assert.strictEqual(cl07.risk_assessment.risk_tier, "medium");
 """
     out = _run_node(script, args=[str(COMPANION_GUIDES_PATH), str(GENERATED_JS_PATH)])
     assert out == "OK"
+def test_adversarial_cases_with_legacy_text_categories_preserve_confirmation_card():
+    """A-05 guard: evaluate_and_persist passes legacy text_categories and must never break TC-01..TC-30 (e.g. TC-15/TC-18)."""
+    from services.risk_service import match_text_risk_categories
+    from services.unified_risk_engine import _normalize_text, evaluate_unified_risk
+
+    contract = json.loads((ROOT / "content/unified_risk_triage.json").read_text(encoding="utf-8"))
+    for case in contract["red_blue_adversarial_test_cases"]:
+        payload = case["input"]
+        clean = evaluate_unified_risk(payload)
+        legacy_cats = match_text_risk_categories(_normalize_text(payload))
+        with_legacy = evaluate_unified_risk(payload, text_categories=legacy_cats)
+        assert (
+            with_legacy["risk_tier"],
+            with_legacy["needs_confirmation"],
+            with_legacy["risk_subtype"],
+        ) == (
+            clean["risk_tier"],
+            clean["needs_confirmation"],
+            clean["risk_subtype"],
+        ), f"Legacy category override broke {case.get('id') or case.get('tc_id')}: {payload}"

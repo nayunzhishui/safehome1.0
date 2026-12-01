@@ -216,21 +216,34 @@ def check_text_risk(text: str | list[str] | None, source: str = "student_profile
     combined_text = _combine_text(text)
     matched_categories = match_text_risk_categories(combined_text)
 
-    risk_level = _highest_risk([item.get("risk_level", "low") for item in matched_categories])
-    safety_route = _safety_route(matched_categories, risk_level)
+    from services.unified_risk_engine import evaluate_unified_risk
+
+    unified = unified_result if unified_result is not None else evaluate_unified_risk({"text": combined_text})
+    defer_legacy_self_harm = bool(unified.get("needs_confirmation")) and unified["risk_tier"] != "high"
+    effective_categories = [
+        {**item, "risk_level": "medium", "has_immediate_signal": False}
+        if defer_legacy_self_harm and item.get("id") == "self_harm"
+        else item
+        for item in matched_categories
+    ]
+
+    risk_level = _highest_risk([item.get("risk_level", "low") for item in effective_categories])
+    safety_route = _safety_route(effective_categories, risk_level)
     handling = _handling_for_level(payload, risk_level)
 
     safe_response = DEFAULT_LOW_RISK_RESPONSE
-    if matched_categories:
+    if effective_categories:
         selected = next(
             (
                 item
-                for item in matched_categories
+                for item in effective_categories
                 if item.get("risk_level") == risk_level and item.get("safe_response")
             ),
-            matched_categories[0],
+            effective_categories[0],
         )
         safe_response = selected.get("safe_response") or DEFAULT_LOW_RISK_RESPONSE
+    if defer_legacy_self_harm and risk_level == unified["risk_tier"]:
+        safe_response = unified["safe_response"]
 
     requires_review = safety_route != "standard" or bool(handling.get("requires_review", False))
     allow_auto_feedback = bool(handling.get("allow_auto_feedback", risk_level != "high"))
@@ -239,9 +252,6 @@ def check_text_risk(text: str | list[str] | None, source: str = "student_profile
         allow_auto_feedback = False
         allow_cards = False
 
-    from services.unified_risk_engine import evaluate_unified_risk
-
-    unified = unified_result if unified_result is not None else evaluate_unified_risk({"text": combined_text})
     allow_auto_feedback = allow_auto_feedback and unified["allow_auto_feedback"]
     allow_cards = allow_cards and unified["allow_recommended_training_cards"]
     if risk_level != "high" and unified["risk_tier"] == "high":
