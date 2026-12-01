@@ -186,11 +186,7 @@ class Config:
     HUMAN_REVIEW_QUEUE_ENABLED = os.environ.get("HUMAN_REVIEW_QUEUE_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
     DUTY_SUPERVISOR_ROSTER_CONFIGURED = os.environ.get("DUTY_SUPERVISOR_ROSTER_CONFIGURED", "0").strip().lower() in {"1", "true", "yes", "on"}
     SIGNED_EMERGENCY_PROTOCOL_ID = os.environ.get("SIGNED_EMERGENCY_PROTOCOL_ID", "").strip()
-    SUPERVISION_LEGACY_DEV_ALLOW = (
-        not is_non_dev_env(APP_ENV)
-        and not DEPLOYMENT_CHANNEL_EXPLICIT
-        and os.environ.get("SUPERVISION_LEGACY_DEV_ALLOW", "1").strip().lower() in {"1", "true", "yes", "on"}
-    )
+    SUPERVISION_LEGACY_DEV_ALLOW = False
     # Only enable on a CloudRun version with the official OpenAPI proxy.
     CLOUDBASE_OPENAPI_ENABLED = os.environ.get("CLOUDBASE_OPENAPI_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
     # Separate owner-controlled access switches; never grant research/AI rights.

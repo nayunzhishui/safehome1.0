@@ -15,7 +15,6 @@ from config import Config
 from services.agent_runtime_service import public_policy
 from services.embedding_service import public_status as embedding_status
 from services.mysql_pool_runtime import pool_settings
-from services.rag_v2_service import settings as rag_settings
 from services.redis_service import settings as redis_settings
 from services.schema_migration_service import migration_manifest
 
@@ -39,8 +38,9 @@ def main() -> int:
         },
         "redis": redis_settings(),
         "rag": {
-            "v2_enabled": _enabled("RAG_V2_ENABLED", True),
-            "retrieval": rag_settings(),
+            "v2_enabled": False,
+            "retired": True,
+            "retrieval": {"retired": True, "enabled": False},
             "embedding": embedding_status(),
         },
         "agent": public_policy(),

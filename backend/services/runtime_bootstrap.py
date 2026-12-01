@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 from typing import Any
 
 from flask import g, jsonify, request
@@ -17,23 +16,11 @@ from services.request_rate_limit_service import rate_limit
 _PRE_APP_STATUS: dict[str, Any] = {}
 
 
-def _bool(name: str, default: bool = False) -> bool:
-    raw = os.environ.get(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
-
-
 def install_pre_app() -> dict[str, Any]:
     """Install adapters that must exist before app.py imports routes/services."""
     global _PRE_APP_STATUS
     mysql = install_mysql_pool()
-    rag = {"installed": False, "reason": "disabled"}
-    if _bool("RAG_V2_ENABLED", default=False):
-        from services.rag_v2_service import install_rag_v2
-
-        rag = install_rag_v2()
-    _PRE_APP_STATUS = {"mysql_pool": mysql, "rag": rag}
+    _PRE_APP_STATUS = {"mysql_pool": mysql}
     return dict(_PRE_APP_STATUS)
 
 
@@ -60,8 +47,6 @@ def _limit_for_path(path: str, config: dict[str, Any]) -> tuple[str, int, int] |
     if path in public_limits:
         dimension, setting = public_limits[path]
         return dimension, int(config.get(setting, 30)), 60
-    if path.startswith("/api/ai-qa/") and path not in {"/api/ai-qa/config", "/api/ai-qa/use-cases"}:
-        return "ai-qa", int(config.get("REDIS_AI_RATE_LIMIT_PER_MINUTE", 60)), 60
     return None
 
 

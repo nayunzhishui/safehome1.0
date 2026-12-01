@@ -6,14 +6,15 @@ RUN apt-get update \
     && apt-get install --no-install-recommends --only-upgrade -y libpcre2-8-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY backend/requirements.txt /app/backend/requirements.txt
+COPY backend/requirements-prod.txt /app/backend/requirements-prod.txt
 RUN pip install --no-cache-dir setuptools==82.0.0 \
-    && pip install --no-cache-dir -r /app/backend/requirements.txt \
+    && pip install --no-cache-dir -r /app/backend/requirements-prod.txt \
     && pip check
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV APP_ENV=production
+ENV DEPLOYMENT_CHANNEL=public_2c
 ENV TRUST_PROXY_HOPS=1
 ENV HOME=/app/data
 ENV CONTENT_DIR=/app/content

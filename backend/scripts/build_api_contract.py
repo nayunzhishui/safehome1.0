@@ -34,12 +34,12 @@ PARENT_2C_MODULES = {
     "routes.assessments", "routes.auth", "routes.cards", "routes.checkins",
     "routes.commerce", "routes.consent", "routes.content_map", "routes.courses",
     "routes.deep_report", "routes.diaries", "routes.emotion_thermometer",
-    "routes.family", "routes.feedback", "routes.feedback_ledger",
+    "routes.family", "routes.feedback",
     "routes.general_growth", "routes.goals", "routes.insights", "routes.journey",
     "routes.messages", "routes.minor_safeguards", "routes.notifications", "routes.home", "routes.perfectionism",
     "routes.parent_assessments", "routes.privacy", "routes.product_events",
     "routes.profile", "routes.progress_summary", "routes.programs", "routes.reports", "routes.safety",
-    "routes.supportive_review", "routes.thermometer_anchors", "routes.training_plan",
+    "routes.thermometer_anchors", "routes.training_plan",
 }
 PARENT_2C_INTERNAL_PATHS = re.compile(
     r"/admin(?:/|-|$)|/api/profile-results/[^/]+/reviews?(?:/|$)"
@@ -143,16 +143,6 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
         if path == "/api/research/benchmarks/agreement" or path.endswith("/reviews"):
             return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
         return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
-    if path.startswith("/api/ai-qa/"):
-        if path == "/api/ai-qa/config":
-            return {"mode": "public", "roles": ["public"], "legacy_admin_token": False, "showcase_read_bypass": False}
-        if path == "/api/ai-qa/kill-switch":
-            return {"mode": "role", "roles": ["admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
-        if path.endswith("/reviews"):
-            return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
-        if path in {"/api/ai-qa/evaluation/run", "/api/ai-qa/review/evidence"}:
-            return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
-        return {"mode": "role", "roles": ["researcher", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
     if path == "/api/admin/assessment-results":
         return {"mode": "capability", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
     if path.startswith("/api/admin/content-sync"):
@@ -188,10 +178,6 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
         return {"mode": "role", "roles": roles, "legacy_admin_token": True, "showcase_read_bypass": False}
     if path.startswith("/api/profile-results/") or path.startswith("/api/parent-assessments/"):
         return {"mode": "owner_or_authorized", "roles": ALL_AUTHENTICATED_ROLES, "legacy_admin_token": True, "showcase_read_bypass": False}
-    if path.startswith("/api/relationship-pilot/researcher/") or any(
-        token in path for token in ["/confirm", "/send", "/notes"]
-    ) and path.startswith("/api/relationship-pilot/"):
-        return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": method == "GET"}
     role_call = re.search(r"require_role\((.*?)\)", source, flags=re.DOTALL)
     if role_call:
         roles = re.findall(r"['\"](parent|student|researcher|supervisor|admin)['\"]", role_call.group(1))
@@ -216,7 +202,7 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
             "mode": "authenticated",
             "roles": ALL_AUTHENTICATED_ROLES,
             "legacy_admin_token": legacy_admin,
-            "showcase_read_bypass": method == "GET" and path.startswith("/api/relationship-pilot/"),
+            "showcase_read_bypass": False,
         }
     if any(token in source for token in ["require_user_id(", "resolve_actor_user_id(", "resolve_user_id_for_query(", "require_admin_or_owner(", "resolve_privacy_owner(", "_resolve_message_user_id("]):
         return {"mode": "owner_or_authorized", "roles": ALL_AUTHENTICATED_ROLES, "legacy_admin_token": True, "showcase_read_bypass": False}
@@ -307,10 +293,6 @@ def _object_scope(path: str, method: str, access: dict[str, Any], source: str) -
         return "internal_pre_freeze_structure_and_synthetic_evidence_no_outcome_rows"
     if path.startswith("/api/research/benchmarks"):
         return "internal_offline_synthetic_or_metadata_only_runs_creator_scoped_for_researcher"
-    if path.startswith("/api/ai-qa/sessions") or path.startswith("/api/ai-qa/messages"):
-        return "own_synthetic_research_sessions_only"
-    if path.startswith("/api/ai-qa/") and access["mode"] != "public":
-        return "internal_synthetic_evidence_role_scoped"
     if path.startswith("/api/research/access/assignments"):
         return "admin_managed_versioned_assignment_lifecycle"
     if path == "/api/research/access/capabilities":
@@ -333,8 +315,6 @@ def _object_scope(path: str, method: str, access: dict[str, Any], source: str) -
         if path == "/api/messages" and method == "POST":
             return "explicit_active_assignment_for_research_message_send"
         return "self_only_for_message_read_state_writes"
-    if path.startswith("/api/relationship-pilot/"):
-        return "self_or_explicit_active_unexpired_assignment_or_admin_capability"
     if any(token in source for token in ["resolve_actor_user_id", "resolve_user_id_for_query", "require_admin_or_owner"]):
         if method == "GET":
             return "self_or_active_participant_assignment_or_admin_capability"
@@ -378,14 +358,6 @@ def _request_contract(path: str, method: str, source: str) -> dict[str, Any]:
         body_fields.update(re.findall(r"payload\.get\(\s*['\"]([^'\"]+)['\"]", source))
         body_fields.update(re.findall(r"payload\[\s*['\"]([^'\"]+)['\"]\s*\]", source))
     headers = sorted(set(re.findall(r"request\.headers\.get\(\s*['\"]([^'\"]+)['\"]", source)))
-    ai_body_fields = {
-        ("/api/ai-qa/sessions", "POST"): ["synthetic_data", "research_use_allowed"],
-        ("/api/ai-qa/sessions/<session_id>/messages", "POST"): ["text", "synthetic_data", "fake_mode", "tools"],
-        ("/api/ai-qa/messages/<message_id>/feedback", "POST"): ["evaluation", "note", "research_use_allowed"],
-        ("/api/ai-qa/evaluation/<run_id>/reviews", "POST"): ["decision", "evidence_path", "note"],
-        ("/api/ai-qa/kill-switch", "POST"): ["killed", "reason"],
-    }
-    body_fields.update(ai_body_fields.get((path, method), []))
     benchmark_body_fields = {
         ("/api/research/benchmarks/cases/<case_id>/annotations", "POST"): ["emotion_label", "valence", "arousal", "context", "reflex_node", "uncertain", "blind_round"],
         ("/api/research/benchmarks/runs/<run_id>/reviews", "POST"): ["decision", "evidence_path", "notes"],
@@ -480,12 +452,6 @@ def _error_codes(path: str, method: str, source: str, access: dict[str, Any]) ->
         )
     if path.endswith("/annotations") and path.startswith("/api/consent/"):
         codes.update(["validation_error", "not_found", "annotation_version_conflict"])
-    if path.startswith("/api/ai-qa/"):
-        codes.update(["ai_qa_sandbox_disabled", "ai_qa_killed", "validation_error"])
-        if "/sessions" in path or "/messages" in path:
-            codes.update(["not_found", "synthetic_data_required", "research_use_not_authorized", "ai_qa_rate_limited", "ai_qa_budget_exhausted", "ai_qa_tools_forbidden"])
-        if path == "/api/ai-qa/kill-switch":
-            codes.add("human_gate_required")
     if path.startswith("/api/research/benchmarks"):
         codes.update(["offline_benchmark_disabled", "offline_benchmark_killed", "benchmark_content_invalid"])
         if "/cases" in path:
@@ -528,8 +494,6 @@ def _enum_refs(path: str) -> list[str]:
         ("/assessment", "assessment_status"),
         ("/messages", "message_status"),
         ("/supervision", "supervision_status"),
-        ("/relationship-pilot", "relationship_pilot_status"),
-        ("/ai-qa/", "ai_qa_route"),
         ("/research/benchmarks", "offline_benchmark_status"),
         ("/research/methodology", "research_methodology_status"),
         ("/security", "security_control_status"),
@@ -631,8 +595,8 @@ def render_markdown(contract: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def generated_files(contract: dict[str, Any], audience: str = "all", *, include_docs: bool = False) -> dict[Path, str]:
-    parent_files = {PARENT_2C_PATH: _json_text(parent_2c_contract(contract))}
+def generated_files(contract: dict[str, Any], audience: str = "all", *, include_docs: bool = False, parent_contract: dict | None = None) -> dict[Path, str]:
+    parent_files = {PARENT_2C_PATH: _json_text(parent_2c_contract(parent_contract if parent_contract is not None else contract))}
     if audience == "parent-2c":
         return parent_files
     files = {
@@ -646,19 +610,33 @@ def generated_files(contract: dict[str, Any], audience: str = "all", *, include_
 
 
 @contextmanager
-def _load_runtime_app():
+def _load_runtime_app(deployment_channel="internal_admin"):
     temp_root = os.environ.get("TMP") or os.environ.get("TEMP") or str(ROOT)
+    overrides = {
+        "APP_ENV": "development",
+        "DB_PROVIDER": "sqlite",
+        "CONTENT_DIR": str(ROOT / "content"),
+        "DEPLOYMENT_CHANNEL": deployment_channel,
+    }
+    saved_env = {name: os.environ.get(name) for name in (*overrides, "DATABASE_PATH")}
     with tempfile.TemporaryDirectory(prefix=".safehome-api-contract-", dir=temp_root) as temp_dir:
         try:
-            os.environ["APP_ENV"] = "development"
-            os.environ["DB_PROVIDER"] = "sqlite"
-            os.environ["DATABASE_PATH"] = str(Path(temp_dir) / "contract.sqlite3")
-            os.environ["CONTENT_DIR"] = str(ROOT / "content")
+            overrides["DATABASE_PATH"] = str(Path(temp_dir) / "contract.sqlite3")
+            os.environ.update(overrides)
             sys.path.insert(0, str(BACKEND_ROOT))
-            from app import app
+            from app import create_app
 
-            yield app
+            yield create_app(config_overrides={
+                **overrides,
+                "CONTENT_DIR": Path(overrides["CONTENT_DIR"]),
+                "DATABASE_PATH": Path(overrides["DATABASE_PATH"]),
+            })
         finally:
+            for name, value in saved_env.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
             gc.collect()
 
 
@@ -668,8 +646,14 @@ def main() -> int:
     parser.add_argument("--audience", choices=["all", "parent-2c"], default="all", help="select generated contract audience (default: all)")
     parser.add_argument("--include-docs", action="store_true", help="also generate/check the Markdown reference outside shared/contracts")
     args = parser.parse_args()
-    with _load_runtime_app() as flask_app:
-        files = generated_files(build_contract(flask_app), audience=args.audience, include_docs=args.include_docs)
+    channel = "public_2c" if args.audience == "parent-2c" else "internal_admin"
+    with _load_runtime_app(channel) as flask_app:
+        contract = build_contract(flask_app)
+        parent_contract = contract
+        if args.audience == "all":
+            with _load_runtime_app("public_2c") as parent_app:
+                parent_contract = build_contract(parent_app)
+        files = generated_files(contract, audience=args.audience, include_docs=args.include_docs, parent_contract=parent_contract)
         if args.check:
             stale = [str(path.relative_to(ROOT)) for path, expected in files.items() if not path.exists() or path.read_text(encoding="utf-8") != expected]
             if stale:

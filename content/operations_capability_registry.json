@@ -128,37 +128,7 @@
       "governance_status": "synthetic_sandbox_only_participant_release_blocked",
       "technical_implementation_complete": true,
       "production_release_approved": false,
-      "operation_ids": [
-        "ai_qa.ai_qa_config.get",
-        "ai_qa.ai_qa_evaluation_review.post",
-        "ai_qa.ai_qa_evaluation_run.post",
-        "ai_qa.ai_qa_kill_switch.post",
-        "ai_qa.ai_qa_knowledge.get",
-        "ai_qa.ai_qa_knowledge_candidate_create.post",
-        "ai_qa.ai_qa_knowledge_evaluation_run.post",
-        "ai_qa.ai_qa_knowledge_rebuild.post",
-        "ai_qa.ai_qa_knowledge_retrieve.get",
-        "ai_qa.ai_qa_message_create.post",
-        "ai_qa.ai_qa_message_feedback.post",
-        "ai_qa.ai_qa_provider_evidence.get",
-        "ai_qa.ai_qa_provider_evidence_create.post",
-        "ai_qa.ai_qa_provider_evidence_verify.post",
-        "ai_qa.ai_qa_providers.get",
-        "ai_qa.ai_qa_release_evidence_package.post",
-        "ai_qa.ai_qa_release_rollback.post",
-        "ai_qa.ai_qa_release_status.get",
-        "ai_qa.ai_qa_release_transition.post",
-        "ai_qa.ai_qa_retention_purge.post",
-        "ai_qa.ai_qa_review_case_decision.post",
-        "ai_qa.ai_qa_review_case_detail.get",
-        "ai_qa.ai_qa_review_cases.get",
-        "ai_qa.ai_qa_review_evidence.get",
-        "ai_qa.ai_qa_session_create.post",
-        "ai_qa.ai_qa_session_delete.delete",
-        "ai_qa.ai_qa_session_detail.get",
-        "ai_qa.ai_qa_sessions.get",
-        "ai_qa.ai_qa_use_cases.get"
-      ]
+      "operation_ids": []
     },
     {
       "id": "capability.assessments",
@@ -1665,25 +1635,7 @@
       "governance_status": "engineering_registered_release_approval_pending",
       "technical_implementation_complete": true,
       "production_release_approved": false,
-      "operation_ids": [
-        "relationship_pilot.confirm_narrative_route.post",
-        "relationship_pilot.confirm_report_route.post",
-        "relationship_pilot.create_enrollment_route.post",
-        "relationship_pilot.create_longitudinal_entry_route.post",
-        "relationship_pilot.create_narrative_route.post",
-        "relationship_pilot.create_note_route.post",
-        "relationship_pilot.create_report_route.post",
-        "relationship_pilot.create_task_route.post",
-        "relationship_pilot.get_enrollment_route.get",
-        "relationship_pilot.get_narrative_route.get",
-        "relationship_pilot.get_report_route.get",
-        "relationship_pilot.list_enrollments_route.get",
-        "relationship_pilot.relationship_growth_route.get",
-        "relationship_pilot.researcher_dashboard_route.get",
-        "relationship_pilot.save_hypothesis_feedback_route.put",
-        "relationship_pilot.send_report_route.post",
-        "relationship_pilot.update_report_route.patch"
-      ]
+      "operation_ids": []
     },
     {
       "id": "capability.reliability",
@@ -2578,6 +2530,47 @@
         "ux_governance.post_evidence_package.post",
         "ux_governance.public_status.get",
         "ux_governance.registry.get"
+      ]
+    },
+    {
+      "id": "participant_safety_identity_convergence_20260807",
+      "name": "参与者安全、年龄保护、认证收敛与督导增强",
+      "intended_use": "覆盖本分支新增的年龄/监护人保护、风险复核身份、人工督导状态和相关机器API；仅用于受控试点与工程验收。",
+      "owner": "SafeHome project owner + security/supervision reviewer",
+      "dependencies": [
+        "shared/contracts/api-contract.json",
+        "participant_minor_policy.json",
+        "risk_keywords.json",
+        "explicit_schema_migrations",
+        "named Bearer actor authentication"
+      ],
+      "data": [
+        "age_band (under_14 / 14_or_over only; no DOB)",
+        "guardian/child safeguard decisions",
+        "risk-review operational metadata",
+        "supervision operational metadata and restricted contact"
+      ],
+      "open_roles": [
+        "parent",
+        "student",
+        "supervisor",
+        "admin"
+      ],
+      "feature_flags": [
+        "MINOR_SAFEGUARDS_ENFORCED",
+        "LEGACY_ADMIN_TOKEN_ENABLED (compatibility only)"
+      ],
+      "version": "2026-08-07-security-convergence-v1",
+      "tests": [
+        "backend/tests/test_security_convergence_20260807.py",
+        "backend/tests/test_risk_service.py",
+        ".github/workflows/check.yml"
+      ],
+      "rollback": "revert branch commits before merge; if already piloted, stop writes, retain audit evidence, then follow explicit_schema_migrations rollback notes and restore prior route adapters",
+      "governance_status": "engineering_ready_human_and_pilot_acceptance_required",
+      "contract_version": "2026-08-26.f24",
+      "operation_ids": [
+        "privacy.execute_due_self_deletions_for_admin.post"
       ]
     }
   ],

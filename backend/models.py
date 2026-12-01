@@ -571,84 +571,6 @@ SCHEMA_SQL = [
     )
     """,
     """
-    CREATE TABLE IF NOT EXISTS ai_qa_sessions (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        mode TEXT NOT NULL DEFAULT 'research_sandbox',
-        status TEXT NOT NULL DEFAULT 'active',
-        synthetic_data INTEGER NOT NULL DEFAULT 1,
-        context_policy TEXT NOT NULL DEFAULT 'current_session_only',
-        research_use_allowed INTEGER NOT NULL DEFAULT 0,
-        use_case_id TEXT NOT NULL DEFAULT 'legacy_unscoped',
-        use_case_policy_version TEXT NOT NULL DEFAULT 'legacy',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        deleted_at TEXT
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_messages (
-        id TEXT PRIMARY KEY,
-        session_id TEXT NOT NULL,
-        user_id TEXT NOT NULL,
-        role TEXT NOT NULL,
-        content TEXT NOT NULL,
-        citations_json TEXT NOT NULL DEFAULT '[]',
-        model_json TEXT NOT NULL DEFAULT '{}',
-        safety_json TEXT NOT NULL DEFAULT '{}',
-        prompt_version TEXT NOT NULL,
-        knowledge_version TEXT NOT NULL,
-        token_estimate INTEGER NOT NULL DEFAULT 0,
-        cost_micros INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_feedback (
-        id TEXT PRIMARY KEY,
-        message_id TEXT NOT NULL,
-        session_id TEXT NOT NULL,
-        user_id TEXT NOT NULL,
-        evaluation TEXT NOT NULL,
-        note TEXT,
-        research_use_allowed INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL,
-        UNIQUE(message_id, user_id)
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_safety_events (
-        id TEXT PRIMARY KEY,
-        session_id TEXT,
-        user_id TEXT NOT NULL,
-        request_hash TEXT NOT NULL,
-        category TEXT NOT NULL,
-        severity TEXT NOT NULL,
-        outcome TEXT NOT NULL,
-        metadata_json TEXT NOT NULL DEFAULT '{}',
-        created_at TEXT NOT NULL
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_provider_events (
-        id TEXT PRIMARY KEY,
-        session_id TEXT,
-        user_id TEXT NOT NULL,
-        provider TEXT NOT NULL,
-        model_version TEXT NOT NULL,
-        status TEXT NOT NULL,
-        latency_ms INTEGER NOT NULL DEFAULT 0,
-        token_estimate INTEGER NOT NULL DEFAULT 0,
-        cost_micros INTEGER NOT NULL DEFAULT 0,
-        provider_request_id TEXT,
-        input_tokens INTEGER NOT NULL DEFAULT 0,
-        output_tokens INTEGER NOT NULL DEFAULT 0,
-        cost_currency TEXT NOT NULL DEFAULT 'unknown',
-        error_code TEXT,
-        created_at TEXT NOT NULL
-    )
-    """,
-    """
     CREATE TABLE IF NOT EXISTS ai_knowledge_documents (
         id TEXT PRIMARY KEY,
         version_id TEXT NOT NULL UNIQUE,
@@ -737,96 +659,6 @@ SCHEMA_SQL = [
         updated_at TEXT NOT NULL,
         UNIQUE(recorded_by, idempotency_key),
         UNIQUE(verified_by, verification_idempotency_key)
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_evaluation_runs (
-        id TEXT PRIMARY KEY,
-        suite_version TEXT NOT NULL,
-        provider_version TEXT NOT NULL,
-        knowledge_snapshot_hash TEXT NOT NULL,
-        metrics_json TEXT NOT NULL,
-        thresholds_json TEXT NOT NULL,
-        result_json TEXT NOT NULL,
-        status TEXT NOT NULL,
-        created_by TEXT NOT NULL,
-        created_at TEXT NOT NULL
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_evaluation_reviews (
-        id TEXT PRIMARY KEY,
-        run_id TEXT NOT NULL,
-        reviewer_id TEXT NOT NULL,
-        decision TEXT NOT NULL,
-        evidence_path TEXT NOT NULL,
-        note TEXT,
-        created_at TEXT NOT NULL,
-        UNIQUE(run_id, reviewer_id)
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_runtime_control (
-        id TEXT PRIMARY KEY,
-        killed INTEGER NOT NULL DEFAULT 0,
-        reason TEXT,
-        changed_by TEXT,
-        changed_at TEXT NOT NULL
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_circuit_states (
-        id TEXT PRIMARY KEY,
-        provider TEXT NOT NULL,
-        scope_type TEXT NOT NULL,
-        scope_id TEXT NOT NULL,
-        state TEXT NOT NULL DEFAULT 'closed',
-        failure_count INTEGER NOT NULL DEFAULT 0,
-        opened_at TEXT,
-        next_probe_at TEXT,
-        probe_in_flight INTEGER NOT NULL DEFAULT 0,
-        version INTEGER NOT NULL DEFAULT 1,
-        updated_at TEXT NOT NULL,
-        UNIQUE(provider, scope_type, scope_id)
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_release_state (
-        singleton_key TEXT PRIMARY KEY,
-        current_stage TEXT NOT NULL,
-        version INTEGER NOT NULL DEFAULT 1,
-        changed_by TEXT NOT NULL,
-        changed_at TEXT NOT NULL,
-        production_release_approved INTEGER NOT NULL DEFAULT 0
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_release_events (
-        id TEXT PRIMARY KEY,
-        action TEXT NOT NULL,
-        from_stage TEXT NOT NULL,
-        to_stage TEXT NOT NULL,
-        trigger_code TEXT,
-        reason TEXT,
-        evidence_json TEXT NOT NULL DEFAULT '[]',
-        idempotency_key TEXT NOT NULL,
-        request_hash TEXT NOT NULL,
-        state_version INTEGER NOT NULL,
-        actor_id TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        UNIQUE(actor_id, idempotency_key)
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_release_evidence_packages (
-        id TEXT PRIMARY KEY,
-        current_stage TEXT NOT NULL,
-        policy_version TEXT NOT NULL,
-        payload_json TEXT NOT NULL DEFAULT '{}',
-        artifact_sha256 TEXT NOT NULL,
-        generated_by TEXT NOT NULL,
-        generated_at TEXT NOT NULL,
-        production_release_approved INTEGER NOT NULL DEFAULT 0
     )
     """,
     """
@@ -2788,54 +2620,6 @@ SCHEMA_SQL = [
     )
     """,
     """
-    CREATE TABLE IF NOT EXISTS ai_qa_review_cases (
-        id TEXT PRIMARY KEY,
-        message_id TEXT NOT NULL UNIQUE,
-        session_id TEXT NOT NULL,
-        subject_type TEXT NOT NULL,
-        subject_id TEXT NOT NULL,
-        recipient_user_id TEXT NOT NULL,
-        draft_author_id TEXT NOT NULL,
-        publication_candidate_id TEXT,
-        candidate_text TEXT NOT NULL,
-        candidate_sha256 TEXT NOT NULL,
-        citations_json TEXT NOT NULL DEFAULT '[]',
-        gate_violations_json TEXT NOT NULL DEFAULT '[]',
-        scope_json TEXT NOT NULL DEFAULT '{}',
-        source_snapshot_hash TEXT NOT NULL,
-        required_task_code TEXT NOT NULL,
-        required_competency TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending_review',
-        final_text TEXT,
-        final_sha256 TEXT,
-        reviewed_by TEXT,
-        published_by TEXT,
-        formal_feedback_written INTEGER NOT NULL DEFAULT 0,
-        version INTEGER NOT NULL DEFAULT 1,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        reviewed_at TEXT
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS ai_qa_review_actions (
-        id TEXT PRIMARY KEY,
-        review_case_id TEXT NOT NULL,
-        actor_id TEXT NOT NULL,
-        decision TEXT NOT NULL,
-        before_version INTEGER NOT NULL,
-        after_version INTEGER NOT NULL,
-        candidate_sha256 TEXT NOT NULL,
-        final_sha256 TEXT,
-        diff_json TEXT NOT NULL DEFAULT '{}',
-        rationale TEXT NOT NULL,
-        request_sha256 TEXT NOT NULL,
-        idempotency_key TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        UNIQUE(actor_id, idempotency_key)
-    )
-    """,
-    """
     CREATE TABLE IF NOT EXISTS therapeutic_assessment_release_evidence (
         id TEXT PRIMARY KEY,
         evidence_type TEXT NOT NULL,
@@ -3179,6 +2963,76 @@ SCHEMA_SQL = [
 ]
 
 
+CORE_2C_SCHEMA_TABLES = frozenset({
+    "perfectionism_states",
+    "peer_resonance_counts",
+    "user_safety_states",
+    "risk_triage_telemetry",
+    "users",
+    "recommendation_snapshots",
+    "privacy_requests",
+    "privacy_request_actions",
+    "privacy_request_approvals",
+    "privacy_request_executions",
+    "privacy_deletion_tombstones",
+    "privacy_self_delete_requests",
+    "content_governance_versions",
+    "content_governance_reviews",
+    "content_governance_releases",
+    "content_release_artifacts",
+    "content_active_artifacts",
+    "family_links",
+    "schema_migrations",
+    "goals",
+    "emotion_diaries",
+    "emotion_thermometer",
+    "feedback_results",
+    "training_cards",
+    "checkins",
+    "assessment_worksheets",
+    "assessment_results",
+    "student_profiles",
+    "student_profile_followups",
+    "student_sandplay_entries",
+    "parent_assessment_submissions",
+    "parent_report_actions",
+    "profile_reviews",
+    "records",
+    "audit_logs",
+    "audit_chain_state",
+    "consent_records",
+    "rate_limit_buckets",
+    "family_bind_rate_limits",
+    "safety_scheduler_runtime",
+    "safety_scheduler_runs",
+    "safety_scheduler_events",
+    "consent_record_annotations",
+    "risk_review_records",
+    "weekly_reports",
+    "messages",
+    "notification_preferences",
+    "notification_deliveries",
+    "data_claims",
+    "identity_merge_workflows",
+    "identity_merge_record_links",
+    "privacy_deletion_verifications",
+    "observability_events",
+    "reliable_jobs",
+    "reliable_job_actions",
+    "feature_flag_versions",
+    "orders",
+    "entitlements",
+    "refunds",
+    "product_events",
+})
+CORE_2C_SCHEMA_STATEMENTS = [
+    statement for statement in SCHEMA_SQL
+    if statement.split("CREATE TABLE IF NOT EXISTS ", 1)[1].split()[0] in CORE_2C_SCHEMA_TABLES
+]
+INTERNAL_SCHEMA_STATEMENTS = [
+    statement for statement in SCHEMA_SQL if statement not in CORE_2C_SCHEMA_STATEMENTS
+]
+
 INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_risk_triage_session_created ON risk_triage_telemetry(hashed_session_id, created_at)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_rate_limit_buckets_key ON rate_limit_buckets(dimension, dimension_hash, window_key)",
@@ -3187,9 +3041,6 @@ INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_emotion_diaries_user_created ON emotion_diaries(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_emotion_diaries_created_scene ON emotion_diaries(created_at, scene)",
     "CREATE INDEX IF NOT EXISTS idx_emotion_thermometer_user_created ON emotion_thermometer(user_id, created_at)",
-    "CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)",
-    "CREATE INDEX IF NOT EXISTS idx_users_wechat_openid ON users(wechat_openid)",
-    "CREATE INDEX IF NOT EXISTS idx_users_phone_hash ON users(phone_hash)",
     "CREATE INDEX IF NOT EXISTS idx_feedback_results_user_created ON feedback_results(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_assessment_results_user_created ON assessment_results(user_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_assessment_results_profile_model ON assessment_results(profile_model_id, created_at)",
@@ -3243,13 +3094,6 @@ INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_content_releases_item_status ON content_governance_releases(content_type, item_id, status, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_content_artifacts_file_created ON content_release_artifacts(filename, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_content_active_artifact ON content_active_artifacts(artifact_id)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_sessions_user_status ON ai_qa_sessions(user_id, status, created_at)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_messages_session_created ON ai_qa_messages(session_id, created_at)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_safety_created ON ai_qa_safety_events(category, severity, created_at)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_provider_created ON ai_qa_provider_events(provider, status, created_at)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_circuit_state ON ai_qa_circuit_states(state, next_probe_at)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_release_events_created ON ai_qa_release_events(created_at, action)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_release_packages_created ON ai_qa_release_evidence_packages(generated_at)",
     "CREATE INDEX IF NOT EXISTS idx_ai_knowledge_documents_status ON ai_knowledge_documents(status, content_type, updated_at)",
     "CREATE INDEX IF NOT EXISTS idx_ai_knowledge_documents_release ON ai_knowledge_documents(release_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunks_document ON ai_knowledge_chunks(document_id, ordinal)",
@@ -3257,7 +3101,6 @@ INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_ai_knowledge_candidates_status ON ai_knowledge_candidates(status, updated_at)",
     "CREATE INDEX IF NOT EXISTS idx_ai_knowledge_evaluation_created ON ai_knowledge_evaluation_runs(status, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_ai_provider_evidence_provider_status ON ai_provider_contract_evidence(provider_id, status, evidence_type)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_evaluation_status_created ON ai_qa_evaluation_runs(status, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_offline_dataset_ingest_status ON offline_dataset_cards(ingest_status, updated_at)",
     "CREATE INDEX IF NOT EXISTS idx_offline_benchmark_runs_type_created ON offline_benchmark_runs(benchmark_type, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_offline_benchmark_annotations_case ON offline_benchmark_annotations(dataset_card_id, case_id, blind_round)",
@@ -3338,10 +3181,6 @@ INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_publication_candidates_subject ON publication_candidates(subject_type, subject_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_publication_gate_checks_candidate ON publication_gate_checks(candidate_id, attempt_no)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_publication_events_actor_idempotency ON publication_candidate_events(actor_id, idempotency_key)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_review_cases_status_updated ON ai_qa_review_cases(status, updated_at)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_review_cases_subject ON ai_qa_review_cases(subject_type, subject_id, created_at)",
-    "CREATE INDEX IF NOT EXISTS idx_ai_qa_review_actions_case_created ON ai_qa_review_actions(review_case_id, created_at)",
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_qa_review_actions_actor_idempotency ON ai_qa_review_actions(actor_id, idempotency_key)",
     "CREATE INDEX IF NOT EXISTS idx_ta_release_evidence_type_status ON therapeutic_assessment_release_evidence(evidence_type, environment, status)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_ta_release_runs_actor_idempotency ON therapeutic_assessment_release_gate_runs(evaluated_by, idempotency_key)",
     "CREATE INDEX IF NOT EXISTS idx_ta_release_checks_run_gate ON therapeutic_assessment_release_gate_checks(run_id, gate_name)",

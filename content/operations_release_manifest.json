@@ -124,18 +124,6 @@
     },
     {
       "artifact_type": "prompt",
-      "path": "content/ai_qa_safety_responses.json",
-      "sha256": "19e278b8be8cb7da89ae4f7bd7fc989ce3c14c86b424317b67e9c3506e319adc",
-      "size_bytes": 3216
-    },
-    {
-      "artifact_type": "prompt",
-      "path": "content/ai_qa_governance.json",
-      "sha256": "39263ccf01ddff3254bf7dd031304c82b37029cf1361bf5ad1c36f3484666b9a",
-      "size_bytes": 2522
-    },
-    {
-      "artifact_type": "prompt",
       "path": "content/ai_participant_use_case_policy.json",
       "sha256": "9b2be01ab920eefd019379b900c716ea195d63519e59f47c7423b4e443ed34ae",
       "size_bytes": 1335
@@ -155,8 +143,8 @@
     {
       "artifact_type": "capability_registry",
       "path": "content/operations_capability_registry.json",
-      "sha256": "cbf06e21424279d887a6473f9a089285037f84cc2e3010366cab31b510e9bf29",
-      "size_bytes": 97603
+      "sha256": "3ffe648474bd3e934f53d6d733a9a7a286c43e1b56b8d93f06a101dd0653f15b",
+      "size_bytes": 97087
     }
   ],
   "fixed_replay_suites": [

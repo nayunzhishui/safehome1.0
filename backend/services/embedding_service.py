@@ -7,16 +7,48 @@ opted in explicitly for approved internal knowledge only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
+import re
 import urllib.error
 import urllib.request
+from collections import Counter
 from typing import Iterable
 
 
 class EmbeddingError(RuntimeError):
     pass
+
+
+VECTOR_DIMENSIONS = 96
+
+
+def _terms(text: str) -> list[str]:
+    normalized = re.sub(r"\s+", " ", str(text or "").lower()).strip()
+    latin = re.findall(r"[a-z0-9_]{2,}", normalized)
+    chinese_runs = re.findall(r"[\u4e00-\u9fff]+", normalized)
+    chinese = []
+    for run in chinese_runs:
+        if len(run) == 1:
+            chinese.append(run)
+        else:
+            chinese.extend(run[index : index + 2] for index in range(len(run) - 1))
+    return latin + chinese
+
+
+def _vector(terms: list[str]) -> list[float]:
+    values = [0.0] * VECTOR_DIMENSIONS
+    for term, count in Counter(terms).items():
+        digest = hashlib.sha256(term.encode("utf-8")).digest()
+        index = int.from_bytes(digest[:4], "big") % VECTOR_DIMENSIONS
+        sign = 1.0 if digest[4] % 2 == 0 else -1.0
+        values[index] += sign * (1.0 + math.log(max(1, count)))
+    norm = math.sqrt(sum(value * value for value in values))
+    if norm:
+        values = [round(value / norm, 8) for value in values]
+    return values
 
 
 def _provider() -> str:
@@ -41,9 +73,6 @@ def _normalize(values: list[float]) -> list[float]:
 
 
 def _hash_embedding(text: str) -> list[float]:
-    # Reuse the existing deterministic vectorizer to preserve offline parity.
-    from services.ai_qa_retrieval_service import _terms, _vector
-
     return [float(value) for value in _vector(_terms(text))]
 
 

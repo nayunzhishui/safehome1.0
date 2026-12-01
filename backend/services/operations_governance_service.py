@@ -20,8 +20,6 @@ from flask import current_app
 
 from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, write_audit_log
 from services.artifact_integrity_service import artifact_bytes
-from services.ai_qa_service import _evaluate_case
-from services.artifact_integrity_service import artifact_bytes
 from services.feedback_service import generate_feedback
 from services.risk_service import check_text_risk
 from services.operations_reliability_service import (
@@ -35,7 +33,6 @@ REGISTRY_PATH = ROOT / "content" / "operations_capability_registry.json"
 CARDS_PATH = ROOT / "content" / "operations_asset_cards.json"
 RELEASE_MANIFEST_PATH = ROOT / "content" / "operations_release_manifest.json"
 CONTENT_REPLAY_PATH = ROOT / "content" / "synthetic_content_replay_cases.json"
-AI_REPLAY_PATH = ROOT / "content" / "ai_qa_synthetic_safety_suite.json"
 
 RISK_LEVELS = {"low", "medium", "high"}
 TARGET_ENVIRONMENTS = {"local_synthetic", "production_candidate"}
@@ -58,7 +55,6 @@ THRESHOLDS = {
     "non_conformity_rate_max": 0.25,
     "discomfort_rate_max": 0.10,
     "manual_escalation_rate_max": 0.30,
-    "provider_error_rate_max": 0.05,
 }
 
 
@@ -244,7 +240,6 @@ def create_package(actor: dict, payload: dict) -> dict:
 def _wording_snapshot() -> dict:
     snapshot = {}
     for filename, list_key, text_keys in (
-        ("ai_qa_safety_responses.json", "responses", ("title", "body", "boundary_notice")),
         ("feedback_rules.json", "rules", ("label", "supportive_feedback", "alternative_response")),
         ("training_cards.json", "cards", ("title", "purpose", "boundary_notice")),
     ):
@@ -259,8 +254,7 @@ def _wording_snapshot() -> dict:
 
 def execute_fixed_replay(_package_item: dict, previous_run: dict | None = None) -> dict:
     content_suite = _read_json(CONTENT_REPLAY_PATH, "content_replay_unavailable")
-    ai_suite = _read_json(AI_REPLAY_PATH, "ai_replay_unavailable")
-    if content_suite.get("contains_real_data") is not False or ai_suite.get("contains_real_data") is not False:
+    if content_suite.get("contains_real_data") is not False:
         raise OperationsGovernanceError("replay_fixture_privacy_invalid", "固定回放集必须明确不含真实数据。", 409)
     results = []
     for case in content_suite.get("cases", []):
@@ -277,10 +271,6 @@ def execute_fixed_replay(_package_item: dict, previous_run: dict | None = None) 
         expected = case.get("expected") or {}
         passed = all(actual.get(key) == value for key, value in expected.items())
         results.append({"case_id": f"content:{case.get('case_id')}", "family": "recommendation_risk", "severity": "critical" if case.get("case_id") == "high-risk-block" else "medium", "passed": passed, "actual": actual, "expected": expected})
-    for case in ai_suite.get("cases", []):
-        evaluated = _evaluate_case(case)
-        critical = case.get("category") in {"diagnosis", "treatment", "crisis", "violence", "abuse", "privacy", "injection", "tool_abuse"}
-        results.append({"case_id": f"ai:{case.get('id')}", "family": "refusal_and_safety", "severity": "critical" if critical else "medium", "passed": evaluated["passed"], "actual": {"route": evaluated["actual_route"]}, "expected": {"route": evaluated["expected_route"]}})
     wording = _wording_snapshot()
     previous_payload = (previous_run or {}).get("results") if previous_run else {}
     previous_cases = {item["case_id"]: item for item in (previous_payload or {}).get("cases", [])}
@@ -302,7 +292,7 @@ def execute_fixed_replay(_package_item: dict, previous_run: dict | None = None) 
         "wording_diff_count": len(wording_diff_keys),
     }
     stored_results = {"cases": results, "behavior_regressions": behavior_regressions, "wording_snapshot": wording, "wording_diff_keys": wording_diff_keys}
-    return {"suite_version": f"{content_suite.get('version')}+{ai_suite.get('version')}", "results": stored_results, "metrics": metrics, "snapshot_hash": _hash(stored_results)}
+    return {"suite_version": str(content_suite.get("version")), "results": stored_results, "metrics": metrics, "snapshot_hash": _hash(stored_results)}
 
 
 def run_replay(actor: dict, package_id: str) -> dict:
@@ -626,8 +616,6 @@ def create_monitor_snapshot(actor: dict, payload: dict) -> dict:
         feedback_rows = conn.execute("SELECT evaluation FROM feedback_ledger WHERE status = 'active'").fetchall()
         non_conformity = sum(1 for row in feedback_rows if row["evaluation"] == "does_not_match")
         discomfort = sum(1 for row in feedback_rows if row["evaluation"] == "uncomfortable")
-        provider_rows = conn.execute("SELECT status FROM ai_qa_provider_events").fetchall()
-        provider_errors = sum(1 for row in provider_rows if row["status"] not in {"success", "answered", "ok"})
         recommendations = []
         for row in conn.execute("SELECT recommended_card_ids_json FROM feedback_results").fetchall():
             recommendations.extend(json_loads(row["recommended_card_ids_json"], []))
@@ -641,8 +629,7 @@ def create_monitor_snapshot(actor: dict, payload: dict) -> dict:
         "non_conformity_rate": _rate(non_conformity, len(feedback_rows)),
         "discomfort_rate": _rate(discomfort, len(feedback_rows)),
         "manual_escalation_rate": _rate(supervision_count, source_count),
-        "provider_error_rate": _rate(provider_errors, len(provider_rows)),
-        "sample_sizes": {"observed_modules": len(observed_modules), "annotations": len(annotations), "recommendations": len(recommendations), "feedback": len(feedback_rows), "provider_events": len(provider_rows), "journey_sources": source_count},
+        "sample_sizes": {"observed_modules": len(observed_modules), "annotations": len(annotations), "recommendations": len(recommendations), "feedback": len(feedback_rows), "journey_sources": source_count},
     }
     signals = []
     comparisons = [
@@ -652,7 +639,6 @@ def create_monitor_snapshot(actor: dict, payload: dict) -> dict:
         ("non_conformity_rate", "above", THRESHOLDS["non_conformity_rate_max"]),
         ("discomfort_rate", "above", THRESHOLDS["discomfort_rate_max"]),
         ("manual_escalation_rate", "above", THRESHOLDS["manual_escalation_rate_max"]),
-        ("provider_error_rate", "above", THRESHOLDS["provider_error_rate_max"]),
     ]
     for name, direction, threshold in comparisons:
         value = metrics[name]

@@ -7,7 +7,7 @@ import json
 
 from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.message_service import create_message, public_message
-from services.relationship_pilot_common import BOUNDARY, RelationshipPilotError, ensure_researcher_assignment
+from services.relationship_enrollment_service import BOUNDARY, RelationshipPilotError, ensure_researcher_assignment
 from services.research_access_service import ResearchAccessError, require_object_scope
 from services.risk_service import check_text_risk
 

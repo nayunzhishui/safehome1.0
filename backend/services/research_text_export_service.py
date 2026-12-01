@@ -14,9 +14,9 @@ add one TextSource entry here and its label in the mini program export panel.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Callable
 
-from services.ai_qa_input_security_service import mask_identifiers
 from services.research_assessment_service import WorksheetLookup, answered_items, result_worksheet
 
 
@@ -50,6 +50,45 @@ TEXT_SOURCES: dict[str, TextSource] = {
 }
 # Typed answers inside scales live in assessment_results.answers_json.
 ASSESSMENT_TEXT_SOURCE = "assessment_answers"
+
+_PII_PATTERNS = (
+    ("phone", re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)"), "[手机号已去标识]"),
+    (
+        "email",
+        re.compile(
+            r"(?i)(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"
+            r"(?![A-Z0-9._%+-])"
+        ),
+        "[邮箱已去标识]",
+    ),
+    (
+        "identity_document",
+        re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)"),
+        "[证件号已去标识]",
+    ),
+    (
+        "ip_address",
+        re.compile(
+            r"(?<!\d)(?:25[0-5]|2[0-4]\d|1?\d?\d)"
+            r"(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?!\d)"
+        ),
+        "[网络地址已去标识]",
+    ),
+    (
+        "wechat_id",
+        re.compile(r"(?i)(微信号|wechat\s*id)\s*[:：]?\s*[a-z][-_a-z0-9]{5,19}"),
+        "[微信号已去标识]",
+    ),
+)
+
+
+def mask_identifiers(text: object) -> tuple[str, int]:
+    masked = str(text or "")
+    total = 0
+    for _category, pattern, replacement in _PII_PATTERNS:
+        masked, count = pattern.subn(replacement, masked)
+        total += count
+    return masked, total
 
 
 def is_text_source(key: str) -> bool:

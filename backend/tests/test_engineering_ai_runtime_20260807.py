@@ -16,7 +16,6 @@ from database import get_connection, init_db, list_database_columns, list_databa
 from services.agent_runtime_service import AgentRuntimeError, public_policy, run_agent
 from services.embedding_service import embed_text
 from services.mysql_pool_runtime import install_mysql_pool
-from services.rag_v2_service import settings as rag_settings
 from services.redis_service import rate_limit
 from services.schema_migration_service import apply_pending_schema_migrations, migration_manifest
 
@@ -118,16 +117,8 @@ def test_agent_policy_is_read_only_and_blocks_high_impact_actions():
     }.issubset(prohibited)
 
 
-def test_rag_v2_tuning_defaults_are_bounded(monkeypatch):
-    monkeypatch.delenv("RAG_LEXICAL_TOP_K", raising=False)
-    monkeypatch.delenv("RAG_VECTOR_TOP_K", raising=False)
-    monkeypatch.delenv("RAG_FINAL_CONTEXT_K", raising=False)
-    monkeypatch.delenv("RAG_RRF_K", raising=False)
-    cfg = rag_settings()
-    assert cfg["lexical_top_k"] == 20
-    assert cfg["vector_top_k"] == 30
-    assert cfg["final_context_k"] == 6
-    assert cfg["rrf_k"] == 60
+def test_rag_v2_service_is_retired():
+    assert not (BACKEND / "services" / "rag_v2_service.py").exists()
 
 
 @pytest.mark.parametrize("pooled", [False, True])

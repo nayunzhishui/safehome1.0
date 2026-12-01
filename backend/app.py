@@ -8,21 +8,19 @@ import os
 import re
 import time
 import uuid
+from importlib import import_module
 
 from flask import Flask, g, jsonify, request
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
-from config import Config, is_non_dev_env
+from config import Config, effective_deployment_channel, is_non_dev_env
 from database import check_database_health, get_connection, init_db
-from routes.admin import bp as admin_bp
-from routes.ai_qa import bp as ai_qa_bp
 from routes.assessments import bp as assessments_bp
 from routes.auth import bp as auth_bp
 from routes.cards import bp as cards_bp
 from routes.checkins import bp as checkins_bp
 from routes.consent import bp as consent_bp
-from routes.content_review import bp as content_review_bp
 from routes.courses import bp as courses_bp
 from routes.diaries import bp as diaries_bp
 from routes.emotion_thermometer import bp as emotion_thermometer_bp
@@ -30,7 +28,6 @@ from routes.safety import bp as safety_bp
 from services.unified_risk_engine import load_compiled_rules
 from services.content_loader import warm_parsed_content_cache
 from routes.feedback import bp as feedback_bp
-from routes.feedback_ledger import bp as feedback_ledger_bp
 from routes.family import bp as family_bp
 from routes.general_growth import bp as general_growth_bp
 from routes.goals import bp as goals_bp
@@ -40,31 +37,14 @@ from routes.perfectionism import bp as perfectionism_bp
 from routes.messages import bp as messages_bp
 from routes.minor_safeguards import bp as minor_safeguards_bp
 from routes.notifications import bp as notifications_bp
-from routes.offline_benchmarks import bp as offline_benchmarks_bp
-from routes.research_methodology import bp as research_methodology_bp
-from routes.task37_contracts import bp as task37_contracts_bp
-from routes.research_access import bp as research_access_bp
-from routes.research_analysis import bp as research_analysis_bp
-from routes.reliability import bp as reliability_bp
-from routes.ux_governance import bp as ux_governance_bp
-from routes.operations_governance import bp as operations_governance_bp
-from routes.security_controls import bp as security_controls_bp
 from routes.parent_assessments import bp as parent_assessments_bp
 from routes.privacy import bp as privacy_bp
 from routes.product_events import bp as product_events_bp
 from routes.profile import bp as profile_bp
 from routes.progress_summary import bp as progress_summary_bp
-from routes.risk_review import bp as risk_review_bp
 from routes.programs import bp as programs_bp
 from routes.reports import bp as reports_bp
-from routes.showcase_access import bp as showcase_access_bp
-from routes.relationship_pilot_routes import bp as relationship_pilot_bp
-from routes.research_workspace import bp as research_workspace_bp
-from routes.supervision import bp as supervision_bp
-from routes.supportive_review import bp as supportive_review_bp
-from routes.text_analysis import bp as text_analysis_bp
 from routes.training_plan import bp as training_plan_bp
-from routes.therapeutic_assessment import bp as therapeutic_assessment_bp
 # 商业化功能骨架（docs/11_商业化开发/开发框架.md）
 from routes.insights import bp as insights_bp
 from routes.thermometer_anchors import bp as thermometer_anchors_bp
@@ -87,21 +67,32 @@ from services.content_sync_service import sync_content_on_startup
 
 
 SERVICE_VERSION = os.environ.get("SERVICE_VERSION", "safehome-2026-08-07-safety-convergence").strip() or "safehome-2026-08-07-safety-convergence"
-REQUIRED_CONTENT_FILES = [
+CORE_2C_CONTENT_FILES = [
     "training_cards.json",
     "feedback_rules.json",
     "risk_keywords.json",
     "programs.json",
     "courses.json",
-    "showcase_access.json",
     "participant_minor_policy.json",
     "privacy_retention_policy.json",
+    "assessment_worksheets.json",
+    "student_profile_rules.json",
+    "quick_cards.json",
+    "commerce_skus.json",
+    "unified_risk_triage.json",
+    "scene_cluster_triage_routing.json",
+    "phrase_library.json",
+    "stories_and_cards.json",
+    "parenting_perfectionism_grid.json",
+    "knowledge_card_posters_manifest.json",
+    "thermometer_anchors.json",
+    "assessment_dimension_guides.json",
+]
+INTERNAL_ADMIN_CONTENT_FILES = [
+    "showcase_access.json",
     "content_governance_manifest.json",
-    "ai_qa_governance.json",
     "ai_capability_policy.json",
     "ai_participant_use_case_policy.json",
-    "ai_qa_safety_responses.json",
-    "ai_qa_synthetic_safety_suite.json",
     "offline_benchmark_registry.json",
     "offline_benchmark_label_mapping.json",
     "offline_benchmark_annotation_manual.json",
@@ -138,7 +129,62 @@ REQUIRED_CONTENT_FILES = [
     "operations_release_manifest.json",
     "readfeedback/student_profile_model.json",
     "supportive_review_guide.json",
-    "assessment_dimension_guides.json",
+]
+REQUIRED_CONTENT_FILES = CORE_2C_CONTENT_FILES + INTERNAL_ADMIN_CONTENT_FILES
+CORE_2C_BLUEPRINTS = (
+    auth_bp,
+    goals_bp,
+    journey_bp,
+    home_bp,
+    perfectionism_bp,
+    diaries_bp,
+    emotion_thermometer_bp,
+    safety_bp,
+    feedback_bp,
+    family_bp,
+    minor_safeguards_bp,
+    general_growth_bp,
+    messages_bp,
+    notifications_bp,
+    profile_bp,
+    progress_summary_bp,
+    parent_assessments_bp,
+    assessments_bp,
+    cards_bp,
+    checkins_bp,
+    consent_bp,
+    courses_bp,
+    privacy_bp,
+    product_events_bp,
+    programs_bp,
+    reports_bp,
+    training_plan_bp,
+    insights_bp,
+    thermometer_anchors_bp,
+    deep_report_bp,
+    commerce_bp,
+    content_map_bp,
+)
+INTERNAL_ADMIN_BLUEPRINT_MODULES = [
+    "admin",
+    "content_review",
+    "risk_review",
+    "research_workspace",
+    "research_access",
+    "research_analysis",
+    "research_methodology",
+    "offline_benchmarks",
+    "reliability",
+    "ux_governance",
+    "operations_governance",
+    "security_controls",
+    "supervision",
+    "therapeutic_assessment",
+    "supportive_review",
+    "feedback_ledger",
+    "showcase_access",
+    "text_analysis",
+    "task37_contracts",
 ]
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -155,8 +201,11 @@ class SafeHomeJSONProvider(DefaultJSONProvider):
         return json.dumps(obj, **kwargs)
 
 
-def check_content_health(content_dir) -> dict:
-    missing_files = [filename for filename in REQUIRED_CONTENT_FILES if not (content_dir / filename).exists()]
+def check_content_health(content_dir, deployment_channel="public_2c") -> dict:
+    required_files = CORE_2C_CONTENT_FILES
+    if deployment_channel == "internal_admin":
+        required_files = REQUIRED_CONTENT_FILES
+    missing_files = [filename for filename in required_files if not (content_dir / filename).exists()]
     versions = {}
     for filename in ["assessment_worksheets.json", "scales_catalog.json", "training_cards.json"]:
         path = content_dir / filename
@@ -171,7 +220,7 @@ def check_content_health(content_dir) -> dict:
     invalid_profile_artifacts = []
     ungoverned_profile_models = []
     profiles_dir = content_dir / "profiles"
-    if profiles_dir.exists():
+    if deployment_channel == "internal_admin" and profiles_dir.exists():
         for path in profiles_dir.glob("*.json"):
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
@@ -285,7 +334,7 @@ def create_app(
     app.config.from_object(config_class)
     if config_overrides:
         app.config.update(config_overrides)
-        for name in ("DB_PROVIDER", "DATABASE_PATH"):
+        for name in ("DB_PROVIDER", "DATABASE_PATH", "DEPLOYMENT_CHANNEL"):
             explicit_name = f"{name}_EXPLICIT"
             if name in config_overrides and explicit_name not in config_overrides:
                 app.config[explicit_name] = bool(config_overrides[name])
@@ -320,60 +369,16 @@ def create_app(
         warm_parsed_content_cache()
     app.extensions["safehome_build_identity"] = load_build_identity(app.config["CONTENT_DIR"])
 
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(ai_qa_bp)
-    app.register_blueprint(goals_bp)
-    app.register_blueprint(journey_bp)
-    app.register_blueprint(home_bp)
-    app.register_blueprint(perfectionism_bp)
-    app.register_blueprint(diaries_bp)
-    app.register_blueprint(emotion_thermometer_bp)
-    load_compiled_rules()
-    app.register_blueprint(safety_bp)
-    app.register_blueprint(feedback_bp)
-    app.register_blueprint(feedback_ledger_bp)
-    app.register_blueprint(family_bp)
-    app.register_blueprint(minor_safeguards_bp)
-    app.register_blueprint(general_growth_bp)
-    app.register_blueprint(messages_bp)
-    app.register_blueprint(notifications_bp)
-    app.register_blueprint(offline_benchmarks_bp)
-    app.register_blueprint(research_methodology_bp)
-    app.register_blueprint(task37_contracts_bp)
-    app.register_blueprint(research_access_bp)
-    app.register_blueprint(research_analysis_bp)
-    app.register_blueprint(reliability_bp)
-    app.register_blueprint(ux_governance_bp)
-    app.register_blueprint(operations_governance_bp)
-    app.register_blueprint(security_controls_bp)
-    app.register_blueprint(profile_bp)
-    app.register_blueprint(progress_summary_bp)
-    app.register_blueprint(parent_assessments_bp)
-    app.register_blueprint(assessments_bp)
-    app.register_blueprint(cards_bp)
-    app.register_blueprint(checkins_bp)
-    app.register_blueprint(consent_bp)
-    app.register_blueprint(content_review_bp)
-    app.register_blueprint(courses_bp)
-    app.register_blueprint(privacy_bp)
-    app.register_blueprint(product_events_bp)
-    app.register_blueprint(risk_review_bp)
-    app.register_blueprint(programs_bp)
-    app.register_blueprint(reports_bp)
-    app.register_blueprint(showcase_access_bp)
-    app.register_blueprint(relationship_pilot_bp)
-    app.register_blueprint(research_workspace_bp)
-    app.register_blueprint(supervision_bp)
-    app.register_blueprint(text_analysis_bp)
-    app.register_blueprint(training_plan_bp)
-    app.register_blueprint(therapeutic_assessment_bp)
-    app.register_blueprint(supportive_review_bp)
-    app.register_blueprint(admin_bp)
-    app.register_blueprint(insights_bp)
-    app.register_blueprint(thermometer_anchors_bp)
-    app.register_blueprint(deep_report_bp)
-    app.register_blueprint(commerce_bp)
-    app.register_blueprint(content_map_bp)
+    for blueprint in CORE_2C_BLUEPRINTS:
+        app.register_blueprint(blueprint)
+    channel = effective_deployment_channel(app.config)
+    if channel["deployment_channel"] == "internal_admin":
+        for module_name in INTERNAL_ADMIN_BLUEPRINT_MODULES:
+            app.register_blueprint(import_module(f"routes.{module_name}").bp)
+    elif channel["supervision_enabled"]:
+        app.register_blueprint(import_module("routes.supervision").bp)
+    with app.app_context():
+        load_compiled_rules()
 
     @app.before_request
     def begin_request_trace():
@@ -509,7 +514,7 @@ def create_app(
 
 def build_readiness_payload(app: Flask) -> dict:
     database = check_database_health()
-    content = check_content_health(app.config["CONTENT_DIR"])
+    content = check_content_health(app.config["CONTENT_DIR"], app.config["DEPLOYMENT_CHANNEL"])
     build = load_build_identity(app.config["CONTENT_DIR"])
     deployment = deployment_consistency(build, database, str(app.config.get("APP_ENV") or ""))
     protected = protected_runtime_components()

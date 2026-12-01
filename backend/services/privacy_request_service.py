@@ -12,13 +12,22 @@ from datetime import datetime, timedelta, timezone
 from flask import current_app, has_app_context
 
 from config import Config
-from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import get_connection, json_dumps, json_loads, list_database_columns, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.consent_service import (
     append_consent_event,
     is_verified_participant_event,
     latest_consent_event,
 )
 from services.schema_migration_service import apply_pending_schema_migrations
+
+
+RETIRED_PRIVACY_TABLES = frozenset({
+    "ai_qa_sessions", "ai_qa_messages", "ai_qa_feedback", "ai_qa_safety_events",
+    "ai_qa_provider_events", "ai_capability_decisions",
+    "relationship_pilot_enrollments", "relationship_screening_reports", "relationship_pilot_tasks",
+    "relationship_research_notes", "relationship_narratives", "relationship_longitudinal_entries",
+    "relationship_hypothesis_feedback",
+})
 
 
 SELF_DELETE_COOLING_OFF_DAYS = 7
@@ -281,6 +290,8 @@ def research_authorized_filter(conn=None, column: str = "user_id") -> tuple[str,
 
 def export_participant_privacy_summary(user_id: str) -> dict:
     def count_for_user(conn, table: str) -> int:
+        if table in RETIRED_PRIVACY_TABLES:
+            return _table_count(conn, table, user_id)
         row = conn.execute(f"SELECT COUNT(*) AS count FROM {table} WHERE user_id = ?", (user_id,)).fetchone()
         return int(row["count"]) if row else 0
 
@@ -318,11 +329,7 @@ def export_participant_privacy_summary(user_id: str) -> dict:
                 "parent_assessments": count_for_user(conn, "parent_assessment_submissions"),
                 "supervision": count_for_user(conn, "supervision_requests"),
                 "ai_qa_sessions": count_for_user(conn, "ai_qa_sessions"),
-                "ai_capability_decisions": _count(
-                    conn,
-                    "SELECT COUNT(*) AS count FROM ai_capability_decisions WHERE actor_id = ?",
-                    (user_id,),
-                ),
+                "ai_capability_decisions": _table_count(conn, "ai_capability_decisions", user_id),
             },
             "consent_status": [_latest_consent_status(conn, user_id, consent_type) for consent_type in CONSENT_TYPES_FOR_STATUS],
             "consent_history": consent_rows,
@@ -705,6 +712,8 @@ def _count(conn, sql: str, params: tuple) -> int:
 
 
 def _table_count(conn, table: str, user_id: str) -> int:
+    if table in RETIRED_PRIVACY_TABLES and not list_database_columns(conn, table):
+        return 0
     if table == "ai_capability_decisions":
         return _count(
             conn,
@@ -736,6 +745,8 @@ def _table_count(conn, table: str, user_id: str) -> int:
     if table == "profile_reviews":
         return _count(conn, "SELECT COUNT(*) AS count FROM profile_reviews WHERE profile_id IN (SELECT id FROM student_profiles WHERE user_id = ?)", (user_id,))
     if table == "relationship_research_notes":
+        if not list_database_columns(conn, "relationship_pilot_enrollments"):
+            return 0
         return _count(conn, "SELECT COUNT(*) AS count FROM relationship_research_notes WHERE enrollment_id IN (SELECT id FROM relationship_pilot_enrollments WHERE user_id = ?)", (user_id,))
     case_linked_tables = {
         "therapeutic_assessment_feedback_versions",
@@ -899,6 +910,8 @@ def approve_privacy_execution(request_id: str, actor: dict, scope_hash: str, pol
 def _delete_table_rows(
     conn, table: str, user_id: str, replacement_user_id: str | None = None
 ) -> int:
+    if table in RETIRED_PRIVACY_TABLES and not list_database_columns(conn, table):
+        return 0
     if table == "ai_capability_decisions":
         return conn.execute(
             "UPDATE ai_capability_decisions SET actor_id = ? WHERE actor_id = ?",
@@ -938,6 +951,8 @@ def _delete_table_rows(
     if table == "profile_reviews":
         return conn.execute("DELETE FROM profile_reviews WHERE profile_id IN (SELECT id FROM student_profiles WHERE user_id = ?)", (user_id,)).rowcount
     if table == "relationship_research_notes":
+        if not list_database_columns(conn, "relationship_pilot_enrollments"):
+            return 0
         return conn.execute("DELETE FROM relationship_research_notes WHERE enrollment_id IN (SELECT id FROM relationship_pilot_enrollments WHERE user_id = ?)", (user_id,)).rowcount
     case_linked_tables = {
         "therapeutic_assessment_feedback_versions",

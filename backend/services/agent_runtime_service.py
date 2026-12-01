@@ -16,7 +16,6 @@ from typing import Any
 
 from config import Config
 from database import get_connection, json_dumps, new_id, now_iso, write_audit_log
-from services.rag_v2_service import retrieve_published_content_v2
 from services.redis_service import health as redis_health, settings as redis_settings
 from services.schema_migration_service import migration_manifest
 from services.mysql_pool_runtime import status as mysql_pool_status
@@ -104,7 +103,8 @@ def _safe_runtime_config() -> dict:
             "settings": redis_settings(),
         },
         "rag": {
-            "v2_enabled": os.environ.get("RAG_V2_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"},
+            "v2_enabled": False,
+            "retired": True,
             "embedding": embedding_status(),
         },
         "agent": public_policy(),
@@ -114,12 +114,14 @@ def _safe_runtime_config() -> dict:
 
 def _tool_map() -> dict[str, Any]:
     return {
-        "knowledge.search": lambda arguments: retrieve_published_content_v2(
-            str(arguments.get("query") or ""),
-            int(arguments.get("limit") or 4),
-            method=str(arguments.get("method") or "rrf"),
-            audience="researcher",
-        ),
+        "knowledge.search": lambda arguments: {
+            "items": [],
+            "retired": True,
+            "query": str(arguments.get("query") or ""),
+            "limit": int(arguments.get("limit") or 4),
+            "method": str(arguments.get("method") or "rrf"),
+            "notice": "RAG v2 retrieval service retired in W6-01.",
+        },
         "runtime.config": lambda arguments: _safe_runtime_config(),
         "schema.migrations": lambda arguments: {"migrations": migration_manifest(), "mutated": False},
     }

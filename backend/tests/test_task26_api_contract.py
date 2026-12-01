@@ -21,6 +21,7 @@ def _fresh_app(tmp_path, monkeypatch):
         if name in {"app", "config", "database", "models"} or name.startswith("routes.") or name.startswith("services."):
             sys.modules.pop(name, None)
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "task26.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     return __import__("app").app
@@ -80,7 +81,7 @@ def test_parent_2c_contract_excludes_internal_endpoints():
         ("POST", "/api/diaries"), ("POST", "/api/feedback/generate"),
         ("GET", "/api/cards/recommend"), ("POST", "/api/checkins"),
         ("GET", "/api/weekly-report"), ("POST", "/api/privacy/delete-my-data"),
-        ("POST", "/api/supportive-review/reviews"),
+        ("GET", "/api/home/bootstrap"), ("POST", "/api/emotion-thermometer"),
     } <= operations
 
 
@@ -91,7 +92,7 @@ def test_contract_cli_checks_selected_artifacts(tmp_path, monkeypatch, audience)
     for name in ["CONTRACT_PATH", "TS_PATH", "PARENT_2C_PATH", "DOC_PATH"]:
         monkeypatch.setattr(builder, name, tmp_path / getattr(builder, name).name)
     monkeypatch.setattr(builder, "ROOT", tmp_path)
-    monkeypatch.setattr(builder, "_load_runtime_app", lambda: nullcontext(None))
+    monkeypatch.setattr(builder, "_load_runtime_app", lambda deployment_channel="internal_admin": nullcontext(None))
     monkeypatch.setattr(builder, "build_contract", lambda app: contract)
     arguments = ["build_api_contract.py"] + (["--audience", audience] if audience != "all" else [])
     monkeypatch.setattr(sys, "argv", arguments)
@@ -110,7 +111,7 @@ def test_runtime_contract_database_uses_selected_temp_root_and_cleans_on_error(t
     builder = _load_script("build_api_contract")
     monkeypatch.setattr(builder, "ROOT", tmp_path)
     monkeypatch.setattr(sys, "path", sys.path.copy())
-    monkeypatch.setitem(sys.modules, "app", SimpleNamespace(app=object()))
+    monkeypatch.setitem(sys.modules, "app", SimpleNamespace(app=object(), create_app=lambda **kwargs: object()))
     for name in ["APP_ENV", "DB_PROVIDER", "DATABASE_PATH", "CONTENT_DIR"]:
         monkeypatch.setenv(name, os.environ.get(name, ""))
     monkeypatch.delenv("TMP", raising=False)
@@ -217,16 +218,12 @@ def test_sensitive_http_adapters_delegate_to_deep_services(tmp_path, monkeypatch
     import routes.messages as messages_route
     import routes.privacy as privacy_route
     import routes.research_workspace as research_route
-    import routes.relationship_pilot_routes as relationship_route
 
     assert "conn.execute" not in inspect.getsource(messages_route.list_messages)
     assert "conn.execute" not in inspect.getsource(messages_route.send_researcher_message)
     assert "conn.execute" not in inspect.getsource(privacy_route.consent_status)
     assert "conn.execute" not in inspect.getsource(privacy_route.export_my_data)
     assert "conn.execute" not in inspect.getsource(research_route.get_research_queue)
-    relationship_source = inspect.getsource(relationship_route)
-    for service_name in ["relationship_enrollment_service", "relationship_report_service", "relationship_growth_service"]:
-        assert service_name in relationship_source
 
 
 def test_shared_web_and_miniprogram_endpoint_literals_are_registered():

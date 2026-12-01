@@ -1,7 +1,7 @@
 """Deep message domain service; HTTP adapters only resolve actors and inputs."""
 
 from database import get_connection, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
-from services.relationship_pilot_common import RelationshipPilotError, ensure_researcher_assignment
+from services.relationship_enrollment_service import RelationshipPilotError, ensure_researcher_assignment
 from services.risk_service import check_text_risk
 
 

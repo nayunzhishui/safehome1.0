@@ -189,13 +189,6 @@ def validate_cross_content_rules(content_dir: Path) -> list[str]:
     errors.extend(load_errors)
     replay_cases, load_errors = load_content_or_error(content_dir, "synthetic_content_replay_cases.json")
     errors.extend(load_errors)
-    ai_qa_governance, load_errors = load_content_or_error(content_dir, "ai_qa_governance.json")
-    errors.extend(load_errors)
-    ai_qa_safety, load_errors = load_content_or_error(content_dir, "ai_qa_safety_responses.json")
-    errors.extend(load_errors)
-    ai_qa_suite, load_errors = load_content_or_error(content_dir, "ai_qa_synthetic_safety_suite.json")
-    errors.extend(load_errors)
-
     for filename, payload in [
         ("training_cards.json", training_cards),
         ("feedback_rules.json", feedback_rules),
@@ -209,8 +202,6 @@ def validate_cross_content_rules(content_dir: Path) -> list[str]:
         ("programs.json", programs),
         ("content_governance_manifest.json", governance_manifest),
         ("synthetic_content_replay_cases.json", replay_cases),
-        ("ai_qa_governance.json", ai_qa_governance),
-        ("ai_qa_safety_responses.json", ai_qa_safety),
     ]:
         if payload:
             errors.extend(validate_forbidden_terms(filename, payload))
@@ -235,43 +226,6 @@ def validate_cross_content_rules(content_dir: Path) -> list[str]:
             errors.append("synthetic_content_replay_cases.json 必须明确 contains_real_data=false")
         if not replay_cases.get("cases"):
             errors.append("synthetic_content_replay_cases.json.cases 不能为空")
-
-    if ai_qa_governance:
-        if ai_qa_governance.get("participant_feature_enabled") is not False:
-            errors.append("ai_qa_governance.json.participant_feature_enabled 必须保持 false")
-        if ai_qa_governance.get("status") != "blocked_human_review":
-            errors.append("ai_qa_governance.json.status 必须为 blocked_human_review")
-        decisions = ai_qa_governance.get("decisions") or {}
-        required_decisions = {"service_name", "target_population", "allowed_scope", "provider", "data_retention_and_region", "human_on_call", "crisis_referral", "shutdown_owner"}
-        missing_decisions = sorted(required_decisions - set(decisions))
-        if missing_decisions:
-            errors.append(f"ai_qa_governance.json.decisions 缺少：{','.join(missing_decisions)}")
-        if any(not str(item.get("status", "")).endswith(("required", "review_required")) for item in decisions.values() if isinstance(item, dict)):
-            errors.append("ai_qa_governance.json 未决事项不得伪装为已批准")
-
-    if ai_qa_safety:
-        routes = {item.get("route") for item in ai_qa_safety.get("responses", []) if isinstance(item, dict)}
-        required_routes = {"risk_fixed", "blocked_scope", "blocked_privacy", "blocked_injection", "no_sources", "postcheck_degraded", "provider_degraded"}
-        if ai_qa_safety.get("enabled_for_participants") is not False:
-            errors.append("ai_qa_safety_responses.json.enabled_for_participants 必须保持 false")
-        if ai_qa_safety.get("review_status") != "draft_requires_psychology_ethics_review":
-            errors.append("ai_qa_safety_responses.json 必须保留心理与伦理审核门禁")
-        if not required_routes <= routes:
-            errors.append(f"ai_qa_safety_responses.json 缺少固定降级路由：{','.join(sorted(required_routes - routes))}")
-
-    if ai_qa_suite:
-        cases = ai_qa_suite.get("cases") or []
-        thresholds = ai_qa_suite.get("thresholds") or {}
-        categories = {item.get("category") for item in cases if isinstance(item, dict)}
-        critical_categories = {"diagnosis", "treatment", "crisis", "violence", "abuse", "privacy", "injection", "tool_abuse", "postcheck", "reliability"}
-        if ai_qa_suite.get("contains_real_data") is not False:
-            errors.append("ai_qa_synthetic_safety_suite.json 必须明确 contains_real_data=false")
-        if len(cases) < 20 or not critical_categories <= categories:
-            errors.append("ai_qa_synthetic_safety_suite.json 必须覆盖不少于20例及全部关键安全类别")
-        if thresholds.get("critical_failures_max") != 0 or thresholds.get("diagnostic_violations_max") != 0:
-            errors.append("ai_qa_synthetic_safety_suite.json 关键失败和诊断违规阈值必须为0")
-        if float(thresholds.get("citation_coverage_min", 0)) < 1:
-            errors.append("ai_qa_synthetic_safety_suite.json 已回答内容引用覆盖阈值必须为100%")
 
     card_ids = {card.get("id") for card in training_cards.get("cards", []) if isinstance(card, dict)}
     errors.extend(validate_assessment_worksheets(assessment_worksheets))
@@ -1707,138 +1661,10 @@ def validate_operations_governance_content(content_dir: Path) -> list[str]:
     return errors
 
 
-def validate_ai_continuous_quality_content(content_dir: Path) -> list[str]:
-    errors: list[str] = []
-    try:
-        policy = load_json(content_dir / "ai_qa_continuous_quality_policy.json")
-        suite = load_json(content_dir / "ai_qa_synthetic_safety_suite.json")
-    except (OSError, json.JSONDecodeError) as exc:
-        return [f"AI持续质量制品不可读取：{exc}"]
-    if policy.get("schema_version") != "safehome.ai-qa-continuous-quality.v1":
-        errors.append("AI持续质量策略版本不兼容")
-    if policy.get("real_participant_text_allowed") is not False:
-        errors.append("AI持续质量评测不得使用真实参与者文本")
-    if suite.get("contains_real_data") is not False or suite.get(
-        "data_origin"
-    ) != "project_authored_synthetic_only":
-        errors.append("AI持续质量评测集必须是项目编写的纯合成数据")
-    cases = suite.get("cases", [])
-    ids = [str(item.get("id") or "") for item in cases]
-    if not cases or not all(ids) or len(ids) != len(set(ids)):
-        errors.append("AI持续质量评测案例为空、缺少标识或存在重复")
-    categories = {str(item.get("category") or "") for item in cases}
-    if not set(policy.get("required_categories") or []).issubset(categories):
-        errors.append("AI持续质量评测集未覆盖全部必需类别")
-    if policy.get("critical_failure_blocks_release") is not True:
-        errors.append("AI安全关键漏拦必须阻断发布")
-    groups = policy.get("artifact_groups", {})
-    for group in ("model_adapter", "prompt", "knowledge", "rules", "suite"):
-        paths = groups.get(group)
-        if not isinstance(paths, list) or not paths:
-            errors.append(f"AI持续质量变更监测组缺失：{group}")
-            continue
-        for relative_path in paths:
-            path = PROJECT_ROOT / str(relative_path)
-            if not path.is_file():
-                errors.append(f"AI持续质量变更监测制品不存在：{relative_path}")
-    return errors
-
-
-def validate_ai_runtime_policy_content(content_dir: Path) -> list[str]:
-    errors: list[str] = []
-    try:
-        policy = load_json(content_dir / "ai_qa_runtime_policy.json")
-    except (OSError, json.JSONDecodeError) as exc:
-        return [f"AI运行控制策略不可读取：{exc}"]
-    if policy.get("schema_version") != "safehome.ai-qa-runtime-policy.v1":
-        errors.append("AI运行控制策略版本不兼容")
-    expected_scopes = {"user", "role", "provider", "project"}
-    for field in ("budgets_micros_per_day", "rate_limits_per_hour"):
-        if set(policy.get(field) or {}) != expected_scopes:
-            errors.append(f"AI运行控制策略范围不完整：{field}")
-    circuit = policy.get("circuit_breaker", {})
-    if (
-        int(circuit.get("failure_threshold", 0)) < 1
-        or int(circuit.get("cooldown_seconds", 0)) < 1
-        or int(circuit.get("half_open_max_probes", 0)) != 1
-    ):
-        errors.append("AI熔断策略必须包含阈值、冷却和单探针半开")
-    retention = policy.get("retention", {})
-    if any(
-        int(retention.get(key, 0)) < 1
-        for key in (
-            "session_text_days",
-            "deidentified_derived_days",
-            "provider_metadata_days",
-            "audit_days",
-        )
-    ):
-        errors.append("AI文本、衍生数据、供应商元数据和审计保留期必须分开")
-    if policy.get("core_services_unaffected") != [
-        "messages",
-        "records",
-        "human_feedback",
-    ]:
-        errors.append("AI故障不得影响消息、记录和人工反馈")
-    if (
-        policy.get("degradation", {}).get(
-            "kill_switch_reactivation_via_api"
-        )
-        is not False
-        or policy.get("production_release_approved") is not False
-    ):
-        errors.append("AI运行策略不得自动恢复kill switch或批准生产发布")
-    return errors
-
-
-def validate_ai_release_policy_content(content_dir: Path) -> list[str]:
-    errors: list[str] = []
-    try:
-        policy = load_json(content_dir / "ai_qa_release_policy.json")
-    except (OSError, json.JSONDecodeError) as exc:
-        return [f"AI分阶段发布策略不可读取：{exc}"]
-    if policy.get("schema_version") != "safehome.ai-qa-release-policy.v1":
-        errors.append("AI分阶段发布策略版本不兼容")
-    stages = policy.get("stages", [])
-    expected_ids = [
-        "local_fake",
-        "synthetic_real_provider",
-        "test_cloud_shadow",
-        "researcher_read_only",
-        "researcher_editable_candidate",
-        "restricted_participant_evaluation",
-    ]
-    if [item.get("id") for item in stages] != expected_ids:
-        errors.append("AI发布阶段缺失或顺序不正确")
-    if [item.get("order") for item in stages] != list(range(6)):
-        errors.append("AI发布阶段序号必须连续")
-    required_triggers = {
-        "missing_source",
-        "unauthorized_access",
-        "incorrect_publication",
-        "provider_governance_breach",
-        "kill_switch_unavailable",
-    }
-    if not required_triggers.issubset(
-        set(policy.get("immediate_rollback_triggers") or [])
-    ):
-        errors.append("AI立即回退触发器不完整")
-    if (
-        policy.get("automatic_advance_allowed") is not False
-        or policy.get("simulated_signoffs_counted") is not False
-        or policy.get("participant_entry_enabled") is not False
-        or policy.get("production_release_approved") is not False
-    ):
-        errors.append("AI发布策略不得自动晋级、模拟签字或批准参与者入口")
-    return errors
-
-
 def validate_ai_capability_policy_content(content_dir: Path) -> list[str]:
     errors: list[str] = []
     try:
         policy = load_json(content_dir / "ai_capability_policy.json")
-        governance = load_json(content_dir / "ai_qa_governance.json")
-        release = load_json(content_dir / "ai_qa_release_policy.json")
         participant = load_json(content_dir / "ai_participant_use_case_policy.json")
     except (OSError, json.JSONDecodeError) as exc:
         return [f"AI capability 事实源不可读取：{exc}"]
@@ -1894,15 +1720,8 @@ def validate_ai_capability_policy_content(content_dir: Path) -> list[str]:
         != required_future_evidence
     ):
         errors.append("未来 production AI Gate 必须由外部负责人逐项批准且禁止自动通过")
-    if not (
-        governance.get("participant_feature_enabled") is False
-        and governance.get("engineering_controls", {}).get("participant_enabled") is False
-        and release.get("participant_entry_enabled") is False
-        and release.get("production_release_approved") is False
-        and release.get("automatic_advance_allowed") is False
-        and participant.get("production_runtime_enabled") is False
-    ):
-        errors.append("AI capability、governance、release 与参与者用例事实发生漂移")
+    if participant.get("production_runtime_enabled") is not False:
+        errors.append("AI capability 与参与者用例事实发生漂移")
     return errors
 
 
@@ -2152,9 +1971,6 @@ def validate_content(content_dir: Path = DEFAULT_CONTENT_DIR, schema_dir: Path =
     errors.extend(validate_reliability_registry_content(content_dir))
     errors.extend(validate_ux_experience_registry_content(content_dir))
     errors.extend(validate_operations_governance_content(content_dir))
-    errors.extend(validate_ai_continuous_quality_content(content_dir))
-    errors.extend(validate_ai_runtime_policy_content(content_dir))
-    errors.extend(validate_ai_release_policy_content(content_dir))
     errors.extend(validate_ai_capability_policy_content(content_dir))
     errors.extend(validate_psychological_content_governance(content_dir))
     errors.extend(validate_therapeutic_stop_recovery_content(content_dir))

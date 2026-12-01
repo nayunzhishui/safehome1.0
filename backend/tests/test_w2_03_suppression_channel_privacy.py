@@ -212,7 +212,7 @@ def test_channel_isolation_public_2c_vs_contracted_2b_batch(tmp_path, monkeypatc
     assert resp_prod.status_code == 404
     assert resp_prod.get_json()["error"]["code"] == "not_found"
 
-    # 3) contracted_2b_batch missing ANY of the 3 preconditions -> 403 supervision_preconditions_unmet.
+    # 3) Incomplete contracted_2b_batch deployments do not register supervision.
     incomplete_configs = [
         {"DEPLOYMENT_CHANNEL": "contracted_2b_batch", "HUMAN_REVIEW_QUEUE_ENABLED": "0", "DUTY_SUPERVISOR_ROSTER_CONFIGURED": "1", "SIGNED_EMERGENCY_PROTOCOL_ID": "PROTO-001"},
         {"DEPLOYMENT_CHANNEL": "contracted_2b_batch", "HUMAN_REVIEW_QUEUE_ENABLED": "1", "DUTY_SUPERVISOR_ROSTER_CONFIGURED": "0", "SIGNED_EMERGENCY_PROTOCOL_ID": "PROTO-001"},
@@ -229,8 +229,8 @@ def test_channel_isolation_public_2c_vs_contracted_2b_batch(tmp_path, monkeypatc
         client_bad = app_bad.test_client()
         _, _, hdr_bad = _register(client_bad, f"w203-bad2b-{idx}")
         resp_bad = client_bad.post("/api/supervision", headers=hdr_bad, json={"message": "需要人工督导"})
-        assert resp_bad.status_code == 403
-        assert resp_bad.get_json()["error"]["code"] == "supervision_preconditions_unmet"
+        assert resp_bad.status_code == 404
+        assert "supervision" not in app_bad.blueprints
 
     # 4) contracted_2b_batch with all 3 preconditions -> allowed (201) + risk engine marks human review.
     app_ok = _fresh_app(
@@ -511,4 +511,3 @@ def test_admin_privacy_execution_never_updates_audit_logs_and_keeps_chain_valid(
         assert chain["ok"] is True, chain
         assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action = 'privacy_account_deleted_redaction'").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM emotion_diaries WHERE user_id = ?", (owner_id,)).fetchone()[0] == 0
-

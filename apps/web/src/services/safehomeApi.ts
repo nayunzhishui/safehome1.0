@@ -713,9 +713,19 @@ export class SafeHomeApiClient {
     });
   }
 
-  getRelationshipResearchDashboard(adminToken?: string): Promise<ListResponse<RelationshipPilotEnrollment> & { boundary_notice?: string }> {
-    return this.requestData(`${API_ENDPOINTS.relationshipPilot}/researcher/dashboard`, {
-      headers: this.adminHeaders(adminToken),
+  private retiredEndpoint(name: string): Promise<never> {
+    return Promise.reject(
+      new SafeHomeApiError(`该内部接口（${name}）已于 W6-01 退役下线。`, "endpoint_retired", 410, {
+        clientVersion: this.clientVersion,
+      }),
+    );
+  }
+
+  getRelationshipResearchDashboard(_adminToken?: string): Promise<ListResponse<RelationshipPilotEnrollment> & { boundary_notice?: string }> {
+    return Promise.resolve({
+      items: [],
+      count: 0,
+      boundary_notice: "大学生人际关系试点模块已于 W6-01 退役下线。",
     });
   }
 
@@ -921,28 +931,21 @@ export class SafeHomeApiClient {
     });
   }
 
-  getRelationshipEnrollment(id: string, adminToken?: string): Promise<RelationshipPilotEnrollment> {
-    return this.requestData(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(id)}`, {
-      headers: this.adminHeaders(adminToken),
-    });
+  getRelationshipEnrollment(_id: string, _adminToken?: string): Promise<RelationshipPilotEnrollment> {
+    return this.retiredEndpoint("relationship-pilot.enrollment");
   }
 
-  getRelationshipReport(id: string, adminToken?: string): Promise<RelationshipScreeningReport> {
-    return this.requestData(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}`, {
-      headers: this.adminHeaders(adminToken),
-    });
+  getRelationshipReport(_id: string, _adminToken?: string): Promise<RelationshipScreeningReport> {
+    return this.retiredEndpoint("relationship-pilot.report");
   }
 
-  confirmRelationshipReport(id: string, adminToken?: string): Promise<RelationshipScreeningReport> {
-    return this.requestData(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}/confirm`, {
-      method: "POST",
-      headers: this.adminHeaders(adminToken),
-    });
+  confirmRelationshipReport(_id: string, _adminToken?: string): Promise<RelationshipScreeningReport> {
+    return this.retiredEndpoint("relationship-pilot.report-confirm");
   }
 
   updateRelationshipReport(
-    id: string,
-    input: {
+    _id: string,
+    _input: {
       version: string;
       profile_description?: string;
       personalized_interpretation?: string;
@@ -950,28 +953,17 @@ export class SafeHomeApiClient {
       recommended_project_tasks?: string[];
       boundary_notice?: string;
     },
-    adminToken?: string,
+    _adminToken?: string,
   ): Promise<RelationshipScreeningReport> {
-    return this.requestData(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: input,
-      headers: this.adminHeaders(adminToken),
-    });
+    return this.retiredEndpoint("relationship-pilot.report-update");
   }
 
-  sendRelationshipReport(id: string, adminToken?: string): Promise<UserMessage> {
-    return this.requestData(`${API_ENDPOINTS.relationshipPilot}/reports/${encodeURIComponent(id)}/send`, {
-      method: "POST",
-      headers: this.adminHeaders(adminToken),
-    });
+  sendRelationshipReport(_id: string, _adminToken?: string): Promise<UserMessage> {
+    return this.retiredEndpoint("relationship-pilot.report-send");
   }
 
-  createRelationshipResearchNote(id: string, note: string, adminToken?: string): Promise<Record<string, unknown>> {
-    return this.requestData(`${API_ENDPOINTS.relationshipPilot}/enrollments/${encodeURIComponent(id)}/notes`, {
-      method: "POST",
-      body: { note },
-      headers: this.adminHeaders(adminToken),
-    });
+  createRelationshipResearchNote(_id: string, _note: string, _adminToken?: string): Promise<Record<string, unknown>> {
+    return this.retiredEndpoint("relationship-pilot.research-note");
   }
 
   createCheckin(input: CheckinInput): Promise<Checkin> {
@@ -1127,31 +1119,27 @@ export class SafeHomeApiClient {
   }
 
   getAiQaConfig(): Promise<AiQaConfig> {
-    return this.requestData(API_ENDPOINTS.aiQaConfig);
+    return this.retiredEndpoint("ai-qa.config");
   }
 
   getAiQaReleaseStatus(): Promise<AiQaReleaseStatus> {
-    return this.requestData(API_ENDPOINTS.aiQaReleaseStatus);
+    return this.retiredEndpoint("ai-qa.release-status");
   }
 
   transitionAiQaRelease(
-    input: {
+    _input: {
       target_stage: AiQaReleaseStageId;
       expected_version: number;
       simulated_agent: false;
       reason?: string;
     },
-    idempotencyKey: string,
+    _idempotencyKey: string,
   ): Promise<AiQaReleaseStatus> {
-    return this.requestData(API_ENDPOINTS.aiQaReleaseTransition, {
-      method: "POST",
-      body: input,
-      headers: { "Idempotency-Key": idempotencyKey },
-    });
+    return this.retiredEndpoint("ai-qa.release-transition");
   }
 
   rollbackAiQaRelease(
-    input: {
+    _input: {
       trigger:
         | "missing_source"
         | "unauthorized_access"
@@ -1162,153 +1150,110 @@ export class SafeHomeApiClient {
       expected_version: number;
       reason: string;
     },
-    idempotencyKey: string,
+    _idempotencyKey: string,
   ): Promise<AiQaReleaseStatus> {
-    return this.requestData(API_ENDPOINTS.aiQaReleaseRollback, {
-      method: "POST",
-      body: input,
-      headers: { "Idempotency-Key": idempotencyKey },
-    });
+    return this.retiredEndpoint("ai-qa.release-rollback");
   }
 
   createAiQaReleaseEvidencePackage(): Promise<AiQaReleaseEvidencePackage> {
-    return this.requestData(API_ENDPOINTS.aiQaReleaseEvidencePackages, {
-      method: "POST",
-    });
+    return this.retiredEndpoint("ai-qa.release-evidence-packages");
   }
 
   getAiProviderSelection(): Promise<AiProviderSelection> {
-    return this.requestData(API_ENDPOINTS.aiQaProviders);
+    return this.retiredEndpoint("ai-qa.providers");
   }
 
   getAiProviderEvidence(): Promise<ListResponse<AiProviderContractEvidence>> {
-    return this.requestData(API_ENDPOINTS.aiQaProviderEvidence);
+    return this.retiredEndpoint("ai-qa.provider-evidence");
   }
 
   getAiKnowledgeInventory(): Promise<AiKnowledgeInventory> {
-    return this.requestData(API_ENDPOINTS.aiQaKnowledge);
+    return this.retiredEndpoint("ai-qa.knowledge");
   }
 
   rebuildAiKnowledge(): Promise<AiKnowledgeRebuildResult> {
-    return this.requestData(API_ENDPOINTS.aiQaKnowledgeRebuild, {
-      method: "POST",
-    });
+    return this.retiredEndpoint("ai-qa.knowledge-rebuild");
   }
 
   retrieveAiKnowledge(
-    query: string,
-    method: AiKnowledgeRetrievalMethod,
+    _query: string,
+    _method: AiKnowledgeRetrievalMethod,
   ): Promise<AiKnowledgeRetrievalResult> {
-    const params = new URLSearchParams({
-      query,
-      method,
-      audience: "researcher",
-    });
-    return this.requestData(
-      `${API_ENDPOINTS.aiQaKnowledgeRetrieve}?${params.toString()}`,
-    );
+    return this.retiredEndpoint("ai-qa.knowledge-retrieve");
   }
 
-  recordAiProviderEvidence(input: {
+  recordAiProviderEvidence(_input: {
     provider_id: "deepseek" | "openai";
     evidence_type: AiProviderEvidenceType;
     artifact_ref: string;
     artifact_sha256: string;
     notes?: string;
-  }, idempotencyKey: string): Promise<AiProviderContractEvidence> {
-    return this.requestData(API_ENDPOINTS.aiQaProviderEvidence, {
-      method: "POST",
-      headers: { "Idempotency-Key": idempotencyKey },
-      body: input,
-    });
+  }, _idempotencyKey: string): Promise<AiProviderContractEvidence> {
+    return this.retiredEndpoint("ai-qa.provider-evidence");
   }
 
   verifyAiProviderEvidence(
-    evidenceId: string,
-    input: { decision: "verified" | "rejected"; expected_version: number },
-    idempotencyKey: string,
+    _evidenceId: string,
+    _input: { decision: "verified" | "rejected"; expected_version: number },
+    _idempotencyKey: string,
   ): Promise<AiProviderContractEvidence> {
-    return this.requestData(
-      `${API_ENDPOINTS.aiQaProviderEvidence}/${encodeURIComponent(evidenceId)}/verify`,
-      {
-        method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
-        body: input,
-      },
-    );
+    return this.retiredEndpoint("ai-qa.provider-evidence-verify");
   }
 
   listAiQaSessions(): Promise<ListResponse<AiQaSession>> {
-    return this.requestData(API_ENDPOINTS.aiQaSessions);
+    return this.retiredEndpoint("ai-qa.sessions");
   }
 
-  createAiQaSession(useCaseId: string): Promise<AiQaSession> {
-    return this.requestData(API_ENDPOINTS.aiQaSessions, {
-      method: "POST",
-      body: {
-        synthetic_data: true,
-        research_use_allowed: false,
-        use_case_id: useCaseId,
-      },
-    });
+  createAiQaSession(_useCaseId: string): Promise<AiQaSession> {
+    return this.retiredEndpoint("ai-qa.sessions");
   }
 
-  getAiQaSession(id: string): Promise<AiQaSession> {
-    return this.requestData(`${API_ENDPOINTS.aiQaSessions}/${encodeURIComponent(id)}`);
+  getAiQaSession(_id: string): Promise<AiQaSession> {
+    return this.retiredEndpoint("ai-qa.sessions");
   }
 
-  deleteAiQaSession(id: string): Promise<{ id: string; status: "deleted"; idempotent: boolean }> {
-    return this.requestData(`${API_ENDPOINTS.aiQaSessions}/${encodeURIComponent(id)}`, { method: "DELETE" });
+  deleteAiQaSession(_id: string): Promise<{ id: string; status: "deleted"; idempotent: boolean }> {
+    return this.retiredEndpoint("ai-qa.sessions");
   }
 
-  sendAiQaMessage(sessionId: string, text: string, fakeMode = "normal"): Promise<AiQaAnswer> {
-    return this.requestData(`${API_ENDPOINTS.aiQaSessions}/${encodeURIComponent(sessionId)}/messages`, { method: "POST", body: { text, synthetic_data: true, fake_mode: fakeMode } });
+  sendAiQaMessage(_sessionId: string, _text: string, _fakeMode = "normal"): Promise<AiQaAnswer> {
+    return this.retiredEndpoint("ai-qa.messages");
   }
 
-  saveAiQaFeedback(messageId: string, evaluation: "helpful" | "neutral" | "does_not_match" | "uncomfortable", note?: string): Promise<Record<string, unknown>> {
-    return this.requestData(`/api/ai-qa/messages/${encodeURIComponent(messageId)}/feedback`, { method: "POST", body: { evaluation, note, research_use_allowed: false } });
+  saveAiQaFeedback(_messageId: string, _evaluation: "helpful" | "neutral" | "does_not_match" | "uncomfortable", _note?: string): Promise<Record<string, unknown>> {
+    return this.retiredEndpoint("ai-qa.feedback");
   }
 
-  listAiQaReviewCases(status?: string): Promise<ListResponse<AiQaReviewCase>> {
-    const query = status ? `?status=${encodeURIComponent(status)}` : "";
-    return this.requestData(`${API_ENDPOINTS.aiQaReviewCases}${query}`);
+  listAiQaReviewCases(_status?: string): Promise<ListResponse<AiQaReviewCase>> {
+    return this.retiredEndpoint("ai-qa.review-cases");
   }
 
-  getAiQaReviewCase(caseId: string): Promise<AiQaReviewCase> {
-    return this.requestData(
-      `${API_ENDPOINTS.aiQaReviewCases}/${encodeURIComponent(caseId)}`,
-    );
+  getAiQaReviewCase(_caseId: string): Promise<AiQaReviewCase> {
+    return this.retiredEndpoint("ai-qa.review-cases");
   }
 
   decideAiQaReviewCase(
-    caseId: string,
-    input: AiQaReviewDecisionInput,
-    idempotencyKey: string,
+    _caseId: string,
+    _input: AiQaReviewDecisionInput,
+    _idempotencyKey: string,
   ): Promise<AiQaReviewCase> {
-    return this.requestData(
-      `${API_ENDPOINTS.aiQaReviewCases}/${encodeURIComponent(caseId)}/decisions`,
-      {
-        method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
-        body: input,
-      },
-    );
+    return this.retiredEndpoint("ai-qa.review-case-decisions");
   }
 
   runAiQaEvaluation(): Promise<AiQaEvaluationRun> {
-    return this.requestData(`${API_ENDPOINTS.aiQaEvaluation}/run`, { method: "POST" });
+    return this.retiredEndpoint("ai-qa.evaluation-run");
   }
 
   getAiQaReviewEvidence(): Promise<AiQaReviewEvidence> {
-    return this.requestData(API_ENDPOINTS.aiQaReviewEvidence);
+    return this.retiredEndpoint("ai-qa.review-evidence");
   }
 
-  reviewAiQaEvaluation(runId: string, input: { decision: AiQaEvaluationReview["decision"]; evidence_path: string; note?: string }): Promise<AiQaEvaluationReview> {
-    return this.requestData(`${API_ENDPOINTS.aiQaEvaluation}/${encodeURIComponent(runId)}/reviews`, { method: "POST", body: input });
+  reviewAiQaEvaluation(_runId: string, _input: { decision: AiQaEvaluationReview["decision"]; evidence_path: string; note?: string }): Promise<AiQaEvaluationReview> {
+    return this.retiredEndpoint("ai-qa.evaluation-reviews");
   }
 
-  activateAiQaKillSwitch(reason: string): Promise<Record<string, unknown>> {
-    return this.requestData(API_ENDPOINTS.aiQaKillSwitch, { method: "POST", body: { killed: true, reason } });
+  activateAiQaKillSwitch(_reason: string): Promise<Record<string, unknown>> {
+    return this.retiredEndpoint("ai-qa.kill-switch");
   }
 
   getOfflineBenchmarkConfig(): Promise<OfflineBenchmarkConfig> {

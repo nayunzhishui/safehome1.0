@@ -305,27 +305,20 @@ def test_reliability_registry_cache_reloads_only_on_mtime_change(tmp_path, monke
     assert reads == [path, path]
 
 
-def test_pre_app_bootstrap_defaults_to_no_rag_import(monkeypatch):
+@pytest.mark.parametrize("legacy_flag", [None, "1"])
+def test_pre_app_bootstrap_never_imports_retired_rag(monkeypatch, legacy_flag):
     _clear_backend(monkeypatch)
     bootstrap = importlib.import_module("services.runtime_bootstrap")
-    monkeypatch.delenv("RAG_V2_ENABLED", raising=False)
+    if legacy_flag is None:
+        monkeypatch.delenv("RAG_V2_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("RAG_V2_ENABLED", legacy_flag)
     monkeypatch.setattr(bootstrap, "install_mysql_pool", lambda: {"installed": False})
     original = builtins.__import__
 
     def reject_rag(name, *args, **kwargs):
-        assert name != "services.rag_v2_service", "disabled RAG must not even be imported"
+        assert name != "services.rag_v2_service", "retired RAG must never be imported"
         return original(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", reject_rag)
-    assert bootstrap.install_pre_app()["rag"] == {"installed": False, "reason": "disabled"}
-
-
-def test_pre_app_bootstrap_preserves_explicit_rag_opt_in(monkeypatch):
-    from types import SimpleNamespace
-
-    _clear_backend(monkeypatch)
-    bootstrap = importlib.import_module("services.runtime_bootstrap")
-    monkeypatch.setenv("RAG_V2_ENABLED", "1")
-    monkeypatch.setattr(bootstrap, "install_mysql_pool", lambda: {"installed": False})
-    monkeypatch.setitem(sys.modules, "services.rag_v2_service", SimpleNamespace(install_rag_v2=lambda: {"installed": True}))
-    assert bootstrap.install_pre_app()["rag"] == {"installed": True}
+    assert bootstrap.install_pre_app() == {"mysql_pool": {"installed": False}}

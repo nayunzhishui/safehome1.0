@@ -16,7 +16,13 @@ from types import SimpleNamespace
 from flask import current_app, has_app_context
 
 from config import Config
-from models import IDENTITY_UNIQUE_INDEX_SQL, INDEX_SQL, SCHEMA_SQL
+from models import (
+    CORE_2C_SCHEMA_STATEMENTS,
+    INTERNAL_SCHEMA_STATEMENTS,
+    SCHEMA_SQL,
+    IDENTITY_UNIQUE_INDEX_SQL,
+    INDEX_SQL,
+)
 from services.database_profile_service import (
     granted_privileges,
     public_database_fingerprint,
@@ -24,7 +30,7 @@ from services.database_profile_service import (
 )
 
 
-REQUIRED_HEALTH_TABLES = [
+CORE_2C_HEALTH_TABLES = [
     "user_safety_states",
     "risk_triage_telemetry",
     "users",
@@ -52,12 +58,37 @@ REQUIRED_HEALTH_TABLES = [
     "messages",
     "notification_preferences",
     "notification_deliveries",
-    "research_work_items",
-    "research_work_item_notes",
-    "research_work_item_actions",
     "data_claims",
     "identity_merge_workflows",
     "identity_merge_record_links",
+    "recommendation_snapshots",
+    "privacy_request_actions",
+    "privacy_request_approvals",
+    "privacy_request_executions",
+    "privacy_deletion_tombstones",
+    "content_governance_versions",
+    "content_governance_reviews",
+    "content_governance_releases",
+    "privacy_deletion_verifications",
+    "observability_events",
+    "reliable_jobs",
+    "reliable_job_actions",
+    "feature_flag_versions",
+    "goals",
+    "training_cards",
+    "checkins",
+    "orders",
+    "entitlements",
+    "refunds",
+    "product_events",
+    "family_links",
+    "privacy_requests",
+    "privacy_self_delete_requests",
+]
+INTERNAL_ADMIN_HEALTH_TABLES = [
+    "research_work_items",
+    "research_work_item_notes",
+    "research_work_item_actions",
     "relationship_pilot_enrollments",
     "relationship_screening_reports",
     "relationship_pilot_tasks",
@@ -72,27 +103,11 @@ REQUIRED_HEALTH_TABLES = [
     "research_delivery_events",
     "feedback_ledger",
     "feedback_ledger_actions",
-    "recommendation_snapshots",
-    "privacy_request_actions",
-    "privacy_request_approvals",
-    "privacy_request_executions",
-    "privacy_deletion_tombstones",
-    "content_governance_versions",
-    "content_governance_reviews",
-    "content_governance_releases",
-    "ai_qa_sessions",
-    "ai_qa_messages",
-    "ai_qa_feedback",
-    "ai_qa_safety_events",
-    "ai_qa_provider_events",
     "ai_knowledge_documents",
     "ai_knowledge_chunks",
     "ai_knowledge_candidates",
     "ai_knowledge_evaluation_runs",
     "ai_provider_contract_evidence",
-    "ai_qa_evaluation_runs",
-    "ai_qa_evaluation_reviews",
-    "ai_qa_runtime_control",
     "offline_dataset_cards",
     "offline_benchmark_runs",
     "offline_benchmark_annotations",
@@ -114,16 +129,11 @@ REQUIRED_HEALTH_TABLES = [
     "research_methodology_runtime_control",
     "security_control_runs",
     "security_events",
-    "privacy_deletion_verifications",
-    "observability_events",
-    "reliable_jobs",
-    "reliable_job_actions",
     "research_analysis_snapshots",
     "research_analysis_snapshot_links",
     "research_analysis_jobs",
     "research_analysis_artifacts",
     "research_analysis_events",
-    "feature_flag_versions",
     "reliability_slo_snapshots",
     "reliability_drill_runs",
     "reliability_evidence_packages",
@@ -166,12 +176,6 @@ REQUIRED_HEALTH_TABLES = [
     "publication_candidates",
     "publication_gate_checks",
     "publication_candidate_events",
-    "ai_qa_review_cases",
-    "ai_qa_review_actions",
-    "ai_qa_circuit_states",
-    "ai_qa_release_state",
-    "ai_qa_release_events",
-    "ai_qa_release_evidence_packages",
     "therapeutic_assessment_release_evidence",
     "therapeutic_assessment_release_gate_runs",
     "therapeutic_assessment_release_gate_checks",
@@ -189,6 +193,7 @@ REQUIRED_HEALTH_TABLES = [
     "computation_deletion_tombstones",
     "computation_legal_holds",
 ]
+REQUIRED_HEALTH_TABLES = CORE_2C_HEALTH_TABLES + INTERNAL_ADMIN_HEALTH_TABLES
 CURRENT_SCHEMA_VERSION = "2026_08_24_063"
 CURRENT_SCHEMA_NAME = "rc0810_f07_consent_provenance"
 IDENTITY_FIELDS = ("username", "wechat_openid", "wechat_unionid", "wechat_oa_openid", "phone_hash")
@@ -239,11 +244,9 @@ MYSQL_VARCHAR_COLUMNS = {
     "source_hash",
     "idempotency_key",
     "execution_manifest_id",
-    "server_hash",
     "reproducibility_key",
     "lease_owner",
     "result_artifact_id",
-    "execution_manifest_id",
     "artifact_hash",
     "artifact_id",
     "filename",
@@ -252,7 +255,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "visibility",
     "deletion_reason_code",
     "request_hash",
-    "claim_token_digest",
     "endpoint",
     "resource_type",
     "resource_id",
@@ -263,7 +265,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "report_id",
     "response",
     "assessment_result_id",
-    "idempotency_key",
     "entry_id",
     "action",
     "from_status",
@@ -291,7 +292,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "decision",
     "evidence_ref",
     "snapshot_hash",
-    "reproducibility_key",
     "state",
     "reason_code",
     "dataset_key",
@@ -346,7 +346,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "child_emotion",
     "type",
     "title",
-    "status",
     "worksheet_id",
     "worksheet_title",
     "category",
@@ -358,12 +357,9 @@ MYSQL_VARCHAR_COLUMNS = {
     "display_title",
     "source_title",
     "sensitive_category",
-    "source_version",
-    "source_type",
     "audience",
     "audience_class_detail",
     "anonymous_id",
-    "assessment_result_id",
     "profile_code",
     "profile_name",
     "risk_level",
@@ -389,7 +385,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "submission_id",
     "action_key",
     "reviewer_id",
-    "review_status",
     "review_decision",
     "target_type",
     "target_id",
@@ -413,13 +408,8 @@ MYSQL_VARCHAR_COLUMNS = {
     "delivery_type",
     "content_hash",
     "created_by",
-    "risk_level",
-    "action",
-    "consent_type",
-    "consent_version",
     "agreed_at",
     "revoked_at",
-    "source_type",
     "source_id",
     "request_type",
     "handled_by",
@@ -431,8 +421,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "dimension_hash",
     "window_key",
     "run_key",
-    "event_key",
-    "source_type",
     "relation_label",
     "expires_at",
     "last_attempt_at",
@@ -446,7 +434,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "sender_id",
     "sender_role",
     "read_at",
-    "channel",
     "notification_type",
     "template_id",
     "subscription_mode",
@@ -462,7 +449,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "retry_category",
     "next_attempt_at",
     "dead_lettered_at",
-    "last_attempt_at",
     "queue_type",
     "assignee_id",
     "lease_expires_at",
@@ -475,20 +461,15 @@ MYSQL_VARCHAR_COLUMNS = {
     "note_type",
     "content_version",
     "evaluation",
-    "reason_code",
     "scope_hash",
     "policy_version",
-    "decision",
-    "environment",
     "mode",
     "proof_hash",
     "replacement_user_id",
-    "subject_hash",
     "content_type",
     "item_id",
     "parent_version_id",
     "payload_hash",
-    "created_by",
     "submitted_at",
     "published_at",
     "retired_at",
@@ -506,21 +487,15 @@ MYSQL_VARCHAR_COLUMNS = {
     "released_by",
     "context_policy",
     "deleted_at",
-    "session_id",
     "prompt_version",
     "knowledge_version",
-    "message_id",
-    "request_hash",
     "request_id",
     "case_id",
     "verified_at",
     "job_id",
     "available_at",
-    "severity",
     "outcome",
     "provider",
-    "model_version",
-    "error_code",
     "suite_version",
     "provider_version",
     "knowledge_snapshot_hash",
@@ -531,9 +506,7 @@ MYSQL_VARCHAR_COLUMNS = {
     "benchmark_type",
     "evidence_level",
     "algorithm_version",
-    "artifact_hash",
     "ingest_status",
-    "registry_version",
     "registry_hash",
     "check_type",
     "simulation_version",
@@ -542,8 +515,6 @@ MYSQL_VARCHAR_COLUMNS = {
     "blind_round",
     "emotion_label",
     "context_label",
-    "reflex_node",
-    "reviewer_id",
     "recorded_by",
     "evidence_type",
     "trigger_code",
@@ -937,7 +908,7 @@ def connection_scope(database_path: str | Path | None = None):
 def init_db() -> None:
     """Create MVP tables and sync content training cards."""
     with get_connection() as conn:
-        for statement in SCHEMA_SQL:
+        for statement in CORE_2C_SCHEMA_STATEMENTS + INTERNAL_SCHEMA_STATEMENTS:
             conn.execute(mysqlize_schema_statement(statement) if _connection_provider(conn) == "mysql" else statement)
         if _connection_provider(conn) == "mysql":
             ensure_mysql_index_columns(conn)
@@ -949,6 +920,7 @@ def init_db() -> None:
         if identity_status["ok"]:
             for statement in IDENTITY_UNIQUE_INDEX_SQL:
                 create_index(conn, statement)
+            remove_redundant_identity_indexes(conn)
         sync_training_cards(conn)
         sync_assessment_worksheets(conn)
         record_schema_migration(conn)
@@ -1012,7 +984,10 @@ def check_database_health() -> dict:
             result["profile_ok"] = not result["profile_errors"]
             result["fingerprint"] = public_database_fingerprint(settings, runtime_facts)
         existing_tables = {row["name"] for row in rows}
-        missing_tables = [table for table in REQUIRED_HEALTH_TABLES if table not in existing_tables]
+        required_tables = CORE_2C_HEALTH_TABLES
+        if getattr(settings, "DEPLOYMENT_CHANNEL", "public_2c") == "internal_admin":
+            required_tables = REQUIRED_HEALTH_TABLES
+        missing_tables = [table for table in required_tables if table not in existing_tables]
         content_training_cards = load_content_json("training_cards.json").get("cards", [])
         content_assessment_worksheets = load_content_json("assessment_worksheets.json").get("worksheets", [])
         result["content_training_cards_count"] = len(content_training_cards)
@@ -1144,6 +1119,23 @@ def identity_unique_indexes_present(conn) -> bool:
     else:
         rows = conn.execute("PRAGMA index_list('users')").fetchall()
     return expected.issubset({str(row["name"]) for row in rows})
+
+
+def remove_redundant_identity_indexes(conn) -> None:
+    redundant = {"idx_users_username", "idx_users_wechat_openid", "idx_users_phone_hash"}
+    mysql = _connection_provider(conn) == "mysql"
+    if mysql:
+        rows = conn.execute(
+            "SELECT DISTINCT index_name AS name FROM information_schema.statistics "
+            "WHERE table_schema = DATABASE() AND table_name = 'users'"
+        ).fetchall()
+    else:
+        rows = conn.execute("PRAGMA index_list(users)").fetchall()
+    for row in rows:
+        index_name = row["name"]
+        if index_name in redundant:
+            suffix = " ON users" if mysql else ""
+            conn.execute(f"DROP INDEX {index_name}{suffix}")
 
 
 def create_index(conn, statement: str) -> None:
@@ -1534,14 +1526,6 @@ def ensure_schema_columns(conn) -> None:
     for column, definition in privacy_request_columns.items():
         ensure_column(conn, "privacy_requests", column, definition)
 
-    provider_event_columns = {
-        "provider_request_id": "TEXT",
-        "input_tokens": "INTEGER NOT NULL DEFAULT 0",
-        "output_tokens": "INTEGER NOT NULL DEFAULT 0",
-        "cost_currency": "TEXT NOT NULL DEFAULT 'unknown'",
-    }
-    for column, definition in provider_event_columns.items():
-        ensure_column(conn, "ai_qa_provider_events", column, definition)
     ensure_column(conn, "privacy_deletion_tombstones", "scope_json", "TEXT NOT NULL DEFAULT '[]'")
     ensure_column(conn, "users", "auth_epoch", "INTEGER NOT NULL DEFAULT 0")
     ensure_column(conn, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0")
@@ -1621,12 +1605,6 @@ def ensure_schema_columns(conn) -> None:
     }
     for column, definition in therapeutic_action_columns.items():
         ensure_column(conn, "therapeutic_assessment_actions", column, definition)
-    ai_qa_session_columns = {
-        "use_case_id": "TEXT NOT NULL DEFAULT 'legacy_unscoped'",
-        "use_case_policy_version": "TEXT NOT NULL DEFAULT 'legacy'",
-    }
-    for column, definition in ai_qa_session_columns.items():
-        ensure_column(conn, "ai_qa_sessions", column, definition)
     ensure_column(conn, "therapeutic_assessment_authorizations", "status_reason", "TEXT")
     order_columns = {
         "client_idempotency_key": "TEXT",

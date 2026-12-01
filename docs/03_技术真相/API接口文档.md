@@ -1,5 +1,13 @@
 # API 接口文档
 
+## 2026-12-01 W6-01 部署通道与路由隔离
+
+- 默认 `DEPLOYMENT_CHANNEL=public_2c`，仅注册 `backend/app.py` 的32个核心蓝图；内部管理、科研、人工督导和已退役沙盒路径不注册，返回404。商业和隐私蓝图自身的 `/admin/*` 接口仍保留原管理员鉴权，不因此获得匿名访问权限。
+- `internal_admin` 追加按需导入的19个内部蓝图，仍沿用原角色、对象权限和功能开关。示例验收使用真实存在的 `GET /api/admin/worksheets`、`GET /api/research/participants` 和 `POST /api/supervision`；不新增 overview/dashboard 别名。
+- `contracted_2b_batch` 仅在人工队列、值班名录和已签应急协议三前提齐备时额外挂载督导；缺任一项降级到核心集，督导路径404。
+- `/healthz`、`/readyz` 按通道读取表和内容白名单；内部模式校验全量保留集。健康检查原运维访问控制不变，2C也必须通过身份唯一性、安全调度及隐私相关检查。
+- `python -B backend/scripts/build_api_contract.py` 以内部模式扫描全量保留路由，另以2C模式生成家长裁剪契约；`--audience parent-2c` 只扫描2C。生成物仍位于 `shared/contracts/`，两种模式均支持 `--check`。
+
 ## 2026-12-01 W4-01 首页聚合、工坊同步与公共缓存
 
 - 所有接口沿用现有响应封装；个人接口始终返回 `Cache-Control: no-store`，身份只取 Bearer，不接受他人 `user_id` 作为访问依据。

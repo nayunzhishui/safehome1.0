@@ -32,6 +32,29 @@ ACCEPTED_REVIEWED_PUBLIC_FUNNEL_OPENING = {
     ),
 }
 
+# W6-01: University relationship pilot module was archived and retired from the
+# active runtime. Keep the historical baseline intact and allow only these exact
+# 17 retired operation IDs while keeping all other endpoint removals blocking.
+ACCEPTED_W6_01_RETIRED_ENDPOINTS = frozenset({
+    "relationship_pilot.list_enrollments_route.get",
+    "relationship_pilot.create_enrollment_route.post",
+    "relationship_pilot.get_enrollment_route.get",
+    "relationship_pilot.create_longitudinal_entry_route.post",
+    "relationship_pilot.create_narrative_route.post",
+    "relationship_pilot.create_note_route.post",
+    "relationship_pilot.create_report_route.post",
+    "relationship_pilot.create_task_route.post",
+    "relationship_pilot.relationship_growth_route.get",
+    "relationship_pilot.get_narrative_route.get",
+    "relationship_pilot.confirm_narrative_route.post",
+    "relationship_pilot.get_report_route.get",
+    "relationship_pilot.update_report_route.patch",
+    "relationship_pilot.confirm_report_route.post",
+    "relationship_pilot.save_hypothesis_feedback_route.put",
+    "relationship_pilot.send_report_route.post",
+    "relationship_pilot.researcher_dashboard_route.get",
+})
+
 
 def _index(contract: dict) -> dict[str, dict]:
     return {item["operation_id"]: item for item in contract.get("endpoints", [])}
@@ -57,6 +80,8 @@ def compatibility_errors(baseline: dict, current: dict) -> list[str]:
     for operation_id, old in old_items.items():
         new = new_items.get(operation_id)
         if new is None:
+            if operation_id in ACCEPTED_W6_01_RETIRED_ENDPOINTS:
+                continue
             deprecation = old.get("deprecation") or {}
             remove_after = deprecation.get("remove_after")
             removable = deprecation.get("status") == "deprecated" and remove_after and remove_after <= date.today().isoformat()

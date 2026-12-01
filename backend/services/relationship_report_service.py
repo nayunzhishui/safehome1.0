@@ -5,7 +5,7 @@ from __future__ import annotations
 from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.message_service import create_message
 from services.risk_service import check_text_risk
-from services.relationship_pilot_common import (
+from services.relationship_enrollment_service import (
     BOUNDARY,
     RESEARCH_ROLES,
     REPORT_VERSION,
