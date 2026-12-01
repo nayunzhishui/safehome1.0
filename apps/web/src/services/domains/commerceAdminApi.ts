@@ -68,10 +68,10 @@ export class CommerceAdminApiError extends Error {
   }
 }
 
-const DEFAULT_BASE_URL = "http://127.0.0.1:5050";
+const DEFAULT_BASE_URL = import.meta.env.DEV ? "http://127.0.0.1:5050" : "";
 
 function getApiBaseUrl(): string {
-  return import.meta.env.VITE_SAFEHOME_API_BASE_URL ?? DEFAULT_BASE_URL;
+  return (import.meta.env.VITE_SAFEHOME_API_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
 }
 
 function buildOrdersQuery(params: ListAdminOrdersParams = {}): string {

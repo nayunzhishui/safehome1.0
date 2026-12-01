@@ -1,4 +1,15 @@
-import { Children, cloneElement, isValidElement, type HTMLAttributes, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
+import { AppLink, navigate, useLocationState } from "../router";
+import {
+  clearAuthSession,
+  clearPendingLogoutForUser,
+  getAuthSessionRevision,
+  getStoredAuthUser,
+  markPendingLogout,
+  subscribeAuthSession,
+} from "../services/authState";
+import { logout as logoutAccount } from "../services/domains/publicAccountApi";
+
 export function UiIcon({ name = "document", size = 20 }: { name?: string; size?: number }) {
   const paths: Record<string, string> = {
     overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -26,48 +37,226 @@ export interface SiteStaffLink {
   label: string;
 }
 
+export interface PublicNavItem {
+  path: string;
+  label: string;
+  tone?: "risk";
+}
+
 // 公网 2C 顶栏与页脚只列 2C 入口；工作台入口只由内部构建（entries/internalAdmin.tsx）通过 staffLink 传入。
-const PUBLIC_SITE_LINKS: ReadonlyArray<readonly [string, string]> = [
-  ["/", "首页"],
-  ["/h5/triage", "5 秒分诊"],
-  ["/companion/topic", "松动完美工坊"],
-  ["/companion/library", "科普精读"],
-  ["/privacy", "隐私中心"],
-  ["/emergency", "免费紧急求助"],
+export const PUBLIC_SITE_NAV_ITEMS: ReadonlyArray<PublicNavItem> = [
+  { path: "/", label: "首页" },
+  { path: "/h5/triage", label: "5 秒分诊" },
+  { path: "/companion/topic", label: "松动完美工坊" },
+  { path: "/companion/library", label: "科普精读" },
+  { path: "/privacy", label: "隐私中心" },
+  { path: "/emergency", label: "免费紧急求助", tone: "risk" },
 ];
 
 export function SiteBrand({ href = "/", compact = false, workspace = false }: { href?: string; compact?: boolean; workspace?: boolean }) {
-  return <a className={`siteBrand${compact ? " siteBrand--compact" : ""}`} href={href} aria-label={workspace ? "安心陪伴工作台" : "安心陪伴首页"}>
-    <svg width="30" height="36" viewBox="0 0 34 40" aria-hidden="true" focusable="false"><path d="M9 4v10m0 6v15M23 10v10m0 6v9M5 16h8M19 22h8" stroke="currentColor" fill="none" strokeWidth="3.5" strokeLinecap="round" /><path d="M12 9c8-8 13-6 16-7-2 6-6 10-16 7Z" fill="currentColor" /></svg>
-    <strong>安心陪伴</strong>
-  </a>;
+  return (
+    <AppLink
+      className={`siteBrand${compact ? " siteBrand--compact" : ""}`}
+      to={href}
+      aria-label={workspace ? "心安处工作台" : "心安处首页"}
+    >
+      <svg
+        className="siteBrandMark"
+        width={compact ? 24 : 28}
+        height={compact ? 24 : 28}
+        viewBox="0 0 32 32"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {/* 精致竹屋极简线标：简笔屋檐 + 清竹一节 */}
+        <path d="M4.5 14.5 16 5.5l11.5 9" />
+        <path d="M8.5 12.2v13.3h15V12.2" />
+        <path d="M16 12v13.5" />
+        <path d="M14.2 18.2h3.6" />
+        <path d="M16 15.2c2.2-1.8 4.4-2.1 5.6-1.7-.7 1.8-2.4 3-5.6 2.2" />
+      </svg>
+      <span className="siteBrandName">心安处</span>
+    </AppLink>
+  );
 }
 
-export function SiteHeader({ home = false, staffLink }: { home?: boolean; staffLink?: SiteStaffLink }) {
-  const links = home ? PUBLIC_SITE_LINKS.slice(1) : PUBLIC_SITE_LINKS;
-  return <header className="siteHeader"><div className="siteHeaderInner">
-    <SiteBrand />
-    <nav className="siteDesktopNav" aria-label="网站导航">{links.map(([href, label]) => <a href={href} key={href}>{label}</a>)}</nav>
-    {staffLink ? <a className="siteResearchLink" href={staffLink.href}>{staffLink.label}</a> : null}
-    <details className="siteMobileNav"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && event.currentTarget.open) {
-          event.preventDefault();
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-        }
-      }}
-      onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest("a")) {
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-        }
-      }}><summary aria-label="展开网站导航"><UiIcon name="menu" /></summary><nav aria-label="移动网站导航">{links.map(([href, label]) => <a href={href} key={href}>{label}</a>)}{staffLink ? <a href={staffLink.href}>{staffLink.label}</a> : null}</nav></details>
-  </div></header>;
+export function SiteHeader({ home: _home = false, staffLink }: { home?: boolean; staffLink?: SiteStaffLink }) {
+  useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
+  const location = useLocationState();
+  const user = getStoredAuthUser();
+  const [logoutBusy, setLogoutBusy] = useState(false);
+
+  const currentPath = location.pathname.replace(/\/$/, "") || "/";
+  const isActive = (item: PublicNavItem) =>
+    item.path === "/" ? currentPath === "/" : currentPath === item.path || currentPath.startsWith(`${item.path}/`);
+  const displayName = user?.nickname || user?.username || (user ? "心安家长" : "");
+
+  async function handleLogout() {
+    if (!user || logoutBusy) return;
+    setLogoutBusy(true);
+    try {
+      await logoutAccount();
+      clearPendingLogoutForUser(user.id);
+    } catch {
+      markPendingLogout(user);
+    } finally {
+      clearAuthSession();
+      setLogoutBusy(false);
+      navigate("/login");
+    }
+  }
+
+  return (
+    <header className="siteHeader">
+      <div className="siteHeaderInner">
+        <SiteBrand />
+
+        <nav className="siteDesktopNav" aria-label="主导航">
+          {PUBLIC_SITE_NAV_ITEMS.map((item) => {
+            const active = isActive(item);
+            return (
+              <AppLink
+                key={item.path}
+                to={item.path}
+                aria-current={active ? "page" : undefined}
+                className={`siteNavLink${active ? " is-active" : ""}${item.tone === "risk" ? " is-risk" : ""}`}
+              >
+                {item.label}
+              </AppLink>
+            );
+          })}
+        </nav>
+
+        <div className="siteHeaderRight">
+          {staffLink ? (
+            <AppLink className="siteResearchLink" to={staffLink.href}>
+              {staffLink.label}
+            </AppLink>
+          ) : null}
+
+          <div className="siteHeaderAuth">
+            {user ? (
+              <>
+                <span className="cp-user-badge" title="当前已登录">
+                  {displayName}
+                </span>
+                <button
+                  type="button"
+                  className="siteAuthGhostBtn"
+                  disabled={logoutBusy}
+                  onClick={() => {
+                    void handleLogout();
+                  }}
+                >
+                  {logoutBusy ? "退出中…" : "退出"}
+                </button>
+              </>
+            ) : (
+              <AppLink
+                to="/login"
+                className={`siteAuthBtn${currentPath === "/login" ? " is-active" : ""}`}
+                aria-current={currentPath === "/login" ? "page" : undefined}
+              >
+                登录
+              </AppLink>
+            )}
+          </div>
+
+          <details
+            className="siteMobileNav"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && event.currentTarget.open) {
+                event.preventDefault();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("a, button")) {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+          >
+            <summary aria-label="展开网站导航">
+              <UiIcon name="menu" />
+            </summary>
+            <nav aria-label="移动网站导航">
+              {PUBLIC_SITE_NAV_ITEMS.map((item) => {
+                const active = isActive(item);
+                return (
+                  <AppLink
+                    key={item.path}
+                    to={item.path}
+                    aria-current={active ? "page" : undefined}
+                    className={`${active ? "is-active" : ""}${item.tone === "risk" ? " is-risk" : ""}`.trim() || undefined}
+                  >
+                    {item.label}
+                  </AppLink>
+                );
+              })}
+              {staffLink ? <AppLink to={staffLink.href}>{staffLink.label}</AppLink> : null}
+              <div className="siteMobileAuthRow">
+                {user ? (
+                  <>
+                    <span className="siteMobileUser">{displayName}</span>
+                    <button
+                      type="button"
+                      className="siteMobileLogout"
+                      disabled={logoutBusy}
+                      onClick={() => {
+                        void handleLogout();
+                      }}
+                    >
+                      {logoutBusy ? "正在退出…" : "退出登录"}
+                    </button>
+                  </>
+                ) : (
+                  <AppLink to="/login" className="siteMobileLoginLink">
+                    登录账号
+                  </AppLink>
+                )}
+              </div>
+            </nav>
+          </details>
+        </div>
+      </div>
+    </header>
+  );
 }
 
 export function SiteFooter({ staffLink }: { staffLink?: SiteStaffLink }) {
-  return <footer className="siteFooter"><div><SiteBrand compact /><p>家长情绪管理与亲子陪伴支持系统</p></div><nav aria-label="页脚导航">{PUBLIC_SITE_LINKS.map(([href, label]) => <a href={href} key={href}>{label}</a>)}{staffLink ? <a href={staffLink.href}>{staffLink.label} <UiIcon name="external" size={16} /></a> : null}</nav></footer>;
+  return (
+    <footer className="siteFooter">
+      <div className="siteFooterInner">
+        <div className="siteFooterBrand">
+          <SiteBrand compact />
+          <p>家庭情绪稳态与亲子轻练习</p>
+        </div>
+        <nav aria-label="页脚导航">
+          {PUBLIC_SITE_NAV_ITEMS.map((item) => (
+            <AppLink
+              key={item.path}
+              to={item.path}
+              className={item.tone === "risk" ? "is-risk" : undefined}
+            >
+              {item.label}
+            </AppLink>
+          ))}
+          {staffLink ? (
+            <AppLink to={staffLink.href}>
+              {staffLink.label} <UiIcon name="external" size={16} />
+            </AppLink>
+          ) : null}
+        </nav>
+      </div>
+    </footer>
+  );
 }
 
 export function PageSkeleton({ label = "正在加载页面内容…" }: { label?: string }) {
@@ -79,9 +268,37 @@ export function PageSkeleton({ label = "正在加载页面内容…" }: { label?
 }
 
 export function AuthIntro({ registering = false }: { registering?: boolean }) {
-  return <aside className="authIntro"><span className="authIntroMark" aria-hidden="true"><UiIcon name="book" size={32} /></span><h2>{registering ? <>给陪伴，<br />留一个开始的位置。</> : <>允许自己有情绪。<br />陪伴，从这里继续。</>}</h2><p>记录具体的小事，<br />理解当时的感受，<br />再试一个不同的回应。</p><span className="authIntroBoundary">支持性练习，不作心理诊断。</span></aside>;
+  return (
+    <aside className="authIntro">
+      <span className="authIntroMark" aria-hidden="true">
+        <UiIcon name="book" size={28} />
+      </span>
+      <h2>
+        {registering ? (
+          <>
+            给陪伴，
+            <br />
+            留一个安静开始的位置。
+          </>
+        ) : (
+          <>
+            允许自己有情绪。
+            <br />
+            陪伴，从这里继续。
+          </>
+        )}
+      </h2>
+      <p>
+        记录具体的小事，
+        <br />
+        松开紧绷的时刻，
+        <br />
+        再试一个温和、做得到的回应。
+      </p>
+      <span className="authIntroBoundary">家庭情绪稳态与亲子轻练习 · 不作心理诊断</span>
+    </aside>
+  );
 }
-
 
 /** Display-only page anatomy. Existing headings, messages and action handlers are retained. */
 export function PageHeader({ children, className = "", ...attributes }: HTMLAttributes<HTMLElement>) {
@@ -95,27 +312,44 @@ export function PageHeader({ children, className = "", ...attributes }: HTMLAttr
       continue;
     }
     const nested = Children.toArray(child.props.children);
-    if (child.type === "div" && nested.some(node => isValidElement(node) && node.type === "h1")) {
-      const titleParts = nested.filter(node => isValidElement<{ className?: string }>(node) && (node.type === "h1" || /eyebrow/i.test(node.props.className || "")));
+    if (child.type === "div" && nested.some((node) => isValidElement(node) && node.type === "h1")) {
+      const titleParts = nested.filter(
+        (node) => isValidElement<{ className?: string }>(node) && (node.type === "h1" || /eyebrow/i.test(node.props.className || "")),
+      );
       identity.push(cloneElement(child, undefined, titleParts));
-      context.push(...nested.filter(node => !titleParts.includes(node)));
+      context.push(...nested.filter((node) => !titleParts.includes(node)));
     } else if (child.type === "p" || child.type === "span") {
       context.push(child);
     } else {
       actions.push(child);
     }
   }
-  return <header {...attributes} className={`${className} webPageHeader`}>
-    <div className="webPageIdentity">{identity}</div>
-    {context.length ? <div className="webPageContext">{context}</div> : null}
-    {actions.length ? <div className="webPageActions">{actions}</div> : null}
-  </header>;
+  return (
+    <header {...attributes} className={`${className} webPageHeader`}>
+      <div className="webPageIdentity">{identity}</div>
+      {context.length ? <div className="webPageContext">{context}</div> : null}
+      {actions.length ? <div className="webPageActions">{actions}</div> : null}
+    </header>
+  );
 }
 
 export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="detailSection" aria-label={title}><h3>{title}</h3><div className="detailSectionRows">{children}</div></section>;
+  return (
+    <section className="detailSection" aria-label={title}>
+      <h3>{title}</h3>
+      <div className="detailSectionRows">{children}</div>
+    </section>
+  );
 }
 
 export function SectionNavigation({ items }: { items: ReadonlyArray<{ id: string; label: string }> }) {
-  return <nav className="sectionNavigation" aria-label="本页分区导航">{items.map(item => <a key={item.id} href={`#${item.id}`}>{item.label}</a>)}</nav>;
+  return (
+    <nav className="sectionNavigation" aria-label="本页分区导航">
+      {items.map((item) => (
+        <a key={item.id} href={`#${item.id}`}>
+          {item.label}
+        </a>
+      ))}
+    </nav>
+  );
 }

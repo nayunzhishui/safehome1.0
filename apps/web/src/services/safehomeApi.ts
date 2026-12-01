@@ -286,7 +286,7 @@ export class SafeHomeApiClient {
   private readonly clientVersion: string;
 
   constructor(options: SafeHomeApiClientOptions = {}) {
-    this.baseUrl = options.baseUrl ?? import.meta.env.VITE_SAFEHOME_API_BASE_URL ?? "http://127.0.0.1:5050";
+    this.baseUrl = (options.baseUrl ?? import.meta.env.VITE_SAFEHOME_API_BASE_URL ?? (import.meta.env.DEV ? "http://127.0.0.1:5050" : "")).replace(/\/+$/, "");
     this.defaultUserId = options.defaultUserId ?? getAnonymousUserId();
     this.clientVersion = import.meta.env.VITE_SAFEHOME_CLIENT_VERSION ?? "web-dev";
   }

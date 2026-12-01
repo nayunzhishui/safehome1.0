@@ -2,20 +2,16 @@
 // 公网 2C 构建入口（默认 `vite build` → dist/）。只导入 7 个 2C 页面与 W5-02 预留占位，
 // 不导入任何管理 / 科研 / 学生页面、图表库或后台导航；未知路径与旧后台路径一律渲染温和的 2C 引导页。
 // 账号能力只走 services/domains/publicAccountApi，不经过旧的全量 client。
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect } from "react";
 import { ErrorBoundary, lazyWithRetry as lazy } from "../components/ErrorBoundary";
 import { PageSkeleton, SiteFooter, SiteHeader } from "../components/WebUi";
 import { AppLink, navigate, usePathname } from "../router";
 import {
   clearAuthSession,
-  clearPendingLogoutForUser,
   getStoredAuthToken,
-  getStoredAuthUser,
-  markPendingLogout,
   saveAuthSession,
-  type AuthUser,
 } from "../services/authState";
-import { getCurrentUser, logout as logoutAccount } from "../services/domains/publicAccountApi";
+import { getCurrentUser } from "../services/domains/publicAccountApi";
 import { isUnauthorized, type AppMode, type EntryProps } from "./entryTypes";
 import "../styles/companion.css";
 
@@ -82,36 +78,14 @@ export async function bootstrapEntry(): Promise<EntryProps> {
   }
 }
 
-export function EntryApp({ initialAuthUser }: EntryProps) {
-  const [authUser, setAuthUser] = useState<AuthUser | null>(initialAuthUser);
-  const [logoutBusy, setLogoutBusy] = useState(false);
+export function EntryApp(_props: EntryProps) {
   const path = usePathname();
   const route = resolveRoute(path);
-
-  useEffect(() => {
-    setAuthUser(getStoredAuthUser());
-  }, [path]);
 
   useEffect(() => {
     // 旧的「今日工作台」已停更，平稳带到松动完美工坊。
     if (path === "/companion") navigate("/companion/topic", { replace: true });
   }, [path]);
-
-  async function handleLogout() {
-    if (!authUser || logoutBusy) return;
-    setLogoutBusy(true);
-    try {
-      await logoutAccount();
-      clearPendingLogoutForUser(authUser.id);
-    } catch {
-      markPendingLogout(authUser);
-    } finally {
-      clearAuthSession();
-      setAuthUser(null);
-      setLogoutBusy(false);
-      navigate("/login");
-    }
-  }
 
   const page = (
     <>
@@ -142,7 +116,7 @@ export function EntryApp({ initialAuthUser }: EntryProps) {
     );
   }
 
-  if (route === "topic" || route === "library" || route === "emergency" || path === "/companion") {
+  if (route === "topic" || route === "library" || route === "emergency" || route === "privacy" || path === "/companion") {
     return (
       <>
         <a className="skipLink" href="#main-content">跳到主要内容</a>
@@ -157,14 +131,6 @@ export function EntryApp({ initialAuthUser }: EntryProps) {
       <a className="skipLink" href="#main-content">跳到主要内容</a>
       <main className={`page landingMode${isLanding ? " homeMode" : ""}`} id="main-content" data-web-ui>
         {!isLanding ? <SiteHeader /> : null}
-        {authUser && route !== "login" && route !== "register" ? (
-          <div className="publicSessionBar">
-            <span>当前已登录</span>
-            <button className="secondaryButton" type="button" disabled={logoutBusy} onClick={() => { void handleLogout(); }}>
-              {logoutBusy ? "正在退出…" : "退出登录"}
-            </button>
-          </div>
-        ) : null}
         <div className="webPageContent" data-route={path}>{suspended}</div>
         {!isLanding ? <SiteFooter /> : null}
       </main>

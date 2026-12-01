@@ -727,11 +727,11 @@ export async function flushChannelAttribution(): Promise<boolean> {
 }
 
 export const CHANNEL_WELCOME_LABELS: Record<AttributionChannel, string> = {
-  gzh: "欢迎从公众号来到安心陪伴工作台",
-  sph: "欢迎从视频号来到安心陪伴工作台",
-  group: "欢迎从家长共学社群来到安心陪伴工作台",
-  interview: "感谢参与访谈与共创，欢迎来到安心陪伴工作台",
-  other: "欢迎来到安心陪伴工作台",
+  gzh: "欢迎从公众号来到心安处",
+  sph: "欢迎从视频号来到心安处",
+  group: "欢迎从家长共学社群来到心安处",
+  interview: "感谢参与访谈与共创，欢迎来到心安处",
+  other: "欢迎来到心安处",
 };
 
 /* ==========================================================================

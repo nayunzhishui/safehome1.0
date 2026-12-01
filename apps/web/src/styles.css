@@ -4851,8 +4851,8 @@ p { text-wrap: pretty; }
 .siteHeader { background: var(--safe-cream); border-bottom: 1px solid var(--safe-line); }
 .siteHeaderInner { max-width: 1440px; margin: auto; padding: 16px max(24px, min(6.67vw, 96px)); display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 82px; }
 .siteBrand { display: inline-flex; gap: 12px; align-items: center; text-decoration: none; color: var(--safe-green-deep); white-space: nowrap; min-height: 44px; flex-shrink: 0; }
-.siteBrand strong { font-size: 23px; font-weight: 600; letter-spacing: .025em; }
-.siteBrand--compact strong { font-size: 20px; }
+.siteBrand strong, .siteBrandName { font-size: 20px; font-weight: 500; letter-spacing: .025em; }
+.siteBrand--compact strong, .siteBrand--compact .siteBrandName { font-size: 18px; }
 .siteDesktopNav { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
 .siteDesktopNav a, .siteResearchLink { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; min-height: 44px; font-size: 15px; color: var(--safe-muted); }
 .siteResearchLink { color: var(--safe-green-deep); white-space: nowrap; }

@@ -299,7 +299,7 @@ export function RefereeMixerWorkshop({
                 className="cp-quote-serif"
                 style={{
                   opacity: quoteOpacity,
-                  fontSize: volume <= 3 ? "0.96rem" : "1.08rem",
+                  fontSize: volume <= 3 ? "var(--cp-text-body)" : "var(--cp-text-h3)",
                   transition: "opacity 0.22s ease, font-size 0.22s ease",
                   padding: "10px 12px",
                   color: "var(--cp-ink)",

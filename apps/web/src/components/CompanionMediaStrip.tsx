@@ -222,7 +222,7 @@ export function CompanionMediaStrip({
                 <ol className="cp-step-list">
                   {derivedSteps.slice(0, 3).map((step, i) => (
                     <li key={`${i}-${step.slice(0, 12)}`} className="cp-step-item">
-                      <span className="cp-step-num">{i + 1}</span>
+                      <span className="cp-step-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
                       <span style={{ fontSize: "var(--cp-text-meta)", lineHeight: "var(--cp-lh-meta)" }}>{step}</span>
                     </li>
                   ))}

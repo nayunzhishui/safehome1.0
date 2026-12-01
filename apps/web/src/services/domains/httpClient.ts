@@ -2,7 +2,7 @@
 import type { ApiResponse } from "../../../../../shared/types/api";
 import { getToken } from "../authState";
 
-const DEFAULT_BASE_URL = "http://127.0.0.1:5050";
+const DEFAULT_BASE_URL = import.meta.env.DEV ? "http://127.0.0.1:5050" : "";
 
 export class DomainApiError extends Error {
   code: string;

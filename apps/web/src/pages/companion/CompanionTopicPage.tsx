@@ -491,7 +491,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         <ol className="cp-step-list">
           {activeMeta.steps.slice(0, 3).map((step, i) => (
             <li key={`${activeWorkshop}-step-${i}`} className="cp-step-item">
-              <span className="cp-step-num">{i + 1}</span>
+              <span className="cp-step-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
               <span style={{ fontSize: "var(--cp-text-meta)", lineHeight: "var(--cp-lh-meta)" }}>{step}</span>
             </li>
           ))}

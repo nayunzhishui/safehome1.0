@@ -482,7 +482,7 @@ export function QuickCardModal({
                         setStepSecondsLeft(15);
                       }}
                     >
-                      <span className="cp-step-num">{idx + 1}</span>
+                      <span className="cp-step-num" aria-hidden="true">{String(idx + 1).padStart(2, "0")}</span>
                       <span>{stepText}</span>
                     </li>
                   ))}

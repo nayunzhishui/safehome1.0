@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { AuthIntro } from "../components/WebUi";
-import { navigate } from "../router";
+import { AppLink, navigate } from "../router";
 
 import { saveAuthSession } from "../services/authState";
 import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHomeApi } from "../services/domains/publicAccountApi";
 import type { DataClaimPreview } from "../../../../shared/types/api";
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
+
+const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
 
 function resolveSafeNextParam(): string | null {
   if (typeof window === "undefined") return null;
@@ -19,9 +21,12 @@ function resolveSafeNextParam(): string | null {
 function destinationForRole(role: string): string {
   const explicitNext = resolveSafeNextParam();
   if (explicitNext) return explicitNext;
-  // 公网 2C 构建不含后台与学生入口：工作人员登录后回到首页，由内部构建（--mode internal-admin）进入工作台。
-  if (["admin", "researcher", "supervisor"].includes(role)) return import.meta.env.MODE === "internal-admin" ? "/dashboard" : "/";
-  if (role === "student") return import.meta.env.MODE === "internal-admin" ? "/student" : "/";
+  if (IS_INTERNAL_ADMIN) {
+    if (["admin", "researcher", "supervisor"].includes(role)) return "/dashboard";
+    if (role === "student") return "/student";
+  } else if (role !== "parent" && role !== "user") {
+    return "/";
+  }
   return "/companion/topic";
 }
 
@@ -53,10 +58,15 @@ export function LoginPage() {
         setDestination(nextDestination);
         setMustChangePassword(true);
         setStatus("idle");
-        setMessage("首次登录，请先设置新密码。完成后才可进入研究工作台。");
+        setMessage(
+          IS_INTERNAL_ADMIN
+            ? "首次登录，请先设置新密码。完成后才可进入研究工作台。"
+            : "首次登录，请先设置新密码。完成后即可继续使用。",
+        );
         return;
       }
-      const preview = ["parent", "student", "user"].includes(data.user.role)
+      const allowedClaimRoles = IS_INTERNAL_ADMIN ? ["parent", "student", "user"] : ["parent", "user"];
+      const preview = allowedClaimRoles.includes(data.user.role)
         ? await safeHomeApi.getDataClaimPreview().catch(() => null)
         : null;
       if (preview?.available) {
@@ -105,7 +115,7 @@ export function LoginPage() {
       navigate(destination);
     } catch (error) {
       setStatus("error");
-      setMessage(formatSafeHomeError(error, "合并失败，请稍后在账号页面重试。"));
+      setMessage(formatSafeHomeError(error, "合并失败，请稍后重试。"));
     }
   }
 
@@ -114,10 +124,14 @@ export function LoginPage() {
       <AuthIntro />
       <div className="dashboardHeader">
         <div>
-          <p className="eyebrow">SafeHome</p>
+          <p className="eyebrow">心安处</p>
           <h1>登录</h1>
         </div>
-        <p className="subtitle">家长、学生使用已注册账号；研究者、督导和管理员使用项目负责人开通的账号。</p>
+        <p className="subtitle">
+          {IS_INTERNAL_ADMIN
+            ? "家长、学生使用已注册账号；研究者、督导和管理员使用项目负责人开通的账号。"
+            : "登录后可与微信小程序「心安处」同步你的工坊与练习记录；免登录也可体验 5 秒分诊与科普精读。"}
+        </p>
       </div>
 
       {mustChangePassword ? (
@@ -141,30 +155,43 @@ export function LoginPage() {
           status={status}
           message={message}
           onConfirm={() => { void confirmClaim(); }}
-          onSkip={() => { window.location.href = destination; }}
+          onSkip={() => navigate(destination)}
         />
-      ) : <form className="authForm" onSubmit={(e) => { void handleSubmit(e); }}>
-        <label className="tokenField">
-          用户名
-          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="请输入用户名" autoComplete="username" />
-        </label>
-        <label className="tokenField">
-          密码
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" autoComplete="current-password" />
-        </label>
-        {message ? <div className={`status compact ${status}`} role={status === "error" ? "alert" : "status"} aria-live="polite">{message}</div> : null}
-        <button className="primaryButton authSubmit" type="submit" disabled={status === "loading"}>
-          登录
-        </button>
-      </form>}
+      ) : (
+        <form className="authForm" onSubmit={(e) => { void handleSubmit(e); }}>
+          <label className="tokenField">
+            用户名
+            <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="请输入用户名" autoComplete="username" />
+          </label>
+          <label className="tokenField">
+            密码
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" autoComplete="current-password" />
+          </label>
+          {message ? <div className={`status compact ${status}`} role={status === "error" ? "alert" : "status"} aria-live="polite">{message}</div> : null}
+          <button className="primaryButton authSubmit" type="submit" disabled={status === "loading"}>
+            登录
+          </button>
+        </form>
+      )}
 
-      <details className="authHelp">
-        <summary>忘记密码，或需要后台账号？</summary>
-        <p>请联系项目负责人核对账号并安排密码重置。普通注册不会获得管理员权限，后台令牌也不是登录密码。</p>
-        <p>如收到临时密码，请在首次登录时按提示设置新密码；不要在情绪记录、反馈或共享文档中填写密码。</p>
-      </details>
+      {IS_INTERNAL_ADMIN ? (
+        <details className="authHelp">
+          <summary>忘记密码，或需要后台账号？</summary>
+          <p>请联系项目负责人核对账号并安排密码重置。普通注册不会获得管理员权限，后台令牌也不是登录密码。</p>
+          <p>如收到临时密码，请在首次登录时按提示设置新密码；不要在情绪记录、反馈或共享文档中填写密码。</p>
+        </details>
+      ) : (
+        <details className="authHelp">
+          <summary>忘记密码或登录遇到问题？</summary>
+          <p>日常 5 秒分诊与记录也可以直接在微信小程序搜索「心安处」快捷使用；如忘记网页端账号密码，可通过「心安处」官方公众号留言协助处理。</p>
+          <p>请勿在任何练习或记录文本框中填写你的登录密码。</p>
+        </details>
+      )}
+
       <p className="authLinks">
-        还没有账号？<a href="/register">注册新账号</a> ｜ <a href="/privacy">隐私中心</a>
+        还没有账号？<AppLink to="/register">注册新账号</AppLink>
+        <span aria-hidden="true"> ｜ </span>
+        <AppLink to="/privacy">隐私中心</AppLink>
       </p>
       <p className="subtitle">
         微信一键登录和手机号快捷登录仅在微信小程序内发起；网页端不会申请或读取手机号。

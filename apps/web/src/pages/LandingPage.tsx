@@ -184,7 +184,7 @@ export function LandingPage() {
           <div className="lp-container">
             <div className="lp-hero-grid">
               <div className="lp-hero-copy">
-                <p className="lp-eyebrow">心安处 · 家长情绪稳态与亲子陪伴</p>
+                <p className="lp-eyebrow">心安处 · 家庭情绪稳态与亲子轻练习</p>
                 <h1 id="lp-hero-heading" className="lp-hero-title">
                   情绪快顶不住的今晚，
                   <br />
@@ -222,15 +222,21 @@ export function LandingPage() {
                       <span className="lp-num">01</span>
                       <span className="lp-phone-step-label">选一个最贴近眼下的画面</span>
                     </div>
-                    <div className="lp-phone-chips" aria-hidden="true">
-                      {DEFAULT_TRIAGE_CLUSTERS.slice(0, 4).map((cluster, idx) => (
-                        <span
-                          key={cluster.cluster_id}
-                          className={`lp-phone-chip${idx === selectedIndex % 4 ? " is-active" : ""}`}
-                        >
-                          {cluster.button_label}
-                        </span>
-                      ))}
+                    <div className="lp-phone-chips" role="group" aria-label="点选切换此刻预览场景">
+                      {DEFAULT_TRIAGE_CLUSTERS.slice(0, 4).map((cluster, idx) => {
+                        const isSelected = idx === selectedIndex;
+                        return (
+                          <button
+                            key={cluster.cluster_id}
+                            type="button"
+                            className={`lp-phone-chip${isSelected ? " is-active" : ""}`}
+                            aria-pressed={isSelected}
+                            onClick={() => handleSelectCluster(idx)}
+                          >
+                            {cluster.button_label}
+                          </button>
+                        );
+                      })}
                     </div>
                     <div className="lp-phone-step">
                       <span className="lp-num">02</span>
@@ -496,8 +502,7 @@ export function LandingPage() {
                       <span className="lp-num">03</span> 获取标准化批量兑换码包、45 分钟讲座大纲及家长端引导页。
                     </p>
                     <p className="lp-b2b-contact">
-                      合作洽谈请在工作时段通过心安处官方公众号菜单「校家社合作」或发送需求说明至
-                      <strong> partner@safehome-care.cn</strong>（仅用于机构对接，不接收个人隐私记录）。
+                      合作洽谈请通过「心安处」官方公众号菜单「校家社合作」联系（机构对接通道筹备中，不接收任何家长个人隐私记录）。
                     </p>
                   </div>
                 </details>
@@ -512,8 +517,8 @@ export function LandingPage() {
         <div className="lp-container lp-footer-inner">
           <div className="lp-footer-top">
             <div className="lp-footer-brand">
-              <strong>心安处 · 安心陪伴</strong>
-              <p>家庭日常情绪稳态与亲子陪伴轻练习</p>
+              <strong>心安处</strong>
+              <p>家庭情绪稳态与亲子轻练习</p>
             </div>
             <nav className="lp-footer-nav" aria-label="公网功能导航">
               {FOOTER_LINKS.map(([href, label]) => (

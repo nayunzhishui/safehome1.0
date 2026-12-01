@@ -23,7 +23,26 @@ export const PUBLIC_ACCOUNT_ENDPOINTS = {
   privacyRevokeConsent: "/api/privacy/revoke-consent",
   privacyDeleteMyData: "/api/privacy/delete-my-data",
   privacyExportMyData: "/api/privacy/export-my-data",
+  privacySelfDeleteStatus: "/api/privacy/self-delete/status",
+  privacySelfDeleteRequest: "/api/privacy/self-delete/request",
+  privacySelfDeleteCancel: "/api/privacy/self-delete/cancel",
 } as const;
+
+export interface SelfDeleteStatus {
+  has_request: boolean;
+  id: string | null;
+  user_id: string;
+  status: "none" | "cooling_off" | "scheduled" | "cancelled" | "executed" | string;
+  requested_at: string | null;
+  scheduled_delete_at: string | null;
+  cancelled_at: string | null;
+  executed_at: string | null;
+  cooling_off_days: number;
+  can_cancel: boolean;
+  cancel_endpoint?: string;
+  cancel_guidance?: string;
+  already_scheduled?: boolean;
+}
 
 export interface LoginResult {
   token: string;
@@ -116,6 +135,37 @@ export function appealPrivacyRequest(requestId: string, reason: string, idempote
   });
 }
 
+export function getSelfDeleteStatus(): Promise<SelfDeleteStatus> {
+  return requestDomainJson<SelfDeleteStatus>(PUBLIC_ACCOUNT_ENDPOINTS.privacySelfDeleteStatus, {
+    fallbackMessage: "暂时未能读取账号注销状态，请稍后刷新。",
+  });
+}
+
+export function requestSelfDelete(input: { confirm_delete: true; reason?: string }): Promise<SelfDeleteStatus> {
+  return requestDomainJson<SelfDeleteStatus>(PUBLIC_ACCOUNT_ENDPOINTS.privacySelfDeleteRequest, {
+    method: "POST",
+    body: {
+      confirm_delete: input.confirm_delete,
+      ...(input.reason?.trim() ? { reason: input.reason.trim().slice(0, 500) } : {}),
+    },
+    fallbackMessage: "发起自助注销申请暂时未完成，请稍后重试。",
+  });
+}
+
+export function cancelSelfDelete(): Promise<SelfDeleteStatus> {
+  return requestDomainJson<SelfDeleteStatus>(PUBLIC_ACCOUNT_ENDPOINTS.privacySelfDeleteCancel, {
+    method: "POST",
+    fallbackMessage: "撤销注销申请暂时未完成，请稍后重试。",
+  });
+}
+
+export function exportMyPrivacyData(userId?: string): Promise<Record<string, unknown>> {
+  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : "";
+  return requestDomainJson<Record<string, unknown>>(`${PUBLIC_ACCOUNT_ENDPOINTS.privacyExportMyData}${query}`, {
+    fallbackMessage: "导出数据摘要暂时未完成，请稍后重试。",
+  });
+}
+
 export function isUnauthorizedError(error: unknown): boolean {
   return error instanceof DomainApiError ? error.status === 401 : Boolean(error && (error as { status?: number }).status === 401);
 }
@@ -135,4 +185,8 @@ export const publicAccountApi = {
   getIdentityStatus,
   unbindIdentity,
   appealPrivacyRequest,
+  getSelfDeleteStatus,
+  requestSelfDelete,
+  cancelSelfDelete,
+  exportMyPrivacyData,
 };

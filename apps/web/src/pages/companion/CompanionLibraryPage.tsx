@@ -620,7 +620,7 @@ export function CompanionLibraryPage() {
               onClick={() => handleTabChange("cards")}
             >
               <span>家长知识卡</span>
-              <span className="cp-lib-count">{cards.length}</span>
+              {!loading && !errorMessage ? <span className="cp-lib-count">{cards.length}</span> : null}
             </button>
             <button
               type="button"
@@ -629,7 +629,7 @@ export function CompanionLibraryPage() {
               onClick={() => handleTabChange("stories")}
             >
               <span>陪伴故事</span>
-              <span className="cp-lib-count">{stories.length}</span>
+              {!loading && !errorMessage ? <span className="cp-lib-count">{stories.length}</span> : null}
             </button>
             <button
               type="button"
@@ -638,7 +638,7 @@ export function CompanionLibraryPage() {
               onClick={() => handleTabChange("phrases")}
             >
               <span>说法与气话换法</span>
-              <span className="cp-lib-count">{allSwaps.length + allPhrases.length}</span>
+              {!loading && !errorMessage ? <span className="cp-lib-count">{allSwaps.length + allPhrases.length}</span> : null}
             </button>
           </nav>
 
@@ -699,7 +699,7 @@ export function CompanionLibraryPage() {
         ) : null}
 
         {/* ==================== 分区一：家长知识卡（单栏列表 / 单栏精读正文） ==================== */}
-        {!loading && activeTab === "cards" && selectedCard ? (
+        {!loading && !errorMessage && activeTab === "cards" && selectedCard ? (
           <article className="cp-lib-article" aria-labelledby="cp-lib-card-title">
             <div className="cp-lib-article-nav">
               <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeCardReader}>
@@ -833,7 +833,7 @@ export function CompanionLibraryPage() {
           </article>
         ) : null}
 
-        {!loading && activeTab === "cards" && !selectedCard ? (
+        {!loading && !errorMessage && activeTab === "cards" && !selectedCard ? (
           <section className="cp-lib-list" aria-label="家长知识卡目录">
             <div className="cp-lib-list-head">
               <h2>
@@ -871,7 +871,7 @@ export function CompanionLibraryPage() {
         ) : null}
 
         {/* ==================== 分区二：陪伴故事（单栏列表 / 单栏精读） ==================== */}
-        {!loading && activeTab === "stories" && selectedStory ? (
+        {!loading && !errorMessage && activeTab === "stories" && selectedStory ? (
           <article className="cp-lib-article" aria-labelledby="cp-lib-story-title">
             <div className="cp-lib-article-nav">
               <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeStoryReader}>
@@ -940,7 +940,7 @@ export function CompanionLibraryPage() {
           </article>
         ) : null}
 
-        {!loading && activeTab === "stories" && !selectedStory ? (
+        {!loading && !errorMessage && activeTab === "stories" && !selectedStory ? (
           <section className="cp-lib-list" aria-label="陪伴故事目录">
             <div className="cp-lib-list-head">
               <h2>{activeCluster === "all" ? "全部陪伴故事" : `${clusterLabelForKey(activeCluster)} · 陪伴故事`}</h2>
@@ -975,7 +975,7 @@ export function CompanionLibraryPage() {
         ) : null}
 
         {/* ==================== 分区三：温和说法与气话换法（单栏精读对照） ==================== */}
-        {!loading && activeTab === "phrases" ? (
+        {!loading && !errorMessage && activeTab === "phrases" ? (
           <section className="cp-lib-list" aria-label="温和说法与气话换法">
             {activeSceneGuide?.action_tip ? (
               <div className="cp-lib-section cp-lib-section--soft">

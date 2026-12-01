@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { AuthIntro } from "../components/WebUi";
-import { navigate } from "../router";
+import { AppLink, navigate } from "../router";
 
 import { saveAuthSession } from "../services/authState";
 import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHomeApi } from "../services/domains/publicAccountApi";
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
 import type { DataClaimPreview } from "../../../../shared/types/api";
+
+const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
 
 function destinationForRole(role: string): string {
   if (typeof window !== "undefined") {
@@ -14,10 +16,10 @@ function destinationForRole(role: string): string {
       return raw;
     }
   }
-  return role === "student" && import.meta.env.MODE === "internal-admin" ? "/student" : "/companion/topic";
+  return role === "student" && IS_INTERNAL_ADMIN ? "/student" : "/companion/topic";
 }
 
-const ROLES = [
+const INTERNAL_ROLES = [
   { value: "parent", label: "家长" },
   { value: "student", label: "学生" },
 ];
@@ -50,7 +52,7 @@ export function RegisterPage() {
       const data = await safeHomeApi.register({
         username: username.trim(),
         password,
-        role,
+        role: IS_INTERNAL_ADMIN ? role : "parent",
         nickname: nickname.trim() || undefined,
       });
       saveAuthSession(data.token, data.user);
@@ -89,11 +91,11 @@ export function RegisterPage() {
       <AuthIntro registering />
       <div className="dashboardHeader">
         <div>
-          <p className="eyebrow">SafeHome</p>
+          <p className="eyebrow">心安处</p>
           <h1>注册</h1>
         </div>
         <p className="subtitle">
-          注册后可使用正式账号登录。匿名试用无需注册，直接访问首页即可。
+          注册后可在网页端与微信小程序间同步你的练习记录。暂不想注册，也可以直接回首页免登录体验。
         </p>
       </div>
 
@@ -103,40 +105,48 @@ export function RegisterPage() {
           status={status}
           message={message}
           onConfirm={() => { void confirmClaim(); }}
-          onSkip={() => { window.location.href = destination; }}
+          onSkip={() => navigate(destination)}
         />
-      ) : <form className="authForm" onSubmit={(e) => { void handleSubmit(e); }}>
-        <label className="tokenField">
-          用户名
-          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="至少3个字符" autoComplete="username" />
-        </label>
-        <label className="tokenField">
-          密码
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="至少8个字符" autoComplete="new-password" />
-        </label>
-        <label className="tokenField">
-          角色
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
-            {ROLES.map((r) => (
-              <option key={r.value} value={r.value}>{r.label}</option>
-            ))}
-          </select>
-        </label>
-        <p className="subtitle authHint">
-          研究者、督导和管理员账号由项目负责人单独开通。
-        </p>
-        <label className="tokenField">
-          昵称（可选）
-          <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="选填" />
-        </label>
-        {message ? <div className={`status compact ${status}`} role={status === "error" ? "alert" : "status"} aria-live="polite">{message}</div> : null}
-        <button className="primaryButton authSubmit" type="submit" disabled={status === "loading"}>
-          注册
-        </button>
-      </form>}
+      ) : (
+        <form className="authForm" onSubmit={(e) => { void handleSubmit(e); }}>
+          <label className="tokenField">
+            用户名
+            <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="至少 3 个字符" autoComplete="username" />
+          </label>
+          <label className="tokenField">
+            密码
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="至少 8 个字符" autoComplete="new-password" />
+          </label>
+          {IS_INTERNAL_ADMIN ? (
+            <>
+              <label className="tokenField">
+                角色
+                <select value={role} onChange={(e) => setRole(e.target.value)}>
+                  {INTERNAL_ROLES.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="subtitle authHint">
+                研究者、督导和管理员账号由项目负责人单独开通。
+              </p>
+            </>
+          ) : null}
+          <label className="tokenField">
+            昵称（可选）
+            <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="选填，方便在页面上称呼你" />
+          </label>
+          {message ? <div className={`status compact ${status}`} role={status === "error" ? "alert" : "status"} aria-live="polite">{message}</div> : null}
+          <button className="primaryButton authSubmit" type="submit" disabled={status === "loading"}>
+            注册
+          </button>
+        </form>
+      )}
 
       <p className="authLinks">
-        已有账号？<a href="/login">登录</a> ｜ <a href="/privacy">隐私中心</a>
+        已有账号？<AppLink to="/login">登录</AppLink>
+        <span aria-hidden="true"> ｜ </span>
+        <AppLink to="/privacy">隐私中心</AppLink>
       </p>
     </section>
   );

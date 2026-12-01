@@ -148,7 +148,7 @@ export function EmergencySupportPage() {
   return (
     <div className="cp-standalone cp-crisis">
       <div className="cp-standalone-inner cp-crisis-inner">
-        <header className="cp-row-between">
+        <header className="cp-crisis-header">
           <div>
             <span className="cp-kicker">免费 · 免登录直达</span>
             <h1 className="cp-crisis-title">紧急安全指引</h1>
@@ -207,7 +207,7 @@ export function EmergencySupportPage() {
             {detail.immediate_steps.slice(0, 3).map((text, idx) => (
               <li key={`${subtype}-${idx}`} className="cp-crisis-step">
                 <span className="cp-step-num" aria-hidden="true">
-                  {idx + 1}
+                  {String(idx + 1).padStart(2, "0")}
                 </span>
                 <span>{text}</span>
               </li>

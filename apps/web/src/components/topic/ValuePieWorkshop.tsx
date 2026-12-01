@@ -410,12 +410,12 @@ export function ValuePieWorkshop({
   }
 
   return (
-    <section className="cp-card cp-stack" aria-label="自我价值饼图工坊">
+    <section className="cp-card cp-pie-card" aria-label="自我价值饼图工坊">
       <div className="cp-row-between">
         <div>
           <h3 className="cp-card-title">自我价值饼图</h3>
           <p className="cp-help">
-            向外拖动任意扇区即可拉出观察；拖动边线圆点或滑块可实时调节占比（总和自动平衡为 100%）。
+            向外拖动扇区可拉出观察，拖动边缘圆点或滑块调节占比（总和保持 100%）。
           </p>
         </div>
         <div className="cp-row" role="group" aria-label="切换现在与想松动状态">
@@ -446,21 +446,17 @@ export function ValuePieWorkshop({
         </div>
       </div>
 
-      {/* Objective Distribution Summary Bar (No thresholds or preset target ratios) */}
-      <div
-        className="cp-pie-balance-bar is-steady"
-        role="status"
-        aria-live="polite"
-      >
-        <span>
+      {/* Quiet hairline summary row (no boxed tint container) */}
+      <div className="cp-pie-summary-row" role="status" aria-live="polite">
+        <span className="cp-help">
           {pieMode === "ease" && !easeEdited
-            ? `已从你「现在的分配」出发（共 ${currentSlices.length} 块，其中「${largestSlice?.label ?? ""}」占 ${largestSlice?.pct ?? 0}%）；可以自己微调比例，或切出一小块留白。`
-            : `当前分配共 ${currentSlices.length} 块：占比最大的是「${largestSlice?.label ?? ""}」（${largestSlice?.pct ?? 0}%），其余 ${remainingPct}% 分布在另外 ${otherSliceCount} 块。`}
+            ? `已从「现在的分配」出发（共 ${currentSlices.length} 块，「${largestSlice?.label ?? ""}」占 ${largestSlice?.pct ?? 0}%），可自由微调或切出留白。`
+            : `共 ${currentSlices.length} 块：占比最大的是「${largestSlice?.label ?? ""}」（${largestSlice?.pct ?? 0}%），其余 ${remainingPct}% 分布在另外 ${otherSliceCount} 块。`}
         </span>
         {onQuickSaveSnapshot && (
           <button
             type="button"
-            className="cp-btn cp-btn-outline cp-btn-sm"
+            className="cp-btn cp-btn-ghost cp-btn-sm"
             onClick={onQuickSaveSnapshot}
           >
             存本机快照
@@ -511,15 +507,15 @@ export function ValuePieWorkshop({
                             : 1
                       }
                     />
-                    {slice.pct >= 10 && (
+                    {slice.pct >= 12 && (
                       <text
                         x={slice.lx}
                         y={slice.ly}
                         textAnchor="middle"
                         dominantBaseline="central"
                         fill="var(--cp-surface-pure)"
-                        fontSize="11"
-                        fontWeight="600"
+                        fontSize="13"
+                        fontWeight="500"
                         style={{ pointerEvents: "none" }}
                       >
                         {slice.pct}%
@@ -570,7 +566,7 @@ export function ValuePieWorkshop({
                       style={{ background: slice.color }}
                       aria-hidden="true"
                     />
-                    <strong style={{ fontSize: "var(--cp-text-body)" }}>{slice.label}</strong>
+                    <strong style={{ fontSize: "var(--cp-text-body)", fontWeight: 500 }}>{slice.label}</strong>
                     <span className="cp-help" style={{ color: "var(--cp-primary)", fontWeight: 600 }}>
                       {slice.pct}%
                     </span>
@@ -593,7 +589,7 @@ export function ValuePieWorkshop({
                             setPulledSliceId((prev) => (prev === slice.id ? null : slice.id))
                           }
                         >
-                          {pulledSliceId === slice.id ? "放回圆盘" : "拉出看看"}
+                          {pulledSliceId === slice.id ? "放回" : "拉出"}
                         </button>
                         {currentSlices.length > 2 && (
                           <button
@@ -625,79 +621,79 @@ export function ValuePieWorkshop({
         </div>
       </div>
 
-      {/* Pulled Slice Reflection */}
-      {pulledSlice && !mergeMode && (
-        <div className="cp-banner cp-banner-info">
-          <strong>
-            已拉出「{pulledSlice.label}」（当前占 {pulledSlice.pct}%）
-          </strong>
-          <p className="cp-help" style={{ color: "var(--cp-ink-soft)" }}>
-            这一块目前占整张圆盘的 {pulledSlice.pct}%，其余 {Math.max(0, 100 - pulledSlice.pct)}% 分布在另外{" "}
-            {Math.max(0, currentSlices.length - 1)} 块里。看着这份分布，如果今天这里出现一点小起伏，你此刻心里是什么感受？
-          </p>
-        </div>
-      )}
-
-      {/* Dual-State Side-by-Side Comparison Strip */}
-      <div className="cp-pie-compare-mini" aria-label="现在的分配与想松动一点双态对照">
-        <div className="cp-stack-sm" style={{ gap: 6 }}>
-          <div className="cp-row-between">
-            <strong style={{ fontSize: "var(--cp-text-meta)" }}>现在的分配</strong>
-            <span className="cp-help">{nowSlices.length} 块</span>
+      {/* Unified Quiet Insight & Dual-State Comparison (borderless hairline section) */}
+      <div className="cp-pie-insight" aria-label="拉出观察与双态对照">
+        {pulledSlice && !mergeMode && (
+          <div className="cp-pie-pulled-note">
+            <strong>
+              已拉出「{pulledSlice.label}」（当前占 {pulledSlice.pct}%）
+            </strong>
+            <p className="cp-help">
+              其余 {Math.max(0, 100 - pulledSlice.pct)}% 分布在另外 {Math.max(0, currentSlices.length - 1)} 块。如果今天这里出现一点小起伏，你此刻心里是什么感受？
+            </p>
           </div>
-          <div className="cp-pie-bar-strip" aria-hidden="true">
-            {nowSlices.map((s) => (
-              <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
-            ))}
-          </div>
-          <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
-            {nowSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")}
-          </span>
-        </div>
+        )}
 
-        <div className="cp-stack-sm" style={{ gap: 6 }}>
-          <div className="cp-row-between">
-            <strong style={{ fontSize: "var(--cp-text-meta)", color: "var(--cp-primary)" }}>想松动一点</strong>
-            <span className="cp-help">
-              {easeEdited ? `${effectiveEaseSlices.length} 块` : "尚未微调"}
+        <div className="cp-pie-compare-mini">
+          <div className="cp-stack-sm" style={{ gap: 6 }}>
+            <div className="cp-row-between">
+              <strong style={{ fontSize: "var(--cp-text-meta)", fontWeight: 500 }}>现在的分配</strong>
+              <span className="cp-help">{nowSlices.length} 块</span>
+            </div>
+            <div className="cp-pie-bar-strip" aria-hidden="true">
+              {nowSlices.map((s) => (
+                <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
+              ))}
+            </div>
+            <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
+              {nowSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")}
             </span>
           </div>
-          <div className="cp-pie-bar-strip" aria-hidden="true">
-            {effectiveEaseSlices.map((s) => (
-              <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
-            ))}
+
+          <div className="cp-stack-sm" style={{ gap: 6 }}>
+            <div className="cp-row-between">
+              <strong style={{ fontSize: "var(--cp-text-meta)", fontWeight: 500, color: "var(--cp-primary)" }}>想松动一点</strong>
+              <span className="cp-help">
+                {easeEdited ? `${effectiveEaseSlices.length} 块` : "尚未微调"}
+              </span>
+            </div>
+            <div className="cp-pie-bar-strip" aria-hidden="true">
+              {effectiveEaseSlices.map((s) => (
+                <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
+              ))}
+            </div>
+            <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
+              {easeEdited
+                ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")
+                : "切到「想松动一点」微调一小块留白"}
+            </span>
           </div>
-          <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
-            {easeEdited
-              ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")
-              : "切到「想松动一点」后，从你当前的分配出发自己微调一小块留白。"}
-          </span>
         </div>
       </div>
 
-      {/* Split New Slice & Merge Two Slices Controls */}
-      <div className="cp-section-divider cp-stack-sm">
+      {/* Clean Hairline Add / Merge Controls (no extra nested boxes) */}
+      <div className="cp-pie-manage">
         <div className="cp-row-between">
           <span className="cp-label">切开新一块，或合并两块</span>
           {currentSlices.length >= 3 && (
             <button
               type="button"
-              className={`cp-btn cp-btn-sm ${mergeMode ? "cp-btn-secondary" : "cp-btn-outline"}`}
+              className={`cp-btn cp-btn-sm ${mergeMode ? "cp-btn-secondary" : "cp-btn-ghost"}`}
               onClick={() => {
                 setMergeMode((prev) => !prev);
                 setMergeSelectedIds([]);
                 setMergeName("");
               }}
             >
-              {mergeMode ? "取消合并" : "合并两块（组合）"}
+              {mergeMode ? "取消合并" : "合并两块"}
             </button>
           )}
         </div>
 
         {mergeMode ? (
-          <div className="cp-card-soft cp-stack-sm">
+          <div className="cp-stack-sm">
             <p className="cp-help">
-              在饼图或列表中任选 2 块，把它们组合成一块新的角色（比例自动相加，总和保持 100%）。
+              在饼图或列表中任选 2 块，把它们组合成一块新的角色（比例自动相加）。
             </p>
             <div className="cp-row">
               <input
@@ -715,12 +711,12 @@ export function ValuePieWorkshop({
                 disabled={mergeSelectedIds.length !== 2}
                 onClick={confirmMergeSlices}
               >
-                确认合并这 2 块
+                确认合并
               </button>
             </div>
           </div>
         ) : (
-          <>
+          <div className="cp-stack-sm">
             <div className="cp-pills" role="group" aria-label="快捷切开新角色">
               {PRESET_NEW_ROLES.map((role) => (
                 <button
@@ -740,7 +736,7 @@ export function ValuePieWorkshop({
                 className="cp-input"
                 style={{ maxWidth: 260 }}
                 maxLength={12}
-                placeholder="或输入自定义切块（如：散步）"
+                placeholder="或输入自定义角色（如：散步）"
                 value={customSliceName}
                 onChange={(e) => setCustomSliceName(e.target.value)}
                 onKeyDown={(e) => {
@@ -759,7 +755,7 @@ export function ValuePieWorkshop({
                 切开新一块
               </button>
             </div>
-          </>
+          </div>
         )}
       </div>
     </section>

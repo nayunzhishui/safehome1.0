@@ -321,7 +321,7 @@ export function H5CheckoutPage() {
                       <span>{factor.label}</span>
                       <strong className="h5-num">{factor.pct}%</strong>
                     </div>
-                    <div className="h5-bar-track h5-bar-track--grid" aria-hidden="true">
+                    <div className="h5-bar-track" aria-hidden="true">
                       <span
                         className={`h5-bar-fill h5-bar-fill--${factor.tone}`}
                         style={{ width: `${factor.pct}%` }}
@@ -341,12 +341,12 @@ export function H5CheckoutPage() {
               <div className="h5-cool-list">
                 {SAMPLE_COOLING_CARDS.map((card) => (
                   <div key={card.rank} className="h5-cool-row">
-                    <span className="h5-num">{card.rank}</span>
+                    <div className="h5-cool-meta">
+                      <span className="h5-num">{card.rank}</span>
+                      <span className="h5-cool-drop">{card.drop}</span>
+                    </div>
                     <div className="h5-cool-copy">
-                      <div className="h5-cool-top">
-                        <strong>{card.title}</strong>
-                        <span className="h5-cool-drop">{card.drop}</span>
-                      </div>
+                      <strong>{card.title}</strong>
                       <p>{card.note}</p>
                     </div>
                   </div>
