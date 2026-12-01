@@ -55,9 +55,9 @@
 }
 
 .paywall__title {
-  font-size: 38rpx;
-  line-height: 52rpx;
-  font-weight: 500;
+  font-size: var(--p3-text-h2);
+  line-height: var(--p3-lh-heading);
+  font-weight: var(--p3-fw-medium);
   color: var(--p3-ink);
 }
 

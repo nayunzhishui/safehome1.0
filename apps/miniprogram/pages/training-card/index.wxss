@@ -178,8 +178,8 @@
 }
 
 .pp-practice-header__title {
-  font-size: 42rpx;
-  line-height: 58rpx;
+  font-size: var(--p3-text-title);
+  line-height: var(--p3-lh-title);
 }
 
 .pp-stage-panel {

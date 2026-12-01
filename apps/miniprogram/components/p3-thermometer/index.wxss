@@ -31,15 +31,15 @@
 }
 
 .thermo__mercury--1 { background: var(--p3-intensity-1); }
-.thermo__mercury--2 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-2)); }
-.thermo__mercury--3 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-3)); }
-.thermo__mercury--4 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-4)); }
-.thermo__mercury--5 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-5)); }
-.thermo__mercury--6 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-6)); }
-.thermo__mercury--7 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-7)); }
-.thermo__mercury--8 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-8)); }
-.thermo__mercury--9 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-9)); }
-.thermo__mercury--10 { background: linear-gradient(90deg, var(--p3-intensity-1), var(--p3-intensity-10)); }
+.thermo__mercury--2 { background: var(--p3-intensity-2); }
+.thermo__mercury--3 { background: var(--p3-intensity-3); }
+.thermo__mercury--4 { background: var(--p3-intensity-4); }
+.thermo__mercury--5 { background: var(--p3-intensity-5); }
+.thermo__mercury--6 { background: var(--p3-intensity-6); }
+.thermo__mercury--7 { background: var(--p3-intensity-7); }
+.thermo__mercury--8 { background: var(--p3-intensity-8); }
+.thermo__mercury--9 { background: var(--p3-intensity-9); }
+.thermo__mercury--10 { background: var(--p3-intensity-10); }
 
 .thermo__bulb {
   position: absolute;
@@ -96,7 +96,8 @@
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 8rpx #ffffff, 0 4rpx 12rpx rgba(23, 61, 66, 0.18);
+  border: 6rpx solid var(--p3-on-primary);
+  box-sizing: border-box;
 }
 
 .thermo__marker--1 { background: var(--p3-intensity-1); }

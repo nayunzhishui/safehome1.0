@@ -249,7 +249,7 @@
 
 .pd-evidence__citation {
   color: var(--p3-muted);
-  font-size: 24rpx;
-  line-height: 36rpx;
+  font-size: var(--p3-text-caption);
+  line-height: 40rpx;
   overflow-wrap: anywhere;
 }

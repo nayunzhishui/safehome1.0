@@ -63,7 +63,7 @@ page {
   border-radius: 18rpx;
   background: var(--p3-primary);
   color: var(--p3-on-primary);
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
   line-height: 36rpx;
 }
 

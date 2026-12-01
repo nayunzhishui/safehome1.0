@@ -125,7 +125,8 @@
 }
 
 .anchor-note__hint {
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
+  line-height: var(--p3-lh-meta);
   color: var(--p3-muted);
   text-align: right;
 }

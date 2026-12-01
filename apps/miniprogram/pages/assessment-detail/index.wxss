@@ -175,8 +175,8 @@ page {
 .option-row--nine .option-button__label {
   flex: 0 0 auto;
   color: var(--p3-muted);
-  font-size: 24rpx;
-  line-height: 34rpx;
+  font-size: var(--p3-text-caption);
+  line-height: 36rpx;
 }
 
 .option-row--nine .option-button--active .option-button__value,
