@@ -1,17 +1,75 @@
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 const LATEST_TRAINING_RECOMMENDATION_KEY = "safehome:latestTrainingRecommendation";
 const THREE_DAY_LIGHT_PLAN_KEY = "safehome:threeDayLightPlan";
 const { createSafeHomeApi } = require("../../services/api");
 const { getAuthUser } = require("../../utils/authGuard");
 const { groupTrainingLibrary } = require("../../utils/training-library");
+const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
+
+const CLUSTER_KEYWORDS = {
+  "CL-01": ["作业", "考分", "成绩", "错题", "学习", "拖延"],
+  "CL-02": ["早晨", "出门", "迟到", "书包", "起床"],
+  "CL-03": ["睡前", "手机", "屏幕", "熬夜", "电子"],
+  "CL-04": ["顶嘴", "关门", "沟通", "倾听", "情绪", "冲突"],
+  "CL-05": ["班群", "通知", "比较", "面子", "评判", "羞耻"],
+  "CL-06": ["分工", "伴侣", "家务", "两头", "过载", "补能"],
+  "CL-07": ["自责", "发火", "内疚", "落地", "呼吸", "关怀"],
+};
+
+function buildClusterTabs() {
+  const clusters = Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : [];
+  return [
+    { id: "all", label: "全部" },
+    ...clusters.map((item) => ({ id: item.cluster_id, label: item.button_label })),
+  ];
+}
+
+function collectClusterCardIds(clusterId) {
+  const clusters = Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : [];
+  const found = clusters.find((item) => item.cluster_id === clusterId);
+  if (!found || !found.routes_by_temperature) return new Set();
+  const ids = new Set();
+  Object.values(found.routes_by_temperature).forEach((route) => {
+    if (!route) return;
+    if (route.primary_card_id) ids.add(route.primary_card_id);
+    if (route.backup_card_id) ids.add(route.backup_card_id);
+    if (route.post_cool_card_id) ids.add(route.post_cool_card_id);
+  });
+  return ids;
+}
+
+function filterCardsByCluster(cards, clusterId) {
+  const list = Array.isArray(cards) ? cards : [];
+  if (!clusterId || clusterId === "all") return list.slice(0, 8);
+  const directIds = collectClusterCardIds(clusterId);
+  const keywords = CLUSTER_KEYWORDS[clusterId] || [];
+  const matched = [];
+  const seen = new Set();
+  list.forEach((card) => {
+    if (!card || !card.id || seen.has(card.id)) return;
+    if (directIds.has(card.id)) {
+      seen.add(card.id);
+      matched.push(card);
+    }
+  });
+  list.forEach((card) => {
+    if (!card || !card.id || seen.has(card.id)) return;
+    const hay = `${card.title || ""} ${card.purpose || ""} ${(card.tags || []).join(" ")} ${(card.scenarios || []).join(" ")}`;
+    if (keywords.some((kw) => hay.includes(kw))) {
+      seen.add(card.id);
+      matched.push(card);
+    }
+  });
+  return matched.slice(0, 8);
+}
 
 function recommendationMeta(card) {
   const minutes = card && Number(card.duration_minutes);
   return minutes > 0 ? `约 ${minutes} 分钟 · 今天只做第一步` : "今天只做第一步";
 }
 
-// “为什么推荐”展开后的几行；今天的做法已在 3 天时间线第一天出现时不再重复。
 function reasonRows(recommendation, hasPlan) {
   const rows = [];
   if (recommendation.reason) rows.push({ label: "推荐理由", text: recommendation.reason });
@@ -20,7 +78,6 @@ function reasonRows(recommendation, hasPlan) {
   return rows;
 }
 
-// 时间线按天排列：近期练过的标为已完成，第一个没练过的是当前这一步。
 function planDays(days, completed) {
   let currentAssigned = false;
   return days.map((day) => {
@@ -36,10 +93,25 @@ Page({
     latestRecommendation: null,
     recommendationReasonOpen: false,
     threeDayPlan: null,
+    clusterTabs: buildClusterTabs(),
+    selectedClusterId: "all",
+    filteredCards: [],
     libraryStages: [],
     libraryExpanded: false,
     cardsLoading: true,
     cardsError: "",
+
+    // 250 句说法速查 / 急话换法（按需拉取，不塞主包）
+    phraseOpen: false,
+    phraseLoading: false,
+    phraseError: "",
+    phraseTab: "phrases", // phrases | swaps
+    phraseScenes: ["全部"],
+    selectedPhraseScene: "全部",
+    phraseItems: [],
+    swapItems: [],
+    phraseTotalCount: 0,
+    swapTotalCount: 0,
   },
 
   async loadAvailableCards() {
@@ -47,25 +119,113 @@ Page({
     const token = wx.getStorageSync("auth_token");
     this._availableCards = [];
     this._completedCardIds = new Set();
-    this.setData({ cardsLoading: true, cardsError: "", libraryStages: [], latestRecommendation: null, threeDayPlan: null });
+    this.setData({ cardsLoading: true, cardsError: "", filteredCards: [], libraryStages: [], latestRecommendation: null, threeDayPlan: null });
     try {
       const result = await api.listCards();
       if (loadId !== this._cardsLoadId || token !== wx.getStorageSync("auth_token")) return;
       const cards = result.items || [];
       this._availableCards = cards;
-      this.setData({ cardsLoading: false, libraryStages: groupTrainingLibrary(cards) });
+      this.setData({
+        cardsLoading: false,
+        filteredCards: filterCardsByCluster(cards, this.data.selectedClusterId),
+        libraryStages: groupTrainingLibrary(cards),
+      });
       this.loadLatestRecommendation();
       this.loadThreeDayPlan();
       this.filterCompletedRecommendations(getAuthUser());
     } catch (error) {
-      if (loadId === this._cardsLoadId && token === wx.getStorageSync("auth_token")) this.setData({ cardsLoading: false, cardsError: error.message || "可用练习暂时无法读取，请重试。" });
+      if (loadId === this._cardsLoadId && token === wx.getStorageSync("auth_token")) {
+        this.setData({ cardsLoading: false, cardsError: error.message || "可用练习暂时无法读取，请重试。" });
+      }
     }
   },
-  onHide() { this._cardsLoadId = (this._cardsLoadId || 0) + 1; this._availableCards = []; this.setData({ libraryStages: [], latestRecommendation: null, threeDayPlan: null }); },
-  onUnload() { this.onHide(); },
+
+  onHide() {
+    this._cardsLoadId = (this._cardsLoadId || 0) + 1;
+    this._availableCards = [];
+    this.setData({ filteredCards: [], libraryStages: [], latestRecommendation: null, threeDayPlan: null });
+  },
+
+  onUnload() {
+    this.onHide();
+  },
 
   async onShow() {
     await this.loadAvailableCards();
+  },
+
+  selectCluster(event) {
+    const id = event.currentTarget.dataset.id || "all";
+    if (id === this.data.selectedClusterId) return;
+    this.setData({
+      selectedClusterId: id,
+      filteredCards: filterCardsByCluster(this._availableCards || [], id),
+    });
+  },
+
+  openMicroCard(event) {
+    const id = event.currentTarget.dataset.id || "";
+    const title = event.currentTarget.dataset.title || "";
+    if (!id) return;
+    wx.navigateTo({
+      url: `/pages/training-card/index?card_ids=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`,
+    });
+  },
+
+  async togglePhraseDrawer() {
+    const nextOpen = !this.data.phraseOpen;
+    this.setData({ phraseOpen: nextOpen });
+    if (nextOpen && !this._phrasesLoaded && !this.data.phraseLoading) {
+      await this.loadPhraseLibrary("");
+    }
+  },
+
+  async loadPhraseLibrary(scene = "") {
+    this.setData({ phraseLoading: true, phraseError: "" });
+    try {
+      const res = await api.getPhraseLibrary(scene);
+      const rawScenes = Array.isArray(res && res.scenes) ? res.scenes : [];
+      const scenes = rawScenes.length ? ["全部", ...rawScenes] : this.data.phraseScenes;
+      const phrases = Array.isArray(res && res.phrases) ? res.phrases : [];
+      const swaps = Array.isArray(res && res.swaps) ? res.swaps : [];
+      this._phrasesLoaded = true;
+      this.setData({
+        phraseLoading: false,
+        phraseScenes: scenes,
+        phraseItems: phrases.slice(0, 24),
+        swapItems: swaps.slice(0, 20),
+        phraseTotalCount: phrases.length,
+        swapTotalCount: swaps.length,
+      });
+    } catch (error) {
+      this.setData({
+        phraseLoading: false,
+        phraseError: (error && error.message) || "说法速查暂时未能加载，请稍后重试。",
+      });
+    }
+  },
+
+  switchPhraseTab(event) {
+    const tab = event.currentTarget.dataset.tab === "swaps" ? "swaps" : "phrases";
+    this.setData({ phraseTab: tab });
+  },
+
+  selectPhraseScene(event) {
+    const scene = event.currentTarget.dataset.scene || "全部";
+    if (scene === this.data.selectedPhraseScene) return;
+    this.setData({ selectedPhraseScene: scene });
+    this.loadPhraseLibrary(scene === "全部" ? "" : scene);
+  },
+
+  copyPhrase(event) {
+    const text = String(event.currentTarget.dataset.text || "").trim();
+    if (!text) return;
+    wx.setClipboardData({
+      data: text,
+      success: () => {
+        wx.showToast({ title: "已复制这句话", icon: "none" });
+      },
+    });
   },
 
   async filterCompletedRecommendations(user) {
@@ -94,7 +254,7 @@ Page({
         threeDayPlan: lightPlan ? { ...lightPlan, days: planDays(lightPlan.days, completed) } : null,
       });
     } catch (error) {
-      // Keep the training center usable when completion state is temporarily unavailable.
+      // 保留可用练习展示
     }
   },
 
@@ -104,10 +264,10 @@ Page({
       this.setData({ latestRecommendation: null });
       return;
     }
-    const available = new Map((this._availableCards || []).map(card => [card.id, card]));
-    const cardIds = recommendation.cardIds.filter(id => available.has(id));
+    const available = new Map((this._availableCards || []).map((card) => [card.id, card]));
+    const cardIds = recommendation.cardIds.filter((id) => available.has(id));
     if (!cardIds.length) { this.setData({ latestRecommendation: null }); return; }
-    recommendation = { ...recommendation, cardIds, cards: cardIds.map(id => available.get(id)) };
+    recommendation = { ...recommendation, cardIds, cards: cardIds.map((id) => available.get(id)) };
     const primaryCard = recommendation.cards[0] || null;
     const plan = wx.getStorageSync(THREE_DAY_LIGHT_PLAN_KEY);
     const hasPlan = !!(plan && plan.sourceType === "assessment" && Array.isArray(plan.days) && plan.days.length);
@@ -131,8 +291,8 @@ Page({
       this.setData({ threeDayPlan: null });
       return;
     }
-    const available = new Map((this._availableCards || []).map(card => [card.id, card]));
-    const days = plan.days.filter(day => available.has(day.cardId)).map(day => ({ ...day, cardTitle: available.get(day.cardId).title }));
+    const available = new Map((this._availableCards || []).map((card) => [card.id, card]));
+    const days = plan.days.filter((day) => available.has(day.cardId)).map((day) => ({ ...day, cardTitle: available.get(day.cardId).title }));
     if (!days.length) { this.setData({ threeDayPlan: null }); return; }
     plan = { ...plan, days: planDays(days.slice(0, 3), this._completedCardIds || new Set()) };
     this.setData({ threeDayPlan: plan });
@@ -141,31 +301,19 @@ Page({
   openPlanDay(event) {
     const cardId = event.currentTarget.dataset.cardId || "";
     if (!cardId) {
-      wx.showToast({
-        title: "这一天还没有对应训练卡。",
-        icon: "none",
-      });
+      wx.showToast({ title: "这一天还没有对应训练卡。", icon: "none" });
       return;
     }
-
-    wx.navigateTo({
-      url: `/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}`,
-    });
+    wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}` });
   },
 
   openLatestRecommendation() {
     const recommendation = this.data.latestRecommendation;
     if (!recommendation || !recommendation.cardIdsText) {
-      wx.showToast({
-        title: "还没有最近推荐，可以先完成一次测一测或情绪日记。",
-        icon: "none",
-      });
+      wx.showToast({ title: "还没有最近推荐，可以先完成一次测一测或情绪日记。", icon: "none" });
       return;
     }
-
-    wx.navigateTo({
-      url: `/pages/training-card/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}`,
-    });
+    wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}` });
   },
 
   toggleRecommendationReason() {
@@ -176,7 +324,6 @@ Page({
     this.setData({ libraryExpanded: !this.data.libraryExpanded });
   },
 
-  // 训练库类别只带开放清单里实际存在的卡；训练卡页按“自己从训练库选”记录来源。
   openLibraryCategory(event) {
     const { ids, label } = event.currentTarget.dataset;
     if (!ids) return;
@@ -187,6 +334,14 @@ Page({
 
   openAssessment() {
     wx.navigateTo({ url: "/pages/assessment/index" });
+  },
+
+  openPerfectionismWorkshop() {
+    wx.navigateTo({ url: "/pages/training-card/index?mode=perfectionism" });
+  },
+
+  openHotTopics() {
+    wx.navigateTo({ url: "/pages/hot-topics/index" });
   },
 
   openPersonalizedPlan() {

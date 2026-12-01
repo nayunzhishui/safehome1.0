@@ -1,11 +1,10 @@
 {
-  "version": "2026.07-task33-v1",
+  "version": "2026.12-task33-v2",
   "status": "engineering_complete_local_external_validation_pending",
   "participant_information_architecture": [
-    "记录",
+    "此刻",
     "练习",
-    "了解自己",
-    "人工支持"
+    "档案"
   ],
   "researcher_information_architecture": [
     "待处理",
@@ -16,8 +15,12 @@
   ],
   "home_layout_guard": {
     "preserve_existing_blocks": true,
-    "today_step_after": "测一测/情绪日记",
-    "today_step_before": "三步开始"
+    "triage_flow": [
+      "7簇单选",
+      "0-10紧绷分",
+      "今日唯一微动作卡",
+      "免费紧急求助"
+    ]
   },
   "design_tokens": {
     "color": [
@@ -86,9 +89,9 @@
     {
       "platform": "miniprogram",
       "path": "pages/home/index",
-      "title": "首页",
-      "workspace": "记录",
-      "goal": "完成首页的单一主要任务",
+      "title": "此刻",
+      "workspace": "此刻",
+      "goal": "完成此刻的单一主要任务",
       "primary_action": "查看或继续",
       "data_source": "api_or_local_state",
       "states": [
@@ -100,8 +103,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "low",
       "owner": "participant_experience",
@@ -109,9 +111,354 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/login/index",
+      "path": "pages/emergency-guide/index",
+      "title": "紧急安全指引",
+      "workspace": "此刻",
+      "goal": "完成紧急安全指引的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/emergency-resources/index",
+      "title": "官方求助资源",
+      "workspace": "此刻",
+      "goal": "完成官方求助资源的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/thermometer/index",
+      "title": "情绪温度",
+      "workspace": "档案",
+      "goal": "完成情绪温度的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/training/index",
+      "title": "练习",
+      "workspace": "练习",
+      "goal": "完成练习的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/profile/index",
+      "title": "档案",
+      "workspace": "档案",
+      "goal": "完成档案的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/diary-form/index",
+      "title": "情绪日记",
+      "workspace": "此刻",
+      "goal": "完成情绪日记的单一主要任务",
+      "primary_action": "保存并继续",
+      "data_source": "local_draft_and_api",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "high",
+      "owner": "participant_experience",
+      "draft_required": true
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/diary-history/index",
+      "title": "日记记录",
+      "workspace": "此刻",
+      "goal": "完成日记记录的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "high",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/feedback-result/index",
+      "title": "支持性反馈",
+      "workspace": "此刻",
+      "goal": "完成支持性反馈的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "high",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/assessment/index",
+      "title": "测一测",
+      "workspace": "档案",
+      "goal": "完成测一测的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/assessment-detail/index",
+      "title": "测评填写",
+      "workspace": "档案",
+      "goal": "完成测评填写的单一主要任务",
+      "primary_action": "保存并继续",
+      "data_source": "local_draft_and_api",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "medium",
+      "owner": "participant_experience",
+      "draft_required": true
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/assessment-result/index",
+      "title": "测评结果",
+      "workspace": "档案",
+      "goal": "完成测评结果的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "high",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/hot-topics/index",
+      "title": "知识卡库",
+      "workspace": "练习",
+      "goal": "完成知识卡库的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/task-detail/index",
+      "title": "练习任务",
+      "workspace": "练习",
+      "goal": "完成练习任务的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/training-card/index",
+      "title": "练习卡与工坊",
+      "workspace": "练习",
+      "goal": "完成练习卡与工坊的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "pages/weekly-report/index",
+      "title": "复盘与模式图谱",
+      "workspace": "档案",
+      "goal": "完成复盘与模式图谱的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "high",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "subpackages/tools/pages/login/index",
       "title": "登录",
-      "workspace": "账户与系统",
+      "workspace": "档案",
       "goal": "完成登录的单一主要任务",
       "primary_action": "保存并继续",
       "data_source": "local_draft_and_api",
@@ -124,8 +471,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "medium",
       "owner": "participant_experience",
@@ -133,9 +479,9 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/register/index",
+      "path": "subpackages/tools/pages/register/index",
       "title": "注册",
-      "workspace": "账户与系统",
+      "workspace": "档案",
       "goal": "完成注册的单一主要任务",
       "primary_action": "保存并继续",
       "data_source": "local_draft_and_api",
@@ -148,8 +494,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "medium",
       "owner": "participant_experience",
@@ -157,9 +502,9 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/messages/index",
+      "path": "subpackages/tools/pages/messages/index",
       "title": "消息中心",
-      "workspace": "人工支持",
+      "workspace": "档案",
       "goal": "完成消息中心的单一主要任务",
       "primary_action": "查看或继续",
       "data_source": "api_or_local_state",
@@ -172,8 +517,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "high",
       "owner": "participant_experience",
@@ -181,33 +525,9 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/support-assistant/index",
-      "title": "support-assistant",
-      "workspace": "账户与系统",
-      "goal": "完成support-assistant的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/message-detail/index",
+      "path": "subpackages/tools/pages/message-detail/index",
       "title": "消息详情",
-      "workspace": "人工支持",
+      "workspace": "档案",
       "goal": "完成消息详情的单一主要任务",
       "primary_action": "查看或继续",
       "data_source": "api_or_local_state",
@@ -220,8 +540,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "high",
       "owner": "participant_experience",
@@ -229,55 +548,7 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/emergency-guide/index",
-      "title": "安全支持说明",
-      "workspace": "人工支持",
-      "goal": "完成安全支持说明的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/emergency-resources/index",
-      "title": "现实支持资源",
-      "workspace": "人工支持",
-      "goal": "完成现实支持资源的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/getting-started/index",
+      "path": "subpackages/tools/pages/getting-started/index",
       "title": "三步开始",
       "workspace": "练习",
       "goal": "完成三步开始的单一主要任务",
@@ -292,8 +563,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "low",
       "owner": "participant_experience",
@@ -301,10 +571,79 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/thermometer/index",
-      "title": "情绪温度",
-      "workspace": "记录",
-      "goal": "完成情绪温度的单一主要任务",
+      "path": "subpackages/tools/pages/training-history/index",
+      "title": "练习记录",
+      "workspace": "练习",
+      "goal": "完成练习记录的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "subpackages/tools/pages/personalized-plan/index",
+      "title": "个人练习计划",
+      "workspace": "练习",
+      "goal": "完成个人练习计划的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "subpackages/tools/pages/program-list/index",
+      "title": "专项陪伴",
+      "workspace": "练习",
+      "goal": "完成专项陪伴的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
+      "platform": "miniprogram",
+      "path": "subpackages/tools/pages/program-detail/index",
+      "title": "专项详情",
+      "workspace": "练习",
+      "goal": "完成专项详情的单一主要任务",
       "primary_action": "保存并继续",
       "data_source": "local_draft_and_api",
       "states": [
@@ -316,128 +655,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/training/index",
-      "title": "训练中心",
-      "workspace": "练习",
-      "goal": "完成训练中心的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/training-history/index",
-      "title": "训练记录",
-      "workspace": "练习",
-      "goal": "完成训练记录的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/personalized-plan/index",
-      "title": "个性化训练方案",
-      "workspace": "练习",
-      "goal": "完成个性化训练方案的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/program-list/index",
-      "title": "项目列表",
-      "workspace": "了解自己",
-      "goal": "完成项目列表的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/program-detail/index",
-      "title": "项目详情",
-      "workspace": "了解自己",
-      "goal": "完成项目详情的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "medium",
       "owner": "participant_experience",
@@ -445,10 +663,10 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/relationship-pilot/index",
-      "title": "关系探索试点",
-      "workspace": "了解自己",
-      "goal": "完成关系探索试点的单一主要任务",
+      "path": "subpackages/tools/pages/growth-dashboard/index",
+      "title": "成长档案",
+      "workspace": "档案",
+      "goal": "完成成长档案的单一主要任务",
       "primary_action": "查看或继续",
       "data_source": "api_or_local_state",
       "states": [
@@ -460,8 +678,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "high",
       "owner": "participant_experience",
@@ -469,10 +686,10 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/relationship-report/index",
-      "title": "阶段性报告",
-      "workspace": "了解自己",
-      "goal": "完成阶段性报告的单一主要任务",
+      "path": "subpackages/tools/pages/settings-detail/index",
+      "title": "设置与隐私",
+      "workspace": "档案",
+      "goal": "完成设置与隐私的单一主要任务",
       "primary_action": "查看或继续",
       "data_source": "api_or_local_state",
       "states": [
@@ -484,80 +701,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/relationship-task/index",
-      "title": "关系探索任务",
-      "workspace": "了解自己",
-      "goal": "完成关系探索任务的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/relationship-growth/index",
-      "title": "关系成长记录",
-      "workspace": "了解自己",
-      "goal": "完成关系成长记录的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment/index",
-      "title": "therapeutic-assessment",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "low",
       "owner": "participant_experience",
@@ -565,464 +709,9 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-boundary/index",
-      "title": "therapeutic-assessment-boundary",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-boundary的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-issue/index",
-      "title": "therapeutic-assessment-issue",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-issue的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-recent-event/index",
-      "title": "therapeutic-assessment-recent-event",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-recent-event的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-resources/index",
-      "title": "therapeutic-assessment-resources",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-resources的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-sharing/index",
-      "title": "therapeutic-assessment-sharing",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-sharing的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-summary/index",
-      "title": "therapeutic-assessment-summary",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-summary的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-feedback-check/index",
-      "title": "therapeutic-assessment-feedback-check",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-feedback-check的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-action-review/index",
-      "title": "therapeutic-assessment-action-review",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-action-review的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-action-followup/index",
-      "title": "therapeutic-assessment-action-followup",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-action-followup的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/therapeutic-assessment-quality/index",
-      "title": "therapeutic-assessment-quality",
-      "workspace": "账户与系统",
-      "goal": "完成therapeutic-assessment-quality的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/supportive-review-step/index",
-      "title": "自助整理",
-      "workspace": "了解自己",
-      "goal": "完成自助整理的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/supportive-review-letter/index",
-      "title": "回看信",
-      "workspace": "了解自己",
-      "goal": "完成回看信的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/growth-dashboard/index",
-      "title": "成长仪表盘",
-      "workspace": "了解自己",
-      "goal": "完成成长仪表盘的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/relationship-narrative/index",
-      "title": "关系探索材料",
-      "workspace": "了解自己",
-      "goal": "完成关系探索材料的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/researcher-dashboard/index",
-      "title": "研究者仪表盘",
-      "workspace": "账户与系统",
-      "goal": "完成研究者仪表盘的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "researcher"
-      ],
-      "sensitivity": "high",
-      "owner": "research_operations",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/course/index",
-      "title": "课程",
-      "workspace": "练习",
-      "goal": "完成课程的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/course-detail/index",
-      "title": "课程详情",
-      "workspace": "练习",
-      "goal": "完成课程详情的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/profile/index",
-      "title": "我的",
-      "workspace": "账户与系统",
-      "goal": "完成我的的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/settings-detail/index",
-      "title": "设置详情",
-      "workspace": "账户与系统",
-      "goal": "完成设置详情的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/goal-setting/index",
+      "path": "subpackages/tools/pages/goal-setting/index",
       "title": "目标设定",
-      "workspace": "记录",
+      "workspace": "档案",
       "goal": "完成目标设定的单一主要任务",
       "primary_action": "保存并继续",
       "data_source": "local_draft_and_api",
@@ -1035,8 +724,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "medium",
       "owner": "participant_experience",
@@ -1044,105 +732,9 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/diary-form/index",
-      "title": "情绪日记",
-      "workspace": "记录",
-      "goal": "完成情绪日记的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "medium",
-      "owner": "participant_experience",
-      "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/diary-history/index",
-      "title": "diary-history",
-      "workspace": "账户与系统",
-      "goal": "完成diary-history的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/feedback-result/index",
-      "title": "支持性反馈",
-      "workspace": "了解自己",
-      "goal": "完成支持性反馈的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/assessment/index",
-      "title": "测一测",
-      "workspace": "了解自己",
-      "goal": "完成测一测的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/assessment-history/index",
+      "path": "subpackages/tools/pages/assessment-history/index",
       "title": "测评记录",
-      "workspace": "了解自己",
+      "workspace": "档案",
       "goal": "完成测评记录的单一主要任务",
       "primary_action": "查看或继续",
       "data_source": "api_or_local_state",
@@ -1155,8 +747,7 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "high",
       "owner": "participant_experience",
@@ -1164,10 +755,10 @@
     },
     {
       "platform": "miniprogram",
-      "path": "pages/assessment-detail/index",
-      "title": "测评填写",
-      "workspace": "了解自己",
-      "goal": "完成测评填写的单一主要任务",
+      "path": "subpackages/tools/pages/checkin/index",
+      "title": "练习记录",
+      "workspace": "练习",
+      "goal": "完成练习记录的单一主要任务",
       "primary_action": "保存并继续",
       "data_source": "local_draft_and_api",
       "states": [
@@ -1179,226 +770,11 @@
         "permission_denied"
       ],
       "roles": [
-        "parent",
-        "student"
+        "parent"
       ],
       "sensitivity": "medium",
       "owner": "participant_experience",
       "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/assessment-result/index",
-      "title": "测评结果",
-      "workspace": "了解自己",
-      "goal": "完成测评结果的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/hot-topics/index",
-      "title": "支持性案例",
-      "workspace": "了解自己",
-      "goal": "完成支持性案例的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/task-detail/index",
-      "title": "训练任务",
-      "workspace": "练习",
-      "goal": "完成训练任务的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/training-card/index",
-      "title": "训练卡",
-      "workspace": "练习",
-      "goal": "完成训练卡的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "low",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/checkin/index",
-      "title": "练习打卡",
-      "workspace": "练习",
-      "goal": "完成练习打卡的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "medium",
-      "owner": "participant_experience",
-      "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/weekly-report/index",
-      "title": "本周复盘",
-      "workspace": "记录",
-      "goal": "完成本周复盘的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/supervision/index",
-      "title": "人工支持",
-      "workspace": "人工支持",
-      "goal": "完成人工支持的单一主要任务",
-      "primary_action": "保存并继续",
-      "data_source": "local_draft_and_api",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "parent",
-        "student"
-      ],
-      "sensitivity": "high",
-      "owner": "participant_experience",
-      "draft_required": true
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/debug/index",
-      "title": "调试",
-      "workspace": "账户与系统",
-      "goal": "完成调试的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "researcher"
-      ],
-      "sensitivity": "low",
-      "owner": "research_operations",
-      "draft_required": false
-    },
-    {
-      "platform": "miniprogram",
-      "path": "pages/integration-test/index",
-      "title": "联调测试",
-      "workspace": "账户与系统",
-      "goal": "完成联调测试的单一主要任务",
-      "primary_action": "查看或继续",
-      "data_source": "api_or_local_state",
-      "states": [
-        "loading",
-        "empty",
-        "error",
-        "retry",
-        "success",
-        "permission_denied"
-      ],
-      "roles": [
-        "researcher"
-      ],
-      "sensitivity": "low",
-      "owner": "research_operations",
-      "draft_required": false
     },
     {
       "platform": "web",

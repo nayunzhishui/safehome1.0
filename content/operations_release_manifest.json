@@ -143,7 +143,7 @@
     {
       "artifact_type": "knowledge_index",
       "path": "content/operations_knowledge_index.json",
-      "sha256": "e83bcc1be097b43f8085fe4f92b9307ae4fdce2fa6578ba7a63ddbf691ecb2d7",
+      "sha256": "cdaee9709f570b2634d31a3f4e52bea3a2dd651db056071052aae05d7cd53a3d",
       "size_bytes": 12867
     },
     {
@@ -155,8 +155,8 @@
     {
       "artifact_type": "capability_registry",
       "path": "content/operations_capability_registry.json",
-      "sha256": "da0e600ba075a52d2fb2910ff3625b112e1f2eae0ef6d50c5891dfca4977c601",
-      "size_bytes": 92840
+      "sha256": "cbf06e21424279d887a6473f9a089285037f84cc2e3010366cab31b510e9bf29",
+      "size_bytes": 97603
     }
   ],
   "fixed_replay_suites": [
@@ -172,5 +172,5 @@
   "revision_policy": "never_edit_verified_package_create_new_version",
   "atomic_runtime_switch": true,
   "production_release_approved": false,
-  "manifest_hash": "c91ad1c3f8b80ae8265664c6e09f4ed0a72e1cceb54176106a80329557f89531"
+  "manifest_hash": "3d8dbea998df13676f9a0c20561dd275038c64e644de4836621ee90cec19d9b4"
 }

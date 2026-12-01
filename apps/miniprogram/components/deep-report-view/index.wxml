@@ -1,11 +1,27 @@
 <view class="deep-report">
   <view class="deep-report__preface">
-    <text class="deep-report__notice">这是你近期的记录回看，用来帮自己看清规律，不构成医学判断或疗效证明，也不能代替线下就医。</text>
-    <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况 · 查看安全指引 ›</button>
+    <text class="deep-report__notice">这是你近期的记录回看与模式整理，用来帮自己看清规律，不构成医学判断或疗效证明，也不能代替线下就医。</text>
+    <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况 · 查看安全指引</button>
+  </view>
+
+  <!-- 永不清零 3/7 次解锁进度卡 -->
+  <view wx:if="{{previewProgress}}" class="deep-report__progress" aria-label="个人养育压力模式图谱解锁进度">
+    <view class="deep-report__progress-head">
+      <text class="deep-report__progress-title">个人养育压力模式图谱</text>
+      <text class="deep-report__stage-tag">{{previewProgress.stageBadge}}</text>
+    </view>
+    <view class="deep-report__progress-track" aria-hidden="true">
+      <view class="deep-report__progress-fill" style="width: {{previewProgress.percent}}%;"></view>
+      <view class="deep-report__progress-mark"></view>
+    </view>
+    <text class="deep-report__progress-text">{{previewProgress.headline}}</text>
   </view>
 
   <block wx:if="{{reportView}}">
-    <view wx:if="{{reportView.windowText}}" class="deep-report__window">回看时段：{{reportView.windowText}}</view>
+    <view class="deep-report__meta-row">
+      <text wx:if="{{reportView.windowText}}" class="deep-report__window">回看时段：{{reportView.windowText}}</text>
+      <text wx:if="{{reportView.permanentlyReadable}}" class="deep-report__perm">已购快照 · 永久可读</text>
+    </view>
 
     <view wx:if="{{reportView.showSupportFirst}}" class="deep-report__section deep-report__section--support" role="alert">
       <view class="deep-report__h deep-report__h--risk">先照顾好眼前的安全与稳定</view>
@@ -13,25 +29,90 @@
       <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
     </view>
 
-    <view wx:if="{{reportView.sceneTimeAvailable}}" class="deep-report__section">
-      <view class="deep-report__head">
-        <view class="deep-report__mark" aria-hidden="true">
-          <view class="deep-report__node deep-report__node--long"></view>
-          <view class="deep-report__node deep-report__node--short"></view>
+    <!-- 4 模块结构化《个人养育压力模式图谱》（白话呈现，零 LF-A/PBA/SCS 内部码） -->
+    <block wx:if="{{reportView.patternMap}}">
+      <view wx:if="{{reportView.patternMap.drainWindows.length}}" class="deep-report__section">
+        <view class="deep-report__head">
+          <view class="deep-report__mark" aria-hidden="true">
+            <view class="deep-report__node deep-report__node--long"></view>
+            <view class="deep-report__node deep-report__node--short"></view>
+          </view>
+          <text class="deep-report__h">① 高频耗电时段 Top 2</text>
         </view>
-        <text class="deep-report__h">什么时刻、哪件事容易拉紧</text>
-      </view>
-      <view class="deep-report__sheet">
-        <view
-          wx:for="{{reportView.sceneTimeCells}}"
-          wx:key="key"
-          class="deep-report__row {{index < reportView.sceneTimeCells.length - 1 ? 'deep-report__row--divided' : ''}}"
-        >
-          <text class="deep-report__row-title">{{item.scene}} · {{item.slotLabel}}</text>
-          <text class="deep-report__row-meta">记下 {{item.count}} 次 · 温度中位数 {{item.medianIntensity}} 分</text>
+        <view class="deep-report__sheet">
+          <view
+            wx:for="{{reportView.patternMap.drainWindows}}"
+            wx:key="key"
+            class="deep-report__row {{index < reportView.patternMap.drainWindows.length - 1 ? 'deep-report__row--divided' : ''}}"
+          >
+            <text class="deep-report__row-title">{{item.rank}} · {{item.scene}}（{{item.slotLabel}}）</text>
+            <text class="deep-report__row-meta">记录 {{item.count}} 次 · 紧绷中位数 {{item.medianIntensity}} 分</text>
+          </view>
         </view>
       </view>
-    </view>
+
+      <view wx:if="{{reportView.patternMap.fiveFactors.length}}" class="deep-report__section">
+        <view class="deep-report__head">
+          <view class="deep-report__mark" aria-hidden="true">
+            <view class="deep-report__node deep-report__node--long"></view>
+            <view class="deep-report__node deep-report__node--short"></view>
+          </view>
+          <text class="deep-report__h">② 5 维压力结构分布</text>
+        </view>
+        <view class="deep-report__sheet deep-report__sheet--pad">
+          <view wx:for="{{reportView.patternMap.fiveFactors}}" wx:key="key" class="deep-report__factor">
+            <view class="deep-report__factor-head">
+              <text class="deep-report__factor-label">{{item.label}}</text>
+              <text class="deep-report__factor-pct">{{item.pct}}%</text>
+            </view>
+            <view class="deep-report__factor-track">
+              <view class="deep-report__factor-fill deep-report__factor-fill--{{item.tone}}" style="width: {{item.barWidth}}%;"></view>
+            </view>
+          </view>
+          <text class="deep-report__footnote">各维度分开呈现，不合并为单一临床总分，不做人格标签。</text>
+        </view>
+      </view>
+
+      <view class="deep-report__section">
+        <view class="deep-report__head">
+          <view class="deep-report__mark" aria-hidden="true">
+            <view class="deep-report__node deep-report__node--long"></view>
+            <view class="deep-report__node deep-report__node--short"></view>
+          </view>
+          <text class="deep-report__h">③ 实测降温微卡与保护力量</text>
+        </view>
+        <view class="deep-report__sheet deep-report__sheet--pad">
+          <view wx:for="{{reportView.patternMap.topCoolingCards}}" wx:key="key" class="deep-report__cool-item">
+            <text class="deep-report__row-title">{{item.title}}</text>
+            <text class="deep-report__row-meta">{{item.dropText}}</text>
+          </view>
+          <view wx:for="{{reportView.patternMap.alreadyDoingWell}}" wx:key="*this" class="deep-report__strength">
+            <text class="deep-report__body">{{item}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{reportView.patternMap.week1 || reportView.patternMap.week2}}" class="deep-report__section">
+        <view class="deep-report__head">
+          <view class="deep-report__mark" aria-hidden="true">
+            <view class="deep-report__node deep-report__node--long"></view>
+            <view class="deep-report__node deep-report__node--short"></view>
+          </view>
+          <text class="deep-report__h">④ 未来 2 周极轻微调路线</text>
+        </view>
+        <view class="deep-report__sheet deep-report__sheet--pad">
+          <view wx:if="{{reportView.patternMap.week1}}" class="deep-report__route-item">
+            <text class="deep-report__route-kicker">第 1 周 · {{reportView.patternMap.week1.focusLabel}}</text>
+            <text class="deep-report__body">{{reportView.patternMap.week1.action}}</text>
+          </view>
+          <view wx:if="{{reportView.patternMap.week2}}" class="deep-report__route-item deep-report__route-item--divided">
+            <text class="deep-report__route-kicker">第 2 周 · {{reportView.patternMap.week2.focusLabel}}</text>
+            <text class="deep-report__body">{{reportView.patternMap.week2.action}}</text>
+          </view>
+          <text wx:if="{{reportView.patternMap.routeNote}}" class="deep-report__footnote">{{reportView.patternMap.routeNote}}</text>
+        </view>
+      </view>
+    </block>
 
     <view wx:if="{{reportView.sceneWordsAvailable}}" class="deep-report__section">
       <view class="deep-report__head">
@@ -53,55 +134,6 @@
       </view>
     </view>
 
-    <view wx:if="{{reportView.sceneCardsAvailable}}" class="deep-report__section">
-      <view class="deep-report__head">
-        <view class="deep-report__mark" aria-hidden="true">
-          <view class="deep-report__node deep-report__node--long"></view>
-          <view class="deep-report__node deep-report__node--short"></view>
-        </view>
-        <text class="deep-report__h">练完小练习前后的温度变化</text>
-      </view>
-      <view class="deep-report__sheet">
-        <view
-          wx:for="{{reportView.sceneCardItems}}"
-          wx:key="key"
-          class="deep-report__row {{index < reportView.sceneCardItems.length - 1 ? 'deep-report__row--divided' : ''}}"
-        >
-          <text class="deep-report__row-title">{{item.scene}} · {{item.title}}</text>
-          <text class="deep-report__row-meta">{{item.dropText}}</text>
-        </view>
-      </view>
-      <view class="deep-report__footnote">注：温度回落也受停顿休息与自然平复影响，这里只如实呈现记录变化。</view>
-    </view>
-
-    <view wx:if="{{reportView.worksheetCompareAvailable}}" class="deep-report__section">
-      <view class="deep-report__head">
-        <view class="deep-report__mark" aria-hidden="true">
-          <view class="deep-report__node deep-report__node--long"></view>
-          <view class="deep-report__node deep-report__node--short"></view>
-        </view>
-        <text class="deep-report__h">同一份问卷的前后对照</text>
-      </view>
-      <view class="deep-report__sheet deep-report__sheet--pad">
-        <view class="deep-report__body">
-          {{reportView.worksheetCompare.worksheet_title}}（相隔 {{reportView.worksheetCompare.days_apart}} 天）：前次 {{reportView.worksheetCompare.earliest_score}} 分 → 本次 {{reportView.worksheetCompare.latest_score}} 分（变化 {{reportView.worksheetCompare.score_delta}}）。分数仅作阶段性自我观察。
-        </view>
-      </view>
-    </view>
-
-    <view wx:if="{{reportView.vsPreviousAvailable}}" class="deep-report__section">
-      <view class="deep-report__head">
-        <view class="deep-report__mark" aria-hidden="true">
-          <view class="deep-report__node deep-report__node--long"></view>
-          <view class="deep-report__node deep-report__node--short"></view>
-        </view>
-        <text class="deep-report__h">和上一个 30 天相比</text>
-      </view>
-      <view class="deep-report__sheet deep-report__sheet--pad">
-        <view class="deep-report__body">{{reportView.vsPreviousText}}</view>
-      </view>
-    </view>
-
     <view wx:if="{{reportView.ownWordsAvailable}}" class="deep-report__section">
       <view class="deep-report__head">
         <view class="deep-report__mark" aria-hidden="true">
@@ -117,22 +149,22 @@
     </view>
 
     <view class="deep-report__actions">
-      <button wx:if="{{!reportView.showSupportFirst}}" class="p3-btn p3-btn--primary" bindtap="onOpenPlan">安排接下来的小步练习</button>
+      <button wx:if="{{!reportView.showSupportFirst && !commerceSuppressed}}" class="p3-btn p3-btn--primary" bindtap="onOpenPlan">安排接下来的小步练习</button>
       <button class="p3-btn p3-btn--secondary" loading="{{exporting}}" disabled="{{exporting}}" bindtap="onExportImage">保存为手账长图</button>
     </view>
   </block>
 
   <block wx:elif="{{preview}}">
-    <view wx:if="{{preview.show_support_first}}" class="deep-report__section deep-report__section--support" role="alert">
+    <view wx:if="{{preview.show_support_first || commerceSuppressed}}" class="deep-report__section deep-report__section--support" role="alert">
       <view class="deep-report__h deep-report__h--risk">先照顾好自己</view>
-      <view class="deep-report__body">近期记录里有需要优先照顾自己的信号。先联系身边可信的人或专业支持，找规律可以以后再看。</view>
+      <view class="deep-report__body">近期记录里有需要优先照顾自己的信号。先联系身边可信的人或免费官方求助渠道，找规律可以以后再看。</view>
       <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
     </view>
 
     <view wx:if="{{!preview.eligible}}" class="deep-report__section">
       <view class="deep-report__sheet deep-report__sheet--pad">
         <view class="deep-report__h">记录还在慢慢积累</view>
-        <view class="deep-report__body">近 30 天已记下 {{preview.record_count}} 条，攒够 {{preview.threshold}} 条就能整理出更清晰的波动脉络。</view>
+        <view class="deep-report__body">已累计记下 {{preview.record_count}} 次，攒满 {{preview.initial_threshold || preview.threshold || 3}} 次即可点亮初版《个人养育压力模式图谱》（累计 {{preview.deepened_threshold || 7}} 次升级深化版，记录永不清零）。</view>
       </view>
     </view>
     <block wx:else>
@@ -142,7 +174,7 @@
             <view class="deep-report__node deep-report__node--long"></view>
             <view class="deep-report__node deep-report__node--short"></view>
           </view>
-          <text class="deep-report__h">本次可为你整理出的线索</text>
+          <text class="deep-report__h">本次可为你整理的图谱模块</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
           <view wx:if="{{previewSections.length}}" class="deep-report__preview-list">
@@ -151,15 +183,41 @@
               <text class="deep-report__preview-text">{{item.label}}</text>
             </view>
           </view>
-          <view wx:else class="deep-report__body">近期观察记录已达门槛，可生成本次阶段回看。</view>
+          <view wx:else class="deep-report__body">记录已达初版门槛，可生成你的个人养育压力模式图谱。</view>
         </view>
       </view>
       <view class="deep-report__actions">
-        <button wx:if="{{preview.entitled || !preview.commerce_enabled}}" class="p3-btn p3-btn--primary" loading="{{generating}}" disabled="{{generating}}" bindtap="onGenerate">整理近 30 天记录回看</button>
-        <button wx:elif="{{!preview.show_support_first}}" class="p3-btn p3-btn--primary" bindtap="onPurchase">开启近 30 天深度回看</button>
+        <button wx:if="{{preview.entitled || !preview.commerce_enabled}}" class="p3-btn p3-btn--primary" loading="{{generating}}" disabled="{{generating}}" bindtap="onGenerate">生成个人养育压力模式图谱</button>
+        <button wx:elif="{{!preview.show_support_first && !commerceSuppressed}}" class="p3-btn p3-btn--primary" bindtap="onPurchase">查看图谱样张与说明</button>
       </view>
     </block>
   </block>
 
-  <canvas canvas-id="deepReportShareCanvas" class="deep-report__canvas" style="width:640px;height:{{shareCanvasHeight}}px;" width="640" height="{{shareCanvasHeight}}" aria-hidden="true"></canvas>
+  <!-- 已购历史图谱快照列表（永久可读，不因权益结束消失） -->
+  <view wx:if="{{historySnapshots.length}}" class="deep-report__section" aria-label="已购历史图谱快照">
+    <view class="deep-report__head">
+      <view class="deep-report__mark" aria-hidden="true">
+        <view class="deep-report__node deep-report__node--long"></view>
+        <view class="deep-report__node deep-report__node--short"></view>
+      </view>
+      <text class="deep-report__h">已购历史图谱快照（永久可读）</text>
+    </view>
+    <view class="deep-report__sheet">
+      <button
+        wx:for="{{historySnapshots}}"
+        wx:key="id"
+        class="deep-report__snap-btn {{index < historySnapshots.length - 1 ? 'deep-report__row--divided' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onSelectSnapshot"
+      >
+        <view class="deep-report__snap-copy">
+          <text class="deep-report__row-title">{{item.title}}</text>
+          <text class="deep-report__row-meta">{{item.windowText}} · 永久可回看</text>
+        </view>
+        <text class="deep-report__snap-action">查看</text>
+      </button>
+    </view>
+  </view>
+
+  <canvas type="2d" id="deepReportShareCanvas" class="deep-report__canvas" style="width:640px;height:{{shareCanvasHeight}}px;" aria-hidden="true"></canvas>
 </view>

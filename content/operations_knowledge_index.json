@@ -172,7 +172,7 @@
     {
       "source_file": "operations_capability_registry.json",
       "source_version": "2026-07-21-t34-v1",
-      "source_sha256": "da0e600ba075a52d2fb2910ff3625b112e1f2eae0ef6d50c5891dfca4977c601",
+      "source_sha256": "cbf06e21424279d887a6473f9a089285037f84cc2e3010366cab31b510e9bf29",
       "content_types": [
         "capability_registry",
         "release_gate",
@@ -244,7 +244,7 @@
     {
       "source_file": "security_privacy_abuse_registry.json",
       "source_version": "2026-07-20-t31-security-v1",
-      "source_sha256": "080e0bc78967c995a1e29adcf96ec2ef65189565cba4c59c17543d47d5285512",
+      "source_sha256": "650adcb58570e55282c0a945db25ce5caf36b3abeccbd9df6f684e4b93329472",
       "content_types": [
         "security_asset_inventory",
         "authorization_matrix",
@@ -290,7 +290,7 @@
     {
       "source_file": "ux_experience_registry.json",
       "source_version": "2026.07-task33-v1",
-      "source_sha256": "0fe8cdd1b3b7ee5fc7aa13b2d213f4d42dc6e34923a4bc27db9b219ab1c65fa6",
+      "source_sha256": "df9d04093bf2d019e7545ac3c255af8ee30ed1b2aba1aa3957650d79fdacc610",
       "content_types": [
         "page_inventory",
         "information_architecture",
@@ -305,5 +305,5 @@
   "draft_or_internal_notes_indexed": false,
   "participant_text_indexed": false,
   "production_release_approved": false,
-  "index_hash": "082d1f70876b1b7c1b48456c219d8354da4422d3340bdf4695dd4e3f2db81d8c"
+  "index_hash": "1a8e22522fd670b0c396a1ed46b0d50cb7869fc200b96b7367c8fdf3aac09d80"
 }

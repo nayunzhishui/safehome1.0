@@ -3,8 +3,8 @@
   "version": "2026-07-21-t34-v1",
   "status": "engineering_registry_complete_release_approval_pending",
   "generated_from_contract_version": "2026-08-26.f24",
-  "operation_count": 460,
-  "capability_count": 51,
+  "operation_count": 480,
+  "capability_count": 54,
   "capabilities": [
     {
       "id": "capability.app",
@@ -237,7 +237,7 @@
       "feature_flags": [],
       "version": "2026-08-26.f24",
       "tests": [
-        "backend/tests (operation coverage: 28)",
+        "backend/tests (operation coverage: 29)",
         "shared/contracts/api-contract.json"
       ],
       "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
@@ -272,6 +272,7 @@
         "auth.phone_login.post",
         "auth.register.post",
         "auth.update_me.post",
+        "auth.wechat_h5_login.post",
         "auth.wechat_login.post"
       ]
     },
@@ -303,7 +304,7 @@
       "feature_flags": [],
       "version": "2026-08-26.f24",
       "tests": [
-        "backend/tests (operation coverage: 3)",
+        "backend/tests (operation coverage: 4)",
         "shared/contracts/api-contract.json"
       ],
       "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
@@ -311,6 +312,7 @@
       "technical_implementation_complete": true,
       "production_release_approved": false,
       "operation_ids": [
+        "cards.get_card_detail.get",
         "cards.get_cards.get",
         "cards.get_quick_cards.get",
         "cards.recommend.get"
@@ -387,7 +389,7 @@
       "feature_flags": [],
       "version": "2026-08-26.f24",
       "tests": [
-        "backend/tests (operation coverage: 8)",
+        "backend/tests (operation coverage: 10)",
         "shared/contracts/api-contract.json"
       ],
       "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
@@ -402,6 +404,8 @@
         "commerce.list_skus.get",
         "commerce.mock_pay.post",
         "commerce.refund_order_route.post",
+        "commerce.wechat_jsapi_notify.post",
+        "commerce.wechat_refund_notify.post",
         "commerce.wechat_virtual_notify.post"
       ]
     },
@@ -472,7 +476,7 @@
       "feature_flags": [],
       "version": "2026-08-26.f24",
       "tests": [
-        "backend/tests (operation coverage: 5)",
+        "backend/tests (operation coverage: 10)",
         "shared/contracts/api-contract.json"
       ],
       "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
@@ -482,9 +486,14 @@
       "operation_ids": [
         "content_map.get_content_library.get",
         "content_map.get_next_step.get",
+        "content_map.get_perfectionism_grid.get",
         "content_map.get_phrase_library.get",
         "content_map.get_poster_image.get",
-        "content_map.get_poster_manifest.get"
+        "content_map.get_poster_manifest.get",
+        "content_map.get_scale_explainer_video.get",
+        "content_map.get_scale_explainers.get",
+        "content_map.get_triage_clusters.get",
+        "content_map.post_writing_feedback.post"
       ]
     },
     {
@@ -917,6 +926,42 @@
       ]
     },
     {
+      "id": "capability.home",
+      "title": "home",
+      "intended_use": "通过统一机器契约受控提供“home”能力；不得扩展为诊断、自动治疗决定或越权访问。",
+      "owner": {
+        "accountable_role": "engineering_owner",
+        "named_owner_status": "pending_human_assignment"
+      },
+      "dependencies": [
+        "shared/contracts/api-contract.json",
+        "content/security_privacy_abuse_registry.json"
+      ],
+      "data": {
+        "object_scopes": [
+          "unspecified"
+        ],
+        "sensitivity": "moderate_or_low",
+        "participant_text_allowed_in_governance_records": false
+      },
+      "open_roles": [
+        "public"
+      ],
+      "feature_flags": [],
+      "version": "2026-08-26.f24",
+      "tests": [
+        "backend/tests (operation coverage: 1)",
+        "shared/contracts/api-contract.json"
+      ],
+      "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
+      "governance_status": "engineering_registered_release_approval_pending",
+      "technical_implementation_complete": true,
+      "production_release_approved": false,
+      "operation_ids": [
+        "home.get_home_bootstrap.get"
+      ]
+    },
+    {
       "id": "capability.insights",
       "title": "insights",
       "intended_use": "通过统一机器契约受控提供“insights”能力；不得扩展为诊断、自动治疗决定或越权访问。",
@@ -938,6 +983,7 @@
       "open_roles": [
         "admin",
         "parent",
+        "public",
         "researcher",
         "student",
         "supervisor"
@@ -945,7 +991,7 @@
       "feature_flags": [],
       "version": "2026-08-26.f24",
       "tests": [
-        "backend/tests (operation coverage: 2)",
+        "backend/tests (operation coverage: 3)",
         "shared/contracts/api-contract.json"
       ],
       "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
@@ -954,7 +1000,8 @@
       "production_release_approved": false,
       "operation_ids": [
         "insights.get_peer_scene_counts.get",
-        "insights.get_personal_baseline.get"
+        "insights.get_personal_baseline.get",
+        "insights.post_peer_resonance.post"
       ]
     },
     {
@@ -1304,6 +1351,47 @@
       ]
     },
     {
+      "id": "capability.perfectionism",
+      "title": "perfectionism",
+      "intended_use": "通过统一机器契约受控提供“perfectionism”能力；不得扩展为诊断、自动治疗决定或越权访问。",
+      "owner": {
+        "accountable_role": "engineering_owner",
+        "named_owner_status": "pending_human_assignment"
+      },
+      "dependencies": [
+        "shared/contracts/api-contract.json",
+        "content/security_privacy_abuse_registry.json"
+      ],
+      "data": {
+        "object_scopes": [
+          "unspecified"
+        ],
+        "sensitivity": "moderate_or_low",
+        "participant_text_allowed_in_governance_records": false
+      },
+      "open_roles": [
+        "admin",
+        "parent",
+        "researcher",
+        "student",
+        "supervisor"
+      ],
+      "feature_flags": [],
+      "version": "2026-08-26.f24",
+      "tests": [
+        "backend/tests (operation coverage: 2)",
+        "shared/contracts/api-contract.json"
+      ],
+      "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
+      "governance_status": "engineering_registered_release_approval_pending",
+      "technical_implementation_complete": true,
+      "production_release_approved": false,
+      "operation_ids": [
+        "perfectionism.get_state.get",
+        "perfectionism.save_state.post"
+      ]
+    },
+    {
       "id": "capability.privacy",
       "title": "隐私生命周期",
       "intended_use": "通过统一机器契约受控提供“隐私生命周期”能力；不得扩展为诊断、自动治疗决定或越权访问。",
@@ -1332,7 +1420,7 @@
       "feature_flags": [],
       "version": "2026-08-26.f24",
       "tests": [
-        "backend/tests (operation coverage: 14)",
+        "backend/tests (operation coverage: 17)",
         "shared/contracts/api-contract.json"
       ],
       "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
@@ -1343,15 +1431,18 @@
         "privacy.appeal_privacy_request.post",
         "privacy.approve_privacy_request_execution.post",
         "privacy.cancel_privacy_request.post",
+        "privacy.cancel_self_delete_route.post",
         "privacy.consent_status.get",
         "privacy.delete_my_data.post",
         "privacy.execute_privacy_request_for_review.post",
         "privacy.export_my_data.get",
         "privacy.get_privacy_deletion_verification.get",
         "privacy.get_privacy_request_for_review.get",
+        "privacy.get_self_delete_status_route.get",
         "privacy.list_privacy_requests.get",
         "privacy.list_privacy_requests_for_review.get",
         "privacy.preview_privacy_request_for_review.get",
+        "privacy.request_self_delete_route.post",
         "privacy.revoke_consent.post",
         "privacy.transition_privacy_request_for_review.post"
       ]
@@ -1378,6 +1469,7 @@
       "open_roles": [
         "admin",
         "parent",
+        "public",
         "researcher",
         "student",
         "supervisor"
@@ -1385,7 +1477,7 @@
       "feature_flags": [],
       "version": "2026-08-26.f24",
       "tests": [
-        "backend/tests (operation coverage: 1)",
+        "backend/tests (operation coverage: 2)",
         "shared/contracts/api-contract.json"
       ],
       "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
@@ -1393,7 +1485,8 @@
       "technical_implementation_complete": true,
       "production_release_approved": false,
       "operation_ids": [
-        "product_events.create_product_event.post"
+        "product_events.create_product_event.post",
+        "product_events.merge_anonymous_events_route.post"
       ]
     },
     {
@@ -1934,6 +2027,48 @@
       "operation_ids": [
         "risk_review.list_reviews.get",
         "risk_review.update_review.post"
+      ]
+    },
+    {
+      "id": "capability.safety",
+      "title": "safety",
+      "intended_use": "通过统一机器契约受控提供“safety”能力；不得扩展为诊断、自动治疗决定或越权访问。",
+      "owner": {
+        "accountable_role": "engineering_owner",
+        "named_owner_status": "pending_human_assignment"
+      },
+      "dependencies": [
+        "shared/contracts/api-contract.json",
+        "content/security_privacy_abuse_registry.json"
+      ],
+      "data": {
+        "object_scopes": [
+          "unspecified"
+        ],
+        "sensitivity": "moderate_or_low",
+        "participant_text_allowed_in_governance_records": false
+      },
+      "open_roles": [
+        "admin",
+        "parent",
+        "researcher",
+        "student",
+        "supervisor"
+      ],
+      "feature_flags": [],
+      "version": "2026-08-26.f24",
+      "tests": [
+        "backend/tests (operation coverage: 3)",
+        "shared/contracts/api-contract.json"
+      ],
+      "rollback": "关闭对应功能开关或隐藏入口；保留历史数据、审计和原核心链路。",
+      "governance_status": "engineering_registered_release_approval_pending",
+      "technical_implementation_complete": true,
+      "production_release_approved": false,
+      "operation_ids": [
+        "safety.confirm_card.post",
+        "safety.resume_normal.post",
+        "safety.safety_state.get"
       ]
     },
     {

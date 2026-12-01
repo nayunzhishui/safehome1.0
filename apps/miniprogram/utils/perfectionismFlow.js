@@ -9,6 +9,9 @@ const STORAGE_KEYS = {
   pieSnapshots: "safehome:perfectionismPieSnapshots",
   tonightPhrases: "safehome:tonightPhrases",
   childStage: "safehome:perfectionismChildStage",
+  cloudVersion: "safehome:perfectionismCloudVersion",
+  cloudDirty: "safehome:perfectionismCloudDirty",
+  cloudState: "safehome:perfectionismCloudState",
 };
 
 const PENDING_CLINICAL_BANNER_TEXT = "内部访谈预览 · 待临床审校";
@@ -47,7 +50,7 @@ const SELF_CHECK_TILES = [
     title: "小岔子就怀疑自己",
     shortTitle: "小岔子就怀疑自己",
     label: "小岔子就怀疑自己",
-    prompt: "孩子作业错几道、辅食没按表吃，心里立刻冒出“我这个家长又搞砸了”。",
+    prompt: "孩子作业错几道、辅食没按表吃，心里转眼冒出“我这个家长又搞砸了”。",
     normalizedNote: "把“这次小事没按计划走”和“我不是好父母”绑在一起，是很多用心家长最容易消耗的起点。",
     mappedCardIds: ["pp_grid_checkin", "pp_error_three_layers"],
     cardId: "pp_grid_checkin",
@@ -228,7 +231,7 @@ function isPendingClinicalCard(cardOrId) {
   return false;
 }
 
-// 小橡树高投入养育群体全年龄段学段切换（覆盖 0–18 岁全年龄段，不限制孩子年龄）
+// 高投入养育群体全年龄段学段切换（覆盖 0–18 岁全年龄段，不限制孩子年龄）
 const CHILD_STAGE_OPTIONS = [
   { id: "all", shortLabel: "通用", label: "通用养育", ageRange: "全年龄段" },
   { id: "preschool", shortLabel: "学龄前", label: "学龄前 0–6 岁", ageRange: "0–6 岁" },
@@ -243,7 +246,7 @@ const CHILD_STAGE_PROFILES = {
     label: "通用养育",
     ageRange: "全年龄段",
     audienceNote: "面向高教育投入、高责任感家长：想把孩子照顾好是珍贵的用心，不必把“是不是好父母”押在每一次情绪波动或小岔子上。",
-    triggerScene: "孩子突然哭闹、拖延或出现状态起伏时，心里立刻冒出“都是我没带好”，紧接着把所有小事都算成自己的失职。",
+    triggerScene: "孩子突然哭闹、拖延或出现状态起伏时，心里转眼冒出“都是我没带好”，紧接着把所有小事都算成自己的失职。",
     refereeThought: "刚才又没稳住语气，我怎么连这点小事都处理不好，真不是个合格的父母。",
     gentleReframe: "刚才那一刻我确实累了、绷紧了，这只说明我此刻需要缓一口气，不抹掉我这一整天的用心照顾。",
     friendComfort: "你今天已经连轴转了一整天，刚才急了一下很正常，缓过来再跟孩子补一句也完全来得及。",
@@ -266,7 +269,7 @@ const CHILD_STAGE_PROFILES = {
     label: "学龄前 0–6 岁",
     ageRange: "0–6 岁",
     audienceNote: "学龄前重在安全感与生活节律，绘本共读、精细作息与同龄对比，最容易让高投入家长连喘口气都觉得内疚。",
-    triggerScene: "绘本共读时孩子坐不住、辅食没按食谱吃、或入睡比计划表晚了半小时，想到别人家孩子习惯规律，心里立刻涌起“是不是耽误了启蒙黄金期”。",
+    triggerScene: "绘本共读时孩子坐不住、辅食没按食谱吃、或入睡比计划表晚了半小时，想到别人家孩子习惯规律，心里转眼涌起“是不是耽误了启蒙黄金期”。",
     refereeThought: "绘本没读完、睡觉又晚了半小时，别家娃生活习惯都养得那么好，我是不是把黄金期耽误了？",
     gentleReframe: "0–6 岁孩子的节律本就是波浪式成长，少读两页绘本或晚睡二十分钟，不会抹掉他每天感受到的安稳陪伴。",
     friendComfort: "带着这么小的孩子整天都在消耗体力，今天能把吃喝拉撒安稳接住，你已经做得足够用心了。",
@@ -296,7 +299,7 @@ const CHILD_STAGE_PROFILES = {
     selfCheckFocusNote: "小学阶段常见消耗点：作业订正拉锯、忍不住伸手替孩子纠偏，以及对作息时间表的满分执念。",
     microExperiments: [
       { id: "pri_handwriting", label: "普通家庭作业容许两个字不够工整，不擦掉让孩子重写", worry: "担心：今天放过两个丑字，以后书写习惯就彻底散了。" },
-      { id: "pri_pause", label: "看到作业涂改或走神时，先退后半步默数五秒再开口", worry: "担心：不立刻提醒纠正，今晚作业要磨蹭到十一点。" },
+      { id: "pri_pause", label: "看到作业涂改或走神时，先退后半步默数五秒再开口", worry: "担心：不当下提醒纠正，今晚作业要磨蹭到十一点。" },
       { id: "pri_bag", label: "只提醒一次核对非必需文具，允许孩子自己整理书包顺序", worry: "担心：我不亲自二次清点，明天漏带东西老师会怪家长。" },
     ],
     safeExperiments: [
@@ -312,14 +315,14 @@ const CHILD_STAGE_PROFILES = {
     label: "初高中青春期",
     ageRange: "初高中",
     audienceNote: "青春期孩子追求自主节奏，电子产品拉锯与升学压力叠加，高投入家长常在“想托底”与“怕说错话”之间反复内耗。",
-    triggerScene: "孩子回房间关上门、周末多刷了一会儿手机或一次月考成绩波动，心里立刻涌起升学焦虑，想敲门讲道理又怕一句话闹僵。",
+    triggerScene: "孩子回房间关上门、周末多刷了一会儿手机或一次月考成绩波动，心里转眼涌起升学焦虑，想敲门讲道理又怕一句话闹僵。",
     refereeThought: "都快中高考了他还这么不紧不慢，我现在管不住他、沟通也总谈崩，以后考不好全怪我没引导好。",
-    gentleReframe: "青春期的自主节奏本就会有摇摆，一次测验或一个周末的松懈定不了人生；留住能对话的门缝，比今晚立刻说服他更有力量。",
+    gentleReframe: "青春期的自主节奏本就会有摇摆，一次测验或一个周末的松懈定不了人生；留住能对话的门缝，比今晚当下说服他更有力量。",
     friendComfort: "面对半大不小的孩子，既担心他未来又怕说重了伤感情，你夹在中间真的扛了太多无声的压力。",
     selfCheckFocusNote: "初高中常见消耗点：把自我价值押在成绩起伏上、硬忍委屈后情绪爆发，以及对自主节奏与电子产品的不安。",
     microExperiments: [
       { id: "teen_room", label: "孩子书桌略乱时，今晚不推门顺手替他整理桌面", worry: "担心：不帮他收好桌面，他学习效率低、越来越散漫。" },
-      { id: "teen_listen", label: "聊天遇到不认同的小观点，先听完不立刻给出“正确建议”", worry: "担心：不马上点破问题，他会以为我默认了错误想法。" },
+      { id: "teen_listen", label: "聊天遇到不认同的小观点，先听完不急着给出“正确建议”", worry: "担心：不急着点破问题，他会以为我默认了错误想法。" },
       { id: "teen_dinner", label: "今晚餐桌上不主动提成绩或排名，只聊一件生活日常", worry: "担心：不趁吃饭提醒紧迫感，他会彻底松懈下来。" },
     ],
     safeExperiments: [
@@ -361,7 +364,7 @@ const MICRO_EXPERIMENT_OPTIONS = [
 
 const SAFE_EXPERIMENT_OPTIONS = [
   { id: "wechat", label: "微信只检查一遍就发", worry: "担心漏字，对方觉得我不靠谱。" },
-  { id: "livingroom", label: "客厅留一点乱，今晚不立刻收完", worry: "担心看着乱，像把生活搞砸了。" },
+  { id: "livingroom", label: "客厅留一点乱，今晚不急着收完", worry: "担心看着乱，像把生活搞砸了。" },
   { id: "meal", label: "便当或晚饭不摆盘，简单做两样", worry: "担心家人觉得我今天敷衍。" },
   { id: "stain", label: "衣服上留一点小污渍，不反复擦", worry: "担心别人觉得我邋遢。" },
   { id: "repair", label: "跟孩子说一句“刚才我急了”", worry: "担心孩子觉得我没威信。" },
@@ -413,11 +416,11 @@ const WORKSHOP_GUIDES = {
     explainerId: "pp-referee",
     title: "怎么给耳边的“育儿裁判”调小音量",
     duration: "约 1 分 15 秒",
-    steps: "1. 先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。\n2. 拖动音量滑轨从高处拧低（比如调到 3 格），也可以点“温和听一遍”放慢语气。\n3. 选一件安全小事或补一句具体情境，点保存立刻看回应。",
+    steps: "1. 先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。\n2. 拖动音量滑轨从高处拧低（比如调到 3 格），也可以点“温和听一遍”放慢语气。\n3. 选一件安全小事或补一句具体情境，点保存就能看回应。",
     stepsList: [
       "先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。",
       "拖动音量滑轨把声音拧低（例如从 10 调到 3），可点“温和听一遍”感受语气变化。",
-      "选一件低后果小事或补一句具体情境，保存后立刻收到三段即时回应。",
+      "选一件低后果小事或补一句具体情境，保存后即可收到三段回应。",
     ],
     vague: "今天很烦，又没做好。",
     concrete: "九点半催数学作业没忍住拔高声音，脑子里骂“我真没耐心”，外化后把音量拧到 3 格先缓了一口气。",
@@ -428,7 +431,7 @@ const WORKSHOP_GUIDES = {
     explainerId: "pp-pie",
     title: "怎么触摸和切分自我价值饼图",
     duration: "约 1 分 10 秒",
-    steps: "1. 在圆盘上直接点选或向外拖动一块扇区，感受单块偏大时整张圆盘的晃动。\n2. 切到“想松动一点”，点“切开新一块”留回休息或兴趣的位置，也可任选两块无缝合并命名。\n3. 在底部写一句你的观察，保存后立刻看到回应。",
+    steps: "1. 在圆盘上直接点选或向外拖动一块扇区，感受单块偏大时整张圆盘的晃动。\n2. 切到“想松动一点”，点“切开新一块”留回休息或兴趣的位置，也可任选两块无缝合并命名。\n3. 在底部写一句你的观察，保存后即可看到回应。",
     stepsList: [
       "在饼图上直接触摸拖出或点选任意扇区，看看某一块占去大半时的失衡感。",
       "可点击下方角色“切开新一块”，或用“合并两块”把两个相近角色合为一块并自定义命名（总和恒为 100%）。",
@@ -777,6 +780,218 @@ function describePieBalance(slices, pulledSliceId) {
   };
 }
 
+const PIE_MIN_SLICE_PCT = 5;
+const TWO_PI = Math.PI * 2;
+const PIE_START_ANGLE = -Math.PI / 2;
+
+function normalizeAngleDiff(diff) {
+  let d = ((diff + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI;
+  if (d < -Math.PI) d += TWO_PI;
+  return d;
+}
+
+// 计算相邻扇区之间的边界射线角度（从 -PI/2 顺时针排列）。
+function computePieBoundaries(slices) {
+  const normalized = normalizePieSlices(slices);
+  const count = normalized.length;
+  if (count < 2) return [];
+  const boundaries = [];
+  let angle = PIE_START_ANGLE;
+  for (let i = 0; i < count; i += 1) {
+    const startAngle = angle;
+    const endAngle = startAngle + (normalized[i].pct / 100) * TWO_PI;
+    boundaries.push({
+      boundaryIndex: i,
+      leftIndex: i,
+      rightIndex: (i + 1) % count,
+      leftStartAngle: startAngle,
+      angle: endAngle,
+    });
+    angle = endAngle;
+  }
+  return boundaries;
+}
+
+// 命中检测：手指坐标 (x, y) 是否落在相邻两扇区边界线附近。
+function hitTestPieBoundary(slices, x, y, center = 120, radius = 86, toleranceRad = 0.24) {
+  const dx = Number(x) - center;
+  const dy = Number(y) - center;
+  const dist = Math.hypot(dx, dy);
+  if (!Number.isFinite(dist) || dist < 14 || dist > radius + 34) return null;
+  const theta = Math.atan2(dy, dx);
+  const boundaries = computePieBoundaries(slices);
+  let best = null;
+  let bestDiff = Infinity;
+  boundaries.forEach((b) => {
+    const diff = Math.abs(normalizeAngleDiff(theta - b.angle));
+    if (diff <= toleranceRad && diff < bestDiff) {
+      bestDiff = diff;
+      best = b;
+    }
+  });
+  return best;
+}
+
+// 拖动相邻两扇区边界线：仅调整 boundaryIndex 与 (boundaryIndex+1)%n 两项占比，
+// 严格保持总和 = 100 守恒且每项不低于 minPct（默认 5%）。
+function dragPieBoundary(slices, boundaryIndex, targetAngle, minPct = PIE_MIN_SLICE_PCT) {
+  const normalized = normalizePieSlices(slices);
+  const count = normalized.length;
+  if (count < 2) return normalized;
+  const leftIdx = ((Number(boundaryIndex) % count) + count) % count;
+  const rightIdx = (leftIdx + 1) % count;
+  const boundaries = computePieBoundaries(normalized);
+  const boundary = boundaries[leftIdx];
+  const pairPct = normalized[leftIdx].pct + normalized[rightIdx].pct;
+  const effectiveMin = Math.max(1, Math.min(Math.round(Number(minPct) || PIE_MIN_SLICE_PCT), Math.floor(pairPct / 2)));
+  const maxLeft = pairPct - effectiveMin;
+
+  const deltaRad = (((Number(targetAngle) - boundary.leftStartAngle) % TWO_PI) + TWO_PI) % TWO_PI;
+  const rawLeftPct = (deltaRad / TWO_PI) * 100;
+  let clampedLeft;
+  if (rawLeftPct > pairPct) {
+    // 越过上界或下界时就近钳位，避免跨界跳变到另一侧极限。
+    const distToRight = rawLeftPct - pairPct;
+    const distToLeft = 100 - rawLeftPct;
+    clampedLeft = distToRight <= distToLeft ? maxLeft : effectiveMin;
+  } else {
+    clampedLeft = Math.max(effectiveMin, Math.min(maxLeft, Math.round(rawLeftPct)));
+  }
+
+  const next = normalized.map((item) => ({ ...item }));
+  next[leftIdx].pct = clampedLeft;
+  next[leftIdx].weight = clampedLeft;
+  next[rightIdx].pct = pairPct - clampedLeft;
+  next[rightIdx].weight = pairPct - clampedLeft;
+  return next;
+}
+
+// 严格对齐后端 POST /api/perfectionism/state 五键契约。
+function buildCloudStatePayload(snapshot = {}) {
+  const valueWeights = {};
+  const slices = Array.isArray(snapshot.slices) ? normalizePieSlices(snapshot.slices) : [];
+  slices.forEach((item) => {
+    const key = String(item.label || item.id || "").trim();
+    if (key) valueWeights[key] = Math.max(0, Math.min(100, Math.round(Number(item.pct) || 0)));
+  });
+  const judgeScales = {};
+  if (snapshot.refereeVolume !== undefined && snapshot.refereeVolume !== null) {
+    judgeScales.volume = Math.max(0, Math.min(10, Math.round(Number(snapshot.refereeVolume) || 0)));
+  }
+  if (snapshot.worryScore !== undefined && snapshot.worryScore !== null) {
+    judgeScales.worry_before = Math.max(0, Math.min(10, Math.round(Number(snapshot.worryScore) || 0)));
+  }
+  if (snapshot.afterWorrySet && snapshot.afterWorryScore !== undefined) {
+    judgeScales.worry_after = Math.max(0, Math.min(10, Math.round(Number(snapshot.afterWorryScore) || 0)));
+  }
+  const grid = {};
+  const selectedIds = Array.isArray(snapshot.selfCheckIds) ? snapshot.selfCheckIds : loadSelfCheckSelection();
+  SELF_CHECK_TILES.forEach((tile, idx) => {
+    grid[String(idx + 1)] = selectedIds.includes(tile.id);
+  });
+  const imperfectionList = Array.isArray(snapshot.imperfectionList) ? snapshot.imperfectionList.slice(0, 20) : [];
+  const repairRecords = Array.isArray(snapshot.repairRecords) ? snapshot.repairRecords.slice(0, 20) : [];
+  return {
+    value_weights: valueWeights,
+    judge_scales: judgeScales,
+    imperfection_list: imperfectionList,
+    repair_records: repairRecords,
+    self_check_grid: grid,
+  };
+}
+
+function mergeCloudAndLocalState(cloudState = {}, localState = {}) {
+  const cloud = cloudState && typeof cloudState === "object" ? cloudState : {};
+  const local = localState && typeof localState === "object" ? localState : {};
+  const mergeList = (a = [], b = []) => {
+    const seen = new Set();
+    const out = [];
+    [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].forEach((item) => {
+      const key = typeof item === "string" ? item : JSON.stringify(item);
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(item);
+      }
+    });
+    return out.slice(0, 20);
+  };
+  const hasLocalWeights = local.value_weights && Object.keys(local.value_weights).length > 0;
+  return {
+    value_weights: hasLocalWeights ? local.value_weights : (cloud.value_weights || {}),
+    judge_scales: { ...(cloud.judge_scales || {}), ...(local.judge_scales || {}) },
+    imperfection_list: mergeList(cloud.imperfection_list, local.imperfection_list),
+    repair_records: mergeList(cloud.repair_records, local.repair_records),
+    self_check_grid: { ...(cloud.self_check_grid || {}), ...(local.self_check_grid || {}) },
+  };
+}
+
+function loadCloudSyncMeta() {
+  return {
+    version: Math.max(0, Number(readStorage(STORAGE_KEYS.cloudVersion, 0)) || 0),
+    dirty: Boolean(readStorage(STORAGE_KEYS.cloudDirty, false)),
+    state: readStorage(STORAGE_KEYS.cloudState, null),
+  };
+}
+
+function saveCloudSyncMeta(version, state, dirty) {
+  writeStorage(STORAGE_KEYS.cloudVersion, Math.max(0, Number(version) || 0));
+  if (state && typeof state === "object") writeStorage(STORAGE_KEYS.cloudState, state);
+  writeStorage(STORAGE_KEYS.cloudDirty, Boolean(dirty));
+}
+
+async function pullPerfectionismCloudState(api) {
+  if (!api || typeof api.getPerfectionismState !== "function") return null;
+  const meta = loadCloudSyncMeta();
+  const remote = await api.getPerfectionismState();
+  const remoteVersion = Math.max(0, Number(remote && remote.version) || 0);
+  const remoteState = (remote && remote.state && typeof remote.state === "object") ? remote.state : {};
+  if (meta.dirty && meta.state) {
+    const merged = mergeCloudAndLocalState(remoteState, meta.state);
+    saveCloudSyncMeta(remoteVersion, merged, true);
+    const pushed = await pushPerfectionismCloudState(api, merged).catch(() => null);
+    return pushed || { state: merged, version: remoteVersion, synced: false };
+  }
+  saveCloudSyncMeta(remoteVersion, remoteState, false);
+  return { state: remoteState, version: remoteVersion, synced: true };
+}
+
+async function pushPerfectionismCloudState(api, nextState) {
+  const meta = loadCloudSyncMeta();
+  saveCloudSyncMeta(meta.version, nextState, true);
+  if (!api || typeof api.savePerfectionismState !== "function") {
+    return { state: nextState, version: meta.version, synced: false };
+  }
+  try {
+    const saved = await api.savePerfectionismState(nextState, meta.version);
+    const nextVersion = Math.max(0, Number(saved && saved.version) || (meta.version + 1));
+    const savedState = (saved && saved.state) || nextState;
+    saveCloudSyncMeta(nextVersion, savedState, false);
+    return { state: savedState, version: nextVersion, synced: true };
+  } catch (error) {
+    const isConflict = Boolean(error && (error.code === "version_conflict" || error.status === 409 || error.statusCode === 409));
+    if (!isConflict) {
+      return { state: nextState, version: meta.version, synced: false, error };
+    }
+    let latest = error && error.details && error.details.state ? error.details : null;
+    if (!latest && typeof api.getPerfectionismState === "function") {
+      latest = await api.getPerfectionismState().catch(() => null);
+    }
+    if (!latest) return { state: nextState, version: meta.version, synced: false, error };
+    const latestVersion = Math.max(0, Number(latest.version) || 0);
+    const merged = mergeCloudAndLocalState(latest.state || {}, nextState);
+    try {
+      const retried = await api.savePerfectionismState(merged, latestVersion);
+      const finalVersion = Math.max(0, Number(retried && retried.version) || (latestVersion + 1));
+      const finalState = (retried && retried.state) || merged;
+      saveCloudSyncMeta(finalVersion, finalState, false);
+      return { state: finalState, version: finalVersion, synced: true, merged: true };
+    } catch (retryError) {
+      saveCloudSyncMeta(latestVersion, merged, true);
+      return { state: merged, version: latestVersion, synced: false, error: retryError };
+    }
+  }
+}
+
 module.exports = {
   PENDING_CLINICAL_BANNER_TEXT,
   PENDING_CLINICAL_CARD_IDS,
@@ -797,6 +1012,7 @@ module.exports = {
   PIE_SLICE_COLORS,
   PIE_INITIAL_NOW,
   PIE_INITIAL_EASE,
+  PIE_MIN_SLICE_PCT,
   BODY_TENSION_OPTIONS,
   GROUNDING_STEPS,
   WORKSHOP_GUIDES,
@@ -804,7 +1020,15 @@ module.exports = {
   normalizePieSlices,
   updatePieSlicePercent,
   mergePieSlices,
+  computePieBoundaries,
+  hitTestPieBoundary,
+  dragPieBoundary,
   describePieBalance,
+  buildCloudStatePayload,
+  mergeCloudAndLocalState,
+  loadCloudSyncMeta,
+  pullPerfectionismCloudState,
+  pushPerfectionismCloudState,
   formatMonthDay,
   formatTwoWeekRange,
   loadSelfCheckSelection,

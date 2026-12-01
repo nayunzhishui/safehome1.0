@@ -13,35 +13,29 @@ OUTPUT = ROOT / "content" / "ux_experience_registry.json"
 
 
 PAGE_LABELS = {
-    "home": "首页", "login": "登录", "register": "注册", "messages": "消息中心",
-    "message-detail": "消息详情", "emergency-guide": "安全支持说明", "emergency-resources": "现实支持资源",
-    "getting-started": "三步开始", "thermometer": "情绪温度", "training": "训练中心",
-    "training-history": "训练记录", "personalized-plan": "个性化训练方案", "program-list": "项目列表",
-    "program-detail": "项目详情", "relationship-pilot": "关系探索试点", "relationship-report": "阶段性报告",
-    "relationship-task": "关系探索任务", "relationship-growth": "关系成长记录", "growth-dashboard": "成长仪表盘",
-    "relationship-narrative": "关系探索材料", "researcher-dashboard": "研究者仪表盘", "course": "课程",
-    "course-detail": "课程详情", "profile": "我的", "settings-detail": "设置详情", "goal-setting": "目标设定",
-    "diary-form": "情绪日记", "feedback-result": "支持性反馈", "assessment": "测一测",
+    "home": "此刻", "login": "登录", "register": "注册", "messages": "消息中心",
+    "message-detail": "消息详情", "emergency-guide": "紧急安全指引", "emergency-resources": "官方求助资源",
+    "getting-started": "三步开始", "emotion-thermometer": "情绪温度计", "thermometer": "情绪温度", "training": "练习",
+    "training-history": "练习记录", "personalized-plan": "个人练习计划", "program-list": "专项陪伴",
+    "program-detail": "专项详情", "growth-dashboard": "成长档案",
+    "profile": "档案", "settings-detail": "设置与隐私", "goal-setting": "目标设定",
+    "diary-form": "情绪日记", "diary-history": "日记记录", "feedback-result": "支持性反馈", "assessment": "测一测",
     "assessment-history": "测评记录", "assessment-detail": "测评填写", "assessment-result": "测评结果",
-    "hot-topics": "支持性案例", "task-detail": "训练任务", "training-card": "训练卡",
-    "checkin": "练习打卡", "weekly-report": "本周复盘", "supervision": "人工支持",
-    "debug": "调试", "integration-test": "联调测试",
-    "supportive-review-step": "自助整理", "supportive-review-letter": "回看信",
+    "hot-topics": "知识卡库", "task-detail": "练习任务", "training-card": "练习卡与工坊",
+    "checkin": "练习记录", "weekly-report": "复盘与模式图谱",
 }
 
 MINI_GROUPS = {
-    "记录": {"home", "thermometer", "diary-form", "goal-setting", "weekly-report"},
-    "练习": {"getting-started", "training", "training-history", "personalized-plan", "task-detail", "training-card", "checkin", "course", "course-detail"},
-    "了解自己": {"assessment", "assessment-history", "assessment-detail", "assessment-result", "feedback-result", "program-list", "program-detail", "relationship-pilot", "relationship-report", "relationship-task", "relationship-growth", "growth-dashboard", "relationship-narrative", "hot-topics", "supportive-review-step", "supportive-review-letter"},
-    "人工支持": {"messages", "message-detail", "supervision", "emergency-guide", "emergency-resources"},
-    "账户与系统": {"login", "register", "profile", "settings-detail", "researcher-dashboard", "debug", "integration-test"},
+    "此刻": {"home", "emotion-thermometer", "diary-form", "diary-history", "feedback-result", "emergency-guide", "emergency-resources"},
+    "练习": {"getting-started", "training", "training-history", "personalized-plan", "program-list", "program-detail", "task-detail", "training-card", "checkin", "hot-topics"},
+    "档案": {"profile", "weekly-report", "growth-dashboard", "assessment", "assessment-history", "assessment-detail", "assessment-result", "messages", "message-detail", "goal-setting", "login", "register", "settings-detail"},
 }
 
-WRITE_PAGES = {"login", "register", "thermometer", "goal-setting", "diary-form", "assessment-detail", "relationship-task", "relationship-growth", "checkin", "supervision", "program-detail", "supportive-review-step", "supportive-review-letter"}
-DRAFT_PAGES = {"goal-setting", "diary-form", "assessment-detail", "relationship-task", "relationship-growth", "checkin", "supervision", "program-detail", "supportive-review-step", "supportive-review-letter"}
+WRITE_PAGES = {"login", "register", "emotion-thermometer", "goal-setting", "diary-form", "assessment-detail", "checkin", "program-detail"}
+DRAFT_PAGES = {"goal-setting", "diary-form", "assessment-detail", "checkin", "program-detail"}
 WEB_DRAFT_PATHS = {"/assessment", "/student/assessment", "/relationship-assessment"}
-SENSITIVE_PAGES = {"messages", "message-detail", "thermometer", "assessment-history", "assessment-result", "feedback-result", "relationship-pilot", "relationship-report", "relationship-task", "relationship-growth", "growth-dashboard", "relationship-narrative", "weekly-report", "supervision", "researcher-dashboard", "supportive-review-step", "supportive-review-letter"}
-RESEARCHER_PAGES = {"researcher-dashboard", "debug", "integration-test"}
+SENSITIVE_PAGES = {"messages", "message-detail", "emotion-thermometer", "diary-form", "diary-history", "assessment-history", "assessment-result", "feedback-result", "growth-dashboard", "weekly-report"}
+RESEARCHER_PAGES: set[str] = set()
 
 
 WEB_ROUTES = [
@@ -83,12 +77,24 @@ WEB_ROUTES = [
 ]
 
 
+def _all_miniprogram_pages(app: dict) -> list[str]:
+    pages = [str(p).strip("/") for p in (app.get("pages") or []) if str(p).strip("/")]
+    for pkg in app.get("subpackages") or app.get("subPackages") or []:
+        root = str(pkg.get("root") or "").strip("/")
+        for page in pkg.get("pages") or []:
+            rel = str(page).strip("/")
+            if rel:
+                pages.append(f"{root}/{rel}" if root else rel)
+    return pages
+
+
 def _group_for(page: str) -> str:
-    return next((group for group, pages in MINI_GROUPS.items() if page in pages), "账户与系统")
+    return next((group for group, pages in MINI_GROUPS.items() if page in pages), "档案")
 
 
 def _mini_entry(path: str) -> dict:
-    page = path.split("/")[1]
+    parts = [p for p in path.split("/") if p]
+    page = parts[-2] if len(parts) >= 2 and parts[-1] == "index" else parts[-1]
     role = "researcher" if page in RESEARCHER_PAGES else "participant"
     is_write = page in WRITE_PAGES
     return {
@@ -100,7 +106,7 @@ def _mini_entry(path: str) -> dict:
         "primary_action": "保存并继续" if is_write else "查看或继续",
         "data_source": "local_draft_and_api" if is_write else "api_or_local_state",
         "states": ["loading", "empty", "error", "retry", "success", "permission_denied"],
-        "roles": [role] if role == "researcher" else ["parent", "student"],
+        "roles": [role] if role == "researcher" else ["parent"],
         "sensitivity": "high" if page in SENSITIVE_PAGES else "medium" if is_write else "low",
         "owner": "participant_experience" if role != "researcher" else "research_operations",
         "draft_required": page in DRAFT_PAGES,
@@ -109,7 +115,7 @@ def _mini_entry(path: str) -> dict:
 
 def build_registry() -> dict:
     app = json.loads(APP_JSON.read_text(encoding="utf-8"))
-    mini_pages = [_mini_entry(path) for path in app["pages"]]
+    mini_pages = [_mini_entry(path) for path in _all_miniprogram_pages(app)]
     web_pages = [
         {
             "platform": "web", "path": path, "title": title, "workspace": workspace,
@@ -122,11 +128,11 @@ def build_registry() -> dict:
         for path, title, workspace, action, sensitivity in WEB_ROUTES
     ]
     return {
-        "version": "2026.07-task33-v1",
+        "version": "2026.12-task33-v2",
         "status": "engineering_complete_local_external_validation_pending",
-        "participant_information_architecture": ["记录", "练习", "了解自己", "人工支持"],
+        "participant_information_architecture": ["此刻", "练习", "档案"],
         "researcher_information_architecture": ["待处理", "参与者", "内容", "研究/导出", "系统状态"],
-        "home_layout_guard": {"preserve_existing_blocks": True, "today_step_after": "测一测/情绪日记", "today_step_before": "三步开始"},
+        "home_layout_guard": {"preserve_existing_blocks": True, "triage_flow": ["7簇单选", "0-10紧绷分", "今日唯一微动作卡", "免费紧急求助"]},
         "design_tokens": {
             "color": ["canvas", "surface", "ink", "muted", "primary", "primary_deep", "warning", "danger", "line", "focus"],
             "type": ["display", "title", "body", "caption", "data"],

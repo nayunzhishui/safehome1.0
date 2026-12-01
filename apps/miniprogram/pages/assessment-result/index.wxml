@@ -33,7 +33,7 @@
       <text wx:if="{{!profilePosition.canUseInterpretation}}" class="profile-warning">{{profilePosition.reliabilityText}}</text>
       <visualization-state wx:if="{{profilePosition.visualizationState !== 'data'}}" state="{{profilePosition.visualizationState}}" message="{{profilePosition.reliabilityText}}"></visualization-state>
       <view wx:if="{{profilePosition.userPoint}}" class="position-frame">
-        <canvas canvas-id="profilePlotCanvas" class="position-canvas" aria-label="本次画像在参考样本中的相对位置图，具体数值见下方文字说明"></canvas>
+        <canvas type="2d" id="profilePlotCanvas" class="position-canvas" aria-label="本次画像在参考样本中的相对位置图，具体数值见下方文字说明"></canvas>
       </view>
       <view wx:if="{{profilePosition.userPoint && profilePosition.clusterPoints.length}}" class="chart-legend cluster-legend">
         <view wx:for="{{profilePosition.clusterPoints}}" wx:key="cluster_id" class="legend-row">
@@ -54,7 +54,7 @@
       <block wx:if="{{profilePosition.radarFeatures.length >= 3}}">
         <view class="profile-divider" aria-hidden="true"></view>
         <text class="profile-card__label">画像维度轮廓</text>
-        <canvas canvas-id="profileRadarCanvas" class="radar-canvas" aria-label="本次画像维度轮廓图，具体维度见下方文字说明"></canvas>
+        <canvas type="2d" id="profileRadarCanvas" class="radar-canvas" aria-label="本次画像维度轮廓图，具体维度见下方文字说明"></canvas>
         <view class="chart-legend radar-legend">
           <view wx:for="{{profilePosition.radarLegendColumns}}" wx:for-item="column" wx:for-index="columnIndex" wx:key="columnIndex" class="radar-legend__column">
             <view wx:for="{{column}}" wx:key="id" class="legend-row radar-legend__row">
@@ -131,7 +131,7 @@
         </view>
       </view>
       <view wx:if="{{scaleVisualization.showRadar}}" class="dimension-chart-card">
-        <canvas canvas-id="dimensionRadarCanvas" class="dimension-radar-canvas" aria-label="本次填写与各维度量尺中点的雷达图，具体分数和范围见下方维度卡片"></canvas>
+        <canvas type="2d" id="dimensionRadarCanvas" class="dimension-radar-canvas" aria-label="本次填写与各维度量尺中点的雷达图，具体分数和范围见下方维度卡片"></canvas>
         <view class="dimension-chart-legend" aria-label="图例">
           <view class="dimension-legend-item">
             <image class="dimension-legend-swatch" src="/assets/icons/p3/legend-swatch-current.svg" aria-hidden="true" />

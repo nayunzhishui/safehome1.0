@@ -31,8 +31,8 @@ VISIBLE_ATTR_RE = re.compile(
     r"(?:title|subtitle|text|more-text|button-label|message|boundary-notice|placeholder)=[\"']([^\"']+)[\"']"
 )
 CLASS_RE = re.compile(r'class=["\']([^"\']+)["\']')
-HANDLER_RE = re.compile(r"(?:bind|catch):?(?:tap|change|submit|confirm|input|retry|action|more)=[\"']([\w:-]+)[\"']")
-API_RE = re.compile(r"\bapi\.([A-Za-z_$][\w$]*)\s*\(")
+HANDLER_RE = re.compile(r"(?:bind|catch):?(?:tap|change|commit|resolve|emergency|submit|confirm|input|retry|action|more)=[\"']([\w:-]+)[\"']")
+API_RE = re.compile(r"\bapi\s*\.\s*([A-Za-z_$][\w$]*)\s*\(")
 ROUTE_RE = re.compile(r"[\"'`](/pages/[a-z0-9-]+/index)(?:\?[^\"'`]*)?[\"'`]", re.I)
 METHOD_RE = re.compile(r"^\s{2}([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{", re.M)
 CONDITIONAL_RE = re.compile(r"\bwx:(if|elif|else)\b")

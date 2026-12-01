@@ -839,3 +839,152 @@
 .pp-practice-footer__hint {
   text-align: center;
 }
+
+/* W4-04 裁判真实刻度盘、饼图边界调节按钮与云同步轻提示（100% --p3-* 变量） */
+.pp-practice-header__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  flex-wrap: wrap;
+}
+
+.pp-sync-note {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.pp-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20rpx;
+  padding: 20rpx 16rpx 12rpx;
+  border-radius: 20rpx;
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.pp-dial__arc {
+  position: relative;
+  width: 240rpx;
+  height: 240rpx;
+  border-radius: 50%;
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-hairline);
+}
+
+.pp-dial__tick {
+  position: absolute;
+  left: 50%;
+  top: 12rpx;
+  width: 4rpx;
+  height: 16rpx;
+  margin-left: -2rpx;
+  border-radius: 4rpx;
+  background: var(--p3-hairline);
+  transform-origin: 50% 108rpx;
+}
+
+.pp-dial__tick--major {
+  width: 6rpx;
+  height: 22rpx;
+  margin-left: -3rpx;
+}
+
+.pp-dial__tick--on {
+  background: var(--p3-primary);
+}
+
+.pp-dial__needle {
+  position: absolute;
+  left: 50%;
+  top: 38rpx;
+  width: 6rpx;
+  height: 82rpx;
+  margin-left: -3rpx;
+  border-radius: 4rpx;
+  background: var(--p3-primary);
+  transform-origin: 50% 82rpx;
+  transition: transform 0.2s ease;
+}
+
+.pp-dial__hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 96rpx;
+  height: 96rpx;
+  margin-left: -48rpx;
+  margin-top: -48rpx;
+  border-radius: 50%;
+  background: var(--p3-soft);
+  border: 2rpx solid var(--p3-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-dial__readout {
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  color: var(--p3-primary);
+}
+
+.pp-dial__notches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  width: 100%;
+}
+
+.pp-dial__notch {
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-dial__notch--on {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.pp-pie-row__tools {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.pp-pie-step-btn {
+  min-width: 88rpx;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 14rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

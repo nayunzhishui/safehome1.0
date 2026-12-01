@@ -13,7 +13,10 @@
   <!-- 松动完美四套可切换交互微练（青瓷米纸 · 细线描边 · 单实心主按钮） -->
   <block wx:if="{{perfectionismGuidedMode}}">
     <view class="pp-practice-header">
-      <text class="pp-practice-header__kicker">松动完美 · 小橡树家长专项 · 约 {{guidedDuration}} 分钟</text>
+      <view class="pp-practice-header__top">
+        <text class="pp-practice-header__kicker">松动完美 · {{cohortLabel}} · 约 {{guidedDuration}} 分钟</text>
+        <text wx:if="{{cloudSyncNote}}" class="pp-sync-note">{{cloudSyncNote}}</text>
+      </view>
       <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
     </view>
 
@@ -135,8 +138,32 @@
           <safety-action-row marker="2" title="把音量拧小" text="把它当成一台收音机，从高音量慢慢拧到你听得下去的位置。" show-divider="{{false}}" />
           <view class="pp-volume">
             <view class="pp-volume__head">
-              <text class="pp-volume__label">音量 {{refereeVolume}} / 10（初始 {{refereeInitialVolume}}）</text>
-              <button wx:if="{{refereeVolume > 3}}" class="pp-letter-quote__edit" bindtap="tuneRefereeToThree">试着拧到 3 格</button>
+              <text class="pp-volume__label">音量 {{refereeVolume * 10}}%（{{refereeVolume}} / 10）</text>
+              <button wx:if="{{refereeVolume > 3}}" class="pp-letter-quote__edit" bindtap="tuneRefereeToThree">调到 3 格</button>
+            </view>
+            <view class="pp-dial" role="img" aria-label="裁判音量刻度盘，当前 {{refereeVolume}} 格，满格 10 格">
+              <view class="pp-dial__arc">
+                <view
+                  wx:for="{{refereeDialTicks}}"
+                  wx:key="value"
+                  class="pp-dial__tick {{item.major ? 'pp-dial__tick--major' : ''}} {{item.value <= refereeVolume ? 'pp-dial__tick--on' : ''}}"
+                  style="transform: rotate({{item.deg}}deg);"
+                ></view>
+                <view class="pp-dial__needle" style="transform: rotate({{refereeDialDeg}}deg);"></view>
+                <view class="pp-dial__hub">
+                  <text class="pp-dial__readout">{{refereeVolume * 10}}%</text>
+                </view>
+              </view>
+              <view class="pp-dial__notches" role="group" aria-label="快速选定裁判音量档位">
+                <button
+                  wx:for="{{refereeDialPresets}}"
+                  wx:key="*this"
+                  class="pp-dial__notch {{refereeVolume === item ? 'pp-dial__notch--on' : ''}}"
+                  data-value="{{item}}"
+                  aria-pressed="{{refereeVolume === item}}"
+                  bindtap="setRefereeDialValue"
+                >{{item}} 格</button>
+              </view>
             </view>
             <p3-intensity-slider min="0" max="10" value="{{refereeVolume}}" aria-label="把育儿裁判的音量调小" bind:change="onRefereeVolumeChange" />
           </view>
@@ -213,16 +240,17 @@
       <view class="p3-card pp-pie-card">
         <view class="pp-pie-stage">
           <canvas
-            canvas-id="valuePieCanvas"
+            type="2d"
+            id="valuePieCanvas"
             class="pp-pie-canvas"
-            aria-label="自我价值角色占比饼图，支持触摸点选和向外拖动扇区"
+            aria-label="自我价值角色占比饼图，支持拖动相邻扇区边界圆点实时调整占比并保持总和为100"
             bindtouchstart="onPieTouchStart"
             bindtouchmove="onPieTouchMove"
             bindtouchend="onPieTouchEnd"
             bindtouchcancel="onPieTouchEnd"
           ></canvas>
         </view>
-        <text class="p3-meta pp-pie-touch-hint">直接在圆盘上点选或向外拖出一块扇区，向内推回原位</text>
+        <text class="p3-meta pp-pie-touch-hint">按住相邻扇区边界上的圆点拖动，可直接调整占比（总和恒为 100%）</text>
         <text wx:if="{{pulledSliceSummary}}" class="p3-body-compact">{{pulledSliceSummary}}</text>
 
         <!-- 双态轻对照（无评分、无标准比例） -->
@@ -241,14 +269,18 @@
           <view wx:for="{{activeSlices}}" wx:key="id" class="pp-pie-row">
             <view class="pp-pie-row__head">
               <text class="p3-item-title">{{item.label}} · {{item.pct}}%</text>
-              <button
-                class="pp-letter-quote__edit"
-                data-id="{{item.id}}"
-                bindtap="togglePullPieSlice"
-              >{{pulledSliceId === item.id ? '放回圆盘' : '拉出看看'}}</button>
+              <view class="pp-pie-row__tools">
+                <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="-5" aria-label="减少{{item.label}}百分之五" bindtap="stepPieSlicePercent">-5%</button>
+                <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="5" aria-label="增加{{item.label}}百分之五" bindtap="stepPieSlicePercent">+5%</button>
+                <button
+                  class="pp-letter-quote__edit"
+                  data-id="{{item.id}}"
+                  bindtap="togglePullPieSlice"
+                >{{pulledSliceId === item.id ? '放回' : '拉出'}}</button>
+              </view>
             </view>
             <p3-intensity-slider
-              min="2"
+              min="5"
               max="95"
               value="{{item.pct}}"
               aria-label="调整{{item.label}}占比百分比"

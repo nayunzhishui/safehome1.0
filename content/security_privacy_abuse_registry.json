@@ -1890,6 +1890,32 @@
       }
     },
     {
+      "operation_id": "auth.wechat_h5_login.post",
+      "method": "POST",
+      "path": "/api/auth/wechat-h5-login",
+      "object_type": "auth",
+      "action": "create",
+      "object_scope": "authenticated_identity_match_before_pending_logout_revoke",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "auth.wechat_login.post",
       "method": "POST",
       "path": "/api/auth/wechat-login",
@@ -1919,6 +1945,31 @@
       "operation_id": "cards.get_cards.get",
       "method": "GET",
       "path": "/api/cards",
+      "object_type": "cards",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "cards.get_card_detail.get",
+      "method": "GET",
+      "path": "/api/cards/<card_id>",
       "object_type": "cards",
       "action": "read",
       "object_scope": "role_scoped",
@@ -2114,6 +2165,58 @@
       }
     },
     {
+      "operation_id": "commerce.wechat_jsapi_notify.post",
+      "method": "POST",
+      "path": "/api/commerce/notify/wechat-jsapi",
+      "object_type": "commerce",
+      "action": "create",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "commerce.wechat_refund_notify.post",
+      "method": "POST",
+      "path": "/api/commerce/notify/wechat-refund",
+      "object_type": "commerce",
+      "action": "create",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "commerce.wechat_virtual_notify.post",
       "method": "POST",
       "path": "/api/commerce/notify/wechat-virtual",
@@ -2157,10 +2260,10 @@
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     {
@@ -2362,6 +2465,32 @@
       }
     },
     {
+      "operation_id": "content_map.get_perfectionism_grid.get",
+      "method": "GET",
+      "path": "/api/content-map/perfectionism-grid",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "content_map.get_phrase_library.get",
       "method": "GET",
       "path": "/api/content-map/phrases",
@@ -2419,6 +2548,110 @@
       "path": "/api/content-map/posters/<edition>/<filename>",
       "object_type": "content_map",
       "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_scale_explainers.get",
+      "method": "GET",
+      "path": "/api/content-map/scale-explainers",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_scale_explainer_video.get",
+      "method": "GET",
+      "path": "/api/content-map/scale-explainers/<explainer_id>/video",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.get_triage_clusters.get",
+      "method": "GET",
+      "path": "/api/content-map/triage-clusters",
+      "object_type": "content_map",
+      "action": "read",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "content_map.post_writing_feedback.post",
+      "method": "POST",
+      "path": "/api/content-map/writing-feedback",
+      "object_type": "content_map",
+      "action": "create",
       "object_scope": "not_applicable_or_development_legacy",
       "allowed_roles": [
         "public"
@@ -3386,6 +3619,32 @@
       }
     },
     {
+      "operation_id": "home.get_home_bootstrap.get",
+      "method": "GET",
+      "path": "/api/home/bootstrap",
+      "object_type": "home",
+      "action": "read",
+      "object_scope": "authenticated_self_or_anonymous_empty_preview_with_public_aggregates",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "insights.get_personal_baseline.get",
       "method": "GET",
       "path": "/api/insights/baseline",
@@ -3410,20 +3669,48 @@
       }
     },
     {
-      "operation_id": "insights.get_peer_scene_counts.get",
-      "method": "GET",
-      "path": "/api/insights/peer-scene-counts",
+      "operation_id": "insights.post_peer_resonance.post",
+      "method": "POST",
+      "path": "/api/insights/peer-resonance",
       "object_type": "insights",
-      "action": "read",
-      "object_scope": "role_scoped",
+      "action": "create",
+      "object_scope": "anonymous_cluster_aggregates_without_user_text_or_identifiers",
       "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
         "parent",
         "student",
         "researcher",
         "supervisor",
         "admin"
       ],
-      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "insights.get_peer_scene_counts.get",
+      "method": "GET",
+      "path": "/api/insights/peer-scene-counts",
+      "object_type": "insights",
+      "action": "read",
+      "object_scope": "anonymous_cluster_aggregates_without_user_text_or_identifiers",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
@@ -4351,6 +4638,54 @@
       }
     },
     {
+      "operation_id": "perfectionism.get_state.get",
+      "method": "GET",
+      "path": "/api/perfectionism/state",
+      "object_type": "perfectionism",
+      "action": "read",
+      "object_scope": "authenticated_self_only_versioned_workshop_state",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "perfectionism.save_state.post",
+      "method": "POST",
+      "path": "/api/perfectionism/state",
+      "object_type": "perfectionism",
+      "action": "create",
+      "object_scope": "authenticated_self_only_versioned_workshop_state",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "privacy.list_privacy_requests_for_review.get",
       "method": "GET",
       "path": "/api/privacy/admin/requests",
@@ -4694,12 +5029,110 @@
       }
     },
     {
+      "operation_id": "privacy.cancel_self_delete_route.post",
+      "method": "POST",
+      "path": "/api/privacy/self-delete/cancel",
+      "object_type": "privacy",
+      "action": "create",
+      "object_scope": "self",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "privacy.request_self_delete_route.post",
+      "method": "POST",
+      "path": "/api/privacy/self-delete/request",
+      "object_type": "privacy",
+      "action": "create",
+      "object_scope": "self",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "privacy.get_self_delete_status_route.get",
+      "method": "GET",
+      "path": "/api/privacy/self-delete/status",
+      "object_type": "privacy",
+      "action": "read",
+      "object_scope": "self",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "product_events.create_product_event.post",
       "method": "POST",
       "path": "/api/product-events",
       "object_type": "product_events",
       "action": "create",
-      "object_scope": "role_scoped",
+      "object_scope": "authenticated_self_or_anonymous_funnel_id",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "product_events.merge_anonymous_events_route.post",
+      "method": "POST",
+      "path": "/api/product-events/merge-anon",
+      "object_type": "product_events",
+      "action": "create",
+      "object_scope": "authenticated_self_anon_event_merge",
       "allowed_roles": [
         "parent",
         "student",
@@ -8225,6 +8658,78 @@
       }
     },
     {
+      "operation_id": "safety.confirm_card.post",
+      "method": "POST",
+      "path": "/api/safety/confirm-card",
+      "object_type": "safety",
+      "action": "update",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "safety.resume_normal.post",
+      "method": "POST",
+      "path": "/api/safety/resume-normal",
+      "object_type": "safety",
+      "action": "create",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "safety.safety_state.get",
+      "method": "GET",
+      "path": "/api/safety/state",
+      "object_type": "safety",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "security_controls.update_account_status.patch",
       "method": "PATCH",
       "path": "/api/security/accounts/<user_id>/status",
@@ -11464,7 +11969,7 @@
     }
   ],
   "authorization_summary": {
-    "operation_count": 460,
+    "operation_count": 480,
     "showcase_bypass_operation_count": 10,
     "formal_permission_acceptance_passed": false,
     "reason": "临时展示越权按负责人要求保留，不能作为正式权限验收证据。"

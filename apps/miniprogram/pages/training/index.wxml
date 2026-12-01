@@ -1,11 +1,138 @@
-<view class="training-page" role="main" aria-label="训练">
-  <p3-tab-hero title="训练" subtitle="由浅入深，每天一小步" />
+<view class="training-page" role="main" aria-label="练习">
+  <p3-tab-hero title="练习" subtitle="按眼下场景挑一张，每天一小步" />
 
   <view class="training-content">
-    <view class="p3-segment" role="tablist" aria-label="训练栏目">
-      <view class="p3-segment__item p3-segment__item--active" role="tab" aria-selected="true">通用训练</view>
-      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openPersonalizedPlan">个性化方案</button>
-      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openProgramList">专项大厅</button>
+    <view class="p3-segment" role="tablist" aria-label="练习栏目">
+      <view class="p3-segment__item p3-segment__item--active" role="tab" aria-selected="true">微卡练习</view>
+      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openPersonalizedPlan">个人计划</button>
+      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openProgramList">专项陪伴</button>
+    </view>
+
+    <!-- 7 簇单行横向筛选微卡 -->
+    <view class="training-section" aria-label="按 7 个常见画面筛选微卡">
+      <p3-section-header title="按眼下画面挑一张" subtitle="单行滑选，只看你现在用得上的微卡" />
+      <scroll-view scroll-x enable-flex class="training-cluster-scroll" aria-label="七类家长场景筛选">
+        <view class="training-cluster-row" role="tablist">
+          <button
+            wx:for="{{clusterTabs}}"
+            wx:key="id"
+            class="training-cluster-tab {{selectedClusterId === item.id ? 'training-cluster-tab--active' : ''}}"
+            role="tab"
+            aria-selected="{{selectedClusterId === item.id}}"
+            data-id="{{item.id}}"
+            bindtap="selectCluster"
+          >{{item.label}}</button>
+        </view>
+      </scroll-view>
+
+      <page-state wx:if="{{cardsLoading}}" kind="loading" title="正在读取可用练习" />
+      <page-state wx:elif="{{cardsError}}" kind="error" title="可用练习未加载成功" description="{{cardsError}}" action-label="重新读取" bind:action="loadAvailableCards" />
+      <view wx:elif="{{filteredCards.length}}" class="p3-group training-card-list" role="list">
+        <button
+          wx:for="{{filteredCards}}"
+          wx:key="id"
+          class="training-card-row {{index > 0 ? 'training-card-row--divided' : ''}}"
+          role="listitem"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          bindtap="openMicroCard"
+        >
+          <view class="training-card-row__copy">
+            <text class="training-card-row__title">{{item.title}}</text>
+            <text wx:if="{{item.purpose}}" class="training-card-row__desc">{{item.purpose}}</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
+      </view>
+      <view wx:else class="training-empty-note">当前场景暂无匹配卡片，可切回“全部”或浏览下方专题。</view>
+    </view>
+
+    <!-- 250 句说法速查 / 急话换法（按需加载） -->
+    <view class="training-section" aria-label="说法速查与急话换法">
+      <button
+        class="training-library-toggle"
+        aria-expanded="{{phraseOpen}}"
+        bindtap="togglePhraseDrawer"
+      >
+        <view class="training-library-toggle__text">
+          <text class="training-library-toggle__title">说法速查与急话换法</text>
+          <text class="training-library-toggle__sub">嘴边不知怎么开口时，挑一句照着说或点击复制</text>
+        </view>
+        <text class="training-library-toggle__state">{{phraseOpen ? '收起' : '打开速查'}}</text>
+      </button>
+
+      <view wx:if="{{phraseOpen}}" class="training-phrase-panel">
+        <view class="training-phrase-mode" role="tablist" aria-label="切换开口说法或急话换一句">
+          <button
+            class="training-phrase-mode__btn {{phraseTab === 'phrases' ? 'training-phrase-mode__btn--active' : ''}}"
+            role="tab"
+            aria-selected="{{phraseTab === 'phrases'}}"
+            data-tab="phrases"
+            bindtap="switchPhraseTab"
+          >开口说法{{phraseTotalCount ? '（' + phraseTotalCount + '）' : ''}}</button>
+          <button
+            class="training-phrase-mode__btn {{phraseTab === 'swaps' ? 'training-phrase-mode__btn--active' : ''}}"
+            role="tab"
+            aria-selected="{{phraseTab === 'swaps'}}"
+            data-tab="swaps"
+            bindtap="switchPhraseTab"
+          >急话换一句{{swapTotalCount ? '（' + swapTotalCount + '）' : ''}}</button>
+        </view>
+
+        <scroll-view scroll-x enable-flex class="training-cluster-scroll" aria-label="按场景筛选说法">
+          <view class="training-cluster-row">
+            <button
+              wx:for="{{phraseScenes}}"
+              wx:key="*this"
+              class="training-cluster-tab {{selectedPhraseScene === item ? 'training-cluster-tab--active' : ''}}"
+              data-scene="{{item}}"
+              bindtap="selectPhraseScene"
+            >{{item}}</button>
+          </view>
+        </scroll-view>
+
+        <page-state wx:if="{{phraseLoading}}" kind="loading" title="正在读取说法速查" />
+        <page-state wx:elif="{{phraseError}}" kind="error" title="说法速查读取失败" description="{{phraseError}}" action-label="重试" bind:action="loadPhraseLibrary" />
+
+        <view wx:elif="{{phraseTab === 'phrases'}}" class="training-phrase-list">
+          <view wx:for="{{phraseItems}}" wx:key="id" class="training-phrase-item">
+            <text class="training-phrase-item__scene">{{item.scene}}{{item.group ? ' · ' + item.group : ''}}</text>
+            <text class="training-phrase-item__text">{{item.text}}</text>
+            <button class="training-phrase-copy" data-text="{{item.text}}" bindtap="copyPhrase">复制这句话</button>
+          </view>
+        </view>
+
+        <view wx:else class="training-phrase-list">
+          <view wx:for="{{swapItems}}" wx:key="id" class="training-phrase-item">
+            <text class="training-phrase-item__scene">{{item.scene}}</text>
+            <text class="training-phrase-item__raw">少说：{{item.raw_phrase}}</text>
+            <text class="training-phrase-item__text">换一句：{{item.better_phrase}}</text>
+            <text wx:if="{{item.reply_when_resisted}}" class="training-phrase-item__resist">若孩子冷脸：{{item.reply_when_resisted}}</text>
+            <button class="training-phrase-copy" data-text="{{item.better_phrase}}" bindtap="copyPhrase">复制换法</button>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 家长 2C 专题与知识卡快捷入口 -->
+    <view class="training-section">
+      <p3-section-header title="专题与知识卡" subtitle="按自己节奏看懂反复消耗的原因" />
+      <view class="p3-group training-card-list">
+        <button class="training-card-row" bindtap="openPerfectionismWorkshop">
+          <view class="training-card-row__copy">
+            <text class="training-card-row__title">松动完美 · 家长自我苛责工坊</text>
+            <text class="training-card-row__desc">调小内在裁判、价值饼图、微瑕小实验与破裂修复</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
+        <button class="training-card-row training-card-row--divided" bindtap="openHotTopics">
+          <view class="training-card-row__copy">
+            <text class="training-card-row__title">家长知识卡库</text>
+            <text class="training-card-row__desc">按 7 大日常画面精读短文，附可折叠文献来源</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
+      </view>
     </view>
 
     <view wx:if="{{latestRecommendation && latestRecommendation.primaryCard}}" class="p3-card training-today" aria-label="今天推荐">
@@ -31,7 +158,7 @@
     <view wx:elif="{{!cardsLoading && !cardsError}}" class="p3-card training-today" aria-label="今天推荐">
       <text class="training-today__kicker">今天推荐</text>
       <text class="training-today__title">先做一次测一测</text>
-      <text class="training-today__body">做完测一测，这里会推荐一张最容易开始的练习卡；也可以直接在下面的训练库里挑一张。</text>
+      <text class="training-today__body">做完测一测，这里会推荐一张最容易开始的练习卡；也可以直接在上方按画面挑一张。</text>
       <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">去测一测</button>
     </view>
 
@@ -51,45 +178,38 @@
       </view>
     </view>
 
-    <view class="training-section">
-      <p3-section-header title="训练库" subtitle="按阶段由浅入深，不必一次做完" />
-      <page-state wx:if="{{cardsLoading}}" kind="loading" title="正在读取可用练习" />
-      <page-state wx:elif="{{cardsError}}" kind="error" title="可用练习未加载成功" description="{{cardsError}}" action-label="重新读取" bind:action="loadAvailableCards" />
-      <page-state wx:elif="{{!libraryStages.length}}" kind="empty" title="当前没有可用练习" description="临时开放内容需要登录；已登录时可能尚未开放，请稍后重试。" action-label="重新读取" bind:action="loadAvailableCards" />
-      <block wx:else>
-        <button
-          class="training-library-toggle"
-          aria-expanded="{{libraryExpanded}}"
-          aria-label="全部训练卡库，按阶段展开浏览，当前已{{libraryExpanded ? '展开' : '收起'}}"
-          bindtap="toggleLibrary"
-        >
-          <view class="training-library-toggle__text">
-            <text class="training-library-toggle__title">全部训练卡库</text>
-            <text class="training-library-toggle__sub">按阶段展开浏览，不想挑时只做上方今日推荐</text>
-          </view>
-          <text class="training-library-toggle__state">{{libraryExpanded ? '收起' : '展开'}}</text>
-        </button>
+    <view wx:if="{{libraryStages.length}}" class="training-section">
+      <button
+        class="training-library-toggle"
+        aria-expanded="{{libraryExpanded}}"
+        bindtap="toggleLibrary"
+      >
+        <view class="training-library-toggle__text">
+          <text class="training-library-toggle__title">按阶段浏览全部训练卡</text>
+          <text class="training-library-toggle__sub">由浅入深分类浏览，不必一次做完</text>
+        </view>
+        <text class="training-library-toggle__state">{{libraryExpanded ? '收起' : '展开'}}</text>
+      </button>
 
-        <block wx:if="{{libraryExpanded}}">
-          <view wx:for="{{libraryStages}}" wx:key="level" class="training-stage">
-            <p3-stage-header level="{{item.level}}" title="{{item.title}}" subtitle="{{item.subtitle}}" />
-            <view class="training-stage__chips">
-              <button
-                wx:for="{{item.categories}}"
-                wx:for-item="category"
-                wx:key="key"
-                class="p3-chip training-stage__chip"
-                aria-label="{{category.label}}，{{category.count}} 张练习卡"
-                data-label="{{category.label}}"
-                data-ids="{{category.cardIdsText}}"
-                bindtap="openLibraryCategory"
-              >{{category.label}}</button>
-            </view>
+      <block wx:if="{{libraryExpanded}}">
+        <view wx:for="{{libraryStages}}" wx:key="level" class="training-stage">
+          <p3-stage-header level="{{item.level}}" title="{{item.title}}" subtitle="{{item.subtitle}}" />
+          <view class="training-stage__chips">
+            <button
+              wx:for="{{item.categories}}"
+              wx:for-item="category"
+              wx:key="key"
+              class="p3-chip training-stage__chip"
+              aria-label="{{category.label}}，{{category.count}} 张练习卡"
+              data-label="{{category.label}}"
+              data-ids="{{category.cardIdsText}}"
+              bindtap="openLibraryCategory"
+            >{{category.label}}</button>
           </view>
-        </block>
+        </view>
       </block>
     </view>
 
-    <text class="p3-footnote">练习建议只用于自我观察和自助练习，不是诊断或治疗。</text>
+    <text class="p3-footnote">练习建议只用于家庭日常自我观察与自助练习，不替代医学诊断或心理治疗。</text>
   </view>
 </view>

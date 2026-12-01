@@ -3,8 +3,43 @@ const { pathFor } = require("../../utils/contentRoute");
 const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
 const { FEATURED_CARDS_FALLBACK, loadTonightPhrases, saveTonightPhrase } = require("../../utils/perfectionismFlow");
 const { createGentleSpeaker } = require("../../utils/companionGuides");
+const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
+
+const CLUSTER_KEYWORDS = {
+  "CL-01": ["作业", "考分", "成绩", "错题", "学习", "拖延", "书写"],
+  "CL-02": ["早晨", "出门", "迟到", "起床", "书包"],
+  "CL-03": ["睡前", "手机", "屏幕", "电子", "熬夜", "作息"],
+  "CL-04": ["顶嘴", "关门", "沟通", "倾听", "哭闹", "冲突", "青春期", "情绪"],
+  "CL-05": ["班群", "通知", "比较", "面子", "公开", "羞耻", "评判"],
+  "CL-06": ["分工", "伴侣", "长辈", "家务", "两头", "职场", "过载"],
+  "CL-07": ["自责", "发火", "内疚", "完美", "苛责", "吼", "失控"],
+};
+
+const INTERNAL_CODE_RE = /\b(?:PBA|SCS|PRFQ|RSCA|HPLP|ERQ|DERS|GAD|PHQ|PSS|SA-\d+|K-\d{2,3}|E-\d{2,3}|CL-0[1-7]|LF-[A-E]|SC-\d+|L[0-3])\b[：:\s·-]*/g;
+
+function sanitizeDisplayText(raw = "") {
+  return String(raw || "").replace(INTERNAL_CODE_RE, "").replace(/\s{2,}/g, " ").trim();
+}
+
+function resolveCardClusterId(item = {}) {
+  const explicit = String(item.cluster_id || "").trim().toUpperCase();
+  if (/^CL-0[1-7]$/.test(explicit)) return explicit;
+  const hay = `${item.scene || ""} ${item.title || ""} ${item.category || ""}`;
+  for (const [cid, words] of Object.entries(CLUSTER_KEYWORDS)) {
+    if (words.some((w) => hay.includes(w))) return cid;
+  }
+  return "CL-04";
+}
+
+function buildClusterTabs() {
+  const clusters = Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : [];
+  return [
+    { id: "all", label: "全部" },
+    ...clusters.map((item) => ({ id: item.cluster_id, label: item.button_label })),
+  ];
+}
 
 const SOURCE_LABELS = {
   example: "示例故事",
@@ -31,18 +66,20 @@ function extractReplyQuote(guide = "") {
 
 function decorateCard(item = {}) {
   const rawCategory = item.category || "常见疑问";
-  const categoryDisplay = rawCategory === "知识卡" ? "常见疑问" : rawCategory;
+  const categoryDisplay = sanitizeDisplayText(rawCategory === "知识卡" ? "常见疑问" : rawCategory) || "常见疑问";
   const deep = item.deep_read && typeof item.deep_read === "object" ? item.deep_read : {};
-  const evidencePlain = String(deep.evidence_plain || "").trim();
-  const replyQuote = extractReplyQuote(deep.child_response_guide || "");
-  const tonightStep = String(deep.tonight_micro_step || "").trim();
-  const authorityText = String(item.authority_source || "").trim();
+  const evidencePlain = sanitizeDisplayText(deep.evidence_plain || "");
+  const replyQuote = sanitizeDisplayText(extractReplyQuote(deep.child_response_guide || ""));
+  const tonightStep = sanitizeDisplayText(deep.tonight_micro_step || "");
+  const authorityText = sanitizeDisplayText(item.authority_source || "");
   return {
     ...item,
-    scene: item.scene || "日常陪伴",
+    clusterId: resolveCardClusterId(item),
+    scene: sanitizeDisplayText(item.scene || "日常陪伴") || "日常陪伴",
+    title: sanitizeDisplayText(item.title || ""),
     category: rawCategory,
     categoryDisplay,
-    coreBody: String(item.body || "").trim(),
+    coreBody: sanitizeDisplayText(item.body || ""),
     evidencePlain,
     replyQuote,
     tonightStep,
@@ -78,17 +115,19 @@ Page({
     boundaryNotice: "",
     activeTab: "topic", // topic | cards | stories | phrases
     requestedId: "",
-    // 养育完美主义专题（Figma 717:15）
-    topicVideoOpen: false,
+    // 养育完美主义专题（仅后端 playable=true 且有真实 video_url 才渲染原生 video）
+    topicVideo: { playable: false, videoUrl: "" },
     topicFeaturedCards: FEATURED_CARDS_FALLBACK,
     topicCardCount: 12,
     topicSceneName: "养育完美主义",
-    // 知识卡与双版本手账海报
+    // 64 张知识卡：7 簇单行筛选 + 独立精读视图 + 页底折叠文献依据
     cards: [],
-    cardTags: ["全部"],
-    activeCardTag: "全部",
+    clusterTabs: buildClusterTabs(),
+    activeClusterId: "all",
     visibleCards: [],
     selectedCard: null,
+    cardReaderOpen: false,
+    evidenceExpanded: false,
     posterEdition: "watercolor", // watercolor | celadon
     activePosterUrl: "",
     posterLoadError: false,
@@ -174,13 +213,18 @@ Page({
   async loadLibrary() {
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const [payload, phrasePayload] = await Promise.all([
+      const [payload, phrasePayload, explainerPayload] = await Promise.all([
         api.getContentLibrary(),
         api.getPhraseLibrary().catch(() => null),
+        api.getScaleExplainers().catch(() => null),
       ]);
+      const explainers = Array.isArray(explainerPayload && explainerPayload.items) ? explainerPayload.items : [];
+      const topicExplainer = explainers.find((it) => it && it.playable === true && String(it.video_url || "").trim());
+      const topicVideo = topicExplainer
+        ? { playable: true, videoUrl: api.buildMediaUrl(topicExplainer.video_url) }
+        : { playable: false, videoUrl: "" };
       const cards = ((payload && payload.knowledge_cards) || []).map(decorateCard);
       const stories = ((payload && payload.stories) || []).map(decorateStory);
-      const cardTags = uniqueTags(cards, "scene");
       const storyTags = uniqueTags(stories, "tag");
 
       const reqId = this.data.requestedId;
@@ -192,8 +236,8 @@ Page({
       else if (matchedCard) activeTab = "cards";
       else if (!cards.length && stories.length && activeTab === "cards") activeTab = "stories";
 
-      const activeCardTag = matchedCard ? matchedCard.scene : "全部";
-      const visibleCards = activeCardTag === "全部" ? cards : cards.filter((item) => item.scene === activeCardTag);
+      const activeClusterId = matchedCard ? matchedCard.clusterId : "all";
+      const visibleCards = activeClusterId === "all" ? cards : cards.filter((item) => item.clusterId === activeClusterId);
       const selectedCard = matchedCard || visibleCards[0] || cards[0] || null;
 
       const activeStoryTag = matchedStory ? matchedStory.tag : "全部";
@@ -230,14 +274,16 @@ Page({
         loading: false,
         boundaryNotice: (payload && payload.boundary_notice) || "",
         activeTab,
+        topicVideo,
         topicFeaturedCards,
         topicCardCount: perfectionismCards.length || 12,
         topicSceneName,
         cards,
-        cardTags,
-        activeCardTag,
+        activeClusterId,
         visibleCards,
         selectedCard,
+        cardReaderOpen: Boolean(matchedCard),
+        evidenceExpanded: false,
         activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
         posterLoadError: false,
         stories,
@@ -436,20 +482,25 @@ Page({
     }
   },
 
+  selectClusterFilter(event) {
+    const clusterId = event.currentTarget.dataset.clusterId || "all";
+    const visibleCards = clusterId === "all"
+      ? this.data.cards
+      : this.data.cards.filter((item) => item.clusterId === clusterId);
+    const nextCard = visibleCards[0] || null;
+    this.setData({
+      activeClusterId: clusterId,
+      visibleCards,
+      selectedCard: nextCard,
+      cardReaderOpen: false,
+      evidenceExpanded: false,
+      activePosterUrl: this.resolvePosterUrl(nextCard, this.data.posterEdition),
+      posterLoadError: false,
+    });
+  },
+
   selectTag(event) {
     const tag = event.currentTarget.dataset.tag || "全部";
-    if (this.data.activeTab === "cards") {
-      const visibleCards = tag === "全部" ? this.data.cards : this.data.cards.filter((item) => item.scene === tag);
-      const nextCard = visibleCards[0] || this.data.cards[0] || null;
-      this.setData({
-        activeCardTag: tag,
-        visibleCards,
-        selectedCard: nextCard,
-        activePosterUrl: this.resolvePosterUrl(nextCard, this.data.posterEdition),
-        posterLoadError: false,
-      });
-      return;
-    }
     if (this.data.activeTab === "phrases") {
       this.applyPhraseScene(tag);
       return;
@@ -549,11 +600,21 @@ Page({
     if (!selectedCard) return;
     this.setData({
       selectedCard,
+      cardReaderOpen: true,
+      evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
       posterLoadError: false,
     }, () => {
-      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ selector: ".topic-breakdown", duration: 280 });
+      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ scrollTop: 0, duration: 220 });
     });
+  },
+
+  closeCardReader() {
+    this.setData({ cardReaderOpen: false, evidenceExpanded: false });
+  },
+
+  toggleEvidenceExpanded() {
+    this.setData({ evidenceExpanded: !this.data.evidenceExpanded });
   },
 
   selectStory(event) {
@@ -670,40 +731,38 @@ Page({
     });
   },
 
-  toggleTopicVideo() {
-    this.setData({ topicVideoOpen: !this.data.topicVideoOpen });
-  },
-
   openTopicCard(event) {
     const id = event.currentTarget.dataset.id || "";
     const cards = this.data.cards || [];
     const matched = cards.find((item) => item.id === id) || cards[0] || null;
-    const tag = (matched && matched.scene) || "全部";
-    const visibleCards = tag === "全部" ? cards : cards.filter((item) => item.scene === tag);
+    const clusterId = (matched && matched.clusterId) || "all";
+    const visibleCards = clusterId === "all" ? cards : cards.filter((item) => item.clusterId === clusterId);
     this.setData({
       activeTab: "cards",
-      activeCardTag: tag,
+      activeClusterId: clusterId,
       visibleCards: visibleCards.length ? visibleCards : cards,
       selectedCard: matched,
+      cardReaderOpen: Boolean(matched),
+      evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(matched, this.data.posterEdition),
       posterLoadError: false,
     }, () => {
-      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ selector: ".topic-breakdown", duration: 280 });
+      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ scrollTop: 0, duration: 220 });
     });
   },
 
   openAllTopicCards() {
     const cards = this.data.cards || [];
-    const sceneName = this.data.topicSceneName || "养育完美主义";
-    const hasScene = (this.data.cardTags || []).includes(sceneName);
-    const activeCardTag = hasScene ? sceneName : "全部";
-    const visibleCards = activeCardTag === "全部" ? cards : cards.filter((item) => item.scene === activeCardTag);
-    const selectedCard = visibleCards[0] || cards[0] || null;
+    const visibleCards = cards.filter((item) => item.clusterId === "CL-07");
+    const finalCards = visibleCards.length ? visibleCards : cards;
+    const selectedCard = finalCards[0] || cards[0] || null;
     this.setData({
       activeTab: "cards",
-      activeCardTag,
-      visibleCards,
+      activeClusterId: visibleCards.length ? "CL-07" : "all",
+      visibleCards: finalCards,
       selectedCard,
+      cardReaderOpen: false,
+      evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
       posterLoadError: false,
     });

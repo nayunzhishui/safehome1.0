@@ -1,12 +1,14 @@
-// B4 深度报告：按快照分节显示，不够门槛的节不显示；顶部固定风险提示和求助入口。见 docs/11_商业化开发/开发框架.md 第 6 节。
-// 文字只写“练完平均/中位降了几分（几次）”，绝不写“最有效”。
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 个人养育压力模式图谱与近 30 天回看组件（W3-03 / W4-04 3/7 次解锁 + 4 模块图谱 + 永久可读快照 + W2-04 熔断）。
 const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
+const safetyState = require("../../utils/safetyState");
 
 const SECTION_LABELS = {
-  scene_time: "什么时间、哪件事容易拉紧",
+  pattern_map: "个人养育压力模式图谱（4 大模块）",
+  scene_time: "高频耗电时段与触发画面",
   scene_words: "不同场景常出现的感受词",
-  scene_cards: "各场景练完卡的温度变化",
-  worksheet_compare: "同一份问卷的前后对比",
+  scene_cards: "各场景练完微卡的温度变化",
+  worksheet_compare: "同一份测评的前后对照",
   vs_previous: "和前 30 天比一比",
   own_words: "你写下的原话回看",
 };
@@ -18,6 +20,21 @@ const SLOT_LABELS = {
   night: "晚上（20–23 点）",
   late_night: "深夜（23–6 点）",
 };
+
+// 5 维白话映射兜底（严禁把 LF-A~LF-E / PBA / SCS 等内部码渲染给家长）
+const FACTOR_PLAIN_LABELS = {
+  "LF-A": "高标准与自我苛责",
+  "LF-B": "时间催促与规则拉扯",
+  "LF-C": "他人目光与比较压力",
+  "LF-D": "家庭分工与孤立承压",
+  "LF-E": "情绪耗竭与爆发自责",
+};
+
+const INTERNAL_CODE_RE = /\b(?:LF-[A-E]|CL-0[1-7]|PBA|SCS|PRFQ|RSCA|HPLP|SA-\d+|K-\d{2,3}|E-\d{2,3}|L[0-3])\b[：:\s·-]*/g;
+
+function cleanText(raw = "") {
+  return String(raw || "").replace(INTERNAL_CODE_RE, "").replace(/\s{2,}/g, " ").trim();
+}
 
 function formatDropText(item) {
   const drop = Number(item.median_drop);
@@ -31,27 +48,108 @@ function formatDropText(item) {
   return `练完中位升了 ${Math.abs(drop)} 分（${count} 次）`;
 }
 
+function buildPatternMapView(patternMap) {
+  if (!patternMap || typeof patternMap !== "object") return null;
+  const drainWindows = (patternMap.top_drain_windows || []).map((item, idx) => ({
+    key: `drain-${idx}`,
+    rank: `0${idx + 1}`,
+    scene: cleanText(item.scene || item.cluster_label || "高频互动场景"),
+    slotLabel: SLOT_LABELS[item.slot] || cleanText(item.slot_label || ""),
+    count: Number(item.count) || 0,
+    medianIntensity: item.median_intensity,
+  }));
+
+  const fiveFactors = (patternMap.five_factor_profile || []).map((item, idx) => {
+    const share = Math.max(0, Math.min(100, Math.round((Number(item.relative_share) || 0) * 100)));
+    const tone = share >= 28 ? "high" : share >= 16 ? "mid" : "low";
+    return {
+      key: `factor-${idx}`,
+      label: cleanText(item.label) || FACTOR_PLAIN_LABELS[item.code] || "日常压力维度",
+      pct: share,
+      barWidth: Math.max(8, share),
+      tone,
+    };
+  });
+
+  const strengths = patternMap.protective_strengths || {};
+  const topCoolingCards = (strengths.top_cooling_cards || []).slice(0, 2).map((item, idx) => ({
+    key: `cool-${idx}`,
+    title: cleanText(item.title || "降温微动作卡"),
+    dropText: formatDropText(item),
+  }));
+  const alreadyDoingWell = (strengths.already_doing_well || []).map((line) => cleanText(line)).filter(Boolean);
+
+  const route = patternMap.two_week_micro_route || {};
+  const week1 = route.week_1
+    ? {
+        focusLabel: cleanText(route.week_1.focus_factor_label || "第 1 周优先缓和方向"),
+        action: cleanText(route.week_1.micro_action || ""),
+      }
+    : null;
+  const week2 = route.week_2
+    ? {
+        focusLabel: cleanText(route.week_2.focus_factor_label || "第 2 周巩固与修复"),
+        action: cleanText(route.week_2.micro_action || ""),
+      }
+    : null;
+
+  const stage = patternMap.unlock_stage || "initial";
+  return {
+    title: cleanText(patternMap.title || "个人养育压力模式图谱"),
+    stageLabel: stage === "deepened" ? "深化版已就绪" : "初版预览已点亮",
+    drainWindows,
+    fiveFactors,
+    topCoolingCards,
+    alreadyDoingWell,
+    week1,
+    week2,
+    routeNote: cleanText(route.note || ""),
+    boundaryNotice: cleanText((patternMap.mapping_transparency && patternMap.mapping_transparency.boundary_notice) || ""),
+  };
+}
+
+function buildPreviewProgress(preview) {
+  if (!preview || typeof preview !== "object") return null;
+  const count = Math.max(0, Number(preview.record_count) || 0);
+  const initial = Number(preview.initial_threshold || preview.threshold) || 3;
+  const deep = Number(preview.deepened_threshold) || 7;
+  const stage = preview.unlock_stage || (count >= deep ? "deepened" : count >= initial ? "initial" : "locked");
+  const percent = Math.min(100, Math.round((count / deep) * 100));
+  let headline = `已累计 ${count} 次有效记录（永不清零），再记 ${Math.max(0, initial - count)} 次即可点亮初版模式图谱。`;
+  let stageBadge = `${count}/${initial} 次点亮初版`;
+  if (stage === "initial") {
+    headline = `已累计 ${count} 次有效记录（永不清零），初版图谱已点亮；再记 ${Math.max(0, deep - count)} 次升级深化版。`;
+    stageBadge = "初版已点亮";
+  } else if (stage === "deepened") {
+    headline = `已累计 ${count} 次有效记录（永不清零），深化版《个人养育压力模式图谱》已就绪。`;
+    stageBadge = "深化版就绪";
+  }
+  return { count, initial, deep, stage, percent, headline, stageBadge };
+}
+
 function buildReportView(report) {
-  if (!report || typeof report !== "object" || !report.sections || !report.window) {
+  if (!report || typeof report !== "object" || (!report.sections && !report.pattern_map)) {
     return null;
   }
   const sections = report.sections || {};
   const safety = report.safety || {};
   const showSupportFirst = Boolean(safety.show_support_first);
-  const supportMessage = (sections.support && sections.support.message)
-    || "这份记录里有需要优先照顾自己的信号。先联系身边可信赖的人、当地紧急服务或线下专业机构；报告的其他部分可以以后再看。";
+  const supportMessage = cleanText((sections.support && sections.support.message)
+    || "这份记录里有需要优先照顾自己的信号。先联系身边可信赖的人、当地紧急服务或线下专业机构；图谱可以以后再看。");
+
+  const patternMap = buildPatternMapView(report.pattern_map);
 
   const sceneTimeCells = (sections.scene_time && sections.scene_time.cells || []).map((cell, index) => ({
     key: `${cell.scene || ""}-${cell.slot || ""}-${index}`,
-    scene: cell.scene || "其他",
-    slotLabel: SLOT_LABELS[cell.slot] || cell.slot || "",
+    scene: cleanText(cell.scene || "其他"),
+    slotLabel: SLOT_LABELS[cell.slot] || cleanText(cell.slot || ""),
     count: cell.count || 0,
     medianIntensity: cell.median_intensity,
   }));
 
   const sceneWordItems = (sections.scene_words && sections.scene_words.items || []).map((item, index) => ({
     key: `${item.scene || ""}-${index}`,
-    scene: item.scene || "其他",
+    scene: cleanText(item.scene || "其他"),
     emotionsText: Array.isArray(item.top_emotions) && item.top_emotions.length ? item.top_emotions.join("、") : "暂无高频词",
     medianText: item.median_intensity !== null && item.median_intensity !== undefined
       ? `温度中位数 ${item.median_intensity} 分`
@@ -60,8 +158,8 @@ function buildReportView(report) {
 
   const sceneCardItems = (sections.scene_cards && sections.scene_cards.items || []).map((item, index) => ({
     key: `${item.scene || ""}-${item.card_id || ""}-${index}`,
-    scene: item.scene || "其他",
-    title: item.title || item.card_id || "",
+    scene: cleanText(item.scene || "其他"),
+    title: cleanText(item.title || "降温微动作卡"),
     dropText: formatDropText(item),
   }));
 
@@ -73,14 +171,17 @@ function buildReportView(report) {
 
   const byScene = (sections.own_words && sections.own_words.by_scene) || {};
   const ownWordGroups = Object.keys(byScene).map((scene) => ({
-    scene,
+    scene: cleanText(scene),
     lines: Array.isArray(byScene[scene]) ? byScene[scene] : [],
   }));
 
   return {
+    id: report.id || "",
     windowText: report.window ? `${report.window.start} 至 ${report.window.end}` : "",
+    permanentlyReadable: Boolean(report.permanently_readable || report.unlocked_by_order_id),
     showSupportFirst,
     supportMessage,
+    patternMap,
     sceneTimeAvailable: Boolean(sections.scene_time && sections.scene_time.available && sceneTimeCells.length),
     sceneTimeCells,
     sceneWordsAvailable: Boolean(sections.scene_words && sections.scene_words.available && sceneWordItems.length),
@@ -97,28 +198,44 @@ function buildReportView(report) {
 }
 
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
-    preview: { type: Object, value: null }, // GET /api/deep-report/preview
-    report: { type: Object, value: null }, // 快照，结构见开发框架第 6.3 节
+    preview: { type: Object, value: null },
+    report: { type: Object, value: null },
+    historySnapshots: { type: Array, value: [] },
     generating: { type: Boolean, value: false },
   },
   data: {
     reportView: null,
+    previewProgress: null,
     previewSections: [],
+    commerceSuppressed: false,
     shareCanvasHeight: 1400,
     exporting: false,
   },
+  lifetimes: {
+    attached() {
+      this.setData({ commerceSuppressed: safetyState.isCommerceSuppressed() });
+      this.unsubscribeSafety = safetyState.subscribe(() => {
+        this.setData({ commerceSuppressed: safetyState.isCommerceSuppressed() });
+      });
+    },
+    detached() {
+      if (this.unsubscribeSafety) this.unsubscribeSafety();
+      this.unsubscribeSafety = null;
+    },
+  },
   observers: {
     preview(value) {
-      if (!value || !Array.isArray(value.sections_available)) {
-        this.setData({ previewSections: [] });
-        return;
-      }
+      const previewProgress = buildPreviewProgress(value);
+      const list = value && Array.isArray(value.sections_available) ? value.sections_available : [];
       this.setData({
-        previewSections: value.sections_available.map((key) => ({
+        previewProgress,
+        previewSections: list.map((key) => ({
           key,
-          label: SECTION_LABELS[key] || key,
+          label: SECTION_LABELS[key] || cleanText(key),
         })),
+        commerceSuppressed: safetyState.isCommerceSuppressed() || Boolean(value && value.commerce_suppression && value.commerce_suppression.suppressed),
       });
     },
     report(value) {
@@ -129,11 +246,19 @@ Component({
     onPurchase() {
       const view = this.data.reportView;
       const preview = this.data.preview;
-      if ((view && view.showSupportFirst) || (preview && preview.show_support_first)) return;
+      if (this.data.commerceSuppressed || safetyState.isCommerceSuppressed()
+        || (view && view.showSupportFirst)
+        || (preview && (preview.show_support_first || preview.commerce_enabled === false))) {
+        return;
+      }
       this.triggerEvent("purchase", { source: "deep_report" });
     },
     onGenerate() {
       this.triggerEvent("generate");
+    },
+    onSelectSnapshot(event) {
+      const id = event.currentTarget.dataset.id || "";
+      if (id) this.triggerEvent("selectsnapshot", { id });
     },
     onOpenPlan() {
       const view = this.data.reportView;
@@ -149,52 +274,46 @@ Component({
       if (view.showSupportFirst) {
         blocks.push({ title: "先照顾好自己", lines: wrapText(view.supportMessage, 28) });
       }
-      if (view.sceneTimeAvailable) {
+      if (view.patternMap) {
+        const pm = view.patternMap;
+        if (pm.drainWindows.length) {
+          blocks.push({
+            title: "高频耗电时段 Top 2",
+            lines: pm.drainWindows.flatMap((w) => wrapText(`${w.scene} · ${w.slotLabel}（${w.count} 次，中位 ${w.medianIntensity} 分）`, 28)),
+          });
+        }
+        if (pm.fiveFactors.length) {
+          blocks.push({
+            title: "5 维压力结构概览",
+            lines: pm.fiveFactors.map((f) => `${f.label}：${f.pct}%`),
+          });
+        }
+        if (pm.week1 && pm.week1.action) {
+          blocks.push({
+            kind: "practice",
+            title: "未来 2 周极轻微调建议",
+            lines: wrapText(`第 1 周：${pm.week1.action}`, 28),
+          });
+        }
+      }
+      if (!blocks.length && view.sceneTimeAvailable) {
         blocks.push({
           title: SECTION_LABELS.scene_time,
           lines: view.sceneTimeCells.flatMap((c) => wrapText(`${c.scene} · ${c.slotLabel}：${c.count} 次，温度中位数 ${c.medianIntensity} 分`, 28)),
         });
       }
-      if (view.sceneWordsAvailable) {
-        blocks.push({
-          title: SECTION_LABELS.scene_words,
-          lines: view.sceneWordItems.flatMap((i) => wrapText(`${i.scene}：${i.emotionsText}${i.medianText ? `（${i.medianText}）` : ""}`, 28)),
-        });
-      }
-      if (view.sceneCardsAvailable) {
-        blocks.push({
-          title: SECTION_LABELS.scene_cards,
-          lines: view.sceneCardItems.flatMap((i) => wrapText(`${i.scene} · ${i.title}：${i.dropText}`, 28)),
-        });
-      }
-      if (view.worksheetCompareAvailable) {
-        const w = view.worksheetCompare;
-        blocks.push({
-          title: SECTION_LABELS.worksheet_compare,
-          lines: wrapText(`${w.worksheet_title}（隔 ${w.days_apart} 天）：前 ${w.earliest_score} 分 → 近 ${w.latest_score} 分`, 28),
-        });
-      }
-      if (view.vsPreviousAvailable) {
-        blocks.push({ title: SECTION_LABELS.vs_previous, lines: wrapText(view.vsPreviousText, 28) });
-      }
-      if (view.ownWordsAvailable) {
-        blocks.push({
-          title: SECTION_LABELS.own_words,
-          lines: view.ownWordGroups.flatMap((g) => wrapText(`${g.scene}：${g.lines.slice(0, 3).join(" / ")}`, 28)),
-        });
-      }
       if (!blocks.length) {
-        blocks.push({ title: "近 30 天记录整理", lines: ["当前记录已保存，可继续按自己的节奏补充。"] });
+        blocks.push({ title: "个人养育压力模式图谱", lines: ["当前记录已保存，可继续按自己的节奏补充。"] });
       }
 
       drawAndExportLongImage({
         context: this,
         canvasId: "deepReportShareCanvas",
-        headerKicker: "心安处 · 近 30 天记录回看",
-        title: "近 30 天深度回看手账",
+        headerKicker: "心安处 · 个人养育压力模式图谱",
+        title: "个人养育压力模式图谱",
         subtitle: view.windowText,
         blocks,
-        footnote: "这是你自己的日常记录，用来看清规律，不替代医学诊断或心理治疗",
+        footnote: "日常情绪观察与自我回看手账，不替代医学诊断或心理治疗",
         onHeight: (height, done) => this.setData({ shareCanvasHeight: height, exporting: true }, done),
         onSuccess: () => {
           this.setData({ exporting: false });

@@ -660,27 +660,35 @@ Page({
     this.drawRadarCanvas(profilePosition);
   },
 
-  withCanvasSize(selector, fallback, draw) {
+  withCanvas2D(selector, fallback, draw) {
+    if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") return;
     wx.createSelectorQuery()
       .in(this)
       .select(selector)
-      .boundingClientRect((rect) => {
-        draw({
-          width: rect && rect.width ? rect.width : fallback.width,
-          height: rect && rect.height ? rect.height : fallback.height,
-        });
-      })
-      .exec();
+      .fields({ node: true, size: true })
+      .exec((res) => {
+        const entry = res && res[0];
+        if (!entry || !entry.node) return;
+        const width = entry.width ? entry.width : fallback.width;
+        const height = entry.height ? entry.height : fallback.height;
+        const info = typeof wx.getWindowInfo === "function" ? wx.getWindowInfo() : (typeof wx.getSystemInfoSync === "function" ? wx.getSystemInfoSync() : null);
+        const dpr = (info && Number(info.pixelRatio) > 0) ? Number(info.pixelRatio) : 2;
+        const canvas = entry.node;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        draw({ ctx, width, height });
+      });
   },
 
   drawPositionCanvas(profilePosition) {
     if (!profilePosition.userPoint) return;
     // 散点（Figma 679:3894）：纸色底由外框提供；十字细线；参照组 16px 浅青瓷圆 + 编号；当前位置 20px 青瓷圆。
-    this.withCanvasSize(".position-canvas", { width: 310, height: 180 }, ({ width, height }) => {
-      const ctx = wx.createCanvasContext("profilePlotCanvas", this);
+    this.withCanvas2D("#profilePlotCanvas", { width: 310, height: 180 }, ({ ctx, width, height }) => {
       ctx.clearRect(0, 0, width, height);
-      ctx.setStrokeStyle(CHART_COLORS.hairline);
-      ctx.setLineWidth(1);
+      ctx.strokeStyle = CHART_COLORS.hairline;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(24, height / 2);
       ctx.lineTo(width - 24, height / 2);
@@ -688,31 +696,30 @@ Page({
       ctx.lineTo(width / 2, height - 20);
       ctx.stroke();
 
-      ctx.setTextBaseline("middle");
+      ctx.textBaseline = "middle";
       (profilePosition.clusterPoints || []).forEach((point) => {
         const x = (Number(point.xPercent) / 100) * width;
         const y = (Number(point.yPercent) / 100) * height;
-        ctx.setFillStyle(CHART_COLORS.soft);
+        ctx.fillStyle = CHART_COLORS.soft;
         ctx.beginPath();
         ctx.arc(x, y, 8, 0, Math.PI * 2);
         ctx.fill();
-        ctx.setFillStyle(CHART_COLORS.muted);
-        ctx.setFontSize(13);
-        ctx.setTextAlign("center");
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = "13px sans-serif";
+        ctx.textAlign = "center";
         ctx.fillText(point.axisLabel || "", x, y);
       });
 
       const ux = (Number(profilePosition.userPoint.xPercent) / 100) * width;
       const uy = (Number(profilePosition.userPoint.yPercent) / 100) * height;
-      ctx.setFillStyle(CHART_COLORS.primary);
+      ctx.fillStyle = CHART_COLORS.primary;
       ctx.beginPath();
       ctx.arc(ux, uy, 10, 0, Math.PI * 2);
       ctx.fill();
-      ctx.setFillStyle(CHART_COLORS.ink);
-      ctx.setFontSize(13);
-      ctx.setTextAlign(ux > width * 0.7 ? "right" : "left");
+      ctx.fillStyle = CHART_COLORS.ink;
+      ctx.font = "13px sans-serif";
+      ctx.textAlign = ux > width * 0.7 ? "right" : "left";
       ctx.fillText("当前位置", ux > width * 0.7 ? ux - 14 : ux + 14, Math.max(uy - 18, 12));
-      ctx.draw();
     });
   },
 
@@ -720,8 +727,7 @@ Page({
     const features = profilePosition.radarFeatures || [];
     if (features.length < 3) return;
     // 画像轮廓（Figma 679:3920）：33/66/100% 三圈细线，编号轴；本次轮廓青瓷 2px + 16% 填充 + 5px 点。
-    this.withCanvasSize(".radar-canvas", { width: 310, height: 200 }, ({ width, height }) => {
-      const ctx = wx.createCanvasContext("profileRadarCanvas", this);
+    this.withCanvas2D("#profileRadarCanvas", { width: 310, height: 200 }, ({ ctx, width, height }) => {
       const centerX = width / 2;
       const centerY = height / 2;
       const radius = Math.min(width * 0.23, height * 0.33);
@@ -731,8 +737,8 @@ Page({
       };
       ctx.clearRect(0, 0, width, height);
 
-      ctx.setStrokeStyle(CHART_COLORS.hairline);
-      ctx.setLineWidth(1);
+      ctx.strokeStyle = CHART_COLORS.hairline;
+      ctx.lineWidth = 1;
       [0.33, 0.66, 1].forEach((ratio) => {
         ctx.beginPath();
         features.forEach((_item, index) => {
@@ -751,9 +757,9 @@ Page({
         ctx.stroke();
       });
 
-      ctx.setStrokeStyle(CHART_COLORS.primary);
-      ctx.setFillStyle(CHART_COLORS.primaryFill);
-      ctx.setLineWidth(2);
+      ctx.strokeStyle = CHART_COLORS.primary;
+      ctx.fillStyle = CHART_COLORS.primaryFill;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       features.forEach((item, index) => {
         const point = pointAt(index, radius * item.value);
@@ -763,7 +769,7 @@ Page({
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.setFillStyle(CHART_COLORS.primary);
+      ctx.fillStyle = CHART_COLORS.primary;
       features.forEach((item, index) => {
         const point = pointAt(index, radius * item.value);
         ctx.beginPath();
@@ -771,15 +777,14 @@ Page({
         ctx.fill();
       });
 
-      ctx.setFillStyle(CHART_COLORS.muted);
-      ctx.setFontSize(13);
-      ctx.setTextAlign("center");
-      ctx.setTextBaseline("middle");
+      ctx.fillStyle = CHART_COLORS.muted;
+      ctx.font = "13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       features.forEach((item, index) => {
         const point = pointAt(index, radius + 16);
         ctx.fillText(item.axisLabel || String(index + 1), Math.max(10, Math.min(point.x, width - 10)), Math.max(10, Math.min(point.y, height - 10)));
       });
-      ctx.draw();
     });
   },
 
@@ -789,13 +794,11 @@ Page({
     if (!visualization || !visualization.showRadar || features.length < 3) return;
     // 维度雷达（Figma 679:3649）：H228，R = min(.23W, .33H)；25/75/100% 细线圈；量尺中点 50% 虚线；
     // 本次填写青瓷 2px + 16% 填充 + 5px 点；标签 13px 墨色，距外圈 12，按方向左/中/右对齐，7 字截断。
-    this.withCanvasSize(".dimension-radar-canvas", { width: 314, height: 228 }, ({ width, height }) => {
-      const ctx = wx.createCanvasContext("dimensionRadarCanvas", this);
+    this.withCanvas2D("#dimensionRadarCanvas", { width: 314, height: 228 }, ({ ctx, width, height }) => {
       const centerX = width / 2;
       const centerY = height / 2;
       const axisAngle = (index) => (Math.PI * 2 * index) / features.length - Math.PI / 2;
       const labelWidths = features.map((item) => estimateTextWidth(item.axisLabel, RADAR_LABEL_SIZE));
-      // 侧向长标签收回画布内后与外圈顶点至少留 2px；设计宽度下不触发，窄屏时才缩小半径。
       const fittedRadius = features.reduce((limit, _item, index) => {
         const cos = Math.abs(Math.cos(axisAngle(index)));
         return cos > 0.25 ? Math.min(limit, (centerX - labelWidths[index] - 2) / cos) : limit;
@@ -816,8 +819,8 @@ Page({
       };
 
       ctx.clearRect(0, 0, width, height);
-      ctx.setStrokeStyle(CHART_COLORS.hairline);
-      ctx.setLineWidth(1);
+      ctx.strokeStyle = CHART_COLORS.hairline;
+      ctx.lineWidth = 1;
       [0.25, 0.75, 1].forEach((ratio) => {
         tracePolygon(() => radius * ratio);
         ctx.stroke();
@@ -831,20 +834,20 @@ Page({
       });
 
       // 量尺中点（参考线）：虚线，不是常模或目标值。
-      ctx.setStrokeStyle(CHART_COLORS.muted);
-      ctx.setLineWidth(1.25);
-      ctx.setLineDash([4, 3], 0);
+      ctx.strokeStyle = CHART_COLORS.muted;
+      ctx.lineWidth = 1.25;
+      if (typeof ctx.setLineDash === "function") ctx.setLineDash([4, 3]);
       tracePolygon((item) => radius * Number(item.referenceValue === undefined ? 0.5 : item.referenceValue));
       ctx.stroke();
-      ctx.setLineDash([], 0);
+      if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
 
-      ctx.setStrokeStyle(CHART_COLORS.primary);
-      ctx.setFillStyle(CHART_COLORS.primaryFill);
-      ctx.setLineWidth(2);
+      ctx.strokeStyle = CHART_COLORS.primary;
+      ctx.fillStyle = CHART_COLORS.primaryFill;
+      ctx.lineWidth = 2;
       tracePolygon((item) => radius * Number(item.value));
       ctx.fill();
       ctx.stroke();
-      ctx.setFillStyle(CHART_COLORS.primary);
+      ctx.fillStyle = CHART_COLORS.primary;
       features.forEach((item, index) => {
         const point = pointAt(index, radius * Number(item.value));
         ctx.beginPath();
@@ -852,23 +855,21 @@ Page({
         ctx.fill();
       });
 
-      ctx.setFillStyle(CHART_COLORS.ink);
-      ctx.setFontSize(RADAR_LABEL_SIZE);
-      ctx.setTextBaseline("middle");
+      ctx.fillStyle = CHART_COLORS.ink;
+      ctx.font = `${RADAR_LABEL_SIZE}px sans-serif`;
+      ctx.textBaseline = "middle";
       features.forEach((item, index) => {
         const point = pointAt(index, radius + 12);
         const cos = Math.cos(point.angle);
         const align = cos > 0.25 ? "left" : cos < -0.25 ? "right" : "center";
         const labelWidth = labelWidths[index];
-        // 贴边标签整段收回画布（Figma 中「较少被情绪卷入」左缘对齐画布左缘），不截字。
         let x = point.x;
         if (align === "right") x = Math.max(x, labelWidth);
         else if (align === "left") x = Math.min(x, width - labelWidth);
         else x = Math.max(labelWidth / 2, Math.min(x, width - labelWidth / 2));
-        ctx.setTextAlign(align);
+        ctx.textAlign = align;
         ctx.fillText(item.axisLabel, x, Math.max(10, Math.min(point.y, height - 10)));
       });
-      ctx.draw();
     });
   },
 

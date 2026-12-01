@@ -41,8 +41,15 @@ def audit() -> dict:
     mini_css = (MINI / "app.wxss").read_text(encoding="utf-8")
     issues: dict[str, list[str]] = {name: [] for name in registry["automated_gates"]}
 
+    all_mini_pages = [str(p).strip("/") for p in (app.get("pages") or []) if str(p).strip("/")]
+    for pkg in app.get("subpackages") or app.get("subPackages") or []:
+        root = str(pkg.get("root") or "").strip("/")
+        for page in pkg.get("pages") or []:
+            rel = str(page).strip("/")
+            if rel:
+                all_mini_pages.append(f"{root}/{rel}" if root else rel)
     mini_registry = {item["path"] for item in registry["pages"] if item["platform"] == "miniprogram"}
-    if set(app["pages"]) != mini_registry:
+    if set(all_mini_pages) != mini_registry:
         issues["accessible_name"].append("miniprogram_page_inventory_drift")
 
     if "--safe-touch: 88rpx" not in mini_css or "--safe-touch: 44px" not in web_css:

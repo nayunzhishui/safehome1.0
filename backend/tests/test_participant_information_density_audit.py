@@ -24,15 +24,23 @@ def test_literal_text_nodes_ignore_comments_and_runtime_values():
 
 def test_function_baseline_protects_required_home_features():
     audit = load_module()
+    home_js = (audit.MINI / "pages/home/index.js").read_text(encoding="utf-8")
+    home_wxml = (audit.MINI / "pages/home/index.wxml").read_text(encoding="utf-8")
     baseline = audit.function_baseline("pages/home/index", audit.HOME_FEATURES, audit.HOME_BUTTONS)
-    required = {"情绪天气", "测一测", "情绪日记", "今天的一小步", "三步开始", "支持性反馈", "训练中心", "人工支持", "最近记录", "阶段性反馈"}
-    assert required.issubset(set(baseline["features"]))
-    assert {"listDiaries", "getTodayJourney"}.issubset(set(baseline["api_calls"]))
-    # 阶段性反馈随 UIproduct3 设计移到“本周复盘”，首页保留入口，功能不丢失。
+
+    assert {"getHomeBootstrap", "createEmotionThermometer", "postPeerResonance", "confirmSafetyCard", "resumeSafetyNormal"}.issubset(
+        set(baseline["api_calls"])
+    )
+    assert {"/pages/emergency-guide/index", "/pages/emergency-resources/index", "/pages/weekly-report/index"}.issubset(
+        set(baseline["navigation_targets"])
+    )
+    assert {"selectCluster", "onTempCommit", "onSafetyConfirmResolve", "onResumeNormal", "openEmergencyGuide"}.issubset(
+        {item["handler"] for item in baseline["links"]}
+    )
+    assert "streak_days" not in home_js and "streak_days" not in home_wxml
+
     weekly = (audit.MINI / "pages/weekly-report/index.js").read_text(encoding="utf-8")
-    assert "getProgressSummary" in weekly
-    assert "/pages/weekly-report/index" in baseline["navigation_targets"]
-    assert {"openTodayAction", "retryTodayJourney", "openGettingStarted"}.issubset({item["handler"] for item in baseline["links"]})
+    assert "getProgressSummary" in weekly and "getDeepReportPreview" in weekly
 
 
 def test_function_baseline_protects_assessment_result_actions_and_apis():

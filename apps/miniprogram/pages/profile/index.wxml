@@ -60,6 +60,28 @@
         <text class="profile-account__boundary">撤销登录方式会退出所有设备，但不会删除你的记录。</text>
       </block>
       <button class="p3-btn p3-btn--secondary profile-account__logout" bindtap="doLogout" loading="{{logoutBusy}}" disabled="{{logoutBusy}}">退出登录</button>
+
+      <!-- 2C 7 天冷静期自助注销（冷静期内可随时撤销） -->
+      <view class="profile-self-delete" role="region" aria-label="账号自助注销与7天冷静期">
+        <block wx:if="{{selfDelete && selfDelete.coolingOff}}">
+          <text class="profile-self-delete__title">账号注销冷静期中</text>
+          <text class="profile-self-delete__desc">计划生效日期：{{selfDelete.scheduledDate || '7 天后'}}。冷静期内可随时撤销申请，全部记录将完整保留。</text>
+          <button
+            class="p3-btn p3-btn--secondary profile-self-delete__btn"
+            loading="{{selfDeleteBusy}}"
+            disabled="{{selfDeleteBusy}}"
+            bindtap="cancelSelfDelete"
+          >撤销注销申请</button>
+        </block>
+        <block wx:else>
+          <text class="profile-self-delete__desc">如需彻底注销账号与个人数据，可自助提交申请，享有 7 天冷静期且随时可撤。</text>
+          <button
+            class="profile-self-delete__link"
+            disabled="{{selfDeleteBusy}}"
+            bindtap="requestSelfDelete"
+          >自助申请注销账号（7 天冷静期）</button>
+        </block>
+      </view>
     </view>
 
     <view wx:if="{{dataClaim}}" class="p3-card profile-claim" aria-label="找回本机试用记录">

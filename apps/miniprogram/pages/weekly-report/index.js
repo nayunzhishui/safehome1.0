@@ -1,8 +1,35 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { requireLogin } = require("../../utils/authGuard");
 const { getPlatform } = require("../../utils/commerce");
+const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
+const SAVED_SNAPSHOTS_KEY = "safehome_saved_pattern_snapshots";
+
+function readSavedSnapshots() {
+  try {
+    const raw = wx.getStorageSync(SAVED_SNAPSHOTS_KEY);
+    return Array.isArray(raw) ? raw : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function storeSavedSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object" || (!snapshot.sections && !snapshot.pattern_map)) return readSavedSnapshots();
+  const id = String(snapshot.id || (snapshot.window ? `${snapshot.window.start}_${snapshot.window.end}` : Date.now()));
+  const windowText = snapshot.window ? `${snapshot.window.start} 至 ${snapshot.window.end}` : "历史快照";
+  const title = (snapshot.pattern_map && snapshot.pattern_map.title) || "个人养育压力模式图谱";
+  const entry = { id, title, windowText, snapshot };
+  const list = readSavedSnapshots().filter((item) => item && item.id !== id);
+  const next = [entry, ...list].slice(0, 10);
+  try {
+    wx.setStorageSync(SAVED_SNAPSHOTS_KEY, next);
+  } catch (error) {
+    // 忽略本机缓存限额
+  }
+  return next;
+}
 
 const DISPLAY_LABELS = {
   general_support: "日常陪伴线索",
@@ -119,22 +146,29 @@ Page({
     deepErrorMessage: "",
     deepPreview: null,
     deepReport: null,
+    historySnapshots: [],
     generatingDeep: false,
     platform: getPlatform(),
     paywallShow: false,
     paywallSkus: [],
     paywallSource: "deep_report",
+    paywallSuppressed: false,
   },
 
-  onLoad() {
+  onLoad(options = {}) {
     if (!requireLogin({
       redirectUrl: "/pages/weekly-report/index",
-      message: "请先登录后再查看周度复盘。",
+      message: "请先登录后再查看周度复盘与模式图谱。",
     })) {
       this.setData({ loading: false });
       return;
     }
+    const startTab = options && options.tab === "deep" ? "deep" : "weekly";
+    this.setData({ activeTab: startTab, historySnapshots: readSavedSnapshots() });
     this.loadReport();
+    if (startTab === "deep") {
+      this.loadDeepTab();
+    }
   },
 
   switchTab(event) {
@@ -242,10 +276,23 @@ Page({
         api.getDeepReportPreview(),
         api.getLatestDeepReport().catch(() => null),
       ]);
+      const validLatest = latest && (latest.sections || latest.pattern_map) ? latest : null;
+      const historySnapshots = validLatest && (validLatest.permanently_readable || validLatest.unlocked_by_order_id)
+        ? storeSavedSnapshot(validLatest)
+        : readSavedSnapshots();
+      if (preview && preview.commerce_suppression && preview.commerce_suppression.suppressed) {
+        safetyState.applyRiskAssessment({ commerce_suppression: preview.commerce_suppression });
+      }
       this.setData({
         deepLoading: false,
         deepPreview: preview || null,
-        deepReport: (latest && latest.sections) ? latest : null,
+        deepReport: validLatest,
+        historySnapshots,
+        paywallSuppressed: Boolean(
+          this.data.isHighRisk
+          || safetyState.isCommerceSuppressed()
+          || (preview && (preview.show_support_first || preview.commerce_enabled === false)),
+        ),
       });
     } catch (error) {
       const isClosed = error && error.status === 404;
@@ -264,10 +311,14 @@ Page({
     try {
       const snapshot = await api.generateDeepReport();
       const preview = await api.getDeepReportPreview().catch(() => this.data.deepPreview);
+      const historySnapshots = snapshot && (snapshot.permanently_readable || snapshot.unlocked_by_order_id)
+        ? storeSavedSnapshot(snapshot)
+        : this.data.historySnapshots;
       this.setData({
         generatingDeep: false,
         deepReport: snapshot,
         deepPreview: preview,
+        historySnapshots,
       });
     } catch (error) {
       this.setData({ generatingDeep: false });
@@ -279,25 +330,31 @@ Page({
     }
   },
 
+  onSelectHistorySnapshot(event) {
+    const id = event.detail && event.detail.id;
+    const matched = (this.data.historySnapshots || []).find((item) => item && item.id === id);
+    if (matched && matched.snapshot) {
+      this.setData({ deepReport: matched.snapshot });
+    }
+  },
+
   async openPaywall() {
     if (this.data.isHighRisk
+      || safetyState.isCommerceSuppressed()
       || (this.data.deepReport && this.data.deepReport.safety && this.data.deepReport.safety.show_support_first)
-      || (this.data.deepPreview && this.data.deepPreview.show_support_first)) {
+      || (this.data.deepPreview && (this.data.deepPreview.show_support_first || this.data.deepPreview.commerce_enabled === false))) {
       return;
     }
     try {
       const payload = await api.getCommerceSkus();
-      const items = (payload && payload.enabled && Array.isArray(payload.items)) ? payload.items : [];
+      const items = (payload && Array.isArray(payload.items)) ? payload.items : [];
       const deepSkus = items.filter((sku) => Array.isArray(sku.entitlements)
         && sku.entitlements.some((ent) => ent.type === "deep_report"));
       const finalSkus = deepSkus.length ? deepSkus : items;
-      if (!finalSkus.length) {
-        wx.showToast({ title: "当前体验阶段暂未开启付费", icon: "none" });
-        return;
-      }
       this.setData({
         paywallSkus: finalSkus,
         paywallShow: true,
+        paywallSuppressed: false,
       });
       api.trackProductEvent("paywall_shown", {
         paywall_source: "deep_report",
@@ -305,10 +362,11 @@ Page({
         status: "shown",
       }).catch(() => {});
     } catch (error) {
-      const msg = error && error.status === 404
-        ? "当前体验阶段暂未开启付费"
-        : ((error && error.message) || "付费功能暂未开放");
-      wx.showToast({ title: msg, icon: "none" });
+      this.setData({
+        paywallSkus: [],
+        paywallShow: true,
+        paywallSuppressed: false,
+      });
     }
   },
 

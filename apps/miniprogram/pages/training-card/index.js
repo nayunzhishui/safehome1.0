@@ -1,5 +1,6 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 const { createSafeHomeApi } = require("../../services/api");
+const { isLoggedIn } = require("../../utils/authGuard");
 const { joinRules, firstSentence } = require("../../utils/card-text");
 const {
   CHILD_STAGE_OPTIONS,
@@ -13,15 +14,23 @@ const {
   PIE_PRESET_ROLES,
   PIE_SLICE_COLORS,
   PIE_INITIAL_NOW,
+  PIE_MIN_SLICE_PCT,
   BODY_TENSION_OPTIONS,
   GROUNDING_STEPS,
   WORKSHOP_GUIDES,
   normalizePieSlices,
   updatePieSlicePercent,
   mergePieSlices,
+  computePieBoundaries,
+  hitTestPieBoundary,
+  dragPieBoundary,
   describePieBalance,
+  buildCloudStatePayload,
+  pullPerfectionismCloudState,
+  pushPerfectionismCloudState,
   loadLatestThought,
   saveLatestThought,
+  loadPracticeLogs,
   appendPracticeLog,
   loadPieSnapshots,
   savePieSnapshot,
@@ -38,6 +47,33 @@ const INTERNAL_TOKEN_RE = /(^|_)(SCS|RSCA|HPLP|PRFQ|RFQ|PSSS|student|self|scs|rs
 const PIE_CANVAS_SIZE = 240;
 const PIE_CENTER = 120;
 const PIE_RADIUS = 86;
+const REFEREE_DIAL_TICKS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => ({
+  value: v,
+  deg: -120 + v * 24,
+  major: v % 5 === 0,
+}));
+const REFEREE_DIAL_PRESETS = [0, 3, 5, 8, 10];
+
+function refereeVolumeToDeg(vol) {
+  const clamped = Math.max(0, Math.min(10, Math.round(Number(vol) || 0)));
+  return -120 + clamped * 24;
+}
+
+function getDevicePixelRatio() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.getWindowInfo === "function") {
+      const info = wx.getWindowInfo();
+      if (info && Number(info.pixelRatio) > 0) return Number(info.pixelRatio);
+    }
+    if (typeof wx !== "undefined" && typeof wx.getSystemInfoSync === "function") {
+      const sys = wx.getSystemInfoSync();
+      if (sys && Number(sys.pixelRatio) > 0) return Number(sys.pixelRatio);
+    }
+  } catch (error) {
+    // fallback below
+  }
+  return 2;
+}
 
 function isUserFacingTag(tag) {
   if (!tag || typeof tag !== "string") return false;
@@ -161,6 +197,8 @@ Page({
 
     // 松动完美四套交互微练（UIproduct3 零违规）
     perfectionismGuidedMode: false,
+    cohortLabel: "家长自我苛责专题",
+    cloudSyncNote: "",
     showPendingPreviewBanner: false,
     pendingPreviewBannerText: "",
     pendingReviewBlocked: false,
@@ -176,7 +214,7 @@ Page({
     guidedTitle: "给耳边的“育儿裁判”调小音量",
     guidedDuration: 3,
 
-    // 1. 内在裁判调音台
+    // 1. 内在裁判调音台（含真实刻度盘指针）
     refereeThought: initialStageProfile.refereeThought,
     editingThought: false,
     thoughtExternalized: false,
@@ -184,6 +222,9 @@ Page({
     refereeSubtitle: "",
     refereeInitialVolume: 10,
     refereeVolume: 10,
+    refereeDialDeg: refereeVolumeToDeg(10),
+    refereeDialTicks: REFEREE_DIAL_TICKS,
+    refereeDialPresets: REFEREE_DIAL_PRESETS,
     refereeKindReply: buildRefereeReply(10),
     experimentOptions: initialStageProfile.microExperiments,
     selectedExperimentId: initialStageProfile.microExperiments[0].id,
@@ -253,6 +294,10 @@ Page({
   pieGeoms: [],
   pieDrag: null,
   pieCanvasRect: null,
+  pieCanvasNode: null,
+  pieCanvasCtx: null,
+  pieCanvasSize: { width: PIE_CANVAS_SIZE, height: PIE_CANVAS_SIZE },
+  cloudSyncTimer: null,
 
   onLoad(options = {}) {
     this.refereeSpeaker = createGentleSpeaker();
@@ -271,8 +316,12 @@ Page({
     const librarySource = options.source === "library" && cardIds.length > 0;
     const topic = librarySource ? decodeURIComponent(options.topic || "") || "全部练习" : "";
     const reasonText = !librarySource && cardIds.length ? storedAssessmentReason(cardIds) : "";
+    const rawWorkshop = String(options.workshop || "").trim().toLowerCase();
+    const mappedWorkshop = rawWorkshop === "cooling" ? "up" : rawWorkshop;
     const allowedWorkshops = ["referee", "pie", "experiment", "up"];
-    const workshop = allowedWorkshops.includes(options.workshop) ? options.workshop : "referee";
+    const workshop = allowedWorkshops.includes(mappedWorkshop) ? mappedWorkshop : "referee";
+    const cohortParam = decodeURIComponent(options.cohortLabel || options.cohort || "").trim();
+    const cohortLabel = cohortParam || "家长自我苛责专题";
     const resolvedStageId = options.stage ? saveChildStage(options.stage).id : loadChildStage();
     const stageProfile = getChildStageProfile(resolvedStageId);
     const savedThought = loadLatestThought();
@@ -288,6 +337,7 @@ Page({
       cardIds,
       diaryId: decodeURIComponent(options.diary_id || ""),
       perfectionismGuidedMode: isPerfectionismRoute,
+      cohortLabel,
       showPendingPreviewBanner: isPerfectionismRoute && pendingGate.showPreviewBanner,
       pendingPreviewBannerText: isPerfectionismRoute ? pendingGate.previewBannerText : "",
       pendingReviewBlocked: pendingBlocked,
@@ -310,9 +360,16 @@ Page({
         if (workshop === "pie") {
           this.refreshPieView();
         }
+        this.syncPerfectionismFromCloud();
       }
     });
     this.loadCards(tags, cardIds);
+  },
+
+  onShow() {
+    if (this.data.perfectionismGuidedMode && isLoggedIn()) {
+      this.syncPerfectionismFromCloud();
+    }
   },
 
   onHide() {
@@ -320,12 +377,17 @@ Page({
   },
 
   onUnload() {
+    this._disposed = true;
     this.cleanupTimersAndAudio();
   },
 
   cleanupTimersAndAudio() {
     this.stopBreathTimer();
     this.stopGroundingTimer();
+    if (this.cloudSyncTimer) {
+      clearTimeout(this.cloudSyncTimer);
+      this.cloudSyncTimer = null;
+    }
     if (this.flipTimer) {
       clearTimeout(this.flipTimer);
       this.flipTimer = null;
@@ -335,6 +397,79 @@ Page({
         this.setData({ refereeSpeaking: state.speaking, refereeSubtitle: state.subtitle });
       });
     }
+  },
+
+  buildCurrentCloudPayload() {
+    const activeSlices = this.data.pieMode === "ease" ? this.data.easeSlices : this.data.nowSlices;
+    const logs = loadPracticeLogs().slice(0, 10);
+    return buildCloudStatePayload({
+      slices: activeSlices,
+      refereeVolume: this.data.refereeVolume,
+      worryScore: this.data.worryScore,
+      afterWorrySet: this.data.afterWorrySet,
+      afterWorryScore: this.data.afterWorryScore,
+      imperfectionList: logs.map((item) => ({ title: item.title || "", body: item.body || "", date: item.dateLabel || "" })),
+      repairRecords: this.data.selfKindText ? [{ kind_reply: this.data.selfKindText, temp: this.data.upTemp }] : [],
+    });
+  },
+
+  async syncPerfectionismFromCloud() {
+    if (!isLoggedIn() || this._cloudPulling) return;
+    this._cloudPulling = true;
+    try {
+      const result = await pullPerfectionismCloudState(api);
+      if (this._disposed || !result || !result.state) return;
+      const remote = result.state;
+      const patch = { cloudSyncNote: result.synced ? "已与云端同步" : "暂存本机，联网后自动同步" };
+      const weights = remote.value_weights && typeof remote.value_weights === "object" ? remote.value_weights : null;
+      const weightKeys = weights ? Object.keys(weights).filter((k) => Number(weights[k]) > 0) : [];
+      if (weightKeys.length >= 2) {
+        const hydrated = normalizePieSlices(weightKeys.map((label, idx) => ({
+          id: `cloud-${idx}`,
+          label,
+          weight: Number(weights[label]) || 10,
+          pct: Number(weights[label]) || 10,
+          color: PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
+        })));
+        patch.nowSlices = hydrated;
+        if (!this.data.easeEdited) patch.easeSlices = cloneSlices(hydrated);
+      }
+      if (remote.judge_scales && typeof remote.judge_scales.volume === "number") {
+        const vol = Math.max(0, Math.min(10, Math.round(remote.judge_scales.volume)));
+        patch.refereeVolume = vol;
+        patch.refereeDialDeg = refereeVolumeToDeg(vol);
+        patch.refereeKindReply = buildRefereeReply(vol);
+      }
+      this.setData(patch, () => {
+        if (this.data.activeWorkshop === "pie") this.refreshPieView();
+      });
+    } catch (error) {
+      if (!this._disposed) this.setData({ cloudSyncNote: "暂存本机，稍后自动同步" });
+    } finally {
+      this._cloudPulling = false;
+    }
+  },
+
+  schedulePerfectionismSync() {
+    if (!this.data.perfectionismGuidedMode) return;
+    if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
+    this.cloudSyncTimer = setTimeout(async () => {
+      this.cloudSyncTimer = null;
+      if (this._disposed) return;
+      const payload = this.buildCurrentCloudPayload();
+      if (!isLoggedIn()) {
+        await pushPerfectionismCloudState(null, payload);
+        if (!this._disposed) this.setData({ cloudSyncNote: "已暂存本机，登录后自动同步云端" });
+        return;
+      }
+      const res = await pushPerfectionismCloudState(api, payload);
+      if (this._disposed) return;
+      this.setData({
+        cloudSyncNote: res && res.synced
+          ? (res.merged ? "已自动合并并同步至云端" : "已同步至云端")
+          : "暂存本机，联网后自动同步",
+      });
+    }, 900);
   },
 
   async loadWorkshopGuideVideo(workshop) {
@@ -467,7 +602,7 @@ Page({
     this.loadCards(this.data.tags, this.data.cardIds);
   },
 
-  /* ---------- 孩子学段切换（全年龄段小橡树典型情境与微瑕备选） ---------- */
+  /* ---------- 孩子学段切换（全年龄段家庭典型情境与微瑕备选） ---------- */
   selectChildStage(event) {
     const stageId = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.stage) || "all";
     const profile = saveChildStage(stageId);
@@ -500,9 +635,15 @@ Page({
 
   /* ---------- 四套交互微练切换 ---------- */
   switchWorkshop(event) {
-    const workshop = event.currentTarget.dataset.workshop || "referee";
+    const raw = String(event.currentTarget.dataset.workshop || "referee").trim().toLowerCase();
+    const workshop = raw === "cooling" ? "up" : raw;
     if (workshop === this.data.activeWorkshop) return;
     this.cleanupTimersAndAudio();
+    if (this.data.activeWorkshop === "pie") {
+      this.pieCanvasNode = null;
+      this.pieCanvasCtx = null;
+      this.pieCanvasRect = null;
+    }
     this.setData({
       activeWorkshop: workshop,
       currentGuide: WORKSHOP_GUIDES[workshop] || WORKSHOP_GUIDES.referee,
@@ -568,19 +709,34 @@ Page({
   },
 
   onRefereeVolumeChange(event) {
-    const vol = Number(event.detail.value);
+    const vol = Math.max(0, Math.min(10, Math.round(Number(event.detail.value) || 0)));
     this.setData({
       refereeVolume: vol,
+      refereeDialDeg: refereeVolumeToDeg(vol),
       refereeKindReply: buildRefereeReply(vol),
     });
+    this.schedulePerfectionismSync();
+  },
+
+  setRefereeDialValue(event) {
+    const vol = Math.max(0, Math.min(10, Math.round(Number(event.currentTarget.dataset.value) || 0)));
+    this.setData({
+      thoughtExternalized: true,
+      refereeVolume: vol,
+      refereeDialDeg: refereeVolumeToDeg(vol),
+      refereeKindReply: buildRefereeReply(vol),
+    });
+    this.schedulePerfectionismSync();
   },
 
   tuneRefereeToThree() {
     this.setData({
       thoughtExternalized: true,
       refereeVolume: 3,
+      refereeDialDeg: refereeVolumeToDeg(3),
       refereeKindReply: buildRefereeReply(3),
     });
+    this.schedulePerfectionismSync();
   },
 
   selectExperimentOption(event) {
@@ -634,48 +790,87 @@ Page({
         ? easeBal.compactSummary
         : "切换后将从当前分配开始微调",
     }, () => {
-      this.drawPieCanvas();
-      this.measurePieCanvas();
+      this.ensurePieCanvas2D(() => this.drawPieCanvas());
     });
   },
 
-  measurePieCanvas() {
+  ensurePieCanvas2D(callback) {
+    if (this.pieCanvasNode && this.pieCanvasCtx && this.pieCanvasRect) {
+      if (typeof callback === "function") callback();
+      return;
+    }
     if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") return;
     wx.createSelectorQuery()
       .in(this)
-      .select(".pp-pie-canvas")
-      .boundingClientRect((rect) => {
-        if (rect && rect.width) this.pieCanvasRect = rect;
-      })
-      .exec();
+      .select("#valuePieCanvas")
+      .fields({ node: true, size: true, rect: true })
+      .exec((res) => {
+        const entry = res && res[0];
+        if (!entry || !entry.node) return;
+        const width = Math.max(120, Math.round(entry.width || PIE_CANVAS_SIZE));
+        const height = Math.max(120, Math.round(entry.height || PIE_CANVAS_SIZE));
+        const dpr = getDevicePixelRatio();
+        const canvas = entry.node;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.pieCanvasNode = canvas;
+        this.pieCanvasCtx = ctx;
+        this.pieCanvasSize = { width, height };
+        this.pieCanvasRect = { left: entry.left || 0, top: entry.top || 0, width, height };
+        if (typeof callback === "function") callback();
+      });
   },
 
   resolveCanvasTouchPoint(event) {
     const touch = (event && event.touches && event.touches[0])
       || (event && event.changedTouches && event.changedTouches[0]);
     if (!touch) return null;
-    if (typeof touch.x === "number" && typeof touch.y === "number") {
-      return { x: touch.x, y: touch.y };
-    }
     if (this.pieCanvasRect && typeof touch.clientX === "number" && typeof touch.clientY === "number") {
       return {
         x: touch.clientX - this.pieCanvasRect.left,
         y: touch.clientY - this.pieCanvasRect.top,
       };
     }
+    if (typeof touch.x === "number" && typeof touch.y === "number") {
+      return { x: touch.x, y: touch.y };
+    }
     return null;
   },
 
   onPieTouchStart(event) {
     const pt = this.resolveCanvasTouchPoint(event);
-    if (!pt || !this.pieGeoms.length) return;
-    const hit = hitTestPieSlice(this.pieGeoms, pt.x, pt.y);
+    const slices = this.data.activeSlices || [];
+    if (!pt || !slices.length) return;
+    const size = Math.min(this.pieCanvasSize.width || PIE_CANVAS_SIZE, this.pieCanvasSize.height || PIE_CANVAS_SIZE);
+    const center = size / 2;
+    const radius = Math.round(size * (PIE_RADIUS / PIE_CANVAS_SIZE));
+
+    // 优先检测相邻扇区边界线拖动（总和 = 100 守恒）
+    const boundaryHit = hitTestPieBoundary(slices, pt.x, pt.y, center, radius, 0.28);
+    if (boundaryHit) {
+      this.pieDrag = {
+        mode: "boundary",
+        boundaryIndex: boundaryHit.boundaryIndex,
+        center,
+        radius,
+        moved: false,
+      };
+      this.drawPieCanvas("", null, boundaryHit.boundaryIndex);
+      return;
+    }
+
+    if (!this.pieGeoms.length) return;
+    const scale = PIE_CANVAS_SIZE / size;
+    const hit = hitTestPieSlice(this.pieGeoms, pt.x * scale, pt.y * scale);
     if (!hit) {
       this.pieDrag = null;
       return;
     }
-    const baseOffset = this.data.pulledSliceId === hit.id ? 14 : 0;
+    const baseOffset = this.data.pulledSliceId === hit.id ? 12 : 0;
     this.pieDrag = {
+      mode: "slice",
       sliceId: hit.id,
       midAngle: hit.mid,
       startX: pt.x,
@@ -690,19 +885,42 @@ Page({
     if (!this.pieDrag) return;
     const pt = this.resolveCanvasTouchPoint(event);
     if (!pt) return;
+    if (this.pieDrag.mode === "boundary") {
+      const theta = Math.atan2(pt.y - this.pieDrag.center, pt.x - this.pieDrag.center);
+      const isEase = this.data.pieMode === "ease";
+      const key = isEase ? "easeSlices" : "nowSlices";
+      const nextSlices = dragPieBoundary(this.data[key] || this.data.activeSlices, this.pieDrag.boundaryIndex, theta, PIE_MIN_SLICE_PCT);
+      this.pieDrag.moved = true;
+      this.pieGeoms = computePieAngles(nextSlices);
+      const patch = {
+        [key]: nextSlices,
+        activeSlices: nextSlices,
+        pulledSliceId: "",
+      };
+      if (isEase) patch.easeEdited = true;
+      this.setData(patch, () => {
+        this.drawPieCanvas("", null, this.pieDrag ? this.pieDrag.boundaryIndex : -1);
+      });
+      return;
+    }
     const dx = pt.x - this.pieDrag.startX;
     const dy = pt.y - this.pieDrag.startY;
     if (Math.hypot(dx, dy) >= 5) this.pieDrag.moved = true;
     const radialDelta = dx * Math.cos(this.pieDrag.midAngle) + dy * Math.sin(this.pieDrag.midAngle);
-    const nextOffset = Math.max(0, Math.min(22, this.pieDrag.baseOffset + radialDelta));
+    const nextOffset = Math.max(0, Math.min(20, this.pieDrag.baseOffset + radialDelta));
     this.pieDrag.currentOffset = nextOffset;
-    this.drawPieCanvas(this.pieDrag.sliceId, nextOffset);
+    this.drawPieCanvas(this.pieDrag.sliceId, nextOffset, -1);
   },
 
   onPieTouchEnd() {
     if (!this.pieDrag) return;
     const drag = this.pieDrag;
     this.pieDrag = null;
+    if (drag.mode === "boundary") {
+      this.refreshPieView();
+      this.schedulePerfectionismSync();
+      return;
+    }
     let nextPulledId = this.data.pulledSliceId;
     if (!drag.moved) {
       nextPulledId = this.data.pulledSliceId === drag.sliceId ? "" : drag.sliceId;
@@ -712,12 +930,19 @@ Page({
     this.setData({ pulledSliceId: nextPulledId }, () => this.refreshPieView());
   },
 
-  drawPieCanvas(dragSliceId = "", dragOffset = null) {
-    if (typeof wx === "undefined" || typeof wx.createCanvasContext !== "function") return;
+  drawPieCanvas(dragSliceId = "", dragOffset = null, activeBoundaryIdx = -1) {
+    const ctx = this.pieCanvasCtx;
     const slices = this.data.activeSlices || [];
-    if (!slices.length) return;
-    const ctx = wx.createCanvasContext("valuePieCanvas", this);
-    ctx.clearRect(0, 0, PIE_CANVAS_SIZE, PIE_CANVAS_SIZE);
+    if (!ctx || !slices.length) return;
+    const width = this.pieCanvasSize.width || PIE_CANVAS_SIZE;
+    const height = this.pieCanvasSize.height || PIE_CANVAS_SIZE;
+    const size = Math.min(width, height);
+    const cx = width / 2;
+    const cy = height / 2;
+    const radius = Math.round(size * (PIE_RADIUS / PIE_CANVAS_SIZE));
+    const labelRadius = Math.round(radius * 0.62);
+
+    ctx.clearRect(0, 0, width, height);
 
     let startAngle = -Math.PI / 2;
     slices.forEach((slice, idx) => {
@@ -727,43 +952,80 @@ Page({
       const offset = dragSliceId === slice.id && dragOffset !== null
         ? dragOffset
         : this.data.pulledSliceId === slice.id
-          ? 14
+          ? 12
           : 0;
       const dx = Math.cos(midAngle) * offset;
       const dy = Math.sin(midAngle) * offset;
 
       ctx.beginPath();
-      ctx.moveTo(PIE_CENTER + dx, PIE_CENTER + dy);
-      ctx.arc(PIE_CENTER + dx, PIE_CENTER + dy, PIE_RADIUS, startAngle, endAngle);
+      ctx.moveTo(cx + dx, cy + dy);
+      ctx.arc(cx + dx, cy + dy, radius, startAngle, endAngle);
       ctx.closePath();
-      ctx.setFillStyle(slice.color || PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length]);
+      ctx.fillStyle = slice.color || PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length];
       ctx.fill();
-      ctx.setStrokeStyle("#FFFDF9");
-      ctx.setLineWidth(2);
+      ctx.strokeStyle = "#FFFDF9";
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       if (slice.pct >= 10) {
-        const lx = PIE_CENTER + dx + Math.cos(midAngle) * 54;
-        const ly = PIE_CENTER + dy + Math.sin(midAngle) * 54;
-        ctx.setFillStyle("#FFFFFF");
-        ctx.setFontSize(12);
-        ctx.setTextAlign("center");
-        ctx.fillText(`${slice.pct}%`, lx, ly + 4);
+        const lx = cx + dx + Math.cos(midAngle) * labelRadius;
+        const ly = cy + dy + Math.sin(midAngle) * labelRadius;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "500 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`${slice.pct}%`, lx, ly);
       }
       startAngle = endAngle;
     });
-    ctx.draw();
+
+    // 绘制相邻扇区边界拖动手柄圆点（总和 = 100 守恒拖动提示）
+    if (slices.length >= 2) {
+      const boundaries = computePieBoundaries(slices);
+      boundaries.forEach((b) => {
+        const hx = cx + Math.cos(b.angle) * radius;
+        const hy = cy + Math.sin(b.angle) * radius;
+        const isActive = b.boundaryIndex === activeBoundaryIdx;
+        ctx.beginPath();
+        ctx.arc(hx, hy, isActive ? 8 : 6, 0, Math.PI * 2);
+        ctx.fillStyle = isActive ? "#23666E" : "#FFFDF9";
+        ctx.fill();
+        ctx.strokeStyle = "#23666E";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+    }
+  },
+
+  stepPieSlicePercent(event) {
+    const id = event.currentTarget.dataset.id;
+    const delta = Number(event.currentTarget.dataset.delta) || 0;
+    const isEase = this.data.pieMode === "ease";
+    const key = isEase ? "easeSlices" : "nowSlices";
+    const current = (this.data[key] || []).find((item) => item.id === id);
+    if (!current) return;
+    const targetPct = Math.max(PIE_MIN_SLICE_PCT, Math.min(95, Number(current.pct) + delta));
+    const nextSlices = updatePieSlicePercent(this.data[key] || [], id, targetPct);
+    const patch = { [key]: nextSlices };
+    if (isEase) patch.easeEdited = true;
+    this.setData(patch, () => {
+      this.refreshPieView();
+      this.schedulePerfectionismSync();
+    });
   },
 
   onPieSliceWeightChange(event) {
     const id = event.currentTarget.dataset.id;
-    const targetPct = Math.max(2, Math.min(95, Math.round(Number(event.detail.value) || 2)));
+    const targetPct = Math.max(PIE_MIN_SLICE_PCT, Math.min(95, Math.round(Number(event.detail.value) || PIE_MIN_SLICE_PCT)));
     const isEase = this.data.pieMode === "ease";
     const key = isEase ? "easeSlices" : "nowSlices";
     const nextSlices = updatePieSlicePercent(this.data[key] || [], id, targetPct);
     const patch = { [key]: nextSlices };
     if (isEase) patch.easeEdited = true;
-    this.setData(patch, () => this.refreshPieView());
+    this.setData(patch, () => {
+      this.refreshPieView();
+      this.schedulePerfectionismSync();
+    });
   },
 
   togglePullPieSlice(event) {
@@ -1194,6 +1456,7 @@ Page({
       }
 
       payload.saveLocal();
+      this.schedulePerfectionismSync();
       this.setData({
         instantFeedbackMode: "feedback",
         instantFeedback: review.feedback,

@@ -1,7 +1,9 @@
+import re
 from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+MINIPROGRAM = PROJECT_ROOT / "apps" / "miniprogram"
 
 
 def _read(relative_path: str) -> str:
@@ -26,35 +28,50 @@ def test_shared_participant_state_components_are_accessible_and_touch_safe():
     assert "min-height: var(--safe-touch, 88rpx)" in journey_style
 
 
-def test_home_uses_one_shared_journey_action_card_in_the_frozen_position():
+def test_home_and_p3_surfaces_obey_strict_visual_guardrails():
     markup = _read("apps/miniprogram/pages/home/index.wxml")
     config = _read("apps/miniprogram/pages/home/index.json")
 
-    core_index = markup.index('class="home-capture"')
-    journey_index = markup.index("<journey-action-card")
-    three_step_index = markup.index('class="home-footer"')
-    assert journey_index < core_index < three_step_index
-    assert markup.count("<journey-action-card") == 1
-    assert 'bind:action="openTodayAction"' in markup
-    assert 'bind:retry="retryTodayJourney"' in markup
-    assert '"journey-action-card"' in config
+    assert markup.count("<micro-action-card") == 1
+    assert markup.count("<safety-confirm-card") == 1
+    for comp in ["micro-action-card", "p3-intensity-slider", "safety-confirm-card", "page-state"]:
+        assert f'"{comp}"' in config
 
-    pilot_markup = _read("apps/miniprogram/pages/relationship-pilot/index.wxml")
-    pilot_config = _read("apps/miniprogram/pages/relationship-pilot/index.json")
-    assert "<journey-action-card" in pilot_markup
-    assert 'region-aria-label="关系探索当前步骤"' in pilot_markup
-    assert '"journey-action-card"' in pilot_config
+    # Verify P3 tokens & zero legacy violations across key 2C surfaces
+    p3_dirs = [
+        "pages/home",
+        "pages/training",
+        "pages/profile",
+        "pages/weekly-report",
+        "components/micro-action-card",
+        "components/paywall-sheet",
+        "components/deep-report-view",
+    ]
+    hex_re = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+    grad_re = re.compile(r"(?:linear|radial)-gradient\s*\(", re.I)
+    small_font_re = re.compile(r"font-size\s*:\s*([01]?\d|2[0-5])\s*rpx", re.I)
+    heavy_weight_re = re.compile(r"font-weight\s*:\s*(700|800|900|bold)\b", re.I)
+    for rel_dir in p3_dirs:
+        wxss = (MINIPROGRAM / rel_dir / "index.wxss").read_text(encoding="utf-8")
+        clean_wxss = re.sub(r"/\*[\s\S]*?\*/", "", wxss)
+        assert not hex_re.search(clean_wxss), f"Raw hex color in {rel_dir}/index.wxss"
+        assert not grad_re.search(clean_wxss), f"Gradient in {rel_dir}/index.wxss"
+        assert not small_font_re.search(clean_wxss), f"Font < 26rpx in {rel_dir}/index.wxss"
+        assert not heavy_weight_re.search(clean_wxss), f"Font-weight >= 700 in {rel_dir}/index.wxss"
+        if rel_dir.startswith("components/"):
+            js = (MINIPROGRAM / rel_dir / "index.js").read_text(encoding="utf-8")
+            assert 'styleIsolation: "apply-shared"' in js, f"Missing apply-shared in {rel_dir}/index.js"
 
 
 def test_growth_and_messages_share_loading_error_empty_and_status_components():
     for page in ["growth-dashboard", "messages"]:
-        markup = _read(f"apps/miniprogram/pages/{page}/index.wxml")
-        config = _read(f"apps/miniprogram/pages/{page}/index.json")
+        markup = _read(f"apps/miniprogram/subpackages/tools/pages/{page}/index.wxml")
+        config = _read(f"apps/miniprogram/subpackages/tools/pages/{page}/index.json")
         assert "<page-state" in markup
         assert '"page-state"' in config
 
-    messages_markup = _read("apps/miniprogram/pages/messages/index.wxml")
-    messages_config = _read("apps/miniprogram/pages/messages/index.json")
+    messages_markup = _read("apps/miniprogram/subpackages/tools/pages/messages/index.wxml")
+    messages_config = _read("apps/miniprogram/subpackages/tools/pages/messages/index.json")
     assert "<message-row" in messages_markup
     assert '"message-row"' in messages_config
     row = _read("apps/miniprogram/components/message-row/index.wxml")
@@ -71,10 +88,10 @@ def test_feedback_rating_exposes_selected_state_and_save_status():
 
 def test_key_participant_pages_keep_bottom_safe_area_and_one_primary_action():
     for page in ["messages", "message-detail", "growth-dashboard"]:
-        style = _read(f"apps/miniprogram/pages/{page}/index.wxss")
+        style = _read(f"apps/miniprogram/subpackages/tools/pages/{page}/index.wxss")
         assert "env(safe-area-inset-bottom)" in style
 
-    message_markup = _read("apps/miniprogram/pages/message-detail/index.wxml")
+    message_markup = _read("apps/miniprogram/subpackages/tools/pages/message-detail/index.wxml")
     assert message_markup.count('class="safe-primary-button bottom-action"') <= 1
     assert 'class="safe-outline-button return-action"' in message_markup
 

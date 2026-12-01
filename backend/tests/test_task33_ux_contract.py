@@ -9,20 +9,32 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
 
 
+def _all_miniprogram_pages(app: dict) -> list[str]:
+    pages = [str(p).strip("/") for p in (app.get("pages") or []) if str(p).strip("/")]
+    for pkg in app.get("subpackages") or app.get("subPackages") or []:
+        root = str(pkg.get("root") or "").strip("/")
+        for page in pkg.get("pages") or []:
+            rel = str(page).strip("/")
+            if rel:
+                pages.append(f"{root}/{rel}" if root else rel)
+    return pages
+
+
 def test_registry_generator_content_validator_and_experience_audit_pass():
-    assert subprocess.run([sys.executable, "backend/scripts/generate_task33_ux_registry.py", "--check"], cwd=ROOT).returncode == 0
-    assert subprocess.run([sys.executable, "backend/scripts/validate_content.py"], cwd=ROOT).returncode == 0
-    assert subprocess.run([sys.executable, "backend/scripts/audit_task33_experience.py"], cwd=ROOT).returncode == 0
+    assert subprocess.run([sys.executable, "-B", "backend/scripts/generate_task33_ux_registry.py", "--check"], cwd=ROOT).returncode == 0
+    assert subprocess.run([sys.executable, "-B", "backend/scripts/validate_content.py"], cwd=ROOT).returncode == 0
+    assert subprocess.run([sys.executable, "-B", "backend/scripts/audit_task33_experience.py"], cwd=ROOT).returncode == 0
 
 
 def test_registry_covers_all_pages_routes_states_roles_and_fixed_information_architecture():
     registry = json.loads((ROOT / "content/ux_experience_registry.json").read_text(encoding="utf-8"))
     app = json.loads((ROOT / "apps/miniprogram/app.json").read_text(encoding="utf-8"))
+    all_mini_pages = _all_miniprogram_pages(app)
     mini = [item for item in registry["pages"] if item["platform"] == "miniprogram"]
     web = [item for item in registry["pages"] if item["platform"] == "web"]
-    assert {item["path"] for item in mini} == set(app["pages"])
-    assert len(mini) == len(app["pages"]) and len(web) >= 35
-    assert registry["participant_information_architecture"] == ["记录", "练习", "了解自己", "人工支持"]
+    assert {item["path"] for item in mini} == set(all_mini_pages)
+    assert len(mini) == 30 and len(app["pages"]) == 16 and len(web) >= 35
+    assert registry["participant_information_architecture"] == ["此刻", "练习", "档案"]
     assert registry["researcher_information_architecture"] == ["待处理", "参与者", "内容", "研究/导出", "系统状态"]
     assert all(set(item) >= {"goal", "primary_action", "data_source", "states", "roles", "sensitivity", "owner"} for item in registry["pages"])
 
@@ -30,7 +42,7 @@ def test_registry_covers_all_pages_routes_states_roles_and_fixed_information_arc
 def test_home_layout_and_researcher_navigation_preserve_product_decisions():
     home = (ROOT / "apps/miniprogram/pages/home/index.wxml").read_text(encoding="utf-8")
     main = (ROOT / "apps/web/src/main.tsx").read_text(encoding="utf-8")
-    assert home.index("today-step-entry") < home.index("home-capture") < home.index('class="home-footer"')
+    assert home.index("home-clusters") < home.index("home-temp") < home.index("<micro-action-card") < home.index('class="home-footer"')
     assert all(f'label: "{label}"' in main for label in ["待处理", "参与者", "内容", "研究/导出", "系统状态"])
     assert 'href: "/system/experience"' in main
     assert "showcaseEnabled" in main
@@ -60,22 +72,24 @@ def test_machine_contract_roles_and_miniprogram_public_boundary():
     assert by_key[("POST", "/api/ux-governance/audits")]["access"]["roles"] == ["admin"]
     assert by_key[("POST", "/api/ux-governance/evidence-packages")]["access"]["roles"] == ["supervisor", "admin"]
     mini = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
-    assert "getUXGovernancePublicStatus" in mini
+    assert "getHomeBootstrap" in mini and "requestPrivacySelfDelete" in mini
     assert "createUXEvidencePackage" not in mini and "createUXAuditRun" not in mini
+    assert "getResearchOperations" not in mini and "claimOwner" not in mini
 
 
 def test_form_resilience_has_timestamp_restore_leave_prompt_slow_state_and_idempotency():
     utility = (ROOT / "apps/miniprogram/utils/resilientForm.js").read_text(encoding="utf-8")
     pages = "\n".join((ROOT / path).read_text(encoding="utf-8") for path in [
-        "apps/miniprogram/pages/diary-form/index.js", "apps/miniprogram/pages/goal-setting/index.js",
-        "apps/miniprogram/pages/supervision/index.js", "apps/miniprogram/pages/assessment-detail/index.js",
-        "apps/miniprogram/pages/checkin/index.js", "apps/miniprogram/pages/relationship-growth/index.js",
+        "apps/miniprogram/pages/diary-form/index.js",
+        "apps/miniprogram/subpackages/tools/pages/goal-setting/index.js",
+        "apps/miniprogram/pages/assessment-detail/index.js",
+        "apps/miniprogram/subpackages/tools/pages/checkin/index.js",
     ])
     web_hook = (ROOT / "apps/web/src/hooks/useResilientDraft.ts").read_text(encoding="utf-8")
     web_forms = "\n".join((ROOT / path).read_text(encoding="utf-8") for path in [
         "apps/web/src/pages/ReadFeedbackIntegrationPages.tsx", "apps/web/src/pages/RelationshipAssessmentPage.tsx",
     ])
     assert all(value in utility for value in ["savedAt", "enableAlertBeforeUnload", "restore", "clientSubmissionId"])
-    assert pages.count("client_submission_id") >= 5 and "slowSaving" in pages
+    assert pages.count("client_submission_id") >= 3 and pages.count("slowSubmitting") >= 8
     assert all(value in web_hook for value in ["savedAt", "beforeunload", "clientSubmissionId", "localStorage"])
     assert web_forms.count("client_submission_id") >= 3 and web_forms.count("slowSubmitting") >= 6

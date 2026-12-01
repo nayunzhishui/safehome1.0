@@ -8,6 +8,7 @@ const api = createSafeHomeApi();
 
 const RECORD_ENTRIES = [
   { title: "本周复盘与模式图谱", subtitle: "回看近期节奏与 3/7 次个人养育压力模式图谱", url: "/pages/weekly-report/index", private: true },
+  { title: "情绪温度计记录", subtitle: "10 秒免打字回看每日紧绷分走势", url: "/pages/emotion-thermometer/index", private: true },
   { title: "情绪日记记录", subtitle: "翻看已保存的情绪与事件记录", url: "/pages/diary-history/index", private: true },
   { title: "练习记录", subtitle: "查看已完成的放松与稳态练习", url: "/subpackages/tools/pages/training-history/index", private: true },
   { title: "测评记录", subtitle: "查看全部支持性自评记录", url: "/subpackages/tools/pages/assessment-history/index", private: true },
@@ -82,6 +83,20 @@ function buildPatternProgress(recordCount = 0) {
   };
 }
 
+function formatSelfDeleteStatus(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const status = String(raw.status || "none");
+  const scheduled = raw.scheduled_delete_at ? String(raw.scheduled_delete_at).slice(0, 10) : "";
+  return {
+    status,
+    coolingOff: status === "cooling_off",
+    canCancel: Boolean(raw.can_cancel || status === "cooling_off"),
+    coolingDays: Number(raw.cooling_off_days) || 7,
+    scheduledDate: scheduled,
+    guidance: raw.cancel_guidance || "",
+  };
+}
+
 const DEFAULT_USER = {
   nickname: "温暖的家长",
   avatarPath: "",
@@ -101,6 +116,8 @@ Page({
     claimBusy: false,
     identityStatus: null,
     identityBusy: false,
+    selfDelete: null,
+    selfDeleteBusy: false,
     logoutBusy: false,
     profileSheetVisible: false,
     profileSheetUserId: "",
@@ -118,6 +135,8 @@ Page({
         patternProgress: buildPatternProgress(0),
         dataClaim: null,
         identityStatus: null,
+        selfDelete: null,
+        selfDeleteBusy: false,
         user: DEFAULT_USER,
         loggedIn: false,
         logoutBusy: false,
@@ -137,11 +156,13 @@ Page({
     const storedUser = getAuthUser();
     const loggedIn = isLoggedIn();
     const canClaim = loggedIn && storedUser && ["parent", "student", "user"].includes(storedUser.role);
-    const [claimPreview, identityStatus, reportPreview] = await Promise.all([
+    const [claimPreview, identityStatus, reportPreview, selfDeleteRaw] = await Promise.all([
       canClaim ? api.getDataClaimPreview().catch(() => null) : Promise.resolve(null),
       canClaim ? api.getIdentityStatus().catch(() => null) : Promise.resolve(null),
       loggedIn ? api.getDeepReportPreview().catch(() => null) : Promise.resolve(null),
+      loggedIn ? api.getPrivacySelfDeleteStatus().catch(() => null) : Promise.resolve(null),
     ]);
+    const selfDelete = loggedIn ? formatSelfDeleteStatus(selfDeleteRaw) : null;
     if (!isCurrent()) return;
     const dismissedClaimId = wx.getStorageSync("safehome_dismissed_data_claim_id") || "";
     const dataClaim = claimPreview && claimPreview.available && claimPreview.claim_id !== dismissedClaimId
@@ -165,6 +186,7 @@ Page({
         },
         dataClaim,
         identityStatus,
+        selfDelete,
       });
     } catch (error) {
       if (!isCurrent()) return;
@@ -181,18 +203,78 @@ Page({
         },
         dataClaim,
         identityStatus,
+        selfDelete,
       });
     }
   },
 
   openPatternMap() {
     if (!requireLogin({
-      redirectUrl: "/pages/weekly-report/index",
+      redirectUrl: "/pages/weekly-report/index?tab=deep",
       message: "请先登录，查看你的《个人养育压力模式图谱》进度。",
     })) {
       return;
     }
-    wx.navigateTo({ url: "/pages/weekly-report/index" });
+    wx.navigateTo({ url: "/pages/weekly-report/index?tab=deep" });
+  },
+
+  requestSelfDelete() {
+    if (!this.data.loggedIn || this.data.selfDeleteBusy) return;
+    wx.showModal({
+      title: "自助申请注销账号",
+      content: "提交后将进入 7 天冷静期。冷静期内可随时撤销并完整保留全部日记、温度计与图谱记录；到期后将清除个人数据且不可恢复。",
+      confirmText: "下一步确认",
+      cancelText: "先不注销",
+      success: (first) => {
+        if (!first.confirm) return;
+        wx.showModal({
+          title: "再次确认提交注销",
+          content: "确认进入 7 天自助注销冷静期吗？冷静期内仍可回到本页撤销申请。",
+          confirmText: "确认提交",
+          cancelText: "取消",
+          success: async (second) => {
+            if (!second.confirm) return;
+            this.setData({ selfDeleteBusy: true });
+            try {
+              const res = await api.requestPrivacySelfDelete("用户在档案页自助申请注销");
+              this.setData({
+                selfDeleteBusy: false,
+                selfDelete: formatSelfDeleteStatus(res),
+              });
+              wx.showToast({ title: "已进入 7 天注销冷静期", icon: "none" });
+            } catch (error) {
+              this.setData({ selfDeleteBusy: false });
+              wx.showToast({ title: (error && error.message) || "申请未提交，请稍后再试", icon: "none" });
+            }
+          },
+        });
+      },
+    });
+  },
+
+  cancelSelfDelete() {
+    if (!this.data.loggedIn || this.data.selfDeleteBusy) return;
+    wx.showModal({
+      title: "撤销账号注销申请",
+      content: "撤销后将终止 7 天冷静期，你的账号与全部历史记录会完整保留。",
+      confirmText: "确认撤销",
+      cancelText: "返回",
+      success: async (modalResult) => {
+        if (!modalResult.confirm) return;
+        this.setData({ selfDeleteBusy: true });
+        try {
+          const res = await api.cancelPrivacySelfDelete();
+          this.setData({
+            selfDeleteBusy: false,
+            selfDelete: formatSelfDeleteStatus(res),
+          });
+          wx.showToast({ title: "已撤销注销申请，记录完整保留", icon: "none" });
+        } catch (error) {
+          this.setData({ selfDeleteBusy: false });
+          wx.showToast({ title: (error && error.message) || "撤销未完成，请稍后重试", icon: "none" });
+        }
+      },
+    });
   },
 
   openEntry(event) {
@@ -276,7 +358,6 @@ Page({
       title: `撤销${label}`,
       content: "撤销后会退出所有设备，但不会删除日记、测评或练习记录。确认继续吗？",
       confirmText: "确认撤销",
-      confirmColor: "#9B4137",
       success: async (modalResult) => {
         if (!modalResult.confirm) return;
         this.setData({ identityBusy: true });

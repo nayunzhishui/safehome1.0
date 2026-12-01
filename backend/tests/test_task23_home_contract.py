@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 
@@ -8,57 +9,78 @@ def _read(relative_path: str) -> str:
     return (PROJECT_ROOT / relative_path).read_text(encoding="utf-8")
 
 
-def test_today_step_and_core_entries_follow_current_home_order():
+def test_home_two_step_seven_cluster_triage_order_and_safety_boundaries():
     wxml = _read("apps/miniprogram/pages/home/index.wxml")
     source = _read("apps/miniprogram/pages/home/index.js")
-    thermometer_index = wxml.index('id="guide-thermometer"')
-    core_index = wxml.index('class="home-capture"')
-    today_index = wxml.index("<journey-action-card")
-    recent_index = wxml.index('<p3-section-header title="最近" />')
+    triage_bundle = _read("apps/miniprogram/utils/generatedTriageClusters.js")
+
+    step1_index = wxml.index('class="home-clusters"')
+    step2_index = wxml.index("<p3-intensity-slider")
+    card_index = wxml.index("<micro-action-card")
     footer_index = wxml.index('class="home-footer"')
-    assert thermometer_index < today_index < core_index < recent_index < footer_index
-    for required_text in ["情绪温度计", "最近", "三步开始", "人工支持", "紧急求助"]:
+    assert step1_index < step2_index < card_index < footer_index
+
+    for required_text in ["第 1 步", "第 2 步", "我现在稳住多了，回到日常轻练习", "紧急求助", "求助资源"]:
         assert required_text in wxml
-    for required_text in ["写日记", "测一测", "本周复盘"]:
-        assert required_text in source
+    assert "<safety-confirm-card" in wxml
+    assert "<paywall-sheet" not in wxml
+    for cluster_id in [f"CL-0{i}" for i in range(1, 8)]:
+        assert cluster_id in triage_bundle
+
+    for forbidden in ["streak_days", "HOME_TOUR_STEPS", "onboarding-guide", "quick-route-chooser", "usage-map-guide"]:
+        assert forbidden not in source
+        assert forbidden not in wxml
 
 
-def test_home_keeps_journey_failure_distinct_from_empty_state():
+def test_home_uses_single_bootstrap_and_keeps_error_state_recoverable():
     source = _read("apps/miniprogram/pages/home/index.js")
-    assert "getTodayJourney" in source
-    assert "todayJourneyError" in source
-    assert "retryTodayJourney" in source
-    assert "openTodayAction" in source
-    assert "findLocalDraftAction" in source
+    wxml = _read("apps/miniprogram/pages/home/index.wxml")
+    config = json.loads(_read("apps/miniprogram/pages/home/index.json"))
+
+    assert "getHomeBootstrap" in source
+    assert "homeOverviewError" in source
+    assert "retryHomeData" in source
+    assert "onSafetyConfirmResolve" in source
+    assert "resumeSafetyNormal" in source
+    assert "resolveOfflineConfirmation" in source
+    assert 'bind:action="retryHomeData"' in wxml
+    assert "page-state" in (config.get("usingComponents") or {})
 
 
-def test_journey_endpoint_is_shared_by_clients():
+def test_journey_and_bootstrap_endpoints_are_shared_by_clients():
     shared = _read("shared/constants/api.ts")
     miniprogram = _read("apps/miniprogram/services/api.js")
     web = _read("apps/web/src/services/safehomeApi.ts")
     assert 'journeyToday: "/api/journey/today"' in shared
     assert 'journeyToday: "/api/journey/today"' in miniprogram
+    assert 'homeBootstrap: "/api/home/bootstrap"' in miniprogram
+    assert "getHomeBootstrap" in miniprogram
     assert "getTodayJourney" in miniprogram
     assert "getTodayJourney" in web
 
 
-def test_today_step_card_has_accessible_action_and_all_states():
-    wxml = _read("apps/miniprogram/pages/home/index.wxml")
-    component_wxml = _read("apps/miniprogram/components/journey-action-card/index.wxml")
-    wxss = _read("apps/miniprogram/components/journey-action-card/index.wxss")
-    source = _read("apps/miniprogram/pages/home/index.js")
-    assert 'action-aria-label="{{todayJourney ? todayJourney.actionAriaLabel' in wxml
-    assert 'aria-label="{{actionAriaLabel}}"' in component_wxml
-    assert "min-height: var(--safe-touch, 88rpx)" in wxss
-    for state in ["loading", "error", "paused", "completed", "not_due"]:
-        assert state in source or state in wxml or state in component_wxml or state in wxss
+def test_micro_action_card_has_five_cells_no_fake_audio_and_timer_cleanup():
+    wxml = _read("apps/miniprogram/components/micro-action-card/index.wxml")
+    js = _read("apps/miniprogram/components/micro-action-card/index.js")
+    wxss = _read("apps/miniprogram/components/micro-action-card/index.wxss")
+
+    assert 'styleIsolation: "apply-shared"' in js
+    assert "card.audioReady && card.audioSrc && !audioFailed" in wxml
+    assert "60 秒呼吸节拍" in wxml
+    assert "clearInterval" in js
+    assert "detached()" in js
+    assert "pageLifetimes" in js
+    assert "记下这次降温" in wxml
+    assert "min-height: 88rpx" in wxss
 
 
-def test_home_recent_and_quick_labels_do_not_clip():
+def test_home_cluster_and_footer_touch_targets_do_not_clip():
     wxss = _read("apps/miniprogram/pages/home/index.wxss")
-    for selector in [".home-recent__title {", ".home-recent__subtitle {"]:
-        block = wxss.split(selector, 1)[1].split("}", 1)[0]
-        assert "white-space: normal" in block
-        assert "overflow-wrap: anywhere" in block
-    assert "min-width: 0" in wxss.split(".home-recent__text {", 1)[1].split("}", 1)[0]
-    assert "min-width: 0" in wxss.split(".home-quick {", 1)[1].split("}", 1)[0]
+    label_block = wxss.split(".home-cluster__label {", 1)[1].split("}", 1)[0]
+    assert "white-space: normal" in label_block
+    assert "min-width: 0" in label_block
+    cluster_block = wxss.split(".home-cluster {", 1)[1].split("}", 1)[0]
+    assert "min-height: 96rpx" in cluster_block
+    assert "border-radius: 16rpx" in cluster_block
+    footer_link_block = wxss.split(".home-footer__link {", 1)[1].split("}", 1)[0]
+    assert "min-height: 88rpx" in footer_link_block

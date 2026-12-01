@@ -64,7 +64,7 @@ page {
 }
 
 .profile-card--risk {
-  box-shadow: inset 0 0 0 2rpx var(--p3-risk-ink);
+  border: 2rpx solid var(--p3-risk-ink);
 }
 
 .profile-card__head {
@@ -255,7 +255,7 @@ page {
 }
 
 .dimension-row--divided {
-  box-shadow: inset 0 -2rpx 0 var(--p3-hairline);
+  border-bottom: 2rpx solid var(--p3-hairline);
 }
 
 .dimension-row-head {
@@ -311,7 +311,7 @@ page {
   right: 0;
   top: 6rpx;
   height: 16rpx;
-  border-radius: 999rpx;
+  border-radius: 8rpx;
   background: var(--p3-mist);
 }
 
@@ -320,7 +320,7 @@ page {
   left: 0;
   top: 6rpx;
   height: 16rpx;
-  border-radius: 999rpx;
+  border-radius: 8rpx;
   background: var(--p3-primary);
   opacity: 0.75;
 }
@@ -444,7 +444,7 @@ page {
 }
 
 .exploratory-row + .exploratory-row {
-  box-shadow: inset 0 2rpx 0 var(--p3-hairline);
+  border-top: 2rpx solid var(--p3-hairline);
 }
 
 .exploratory-status {

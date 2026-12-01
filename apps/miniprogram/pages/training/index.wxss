@@ -230,3 +230,192 @@ page {
   font-weight: 500;
   white-space: nowrap;
 }
+
+/* W4-04 7 簇单行横向筛选条、微卡列表与 250 句说法速查（100% --p3-* 变量，零 999rpx 非按钮胶囊） */
+.training-cluster-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.training-cluster-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 14rpx;
+  padding-bottom: 4rpx;
+}
+
+.training-cluster-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 24rpx;
+  border-radius: 12rpx;
+  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  white-space: nowrap;
+}
+
+.training-cluster-tab--active {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.training-card-list {
+  padding: 4rpx 32rpx;
+}
+
+.training-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  width: 100%;
+  min-height: 96rpx;
+  margin: 0;
+  padding: 24rpx 0;
+  background: transparent;
+  text-align: left;
+}
+
+.training-card-row--divided {
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.training-card-row__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.training-card-row__title {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.training-card-row__desc {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: normal;
+}
+
+.training-empty-note {
+  padding: 24rpx 28rpx;
+  border-radius: 20rpx;
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.training-phrase-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  padding: 24rpx 28rpx;
+  border-radius: 24rpx;
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.training-phrase-mode {
+  display: flex;
+  gap: 12rpx;
+}
+
+.training-phrase-mode__btn {
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 16rpx;
+  border-radius: 12rpx;
+  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.training-phrase-mode__btn--active {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.training-phrase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.training-phrase-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 16rpx;
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.training-phrase-item__scene {
+  font-size: 26rpx;
+  line-height: 38rpx;
+  color: var(--p3-primary);
+}
+
+.training-phrase-item__raw {
+  font-size: 26rpx;
+  line-height: 40rpx;
+  color: var(--p3-muted);
+}
+
+.training-phrase-item__text {
+  font-size: 30rpx;
+  line-height: 50rpx;
+  color: var(--p3-ink);
+}
+
+.training-phrase-item__resist {
+  font-size: 26rpx;
+  line-height: 40rpx;
+  color: var(--p3-warm-ink);
+}
+
+.training-phrase-copy {
+  align-self: flex-start;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 24rpx;
+  border-radius: 12rpx;
+  border: 1rpx solid var(--p3-control);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

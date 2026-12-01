@@ -1633,7 +1633,14 @@ def validate_ux_experience_registry_content(content_dir: Path) -> list[str]:
         return [f"ux_experience_registry.json 不可读取：{exc}"]
     pages = registry.get("pages", [])
     try:
-        miniprogram_pages = load_json(PROJECT_ROOT / "apps" / "miniprogram" / "app.json").get("pages", [])
+        app_cfg = load_json(PROJECT_ROOT / "apps" / "miniprogram" / "app.json")
+        miniprogram_pages = [str(p).strip("/") for p in (app_cfg.get("pages") or []) if str(p).strip("/")]
+        for pkg in app_cfg.get("subpackages") or app_cfg.get("subPackages") or []:
+            root = str(pkg.get("root") or "").strip("/")
+            for page in pkg.get("pages") or []:
+                rel = str(page).strip("/")
+                if rel:
+                    miniprogram_pages.append(f"{root}/{rel}" if root else rel)
     except (OSError, json.JSONDecodeError) as exc:
         return [f"小程序app.json不可读取：{exc}"]
     if {item.get("path") for item in pages if item.get("platform") == "miniprogram"} != set(miniprogram_pages):
@@ -1645,15 +1652,15 @@ def validate_ux_experience_registry_content(content_dir: Path) -> list[str]:
         missing = required - set(item)
         if missing:
             errors.append(f"体验页面 {item.get('path', '<unknown>')} 缺少字段：{', '.join(sorted(missing))}")
-    if registry.get("participant_information_architecture") != ["记录", "练习", "了解自己", "人工支持"]:
-        errors.append("参与者信息架构必须保持四个固定入口模型")
+    if registry.get("participant_information_architecture") != ["此刻", "练习", "档案"]:
+        errors.append("参与者信息架构必须保持三 Tab 固定入口模型（此刻/练习/档案）")
     if registry.get("researcher_information_architecture") != ["待处理", "参与者", "内容", "研究/导出", "系统状态"]:
         errors.append("研究者信息架构必须保持五个固定工作区")
     expected_gates = {"touch_target", "contrast", "focus_visible", "accessible_name", "heading_order", "form_association", "horizontal_overflow", "reduced_motion"}
     if set(registry.get("automated_gates", [])) != expected_gates:
         errors.append("体验自动门禁必须完整覆盖八项检查")
-    if registry.get("home_layout_guard", {}).get("today_step_before") != "三步开始":
-        errors.append("今天的一小步必须保持在三步开始之前")
+    if not registry.get("home_layout_guard", {}).get("triage_flow"):
+        errors.append("首页布局守卫必须声明 7 簇极简分诊流程")
     return errors
 
 

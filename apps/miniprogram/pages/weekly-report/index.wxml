@@ -17,21 +17,23 @@
       data-tab="deep"
       bindtap="switchTab"
     >
-      <text class="weekly-tab__label">近 30 天回看</text>
+      <text class="weekly-tab__label">模式图谱</text>
       <view wx:if="{{activeTab === 'deep'}}" class="weekly-tab__bar" aria-hidden="true"></view>
     </button>
   </view>
 
   <block wx:if="{{activeTab === 'deep'}}">
-    <page-state wx:if="{{deepLoading}}" kind="loading" title="正在读取近 30 天记录" />
-    <page-state wx:elif="{{deepErrorMessage}}" kind="empty" title="近 30 天深度报告" description="{{deepErrorMessage}}" action-label="重新读取" bind:action="loadDeepTab" />
+    <page-state wx:if="{{deepLoading}}" kind="loading" title="正在读取模式图谱进度" />
+    <page-state wx:elif="{{deepErrorMessage}}" kind="empty" title="个人养育压力模式图谱" description="{{deepErrorMessage}}" action-label="重新读取" bind:action="loadDeepTab" />
     <deep-report-view
       wx:else
       preview="{{deepPreview}}"
       report="{{deepReport}}"
+      history-snapshots="{{historySnapshots}}"
       generating="{{generatingDeep}}"
       bind:generate="onGenerateDeepReport"
       bind:purchase="openPaywall"
+      bind:selectsnapshot="onSelectHistorySnapshot"
     />
   </block>
 
@@ -169,6 +171,7 @@
     skus="{{paywallSkus}}"
     platform="{{platform}}"
     source="{{paywallSource}}"
+    suppressed="{{paywallSuppressed}}"
     bind:purchased="onDeepReportPurchased"
     bind:close="closePaywall"
   />

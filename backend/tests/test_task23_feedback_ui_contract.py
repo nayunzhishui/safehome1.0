@@ -21,15 +21,14 @@ def test_feedback_rating_component_uses_four_shared_non_diagnostic_choices():
 
 def test_feedback_rating_is_available_in_all_required_participant_surfaces():
     surfaces = {
-        "feedback-result": "instant_feedback",
-        "relationship-report": "stage_report",
-        "training-card": "training_recommendation",
-        "message-detail": "message",
+        "pages/feedback-result": "instant_feedback",
+        "pages/training-card": "training_recommendation",
+        "subpackages/tools/pages/message-detail": "message",
     }
     for page, source_type in surfaces.items():
-        js = _read(f"apps/miniprogram/pages/{page}/index.js")
-        wxml = _read(f"apps/miniprogram/pages/{page}/index.wxml")
-        config = _read(f"apps/miniprogram/pages/{page}/index.json")
+        js = _read(f"apps/miniprogram/{page}/index.js")
+        wxml = _read(f"apps/miniprogram/{page}/index.wxml")
+        config = _read(f"apps/miniprogram/{page}/index.json")
         assert "createFeedbackLedgerEntry" in js
         assert f' source_type: "{source_type}"' in js or f'source_type: "{source_type}"' in js
         assert "<feedback-rating" in wxml
