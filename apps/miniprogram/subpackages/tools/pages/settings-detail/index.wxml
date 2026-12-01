@@ -88,7 +88,7 @@
         <text wx:if="{{protectionStatus.status === 'guardian_consent_required'}}" class="sd-card__text">已完成家长账号绑定，正在等待监护人确认。绑定关系本身不等于监护人同意。</text>
 
         <block wx:if="{{protectionStatus.status === 'child_assent_required'}}">
-          <text class="sd-card__text">监护人已经同意，但你自己仍可以决定是否继续使用测评、研究参与、自由文本和画像等受保护功能。</text>
+          <text class="sd-card__text">监护人已经同意，但你自己仍可以决定是否继续使用自评与成长档案功能、自由文本和画像等受保护功能。</text>
           <view class="sd-pair">
             <button class="p3-btn p3-btn--secondary" data-assented="true" disabled="{{protectionBusy}}" bindtap="updateChildDecision">我愿意继续</button>
             <button class="p3-btn p3-btn--secondary" data-assented="false" disabled="{{protectionBusy}}" bindtap="updateChildDecision">我暂时不继续</button>
@@ -149,48 +149,12 @@
       </view>
 
       <view wx:if="{{protectionRole && protectionRole !== 'student' && protectionRole !== 'parent'}}" class="sd-card">
-        <text class="sd-card__text">研究、督导和管理账号不需要进行参与者年龄确认。</text>
+        <text class="sd-card__text">当前账号类型无需进行参与者年龄确认。</text>
       </view>
     </block>
   </view>
 
   <block wx:if="{{noticeType === 'privacy'}}">
-    <view class="sd-block">
-      <p3-section-header title="授权管理" />
-      <text class="p3-meta">默认不勾选；开启与否不影响日常记录、练习与复盘使用，可随时撤回。</text>
-      <view class="sd-list">
-        <view class="sd-row">
-          <view class="sd-row__text">
-            <text class="p3-item-title">参与匿名研究数据分析</text>
-            <text class="p3-meta">只用于隐去姓名与账号后的整体趋势统计，不展示个人身份信息。</text>
-          </view>
-          <switch
-            checked="{{anonymousResearchAgreed}}"
-            disabled="{{consentBusy || privacyNeedsLogin}}"
-            color="#23666E"
-            aria-label="参与匿名研究数据分析"
-            bindchange="toggleAnonymousResearch"
-          />
-        </view>
-      </view>
-    </view>
-
-    <view class="sd-block">
-      <p3-section-header title="我的可选用途决定" />
-      <text class="p3-meta">各用途分别决定。此处只查看已有决定与撤回；浏览说明不会新增同意。撤回不等于即时删除历史数据。</text>
-      <page-state wx:if="{{consentLoading || consentError}}" kind="{{consentLoading ? 'loading' : 'error'}}" title="{{consentLoading ? '正在读取用途决定' : '用途决定暂时不可用'}}" description="{{consentError}}" action-label="{{consentLoading ? '' : '重新读取'}}" bind:action="loadConsentDecisions" />
-      <view wx:elif="{{consentDecisions.length}}" class="sd-list">
-        <view wx:for="{{consentDecisions}}" wx:key="id" class="sd-row {{index < consentDecisions.length - 1 ? 'sd-row--divided' : ''}}">
-          <view class="sd-row__text">
-            <text class="p3-item-title">{{item.label}}</text>
-            <text class="p3-meta">{{item.agreed ? '已记录同意' : '已记录拒绝或撤回'}} · 版本 {{item.consent_version}}</text>
-          </view>
-          <button wx:if="{{item.agreed}}" class="sd-row__action" disabled="{{consentBusy}}" data-id="{{item.id}}" bindtap="withdrawOptionalConsent">撤回这一用途</button>
-        </view>
-      </view>
-      <text wx:else class="p3-meta">暂无已记录的可选用途决定；这不代表已经同意。</text>
-    </view>
-
     <view class="sd-block">
       <p3-section-header title="我的删除申请" />
 
@@ -239,7 +203,7 @@
       <button class="p3-btn p3-btn--primary" disabled="{{privacySubmitting || privacyNeedsLogin}}" bindtap="submitPrivacyDeleteRequest">{{privacySubmitting ? '正在处理...' : '提交删除申请'}}</button>
       <view class="p3-boundary">
         <view class="p3-boundary__rule" aria-hidden="true"></view>
-        <text class="p3-meta">“已完成”只会在管理员按保存规则执行删除或匿名化并生成记录后显示。</text>
+        <text class="p3-meta">“已完成”只会在按保存规则执行删除或匿名化并生成记录后显示。</text>
       </view>
     </view>
   </block>

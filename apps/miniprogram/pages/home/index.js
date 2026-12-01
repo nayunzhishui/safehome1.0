@@ -3,7 +3,7 @@
 // 首屏只发 1 个请求 GET /api/home/bootstrap（匿名也返回 200）；簇列表先用同源离线兜底包渲染，杜绝白屏。
 // 高紧绷（8–10）或风控要求确认时，先走「1 句安全确认卡」，再推 60 秒躯体落地卡；整页不挂任何付费元件。
 const { createSafeHomeApi } = require("../../services/api");
-const { captureAuthSession, isCurrentAuthSession, isLoggedIn } = require("../../utils/authGuard");
+const { captureAuthSession, getAuthUser, isCurrentAuthSession, isLoggedIn } = require("../../utils/authGuard");
 const { buildGreeting } = require("../../utils/greeting");
 const { navMetrics } = require("../../utils/nav-metrics");
 const rules = require("../../utils/generatedRiskRules");
@@ -17,7 +17,6 @@ const PRIVACY_NOTICE_KEY = "safehome_privacy_notice_seen";
 const RESONANCE_KEY = "safehome_peer_resonance";
 const REMINDER_KEY = "safehome_gentle_reminder_once";
 const LOCAL_RECORDS_KEY = "safehome_home_micro_records";
-const MAX_LOCAL_RECORDS = 30;
 const HIGH_MIN = 8;
 const RECORD_DEBOUNCE_MS = 1500;
 const HOUR_MS = 3600 * 1000;
@@ -53,9 +52,27 @@ function readStorage(key, fallback) {
 function writeStorage(key, value) {
   try {
     wx.setStorageSync(key, value);
+    return true;
   } catch (error) {
-    // 本机存储失败不影响当次使用。
+    return false;
   }
+}
+
+function scopedKey(key) {
+  try {
+    wx.removeStorageSync(key);
+  } catch (error) {}
+  const userId = isLoggedIn() && (getAuthUser() || {}).id;
+  return `${key}:${userId ? `user:${userId}` : "guest"}`;
+}
+
+function pendingRecords() {
+  const records = readStorage(LOCAL_RECORDS_KEY, []);
+  return Array.isArray(records) ? records : [];
+}
+
+function clientId() {
+  return `home-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 function todayKey() {
@@ -168,12 +185,15 @@ Page({
     if (!this._session || !isCurrentAuthSession(this._session)) {
       this._bootstrap = null;
       this._triageRecorded = false;
+      this._triageSubmission = null;
+      if (this._recordTimer) clearTimeout(this._recordTimer);
+      this.setData({ peer: null, afterMessage: "", afterSet: false, afterValue: 0, saving: false, reminderNoticeVisible: false });
     }
     this._session = captureAuthSession();
-    const reminder = readStorage(REMINDER_KEY, null);
+    const reminder = readStorage(scopedKey(REMINDER_KEY), null);
     const now = Date.now();
     const reminderDue = Boolean(reminder && reminder.enabled && now >= Number(reminder.remind_after) && now <= Number(reminder.remind_after) + 48 * HOUR_MS);
-    if (reminderDue) writeStorage(REMINDER_KEY, { enabled: false, shown_at: now });
+    if (reminderDue) writeStorage(scopedKey(REMINDER_KEY), { enabled: false, shown_at: now });
     this.setData({
       ...buildGreeting(new Date()),
       loggedIn,
@@ -192,22 +212,85 @@ Page({
   },
 
   // ---------- 单请求聚合底座 ----------
-  loadBootstrap() {
-    if (this._bootLoading) return;
-    this._bootLoading = true;
-    api
-      .getHomeBootstrap()
+  loadBootstrap({ syncPending = true } = {}) {
+    if (this._bootLoading && isCurrentAuthSession(this._bootSession)) return this._bootLoading;
+    const session = captureAuthSession();
+    this._bootSession = session;
+    const loading = (syncPending ? this.syncPendingRecords(session) : Promise.resolve())
+      .then(() => {
+        if (this._disposed || !isCurrentAuthSession(session)) return null;
+        return api.getHomeBootstrap();
+      })
       .then((data) => {
-        if (this._disposed) return;
+        if (this._disposed || !isCurrentAuthSession(session) || !data) return;
         this.applyBootstrap(data || {});
       })
       .catch((error) => {
-        if (this._disposed) return;
+        if (this._disposed || !isCurrentAuthSession(session)) return;
         this.setData({ homeOverviewError: (error && error.message) || "同行数据和图谱进度暂时没取到，分诊和微动作照常可用。" });
       })
       .finally(() => {
-        this._bootLoading = false;
+        if (this._bootSession === session) this._bootLoading = null;
       });
+    this._bootLoading = loading;
+    return loading;
+  },
+
+  syncPendingRecords(session) {
+    if (!session.userId || !isCurrentAuthSession(session) || this.data.saving) return Promise.resolve();
+    if (this._pendingSync) {
+      return this._pendingSession.userId === session.userId && this._pendingSession.token === session.token
+        ? this._pendingSync : this._pendingSync.then(() => this.syncPendingRecords(session));
+    }
+    this._pendingSession = session;
+    const syncing = (async () => {
+      for (const pending of pendingRecords()) {
+        if (this._disposed || !isCurrentAuthSession(session)) break;
+        if (pending.owner_id !== null && pending.owner_id !== session.userId) continue;
+        const record = { ...pending, client_id: pending.client_id || `home-${pending.at}`, owner_id: session.userId };
+        if (!record.diary) {
+          record.diary = {
+            scene: ((this._clusters || []).find((cluster) => cluster.cluster_id === record.cluster_id) || {}).button_label || "当下记录",
+            event_description: `首页微动作练习：紧绷分从 ${record.before} 分到 ${record.after} 分`,
+            parent_emotion: record.after <= 3 ? "平静" : record.after <= 6 ? "紧张" : "烦躁",
+            parent_emotion_intensity: Math.max(1, record.after),
+            event_time: new Date(record.at).toISOString(),
+            client_submission_id: `${record.client_id}-diary`,
+          };
+        }
+        if (!this.saveLocalRecord(record)) break;
+        try {
+          if (!await this.persistLocalRecord(record, session)) break;
+        } catch (error) {
+          break;
+        }
+      }
+    })().finally(() => {
+      if (this._pendingSync === syncing) this._pendingSync = null;
+    });
+    this._pendingSync = syncing;
+    return syncing;
+  },
+
+  async persistLocalRecord(record, session) {
+    if (this._disposed || !isCurrentAuthSession(session)) return false;
+    if (record.sync_stage !== "diary") {
+      const result = await api.createEmotionThermometer({
+        intensity_level: record.after,
+        scene_cluster: record.cluster_id,
+        created_at: new Date(record.at).toISOString(),
+        client_submission_id: `${record.client_id}-thermometer`,
+      });
+      record.sync_stage = "diary";
+      this.saveLocalRecord(record);
+      if (this._disposed || !isCurrentAuthSession(session)) return false;
+      this.handleServerRisk(result && result.risk_assessment);
+    }
+    const result = await api.createDiary(record.diary);
+    writeStorage(LOCAL_RECORDS_KEY, pendingRecords().filter((pending) => pending.client_id !== record.client_id));
+    if (this._disposed || !isCurrentAuthSession(session)) return false;
+    this.handleServerRisk(result && result.risk_assessment);
+    return true;
   },
 
   applyBootstrap(data) {
@@ -242,6 +325,7 @@ Page({
     const id = event.currentTarget.dataset.id;
     if (!id || id === this.data.selectedClusterId) return;
     this._triageRecorded = false;
+    this._triageSubmission = null;
     this._cardToken += 1;
     this.setData({
       selectedClusterId: id,
@@ -295,18 +379,24 @@ Page({
   // 已登录才记录温度并接收服务端风控；同一次分诊最多记 1 次，滑动停稳 1.5 秒后才发。
   scheduleRecord(temperature) {
     if (!isLoggedIn() || this._triageRecorded) return;
+    const session = captureAuthSession();
     if (this._recordTimer) clearTimeout(this._recordTimer);
     const clusterId = this.data.selectedClusterId;
     this._recordTimer = setTimeout(() => {
       this._recordTimer = null;
-      if (this._disposed || this._triageRecorded || clusterId !== this.data.selectedClusterId) return;
+      if (this._disposed || !isCurrentAuthSession(session) || this._triageRecorded || clusterId !== this.data.selectedClusterId) return;
       this._triageRecorded = true;
+      if (!this._triageSubmission || this._triageSubmission.temperature !== temperature) {
+        this._triageSubmission = { id: clientId(), temperature };
+      }
       api.trackProductEvent("triage_complete", { cluster_id: clusterId, band: bandFor(temperature) }).catch(() => {});
       api
-        .createEmotionThermometer({ intensity_level: temperature, scene_cluster: clusterId })
-        .then((record) => this.handleServerRisk(record && record.risk_assessment))
+        .createEmotionThermometer({ intensity_level: temperature, scene_cluster: clusterId, client_submission_id: this._triageSubmission.id })
+        .then((record) => {
+          if (isCurrentAuthSession(session)) this.handleServerRisk(record && record.risk_assessment);
+        })
         .catch(() => {
-          // 未同意数据说明或网络失败：已用离线引擎完成分流，不打断首屏。
+          if (isCurrentAuthSession(session) && clusterId === this.data.selectedClusterId) this._triageRecorded = false;
         });
     }, RECORD_DEBOUNCE_MS);
   },
@@ -322,7 +412,7 @@ Page({
     if (ra.needs_confirmation && !this.data.confirmShow) {
       this.openConfirm(ra.confirmation_card);
       const cluster = this.currentCluster();
-      if (cluster) this.enterGrounding(cluster);
+      if (cluster) this.enterGrounding(cluster, false, this.data.afterSet);
     }
   },
 
@@ -359,12 +449,12 @@ Page({
   },
 
   // ---------- 微动作卡 ----------
-  enterGrounding(cluster, forceBodyGrounding = false) {
+  enterGrounding(cluster, forceBodyGrounding = false, preserveAfter = false) {
     const route = cluster.routes_by_temperature["8_to_10_high"] || {};
     const cardId = forceBodyGrounding
       ? triageBundle.grounding_fallback_card
       : (route.primary_card_id || triageBundle.grounding_fallback_card);
-    this.showCard(cardId, cluster, route, true);
+    this.showCard(cardId, cluster, route, true, preserveAfter);
   },
 
   swapLabelFor(cardId, route) {
@@ -376,18 +466,16 @@ Page({
     return "";
   },
 
-  showCard(cardId, cluster, route, grounding) {
+  showCard(cardId, cluster, route, grounding, preserveAfter = false) {
     const id = cardId || triageBundle.grounding_fallback_card;
     this._route = route || {};
-    const resonance = readStorage(RESONANCE_KEY, {});
+    const resonance = readStorage(scopedKey(RESONANCE_KEY), {});
     const resonated = Boolean(resonance && resonance[cluster.cluster_id] === todayKey());
     this.setData({
       flow: "card",
       grounding,
       peer: { text: peerText(this._bootstrap && this._bootstrap.peer_counts, cluster), resonated, busy: false },
-      afterValue: this.data.tempValue,
-      afterSet: false,
-      afterMessage: "",
+      ...(preserveAfter ? {} : { afterValue: this.data.tempValue, afterSet: false, afterMessage: "" }),
     });
     this.loadCard(id, cluster);
   },
@@ -437,9 +525,9 @@ Page({
     const peer = this.data.peer;
     if (!cluster || !peer || peer.resonated || this._resonating) return;
     this._resonating = true;
-    const map = { ...readStorage(RESONANCE_KEY, {}) };
+    const map = { ...readStorage(scopedKey(RESONANCE_KEY), {}) };
     map[cluster.cluster_id] = todayKey();
-    writeStorage(RESONANCE_KEY, map);
+    writeStorage(scopedKey(RESONANCE_KEY), map);
     this.setData({ peer: { ...peer, resonated: true, busy: true } });
     api
       .postPeerResonance(cluster.cluster_id)
@@ -467,54 +555,61 @@ Page({
     let message = "分数没变也没关系，你已经停下来照顾了自己。";
     if (after < before) message = `从 ${before} 分降到 ${after} 分，这 3 分钟没有白做。`;
     if (after > before) message = "比刚才更紧了一点，先别硬撑，可以再跟一轮呼吸，或点上方的免费紧急求助。";
-    const localRecord = { cluster_id: cluster ? cluster.cluster_id : "", card_id: this.data.card ? this.data.card.id : "", before, after, at: Date.now() };
+    const session = captureAuthSession();
+    const localRecord = {
+      client_id: clientId(), owner_id: session.userId || null,
+      cluster_id: cluster ? cluster.cluster_id : "", card_id: this.data.card ? this.data.card.id : "",
+      before, after, at: Date.now(), sync_stage: "thermometer",
+    };
+    localRecord.diary = {
+      scene: (cluster && cluster.button_label) || "当下记录",
+      event_description: `首页微动作练习（${(this.data.card && this.data.card.title) || "微动作练习"}）：紧绷分从 ${before} 分到 ${after} 分`,
+      parent_emotion: after <= 3 ? "平静" : after <= 6 ? "紧张" : "烦躁",
+      parent_emotion_intensity: Math.max(1, after),
+      event_time: new Date(localRecord.at).toISOString(),
+      client_submission_id: `${localRecord.client_id}-diary`,
+    };
+    const savedLocally = this.saveLocalRecord(localRecord);
+    this.setData({ afterValue: after, afterSet: true, afterMessage: message });
+    if (after >= HIGH_MIN && cluster && !this.data.grounding) this.enterGrounding(cluster, false, true);
     if (!isLoggedIn()) {
-      this.saveLocalRecord(localRecord);
-      this.setData({ afterMessage: `${message} 这次先记在手机上，登录后这样的积累可以算进 3/7 次模式图谱进度。` });
+      this.setData({ afterMessage: `${message} ${savedLocally ? "这次先记在手机上，登录后会自动补传并计入 3/7 次模式图谱进度。" : "手机暂存失败，请稍后重新记录。"}` });
       return;
     }
     this.setData({ saving: true });
     api.trackProductEvent("micro_card_completed", { cluster_id: localRecord.cluster_id, card_id: localRecord.card_id }).catch(() => {});
-    api
-      .createEmotionThermometer({ intensity_level: after, scene_cluster: localRecord.cluster_id })
-      .then(async (record) => {
-        if (this._disposed) return;
-        this.handleServerRisk(record && record.risk_assessment);
-        const cardTitle = (this.data.card && this.data.card.title) || "微动作练习";
-        const parentEmotion = after <= 3 ? "平静" : after <= 6 ? "紧张" : "烦躁";
-        await api
-          .createDiary({
-            scene: (cluster && cluster.button_label) || "当下记录",
-            event_description: `首页微动作练习（${cardTitle}）：紧绷分从 ${before} 分到 ${after} 分`,
-            parent_emotion: parentEmotion,
-            parent_emotion_intensity: Math.max(1, Math.min(10, after || 1)),
-          })
-          .catch(() => null);
-        if (this._disposed) return;
+    this.persistLocalRecord(localRecord, session)
+      .then((synced) => {
+        if (!synced || this._disposed || !isCurrentAuthSession(session)) return;
         this.setData({ saving: false, afterMessage: message });
-        this.loadBootstrap();
+        this.loadBootstrap({ syncPending: false });
       })
       .catch((error) => {
-        if (this._disposed) return;
-        this.saveLocalRecord(localRecord);
+        const retained = this.saveLocalRecord(localRecord);
+        if (this._disposed || !isCurrentAuthSession(session)) return;
         const declined = error && (error.code === "consent_declined" || error.code === "consent_required");
-        this.setData({ saving: false, afterMessage: `${message} ${declined ? "尚未同意数据说明，这次只记在手机上。" : "网络不太好，这次先记在手机上。"}` });
+        const reason = declined ? "尚未同意数据说明" : "因网络暂未同步";
+        const status = localRecord.sync_stage === "diary"
+          ? `降温分数已保存，本次练习笔记${reason}`
+          : `本次降温分数和练习笔记${reason}`;
+        this.setData({ saving: false, afterMessage: `${message} ${status}，${retained ? "已暂存在本机稍后自动补传。" : "本机暂存也未成功，请稍后重新记录。"}` });
+        this.loadBootstrap({ syncPending: false });
       });
-    if (after >= HIGH_MIN && cluster && !this.data.grounding) this.enterGrounding(cluster);
   },
 
   saveLocalRecord(record) {
-    const list = readStorage(LOCAL_RECORDS_KEY, []);
-    const next = (Array.isArray(list) ? list : []).concat([record]).slice(-MAX_LOCAL_RECORDS);
-    writeStorage(LOCAL_RECORDS_KEY, next);
+    const next = pendingRecords().filter((pending) => pending.client_id
+      ? pending.client_id !== record.client_id
+      : pending.at !== record.at);
+    return writeStorage(LOCAL_RECORDS_KEY, next.concat([record]));
   },
 
   onReminderToggle(event) {
     const on = Boolean(event.detail && event.detail.value);
     if (on) {
-      writeStorage(REMINDER_KEY, { enabled: true, set_at: Date.now(), remind_after: Date.now() + 22 * HOUR_MS });
+      writeStorage(scopedKey(REMINDER_KEY), { enabled: true, set_at: Date.now(), remind_after: Date.now() + 22 * HOUR_MS });
     } else {
-      writeStorage(REMINDER_KEY, { enabled: false });
+      writeStorage(scopedKey(REMINDER_KEY), { enabled: false });
     }
     this.setData({ reminderOn: on });
     wx.showToast({ title: on ? "好，明天此时轻轻提醒你一次" : "已关闭这次提醒", icon: "none" });

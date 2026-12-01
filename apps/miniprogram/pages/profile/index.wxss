@@ -96,10 +96,6 @@ button.profile-hero__avatar {
   line-height: 40rpx;
 }
 
-.profile-hero__pill {
-  margin-top: 12rpx;
-}
-
 .profile-content {
   display: flex;
   flex-direction: column;

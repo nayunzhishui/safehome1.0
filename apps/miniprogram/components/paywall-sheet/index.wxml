@@ -19,7 +19,10 @@
           </view>
 
           <view class="paywall__module">
-            <text class="paywall__module-title">① 高频耗电时段 Top 2</text>
+            <view class="paywall__module-head">
+              <text class="paywall__module-num" aria-hidden="true">01</text>
+              <text class="paywall__module-title">高频耗电时段 Top 2</text>
+            </view>
             <view class="paywall__slot-list">
               <view wx:for="{{sampleMap.drainSlots}}" wx:key="rank" class="paywall__slot-item">
                 <text class="paywall__slot-rank">{{item.rank}}</text>
@@ -32,7 +35,10 @@
           </view>
 
           <view class="paywall__module">
-            <text class="paywall__module-title">② 5 维压力结构概览</text>
+            <view class="paywall__module-head">
+              <text class="paywall__module-num" aria-hidden="true">02</text>
+              <text class="paywall__module-title">5 维压力结构概览</text>
+            </view>
             <view class="paywall__bars">
               <view wx:for="{{sampleMap.stressDimensions}}" wx:key="label" class="paywall__bar-row">
                 <view class="paywall__bar-head">
@@ -47,7 +53,10 @@
           </view>
 
           <view class="paywall__module">
-            <text class="paywall__module-title">③ 实测最有效降温 2 张微卡</text>
+            <view class="paywall__module-head">
+              <text class="paywall__module-num" aria-hidden="true">03</text>
+              <text class="paywall__module-title">实测最有效降温 2 张微卡</text>
+            </view>
             <view class="paywall__card-list">
               <view wx:for="{{sampleMap.effectiveCards}}" wx:key="title" class="paywall__card-item">
                 <p3-icon name="check" size="18" tone="primary" />
@@ -58,7 +67,10 @@
           </view>
 
           <view class="paywall__module paywall__module--last">
-            <text class="paywall__module-title">④ 未来 2 周极轻微调建议</text>
+            <view class="paywall__module-head">
+              <text class="paywall__module-num" aria-hidden="true">04</text>
+              <text class="paywall__module-title">未来 2 周极轻微调建议</text>
+            </view>
             <text class="paywall__tip-text">{{sampleMap.twoWeekTip}}</text>
           </view>
         </view>

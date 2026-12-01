@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../services/api");
-const { requireLogin } = require("../../utils/authGuard");
+const { requireLogin, getAuthUser, isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { getPlatform } = require("../../utils/commerce");
 const safetyState = require("../../utils/safetyState");
 
@@ -8,23 +8,30 @@ const SAVED_SNAPSHOTS_KEY = "safehome_saved_pattern_snapshots";
 
 function readSavedSnapshots() {
   try {
-    const raw = wx.getStorageSync(SAVED_SNAPSHOTS_KEY);
-    return Array.isArray(raw) ? raw : [];
+    wx.removeStorageSync(SAVED_SNAPSHOTS_KEY);
+    const userId = isLoggedIn() && String((getAuthUser() || {}).id || "");
+    if (!userId) return [];
+    const raw = wx.getStorageSync(`${SAVED_SNAPSHOTS_KEY}:${userId}`);
+    return Array.isArray(raw) ? raw.filter((item) => item && item.user_id === userId
+      && item.snapshot && String(item.snapshot.user_id || "") === userId) : [];
   } catch (error) {
     return [];
   }
 }
 
 function storeSavedSnapshot(snapshot) {
+  const current = readSavedSnapshots();
+  const userId = isLoggedIn() && String((getAuthUser() || {}).id || "");
+  if (!userId || (snapshot && snapshot.user_id && String(snapshot.user_id) !== userId)) return current;
   if (!snapshot || typeof snapshot !== "object" || (!snapshot.sections && !snapshot.pattern_map)) return readSavedSnapshots();
   const id = String(snapshot.id || (snapshot.window ? `${snapshot.window.start}_${snapshot.window.end}` : Date.now()));
   const windowText = snapshot.window ? `${snapshot.window.start} 至 ${snapshot.window.end}` : "历史快照";
   const title = (snapshot.pattern_map && snapshot.pattern_map.title) || "个人养育压力模式图谱";
-  const entry = { id, title, windowText, snapshot };
-  const list = readSavedSnapshots().filter((item) => item && item.id !== id);
+  const entry = { id, title, windowText, user_id: userId, snapshot: { ...snapshot, user_id: userId } };
+  const list = current.filter((item) => item && item.id !== id);
   const next = [entry, ...list].slice(0, 10);
   try {
-    wx.setStorageSync(SAVED_SNAPSHOTS_KEY, next);
+    wx.setStorageSync(`${SAVED_SNAPSHOTS_KEY}:${userId}`, next);
   } catch (error) {
     // 忽略本机缓存限额
   }
@@ -156,6 +163,8 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._session = captureAuthSession();
+    readSavedSnapshots();
     if (!requireLogin({
       redirectUrl: "/pages/weekly-report/index",
       message: "请先登录后再查看周度复盘与模式图谱。",
@@ -171,6 +180,23 @@ Page({
     }
   },
 
+  onShow() {
+    if (this._session && isCurrentAuthSession(this._session)) return;
+    this._session = captureAuthSession();
+    this.setData({
+      report: null, baseline: null, practicePairs: [], topMoments: [], peerSceneItems: [],
+      isHighRisk: false, nextSteps: [], frequentScenes: [], frequentEmotions: [], commonPatterns: [],
+      completedCardsText: "", profileTrendNamesText: "", assessmentNamesText: "", dimensionGroups: [],
+      recommendedCardsText: "", thermometerDetailText: "", trainingEffectivenessText: "", rangeText: "",
+      statCells: [], commonRows: [], progressSummary: null,
+      deepReport: null, deepPreview: null, historySnapshots: readSavedSnapshots(),
+      generatingDeep: false, deepLoading: false, paywallShow: false, paywallSkus: [],
+    });
+    if (!requireLogin({ redirectUrl: "/pages/weekly-report/index" })) return;
+    this.loadReport();
+    if (this.data.activeTab === "deep") this.loadDeepTab();
+  },
+
   switchTab(event) {
     const tab = event.currentTarget.dataset.tab;
     if (!tab || tab === this.data.activeTab) return;
@@ -181,6 +207,7 @@ Page({
   },
 
   async loadReport() {
+    const session = captureAuthSession();
     this.setData({ loading: true, errorMessage: "" });
 
     try {
@@ -190,6 +217,7 @@ Page({
         api.getPersonalBaseline().catch(() => null),
         api.getPeerSceneCounts().catch(() => null),
       ]);
+      if (!isCurrentAuthSession(session)) return;
       const frequentScenes = formatPairs(report.frequent_scenes || []);
       const frequentEmotions = formatPairs(report.frequent_emotions || []);
       const commonPatterns = formatPairs(report.common_patterns || []);
@@ -262,6 +290,7 @@ Page({
         status: "shown",
       }, `weekly_report_viewed:${report.week_start || "current"}`).catch(() => {});
     } catch (error) {
+      if (!isCurrentAuthSession(session)) return;
       this.setData({
         loading: false,
         errorMessage: error.message || "周度复盘暂时没能加载，请检查网络后再试一次。",
@@ -270,13 +299,16 @@ Page({
   },
 
   async loadDeepTab() {
+    const session = captureAuthSession();
     this.setData({ deepLoading: true, deepErrorMessage: "" });
     try {
       const [preview, latest] = await Promise.all([
         api.getDeepReportPreview(),
         api.getLatestDeepReport().catch(() => null),
       ]);
-      const validLatest = latest && (latest.sections || latest.pattern_map) ? latest : null;
+      if (!isCurrentAuthSession(session)) return;
+      const validLatest = latest && (!latest.user_id || String(latest.user_id) === session.userId)
+        && (latest.sections || latest.pattern_map) ? latest : null;
       const historySnapshots = validLatest && (validLatest.permanently_readable || validLatest.unlocked_by_order_id)
         ? storeSavedSnapshot(validLatest)
         : readSavedSnapshots();
@@ -295,6 +327,7 @@ Page({
         ),
       });
     } catch (error) {
+      if (!isCurrentAuthSession(session)) return;
       const isClosed = error && error.status === 404;
       this.setData({
         deepLoading: false,
@@ -307,10 +340,13 @@ Page({
 
   async onGenerateDeepReport() {
     if (this.data.generatingDeep) return;
+    const session = captureAuthSession();
     this.setData({ generatingDeep: true });
     try {
       const snapshot = await api.generateDeepReport();
+      if (!isCurrentAuthSession(session)) return;
       const preview = await api.getDeepReportPreview().catch(() => this.data.deepPreview);
+      if (!isCurrentAuthSession(session)) return;
       const historySnapshots = snapshot && (snapshot.permanently_readable || snapshot.unlocked_by_order_id)
         ? storeSavedSnapshot(snapshot)
         : this.data.historySnapshots;
@@ -321,6 +357,7 @@ Page({
         historySnapshots,
       });
     } catch (error) {
+      if (!isCurrentAuthSession(session)) return;
       this.setData({ generatingDeep: false });
       if (error && error.code === "entitlement_required") {
         this.openPaywall();
@@ -332,7 +369,9 @@ Page({
 
   onSelectHistorySnapshot(event) {
     const id = event.detail && event.detail.id;
-    const matched = (this.data.historySnapshots || []).find((item) => item && item.id === id);
+    const historySnapshots = readSavedSnapshots();
+    this.setData({ historySnapshots });
+    const matched = historySnapshots.find((item) => item && item.id === id);
     if (matched && matched.snapshot) {
       this.setData({ deepReport: matched.snapshot });
     }

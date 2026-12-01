@@ -264,7 +264,7 @@ input {
 .page-title {
   color: var(--safe-title);
   font-size: 40rpx;
-  font-weight: 850;
+  font-weight: var(--p3-fw-semibold);
   line-height: 1.24;
   letter-spacing: 0;
 }
@@ -272,8 +272,8 @@ input {
 .safe-eyebrow {
   display: block;
   color: var(--safe-primary-deep);
-  font-size: 24rpx;
-  font-weight: 800;
+  font-size: var(--p3-text-caption);
+  font-weight: var(--p3-fw-semibold);
   letter-spacing: 2rpx;
   text-transform: uppercase;
 }
@@ -281,14 +281,14 @@ input {
 .safe-subtitle,
 .page-subtitle {
   color: var(--safe-muted);
-  font-size: 26rpx;
+  font-size: var(--p3-text-caption);
   line-height: 1.65;
 }
 
 .safe-muted,
 .body-text {
   color: var(--safe-muted);
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
   line-height: 1.58;
 }
 
@@ -296,7 +296,7 @@ input {
   display: block;
   color: var(--safe-title);
   font-size: 46rpx;
-  font-weight: 900;
+  font-weight: var(--p3-fw-semibold);
   line-height: 1.18;
   letter-spacing: 0;
 }
@@ -305,7 +305,7 @@ input {
   display: block;
   color: var(--safe-title);
   font-size: 36rpx;
-  font-weight: 850;
+  font-weight: var(--p3-fw-semibold);
   line-height: 1.28;
   letter-spacing: 0;
 }
@@ -314,7 +314,7 @@ input {
   display: block;
   color: var(--safe-title);
   font-size: 30rpx;
-  font-weight: 800;
+  font-weight: var(--p3-fw-semibold);
   line-height: 1.36;
   letter-spacing: 0;
 }
@@ -322,14 +322,14 @@ input {
 .safe-body {
   display: block;
   color: var(--safe-text);
-  font-size: 26rpx;
+  font-size: var(--p3-text-caption);
   line-height: 1.62;
 }
 
 .safe-caption {
   display: block;
   color: var(--safe-muted);
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
   line-height: 1.5;
 }
 
@@ -345,7 +345,7 @@ input {
   padding: 0 32rpx;
   border-radius: var(--safe-radius-pill);
   font-size: 28rpx;
-  font-weight: 800;
+  font-weight: var(--p3-fw-medium);
 }
 
 .safe-primary-button {
@@ -370,7 +370,7 @@ input {
   border: 1rpx solid var(--safe-border);
   background: var(--p3-surface);
   color: var(--safe-muted);
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
 }
 
 .safe-orange-button {
@@ -381,7 +381,7 @@ input {
 .safe-button-sm {
   min-height: var(--safe-touch);
   padding: 0 26rpx;
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
 }
 
 .safe-active {
@@ -401,7 +401,7 @@ input {
   background: var(--safe-primary-soft);
   color: var(--safe-primary);
   font-size: 34rpx;
-  font-weight: 900;
+  font-weight: var(--p3-fw-semibold);
 }
 
 .safe-icon-round {
@@ -436,8 +436,8 @@ input {
   border-radius: var(--safe-radius-pill);
   background: var(--safe-primary-soft);
   color: var(--safe-primary-deep);
-  font-size: 24rpx;
-  font-weight: 700;
+  font-size: var(--p3-text-caption);
+  font-weight: var(--p3-fw-medium);
 }
 
 .safe-tag-orange {
@@ -476,7 +476,7 @@ input {
   display: block;
   color: var(--safe-title);
   font-size: 28rpx;
-  font-weight: 800;
+  font-weight: var(--p3-fw-medium);
   line-height: 1.42;
 }
 
@@ -484,14 +484,14 @@ input {
   display: block;
   margin-top: 6rpx;
   color: var(--safe-muted);
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
   line-height: 1.45;
 }
 
 .safe-list-arrow {
   color: var(--safe-primary-deep);
   font-size: 34rpx;
-  font-weight: 800;
+  font-weight: var(--p3-fw-medium);
 }
 
 .safe-section-row {
@@ -547,7 +547,7 @@ input {
   display: block;
   margin: 18rpx 0 8rpx;
   color: var(--safe-muted);
-  font-size: 24rpx;
+  font-size: var(--p3-text-caption);
   line-height: 1.5;
   text-align: center;
 }
@@ -774,10 +774,10 @@ input {
   justify-content: center;
   box-sizing: border-box;
   width: auto;
-  min-height: 84rpx;
+  min-height: 88rpx;
   margin: 0;
-  /* Figma P3/Chip 的描边计入布局：9/16 内边距 + 1px 描边（选中 1.5px） */
-  padding: 20rpx 34rpx;
+  /* Figma P3/Chip 的描边计入布局：11/17 内边距 + 1px 描边（选中 1.5px），热区 >= 88rpx */
+  padding: 22rpx 34rpx;
   border-radius: var(--p3-radius-pill);
   background: var(--p3-surface);
   box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
@@ -788,8 +788,8 @@ input {
 }
 
 .p3-chip--selected {
-  min-height: 86rpx;
-  padding: 21rpx 35rpx;
+  min-height: 88rpx;
+  padding: 22rpx 35rpx;
   background: var(--p3-soft);
   box-shadow: inset 0 0 0 3rpx var(--p3-primary);
   color: var(--p3-primary);
@@ -813,9 +813,9 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 84rpx;
+  min-height: 88rpx;
   margin: 0;
-  padding: 18rpx 8rpx;
+  padding: 20rpx 8rpx;
   border-radius: var(--p3-radius-tile);
   background: transparent;
   font-size: 32rpx;

@@ -12,7 +12,7 @@
 
     <view wx:if="{{privacyNoticeVisible}}" class="home-privacy" aria-label="首次隐私说明">
       <text class="home-privacy__title">使用前，先了解记录与隐私</text>
-      <text class="home-privacy__copy">不登录也能先分诊和做微动作；登录后的记录会与账号关联，用于反馈与复盘。这里不做诊断，也不提供实时监护或紧急救助。点“知道了”不代表同意研究等可选用途。</text>
+      <text class="home-privacy__copy">不登录也能先按眼下画面挑一张 3 分钟小动作；登录后的记录仅用于你的个人复盘与模式图谱，随时可在「档案」导出或自助注销。这里不做医学诊断，也不提供实时人工值班。</text>
       <view class="home-privacy__actions">
         <button class="p3-link" bindtap="openPrivacyNotice">查看隐私说明</button>
         <button class="p3-btn p3-btn--secondary home-privacy__ok" bindtap="acknowledgePrivacyNotice">知道了</button>

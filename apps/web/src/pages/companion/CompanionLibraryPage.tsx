@@ -45,6 +45,8 @@ interface SceneClusterOption {
 }
 
 const ALLOWED_TABS: readonly LibraryTab[] = ["cards", "stories", "phrases"];
+const INITIAL_VISIBLE_CARDS = 16;
+const CARDS_PAGE_STEP = 16;
 
 // 7 个高频育儿场景簇白话短名（与小程序「此刻」「练习」「知识卡」同口径，不向家长露出内部编码）
 const SCENE_CLUSTERS: readonly SceneClusterOption[] = [
@@ -258,6 +260,7 @@ export function CompanionLibraryPage() {
 
   // Single-column active reader items
   const [selectedCardId, setSelectedCardId] = useState<string>(() => params.get("card") || params.get("id") || "");
+  const [visibleCardCount, setVisibleCardCount] = useState<number>(INITIAL_VISIBLE_CARDS);
   const [cardNextSteps, setCardNextSteps] = useState<ContentNextStepItem[]>([]);
   const [selectedStoryId, setSelectedStoryId] = useState<string>(() => {
     const id = params.get("id") || "";
@@ -488,6 +491,18 @@ export function CompanionLibraryPage() {
     });
   }, [cards, activeCluster, searchQuery]);
 
+  // 切换筛选簇、搜索词或阅读分区时重置为首批 16 张知识卡
+  useEffect(() => {
+    setVisibleCardCount(INITIAL_VISIBLE_CARDS);
+  }, [activeCluster, searchQuery, activeTab]);
+
+  const visibleCards = useMemo(
+    () => filteredCards.slice(0, visibleCardCount),
+    [filteredCards, visibleCardCount],
+  );
+  const remainingCardCount = Math.max(0, filteredCards.length - visibleCards.length);
+  const isCardsCatalogGrid = !loading && !errorMessage && activeTab === "cards" && !selectedCard;
+
   const filteredStories = useMemo(() => {
     const kw = searchQuery.trim().toLowerCase();
     return stories.filter((item) => {
@@ -609,7 +624,7 @@ export function CompanionLibraryPage() {
         </AppLink>
       }
     >
-      <div className="cp-lib-column">
+      <div className={`cp-lib-column${isCardsCatalogGrid ? " cp-lib-column--catalog" : ""}`}>
         {/* 顶部分类切换 + 7 簇单行横滑筛选 */}
         <section className="cp-lib-panel" aria-label="科普精读筛选">
           <nav className="cp-lib-tabs" aria-label="阅读分区">
@@ -847,25 +862,43 @@ export function CompanionLibraryPage() {
                 <p className="cp-lib-muted">这一筛选下暂时没有匹配的知识卡，可以清空搜索词或切回「全部」。</p>
               </div>
             ) : (
-              filteredCards.map((card) => (
-                <article key={card.id} className="cp-lib-item">
-                  <button
-                    type="button"
-                    className="cp-lib-item-btn"
-                    onClick={() => openCardReader(card)}
-                  >
-                    <div className="cp-lib-meta-row">
-                      <span className="cp-lib-badge">{card.clusterLabel}</span>
-                      <span className="cp-lib-meta-text">{card.category}</span>
-                    </div>
-                    <h3 className="cp-lib-item-title">{card.title}</h3>
-                    <p className="cp-lib-item-excerpt">
-                      {card.handNote || (card.body.length > 86 ? `${card.body.slice(0, 86)}…` : card.body)}
+              <>
+                <div className="cp-lib-cards-grid">
+                  {visibleCards.map((card) => (
+                    <article key={card.id} className="cp-lib-item">
+                      <button
+                        type="button"
+                        className="cp-lib-item-btn"
+                        onClick={() => openCardReader(card)}
+                      >
+                        <div className="cp-lib-meta-row">
+                          <span className="cp-lib-badge">{card.clusterLabel}</span>
+                          <span className="cp-lib-meta-text">{card.category}</span>
+                        </div>
+                        <h3 className="cp-lib-item-title">{card.title}</h3>
+                        <p className="cp-lib-item-excerpt">
+                          {card.handNote || (card.body.length > 86 ? `${card.body.slice(0, 86)}…` : card.body)}
+                        </p>
+                        <span className="cp-lib-item-cta">展开单栏精读 →</span>
+                      </button>
+                    </article>
+                  ))}
+                </div>
+                {remainingCardCount > 0 ? (
+                  <div className="cp-lib-more">
+                    <p className="cp-lib-muted">
+                      已展示 {visibleCards.length} / {filteredCards.length} 篇
                     </p>
-                    <span className="cp-lib-item-cta">展开单栏精读 →</span>
-                  </button>
-                </article>
-              ))
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      onClick={() => setVisibleCardCount((prev) => prev + CARDS_PAGE_STEP)}
+                    >
+                      展开更多知识卡（还剩 {remainingCardCount} 篇）
+                    </button>
+                  </div>
+                ) : null}
+              </>
             )}
           </section>
         ) : null}

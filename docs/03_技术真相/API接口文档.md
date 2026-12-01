@@ -249,12 +249,14 @@ F21 补充：`/healthz` 是公开最小探针；`/healthz/deep` 和 `/readyz` �
 
 响应在原记录字段外增加`receipt`：包含当天本地日期、今日第几次、今日/近七天描述性均值、两条以内支持性文字、练习入口可用状态和非诊断边界。它只描述用户自己的记录，不判断变好、变差或疗效。
 
+支持可选 `Idempotency-Key` 请求头或 `client_submission_id` 请求字段，请求头优先。同一登录用户、提交标识和内容首次保存返回 201，重试返回原响应和 200，不重复写入温度或风险记录；相同标识用于不同内容返回 409 `idempotency_conflict`。不提供标识时保持原创建行为。
+
 请求字段：
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `user_id` | string | 生产必填 | 匿名用户 ID，开发环境可缺省为 `demo-parent` |
-| `intensity_level` | integer | 是 | 1-10 的情绪强度 |
+| `intensity_level` | integer | 是 | 0-10 的情绪强度 |
 | `valence_level` | integer | 否 | 1-10 的愉悦度/不愉悦度观察，只作自我观察 |
 | `arousal_level` | integer | 否 | 1-10 的身体唤起水平观察，只作自我观察 |
 | `control_level` | integer | 否 | 1-10 的可控感观察，只作自我观察 |
@@ -2778,7 +2780,7 @@ canonical v1 按字段名排序，保留显式空值，时间字段归一为 UTC
 - 温度计刻度：`GET /api/thermometer-anchors` 不要求登录，登录时额外返回 `mine`；`PUT /api/thermometer-anchors/me` 要登录，level 0–10、每条文字最多 40 字、最多 3 条，存 `records.module_type=thermometer_anchor`，每人只留一条，审计只记条数。
 - 个人基线：`GET /api/insights/baseline` 要登录；第一条温度计记录满 14 天且近 28 天至少 6 条才返回 `available=true`，给出中位数、Q1、Q3；否则返回还差的天数和条数。
 - 同场景人数：以本页 W4-01 小节为准，现为免登录七簇30天滚动统计，保留10人隐私阈值，不输出个人记录。
-- 深度报告：`GET /api/deep-report/preview`、`POST /api/deep-report`、`GET /api/deep-report/latest` 要登录；30 天内至少 8 条日记才可生成，各节有独立门槛；同一天重复 POST 返回同一份快照，快照存 `records.module_type=deep_report`；高风险时第一节为支持信息。生产环境在 `COMMERCE_ENABLED` 打开前三个接口返回 404，没有权益时 POST 返回 403 `entitlement_required`。
+- 深度报告：`GET /api/deep-report/preview`、`POST /api/deep-report`、`GET /api/deep-report/latest` 要登录；近 30 天有效记录少于 3 条为 `locked`，3–6 条为 `initial_preview`，至少 7 条为 `deepened`；有效记录由日记、温度计和独立分诊记录按后端规则汇总，首页进度与预览共用口径。各节仍有独立门槛；同一天重复 POST 返回同一份快照，快照存 `records.module_type=deep_report`；高风险时第一节为支持信息。生产环境在 `COMMERCE_ENABLED` 打开前三个接口返回 404，没有权益时 POST 返回 403 `entitlement_required`。
 - 付费：`COMMERCE_ENABLED` 默认 0，关闭时全部 `/api/commerce/*` 返回 404。`GET /api/commerce/skus`、`POST /api/commerce/orders`、`GET /api/commerce/orders/<id>`、`GET /api/commerce/entitlements/me`、`POST /api/commerce/notify/wechat-virtual`、`POST /api/commerce/mock/pay`（仅非生产）、`POST /api/commerce/orders/<id>/refund`（仅 admin）。金额只按 `content/commerce_skus.json` 计算；订单状态只允许 created→paid→delivered 和 paid/delivered→refunded、created→closed；支付通知按 `out_trade_no` 幂等，重复通知不重复发货。
 - 内容分流：`GET /api/content-map/next-step?id=类型:编号` 不要求登录，只返回已发布条目的下一步；`risk_level=high` 返回空列表；编号格式为 `card:`、`course:`、`video:`、`article:`、`story:`、`worksheet:`。
 - 数据库：新增 `orders`、`entitlements` 两张表，显式迁移 `2026_11_08_079`；生产迁移仍需负责人单独执行，未加进 `REQUIRED_HEALTH_TABLES`。

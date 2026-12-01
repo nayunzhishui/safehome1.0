@@ -13,6 +13,13 @@ from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user
 from routes.utils import fail, ok
 from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
 from services.unified_risk_engine import evaluate_and_persist
+from services.idempotency_service import (
+    IdempotencyConflictError,
+    IdempotencyValidationError,
+    canonical_request_hash,
+    reserve_idempotency,
+    store_idempotency_response,
+)
 
 
 bp = Blueprint("emotion_thermometer", __name__, url_prefix="/api/emotion-thermometer")
@@ -152,6 +159,8 @@ def _build_receipt(conn, user_id: str, record: dict) -> dict:
 @bp.post("")
 def create_emotion_thermometer_record():
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求正文必须是JSON对象。", status=400)
     try:
         user_id = resolve_actor_user_id(payload=payload)
     except AuthError as exc:
@@ -188,9 +197,38 @@ def create_emotion_thermometer_record():
         created_at = _local_datetime(created_at).astimezone(timezone.utc).isoformat()
     except (TypeError, ValueError):
         return fail("invalid_created_at", "created_at 必须是有效的ISO时间", status=400)
+    submission_id = str(request.headers.get("Idempotency-Key") or payload.get("client_submission_id") or "").strip()
+    try:
+        request_hash = canonical_request_hash(
+            actor_id=user_id, endpoint="POST /api/emotion-thermometer", version="v1",
+            payload={
+                "intensity_level": level, "valence_level": valence_level,
+                "arousal_level": arousal_level, "control_level": control_level,
+                "emotion_label": emotion_label, "brief_text": brief_text,
+                "scene_cluster": payload.get("scene_cluster"),
+                "created_at": created_at if payload.get("created_at") else None,
+            },
+        ) if submission_id else None
+    except IdempotencyValidationError as exc:
+        return fail(exc.code, exc.message, status=400)
     record_id = new_id("thermo")
     with get_connection() as conn:
         ensure_user(conn, user_id, payload.get("nickname"))
+        if submission_id:
+            try:
+                reservation = reserve_idempotency(
+                    conn, actor_id=user_id, endpoint="POST /api/emotion-thermometer",
+                    idempotency_key=submission_id, request_hash=request_hash,
+                    resource_type="emotion_thermometer", resource_id=record_id,
+                )
+            except IdempotencyValidationError as exc:
+                return fail(exc.code, exc.message, status=400)
+            except IdempotencyConflictError:
+                return fail("idempotency_conflict", "该提交标识已用于另一份请求。", status=409)
+            if not reservation.created:
+                if reservation.response is None:
+                    return fail("idempotency_state_conflict", "原提交结果不可用。", status=409)
+                return ok(reservation.response)
         risk_result = evaluate_and_persist(conn, user_id, {
             "text": [emotion_label, brief_text], "temperature": level,
             "scene_cluster": payload.get("scene_cluster"),
@@ -221,11 +259,13 @@ def create_emotion_thermometer_record():
         row = conn.execute("SELECT * FROM emotion_thermometer WHERE id = ?", (record_id,)).fetchone()
         record = row_to_dict(row)
         record["receipt"] = _build_receipt(conn, user_id, record)
+        record["risk_level"] = risk_result["risk_level"]
+        record["risk_assessment"] = risk_result
+        if risk_result.get("risk_level") == "high":
+            record["safe_response"] = risk_result.get("safe_response")
+        if submission_id:
+            store_idempotency_response(conn, idempotency_record_id=reservation.id, response=record, response_status=201)
         conn.commit()
-    record["risk_level"] = risk_result["risk_level"]
-    record["risk_assessment"] = risk_result
-    if risk_result.get("risk_level") == "high":
-        record["safe_response"] = risk_result.get("safe_response")
     return ok(record, status=201)
 
 

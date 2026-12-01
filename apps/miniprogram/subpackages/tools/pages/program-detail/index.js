@@ -19,7 +19,7 @@ const SUBMITTED_TEXT = {
 };
 const REVIEW_TEXT = {
   pilot_approved: "研究、心理、伦理三方已批准",
-  production_approved: "项目负责人决定开放，研究、心理、伦理审核待完成",
+  production_approved: "当前专题仍在审核筹备中，完成后开放",
   pilot_draft: "草案，待研究、心理、伦理审核",
 };
 

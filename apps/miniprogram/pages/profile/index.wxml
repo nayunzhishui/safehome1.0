@@ -13,7 +13,6 @@
       <view class="profile-hero__copy">
         <text class="profile-hero__name" role="heading" aria-level="1">{{user.nickname}}</text>
         <text class="profile-hero__meta">{{user.metaText}}</text>
-        <status-pill class="profile-hero__pill" label="{{user.growthLevel}}" tone="success" />
       </view>
     </view>
   </view>

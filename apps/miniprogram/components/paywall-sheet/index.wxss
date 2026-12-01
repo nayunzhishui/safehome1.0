@@ -111,6 +111,22 @@
   border-bottom: 0;
 }
 
+.paywall__module-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.paywall__module-num {
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--p3-primary);
+  flex-shrink: 0;
+}
+
 .paywall__module-title {
   font-size: 28rpx;
   line-height: 42rpx;

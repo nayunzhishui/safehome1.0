@@ -3499,13 +3499,19 @@ h2.cp-card-title {
   padding-top: 8px;
 }
 
-/* 科普精读单栏静心阅读（max-width: 680px） */
+/* 科普精读单栏静心阅读（max-width: 680px）；知识卡目录在桌面端 >=960px 舒展为双列编辑部网格 */
 .cp-lib-column {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
   display: grid;
   gap: 20px;
+}
+
+@media (min-width: 960px) {
+  .cp-lib-column--catalog {
+    max-width: 980px;
+  }
 }
 
 .cp-lib-panel,
@@ -3649,6 +3655,60 @@ h2.cp-card-title {
 .cp-lib-list {
   display: grid;
   gap: 16px;
+}
+
+.cp-lib-cards-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 960px) {
+  .cp-lib-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: stretch;
+  }
+}
+
+.cp-lib-cards-grid .cp-lib-item {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.cp-lib-cards-grid .cp-lib-item-btn {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 100%;
+  padding: 24px 26px;
+  gap: 12px;
+}
+
+.cp-lib-cards-grid .cp-lib-item-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cp-lib-cards-grid .cp-lib-item-cta {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.cp-lib-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0 4px;
+}
+
+.cp-lib-more .cp-btn {
+  min-width: 260px;
 }
 
 .cp-lib-list-head {
@@ -5460,6 +5520,22 @@ h2.cp-card-title {
   max-width: 980px;
 }
 
+[data-web-ui].landingMode .authPage > :not(.authIntro) {
+  width: 100%;
+  max-width: 420px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+
+[data-web-ui].landingMode .authPage .authForm {
+  width: 100%;
+  max-width: 420px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+
 [data-web-ui].landingMode .authIntro {
   background: var(--cp-mist);
   border: 1px solid var(--cp-teal-line);
@@ -5519,13 +5595,15 @@ h2.cp-card-title {
 }
 
 [data-web-ui].landingMode .authPage .subtitle {
-  margin: 0;
+  margin-top: 0;
+  margin-bottom: 0;
   font-size: 14px;
   line-height: 1.75;
   color: var(--cp-muted);
 }
 
 [data-web-ui].landingMode .authPage .tokenField {
+  width: 100%;
   font-size: 14px;
   font-weight: var(--cp-fw-medium);
   color: var(--cp-ink);
@@ -5533,6 +5611,8 @@ h2.cp-card-title {
 
 [data-web-ui].landingMode .authPage input:not([type="checkbox"]):not([type="radio"]),
 [data-web-ui].landingMode .authPage select {
+  width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--cp-border-strong);
   border-radius: 12px;
   background: var(--cp-surface-pure);
@@ -5548,6 +5628,8 @@ h2.cp-card-title {
 
 [data-web-ui].landingMode .authPage .primaryButton,
 [data-web-ui].landingMode .authPage .authSubmit {
+  width: 100%;
+  box-sizing: border-box;
   min-height: 44px;
   border-radius: 999px;
   background: var(--cp-primary);
@@ -5596,7 +5678,11 @@ h2.cp-card-title {
 }
 
 [data-web-ui].landingMode .authPage .authHelp {
-  margin: 0;
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+  margin: 0 auto;
   padding: 12px 18px;
   border: 1px solid var(--cp-line);
   border-radius: 14px;
@@ -5644,6 +5730,14 @@ h2.cp-card-title {
 [data-web-ui].landingMode .authLinks a:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+@media (max-width: 820px) {
+  [data-web-ui].landingMode .authPage > :not(.authIntro),
+  [data-web-ui].landingMode .authPage .authForm,
+  [data-web-ui].landingMode .authPage .authHelp {
+    max-width: none;
+  }
 }
 
 @media (max-width: 640px) {

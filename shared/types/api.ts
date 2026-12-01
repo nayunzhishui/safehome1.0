@@ -1804,6 +1804,7 @@ export interface AuthCapabilities {
 }
 
 export interface EmotionThermometerInput {
+  client_submission_id?: string;
   scene_cluster?: string;
   user_id?: ID;
   nickname?: string;

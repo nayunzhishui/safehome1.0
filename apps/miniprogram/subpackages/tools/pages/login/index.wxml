@@ -30,7 +30,7 @@
   <block wx:else>
     <view class="login-brand">
       <image class="login-brand__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
-      <text class="login-brand__name">安心陪伴</text>
+      <text class="login-brand__name">心安处</text>
       <text class="login-brand__tagline">记录、反馈与练习，陪你慢慢来</text>
     </view>
 

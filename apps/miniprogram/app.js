@@ -69,6 +69,15 @@ App({
   },
 
   logout() {
+    const userId = String((this.globalData.user || wx.getStorageSync("auth_user") || {}).id || "");
+    const cacheKeys = ["safehome_saved_pattern_snapshots", "safehome_peer_resonance", "safehome_gentle_reminder_once"];
+    if (userId) cacheKeys.push(`safehome_saved_pattern_snapshots:${userId}`, `safehome_peer_resonance:user:${userId}`, `safehome_gentle_reminder_once:user:${userId}`);
+    try {
+      const keys = wx.getStorageInfoSync().keys || [];
+      cacheKeys.push(...keys.filter((key) => key.startsWith("safehome_saved_pattern_snapshots:")
+        || key.startsWith("safehome_peer_resonance:user:") || key.startsWith("safehome_gentle_reminder_once:user:")));
+    } catch (error) {}
+    cacheKeys.forEach((key) => wx.removeStorageSync(key));
     this.globalData.token = "";
     this.globalData.user = null;
     wx.removeStorageSync("auth_token");

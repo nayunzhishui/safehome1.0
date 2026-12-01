@@ -156,10 +156,12 @@
 }
 
 .micro-step__num {
-  flex: 0 0 40rpx;
+  flex: 0 0 48rpx;
   color: var(--p3-primary);
   font-family: var(--p3-font-serif-text);
-  font-size: 32rpx;
+  font-size: 30rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 52rpx;
 }
 

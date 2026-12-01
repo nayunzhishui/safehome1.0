@@ -1,5 +1,6 @@
 const { getAnonymousUserId } = require("./userIdentity");
 const { DEFAULT_CLOUD_CONFIG, getCloudConfig } = require("./cloudConfig");
+const { captureAuthSession, isCurrentAuthSession } = require("../utils/authGuard");
 
 const DEFAULT_CONTAINER_SERVICE = DEFAULT_CLOUD_CONFIG.containerService;
 const DEFAULT_CLOUD_ENV_ID = DEFAULT_CLOUD_CONFIG.cloudEnvId;
@@ -66,7 +67,7 @@ const ERROR_MESSAGES_BY_CODE = {
   wechat_phone_config_missing: "手机号快捷登录尚未开通，请使用微信一键登录或账号密码登录。",
   wechat_phone_config_invalid: "手机号快捷登录暂不可用，请使用其他登录方式。",
   wechat_phone_exchange_failed: "手机号验证未完成，请稍后重新授权或使用其他登录方式。",
-  wechat_phone_permission_denied: "手机号登录暂不可用，请使用其他登录方式；平台权限需要项目负责人确认。",
+  wechat_phone_permission_denied: "手机号登录暂不可用，请使用微信或账号登录。",
   wechat_phone_invalid: "微信没有返回有效手机号，请重新授权。",
   wechat_service_unavailable: "微信服务暂时没有响应，请稍后重试。",
   wechat_network_unavailable: "服务器暂时无法连接微信服务，请稍后重试或使用账号密码登录。",
@@ -711,9 +712,11 @@ function createSafeHomeApi(options = {}) {
     },
 
     createEmotionThermometer(data) {
+      const idempotencyKey = data.client_submission_id || "";
       return request(API_ENDPOINTS.emotionThermometer, {
         method: "POST",
         data: withDefaultUser(data),
+        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
         requiresAuth: true,
       });
     },
@@ -1166,12 +1169,16 @@ function createSafeHomeApi(options = {}) {
     const submit = client[name];
     if (typeof submit !== "function") return;
     client[name] = async (...args) => {
+      const session = captureAuthSession();
       const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
       const page = pages[pages.length - 1];
       if (!page) throw { code: "consent_required", message: "请在对应功能页面阅读知情说明后再提交。" };
       const { ensureServiceConsent } = require("../utils/serviceConsent");
       if (!await ensureServiceConsent(page, client, feature)) {
         throw { code: "consent_declined", message: "尚未同意本功能的数据处理说明，本次内容未提交。" };
+      }
+      if (!isCurrentAuthSession(session)) {
+        throw { code: "auth_session_changed", message: "登录状态已变化，请重新打开页面。" };
       }
       return submit(...args);
     };

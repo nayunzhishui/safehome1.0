@@ -367,6 +367,7 @@ Page({
   },
 
   onShow() {
+    if (this.pieCanvasRect) this.refreshPieCanvasRect();
     if (this.data.perfectionismGuidedMode && isLoggedIn()) {
       this.syncPerfectionismFromCloud();
     }
@@ -376,12 +377,35 @@ Page({
     this.cleanupTimersAndAudio();
   },
 
+  onPageScroll(event) {
+    const scrollTop = Number(event.scrollTop) || 0;
+    if (this.pieCanvasRect) this.pieCanvasRect.top -= scrollTop - (this._pieScrollTop || 0);
+    this._pieScrollTop = scrollTop;
+    if (!this.pieCanvasRect || this._pieRectTimer) return;
+    this._pieRectTimer = setTimeout(() => {
+      this._pieRectTimer = null;
+      this.refreshPieCanvasRect();
+    }, 100);
+  },
+
+  refreshPieCanvasRect() {
+    if (typeof wx.createSelectorQuery !== "function") return;
+    const scrollTop = this._pieScrollTop || 0;
+    wx.createSelectorQuery().in(this).select("#valuePieCanvas").boundingClientRect().exec((res) => {
+      const rect = res && res[0];
+      if (!rect || this._disposed) return;
+      this.pieCanvasRect = { left: rect.left, top: rect.top - ((this._pieScrollTop || 0) - scrollTop), width: rect.width, height: rect.height };
+    });
+  },
+
   onUnload() {
     this._disposed = true;
     this.cleanupTimersAndAudio();
   },
 
   cleanupTimersAndAudio() {
+    if (this._pieRectTimer) clearTimeout(this._pieRectTimer);
+    this._pieRectTimer = null;
     this.stopBreathTimer();
     this.stopGroundingTimer();
     if (this.cloudSyncTimer) {
@@ -827,15 +851,16 @@ Page({
     const touch = (event && event.touches && event.touches[0])
       || (event && event.changedTouches && event.changedTouches[0]);
     if (!touch) return null;
+    if (typeof touch.x === "number" && typeof touch.y === "number") {
+      return { x: touch.x, y: touch.y };
+    }
     if (this.pieCanvasRect && typeof touch.clientX === "number" && typeof touch.clientY === "number") {
       return {
         x: touch.clientX - this.pieCanvasRect.left,
         y: touch.clientY - this.pieCanvasRect.top,
       };
     }
-    if (typeof touch.x === "number" && typeof touch.y === "number") {
-      return { x: touch.x, y: touch.y };
-    }
+    this.refreshPieCanvasRect();
     return null;
   },
 

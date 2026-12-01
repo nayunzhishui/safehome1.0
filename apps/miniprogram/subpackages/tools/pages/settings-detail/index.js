@@ -44,7 +44,7 @@ const NOTICE_MAP = {
   },
   privacy: {
     "kicker": "隐私说明",
-    "title": "安心陪伴隐私政策",
+    "title": "心安处隐私政策",
     "version": "2026.10-privacy-v6",
     "status": "operator_details_required",
     "subtitle": "说明我们如何收集、使用和保护你的个人信息。",
@@ -60,7 +60,7 @@ const NOTICE_MAP = {
       {
         "title": "二、本服务做什么、不做什么",
         "items": [
-          "安心陪伴帮助家长记录具体的亲子互动事件，回看自己的感受，并获得支持性反馈和小练习；部分页面提供用于自我观察的测评。",
+          "心安处帮助家长记录具体的亲子互动事件，回看自己的感受，并获得支持性反馈和小练习；部分页面提供用于自我观察的测评。",
           "本服务不提供医疗诊断、心理治疗或危机干预。测评和反馈只供自我观察，不应用于诊断、人员筛选或给他人贴标签。",
           "本服务为纯自助练习工具，不提供人工心理支持或危机干预。遇到紧急情况，请立即联系当地紧急服务（如110、120）、12356心理援助热线或身边可信任的人。"
         ]
@@ -83,14 +83,7 @@ const NOTICE_MAP = {
         ]
       },
       {
-        "title": "四、需要你另行同意的用途",
-        "items": [
-          "匿名研究、模型训练、关系分析和辅助分析等用途，需要你分别单独同意，默认不勾选。不同意不影响记录、反馈和练习等基础功能。",
-          "你可以在“我的→隐私说明”中查看这些授权并随时撤回；撤回后不再按该授权处理新的数据，但不影响撤回前已经进行的处理。"
-        ]
-      },
-      {
-        "title": "五、我们如何委托处理和共享",
+        "title": "四、我们如何委托处理和共享",
         "items": [
           "我们不会出售你的个人信息，也不会把你的记录用于广告营销。",
           "为提供服务，以下服务方会在必要范围内处理你的信息：",
@@ -101,16 +94,16 @@ const NOTICE_MAP = {
         ]
       },
       {
-        "title": "六、保存期限与删除",
+        "title": "五、保存期限与删除",
         "items": [
           "我们只在实现上述目的所必需的期间保存你的信息。在你使用本服务期间，记录会一直保存，便于你回看。",
-          "你可以在“我的→隐私说明”中提交删除申请并查看处理状态。核验后，我们会删除或匿名化你的个人信息，法律法规要求保留的最少记录除外，例如依据《网络安全法》留存不少于六个月的安全日志。",
+          "你可以在“档案”发起 7 天冷静期自助注销（冷静期内随时可撤），也可以在本页下方提交删除申请并查看处理状态。核验后，我们会删除或匿名化你的个人信息，法律法规要求保留的最少记录除外，例如依据《网络安全法》留存不少于六个月的安全日志。",
           "删除后，备份中的数据会在备份周期结束后被覆盖，在此期间不会用于任何业务。",
           "退出登录、清除小程序缓存和删除服务器上的数据是三件不同的事，请按需要分别操作。"
         ]
       },
       {
-        "title": "七、未成年人保护",
+        "title": "六、未成年人保护",
         "items": [
           "本服务主要面向家长，部分学生功能面向在校学生。",
           "不满14周岁的学生，需要监护人关联账号并同意后才能使用受保护的功能；孩子本人可以拒绝或随时撤回，监护人的同意不能代替孩子的拒绝。",
@@ -118,24 +111,24 @@ const NOTICE_MAP = {
         ]
       },
       {
-        "title": "八、我们如何保护你的信息",
+        "title": "七、我们如何保护你的信息",
         "items": [
-          "我们采取身份验证、按角色和记录范围授权、操作审计和数据备份等措施；后台查看和研究导出受权限和用途限制，导出默认去除可识别信息。",
+          "我们采取身份验证、严格权限隔离、操作审计和数据备份等措施保护你的个人记录安全。",
           "小程序与服务之间的通信经由微信云托管提供的通道传输。",
           "任何安全措施都不能保证绝对安全。如果发生个人信息安全事件，我们会按法律要求及时告知你并采取补救措施。"
         ]
       },
       {
-        "title": "九、你的权利",
+        "title": "八、你的权利",
         "items": [
           "查阅和复制：你可以在小程序中查看自己的记录；需要副本时请通过第一部分的联系方式申请。",
           "更正：发现信息有误时，可以通过第一部分的联系方式申请更正。",
-          "撤回同意：在“我的→隐私说明”中撤回可选用途的授权。",
-          "删除与注销：在“我的→隐私说明”中提交删除申请；注销账号请通过第一部分的联系方式申请。"
+          "管理连接方式：在“档案”页面可查看或撤销微信/手机号登录连接。",
+          "删除与注销：在“档案”可直接发起 7 天冷静期自助注销，也可在本页下方提交删除申请。"
         ]
       },
       {
-        "title": "十、本政策的更新",
+        "title": "九、本政策的更新",
         "items": [
           "本政策更新时，我们会在小程序内提示。涉及收集范围、使用目的或共享对象的重要变化，我们会再次征求你的同意。"
         ]
@@ -144,13 +137,13 @@ const NOTICE_MAP = {
   },
   agreement: {
     "kicker": "用户协议",
-    "title": "安心陪伴用户服务协议",
+    "title": "心安处用户服务协议",
     "subtitle": "请在使用前阅读；勾选同意后再登录或注册。",
     "sections": [
       {
         "title": "一、协议双方",
         "items": [
-          "本协议是你与安心陪伴运营者之间关于使用本小程序的约定。运营者的名称和联系方式见《隐私政策》第一部分。",
+          "本协议是你与心安处运营者之间关于使用本小程序的约定。运营者的名称和联系方式见《隐私政策》第一部分。",
           "你在登录或注册时勾选同意，即表示已阅读并同意本协议和《隐私政策》。"
         ]
       },
@@ -216,7 +209,7 @@ const NOTICE_MAP = {
   boundary: {
     kicker: "工具边界",
     title: "支持性工具，不替代现实帮助",
-    subtitle: "安心陪伴只提供记录、复盘和练习建议。",
+    subtitle: "心安处只提供记录、复盘和练习建议。",
     sections: [
       {
         title: "非诊断边界",
@@ -257,23 +250,17 @@ const NOTICE_MAP = {
   },
   about: {
     kicker: "关于",
-    title: "安心陪伴",
-    subtitle: "参考情绪调节统一方案（UP）设计的家长陪伴练习工具。",
+    title: "心安处",
+    subtitle: "家庭情绪稳态与亲子轻练习工具，参考情绪调节统一方案（UP）设计。",
     sections: [
       {
         title: "当前版本",
         items: [
-          "当前为试点版本，我们会根据使用反馈持续改进。",
+          "当前持续打磨体验，我们会根据家长使用反馈不断完善。",
         ],
       },
     ],
   },
-};
-
-const OPTIONAL_CONSENT_LABELS = {
-  research_authorization: "研究用途", anonymous_research: "去标识化研究",
-  quality_evaluation: "质量评估", model_training: "模型训练", ai_assistance: "AI辅助",
-  relationship_analysis: "关系分析", secondary_research: "后续研究",
 };
 
 const PRIVACY_STATUS_LABELS = {
@@ -322,12 +309,6 @@ Page({
     privacyNeedsLogin: false,
     privacyRequests: [],
     privacySubmitting: false,
-    consentDecisions: [],
-    consentLoading: false,
-    consentError: "",
-    consentBusy: false,
-    anonymousResearchAgreed: false,
-    anonymousResearchRecord: null,
     protectionLoading: false,
     protectionError: "",
     protectionNeedsLogin: false,
@@ -361,10 +342,9 @@ Page({
 
   onShow() {
     this._hidden = false;
-    if (this._readSession && !isCurrentAuthSession(this._readSession)) this.setData({ consentDecisions: [], anonymousResearchAgreed: false, anonymousResearchRecord: null, privacyRequests: [], protectionStatus: null, guardianChildren: [], generatedBindCode: "", bindCodeInput: "" });
+    if (this._readSession && !isCurrentAuthSession(this._readSession)) this.setData({ privacyRequests: [], protectionStatus: null, guardianChildren: [], generatedBindCode: "", bindCodeInput: "" });
     if (this.data.noticeType === "privacy") {
       this.loadPrivacyRequests();
-      this.loadConsentDecisions();
     }
     if (this.data.noticeType === "protection") {
       this.loadProtectionStatus();
@@ -434,7 +414,7 @@ Page({
       }
       this.setData({
         protectionLoading: false,
-        protectionStatus: { status: "not_applicable", statusLabel: "当前后台角色不使用参与者保护设置" },
+        protectionStatus: { status: "not_applicable", statusLabel: "当前账号无需参与者保护设置" },
         guardianChildren: [],
       });
     } catch (error) {
@@ -499,7 +479,7 @@ Page({
       title: `${actionText}受保护功能`,
       content: agreed
         ? "确认后，仍需要学生本人确认愿意继续；你的同意不能替代学生本人选择。"
-        : "撤回后，测评、研究参与、自由文本和画像等受保护功能将停止。",
+        : "撤回后，自评与成长档案功能、自由文本和画像等受保护功能将停止。",
       confirmText: actionText,
       success: (result) => {
         if (!result.confirm) return;
@@ -519,7 +499,7 @@ Page({
       title: assented ? "确认继续" : "确认暂不继续",
       content: assented
         ? "确认后可以继续当前账号允许的受保护功能。"
-        : "选择暂不继续后，测评、研究参与和画像等受保护功能会停止。",
+        : "选择暂不继续后，自评与成长档案功能、自由文本和画像等受保护功能会停止。",
       confirmText: assented ? "我愿意继续" : "暂不继续",
       success: (result) => {
         if (!result.confirm) return;
@@ -528,102 +508,6 @@ Page({
           .then(() => this.loadProtectionStatus())
           .catch((error) => this.setData({ protectionError: error.message || "本人确认没有完成。" }))
           .finally(() => this.setData({ protectionBusy: false }));
-      },
-    });
-  },
-
-  async loadConsentDecisions() {
-    const session = captureAuthSession();
-    this._readSession = session;
-    const requestId = this._consentRequestId = (this._consentRequestId || 0) + 1;
-    const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._consentRequestId && isCurrentAuthSession(session);
-    this.setData({ consentLoading: true, consentError: "", consentDecisions: [] });
-    try {
-      const result = await api.listConsentRecords();
-      if (!isCurrent()) return;
-      const latest = new Map();
-      const ordered = (result.items || []).slice().sort((a, b) =>
-        Number(b.event_version || 0) - Number(a.event_version || 0)
-        || String(b.created_at || "").localeCompare(String(a.created_at || ""))
-        || String(b.id || "").localeCompare(String(a.id || "")));
-      ordered.forEach((item) => {
-        if (OPTIONAL_CONSENT_LABELS[item.consent_type] && !latest.has(item.consent_type)) latest.set(item.consent_type, item);
-      });
-      const anonymousResearchRecord = latest.get("anonymous_research") || null;
-      const anonymousResearchAgreed = Boolean(
-        anonymousResearchRecord && (anonymousResearchRecord.agreed === true || anonymousResearchRecord.agreed === 1),
-      );
-      const consentDecisions = Array.from(latest.values())
-        .filter((item) => item.consent_type !== "anonymous_research")
-        .map((item) => ({
-          ...item, label: OPTIONAL_CONSENT_LABELS[item.consent_type], agreed: item.agreed === true || item.agreed === 1,
-        }));
-      this.setData({
-        consentLoading: false,
-        consentDecisions,
-        anonymousResearchRecord,
-        anonymousResearchAgreed,
-      });
-    } catch (error) {
-      if (!isCurrent()) return;
-      this.setData({
-        consentLoading: false,
-        anonymousResearchAgreed: false,
-        consentError: error.message || "用途决定暂时没有读取成功，请登录或重试。",
-      });
-    }
-  },
-
-  async toggleAnonymousResearch(event) {
-    if (this.data.consentBusy) return;
-    if (!isLoggedIn()) {
-      this.setData({ anonymousResearchAgreed: false });
-      wx.showToast({ title: "请先登录后再调整授权", icon: "none" });
-      return;
-    }
-    const nextAgreed = Boolean(event.detail && event.detail.value);
-    const current = this.data.anonymousResearchRecord;
-    this.setData({ consentBusy: true, consentError: "", anonymousResearchAgreed: nextAgreed });
-    try {
-      await api.createConsent({
-        consent_type: "anonymous_research",
-        agreed: nextAgreed,
-        consent_version: "2026.11-research-optin-v1",
-        purpose: "anonymous_research",
-        processor: "safehome",
-        reason: nextAgreed ? "用户在授权管理主动开启匿名研究" : "用户在授权管理主动撤回匿名研究",
-        expected_latest_id: current ? current.id : undefined,
-      });
-      await this.loadConsentDecisions();
-      wx.showToast({ title: nextAgreed ? "已开启匿名研究授权" : "已撤回匿名研究授权", icon: "none" });
-    } catch (error) {
-      this.setData({
-        anonymousResearchAgreed: Boolean(current && (current.agreed === true || current.agreed === 1)),
-        consentError: (error && error.message) || "授权状态更新失败，请稍后重试。",
-      });
-    } finally {
-      this.setData({ consentBusy: false });
-    }
-  },
-
-  withdrawOptionalConsent(event) {
-    if (this.data.consentBusy) return;
-    const item = this.data.consentDecisions.find((entry) => entry.id === event.currentTarget.dataset.id);
-    if (!item || !item.agreed) return;
-    wx.showModal({
-      title: `撤回${item.label}`,
-      content: "这会记录你对这一用途的撤回决定，不等于立即删除全部历史数据。历史资料与衍生制品的处理可通过隐私请求跟进。",
-      confirmText: "确认撤回",
-      success: (result) => {
-        if (!result.confirm) return;
-        this.setData({ consentBusy: true, consentError: "" });
-        api.createConsent({
-          consent_type: item.consent_type, consent_version: item.consent_version,
-          agreed: false, purpose: item.purpose || item.consent_type, processor: item.processor || "safehome",
-          text_hash: item.text_hash || null, expected_latest_id: item.id,
-        }).then(() => this.loadConsentDecisions())
-          .catch((error) => this.setData({ consentError: error.message || "撤回没有完成，请刷新后重试。" }))
-          .finally(() => this.setData({ consentBusy: false }));
       },
     });
   },
@@ -661,7 +545,7 @@ Page({
     if (this.data.privacySubmitting) return;
     wx.showModal({
       title: "提交删除申请",
-      content: "申请提交后不会立即删除数据，管理员或督导会先核对范围与保存规则。",
+      content: "申请提交后不会立即删除数据，我们会先核对范围与保存规则；如需 7 天冷静期自助注销，也可在「档案」直接发起。",
       editable: true,
       placeholderText: "可选：简要说明原因",
       confirmText: "提交申请",

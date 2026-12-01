@@ -40,7 +40,7 @@
     <text class="micro-label">{{card.loading ? '正在取这张卡的步骤' : '照着做三步'}}</text>
     <view class="micro-steps" role="list">
       <view wx:for="{{card.steps}}" wx:key="*this" class="micro-step" role="listitem">
-        <text class="micro-step__num" aria-hidden="true">{{index + 1}}</text>
+        <text class="micro-step__num" aria-hidden="true">0{{index + 1}}</text>
         <text class="micro-step__text">{{item}}</text>
       </view>
     </view>
