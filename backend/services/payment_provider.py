@@ -79,6 +79,7 @@ def _positive_int(value) -> int | None:
 
 class PaymentProvider:
     name = "base"
+    supports_refund = True
 
     def create_payment(self, order: dict, *, payer_openid: str | None = None) -> dict:
         """返回前端调起支付需要的参数。"""
@@ -496,13 +497,14 @@ class WechatJsapiPaymentProvider(PaymentProvider):
             "User-Agent": "SafeHome-WeChatPay-V3/1.0",
         }
         response = self._http_json_request("POST", WECHAT_V3_REFUND_URL, body_text, headers)
-        status = str((response or {}).get("status") or "PROCESSING").strip().upper()
+        raw_status = str((response or {}).get("status") or "PROCESSING").strip().upper()
+        status = "pending" if raw_status == "PROCESSING" else raw_status
         return {
             "out_trade_no": order["out_trade_no"],
             "out_refund_no": str(out_refund_no).strip(),
             "provider_refund_id": str((response or {}).get("refund_id") or "").strip() or None,
             "status": status,
-            "refunded": status in {"SUCCESS", "PROCESSING"},
+            "refunded": status == "SUCCESS",
             "provider": self.name,
         }
 
@@ -511,6 +513,7 @@ class WechatVirtualPaymentProvider(PaymentProvider):
     """小程序虚拟支付（XPay）通道骨架：强验签、5 分钟防重放、实付金额核对。"""
 
     name = "wechat_virtual"
+    supports_refund = False
 
     def __init__(
         self,

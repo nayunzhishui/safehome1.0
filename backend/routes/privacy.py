@@ -1,3 +1,4 @@
+# Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 """Privacy center endpoints for consent withdrawal and data requests."""
 
 from flask import Blueprint, current_app, request
@@ -12,6 +13,7 @@ from services.privacy_request_service import (
     cancel_participant_request,
     cancel_self_deletion,
     create_participant_delete_request,
+    execute_due_self_deletions,
     execute_privacy_request,
     export_participant_privacy_summary,
     get_participant_consent_status,
@@ -319,3 +321,24 @@ def get_self_delete_status_route():
     except AuthError as exc:
         return auth_error_response(exc)
     return ok(get_self_deletion_status(str(actor["id"])))
+
+
+@bp.post("/admin/self-delete/execute-due")
+def execute_due_self_deletions_for_admin():
+    """受控管理员执行到期自助注销；必须显式传入 dry_run。"""
+    try:
+        actor = require_role("admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict) or not isinstance(payload.get("dry_run"), bool):
+        return fail("validation_error", "dry_run必须是布尔值。", status=400)
+    try:
+        return ok(
+            execute_due_self_deletions(
+                dry_run=payload["dry_run"],
+                actor_id=str(actor["id"]),
+            )
+        )
+    except PrivacyRequestError as exc:
+        return fail(exc.code, str(exc), status=exc.status)

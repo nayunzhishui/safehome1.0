@@ -18,6 +18,8 @@ class FieldLimit:
 
 
 TEXT_LIMITS = {
+    "text": FieldLimit(5000),
+    "free_text": FieldLimit(5000),
     "scene": FieldLimit(120, 1),
     "event_description": FieldLimit(4000, 1),
     "parent_emotion": FieldLimit(80, 1),
@@ -34,6 +36,17 @@ TEXT_LIMITS = {
     "action_taken": FieldLimit(1000),
     "closed_reason": FieldLimit(1000),
 }
+
+MAX_RISK_TEXT_CHARS = 20000
+
+
+def normalize_risk_text(text: str) -> str:
+    if len(text) > MAX_RISK_TEXT_CHARS:
+        raise InputValidationError("text", f"安全检查文本最多允许 {MAX_RISK_TEXT_CHARS} 个字符")
+    return "".join(
+        chr(ord(char) - 0xFEE0) if "！" <= char <= "～" else " " if char in "\u3000\u00a0" else char
+        for char in text
+    )
 
 
 class InputValidationError(ValueError):

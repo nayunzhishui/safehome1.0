@@ -2,8 +2,8 @@
 
 The Flask route map remains the endpoint inventory source.  This script adds
 stable access, pagination, idempotency, error and compatibility metadata, then
-derives the shared TypeScript registry, parent-2c contract and Markdown
-reference from the same JSON contract.
+derives the shared TypeScript registry and parent-2c contract from the same
+JSON contract. Markdown output requires the explicit --include-docs option.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ PARENT_2C_MODULES = {
     "routes.general_growth", "routes.goals", "routes.insights", "routes.journey",
     "routes.messages", "routes.minor_safeguards", "routes.notifications", "routes.home", "routes.perfectionism",
     "routes.parent_assessments", "routes.privacy", "routes.product_events",
-    "routes.profile", "routes.progress_summary", "routes.programs", "routes.reports",
+    "routes.profile", "routes.progress_summary", "routes.programs", "routes.reports", "routes.safety",
     "routes.supportive_review", "routes.thermometer_anchors", "routes.training_plan",
 }
 PARENT_2C_INTERNAL_PATHS = re.compile(
@@ -170,6 +170,8 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
     if path.startswith("/api/research/"):
         roles = ["researcher", "supervisor", "admin"]
         return {"mode": "role", "roles": roles, "legacy_admin_token": True, "showcase_read_bypass": False}
+    if path == "/api/privacy/admin/self-delete/execute-due":
+        return {"mode": "role", "roles": ["admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
     if path.startswith("/api/privacy/admin/"):
         return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
     if path == "/api/messages" and method == "POST":
@@ -629,16 +631,18 @@ def render_markdown(contract: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def generated_files(contract: dict[str, Any], audience: str = "all") -> dict[Path, str]:
+def generated_files(contract: dict[str, Any], audience: str = "all", *, include_docs: bool = False) -> dict[Path, str]:
     parent_files = {PARENT_2C_PATH: _json_text(parent_2c_contract(contract))}
     if audience == "parent-2c":
         return parent_files
-    return {
+    files = {
         CONTRACT_PATH: _json_text(contract),
         TS_PATH: render_typescript(contract),
         **parent_files,
-        DOC_PATH: render_markdown(contract),
     }
+    if include_docs:
+        files[DOC_PATH] = render_markdown(contract)
+    return files
 
 
 @contextmanager
@@ -662,9 +666,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="fail if generated artifacts differ")
     parser.add_argument("--audience", choices=["all", "parent-2c"], default="all", help="select generated contract audience (default: all)")
+    parser.add_argument("--include-docs", action="store_true", help="also generate/check the Markdown reference outside shared/contracts")
     args = parser.parse_args()
     with _load_runtime_app() as flask_app:
-        files = generated_files(build_contract(flask_app), audience=args.audience)
+        files = generated_files(build_contract(flask_app), audience=args.audience, include_docs=args.include_docs)
         if args.check:
             stale = [str(path.relative_to(ROOT)) for path, expected in files.items() if not path.exists() or path.read_text(encoding="utf-8") != expected]
             if stale:
@@ -673,6 +678,8 @@ def main() -> int:
             print(f"API contract check passed: {len(files)} artifacts")
             return 0
         for path, content in files.items():
+            if path.exists() and path.read_text(encoding="utf-8") == content:
+                continue
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
             print(f"generated {path.relative_to(ROOT)}")

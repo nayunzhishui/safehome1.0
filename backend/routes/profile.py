@@ -510,11 +510,15 @@ def get_student_assessment():
 
 @bp.post("/risk/check")
 def check_risk():
+    from services.input_validation_service import InputValidationError
+
     payload = request.get_json(silent=True) or {}
     text = payload.get("text") or payload.get("free_text") or payload.get("raw_text") or ""
     source = payload.get("source") or "student_profile"
     try:
         return ok(check_text_risk(text, source=source))
+    except InputValidationError as exc:
+        return fail(exc.code, exc.message, status=400, details={"field": exc.field})
     except ContentLoadError as exc:
         return fail("content_load_error", str(exc), status=500)
 

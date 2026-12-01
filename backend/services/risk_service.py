@@ -12,9 +12,9 @@ import re
 from functools import lru_cache
 
 from services.content_loader import load_risk_keywords
+from services.input_validation_service import normalize_risk_text
 
 RISK_ORDER = {"low": 0, "medium": 1, "high": 2}
-MAX_RISK_TEXT_CHARS = 20_000
 DEFAULT_LOW_RISK_RESPONSE = "当前文本未命中需要人工安全复核的配置词。该结果不代表安全评估结论。"
 DEFAULT_CONTEXT_WINDOW = 18
 CONTEXT_ENGINE_VERSION = "context-v3"
@@ -44,7 +44,7 @@ def _combine_text(value: str | list[str] | None) -> str:
         combined = "\n".join(str(item) for item in value if item)
     else:
         combined = str(value)
-    return combined[:MAX_RISK_TEXT_CHARS]
+    return normalize_risk_text(combined)
 
 
 def _highest_risk(levels: list[str]) -> str:
@@ -238,19 +238,24 @@ def check_text_risk(text: str | list[str] | None, source: str = "student_profile
     from services.unified_risk_engine import evaluate_unified_risk
 
     unified = evaluate_unified_risk({"text": combined_text})
-    if risk_level == "low" and unified["risk_tier"] == "high":
+    allow_auto_feedback = allow_auto_feedback and unified["allow_auto_feedback"]
+    allow_cards = allow_cards and unified["allow_recommended_training_cards"]
+    if risk_level != "high" and unified["risk_tier"] == "high":
         risk_level = "high"
         safe_response = unified["safe_response"]
         safety_route = "urgent_human_review"
         requires_review = True
         allow_auto_feedback = allow_cards = False
+    risk_level = _highest_risk([risk_level, unified["risk_tier"]])
+    review = unified["requires_review"] or (unified["deployment_channel"] == "contracted_2b_batch" and requires_review)
     return {
         "source": source,
         "risk_assessment": unified,
         "risk_level": risk_level,
         "safety_route": safety_route,
         "matched_categories": matched_categories,
-        "requires_review": requires_review,
+        "requires_review": review,
+        "requires_human_review": review,
         "allow_auto_feedback": allow_auto_feedback,
         "allow_recommended_training_cards": allow_cards,
         "export_raw_text_by_default": False,

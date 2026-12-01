@@ -11785,6 +11785,66 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "privacy.execute_due_self_deletions_for_admin.post",
+    "method": "POST",
+    "path": "/api/privacy/admin/self-delete/execute-due",
+    "handler": "privacy.execute_due_self_deletions_for_admin",
+    "module": "routes.privacy",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "full_for_supervisor_admin",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [
+        "dry_run"
+      ],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.privacy.execute_due_self_deletions_for_admin.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [
+      "privacy_request_status"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "privacy.consent_status.get",
     "method": "GET",
     "path": "/api/privacy/consent-status",

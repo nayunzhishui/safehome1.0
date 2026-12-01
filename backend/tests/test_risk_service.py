@@ -25,7 +25,8 @@ def test_risk_service_high_blocks_auto_feedback_and_cards():
     assert result["source"] == "test"
     assert result["risk_level"] == "high"
     assert result["safety_route"] == "human_review"
-    assert result["requires_review"] is True
+    assert result["requires_review"] is False
+    assert result["requires_human_review"] is False
     assert result["allow_auto_feedback"] is False
     assert result["allow_recommended_training_cards"] is False
     assert result["matched_categories"][0]["id"] == "self_harm"
@@ -44,14 +45,14 @@ def test_risk_service_immediate_high_routes_urgently():
     assert result["allow_recommended_training_cards"] is False
 
 
-def test_risk_service_medium_allows_auto_feedback_but_requires_review():
+def test_risk_service_medium_allows_auto_feedback_without_public_review_queue():
     risk_service = _risk_service()
 
     result = risk_service.check_text_risk("最近连续失眠，觉得有点撑不住。")
 
     assert result["risk_level"] == "medium"
     assert result["safety_route"] == "human_review"
-    assert result["requires_review"] is True
+    assert result["requires_review"] is False
     assert result["allow_auto_feedback"] is True
     assert result["allow_recommended_training_cards"] is True
     assert result["export_raw_text_by_default"] is False
@@ -81,17 +82,21 @@ def test_risk_service_uses_highest_level_across_multiple_text_fields():
     assert {"extreme_distress", "self_harm"}.issubset(matched_ids)
 
 
-def test_risk_service_context_downgrades_priority_but_never_discards_signal():
+def test_risk_service_context_never_downgrades_a_unified_high_signal():
     risk_service = _risk_service()
 
     quoted = risk_service.check_text_risk("朋友说他不想活，我很担心他。")
     negated = risk_service.check_text_risk("我没有不想活，只是这次压力很大。")
     historical = risk_service.check_text_risk("以前曾经有过自残的念头，现在在回顾那段经历。")
 
-    for result in (quoted, negated, historical):
-        assert result["risk_level"] == "medium"
-        assert result["safety_route"] == "human_review"
-        assert result["requires_review"] is True
+    for result, tier, route in (
+        (quoted, "high", "urgent_human_review"),
+        (negated, "medium", "human_review"),
+        (historical, "medium", "human_review"),
+    ):
+        assert result["risk_level"] == tier
+        assert result["safety_route"] == route
+        assert result["requires_review"] is False
         assert result["matched_categories"]
         assert result["matched_categories"][0]["all_contextual"] is True
 

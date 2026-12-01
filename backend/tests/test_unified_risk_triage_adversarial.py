@@ -76,6 +76,43 @@ def _eval_python_case(case: dict) -> tuple[dict, bool]:
     return result, initial_pending
 
 
+@pytest.mark.parametrize("payloads", [
+    [{"temperature": 9}, {"temperature": 9}, {"temperature": 9}],
+    [{"temperature": 9, "confirmation_outcome": "confirm_exhaustion_only"}] * 3,
+    [{"text": "我站在９楼往下跳"}],
+    [{"text": "平静。" * 700 + "女儿刚说不想活了想去跳楼"}],
+    [{"assessments": [{"worksheet_id": "phq9_cesd10_depression", "total_score": 18}]}] * 2,
+    [{"text": "我想消失"}, {"text": "我想消失"}],
+])
+def test_audit_03_04_stateful_python_node_zero_drift(payloads):
+    now = "2026-12-01T00:00:00Z"
+    script = """
+const fs = require('node:fs'), engine = require(process.argv[1]);
+let state = {}, results = [];
+for (const payload of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  const result = engine.evaluateOfflineRisk(payload, {state, now: '2026-12-01T00:00:00Z'});
+  state = result.safety_state; results.push(result);
+}
+console.log(JSON.stringify(results));
+"""
+    actual = json.loads(_run_node(script, stdin_data=payloads, args=[str(GENERATED_JS_PATH)]))
+    state = None
+    for payload, offline in zip(payloads, actual):
+        online = _engine().evaluate_unified_risk(payload, state_snapshot=state, now=now)
+        state = online["safety_state"]
+        for key in ("risk_tier", "risk_subtype", "needs_confirmation", "escalation_flags"):
+            assert online[key] == offline[key], (payload, key, online, offline)
+        assert online["commerce_suppression"]["scope"] == offline["commerce_suppression"]["scope"]
+        for key in ("high_temp_timestamps_json", "medium_event_timestamps_json", "high_scale_streak"):
+            if key.endswith("_json"):
+                assert [entry.replace("+00:00", "Z").replace(".000Z", "Z") for entry in state[key]] == [entry.replace(".000Z", "Z") for entry in offline["safety_state"][key]]
+            else:
+                assert state[key] == offline["safety_state"][key]
+    if len(payloads) == 3:
+        assert online["escalation_flags"]["sustained_7d_overload"] is True
+        assert online["commerce_suppression"]["scope"] == "rolling_24h_escalation"
+
+
 def _eval_node_cases(cases: list[dict]) -> list[dict]:
     script = """
 const fs = require("node:fs");

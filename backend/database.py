@@ -8,7 +8,7 @@ import re
 import sqlite3
 import threading
 import uuid
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -769,7 +769,11 @@ class MySQLConnection:
         self._transaction_started = False
 
     def close(self) -> None:
-        self._connection.close()
+        connection = getattr(self, "_connection", None)
+        if connection is None:
+            return
+        self._connection = None
+        connection.close()
 
 
 def _connection_provider(conn) -> str:
@@ -918,6 +922,16 @@ def get_connection(database_path: str | Path | None = None):
         raise
     conn.row_factory = sqlite3.Row
     return conn
+
+
+@contextmanager
+def connection_scope(database_path: str | Path | None = None):
+    conn = get_connection(database_path)
+    try:
+        with conn as active_conn:
+            yield active_conn
+    finally:
+        conn.close()
 
 
 def init_db() -> None:

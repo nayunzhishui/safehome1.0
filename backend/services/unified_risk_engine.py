@@ -12,6 +12,7 @@ from threading import RLock
 from uuid import uuid4
 
 from config import DEFAULT_CONTENT_DIR, Config, effective_deployment_channel
+from services.input_validation_service import normalize_risk_text
 
 
 RULE_PATH = Path(DEFAULT_CONTENT_DIR) / "unified_risk_triage.json"
@@ -133,7 +134,7 @@ def _normalize_text(payload):
             parts.extend(str(item) for item in value if item)
         else:
             parts.append(str(value or ""))
-    return "\n".join(parts)[:2000]
+    return normalize_risk_text("\n".join(parts))
 
 
 def _state_dict(snapshot):
@@ -380,10 +381,9 @@ def _session_digest(session_id=None):
 
 def get_user_safety_state(user_id, *, now=None, conn=None, session_id=None):
     if conn is None:
-        from database import get_connection
-        with get_connection() as connection:
+        from database import connection_scope
+        with connection_scope() as connection:
             result = get_user_safety_state(user_id, now=now, conn=connection, session_id=session_id)
-            connection.commit()
             return result
     row = conn.execute("SELECT * FROM user_safety_states WHERE user_id = ?", (user_id,)).fetchone()
     state = _state_dict(dict(row) if row else {})
@@ -392,7 +392,6 @@ def get_user_safety_state(user_id, *, now=None, conn=None, session_id=None):
         state["recovery_prompt_eligible"] = True
         state["current_tier"] = "medium"
         state["active_subtype"] = "none"
-        conn.execute("UPDATE user_safety_states SET recovery_prompt_eligible = 1, current_tier = 'medium', active_subtype = 'none' WHERE user_id = ?", (user_id,))
     tier = state.get("current_tier", "low")
     subtype = state.get("active_subtype", "none") if tier == "high" else "none"
     result = _build_result(tier, subtype, [subtype] if subtype != "none" else [], False, [], {}, state, "public_2c", now)

@@ -52,7 +52,8 @@ def test_contract_inventory_and_generated_artifacts_match_flask(tmp_path, monkey
     assert len({item["operation_id"] for item in contract["endpoints"]}) == len(contract["endpoints"])
     assert builder.generated_files(contract)[builder.TS_PATH] == builder.TS_PATH.read_text(encoding="utf-8")
     assert builder.generated_files(contract)[builder.PARENT_2C_PATH] == builder.PARENT_2C_PATH.read_text(encoding="utf-8")
-    assert builder.generated_files(contract)[builder.DOC_PATH] == builder.DOC_PATH.read_text(encoding="utf-8")
+    assert builder.DOC_PATH not in builder.generated_files(contract)
+    assert builder.generated_files(contract, include_docs=True)[builder.DOC_PATH] == builder.render_markdown(contract)
 
 
 def test_parent_2c_contract_excludes_internal_endpoints():
@@ -97,7 +98,7 @@ def test_contract_cli_checks_selected_artifacts(tmp_path, monkeypatch, audience)
     assert builder.main() == 0
     files = builder.generated_files(contract, audience=audience)
     assert set(tmp_path.iterdir()) == set(files)
-    assert len(files) == (4 if audience == "all" else 1)
+    assert len(files) == (3 if audience == "all" else 1)
     monkeypatch.setattr(sys, "argv", arguments + ["--check"])
     assert builder.main() == 0
     builder.PARENT_2C_PATH.write_text("{}", encoding="utf-8")

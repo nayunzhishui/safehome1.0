@@ -25,6 +25,7 @@ from flask import current_app, has_app_context
 
 from config import Config
 from database import (
+    connection_scope,
     get_connection,
     load_content_json,
     new_id,
@@ -235,6 +236,25 @@ def _lock_order_by_id(conn, order_id: str):
     ).fetchone()
 
 
+def _refund_select_sql(where_clause: str, *, for_update: bool = False) -> str:
+    suffix = " FOR UPDATE" if for_update else ""
+    return f"SELECT {', '.join(REFUND_COLUMNS)} FROM refunds WHERE {where_clause}{suffix}"
+
+
+def _lock_refund_by_id(conn, refund_id: str):
+    return conn.execute(
+        _refund_select_sql("id = ?", for_update=_is_mysql(conn)),
+        (refund_id,),
+    ).fetchone()
+
+
+def _lock_refund_by_out_refund_no(conn, out_refund_no: str):
+    return conn.execute(
+        _refund_select_sql("out_refund_no = ?", for_update=_is_mysql(conn)),
+        (out_refund_no,),
+    ).fetchone()
+
+
 def _replay_order_response(order: dict) -> dict:
     channel = order.get("payment_channel") or order.get("provider") or "mock"
     return {
@@ -279,7 +299,7 @@ def _invoke_provider_refund(provider, order: dict, out_refund_no: str, amount_fe
 
 
 def _lookup_payer_oa_openid(user_id: str) -> str | None:
-    with get_connection() as conn:
+    with connection_scope() as conn:
         row = conn.execute("SELECT wechat_oa_openid FROM users WHERE id = ?", (user_id,)).fetchone()
     if row is None:
         return None
@@ -301,6 +321,13 @@ def create_order(
     阶段 B：不持有任何 DB 连接与审计锁调用 provider.create_payment()；
     阶段 C：短事务回写 created + prepay_id（或失败标 prepay_failed）并记录审计链。
     """
+    if provider is not None and getattr(provider, "supports_refund", True) is False:
+        raise CommerceError(
+            "channel_refund_not_ready",
+            "Refunds are not ready for this payment channel.",
+            status=503,
+        )
+
     from services.unified_risk_engine import get_user_safety_state
 
     suppression = get_user_safety_state(user_id)["commerce_suppression"]
@@ -332,7 +359,7 @@ def create_order(
 
     # 1. 同用户同 Idempotency-Key 建单强制幂等返回原单（不新建、不误报已购冲突）
     if idem_key is not None:
-        with get_connection() as conn:
+        with connection_scope() as conn:
             existing_row = conn.execute(
                 _order_select_sql("user_id = ? AND client_idempotency_key = ?"),
                 (user_id, idem_key),
@@ -364,7 +391,7 @@ def create_order(
     amount_fen = int(sku["price_fen"])
 
     # 阶段 A：短事务写入 pending_prepay 并立刻 commit，绝不持连接与审计锁调用外部支付接口
-    with get_connection() as conn:
+    with connection_scope() as conn:
         _begin_write_transaction(conn)
         try:
             conn.execute(
@@ -418,7 +445,7 @@ def create_order(
         )
     except Exception as exc:
         fail_ts = now_iso()
-        with get_connection() as conn:
+        with connection_scope() as conn:
             _begin_write_transaction(conn)
             conn.execute(
                 "UPDATE orders SET status = 'prepay_failed', updated_at = ? "
@@ -452,7 +479,7 @@ def create_order(
     # 阶段 C：短事务回写 created + prepay_id 并记录审计链
     prepay_id = str((payment or {}).get("prepay_id") or "").strip() or None
     done_ts = now_iso()
-    with get_connection() as conn:
+    with connection_scope() as conn:
         _begin_write_transaction(conn)
         conn.execute(
             "UPDATE orders SET status = 'created', prepay_id = ?, updated_at = ? "
@@ -495,7 +522,7 @@ def _is_order_expired(order: dict, current: str) -> bool:
 
 
 def get_order_payment_channel(order_id: str) -> str | None:
-    with get_connection() as conn:
+    with connection_scope() as conn:
         row = conn.execute(
             "SELECT payment_channel, provider FROM orders WHERE id = ?",
             (order_id,),
@@ -506,7 +533,7 @@ def get_order_payment_channel(order_id: str) -> str | None:
 
 
 def get_order(user_id: str, order_id: str) -> dict | None:
-    with get_connection() as conn:
+    with connection_scope() as conn:
         row = conn.execute(
             _order_select_sql("id = ? AND user_id = ?"),
             (order_id, user_id),
@@ -616,7 +643,8 @@ def _ensure_pending_refund_row(
     existing = conn.execute(
         f"SELECT {', '.join(REFUND_COLUMNS)} FROM refunds "
         "WHERE order_id = ? AND status IN ('pending', 'succeeded') "
-        "ORDER BY created_at ASC LIMIT 1",
+        "ORDER BY created_at ASC LIMIT 1"
+        + (" FOR UPDATE" if _is_mysql(conn) else ""),
         (order["id"],),
     ).fetchone()
     if existing is not None:
@@ -677,7 +705,7 @@ def handle_payment_success(
         json.dumps(raw_payload or {}, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()[:16]
 
-    with get_connection() as conn:
+    with connection_scope() as conn:
         _begin_write_transaction(conn)
         row = _lock_order_by_trade_no(conn, out_trade_no)
         if row is None:
@@ -939,7 +967,7 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
     clean_reason = str(reason or "").strip()
 
     # 阶段 A：短事务登记或复用 refunds(status='pending') 并立刻 commit 释放连接与锁
-    with get_connection() as conn:
+    with connection_scope() as conn:
         _begin_write_transaction(conn)
         row = _lock_order_by_id(conn, order_id)
         if row is None:
@@ -959,6 +987,14 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
         if not refundable:
             conn.rollback()
             raise CommerceError("order_not_refundable", "当前订单状态不能退款。", status=409)
+
+        if provider is not None and getattr(provider, "supports_refund", True) is False:
+            conn.rollback()
+            raise CommerceError(
+                "channel_refund_not_ready",
+                "Refunds are not ready for this payment channel.",
+                status=503,
+            )
 
         refund_amount_fen = int(order.get("paid_amount_fen") or order["amount_fen"])
         refund_row = _ensure_pending_refund_row(
@@ -1016,22 +1052,87 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
 
         if isinstance(provider_result, dict):
             explicit_status = str(provider_result.get("status") or "").strip().upper()
+            provider_refund_id = (
+                str(provider_result.get("provider_refund_id") or provider_result.get("refund_id") or "").strip()
+                or None
+            )
+            if explicit_status in {"PROCESSING", "PENDING"}:
+                pending_ts = now_iso()
+                with connection_scope() as conn:
+                    _begin_write_transaction(conn)
+                    locked_order = _lock_order_by_id(conn, order_id)
+                    if locked_order is None:
+                        conn.rollback()
+                        raise CommerceError("order_not_found", "Order not found.", status=404)
+                    locked_refund = _lock_refund_by_id(conn, refund_id)
+                    if locked_refund is None:
+                        conn.rollback()
+                        raise CommerceError("refund_not_found", "Refund not found.", status=404)
+                    if locked_refund["status"] != "succeeded":
+                        conn.execute(
+                            "UPDATE refunds SET status = 'pending', "
+                            "provider_refund_id = COALESCE(?, provider_refund_id), updated_at = ? "
+                            "WHERE id = ?",
+                            (provider_refund_id, pending_ts, refund_id),
+                        )
+                        write_audit_log(
+                            conn,
+                            "commerce_refund_pending",
+                            actor_id,
+                            "order",
+                            order_id,
+                            {"out_refund_no": out_refund_no, "provider_status": "PROCESSING"},
+                        )
+                    conn.commit()
+                    updated_order = _order_dict(
+                        conn.execute(_order_select_sql("id = ?"), (order_id,)).fetchone()
+                    )
+                    updated_refund = _refund_dict(
+                        conn.execute(
+                            f"SELECT {', '.join(REFUND_COLUMNS)} FROM refunds WHERE id = ?",
+                            (refund_id,),
+                        ).fetchone()
+                    )
+                    entitlements = _load_entitlements(
+                        conn,
+                        order_id,
+                        locked_order["user_id"],
+                    )
+                return {
+                    "order": updated_order,
+                    "entitlements": entitlements,
+                    "refund": updated_refund,
+                }
             if provider_result.get("refunded") is False or explicit_status in {"FAILED", "CLOSED", "ABNORMAL"}:
                 fail_ts = now_iso()
-                with get_connection() as conn:
+                with connection_scope() as conn:
                     _begin_write_transaction(conn)
-                    conn.execute(
-                        "UPDATE refunds SET status = 'failed', updated_at = ? WHERE id = ?",
-                        (fail_ts, refund_id),
-                    )
-                    write_audit_log(
-                        conn,
-                        "commerce_refund_failed",
-                        actor_id,
-                        "order",
-                        order_id,
-                        {"out_refund_no": out_refund_no, "provider_status": explicit_status or "FAILED"},
-                    )
+                    locked_order = _lock_order_by_id(conn, order_id)
+                    if locked_order is None:
+                        conn.rollback()
+                        raise CommerceError("order_not_found", "Order not found.", status=404)
+                    locked_refund = _lock_refund_by_id(conn, refund_id)
+                    if locked_refund is None:
+                        conn.rollback()
+                        raise CommerceError("refund_not_found", "Refund not found.", status=404)
+                    if locked_refund["status"] != "succeeded":
+                        conn.execute(
+                            "UPDATE refunds SET status = 'failed', "
+                            "provider_refund_id = COALESCE(?, provider_refund_id), updated_at = ? "
+                            "WHERE id = ?",
+                            (provider_refund_id, fail_ts, refund_id),
+                        )
+                        write_audit_log(
+                            conn,
+                            "commerce_refund_failed",
+                            actor_id,
+                            "order",
+                            order_id,
+                            {
+                                "out_refund_no": out_refund_no,
+                                "provider_status": explicit_status or "FAILED",
+                            },
+                        )
                     conn.commit()
                 raise CommerceError("refund_failed", "微信退款未能完成，请核对后重试。", status=502)
 
@@ -1043,8 +1144,16 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
             str(provider_result.get("provider_refund_id") or provider_result.get("refund_id") or "").strip() or None
         )
 
-    with get_connection() as conn:
+    with connection_scope() as conn:
         _begin_write_transaction(conn)
+        locked_order = _lock_order_by_id(conn, order_id)
+        if locked_order is None:
+            conn.rollback()
+            raise CommerceError("order_not_found", "Order not found.", status=404)
+        locked_refund = _lock_refund_by_id(conn, refund_id)
+        if locked_refund is None:
+            conn.rollback()
+            raise CommerceError("refund_not_found", "Refund not found.", status=404)
         conn.execute(
             "UPDATE refunds SET status = 'succeeded', provider_refund_id = COALESCE(?, provider_refund_id), "
             "updated_at = ? WHERE id = ?",
@@ -1082,7 +1191,7 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
                 (refund_id,),
             ).fetchone()
         )
-        entitlements = _load_entitlements(conn, order_id, order["user_id"])
+        entitlements = _load_entitlements(conn, order_id, locked_order["user_id"])
 
     return {
         "order": updated_order,
@@ -1101,16 +1210,23 @@ def handle_refund_notification(
     """处理微信退款异步通知，回写 refunds.status 与订单/权益状态。"""
     normalized_status = str(refund_status or "").strip().upper()
     timestamp = now_iso()
-    with get_connection() as conn:
+    with connection_scope() as conn:
         _begin_write_transaction(conn)
-        row = conn.execute(
-            f"SELECT {', '.join(REFUND_COLUMNS)} FROM refunds WHERE out_refund_no = ?"
-            + (" FOR UPDATE" if _is_mysql(conn) else ""),
+        lookup = conn.execute(
+            "SELECT order_id FROM refunds WHERE out_refund_no = ?",
             (out_refund_no,),
         ).fetchone()
-        if row is None:
+        if lookup is None:
             conn.rollback()
             raise CommerceError("refund_not_found", "没有找到对应退款记录。", status=404)
+        order_row = _lock_order_by_id(conn, lookup["order_id"])
+        if order_row is None:
+            conn.rollback()
+            raise CommerceError("order_not_found", "Order not found.", status=404)
+        row = _lock_refund_by_out_refund_no(conn, out_refund_no)
+        if row is None:
+            conn.rollback()
+            raise CommerceError("refund_not_found", "Refund not found.", status=404)
         refund_row = _refund_dict(row)
         order_id = refund_row["order_id"]
 
@@ -1139,6 +1255,13 @@ def handle_refund_notification(
                 "order",
                 order_id,
                 {"out_refund_no": out_refund_no, "refund_status": "succeeded"},
+            )
+        elif normalized_status in {"PROCESSING", "PENDING"}:
+            conn.execute(
+                "UPDATE refunds SET status = CASE WHEN status = 'succeeded' THEN status ELSE 'pending' END, "
+                "provider_refund_id = COALESCE(?, provider_refund_id), updated_at = ? "
+                "WHERE id = ?",
+                (provider_refund_id or None, timestamp, refund_row["id"]),
             )
         elif normalized_status in {"CLOSED", "ABNORMAL", "FAILED"}:
             conn.execute(
@@ -1195,7 +1318,7 @@ def close_expired_orders(now: str | None = None) -> int:
     current = now or now_iso()
     cutoff = (datetime.fromisoformat(current) - timedelta(minutes=ORDER_TIMEOUT_MINUTES)).isoformat()
     closed_count = 0
-    with get_connection() as conn:
+    with connection_scope() as conn:
         _begin_write_transaction(conn)
         rows = conn.execute(
             "SELECT id, status, provider, payment_channel, created_at, expires_at FROM orders "
@@ -1222,7 +1345,7 @@ def list_admin_orders(limit: int = 50, status: str | None = None) -> list[dict]:
         where_sql = "WHERE status = ?"
         params.append(status_clean)
     params.append(bounded_limit)
-    with get_connection() as conn:
+    with connection_scope() as conn:
         rows = conn.execute(
             f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders {where_sql} ORDER BY created_at DESC LIMIT ?",
             tuple(params),
@@ -1231,7 +1354,7 @@ def list_admin_orders(limit: int = 50, status: str | None = None) -> list[dict]:
 
 
 def get_active_entitlements(user_id: str) -> list[dict]:
-    with get_connection() as conn:
+    with connection_scope() as conn:
         rows = conn.execute(
             f"SELECT {', '.join(ENTITLEMENT_COLUMNS)} FROM entitlements "
             "WHERE user_id = ? AND status = 'active' AND (ends_at IS NULL OR ends_at >= ?) "

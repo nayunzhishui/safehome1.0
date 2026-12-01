@@ -893,8 +893,9 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
     cards = bundle["cards"]
     diaries_by_id = {item["id"]: item for item in diaries if item.get("id")}
 
-    record_count = len(effective_records)
-    stage = _unlock_stage(record_count)
+    progress = effective_record_progress(None, effective_records=effective_records)
+    record_count = progress["record_count"]
+    stage = progress["unlock_stage"]
     sections_available = []
     if record_count >= SECTION_THRESHOLDS["scene_time"]["min_diaries"]:
         sections_available.append("scene_time")
@@ -943,9 +944,12 @@ def _preview_state_fingerprint(conn, user_id: str, end: date, commerce_enabled_f
             (SELECT MAX(updated_at) FROM user_safety_states WHERE user_id = ?) AS s_max,
             (SELECT COUNT(*) FROM risk_review_records WHERE user_id = ?) AS r_cnt,
             (SELECT COUNT(*) FROM student_profiles WHERE user_id = ? AND (risk_level = 'high' OR requires_review = 1)) AS p_cnt,
-            (SELECT COUNT(*) FROM feedback_results WHERE user_id = ? AND risk_level = 'high') AS f_cnt
+            (SELECT COUNT(*) FROM feedback_results WHERE user_id = ? AND risk_level = 'high') AS f_cnt,
+            (SELECT COUNT(*) FROM records WHERE user_id = ? AND module_type IN ('perfectionism_grid', 'triage', 'home_triage')) AS tr_cnt,
+            (SELECT MAX(updated_at) FROM records WHERE user_id = ? AND module_type IN ('perfectionism_grid', 'triage', 'home_triage')) AS tr_max,
+            (SELECT MAX(updated_at) FROM checkins WHERE user_id = ?) AS c_max
         """,
-        (user_id,) * 11,
+        (user_id,) * 14,
     ).fetchone()
     return (
         end.isoformat(),
@@ -1038,6 +1042,26 @@ def build_deep_report(user_id: str, end_date: str | None = None, conn=None) -> d
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
         bundle = _load_window_bundle(active_conn, user_id, end)
     return _snapshot_from_bundle(bundle)
+
+
+def effective_record_progress(user_id: str | None, *, conn=None, end=None, effective_records=None) -> dict:
+    """Read the shared 30-day, deduplicated diary/thermometer/triage progress."""
+    if effective_records is None:
+        if not user_id:
+            effective_records = []
+        else:
+            end = end or _today()
+            start, end = _window(end)
+            with nullcontext(conn) if conn is not None else get_connection() as active_conn:
+                effective_records = _build_effective_records(
+                    _load_diaries(user_id, start, end, conn=active_conn),
+                    _load_thermometers(user_id, start, end, conn=active_conn),
+                    _load_triage_records(user_id, start, end, conn=active_conn),
+                    _load_checkins(user_id, start, end, conn=active_conn),
+                )
+    count = len(effective_records)
+    return {"record_count": count, "initial_threshold": INITIAL_PREVIEW_THRESHOLD,
+            "deepened_threshold": DEEPENED_THRESHOLD, "unlock_stage": _unlock_stage(count)}
 
 
 def build_preview(user_id: str, *, conn=None, bypass_cache: bool = False) -> dict:

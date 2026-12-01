@@ -1,3 +1,4 @@
+# Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 """State transitions and audit history for privacy requests."""
 
 from __future__ import annotations
@@ -5,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 
 from flask import current_app, has_app_context
@@ -20,6 +22,9 @@ from services.schema_migration_service import apply_pending_schema_migrations
 
 
 SELF_DELETE_COOLING_OFF_DAYS = 7
+SELF_DELETE_SCHEDULED_STATUS = "scheduled"
+
+logger = logging.getLogger(__name__)
 
 
 PRIVACY_REQUEST_STATUSES = {"pending", "processing", "completed", "rejected", "cancelled"}
@@ -1202,6 +1207,64 @@ def _parse_utc_moment(value: datetime | str | None = None) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+def _privacy_self_delete_log(event: str, **fields) -> None:
+    logger.info(
+        json.dumps(
+            {"component": "privacy_self_delete", "event": event, **fields},
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )
+
+
+def _begin_self_delete_transaction(conn) -> None:
+    conn.commit()
+    if getattr(conn, "provider", "sqlite") == "sqlite":
+        conn.execute("BEGIN IMMEDIATE")
+
+
+def _self_delete_lock_suffix(conn) -> str:
+    return " FOR UPDATE" if getattr(conn, "provider", "sqlite") == "mysql" else ""
+
+
+def _normalize_self_delete_row(conn, row, timestamp: str) -> dict:
+    item = row_to_dict(row)
+    if item.get("status") != "cooling_off":
+        return item
+    normalized = conn.execute(
+        """
+        UPDATE privacy_self_delete_requests
+        SET status = 'scheduled', updated_at = ?
+        WHERE id = ? AND status = 'cooling_off'
+        """,
+        (timestamp, item["id"]),
+    )
+    if normalized.rowcount != 1:
+        raise PrivacyRequestError("state_conflict", "注销申请状态已变化，请稍后重试。", 409)
+    item["status"] = "scheduled"
+    item["updated_at"] = timestamp
+    return item
+
+
+def _due_self_delete_rows(
+    conn,
+    timestamp: str,
+    *,
+    limit: int | None = None,
+    for_update: bool = True,
+):
+    limit_sql = " LIMIT 1" if limit == 1 else ""
+    lock_sql = _self_delete_lock_suffix(conn) if for_update else ""
+    return conn.execute(
+        """
+        SELECT * FROM privacy_self_delete_requests
+        WHERE status IN ('scheduled', 'cooling_off') AND scheduled_delete_at <= ?
+        ORDER BY scheduled_delete_at ASC, requested_at ASC, id ASC
+        """ + limit_sql + lock_sql,
+        (timestamp,),
+    ).fetchall()
+
+
 def _tombstone_secret() -> str:
     if has_app_context():
         val = current_app.config.get("PRIVACY_TOMBSTONE_SECRET")
@@ -1211,8 +1274,10 @@ def _tombstone_secret() -> str:
 
 
 def _self_delete_payload(row: dict) -> dict:
-    status = str(row.get("status") or "none")
-    can_cancel = status == "cooling_off"
+    database_status = str(row.get("status") or "none")
+    active = database_status in {SELF_DELETE_SCHEDULED_STATUS, "cooling_off"}
+    status = "cooling_off" if active else database_status
+    can_cancel = active
     return {
         "has_request": True,
         "id": row.get("id"),
@@ -1255,16 +1320,17 @@ def request_self_deletion(
 
     with get_connection() as conn:
         apply_pending_schema_migrations(conn)
+        _begin_self_delete_transaction(conn)
         existing = conn.execute(
             """
             SELECT * FROM privacy_self_delete_requests
-            WHERE user_id = ? AND status = 'cooling_off'
+            WHERE user_id = ? AND status IN ('scheduled', 'cooling_off')
             ORDER BY requested_at DESC LIMIT 1
-            """,
+            """ + _self_delete_lock_suffix(conn),
             (user_id,),
         ).fetchone()
         if existing is not None:
-            item = _self_delete_payload(row_to_dict(existing))
+            item = _self_delete_payload(_normalize_self_delete_row(conn, existing, requested_at))
             item["already_scheduled"] = True
             return item, 200
 
@@ -1274,7 +1340,7 @@ def request_self_deletion(
             INSERT INTO privacy_self_delete_requests (
                 id, user_id, status, confirm_delete, reason,
                 requested_at, scheduled_delete_at, created_at, updated_at
-            ) VALUES (?, ?, 'cooling_off', 1, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, 'scheduled', 1, ?, ?, ?, ?, ?)
             """,
             (request_id, user_id, clean_reason, requested_at, scheduled_delete_at, requested_at, requested_at),
         )
@@ -1311,25 +1377,37 @@ def cancel_self_deletion(
     timestamp = _parse_utc_moment(now).isoformat()
     with get_connection() as conn:
         apply_pending_schema_migrations(conn)
+        _begin_self_delete_transaction(conn)
         existing = conn.execute(
             """
             SELECT * FROM privacy_self_delete_requests
-            WHERE user_id = ? AND status = 'cooling_off'
+            WHERE user_id = ?
             ORDER BY requested_at DESC LIMIT 1
-            """,
+            """ + _self_delete_lock_suffix(conn),
             (user_id,),
         ).fetchone()
         if existing is None:
+            deleted_user = conn.execute(
+                "SELECT 1 FROM users WHERE id = ? AND status = 'deleted'" + _self_delete_lock_suffix(conn),
+                (user_id,),
+            ).fetchone()
+            if deleted_user is not None:
+                raise PrivacyRequestError("state_conflict", "注销申请已执行，无法撤销。", 409)
             raise PrivacyRequestError("not_found", "当前没有处于冷静期的自助注销申请。", 404)
+        existing = _normalize_self_delete_row(conn, existing, timestamp)
+        if existing["status"] != "scheduled":
+            raise PrivacyRequestError("state_conflict", "注销申请状态已变化，无法撤销，请刷新后重试。", 409)
         request_id = existing["id"]
-        conn.execute(
+        cancellation = conn.execute(
             """
             UPDATE privacy_self_delete_requests
             SET status = 'cancelled', cancelled_at = ?, updated_at = ?
-            WHERE id = ? AND status = 'cooling_off'
+            WHERE id = ? AND status = 'scheduled'
             """,
             (timestamp, timestamp, request_id),
         )
+        if cancellation.rowcount != 1:
+            raise PrivacyRequestError("state_conflict", "注销申请状态已变化，无法撤销，请刷新后重试。", 409)
         write_audit_log(
             conn,
             "privacy_self_delete_cancelled",
@@ -1378,7 +1456,12 @@ def get_self_deletion_status(user_id: str) -> dict:
     return _self_delete_payload(row_to_dict(row))
 
 
-def execute_due_self_deletions(now: datetime | str | None = None) -> dict:
+def execute_due_self_deletions(
+    now: datetime | str | None = None,
+    *,
+    dry_run: bool = False,
+    actor_id: str | None = None,
+) -> dict:
     """Automatically execute cooling-off self-deletions whose 7-day window has elapsed.
 
     Clears personal tables, anonymizes financial orders.user_id to an irreversible tombstone,
@@ -1386,6 +1469,12 @@ def execute_due_self_deletions(now: datetime | str | None = None) -> dict:
     """
     now_dt = _parse_utc_moment(now)
     timestamp = now_dt.isoformat()
+    _privacy_self_delete_log(
+        "due_scan_started",
+        actor_id=actor_id,
+        checked_at=timestamp,
+        dry_run=dry_run,
+    )
     secret = _tombstone_secret().encode("utf-8")
     all_scopes = sorted(PRIVACY_HANDLING_SCOPES)
     ordered_tables = list(
@@ -1407,16 +1496,53 @@ def execute_due_self_deletions(now: datetime | str | None = None) -> dict:
     executed_items: list[dict] = []
     with get_connection() as conn:
         apply_pending_schema_migrations(conn)
-        rows = conn.execute(
-            "SELECT * FROM privacy_self_delete_requests WHERE status = 'cooling_off' ORDER BY scheduled_delete_at ASC"
-        ).fetchall()
-        due_rows = [
-            row_to_dict(row)
-            for row in rows
-            if _parse_utc_moment(row["scheduled_delete_at"]) <= now_dt
-        ]
-        for req in due_rows:
+        if dry_run:
+            due_rows = [row_to_dict(row) for row in _due_self_delete_rows(conn, timestamp, for_update=False)]
+            result = {
+                "executed_count": 0,
+                "executed": [],
+                "due_count": len(due_rows),
+                "would_execute": [
+                    {
+                        "request_id": item["id"],
+                        "scheduled_delete_at": item["scheduled_delete_at"],
+                    }
+                    for item in due_rows
+                ],
+                "checked_at": timestamp,
+                "dry_run": True,
+            }
+            _privacy_self_delete_log(
+                "due_scan_completed",
+                actor_id=actor_id,
+                checked_at=timestamp,
+                dry_run=True,
+                due_count=len(due_rows),
+                executed_count=0,
+            )
+            return result
+        due_count = 0
+        while True:
+            _begin_self_delete_transaction(conn)
+            due_rows = [
+                _normalize_self_delete_row(conn, row, timestamp)
+                for row in _due_self_delete_rows(conn, timestamp, limit=1)
+            ]
+            if not due_rows:
+                conn.commit()
+                break
+            req = due_rows[0]
             request_id = str(req["id"])
+            claim = conn.execute(
+                """
+                UPDATE privacy_self_delete_requests
+                SET status = 'executing', updated_at = ?
+                WHERE id = ? AND status = 'scheduled' AND scheduled_delete_at <= ?
+                """,
+                (timestamp, request_id, timestamp),
+            )
+            if claim.rowcount != 1:
+                raise PrivacyRequestError("state_conflict", "注销申请状态已变化，未执行删除，请稍后重试。", 409)
             user_id = str(req["user_id"])
             replacement = f"deleted_{_stable_hash({'request_id': request_id, 'user_id': user_id})[:16]}"
             deleted: dict[str, int] = {}
@@ -1462,15 +1588,17 @@ def execute_due_self_deletions(now: datetime | str | None = None) -> dict:
                     timestamp,
                 ),
             )
-            conn.execute(
+            completion = conn.execute(
                 """
                 UPDATE privacy_self_delete_requests
                 SET user_id = ?, reason = NULL, status = 'executed',
                     executed_at = ?, replacement_user_id = ?, proof_hash = ?, updated_at = ?
-                WHERE id = ? AND status = 'cooling_off'
+                WHERE id = ? AND status = 'executing'
                 """,
                 (replacement, timestamp, replacement, proof_hash, timestamp, request_id),
             )
+            if completion.rowcount != 1:
+                raise PrivacyRequestError("state_conflict", "注销申请状态已变化，删除事务已回滚。", 409)
             # Append-only audit trail: never UPDATE historical audit_logs rows.
             write_audit_log(
                 conn,
@@ -1497,9 +1625,21 @@ def execute_due_self_deletions(now: datetime | str | None = None) -> dict:
                     "proof_hash": proof_hash,
                 }
             )
-        conn.commit()
-    return {
+            conn.commit()
+            due_count += 1
+    result = {
         "executed_count": len(executed_items),
         "executed": executed_items,
+        "due_count": due_count,
         "checked_at": timestamp,
+        "dry_run": False,
     }
+    _privacy_self_delete_log(
+        "due_scan_completed",
+        actor_id=actor_id,
+        checked_at=timestamp,
+        dry_run=False,
+        due_count=due_count,
+        executed_count=len(executed_items),
+    )
+    return result

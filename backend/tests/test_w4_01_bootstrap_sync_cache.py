@@ -103,7 +103,7 @@ def test_bootstrap_single_connection_and_private_cache(app, owner, monkeypatch, 
     assert response.headers["Cache-Control"] == "no-store"
 
 
-def test_bootstrap_lifetime_progress_and_owner_isolation(app, owner):
+def test_bootstrap_30_day_progress_and_owner_isolation(app, owner):
     database = importlib.import_module("database")
     with database.get_connection() as conn:
         for index in range(3):
@@ -111,15 +111,15 @@ def test_bootstrap_lifetime_progress_and_owner_isolation(app, owner):
         conn.commit()
     client = app.test_client()
     data = client.get("/api/home/bootstrap", headers=owner[1]).get_json()["data"]
-    assert data["pattern_progress"] == {"record_count": 3, "initial_threshold": 3, "deepened_threshold": 7, "unlock_stage": "initial"}
+    assert data["pattern_progress"] == {"record_count": 0, "initial_threshold": 3, "deepened_threshold": 7, "unlock_stage": "locked"}
     with database.get_connection() as conn:
         base_time = datetime.now(timezone.utc) - timedelta(minutes=1)
         for index in range(4):
             recent_id = _diary(conn, owner[0], created_at=(base_time + timedelta(seconds=index)).isoformat())
         conn.commit()
     data = client.get("/api/home/bootstrap", headers=owner[1]).get_json()["data"]
-    assert data["pattern_progress"]["record_count"] == 7
-    assert data["pattern_progress"]["unlock_stage"] == "deepened"
+    assert data["pattern_progress"]["record_count"] == 4
+    assert data["pattern_progress"]["unlock_stage"] == "initial_preview"
     assert data["recent_entry"]["id"] == recent_id
     preview = client.get("/api/home/bootstrap?user_id=" + owner[0]).get_json()["data"]
     assert preview["recent_entry"] is None

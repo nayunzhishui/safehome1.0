@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import re
+import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -43,6 +44,11 @@ from services.identity_lifecycle_service import (
     verify_merge,
 )
 from services.security_control_service import record_security_event
+
+try:
+    from pymysql.err import IntegrityError as PyMySQLIntegrityError
+except ImportError:
+    PyMySQLIntegrityError = ()
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 CLOUDBASE_ACCESS_TOKEN_PATH = "/.tencentcloudbase/wx/cloudbase_access_token"
@@ -770,6 +776,167 @@ def _record_wechat_identity_conflict(conn, *, channel: str, union_user_id: str |
     conn.commit()
 
 
+def _raise_wechat_identity_conflict(
+    conn,
+    *,
+    channel: str,
+    union_user_id: str | None,
+    openid_user_id: str | None,
+) -> None:
+    _record_wechat_identity_conflict(
+        conn,
+        channel=channel,
+        union_user_id=union_user_id,
+        openid_user_id=openid_user_id,
+    )
+    raise IdentityLifecycleError(
+        "wechat_identity_conflict",
+        "微信身份标识与已有账号存在冲突，请联系人工核对。",
+        409,
+    )
+
+
+def _is_wechat_identity_unique_conflict(exc: Exception) -> bool:
+    if isinstance(exc, sqlite3.IntegrityError):
+        return True
+    if PyMySQLIntegrityError and isinstance(exc, PyMySQLIntegrityError):
+        return True
+
+    class_name = type(exc).__name__.lower()
+    message = str(exc).lower()
+    if getattr(exc, "is_unique_violation", False) or getattr(exc, "unique_violation", False):
+        return True
+    if class_name in {
+        "databaseintegrityerror",
+        "databaseuniqueconflict",
+        "databaseuniqueerror",
+        "uniqueconstraintviolation",
+        "uniqueconstrainterror",
+    }:
+        return True
+    return (
+        "unique constraint" in message
+        or "duplicate entry" in message
+        or "duplicate key" in message
+        or "1062" in message
+        or class_name == "integrityerror"
+    )
+
+
+def _recover_wechat_user_after_unique_conflict(
+    conn,
+    *,
+    openid_column: str,
+    openid: str,
+    unionid: str | None,
+    original_error: Exception,
+) -> dict:
+    """Recover the committed winner after a concurrent identity insert loses a unique race."""
+    conn.rollback()
+    clean_openid = str(openid or "").strip()
+    clean_unionid = str(unionid or "").strip() or None
+    union_row = (
+        conn.execute("SELECT * FROM users WHERE wechat_unionid = ?", (clean_unionid,)).fetchone()
+        if clean_unionid
+        else None
+    )
+    openid_row = conn.execute(
+        f"SELECT * FROM users WHERE {openid_column} = ?",
+        (clean_openid,),
+    ).fetchone()
+    union_participant = _participant_quick_login_row(conn, union_row) if union_row is not None else None
+    openid_participant = _participant_quick_login_row(conn, openid_row) if openid_row is not None else None
+
+    if (
+        union_participant is not None
+        and openid_participant is not None
+        and str(union_participant["id"]) != str(openid_participant["id"])
+    ):
+        _raise_wechat_identity_conflict(
+            conn,
+            channel=openid_column,
+            union_user_id=str(union_participant["id"]),
+            openid_user_id=str(openid_participant["id"]),
+        )
+
+    if (
+        union_participant is not None
+        and union_participant.get(openid_column)
+        and str(union_participant[openid_column]) != clean_openid
+    ):
+        _raise_wechat_identity_conflict(
+            conn,
+            channel=openid_column,
+            union_user_id=str(union_participant["id"]),
+            openid_user_id=None,
+        )
+
+    if (
+        openid_participant is not None
+        and clean_unionid
+        and openid_participant.get("wechat_unionid")
+        and str(openid_participant["wechat_unionid"]) != clean_unionid
+    ):
+        _raise_wechat_identity_conflict(
+            conn,
+            channel=openid_column,
+            union_user_id=None,
+            openid_user_id=str(openid_participant["id"]),
+        )
+
+    winner = union_participant or openid_participant
+    if winner is None:
+        raise original_error
+    return winner
+
+
+def _resolve_or_recover_wechat_user(
+    conn,
+    *,
+    openid_column: str,
+    openid: str,
+    unionid: str | None,
+    nickname: str | None,
+    avatar_url: str | None,
+    anonymous_id: str | None,
+    source: str,
+    timestamp: str,
+) -> dict:
+    try:
+        return _resolve_or_create_wechat_user(
+            conn,
+            openid_column=openid_column,
+            openid=openid,
+            unionid=unionid,
+            nickname=nickname,
+            avatar_url=avatar_url,
+            anonymous_id=anonymous_id,
+            source=source,
+            timestamp=timestamp,
+        )
+    except Exception as exc:
+        if not _is_wechat_identity_unique_conflict(exc):
+            raise
+        _recover_wechat_user_after_unique_conflict(
+            conn,
+            openid_column=openid_column,
+            openid=openid,
+            unionid=unionid,
+            original_error=exc,
+        )
+        return _resolve_or_create_wechat_user(
+            conn,
+            openid_column=openid_column,
+            openid=openid,
+            unionid=unionid,
+            nickname=nickname,
+            avatar_url=avatar_url,
+            anonymous_id=anonymous_id,
+            source=source,
+            timestamp=timestamp,
+        )
+
+
 def _resolve_or_create_wechat_user(
     conn,
     *,
@@ -937,7 +1104,7 @@ def wechat_login():
     timestamp = now_iso()
     with get_connection() as conn:
         try:
-            current = _resolve_or_create_wechat_user(
+            current = _resolve_or_recover_wechat_user(
                 conn,
                 openid_column="wechat_openid",
                 openid=openid,
@@ -1000,7 +1167,7 @@ def wechat_h5_login():
     timestamp = now_iso()
     with get_connection() as conn:
         try:
-            current = _resolve_or_create_wechat_user(
+            current = _resolve_or_recover_wechat_user(
                 conn,
                 openid_column="wechat_oa_openid",
                 openid=oa_openid,
