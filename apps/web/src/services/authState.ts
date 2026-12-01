@@ -9,6 +9,22 @@ const AUTH_TOKEN_KEY = "safehome_auth_token";
 const AUTH_USER_KEY = "safehome_auth_user";
 const PENDING_LOGOUT_KEY = "safehome_pending_logout";
 const PENDING_LOGOUT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const authSessionListeners = new Set<() => void>();
+let authSessionRevision = 0;
+
+export function subscribeAuthSession(listener: () => void): () => void {
+  authSessionListeners.add(listener);
+  return () => { authSessionListeners.delete(listener); };
+}
+
+export function getAuthSessionRevision(): number {
+  return authSessionRevision;
+}
+
+function notifyAuthSessionChanged(): void {
+  authSessionRevision += 1;
+  authSessionListeners.forEach((listener) => listener());
+}
 
 export interface AuthUser {
   id: string;
@@ -73,6 +89,7 @@ export function saveAuthSession(token: string, user: AuthUser): void {
   migrateLegacyLocalStorage();
   window.sessionStorage.setItem(AUTH_TOKEN_KEY, token);
   window.sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  notifyAuthSessionChanged();
 }
 
 export function login(token: string, user: AuthUser): void {
@@ -90,6 +107,7 @@ export function clearAuthSession(): void {
   window.localStorage.removeItem("safehome:selectedTrainingCard");
   window.localStorage.removeItem("safehome:latestTrainingRecommendation");
   window.localStorage.removeItem("safehome:threeDayLightPlan");
+  notifyAuthSessionChanged();
 }
 
 export function getPendingLogout(): PendingLogout | null {

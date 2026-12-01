@@ -7,7 +7,7 @@ from services.participant_safeguard_service import ParticipantSafeguardError, as
 from database import get_connection, json_dumps, load_content_json, new_id, now_iso, row_to_dict
 from routes.utils import auth_error_response, fail, ok, require_admin_or_owner, require_user_id
 from services.feedback_service import generate_feedback
-from services.field_crypto_service import decrypt_diary_fields
+from services.field_crypto_service import DIARY_TEXT_FIELDS, decrypt_diary_fields
 from services.card_service import list_cards
 from services.risk_review_service import create_risk_review_record, ensure_risk_review_record
 from services.risk_service import check_text_risk
@@ -26,13 +26,7 @@ def _highest_risk_level(*levels: str | None) -> str:
 
 
 def _feedback_risk_text(source_payload: dict) -> list[str | None]:
-    return [
-        source_payload.get("event_description"),
-        source_payload.get("automatic_thought"),
-        source_payload.get("behavior"),
-        source_payload.get("free_text"),
-        source_payload.get("raw_text"),
-    ]
+    return [source_payload.get(field) for field in (*DIARY_TEXT_FIELDS, "text", "free_text")]
 
 
 def _high_risk_feedback_result(risk_result: dict) -> dict:
@@ -125,7 +119,7 @@ def generate():
     if not isinstance(payload, dict):
         return fail("validation_error", "请求正文必须是JSON对象。", status=400)
     try:
-        for field in ("text", "free_text", "raw_text", "event_description", "automatic_thought", "behavior"):
+        for field in (*DIARY_TEXT_FIELDS, "text", "free_text"):
             if field in payload:
                 payload[field] = bounded_text(payload[field], field)
     except InputValidationError as exc:
@@ -162,10 +156,12 @@ def generate():
             risk_result = check_text_risk(_feedback_risk_text(source_payload), source="feedback")
         except InputValidationError as exc:
             return fail(exc.code, exc.message, status=400, details={"field": exc.field})
-        if authorized_diary_user_id is None:
-            unified = evaluate_and_persist(conn, user_id, {"text": _feedback_risk_text(source_payload)}, source_type="feedback")
-            review = unified["requires_review"] or risk_result["requires_review"]
-            risk_result.update(risk_assessment=unified, requires_review=review, requires_human_review=review)
+        unified = evaluate_and_persist(conn, user_id, {"text": _feedback_risk_text(source_payload)}, source_type="feedback")
+        review = unified["requires_review"] or risk_result["requires_review"]
+        risk_result.update(risk_assessment=unified, requires_review=review, requires_human_review=review)
+        risk_result["risk_level"] = _highest_risk_level(risk_result["risk_level"], unified["risk_level"])
+        if unified["risk_level"] == "high":
+            risk_result.update(allow_auto_feedback=False, allow_recommended_training_cards=False)
         if authorized_diary_user_id is not None:
             # Diaries are screened when saved; this only covers diaries saved
             # before that and never queues the same diary twice.

@@ -3,8 +3,8 @@
 // value_weights / judge_scales / imperfection_list / repair_records / self_check_grid。
 // 已登录：进页拉云端并与本机合并；之后编辑停稳 1.5 秒写回，带 expected_version 乐观锁，遇 409 取最新快照合并后重试一次。
 // 未登录：只用本机记录，页面如实提示“登录后可与小程序同步本工坊记录”。
-import { useEffect, useRef, useState } from "react";
-import { getUser } from "../../services/authState";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { getAuthSessionRevision, getToken, getUser, subscribeAuthSession } from "../../services/authState";
 import { DomainApiError } from "../../services/domains/httpClient";
 import {
   getPerfectionismState,
@@ -12,9 +12,10 @@ import {
   type PerfectionismCloudState,
   type PerfectionismSnapshot,
 } from "../../services/domains/parentCompanionApi";
-import { PIE_SLICE_PALETTE, rebalanceSlices, type PieSlice } from "./ValuePieWorkshop";
+import { INITIAL_NOW_SLICES, PIE_SLICE_PALETTE, rebalanceSlices, type PieSlice } from "./ValuePieWorkshop";
+import { SAFE_EXPERIMENTS } from "./MicroExperimentWorkshop";
 
-const CLOUD_META_KEY = "safehome:web:perfectionismCloud";
+const CLOUD_META_KEY = "safehome:perfectionism:sync:";
 const SYNC_DEBOUNCE_MS = 1500;
 const LIST_LIMIT = 20;
 
@@ -31,15 +32,10 @@ export interface WorkshopLocalState {
   tonightPhrases: string[];
 }
 
-export interface WorkshopCloudPatch {
-  nowSlices?: PieSlice[];
-  refereeVolume?: number;
-  worryScale?: number;
-  actualScale?: number | null;
-  tonightPhrases?: string[];
-}
+export type WorkshopCloudPatch = Partial<WorkshopLocalState>;
 
 interface CloudMeta {
+  owner_user_id: string;
   version: number;
   dirty: boolean;
   state: PerfectionismCloudState | null;
@@ -53,19 +49,29 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(Number(value) || 0)));
 }
 
-function readMeta(): CloudMeta {
+function metaKey(ownerUserId: string): string {
+  return CLOUD_META_KEY + (ownerUserId ? "user:" + encodeURIComponent(ownerUserId) : "guest");
+}
+
+function isCurrentOwner(ownerUserId: string, revision: number): boolean {
+  return getAuthSessionRevision() === revision && (getToken() ? getUser()?.id || "" : "") === ownerUserId;
+}
+
+function readMeta(ownerUserId: string): CloudMeta {
+  const empty: CloudMeta = { owner_user_id: ownerUserId, version: 0, dirty: false, state: null };
   try {
-    const raw = window.localStorage.getItem(CLOUD_META_KEY);
+    const raw = window.localStorage.getItem(metaKey(ownerUserId));
     const parsed = raw ? (JSON.parse(raw) as Partial<CloudMeta>) : {};
-    return { version: Math.max(0, Number(parsed.version) || 0), dirty: Boolean(parsed.dirty), state: parsed.state || null };
+    if (parsed.owner_user_id !== ownerUserId) return empty;
+    return { owner_user_id: ownerUserId, version: Math.max(0, Number(parsed.version) || 0), dirty: Boolean(parsed.dirty), state: parsed.state || null };
   } catch {
-    return { version: 0, dirty: false, state: null };
+    return empty;
   }
 }
 
 function writeMeta(meta: CloudMeta): void {
   try {
-    window.localStorage.setItem(CLOUD_META_KEY, JSON.stringify(meta));
+    window.localStorage.setItem(metaKey(meta.owner_user_id), JSON.stringify(meta));
   } catch {
     // 本机存储失败不影响工坊使用。
   }
@@ -145,13 +151,16 @@ export function patchFromCloud(state: PerfectionismCloudState, currentSlices: Pi
   return patch;
 }
 
-async function pushWithRetry(state: PerfectionismCloudState, version: number): Promise<PerfectionismSnapshot> {
+async function pushWithRetry(state: PerfectionismCloudState, version: number, ownerUserId: string, revision: number): Promise<PerfectionismSnapshot> {
+  if (!ownerUserId || !isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
   try {
     return await savePerfectionismState(state, version);
   } catch (error) {
     if (!(error instanceof DomainApiError) || error.status !== 409) throw error;
+    if (!isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
     const details = error.details as PerfectionismSnapshot | undefined;
     const latest = details && details.state ? details : await getPerfectionismState();
+    if (!isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
     const merged = mergeCloudAndLocal(latest.state, state);
     return savePerfectionismState(merged, latest.version);
   }
@@ -161,58 +170,80 @@ async function pushWithRetry(state: PerfectionismCloudState, version: number): P
  * 工坊云同步 hook。local 为当前工坊状态；applyPatch 用于把云端/合并结果写回页面状态。
  */
 export function usePerfectionismCloudSync(local: WorkshopLocalState, applyPatch: (patch: WorkshopCloudPatch) => void): CloudSyncStatus {
+  const revision = useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
   const user = getUser();
-  const userId = user ? user.id : "";
+  const userId = getToken() && user ? user.id : "";
   const [status, setStatus] = useState<CloudSyncStatus>(userId ? "loading" : "guest");
   const hydratedRef = useRef(false);
   const skipNextPushRef = useRef(false);
   const baseRef = useRef<PerfectionismCloudState | null>(null);
   const versionRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
   const localRef = useRef(local);
   localRef.current = local;
 
   useEffect(() => {
     hydratedRef.current = false;
-    if (!userId) {
-      setStatus("guest");
-      return;
-    }
+    skipNextPushRef.current = true;
+    const meta = readMeta(userId);
+    versionRef.current = meta.version;
+    baseRef.current = meta.state;
+    const reset: WorkshopLocalState = {
+      nowSlices: INITIAL_NOW_SLICES.map((slice) => ({ ...slice })),
+      refereeVolume: 4, worryScale: 7, actualScale: null,
+      expId: SAFE_EXPERIMENTS[0].id, worryText: SAFE_EXPERIMENTS[0].defaultWorry,
+      actualText: "", tonightPhrases: [],
+    };
+    applyPatch({ ...reset, ...patchFromCloud(meta.state || emptyState(), reset.nowSlices, []) });
     let active = true;
+    const isActive = () => active && isCurrentOwner(userId, revision);
+    const cancel = () => {
+      active = false;
+      hydratedRef.current = false;
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    };
+    const unsubscribe = subscribeAuthSession(cancel);
+    if (!userId) {
+      hydratedRef.current = true;
+      setStatus("guest");
+      return () => { cancel(); unsubscribe(); };
+    }
     setStatus("loading");
-    const meta = readMeta();
     getPerfectionismState()
       .then(async (remote) => {
-        if (!active) return;
+        if (!isActive()) return;
         versionRef.current = remote.version;
         baseRef.current = remote.state;
         if (meta.dirty && meta.state) {
           const merged = mergeCloudAndLocal(remote.state, meta.state);
-          const saved = await pushWithRetry(merged, remote.version);
-          if (!active) return;
+          const saved = await pushWithRetry(merged, remote.version, meta.owner_user_id, revision);
+          if (!isActive()) return;
           versionRef.current = saved.version;
           baseRef.current = saved.state;
-          writeMeta({ version: saved.version, dirty: false, state: saved.state });
+          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: saved.state });
         } else {
-          writeMeta({ version: remote.version, dirty: false, state: remote.state });
+          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: remote.state });
         }
         skipNextPushRef.current = true;
-        applyPatch(patchFromCloud(baseRef.current || emptyState(), localRef.current.nowSlices, localRef.current.tonightPhrases));
+        applyPatch({ ...reset, ...patchFromCloud(baseRef.current || emptyState(), reset.nowSlices, []) });
         hydratedRef.current = true;
         setStatus("synced");
       })
       .catch(() => {
-        if (!active) return;
+        if (!isActive()) return;
         versionRef.current = meta.version;
         baseRef.current = meta.state;
         hydratedRef.current = true;
         setStatus("offline");
       });
     return () => {
-      active = false;
+      cancel();
+      unsubscribe();
     };
     // applyPatch 由页面稳定提供；只在账号变化时重新拉取。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [userId, revision]);
 
   const fingerprint = JSON.stringify([
     local.nowSlices.map((s) => [s.label, s.pct]),
@@ -225,26 +256,31 @@ export function usePerfectionismCloudSync(local: WorkshopLocalState, applyPatch:
   ]);
 
   useEffect(() => {
-    if (!userId || !hydratedRef.current) return;
+    if (!hydratedRef.current || !isCurrentOwner(userId, revision)) return;
     if (skipNextPushRef.current) {
       skipNextPushRef.current = false;
       return;
     }
     const next = buildCloudState(localRef.current, baseRef.current);
-    writeMeta({ version: versionRef.current, dirty: true, state: next });
+    writeMeta({ owner_user_id: userId, version: versionRef.current, dirty: true, state: next });
+    if (!userId) return;
     const timer = window.setTimeout(() => {
+      timerRef.current = null;
+      if (!isCurrentOwner(userId, revision)) return;
       setStatus("saving");
-      pushWithRetry(next, versionRef.current)
+      pushWithRetry(next, versionRef.current, userId, revision)
         .then((saved) => {
+          if (!isCurrentOwner(userId, revision)) return;
           versionRef.current = saved.version;
           baseRef.current = saved.state;
-          writeMeta({ version: saved.version, dirty: false, state: saved.state });
+          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: saved.state });
           setStatus("synced");
         })
-        .catch(() => setStatus("offline"));
+        .catch(() => { if (isCurrentOwner(userId, revision)) setStatus("offline"); });
     }, SYNC_DEBOUNCE_MS);
+    timerRef.current = timer;
     return () => window.clearTimeout(timer);
-  }, [fingerprint, userId]);
+  }, [fingerprint, userId, revision, status === "loading"]);
 
   return status;
 }

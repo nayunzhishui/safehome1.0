@@ -1,5 +1,6 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { getAuthSessionRevision, getToken, getUser, subscribeAuthSession } from "../../services/authState";
 import { CompanionMediaStrip } from "../../components/CompanionMediaStrip";
 import { CompanionShell } from "../../components/CompanionShell";
 import {
@@ -154,27 +155,38 @@ const SYNC_STATUS_TEXT: Record<CloudSyncStatus, string> = {
   offline: "暂未同步，已先保存在本机，联网后会自动补上。",
 };
 
-function loadJsonStorage<T>(key: string, fallback: T): T {
+function scopedStorageKey(key: string, ownerUserId: string): string {
+  return key + (ownerUserId ? ":user:" + encodeURIComponent(ownerUserId) : ":guest");
+}
+
+function loadJsonStorage<T>(key: string, fallback: T, ownerUserId: string): T {
   if (typeof window === "undefined") return fallback;
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(scopedStorageKey(key, ownerUserId));
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const stored = JSON.parse(raw) as { owner_user_id: string; values: T };
+    return stored.owner_user_id === ownerUserId ? stored.values : fallback;
   } catch {
     return fallback;
   }
 }
 
-function saveJsonStorage(key: string, value: unknown): void {
+function saveJsonStorage(key: string, value: unknown, ownerUserId: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.setItem(scopedStorageKey(key, ownerUserId), JSON.stringify({ owner_user_id: ownerUserId, values: value }));
   } catch {
     // Ignore storage quota errors
   }
 }
 
 export function CompanionTopicPage() {
+  useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
+  const ownerUserId = getToken() ? getUser()?.id || "" : "";
+  return <CompanionTopicContent key={ownerUserId} ownerUserId={ownerUserId} />;
+}
+
+function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   const location = useLocationState();
 
   const initialWorkshop = useMemo<WorkshopKey>(() => {
@@ -198,7 +210,7 @@ export function CompanionTopicPage() {
   );
   const [easeEdited, setEaseEdited] = useState<boolean>(false);
   const [pieSnapshots, setPieSnapshots] = useState<PieSnapshot[]>(() =>
-    loadJsonStorage<PieSnapshot[]>(PIE_SNAPSHOT_KEY, []),
+    loadJsonStorage<PieSnapshot[]>(PIE_SNAPSHOT_KEY, [], ownerUserId),
   );
 
   // --- First-screen collapsible reference example & bottom extended scale drawer ---
@@ -230,7 +242,7 @@ export function CompanionTopicPage() {
   // --- Workshop 5: Phrase Flip Cards ---
   const [allSwaps, setAllSwaps] = useState<PhraseSwapItem[]>([]);
   const [tonightPhrases, setTonightPhrases] = useState<string[]>(() =>
-    loadJsonStorage<string[]>(TONIGHT_PHRASE_KEY, []),
+    loadJsonStorage<string[]>(TONIGHT_PHRASE_KEY, [], ownerUserId),
   );
 
   // --- Right Pane: Shared Note + Backend Writing Feedback ---
@@ -247,11 +259,14 @@ export function CompanionTopicPage() {
     if (typeof patch.refereeVolume === "number") setRefereeVolume(patch.refereeVolume);
     if (typeof patch.worryScale === "number") setWorryScale(patch.worryScale);
     if (patch.actualScale !== undefined) setActualScale(patch.actualScale);
+    if (patch.expId !== undefined) setExpId(patch.expId);
+    if (patch.worryText !== undefined) setWorryText(patch.worryText);
+    if (patch.actualText !== undefined) setActualText(patch.actualText);
     if (patch.tonightPhrases) {
       setTonightPhrases(patch.tonightPhrases);
-      saveJsonStorage(TONIGHT_PHRASE_KEY, patch.tonightPhrases);
+      saveJsonStorage(TONIGHT_PHRASE_KEY, patch.tonightPhrases, ownerUserId);
     }
-  }, []);
+  }, [ownerUserId]);
   const syncStatus = usePerfectionismCloudSync(
     { nowSlices, refereeVolume, worryScale, actualScale, expId, worryText, actualText, tonightPhrases },
     applyCloudPatch,
@@ -313,7 +328,7 @@ export function CompanionTopicPage() {
     };
     const next = [snap, ...pieSnapshots].slice(0, 6);
     setPieSnapshots(next);
-    saveJsonStorage(PIE_SNAPSHOT_KEY, next);
+    saveJsonStorage(PIE_SNAPSHOT_KEY, next, ownerUserId);
   }
 
   function toggleBodyPart(part: string) {
@@ -327,13 +342,13 @@ export function CompanionTopicPage() {
     if (!clean) return;
     const next = [clean, ...tonightPhrases.filter((p) => p !== clean)].slice(0, 8);
     setTonightPhrases(next);
-    saveJsonStorage(TONIGHT_PHRASE_KEY, next);
+    saveJsonStorage(TONIGHT_PHRASE_KEY, next, ownerUserId);
   }
 
   function removeTonightPhrase(phrase: string) {
     const next = tonightPhrases.filter((p) => p !== phrase);
     setTonightPhrases(next);
-    saveJsonStorage(TONIGHT_PHRASE_KEY, next);
+    saveJsonStorage(TONIGHT_PHRASE_KEY, next, ownerUserId);
   }
 
   function composePrimarySubmissionText(): string {
@@ -393,7 +408,7 @@ export function CompanionTopicPage() {
       (noteText.trim().length > 0 || activeWorkshop === "experiment" || activeWorkshop === "up");
     setQualityGateActive(shouldGate);
 
-    const existingLogs = loadJsonStorage<Array<Record<string, string>>>(TOPIC_LOGS_KEY, []);
+    const existingLogs = loadJsonStorage<Array<Record<string, string>>>(TOPIC_LOGS_KEY, [], ownerUserId);
     const nextLogs = [
       {
         workshop: activeWorkshop,
@@ -403,7 +418,7 @@ export function CompanionTopicPage() {
       },
       ...existingLogs,
     ].slice(0, 12);
-    saveJsonStorage(TOPIC_LOGS_KEY, nextLogs);
+    saveJsonStorage(TOPIC_LOGS_KEY, nextLogs, ownerUserId);
   }
 
   return (

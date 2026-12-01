@@ -3042,6 +3042,8 @@ INTERNAL_SCHEMA_STATEMENTS = [
     statement for statement in SCHEMA_SQL if statement not in CORE_2C_SCHEMA_STATEMENTS
 ]
 
+AUDIT_CHAIN_SEQUENCE_INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS uq_audit_logs_sequence ON audit_logs(sequence_no)"
+
 INDEX_SQL = [
     "CREATE INDEX IF NOT EXISTS idx_risk_triage_session_created ON risk_triage_telemetry(hashed_session_id, created_at)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_rate_limit_buckets_key ON rate_limit_buckets(dimension, dimension_hash, window_key)",

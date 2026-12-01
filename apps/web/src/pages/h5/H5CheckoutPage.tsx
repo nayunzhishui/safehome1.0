@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import { getUser } from "../../services/authState";
 import {
+  consumeAndVerifyWechatOAuthState,
   createH5Order,
   fetchH5Skus,
   formatYuan,
@@ -111,15 +112,20 @@ export function H5CheckoutPage() {
     let active = true;
     const params = new URLSearchParams(location.search);
     const oauthCode = (params.get("code") || "").trim();
+    const oauthState = params.get("state");
 
     async function hydrate() {
       setSkusLoading(true);
       if (oauthCode) {
         try {
-          const loginRes = await wechatH5Login(oauthCode);
-          if (!active) return;
-          setAuthUser(loginRes.user);
-          setOauthMessage("已同步微信服务号账号，与小程序记录互通。");
+          if (!consumeAndVerifyWechatOAuthState(oauthState)) {
+            setOauthMessage("登录链接已失效或来源异常，请重新发起授权");
+          } else {
+            const loginRes = await wechatH5Login(oauthCode);
+            if (!active) return;
+            setAuthUser(loginRes.user);
+            setOauthMessage("已同步微信服务号账号，与小程序记录互通。");
+          }
         } catch (error) {
           if (!active) return;
           setOauthMessage(
@@ -129,7 +135,13 @@ export function H5CheckoutPage() {
           );
         } finally {
           if (active) {
-            navigate("/h5/checkout", { replace: true, preserveScroll: true });
+            params.delete("code");
+            params.delete("state");
+            const search = params.toString();
+            navigate(
+              "/h5/checkout" + (search ? "?" + search : ""),
+              { replace: true, preserveScroll: true },
+            );
           }
         }
       }

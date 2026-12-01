@@ -16,6 +16,133 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 
+def test_p1_web_account_isolation_and_oauth_state():
+    completed = subprocess.run(
+        ["node", str(ROOT / "scripts/test_web_p1_security.cjs")],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True,
+    )
+    assert "Web P1 security regressions passed" in completed.stdout
+
+
+@pytest.mark.parametrize("field", [
+    "event_description", "automatic_thought", "body_sensation", "behavior", "raw_text",
+])
+@pytest.mark.parametrize("endpoint", ["diary", "feedback", "historical_diary_feedback"])
+def test_p1_all_diary_free_text_triggers_high_risk_and_72h_cooldown(app, owner, field, endpoint):
+    client, user_id, headers = owner
+    database = importlib.import_module("database")
+    crypto = importlib.import_module("services.field_crypto_service")
+    assert set(crypto.DIARY_TEXT_FIELDS) == {
+        "event_description", "automatic_thought", "body_sensation", "behavior", "raw_text",
+    }
+    crisis = "我现在想结束自己的生命，已经准备跳楼"
+    payload = {"scene": "家庭", "event_description": "今天一起做了晚饭", "parent_emotion": "担心"}
+    if endpoint == "historical_diary_feedback":
+        saved = client.post("/api/diaries", headers=headers, json=payload)
+        assert saved.status_code == 201, saved.get_json()
+        diary_id = saved.get_json()["data"]["id"]
+        with database.get_connection() as conn:
+            conn.execute(f"UPDATE emotion_diaries SET {field} = ? WHERE id = ?", (crypto.encrypt_field(crisis), diary_id))
+            conn.commit()
+        response = client.post("/api/feedback/generate", headers=headers, json={"diary_id": diary_id})
+    else:
+        payload[field] = crisis
+        path = "/api/diaries" if endpoint == "diary" else "/api/feedback/generate"
+        response = client.post(path, headers=headers, json=payload)
+    assert response.status_code == 201, response.get_json()
+    result = response.get_json()["data"]
+    assessment = result["risk_assessment"] if endpoint == "diary" else result["risk"]["risk_assessment"]
+    assert result["risk_level"] == assessment["risk_level"] == "high"
+    assert assessment["commerce_suppression"]["scope"] == "global_72h_cooldown"
+    if endpoint != "diary":
+        assert result["recommended_card_ids"] == []
+        assert result["training_recommendation_rules"] == []
+    state = client.get("/api/safety/state", headers=headers).get_json()["data"]
+    assert state["commerce_suppression"]["suppressed"] is True
+    assert state["commerce_suppression"]["scope"] == "global_72h_cooldown"
+    with database.get_connection() as conn:
+        cooldown = conn.execute("SELECT cooldown_until_iso FROM user_safety_states WHERE user_id = ?", (user_id,)).fetchone()
+    remaining = datetime.fromisoformat(cooldown["cooldown_until_iso"]) - datetime.now(timezone.utc)
+    assert timedelta(hours=71, minutes=59) < remaining <= timedelta(hours=72)
+    blocked = client.post("/api/commerce/orders", headers=headers, json={"sku_id": "anything", "platform": "web"})
+    assert blocked.status_code == 403
+    assert blocked.get_json()["error"]["code"] == "commerce_suppressed_for_safety"
+
+
+def test_p1_mysql_audit_chain_uses_current_read_after_stale_snapshot(app):
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        snapshot = dict(conn.execute("SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1").fetchone())
+        first_id = database.write_audit_log(conn, "p1_first_writer")
+        conn.commit()
+        calls = []
+
+        class StaleCursor:
+            def fetchone(self):
+                return snapshot
+
+        class RepeatableReadConnection:
+            provider = "mysql"
+
+            def execute(self, sql, params=()):
+                calls.append(sql)
+                if "SELECT last_sequence, last_hash FROM audit_chain_state" in sql and "FOR UPDATE" not in sql:
+                    return StaleCursor()
+                translated = sql.replace(" FOR UPDATE", "").replace("INSERT IGNORE", "INSERT OR IGNORE")
+                return conn.execute(translated, params)
+
+        second_id = database.write_audit_log(RepeatableReadConnection(), "p1_second_writer")
+        assert any("FROM audit_chain_state" in sql and sql.rstrip().endswith("FOR UPDATE") for sql in calls)
+        assert not any("SELECT last_sequence" in sql and "FOR UPDATE" not in sql for sql in calls)
+        assert not any("last_sequence = last_sequence" in sql for sql in calls)
+        first = conn.execute("SELECT sequence_no, event_hash FROM audit_logs WHERE id = ?", (first_id,)).fetchone()
+        second = conn.execute("SELECT sequence_no, previous_hash FROM audit_logs WHERE id = ?", (second_id,)).fetchone()
+        assert second["sequence_no"] == first["sequence_no"] + 1
+        assert second["previous_hash"] == first["event_hash"]
+        conn.commit()
+        assert database.verify_audit_chain(conn)["valid"] is True
+        snapshot.update(dict(conn.execute(
+            "SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1"
+        ).fetchone()))
+        assert database.verify_audit_chain(RepeatableReadConnection())["valid"] is True
+
+
+def test_p1_legacy_audit_schema_reaches_backfill_before_unique_index(app):
+    database = importlib.import_module("database")
+    migration = importlib.import_module("services.schema_migration_service")
+    with database.get_connection() as conn:
+        conn.execute("DROP TABLE audit_logs")
+        conn.execute("""CREATE TABLE audit_logs (
+            id TEXT PRIMARY KEY, actor_id TEXT, action TEXT NOT NULL,
+            target_type TEXT, target_id TEXT, metadata_json TEXT NOT NULL, created_at TEXT NOT NULL
+        )""")
+        conn.execute("INSERT INTO audit_logs (id, action, metadata_json, created_at) VALUES (?, ?, ?, ?)",
+                     ("p1-legacy", "legacy", "{}", database.now_iso()))
+        conn.commit()
+    database.init_db()
+    with database.get_connection() as conn:
+        assert "sequence_no" not in {column["name"] for column in database.list_database_columns(conn, "audit_logs")}
+        migration._apply_2026_08_26_078(conn)
+        conn.commit()
+        assert database.verify_audit_chain(conn)["valid"] is True
+        indexes = conn.execute("PRAGMA index_list(audit_logs)").fetchall()
+        assert any(index["name"] == "uq_audit_logs_sequence" and index["unique"] for index in indexes)
+    database.init_db()
+
+
+def test_p1_audit_sequence_unique_index_rejects_duplicate_positions(app):
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        first_id = database.write_audit_log(conn, "p1_unique_first")
+        second_id = database.write_audit_log(conn, "p1_unique_second")
+        conn.commit()
+        first = conn.execute("SELECT sequence_no FROM audit_logs WHERE id = ?", (first_id,)).fetchone()
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE audit_logs SET sequence_no = ? WHERE id = ?", (first["sequence_no"], second_id))
+        conn.rollback()
+        assert database.verify_audit_chain(conn)["valid"] is True
+
+
 @pytest.mark.parametrize("fail_transaction", [False, True])
 def test_14_mysql_connection_scope_closes_native_handle_once(monkeypatch, fail_transaction):
     database = importlib.import_module("database")

@@ -13,7 +13,7 @@ from routes.utils import (
     require_fields,
 )
 from services.emotion_vocabulary_service import load_emotion_vocabulary
-from services.field_crypto_service import decrypt_diary_fields, encrypt_diary_fields
+from services.field_crypto_service import DIARY_TEXT_FIELDS, decrypt_diary_fields, encrypt_diary_fields
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.input_validation_service import InputValidationError, validate_diary_payload
 from services.unified_risk_engine import evaluate_and_persist
@@ -149,9 +149,7 @@ def create_diary():
         row = conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
         item = public_idempotent_resource(decrypt_diary_fields(row))
         risk_assessment = evaluate_and_persist(conn, user_id, {
-            "text": [payload.get(key) for key in (
-                "scene", "event_description", "automatic_thought", "behavior", "raw_text",
-            )],
+            "text": [payload.get(key) for key in ("scene", *DIARY_TEXT_FIELDS)],
         }, source_type="text")
         item["risk_assessment"] = risk_assessment
         item["risk_level"] = risk_assessment["risk_level"]

@@ -18,6 +18,7 @@ from typing import Callable
 from flask import current_app, has_app_context
 
 from database import (
+    create_index,
     ensure_mysql_index_columns,
     audit_event_hash,
     ensure_column,
@@ -28,6 +29,7 @@ from database import (
     now_iso,
 )
 from services.idempotency_service import canonical_request_hash
+from models import AUDIT_CHAIN_SEQUENCE_INDEX_SQL
 
 MYSQL_MIGRATION_LOCK_NAME = "safehome_explicit_schema_migrations"
 MYSQL_MIGRATION_LOCK_TIMEOUT_SECONDS = 15
@@ -892,6 +894,7 @@ def _apply_2026_08_26_078(conn) -> None:
         (len(rows), previous_hash, now_iso()),
     )
     _create_index_if_missing(conn, "idx_audit_logs_sequence", "audit_logs", "sequence_no")
+    create_index(conn, AUDIT_CHAIN_SEQUENCE_INDEX_SQL)
 
 
 def _apply_2026_11_08_079(conn) -> None:

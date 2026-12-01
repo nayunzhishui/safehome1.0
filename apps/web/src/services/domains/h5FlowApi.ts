@@ -6,6 +6,28 @@ import { createIdempotencyKey, DomainApiError, requestDomainJson } from "./httpC
 
 const ANON_ID_KEY = "safehome:h5:anon_id";
 const UTM_CACHE_KEY = "safehome:h5:utm";
+const WECHAT_OAUTH_STATE_KEY = "safehome:h5:wechat_oauth_state";
+const WECHAT_OAUTH_STATE_MAX_AGE_MS = 10 * 60 * 1000;
+
+export function createWechatOAuthState(): string {
+  const bytes = window.crypto.getRandomValues(new Uint8Array(32));
+  const state = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  window.sessionStorage.setItem(WECHAT_OAUTH_STATE_KEY, JSON.stringify({ state, created_at: Date.now() }));
+  return state;
+}
+
+export function consumeAndVerifyWechatOAuthState(incomingState: string | null): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(WECHAT_OAUTH_STATE_KEY);
+    window.sessionStorage.removeItem(WECHAT_OAUTH_STATE_KEY);
+    if (!incomingState || !raw) return false;
+    const stored = JSON.parse(raw) as { state?: string; created_at?: number };
+    const age = Date.now() - Number(stored.created_at);
+    return stored.state === incomingState && Number.isFinite(age) && age >= 0 && age < WECHAT_OAUTH_STATE_MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
 const ALLOWED_CHANNELS = new Set([
   "xhs",
   "dy",

@@ -17,6 +17,7 @@ from flask import current_app, has_app_context
 
 from config import Config
 from models import (
+    AUDIT_CHAIN_SEQUENCE_INDEX_SQL,
     CORE_2C_SCHEMA_STATEMENTS,
     INTERNAL_SCHEMA_STATEMENTS,
     SCHEMA_SQL,
@@ -917,6 +918,8 @@ def init_db() -> None:
         ensure_schema_columns(conn)
         for statement in INDEX_SQL:
             create_index(conn, statement)
+        if "sequence_no" in {column["name"] for column in list_database_columns(conn, "audit_logs")}:
+            create_index(conn, AUDIT_CHAIN_SEQUENCE_INDEX_SQL)
         identity_status = check_identity_uniqueness(conn)
         if identity_status["ok"]:
             for statement in IDENTITY_UNIQUE_INDEX_SQL:
@@ -1757,23 +1760,29 @@ def write_audit_log(
     actor_id = pseudonymize_audit_identifier(actor_id) if pseudonymize_actor else actor_id
     target_id = pseudonymize_audit_identifier(target_id) if pseudonymize_target else target_id
     metadata_json = json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    # Updating the singleton row first obtains the database row/write lock, so
-    # concurrent writers cannot allocate the same chain position.
-    state = conn.execute(
-        "SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1"
-    ).fetchone()
-    if state is None:
+    if _connection_provider(conn) == "mysql":
+        state = conn.execute(
+            "SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1 FOR UPDATE"
+        ).fetchone()
+        if state is None:
+            conn.execute(
+                "INSERT IGNORE INTO audit_chain_state (singleton_id, last_sequence, last_hash, updated_at) VALUES (1, 0, '', ?)",
+                (created_at,),
+            )
+            state = conn.execute(
+                "SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1 FOR UPDATE"
+            ).fetchone()
+    else:
         conn.execute(
-            "INSERT INTO audit_chain_state (singleton_id, last_sequence, last_hash, updated_at) VALUES (1, 0, '', ?)",
+            "INSERT OR IGNORE INTO audit_chain_state (singleton_id, last_sequence, last_hash, updated_at) VALUES (1, 0, '', ?)",
             (created_at,),
         )
-    else:
         conn.execute(
             "UPDATE audit_chain_state SET last_sequence = last_sequence WHERE singleton_id = 1"
         )
-    state = conn.execute(
-        "SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1"
-    ).fetchone()
+        state = conn.execute(
+            "SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1"
+        ).fetchone()
     sequence_no = int(state["last_sequence"]) + 1
     previous_hash = str(state["last_hash"] or "")
     event_hash = audit_event_hash(
