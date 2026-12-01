@@ -49,7 +49,8 @@ def _seed_claimable_account(client, anonymous_id="web_user_1760000000000_a1b2c3"
     return data["user"]["id"], {"Authorization": f"Bearer {data['token']}"}
 
 
-def test_therapeutic_case_machine_contract_closes_f23_schema_gap(tmp_path):
+def test_therapeutic_case_machine_contract_closes_f23_schema_gap(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     _fresh_app(tmp_path)
     builder = importlib.import_module("scripts.build_api_contract")
     contract = builder.build_contract(importlib.import_module("app").app)
@@ -125,6 +126,7 @@ def test_database_limit_counts_concurrent_connections_and_expires_old_buckets(tm
     _fresh_app(tmp_path)
     limiter = importlib.import_module('services.request_rate_limit_service')
     monkeypatch.setattr(limiter.time, 'time', lambda: 1800000000)
+    monkeypatch.setattr(limiter.random, 'random', lambda: 0)
     def attempt(_):
         return limiter.rate_limit('auth-login:synthetic-digest', limit=5, window_seconds=60)
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -133,12 +135,13 @@ def test_database_limit_counts_concurrent_connections_and_expires_old_buckets(tm
     assert sum(d['allowed'] for d in decisions) == 5
     database = importlib.import_module('database')
     with database.get_connection() as conn:
-        row = conn.execute('SELECT attempt_count FROM family_bind_rate_limits').fetchone()
+        row = conn.execute("SELECT attempt_count FROM rate_limit_buckets WHERE dimension = 'auth-login' AND dimension_hash = 'synthetic-digest'").fetchone()
         assert row['attempt_count'] == 12
     monkeypatch.setattr(limiter.time, 'time', lambda: 1800086460)
     assert attempt(0)['allowed']
     with database.get_connection() as conn:
-        assert conn.execute('SELECT COUNT(*) AS n FROM family_bind_rate_limits').fetchone()['n'] == 1
+        assert conn.execute('SELECT COUNT(*) AS n FROM rate_limit_buckets').fetchone()['n'] == 1
+        assert conn.execute('SELECT COUNT(*) AS n FROM family_bind_rate_limits').fetchone()['n'] == 0
 
 
 def test_database_limit_is_shared_between_worker_processes(tmp_path):
@@ -248,8 +251,11 @@ def test_audit_chain_detects_row_modification(tmp_path):
         assert result["ok"] is False
         assert result["first_invalid_audit_id"] == second_id
     manifest = importlib.import_module("services.schema_migration_service").migration_manifest()
-    assert [item["version"] for item in manifest[-2:]] == ["2026_08_26_078", "2026_11_08_079"]
-    assert all(item["rollback_notes"] for item in manifest[-2:])
+    versions = [item["version"] for item in manifest]
+    required = ["2026_08_26_078", "2026_11_08_079", "2026_12_01_080"]
+    positions = [versions.index(version) for version in required]
+    assert positions == sorted(positions)
+    assert all(item["rollback_notes"] for item in manifest if item["version"] in required)
 
 
 def test_home_summary_failures_are_not_converted_to_empty_data():

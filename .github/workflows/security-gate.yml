@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
 jobs:
   f22b-security-gate:
     runs-on: ubuntu-24.04

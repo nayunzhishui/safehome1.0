@@ -8,7 +8,7 @@ const api = createSafeHomeApi();
 
 const RECORD_ENTRIES = [
   { title: "本周复盘与模式图谱", subtitle: "回看近期节奏与 3/7 次个人养育压力模式图谱", url: "/pages/weekly-report/index", private: true },
-  { title: "情绪温度计记录", subtitle: "10 秒免打字回看每日紧绷分走势", url: "/pages/emotion-thermometer/index", private: true },
+  { title: "情绪温度计记录", subtitle: "10 秒免打字回看每日紧绷分走势", url: "/pages/thermometer/index", private: true },
   { title: "情绪日记记录", subtitle: "翻看已保存的情绪与事件记录", url: "/pages/diary-history/index", private: true },
   { title: "练习记录", subtitle: "查看已完成的放松与稳态练习", url: "/subpackages/tools/pages/training-history/index", private: true },
   { title: "测评记录", subtitle: "查看全部支持性自评记录", url: "/subpackages/tools/pages/assessment-history/index", private: true },

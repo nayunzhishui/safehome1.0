@@ -16,6 +16,7 @@ REQUIRED_JOBS = (
     "content-api",
     "artifact",
     "security-contract",
+    "risk-triage-gate",
 )
 
 

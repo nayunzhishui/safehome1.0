@@ -1,5 +1,6 @@
 -r requirements-prod.txt
 pytest==9.1.1
+PyYAML==6.0.3
 scikit-learn==1.9.0
 pydantic==1.10.26
 jsonschema==4.26.0

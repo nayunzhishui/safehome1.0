@@ -11,13 +11,14 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
 
 
-def _app(tmp_path, monkeypatch):
+def _app(tmp_path, monkeypatch, *, channel="public_2c"):
     if str(BACKEND) not in sys.path:
         sys.path.insert(0, str(BACKEND))
     for name in list(sys.modules):
         if name in {"app", "config", "database", "models"} or name.startswith(("routes.", "services.")):
             sys.modules.pop(name, None)
     monkeypatch.setenv("APP_ENV", "testing")
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", channel)
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "content-sync.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
     return importlib.import_module("app").app
@@ -126,7 +127,7 @@ def test_medium_item_trigger_keeps_ordinary_feedback_and_merges_protectively(tmp
     assert service.merge_risk_results(None, None) is None
 
 
-def test_submitted_assessment_routes_item_trigger_to_review_without_cards(tmp_path, monkeypatch):
+def test_submitted_assessment_routes_item_trigger_to_crisis_handoff_without_cards(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _seed_user(app, "synthetic-phq-user", "parent")
     with app.app_context():
@@ -137,19 +138,24 @@ def test_submitted_assessment_routes_item_trigger_to_review_without_cards(tmp_pa
         result = execution.submit_assessment(worksheet, _answers(worksheet, 2), user_id="synthetic-phq-user")
         risk = result["scores"]["risk"]
         assert risk["risk_level"] == "high"
-        assert risk["safety_route"] == "urgent_human_review"
-        assert risk["participant_message"] == "synthetic item message"
+        assert risk["safety_route"] == "deterministic_crisis_handoff"
+        assert risk["requires_review"] is False
+        assert "participant_message" not in risk
+        assert risk["allow_auto_feedback"] is False
+        assert risk["allow_recommended_training_cards"] is False
         assert result["recommended_card_ids"] == []
         with get_connection() as conn:
             review = conn.execute(
                 "SELECT safety_route, matched_categories_json FROM risk_review_records WHERE source_id = ?",
                 (result["id"],),
             ).fetchone()
-        assert review["safety_route"] == "urgent_human_review"
-        assert "assessment_item:PHQ09" in review["matched_categories_json"]
+        assert review is None
 
         calm = execution.submit_assessment(worksheet, _answers(worksheet, 0), user_id="synthetic-phq-user")
-        assert "risk" not in calm["scores"]
+        assert calm["scores"]["risk"]["risk_level"] == "low"
+        assert calm["scores"]["risk"]["allow_auto_feedback"] is True
+        assert calm["scores"]["risk"]["commerce_suppression"]["suppressed"] is True
+        assert calm["scores"]["risk"]["commerce_suppression"]["scope"] == "global_72h_cooldown"
 
 
 def test_summed_dimension_thresholds_scale_with_item_count(tmp_path, monkeypatch):
@@ -174,7 +180,7 @@ def test_summed_dimension_thresholds_scale_with_item_count(tmp_path, monkeypatch
 
 
 def test_content_sync_plan_apply_and_restore_are_admin_only(tmp_path, monkeypatch):
-    app = _app(tmp_path, monkeypatch)
+    app = _app(tmp_path, monkeypatch, channel="internal_admin")
     admin = _seed_user(app, "admin-sync", "admin")
     researcher = _seed_user(app, "researcher-sync", "researcher")
     client = app.test_client()

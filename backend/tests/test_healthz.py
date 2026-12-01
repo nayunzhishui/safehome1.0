@@ -2,6 +2,7 @@ import importlib
 import sys
 from pathlib import Path
 
+import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
@@ -36,7 +37,9 @@ def test_healthz_returns_lightweight_status_without_secret(tmp_path, monkeypatch
     assert "test-secret-token" not in response.get_data(as_text=True)
 
 
-def test_deep_healthz_checks_database_and_content(tmp_path, monkeypatch):
+@pytest.mark.parametrize("channel", ["public_2c", "internal_admin"])
+def test_deep_healthz_checks_database_and_content(tmp_path, monkeypatch, channel):
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", channel)
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
 
@@ -61,13 +64,16 @@ def test_deep_healthz_checks_database_and_content(tmp_path, monkeypatch):
     assert data["database"]["assessment_worksheets_count"] >= data["database"]["content_assessment_worksheets_count"]
     assert data["database"]["worksheets_sync_ok"] is True
     assert data["database"]["identity_uniqueness_ok"] is True
-    assert data["database"]["identity_duplicate_groups"] == {"phone_hash": 0, "username": 0, "wechat_openid": 0}
+    assert data["database"]["identity_duplicate_groups"] == {
+        "phone_hash": 0, "username": 0, "wechat_openid": 0,
+        "wechat_unionid": 0, "wechat_oa_openid": 0,
+    }
     assert data["database"]["identity_unique_indexes_ok"] is True
     assert data["content"]["ok"] is True
     assert data["content"]["required_files_ok"] is True
     assert data["content"]["missing_files"] == []
     assert data["content"]["content_versions"]["assessment_worksheets.json"]
-    assert len(data["content"]["relationship_profile_model_versions"]) == 3
+    assert len(data["content"]["relationship_profile_model_versions"]) == (3 if channel == "internal_admin" else 0)
     assert data["content"]["profile_models_ok"] is True
     assert data["content"]["invalid_profile_artifacts"] == []
     assert data["content"]["ungoverned_profile_models"] == []

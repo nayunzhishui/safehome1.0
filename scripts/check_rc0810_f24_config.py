@@ -27,6 +27,11 @@ EXPLICIT_PROFILES = {
     "backend/services/redis_service.py": "redis_infrastructure_profile",
     "backend/services/research_execution_manifest_service.py": "research_build_profile",
     "backend/services/runtime_bootstrap.py": "pre_app_infrastructure_profile",
+    "backend/database.py": "mysql_infrastructure_profile",
+    "backend/routes/content_map.py": "content_rate_limit_profile",
+    "backend/services/content_catalog_service.py": "content_source_profile",
+    "backend/services/media_url_service.py": "media_delivery_profile",
+    "backend/services/release_gate_service.py": "content_release_profile",
 }
 
 

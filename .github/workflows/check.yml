@@ -14,6 +14,8 @@ permissions:
   contents: read
 
 env:
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
   SAFEHOME_CI_FAIL_JOB: ${{ github.event.inputs.fail_job || '' }}
 
 jobs:
@@ -29,19 +31,15 @@ jobs:
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
-            analysis/profiling/requirements.txt
-            analysis/text_analysis/requirements.txt
       - name: Install backend dependencies
         run: |
           python -m pip install -r backend/requirements.txt
-          python -m pip install -r analysis/profiling/requirements.txt
-          python -m pip install -r analysis/text_analysis/requirements.txt
           python -m pip check
       - name: Controlled failure
         run: python scripts/ci_fail_job.py backend
       - name: Run backend tests
         working-directory: backend
-        run: python -m pytest tests -q --junitxml=ci-backend.xml
+        run: python -B -m pytest tests -q --basetemp=".tmp-pytest-w603" -p no:cacheprovider --junitxml=ci-backend.xml
       - name: Record evidence
         if: always()
         run: python scripts/write_ci_job_evidence.py --job backend --status "${{ job.status }}" --test-report backend/ci-backend.xml
@@ -58,11 +56,9 @@ jobs:
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
-            analysis/profiling/requirements.txt
-            analysis/text_analysis/requirements.txt
       - run: python -m pip install -r backend/requirements.txt
       - name: Run AI quality gate
-        run: python -m pytest backend/tests/test_task37_c08_ai_quality.py -q --junitxml=ci-ai.xml
+        run: python -B -m pytest backend/tests/test_task37_c08_ai_quality.py -q --basetemp=".tmp-pytest-w603" -p no:cacheprovider --junitxml=ci-ai.xml
       - name: Controlled failure
         run: python scripts/ci_fail_job.py ai
       - name: Record evidence
@@ -71,6 +67,24 @@ jobs:
 
   mysql-redis:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      APP_ENV: testing
+      DB_PROVIDER: mysql
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: "3306"
+      MYSQL_USER: root
+      MYSQL_PASSWORD: safehome-ci
+      MYSQL_DATABASE: safehome
+      MYSQL_POOL_ENABLED: "1"
+      MYSQL_POOL_MIN_CACHED: "1"
+      MYSQL_POOL_MAX_CACHED: "3"
+      MYSQL_POOL_MAX_CONNECTIONS: "12"
+      REDIS_ENABLED: "1"
+      REDIS_URL: redis://127.0.0.1:6379/0
+      REDIS_NAMESPACE: safehome-ci
+      RAG_EMBEDDING_PROVIDER: hash
+      CONTENT_DIR: ${{ github.workspace }}/content
     services:
       mysql:
         image: mysql:8.4
@@ -103,37 +117,11 @@ jobs:
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
-            analysis/profiling/requirements.txt
-            analysis/text_analysis/requirements.txt
       - run: python -m pip install -r backend/requirements.txt
       - name: MySQL and Redis smoke
-        env:
-          APP_ENV: testing
-          DB_PROVIDER: mysql
-          MYSQL_HOST: 127.0.0.1
-          MYSQL_PORT: "3306"
-          MYSQL_USER: root
-          MYSQL_PASSWORD: safehome-ci
-          MYSQL_DATABASE: safehome
-          MYSQL_POOL_ENABLED: "1"
-          MYSQL_POOL_MIN_CACHED: "1"
-          MYSQL_POOL_MAX_CACHED: "3"
-          MYSQL_POOL_MAX_CONNECTIONS: "5"
-          REDIS_ENABLED: "1"
-          REDIS_URL: redis://127.0.0.1:6379/0
-          REDIS_NAMESPACE: safehome-ci
-          RAG_EMBEDDING_PROVIDER: hash
-          CONTENT_DIR: ${{ github.workspace }}/content
         run: python backend/scripts/infrastructure_smoke.py
-      - name: MySQL Redis runtime tests
-        env:
-          APP_ENV: testing
-          DB_PROVIDER: sqlite
-          DATABASE_PATH: /tmp/safehome-engineering-ai.sqlite3
-          CONTENT_DIR: ${{ github.workspace }}/content
-          REDIS_ENABLED: "0"
-          RAG_EMBEDDING_PROVIDER: hash
-        run: python -m pytest backend/tests/test_engineering_ai_runtime_20260807.py -q --junitxml=ci-mysql-redis.xml
+      - name: Real MySQL 8.4 core integration gate
+        run: python -B -m pytest backend/tests/test_mysql_integration_gate.py -q --basetemp=".tmp-pytest-w603" -p no:cacheprovider --junitxml=ci-mysql-redis.xml
       - name: Controlled failure
         run: python scripts/ci_fail_job.py mysql-redis
       - name: Record evidence
@@ -156,6 +144,10 @@ jobs:
       - run: npm run typecheck
         working-directory: apps/web
       - run: npm run build
+        working-directory: apps/web
+      - run: python3 backend/scripts/check_web_public_isolation.py
+      - run: node scripts/audit_web_domain_boundaries.mjs
+      - run: npm run build:admin
         working-directory: apps/web
       - name: Controlled failure
         run: python3 scripts/ci_fail_job.py web
@@ -207,6 +199,10 @@ jobs:
       - run: node scripts/audit_task23_visual_system.mjs
       - run: python backend/scripts/audit_miniprogram_frontend.py
       - run: python backend/scripts/validate_miniprogram_assets.py
+      - run: python backend/scripts/check_miniprogram_release_gate.py
+      - run: python backend/scripts/compile_risk_rules.py --check
+      - run: python backend/scripts/compile-triage-clusters.py --check
+      - run: python backend/scripts/build_phrase_library.py --check
       - name: Controlled failure
         run: python scripts/ci_fail_job.py miniprogram
       - name: Record evidence
@@ -225,11 +221,11 @@ jobs:
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
-            analysis/profiling/requirements.txt
-            analysis/text_analysis/requirements.txt
       - run: python -m pip install -r backend/requirements.txt
       - run: python backend/scripts/validate_content.py
       - run: python backend/scripts/build_api_contract.py --check
+      - run: python backend/scripts/build_api_contract.py --audience parent-2c --check
+      - run: python backend/scripts/sync_api_governance_registries.py --check
       - run: python backend/scripts/audit_api_boundaries.py --check
       - run: python backend/scripts/check_api_compatibility.py
       - name: Controlled failure
@@ -270,16 +266,40 @@ jobs:
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
-            analysis/profiling/requirements.txt
-            analysis/text_analysis/requirements.txt
       - run: python -m pip install -r backend/requirements.txt
       - run: python scripts/verify_rc0810_f22_security.py --self-check
-      - run: python -m pytest backend/tests/test_rc0810_f22.py -q -p no:cacheprovider --junitxml=ci-security-contract.xml
+      - run: python -B -m pytest backend/tests/test_rc0810_f22.py -q --basetemp=".tmp-pytest-w603" -p no:cacheprovider --junitxml=ci-security-contract.xml
       - name: Controlled failure
         run: python scripts/ci_fail_job.py security-contract
       - name: Record evidence
         if: always()
-        run: python scripts/write_ci_job_evidence.py --job security-contract --status "${{ job.status }}" --test-report ci-security-contract.xml --artifact docs/02_专项进度与验收/rc0810_f22b_security_gate.json
+        run: python scripts/write_ci_job_evidence.py --job security-contract --status "${{ job.status }}" --test-report ci-security-contract.xml --artifact "docs/02_专项进度与验收/rc0810_f22b_security_gate.json"
+
+  risk-triage-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python backend/scripts/compile_risk_rules.py --check
+      - name: Risk triage and commercial suppression contracts
+        run: >-
+          python -B -m pytest backend/tests/test_unified_risk_triage_adversarial.py
+          backend/tests/test_w2_03_suppression_channel_privacy.py
+          backend/tests/test_gpt_audit_remediation.py -q
+          --basetemp=".tmp-pytest-w603" -p no:cacheprovider --junitxml=ci-risk-triage.xml
+      - name: Controlled failure
+        run: python scripts/ci_fail_job.py risk-triage-gate
+      - name: Record evidence
+        if: always()
+        run: python scripts/write_ci_job_evidence.py --job risk-triage-gate --status "${{ job.status }}" --test-report ci-risk-triage.xml
 
   release-gate:
     if: always()
@@ -293,6 +313,7 @@ jobs:
       - content-api
       - artifact
       - security-contract
+      - risk-triage-gate
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -301,5 +322,5 @@ jobs:
       - name: Require every independent job to pass
         env:
           REQUIRED_RESULTS_JSON: >-
-            {"backend":"${{ needs.backend.result }}","ai":"${{ needs.ai.result }}","mysql-redis":"${{ needs['mysql-redis'].result }}","web":"${{ needs.web.result }}","npm-audit":"${{ needs['npm-audit'].result }}","miniprogram":"${{ needs.miniprogram.result }}","content-api":"${{ needs['content-api'].result }}","artifact":"${{ needs.artifact.result }}","security-contract":"${{ needs['security-contract'].result }}"}
+            {"backend":"${{ needs.backend.result }}","ai":"${{ needs.ai.result }}","mysql-redis":"${{ needs['mysql-redis'].result }}","web":"${{ needs.web.result }}","npm-audit":"${{ needs['npm-audit'].result }}","miniprogram":"${{ needs.miniprogram.result }}","content-api":"${{ needs['content-api'].result }}","artifact":"${{ needs.artifact.result }}","security-contract":"${{ needs['security-contract'].result }}","risk-triage-gate":"${{ needs['risk-triage-gate'].result }}"}
         run: python3 scripts/verify_ci_release_gate.py --results-json "$REQUIRED_RESULTS_JSON"

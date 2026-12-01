@@ -18,8 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDENCY_INPUTS = (
     "backend/requirements.txt",
-    "analysis/profiling/requirements.txt",
-    "analysis/text_analysis/requirements.txt",
+    "backend/requirements-dev.txt",
+    "backend/requirements-prod.txt",
     "apps/web/package-lock.json",
     "Dockerfile",
 )

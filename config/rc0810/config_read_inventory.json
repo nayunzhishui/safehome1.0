@@ -5,30 +5,30 @@
     {
       "file": "backend/app.py",
       "profile": "application_boot_profile",
-      "source_sha256": "f10e62015edf4a8f0d1e62296b6c66c583085e375e83b1e989d4229b293d74e1",
+      "source_sha256": "1894d52da1bdba318b47a180c21ffe91b6947946620a80cf9daaffa63c93700a",
       "reads": [
         {
-          "line": 85,
+          "line": 70,
           "name": "SERVICE_VERSION",
           "access": "os.environ.get"
         },
         {
-          "line": 233,
+          "line": 279,
           "name": "LOG_LEVEL",
           "access": "os.environ.get"
         },
         {
-          "line": 241,
+          "line": 288,
           "name": "LOG_FILE",
           "access": "os.environ.get"
         },
         {
-          "line": 525,
+          "line": 558,
           "name": "PORT",
           "access": "os.environ.get"
         },
         {
-          "line": 526,
+          "line": 559,
           "name": "FLASK_DEBUG",
           "access": "os.environ.get"
         }
@@ -37,531 +37,733 @@
     {
       "file": "backend/config.py",
       "profile": "flask_config_source",
-      "source_sha256": "bbbbd0127d3ce6a27cd7864ab580a32fa13dc1d46bb251718f23158af1dfd36f",
+      "source_sha256": "1065445b100c44560ae994a6b5fe8c3a121e6df17c02e86f16305314ceed9ed2",
       "reads": [
         {
-          "line": 15,
+          "line": 18,
           "name": "DB_PROVIDER",
           "access": "os.environ.get"
         },
         {
-          "line": 16,
+          "line": 19,
           "name": "DATABASE_PATH",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 21,
-          "name": "APP_ENV",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 21,
-          "name": "FLASK_ENV",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 23,
-          "name": "DATABASE_PATH",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 25,
-          "name": "MYSQL_HOST",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 26,
-          "name": "MYSQL_PORT",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 27,
-          "name": "MYSQL_USER",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 28,
-          "name": "MYSQL_PASSWORD",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 29,
-          "name": "MYSQL_DATABASE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 30,
-          "name": "MYSQL_CONNECT_TIMEOUT_SECONDS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 31,
-          "name": "MYSQL_READ_TIMEOUT_SECONDS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 32,
-          "name": "MYSQL_WRITE_TIMEOUT_SECONDS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 33,
-          "name": "MYSQL_SSL_CA",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 34,
-          "name": "MYSQL_SSL_VERIFY_IDENTITY",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 37,
-          "name": "MYSQL_TLS_MIN_VERSION",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 39,
-          "name": "DB_PROFILE_CONTRACT_PATH",
           "access": "os.environ.get"
         },
         {
           "line": 44,
-          "name": "DATABASE_DATA_WATERMARK",
+          "name": "DEPLOYMENT_CHANNEL",
           "access": "os.environ.get"
         },
         {
-          "line": 54,
-          "name": "DB_PROFILE_APPROVAL_ID",
+          "line": 135,
+          "name": "APP_ENV",
           "access": "os.environ.get"
         },
         {
-          "line": 55,
-          "name": "DB_APPROVED_HOST_SHA256",
+          "line": 135,
+          "name": "FLASK_ENV",
           "access": "os.environ.get"
         },
         {
-          "line": 56,
-          "name": "DB_APPROVED_DATABASE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 57,
-          "name": "DB_APPROVED_PORT",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 58,
-          "name": "DB_APPROVED_MIGRATION_HEAD",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 59,
-          "name": "CONTENT_DIR",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 60,
-          "name": "SECRET_KEY",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 61,
-          "name": "ADMIN_EXPORT_TOKEN",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 62,
-          "name": "DEPLOYMENT_CLOUDBASE_ENV_ID",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 63,
-          "name": "DEPLOYMENT_CLOUDBASE_SERVICE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 64,
-          "name": "DEPLOYMENT_PUBLIC_BASE_URL",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 65,
-          "name": "DEPLOYMENT_TARGET_ENVIRONMENT",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 67,
-          "name": "CLOUDBASE_OPENAPI_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 69,
-          "name": "COMMERCE_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 70,
-          "name": "STUDENT_ENTRY_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 71,
-          "name": "STRICT_RESEARCH_EXPORT_OPT_IN",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 75,
-          "name": "TEMPORARY_ASSESSMENTS_OPEN",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 76,
-          "name": "TEMPORARY_TRAINING_CARDS_OPEN",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 77,
-          "name": "TEMPORARY_PROGRAMS_OPEN",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 78,
-          "name": "TRUST_CLOUDBASE_IDENTITY_HEADERS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 83,
-          "name": "ALLOW_PRODUCTION_SQLITE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 84,
-          "name": "CONTENT_GOVERNANCE_ENFORCED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 89,
-          "name": "CONTENT_GOVERNANCE_PUBLISH_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 95,
-          "name": "CONTENT_SYNC_ON_STARTUP",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 98,
-          "name": "OWNER_CLAIM_CODE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 101,
-          "name": "RESEARCH_PARTICIPANT_SCOPE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 104,
-          "name": "ALLOWED_ORIGINS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 107,
-          "name": "REDIS_URL",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 108,
-          "name": "REDIS_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 109,
-          "name": "REDIS_LOGIN_RATE_LIMIT_PER_MINUTE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 110,
-          "name": "REDIS_AI_RATE_LIMIT_PER_MINUTE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 111,
-          "name": "DATA_CLAIM_RATE_LIMIT_PER_MINUTE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 112,
-          "name": "DATA_CLAIM_TOKEN_TTL_SECONDS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 113,
-          "name": "DATA_CLAIM_MAX_ATTEMPTS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 114,
-          "name": "MAX_REQUEST_BODY_BYTES",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 115,
-          "name": "TRUST_PROXY_HOPS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 118,
-          "name": "WECHAT_APPID",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 119,
-          "name": "WECHAT_SECRET",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 120,
-          "name": "CLOUDBASE_ACCESS_TOKEN_PATH",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 125,
-          "name": "LEGACY_ADMIN_TOKEN_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 126,
-          "name": "LEGACY_ADMIN_TOKEN_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 128,
-          "name": "WECHAT_TRAINING_DUE_TEMPLATE_ID",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 129,
-          "name": "WECHAT_TRAINING_DUE_TEMPLATE_FIELDS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 130,
-          "name": "WECHAT_TRAINING_DUE_PAGE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 133,
-          "name": "WECHAT_SUBSCRIBE_MODE",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 134,
-          "name": "WECHAT_SUBSCRIBE_SEND_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 139,
-          "name": "NOTIFICATION_SCHEDULER_TOKEN",
+          "line": 138,
+          "name": "DATABASE_PATH",
           "access": "os.environ.get"
         },
         {
           "line": 140,
-          "name": "PRIVACY_EXECUTION_ENABLED",
+          "name": "MYSQL_HOST",
           "access": "os.environ.get"
         },
         {
           "line": 141,
-          "name": "PRIVACY_RETENTION_POLICY_APPROVED",
+          "name": "MYSQL_PORT",
           "access": "os.environ.get"
         },
         {
           "line": 142,
-          "name": "PRIVACY_PRODUCTION_EXECUTION_ENABLED",
+          "name": "MYSQL_USER",
           "access": "os.environ.get"
         },
         {
           "line": 143,
-          "name": "PRIVACY_TOMBSTONE_SECRET",
+          "name": "MYSQL_PASSWORD",
           "access": "os.environ.get"
         },
         {
           "line": 144,
-          "name": "RESEARCH_OPERATIONS_WRITE_ENABLED",
+          "name": "MYSQL_DATABASE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 145,
+          "name": "MYSQL_CONNECT_TIMEOUT_SECONDS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 146,
+          "name": "MYSQL_READ_TIMEOUT_SECONDS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 147,
+          "name": "MYSQL_WRITE_TIMEOUT_SECONDS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 148,
+          "name": "MYSQL_SSL_CA",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 149,
+          "name": "MYSQL_SSL_VERIFY_IDENTITY",
           "access": "os.environ.get"
         },
         {
           "line": 152,
-          "name": "AI_QA_ENABLED",
+          "name": "MYSQL_TLS_MIN_VERSION",
           "access": "os.environ.get"
         },
         {
           "line": 154,
-          "name": "AI_QA_SANDBOX_ENABLED",
+          "name": "DB_PROFILE_CONTRACT_PATH",
           "access": "os.environ.get"
         },
         {
           "line": 159,
-          "name": "AI_QA_PROVIDER",
+          "name": "DATABASE_DATA_WATERMARK",
           "access": "os.environ.get"
         },
         {
-          "line": 160,
-          "name": "AI_QA_REAL_PROVIDER_ENABLED",
+          "line": 169,
+          "name": "DB_PROFILE_APPROVAL_ID",
           "access": "os.environ.get"
         },
         {
-          "line": 164,
-          "name": "AI_QA_REQUESTS_PER_HOUR",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 165,
-          "name": "AI_QA_DAILY_BUDGET_MICROS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 166,
-          "name": "AI_QA_TIMEOUT_MS",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 168,
-          "name": "AI_QA_CONNECT_TIMEOUT_MS",
+          "line": 170,
+          "name": "DB_APPROVED_HOST_SHA256",
           "access": "os.environ.get"
         },
         {
           "line": 171,
-          "name": "AI_QA_READ_TIMEOUT_MS",
+          "name": "DB_APPROVED_DATABASE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 172,
+          "name": "DB_APPROVED_PORT",
           "access": "os.environ.get"
         },
         {
           "line": 173,
-          "name": "AI_QA_PROVIDER_RETRIES",
+          "name": "DB_APPROVED_MIGRATION_HEAD",
           "access": "os.environ.get"
         },
         {
           "line": 174,
-          "name": "AI_QA_SYNTHETIC_RETENTION_DAYS",
+          "name": "CONTENT_DIR",
           "access": "os.environ.get"
         },
         {
           "line": 175,
-          "name": "OFFLINE_BENCHMARK_ENABLED",
+          "name": "MEDIA_CDN_BASE_URL",
           "access": "os.environ.get"
         },
         {
-          "line": 179,
-          "name": "OFFLINE_EXTERNAL_INGEST_ENABLED",
+          "line": 176,
+          "name": "MEDIA_SIGNING_SECRET",
           "access": "os.environ.get"
         },
         {
-          "line": 180,
-          "name": "OFFLINE_PRODUCTION_REPLACEMENT_ALLOWED",
+          "line": 177,
+          "name": "MEDIA_SIGNED_URL_TTL_SECONDS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 178,
+          "name": "MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED",
           "access": "os.environ.get"
         },
         {
           "line": 181,
-          "name": "RESEARCH_METHODOLOGY_WORKBENCH_ENABLED",
+          "name": "SECRET_KEY",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 181,
+          "name": "SESSION_SECRET_KEY",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 183,
+          "name": "PHONE_HASH_PEPPER",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 184,
+          "name": "ANONYMIZATION_SALT",
           "access": "os.environ.get"
         },
         {
           "line": 185,
-          "name": "RESEARCH_METHODOLOGY_FORMAL_FREEZE_ALLOWED",
+          "name": "DATA_ENCRYPTION_KEY",
           "access": "os.environ.get"
         },
         {
           "line": 186,
-          "name": "RESEARCH_OUTCOME_ANALYSIS_ALLOWED",
+          "name": "ADMIN_EXPORT_TOKEN",
           "access": "os.environ.get"
         },
         {
           "line": 187,
-          "name": "RESEARCH_ANALYSIS_JOB_EXECUTION_ENABLED",
+          "name": "DEPLOYMENT_CLOUDBASE_ENV_ID",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 188,
+          "name": "DEPLOYMENT_CLOUDBASE_SERVICE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 189,
+          "name": "DEPLOYMENT_PUBLIC_BASE_URL",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 190,
+          "name": "DEPLOYMENT_TARGET_ENVIRONMENT",
           "access": "os.environ.get"
         },
         {
           "line": 191,
-          "name": "SECURITY_SCAN_EXECUTION_ENABLED",
+          "name": "DEPLOYMENT_CHANNEL",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 192,
+          "name": "DEPLOYMENT_CHANNEL",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 193,
+          "name": "HUMAN_REVIEW_QUEUE_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 194,
+          "name": "DUTY_SUPERVISOR_ROSTER_CONFIGURED",
           "access": "os.environ.get"
         },
         {
           "line": 195,
-          "name": "RELIABILITY_WORKBENCH_ENABLED",
+          "name": "SIGNED_EMERGENCY_PROTOCOL_ID",
           "access": "os.environ.get"
         },
         {
-          "line": 199,
-          "name": "RELIABILITY_JOB_EXECUTION_ENABLED",
+          "line": 198,
+          "name": "CLOUDBASE_OPENAPI_ENABLED",
           "access": "os.environ.get"
         },
         {
-          "line": 203,
-          "name": "RELIABILITY_FAULT_INJECTION_ENABLED",
+          "line": 200,
+          "name": "COMMERCE_ENABLED",
           "access": "os.environ.get"
         },
         {
-          "line": 206,
-          "name": "RELIABILITY_GRADUAL_RELEASE_ENABLED",
+          "line": 201,
+          "name": "STUDENT_ENTRY_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 204,
+          "name": "STRICT_RESEARCH_EXPORT_OPT_IN",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 207,
+          "name": "TEMPORARY_ASSESSMENTS_OPEN",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 208,
+          "name": "TEMPORARY_TRAINING_CARDS_OPEN",
           "access": "os.environ.get"
         },
         {
           "line": 209,
-          "name": "RELIABILITY_PRODUCTION_SLO_FROZEN",
+          "name": "TEMPORARY_PROGRAMS_OPEN",
           "access": "os.environ.get"
         },
         {
-          "line": 212,
-          "name": "OPERATIONS_HEALTH_TOKEN",
+          "line": 210,
+          "name": "TRUST_CLOUDBASE_IDENTITY_HEADERS",
           "access": "os.environ.get"
         },
         {
-          "line": 213,
-          "name": "OPERATIONS_HEALTH_TRUSTED_CIDRS",
+          "line": 215,
+          "name": "ALLOW_PRODUCTION_SQLITE",
           "access": "os.environ.get"
         },
         {
-          "line": 217,
-          "name": "UX_GOVERNANCE_WORKBENCH_ENABLED",
+          "line": 216,
+          "name": "CONTENT_GOVERNANCE_ENFORCED",
           "access": "os.environ.get"
         },
         {
           "line": 221,
-          "name": "OPERATIONS_GOVERNANCE_WORKBENCH_ENABLED",
+          "name": "CONTENT_GOVERNANCE_PUBLISH_ENABLED",
           "access": "os.environ.get"
         },
         {
-          "line": 225,
-          "name": "OPERATIONS_LOCAL_RELEASE_ENABLED",
+          "line": 227,
+          "name": "CONTENT_SYNC_ON_STARTUP",
           "access": "os.environ.get"
         },
         {
-          "line": 229,
-          "name": "OPERATIONS_PRODUCTION_RELEASE_ENABLED",
+          "line": 230,
+          "name": "OWNER_CLAIM_CODE",
           "access": "os.environ.get"
         },
         {
-          "line": 232,
-          "name": "PRODUCTION_FEATURES_UNLOCKED",
+          "line": 233,
+          "name": "RESEARCH_PARTICIPANT_SCOPE",
           "access": "os.environ.get"
         },
         {
-          "line": 235,
-          "name": "THERAPEUTIC_ASSESSMENT_LIFECYCLE_ENABLED",
+          "line": 236,
+          "name": "ALLOWED_ORIGINS",
           "access": "os.environ.get"
         },
         {
           "line": 239,
-          "name": "SAFETY_SCHEDULER_ENABLED",
+          "name": "REDIS_URL",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 240,
+          "name": "REDIS_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 241,
+          "name": "REDIS_LOGIN_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 242,
+          "name": "LOGIN_ACCOUNT_RATE_LIMIT_PER_MINUTE",
           "access": "os.environ.get"
         },
         {
           "line": 243,
-          "name": "SAFETY_SCHEDULER_LEASE_SECONDS",
+          "name": "REGISTER_RATE_LIMIT_PER_MINUTE",
           "access": "os.environ.get"
         },
         {
           "line": 244,
+          "name": "WECHAT_LOGIN_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 245,
+          "name": "PHONE_LOGIN_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 246,
+          "name": "PHONE_LOGIN_IDENTIFIER_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 247,
+          "name": "COMMERCE_ORDER_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 248,
+          "name": "COMMERCE_ORDER_USER_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 249,
+          "name": "PRODUCT_EVENTS_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 250,
+          "name": "REDIS_AI_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 251,
+          "name": "DATA_CLAIM_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 252,
+          "name": "DATA_CLAIM_TOKEN_TTL_SECONDS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 253,
+          "name": "DATA_CLAIM_MAX_ATTEMPTS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 254,
+          "name": "MAX_REQUEST_BODY_BYTES",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 255,
+          "name": "TRUST_PROXY_HOPS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 258,
+          "name": "WECHAT_APPID",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 259,
+          "name": "WECHAT_SECRET",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 260,
+          "name": "WECHAT_OA_APPID",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 261,
+          "name": "WECHAT_OA_SECRET",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 262,
+          "name": "WECHAT_PAY_MCHID",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 263,
+          "name": "WECHAT_PAY_APPID",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 264,
+          "name": "WECHAT_PAY_SERIAL_NO",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 265,
+          "name": "WECHAT_PAY_PRIVATE_KEY",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 266,
+          "name": "WECHAT_PAY_API_V3_KEY",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 267,
+          "name": "WECHAT_PAY_PLATFORM_CERT",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 268,
+          "name": "WECHAT_PAY_NOTIFY_URL",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 269,
+          "name": "WECHAT_PAY_REFUND_NOTIFY_URL",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 270,
+          "name": "WECHAT_PAY_VERIFY_HMAC_SECRET",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 271,
+          "name": "WECHAT_XPAY_OFFER_ID",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 272,
+          "name": "WECHAT_XPAY_APP_KEY",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 273,
+          "name": "WECHAT_XPAY_TOKEN",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 274,
+          "name": "WECHAT_XPAY_IOS_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 275,
+          "name": "CLOUDBASE_ACCESS_TOKEN_PATH",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 280,
+          "name": "LEGACY_ADMIN_TOKEN_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 281,
+          "name": "LEGACY_ADMIN_TOKEN_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 283,
+          "name": "WECHAT_TRAINING_DUE_TEMPLATE_ID",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 284,
+          "name": "WECHAT_TRAINING_DUE_TEMPLATE_FIELDS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 285,
+          "name": "WECHAT_TRAINING_DUE_PAGE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 288,
+          "name": "WECHAT_SUBSCRIBE_MODE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 289,
+          "name": "WECHAT_SUBSCRIBE_SEND_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 294,
+          "name": "NOTIFICATION_SCHEDULER_TOKEN",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 295,
+          "name": "PRIVACY_EXECUTION_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 296,
+          "name": "PRIVACY_RETENTION_POLICY_APPROVED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 297,
+          "name": "PRIVACY_PRODUCTION_EXECUTION_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 298,
+          "name": "PRIVACY_TOMBSTONE_SECRET",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 299,
+          "name": "RESEARCH_OPERATIONS_WRITE_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 307,
+          "name": "AI_QA_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 309,
+          "name": "AI_QA_SANDBOX_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 314,
+          "name": "AI_QA_PROVIDER",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 315,
+          "name": "AI_QA_REAL_PROVIDER_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 319,
+          "name": "AI_QA_REQUESTS_PER_HOUR",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 320,
+          "name": "AI_QA_DAILY_BUDGET_MICROS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 321,
+          "name": "AI_QA_TIMEOUT_MS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 323,
+          "name": "AI_QA_CONNECT_TIMEOUT_MS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 326,
+          "name": "AI_QA_READ_TIMEOUT_MS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 328,
+          "name": "AI_QA_PROVIDER_RETRIES",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 329,
+          "name": "AI_QA_SYNTHETIC_RETENTION_DAYS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 330,
+          "name": "OFFLINE_BENCHMARK_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 334,
+          "name": "OFFLINE_EXTERNAL_INGEST_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 335,
+          "name": "OFFLINE_PRODUCTION_REPLACEMENT_ALLOWED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 336,
+          "name": "RESEARCH_METHODOLOGY_WORKBENCH_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 340,
+          "name": "RESEARCH_METHODOLOGY_FORMAL_FREEZE_ALLOWED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 341,
+          "name": "RESEARCH_OUTCOME_ANALYSIS_ALLOWED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 342,
+          "name": "RESEARCH_ANALYSIS_JOB_EXECUTION_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 346,
+          "name": "SECURITY_SCAN_EXECUTION_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 350,
+          "name": "RELIABILITY_WORKBENCH_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 354,
+          "name": "RELIABILITY_JOB_EXECUTION_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 358,
+          "name": "RELIABILITY_FAULT_INJECTION_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 361,
+          "name": "RELIABILITY_GRADUAL_RELEASE_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 364,
+          "name": "RELIABILITY_PRODUCTION_SLO_FROZEN",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 367,
+          "name": "OPERATIONS_HEALTH_TOKEN",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 368,
+          "name": "OPERATIONS_HEALTH_TRUSTED_CIDRS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 372,
+          "name": "UX_GOVERNANCE_WORKBENCH_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 376,
+          "name": "OPERATIONS_GOVERNANCE_WORKBENCH_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 380,
+          "name": "OPERATIONS_LOCAL_RELEASE_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 384,
+          "name": "OPERATIONS_PRODUCTION_RELEASE_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 387,
+          "name": "PRODUCTION_FEATURES_UNLOCKED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 390,
+          "name": "THERAPEUTIC_ASSESSMENT_LIFECYCLE_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 394,
+          "name": "SAFETY_SCHEDULER_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 398,
+          "name": "SAFETY_SCHEDULER_LEASE_SECONDS",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 399,
           "name": "SAFETY_SCHEDULER_MAX_ATTEMPTS",
+          "access": "os.environ.get"
+        }
+      ]
+    },
+    {
+      "file": "backend/database.py",
+      "profile": "mysql_infrastructure_profile",
+      "source_sha256": "da9c088386a575cf0316d714cf73c37f81570b2a34374641a84290a8d8c35ee8",
+      "reads": [
+        {
+          "line": 577,
+          "name": "MYSQL_POOL_ENABLED",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 582,
+          "name": "<dynamic>",
           "access": "os.environ.get"
         }
       ]
@@ -569,7 +771,7 @@
     {
       "file": "backend/gunicorn.conf.py",
       "profile": "gunicorn_server_profile",
-      "source_sha256": "168207170f3053f4c1d951dfefa52f95d767393ce0253a7193d2e6034deaa84b",
+      "source_sha256": "3ac809d585fab3a43643d6f4d9700686c6ed59e223ae63f4b474d3ac400b92e9",
       "reads": [
         {
           "line": 16,
@@ -587,6 +789,11 @@
           "access": "os.environ.get"
         },
         {
+          "line": 31,
+          "name": "GUNICORN_PRELOAD_APP",
+          "access": "os.environ.get"
+        },
+        {
           "line": 35,
           "name": "LOG_LEVEL",
           "access": "os.environ.get"
@@ -594,6 +801,23 @@
         {
           "line": 36,
           "name": "FORWARDED_ALLOW_IPS",
+          "access": "os.environ.get"
+        }
+      ]
+    },
+    {
+      "file": "backend/routes/content_map.py",
+      "profile": "content_rate_limit_profile",
+      "source_sha256": "76fef8029bf44bdcbed2e6bced28b2c1c33df3f7f30c4d128dd9e2ef631411b1",
+      "reads": [
+        {
+          "line": 62,
+          "name": "WRITING_FEEDBACK_RATE_LIMIT_PER_MINUTE",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 66,
+          "name": "WRITING_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS",
           "access": "os.environ.get"
         }
       ]
@@ -625,21 +849,26 @@
     {
       "file": "backend/scripts/build_api_contract.py",
       "profile": "cli_profile",
-      "source_sha256": "c1b40ff55b1f8e0366e30ab235c7489a4e1e8cbc14a6f6f15f685e415cf1f181",
+      "source_sha256": "d5ef637c39990d1a1abaeccc504ac849ffc9e2f0a963a1d1581df126ab2baf38",
       "reads": [
         {
-          "line": 608,
-          "name": "APP_ENV",
-          "access": "os.environ[]"
+          "line": 619,
+          "name": "TEMP",
+          "access": "os.environ.get"
         },
         {
-          "line": 609,
-          "name": "DATABASE_PATH",
-          "access": "os.environ[]"
+          "line": 619,
+          "name": "TMP",
+          "access": "os.environ.get"
         },
         {
-          "line": 610,
-          "name": "CONTENT_DIR",
+          "line": 626,
+          "name": "<dynamic>",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 644,
+          "name": "<dynamic>",
           "access": "os.environ[]"
         }
       ]
@@ -647,10 +876,10 @@
     {
       "file": "backend/scripts/check_engineering_runtime.py",
       "profile": "cli_profile",
-      "source_sha256": "1f7ad149bf6896e9f6d308d51c0689f6cfbcf003ef3f2ecfefa1325d1e0d7bda",
+      "source_sha256": "027865c8ea192c6c659d72473c83d5fda01bb0ce21866a626c069f943301a19b",
       "reads": [
         {
-          "line": 24,
+          "line": 23,
           "name": "<dynamic>",
           "access": "os.environ.get"
         },
@@ -722,28 +951,11 @@
     {
       "file": "backend/services/agent_runtime_service.py",
       "profile": "agent_runtime_profile",
-      "source_sha256": "a4c6bb57713bb24550547e1f618bc09fd7d6f1f8525717c27e9b323240582833",
+      "source_sha256": "83fde46274724371deb4e1a770b0900b321a0ecc1762beb5934e4152dc4cbf61",
       "reads": [
         {
-          "line": 107,
-          "name": "RAG_V2_ENABLED",
-          "access": "os.environ.get"
-        },
-        {
-          "line": 245,
+          "line": 247,
           "name": "AGENT_MAX_TOOL_CALLS",
-          "access": "os.environ.get"
-        }
-      ]
-    },
-    {
-      "file": "backend/services/ai_qa_provider.py",
-      "profile": "ai_provider_profile",
-      "source_sha256": "dab2872bdccac96846bc073292bc7c8dd424b82408a3a2b19a521d4313bb7df4",
-      "reads": [
-        {
-          "line": 329,
-          "name": "<dynamic>",
           "access": "os.environ.get"
         }
       ]
@@ -751,7 +963,7 @@
     {
       "file": "backend/services/build_fingerprint_service.py",
       "profile": "build_identity_profile",
-      "source_sha256": "d766c885833f90cdd5f41ae5d400d7572296cfabccc2b8ae56604d4ec3f632c1",
+      "source_sha256": "ea2d66f1e0b815b8eef6f9d4e417ed29c9fbbfd1b35f74ae828d588b989e24d5",
       "reads": [
         {
           "line": 85,
@@ -781,42 +993,54 @@
       ]
     },
     {
-      "file": "backend/services/embedding_service.py",
-      "profile": "embedding_provider_profile",
-      "source_sha256": "cbea40e86d571d126c524be87f7b1889ffa4b6305c3c29a7a1068fb96360bc25",
+      "file": "backend/services/content_catalog_service.py",
+      "profile": "content_source_profile",
+      "source_sha256": "25392c33342b5f50a4e3c4d0ddbd3d3fe385f9138d0b6d4c53db0b31b74846b3",
       "reads": [
         {
-          "line": 23,
+          "line": 314,
+          "name": "CONTENT_DIR",
+          "access": "os.environ.get"
+        }
+      ]
+    },
+    {
+      "file": "backend/services/embedding_service.py",
+      "profile": "embedding_provider_profile",
+      "source_sha256": "6ebd732f6ccfdc3cbc8ff7b9f9ed339835043fe6f5028e8625680f1dc64f5ae9",
+      "reads": [
+        {
+          "line": 55,
           "name": "RAG_EMBEDDING_PROVIDER",
           "access": "os.environ.get"
         },
         {
-          "line": 29,
+          "line": 61,
           "name": "RAG_EMBEDDING_MODEL",
           "access": "os.environ.get"
         },
         {
-          "line": 51,
+          "line": 80,
           "name": "RAG_EMBEDDING_BASE_URL",
           "access": "os.environ.get"
         },
         {
-          "line": 52,
+          "line": 81,
           "name": "RAG_EMBEDDING_API_KEY",
           "access": "os.environ.get"
         },
         {
-          "line": 53,
+          "line": 82,
           "name": "RAG_EMBEDDING_MODEL",
           "access": "os.environ.get"
         },
         {
-          "line": 56,
+          "line": 85,
           "name": "RAG_EMBEDDING_TIMEOUT_SECONDS",
           "access": "os.environ.get"
         },
         {
-          "line": 110,
+          "line": 139,
           "name": "RAG_EMBEDDING_API_KEY",
           "access": "os.environ.get"
         }
@@ -825,45 +1049,38 @@
     {
       "file": "backend/services/family_binding_service.py",
       "profile": "binding_security_profile",
-      "source_sha256": "51f386cdbfd9fb7ce100e8fcc4bd71e828add54554cf8fbe5ca08f4b2ce231a8",
+      "source_sha256": "bf188205bc524802fcc8902fa5060d5361028afda9d26bd54f578ac152fc6005",
       "reads": [
         {
-          "line": 38,
+          "line": 37,
           "name": "FAMILY_BIND_CODE_PEPPER",
           "access": "os.environ.get"
         },
         {
-          "line": 39,
+          "line": 38,
           "name": "SECRET_KEY",
           "access": "os.environ.get"
         }
       ]
     },
     {
-      "file": "backend/services/mysql_pool_runtime.py",
-      "profile": "mysql_infrastructure_profile",
-      "source_sha256": "017f5e353f70c640daefcff6f06635b632b7b5383598acf2e1d4cf9884e743fd",
+      "file": "backend/services/media_url_service.py",
+      "profile": "media_delivery_profile",
+      "source_sha256": "e10d3c910fdabbfdecf35c46f67ea003c2df7199d8117d9b9309ba8e3f530fb4",
       "reads": [
         {
-          "line": 35,
-          "name": "<dynamic>",
+          "line": 75,
+          "name": "SAFEHOME_ENV",
           "access": "os.environ.get"
         },
         {
-          "line": 43,
-          "name": "<dynamic>",
+          "line": 80,
+          "name": "SAFEHOME_MEDIA_ROOT",
           "access": "os.environ.get"
-        }
-      ]
-    },
-    {
-      "file": "backend/services/rag_v2_service.py",
-      "profile": "rag_infrastructure_profile",
-      "source_sha256": "2429ccce9179f96eba65a7eaba3375e6f342bb02db38cb51f14641aadd7fea1d",
-      "reads": [
+        },
         {
-          "line": 26,
-          "name": "<dynamic>",
+          "line": 86,
+          "name": "SAFEHOME_LOCAL_MEDIA_FALLBACK",
           "access": "os.environ.get"
         }
       ]
@@ -901,6 +1118,28 @@
       ]
     },
     {
+      "file": "backend/services/release_gate_service.py",
+      "profile": "content_release_profile",
+      "source_sha256": "efdc25b257be89472023349430e0b2c8a1f9062bfd4bc1bb64ddee011735cc28",
+      "reads": [
+        {
+          "line": 26,
+          "name": "<dynamic>",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 42,
+          "name": "<dynamic>",
+          "access": "os.environ.get"
+        },
+        {
+          "line": 50,
+          "name": "SAFEHOME_ALLOW_CLINICAL_PREVIEW",
+          "access": "os.environ.get"
+        }
+      ]
+    },
+    {
       "file": "backend/services/research_execution_manifest_service.py",
       "profile": "research_build_profile",
       "source_sha256": "fd7a92827c21b646385a401e577e3d7a6fa5c567152f157dff4f51e986494cb4",
@@ -913,18 +1152,6 @@
         {
           "line": 132,
           "name": "SAFEHOME_EXECUTION_IMAGE_REF",
-          "access": "os.environ.get"
-        }
-      ]
-    },
-    {
-      "file": "backend/services/runtime_bootstrap.py",
-      "profile": "pre_app_infrastructure_profile",
-      "source_sha256": "298d6d571456a9b50cb0ba7aa98a25e8db4771a4454163d17927c5a4c2b8da1f",
-      "reads": [
-        {
-          "line": 21,
-          "name": "<dynamic>",
           "access": "os.environ.get"
         }
       ]

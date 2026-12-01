@@ -1274,7 +1274,20 @@ def test_participant_analysis_requires_five_usable_structured_records(tmp_path):
     assert "可用于汇总" in data["reason"]
 
 
-def test_participant_analysis_is_withheld_after_high_risk_feedback(tmp_path):
+def _seed_legacy_workbench_review(app, user_id, source_type, source_id):
+    """Restore a historical internal task; public 2C no longer creates review promises."""
+    database = importlib.import_module("database")
+    service = importlib.import_module("services.risk_review_service")
+    with app.app_context(), database.connection_scope() as conn:
+        review = service.create_risk_review_record(conn, user_id, source_type, source_id, {
+            "risk_level": "high", "safety_route": "urgent_human_review", "requires_review": True,
+        })
+        assert review is not None
+        conn.commit()
+
+
+def test_participant_analysis_is_withheld_after_high_risk_feedback(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     app = _fresh_app(tmp_path)
     client = app.test_client()
     user_id, token = _wechat_login(client, "participant-analysis-high-risk")
@@ -1302,6 +1315,7 @@ def test_participant_analysis_is_withheld_after_high_risk_feedback(tmp_path):
     assert high_risk.status_code == 201
     assert high_risk.get_json()["data"]["risk_level"] == "high"
     feedback_id = high_risk.get_json()["data"]["id"]
+    _seed_legacy_workbench_review(app, user_id, "feedback", feedback_id)
 
     response = client.get(
         f"/api/assessment-results/{result_id}/exploratory-analysis",
@@ -1317,7 +1331,7 @@ def test_participant_analysis_is_withheld_after_high_risk_feedback(tmp_path):
     assert data["interaction_network"]["edges"] == []
 
     reviews = client.get(
-        "/api/risk-review?status=pending",
+        "/api/risk-review?status=priority_review",
         headers={"X-Admin-Token": "safehome-local-admin-token"},
     ).get_json()["data"]["items"]
     review = next(item for item in reviews if item["source_id"] == feedback_id)
@@ -1426,10 +1440,11 @@ def _erq_result(client, token):
     return saved.get_json()["data"]["id"]
 
 
-def test_participant_analysis_withheld_until_high_risk_diary_review_closes(tmp_path):
+def test_participant_analysis_withheld_until_high_risk_diary_review_closes(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     app = _fresh_app(tmp_path)
     client = app.test_client()
-    _user_id, token = _wechat_login(client, "participant-analysis-diary-risk")
+    user_id, token = _wechat_login(client, "participant-analysis-diary-risk")
     headers = {"Authorization": f"Bearer {token}"}
     admin = {"X-Admin-Token": "safehome-local-admin-token"}
     result_id = _erq_result(client, token)
@@ -1447,6 +1462,7 @@ def test_participant_analysis_withheld_until_high_risk_diary_review_closes(tmp_p
     )
     assert risky.status_code == 201
     diary_id = risky.get_json()["data"]["id"]
+    _seed_legacy_workbench_review(app, user_id, "diary", diary_id)
     assert client.post("/api/feedback/generate", headers=headers, json={"diary_id": diary_id}).status_code == 201
 
     assert _exploratory(client, token, result_id)["availability"] == "withheld"

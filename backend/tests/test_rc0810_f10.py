@@ -335,7 +335,7 @@ def test_f10b_workflow_has_independent_required_jobs_and_aggregate_gate():
     sections = _workflow_job_sections(source)
     required = {
         "backend", "ai", "mysql-redis", "web", "npm-audit", "miniprogram",
-        "content-api", "artifact", "security-contract",
+        "content-api", "artifact", "security-contract", "risk-triage-gate",
     }
     assert set(sections) == required | {"release-gate"}
     assert all("\n    needs:" not in sections[job] for job in required)
@@ -344,7 +344,7 @@ def test_f10b_workflow_has_independent_required_jobs_and_aggregate_gate():
     assert "npm ci" in sections["miniprogram"]
     assert "npx playwright install --with-deps chromium" in sections["miniprogram"]
     assert sections["backend"].index("ci_fail_job.py backend") < sections["backend"].index(
-        "python -m pytest tests -q"
+        "python -B -m pytest tests -q"
     )
     assert "if: always()" in sections["release-gate"]
     assert all(job in sections["release-gate"] for job in required)
@@ -387,7 +387,7 @@ def test_f10b_controlled_failure_only_fails_selected_job():
 def test_f10b_release_gate_rejects_any_non_success_job_result():
     required = [
         "backend", "ai", "mysql-redis", "web", "npm-audit", "miniprogram",
-        "content-api", "artifact", "security-contract",
+        "content-api", "artifact", "security-contract", "risk-triage-gate",
     ]
     success_payload = json.dumps({job: "success" for job in required})
     success = subprocess.run(
@@ -436,8 +436,8 @@ def test_f10b_job_evidence_binds_source_locks_artifacts_and_provenance(tmp_path)
     assert payload["source"]["commit"] == head
     assert len(payload["source"]["tree"]) == 40
     assert set(payload["dependency_inputs"]) == {
-        "backend/requirements.txt", "analysis/profiling/requirements.txt",
-        "analysis/text_analysis/requirements.txt", "apps/web/package-lock.json", "Dockerfile",
+        "backend/requirements.txt", "backend/requirements-dev.txt",
+        "backend/requirements-prod.txt", "apps/web/package-lock.json", "Dockerfile",
     }
     assert len(payload["artifacts"]["Dockerfile"]) == 64
     assert payload["provenance"]["run_id"] == "123"
