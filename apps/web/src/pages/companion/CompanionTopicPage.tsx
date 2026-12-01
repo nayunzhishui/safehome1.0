@@ -1,5 +1,5 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CompanionMediaStrip } from "../../components/CompanionMediaStrip";
 import { CompanionShell } from "../../components/CompanionShell";
 import {
@@ -23,7 +23,12 @@ import {
   ValuePieWorkshop,
 } from "../../components/topic/ValuePieWorkshop";
 import { WritingFeedbackPanel } from "../../components/topic/WritingFeedbackPanel";
-import { useLocationState } from "../../router";
+import {
+  type CloudSyncStatus,
+  type WorkshopCloudPatch,
+  usePerfectionismCloudSync,
+} from "../../components/topic/perfectionismCloudSync";
+import { AppLink, useLocationState } from "../../router";
 import {
   getPhraseLibrary,
   requestWritingFeedback,
@@ -124,18 +129,30 @@ const WORKSHOP_META: Record<
 
 const EXTENDED_SCALE_GUIDES = [
   {
-    id: "SA-03" as const,
-    label: "养育倦怠量表导览（PBA）",
-    fallbackTitle: "养育倦怠自评导览",
-    writingPrompt: "如需进一步了解近期的养育消耗状态，可前往「成长与评估」完成自评。",
+    id: "burnout" as const,
+    worksheetId: "parental_burnout_pba",
+    label: "养育耗竭自评导览",
+    fallbackTitle: "养育耗竭自评导览",
+    writingPrompt: "如需进一步了解近期的养育消耗状态，可以在微信小程序「心安处」的「测一测」里完成自评。",
   },
   {
-    id: "SA-06" as const,
-    label: "自我关怀量表导览（SCS）",
+    id: "compassion" as const,
+    worksheetId: "self_compassion_scs_cn",
+    label: "自我关怀自评导览",
     fallbackTitle: "自我关怀自评导览",
-    writingPrompt: "如需了解日常对待自己的温和与苛责倾向，可前往「成长与评估」完成自评。",
+    writingPrompt: "如需了解日常对待自己的温和与苛责倾向，可以在微信小程序「心安处」的「测一测」里完成自评。",
   },
 ] as const;
+
+type ExtendedGuideId = (typeof EXTENDED_SCALE_GUIDES)[number]["id"];
+
+const SYNC_STATUS_TEXT: Record<CloudSyncStatus, string> = {
+  guest: "登录后可与小程序同步本工坊记录，现在先保存在本机。",
+  loading: "正在读取你在小程序里的工坊记录…",
+  synced: "已与小程序同步",
+  saving: "正在同步到云端…",
+  offline: "暂未同步，已先保存在本机，联网后会自动补上。",
+};
 
 function loadJsonStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -187,7 +204,7 @@ export function CompanionTopicPage() {
   // --- First-screen collapsible reference example & bottom extended scale drawer ---
   const [showWritingExample, setShowWritingExample] = useState<boolean>(false);
   const [extendedGuideOpen, setExtendedGuideOpen] = useState<boolean>(false);
-  const [extendedScaleId, setExtendedScaleId] = useState<"SA-03" | "SA-06">("SA-03");
+  const [extendedScaleId, setExtendedScaleId] = useState<ExtendedGuideId>("burnout");
 
   // --- Workshop 2: Inner Referee ---
   const [refereeQuote, setRefereeQuote] = useState<string>(REFEREE_PRESETS[0]);
@@ -223,6 +240,22 @@ export function CompanionTopicPage() {
   const [feedbackSavedAt, setFeedbackSavedAt] = useState("");
   const [qualityGateActive, setQualityGateActive] = useState(false);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // --- 与小程序云同步（BE-16）：登录后拉取并合并，编辑停稳后写回 ---
+  const applyCloudPatch = useCallback((patch: WorkshopCloudPatch) => {
+    if (patch.nowSlices) setNowSlices(patch.nowSlices);
+    if (typeof patch.refereeVolume === "number") setRefereeVolume(patch.refereeVolume);
+    if (typeof patch.worryScale === "number") setWorryScale(patch.worryScale);
+    if (patch.actualScale !== undefined) setActualScale(patch.actualScale);
+    if (patch.tonightPhrases) {
+      setTonightPhrases(patch.tonightPhrases);
+      saveJsonStorage(TONIGHT_PHRASE_KEY, patch.tonightPhrases);
+    }
+  }, []);
+  const syncStatus = usePerfectionismCloudSync(
+    { nowSlices, refereeVolume, worryScale, actualScale, expId, worryText, actualText, tonightPhrases },
+    applyCloudPatch,
+  );
 
   useEffect(() => {
     setActiveWorkshop(initialWorkshop);
@@ -385,6 +418,17 @@ export function CompanionTopicPage() {
           <p className="cp-topic-lead">
             挑一个此刻最顺手的交互工坊动手体验，写下 1–2 句即可在原地收到温和回应。
           </p>
+          <p className="cp-topic-sync" role="status" aria-live="polite">
+            {SYNC_STATUS_TEXT[syncStatus]}
+            {syncStatus === "guest" ? (
+              <>
+                {" "}
+                <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-text-link">
+                  去登录
+                </AppLink>
+              </>
+            ) : null}
+          </p>
         </div>
       </section>
 
@@ -415,7 +459,7 @@ export function CompanionTopicPage() {
             <span className="cp-kicker" style={{ marginBottom: 0 }}>
               3 句话开练提示 · {activeMeta.label}
             </span>
-            <strong style={{ fontSize: "0.98rem", color: "var(--cp-ink)" }}>
+            <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
               {activeMeta.guideTitle}
             </strong>
           </div>
@@ -433,7 +477,7 @@ export function CompanionTopicPage() {
           {activeMeta.steps.slice(0, 3).map((step, i) => (
             <li key={`${activeWorkshop}-step-${i}`} className="cp-step-item">
               <span className="cp-step-num">{i + 1}</span>
-              <span style={{ fontSize: "0.88rem", lineHeight: 1.6 }}>{step}</span>
+              <span style={{ fontSize: "var(--cp-text-meta)", lineHeight: "var(--cp-lh-meta)" }}>{step}</span>
             </li>
           ))}
         </ol>
@@ -671,12 +715,12 @@ export function CompanionTopicPage() {
                 {pieSnapshots.slice(0, 3).map((snap) => (
                   <div key={snap.id} className="cp-timeline-item">
                     <div>
-                      <strong style={{ fontSize: "0.88rem" }}>{snap.modeLabel}</strong>
+                      <strong style={{ fontSize: "var(--cp-text-meta)" }}>{snap.modeLabel}</strong>
                       <p className="cp-help" style={{ marginTop: 2 }}>
                         {snap.summary}
                       </p>
                       {snap.note && (
-                        <p style={{ margin: "4px 0 0", fontSize: "0.86rem", color: "var(--cp-ink-soft)" }}>
+                        <p style={{ margin: "4px 0 0", fontSize: "var(--cp-text-meta)", color: "var(--cp-ink-soft)" }}>
                           {snap.note}
                         </p>
                       )}
@@ -690,37 +734,19 @@ export function CompanionTopicPage() {
         </aside>
       </div>
 
-      {/* Bottom Collapsed Secondary Drawer: Related Self-Assessment Scale Guides (PBA / SCS) */}
-      <details
-        className="cp-guide-box"
-        aria-label="延伸了解：相关自评量表导览（PBA / SCS）"
-        onToggle={(e) => setExtendedGuideOpen(e.currentTarget.open)}
-      >
-        <summary
-          style={{
-            cursor: "pointer",
-            fontWeight: 600,
-            fontSize: "0.94rem",
-            color: "var(--cp-ink)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            listStyle: "none",
-          }}
-        >
-          <span>延伸了解：相关自评量表导览（PBA / SCS）</span>
-          <span className="cp-help" style={{ color: "var(--cp-primary)", fontWeight: 500 }}>
-            {extendedGuideOpen ? "收起量表导览" : "展开查看相关量表导览"}
-          </span>
+      {/* 底部折叠：养育耗竭与自我关怀自评导览（不向家长露出量表缩写或内部编号） */}
+      <details className="cp-guide-box cp-topic-extend" onToggle={(e) => setExtendedGuideOpen(e.currentTarget.open)}>
+        <summary className="cp-topic-extend-summary">
+          <span>延伸了解：养育耗竭与自我关怀自评导览</span>
+          <span className="cp-topic-extend-state">{extendedGuideOpen ? "收起导览" : "展开导览"}</span>
         </summary>
 
         {extendedGuideOpen && (
-          <div className="cp-stack-sm" style={{ paddingTop: 6 }}>
+          <div className="cp-stack-sm cp-topic-extend-body">
             <p className="cp-help">
-              以下导览用于介绍养育倦怠（PBA）与自我关怀（SCS）自评量表的关注维度，仅供延伸了解，并非上方交互工坊的操作教学。
+              以下导览用于介绍养育耗竭与自我关怀两类自评关注的方面，仅供延伸了解，并非上方交互工坊的操作教学。
             </p>
-            <div className="cp-pills" role="group" aria-label="选择延伸量表导览">
+            <div className="cp-pills" role="group" aria-label="选择延伸导览">
               {EXTENDED_SCALE_GUIDES.map((item) => (
                 <button
                   key={item.id}
@@ -734,8 +760,8 @@ export function CompanionTopicPage() {
               ))}
             </div>
             <CompanionMediaStrip
-              explainerId={activeExtendedScale.id}
-              kicker="延伸量表导览"
+              worksheetId={activeExtendedScale.worksheetId}
+              kicker="延伸自评导览"
               fallbackTitle={activeExtendedScale.fallbackTitle}
               writingPrompt={activeExtendedScale.writingPrompt}
               defaultExpanded={true}
@@ -745,7 +771,7 @@ export function CompanionTopicPage() {
       </details>
 
       <p className="cp-boundary-note">
-        本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时点击右上角「安全支持」。
+        本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时点击顶栏「免费紧急求助」。
       </p>
     </CompanionShell>
   );

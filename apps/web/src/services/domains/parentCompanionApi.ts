@@ -268,7 +268,7 @@ export interface ContentNextStepResponse {
 }
 
 /* ==========================================================================
-   Types: Checkins, Supervision, Assessments, Events
+   Types: Checkins, Assessments, Events
    ========================================================================== */
 
 export type CheckinHelpfulness = "helpful" | "neutral" | "not_helpful_yet";
@@ -296,31 +296,6 @@ export interface CheckinRecord {
   reflection?: string | null;
   helpfulness_rating?: string | null;
   skip_reason?: string | null;
-  created_at: string;
-}
-
-export interface CreateSupervisionPayload {
-  source_type?: "diary" | "assessment";
-  source_id?: string;
-  source_title?: string;
-  message: string;
-  contact?: string;
-  risk_hint?: string;
-  risk_level?: "low" | "medium" | "high";
-  client_submission_id?: string;
-}
-
-export interface SupervisionRecord {
-  id: string;
-  status: string;
-  source_type?: string | null;
-  source_id?: string | null;
-  source_title?: string | null;
-  message: string;
-  risk_level?: string;
-  sla_notice?: string;
-  boundary_notice?: string;
-  risk?: FeedbackRiskInfo;
   created_at: string;
 }
 
@@ -665,15 +640,6 @@ export function listCheckins(params: { limit?: number } = {}): Promise<{ items: 
   return requestDomainJson<{ items: CheckinRecord[] }>(`/api/checkins${query}`);
 }
 
-export function createSupervisionRequest(payload: CreateSupervisionPayload): Promise<SupervisionRecord> {
-  const key = payload.client_submission_id || createIdempotencyKey("supervision");
-  return requestDomainJson<SupervisionRecord>("/api/supervision", {
-    method: "POST",
-    body: { ...payload, client_submission_id: key },
-    idempotencyKey: key,
-  });
-}
-
 export function listAssessmentResults(
   params: { limit?: number } = {},
 ): Promise<{ items: AssessmentResultSummary[] }> {
@@ -959,28 +925,6 @@ export function buildCompanionGreeting(now: Date = new Date()): { greeting: stri
   return { greeting, dateText };
 }
 
-/** Maps miniprogram journey URLs returned by /api/journey/today to web companion routes. */
-export function mapMiniprogramUrlToWeb(rawUrl: string): string {
-  const url = String(rawUrl || "").trim();
-  if (!url) return "/companion";
-  if (url.startsWith("/companion") || url.startsWith("/emergency") || url.startsWith("/login") || url.startsWith("/assessment")) {
-    return url;
-  }
-  const [pathPart, queryPart] = url.split("?");
-  const suffix = queryPart ? `?${queryPart}` : "";
-  if (pathPart.includes("diary")) return `/companion/diary${suffix}`;
-  if (pathPart.includes("thermometer")) return `/companion/thermometer${suffix}`;
-  if (pathPart.includes("training") || pathPart.includes("checkin") || pathPart.includes("task-detail")) return `/companion/training${suffix}`;
-  if (pathPart.includes("supervision")) return `/companion/supervision${suffix}`;
-  if (pathPart.includes("emergency")) return "/emergency";
-  if (pathPart.includes("weekly-report") || pathPart.includes("growth") || pathPart.includes("personalized-plan")) return `/companion/growth${suffix}`;
-  if (pathPart.includes("course") || pathPart.includes("program")) return `/companion/courses${suffix}`;
-  if (pathPart.includes("hot-topics") || pathPart.includes("library")) return `/companion/library${suffix}`;
-  if (pathPart.includes("assessment")) return `/assessment${suffix}`;
-  if (pathPart.includes("login")) return `/login${suffix}`;
-  return "/companion";
-}
-
 export function isHighRiskTriggered(payload?: {
   risk_level?: string | null;
   safe_response?: string | null;
@@ -993,4 +937,36 @@ export function isHighRiskTriggered(payload?: {
   if (payload.risk?.safe_response && payload.risk.safe_response.trim().length > 0) return true;
   if (payload.risk?.allow_recommended_training_cards === false) return true;
   return false;
+}
+
+/* ==========================================================================
+   松动完美工坊云同步（BE-16 · GET/POST /api/perfectionism/state）
+   与小程序 utils/perfectionismFlow.js 同一五键契约，version 乐观锁，409 时返回最新快照供合并重试。
+   ========================================================================== */
+
+export interface PerfectionismCloudState {
+  value_weights: Record<string, number>;
+  judge_scales: Record<string, number>;
+  imperfection_list: Array<Record<string, unknown> | string>;
+  repair_records: Array<Record<string, unknown> | string>;
+  self_check_grid: Record<string, boolean>;
+}
+
+export interface PerfectionismSnapshot {
+  state: PerfectionismCloudState;
+  version: number;
+}
+
+export function getPerfectionismState(): Promise<PerfectionismSnapshot> {
+  return requestDomainJson<PerfectionismSnapshot>("/api/perfectionism/state", {
+    fallbackMessage: "工坊云端记录暂时没取到，本机记录照常可用。",
+  });
+}
+
+export function savePerfectionismState(state: PerfectionismCloudState, expectedVersion: number): Promise<PerfectionismSnapshot> {
+  return requestDomainJson<PerfectionismSnapshot>("/api/perfectionism/state", {
+    method: "POST",
+    body: { state, expected_version: Math.max(0, Math.floor(expectedVersion) || 0) },
+    fallbackMessage: "工坊记录暂时没同步到云端，已先保存在本机。",
+  });
 }

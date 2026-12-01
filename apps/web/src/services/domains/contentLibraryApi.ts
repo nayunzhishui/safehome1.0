@@ -466,31 +466,16 @@ export function getPosterImageUrl(edition: PosterEdition, filenameOrId: string):
   return buildApiUrl(`/api/content-map/posters/${edition}/${encodeURIComponent(normalized)}`);
 }
 
+// 公网 2C 只保留科普精读与松动完美工坊：卡片、短课、量表等内容统一回到科普精读，不再跳往已停更的镜像页。
 export function resolveContentRoute(contentId?: string | null): string {
   const raw = String(contentId || "").trim();
-  if (!raw) return "/companion/training";
-  if (!raw.includes(":")) {
-    return `/companion/training?card=${encodeURIComponent(raw)}`;
-  }
+  if (!raw || !raw.includes(":")) return "/companion/library";
   const [type, id] = raw.split(":", 2);
   const encoded = encodeURIComponent(id.trim());
-  switch (type.trim()) {
-    case "card":
-      return `/companion/training?card=${encoded}`;
-    case "course":
-      return `/companion/courses?course=${encoded}`;
-    case "story":
-      return `/companion/library?tab=stories&id=${encoded}`;
-    case "article":
-    case "video":
-      return `/companion/library?tab=cards&id=${encoded}`;
-    case "worksheet":
-      return `/companion/growth?tab=overview`;
-    default:
-      return "/companion/library";
-  }
+  if (type.trim() === "article" || type.trim() === "video") return `/companion/library?card=${encoded}`;
+  if (type.trim() === "topic") return "/companion/topic";
+  return "/companion/library";
 }
-
 export async function getContentLibrary(scene?: string): Promise<ContentLibraryResponse> {
   const query = scene && scene !== "全部" ? `?scene=${encodeURIComponent(scene)}` : "";
   return requestDomainJson<ContentLibraryResponse>(`/api/content-map/library${query}`, {

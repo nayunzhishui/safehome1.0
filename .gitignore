@@ -78,3 +78,4 @@ artifacts/
 pelican-cycling.html
 .a11y-audit/
 *.zip
+dist-admin/

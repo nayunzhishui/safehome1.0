@@ -1,199 +1,531 @@
-// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
-import { useState } from "react";
-import { QuickCardModal } from "../components/QuickCardModal";
-import { SiteFooter, SiteHeader } from "../components/WebUi";
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 5 屏公信力与轻 2B 官网（W5-02 · DEF-09 / DEF-28）。
+// 参考 Apple Health / Calm / NHS Every Mind Matters / Stripe Editorial 留白秩序与青瓷米纸编辑部气质：
+// 100% --cp-* CSS 变量，0 原始色值，0 渐变，0 非浮层大投影，0 禁用营销词，0 后台/研究者入口与内部码露出。
+import React, { useEffect, useState } from "react";
+import { SiteHeader } from "../components/WebUi";
+import { AppLink } from "../router";
+import {
+  DEFAULT_TRIAGE_CLUSTERS,
+  NON_MEDICAL_DISCLAIMER,
+  trackH5Event,
+} from "../services/domains/h5FlowApi";
 import "../styles/companion.css";
 
-const examples = [
+const BREATH_TOTAL_SECONDS = 60;
+const BREATH_CYCLE_SECONDS = 10; // 4 秒吸气 + 6 秒呼气
+
+const CREDIBILITY_METRICS = [
   {
-    label: "睡前自责",
-    event: "晚上催作业没忍住发了火，关上门后脑子里反复冒出“我怎么又失控了”。",
-    moods: ["自责", "疲惫"],
-    feedback: "想把孩子带好是珍贵的用心，让人累垮的往往是把这一次失控和“我不够好”绑在了一起。",
-    step: "把耳边的苛责声音调小两格，先给今晚累了的自己留一句缓和的话。",
+    value: "629",
+    unit: "条",
+    label: "零断链研究证据底座",
+    detail: "每一张微动作卡与科普知识卡均有明确研究依据与文献口径，不靠空泛鸡汤。",
   },
   {
-    label: "作业拖延",
-    event: "晚饭后催了几次作业，孩子说“等一下”，我越来越着急，声音也抬高了。",
-    moods: ["着急", "无奈"],
-    feedback: "着急和催促连在了一起。先留意胸口发紧的感觉，停三秒，再换一句具体的小请求。",
-    step: "用 3 秒急救卡先稳住呼吸，再试一句气话换法。",
+    value: "0",
+    unit: "次",
+    label: "高危与冷却期商业露出",
+    detail: "情绪高紧绷或安全确认期间，系统静默屏蔽全部付费元件，只留免费支持。",
   },
   {
-    label: "手机冲突",
-    event: "约好的手机时间到了，孩子还不肯放下，我连催三次，气氛立刻僵住。",
-    moods: ["生气", "担心"],
-    feedback: "守住约定需要力气，情绪顶上来时直接讲道理最容易吵起来，可以先给彼此留出一个台阶。",
-    step: "从 48 组急话换法里挑一句顺口的，今晚试一次。",
+    value: "7",
+    unit: "天",
+    label: "冷静期自助注销保障",
+    detail: "遵循隐私最小化原则，支持随时查看、导出或发起自助注销，绝不出售数据。",
   },
+  {
+    value: "4",
+    unit: "条",
+    label: "永久免费官方求助热线",
+    detail: "12356 / 120 / 110 / 12338 免登录直达拨打，不设任何门槛或前置注册。",
+  },
+] as const;
+
+const COOPERATION_BOUNDARIES = [
+  "不绑定人工个案督导或心理咨询，严守家庭自助微练习与专业医疗的清晰边界。",
+  "绝不向学校、社区或家长社群合作方回传任何家长个人记录、分诊分数或自评数据。",
+  "全部兑换账号同等享有永久免费高危外部转介（12356 / 120 / 110 / 12338）与 7 天冷静期自助注销权。",
+] as const;
+
+const FOOTER_LINKS: ReadonlyArray<readonly [string, string]> = [
+  ["/h5/triage", "5 秒分诊体验"],
+  ["/companion/topic", "松动完美工坊"],
+  ["/companion/library", "科普精读"],
+  ["/privacy", "隐私中心"],
+  ["/emergency", "免费紧急求助"],
 ];
 
-const questions = [
-  [
-    "第一次打开，先点哪里最省力？",
-    "如果此刻正紧绷或自责，可以直接点“松动完美”进入交互工坊，或免登录打开 3 秒急救卡稳住呼吸；平静下来后，再按自己的节奏看知识卡或记一件小事。",
-  ],
-  [
-    "网页端和微信小程序有什么不同？",
-    "双端完整同步：均支持 6 张急救卡、情绪温度计、记一件事与实时反馈、84 张练习卡、64 张双版知识卡、19 篇陪伴故事、186 句说法与 48 组换法、5 门短课及个人复盘。网页端支持双栏交互工坊，大屏体验更从容。",
-  ],
-  [
-    "这里的练习和测评能用来诊断吗？",
-    "不能。全部练习、测评与反馈仅用于自我观察、情绪调节与亲子沟通参考，不替代心理咨询、医学诊断或危机干预。",
-  ],
-  [
-    "如何了解数据使用与安全边界？",
-    "参与测评或记录前可阅读隐私与知情说明；如遇自伤、家庭暴力或儿童安全风险，可随时进入永久免费的安全支持页获取专业热线指引。",
-  ],
-];
+function LineCheckIcon() {
+  return (
+    <svg
+      className="lp-line-icon"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M5 12.5l4.2 4.2L19 7.5" />
+    </svg>
+  );
+}
 
-const directEntries = [
-  ["01", "/companion/topic", "松动完美 · 专题交互工坊", "自我价值饼图、内在裁判调音台、微瑕实验、先降温再写与气话翻卡。"],
-  ["02", "/companion", "家长安心陪伴工作台", "情绪温度滑轨、今日一小步、记一件事与 84 张练习卡。"],
-  ["03", "/companion/library", "内容库 · 知识卡与说法速查", "64 张双版知识卡、19 篇陪伴故事、186 句场景说法与 48 组气话换法。"],
-  ["04", "/companion/courses", "5 门主题短课与引导书写", "分步理解情绪反应，配合低负担课后书写练习。"],
-  ["05", "/assessment", "家长支持性测评", "配合说明短片，从日常互动出发梳理自己的压力与回应线索。"],
-  ["06", "/emergency", "安全支持（永久免费）", "身体着陆引导与 24 小时公益心理援助热线指引。"],
-];
+function LineArrowIcon() {
+  return (
+    <svg
+      className="lp-line-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+function ScanReticleIcon() {
+  return (
+    <svg
+      width="44"
+      height="44"
+      viewBox="0 0 44 44"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M6 14V8a2 2 0 0 1 2-2h6" />
+      <path d="M30 6h6a2 2 0 0 1 2 2v6" />
+      <path d="M38 30v6a2 2 0 0 1-2 2h-6" />
+      <path d="M14 38H8a2 2 0 0 1-2-2v-6" />
+      <rect x="15" y="15" width="14" height="14" rx="3" />
+      <path d="M22 19v6" />
+      <path d="M19 22h6" />
+    </svg>
+  );
+}
 
 export function LandingPage() {
-  const [scene, setScene] = useState(0);
-  const [quickOpen, setQuickOpen] = useState(false);
-  const example = examples[scene];
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [breathRunning, setBreathRunning] = useState(false);
+  const [breathSecondsLeft, setBreathSecondsLeft] = useState(BREATH_TOTAL_SECONDS);
+
+  const activeCluster = DEFAULT_TRIAGE_CLUSTERS[selectedIndex] || DEFAULT_TRIAGE_CLUSTERS[0];
+
+  useEffect(() => {
+    void trackH5Event("landing_view", { target_type: "page", target_id: "landing_web", channel: "web" });
+  }, []);
+
+  useEffect(() => {
+    if (!breathRunning) return;
+    const timer = window.setInterval(() => {
+      setBreathSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setBreathRunning(false);
+          return BREATH_TOTAL_SECONDS;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [breathRunning]);
+
+  const elapsed = BREATH_TOTAL_SECONDS - breathSecondsLeft;
+  const phaseSec = elapsed % BREATH_CYCLE_SECONDS;
+  const isInhale = phaseSec < 4;
+  const breathPhaseLabel = breathRunning
+    ? isInhale
+      ? `慢慢吸气（${4 - phaseSec} 秒）`
+      : `轻轻呼气（${BREATH_CYCLE_SECONDS - phaseSec} 秒）`
+    : "吸气 4 秒 · 缓慢呼气 6 秒";
+  const breathBarPercent = breathRunning
+    ? isInhale
+      ? Math.round(((phaseSec + 1) / 4) * 100)
+      : Math.round(((BREATH_CYCLE_SECONDS - phaseSec) / 6) * 100)
+    : 36;
+
+  function handleSelectCluster(index: number) {
+    setSelectedIndex(index);
+    setBreathRunning(false);
+    setBreathSecondsLeft(BREATH_TOTAL_SECONDS);
+  }
+
+  function handleJumpToDemo(event: React.MouseEvent<HTMLAnchorElement>) {
+    const target = document.getElementById("triage-demo");
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
     <div className="lp-page">
       <SiteHeader home />
 
-      <main className="lp-container">
-        <section className="lp-hero" id="home" aria-label="安心陪伴首页">
-          <div className="lp-hero-grid">
-            <div>
-              <span className="cp-kicker">家长情绪与亲子陪伴支持</span>
-              <h1 className="lp-hero-title">
-                保留用心，
-                <br />
-                也别忘了照顾自己。
-              </h1>
-              <p className="lp-hero-sub">
-                不必一次读完很多道理。先从「松动完美」动手交互开始，或在情绪上来时打开 3 秒急救，把每一次紧绷变成一次能落地的轻练习。
-              </p>
-              <div className="lp-actions">
-                <a className="cp-btn cp-btn-primary" href="/companion/topic">
-                  进入松动完美体验
-                </a>
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-secondary"
-                  onClick={() => setQuickOpen(true)}
-                >
-                  3 秒急救
-                </button>
-                <a className="cp-btn cp-btn-ghost" href="/companion">
-                  进入今日工作台
-                </a>
+      <main className="lp-main">
+        {/* ==================== 第 1 屏：5 秒定位区（非对称黄金比例 1.1fr / 0.9fr） ==================== */}
+        <section className="lp-screen lp-screen--hero" id="home" aria-labelledby="lp-hero-heading">
+          <div className="lp-container">
+            <div className="lp-hero-grid">
+              <div className="lp-hero-copy">
+                <p className="lp-eyebrow">心安处 · 家长情绪稳态与亲子陪伴</p>
+                <h1 id="lp-hero-heading" className="lp-hero-title">
+                  情绪快顶不住的今晚，
+                  <br />
+                  先给自己三分钟。
+                </h1>
+                <p className="lp-hero-lead">
+                  不必先读长篇育儿道理，也不必填冗长问卷。选一个眼下最耗神的家庭画面，拿到今晚唯一一件做得到的
+                  3 分钟微动作，把紧绷慢慢放下来。
+                </p>
+                <div className="lp-hero-actions">
+                  <a className="cp-btn cp-btn-primary" href="#triage-demo" onClick={handleJumpToDemo}>
+                    10 秒免登录体验 7 簇分诊
+                  </a>
+                  <AppLink className="cp-btn cp-btn-secondary" to="/companion/topic">
+                    进入松动完美工坊
+                  </AppLink>
+                </div>
+                <p className="lp-hero-footnote">
+                  免登录即可体验分诊与科普精读 · 遇到紧急危险可随时打开{" "}
+                  <AppLink className="lp-inline-link" to="/emergency">
+                    永久免费紧急求助
+                  </AppLink>
+                </p>
               </div>
-            </div>
 
-            <section className="lp-preview-card" aria-label="情境示例">
-              <div className="cp-row-between">
-                <strong style={{ fontSize: "0.96rem" }}>一次紧绷，如何松动一点</strong>
-                <div className="cp-row" role="group" aria-label="切换示例情境">
-                  {examples.map((item, index) => (
+              {/* 右侧：精致「心安处 · 此刻」微交互手机预览框 + 微信小程序诚实访问卡 */}
+              <aside className="lp-showcase" aria-label="心安处微信小程序预览与访问指引">
+                <div className="lp-phone-frame">
+                  <div className="lp-phone-bar">
+                    <span className="lp-phone-brand">心安处 · 此刻</span>
+                    <span className="lp-phone-tag">5 秒 2 步分诊</span>
+                  </div>
+                  <div className="lp-phone-body">
+                    <div className="lp-phone-step">
+                      <span className="lp-num">01</span>
+                      <span className="lp-phone-step-label">选一个最贴近眼下的画面</span>
+                    </div>
+                    <div className="lp-phone-chips" aria-hidden="true">
+                      {DEFAULT_TRIAGE_CLUSTERS.slice(0, 4).map((cluster, idx) => (
+                        <span
+                          key={cluster.cluster_id}
+                          className={`lp-phone-chip${idx === selectedIndex % 4 ? " is-active" : ""}`}
+                        >
+                          {cluster.button_label}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="lp-phone-step">
+                      <span className="lp-num">02</span>
+                      <span className="lp-phone-step-label">滑一下此刻紧绷分（0–10）</span>
+                    </div>
+                    <div className="lp-phone-meter" aria-hidden="true">
+                      <span className="lp-phone-meter-fill" />
+                    </div>
+                    <div className="lp-phone-result">
+                      <span className="lp-phone-result-kicker">今晚唯一 1 张 3 分钟微卡</span>
+                      <strong>{activeCluster.micro_title}</strong>
+                      <p>{activeCluster.normalize_line}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lp-miniapp-card">
+                  <div className="lp-miniapp-scan" aria-hidden="true">
+                    <ScanReticleIcon />
+                    <span>小程序码</span>
+                  </div>
+                  <div className="lp-miniapp-copy">
+                    <strong>微信搜一搜「心安处」 / 扫码进入小程序</strong>
+                    <p>
+                      日常 5 秒分诊、情绪温度计与 3/7 次《个人养育压力模式图谱》在微信小程序持续积累，永不清零。
+                    </p>
+                    <AppLink className="lp-text-cta" to="/h5/triage">
+                      先在网页体验完整移动分诊
+                      <LineArrowIcon />
+                    </AppLink>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================== 第 2 屏：7 簇免登录 10 秒微试玩（杂志编辑部左右分栏） ==================== */}
+        <section className="lp-screen" id="triage-demo" aria-labelledby="lp-demo-heading">
+          <div className="lp-container">
+            <header className="lp-section-head">
+              <div className="lp-kicker-row">
+                <span className="lp-num">01</span>
+                <span className="lp-eyebrow">10 秒免登录微试玩</span>
+              </div>
+              <h2 id="lp-demo-heading" className="lp-section-title">
+                此刻哪件事最耗神？点选看今晚的 3 分钟微动作
+              </h2>
+              <p className="lp-section-sub">
+                覆盖 7 个最常见的高频育儿耗神时刻。不用打字，也不用登录，先感受一次具体、做得到的轻缓落地。
+              </p>
+            </header>
+
+            <div className="lp-demo-split">
+              <div className="lp-cluster-list" role="tablist" aria-label="选择 7 个高频育儿场景">
+                {DEFAULT_TRIAGE_CLUSTERS.map((cluster, index) => {
+                  const isActive = index === selectedIndex;
+                  return (
+                    <button
+                      key={cluster.cluster_id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`lp-cluster-row${isActive ? " is-active" : ""}`}
+                      onClick={() => handleSelectCluster(index)}
+                    >
+                      <span className="lp-num">{cluster.index_label}</span>
+                      <span className="lp-cluster-name">{cluster.button_label}</span>
+                      <span className="lp-cluster-arrow" aria-hidden="true">
+                        <LineArrowIcon />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <article className="lp-demo-card" aria-live="polite">
+                <div className="lp-demo-card-top">
+                  <span className="lp-demo-scene">{activeCluster.button_label}</span>
+                  <span className="lp-demo-duration">约 3 分钟 · 5 格轻练习</span>
+                </div>
+
+                <blockquote className="lp-demo-empathy">「{activeCluster.normalize_line}」</blockquote>
+
+                <div className="lp-demo-head">
+                  <h3>{activeCluster.micro_title}</h3>
+                  <p>{activeCluster.why_short}</p>
+                </div>
+
+                {/* 60 秒纯文本水平节拍呼吸条 */}
+                <div className="lp-breath-box">
+                  <div className="lp-breath-top">
+                    <div>
+                      <span className="lp-breath-label">先让身体缓下来 · 60 秒呼气节拍</span>
+                      <strong className="lp-breath-phase">{breathPhaseLabel}</strong>
+                    </div>
                     <button
                       type="button"
-                      key={item.label}
-                      className={`cp-pill${scene === index ? " is-active" : ""}`}
-                      aria-pressed={scene === index}
-                      onClick={() => setScene(index)}
+                      className="cp-btn cp-btn-secondary cp-btn-sm"
+                      onClick={() => {
+                        if (breathRunning) {
+                          setBreathRunning(false);
+                        } else {
+                          setBreathSecondsLeft(BREATH_TOTAL_SECONDS);
+                          setBreathRunning(true);
+                        }
+                      }}
                     >
-                      {item.label}
+                      {breathRunning ? `暂停（剩 ${breathSecondsLeft} 秒）` : "试着呼吸 60 秒"}
                     </button>
+                  </div>
+                  <div className="lp-breath-track" aria-hidden="true">
+                    <span className="lp-breath-fill" style={{ width: `${breathBarPercent}%` }} />
+                  </div>
+                </div>
+
+                {/* 3 步动手微动作 */}
+                <ol className="lp-step-list">
+                  {activeCluster.steps.map((step, idx) => (
+                    <li key={step} className="lp-step-row">
+                      <span className="lp-num">{`0${idx + 1}`}</span>
+                      <span>{step}</span>
+                    </li>
                   ))}
-                </div>
-              </div>
+                </ol>
 
-              <blockquote className="cp-quote-serif">{example.event}</blockquote>
-
-              <div className="cp-stack-sm">
-                <p className="cp-help" style={{ color: "var(--cp-primary)" }}>
-                  当下感受：{example.moods.join(" · ")}
-                </p>
-                <p style={{ margin: 0, fontSize: "0.94rem", color: "var(--cp-ink)" }}>
-                  {example.feedback}
-                </p>
-                <div className="cp-spine-note">
-                  <div className="cp-spine-rail" aria-hidden="true">
-                    <span className="cp-spine-joint" />
-                    <span className="cp-spine-line" />
-                  </div>
-                  <div className="cp-spine-body">
-                    <span className="cp-kicker" style={{ marginBottom: 0 }}>可以试的一小步</span>
-                    <span style={{ fontSize: "0.92rem", color: "var(--cp-ink-soft)" }}>{example.step}</span>
-                  </div>
+                {/* 孩子没回应/摆冷脸的退路 */}
+                <div className="lp-cold-fallback">
+                  <span className="lp-cold-label">孩子没回应时的退路</span>
+                  <p>{activeCluster.cold_fallback}</p>
                 </div>
-              </div>
-            </section>
+
+                <div className="lp-demo-actions">
+                  <AppLink
+                    className="cp-btn cp-btn-primary"
+                    to={`/h5/triage?cluster=${encodeURIComponent(activeCluster.library_cluster)}`}
+                  >
+                    进入完整 5 秒分诊（含紧绷分）
+                  </AppLink>
+                  <AppLink
+                    className="cp-btn cp-btn-outline"
+                    to={`/companion/library?cluster=${encodeURIComponent(activeCluster.library_cluster)}`}
+                  >
+                    看同场景科普精读
+                  </AppLink>
+                </div>
+              </article>
+            </div>
           </div>
         </section>
 
-        <section className="lp-section" id="usage" aria-label="双端内容与直达入口">
-          <div className="cp-row-between">
-            <div>
-              <h2 className="lp-section-title">双端同步，按需直达</h2>
-              <p className="cp-help" style={{ marginTop: 4 }}>
-                84 张练习卡 · 64 张双版知识卡 · 19 篇陪伴故事 · 186 句场景说法与 48 组气话换法
-              </p>
-            </div>
-            <a className="cp-btn cp-btn-outline cp-btn-sm" href="/companion/library">
-              浏览内容库
-            </a>
-          </div>
-
-          <div className="lp-entry-grid">
-            {directEntries.map(([num, href, title, copy]) => (
-              <a href={href} key={href} className="lp-entry-row">
-                <div className="cp-stack-sm" style={{ gap: 4 }}>
-                  <div className="cp-row" style={{ gap: 10 }}>
-                    <span className="lp-entry-num">{num}</span>
-                    <strong style={{ fontSize: "1rem", fontWeight: 600 }}>{title}</strong>
-                  </div>
-                  <span className="cp-help">{copy}</span>
-                </div>
-                <span className="cp-help" aria-hidden="true">进入</span>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        <section className="lp-section" id="faq" aria-label="常见问题">
-          <div className="cp-grid-2">
-            <div>
-              <h2 className="lp-section-title">开始之前，你可能想了解</h2>
-              <p className="cp-help" style={{ marginTop: 8 }}>
-                所有反馈与练习卡仅作情绪觉察与日常沟通参考，不替代心理咨询、医学诊断或危机干预。
-              </p>
-              <div className="cp-row" style={{ marginTop: 18 }}>
-                <a className="cp-text-link" href="/privacy">隐私与数据说明</a>
-                <a className="cp-text-link" href="/about-study">研究参与说明</a>
-                <a className="cp-text-link" href="/student">学生支持性画像</a>
+        {/* ==================== 第 3 屏：循证、诚实同步与隐私安全背书（4 列细线矩阵） ==================== */}
+        <section className="lp-screen" id="trust" aria-labelledby="lp-trust-heading">
+          <div className="lp-container">
+            <header className="lp-section-head">
+              <div className="lp-kicker-row">
+                <span className="lp-num">02</span>
+                <span className="lp-eyebrow">循证底座与安全承诺</span>
               </div>
-            </div>
+              <h2 id="lp-trust-heading" className="lp-section-title">
+                不制造焦虑，也不掩盖产品边界
+              </h2>
+              <p className="lp-section-sub">
+                所有练习均源于经审校的心理学与家庭沟通证据，数据归属透明可控，高危时刻优先保障真实世界求助。
+              </p>
+            </header>
 
-            <div>
-              {questions.map(([question, answer], index) => (
-                <details key={question} className="lp-faq-item" open={index === 0 || undefined}>
-                  <summary>{question}</summary>
-                  <p>{answer}</p>
-                </details>
+            <div className="lp-metric-matrix">
+              {CREDIBILITY_METRICS.map((item) => (
+                <div key={item.label} className="lp-metric-cell">
+                  <div className="lp-metric-figure">
+                    <span className="lp-metric-number">{item.value}</span>
+                    <span className="lp-metric-unit">{item.unit}</span>
+                  </div>
+                  <h3 className="lp-metric-label">{item.label}</h3>
+                  <p className="lp-metric-detail">{item.detail}</p>
+                </div>
               ))}
+            </div>
+
+            <div className="lp-trust-notes">
+              <div className="lp-trust-note">
+                <h3>诚实双端同步口径</h3>
+                <p>
+                  日常 5 秒分诊、情绪温度计与微动作记录在微信小程序「心安处」完成；网页端提供「松动完美」大屏交互工坊（登录后与小程序双端云同步）、静态科普精读与免登录急救支持。
+                </p>
+              </div>
+              <div className="lp-trust-note">
+                <h3>永久免费高危转介与非医疗声明</h3>
+                <p>
+                  {NON_MEDICAL_DISCLAIMER} 遇到自伤、家庭暴力或儿童安全风险时，请随时直达免费官方求助页，绝不在高危或冷却期展示任何付费内容。
+                </p>
+                <div className="lp-trust-links">
+                  <AppLink className="lp-text-cta lp-text-cta--risk" to="/emergency">
+                    打开免费紧急求助（12356 / 120 / 110 / 12338）
+                    <LineArrowIcon />
+                  </AppLink>
+                  <AppLink className="lp-text-cta" to="/privacy">
+                    前往隐私中心查看数据权利
+                    <LineArrowIcon />
+                  </AppLink>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================== 第 4 屏：轻 2B 校家社 / 家长成长社群合作（双栏高定规格卡） ==================== */}
+        <section className="lp-screen" id="cooperation" aria-labelledby="lp-b2b-heading">
+          <div className="lp-container">
+            <header className="lp-section-head">
+              <div className="lp-kicker-row">
+                <span className="lp-num">03</span>
+                <span className="lp-eyebrow">轻 2B 校家社与家长社群合作</span>
+              </div>
+              <h2 id="lp-b2b-heading" className="lp-section-title">
+                面向学校、社区与家长社群的标准化轻交付
+              </h2>
+              <p className="lp-section-sub">
+                适合中小学家长课堂、社区家庭教育指导站及家长成长社群（如「小橡树」类合作），即领即用，零隐私回传负担。
+              </p>
+            </header>
+
+            <div className="lp-b2b-card">
+              <div className="lp-b2b-col">
+                <span className="lp-eyebrow">01 · 标准化合作规格</span>
+                <div className="lp-b2b-specs">
+                  <div className="lp-b2b-spec">
+                    <strong className="lp-b2b-num">100–500 份</strong>
+                    <span>标准化批量兑换码（按批次发放，家长自行扫码兑换）</span>
+                  </div>
+                  <div className="lp-b2b-spec">
+                    <strong className="lp-b2b-num">45 分钟</strong>
+                    <span>线上家长减压实操讲座（聚焦作业、睡前与自我苛责松动）</span>
+                  </div>
+                </div>
+                <p className="lp-b2b-text">
+                  无需校方或社群部署独立后台，也不增加班主任日常统计负担；发放后即可让家长按各自节奏在微信端自主使用。
+                </p>
+              </div>
+
+              <div className="lp-b2b-col lp-b2b-col--right">
+                <span className="lp-eyebrow">02 · 合作边界与隐私承诺</span>
+                <ul className="lp-check-list">
+                  {COOPERATION_BOUNDARIES.map((line) => (
+                    <li key={line}>
+                      <LineCheckIcon />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <details className="lp-b2b-details">
+                  <summary>查看合作对接流程与联系口径</summary>
+                  <div className="lp-b2b-steps">
+                    <p>
+                      <span className="lp-num">01</span> 确定批次份数（100–500 份）与家长讲座时段。
+                    </p>
+                    <p>
+                      <span className="lp-num">02</span> 确认《非医疗支持与家长隐私不回传说明》合作口径。
+                    </p>
+                    <p>
+                      <span className="lp-num">03</span> 获取标准化批量兑换码包、45 分钟讲座大纲及家长端引导页。
+                    </p>
+                    <p className="lp-b2b-contact">
+                      合作洽谈请在工作时段通过心安处官方公众号菜单「校家社合作」或发送需求说明至
+                      <strong> partner@safehome-care.cn</strong>（仅用于机构对接，不接收个人隐私记录）。
+                    </p>
+                  </div>
+                </details>
+              </div>
             </div>
           </div>
         </section>
       </main>
 
-      <QuickCardModal open={quickOpen} onClose={() => setQuickOpen(false)} />
-      <SiteFooter />
+      {/* ==================== 第 5 屏：清爽公网页脚（彻底清零后台/研究者入口） ==================== */}
+      <footer className="lp-footer" aria-label="心安处公网页脚">
+        <div className="lp-container lp-footer-inner">
+          <div className="lp-footer-top">
+            <div className="lp-footer-brand">
+              <strong>心安处 · 安心陪伴</strong>
+              <p>家庭日常情绪稳态与亲子陪伴轻练习</p>
+            </div>
+            <nav className="lp-footer-nav" aria-label="公网功能导航">
+              {FOOTER_LINKS.map(([href, label]) => (
+                <AppLink key={href} to={href} className={href === "/emergency" ? "is-risk" : undefined}>
+                  {label}
+                </AppLink>
+              ))}
+            </nav>
+          </div>
+          <p className="lp-footer-disclaimer">{NON_MEDICAL_DISCLAIMER}</p>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -17,13 +17,13 @@ export interface PieSnapshot {
 }
 
 export const PIE_SLICE_PALETTE = [
-  "#23666e",
-  "#4c8b8f",
-  "#7aa9a3",
-  "#b59f7e",
-  "#c98a5b",
-  "#6d8394",
-  "#8fa382",
+  "var(--cp-pie-1)",
+  "var(--cp-pie-2)",
+  "var(--cp-pie-3)",
+  "var(--cp-pie-4)",
+  "var(--cp-pie-5)",
+  "var(--cp-pie-6)",
+  "var(--cp-pie-7)",
 ] as const;
 
 export const INITIAL_NOW_SLICES: PieSlice[] = [
@@ -481,7 +481,7 @@ export function ValuePieWorkshop({
             onPointerCancel={handleSvgPointerUp}
           >
             {/* Subtle base rim */}
-            <circle cx="120" cy="120" r="98" fill="none" stroke="#e7e1d6" strokeDasharray="3 4" />
+            <circle cx="120" cy="120" r="98" fill="none" stroke="var(--cp-line)" strokeDasharray="3 4" />
             <g className="cp-pie-disk is-steady">
               {pieGeometry.map((slice) => {
                 const isMergePicked = mergeSelectedIds.includes(slice.id);
@@ -499,7 +499,7 @@ export function ValuePieWorkshop({
                     <path
                       d={slice.d}
                       fill={slice.color}
-                      stroke={isMergePicked ? "#173c43" : "#fffdf9"}
+                      stroke={isMergePicked ? "var(--cp-ink)" : "var(--cp-surface)"}
                       strokeWidth={isMergePicked ? "3.5" : "2.5"}
                       opacity={
                         mergeMode
@@ -517,7 +517,7 @@ export function ValuePieWorkshop({
                         y={slice.ly}
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fill="#ffffff"
+                        fill="var(--cp-surface-pure)"
                         fontSize="11"
                         fontWeight="600"
                         style={{ pointerEvents: "none" }}
@@ -539,8 +539,8 @@ export function ValuePieWorkshop({
                     cx={slice.handleX}
                     cy={slice.handleY}
                     r={6.5}
-                    fill="#fffdf9"
-                    stroke="#23666e"
+                    fill="var(--cp-surface)"
+                    stroke="var(--cp-primary)"
                     strokeWidth="2"
                     aria-label={`拖动调整${slice.label}边界`}
                     onPointerDown={(e) => handleBoundaryPointerDown(e, slice.index)}
@@ -570,7 +570,7 @@ export function ValuePieWorkshop({
                       style={{ background: slice.color }}
                       aria-hidden="true"
                     />
-                    <strong style={{ fontSize: "0.92rem" }}>{slice.label}</strong>
+                    <strong style={{ fontSize: "var(--cp-text-body)" }}>{slice.label}</strong>
                     <span className="cp-help" style={{ color: "var(--cp-primary)", fontWeight: 600 }}>
                       {slice.pct}%
                     </span>
@@ -642,7 +642,7 @@ export function ValuePieWorkshop({
       <div className="cp-pie-compare-mini" aria-label="现在的分配与想松动一点双态对照">
         <div className="cp-stack-sm" style={{ gap: 6 }}>
           <div className="cp-row-between">
-            <strong style={{ fontSize: "0.86rem" }}>现在的分配</strong>
+            <strong style={{ fontSize: "var(--cp-text-meta)" }}>现在的分配</strong>
             <span className="cp-help">{nowSlices.length} 块</span>
           </div>
           <div className="cp-pie-bar-strip" aria-hidden="true">
@@ -650,14 +650,14 @@ export function ValuePieWorkshop({
               <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
             ))}
           </div>
-          <span className="cp-help" style={{ fontSize: "0.78rem" }}>
+          <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
             {nowSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")}
           </span>
         </div>
 
         <div className="cp-stack-sm" style={{ gap: 6 }}>
           <div className="cp-row-between">
-            <strong style={{ fontSize: "0.86rem", color: "var(--cp-primary)" }}>想松动一点</strong>
+            <strong style={{ fontSize: "var(--cp-text-meta)", color: "var(--cp-primary)" }}>想松动一点</strong>
             <span className="cp-help">
               {easeEdited ? `${effectiveEaseSlices.length} 块` : "尚未微调"}
             </span>
@@ -667,7 +667,7 @@ export function ValuePieWorkshop({
               <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
             ))}
           </div>
-          <span className="cp-help" style={{ fontSize: "0.78rem" }}>
+          <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
             {easeEdited
               ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")
               : "切到「想松动一点」后，从你当前的分配出发自己微调一小块留白。"}

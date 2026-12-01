@@ -26,6 +26,7 @@ function bindApiMethods<K extends PublicMethodKey<SafeHomeApiClient>>(
 export const participantApi = bindApiMethods(
   "healthz",
   "login",
+  "logout",
   "register",
   "changePassword",
   "getCurrentUser",

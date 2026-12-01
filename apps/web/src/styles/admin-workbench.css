@@ -1,0 +1,33 @@
+/* Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity */
+/* Internal admin/research workbench styles — imported ONLY by internalAdmin.tsx so public-2c CSS has zero admin leakage. */
+
+.therapeuticAssessmentWorkbench .summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.therapeuticAssessmentWorkbench .metricCard::after {
+  display: none;
+}
+
+@media (max-width: 920px) {
+  .therapeuticAssessmentWorkbench .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.therapeuticAssessmentWorkbench {
+  --ta-surface: #fffdf9;
+  --ta-forest: #245f4c;
+  --ta-border: #d9e1db;
+  --ta-muted: #62706b;
+}
+
+[data-web-ui] .therapeuticAssessmentWorkbench {
+  min-width: 0;
+  --ta-surface: #ffffff;
+  --ta-forest: #2f5b4d;
+  --ta-border: #dfe5dc;
+  --ta-muted: #68736d;
+}

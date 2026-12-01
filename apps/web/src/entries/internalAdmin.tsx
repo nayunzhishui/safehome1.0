@@ -1,0 +1,414 @@
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 内部管理与科研工作台构建入口（`vite build --mode internal-admin` → dist-admin/）。
+// 完整保留后台管理、科研工作台、内容审核与隐私审批页面；已停更的 7 个家长镜像页不再挂载。
+// 新入口只经由 services/domainApi 分域 facade 调用旧 client，不直接依赖 services/safehomeApi。
+import React, { Suspense, useEffect, useState } from "react";
+import { ErrorBoundary, lazyWithRetry as lazy } from "../components/ErrorBoundary";
+import { PageSkeleton, SiteBrand, SiteFooter, SiteHeader, UiIcon, type SiteStaffLink } from "../components/WebUi";
+import { navigate, usePathname } from "../router";
+import {
+  clearAuthSession,
+  clearPendingLogoutForUser,
+  getStoredAuthToken,
+  getStoredAuthUser,
+  markPendingLogout,
+  saveAuthSession,
+  type AuthUser,
+} from "../services/authState";
+import { internalRdApi, participantApi } from "../services/domainApi";
+import { displayActorRole } from "../utils/displayLabels";
+import { isUnauthorized, type AppMode, type EntryProps } from "./entryTypes";
+import "../styles/admin-workbench.css";
+
+export const APP_MODE: AppMode = "internal-admin";
+
+const AdminDashboard = lazy(() => import("../pages/AdminDashboard").then((module) => ({ default: module.AdminDashboard })));
+const CardsManagement = lazy(() => import("../pages/CardsManagement").then((module) => ({ default: module.CardsManagement })));
+const CheckinsManagement = lazy(() => import("../pages/CheckinsManagement").then((module) => ({ default: module.CheckinsManagement })));
+const ContentReviewOverview = lazy(() => import("../pages/ContentReviewOverview").then((module) => ({ default: module.ContentReviewOverview })));
+const DeferredAdminPage = lazy(() => import("../pages/DeferredAdminPage").then((module) => ({ default: module.DeferredAdminPage })));
+const ExportManagement = lazy(() => import("../pages/ExportManagement").then((module) => ({ default: module.ExportManagement })));
+const FeedbackManagement = lazy(() => import("../pages/FeedbackManagement").then((module) => ({ default: module.FeedbackManagement })));
+const GoalsManagement = lazy(() => import("../pages/GoalsManagement").then((module) => ({ default: module.GoalsManagement })));
+const IntegrationSmokeTest = lazy(() => import("../pages/IntegrationSmokeTest").then((module) => ({ default: module.IntegrationSmokeTest })));
+const LandingPage = lazy(() => import("../pages/LandingPage").then((module) => ({ default: module.LandingPage })));
+const ProfilesManagement = lazy(() => import("../pages/ProfilesManagement").then((module) => ({ default: module.ProfilesManagement })));
+const AboutStudyPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.AboutStudyPage })));
+const ParentAssessmentPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.ParentAssessmentPage })));
+const ParentReportPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.ParentReportPage })));
+const StudentAssessmentPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.StudentAssessmentPage })));
+const StudentEntryPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.StudentEntryPage })));
+const StudentReportPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.StudentReportPage })));
+const FamilyBindPage = lazy(() => import("../pages/FamilyBindPage").then((module) => ({ default: module.FamilyBindPage })));
+const LoginPage = lazy(() => import("../pages/LoginPage").then((module) => ({ default: module.LoginPage })));
+const PrivacyCenterPage = lazy(() => import("../pages/PrivacyCenterPage").then((module) => ({ default: module.PrivacyCenterPage })));
+const PrivacyRequestsManagement = lazy(() => import("../pages/PrivacyRequestsManagement").then((module) => ({ default: module.PrivacyRequestsManagement })));
+const RegisterPage = lazy(() => import("../pages/RegisterPage").then((module) => ({ default: module.RegisterPage })));
+const ResearchDashboard = lazy(() => import("../pages/ResearchDashboard").then((module) => ({ default: module.ResearchDashboard })));
+const RelationshipAssessmentPage = lazy(() => import("../pages/RelationshipAssessmentPage").then((module) => ({ default: module.RelationshipAssessmentPage })));
+const ReportsManagement = lazy(() => import("../pages/ReportsManagement").then((module) => ({ default: module.ReportsManagement })));
+const ReviewManagement = lazy(() => import("../pages/ReviewManagement").then((module) => ({ default: module.ReviewManagement })));
+const RulesManagement = lazy(() => import("../pages/RulesManagement").then((module) => ({ default: module.RulesManagement })));
+const ScalesReview = lazy(() => import("../pages/ScalesReview").then((module) => ({ default: module.ScalesReview })));
+const SupervisionManagement = lazy(() => import("../pages/SupervisionManagement").then((module) => ({ default: module.SupervisionManagement })));
+const WorksheetsManagement = lazy(() => import("../pages/WorksheetsManagement").then((module) => ({ default: module.WorksheetsManagement })));
+const AiQaSandboxPage = lazy(() => import("../pages/AiQaSandboxPage").then((module) => ({ default: module.AiQaSandboxPage })));
+const OfflineBenchmarkWorkbench = lazy(() => import("../pages/OfflineBenchmarkWorkbench").then((module) => ({ default: module.OfflineBenchmarkWorkbench })));
+const ResearchMethodologyWorkbench = lazy(() => import("../pages/ResearchMethodologyWorkbench").then((module) => ({ default: module.ResearchMethodologyWorkbench })));
+const ResearchAnalysisWorkbench = lazy(() => import("../pages/ResearchAnalysisWorkbench").then((module) => ({ default: module.ResearchAnalysisWorkbench })));
+const SecurityPrivacyWorkbench = lazy(() => import("../pages/SecurityPrivacyWorkbench").then((module) => ({ default: module.SecurityPrivacyWorkbench })));
+const ReliabilityReleaseWorkbench = lazy(() => import("../pages/ReliabilityReleaseWorkbench").then((module) => ({ default: module.ReliabilityReleaseWorkbench })));
+const ExperienceGovernanceWorkbench = lazy(() => import("../pages/ExperienceGovernanceWorkbench").then((module) => ({ default: module.ExperienceGovernanceWorkbench })));
+const OperationsGovernanceWorkbench = lazy(() => import("../pages/OperationsGovernanceWorkbench").then((module) => ({ default: module.OperationsGovernanceWorkbench })));
+const CommerceOrdersManagement = lazy(() => import("../pages/CommerceOrdersManagement").then((module) => ({ default: module.CommerceOrdersManagement })));
+const TherapeuticAssessmentWorkbench = lazy(() => import("../pages/TherapeuticAssessmentWorkbench").then((module) => ({ default: module.TherapeuticAssessmentWorkbench })));
+const TherapeuticAssessmentQualityWorkbench = lazy(() => import("../pages/TherapeuticAssessmentQualityWorkbench").then((module) => ({ default: module.TherapeuticAssessmentQualityWorkbench })));
+const CompanionTopicPage = lazy(() => import("../pages/companion/CompanionTopicPage").then((module) => ({ default: module.CompanionTopicPage })));
+const CompanionLibraryPage = lazy(() => import("../pages/companion/CompanionLibraryPage").then((module) => ({ default: module.CompanionLibraryPage })));
+const EmergencySupportPage = lazy(() => import("../pages/companion/EmergencySupportPage").then((module) => ({ default: module.EmergencySupportPage })));
+const H5TriagePage = lazy(() => import("../pages/h5/H5TriagePage").then((module) => ({ default: module.H5TriagePage })));
+const H5CheckoutPage = lazy(() => import("../pages/h5/H5CheckoutPage").then((module) => ({ default: module.H5CheckoutPage })));
+
+interface AdminLink {
+  href: string;
+  label: string;
+  match: (path: string) => boolean;
+  roles?: string[];
+}
+
+const STAFF_LINK: SiteStaffLink = { href: "/dashboard", label: "研究者平台" };
+
+const allAdminLinks: AdminLink[] = [
+  { href: "/dashboard", label: "总览仪表盘", match: (p) => p === "/dashboard", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/diaries", label: "用户与记录", match: (p) => p === "/diaries" || p.startsWith("/diaries/"), roles: ["admin", "researcher"] },
+  { href: "/feedback", label: "支持性反馈审核", match: (p) => p === "/feedback" || p.startsWith("/feedback/"), roles: ["admin", "researcher"] },
+  { href: "/content/review", label: "内容审核总览", match: (p) => p === "/content/review", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/content/scales", label: "量表目录审核", match: (p) => p === "/content/scales", roles: ["admin", "researcher"] },
+  { href: "/content/worksheets", label: "测评题库管理", match: (p) => p === "/content/worksheets", roles: ["admin"] },
+  { href: "/content/cards", label: "训练卡管理", match: (p) => p === "/content/cards", roles: ["admin", "researcher"] },
+  { href: "/supervision", label: "督导工作台", match: (p) => p === "/supervision" || p.startsWith("/supervision/"), roles: ["admin", "supervisor"] },
+  { href: "/checkins", label: "练习记录", match: (p) => p === "/checkins", roles: ["admin", "researcher"] },
+  { href: "/reports", label: "周度报告", match: (p) => p === "/reports", roles: ["admin", "researcher"] },
+  { href: "/profiles", label: "学生画像", match: (p) => p === "/profiles" || p.startsWith("/profiles/"), roles: ["admin", "researcher", "supervisor"] },
+  { href: "/reviews", label: "人工复核", match: (p) => p === "/reviews", roles: ["admin", "supervisor"] },
+  { href: "/privacy-requests", label: "隐私申请", match: (p) => p === "/privacy-requests", roles: ["admin", "supervisor"] },
+  { href: "/goals", label: "目标管理", match: (p) => p === "/goals", roles: ["admin", "researcher"] },
+  { href: "/content/rules", label: "反馈规则", match: (p) => p === "/content/rules", roles: ["admin", "researcher"] },
+  { href: "/ai-sandbox", label: "AI 合成沙盒", match: (p) => p === "/ai-sandbox", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/research/benchmarks", label: "离线算法基准", match: (p) => p === "/research/benchmarks", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/research/methodology", label: "研究方法冻结准备", match: (p) => p === "/research/methodology", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/research/analysis", label: "在线分析任务", match: (p) => p === "/research/analysis", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/research/therapeutic-assessment", label: "治疗性评估协作", match: (p) => p === "/research/therapeutic-assessment", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/research/therapeutic-assessment/quality", label: "评估质量监督", match: (p) => p === "/research/therapeutic-assessment/quality", roles: ["admin", "supervisor"] },
+  { href: "/security/privacy", label: "安全与隐私防护", match: (p) => p === "/security/privacy", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/reliability/release", label: "可靠性与发布证据", match: (p) => p === "/reliability/release", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/system/experience", label: "体验与无障碍", match: (p) => p === "/system/experience", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/system/operations-governance", label: "运营治理", match: (p) => p === "/system/operations-governance", roles: ["admin", "researcher", "supervisor"] },
+  { href: "/commerce-orders", label: "商业化订单", match: (p) => p === "/commerce-orders", roles: ["admin"] },
+  { href: "/export", label: "数据导出", match: (p) => p === "/export", roles: ["admin", "researcher"] },
+  { href: "/integration-test", label: "联调测试", match: (p) => p === "/integration-test", roles: ["admin"] },
+  { href: "/privacy", label: "隐私中心", match: (p) => p === "/privacy" },
+  { href: "/family", label: "家庭绑定", match: (p) => p === "/family" || p.startsWith("/family/"), roles: ["parent", "student"] },
+];
+
+const publicLinks: AdminLink[] = [
+  { href: "/privacy", label: "隐私中心", match: (p) => p === "/privacy" },
+  { href: "/login", label: "登录", match: (p) => p === "/login" },
+  { href: "/register", label: "注册", match: (p) => p === "/register" },
+];
+
+const researcherWorkspaces = [
+  { label: "待处理", paths: ["/dashboard", "/feedback", "/supervision", "/reviews", "/privacy-requests"] },
+  { label: "参与者", paths: ["/diaries", "/goals", "/checkins", "/reports", "/profiles", "/family", "/privacy"] },
+  { label: "内容", paths: ["/content/review", "/content/scales", "/content/worksheets", "/content/cards", "/content/rules"] },
+  { label: "研究/导出", paths: ["/ai-sandbox", "/research/analysis", "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/research/benchmarks", "/research/methodology", "/export"] },
+  { label: "系统状态", paths: ["/security/privacy", "/reliability/release", "/system/experience", "/system/operations-governance", "/commerce-orders", "/integration-test"] },
+];
+
+const KNOWN_ADMIN_ROUTES = [
+  "/dashboard", "/goals", "/diaries", "/feedback", "/checkins", "/reports", "/profiles", "/reviews", "/privacy-requests",
+  "/supervision", "/content/review", "/content/scales", "/content/worksheets", "/content/cards", "/content/rules", "/export",
+  "/integration-test", "/family", "/ai-sandbox", "/research/benchmarks", "/research/methodology", "/research/analysis",
+  "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/security/privacy", "/reliability/release",
+  "/system/experience", "/system/operations-governance", "/commerce-orders",
+];
+
+const exact = (route: string) => (path: string) => path === route;
+const prefix = (route: string) => (path: string) => path === route || path.startsWith(`${route}/`);
+
+// 与原 main.tsx 的匹配语义保持一致：日记、督导、画像、家庭绑定按前缀匹配，其余精确匹配；未命中的已知后台路径渲染 DeferredAdminPage。
+const ADMIN_PAGES: ReadonlyArray<readonly [(path: string) => boolean, React.ComponentType]> = [
+  [exact("/dashboard"), ResearchDashboard],
+  [exact("/goals"), GoalsManagement],
+  [exact("/feedback"), FeedbackManagement],
+  [exact("/checkins"), CheckinsManagement],
+  [prefix("/supervision"), SupervisionManagement],
+  [exact("/content/review"), ContentReviewOverview],
+  [exact("/content/scales"), ScalesReview],
+  [exact("/content/worksheets"), WorksheetsManagement],
+  [exact("/content/cards"), CardsManagement],
+  [exact("/content/rules"), RulesManagement],
+  [exact("/export"), ExportManagement],
+  [exact("/reports"), ReportsManagement],
+  [prefix("/profiles"), ProfilesManagement],
+  [exact("/reviews"), ReviewManagement],
+  [exact("/privacy-requests"), PrivacyRequestsManagement],
+  [prefix("/family"), FamilyBindPage],
+  [exact("/ai-sandbox"), AiQaSandboxPage],
+  [exact("/research/benchmarks"), OfflineBenchmarkWorkbench],
+  [exact("/research/methodology"), ResearchMethodologyWorkbench],
+  [exact("/research/analysis"), ResearchAnalysisWorkbench],
+  [exact("/research/therapeutic-assessment"), TherapeuticAssessmentWorkbench],
+  [exact("/research/therapeutic-assessment/quality"), TherapeuticAssessmentQualityWorkbench],
+  [exact("/security/privacy"), SecurityPrivacyWorkbench],
+  [exact("/reliability/release"), ReliabilityReleaseWorkbench],
+  [exact("/system/experience"), ExperienceGovernanceWorkbench],
+  [exact("/system/operations-governance"), OperationsGovernanceWorkbench],
+  [exact("/commerce-orders"), CommerceOrdersManagement],
+  [exact("/integration-test"), IntegrationSmokeTest],
+  [prefix("/diaries"), AdminDashboard],
+];
+// 后台侧栏图标映射（原 WebUi.navigationIcon，迁入内部入口，避免公网产物携带后台路径）。
+function navigationIcon(path: string) {
+  if (path === "/dashboard") return "overview";
+  if (path.includes("privacy") || path.includes("security") || path === "/reviews") return "shield";
+  if (path.includes("research") || path === "/reports" || path.includes("reliability")) return "chart";
+  if (path.includes("content")) return "book";
+  if (path.includes("supervision") || path.includes("feedback") || path.includes("sandbox")) return "message";
+  if (path === "/goals") return "target";
+  if (path.includes("profiles") || path.includes("family")) return "people";
+  if (path.includes("system") || path.includes("integration")) return "settings";
+  if (path === "/export") return "download";
+  if (path === "/checkins") return "check";
+  return "document";
+}
+
+function visibleLinks(user: AuthUser | null, showcaseEnabled = false): AdminLink[] {
+  if (!user || !user.role) return publicLinks;
+  if (showcaseEnabled) return allAdminLinks;
+  return allAdminLinks.filter((link) => !link.roles || link.roles.includes(user.role));
+}
+
+function groupedVisibleLinks(user: AuthUser | null, showcaseEnabled = false) {
+  const links = visibleLinks(user, showcaseEnabled);
+  return researcherWorkspaces
+    .map((workspace) => ({ ...workspace, links: links.filter((link) => workspace.paths.includes(link.href)) }))
+    .filter((workspace) => workspace.links.length);
+}
+
+function findAdminLink(path: string): AdminLink | undefined {
+  return allAdminLinks.find((link) => link.match(path));
+}
+
+function canAccessPath(link: AdminLink | undefined, user: AuthUser | null, showcaseEnabled = false): boolean {
+  if (!link || !link.roles) return true;
+  if (showcaseEnabled && user) return true;
+  return Boolean(user?.role && link.roles.includes(user.role));
+}
+
+function AccessDeniedPage({ path, allowedRoles, user }: { path: string; allowedRoles: string[]; user: AuthUser | null }) {
+  return (
+    <section className="dashboardShell" aria-label="权限不足">
+      <div className="dashboardHeader">
+        <div>
+          <p className="eyebrow">访问权限</p>
+          <h1>{user ? "当前账号不能访问此页面" : "请先登录工作台"}</h1>
+          <p className="summary">{user ? `你正在访问“${findAdminLink(path)?.label || "后台页面"}”。当前账号没有此页面的访问权限。` : "请使用项目负责人开通的研究者、督导或管理员账号登录。家长和学生可返回网站首页使用自己的入口。"}</p>
+        </div>
+        <div className="dashboardActions">
+          <a className="secondaryButton" href="/">返回网站首页</a>
+          <a className="primaryButton" href="/login">{user ? "切换账号" : "登录工作台"}</a>
+        </div>
+      </div>
+      <div className="status error" role="alert">{user ? "此页面未向当前账号开放。" : "当前未登录，尚未加载后台数据。"}</div>
+      <section className="guidanceBox" aria-label="权限说明">
+        <h2>权限说明</h2>
+        <p>允许角色：{allowedRoles.map(displayActorRole).join("、")}</p>
+        <p>后台账号由项目负责人单独开通，不能通过普通注册获得。可执行的操作还取决于账号授权、数据归属及页面当前状态。</p>
+      </section>
+    </section>
+  );
+}
+
+export async function bootstrapEntry(): Promise<EntryProps> {
+  const showcase = await internalRdApi.getShowcaseAccess().catch(() => ({ enabled: false }));
+  const token = getStoredAuthToken();
+  if (!token) return { initialAuthUser: null, showcaseEnabled: showcase.enabled };
+  try {
+    const user = await participantApi.getCurrentUser();
+    saveAuthSession(token, user);
+    return { initialAuthUser: user, showcaseEnabled: showcase.enabled };
+  } catch (error) {
+    if (isUnauthorized(error)) clearAuthSession();
+    return { initialAuthUser: null, showcaseEnabled: showcase.enabled };
+  }
+}
+
+export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(initialAuthUser);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const path = usePathname();
+
+  useEffect(() => {
+    setAuthUser(getStoredAuthUser());
+    setMobileNavOpen(false);
+  }, [path]);
+
+  useEffect(() => {
+    if (path === "/companion") navigate("/companion/topic", { replace: true });
+  }, [path]);
+
+  const isLandingPath = path === "/";
+  const isCompanionPath = path === "/companion" || path.startsWith("/companion/");
+  const isEmergencyPath = path === "/emergency";
+  const isH5Path = path === "/h5/triage" || path === "/h5/checkout";
+  const isStudentEntryPath = path === "/student";
+  const isAboutStudyPath = path === "/about-study";
+  const isKnownAdminPath = KNOWN_ADMIN_ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
+  const matchedAdminLink = findAdminLink(path);
+  const shouldBlockAdminPath = isKnownAdminPath && matchedAdminLink && !canAccessPath(matchedAdminLink, authUser, showcaseEnabled);
+
+  async function handleLogout() {
+    if (!authUser || logoutBusy) return;
+    setLogoutBusy(true);
+    try {
+      await participantApi.logout();
+      clearPendingLogoutForUser(authUser.id);
+    } catch {
+      markPendingLogout(authUser);
+    } finally {
+      clearAuthSession();
+      setAuthUser(null);
+      setLogoutBusy(false);
+      navigate("/login");
+    }
+  }
+
+  const AdminPageComponent = ADMIN_PAGES.find(([matches]) => matches(path))?.[1];
+  const pageContent = shouldBlockAdminPath ? (
+    <AccessDeniedPage path={path} allowedRoles={matchedAdminLink.roles || []} user={authUser} />
+  ) : (
+    <>
+      {isLandingPath ? <LandingPage /> : null}
+      {path === "/companion/topic" ? <CompanionTopicPage /> : null}
+      {path === "/companion/library" ? <CompanionLibraryPage /> : null}
+      {isEmergencyPath ? <EmergencySupportPage /> : null}
+      {path === "/h5/triage" ? <H5TriagePage /> : null}
+      {path === "/h5/checkout" ? <H5CheckoutPage /> : null}
+      {isAboutStudyPath ? <AboutStudyPage /> : null}
+      {path === "/login" ? <LoginPage /> : null}
+      {path === "/register" ? <RegisterPage /> : null}
+      {path === "/privacy" ? <PrivacyCenterPage /> : null}
+      {path === "/assessment" ? <ParentAssessmentPage /> : null}
+      {path.startsWith("/assessment/report/") ? <ParentReportPage /> : null}
+      {isStudentEntryPath ? <StudentEntryPage /> : null}
+      {path === "/student/assessment" ? <StudentAssessmentPage /> : null}
+      {path.startsWith("/student/report/") ? <StudentReportPage /> : null}
+      {path === "/relationship-assessment" ? <RelationshipAssessmentPage /> : null}
+      {AdminPageComponent ? <AdminPageComponent /> : null}
+      {isKnownAdminPath && !AdminPageComponent ? <DeferredAdminPage path={path} /> : null}
+    </>
+  );
+  const suspendedPageContent = (
+    <ErrorBoundary key={path}>
+      <Suspense fallback={<PageSkeleton />}>{pageContent}</Suspense>
+    </ErrorBoundary>
+  );
+
+  if (isCompanionPath || isEmergencyPath || isH5Path) {
+    return (
+      <>
+        <a className="skipLink" href="#main-content">跳到主要内容</a>
+        <div className="h5ViewportRoot" data-route={path} id="main-content">{suspendedPageContent}</div>
+      </>
+    );
+  }
+
+  if (!isKnownAdminPath) {
+    return (
+      <>
+        <a className="skipLink" href="#main-content">跳到主要内容</a>
+        <main className={`page landingMode${isLandingPath ? " homeMode" : ""}`} id="main-content" data-web-ui>
+          {!isLandingPath && !isStudentEntryPath && !isAboutStudyPath ? <SiteHeader staffLink={STAFF_LINK} /> : null}
+          {authUser && path !== "/login" && path !== "/register" ? (
+            <div className="publicSessionBar">
+              <span>当前已登录</span>
+              <button className="secondaryButton" type="button" disabled={logoutBusy} onClick={() => { void handleLogout(); }}>
+                {logoutBusy ? "正在退出…" : "退出登录"}
+              </button>
+            </div>
+          ) : null}
+          <div className="webPageContent" data-route={path}>{suspendedPageContent}</div>
+          {!isLandingPath ? <SiteFooter staffLink={STAFF_LINK} /> : null}
+        </main>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <a className="skipLink" href="#main-content">跳到主要内容</a>
+      <main className="adminWorkspace" id="main-content" data-web-ui>
+        <aside
+          className="adminSidebar"
+          aria-label="后台导航"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && mobileNavOpen) {
+              event.preventDefault();
+              setMobileNavOpen(false);
+              event.currentTarget.querySelector<HTMLButtonElement>(".adminNavToggle")?.focus();
+            }
+          }}
+        >
+          <SiteBrand href="/dashboard" workspace />
+          <button
+            className="adminNavToggle"
+            type="button"
+            aria-expanded={mobileNavOpen}
+            aria-controls="admin-function-nav"
+            onClick={() => setMobileNavOpen((current) => !current)}
+          >
+            <span>{mobileNavOpen ? "收起导航" : "打开导航"}</span>
+            <span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span>
+          </button>
+          <nav className={`adminNav ${mobileNavOpen ? "isOpen" : ""}`} id="admin-function-nav" aria-label="后台功能导航">
+            {groupedVisibleLinks(authUser, showcaseEnabled).map((workspace) => (
+              <section className="adminNavGroup" aria-label={workspace.label} key={workspace.label}>
+                <strong className="adminNavGroupLabel">{workspace.label}</strong>
+                {workspace.links.map((link) => (
+                  <a className={link.match(path) ? "active" : ""} aria-current={link.match(path) ? "page" : undefined} href={link.href} key={link.href}>
+                    <UiIcon name={navigationIcon(link.href)} size={18} />
+                    {link.label}
+                  </a>
+                ))}
+              </section>
+            ))}
+            <a href="/">
+              <UiIcon name="home" size={18} />
+              网站首页
+            </a>
+          </nav>
+          <section className="adminPrinciple" aria-label="平台原则">
+            <strong>非诊断支持原则</strong>
+            <span>所有反馈都保持非评判、支持性表达</span>
+          </section>
+        </aside>
+        <section className="adminMain">
+          <header className="adminTopbar">
+            <div className="workspaceBreadcrumb"><span>工作台</span><span aria-hidden="true">/</span><strong>{matchedAdminLink?.label || "工作台"}</strong></div>
+            <div className="workspaceAccount">
+              <span className="workspaceRole">{authUser ? displayActorRole(authUser.role) : "未登录"}</span>
+              {authUser ? (
+                <button className="secondaryButton" type="button" disabled={logoutBusy} onClick={() => { void handleLogout(); }}>
+                  {logoutBusy ? "正在退出…" : "退出登录"}
+                </button>
+              ) : null}
+            </div>
+          </header>
+          <div className="webPageContent" data-route={path}>{suspendedPageContent}</div>
+        </section>
+      </main>
+    </>
+  );
+}

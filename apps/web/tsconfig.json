@@ -15,7 +15,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "paths": {
+      "@app-entry": ["./src/entries/public2c.tsx"]
+    }
   },
   "include": ["src", "../../shared/**/*.ts"],
   "references": []

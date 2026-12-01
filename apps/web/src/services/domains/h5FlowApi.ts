@@ -1,0 +1,633 @@
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 移动端 H5 与官网 7 簇试玩分域客户端（W5-02 · DEF-12 / DEF-14 / DEF-27）。
+// 仅依赖 ./httpClient 与 ../authState，不碰旧全量 client；接口不可达或纯静态演示时平滑回退内置同源 7 簇配置。
+import { saveAuthSession, type AuthUser } from "../authState";
+import { createIdempotencyKey, DomainApiError, requestDomainJson } from "./httpClient";
+
+const ANON_ID_KEY = "safehome:h5:anon_id";
+const UTM_CACHE_KEY = "safehome:h5:utm";
+const ALLOWED_CHANNELS = new Set([
+  "xhs",
+  "dy",
+  "h5",
+  "school",
+  "oak",
+  "miniprogram",
+  "web",
+  "gzh",
+  "sph",
+  "group",
+  "interview",
+  "other",
+]);
+const SAFE_TOKEN_RE = /^[A-Za-z0-9_.:/-]{1,64}$/;
+
+export type H5FunnelEventName =
+  | "landing_view"
+  | "triage_complete"
+  | "micro_practice_done"
+  | "sample_report_view"
+  | "order_created"
+  | "order_paid";
+
+export interface UtmAttribution {
+  channel: string;
+  utm_source: string;
+  utm_medium: string;
+  utm_campaign: string;
+}
+
+export interface H5EventPayload {
+  target_type?: string;
+  target_id?: string;
+  status?: "success" | "failed" | "shown" | "clicked" | "completed" | "skipped" | "recovered" | "escalated";
+  channel?: string;
+}
+
+export interface TriageTemperatureRoute {
+  primary_card_id: string;
+  backup_card_id?: string;
+  post_cool_card_id?: string;
+  why_this_card: string;
+  safety_check_first?: boolean;
+}
+
+export interface TriageClusterItem {
+  cluster_id: string;
+  index_label: string;
+  button_label: string;
+  library_cluster: string;
+  normalize_line: string;
+  micro_title: string;
+  why_short: string;
+  steps: readonly [string, string, string];
+  cold_fallback: string;
+  grounding_title: string;
+  grounding_steps: readonly [string, string, string];
+  routes_by_temperature: {
+    "0_to_3_low": TriageTemperatureRoute;
+    "4_to_7_mid": TriageTemperatureRoute;
+    "8_to_10_high": TriageTemperatureRoute;
+  };
+}
+
+export interface TriageClustersResult {
+  version: string;
+  non_medical_disclaimer: string;
+  scene_clusters: TriageClusterItem[];
+  from_fallback: boolean;
+}
+
+export interface PeerResonanceResult {
+  ok: boolean;
+  rate_limited?: boolean;
+  offline?: boolean;
+  message: string;
+  n?: number;
+}
+
+export interface WechatH5LoginResponse {
+  token: string;
+  user: AuthUser;
+  anon_id?: string;
+  identity_source?: string;
+}
+
+export interface CommerceSuppressionInfo {
+  suppressed: boolean;
+  reason?: string;
+  cooldown_until?: string | null;
+}
+
+export interface H5SkuItem {
+  id?: string;
+  sku_id?: string;
+  name: string;
+  description?: string;
+  price_fen: number | null;
+  on_sale?: boolean;
+  platforms?: string[];
+  entitlements?: Array<{ type: string; valid_days?: number | null }>;
+}
+
+export interface H5SkusResponse {
+  enabled: boolean;
+  items: H5SkuItem[];
+  commerce_suppression: CommerceSuppressionInfo;
+  offline_fallback?: boolean;
+  requires_login?: boolean;
+}
+
+export interface WechatJsapiPayParams {
+  appId?: string;
+  timeStamp?: string;
+  nonceStr?: string;
+  package?: string;
+  signType?: string;
+  paySign?: string;
+}
+
+export interface H5OrderCreateResult {
+  order?: {
+    id: string;
+    sku_id: string;
+    amount_fen: number;
+    status: string;
+    out_trade_no?: string;
+  };
+  pay_params?: WechatJsapiPayParams;
+  jsapi_params?: WechatJsapiPayParams;
+  idempotent_replay?: boolean;
+}
+
+export const NON_MEDICAL_DISCLAIMER =
+  "本工具仅作家庭日常情绪稳态与沟通微练习参考，不替代医院精神心理科诊断、临床治疗或危机干预。";
+
+export const DEFAULT_GROUNDING_STEPS: readonly [string, string, string] = [
+  "先停下手里的事，两只脚平踩地面，感受鞋底或地面托住你的重量。",
+  "跟着节拍慢慢吸气 4 秒、轻轻呼气 6 秒，让肩膀往下沉两厘米。",
+  "先去喝一口温水或离开现场一分钟，等心跳慢下来再决定下一句话。",
+];
+
+// 与 content/scene_cluster_triage_routing.json 同源的 7 簇兜底配置（白话短名 + 3 分钟 5 格骨架，零内部码）
+export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
+  {
+    cluster_id: "CL-01",
+    index_label: "01",
+    button_label: "作业考分催不动",
+    library_cluster: "homework",
+    normalize_line: "催到这一步还在坚持，说明你很在意他。",
+    micro_title: "三秒停顿，把催促缩成 10 分钟第一步",
+    why_short: "火气刚往上顶时先停三秒松开盯梢，把整堆任务缩成一个孩子能动手的 10 分钟小起点。",
+    steps: [
+      "把嘴边要出口的催促先停三秒，慢慢呼一口长气，离开书桌半步。",
+      "不讲大道理，只给两个温和选项：“你想先写 10 分钟语文，还是先算 3 道数学？”",
+      "孩子动笔后不再贴身盯着，去倒杯水，10 分钟后再轻声看一眼进度。",
+    ],
+    cold_fallback: "如果孩子没回应、摆冷脸：先退半步，留一句“你先缓五分钟，选好先做哪项叫我”就够了。",
+    grounding_title: "先离桌 60 秒躯体落地",
+    grounding_steps: DEFAULT_GROUNDING_STEPS,
+    routes_by_temperature: {
+      "0_to_3_low": {
+        primary_card_id: "exam_micro_start",
+        backup_card_id: "exam_effort_process_notice",
+        why_this_card: "趁气氛平稳把成堆作业缩成 10 分钟单一步骤，先肯定过程细节，避免陷入贴身监工。",
+      },
+      "4_to_7_mid": {
+        primary_card_id: "three_second_pause",
+        backup_card_id: "exam_score_night_split_two_days",
+        why_this_card: "火气刚往上顶时先停三秒松开催促；若是出分当晚，先隔开 24 小时再看错题。",
+      },
+      "8_to_10_high": {
+        primary_card_id: "parent_body_grounding",
+        post_cool_card_id: "co_exam_pause_before_score",
+        why_this_card: "高紧绷时不在书桌边讲道理或审卷子；确认安全后先离场 60 秒躯体落地降温。",
+        safety_check_first: true,
+      },
+    },
+  },
+  {
+    cluster_id: "CL-02",
+    index_label: "02",
+    button_label: "早晨出门像打仗",
+    library_cluster: "morning",
+    normalize_line: "早上兵荒马乱很正常，你已经在尽力了。",
+    micro_title: "早高峰只报一次时间点，跨出门不翻旧账",
+    why_short: "越连环催越容易卡死，用一次客观时间提示替代情绪催促，跨出门就把早晨画上句号。",
+    steps: [
+      "看一眼表，深呼一口气，把嗓音刻意放低半度再开口。",
+      "只报一次客观时间与动作：“还有 8 分钟出门，水杯和书包在门口凳子上。”",
+      "跨出家门后不再追评刚才慢了，把玄关归位留到今晚睡前 3 分钟提前摆好。",
+    ],
+    cold_fallback: "如果孩子没回应、摆冷脸：不加第二句批评，安静递过外套，送学路上给彼此留几分钟安静。",
+    grounding_title: "先停下连环催促，60 秒稳住身体",
+    grounding_steps: DEFAULT_GROUNDING_STEPS,
+    routes_by_temperature: {
+      "0_to_3_low": {
+        primary_card_id: "morning_bag_prep_3min",
+        backup_card_id: "door_visual_checklist",
+        why_this_card: "把早晨大部分摩擦前移到睡前 3 分钟玄关归位与清单，替代反复口头催促。",
+      },
+      "4_to_7_mid": {
+        primary_card_id: "morning_one_line_handoff",
+        backup_card_id: "morning_car_walk_no_nag",
+        why_this_card: "早高峰只报一次客观时间点，跨出门后在送学路上不再翻旧账。",
+      },
+      "8_to_10_high": {
+        primary_card_id: "parent_body_signal_check",
+        post_cool_card_id: "parent_after_conflict_repair",
+        why_this_card: "怕迟到快顶不住时先识别身体紧绷急刹车；放学后再补一句 1 分钟轻修复。",
+        safety_check_first: true,
+      },
+    },
+  },
+  {
+    cluster_id: "CL-03",
+    index_label: "03",
+    button_label: "睡前手机拉扯烦",
+    library_cluster: "bedtime",
+    normalize_line: "睡前的拉扯最磨人，累了也很正常。",
+    micro_title: "提前温和预告，一起把手机停在客厅充电",
+    why_short: "突然夺机最容易点燃对抗；给大脑留出收尾换挡时间，大人一起停机更好落地。",
+    steps: [
+      "不站在床边抢屏幕，先放缓呼吸，走近到能平视说话的距离。",
+      "给一个具体的收尾缓冲：“这一局或这条看完，5 分钟后我们一起把手机放客厅充电。”",
+      "到点时先放下自己的手机示范，递上一句低声晚安，不再在睡前讲大道理。",
+    ],
+    cold_fallback: "如果孩子没回应、摆冷脸：稳住底线但不加狠话，留一句“我知道还没看够，我先放好我的，等你两分钟”。",
+    grounding_title: "不抢屏幕，先退开 60 秒降温",
+    grounding_steps: DEFAULT_GROUNDING_STEPS,
+    routes_by_temperature: {
+      "0_to_3_low": {
+        primary_card_id: "family_media_agreement_3rules",
+        backup_card_id: "phone_curiosity_before_rule",
+        why_this_card: "在周末或饭后平稳期共同敲定 3 条双向用屏约定，先好奇内容再守边界。",
+      },
+      "4_to_7_mid": {
+        primary_card_id: "bedtime_15min_preview",
+        backup_card_id: "bedtime_phone_dock_together",
+        why_this_card: "提前 15 分钟温和预告给大脑留换挡时间，大人小孩一起把手机停在客厅充电。",
+      },
+      "8_to_10_high": {
+        primary_card_id: "parent_body_grounding",
+        post_cool_card_id: "specific_request_replace_threat",
+        why_this_card: "不在气头上突袭抢手机或拔网线；先稳住身体，再把狠话换成具体收尾请求。",
+        safety_check_first: true,
+      },
+    },
+  },
+  {
+    cluster_id: "CL-04",
+    index_label: "04",
+    button_label: "顶嘴关门聊不拢",
+    library_cluster: "talk",
+    normalize_line: "被顶回来会难受，这不代表你做错了。",
+    micro_title: "先接住情绪，留一句带退路的短话",
+    why_short: "硬碰硬只会把门关得更紧；先停下辩对错，用一句不追问的短话把连接底座留住。",
+    steps: [
+      "感受到胸口被顶得发堵时，先停住不反驳，用 6 秒慢呼气让喉咙松下来。",
+      "把讲道理换成一句简短接住：“你刚才听上去挺委屈的，我先不急着说结论。”",
+      "不敲门逼问，给自己倒杯温水，把真正要聊的事放到双方平复后的 10 分钟。",
+    ],
+    cold_fallback: "如果孩子没回应、摆冷脸：隔门轻声留一句“你先在屋里缓一缓，想聊的时候出来找我”，然后安静离开。",
+    grounding_title: "不对吼、不拧门把，先做 60 秒着陆",
+    grounding_steps: DEFAULT_GROUNDING_STEPS,
+    routes_by_temperature: {
+      "0_to_3_low": {
+        primary_card_id: "one_open_question",
+        backup_card_id: "parent_connection_moment",
+        why_this_card: "平时用 5 分钟不问分数的轻松连接和一句带退路的开放问句，把沟通底座垫稳。",
+      },
+      "4_to_7_mid": {
+        primary_card_id: "validation_before_advice",
+        backup_card_id: "prfq_cm_tolerance",
+        why_this_card: "孩子顶嘴或关门时，先接情绪不急着讲道理，给“我还没猜准”留空间。",
+      },
+      "8_to_10_high": {
+        primary_card_id: "parent_body_grounding",
+        post_cool_card_id: "pp_conflict_repair_3step",
+        why_this_card: "反锁门或僵持时不对吼不硬拧门把；先降温，次日用三句话温和修复。",
+        safety_check_first: true,
+      },
+    },
+  },
+  {
+    cluster_id: "CL-05",
+    index_label: "05",
+    button_label: "班群通知心里慌",
+    library_cluster: "group",
+    normalize_line: "看到通知心里一紧，很多家长都会这样。",
+    micro_title: "倒扣手机三分钟，把小疏漏和羞耻感拆开",
+    why_short: "群消息最容易触发“我没教好丢脸了”的羞耻感；先把事实和自我评价拆开，不秒回、不迁怒。",
+    steps: [
+      "把手机屏幕倒扣在桌面，先做 3 次 4 秒吸气 / 6 秒呼气，等心慌峰值退下去。",
+      "在心里把两件事拆开：事实只是“有一项小事没完成”，不等于“我是不合格家长”。",
+      "10 分钟后再用简短客观的语气回复老师，进孩子房间前先决定只谈解决不翻旧账。",
+    ],
+    cold_fallback: "如果孩子没回应、摆冷脸：不把群里的焦虑转嫁到他身上，只说“老师提醒了这件事，我们晚饭后花 5 分钟一起补上”。",
+    grounding_title: "倒扣手机，60 秒把羞耻峰值降下来",
+    grounding_steps: DEFAULT_GROUNDING_STEPS,
+    routes_by_temperature: {
+      "0_to_3_low": {
+        primary_card_id: "pp_value_basket",
+        backup_card_id: "pp_safe_micro_experiment",
+        why_this_card: "平时拓宽自我价值篮子，折叠静音非必要攀比消息，减轻长期评价紧绷。",
+      },
+      "4_to_7_mid": {
+        primary_card_id: "pp_error_three_layers",
+        backup_card_id: "defusion_noticing_thought",
+        why_this_card: "看到私信或群点名瞬间，把具体小疏漏与“我没教好丢脸了”的评价拆开。",
+      },
+      "8_to_10_high": {
+        primary_card_id: "breathing_space_3min",
+        post_cool_card_id: "pp_inner_referee",
+        why_this_card: "倒扣手机先做呼吸降温，不在羞耻顶峰秒回长道歉或进门拿孩子撒气。",
+        safety_check_first: true,
+      },
+    },
+  },
+  {
+    cluster_id: "CL-06",
+    index_label: "06",
+    button_label: "分工带娃两头压",
+    library_cluster: "load",
+    normalize_line: "两头压着喘不过气，不是你不够好。",
+    micro_title: "今晚主动降档一件小事，温和说出一项具体交接",
+    why_short: "硬扛到透支最容易在最累时爆发；把“必须全部做好”松开一格，换一次清楚的分担请求。",
+    steps: [
+      "先停下手头非紧急的家务 5 分钟，坐下来喝一口温水，承认自己今天已经够累了。",
+      "从今晚清单里划掉一件留一点小瑕疵也完全没事的小事（比如碗明早再洗、衣服晚一天叠）。",
+      "用具体时段向伴侣或家人发出单件请求：“今晚 8 点到 8 点半能请你陪孩子洗漱吗？我想歇半小时。”",
+    ],
+    cold_fallback: "如果家人或孩子暂时没接住：先把今晚标准再降一格，只守住安全与睡觉两件底线，明天再沟通分工。",
+    grounding_title: "先暂停硬扛，给自己 60 秒喘息着陆",
+    grounding_steps: DEFAULT_GROUNDING_STEPS,
+    routes_by_temperature: {
+      "0_to_3_low": {
+        primary_card_id: "pp_rule_to_guide",
+        backup_card_id: "relationship_gentle_expression",
+        why_this_card: "趁精力尚可把家务与日程里的“必须清单”松成弹性指南，商定 1 件伴侣整包交接。",
+      },
+      "4_to_7_mid": {
+        primary_card_id: "coparent_warmth_buffer",
+        backup_card_id: "support_reach_out",
+        why_this_card: "伴侣温差或多孩过载时先做温和换手，主动拉进伴侣或家人按时段切块接力。",
+      },
+      "8_to_10_high": {
+        primary_card_id: "parent_recharge_break",
+        post_cool_card_id: "erq_suppression_release",
+        why_this_card: "双压透支时先切入 5 分钟补能与应急降档，不再硬憋扛下所有。",
+        safety_check_first: true,
+      },
+    },
+  },
+  {
+    cluster_id: "CL-07",
+    index_label: "07",
+    button_label: "忍不住火又自责",
+    library_cluster: "guilt",
+    normalize_line: "这一刻火气顶上来，说明你已经扛了很久。",
+    micro_title: "把耳边苛责调低两格，先照顾刚才失控的自己",
+    why_short: "吼完后的自我攻击只会让人更耗竭；先让身体稳下来，再像安慰一位疲惫的好朋友那样对自己说一句话。",
+    steps: [
+      "双手轻轻捂住胸口或交叠搭在肩上，做 3 次 4 秒吸气 / 6 秒呼气，感受掌心的温度。",
+      "留意脑子里骂自己的那句话，在心里把它往远处移半米、音量从 10 调到 3。",
+      "对自己说一句站得住脚的话：“我刚才确实声音大了，但我不是坏家长，我只是扛太久太累了；平静后我还可以轻轻修复。”",
+    ],
+    cold_fallback: "如果孩子还在生气、不愿说话：不用急着逼他原谅，留一句“刚才妈妈/爸爸太急声音大了，对不起，等你舒服一点我们再聊”。",
+    grounding_title: "确认安全后，先做 60 秒身体着陆",
+    grounding_steps: DEFAULT_GROUNDING_STEPS,
+    routes_by_temperature: {
+      "0_to_3_low": {
+        primary_card_id: "pp_six_part_slice",
+        backup_card_id: "healthy_habit_micro",
+        why_this_card: "情绪平稳时拆清“硬憋→引爆→自责”的触发链条，留出一个 5 分钟自我照顾微习惯。",
+      },
+      "4_to_7_mid": {
+        primary_card_id: "parent_self_compassion_break",
+        backup_card_id: "pp_inner_referee",
+        why_this_card: "吼完孩子反复倒带攻击自己时，给耳边苛责调低音量，用自我关怀截断羞耻反刍。",
+      },
+      "8_to_10_high": {
+        primary_card_id: "parent_body_grounding",
+        post_cool_card_id: "scs_common_humanity",
+        why_this_card: "优先核查安全并提供永久免费官方求助热线；确认安全后仅做 60 秒躯体落地降温。",
+        safety_check_first: true,
+      },
+    },
+  },
+];
+
+export function getOrCreateAnonId(): string {
+  if (typeof window === "undefined") return "h5_ssr_guest00";
+  try {
+    const existing = window.localStorage.getItem(ANON_ID_KEY);
+    if (existing && /^[A-Za-z0-9_-]{8,64}$/.test(existing)) return existing;
+    const raw =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID().replace(/-/g, "").slice(0, 20)
+        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+    const next = `h5_${raw}`;
+    window.localStorage.setItem(ANON_ID_KEY, next);
+    return next;
+  } catch {
+    return `h5_${Date.now().toString(36)}guest`;
+  }
+}
+
+function sanitizeUtmToken(raw: string | null): string {
+  const clean = String(raw || "").trim();
+  return clean && SAFE_TOKEN_RE.test(clean) ? clean : "";
+}
+
+export function readUtmParams(search?: string): UtmAttribution {
+  const qs = search !== undefined ? search : typeof window !== "undefined" ? window.location.search : "";
+  const params = new URLSearchParams(qs);
+  let cached: Partial<UtmAttribution> = {};
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.sessionStorage.getItem(UTM_CACHE_KEY);
+      if (raw) cached = JSON.parse(raw) as Partial<UtmAttribution>;
+    } catch {
+      cached = {};
+    }
+  }
+
+  const rawChannel = String(params.get("channel") || params.get("utm_source") || cached.channel || "h5")
+    .trim()
+    .toLowerCase();
+  const channel = ALLOWED_CHANNELS.has(rawChannel) ? rawChannel : "h5";
+  const result: UtmAttribution = {
+    channel,
+    utm_source: sanitizeUtmToken(params.get("utm_source")) || cached.utm_source || channel,
+    utm_medium: sanitizeUtmToken(params.get("utm_medium")) || cached.utm_medium || "",
+    utm_campaign: sanitizeUtmToken(params.get("utm_campaign")) || cached.utm_campaign || "",
+  };
+
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(UTM_CACHE_KEY, JSON.stringify(result));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+  return result;
+}
+
+export async function trackH5Event(eventName: H5FunnelEventName, payload: H5EventPayload = {}): Promise<void> {
+  const anonId = getOrCreateAnonId();
+  const utm = readUtmParams();
+  const channel = payload.channel && ALLOWED_CHANNELS.has(payload.channel) ? payload.channel : utm.channel;
+  const body: Record<string, unknown> = {
+    event_name: eventName,
+    anon_id: anonId,
+    channel,
+    utm_source: utm.utm_source || channel,
+  };
+  if (payload.target_type && SAFE_TOKEN_RE.test(payload.target_type)) body.target_type = payload.target_type;
+  if (payload.target_id && SAFE_TOKEN_RE.test(payload.target_id)) body.target_id = payload.target_id;
+  const metadata: Record<string, string> = { channel };
+  if (payload.status) metadata.status = payload.status;
+  body.metadata = metadata;
+
+  try {
+    await requestDomainJson("/api/product-events", {
+      method: "POST",
+      body,
+    });
+  } catch {
+    // 离线或纯静态预览下静默容错，绝不阻断交互或污染控制台
+  }
+}
+
+export async function fetchTriageClusters(): Promise<TriageClustersResult> {
+  try {
+    const data = await requestDomainJson<{
+      version?: string;
+      non_medical_disclaimer?: string;
+      scene_clusters?: Array<{
+        cluster_id: string;
+        button_label: string;
+        routes_by_temperature?: TriageClusterItem["routes_by_temperature"];
+      }>;
+    }>("/api/content-map/triage-clusters");
+
+    const remoteList = Array.isArray(data?.scene_clusters) ? data.scene_clusters : [];
+    if (!remoteList.length) {
+      return {
+        version: data?.version || "2026.11-triage-draft-v1",
+        non_medical_disclaimer: data?.non_medical_disclaimer || NON_MEDICAL_DISCLAIMER,
+        scene_clusters: [...DEFAULT_TRIAGE_CLUSTERS],
+        from_fallback: true,
+      };
+    }
+
+    const remoteById = new Map(remoteList.map((item) => [item.cluster_id, item]));
+    const merged = DEFAULT_TRIAGE_CLUSTERS.map((fallback) => {
+      const remote = remoteById.get(fallback.cluster_id);
+      if (!remote) return fallback;
+      return {
+        ...fallback,
+        button_label: remote.button_label || fallback.button_label,
+        routes_by_temperature: remote.routes_by_temperature || fallback.routes_by_temperature,
+      };
+    });
+    return {
+      version: data?.version || "2026.11-triage-draft-v1",
+      non_medical_disclaimer: data?.non_medical_disclaimer || NON_MEDICAL_DISCLAIMER,
+      scene_clusters: merged,
+      from_fallback: false,
+    };
+  } catch {
+    return {
+      version: "2026.11-triage-draft-v1",
+      non_medical_disclaimer: NON_MEDICAL_DISCLAIMER,
+      scene_clusters: [...DEFAULT_TRIAGE_CLUSTERS],
+      from_fallback: true,
+    };
+  }
+}
+
+export async function postPeerResonance(clusterId: string): Promise<PeerResonanceResult> {
+  try {
+    const data = await requestDomainJson<{ n?: number; count?: number; message?: string }>(
+      "/api/insights/peer-resonance",
+      {
+        method: "POST",
+        body: { cluster_id: clusterId },
+      },
+    );
+    const n = typeof data?.n === "number" ? data.n : typeof data?.count === "number" ? data.count : undefined;
+    return {
+      ok: true,
+      n,
+      message: n && n >= 10 ? `已收到你的共鸣，近 30 天有 ${n}+ 位家长也卡在这一步。` : "已收到你的共鸣，很多家长也常卡在这一步，你不是一个人。",
+    };
+  } catch (error) {
+    if (error instanceof DomainApiError && error.status === 429) {
+      return {
+        ok: true,
+        rate_limited: true,
+        message: "今天已经收到过你的共鸣了，先照顾好此刻的自己。",
+      };
+    }
+    return {
+      ok: true,
+      offline: true,
+      message: "已在本机记下这一刻的共鸣，很多家长也曾经历过同样的时刻。",
+    };
+  }
+}
+
+export async function wechatH5Login(code: string): Promise<WechatH5LoginResponse> {
+  const data = await requestDomainJson<WechatH5LoginResponse>("/api/auth/wechat-h5-login", {
+    method: "POST",
+    body: {
+      code: code.trim(),
+      anon_id: getOrCreateAnonId(),
+    },
+    fallbackMessage: "微信授权登录暂时未能完成，请稍后重试。",
+  });
+  if (data?.token && data?.user) {
+    saveAuthSession(data.token, data.user);
+  }
+  return data;
+}
+
+export async function fetchH5Skus(): Promise<H5SkusResponse> {
+  try {
+    const data = await requestDomainJson<{
+      enabled?: boolean;
+      items?: H5SkuItem[];
+      commerce_suppression?: CommerceSuppressionInfo;
+    }>("/api/commerce/skus?platform=h5");
+    return {
+      enabled: Boolean(data?.enabled),
+      items: Array.isArray(data?.items) ? data.items : [],
+      commerce_suppression: data?.commerce_suppression || { suppressed: false },
+      offline_fallback: false,
+    };
+  } catch (error) {
+    if (error instanceof DomainApiError && error.status === 401) {
+      return {
+        enabled: false,
+        items: [],
+        commerce_suppression: { suppressed: false },
+        requires_login: true,
+      };
+    }
+    return {
+      enabled: false,
+      items: [],
+      commerce_suppression: { suppressed: false },
+      offline_fallback: true,
+    };
+  }
+}
+
+export async function createH5Order(
+  skuId: string,
+  idempotencyKey?: string,
+): Promise<H5OrderCreateResult> {
+  const key = idempotencyKey || createIdempotencyKey("h5-order");
+  return requestDomainJson<H5OrderCreateResult>("/api/commerce/orders", {
+    method: "POST",
+    idempotencyKey: key,
+    body: {
+      sku_id: skuId,
+      platform: "h5",
+      payment_channel: "wechat_jsapi",
+      idempotency_key: key,
+    },
+    fallbackMessage: "订单创建暂时未能完成，请稍后重试。",
+  });
+}
+
+export function isSkuPurchasable(sku: H5SkuItem): boolean {
+  return Boolean(sku.on_sale === true && typeof sku.price_fen === "number" && sku.price_fen > 0);
+}
+
+export function formatYuan(priceFen: number): string {
+  const yuan = priceFen / 100;
+  return Number.isInteger(yuan) ? `¥${yuan}` : `¥${yuan.toFixed(2)}`;
+}

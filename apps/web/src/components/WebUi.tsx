@@ -21,35 +21,34 @@ export function UiIcon({ name = "document", size = 20 }: { name?: string; size?:
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={paths[name] || paths.document} /></svg>;
 }
 
-export function navigationIcon(path: string) {
-  if (path === "/dashboard") return "overview";
-  if (path.includes("privacy") || path.includes("security") || path === "/reviews") return "shield";
-  if (path.includes("research") || path === "/reports" || path.includes("reliability")) return "chart";
-  if (path.includes("content")) return "book";
-  if (path.includes("supervision") || path.includes("feedback") || path.includes("sandbox")) return "message";
-  if (path === "/goals") return "target";
-  if (path.includes("profiles") || path.includes("family")) return "people";
-  if (path.includes("system") || path.includes("integration")) return "settings";
-  if (path === "/export") return "download";
-  if (path === "/checkins") return "check";
-  return "document";
+export interface SiteStaffLink {
+  href: string;
+  label: string;
 }
 
-export function SiteBrand({ href = "/", compact = false }: { href?: string; compact?: boolean }) {
-  return <a className={`siteBrand${compact ? " siteBrand--compact" : ""}`} href={href} aria-label={href === "/dashboard" ? "安心陪伴工作台" : "安心陪伴首页"}>
+// 公网 2C 顶栏与页脚只列 2C 入口；工作台入口只由内部构建（entries/internalAdmin.tsx）通过 staffLink 传入。
+const PUBLIC_SITE_LINKS: ReadonlyArray<readonly [string, string]> = [
+  ["/", "首页"],
+  ["/h5/triage", "5 秒分诊"],
+  ["/companion/topic", "松动完美工坊"],
+  ["/companion/library", "科普精读"],
+  ["/privacy", "隐私中心"],
+  ["/emergency", "免费紧急求助"],
+];
+
+export function SiteBrand({ href = "/", compact = false, workspace = false }: { href?: string; compact?: boolean; workspace?: boolean }) {
+  return <a className={`siteBrand${compact ? " siteBrand--compact" : ""}`} href={href} aria-label={workspace ? "安心陪伴工作台" : "安心陪伴首页"}>
     <svg width="30" height="36" viewBox="0 0 34 40" aria-hidden="true" focusable="false"><path d="M9 4v10m0 6v15M23 10v10m0 6v9M5 16h8M19 22h8" stroke="currentColor" fill="none" strokeWidth="3.5" strokeLinecap="round" /><path d="M12 9c8-8 13-6 16-7-2 6-6 10-16 7Z" fill="currentColor" /></svg>
     <strong>安心陪伴</strong>
   </a>;
 }
 
-export function SiteHeader({ home = false }: { home?: boolean }) {
-  const links = home
-    ? [["/companion", "今日工作台"], ["/companion/topic", "松动完美"], ["/companion/library", "内容库"], ["/assessment", "支持性测评"], ["/emergency", "安全支持"]]
-    : [["/", "首页"], ["/companion", "今日工作台"], ["/companion/topic", "松动完美"], ["/companion/library", "内容库"], ["/emergency", "安全支持"], ["/privacy", "隐私中心"]];
+export function SiteHeader({ home = false, staffLink }: { home?: boolean; staffLink?: SiteStaffLink }) {
+  const links = home ? PUBLIC_SITE_LINKS.slice(1) : PUBLIC_SITE_LINKS;
   return <header className="siteHeader"><div className="siteHeaderInner">
     <SiteBrand />
     <nav className="siteDesktopNav" aria-label="网站导航">{links.map(([href, label]) => <a href={href} key={href}>{label}</a>)}</nav>
-    <a className="siteResearchLink" href="/dashboard">研究者平台</a>
+    {staffLink ? <a className="siteResearchLink" href={staffLink.href}>{staffLink.label}</a> : null}
     <details className="siteMobileNav"
       onKeyDown={(event) => {
         if (event.key === "Escape" && event.currentTarget.open) {
@@ -63,12 +62,12 @@ export function SiteHeader({ home = false }: { home?: boolean }) {
           event.currentTarget.open = false;
           event.currentTarget.querySelector("summary")?.focus();
         }
-      }}><summary aria-label="展开网站导航"><UiIcon name="menu" /></summary><nav aria-label="移动网站导航">{links.map(([href, label]) => <a href={href} key={href}>{label}</a>)}<a href="/dashboard">研究者平台</a></nav></details>
+      }}><summary aria-label="展开网站导航"><UiIcon name="menu" /></summary><nav aria-label="移动网站导航">{links.map(([href, label]) => <a href={href} key={href}>{label}</a>)}{staffLink ? <a href={staffLink.href}>{staffLink.label}</a> : null}</nav></details>
   </div></header>;
 }
 
-export function SiteFooter() {
-  return <footer className="siteFooter"><div><SiteBrand compact /><p>家长情绪管理与亲子陪伴支持系统</p></div><nav aria-label="页脚导航"><a href="/">网站首页</a><a href="/companion">陪伴工作台</a><a href="/emergency">紧急支持（免费）</a><a href="/privacy">隐私中心</a><a href="/dashboard">研究者平台 <UiIcon name="external" size={16} /></a></nav></footer>;
+export function SiteFooter({ staffLink }: { staffLink?: SiteStaffLink }) {
+  return <footer className="siteFooter"><div><SiteBrand compact /><p>家长情绪管理与亲子陪伴支持系统</p></div><nav aria-label="页脚导航">{PUBLIC_SITE_LINKS.map(([href, label]) => <a href={href} key={href}>{label}</a>)}{staffLink ? <a href={staffLink.href}>{staffLink.label} <UiIcon name="external" size={16} /></a> : null}</nav></footer>;
 }
 
 export function PageSkeleton({ label = "正在加载页面内容…" }: { label?: string }) {

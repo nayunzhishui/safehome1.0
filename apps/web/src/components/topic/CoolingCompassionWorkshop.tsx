@@ -194,7 +194,7 @@ export function CoolingCompassionWorkshop({
               {groundLeft > 0 ? `剩余 ${groundLeft} 秒` : "已完成 1 分钟着陆"}
             </span>
           </div>
-          <p style={{ margin: 0, fontSize: "0.88rem", lineHeight: 1.65 }}>
+          <p style={{ margin: 0, fontSize: "var(--cp-text-meta)", lineHeight: 1.65 }}>
             此刻先不必写字或分析对错。把双脚踩实地面，看看房间里 3 样安静的物件，跟着下面计时停住 1 分钟。
           </p>
           <div className="cp-row">
@@ -230,11 +230,11 @@ export function CoolingCompassionWorkshop({
             aria-label="极简人体轮廓紧绷点选图"
           >
             {/* Minimalist celadon-ink outline silhouette */}
-            <circle cx="76" cy="30" r="16" fill="#fffdf9" stroke="#6d9294" strokeWidth="1.6" />
+            <circle cx="76" cy="30" r="16" fill="var(--cp-surface)" stroke="var(--cp-control)" strokeWidth="1.6" />
             <path
               d="M68 46 L68 58 Q50 62 42 78 L34 128 Q33 136 40 137 Q46 137 49 128 L55 92 L55 196 Q55 202 62 202 L68 202 L72 152 L80 152 L84 202 L90 202 Q97 202 97 196 L97 92 L103 128 Q106 137 112 137 Q119 136 118 128 L110 78 Q102 62 84 58 L84 46"
-              fill="#fffdf9"
-              stroke="#6d9294"
+              fill="var(--cp-surface)"
+              stroke="var(--cp-control)"
               strokeWidth="1.6"
               strokeLinejoin="round"
             />
@@ -263,8 +263,8 @@ export function CoolingCompassionWorkshop({
                     cx={spot.cx}
                     cy={spot.cy}
                     r={active ? 15 : 12}
-                    fill={active ? "rgba(35, 102, 110, 0.16)" : "rgba(109, 146, 148, 0.08)"}
-                    stroke={active ? "#23666e" : "transparent"}
+                    fill={active ? "var(--cp-body-active)" : "var(--cp-body-idle)"}
+                    stroke={active ? "var(--cp-primary)" : "transparent"}
                     strokeWidth="1.2"
                   />
                   <circle
@@ -272,8 +272,8 @@ export function CoolingCompassionWorkshop({
                     cx={spot.cx}
                     cy={spot.cy}
                     r={active ? 6.5 : 5}
-                    fill={active ? "#23666e" : "#fffdf9"}
-                    stroke="#23666e"
+                    fill={active ? "var(--cp-primary)" : "var(--cp-surface)"}
+                    stroke="var(--cp-primary)"
                     strokeWidth="1.8"
                   />
                 </g>
@@ -314,8 +314,8 @@ export function CoolingCompassionWorkshop({
       <div className="cp-breath-stage">
         <div className={`cp-breath-ring ${breathPhase.cls}`} aria-live="polite">
           <div>
-            <div style={{ fontSize: "1.1rem", lineHeight: 1.1 }}>{breathLeft}s</div>
-            <div style={{ fontSize: "0.72rem", fontWeight: 500, marginTop: 2 }}>
+            <div style={{ fontSize: "var(--cp-text-h3)", lineHeight: 1.1 }}>{breathLeft}s</div>
+            <div style={{ fontSize: "var(--cp-text-kicker)", fontWeight: 500, marginTop: 2 }}>
               {breathPhase.label}
             </div>
           </div>
@@ -372,7 +372,7 @@ export function CoolingCompassionWorkshop({
             {/* FRONT FACE: Comforting a close friend */}
             <div className="cp-flip-face cp-flip-face--front" aria-hidden={flippedToSelf}>
               <div className="cp-row-between">
-                <strong style={{ fontSize: "0.96rem" }}>
+                <strong style={{ fontSize: "var(--cp-text-body)" }}>
                   正面 · 如果好朋友遇到这件事，我会怎么安慰她？
                 </strong>
                 <span className="cp-help">对朋友说，往往更容易温和</span>
@@ -415,7 +415,7 @@ export function CoolingCompassionWorkshop({
             {/* BACK FACE: Self-Compassion Gentle Trilogy */}
             <div className="cp-flip-face cp-flip-face--back" aria-hidden={!flippedToSelf}>
               <div className="cp-row-between">
-                <strong style={{ fontSize: "0.96rem", color: "var(--cp-primary)" }}>
+                <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-primary)" }}>
                   背面 · 送给自己的温柔三部曲
                 </strong>
                 <button

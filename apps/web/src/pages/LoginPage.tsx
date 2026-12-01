@@ -3,7 +3,7 @@ import { AuthIntro } from "../components/WebUi";
 import { navigate } from "../router";
 
 import { saveAuthSession } from "../services/authState";
-import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
+import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHomeApi } from "../services/domains/publicAccountApi";
 import type { DataClaimPreview } from "../../../../shared/types/api";
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
 
@@ -19,9 +19,10 @@ function resolveSafeNextParam(): string | null {
 function destinationForRole(role: string): string {
   const explicitNext = resolveSafeNextParam();
   if (explicitNext) return explicitNext;
-  if (["admin", "researcher", "supervisor"].includes(role)) return "/dashboard";
-  if (role === "student") return "/student";
-  return "/companion";
+  // 公网 2C 构建不含后台与学生入口：工作人员登录后回到首页，由内部构建（--mode internal-admin）进入工作台。
+  if (["admin", "researcher", "supervisor"].includes(role)) return import.meta.env.MODE === "internal-admin" ? "/dashboard" : "/";
+  if (role === "student") return import.meta.env.MODE === "internal-admin" ? "/student" : "/";
+  return "/companion/topic";
 }
 
 export function LoginPage() {

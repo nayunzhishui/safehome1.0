@@ -82,7 +82,7 @@ export function MicroExperimentWorkshop({
       {/* Warm Safety Boundary Red-Line Card */}
       <div className="cp-banner cp-banner-warn" role="note" aria-label="安全边界红线提示">
         <strong>安全边界：这些不拿来做微瑕实验</strong>
-        <p style={{ margin: 0, fontSize: "0.88rem", lineHeight: 1.6 }}>
+        <p style={{ margin: 0, fontSize: "var(--cp-text-meta)", lineHeight: 1.6 }}>
           孩子的安全、按时接送、医疗与基本照护、答应孩子的重要约定以及重要考试，一律不在微瑕实验范围内。
         </p>
       </div>
@@ -158,7 +158,7 @@ export function MicroExperimentWorkshop({
           <span className="cp-help" style={{ fontWeight: 600, color: "var(--cp-ink)" }}>
             两行对照
           </span>
-          <span className="cp-help" style={{ fontSize: "0.82rem", color: "var(--cp-primary)" }}>
+          <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)", color: "var(--cp-primary)" }}>
             {actualScale !== null
               ? `担心 ${worryScale} → 实际 ${actualScale}`
               : `担心 ${worryScale} → 实际待体验`}
@@ -166,7 +166,7 @@ export function MicroExperimentWorkshop({
         </div>
         <div className="cp-compare-row">
           <span className="cp-help">担心会发生</span>
-          <span style={{ fontFamily: "var(--cp-font-serif)", fontSize: "0.98rem", color: "var(--cp-ink)" }}>
+          <span style={{ fontFamily: "var(--cp-font-serif)", fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
             {worryText.trim() || "在右侧写下一句此刻最担心的预测"}
           </span>
         </div>
@@ -174,7 +174,7 @@ export function MicroExperimentWorkshop({
           <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
             实际发生了
           </span>
-          <span style={{ fontFamily: "var(--cp-font-serif)", fontSize: "0.98rem", color: "var(--cp-ink)" }}>
+          <span style={{ fontFamily: "var(--cp-font-serif)", fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
             {actualText.trim() || "试做完回来补写这一行即可"}
           </span>
         </div>

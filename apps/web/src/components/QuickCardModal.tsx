@@ -266,7 +266,7 @@ export function QuickCardModal({
         <div className="cp-row-between">
           <div>
             <span className="cp-kicker cp-kicker-warm">免登录 · 3 秒急救卡</span>
-            <h2 id="quick-card-modal-title" className="cp-card-title" style={{ fontSize: "1.22rem" }}>
+            <h2 id="quick-card-modal-title" className="cp-card-title" style={{ fontSize: "var(--cp-text-h2)" }}>
               先稳住这一刻，不用做到完美
             </h2>
           </div>
@@ -491,7 +491,7 @@ export function QuickCardModal({
                 {currentCard.example_phrase && (
                   <div className="cp-card-soft">
                     <span className="cp-label">可以直接这样说</span>
-                    <p style={{ margin: "6px 0 0", fontSize: "0.96rem" }}>
+                    <p style={{ margin: "6px 0 0", fontSize: "var(--cp-text-body)" }}>
                       “{currentCard.example_phrase}”
                     </p>
                   </div>
@@ -580,13 +580,13 @@ export function QuickCardModal({
                   <div className="cp-grid-2" style={{ marginTop: 12 }}>
                     <div className="cp-stat">
                       <span className="cp-stat-label">练习前</span>
-                      <span className="cp-stat-value" style={{ fontSize: "1.2rem" }}>
+                      <span className="cp-stat-value" style={{ fontSize: "var(--cp-text-h2)" }}>
                         {formatScoreDisplay(emotionBefore)}
                       </span>
                     </div>
                     <div className="cp-stat">
                       <span className="cp-stat-label">练习后</span>
-                      <span className="cp-stat-value" style={{ fontSize: "1.2rem" }}>
+                      <span className="cp-stat-value" style={{ fontSize: "var(--cp-text-h2)" }}>
                         {formatScoreDisplay(emotionAfter)}
                       </span>
                     </div>

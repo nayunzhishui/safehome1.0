@@ -154,8 +154,8 @@ export function EmergencySupportPage() {
             <h1 className="cp-crisis-title">紧急安全指引</h1>
           </div>
           <div className="cp-row">
-            <AppLink to="/companion" className="cp-btn cp-btn-ghost">
-              返回陪伴工作台
+            <AppLink to="/h5/triage" className="cp-btn cp-btn-ghost">
+              进入 5 秒分诊
             </AppLink>
             <AppLink to="/" className="cp-btn cp-btn-ghost">
               回到首页

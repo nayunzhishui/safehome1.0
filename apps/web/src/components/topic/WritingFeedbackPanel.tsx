@@ -60,7 +60,7 @@ export function WritingFeedbackPanel({
   if (showQualityGate && result.quality_check?.needs_gentle_followup && result.quality_check.gentle_followup) {
     return (
       <div className="cp-banner cp-banner-warn" role="status" aria-live="polite">
-        <p style={{ margin: 0, fontSize: "0.9rem", lineHeight: 1.65 }}>
+        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", lineHeight: 1.65 }}>
           {result.quality_check.gentle_followup}
         </p>
         <div className="cp-row">
@@ -140,17 +140,17 @@ export function WritingFeedbackPanel({
 
       <div className="cp-feedback-part">
         <span className="cp-help">01 · 看见与镜映</span>
-        <p style={{ margin: 0, fontSize: "0.93rem", lineHeight: 1.68 }}>{mirror}</p>
+        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", lineHeight: 1.68 }}>{mirror}</p>
       </div>
       <div className="cp-feedback-part">
         <span className="cp-help">02 · 命名当下模式</span>
-        <p style={{ margin: 0, fontSize: "0.93rem", lineHeight: 1.68 }}>{pattern}</p>
+        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", lineHeight: 1.68 }}>{pattern}</p>
       </div>
       <div className="cp-feedback-part">
         <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
           03 · 紧接一个 2 分钟小动作
         </span>
-        <p style={{ margin: 0, fontSize: "0.93rem", fontWeight: 500, lineHeight: 1.68 }}>
+        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", fontWeight: 500, lineHeight: 1.68 }}>
           {microStep}
         </p>
       </div>
@@ -165,7 +165,7 @@ export function WritingFeedbackPanel({
             <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
               顺手可借用的一句话
             </span>
-            <p style={{ margin: 0, fontFamily: "var(--cp-font-serif)", fontSize: "0.96rem" }}>
+            <p style={{ margin: 0, fontFamily: "var(--cp-font-serif)", fontSize: "var(--cp-text-body)" }}>
               “{result.suggested_phrase.text}”
             </p>
           </div>

@@ -1,0 +1,482 @@
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 移动端 ≤430px 脱敏模式图谱样张与微信 JSAPI 收银骨架页（路由 /h5/checkout · W5-02 · DEF-14 / DEF-18）。
+// 参考 Apple iOS Health / Oura Insight Report 视觉语言：纯 CSS 结构化 4 模块样张、100% --cp-* 变量、
+// 0 原始色值、0 渐变、0 内部码；高危熔断立即隐藏购买区；未定价/未开售展示诚实内测态；严格零 mock 演示解锁按钮。
+import React, { useEffect, useMemo, useState } from "react";
+import { AppLink, navigate, useLocationState } from "../../router";
+import { getUser } from "../../services/authState";
+import {
+  createH5Order,
+  fetchH5Skus,
+  formatYuan,
+  isSkuPurchasable,
+  NON_MEDICAL_DISCLAIMER,
+  trackH5Event,
+  wechatH5Login,
+  type H5SkuItem,
+  type H5SkusResponse,
+  type WechatJsapiPayParams,
+} from "../../services/domains/h5FlowApi";
+import { createIdempotencyKey, DomainApiError } from "../../services/domains/httpClient";
+import "../../styles/companion.css";
+
+interface WeixinBridgeLike {
+  invoke: (
+    apiName: string,
+    params: WechatJsapiPayParams,
+    callback: (res: { err_msg?: string }) => void,
+  ) => void;
+}
+
+const SAMPLE_DRAIN_WINDOWS = [
+  {
+    rank: "01",
+    window: "晚 20:00–21:30",
+    scene: "作业收尾与睡前手机交接",
+    avgScore: "7.4",
+    fillPct: 74,
+  },
+  {
+    rank: "02",
+    window: "早 07:10–07:50",
+    scene: "起床洗漱与出门时间催促",
+    avgScore: "6.6",
+    fillPct: 66,
+  },
+] as const;
+
+const SAMPLE_FIVE_FACTORS = [
+  { label: "时间与日程紧迫", pct: 78, tone: "primary" },
+  { label: "高标准自我苛责", pct: 72, tone: "warm" },
+  { label: "亲子互动拉扯", pct: 64, tone: "primary" },
+  { label: "家庭协作负荷", pct: 52, tone: "muted" },
+  { label: "睡眠与精力透支", pct: 46, tone: "muted" },
+] as const;
+
+const SAMPLE_COOLING_CARDS = [
+  {
+    rank: "01",
+    title: "三秒停顿，把催促缩成 10 分钟第一步",
+    drop: "均降 2.8 分",
+    note: "在晚间作业摩擦前使用，减少对立升温。",
+  },
+  {
+    rank: "02",
+    title: "睡前 15 分钟温和预告与客厅停机",
+    drop: "均降 2.2 分",
+    note: "替代突然夺机，睡前情绪更平稳。",
+  },
+] as const;
+
+const SAMPLE_MICRO_ROUTE = [
+  {
+    step: "01",
+    title: "第 1 周 · 先减掉晚间最耗电的一格",
+    detail: "晚 8 点前留一次 10 分钟起点选项，作业中途不贴身盯梢。",
+  },
+  {
+    step: "02",
+    title: "第 2 周 · 给自己松开一项低后果小事",
+    detail: "每周选一件留一点小瑕疵也无妨的家务，在睡前替自己调低耳边苛责音量。",
+  },
+] as const;
+
+function resolveWeixinBridge(): WeixinBridgeLike | null {
+  if (typeof window === "undefined") return null;
+  const candidate = (window as unknown as { WeixinJSBridge?: WeixinBridgeLike }).WeixinJSBridge;
+  return candidate && typeof candidate.invoke === "function" ? candidate : null;
+}
+
+export function H5CheckoutPage() {
+  const location = useLocationState();
+  const [authUser, setAuthUser] = useState(() => getUser());
+  const [oauthMessage, setOauthMessage] = useState("");
+  const [skusLoading, setSkusLoading] = useState(true);
+  const [skusData, setSkusData] = useState<H5SkusResponse>({
+    enabled: false,
+    items: [],
+    commerce_suppression: { suppressed: false },
+  });
+  const [selectedSkuId, setSelectedSkuId] = useState("");
+  const [payBusy, setPayBusy] = useState(false);
+  const [payNotice, setPayNotice] = useState("");
+  const [payError, setPayError] = useState("");
+
+  useEffect(() => {
+    void trackH5Event("sample_report_view", { target_type: "page", target_id: "h5_checkout" });
+  }, []);
+
+  // 监听微信服务号 OAuth2 回调 ?code= 同步 UnionID 会话并加载 SKU
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams(location.search);
+    const oauthCode = (params.get("code") || "").trim();
+
+    async function hydrate() {
+      setSkusLoading(true);
+      if (oauthCode) {
+        try {
+          const loginRes = await wechatH5Login(oauthCode);
+          if (!active) return;
+          setAuthUser(loginRes.user);
+          setOauthMessage("已同步微信服务号账号，与小程序记录互通。");
+        } catch (error) {
+          if (!active) return;
+          setOauthMessage(
+            error instanceof DomainApiError
+              ? error.message
+              : "微信授权凭证已过期或服务未开启，可先浏览脱敏样张与免费分诊。",
+          );
+        } finally {
+          if (active) {
+            navigate("/h5/checkout", { replace: true, preserveScroll: true });
+          }
+        }
+      }
+
+      const skuRes = await fetchH5Skus();
+      if (!active) return;
+      setSkusData(skuRes);
+      const purchasable = skuRes.items.filter(isSkuPurchasable);
+      if (purchasable.length > 0) {
+        const firstId = purchasable[0].sku_id || purchasable[0].id || "";
+        setSelectedSkuId(firstId);
+      }
+      setSkusLoading(false);
+    }
+
+    void hydrate();
+    return () => {
+      active = false;
+    };
+  }, [location.search]);
+
+  const isSuppressed = Boolean(skusData.commerce_suppression?.suppressed);
+  const purchasableSkus = useMemo<H5SkuItem[]>(
+    () => (isSuppressed ? [] : skusData.items.filter(isSkuPurchasable)),
+    [skusData.items, isSuppressed],
+  );
+  const selectedSku = useMemo(
+    () =>
+      purchasableSkus.find((item) => (item.sku_id || item.id) === selectedSkuId) ||
+      purchasableSkus[0] ||
+      null,
+    [purchasableSkus, selectedSkuId],
+  );
+
+  async function handleStartPayment() {
+    if (!selectedSku || payBusy || isSuppressed) return;
+    const skuKey = selectedSku.sku_id || selectedSku.id || "";
+    if (!skuKey) return;
+    if (!authUser) {
+      navigate("/login?next=%2Fh5%2Fcheckout");
+      return;
+    }
+
+    setPayBusy(true);
+    setPayError("");
+    setPayNotice("");
+    try {
+      const idempotencyKey = createIdempotencyKey("h5-jsapi");
+      const orderRes = await createH5Order(skuKey, idempotencyKey);
+      const orderId = orderRes.order?.id || skuKey;
+      void trackH5Event("order_created", {
+        target_type: "order",
+        target_id: orderId,
+        status: "success",
+      });
+
+      const payParams = orderRes.pay_params || orderRes.jsapi_params;
+      const bridge = resolveWeixinBridge();
+      if (bridge && payParams && payParams.package) {
+        bridge.invoke("getBrandWCPayRequest", payParams, (res) => {
+          const msg = String(res?.err_msg || "");
+          if (msg === "get_brand_wcpay_request:ok") {
+            void trackH5Event("order_paid", {
+              target_type: "order",
+              target_id: orderId,
+              status: "completed",
+            });
+            setPayNotice("已完成开启，请返回微信小程序「心安处 · 档案」查看你的永久快照。");
+          } else if (msg.includes("cancel")) {
+            setPayNotice("已取消本次操作，日常分诊与急救卡仍可免费使用。");
+          } else {
+            setPayError("微信支付未能完成，请稍后重试；重复点击不会重复扣款。");
+          }
+          setPayBusy(false);
+        });
+        return;
+      }
+
+      setPayNotice("订单已创建。请在微信内打开本页以唤起微信安全收银台完成确认。");
+      setPayBusy(false);
+    } catch (error) {
+      setPayError(
+        error instanceof DomainApiError
+          ? error.message
+          : "当前暂时未能发起订单，请稍后重试或继续使用免费分诊。",
+      );
+      setPayBusy(false);
+    }
+  }
+
+  return (
+    <div className="h5-shell h5-shell--checkout">
+      <div className="h5-frame">
+        <header className="h5-topbar">
+          <AppLink className="h5-back-link" to="/h5/triage">
+            ← 返回分诊
+          </AppLink>
+          <span className="h5-brand-pill">模式图谱样张</span>
+          <AppLink className="h5-risk-link" to="/emergency">
+            免费求助
+          </AppLink>
+        </header>
+
+        <main className="h5-main">
+          {oauthMessage ? (
+            <p className="h5-status-note" role="status">
+              {oauthMessage}
+            </p>
+          ) : null}
+
+          {/* 高危/冷却期熔断：隐藏全部购买与收费区，优先呈现免费支持 */}
+          {isSuppressed ? (
+            <section className="h5-risk-banner" role="region" aria-label="安全优先保护提示">
+              <div className="h5-risk-banner-copy">
+                <strong>此刻先照顾安全，不展示任何付费内容</strong>
+                <p>
+                  系统检测到你近期处于高紧绷或安全冷却期，已自动静默屏蔽购买入口。日常分诊、60 秒降温与官方求助热线永久免费开放。
+                </p>
+              </div>
+              <AppLink className="h5-risk-btn" to="/emergency">
+                打开免费官方求助热线
+              </AppLink>
+            </section>
+          ) : null}
+
+          {/* 样张页眉 */}
+          <section className="h5-head">
+            <p className="h5-kicker">高清脱敏样张 · 示例家长 7 次记录整理</p>
+            <h1 className="h5-title">《个人养育压力模式图谱》</h1>
+            <p className="h5-sub">
+              在微信小程序累计 3 次即可点亮初版，累计 7 次生成深化版。先看清长什么样，再决定是否需要。
+            </p>
+          </section>
+
+          {/* ==================== 脱敏 4 模块洞察报告样张（Oura / Apple Health 质感） ==================== */}
+          <article className="h5-report-card" aria-label="个人养育压力模式图谱脱敏样张">
+            <div className="h5-report-head">
+              <div>
+                <span className="h5-report-tag">示例报告 · 已脱敏</span>
+                <h2>近 14 天养育压力节律与缓冲线索</h2>
+              </div>
+              <span className="h5-report-count">7 次记录</span>
+            </div>
+
+            {/* 01 高频耗电时段 Top 2 */}
+            <section className="h5-report-block" aria-labelledby="h5-mod-01">
+              <div className="h5-step-head">
+                <span className="h5-num">01</span>
+                <h3 id="h5-mod-01">高频耗电时段 Top 2</h3>
+              </div>
+              <div className="h5-window-list">
+                {SAMPLE_DRAIN_WINDOWS.map((item) => (
+                  <div key={item.rank} className="h5-window-row">
+                    <div className="h5-window-top">
+                      <strong>{item.window}</strong>
+                      <span className="h5-window-score">均分 {item.avgScore}</span>
+                    </div>
+                    <p className="h5-window-scene">{item.scene}</p>
+                    <div className="h5-bar-track" aria-hidden="true">
+                      <span className="h5-bar-fill h5-bar-fill--warm" style={{ width: `${item.fillPct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* 02 五维养育压力结构比例条 */}
+            <section className="h5-report-block" aria-labelledby="h5-mod-02">
+              <div className="h5-step-head">
+                <span className="h5-num">02</span>
+                <h3 id="h5-mod-02">五维养育压力结构</h3>
+              </div>
+              <div className="h5-factor-grid">
+                {SAMPLE_FIVE_FACTORS.map((factor) => (
+                  <div key={factor.label} className="h5-factor-row">
+                    <div className="h5-factor-top">
+                      <span>{factor.label}</span>
+                      <strong className="h5-num">{factor.pct}%</strong>
+                    </div>
+                    <div className="h5-bar-track h5-bar-track--grid" aria-hidden="true">
+                      <span
+                        className={`h5-bar-fill h5-bar-fill--${factor.tone}`}
+                        style={{ width: `${factor.pct}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* 03 实测最有效降温 2 张微卡 */}
+            <section className="h5-report-block" aria-labelledby="h5-mod-03">
+              <div className="h5-step-head">
+                <span className="h5-num">03</span>
+                <h3 id="h5-mod-03">实测最有效降温 2 张微卡</h3>
+              </div>
+              <div className="h5-cool-list">
+                {SAMPLE_COOLING_CARDS.map((card) => (
+                  <div key={card.rank} className="h5-cool-row">
+                    <span className="h5-num">{card.rank}</span>
+                    <div className="h5-cool-copy">
+                      <div className="h5-cool-top">
+                        <strong>{card.title}</strong>
+                        <span className="h5-cool-drop">{card.drop}</span>
+                      </div>
+                      <p>{card.note}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* 04 未来 2 周极轻微调建议 */}
+            <section className="h5-report-block" aria-labelledby="h5-mod-04">
+              <div className="h5-step-head">
+                <span className="h5-num">04</span>
+                <h3 id="h5-mod-04">未来 2 周极轻微调建议</h3>
+              </div>
+              <ol className="h5-route-list">
+                {SAMPLE_MICRO_ROUTE.map((item) => (
+                  <li key={item.step} className="h5-route-row">
+                    <span className="h5-num">{item.step}</span>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.detail}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </article>
+
+          {/* 透明边界：适合谁 / 不适合谁（零倒计时、零限时焦虑） */}
+          <section className="h5-card h5-fit-card" aria-labelledby="h5-fit-title">
+            <h2 id="h5-fit-title" className="h5-fit-title">
+              适合谁，与不必购买的情况
+            </h2>
+            <div className="h5-fit-group">
+              <span className="h5-fit-label">适合你，如果</span>
+              <p>
+                你已经用过几次免费的 3 分钟微动作，希望在积累 3–7 次后，把零散的疲惫整理成一份能反复回看的长期模式图谱。
+              </p>
+            </div>
+            <div className="h5-fit-group h5-fit-group--boundary">
+              <span className="h5-fit-label h5-fit-label--risk">不必购买，如果</span>
+              <p>
+                此刻正处于急性情绪危机、出现自伤或家庭暴力风险，或需要医院精神心理科的临床诊断与药物治疗——这些情况请直接前往正规医院门诊，或打开永久免费的{" "}
+                <AppLink className="lp-inline-link" to="/emergency">
+                  官方求助热线（12356 / 120 / 110 / 12338）
+                </AppLink>
+                。
+              </p>
+            </div>
+          </section>
+
+          {/* 在售 SKU / 诚实内测态（非熔断时展示） */}
+          {!isSuppressed ? (
+            skusLoading ? (
+              <section className="h5-card" aria-live="polite">
+                <p className="h5-meta-muted">正在确认当前开放方案，请稍候…</p>
+              </section>
+            ) : purchasableSkus.length > 0 && selectedSku ? (
+              <section className="h5-card h5-sku-card" aria-label="可选陪伴方案">
+                <span className="h5-kicker">透明单次方案 · 已购快照永久可读</span>
+                <div className="h5-sku-list">
+                  {purchasableSkus.map((sku) => {
+                    const key = sku.sku_id || sku.id || sku.name;
+                    const active = key === (selectedSku.sku_id || selectedSku.id);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`h5-sku-option${active ? " is-active" : ""}`}
+                        aria-pressed={active}
+                        onClick={() => setSelectedSkuId(key)}
+                      >
+                        <div className="h5-sku-info">
+                          <strong>{sku.name}</strong>
+                          {sku.description ? <span>{sku.description}</span> : null}
+                        </div>
+                        <span className="h5-sku-price">
+                          {typeof sku.price_fen === "number" ? formatYuan(sku.price_fen) : ""}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {!authUser ? (
+                  <p className="h5-meta-muted">
+                    确认前需先通过微信或账号登录，以便将已购图谱永久绑定到你的个人档案。
+                  </p>
+                ) : null}
+                {payNotice ? (
+                  <p className="h5-status-note" role="status">
+                    {payNotice}
+                  </p>
+                ) : null}
+                {payError ? (
+                  <p className="h5-error-note" role="alert">
+                    {payError}
+                  </p>
+                ) : null}
+              </section>
+            ) : (
+              <section className="h5-card h5-beta-card" aria-label="内测筹备说明">
+                <span className="h5-kicker">诚实进度说明</span>
+                <h2>首批内测筹备中 · 日常分诊与急救降温卡均可免费使用</h2>
+                <p>
+                  进阶模式图谱与专题工具包的正式定价仍在审校中，目前尚未开启收费，本页不会产生任何扣款。现在可以直接免费使用 5 秒分诊、60 秒躯体降温、科普精读与松动完美工坊。
+                </p>
+              </section>
+            )
+          ) : null}
+
+          <p className="h5-disclaimer">{NON_MEDICAL_DISCLAIMER}</p>
+        </main>
+      </div>
+
+      {/* 底部吸底毛玻璃操作栏（1px 顶线 + 安全区留白 + 唯一主按钮） */}
+      <footer className="h5-sticky-bar" aria-label="底部主操作">
+        <div className="h5-sticky-inner">
+          {isSuppressed ? (
+            <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
+              打开免费官方求助热线
+            </AppLink>
+          ) : purchasableSkus.length > 0 && selectedSku ? (
+            <button
+              type="button"
+              className="cp-btn cp-btn-primary h5-full-btn"
+              disabled={payBusy}
+              onClick={() => void handleStartPayment()}
+            >
+              {payBusy
+                ? "正在安全创建订单…"
+                : authUser
+                  ? `确认并开启陪伴（${typeof selectedSku.price_fen === "number" ? formatYuan(selectedSku.price_fen) : ""}）`
+                  : "登录后确认并开启陪伴"}
+            </button>
+          ) : (
+            <AppLink className="cp-btn cp-btn-primary h5-full-btn" to="/h5/triage">
+              去体验 5 秒免费分诊
+            </AppLink>
+          )}
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export default H5CheckoutPage;

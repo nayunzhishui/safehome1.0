@@ -183,7 +183,7 @@ export function RefereeMixerWorkshop({
             </span>
             <span className="cp-help">音量档位 {volume} / 10</span>
           </div>
-          <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--cp-ink-soft)" }}>
+          <p style={{ margin: 0, fontSize: "var(--cp-text-meta)", color: "var(--cp-ink-soft)" }}>
             {speech.captionText}
           </p>
           <div className="cp-caption-bar" aria-hidden="true">
@@ -227,7 +227,7 @@ export function RefereeMixerWorkshop({
       <div className="cp-referee-zones" aria-label="外化苛责声音区域">
         <div className={`cp-referee-zone${!externalized ? " is-occupied" : ""}`}>
           <div className="cp-row-between">
-            <strong style={{ fontSize: "0.88rem", color: "var(--cp-ink)" }}>我的心里</strong>
+            <strong style={{ fontSize: "var(--cp-text-meta)", color: "var(--cp-ink)" }}>我的心里</strong>
             <span className="cp-help">{externalized ? "已腾出空间" : "可按住向右拖"}</span>
           </div>
 
@@ -257,7 +257,7 @@ export function RefereeMixerWorkshop({
                   style={{
                     margin: 0,
                     fontFamily: "var(--cp-font-serif)",
-                    fontSize: "1.06rem",
+                    fontSize: "var(--cp-text-body)",
                     lineHeight: 1.7,
                     color: "var(--cp-ink)",
                   }}
@@ -287,7 +287,7 @@ export function RefereeMixerWorkshop({
           className={`cp-referee-zone${dropHover ? " is-drop-ready" : ""}${externalized ? " is-occupied" : ""}`}
         >
           <div className="cp-row-between">
-            <strong style={{ fontSize: "0.88rem", color: "var(--cp-primary)" }}>
+            <strong style={{ fontSize: "var(--cp-text-meta)", color: "var(--cp-primary)" }}>
               内在裁判（屋角收音机）
             </strong>
             <span className="cp-help">音量 {volume} / 10</span>

@@ -1,6 +1,11 @@
-// Author: Antigravity | Date: 2026-11-24 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// 科普精读页（W5-01 · DEF-11 / DEF-13）：单栏 max-width: 680px 静态科普 SEO 精读体验。
+// 100% --cp-* CSS 变量，零原始色值，零渐变，零图表库依赖；按 7 个高频育儿场景白话短名提供单行筛选，
+// 不向家长露出任何内部量表或卡片编码；研究文献依据默认折叠在阅读区底部；零死链。
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { CompanionShell } from "../../components/CompanionShell";
 import { AppLink, navigate, useLocationState } from "../../router";
+import { sanitizeParentCopy } from "../../utils/parentCopySanitizer";
 import {
   getContentLibrary,
   getNextStep,
@@ -22,38 +27,138 @@ import {
 import { DomainApiError } from "../../services/domains/httpClient";
 
 type LibraryTab = "cards" | "stories" | "phrases";
+type ClusterKey =
+  | "all"
+  | "homework"
+  | "morning"
+  | "bedtime"
+  | "talk"
+  | "group"
+  | "load"
+  | "guilt";
 
-const ALLOWED_TABS: LibraryTab[] = ["cards", "stories", "phrases"];
+interface SceneClusterOption {
+  key: ClusterKey;
+  label: string;
+  scenes: readonly string[];
+  keywords: readonly string[];
+}
 
-function resolveSourceBadge(item: {
+const ALLOWED_TABS: readonly LibraryTab[] = ["cards", "stories", "phrases"];
+
+// 7 个高频育儿场景簇白话短名（与小程序「此刻」「练习」「知识卡」同口径，不向家长露出内部编码）
+const SCENE_CLUSTERS: readonly SceneClusterOption[] = [
+  { key: "all", label: "全部", scenes: [], keywords: [] },
+  {
+    key: "homework",
+    label: "作业考分催不动",
+    scenes: ["作业拖延", "考试出分", "周日返校"],
+    keywords: ["作业", "考分", "成绩", "错题", "学习", "拖延", "考试", "返校", "书写"],
+  },
+  {
+    key: "morning",
+    label: "早晨出门像打仗",
+    scenes: ["出门准备"],
+    keywords: ["早晨", "出门", "迟到", "起床", "书包"],
+  },
+  {
+    key: "bedtime",
+    label: "睡前手机拉扯烦",
+    scenes: ["睡前冲突", "手机使用", "睡眠与支持"],
+    keywords: ["睡前", "手机", "屏幕", "电子", "熬夜", "作息", "睡眠"],
+  },
+  {
+    key: "talk",
+    label: "顶嘴关门聊不拢",
+    scenes: ["亲子沟通"],
+    keywords: ["顶嘴", "关门", "沟通", "倾听", "哭闹", "冲突", "青春期", "冷脸"],
+  },
+  {
+    key: "group",
+    label: "班群通知心里慌",
+    scenes: ["自评与路径"],
+    keywords: ["班群", "通知", "比较", "面子", "公开", "羞耻", "评判", "自评", "路径"],
+  },
+  {
+    key: "load",
+    label: "分工带娃两头压",
+    scenes: ["伴侣温差", "妈妈耗竭"],
+    keywords: ["分工", "伴侣", "长辈", "家务", "两头", "职场", "过载", "耗竭"],
+  },
+  {
+    key: "guilt",
+    label: "忍不住火又自责",
+    scenes: ["养育完美主义", "情绪性养育", "跨诊断情绪", "家长自身情绪"],
+    keywords: ["自责", "发火", "内疚", "完美", "苛责", "吼", "失控", "情绪", "焦虑"],
+  },
+];
+
+function sanitizeDisplayText(raw?: string | null): string {
+  return sanitizeParentCopy(raw);
+}
+
+function matchClusterKey(scene?: string, title?: string, extra?: string): Exclude<ClusterKey, "all"> {
+  const cleanScene = String(scene || "").trim();
+  for (const cluster of SCENE_CLUSTERS) {
+    if (cluster.key === "all") continue;
+    if (cleanScene && cluster.scenes.includes(cleanScene)) return cluster.key;
+  }
+  const haystack = `${cleanScene} ${title || ""} ${extra || ""}`;
+  for (const cluster of SCENE_CLUSTERS) {
+    if (cluster.key === "all") continue;
+    if (cluster.keywords.some((kw) => haystack.includes(kw))) return cluster.key;
+  }
+  return "talk";
+}
+
+function clusterLabelForKey(key: ClusterKey): string {
+  const hit = SCENE_CLUSTERS.find((item) => item.key === key);
+  return hit ? hit.label : "日常陪伴";
+}
+
+function resolveInitialCluster(rawCluster: string | null, rawScene: string | null): ClusterKey {
+  if (rawCluster) {
+    const byKey = SCENE_CLUSTERS.find((item) => item.key === rawCluster || item.label === rawCluster);
+    if (byKey) return byKey.key;
+  }
+  if (rawScene && rawScene !== "全部") {
+    const byLabel = SCENE_CLUSTERS.find((item) => item.label === rawScene);
+    if (byLabel) return byLabel.key;
+    return matchClusterKey(rawScene);
+  }
+  return "all";
+}
+
+function resolveSourceLabel(item: {
   source_label?: string;
   source_type?: string;
   is_example?: boolean;
-}): { label: string; tone: "literature" | "real" | "synthetic" } {
-  if (item.source_label) {
-    const tone =
-      item.source_type === "real"
-        ? "real"
-        : item.source_type === "ai" || item.is_example
-          ? "synthetic"
-          : "literature";
-    return { label: item.source_label, tone };
-  }
+}): string {
+  if (item.source_label) return sanitizeDisplayText(item.source_label);
   if (item.is_example || item.source_type === "ai" || item.source_type === "example") {
-    return { label: "情境合成示例", tone: "synthetic" };
+    return "情境示例整理";
   }
-  if (item.source_type === "real") {
-    return { label: "真实访谈改编", tone: "real" };
-  }
-  return { label: "文献案例整理", tone: "literature" };
+  if (item.source_type === "real") return "真实访谈改编";
+  return "研究文献整理";
 }
 
 function cleanAuthorityRefs(refs: AuthorityRefItem[] | undefined): AuthorityRefItem[] {
   if (!Array.isArray(refs)) return [];
-  return refs.filter((item) => {
-    const topic = String(item?.topic || "").trim();
-    return Boolean(topic && !topic.startsWith(":") && !topic.startsWith("---"));
-  });
+  return refs
+    .map((item) => ({
+      topic: sanitizeDisplayText(item?.topic),
+      summary: sanitizeDisplayText(item?.summary),
+      source: sanitizeDisplayText(item?.source),
+    }))
+    .filter((item) => Boolean(item.topic && !item.topic.startsWith(":") && !item.topic.startsWith("---")));
+}
+
+function resolveSafe2CRoute(contentId?: string | null): string | null {
+  const route = resolveContentRoute(contentId);
+  if (route.startsWith("/companion/library") || route.startsWith("/companion/topic") || route === "/emergency") {
+    return route;
+  }
+  return null;
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -64,7 +169,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(clean);
       return true;
     } catch {
-      // Fallback to execCommand below
+      // Fallback below
     }
   }
   if (typeof document !== "undefined") {
@@ -85,473 +190,43 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   return false;
 }
 
-const SCOPED_CSS = `
-.cp-lib {
-  display: grid;
-  gap: 20px;
-  color: var(--cp-ink);
+interface DecoratedCard {
+  raw: KnowledgeCardItem;
+  id: string;
+  clusterKey: Exclude<ClusterKey, "all">;
+  clusterLabel: string;
+  scene: string;
+  category: string;
+  title: string;
+  body: string;
+  handNote: string;
+  evidencePlain: string;
+  childResponseGuide: string;
+  tonightMicroStep: string;
+  authoritySource: string;
+  evidenceNote: string;
+  sourceLabel: string;
+  nextId: string;
+  nextTitle: string;
+}
+
+interface DecoratedStory {
+  raw: CompanionStoryItem;
+  id: string;
+  clusterKey: Exclude<ClusterKey, "all">;
+  clusterLabel: string;
+  scene: string;
+  title: string;
+  readTime: string;
+  sourceLabel: string;
+  summary: string;
+  situation: string;
+  usualResponse: string;
+  supportiveResponse: string;
+  insight: string;
+  nextId: string;
+  nextTitle: string;
 }
-.cp-lib-hero {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
-  border-radius: 18px;
-  padding: 24px 26px;
-  display: grid;
-  gap: 14px;
-}
-.cp-lib-hero__top {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
-.cp-lib-hero__kicker {
-  display: inline-block;
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: 0.03em;
-  color: var(--cp-primary);
-}
-.cp-lib-hero h1 {
-  margin: 6px 0 6px;
-  font-family: var(--cp-font-serif, Georgia, serif);
-  font-size: clamp(22px, 2.4vw, 28px);
-  font-weight: 500;
-  line-height: 1.28;
-  color: var(--cp-ink);
-}
-.cp-lib-hero p {
-  margin: 0;
-  color: var(--cp-muted);
-  line-height: 1.65;
-  max-width: 760px;
-}
-.cp-lib-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.cp-lib-tab {
-  min-height: 44px;
-  padding: 8px 18px;
-  border-radius: 12px;
-  border: 1px solid var(--cp-line);
-  background: var(--cp-surface);
-  color: var(--cp-ink-soft);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-.cp-lib-tab:hover {
-  border-color: var(--cp-control);
-  background: var(--cp-paper);
-}
-.cp-lib-tab--active {
-  background: var(--cp-soft);
-  border-color: var(--cp-primary);
-  color: var(--cp-primary);
-  font-weight: 600;
-}
-.cp-lib-tab--active:hover {
-  background: var(--cp-soft);
-}
-.cp-lib-tab__count {
-  font-size: 12px;
-  padding: 1px 7px;
-  border-radius: 6px;
-  background: rgba(35, 102, 110, 0.1);
-  color: var(--cp-primary);
-}
-.cp-lib-tab--active .cp-lib-tab__count {
-  background: rgba(35, 102, 110, 0.16);
-  color: var(--cp-primary);
-}
-.cp-lib-toolbar {
-  display: grid;
-  gap: 12px;
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
-  border-radius: 16px;
-  padding: 16px 18px;
-}
-.cp-lib-toolbar__row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.cp-lib-search {
-  flex: 1 1 260px;
-  min-height: 42px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--cp-border-strong);
-  background: var(--cp-surface-pure);
-  color: var(--cp-ink);
-  font-size: 14px;
-}
-.cp-lib-edition-switch {
-  display: inline-flex;
-  background: var(--cp-mist);
-  padding: 4px;
-  border-radius: 12px;
-  gap: 4px;
-}
-.cp-lib-edition-btn {
-  min-height: 36px;
-  padding: 6px 14px;
-  border-radius: 9px;
-  border: 0;
-  background: transparent;
-  color: var(--cp-muted);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.cp-lib-edition-btn--active {
-  background: var(--cp-surface-pure);
-  color: var(--cp-primary);
-  box-shadow: 0 2px 8px rgba(23, 60, 67, 0.08);
-}
-.cp-lib-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.cp-lib-chip {
-  min-height: 34px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  border: 1px solid var(--cp-border-strong);
-  background: var(--cp-surface-pure);
-  color: var(--cp-ink-soft);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.cp-lib-chip--active {
-  background: var(--cp-soft);
-  border-color: var(--cp-primary);
-  color: var(--cp-primary);
-}
-.cp-lib-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
-  gap: 18px;
-}
-.cp-lib-poster-card {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
-  border-radius: 16px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  padding: 0;
-  cursor: pointer;
-  transition: border-color 0.16s ease;
-}
-.cp-lib-poster-card:hover {
-  border-color: var(--cp-primary);
-}
-.cp-lib-poster-thumb {
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  background: var(--cp-paper);
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.cp-lib-poster-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.cp-lib-poster-fallback {
-  padding: 20px;
-  display: grid;
-  gap: 8px;
-  text-align: left;
-  color: var(--cp-primary);
-}
-.cp-lib-poster-body {
-  padding: 14px 15px 16px;
-  display: grid;
-  gap: 8px;
-  flex: 1;
-}
-.cp-lib-poster-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-.cp-lib-tag {
-  display: inline-flex;
-  align-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--cp-soft);
-  color: var(--cp-primary);
-}
-.cp-lib-tag--warm {
-  background: var(--cp-warm-soft);
-  color: var(--cp-warm-ink);
-}
-.cp-lib-tag--muted {
-  background: var(--cp-tag-muted-bg);
-  color: var(--cp-muted);
-}
-.cp-lib-poster-body h3 {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.4;
-  color: var(--cp-ink);
-}
-.cp-lib-poster-note {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--cp-muted);
-}
-.cp-lib-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(20, 30, 25, 0.58);
-  z-index: 1200;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-.cp-lib-modal {
-  background: var(--cp-surface);
-  border-radius: 22px;
-  max-width: 1080px;
-  width: 100%;
-  max-height: 90vh;
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  box-shadow: 0 24px 64px rgba(15, 25, 20, 0.28);
-}
-.cp-lib-modal__header {
-  padding: 16px 22px;
-  border-bottom: 1px solid var(--cp-line);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.cp-lib-modal__grid {
-  display: grid;
-  grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.25fr);
-  overflow-y: auto;
-}
-.cp-lib-modal__media {
-  padding: 22px;
-  background: var(--cp-surface-media);
-  border-right: 1px solid var(--cp-line);
-  display: grid;
-  gap: 12px;
-  align-content: start;
-}
-.cp-lib-modal__poster {
-  width: 100%;
-  border-radius: 14px;
-  box-shadow: 0 10px 26px rgba(23, 60, 67, 0.14);
-  cursor: zoom-in;
-  display: block;
-}
-.cp-lib-modal__content {
-  padding: 24px 26px;
-  display: grid;
-  gap: 16px;
-  align-content: start;
-}
-.cp-lib-block {
-  background: var(--cp-surface-pure);
-  border: 1px solid var(--cp-line);
-  border-radius: 14px;
-  padding: 14px 16px;
-  display: grid;
-  gap: 8px;
-}
-.cp-lib-block--accent {
-  background: var(--cp-mist);
-  border-color: var(--cp-teal-line);
-}
-.cp-lib-block--warm {
-  background: var(--cp-warm-bg);
-  border-color: var(--cp-warm-line);
-}
-.cp-lib-block h4 {
-  margin: 0;
-  font-size: 14px;
-  color: var(--cp-primary);
-}
-.cp-lib-block p {
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.72;
-  white-space: pre-line;
-}
-.cp-lib-stories-layout {
-  display: grid;
-  grid-template-columns: minmax(270px, 0.82fr) minmax(0, 1.38fr);
-  gap: 18px;
-  align-items: start;
-}
-.cp-lib-story-list {
-  display: grid;
-  gap: 10px;
-  max-height: 760px;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-.cp-lib-story-item {
-  width: 100%;
-  text-align: left;
-  padding: 14px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--cp-line);
-  background: var(--cp-surface);
-  cursor: pointer;
-  display: grid;
-  gap: 6px;
-}
-.cp-lib-story-item--active {
-  border-color: var(--cp-primary);
-  background: var(--cp-mist);
-  box-shadow: inset 3px 0 0 var(--cp-primary);
-}
-.cp-lib-story-reader {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
-  border-radius: 18px;
-  padding: 24px 26px;
-  display: grid;
-  gap: 18px;
-}
-.cp-lib-swap-grid {
-  display: grid;
-  gap: 14px;
-}
-.cp-lib-swap-card {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
-  border-radius: 16px;
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-}
-.cp-lib-swap-cols {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.cp-lib-swap-col {
-  border-radius: 12px;
-  padding: 12px 14px;
-  display: grid;
-  gap: 6px;
-  align-content: start;
-}
-.cp-lib-swap-col--raw {
-  background: var(--cp-danger-bg);
-  border: 1px solid var(--cp-danger-border);
-}
-.cp-lib-swap-col--hear {
-  background: var(--cp-warm-bg);
-  border: 1px solid var(--cp-warm-line);
-}
-.cp-lib-swap-col--better {
-  background: var(--cp-mist);
-  border: 1px solid var(--cp-teal-line);
-}
-.cp-lib-phrase-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-  gap: 12px;
-}
-.cp-lib-phrase-card {
-  background: var(--cp-surface-pure);
-  border: 1px solid var(--cp-line);
-  border-radius: 14px;
-  padding: 14px 16px;
-  display: grid;
-  gap: 10px;
-  align-content: space-between;
-}
-.cp-lib-btn {
-  min-height: 36px;
-  padding: 6px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--cp-primary);
-  background: var(--cp-primary);
-  color: var(--cp-on-primary);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.cp-lib-btn--ghost {
-  background: var(--cp-surface-pure);
-  color: var(--cp-primary);
-  border-color: var(--cp-teal-line);
-}
-.cp-lib-btn--ghost:hover {
-  background: var(--cp-mist);
-}
-.cp-lib-lightbox {
-  position: fixed;
-  inset: 0;
-  background: rgba(12, 18, 15, 0.88);
-  z-index: 1400;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  gap: 14px;
-}
-.cp-lib-lightbox img {
-  max-width: min(92vw, 760px);
-  max-height: 82vh;
-  border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-}
-@media (max-width: 920px) {
-  .cp-lib-modal__grid,
-  .cp-lib-stories-layout,
-  .cp-lib-swap-cols {
-    grid-template-columns: 1fr;
-  }
-  .cp-lib-modal__media {
-    border-right: 0;
-    border-bottom: 1px solid var(--cp-line);
-  }
-  .cp-lib-story-list {
-    max-height: 320px;
-  }
-}
-`;
 
 export function CompanionLibraryPage() {
   const location = useLocationState();
@@ -566,28 +241,28 @@ export function CompanionLibraryPage() {
   }, [params]);
 
   const [activeTab, setActiveTab] = useState<LibraryTab>(initialTab);
+  const [activeCluster, setActiveCluster] = useState<ClusterKey>(() =>
+    resolveInitialCluster(params.get("cluster"), params.get("scene")),
+  );
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [boundaryNotice, setBoundaryNotice] = useState("");
 
-  // Knowledge cards & posters
-  const [cards, setCards] = useState<KnowledgeCardItem[]>([]);
-  const [stories, setStories] = useState<CompanionStoryItem[]>([]);
+  // Library content
+  const [rawCards, setRawCards] = useState<KnowledgeCardItem[]>([]);
+  const [rawStories, setRawStories] = useState<CompanionStoryItem[]>([]);
   const [posterManifest, setPosterManifest] = useState<PosterManifestResponse | null>(null);
   const [posterEdition, setPosterEdition] = useState<PosterEdition>("watercolor");
   const [failedPosterKeys, setFailedPosterKeys] = useState<Record<string, boolean>>({});
 
-  // Filters & selections
-  const [cardScene, setCardScene] = useState<string>(() => params.get("scene") || "全部");
-  const [cardSearch, setCardSearch] = useState("");
-  const [selectedCard, setSelectedCard] = useState<KnowledgeCardItem | null>(null);
+  // Single-column active reader items
+  const [selectedCardId, setSelectedCardId] = useState<string>(() => params.get("card") || params.get("id") || "");
   const [cardNextSteps, setCardNextSteps] = useState<ContentNextStepItem[]>([]);
-  const [lightboxCard, setLightboxCard] = useState<KnowledgeCardItem | null>(null);
-
-  const [storyScene, setStoryScene] = useState<string>("全部");
-  const [storySearch, setStorySearch] = useState("");
-  const [selectedStory, setSelectedStory] = useState<CompanionStoryItem | null>(null);
-  const [storyNextSteps, setStoryNextSteps] = useState<ContentNextStepItem[]>([]);
+  const [selectedStoryId, setSelectedStoryId] = useState<string>(() => {
+    const id = params.get("id") || "";
+    return id.startsWith("s") ? id : "";
+  });
 
   // Phrase library
   const [phraseScenes, setPhraseScenes] = useState<PhraseSceneMeta[]>([]);
@@ -596,40 +271,61 @@ export function CompanionLibraryPage() {
   const [allVoices, setAllVoices] = useState<ParentVoiceItem[]>([]);
   const [authorityRefs, setAuthorityRefs] = useState<AuthorityRefItem[]>([]);
   const [voiceDisclosure, setVoiceDisclosure] = useState("");
-  const [phraseScene, setPhraseScene] = useState<string>("");
-  const [phraseGroup, setPhraseGroup] = useState<string>("全部");
-  const [phraseSearch, setPhraseSearch] = useState("");
   const [copiedId, setCopiedId] = useState<string>("");
 
-  // Sync URL query params into tab/scene when external deep link changes
+  // Sync external URL changes (e.g., resolveContentRoute ?card=... or ?tab=...)
   useEffect(() => {
     const rawTab = params.get("tab") as LibraryTab | null;
     if (rawTab && ALLOWED_TABS.includes(rawTab)) {
       setActiveTab(rawTab);
     }
+    const rawCluster = params.get("cluster");
     const rawScene = params.get("scene");
-    if (rawScene) {
-      setCardScene(rawScene);
-      setPhraseScene(rawScene);
+    if (rawCluster || rawScene) {
+      setActiveCluster(resolveInitialCluster(rawCluster, rawScene));
+    }
+    const reqCard = params.get("card");
+    const reqId = params.get("id");
+    if (reqCard) {
+      setActiveTab("cards");
+      setSelectedCardId(reqCard);
+    } else if (reqId) {
+      if (reqId.startsWith("s")) {
+        setActiveTab("stories");
+        setSelectedStoryId(reqId);
+      } else {
+        setActiveTab("cards");
+        setSelectedCardId(reqId);
+      }
     }
   }, [params]);
 
   const updateUrlQuery = useCallback(
-    (next: { tab?: LibraryTab; scene?: string; id?: string }) => {
+    (next: { tab?: LibraryTab; cluster?: ClusterKey; card?: string; id?: string }) => {
       const search = new URLSearchParams(location.search);
-      if (next.tab) search.set("tab", next.tab);
-      if (next.scene !== undefined) {
-        if (!next.scene || next.scene === "全部") search.delete("scene");
-        else search.set("scene", next.scene);
+      search.delete("scene");
+      if (next.tab !== undefined) {
+        if (next.tab === "cards") search.delete("tab");
+        else search.set("tab", next.tab);
+      }
+      if (next.cluster !== undefined) {
+        if (next.cluster === "all") search.delete("cluster");
+        else search.set("cluster", next.cluster);
+      }
+      if (next.card !== undefined) {
+        search.delete("id");
+        if (!next.card) search.delete("card");
+        else search.set("card", next.card);
       }
       if (next.id !== undefined) {
+        search.delete("card");
         if (!next.id) search.delete("id");
         else search.set("id", next.id);
       }
       const qs = search.toString();
       navigate(`${location.pathname}${qs ? `?${qs}` : ""}`, {
         replace: true,
-        preserveScroll: true,
+        preserveScroll: false,
       });
     },
     [location.pathname, location.search],
@@ -644,113 +340,117 @@ export function CompanionLibraryPage() {
         getPhraseLibrary().catch(() => null),
         getPosterManifest().catch(() => null),
       ]);
-
       const nextCards = Array.isArray(libraryData.knowledge_cards) ? libraryData.knowledge_cards : [];
       const nextStories = Array.isArray(libraryData.stories) ? libraryData.stories : [];
-      setCards(nextCards);
-      setStories(nextStories);
-      setBoundaryNotice(libraryData.boundary_notice || "");
+      setRawCards(nextCards);
+      setRawStories(nextStories);
+      setBoundaryNotice(sanitizeDisplayText(libraryData.boundary_notice));
       setPosterManifest(manifestData);
       if (manifestData?.default_edition === "celadon" || manifestData?.default_edition === "watercolor") {
         setPosterEdition(manifestData.default_edition);
       }
-
       if (phraseData) {
-        const scenes = Array.isArray(phraseData.scenes) ? phraseData.scenes : [];
-        setPhraseScenes(scenes);
+        setPhraseScenes(Array.isArray(phraseData.scenes) ? phraseData.scenes : []);
         setAllPhrases(Array.isArray(phraseData.phrases) ? phraseData.phrases : []);
         setAllSwaps(Array.isArray(phraseData.swaps) ? phraseData.swaps : []);
         setAllVoices(Array.isArray(phraseData.parent_voices) ? phraseData.parent_voices : []);
         setAuthorityRefs(cleanAuthorityRefs(phraseData.authority_refs));
-        setVoiceDisclosure(phraseData.voice_disclosure || "");
-        setPhraseScene((prev) => {
-          if (prev && scenes.some((s) => s.scene === prev)) return prev;
-          const queryScene = params.get("scene");
-          if (queryScene && scenes.some((s) => s.scene === queryScene)) return queryScene;
-          return scenes[0]?.scene || "";
-        });
-      }
-
-      // Resolve deep link ?id=...
-      const requestedId = params.get("id") || "";
-      if (requestedId) {
-        const matchedCard = nextCards.find((item) => item.id === requestedId);
-        const matchedStory = nextStories.find((item) => item.id === requestedId);
-        if (matchedCard) {
-          setActiveTab("cards");
-          setSelectedCard(matchedCard);
-        } else if (matchedStory) {
-          setActiveTab("stories");
-          setSelectedStory(matchedStory);
-        }
-      } else if (nextStories.length > 0) {
-        setSelectedStory((prev) => prev || nextStories[0]);
+        setVoiceDisclosure(sanitizeDisplayText(phraseData.voice_disclosure));
       }
     } catch (error) {
       const message =
-        error instanceof DomainApiError ? error.message : "内容中心暂时无法加载，请稍后重试。";
+        error instanceof DomainApiError ? error.message : "科普精读暂时未能加载，请稍后重试。";
       setErrorMessage(message);
     } finally {
       setLoading(false);
     }
-  }, [params]);
+  }, []);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
-  // Load dynamic next-step for selected card
+  const cards = useMemo<DecoratedCard[]>(() => {
+    return rawCards.map((item) => {
+      const clusterKey = matchClusterKey(item.scene, item.title, item.category);
+      const rawCat = sanitizeDisplayText(item.category);
+      return {
+        raw: item,
+        id: item.id,
+        clusterKey,
+        clusterLabel: clusterLabelForKey(clusterKey),
+        scene: sanitizeDisplayText(item.scene) || clusterLabelForKey(clusterKey),
+        category: rawCat && rawCat !== "知识卡" ? rawCat : "常见疑问",
+        title: sanitizeDisplayText(item.title),
+        body: sanitizeDisplayText(item.body),
+        handNote: sanitizeDisplayText(item.hand_note),
+        evidencePlain: sanitizeDisplayText(item.deep_read?.evidence_plain),
+        childResponseGuide: sanitizeDisplayText(item.deep_read?.child_response_guide),
+        tonightMicroStep: sanitizeDisplayText(item.deep_read?.tonight_micro_step),
+        authoritySource: sanitizeDisplayText(item.authority_source),
+        evidenceNote: sanitizeDisplayText(item.evidence_note),
+        sourceLabel: resolveSourceLabel(item),
+        nextId: item.next_id || "",
+        nextTitle: sanitizeDisplayText(item.next_title),
+      };
+    });
+  }, [rawCards]);
+
+  const stories = useMemo<DecoratedStory[]>(() => {
+    return rawStories.map((item) => {
+      const clusterKey = matchClusterKey(item.scene, item.title, item.tag);
+      return {
+        raw: item,
+        id: item.id,
+        clusterKey,
+        clusterLabel: clusterLabelForKey(clusterKey),
+        scene: sanitizeDisplayText(item.tag || item.scene) || clusterLabelForKey(clusterKey),
+        title: sanitizeDisplayText(item.title),
+        readTime: sanitizeDisplayText(item.read_time) || "约 4 分钟",
+        sourceLabel: resolveSourceLabel(item),
+        summary: sanitizeDisplayText(item.summary),
+        situation: sanitizeDisplayText(item.situation),
+        usualResponse: sanitizeDisplayText(item.usual_response),
+        supportiveResponse: sanitizeDisplayText(item.supportive_response),
+        insight: sanitizeDisplayText(item.insight),
+        nextId: item.next_id || "",
+        nextTitle: sanitizeDisplayText(item.next_title),
+      };
+    });
+  }, [rawStories]);
+
+  const selectedCard = useMemo(
+    () => (selectedCardId ? cards.find((item) => item.id === selectedCardId) || null : null),
+    [cards, selectedCardId],
+  );
+
+  const selectedStory = useMemo(
+    () => (selectedStoryId ? stories.find((item) => item.id === selectedStoryId) || null : null),
+    [stories, selectedStoryId],
+  );
+
+  // Load safe next-steps for active card
   useEffect(() => {
     if (!selectedCard) {
       setCardNextSteps([]);
       return;
     }
-    let cancelled = false;
+    let active = true;
     getNextStep(`article:${selectedCard.id}`)
       .then((res) => {
-        if (!cancelled) setCardNextSteps(Array.isArray(res.next) ? res.next : []);
+        if (!active) return;
+        const items = Array.isArray(res.next) ? res.next : [];
+        setCardNextSteps(
+          items.filter((step) => step.type === "article" || step.type === "topic" || step.type === "story"),
+        );
       })
       .catch(() => {
-        if (!cancelled) setCardNextSteps([]);
+        if (active) setCardNextSteps([]);
       });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, [selectedCard]);
-
-  // Load dynamic next-step for selected story
-  useEffect(() => {
-    if (!selectedStory) {
-      setStoryNextSteps([]);
-      return;
-    }
-    let cancelled = false;
-    getNextStep(`story:${selectedStory.id}`)
-      .then((res) => {
-        if (!cancelled) setStoryNextSteps(Array.isArray(res.next) ? res.next : []);
-      })
-      .catch(() => {
-        if (!cancelled) setStoryNextSteps([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedStory]);
-
-  // Close modals on Escape
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (lightboxCard) {
-        setLightboxCard(null);
-      } else if (selectedCard) {
-        setSelectedCard(null);
-        updateUrlQuery({ id: "" });
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxCard, selectedCard, updateUrlQuery]);
 
   const posterLookup = useMemo(() => {
     const map = new Map<string, Partial<Record<PosterEdition, string>>>();
@@ -773,69 +473,40 @@ export function CompanionLibraryPage() {
     [posterLookup],
   );
 
-  const cardSceneOptions = useMemo(() => {
-    const list = ["全部"];
-    for (const item of cards) {
-      if (item.scene && !list.includes(item.scene)) list.push(item.scene);
-    }
-    return list;
-  }, [cards]);
-
   const filteredCards = useMemo(() => {
-    const kw = cardSearch.trim().toLowerCase();
+    const kw = searchQuery.trim().toLowerCase();
     return cards.filter((item) => {
-      if (cardScene !== "全部" && item.scene !== cardScene) return false;
+      if (activeCluster !== "all" && item.clusterKey !== activeCluster) return false;
       if (!kw) return true;
       return (
-        item.id.toLowerCase().includes(kw) ||
         item.title.toLowerCase().includes(kw) ||
         item.body.toLowerCase().includes(kw) ||
-        (item.hand_note || "").toLowerCase().includes(kw) ||
-        (item.scene || "").toLowerCase().includes(kw) ||
-        (item.category || "").toLowerCase().includes(kw)
+        item.handNote.toLowerCase().includes(kw) ||
+        item.clusterLabel.toLowerCase().includes(kw) ||
+        item.scene.toLowerCase().includes(kw)
       );
     });
-  }, [cards, cardScene, cardSearch]);
-
-  const storySceneOptions = useMemo(() => {
-    const list = ["全部"];
-    for (const item of stories) {
-      const label = item.tag || item.scene;
-      if (label && !list.includes(label)) list.push(label);
-    }
-    return list;
-  }, [stories]);
+  }, [cards, activeCluster, searchQuery]);
 
   const filteredStories = useMemo(() => {
-    const kw = storySearch.trim().toLowerCase();
+    const kw = searchQuery.trim().toLowerCase();
     return stories.filter((item) => {
-      const label = item.tag || item.scene;
-      if (storyScene !== "全部" && label !== storyScene && item.scene !== storyScene) return false;
+      if (activeCluster !== "all" && item.clusterKey !== activeCluster) return false;
       if (!kw) return true;
       return (
         item.title.toLowerCase().includes(kw) ||
-        (item.summary || "").toLowerCase().includes(kw) ||
-        (item.scene || "").toLowerCase().includes(kw) ||
-        (item.insight || "").toLowerCase().includes(kw)
+        item.summary.toLowerCase().includes(kw) ||
+        item.insight.toLowerCase().includes(kw) ||
+        item.clusterLabel.toLowerCase().includes(kw)
       );
     });
-  }, [stories, storyScene, storySearch]);
+  }, [stories, activeCluster, searchQuery]);
 
-  useEffect(() => {
-    if (filteredStories.length > 0 && (!selectedStory || !filteredStories.some((s) => s.id === selectedStory.id))) {
-      setSelectedStory(filteredStories[0]);
-    }
-  }, [filteredStories, selectedStory]);
-
-  const activeSceneMeta = useMemo(
-    () => phraseScenes.find((item) => item.scene === phraseScene) || null,
-    [phraseScenes, phraseScene],
-  );
-
-  const sceneSwaps = useMemo(() => {
-    const kw = phraseSearch.trim().toLowerCase();
+  const filteredSwaps = useMemo(() => {
+    const kw = searchQuery.trim().toLowerCase();
     return allSwaps.filter((item) => {
-      if (phraseScene && item.scene !== phraseScene) return false;
+      const key = matchClusterKey(item.scene, item.raw_phrase, item.better_phrase);
+      if (activeCluster !== "all" && key !== activeCluster) return false;
       if (!kw) return true;
       return (
         item.raw_phrase.toLowerCase().includes(kw) ||
@@ -843,39 +514,42 @@ export function CompanionLibraryPage() {
         item.better_phrase.toLowerCase().includes(kw)
       );
     });
-  }, [allSwaps, phraseScene, phraseSearch]);
+  }, [allSwaps, activeCluster, searchQuery]);
 
-  const scenePhrases = useMemo(() => {
-    const kw = phraseSearch.trim().toLowerCase();
+  const filteredPhrases = useMemo(() => {
+    const kw = searchQuery.trim().toLowerCase();
     return allPhrases.filter((item) => {
-      if (phraseScene && item.scene !== phraseScene) return false;
-      if (phraseGroup !== "全部" && item.group !== phraseGroup) return false;
+      const key = matchClusterKey(item.scene, item.text, item.group);
+      if (activeCluster !== "all" && key !== activeCluster) return false;
       if (!kw) return true;
       return (
-        item.text.toLowerCase().includes(kw) || (item.group || "").toLowerCase().includes(kw)
+        item.text.toLowerCase().includes(kw) ||
+        (item.group || "").toLowerCase().includes(kw) ||
+        (item.scene || "").toLowerCase().includes(kw)
       );
     });
-  }, [allPhrases, phraseScene, phraseGroup, phraseSearch]);
+  }, [allPhrases, activeCluster, searchQuery]);
 
-  const phraseGroupOptions = useMemo(() => {
-    const groups = ["全部"];
-    for (const item of allPhrases) {
-      if (phraseScene && item.scene !== phraseScene) continue;
-      if (item.group && !groups.includes(item.group)) groups.push(item.group);
-    }
-    return groups;
-  }, [allPhrases, phraseScene]);
-
-  const sceneVoices = useMemo(() => {
-    const kw = phraseSearch.trim().toLowerCase();
+  const filteredVoices = useMemo(() => {
+    const kw = searchQuery.trim().toLowerCase();
     return allVoices.filter((item) => {
-      if (phraseScene && item.scene !== phraseScene) return false;
+      const key = matchClusterKey(item.scene, item.quote, item.context);
+      if (activeCluster !== "all" && key !== activeCluster) return false;
       if (!kw) return true;
-      return (
-        item.quote.toLowerCase().includes(kw) || (item.context || "").toLowerCase().includes(kw)
-      );
+      return item.quote.toLowerCase().includes(kw) || (item.context || "").toLowerCase().includes(kw);
     });
-  }, [allVoices, phraseScene, phraseSearch]);
+  }, [allVoices, activeCluster, searchQuery]);
+
+  const activeSceneGuide = useMemo(() => {
+    if (activeCluster === "all") return null;
+    const option = SCENE_CLUSTERS.find((item) => item.key === activeCluster);
+    if (!option) return null;
+    return (
+      phraseScenes.find((meta) => option.scenes.includes(meta.scene)) ||
+      phraseScenes.find((meta) => matchClusterKey(meta.scene, meta.heading) === activeCluster) ||
+      null
+    );
+  }, [phraseScenes, activeCluster]);
 
   const handleCopy = useCallback(async (id: string, text: string) => {
     const ok = await copyTextToClipboard(text);
@@ -889,770 +563,219 @@ export function CompanionLibraryPage() {
 
   const handleTabChange = (tab: LibraryTab) => {
     setActiveTab(tab);
-    updateUrlQuery({ tab, id: "" });
+    setSelectedCardId("");
+    setSelectedStoryId("");
+    updateUrlQuery({ tab, card: "", id: "" });
   };
 
-  const openCardDrawer = (card: KnowledgeCardItem) => {
-    setSelectedCard(card);
-    updateUrlQuery({ tab: "cards", id: card.id });
+  const handleClusterSelect = (cluster: ClusterKey) => {
+    setActiveCluster(cluster);
+    if (selectedCardId) setSelectedCardId("");
+    if (selectedStoryId) setSelectedStoryId("");
+    updateUrlQuery({ cluster, card: "", id: "" });
   };
 
-  const closeCardDrawer = () => {
-    setSelectedCard(null);
-    updateUrlQuery({ id: "" });
+  const openCardReader = (card: DecoratedCard) => {
+    setActiveTab("cards");
+    setSelectedCardId(card.id);
+    updateUrlQuery({ tab: "cards", card: card.id });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeCardReader = () => {
+    setSelectedCardId("");
+    updateUrlQuery({ tab: "cards", card: "" });
+  };
+
+  const openStoryReader = (story: DecoratedStory) => {
+    setActiveTab("stories");
+    setSelectedStoryId(story.id);
+    updateUrlQuery({ tab: "stories", id: story.id });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeStoryReader = () => {
+    setSelectedStoryId("");
+    updateUrlQuery({ tab: "stories", id: "" });
   };
 
   return (
-    <div className="cp-lib">
-      <style>{SCOPED_CSS}</style>
-
-      <header className="cp-lib-hero">
-        <div className="cp-lib-hero__top">
-          <div>
-            <span className="cp-lib-hero__kicker">内容库 · 免登录开放阅读</span>
-            <h1>知识卡画廊、真实陪伴故事与亲子说法速查库</h1>
-            <p>
-              汇总 64 张双版知识卡、19 篇非评判陪伴故事，以及 10 大亲子高频场景的 186
-              句温和说法、48 组气话换法与 60 条去识别化家长原声，遇到卡壳随时翻开照着用。
-            </p>
-          </div>
-          <AppLink className="cp-lib-btn cp-lib-btn--ghost" to="/companion/courses">
-            去看 5 门主题短课 →
-          </AppLink>
-        </div>
-
-        <nav className="cp-lib-tabs" aria-label="内容中心分类">
-          <button
-            type="button"
-            className={`cp-lib-tab ${activeTab === "cards" ? "cp-lib-tab--active" : ""}`}
-            onClick={() => handleTabChange("cards")}
-          >
-            <span>知识卡与双风格海报</span>
-            <span className="cp-lib-tab__count">{cards.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`cp-lib-tab ${activeTab === "stories" ? "cp-lib-tab--active" : ""}`}
-            onClick={() => handleTabChange("stories")}
-          >
-            <span>真实陪伴故事</span>
-            <span className="cp-lib-tab__count">{stories.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`cp-lib-tab ${activeTab === "phrases" ? "cp-lib-tab--active" : ""}`}
-            onClick={() => handleTabChange("phrases")}
-          >
-            <span>说法速查与气话改写</span>
-            <span className="cp-lib-tab__count">
-              {allPhrases.length} 句 / {allSwaps.length} 换法
-            </span>
-          </button>
-        </nav>
-      </header>
-
-      {errorMessage ? (
-        <div className="cp-lib-block cp-lib-block--warm" role="alert">
-          <h4>内容暂时未能加载</h4>
-          <p>{errorMessage}</p>
-          <div>
-            <button type="button" className="cp-lib-btn" onClick={() => void loadAll()}>
-              重新加载
+    <CompanionShell
+      title="科普精读"
+      subtitle="按 7 个高频育儿场景静心读懂一张知识卡，附温和说法与陪伴故事，免登录开放阅读。"
+      headerActions={
+        <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/companion/topic">
+          去松动完美工坊
+        </AppLink>
+      }
+    >
+      <div className="cp-lib-column">
+        {/* 顶部分类切换 + 7 簇单行横滑筛选 */}
+        <section className="cp-lib-panel" aria-label="科普精读筛选">
+          <nav className="cp-lib-tabs" aria-label="阅读分区">
+            <button
+              type="button"
+              className={`cp-lib-tab${activeTab === "cards" ? " is-active" : ""}`}
+              aria-pressed={activeTab === "cards"}
+              onClick={() => handleTabChange("cards")}
+            >
+              <span>家长知识卡</span>
+              <span className="cp-lib-count">{cards.length}</span>
             </button>
-          </div>
-        </div>
-      ) : null}
+            <button
+              type="button"
+              className={`cp-lib-tab${activeTab === "stories" ? " is-active" : ""}`}
+              aria-pressed={activeTab === "stories"}
+              onClick={() => handleTabChange("stories")}
+            >
+              <span>陪伴故事</span>
+              <span className="cp-lib-count">{stories.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`cp-lib-tab${activeTab === "phrases" ? " is-active" : ""}`}
+              aria-pressed={activeTab === "phrases"}
+              onClick={() => handleTabChange("phrases")}
+            >
+              <span>说法与气话换法</span>
+              <span className="cp-lib-count">{allSwaps.length + allPhrases.length}</span>
+            </button>
+          </nav>
 
-      {loading ? (
-        <div className="cp-lib-block">
-          <p>正在整理知识卡、双风格海报与说法速查库，请稍候…</p>
-        </div>
-      ) : null}
-
-      {/* TAB 1: Knowledge Cards & Dual-Edition Poster Gallery */}
-      {!loading && activeTab === "cards" ? (
-        <section aria-label="知识卡与双风格海报画廊" style={{ display: "grid", gap: 16 }}>
-          <div className="cp-lib-toolbar">
-            <div className="cp-lib-toolbar__row">
-              <input
-                type="search"
-                className="cp-lib-search"
-                value={cardSearch}
-                onChange={(e) => setCardSearch(e.target.value)}
-                placeholder="搜场景词，如：催作业、发火后悔、睡眠、手机..."
-                aria-label="搜索知识卡"
-              />
-              <div className="cp-lib-edition-switch" role="group" aria-label="切换海报视觉风格">
+          <div className="cp-lib-cluster-strip" role="group" aria-label="按 7 个高频育儿场景筛选">
+            {SCENE_CLUSTERS.map((cluster) => {
+              const isSelected = activeCluster === cluster.key;
+              return (
                 <button
+                  key={cluster.key}
                   type="button"
-                  className={`cp-lib-edition-btn ${posterEdition === "watercolor" ? "cp-lib-edition-btn--active" : ""}`}
-                  onClick={() => setPosterEdition("watercolor")}
+                  className={`cp-lib-cluster-btn${isSelected ? " is-active" : ""}`}
+                  aria-pressed={isSelected}
+                  onClick={() => handleClusterSelect(cluster.key)}
                 >
-                  博物学手账水彩版
+                  {cluster.label}
                 </button>
-                <button
-                  type="button"
-                  className={`cp-lib-edition-btn ${posterEdition === "celadon" ? "cp-lib-edition-btn--active" : ""}`}
-                  onClick={() => setPosterEdition("celadon")}
-                >
-                  青瓷叠层书页版
-                </button>
-              </div>
-            </div>
-
-            <div className="cp-lib-chips" role="group" aria-label="按亲子场景筛选知识卡">
-              {cardSceneOptions.map((scene) => (
-                <button
-                  key={scene}
-                  type="button"
-                  className={`cp-lib-chip ${cardScene === scene ? "cp-lib-chip--active" : ""}`}
-                  onClick={() => {
-                    setCardScene(scene);
-                    updateUrlQuery({ tab: "cards", scene });
-                  }}
-                >
-                  {scene}
-                </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
 
-          {filteredCards.length === 0 ? (
-            <div className="cp-lib-block">
-              <p>当前筛选条件下没有找到匹配的知识卡，可以清空搜索词或切换回「全部」场景。</p>
-            </div>
-          ) : (
-            <div className="cp-lib-card-grid">
-              {filteredCards.map((card) => {
-                const posterKey = `${posterEdition}:${card.id}`;
-                const posterUrl = resolvePosterUrl(card.id, posterEdition);
-                const failed = Boolean(failedPosterKeys[posterKey]);
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    className="cp-lib-poster-card"
-                    onClick={() => openCardDrawer(card)}
-                  >
-                    <div className="cp-lib-poster-thumb">
-                      {!failed ? (
-                        <img
-                          src={posterUrl}
-                          alt={card.title}
-                          loading="lazy"
-                          onError={() =>
-                            setFailedPosterKeys((prev) => ({ ...prev, [posterKey]: true }))
-                          }
-                        />
-                      ) : (
-                        <div className="cp-lib-poster-fallback">
-                          <span className="cp-lib-tag">{card.scene}</span>
-                          <strong>{card.title}</strong>
-                          <small>{card.hand_note || card.body.slice(0, 48)}</small>
-                        </div>
-                      )}
-                    </div>
-                    <div className="cp-lib-poster-body">
-                      <div className="cp-lib-poster-meta">
-                        <span className="cp-lib-tag">{card.scene}</span>
-                        {card.category && (
-                          <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
-                            {card.category}
-                          </span>
-                        )}
-                      </div>
-                      <h3>{card.title}</h3>
-                      <p className="cp-lib-poster-note">
-                        {card.hand_note || `${card.body.slice(0, 56)}…`}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {/* TAB 2: Companion Stories (19 stories) */}
-      {!loading && activeTab === "stories" ? (
-        <section aria-label="真实陪伴故事" style={{ display: "grid", gap: 16 }}>
-          <div className="cp-lib-toolbar">
-            <div className="cp-lib-toolbar__row">
-              <input
-                type="search"
-                className="cp-lib-search"
-                value={storySearch}
-                onChange={(e) => setStorySearch(e.target.value)}
-                placeholder="搜索陪伴故事标题、场景或启发关键词..."
-                aria-label="搜索陪伴故事"
-              />
-              <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>
-                共 {filteredStories.length} 篇陪伴故事（均做去识别化处理）
-              </span>
-            </div>
-            <div className="cp-lib-chips" role="group" aria-label="按主题筛选陪伴故事">
-              {storySceneOptions.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className={`cp-lib-chip ${storyScene === tag ? "cp-lib-chip--active" : ""}`}
-                  onClick={() => setStoryScene(tag)}
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="cp-lib-stories-layout">
-            <div className="cp-lib-story-list" role="listbox" aria-label="故事目录">
-              {filteredStories.map((story) => {
-                const badge = resolveSourceBadge(story);
-                const isActive = selectedStory?.id === story.id;
-                return (
-                  <button
-                    key={story.id}
-                    type="button"
-                    className={`cp-lib-story-item ${isActive ? "cp-lib-story-item--active" : ""}`}
-                    onClick={() => {
-                      setSelectedStory(story);
-                      updateUrlQuery({ tab: "stories", id: story.id });
-                    }}
-                  >
-                    <div className="cp-lib-poster-meta">
-                      <span className="cp-lib-tag">{story.tag || story.scene}</span>
-                      <span
-                        className={`cp-lib-tag ${
-                          badge.tone === "synthetic" ? "cp-lib-tag--warm" : "cp-lib-tag--muted"
-                        }`}
-                      >
-                        {badge.label}
-                      </span>
-                      {story.read_time ? (
-                        <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
-                          {story.read_time}
-                        </span>
-                      ) : null}
-                    </div>
-                    <strong style={{ fontSize: 15, lineHeight: 1.4 }}>{story.title}</strong>
-                    {story.summary ? (
-                      <span
-                        style={{
-                          fontSize: 13,
-                          lineHeight: 1.5,
-                          color: "var(--cp-muted)",
-                        }}
-                      >
-                        {story.summary}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedStory ? (
-              <article className="cp-lib-story-reader">
-                <div style={{ display: "grid", gap: 8 }}>
-                  <div className="cp-lib-poster-meta">
-                    <span className="cp-lib-tag">{selectedStory.scene}</span>
-                    {selectedStory.tag && selectedStory.tag !== selectedStory.scene ? (
-                      <span className="cp-lib-tag cp-lib-tag--muted">{selectedStory.tag}</span>
-                    ) : null}
-                    <span className="cp-lib-tag cp-lib-tag--warm">
-                      来源标注：{resolveSourceBadge(selectedStory).label}
-                    </span>
-                    {selectedStory.read_time ? (
-                      <span style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
-                        {selectedStory.read_time}
-                      </span>
-                    ) : null}
-                  </div>
-                  <h2 style={{ margin: 0, fontSize: 22, lineHeight: 1.35 }}>
-                    {selectedStory.title}
-                  </h2>
-                  {selectedStory.summary ? (
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: 15,
-                        color: "var(--cp-primary)",
-                        fontWeight: 600,
-                        lineHeight: 1.6,
-                      }}
-                    >
-                      {selectedStory.summary}
-                    </p>
-                  ) : null}
-                </div>
-
-                {selectedStory.situation ? (
-                  <div className="cp-lib-block">
-                    <h4>当时的现场</h4>
-                    <p>{selectedStory.situation}</p>
-                  </div>
-                ) : null}
-
-                {selectedStory.usual_response ? (
-                  <div className="cp-lib-block cp-lib-block--warm">
-                    <h4>卡住的那一刻 & 心里冒出的念头</h4>
-                    <p>{selectedStory.usual_response}</p>
-                  </div>
-                ) : null}
-
-                {selectedStory.supportive_response ? (
-                  <div className="cp-lib-block cp-lib-block--accent">
-                    <h4>这一次换了个温和稳住的做法</h4>
-                    <p>{selectedStory.supportive_response}</p>
-                  </div>
-                ) : null}
-
-                {selectedStory.insight ? (
-                  <div className="cp-lib-block">
-                    <h4>非评判启发（没有完美家长，只有重新接上的瞬间）</h4>
-                    <p>{selectedStory.insight}</p>
-                  </div>
-                ) : null}
-
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: 10,
-                    alignItems: "center",
-                    paddingTop: 8,
-                    borderTop: "1px solid var(--cp-line)",
-                  }}
-                >
-                  {selectedStory.next_id ? (
-                    <AppLink className="cp-lib-btn" to={resolveContentRoute(selectedStory.next_id)}>
-                      {selectedStory.next_title
-                        ? `去练关联训练卡：${selectedStory.next_title}`
-                        : "去练关联训练卡"}{" "}
-                      →
-                    </AppLink>
-                  ) : null}
-                  {storyNextSteps
-                    .filter((step) => step.id !== selectedStory.next_id)
-                    .map((step) => (
-                      <AppLink
-                        key={step.id}
-                        className="cp-lib-btn cp-lib-btn--ghost"
-                        to={resolveContentRoute(step.id)}
-                      >
-                        下一步：{step.title} →
-                      </AppLink>
-                    ))}
-                </div>
-              </article>
-            ) : (
-              <div className="cp-lib-block">
-                <p>请从左侧选择一篇陪伴故事开始阅读。</p>
-              </div>
-            )}
-          </div>
-        </section>
-      ) : null}
-
-      {/* TAB 3: Phrase Library (186 phrases + 48 swaps + 60 voices + authority refs) */}
-      {!loading && activeTab === "phrases" ? (
-        <section aria-label="说法速查与气话改写" style={{ display: "grid", gap: 18 }}>
-          <div className="cp-lib-toolbar">
-            <div className="cp-lib-toolbar__row">
-              <input
-                type="search"
-                className="cp-lib-search"
-                value={phraseSearch}
-                onChange={(e) => setPhraseSearch(e.target.value)}
-                placeholder="搜索本场景里的说法、气话改写或家长原声..."
-                aria-label="搜索说法库"
-              />
-              <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>
-                全库收录 {allPhrases.length} 句说法 · {allSwaps.length} 组气话换法 ·{" "}
-                {allVoices.length} 条原声
-              </span>
-            </div>
-
-            <div className="cp-lib-chips" role="group" aria-label="按 10 大亲子场景切换说法">
-              {phraseScenes.map((meta) => (
-                <button
-                  key={meta.scene}
-                  type="button"
-                  className={`cp-lib-chip ${phraseScene === meta.scene ? "cp-lib-chip--active" : ""}`}
-                  onClick={() => {
-                    setPhraseScene(meta.scene);
-                    setPhraseGroup("全部");
-                    updateUrlQuery({ tab: "phrases", scene: meta.scene });
-                  }}
-                >
-                  {meta.scene}
-                  {typeof meta.phrase_count === "number" ? ` (${meta.phrase_count})` : ""}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {activeSceneMeta ? (
-            <div className="cp-lib-block cp-lib-block--accent">
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  alignItems: "center",
-                }}
-              >
-                <h4 style={{ fontSize: 16 }}>
-                  {activeSceneMeta.heading || activeSceneMeta.scene} · 现场先稳住这一步
-                </h4>
-                <span className="cp-lib-tag">
-                  本场景 {sceneSwaps.length} 组气话换法 · {scenePhrases.length} 句说法
-                </span>
-              </div>
-              {activeSceneMeta.action_tip ? <p>{activeSceneMeta.action_tip}</p> : null}
-              {activeSceneMeta.reply_guides && activeSceneMeta.reply_guides.length > 0 ? (
-                <div style={{ display: "grid", gap: 10, marginTop: 6 }}>
-                  <strong style={{ fontSize: 13.5, color: "var(--cp-primary)" }}>
-                    孩子如果顶嘴或沉默，现场怎么接：
-                  </strong>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-                      gap: 10,
-                    }}
-                  >
-                    {activeSceneMeta.reply_guides.map((guide, index) => {
-                      const key = `reply-${activeSceneMeta.scene}-${index}`;
-                      return (
-                        <div
-                          key={key}
-                          style={{
-                            background: "var(--cp-surface-pure)",
-                            border: "1px solid var(--cp-teal-line)",
-                            borderRadius: 12,
-                            padding: 12,
-                            display: "grid",
-                            gap: 6,
-                          }}
-                        >
-                          <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--cp-warm-ink)" }}>
-                            {guide.trigger}
-                          </div>
-                          <div style={{ fontSize: 14, lineHeight: 1.6 }}>{guide.reply}</div>
-                          <div>
-                            <button
-                              type="button"
-                              className="cp-lib-btn cp-lib-btn--ghost"
-                              onClick={() => void handleCopy(key, guide.reply)}
-                            >
-                              {copiedId === key ? "已复制接法 ✓" : "复制这句接法"}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* 48 Swaps Three-Column Comparison */}
-          <div style={{ display: "grid", gap: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-              <h2 style={{ margin: 0, fontSize: 19 }}>
-                气话三栏改写对照（{sceneSwaps.length} 组）
-              </h2>
-              <span style={{ fontSize: 13, color: "var(--cp-muted)" }}>
-                脱口而出的气话 → 孩子耳朵里听到的意思 → 稳住底线不伤关系的换法
-              </span>
-            </div>
-
-            {sceneSwaps.length === 0 ? (
-              <div className="cp-lib-block">
-                <p>当前搜索条件下暂无匹配的气话改写对照。</p>
-              </div>
-            ) : (
-              <div className="cp-lib-swap-grid">
-                {sceneSwaps.map((swap) => (
-                  <div key={swap.id} className="cp-lib-swap-card">
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 8,
-                      }}
-                    >
-                      <div className="cp-lib-poster-meta">
-                        <span className="cp-lib-tag">{swap.scene}</span>
-                      </div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                        <button
-                          type="button"
-                          className="cp-lib-btn cp-lib-btn--ghost"
-                          onClick={() => void handleCopy(`swap-${swap.id}`, swap.better_phrase)}
-                        >
-                          {copiedId === `swap-${swap.id}` ? "已复制换法 ✓" : "复制温和换法"}
-                        </button>
-                        {swap.card_ids && swap.card_ids.length > 0 ? (
-                          <AppLink
-                            className="cp-lib-btn cp-lib-btn--ghost"
-                            to={`/companion/training?card=${encodeURIComponent(swap.card_ids[0])}`}
-                          >
-                            关联训练卡 →
-                          </AppLink>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <div className="cp-lib-swap-cols">
-                      <div className="cp-lib-swap-col cp-lib-swap-col--raw">
-                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--cp-muted)" }}>
-                          脱口而出的气话
-                        </span>
-                        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, fontFamily: "var(--cp-font-serif)", color: "var(--cp-ink)" }}>
-                          {swap.raw_phrase}
-                        </p>
-                      </div>
-                      <div className="cp-lib-swap-col cp-lib-swap-col--hear">
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--cp-warm-ink)" }}>
-                          孩子耳朵里听到的意思
-                        </span>
-                        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65 }}>
-                          {swap.child_reaction}
-                        </p>
-                      </div>
-                      <div className="cp-lib-swap-col cp-lib-swap-col--better">
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--cp-success-ink)" }}>
-                          稳住底线不伤关系的换法
-                        </span>
-                        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, fontWeight: 600 }}>
-                          {swap.better_phrase}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Recommended Phrases */}
-          <div style={{ display: "grid", gap: 12 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-              <h2 style={{ margin: 0, fontSize: 19 }}>
-                可直接照着说的推荐说法（{scenePhrases.length} 句）
-              </h2>
-              <div className="cp-lib-chips">
-                {phraseGroupOptions.map((grp) => (
-                  <button
-                    key={grp}
-                    type="button"
-                    className={`cp-lib-chip ${phraseGroup === grp ? "cp-lib-chip--active" : ""}`}
-                    onClick={() => setPhraseGroup(grp)}
-                  >
-                    {grp}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {scenePhrases.length === 0 ? (
-              <div className="cp-lib-block">
-                <p>当前筛选条件下没有匹配的说法。</p>
-              </div>
-            ) : (
-              <div className="cp-lib-phrase-grid">
-                {scenePhrases.map((phrase) => (
-                  <div key={phrase.id} className="cp-lib-phrase-card">
-                    <div style={{ display: "grid", gap: 6 }}>
-                      {phrase.group ? (
-                        <div className="cp-lib-poster-meta">
-                          <span className="cp-lib-tag">{phrase.group}</span>
-                        </div>
-                      ) : null}
-                      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65 }}>{phrase.text}</p>
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 8,
-                        paddingTop: 6,
-                        borderTop: "1px dashed var(--cp-line)",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="cp-lib-btn cp-lib-btn--ghost"
-                        onClick={() => void handleCopy(`phrase-${phrase.id}`, phrase.text)}
-                      >
-                        {copiedId === `phrase-${phrase.id}` ? "已复制 ✓" : "复制这句话"}
-                      </button>
-                      {phrase.card_ids && phrase.card_ids.length > 0 ? (
-                        <AppLink
-                          style={{
-                            fontSize: 12.5,
-                            fontWeight: 700,
-                            color: "var(--cp-primary)",
-                          }}
-                          to={`/companion/training?card=${encodeURIComponent(phrase.card_ids[0])}`}
-                        >
-                          练对应卡片 →
-                        </AppLink>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 60 Parent Voices */}
-          {sceneVoices.length > 0 ? (
-            <div style={{ display: "grid", gap: 12 }}>
-              <div style={{ display: "grid", gap: 4 }}>
-                <h2 style={{ margin: 0, fontSize: 19 }}>
-                  家长原声共鸣（本场景 {sceneVoices.length} 条）
-                </h2>
-                {voiceDisclosure ? (
-                  <p style={{ margin: 0, fontSize: 13, color: "var(--cp-muted)" }}>
-                    {voiceDisclosure}
-                  </p>
-                ) : null}
-              </div>
-              <div className="cp-lib-phrase-grid">
-                {sceneVoices.map((voice) => (
-                  <blockquote
-                    key={voice.id}
-                    className="cp-lib-phrase-card"
-                    style={{ margin: 0, background: "var(--cp-warm-bg)" }}
-                  >
-                    <div className="cp-lib-poster-meta">
-                      <span className="cp-lib-tag cp-lib-tag--warm">
-                        {voice.source_label || "去识别化家长原声"}
-                      </span>
-                      {voice.context ? (
-                        <span style={{ fontSize: 12, color: "var(--cp-muted)" }}>
-                          {voice.context}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.7 }}>{voice.quote}</p>
-                  </blockquote>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {/* Authority Refs */}
-          {authorityRefs.length > 0 ? (
-            <div className="cp-lib-block">
-              <h4>权威政策与科学研究依据口径</h4>
-              <div style={{ display: "grid", gap: 10 }}>
-                {authorityRefs.map((ref, idx) => (
-                  <div
-                    key={`${ref.topic}-${idx}`}
-                    style={{
-                      padding: "10px 12px",
-                      borderRadius: 10,
-                      background: "var(--cp-surface-soft)",
-                      border: "1px solid var(--cp-mist-line)",
-                      display: "grid",
-                      gap: 4,
-                    }}
-                  >
-                    <strong style={{ fontSize: 14, color: "var(--cp-primary)" }}>
-                      {ref.topic}
-                    </strong>
-                    <div style={{ fontSize: 13, color: "var(--cp-muted)" }}>
-                      {ref.summary}
-                    </div>
-                    <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>{ref.source}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {boundaryNotice ? (
-        <footer
-          style={{
-            fontSize: 12.5,
-            lineHeight: 1.6,
-            color: "var(--cp-muted)",
-            padding: "12px 16px",
-            borderRadius: 12,
-            background: "var(--cp-surface-soft)",
-          }}
-        >
-          说明：{boundaryNotice}
-        </footer>
-      ) : null}
-
-      {/* Card Deep-Read Split Drawer / Modal */}
-      {selectedCard ? (
-        <div
-          className="cp-lib-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`知识卡精读：${selectedCard.title}`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeCardDrawer();
-          }}
-        >
-          <div className="cp-lib-modal">
-            <div className="cp-lib-modal__header">
-              <div className="cp-lib-poster-meta">
-                <span className="cp-lib-tag">{selectedCard.scene}</span>
-                <span className="cp-lib-tag cp-lib-tag--warm">
-                  {selectedCard.category || "常见疑问"}
-                </span>
-                <strong style={{ fontSize: 17 }}>{selectedCard.title}</strong>
-              </div>
+          <div className="cp-lib-search-row">
+            <input
+              type="search"
+              className="cp-lib-search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="搜一个眼下的词，比如：催作业、发火后悔、睡前、手机…"
+              aria-label="在科普精读中搜索"
+            />
+            {searchQuery ? (
               <button
                 type="button"
-                className="cp-lib-btn cp-lib-btn--ghost"
-                onClick={closeCardDrawer}
+                className="cp-btn cp-btn-ghost cp-btn-sm"
+                onClick={() => setSearchQuery("")}
               >
-                关闭精读
+                清空
+              </button>
+            ) : null}
+          </div>
+        </section>
+
+        {errorMessage ? (
+          <section className="cp-lib-notice cp-lib-notice--warm" role="alert">
+            <h2>内容暂时没能打开</h2>
+            <p>{errorMessage}</p>
+            <div>
+              <button type="button" className="cp-btn cp-btn-primary cp-btn-sm" onClick={() => void loadAll()}>
+                重新加载
               </button>
             </div>
+          </section>
+        ) : null}
 
-            <div className="cp-lib-modal__grid">
-              <div className="cp-lib-modal__media">
-                <div className="cp-lib-edition-switch" style={{ justifySelf: "start" }}>
+        {loading ? (
+          <section className="cp-lib-panel" aria-live="polite">
+            <p className="cp-lib-muted">正在整理知识卡、陪伴故事与温和说法，请稍候…</p>
+          </section>
+        ) : null}
+
+        {/* ==================== 分区一：家长知识卡（单栏列表 / 单栏精读正文） ==================== */}
+        {!loading && activeTab === "cards" && selectedCard ? (
+          <article className="cp-lib-article" aria-labelledby="cp-lib-card-title">
+            <div className="cp-lib-article-nav">
+              <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeCardReader}>
+                ← 返回知识卡列表
+              </button>
+              <span className="cp-lib-badge">{selectedCard.clusterLabel}</span>
+            </div>
+
+            <header className="cp-lib-article-head">
+              <div className="cp-lib-meta-row">
+                <span className="cp-lib-meta-tag">{selectedCard.category}</span>
+                <span className="cp-lib-meta-dot" aria-hidden="true">·</span>
+                <span className="cp-lib-meta-text">{selectedCard.sourceLabel}</span>
+              </div>
+              <h2 id="cp-lib-card-title" className="cp-lib-article-title">
+                {selectedCard.title}
+              </h2>
+            </header>
+
+            <section className="cp-lib-prose">
+              <p>{selectedCard.body}</p>
+              {selectedCard.handNote ? (
+                <blockquote className="cp-lib-highlight">
+                  <span className="cp-lib-highlight-label">先记住这一句</span>
+                  <p>{selectedCard.handNote}</p>
+                </blockquote>
+              ) : null}
+            </section>
+
+            {selectedCard.evidencePlain ? (
+              <section className="cp-lib-section">
+                <h3>为什么会这样</h3>
+                <p>{selectedCard.evidencePlain}</p>
+              </section>
+            ) : null}
+
+            {selectedCard.childResponseGuide ? (
+              <section className="cp-lib-section cp-lib-section--warm">
+                <h3>如果孩子顶嘴或沉默，可以这样接话</h3>
+                <p>{selectedCard.childResponseGuide}</p>
+              </section>
+            ) : null}
+
+            {selectedCard.tonightMicroStep ? (
+              <section className="cp-lib-section cp-lib-section--soft">
+                <h3>今晚可以试的一个小动作</h3>
+                <p>{selectedCard.tonightMicroStep}</p>
+              </section>
+            ) : null}
+
+            {/* 可选折叠：双风格视觉笔记海报预览 */}
+            <details className="cp-lib-details">
+              <summary className="cp-lib-details-summary">查看这张知识卡的图文海报版</summary>
+              <div className="cp-lib-details-body">
+                <div className="cp-lib-edition-row" role="group" aria-label="切换海报风格">
                   <button
                     type="button"
-                    className={`cp-lib-edition-btn ${posterEdition === "watercolor" ? "cp-lib-edition-btn--active" : ""}`}
+                    className={`cp-lib-cluster-btn${posterEdition === "watercolor" ? " is-active" : ""}`}
                     onClick={() => setPosterEdition("watercolor")}
                   >
                     手账水彩版
                   </button>
                   <button
                     type="button"
-                    className={`cp-lib-edition-btn ${posterEdition === "celadon" ? "cp-lib-edition-btn--active" : ""}`}
+                    className={`cp-lib-cluster-btn${posterEdition === "celadon" ? " is-active" : ""}`}
                     onClick={() => setPosterEdition("celadon")}
                   >
                     青瓷书页版
                   </button>
                 </div>
-
                 {!failedPosterKeys[`${posterEdition}:${selectedCard.id}`] ? (
                   <img
-                    className="cp-lib-modal__poster"
+                    className="cp-lib-poster-img"
                     src={resolvePosterUrl(selectedCard.id, posterEdition)}
-                    alt={selectedCard.title}
-                    onClick={() => setLightboxCard(selectedCard)}
+                    alt={`${selectedCard.title} 图文海报`}
+                    loading="lazy"
                     onError={() =>
                       setFailedPosterKeys((prev) => ({
                         ...prev,
@@ -1661,168 +784,330 @@ export function CompanionLibraryPage() {
                     }
                   />
                 ) : (
-                  <div className="cp-lib-block">
-                    <h4>海报加载暂不可用</h4>
-                    <p>可继续阅读右侧完整文字与科学依据，或切换另一海报风格版本。</p>
-                  </div>
+                  <p className="cp-lib-muted">当前海报图暂不可用，上方文字已包含完整精读内容。</p>
                 )}
+              </div>
+            </details>
 
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {/* 底部默认折叠：研究文献与专业依据 */}
+            {(selectedCard.authoritySource || selectedCard.evidenceNote) ? (
+              <details className="cp-lib-details">
+                <summary className="cp-lib-details-summary">研究依据与参考来源</summary>
+                <div className="cp-lib-details-body">
+                  {selectedCard.authoritySource ? (
+                    <p className="cp-lib-evidence-source">{selectedCard.authoritySource}</p>
+                  ) : null}
+                  {selectedCard.evidenceNote ? (
+                    <p className="cp-lib-muted">{selectedCard.evidenceNote}</p>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
+
+            <footer className="cp-lib-article-foot">
+              <button
+                type="button"
+                className="cp-btn cp-btn-secondary cp-btn-sm"
+                onClick={() => {
+                  setActiveTab("phrases");
+                  setActiveCluster(selectedCard.clusterKey);
+                  setSelectedCardId("");
+                  updateUrlQuery({ tab: "phrases", cluster: selectedCard.clusterKey, card: "" });
+                }}
+              >
+                看「{selectedCard.clusterLabel}」同场景说法
+              </button>
+              <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/topic">
+                进入松动完美工坊
+              </AppLink>
+              {cardNextSteps
+                .map((step) => ({ step, route: resolveSafe2CRoute(step.id) }))
+                .filter((entry): entry is { step: ContentNextStepItem; route: string } => Boolean(entry.route))
+                .slice(0, 2)
+                .map(({ step, route }) => (
+                  <AppLink key={step.id} className="cp-btn cp-btn-ghost cp-btn-sm" to={route}>
+                    延伸阅读：{sanitizeDisplayText(step.title)}
+                  </AppLink>
+                ))}
+            </footer>
+          </article>
+        ) : null}
+
+        {!loading && activeTab === "cards" && !selectedCard ? (
+          <section className="cp-lib-list" aria-label="家长知识卡目录">
+            <div className="cp-lib-list-head">
+              <h2>
+                {activeCluster === "all" ? "全部科普知识卡" : clusterLabelForKey(activeCluster)}
+              </h2>
+              <span className="cp-lib-muted">共 {filteredCards.length} 篇</span>
+            </div>
+
+            {filteredCards.length === 0 ? (
+              <div className="cp-lib-panel">
+                <p className="cp-lib-muted">这一筛选下暂时没有匹配的知识卡，可以清空搜索词或切回「全部」。</p>
+              </div>
+            ) : (
+              filteredCards.map((card) => (
+                <article key={card.id} className="cp-lib-item">
                   <button
                     type="button"
-                    className="cp-lib-btn cp-lib-btn--ghost"
-                    onClick={() => setLightboxCard(selectedCard)}
+                    className="cp-lib-item-btn"
+                    onClick={() => openCardReader(card)}
                   >
-                    放大查看高清原图
-                  </button>
-                  <a
-                    className="cp-lib-btn cp-lib-btn--ghost"
-                    href={resolvePosterUrl(selectedCard.id, posterEdition)}
-                    target="_blank"
-                    rel="noreferrer"
-                    data-hard-nav="true"
-                  >
-                    新窗口打开原图
-                  </a>
-                </div>
-              </div>
-
-              <div className="cp-lib-modal__content">
-                <div className="cp-lib-block cp-lib-block--accent">
-                  <h4>核心要点</h4>
-                  <p>{selectedCard.body}</p>
-                  {selectedCard.hand_note ? (
-                    <div
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 700,
-                        color: "var(--cp-primary)",
-                      }}
-                    >
-                      手账划重点：{selectedCard.hand_note}
+                    <div className="cp-lib-meta-row">
+                      <span className="cp-lib-badge">{card.clusterLabel}</span>
+                      <span className="cp-lib-meta-text">{card.category}</span>
                     </div>
-                  ) : null}
-                </div>
+                    <h3 className="cp-lib-item-title">{card.title}</h3>
+                    <p className="cp-lib-item-excerpt">
+                      {card.handNote || (card.body.length > 86 ? `${card.body.slice(0, 86)}…` : card.body)}
+                    </p>
+                    <span className="cp-lib-item-cta">展开单栏精读 →</span>
+                  </button>
+                </article>
+              ))
+            )}
+          </section>
+        ) : null}
 
-                {selectedCard.deep_read?.evidence_plain ? (
-                  <div className="cp-lib-block">
-                    <h4>为什么会这样 · 研究与常见误解拆解</h4>
-                    <p>{selectedCard.deep_read.evidence_plain}</p>
-                  </div>
-                ) : null}
-
-                {selectedCard.deep_read?.child_response_guide ? (
-                  <div className="cp-lib-block cp-lib-block--warm">
-                    <h4>如果孩子顶嘴或沉默，可以这样温和接话</h4>
-                    <p>{selectedCard.deep_read.child_response_guide}</p>
-                  </div>
-                ) : null}
-
-                {selectedCard.deep_read?.tonight_micro_step ? (
-                  <div className="cp-lib-block cp-lib-block--accent">
-                    <h4>今晚就能试的一个微动作</h4>
-                    <p>{selectedCard.deep_read.tonight_micro_step}</p>
-                  </div>
-                ) : null}
-
-                {selectedCard.authority_source || selectedCard.evidence_note ? (
-                  <div className="cp-lib-block">
-                    <h4>科学依据与权威口径</h4>
-                    {selectedCard.authority_source ? (
-                      <p style={{ fontWeight: 700, fontSize: 13.5 }}>
-                        {selectedCard.authority_source}
-                      </p>
-                    ) : null}
-                    {selectedCard.evidence_note ? (
-                      <p style={{ fontSize: 13, color: "var(--cp-muted)" }}>
-                        {selectedCard.evidence_note}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: 10,
-                    paddingTop: 6,
-                    borderTop: "1px solid var(--cp-line)",
-                  }}
-                >
-                  {selectedCard.next_id ? (
-                    <AppLink className="cp-lib-btn" to={resolveContentRoute(selectedCard.next_id)}>
-                      {selectedCard.next_title
-                        ? `下一步去练：${selectedCard.next_title}`
-                        : "下一步去练"}{" "}
-                      →
-                    </AppLink>
-                  ) : null}
-                  {cardNextSteps
-                    .filter((step) => step.id !== selectedCard.next_id)
-                    .map((step) => (
-                      <AppLink
-                        key={step.id}
-                        className="cp-lib-btn cp-lib-btn--ghost"
-                        to={resolveContentRoute(step.id)}
-                      >
-                        延伸建议：{step.title} →
-                      </AppLink>
-                    ))}
-                  <AppLink
-                    className="cp-lib-btn cp-lib-btn--ghost"
-                    to={`/companion/library?tab=phrases&scene=${encodeURIComponent(selectedCard.scene)}`}
-                    onClick={() => {
-                      setSelectedCard(null);
-                      setActiveTab("phrases");
-                      setPhraseScene(selectedCard.scene);
-                    }}
-                  >
-                    看「{selectedCard.scene}」同场景说法 →
-                  </AppLink>
-                </div>
-              </div>
+        {/* ==================== 分区二：陪伴故事（单栏列表 / 单栏精读） ==================== */}
+        {!loading && activeTab === "stories" && selectedStory ? (
+          <article className="cp-lib-article" aria-labelledby="cp-lib-story-title">
+            <div className="cp-lib-article-nav">
+              <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeStoryReader}>
+                ← 返回陪伴故事列表
+              </button>
+              <span className="cp-lib-badge">{selectedStory.clusterLabel}</span>
             </div>
-          </div>
-        </div>
-      ) : null}
 
-      {/* Full-Screen Poster Lightbox */}
-      {lightboxCard ? (
-        <div
-          className="cp-lib-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label="高清海报原图灯箱"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setLightboxCard(null);
-          }}
-        >
-          <img
-            src={resolvePosterUrl(lightboxCard.id, posterEdition)}
-            alt={`${lightboxCard.title} 高清海报`}
-          />
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <button
-              type="button"
-              className="cp-lib-btn"
-              onClick={() =>
-                setPosterEdition((prev) => (prev === "watercolor" ? "celadon" : "watercolor"))
-              }
-            >
-              切换为{posterEdition === "watercolor" ? "青瓷书页版" : "手账水彩版"}
-            </button>
-            <button
-              type="button"
-              className="cp-lib-btn cp-lib-btn--ghost"
-              onClick={() => setLightboxCard(null)}
-            >
-              退出原图预览 (Esc)
-            </button>
-          </div>
-        </div>
-      ) : null}
-    </div>
+            <header className="cp-lib-article-head">
+              <div className="cp-lib-meta-row">
+                <span className="cp-lib-meta-tag">{selectedStory.sourceLabel}</span>
+                <span className="cp-lib-meta-dot" aria-hidden="true">·</span>
+                <span className="cp-lib-meta-text">{selectedStory.readTime}</span>
+              </div>
+              <h2 id="cp-lib-story-title" className="cp-lib-article-title">
+                {selectedStory.title}
+              </h2>
+              {selectedStory.summary ? <p className="cp-lib-story-lead">{selectedStory.summary}</p> : null}
+            </header>
+
+            {selectedStory.situation ? (
+              <section className="cp-lib-section">
+                <h3>当时的现场</h3>
+                <p>{selectedStory.situation}</p>
+              </section>
+            ) : null}
+
+            {selectedStory.usualResponse ? (
+              <section className="cp-lib-section cp-lib-section--warm">
+                <h3>卡住的那一刻</h3>
+                <p>{selectedStory.usualResponse}</p>
+              </section>
+            ) : null}
+
+            {selectedStory.supportiveResponse ? (
+              <section className="cp-lib-section cp-lib-section--soft">
+                <h3>换了一个温和稳住的做法</h3>
+                <p>{selectedStory.supportiveResponse}</p>
+              </section>
+            ) : null}
+
+            {selectedStory.insight ? (
+              <section className="cp-lib-prose">
+                <h3>留给自己的启发</h3>
+                <p>{selectedStory.insight}</p>
+              </section>
+            ) : null}
+
+            <footer className="cp-lib-article-foot">
+              <button
+                type="button"
+                className="cp-btn cp-btn-secondary cp-btn-sm"
+                onClick={() => {
+                  setActiveTab("cards");
+                  setActiveCluster(selectedStory.clusterKey);
+                  setSelectedStoryId("");
+                  updateUrlQuery({ tab: "cards", cluster: selectedStory.clusterKey, id: "" });
+                }}
+              >
+                读「{selectedStory.clusterLabel}」知识卡
+              </button>
+              <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/topic">
+                去松动完美工坊
+              </AppLink>
+            </footer>
+          </article>
+        ) : null}
+
+        {!loading && activeTab === "stories" && !selectedStory ? (
+          <section className="cp-lib-list" aria-label="陪伴故事目录">
+            <div className="cp-lib-list-head">
+              <h2>{activeCluster === "all" ? "全部陪伴故事" : `${clusterLabelForKey(activeCluster)} · 陪伴故事`}</h2>
+              <span className="cp-lib-muted">共 {filteredStories.length} 篇（均去识别化）</span>
+            </div>
+
+            {filteredStories.length === 0 ? (
+              <div className="cp-lib-panel">
+                <p className="cp-lib-muted">当前场景下暂无匹配的陪伴故事，可以切换回「全部」。</p>
+              </div>
+            ) : (
+              filteredStories.map((story) => (
+                <article key={story.id} className="cp-lib-item">
+                  <button
+                    type="button"
+                    className="cp-lib-item-btn"
+                    onClick={() => openStoryReader(story)}
+                  >
+                    <div className="cp-lib-meta-row">
+                      <span className="cp-lib-badge">{story.clusterLabel}</span>
+                      <span className="cp-lib-meta-text">{story.sourceLabel}</span>
+                      <span className="cp-lib-meta-text">{story.readTime}</span>
+                    </div>
+                    <h3 className="cp-lib-item-title">{story.title}</h3>
+                    {story.summary ? <p className="cp-lib-item-excerpt">{story.summary}</p> : null}
+                    <span className="cp-lib-item-cta">阅读这篇故事 →</span>
+                  </button>
+                </article>
+              ))
+            )}
+          </section>
+        ) : null}
+
+        {/* ==================== 分区三：温和说法与气话换法（单栏精读对照） ==================== */}
+        {!loading && activeTab === "phrases" ? (
+          <section className="cp-lib-list" aria-label="温和说法与气话换法">
+            {activeSceneGuide?.action_tip ? (
+              <div className="cp-lib-section cp-lib-section--soft">
+                <h3>{sanitizeDisplayText(activeSceneGuide.heading || activeSceneGuide.scene)} · 现场先稳住这一步</h3>
+                <p>{sanitizeDisplayText(activeSceneGuide.action_tip)}</p>
+              </div>
+            ) : null}
+
+            <div className="cp-lib-list-head">
+              <h2>气话换法对照</h2>
+              <span className="cp-lib-muted">共 {filteredSwaps.length} 组</span>
+            </div>
+
+            {filteredSwaps.length === 0 ? (
+              <div className="cp-lib-panel">
+                <p className="cp-lib-muted">当前筛选下暂无气话换法，可以清空搜索词或切换回「全部」。</p>
+              </div>
+            ) : (
+              filteredSwaps.map((swap) => {
+                const betterText = sanitizeDisplayText(swap.better_phrase);
+                const copyKey = `swap-${swap.id}`;
+                return (
+                  <article key={swap.id} className="cp-lib-swap">
+                    <div className="cp-lib-meta-row">
+                      <span className="cp-lib-badge">
+                        {clusterLabelForKey(matchClusterKey(swap.scene, swap.raw_phrase, swap.better_phrase))}
+                      </span>
+                    </div>
+                    <div className="cp-lib-swap-row cp-lib-swap-row--raw">
+                      <span className="cp-lib-swap-label">脱口而出的急话</span>
+                      <p>{sanitizeDisplayText(swap.raw_phrase)}</p>
+                    </div>
+                    <div className="cp-lib-swap-row cp-lib-swap-row--hear">
+                      <span className="cp-lib-swap-label">孩子听到的意思</span>
+                      <p>{sanitizeDisplayText(swap.child_reaction)}</p>
+                    </div>
+                    <div className="cp-lib-swap-row cp-lib-swap-row--better">
+                      <span className="cp-lib-swap-label">稳住底线不伤关系的换法</span>
+                      <p>{betterText}</p>
+                    </div>
+                    <div className="cp-lib-swap-actions">
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-secondary cp-btn-sm"
+                        onClick={() => void handleCopy(copyKey, betterText)}
+                      >
+                        {copiedId === copyKey ? "已复制换法 ✓" : "复制这句换法"}
+                      </button>
+                      <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/topic?workshop=phrases">
+                        去工坊练翻卡
+                      </AppLink>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+
+            <div className="cp-lib-list-head">
+              <h2>可直接照着说的温和说法</h2>
+              <span className="cp-lib-muted">共 {filteredPhrases.length} 句</span>
+            </div>
+
+            {filteredPhrases.length === 0 ? (
+              <div className="cp-lib-panel">
+                <p className="cp-lib-muted">当前筛选下暂无匹配说法。</p>
+              </div>
+            ) : (
+              filteredPhrases.map((phrase) => {
+                const phraseText = sanitizeDisplayText(phrase.text);
+                const copyKey = `phrase-${phrase.id}`;
+                return (
+                  <article key={phrase.id} className="cp-lib-phrase">
+                    <div className="cp-lib-meta-row">
+                      <span className="cp-lib-badge">
+                        {clusterLabelForKey(matchClusterKey(phrase.scene, phrase.text, phrase.group))}
+                      </span>
+                      {phrase.group ? <span className="cp-lib-meta-text">{sanitizeDisplayText(phrase.group)}</span> : null}
+                    </div>
+                    <p className="cp-lib-phrase-text">{phraseText}</p>
+                    <div>
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-ghost cp-btn-sm"
+                        onClick={() => void handleCopy(copyKey, phraseText)}
+                      >
+                        {copiedId === copyKey ? "已复制 ✓" : "复制这句话"}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+
+            {filteredVoices.length > 0 ? (
+              <details className="cp-lib-details">
+                <summary className="cp-lib-details-summary">
+                  同行家长原声（{filteredVoices.length} 条，去识别化整理）
+                </summary>
+                <div className="cp-lib-details-body">
+                  {voiceDisclosure ? <p className="cp-lib-muted">{voiceDisclosure}</p> : null}
+                  {filteredVoices.slice(0, 12).map((voice) => (
+                    <blockquote key={voice.id} className="cp-lib-highlight">
+                      <p>{sanitizeDisplayText(voice.quote)}</p>
+                      {voice.context ? <span className="cp-lib-muted">{sanitizeDisplayText(voice.context)}</span> : null}
+                    </blockquote>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+
+            {authorityRefs.length > 0 ? (
+              <details className="cp-lib-details">
+                <summary className="cp-lib-details-summary">研究依据与专业参考口径（{authorityRefs.length} 项）</summary>
+                <div className="cp-lib-details-body">
+                  {authorityRefs.map((ref, idx) => (
+                    <div key={`${ref.topic}-${idx}`} className="cp-lib-ref-item">
+                      <strong>{ref.topic}</strong>
+                      {ref.summary ? <p className="cp-lib-muted">{ref.summary}</p> : null}
+                      {ref.source ? <p className="cp-lib-evidence-source">{ref.source}</p> : null}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </section>
+        ) : null}
+
+        {boundaryNotice ? (
+          <p className="cp-lib-boundary">{boundaryNotice}</p>
+        ) : null}
+      </div>
+    </CompanionShell>
   );
 }
 

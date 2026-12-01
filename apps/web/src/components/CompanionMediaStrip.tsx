@@ -5,6 +5,7 @@ import {
   resolveExplainerVideoUrl,
   type ScaleExplainerItem,
 } from "../services/domains/contentLibraryApi";
+import { sanitizeParentCopy } from "../utils/parentCopySanitizer";
 
 let cachedExplainersPromise: Promise<ScaleExplainerItem[]> | null = null;
 let cachedExplainersList: ScaleExplainerItem[] | null = null;
@@ -27,12 +28,8 @@ function loadAllExplainersCached(): Promise<ScaleExplainerItem[]> {
 }
 
 export function sanitizeMediaLabel(raw?: string): string {
-  return String(raw || "")
-    .replace(/^SA-\d+[：:\s-]*/i, "")
-    .replace(/^T-\d+[：:\s-]*/i, "")
+  return sanitizeParentCopy(raw)
     .replace(/[（(][A-Z0-9-]{2,}[）)]/g, "")
-    .replace(/\b(?:SA-\d+|T-\d+|L[0-2]|PHQ-9|GAD-7|Q9|DASS-21|PSS-10|SCS-SF|FMPS)\b/gi, "")
-    .replace(/\*\*/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
@@ -117,13 +114,11 @@ export function CompanionMediaStrip({
 
   const videoSrc = useMemo(() => {
     if (matchedExplainer) {
+      if (matchedExplainer.has_playable_video !== true) return "";
       return resolveExplainerVideoUrl(matchedExplainer, orientation);
     }
-    if (explainerId) {
-      return resolveExplainerVideoUrl(explainerId, orientation);
-    }
     return "";
-  }, [matchedExplainer, explainerId, orientation]);
+  }, [matchedExplainer, orientation]);
 
   useEffect(() => {
     setVideoFailed(false);
@@ -165,7 +160,7 @@ export function CompanionMediaStrip({
           <span className="cp-kicker" style={{ marginBottom: 0 }}>
             {kicker} · {durationText}
           </span>
-          <strong style={{ fontSize: "1rem", color: "var(--cp-ink)" }}>{displayTitle}</strong>
+          <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>{displayTitle}</strong>
         </div>
         <span className="cp-help" style={{ color: "var(--cp-primary)", flexShrink: 0 }}>
           {expanded ? "收起短片与导览" : "展开观看短片"}
@@ -211,7 +206,7 @@ export function CompanionMediaStrip({
                 </video>
               ) : (
                 <div className="cp-media-video-fallback">
-                  <strong style={{ fontSize: "0.94rem", color: "var(--cp-ink)" }}>
+                  <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
                     文字导览模式 · {displayTitle}
                   </strong>
                   <p className="cp-help">
@@ -228,7 +223,7 @@ export function CompanionMediaStrip({
                   {derivedSteps.slice(0, 3).map((step, i) => (
                     <li key={`${i}-${step.slice(0, 12)}`} className="cp-step-item">
                       <span className="cp-step-num">{i + 1}</span>
-                      <span style={{ fontSize: "0.88rem", lineHeight: 1.6 }}>{step}</span>
+                      <span style={{ fontSize: "var(--cp-text-meta)", lineHeight: "var(--cp-lh-meta)" }}>{step}</span>
                     </li>
                   ))}
                 </ol>

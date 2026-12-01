@@ -3,7 +3,7 @@ import { AuthIntro } from "../components/WebUi";
 import { navigate } from "../router";
 
 import { saveAuthSession } from "../services/authState";
-import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
+import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHomeApi } from "../services/domains/publicAccountApi";
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
 import type { DataClaimPreview } from "../../../../shared/types/api";
 
@@ -14,7 +14,7 @@ function destinationForRole(role: string): string {
       return raw;
     }
   }
-  return role === "student" ? "/student" : "/companion";
+  return role === "student" && import.meta.env.MODE === "internal-admin" ? "/student" : "/companion/topic";
 }
 
 const ROLES = [

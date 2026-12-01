@@ -43,7 +43,7 @@
   display: grid;
   gap: 7px;
   color: var(--privacy-ink);
-  font-weight: 700;
+  font-weight: var(--cp-fw-semibold, 600);
 }
 
 .privacyReviewToolbar select {
@@ -115,7 +115,7 @@
   background: #edf1ef;
   color: #4d5b54;
   font-size: 0.875rem;
-  font-weight: 800;
+  font-weight: var(--cp-fw-semibold, 600);
 }
 
 .privacyStatus--pending,
@@ -273,7 +273,7 @@
 .privacyScopeFieldset legend {
   padding: 0 6px;
   color: var(--privacy-ink);
-  font-weight: 800;
+  font-weight: var(--cp-fw-semibold, 600);
 }
 
 .privacyScopeGrid {
@@ -736,6 +736,18 @@ body,
   padding: 26px 20px 52px;
 }
 
+.landingMode.homeMode {
+  padding: 0;
+}
+
+.h5ViewportRoot {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+}
+
 .publicSessionBar {
   display: flex;
   align-items: center;
@@ -748,6 +760,40 @@ body,
 .publicSessionBar span {
   color: var(--muted);
   font-size: 14px;
+}
+
+.publicGuide {
+  max-width: var(--cp-measure, 680px);
+  margin: var(--cp-space-12, 48px) auto var(--cp-space-16, 64px);
+  padding: var(--cp-space-8, 32px);
+  border-radius: 18px;
+  border: 1px solid var(--cp-line, var(--safe-line));
+  background: var(--cp-surface, var(--safe-card));
+  display: grid;
+  gap: var(--cp-space-4, 16px);
+}
+
+.publicGuide h1 {
+  margin: 0;
+  font-family: var(--cp-font-serif);
+  font-size: var(--cp-text-h1, clamp(26px, 2.8vw, 32px));
+  font-weight: var(--cp-fw-semibold, 600);
+  line-height: var(--cp-lh-h1, 1.3);
+  letter-spacing: var(--cp-ls-heading, -0.015em);
+  color: var(--cp-ink, var(--safe-ink));
+}
+
+.publicGuide p {
+  margin: 0;
+  font-size: var(--cp-text-body, 16px);
+  line-height: var(--cp-lh-body, 1.75);
+  letter-spacing: var(--cp-ls-body, 0.01em);
+  color: var(--cp-muted, var(--muted));
+}
+
+.publicGuide .cp-row {
+  padding-top: var(--cp-space-2, 8px);
+  gap: var(--cp-space-3, 12px);
 }
 
 .adminWorkspace {
@@ -3129,7 +3175,7 @@ ul {
 
 .authLinks a {
   color: var(--safe-green-deep);
-  font-weight: 800;
+  font-weight: var(--cp-fw-semibold, 600);
 }
 
 .familySection {
@@ -3448,7 +3494,7 @@ ul {
   background: var(--safe-mist);
   color: var(--safe-green-deep);
   font-size: 14px;
-  font-weight: 800;
+  font-weight: var(--cp-fw-semibold, 600);
 }
 
 .dataClaimModules {
@@ -3464,7 +3510,7 @@ ul {
   background: #fffefa;
   color: var(--safe-green-deep);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--cp-fw-semibold, 600);
 }
 
 .operationsPanel {
@@ -4147,13 +4193,7 @@ ul {
 .taVersionCard { padding: 16px; border: 1px solid #e0e5e1; border-radius: 16px; background: #fbfcfa; }
 .taVersionCard > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
 .taVersionCard p { line-height: 1.65; }
-.therapeuticAssessmentWorkbench .summaryGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.therapeuticAssessmentWorkbench .metricCard::after { display: none; }
-@media (max-width: 920px) { .therapeuticAssessmentWorkbench .summaryGrid, .taWorkspaceGrid, .taFormGrid { grid-template-columns: 1fr; } .taWideField { grid-column: auto; } }
+@media (max-width: 920px) { .taWorkspaceGrid, .taFormGrid { grid-template-columns: 1fr; } .taWideField { grid-column: auto; } }
 
 .fatalErrorPage {
   min-height: 100vh;
@@ -4225,13 +4265,6 @@ ul {
   outline: 3px solid rgba(47, 103, 82, 0.28);
   outline-offset: 3px;
 }
-.therapeuticAssessmentWorkbench {
-  --ta-surface: #fffdf9;
-  --ta-forest: #245f4c;
-  --ta-border: #d9e1db;
-  --ta-muted: #62706b;
-}
-
 .taWorkbenchHeader {
   align-items: flex-start;
 }
@@ -5012,9 +5045,9 @@ p { text-wrap: pretty; }
 [data-web-ui] .likert-grid label:has(input:checked) { background: #e5efdf; border-color: #719277; color: var(--safe-green-deep); }
 [data-web-ui] .chart-box { min-width: 0; padding: 24px; border: 1px solid var(--safe-line); border-radius: 12px; background: #fff; box-shadow: none; }
 [data-web-ui] .profileChart { min-height: 300px; }
-[data-route="/dashboard"] [aria-label="今日待处理"] { background: none; border: 0; padding: 0; }
-[data-route="/dashboard"] [aria-label="今日待处理"] .recordList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-[data-route="/dashboard"] [aria-label="今日待处理"] .recordItem { background: #fff; border: 1px solid var(--safe-line); }
+.adminMain [aria-label="今日待处理"] { background: none; border: 0; padding: 0; }
+.adminMain [aria-label="今日待处理"] .recordList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.adminMain [aria-label="今日待处理"] .recordItem { background: #fff; border: 1px solid var(--safe-line); }
 [data-web-ui] :is(.researchAnalysisDeck, .aiQaGatePanel, .securityBoundary, .benchmarkBoundary, .methodologyBoundary, .reliabilityBoundary, .privacyExecutionPanel, .productionGatePanel) { box-shadow: none; border-radius: 12px; }
 [data-web-ui] :is(.analysisTrack, .analysisPipelineGrid, .securitySummaryGrid, .uxMetricStrip, .opsMetricStrip, .summaryGrid) { gap: 16px; }
 [data-web-ui] :is(.workItemRow, .privacyRequestRow, .qualityListItem) { border-left-width: 1px; border-radius: 6px; font-size: 15px; }
@@ -5063,7 +5096,7 @@ p { text-wrap: pretty; }
   [data-web-ui] .authPage { grid-template-columns: 1fr; padding: 28px; gap: 24px; margin: 0 auto; max-width: 600px; }
   [data-web-ui] .authPage > :not(.authIntro) { grid-column: 1; max-width: none; }
   .authIntro { display: none; }
-  [data-route="/dashboard"] [aria-label="今日待处理"] .recordList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adminMain [aria-label="今日待处理"] .recordList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-web-ui] .publicEntryPage .landingHero { padding: 36px 8px; }
   [data-web-ui] .publicEntryPage .heroText h1 { font-size: 32px; }
 }
@@ -5120,7 +5153,7 @@ p { text-wrap: pretty; }
   [data-web-ui] .likert-grid label { justify-content: start; min-height: 48px; padding: 12px 16px; }
   [data-web-ui] .question-card { padding: 18px; }
   [data-web-ui] .authPage { padding: 24px 20px; }
-  [data-route="/dashboard"] [aria-label="今日待处理"] .recordList { grid-template-columns: 1fr; }
+  .adminMain [aria-label="今日待处理"] .recordList { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .sceneSwitcher button, .faqPlus::after, .primaryButton, .secondaryButton, .recordItem, .assessmentEntries a { transition: none; } }
 
@@ -5129,7 +5162,7 @@ p { text-wrap: pretty; }
 [data-web-ui] :is(.opsPackageHeading, .opsReplayList article > div, .opsDriftList article > div, .opsIncidentList article > div) { flex-wrap: wrap; min-width: 0; }
 [data-web-ui] :is(.opsPackageHeading span, .opsReplayList span, .opsDriftList span, .opsIncidentList span) { max-width: 100%; overflow-wrap: anywhere; white-space: normal; border-radius: 6px; font-size: 14px; }
 [data-web-ui] .opsIncidentList article > div > strong { min-width: 5em; }
-[data-web-ui] :is(.qualityWorkbench, .researchAnalysisWorkbench, .therapeuticAssessmentWorkbench) { min-width: 0; --ta-surface: #ffffff; --ta-forest: #2f5b4d; --ta-border: #dfe5dc; --ta-muted: #68736d; }
+[data-web-ui] :is(.qualityWorkbench, .researchAnalysisWorkbench) { min-width: 0; --ta-surface: #ffffff; --ta-forest: #2f5b4d; --ta-border: #dfe5dc; --ta-muted: #68736d; }
 [data-web-ui] .qualityHero { background: none; border: 0; border-radius: 0; box-shadow: none; display: grid; gap: 20px; padding: 12px 0 24px; }
 [data-web-ui] .qualityHero h1, [data-web-ui] .qualityHero .pageEyebrow { text-align: center; }
 [data-web-ui] .qualityHero > div > p:not(.pageEyebrow) { max-width: 70ch; margin: 20px auto 0; color: var(--safe-muted); font-size: 16px; }
@@ -5384,4 +5417,43 @@ p { text-wrap: pretty; }
 }
 @media print {
   [data-web-ui] *, [data-web-ui] *::before, [data-web-ui] *::after { animation: none !important; transition: none !important; }
+}
+
+
+/* W5-02 Unified Public 2C Typography & Spacing Governance */
+.landingMode:not(.homeMode) {
+  font-family: var(--cp-font-sans);
+  font-size: var(--cp-text-body, 16px);
+  line-height: var(--cp-lh-body, 1.75);
+  letter-spacing: var(--cp-ls-body, 0.01em);
+}
+.landingMode:not(.homeMode) h1 {
+  font-family: var(--cp-font-serif);
+  font-size: var(--cp-text-h1, clamp(26px, 2.8vw, 32px));
+  font-weight: var(--cp-fw-semibold, 600);
+  line-height: var(--cp-lh-h1, 1.3);
+  letter-spacing: var(--cp-ls-heading, -0.015em);
+}
+.landingMode:not(.homeMode) h2 {
+  font-family: var(--cp-font-serif);
+  font-size: var(--cp-text-h2, clamp(20px, 2vw, 24px));
+  font-weight: var(--cp-fw-semibold, 600);
+  line-height: var(--cp-lh-h2, 1.38);
+  letter-spacing: var(--cp-ls-heading, -0.015em);
+}
+.landingMode:not(.homeMode) h3 {
+  font-size: var(--cp-text-h3, 18px);
+  font-weight: var(--cp-fw-semibold, 600);
+  line-height: var(--cp-lh-h3, 1.45);
+}
+.landingMode:not(.homeMode) p,
+.landingMode:not(.homeMode) li {
+  font-size: var(--cp-text-body, 16px);
+  line-height: var(--cp-lh-body, 1.75);
+}
+.landingMode .siteDesktopNav a,
+.landingMode .siteFooter nav a {
+  min-height: 44px;
+  font-size: var(--cp-text-meta, 14px);
+  font-weight: var(--cp-fw-medium, 500);
 }

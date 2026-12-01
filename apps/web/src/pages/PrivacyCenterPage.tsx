@@ -1,10 +1,9 @@
 import { PageHeader, SectionNavigation } from "../components/WebUi";
 import { useEffect, useState } from "react";
 
-import { API_ENDPOINTS } from "../../../../shared/constants/api";
+import { PUBLIC_ACCOUNT_ENDPOINTS as API_ENDPOINTS, publicAccountApi } from "../services/domains/publicAccountApi";
 import { clearAuthSession, getStoredAuthToken, getStoredAuthUser } from "../services/authState";
 import { getAnonymousUserId } from "../services/userIdentity";
-import { safeHomeApi } from "../services/safehomeApi";
 import type { IdentityStatus, PrivacyRequest } from "../../../../shared/types/api";
 
 type ConsentItem = {
@@ -63,7 +62,7 @@ export function PrivacyCenterPage() {
     loadStatus();
     loadPrivacyRequests();
     if (authUser && ["parent", "student", "user"].includes(authUser.role)) {
-      void safeHomeApi.getIdentityStatus()
+      void publicAccountApi.getIdentityStatus()
         .then(setIdentityStatus)
         .catch(() => setIdentityMessage("登录方式状态暂时没有读取成功，请稍后刷新。"));
     }
@@ -75,7 +74,7 @@ export function PrivacyCenterPage() {
     if (!window.confirm(`确认撤销${label}？这会退出所有设备，但不会删除日记、测评或训练记录。`)) return;
     setIdentityMessage("正在撤销登录方式...");
     try {
-      await safeHomeApi.unbindIdentity(identityType, identityStatus.auth_epoch);
+      await publicAccountApi.unbindIdentity(identityType, identityStatus.auth_epoch);
       clearAuthSession();
       window.location.href = "/login";
     } catch (error) {
@@ -185,7 +184,7 @@ export function PrivacyCenterPage() {
     const reason = window.prompt("请补充希望继续核对的内容（必填，不超过500字）：");
     if (!reason?.trim()) return;
     try {
-      await safeHomeApi.appealPrivacyRequest(item.id, reason.trim(), `privacy-appeal-${item.id}-${Date.now()}`);
+      await publicAccountApi.appealPrivacyRequest(item.id, reason.trim(), `privacy-appeal-${item.id}-${Date.now()}`);
       setRevokeStatus("success");
       setRevokeMessage("申请已重新提交。 ");
       await loadPrivacyRequests();
