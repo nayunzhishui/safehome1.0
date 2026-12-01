@@ -1,12 +1,12 @@
 """Student profile and risk-check endpoints."""
 
-import hashlib
 from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, request
 
 from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.content_loader import ContentLoadError
+from services.field_crypto_service import anonymized_digest
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.psychological_content_governance_service import (
     build_assessment_snapshot,
@@ -77,7 +77,7 @@ def _streak_from_dates(date_keys: set[str]) -> int:
 
 
 def _anonymous_id(user_id: str) -> str:
-    digest = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+    digest = anonymized_digest(user_id)[:12]
     return f"anon_{digest}"
 
 

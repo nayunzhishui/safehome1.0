@@ -1,7 +1,6 @@
 """Admin export endpoints for MVP data review."""
 
 import csv
-import hashlib
 import json
 from io import StringIO
 
@@ -10,6 +9,7 @@ from flask import Blueprint, Response, current_app, request
 from database import get_connection, json_dumps, json_loads, load_content_json, now_iso, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_capability, require_role
 from services.privacy_request_service import research_authorized_filter, research_revoked_filter
+from services.field_crypto_service import anonymized_digest, decrypt_diary_fields
 from services.research_assessment_service import item_export_rows, person_wide_export_rows, wide_export_rows
 from services.research_text_export_service import (
     ASSESSMENT_TEXT_SOURCE,
@@ -253,14 +253,14 @@ def _append_research_consent_filter(conn, where_clauses: list[str], params: list
 
 
 def _anonymous_id(user_id: str) -> str:
-    digest = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+    digest = anonymized_digest(user_id)[:12]
     return f"anon_{digest}"
 
 
 def _value_hash(value: str | None) -> str:
     if not value:
         return ""
-    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:12]
+    return anonymized_digest(value)[:12]
 
 
 def _safe_text_length(value) -> int:
@@ -297,6 +297,7 @@ def _goal_export_rows(rows) -> list[dict]:
 
 
 def _diary_export_rows(rows) -> list[dict]:
+    rows = map(decrypt_diary_fields, rows)
     return [
         {
             "id": row["id"],

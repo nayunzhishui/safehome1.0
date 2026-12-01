@@ -3,7 +3,7 @@
 from flask import current_app, has_app_context
 
 from database import get_connection, load_content_json
-from services.content_map_service import (
+from services.release_gate_service import (
     allow_pending_clinical_preview,
     filter_and_decorate_clinical_items,
     is_pending_clinical_item,

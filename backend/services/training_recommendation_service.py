@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from flask import current_app, has_app_context
 
 from config import Config
 from database import get_connection, json_dumps, json_loads, load_content_json, new_id, now_iso, row_to_dict, write_audit_log
 from services.assessment_dimension_guide_service import dimension_thresholds
-from services.content_map_service import filter_and_decorate_clinical_items
+from services.content_loader import _freeze
+from services.release_gate_service import filter_and_decorate_clinical_items
 
 
 EVALUATIONS_FOR_RECOMMENDATION = {"matches", "partly_matches", "does_not_match", "uncomfortable"}
@@ -25,6 +31,8 @@ def evaluate_training_rules(
     risk_result: dict | None = None,
     user_id: str | None = None,
     strategy_version: str | None = None,
+    conn=None,
+    profile_models: dict | None = None,
 ) -> list[dict]:
     """Return assessment training rules whose dimension conditions match scores."""
 
@@ -42,7 +50,7 @@ def evaluate_training_rules(
         for item in scores.get("dimensions", [])
         if isinstance(item, dict) and item.get("key") and isinstance(item.get("score"), (int, float))
     }
-    model = _find_profile_model(worksheet_id, worksheet)
+    model = _find_profile_model(worksheet_id, worksheet, profile_models)
     matched = []
     for rule in _load_rules():
         condition = rule.get("trigger_condition") or {}
@@ -52,12 +60,15 @@ def evaluate_training_rules(
             matched.append(rule)
     if not user_id:
         return [_with_strategy_metadata(rule, LEGACY_STRATEGY_VERSION, cold_start=True) for rule in matched]
-    selected_strategy = strategy_version or (ADAPTIVE_STRATEGY_VERSION if _adaptive_strategy_enabled() else LEGACY_STRATEGY_VERSION)
+    selected_strategy = strategy_version
+    if not selected_strategy:
+        adaptive_enabled = _adaptive_strategy_enabled(conn) if conn is not None else _adaptive_strategy_enabled()
+        selected_strategy = ADAPTIVE_STRATEGY_VERSION if adaptive_enabled else LEGACY_STRATEGY_VERSION
     if selected_strategy not in RECOMMENDATION_STRATEGIES:
         selected_strategy = LEGACY_STRATEGY_VERSION
     if selected_strategy == LEGACY_STRATEGY_VERSION:
         return [_with_strategy_metadata(rule, LEGACY_STRATEGY_VERSION) for rule in matched]
-    return _apply_user_feedback(matched, user_id)
+    return _apply_user_feedback(matched, user_id, conn=conn)
 
 
 def flatten_card_ids(rules: list[dict]) -> list[str]:
@@ -84,8 +95,8 @@ def flatten_card_ids(rules: list[dict]) -> list[str]:
     return ids
 
 
-def _apply_user_feedback(rules: list[dict], user_id: str) -> list[dict]:
-    feedback = _load_card_feedback(user_id)
+def _apply_user_feedback(rules: list[dict], user_id: str, conn=None) -> list[dict]:
+    feedback = _load_card_feedback(user_id, conn=conn)
     if not feedback:
         return [_with_strategy_metadata(rule, ADAPTIVE_STRATEGY_VERSION, cold_start=True) for rule in rules]
     adjusted = []
@@ -146,12 +157,13 @@ def _with_strategy_metadata(rule: dict, strategy_version: str, *, cold_start: bo
     return cloned
 
 
-def _adaptive_strategy_enabled() -> bool:
+def _adaptive_strategy_enabled(conn=None) -> bool:
     try:
         from services.reliability_service import list_feature_flags
 
         flag = next(
-            (item for item in list_feature_flags() if item.get("flag_name") == "training_feedback_adaptive_ranking"),
+            (item for item in (list_feature_flags(conn) if conn is not None else list_feature_flags())
+             if item.get("flag_name") == "training_feedback_adaptive_ranking"),
             None,
         )
         return bool(flag and flag.get("enabled") and int(flag.get("rollout_percent") or 0) > 0)
@@ -166,6 +178,7 @@ def create_recommendation_snapshot(
     strategy_version: str,
     rules: list[dict],
     idempotency_key: str,
+    conn=None,
 ) -> tuple[dict, int]:
     if strategy_version not in RECOMMENDATION_STRATEGIES:
         raise ValueError("invalid_recommendation_strategy")
@@ -181,7 +194,7 @@ def create_recommendation_snapshot(
         }
         for rule in rules
     ]
-    with get_connection() as conn:
+    with nullcontext(conn) if conn is not None else get_connection() as conn:
         existing = conn.execute(
             "SELECT * FROM recommendation_snapshots WHERE user_id = ? AND idempotency_key = ?",
             (user_id, idempotency_key),
@@ -271,8 +284,8 @@ def _feedback_reason(scored_cards: list[tuple[float, str, dict]]) -> str:
     return "已结合近期训练完成情况做轻量排序。"
 
 
-def _load_card_feedback(user_id: str) -> dict[str, dict[str, int]]:
-    with get_connection() as conn:
+def _load_card_feedback(user_id: str, conn=None) -> dict[str, dict[str, int]]:
+    with nullcontext(conn) if conn is not None else get_connection() as conn:
         rows = conn.execute(
             """
             SELECT card_id, completed, helpfulness_rating, skip_reason
@@ -418,21 +431,27 @@ def _find_worksheet_in_content(worksheet_id: str) -> dict | None:
     return None
 
 
-def _find_profile_model(worksheet_id: str, worksheet: dict | None = None) -> dict | None:
-    model_id = (worksheet or {}).get("profile_model_id")
-    directory = Config.CONTENT_DIR / "profiles"
-    if not directory.exists():
-        return None
-    candidates: list[dict[str, Any]] = []
+@lru_cache(maxsize=None)
+def _profile_payloads_cached(directory: str) -> tuple:
+    payloads = []
     for path in sorted(Path(directory).glob("*.json")):
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
+            payloads.append(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError):
             continue
+    return tuple(_freeze(payload) for payload in payloads)
+
+
+def _find_profile_model(worksheet_id: str, worksheet: dict | None = None, profile_models: dict | None = None) -> dict | None:
+    model_id = (worksheet or {}).get("profile_model_id")
+    content_dir = current_app.config["CONTENT_DIR"] if has_app_context() else Config.CONTENT_DIR
+    payloads = profile_models.values() if profile_models is not None else _profile_payloads_cached(str((Path(content_dir) / "profiles").resolve()))
+    candidates: list[dict[str, Any]] = []
+    for payload in payloads:
         if model_id and model_id in {payload.get("model_id"), payload.get("group_id")}:
-            return payload
+            return deepcopy(payload)
         if payload.get("worksheet_id") == worksheet_id:
             candidates.append(payload)
     if not candidates:
         return None
-    return sorted(candidates, key=lambda item: int(item.get("n_cases") or 0), reverse=True)[0]
+    return deepcopy(sorted(candidates, key=lambda item: int(item.get("n_cases") or 0), reverse=True)[0])

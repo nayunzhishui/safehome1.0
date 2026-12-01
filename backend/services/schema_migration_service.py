@@ -1033,7 +1033,25 @@ def _apply_2026_12_01_086(conn) -> None:
     _create_index_if_missing(conn, "idx_emotion_diaries_created_scene", "emotion_diaries", "created_at, scene")
 
 
+def _apply_2026_12_01_087(conn) -> None:
+    from models import SCHEMA_SQL
+
+    for statement in SCHEMA_SQL:
+        if "CREATE TABLE IF NOT EXISTS owner_claim_locks (" in statement:
+            _execute_schema(conn, statement)
+            break
+
+
 MIGRATIONS = (
+    Migration(
+        version="2026_12_01_087",
+        name="owner_claim_singleton_lock",
+        apply=_apply_2026_12_01_087,
+        rollback_notes=(
+            "Stop owner claim writes before application rollback.",
+            "Preserve the primary_owner lock row and owner_claimed audit evidence.",
+        ),
+    ),
     Migration(
         version="2026_12_01_086",
         name="home_bootstrap_workshop_sync_and_peer_counts",

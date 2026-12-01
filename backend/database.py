@@ -45,6 +45,7 @@ CORE_2C_HEALTH_TABLES = [
     "student_profiles",
     "risk_review_records",
     "audit_logs",
+    "owner_claim_locks",
     "family_bind_rate_limits",
     "rate_limit_buckets",
     "safety_scheduler_runtime",
@@ -1844,52 +1845,95 @@ def audit_event_hash(
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def verify_audit_chain(conn) -> dict:
+def verify_audit_chain(conn, batch_size: int = 1000) -> dict:
     """Verify the tamper-evident chain; this does not claim immutable storage."""
-    rows = conn.execute(
-        """SELECT id, actor_id, action, target_type, target_id, metadata_json,
-                  sequence_no, previous_hash, event_hash, hash_version, created_at
-           FROM audit_logs ORDER BY sequence_no ASC, created_at ASC, id ASC"""
-    ).fetchall()
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
+
     previous_hash = ""
     expected_sequence = 1
-    for row in rows:
-        sequence_no = int(row["sequence_no"] or 0)
-        expected_hash = audit_event_hash(
-            audit_id=row["id"],
-            sequence_no=sequence_no,
-            previous_hash=str(row["previous_hash"] or ""),
-            actor_id=row["actor_id"],
-            action=row["action"],
-            target_type=row["target_type"],
-            target_id=row["target_id"],
-            metadata_json=row["metadata_json"],
-            created_at=row["created_at"],
+    checked_count = 0
+    cursor = None
+    while True:
+        if cursor is None:
+            rows = conn.execute(
+                """SELECT id, actor_id, action, target_type, target_id, metadata_json,
+                          sequence_no, previous_hash, event_hash, hash_version, created_at
+                   FROM audit_logs
+                   ORDER BY sequence_no ASC, created_at ASC, id ASC
+                   LIMIT ?""",
+                (batch_size,),
+            ).fetchall()
+        else:
+            last_sequence, last_created_at, last_id = cursor
+            rows = conn.execute(
+                """SELECT id, actor_id, action, target_type, target_id, metadata_json,
+                          sequence_no, previous_hash, event_hash, hash_version, created_at
+                   FROM audit_logs
+                   WHERE sequence_no > ?
+                      OR (sequence_no = ? AND created_at > ?)
+                      OR (sequence_no = ? AND created_at = ? AND id > ?)
+                   ORDER BY sequence_no ASC, created_at ASC, id ASC
+                   LIMIT ?""",
+                (
+                    last_sequence,
+                    last_sequence,
+                    last_created_at,
+                    last_sequence,
+                    last_created_at,
+                    last_id,
+                    batch_size,
+                ),
+            ).fetchall()
+        if not rows:
+            break
+
+        for row in rows:
+            sequence_no = int(row["sequence_no"] or 0)
+            checked_count += 1
+            expected_hash = audit_event_hash(
+                audit_id=row["id"],
+                sequence_no=sequence_no,
+                previous_hash=previous_hash,
+                actor_id=row["actor_id"],
+                action=row["action"],
+                target_type=row["target_type"],
+                target_id=row["target_id"],
+                metadata_json=row["metadata_json"],
+                created_at=row["created_at"],
+            )
+            valid = (
+                sequence_no == expected_sequence
+                and str(row["previous_hash"] or "") == previous_hash
+                and row["hash_version"] == "sha256-v1"
+                and row["event_hash"] == expected_hash
+            )
+            if not valid:
+                return {
+                    "ok": False,
+                    "valid": False,
+                    "checked_count": checked_count,
+                    "first_invalid_audit_id": row["id"],
+                    "reason": "audit_chain_mismatch",
+                }
+            previous_hash = expected_hash
+            expected_sequence += 1
+
+        last_row = rows[-1]
+        cursor = (
+            int(last_row["sequence_no"] or 0),
+            last_row["created_at"],
+            last_row["id"],
         )
-        valid = (
-            sequence_no == expected_sequence
-            and str(row["previous_hash"] or "") == previous_hash
-            and row["hash_version"] == "sha256-v1"
-            and row["event_hash"] == expected_hash
-        )
-        if not valid:
-            return {
-                "ok": False,
-                "valid": False,
-                "checked_count": expected_sequence,
-                "first_invalid_audit_id": row["id"],
-                "reason": "audit_chain_mismatch",
-            }
-        previous_hash = expected_hash
-        expected_sequence += 1
+
     state = conn.execute(
         "SELECT last_sequence, last_hash FROM audit_chain_state WHERE singleton_id = 1"
     ).fetchone()
-    state_ok = state is not None and int(state["last_sequence"]) == len(rows) and str(state["last_hash"] or "") == previous_hash
+    state_ok = state is not None and int(state["last_sequence"]) == checked_count and str(state["last_hash"] or "") == previous_hash
     return {
         "ok": state_ok,
         "valid": state_ok,
-        "checked_count": len(rows),
+        "checked_count": checked_count,
         "first_invalid_audit_id": None,
         "reason": "ok" if state_ok else "audit_chain_state_mismatch",
     }
@@ -2149,7 +2193,7 @@ def assessment_worksheet_row(worksheet: dict, timestamp: str, created_at: str | 
 
 
 def sync_assessment_worksheets(conn) -> None:
-    if not (_runtime_config().CONTENT_DIR / "assessment_worksheets.json").exists():
+    if not (Path(_runtime_config().CONTENT_DIR) / "assessment_worksheets.json").exists():
         return
     payload = load_content_json("assessment_worksheets.json")
     timestamp = now_iso()

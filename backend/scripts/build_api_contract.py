@@ -124,7 +124,7 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
     if path.startswith("/api/security"):
         roles = ["admin"] if path != "/api/security/workbench" else ["researcher", "supervisor", "admin"]
         return {"mode": "role", "roles": roles, "legacy_admin_token": True, "showcase_read_bypass": False}
-    if path == "/api/auth/admin-create-account":
+    if path == "/api/auth/admin-create-account" or path.startswith("/api/auth/admin-accounts/"):
         return {"mode": "admin", "roles": ["admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
     if path in {"/api/auth/accounts", "/api/auth/accounts/<user_id>/role"}:
         # Owner-managed staff roles: named admin only; no legacy token and no showcase elevation.
@@ -197,7 +197,7 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
                 if f"{helper_name}()" in source and mod is not None and hasattr(mod, helper_name):
                     check_source += "\n" + _source(getattr(mod, helper_name))
         login_call = re.search(r"require_login\((.*?)\)", check_source, flags=re.DOTALL)
-        legacy_admin = "allow_legacy_admin=False" not in (login_call.group(1) if login_call else "")
+        legacy_admin = "allow_legacy_admin=True" in (login_call.group(1) if login_call else "")
         return {
             "mode": "authenticated",
             "roles": ALL_AUTHENTICATED_ROLES,
@@ -334,6 +334,11 @@ def _pagination(source: str) -> dict[str, Any] | None:
 
 
 def _idempotency(path: str, method: str, source: str) -> dict[str, Any]:
+    if (path, method) == ("/api/weekly-report", "POST"):
+        return {
+            "supported": True, "required": False, "header": None,
+            "max_length": None, "key_fields": ["user_id", "week_start"],
+        }
     supported = "Idempotency-Key" in source or "idempotency_key" in source
     required_overrides = {
         ("/api/therapeutic-assessment/cases", "POST"),

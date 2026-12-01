@@ -346,7 +346,7 @@ def extract_keywords(text: str) -> list[dict[str, Any]]:
 
 
 def _valid_card_ids() -> set[str]:
-    from services.content_map_service import filter_and_decorate_clinical_items
+    from services.release_gate_service import filter_and_decorate_clinical_items
 
     visible = filter_and_decorate_clinical_items(load_training_cards().get("cards", []))
     return {card.get("id") for card in visible if card.get("id")}

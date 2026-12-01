@@ -25,6 +25,7 @@ MVP_TABLES = [
     "records",
     "audit_logs",
     "audit_chain_state",
+    "owner_claim_locks",
     "privacy_requests",
     "privacy_request_actions",
     "family_links",
@@ -1000,6 +1001,13 @@ SCHEMA_SQL = [
         last_sequence INTEGER NOT NULL DEFAULT 0,
         last_hash TEXT NOT NULL,
         updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS owner_claim_locks (
+        slot TEXT PRIMARY KEY,
+        owner_user_id TEXT NOT NULL,
+        claimed_at TEXT NOT NULL
     )
     """,
     """
@@ -3000,6 +3008,7 @@ CORE_2C_SCHEMA_TABLES = frozenset({
     "records",
     "audit_logs",
     "audit_chain_state",
+    "owner_claim_locks",
     "consent_records",
     "rate_limit_buckets",
     "family_bind_rate_limits",

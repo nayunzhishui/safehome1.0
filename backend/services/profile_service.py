@@ -2,7 +2,7 @@
 
 from database import now_iso
 from services.content_loader import load_student_profile_rules, load_training_cards
-from services.content_map_service import filter_and_decorate_clinical_items
+from services.release_gate_service import filter_and_decorate_clinical_items
 from services.risk_service import check_text_risk
 
 PROFILE_MODEL_VERSION = "profile-rules-v1"
@@ -180,4 +180,3 @@ def generate_student_profile(payload: dict) -> dict:
             }
 
     return _general_support_profile(scores, risk_result)
-

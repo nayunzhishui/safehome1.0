@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 from datetime import datetime, timedelta, timezone
 
 from database import json_dumps, json_loads, new_id, now_iso, row_to_dict, write_audit_log
 from services.data_claim_service import USER_ID_TABLES, count_claimable_records, summarized_counts
+from services.field_crypto_service import anonymized_digest
 
 
 PARTICIPANT_ROLES = {"parent", "student", "user"}
@@ -329,7 +329,7 @@ def _record_and_move(conn, workflow: dict) -> int:
             )
             conn.execute(f"UPDATE {table} SET user_id = ? WHERE id = ? AND user_id = ?", (target_user_id, row["id"], source_user_id))
             moved += 1
-    target_anonymous_id = f"anon_{hashlib.sha256(target_user_id.encode('utf-8')).hexdigest()[:12]}"
+    target_anonymous_id = f"anon_{anonymized_digest(target_user_id)[:12]}"
     for table in ("student_profiles", "parent_assessment_submissions"):
         rows = conn.execute(
             f"SELECT id, anonymous_id FROM {table} WHERE user_id = ? AND anonymous_id <> ?",

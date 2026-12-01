@@ -10773,6 +10773,34 @@
       }
     },
     {
+      "operation_id": "reports.save_weekly_report.post",
+      "method": "POST",
+      "path": "/api/weekly-report",
+      "object_type": "reports",
+      "action": "create",
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": true,
+        "required": false,
+        "header": null,
+        "max_length": null,
+        "key_fields": [
+          "user_id",
+          "week_start"
+        ]
+      }
+    },
+    {
       "operation_id": "healthz.get",
       "method": "GET",
       "path": "/healthz",

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 
 from database import json_loads, list_database_columns, list_database_tables, rows_to_dicts
 from services.participant_exploratory_analysis_service import build_participant_exploratory_analysis
+from services.field_crypto_service import anonymized_digest, decrypt_diary_fields
 
 
 @dataclass(frozen=True)
@@ -72,7 +72,7 @@ MODULE_SPECS: dict[str, ModuleSpec] = {
 
 
 def anonymous_id(user_id: str) -> str:
-    return f"anon_{hashlib.sha256(user_id.encode('utf-8')).hexdigest()[:12]}"
+    return f"anon_{anonymized_digest(user_id)[:12]}"
 
 
 def _table_columns(conn, table: str) -> set[str]:
@@ -220,6 +220,8 @@ def list_module(
         f"SELECT {', '.join(fields)} FROM {spec.table} WHERE {where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
         tuple([*params, page_size, offset]),
     ).fetchall())
+    if spec.table == "emotion_diaries":
+        rows = [decrypt_diary_fields(row) for row in rows]
     return _page_payload(module_key, spec.label, _normalize_rows(rows, spec.json_fields), total, page, page_size, spec.sensitive)
 
 

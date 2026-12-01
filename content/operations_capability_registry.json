@@ -2570,7 +2570,8 @@
       "governance_status": "engineering_ready_human_and_pilot_acceptance_required",
       "contract_version": "2026-08-26.f24",
       "operation_ids": [
-        "privacy.execute_due_self_deletions_for_admin.post"
+        "privacy.execute_due_self_deletions_for_admin.post",
+        "reports.save_weekly_report.post"
       ]
     }
   ],

@@ -7,6 +7,7 @@ from services.participant_safeguard_service import ParticipantSafeguardError, as
 from database import get_connection, json_dumps, load_content_json, new_id, now_iso, row_to_dict
 from routes.utils import auth_error_response, fail, ok, require_admin_or_owner, require_user_id
 from services.feedback_service import generate_feedback
+from services.field_crypto_service import decrypt_diary_fields
 from services.card_service import list_cards
 from services.risk_review_service import create_risk_review_record, ensure_risk_review_record
 from services.risk_service import check_text_risk
@@ -143,7 +144,7 @@ def generate():
             except ValueError as exc:
                 return auth_error_response(exc)
             authorized_diary_user_id = str(diary["user_id"])
-            source_payload.update(row_to_dict(diary))
+            source_payload.update(decrypt_diary_fields(diary))
 
         if authorized_diary_user_id is not None:
             user_id = authorized_diary_user_id

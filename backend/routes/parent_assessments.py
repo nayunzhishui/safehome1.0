@@ -1,7 +1,5 @@
 """Parent dual-scale assessment endpoints."""
 
-import hashlib
-
 from flask import Blueprint, current_app, request
 
 from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts
@@ -9,6 +7,7 @@ from routes.consent import DEFAULT_CONSENT_VERSION, get_latest_consent
 from routes.utils import auth_error_response, fail, ok, parse_bool, require_admin_or_owner, require_admin_token, require_user_id
 from services.consent_service import ConsentError, append_consent_event, is_verified_participant_event
 from services.content_loader import ContentLoadError
+from services.field_crypto_service import anonymized_digest
 from services.idempotency_service import (
     IdempotencyConflictError,
     IdempotencyValidationError,
@@ -35,7 +34,7 @@ def handle_consent_error(exc: ConsentError):
 
 
 def _anonymous_id(user_id: str) -> str:
-    digest = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+    digest = anonymized_digest(user_id)[:12]
     return f"anon_{digest}"
 
 

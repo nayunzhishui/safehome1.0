@@ -1148,7 +1148,7 @@ def create_action(actor: dict, case_id: str, payload: dict, idempotency_key: str
     setback_plan = _required_text(payload, "setback_plan", 800)
     training_card_id = str(payload.get("training_card_id") or "").strip()[:128] or None
     if training_card_id:
-        from services.content_map_service import filter_and_decorate_clinical_items
+        from services.release_gate_service import filter_and_decorate_clinical_items
 
         visible_cards = filter_and_decorate_clinical_items(
             load_content_json("training_cards.json").get("cards", [])

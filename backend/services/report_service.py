@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from database import get_connection, json_loads, load_content_json, rows_to_dicts
 from services.emotion_vocabulary_service import load_emotion_vocabulary
+from services.field_crypto_service import decrypt_diary_fields
 from services.progress_summary_service import build_training_effectiveness, assessments_comparable
 from services.risk_review_service import has_high_risk_review
 
@@ -306,7 +307,11 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
             (user_id, start_iso, end_iso),
         ).fetchall()
 
-    diaries = rows_to_dicts(diary_rows)
+    diaries = [
+        decrypted
+        for row in rows_to_dicts(diary_rows)
+        if (decrypted := decrypt_diary_fields(row)) is not None
+    ]
     checkins = rows_to_dicts(checkin_rows)
     feedback = rows_to_dicts(feedback_rows)
     profiles = rows_to_dicts(profile_rows)

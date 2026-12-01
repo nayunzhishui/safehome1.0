@@ -9,6 +9,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from database import json_dumps, json_loads, new_id, now_iso, row_to_dict, write_audit_log
+from services.field_crypto_service import anonymized_digest
 
 
 ANONYMOUS_ID_PATTERN = re.compile(r"^(?:wx|web)_user_\d{10,16}_[0-9a-fA-F]{4,20}$")
@@ -52,7 +53,7 @@ def is_supported_anonymous_id(value: str | None) -> bool:
 
 
 def _research_anonymous_id(user_id: str) -> str:
-    return f"anon_{hashlib.sha256(user_id.encode('utf-8')).hexdigest()[:12]}"
+    return f"anon_{anonymized_digest(user_id)[:12]}"
 
 
 def count_claimable_records(conn, anonymous_id: str) -> dict[str, int]:

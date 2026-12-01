@@ -43,7 +43,7 @@ def api_contract_hash(project_root: Path = ROOT) -> str:
 def content_manifest_hash(content_dir: Path) -> str:
     entries = []
     ignored_names = {"__pycache__", ".pytest_cache", ".DS_Store"}
-    for path in sorted(content_dir.rglob("*"), key=lambda item: item.as_posix()):
+    for path in sorted(Path(content_dir).rglob("*"), key=lambda item: item.as_posix()):
         if not path.is_file() or any(part in ignored_names for part in path.parts):
             continue
         entries.append(

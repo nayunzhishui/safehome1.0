@@ -2,12 +2,13 @@
 
 from flask import Blueprint
 
-from database import get_connection, row_to_dict
+from database import get_connection
 from routes.auth_utils import AuthError, auth_error_response, get_current_actor
 from routes.content_map import triage_cluster_config
 from routes.emotion_thermometer import _summary, _today_key, thermometer_day_items
 from routes.utils import ok
 from services.peer_scene_count_service import count_peers_by_scene
+from services.field_crypto_service import decrypt_diary_fields
 from services.deep_report_service import effective_record_progress
 from services.unified_risk_engine import get_user_safety_state
 
@@ -32,7 +33,7 @@ def get_home_bootstrap():
     return ok({
         "triage_clusters": triage_cluster_config(),
         "today_thermometer": {"date": today, "summary": _summary(items), "latest": items[-1] if items else None},
-        "recent_entry": row_to_dict(recent) if recent else None,
+        "recent_entry": decrypt_diary_fields(recent),
         "pattern_progress": progress,
         "peer_counts": peers,
         "safety_state": safety,

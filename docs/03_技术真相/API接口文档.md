@@ -2784,3 +2784,11 @@ canonical v1 按字段名排序，保留显式空值，时间字段归一为 UTC
 - 数据库：新增 `orders`、`entitlements` 两张表，显式迁移 `2026_11_08_079`；生产迁移仍需负责人单独执行，未加进 `REQUIRED_HEALTH_TABLES`。
 - 家长报告：`parent_report_rules.json` 由 `course` 改为 `course_id` + `course_label`，API 同时保留 `course` 作为旧网页字段的兼容别名，前端改用 `course_id` 后可删除。
 - 日记场景兜底：反馈规则没有命中时，`diary_training_map.json` 按日记场景推荐 1 张轻量卡；高风险不推荐，现有反馈规则优先级不变。
+
+## 2026-12-01：W6-02 只读周报与鉴权收紧
+
+- `GET /api/weekly-report?week_start=YYYY-MM-DD` 仅返回当前计算视图，保留字符串 `id`（稳定视图 ID，不是存档 ID），不创建或更新 `weekly_reports`；连续 GET 不增加周报记录。
+- `POST /api/weekly-report` 使用同一身份和 `week_start` 参数（JSON 正文），按用户与周期事务化保存；重复提交复用报告 ID，不重复插入，结果仍使用统一 `ok/data` 信封。该接口不允许家长通过 `user_id` 写入他人报告。
+- 日记 API 继续接受和返回原有明文结构，数据库加密不改变前端或 shared 字段；不能把 `v1:` 密文当成前端接口字段。具体加密列和密钥说明统一见数据库字段说明 W6-02 小节。
+- 鉴权 helper 默认 `allow_legacy_admin=False`。具名 admin 使用 `Authorization: Bearer <token>`；仅明确声明兼容的内部运维接口，在环境允许时接受旧 `X-Admin-Token`。默认关闭不改变显式兼容路由的环境开关限制。
+- `POST /api/auth/owner-claim` 使用唯一槽原子认领；并发竞争只允许一人成功，另一人返回 409，失败事务不授予 admin 权限。

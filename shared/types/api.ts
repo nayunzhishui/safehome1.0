@@ -3219,11 +3219,16 @@ export interface CheckinInput {
   client_submission_id?: string;
 }
 
+export interface SaveWeeklyReportRequest {
+  week_start?: ISODate;
+}
+
 export interface WeeklyReport {
   id: ID;
   user_id: ID;
   week_start: ISODate;
   week_end: ISODate;
+  idempotency_replayed?: boolean;
   frequent_scenes: Array<[string, number]>;
   frequent_emotions: Array<[string, number]>;
   common_patterns: Array<[string, number]>;

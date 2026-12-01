@@ -1,7 +1,9 @@
 """Personalized training plan endpoints built from assessments and profile clusters."""
 
 import json
+from copy import deepcopy
 from datetime import date, timedelta
+from functools import lru_cache
 from pathlib import Path
 import re
 
@@ -20,7 +22,8 @@ from database import (
 )
 from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
-from services.content_map_service import filter_and_decorate_clinical_items
+from services.content_loader import _freeze
+from services.release_gate_service import filter_and_decorate_clinical_items
 from services.participant_safeguard_service import (
     ParticipantSafeguardError,
     assert_participant_capability,
@@ -96,28 +99,30 @@ def _worksheet_ref(row: dict, worksheet: dict) -> dict:
     }
 
 
-def _recent_checkin_state(user_id: str) -> dict:
-    with get_connection() as conn:
-        recent_rows = conn.execute(
-            """
-            SELECT card_id, completed, created_at
-            FROM checkins
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            LIMIT 20
-            """,
-            (user_id,),
-        ).fetchall()
-        completed_rows = conn.execute(
-            """
-            SELECT card_id, MAX(created_at) AS latest_completed_at
-            FROM checkins
-            WHERE user_id = ? AND completed = 1 AND card_id IS NOT NULL
-            GROUP BY card_id
-            ORDER BY latest_completed_at DESC
-            """,
-            (user_id,),
-        ).fetchall()
+def _recent_checkin_state(user_id: str, conn=None) -> dict:
+    if conn is None:
+        with get_connection() as owned_conn:
+            return _recent_checkin_state(user_id, owned_conn)
+    recent_rows = conn.execute(
+        """
+        SELECT card_id, completed, created_at
+        FROM checkins
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+        LIMIT 20
+        """,
+        (user_id,),
+    ).fetchall()
+    completed_rows = conn.execute(
+        """
+        SELECT card_id, MAX(created_at) AS latest_completed_at
+        FROM checkins
+        WHERE user_id = ? AND completed = 1 AND card_id IS NOT NULL
+        GROUP BY card_id
+        ORDER BY latest_completed_at DESC
+        """,
+        (user_id,),
+    ).fetchall()
     checkins = rows_to_dicts(recent_rows)
     completed_items = rows_to_dicts(completed_rows)
     completed = [row.get("card_id") for row in completed_items if row.get("card_id")]
@@ -186,18 +191,20 @@ def _recent_completed_card_ids(completed_at_by_card: dict[str, str | None], *, t
     ]
 
 
-def _latest_assignment(user_id: str) -> dict | None:
-    with get_connection() as conn:
-        row = conn.execute(
-            """
-            SELECT id, user_id, data_json, created_at, updated_at
-            FROM records
-            WHERE user_id = ? AND module_type = ? AND source_id = ?
-            ORDER BY updated_at DESC
-            LIMIT 1
-            """,
-            (user_id, ASSIGNMENT_MODULE_TYPE, ASSIGNMENT_SOURCE_ID),
-        ).fetchone()
+def _latest_assignment(user_id: str, conn=None) -> dict | None:
+    if conn is None:
+        with get_connection() as owned_conn:
+            return _latest_assignment(user_id, owned_conn)
+    row = conn.execute(
+        """
+        SELECT id, user_id, data_json, created_at, updated_at
+        FROM records
+        WHERE user_id = ? AND module_type = ? AND source_id = ?
+        ORDER BY updated_at DESC
+        LIMIT 1
+        """,
+        (user_id, ASSIGNMENT_MODULE_TYPE, ASSIGNMENT_SOURCE_ID),
+    ).fetchone()
     if row is None:
         return None
     item = row_to_dict(row)
@@ -232,12 +239,13 @@ def _normalize_assignment(payload: dict) -> tuple[dict | None, tuple[str, str] |
     }, None
 
 
-def _load_profile_models() -> dict[str, dict]:
-    profile_dir = Path(current_app.config["CONTENT_DIR"]) / "profiles"
+@lru_cache(maxsize=None)
+def _load_profile_models_cached(profile_dir: str) -> dict[str, dict]:
+    profile_path = Path(profile_dir)
     models: dict[str, dict] = {}
-    if not profile_dir.exists():
+    if not profile_path.exists():
         return models
-    for path in profile_dir.glob("*.json"):
+    for path in profile_path.glob("*.json"):
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -245,7 +253,12 @@ def _load_profile_models() -> dict[str, dict]:
         model_id = payload.get("model_id")
         if model_id:
             models[model_id] = payload
-    return models
+    return _freeze(models)
+
+
+def _load_profile_models() -> dict[str, dict]:
+    profile_dir = (Path(current_app.config["CONTENT_DIR"]) / "profiles").resolve()
+    return deepcopy(_load_profile_models_cached(str(profile_dir)))
 
 
 def _cluster_plan_item(row: dict, worksheet: dict, cards_by_id: dict[str, dict], models: dict[str, dict]) -> dict | None:
@@ -297,9 +310,12 @@ def _cluster_plan_item(row: dict, worksheet: dict, cards_by_id: dict[str, dict],
     }
 
 
-def _assessment_plan_items(row: dict, worksheet: dict, cards_by_id: dict[str, dict], user_id: str) -> list[dict]:
+def _assessment_plan_items(row: dict, worksheet: dict, cards_by_id: dict[str, dict], user_id: str, conn=None, profile_models=None) -> list[dict]:
     scores = json_loads(row.get("scores_json"), fallback={})
-    rules = evaluate_training_rules(str(row.get("worksheet_id")), scores, worksheet=worksheet, user_id=user_id)
+    rules = evaluate_training_rules(
+        str(row.get("worksheet_id")), scores, worksheet=worksheet, user_id=user_id,
+        conn=conn, profile_models=profile_models,
+    )
     items = []
     for rule in rules:
         card_ids = [card_id for card_id in flatten_card_ids([rule]) if card_id in cards_by_id]
@@ -363,6 +379,10 @@ def get_training_plan():
     except AuthError as exc:
         return auth_error_response(exc)
 
+    worksheets = _worksheet_map()
+    cards_by_id = _card_map()
+    profile_models = _load_profile_models()
+    plan_items: list[dict] = []
     with get_connection() as conn:
         rows = conn.execute(
             """
@@ -375,20 +395,17 @@ def get_training_plan():
             """,
             (user_id,),
         ).fetchall()
+        results = rows_to_dicts(rows)
+        checkin_state = _recent_checkin_state(user_id, conn)
+        latest_assignment = _latest_assignment(user_id, conn)
 
-    results = rows_to_dicts(rows)
-    worksheets = _worksheet_map()
-    cards_by_id = _card_map()
-    profile_models = _load_profile_models()
-    plan_items: list[dict] = []
-    for row in results:
-        worksheet = worksheets.get(row.get("worksheet_id"), {})
-        plan_items.extend(_assessment_plan_items(row, worksheet, cards_by_id, user_id))
-        cluster_item = _cluster_plan_item(row, worksheet, cards_by_id, profile_models)
-        if cluster_item:
-            plan_items.append(cluster_item)
+        for row in results:
+            worksheet = worksheets.get(row.get("worksheet_id"), {})
+            plan_items.extend(_assessment_plan_items(row, worksheet, cards_by_id, user_id, conn, profile_models))
+            cluster_item = _cluster_plan_item(row, worksheet, cards_by_id, profile_models)
+            if cluster_item:
+                plan_items.append(cluster_item)
 
-    checkin_state = _recent_checkin_state(user_id)
     plan_items = _deprioritize_recent_cards(_dedupe_plan_items(plan_items), checkin_state["completed_at_by_card"])
     empty_state = None
     if not results:
@@ -403,7 +420,7 @@ def get_training_plan():
             "description": "可以先从训练中心选择一张容易完成的训练卡，后续测评记录更多后再生成推荐。",
             "url": "/pages/training/index",
         }
-    assignment = assignment_schedule(_latest_assignment(user_id), checkin_state["latest_completed_at"])
+    assignment = assignment_schedule(latest_assignment, checkin_state["latest_completed_at"])
     today_plan_items = plan_items[:2] if assignment and assignment.get("is_due_today") else []
     return ok(
         {
@@ -460,28 +477,31 @@ def replay_training_recommendation():
             """,
             (source_result_id, user_id),
         ).fetchone()
-    if row is None:
-        return fail("not_found", "没有找到可回放的测评结果。", status=404)
-    item = row_to_dict(row)
-    worksheet = _worksheet_map().get(item["worksheet_id"], {})
-    rules = evaluate_training_rules(
-        item["worksheet_id"],
-        item.get("scores_json") or "{}",
-        worksheet=worksheet,
-        user_id=user_id,
-        strategy_version=strategy_version,
-    )
-    try:
-        snapshot, status = create_recommendation_snapshot(
-            user_id,
-            source_result_id=source_result_id,
+        if row is None:
+            return fail("not_found", "没有找到可回放的测评结果。", status=404)
+        item = row_to_dict(row)
+        worksheet = _worksheet_map().get(item["worksheet_id"], {})
+        rules = evaluate_training_rules(
+            item["worksheet_id"],
+            item.get("scores_json") or "{}",
+            worksheet=worksheet,
+            user_id=user_id,
             strategy_version=strategy_version,
-            rules=rules,
-            idempotency_key=idempotency_key,
+            conn=conn,
+            profile_models=_load_profile_models(),
         )
-    except ValueError as exc:
-        code = str(exc)
-        return fail(code, "推荐回放参数无效或幂等键冲突。", status=409 if code == "idempotency_conflict" else 400)
+        try:
+            snapshot, status = create_recommendation_snapshot(
+                user_id,
+                source_result_id=source_result_id,
+                strategy_version=strategy_version,
+                rules=rules,
+                idempotency_key=idempotency_key,
+                conn=conn,
+            )
+        except ValueError as exc:
+            code = str(exc)
+            return fail(code, "推荐回放参数无效或幂等键冲突。", status=409 if code == "idempotency_conflict" else 400)
     return ok(snapshot, status=status)
 
 

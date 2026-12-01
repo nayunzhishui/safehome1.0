@@ -1,6 +1,7 @@
 """Flask application entrypoint for the SafeHome MVP backend."""
 
 import json
+from pathlib import Path
 import hashlib
 import logging
 from logging.config import dictConfig
@@ -340,9 +341,19 @@ def create_app(
                 app.config[explicit_name] = bool(config_overrides[name])
     if is_non_dev_env(app.config["APP_ENV"]):
         app.config["MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED"] = False
+    if config_overrides and "SESSION_SECRET_KEY" in config_overrides:
+        app.config["SECRET_KEY"] = app.config["SESSION_SECRET_KEY"]
+    elif config_overrides and "SECRET_KEY" in config_overrides:
+        app.config["SESSION_SECRET_KEY"] = app.config["SECRET_KEY"]
+    else:
+        app.config["SECRET_KEY"] = app.config["SESSION_SECRET_KEY"]
     runtime_config = type("AppConfig", (config_class,), {
         key: value for key, value in app.config.items() if key.isupper()
     })
+    if app.config.get("CONTENT_DIR") is not None:
+        app.config["CONTENT_DIR"] = Path(app.config["CONTENT_DIR"])
+    if app.config.get("DATABASE_PATH") is not None:
+        app.config["DATABASE_PATH"] = Path(app.config["DATABASE_PATH"])
     runtime_config.validate()
     app.config.pop("JSON_AS_ASCII", None)
     configure_logging(app)

@@ -26686,6 +26686,75 @@
       }
     },
     {
+      "operation_id": "reports.save_weekly_report.post",
+      "method": "POST",
+      "path": "/api/weekly-report",
+      "handler": "reports.save_weekly_report",
+      "module": "routes.reports",
+      "access": {
+        "mode": "owner_or_authorized",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_only_or_dedicated_domain_command",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id",
+          "week_start"
+        ],
+        "body_fields": [
+          "week_start"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": null,
+          "max_length": null,
+          "key_fields": [
+            "user_id",
+            "week_start"
+          ]
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.reports.save_weekly_report.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
       "operation_id": "healthz.get",
       "method": "GET",
       "path": "/healthz",

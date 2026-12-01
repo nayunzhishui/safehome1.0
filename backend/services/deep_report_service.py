@@ -32,6 +32,7 @@ from database import (
     write_audit_log,
 )
 from services.progress_summary_service import assessments_comparable
+from services.field_crypto_service import decrypt_diary_fields
 from services.risk_review_service import has_high_risk_review
 
 
@@ -261,7 +262,7 @@ def _load_diaries(user_id: str, start: date, end: date, conn=None) -> list[dict]
             """,
             (user_id, sql_start_iso, sql_end_iso),
         ).fetchall()
-    return [item for item in rows_to_dicts(rows) if start <= _event_date(item) <= end]
+    return [decrypt_diary_fields(item) for item in rows_to_dicts(rows) if start <= _event_date(item) <= end]
 
 
 def _load_previous_diaries(user_id: str, start: date, end: date, conn=None) -> list[dict]:
@@ -845,7 +846,7 @@ def _load_window_bundle(
     ).fetchall()
     diaries: list[dict] = []
     previous_diaries: list[dict] = []
-    for item in rows_to_dicts(diary_rows):
+    for item in map(decrypt_diary_fields, diary_rows):
         d = _event_date(item)
         if start <= d <= end:
             diaries.append(item)

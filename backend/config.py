@@ -12,6 +12,9 @@ PROJECT_ROOT = BASE_DIR.parent
 DEFAULT_CONTENT_DIR = BASE_DIR / "content" if (BASE_DIR / "content").exists() else PROJECT_ROOT / "content"
 DEFAULT_ADMIN_EXPORT_TOKEN = "safehome-local-admin-token"
 DEFAULT_SECRET_KEY = "safehome-local-dev-secret"
+DEFAULT_PHONE_HASH_PEPPER = "safehome-local-phone-pepper-only"
+DEFAULT_ANONYMIZATION_SALT = "safehome-local-anonymization-only"
+DEFAULT_DATA_ENCRYPTION_KEY = "safehome-local-diary-encryption-only"
 DB_PROVIDER_ENV_VALUE = os.environ.get("DB_PROVIDER")
 DATABASE_PATH_ENV_VALUE = os.environ.get("DATABASE_PATH")
 
@@ -175,7 +178,11 @@ class Config:
     MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED = not is_non_dev_env(APP_ENV) and os.environ.get(
         "MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED", "1"
     ).strip().lower() in {"1", "true", "yes", "on"}
-    SECRET_KEY = os.environ.get("SECRET_KEY", DEFAULT_SECRET_KEY)
+    SESSION_SECRET_KEY = os.environ.get("SESSION_SECRET_KEY", os.environ.get("SECRET_KEY", DEFAULT_SECRET_KEY))
+    SECRET_KEY = SESSION_SECRET_KEY
+    PHONE_HASH_PEPPER = os.environ.get("PHONE_HASH_PEPPER", DEFAULT_PHONE_HASH_PEPPER)
+    ANONYMIZATION_SALT = os.environ.get("ANONYMIZATION_SALT", DEFAULT_ANONYMIZATION_SALT)
+    DATA_ENCRYPTION_KEY = os.environ.get("DATA_ENCRYPTION_KEY", DEFAULT_DATA_ENCRYPTION_KEY)
     ADMIN_EXPORT_TOKEN = os.environ.get("ADMIN_EXPORT_TOKEN", DEFAULT_ADMIN_EXPORT_TOKEN)
     DEPLOYMENT_CLOUDBASE_ENV_ID = os.environ.get("DEPLOYMENT_CLOUDBASE_ENV_ID", "").strip()
     DEPLOYMENT_CLOUDBASE_SERVICE = os.environ.get("DEPLOYMENT_CLOUDBASE_SERVICE", "").strip()
@@ -399,12 +406,20 @@ class Config:
             raise RuntimeError("生产环境必须配置 ADMIN_EXPORT_TOKEN")
         if cls.ADMIN_EXPORT_TOKEN == DEFAULT_ADMIN_EXPORT_TOKEN:
             raise RuntimeError("生产环境禁止使用默认 ADMIN_EXPORT_TOKEN")
-        if not cls.SECRET_KEY:
-            raise RuntimeError("生产环境必须配置 SECRET_KEY")
-        if cls.SECRET_KEY == DEFAULT_SECRET_KEY:
-            raise RuntimeError("生产环境禁止使用默认 SECRET_KEY")
-        if len(cls.SECRET_KEY) < 32:
-            raise RuntimeError("生产环境 SECRET_KEY 长度不能少于 32 个字符")
+        secrets = {
+            "SESSION_SECRET_KEY": cls.SESSION_SECRET_KEY,
+            "PHONE_HASH_PEPPER": cls.PHONE_HASH_PEPPER,
+            "ANONYMIZATION_SALT": cls.ANONYMIZATION_SALT,
+            "DATA_ENCRYPTION_KEY": cls.DATA_ENCRYPTION_KEY,
+        }
+        defaults = {DEFAULT_SECRET_KEY, DEFAULT_PHONE_HASH_PEPPER, DEFAULT_ANONYMIZATION_SALT, DEFAULT_DATA_ENCRYPTION_KEY}
+        for name, value in secrets.items():
+            if not value or value in defaults or len(value) < 32 or len(set(value)) < 8:
+                raise RuntimeError(f"非开发环境必须配置独立强密钥 {name}（至少32字符，不可使用默认值）")
+        if len(set(secrets.values())) != 4:
+            raise RuntimeError("SESSION_SECRET_KEY、PHONE_HASH_PEPPER、ANONYMIZATION_SALT、DATA_ENCRYPTION_KEY 必须互不相同")
+        from services.field_crypto_service import encryption_key
+        encryption_key(cls.DATA_ENCRYPTION_KEY)
 
     @classmethod
     def validate(cls) -> None:

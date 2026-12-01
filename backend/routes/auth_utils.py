@@ -94,7 +94,7 @@ def verify_auth_token(token: str) -> dict:
     return user
 
 
-def _resolve_actor_uncached(allow_legacy_admin: bool = True) -> dict | None:
+def _resolve_actor_uncached(allow_legacy_admin: bool = False) -> dict | None:
     if allow_legacy_admin and request.headers.get("X-Admin-Token"):
         if not legacy_admin_token_enabled():
             raise AuthError(
@@ -136,7 +136,7 @@ def _resolve_actor_uncached(allow_legacy_admin: bool = True) -> dict | None:
     }
 
 
-def get_current_actor(allow_legacy_admin: bool = True) -> dict | None:
+def get_current_actor(allow_legacy_admin: bool = False) -> dict | None:
     if not has_request_context():
         return _resolve_actor_uncached(allow_legacy_admin=allow_legacy_admin)
     legacy_header = request.headers.get("X-Admin-Token", "")
@@ -166,7 +166,7 @@ def get_current_actor(allow_legacy_admin: bool = True) -> dict | None:
     return actor
 
 
-def require_login(allow_legacy_admin: bool = True) -> dict:
+def require_login(allow_legacy_admin: bool = False) -> dict:
     actor = get_current_actor(allow_legacy_admin=allow_legacy_admin)
     if actor is None:
         raise AuthError("需要先登录", status=401)
@@ -214,7 +214,7 @@ def elevate_actor_for_showcase_researcher_platform(actor: dict) -> dict:
     return actor
 
 
-def require_role(*roles: str, allow_legacy_admin: bool = True) -> dict:
+def require_role(*roles: str, allow_legacy_admin: bool = False) -> dict:
     actor = elevate_actor_for_showcase_researcher_platform(
         require_login(allow_legacy_admin=allow_legacy_admin)
     )
@@ -231,7 +231,7 @@ def require_role(*roles: str, allow_legacy_admin: bool = True) -> dict:
     return actor
 
 
-def require_capability(capability_id: str, allow_legacy_admin: bool = True) -> dict:
+def require_capability(capability_id: str, allow_legacy_admin: bool = False) -> dict:
     """Authorize a versioned research capability on the server."""
 
     from services.research_access_service import ResearchAccessError, assert_capability
@@ -342,6 +342,6 @@ def route_actor(*roles: str):
     """Resolve a role-gated route actor and its Flask error response."""
 
     try:
-        return require_role(*roles, allow_legacy_admin=True), None
+        return require_role(*roles, allow_legacy_admin=False), None
     except AuthError as exc:
         return None, auth_error_response(exc)

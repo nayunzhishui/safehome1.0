@@ -165,12 +165,38 @@ def _expand_result_row(row: dict, *, include_replay: bool = False) -> dict:
 
 
 def _find_worksheet(worksheet_id: str, include_disabled: bool = False, include_unapproved: bool = False) -> dict | None:
-    for worksheet in _worksheets():
-        if worksheet.get("id") == worksheet_id:
-            if not include_disabled and not include_unapproved and not _is_governed_for_user(worksheet):
-                return None
-            return worksheet
-    return None
+    db_query_failed = False
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM assessment_worksheets WHERE id = ?",
+                (worksheet_id,),
+            ).fetchone()
+    except Exception as exc:
+        db_query_failed = True
+        current_app.logger.exception("assessment_worksheet_db_load_failed")
+        if _governance_enforced():
+            raise RuntimeError("测评内容数据库不可用；治理环境禁止静默回退到另一数据源") from exc
+        row = None
+
+    if row is not None:
+        worksheet = _db_row_to_worksheet(row_to_dict(row))
+    elif db_query_failed:
+        worksheet = next(
+            (
+                item
+                for item in _load_payload().get("worksheets", [])
+                if item.get("id") == worksheet_id
+            ),
+            None,
+        )
+    else:
+        return None
+    if worksheet is None:
+        return None
+    if not include_disabled and not include_unapproved and not _is_governed_for_user(worksheet):
+        return None
+    return worksheet
 
 
 def user_visible_worksheets() -> list[dict]:

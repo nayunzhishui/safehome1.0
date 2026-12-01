@@ -10,6 +10,7 @@ from database import get_connection, json_loads, rows_to_dicts
 from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
 from routes.utils import ok
 from services.participant_exploratory_analysis_service import build_participant_exploratory_analysis
+from services.field_crypto_service import decrypt_diary_fields
 
 
 bp = Blueprint("general_growth", __name__, url_prefix="/api/growth")
@@ -183,7 +184,7 @@ def get_growth_overview():
             "summary": _short_text(item["event_description"]),
             "created_at": item["created_at"],
         }
-        for item in diaries
+        for item in map(decrypt_diary_fields, diaries)
     )
     timeline.extend(
         {

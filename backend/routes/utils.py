@@ -1,5 +1,7 @@
 """Small response and parsing helpers for route modules."""
 
+import hmac
+
 from flask import current_app, g, has_request_context, jsonify, request
 
 
@@ -31,7 +33,9 @@ def require_admin_token() -> str:
         raise ValueError("当前环境已停用 X-Admin-Token，请使用具名后台账号登录")
     admin_token = current_app.config.get("ADMIN_EXPORT_TOKEN")
     request_token = request.headers.get("X-Admin-Token", "")
-    if not admin_token or request_token != admin_token:
+    if not admin_token or not hmac.compare_digest(
+        str(request_token).encode("utf-8"), str(admin_token).encode("utf-8")
+    ):
         raise ValueError("后台操作需要有效的 X-Admin-Token")
     return "admin-token"
 

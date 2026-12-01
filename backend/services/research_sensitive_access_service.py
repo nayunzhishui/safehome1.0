@@ -7,9 +7,8 @@ returns minimized summaries rather than raw participant payloads.
 
 from __future__ import annotations
 
-import hashlib
-
 from database import get_connection, row_to_dict, rows_to_dicts, write_audit_log
+from services.field_crypto_service import anonymized_digest
 from services.participant_safeguard_service import (
     ParticipantSafeguardError,
     public_status,
@@ -28,7 +27,7 @@ EXPLICIT_RESEARCH_CONSENT_TYPE = "research_authorization"
 
 
 def _anonymous_subject_id(user_id: str) -> str:
-    return "anon_" + hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:12]
+    return "anon_" + anonymized_digest(user_id)[:12]
 
 
 def _latest_explicit_research_consent(conn, user_id: str) -> dict | None:

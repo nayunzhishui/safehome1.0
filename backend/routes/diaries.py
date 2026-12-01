@@ -2,7 +2,7 @@
 
 from flask import Blueprint, request
 
-from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import ensure_user, get_connection, new_id, now_iso, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
 from routes.utils import (
     admin_token_error_response,
@@ -13,6 +13,7 @@ from routes.utils import (
     require_fields,
 )
 from services.emotion_vocabulary_service import load_emotion_vocabulary
+from services.field_crypto_service import decrypt_diary_fields, encrypt_diary_fields
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.input_validation_service import InputValidationError, validate_diary_payload
 from services.unified_risk_engine import evaluate_and_persist
@@ -101,7 +102,7 @@ def create_diary():
                 return fail("idempotency_conflict", "该提交标识已用于另一份情绪记录。", status=409)
             if not reservation.created:
                 if reservation.response is not None:
-                    item = public_idempotent_resource(reservation.response)
+                    item = public_idempotent_resource(decrypt_diary_fields(reservation.response))
                     item["idempotency_replayed"] = True
                     return ok(item)
                 existing = conn.execute(
@@ -110,9 +111,10 @@ def create_diary():
                 ).fetchone()
                 if existing is None:
                     return fail("idempotency_state_conflict", "原提交结果不可用。", status=409)
-                item = public_idempotent_resource(row_to_dict(existing))
+                item = public_idempotent_resource(decrypt_diary_fields(existing))
                 item["idempotency_replayed"] = True
                 return ok(item)
+        stored_payload = encrypt_diary_fields(payload)
         conn.execute(
             """
             INSERT INTO emotion_diaries (
@@ -129,15 +131,15 @@ def create_diary():
                 payload.get("goal_id"),
                 payload.get("event_time"),
                 payload["scene"],
-                payload["event_description"],
+                stored_payload["event_description"],
                 payload["parent_emotion"],
                 payload["parent_emotion_intensity"],
                 payload.get("child_emotion"),
                 payload.get("child_emotion_intensity"),
-                payload.get("automatic_thought"),
-                payload.get("body_sensation"),
-                payload.get("behavior"),
-                payload.get("raw_text"),
+                stored_payload.get("automatic_thought"),
+                stored_payload.get("body_sensation"),
+                stored_payload.get("behavior"),
+                stored_payload.get("raw_text"),
                 submission_id or None,
                 request_hash,
                 timestamp,
@@ -145,7 +147,7 @@ def create_diary():
             ),
         )
         row = conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
-        item = public_idempotent_resource(row_to_dict(row))
+        item = public_idempotent_resource(decrypt_diary_fields(row))
         risk_assessment = evaluate_and_persist(conn, user_id, {
             "text": [payload.get(key) for key in (
                 "scene", "event_description", "automatic_thought", "behavior", "raw_text",
@@ -158,7 +160,7 @@ def create_diary():
             store_idempotency_response(
                 conn,
                 idempotency_record_id=reservation.id,
-                response=item,
+                response=encrypt_diary_fields(item),
                 response_status=201,
             )
         conn.commit()
@@ -237,4 +239,4 @@ def list_diaries():
                     (user_id, limit),
                 ).fetchall()
 
-    return ok({"items": [public_idempotent_resource(item) for item in rows_to_dicts(rows)]})
+    return ok({"items": [public_idempotent_resource(decrypt_diary_fields(item)) for item in rows]})

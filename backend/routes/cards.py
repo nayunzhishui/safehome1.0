@@ -5,7 +5,7 @@ from flask import Blueprint, current_app, request
 from routes.auth_utils import AuthError, auth_error_response, require_role
 from routes.utils import fail, ok, parse_bool, parse_int
 from services.card_service import get_card, list_cards, recommend_cards
-from services.content_map_service import CLINICAL_PREVIEW_BANNER
+from services.release_gate_service import CLINICAL_PREVIEW_BANNER
 from services.quick_card_service import QuickCardConfigError, load_quick_cards
 
 bp = Blueprint("cards", __name__, url_prefix="/api/cards")

@@ -44,6 +44,7 @@ from services.identity_lifecycle_service import (
     verify_merge,
 )
 from services.security_control_service import record_security_event
+from services.field_crypto_service import anonymized_digest
 
 try:
     from pymysql.err import IntegrityError as PyMySQLIntegrityError
@@ -93,6 +94,24 @@ def _public_user(row: dict) -> dict:
         "must_change_password": bool(row.get("must_change_password")),
         "auth_epoch": int(row.get("auth_epoch") or 0),
     }
+
+
+def _require_admin_operator(*, allow_legacy_admin: bool = False) -> dict:
+    try:
+        return require_role("admin", allow_legacy_admin=False)
+    except AuthError:
+        if not allow_legacy_admin or not request.headers.get("X-Admin-Token"):
+            raise
+        try:
+            actor_id = require_admin_token()
+        except ValueError as exc:
+            raise AuthError(str(exc), status=401) from exc
+        return {
+            "id": actor_id,
+            "role": "admin",
+            "source": "legacy_admin_token",
+            "legacy_auth": True,
+        }
 
 
 def _apply_pending_logout(conn, row: dict, payload: dict) -> tuple[bool, bool]:
@@ -493,7 +512,7 @@ def _normalize_phone_number(value: str) -> str:
 
 
 def _phone_hash(phone_number: str) -> str:
-    key = str(current_app.config["SECRET_KEY"]).encode("utf-8")
+    key = str(current_app.config["PHONE_HASH_PEPPER"]).encode("utf-8")
     message = f"safehome-phone-v1:{phone_number}".encode("utf-8")
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
@@ -699,7 +718,7 @@ def login():
                 "account_locked" if locked else "login_failed",
                 "high" if locked else "medium",
                 target_type="credential_hash",
-                target_id=hashlib.sha256(username.encode("utf-8")).hexdigest()[:16] if username else None,
+                target_id=anonymized_digest(username)[:16] if username else None,
                 metadata={"source": "password", "failure_count": failure_count},
             )
             if locked:
@@ -1344,11 +1363,11 @@ def bind_phone():
 
 @bp.post("/admin-create-account")
 def admin_create_account():
-    """管理员用 X-Admin-Token 创建任意角色账号（研究者/督导/管理员等）。"""
+    """具名 admin Bearer 创建任意角色账号；兼容明确的 X-Admin-Token 旧入口。"""
     try:
-        require_admin_token()
-    except ValueError as exc:
-        return fail("unauthorized", str(exc), status=401)
+        admin_actor = _require_admin_operator(allow_legacy_admin=True)
+    except AuthError as exc:
+        return auth_error_response(exc)
 
     payload = request.get_json(silent=True) or {}
     username = str(payload.get("username") or "").strip()
@@ -1483,7 +1502,7 @@ def admin_create_account():
         write_audit_log(
             conn,
             "account_credentials_rotated" if existing else "account_created",
-            "admin-token",
+            admin_actor["id"],
             "user",
             user_id,
             {"role": role, "existing": bool(existing)},
@@ -1566,9 +1585,9 @@ def change_password():
 @bp.post("/admin-accounts/<username>/unlock")
 def admin_unlock_account(username: str):
     try:
-        require_admin_token()
-    except ValueError as exc:
-        return fail("unauthorized", str(exc), status=401)
+        admin_actor = _require_admin_operator(allow_legacy_admin=True)
+    except AuthError as exc:
+        return auth_error_response(exc)
     normalized = str(username or "").strip()
     timestamp = now_iso()
     with get_connection() as conn:
@@ -1586,7 +1605,7 @@ def admin_unlock_account(username: str):
         write_audit_log(
             conn,
             "account_login_unlocked",
-            "admin-token",
+            admin_actor["id"],
             "user",
             row["id"],
             {"previous_failure_count": int(row["failed_login_count"] or 0)},
@@ -1615,9 +1634,9 @@ def _admin_account_status(row: dict) -> dict:
 @bp.get("/admin-accounts/<username>")
 def admin_verify_account(username: str):
     try:
-        require_admin_token()
-    except ValueError as exc:
-        return fail("unauthorized", str(exc), status=401)
+        _require_admin_operator(allow_legacy_admin=True)
+    except AuthError as exc:
+        return auth_error_response(exc)
     normalized = str(username or "").strip()
     with get_connection() as conn:
         row = conn.execute("SELECT * FROM users WHERE username = ?", (normalized,)).fetchone()
@@ -1629,9 +1648,9 @@ def admin_verify_account(username: str):
 @bp.post("/admin-accounts/<username>/revoke")
 def admin_revoke_account(username: str):
     try:
-        require_admin_token()
-    except ValueError as exc:
-        return fail("unauthorized", str(exc), status=401)
+        admin_actor = _require_admin_operator(allow_legacy_admin=True)
+    except AuthError as exc:
+        return auth_error_response(exc)
     normalized = str(username or "").strip()
     timestamp = now_iso()
     with get_connection() as conn:
@@ -1653,7 +1672,7 @@ def admin_revoke_account(username: str):
             write_audit_log(
                 conn,
                 "account_credentials_revoked",
-                "admin-token",
+                admin_actor["id"],
                 "user",
                 row["id"],
                 {"tokens_revoked": True},
@@ -1771,8 +1790,14 @@ def update_me():
     return ok({"user": _public_user(row_to_dict(row))})
 
 
-def _owner_claimed(conn) -> bool:
-    return conn.execute("SELECT id FROM audit_logs WHERE action = 'owner_claimed' LIMIT 1").fetchone() is not None
+def _owner_claimed(conn, *, include_lock: bool = True) -> bool:
+    if conn.execute("SELECT id FROM audit_logs WHERE action = 'owner_claimed' LIMIT 1").fetchone() is not None:
+        return True
+    if not include_lock:
+        return False
+    return conn.execute(
+        "SELECT slot FROM owner_claim_locks WHERE slot = 'primary_owner' LIMIT 1"
+    ).fetchone() is not None
 
 
 def _owner_claim_eligible(actor: dict) -> bool:
@@ -1811,7 +1836,8 @@ def claim_owner():
     if not _owner_claim_eligible(actor):
         return fail("forbidden", "请用微信登录的普通账号认领。", status=403)
     with get_connection() as conn:
-        if _owner_claimed(conn):
+        claimed = _owner_claimed(conn)
+        if claimed:
             return fail("owner_already_claimed", "管理员已经认领过了。", status=409)
     rate_decision = database_rate_limit(
         "owner-claim:" + hash_component(str(actor["id"]), salt="owner-claim"),
@@ -1836,7 +1862,18 @@ def claim_owner():
         )
         return fail("owner_claim_code_invalid", "认领码不对。", status=403)
     with get_connection() as conn:
-        if _owner_claimed(conn):
+        try:
+            conn.execute(
+                "INSERT INTO owner_claim_locks (slot, owner_user_id, claimed_at) VALUES (?, ?, ?)",
+                ("primary_owner", actor["id"], now_iso()),
+            )
+        except Exception as exc:
+            if not _is_wechat_identity_unique_conflict(exc):
+                raise
+            conn.rollback()
+            return fail("owner_already_claimed", "管理员已经认领过了。", status=409)
+        if _owner_claimed(conn, include_lock=False):
+            conn.rollback()
             return fail("owner_already_claimed", "管理员已经认领过了。", status=409)
         cursor = conn.execute(
             """

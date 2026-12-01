@@ -18,6 +18,7 @@ import re
 from typing import Callable
 
 from services.research_assessment_service import WorksheetLookup, answered_items, result_worksheet
+from services.field_crypto_service import decrypt_diary_fields
 
 
 @dataclass(frozen=True)
@@ -99,7 +100,7 @@ def record_text_rows(source: TextSource, rows, anonymize: Callable[[str], str]) 
     """One row per record that has any text: context columns, then masked text columns."""
     export = []
     for raw in rows:
-        row = dict(raw)
+        row = decrypt_diary_fields(raw) if source.table == "emotion_diaries" else dict(raw)
         texts: dict[str, str] = {}
         masked = 0
         for field in source.text_fields:
