@@ -2946,6 +2946,16 @@ h2.cp-card-title {
   gap: 14px;
 }
 
+.cp-grw-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--cp-line);
+}
+
 .cp-grw-kicker {
   display: inline-block;
   font-size: var(--cp-text-kicker);
@@ -3004,8 +3014,11 @@ h2.cp-card-title {
 
 .cp-grw-grid-4 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+  border-radius: 16px;
+  overflow: hidden;
 }
 
 .cp-grw-grid-2 {
@@ -3019,7 +3032,7 @@ h2.cp-card-title {
   background: var(--cp-surface);
   border: 1px solid var(--cp-line);
   border-radius: 18px;
-  padding: 20px 22px;
+  padding: 22px 24px;
   display: grid;
   gap: 12px;
 }
@@ -3051,12 +3064,33 @@ h2.cp-card-title {
 }
 
 .cp-grw-kpi {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
-  border-radius: 14px;
-  padding: 16px;
+  padding: 18px 20px;
+  border-right: 1px solid var(--cp-line);
   display: grid;
   gap: 6px;
+  align-content: start;
+}
+
+.cp-grw-kpi:last-child {
+  border-right: 0;
+}
+
+@media (max-width: 960px) {
+  .cp-grw-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cp-grw-kpi {
+    border-bottom: 1px solid var(--cp-line);
+  }
+
+  .cp-grw-kpi:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .cp-grw-kpi:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
 }
 
 .cp-grw-kpi__num {
@@ -3122,17 +3156,23 @@ h2.cp-card-title {
 }
 
 .cp-grw-subcard {
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--cp-line);
   display: grid;
   gap: 6px;
 }
 
+.cp-grw-subcard:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
 .cp-grw-subcard--accent {
+  padding: 10px 14px;
+  border-bottom: 0;
+  border-left: 3px solid var(--cp-primary);
+  border-radius: 0 10px 10px 0;
   background: var(--cp-mist);
-  border-color: var(--cp-mist-line);
 }
 
 .cp-grw-peer-chip {
