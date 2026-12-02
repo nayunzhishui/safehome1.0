@@ -65,12 +65,12 @@ const RESEARCH_METHOD_STEPS = [
     num: "04",
     title: "三层递进交付闭环",
     detail:
-      "依托 629 条零断链资料库（84 张训练卡、64 张知识卡、250 句说法、80 组急话换法、19 篇陪伴故事），按“5 秒分诊 3 分钟微动作 → 3/7 次模式图谱 → 4 周《松动完美》工坊”递进呈现。",
+      "依托 629 条零断链资料库（含 84 张训练卡、64 张知识卡、250 句说法、80 组急话换法、19 篇陪伴故事及配套研究证据等），按“5 秒分诊 3 分钟微动作 → 3/7 次模式图谱 → 4 周《松动完美》工坊”递进呈现。",
   },
 ] as const;
 
 const COOPERATION_BOUNDARIES = [
-  "不绑定人工个案督导或心理咨询，严守家庭自助微练习与专业医疗的清晰边界。",
+  "不绑定人工个案指导或心理咨询，严守家庭自助微练习与专业医疗的清晰边界。",
   "绝不向学校、社区或家长社群合作方回传任何家长个人记录、分诊分数或自评数据。",
   "全部兑换账号同等享有永久免费高危外部转介（12356 / 120 / 110 / 12338）与 7 天冷静期自助注销权。",
 ] as const;
@@ -124,34 +124,11 @@ function LineArrowIcon() {
   );
 }
 
-function ScanReticleIcon() {
-  return (
-    <svg
-      width="44"
-      height="44"
-      viewBox="0 0 44 44"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M6 14V8a2 2 0 0 1 2-2h6" />
-      <path d="M30 6h6a2 2 0 0 1 2 2v6" />
-      <path d="M38 30v6a2 2 0 0 1-2 2h-6" />
-      <path d="M14 38H8a2 2 0 0 1-2-2v-6" />
-      <rect x="15" y="15" width="14" height="14" rx="3" />
-      <path d="M22 19v6" />
-      <path d="M19 22h6" />
-    </svg>
-  );
-}
-
 export function LandingPage() {
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [heroTension, setHeroTension] = useState(6);
   const [breathRunning, setBreathRunning] = useState(false);
+  const [breathCompleted, setBreathCompleted] = useState(false);
   const [breathSecondsLeft, setBreathSecondsLeft] = useState(BREATH_TOTAL_SECONDS);
 
   const activeCluster = DEFAULT_TRIAGE_CLUSTERS[selectedIndex] || DEFAULT_TRIAGE_CLUSTERS[0];
@@ -163,16 +140,18 @@ export function LandingPage() {
   useEffect(() => {
     if (!breathRunning) return;
     const timer = window.setInterval(() => {
-      setBreathSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setBreathRunning(false);
-          return BREATH_TOTAL_SECONDS;
-        }
-        return prev - 1;
-      });
+      setBreathSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
   }, [breathRunning]);
+
+  useEffect(() => {
+    if (breathRunning && breathSecondsLeft === 0) {
+      setBreathRunning(false);
+      setBreathCompleted(true);
+      setBreathSecondsLeft(BREATH_TOTAL_SECONDS);
+    }
+  }, [breathRunning, breathSecondsLeft]);
 
   const elapsed = BREATH_TOTAL_SECONDS - breathSecondsLeft;
   const phaseSec = elapsed % BREATH_CYCLE_SECONDS;
@@ -181,7 +160,9 @@ export function LandingPage() {
     ? isInhale
       ? `慢慢吸气（${4 - phaseSec} 秒）`
       : `轻轻呼气（${BREATH_CYCLE_SECONDS - phaseSec} 秒）`
-    : "吸气 4 秒 · 缓慢呼气 6 秒";
+    : breathCompleted
+      ? "已完成 60 秒呼气，可以继续下面三步"
+      : "吸气 4 秒 · 缓慢呼气 6 秒";
   const breathBarPercent = breathRunning
     ? isInhale
       ? Math.round(((phaseSec + 1) / 4) * 100)
@@ -191,7 +172,33 @@ export function LandingPage() {
   function handleSelectCluster(index: number) {
     setSelectedIndex(index);
     setBreathRunning(false);
+    setBreathCompleted(false);
     setBreathSecondsLeft(BREATH_TOTAL_SECONDS);
+  }
+
+  function handleClusterKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex = index;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowRight":
+        nextIndex = (index + 1) % DEFAULT_TRIAGE_CLUSTERS.length;
+        break;
+      case "ArrowUp":
+      case "ArrowLeft":
+        nextIndex = (index - 1 + DEFAULT_TRIAGE_CLUSTERS.length) % DEFAULT_TRIAGE_CLUSTERS.length;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = DEFAULT_TRIAGE_CLUSTERS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    handleSelectCluster(nextIndex);
+    document.getElementById(`lp-cluster-tab-${DEFAULT_TRIAGE_CLUSTERS[nextIndex].cluster_id}`)?.focus();
   }
 
   function handleJumpToDemo(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -218,7 +225,7 @@ export function LandingPage() {
                   先给自己三分钟。
                 </h1>
                 <p className="lp-hero-lead">
-                  不必先读长篇育儿道理，也不必填冗长问卷。选一个眼下最耗神的家庭画面，拿到今晚唯一一件做得到的
+                  不必先读长篇育儿道理，也不必填冗长问卷。选一个眼下最耗神的家庭画面，拿到今晚就能落地的
                   3 分钟微动作，把紧绷慢慢放下来。
                 </p>
                 <div className="lp-hero-actions">
@@ -265,30 +272,43 @@ export function LandingPage() {
                         );
                       })}
                     </div>
+                    {selectedIndex >= 4 && (
+                      <p className="lp-phone-extra-note">当前预览：{activeCluster.button_label}</p>
+                    )}
                     <div className="lp-phone-step">
                       <span className="lp-num">02</span>
-                      <span className="lp-phone-step-label">滑一下此刻紧绷分（0–10）</span>
+                      <span className="lp-phone-step-label">滑一下此刻紧绷分</span>
+                      <span className="lp-phone-score">{heroTension} / 10</span>
                     </div>
-                    <div className="lp-phone-meter" aria-hidden="true">
-                      <span className="lp-phone-meter-fill" />
-                    </div>
-                    <div className="lp-phone-result">
-                      <span className="lp-phone-result-kicker">今晚唯一 1 张 3 分钟微卡</span>
-                      <strong>{activeCluster.micro_title}</strong>
-                      <p>{activeCluster.normalize_line}</p>
+                    <input
+                      type="range"
+                      min={0}
+                      max={10}
+                      step={1}
+                      value={heroTension}
+                      onChange={(e) => setHeroTension(Number(e.target.value))}
+                      aria-label="体验此刻紧绷分（0 到 10 分）"
+                      className="lp-phone-range"
+                    />
+                    <div className={`lp-phone-result${heroTension >= 8 ? " is-high" : ""}`}>
+                      <span className="lp-phone-result-kicker">
+                        {heroTension >= 8 ? "此刻紧绷分偏高 · 先稳住身体" : "今晚这一张 3 分钟微卡"}
+                      </span>
+                      <strong>{heroTension >= 8 ? "先做 60 秒 4-6 呼气着陆" : activeCluster.micro_title}</strong>
+                      <p>
+                        {heroTension >= 8
+                          ? "不急着讲道理或立刻处理问题，把呼吸放慢后再决定要不要进入今晚的微练习。"
+                          : activeCluster.normalize_line}
+                      </p>
                     </div>
                   </div>
                 </div>
 
                 <div className="lp-miniapp-card">
-                  <div className="lp-miniapp-scan" aria-hidden="true">
-                    <ScanReticleIcon />
-                    <span>小程序码</span>
-                  </div>
                   <div className="lp-miniapp-copy">
-                    <strong>微信搜一搜「心安处」 / 扫码进入小程序</strong>
+                    <strong>微信搜一搜「心安处」进入小程序</strong>
                     <p>
-                      日常 5 秒分诊、情绪温度计与 3/7 次《个人养育压力模式图谱》在微信小程序持续积累，永不清零。
+                      在微信小程序记录日常分诊、情绪温度与个人养育压力线索。
                     </p>
                     <AppLink className="lp-text-cta" to="/h5/triage">
                       先在网页体验完整移动分诊
@@ -305,10 +325,7 @@ export function LandingPage() {
         <section className="lp-screen" id="triage-demo" aria-labelledby="lp-demo-heading">
           <div className="lp-container">
             <header className="lp-section-head">
-              <div className="lp-kicker-row">
-                <span className="lp-num">01</span>
-                <span className="lp-eyebrow">10 秒免登录微试玩</span>
-              </div>
+              <span className="lp-eyebrow">10 秒免登录微试玩</span>
               <h2 id="lp-demo-heading" className="lp-section-title">
                 此刻哪件事最耗神？点选看今晚的 3 分钟微动作
               </h2>
@@ -326,9 +343,13 @@ export function LandingPage() {
                       key={cluster.cluster_id}
                       type="button"
                       role="tab"
+                      id={`lp-cluster-tab-${cluster.cluster_id}`}
+                      aria-controls="lp-demo-tabpanel"
                       aria-selected={isActive}
+                      tabIndex={isActive ? 0 : -1}
                       className={`lp-cluster-row${isActive ? " is-active" : ""}`}
                       onClick={() => handleSelectCluster(index)}
+                      onKeyDown={(event) => handleClusterKeyDown(event, index)}
                     >
                       <span className="lp-num">{cluster.index_label}</span>
                       <span className="lp-cluster-name">{cluster.button_label}</span>
@@ -340,7 +361,13 @@ export function LandingPage() {
                 })}
               </div>
 
-              <article className="lp-demo-card" aria-live="polite">
+              <article
+                className="lp-demo-card"
+                id="lp-demo-tabpanel"
+                role="tabpanel"
+                aria-labelledby={`lp-cluster-tab-${activeCluster.cluster_id}`}
+                aria-live="polite"
+              >
                 <div className="lp-demo-card-top">
                   <span className="lp-demo-scene">{activeCluster.button_label}</span>
                   <span className="lp-demo-duration">约 3 分钟 · 5 格轻练习</span>
@@ -367,6 +394,7 @@ export function LandingPage() {
                         if (breathRunning) {
                           setBreathRunning(false);
                         } else {
+                          setBreathCompleted(false);
                           setBreathSecondsLeft(BREATH_TOTAL_SECONDS);
                           setBreathRunning(true);
                         }
@@ -419,10 +447,7 @@ export function LandingPage() {
         <section className="lp-screen" id="trust" aria-labelledby="lp-trust-heading">
           <div className="lp-container">
             <header className="lp-section-head">
-              <div className="lp-kicker-row">
-                <span className="lp-num">02</span>
-                <span className="lp-eyebrow">循证底座与安全承诺</span>
-              </div>
+              <span className="lp-eyebrow">循证底座与安全承诺</span>
               <h2 id="lp-trust-heading" className="lp-section-title">
                 不制造焦虑，也不掩盖产品边界
               </h2>
@@ -448,7 +473,7 @@ export function LandingPage() {
               <summary className="lp-method-summary">
                 <div className="lp-method-summary-copy">
                   <span className="lp-method-kicker">研究与内容架构</span>
-                  <span className="lp-method-title">查看循证研究方法与内容构建路径</span>
+                  <span className="lp-method-title">查看循证研究方法与构建路径</span>
                 </div>
                 <span className="lp-method-chevron" aria-hidden="true">
                   <svg
@@ -515,10 +540,7 @@ export function LandingPage() {
         <section className="lp-screen" id="cooperation" aria-labelledby="lp-b2b-heading">
           <div className="lp-container">
             <header className="lp-section-head">
-              <div className="lp-kicker-row">
-                <span className="lp-num">03</span>
-                <span className="lp-eyebrow">轻 2B 校家社与家长社群合作</span>
-              </div>
+              <span className="lp-eyebrow">校家社与家长社群合作</span>
               <h2 id="lp-b2b-heading" className="lp-section-title">
                 面向学校、社区与家长社群的标准化轻交付
               </h2>
@@ -529,7 +551,7 @@ export function LandingPage() {
 
             <div className="lp-b2b-card">
               <div className="lp-b2b-col">
-                <span className="lp-eyebrow">01 · 标准化合作规格</span>
+                <span className="lp-eyebrow">标准化合作规格</span>
                 <div className="lp-b2b-specs">
                   <div className="lp-b2b-spec">
                     <strong className="lp-b2b-num">100–500 份</strong>
@@ -546,7 +568,7 @@ export function LandingPage() {
               </div>
 
               <div className="lp-b2b-col lp-b2b-col--right">
-                <span className="lp-eyebrow">02 · 合作边界与隐私承诺</span>
+                <span className="lp-eyebrow">合作边界与隐私承诺</span>
                 <ul className="lp-check-list">
                   {COOPERATION_BOUNDARIES.map((line) => (
                     <li key={line}>
@@ -557,7 +579,24 @@ export function LandingPage() {
                 </ul>
 
                 <details className="lp-b2b-details">
-                  <summary>查看合作对接流程与联系口径</summary>
+                  <summary>
+                    查看合作对接流程与联系口径
+                    <span className="lp-b2b-chevron" aria-hidden="true">
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        focusable="false"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </span>
+                  </summary>
                   <div className="lp-b2b-steps">
                     <p>
                       <span className="lp-num">01</span> 确定批次份数（100–500 份）与家长讲座时段。
