@@ -2251,6 +2251,141 @@ h2.cp-card-title {
   display: block;
 }
 
+.cp-chart-point {
+  cursor: pointer;
+}
+
+.cp-chart-point:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+/* ---------- Companion Workspace Semantic Helpers (Zero Inline Styles) ---------- */
+.cp-copy-flush {
+  margin: 0;
+}
+
+.cp-copy-body {
+  margin: 0;
+  font-size: var(--cp-text-body);
+  line-height: var(--cp-lh-body);
+  color: var(--cp-ink);
+}
+
+.cp-copy-soft {
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  line-height: 1.68;
+  color: var(--cp-ink-soft);
+}
+
+.cp-copy-danger {
+  color: var(--cp-danger-ink);
+}
+
+.cp-copy-success {
+  color: var(--cp-primary);
+}
+
+.cp-meta-tight {
+  margin-top: 2px;
+}
+
+.cp-meta-offset {
+  margin-top: 4px;
+}
+
+.cp-meta-nowrap {
+  flex-shrink: 0;
+}
+
+.cp-thermo-readout {
+  font-family: var(--cp-font-serif);
+  font-size: var(--cp-text-h2);
+  font-weight: var(--cp-fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-primary);
+}
+
+.cp-thermo-note {
+  color: var(--cp-ink-soft);
+}
+
+.cp-thermo-note.is-high {
+  color: var(--cp-warm-ink);
+  font-weight: var(--cp-fw-medium);
+}
+
+.cp-textarea--compact {
+  min-height: 84px;
+}
+
+.cp-card-compact {
+  padding: 12px 14px;
+}
+
+.cp-anchor-select {
+  width: 118px;
+}
+
+.cp-date-input {
+  width: auto;
+}
+
+.cp-diary-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cp-diary-group-label {
+  width: 78px;
+  flex-shrink: 0;
+  padding-top: 10px;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-diary-group-label--wide {
+  width: 90px;
+}
+
+.cp-diary-group-pills {
+  flex: 1 1 220px;
+}
+
+.cp-diary-custom-box {
+  margin-top: 6px;
+  padding: 14px;
+}
+
+.cp-diary-custom-input {
+  flex: 1 1 150px;
+  min-width: 140px;
+}
+
+.cp-diary-custom-select {
+  width: 156px;
+  flex-shrink: 0;
+}
+
+.cp-diary-card-cta {
+  margin-top: auto;
+}
+
+.cp-history-excerpt {
+  color: var(--cp-ink-soft);
+}
+
+.cp-history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cp-line);
+}
+
 /* ---------- Landing Page: 5-Screen Celadon Rice-Paper Editorial System (W5-02) ---------- */
 /* 参考 Apple Health / Calm / NHS Every Mind Matters / Stripe Editorial：
    100% --cp-* 变量，0 原始色值，0 渐变，0 非浮层大投影，桌面大留白 88px–104px，三断点 1200 / 768 / 430。 */
