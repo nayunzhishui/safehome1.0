@@ -9480,3 +9480,65 @@ h2.cp-card-title {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- P4-09c 情绪温度计去套框细线分节 ---------- */
+.cp-thermo-dims {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--cp-line);
+  border-bottom: 1px solid var(--cp-line);
+}
+
+.cp-thermo-dim {
+  padding: 14px 16px;
+  border-right: 1px solid var(--cp-line);
+  align-content: space-between;
+}
+
+.cp-thermo-dim:first-child {
+  padding-left: 0;
+}
+
+.cp-thermo-dim:last-child {
+  border-right: 0;
+  padding-right: 0;
+}
+
+.cp-thermo-band {
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--cp-line);
+  display: grid;
+  gap: 4px;
+}
+
+.cp-thermo-band:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.cp-thermo-band.is-current {
+  padding-left: 12px;
+  border-left: 3px solid var(--cp-primary);
+}
+
+.cp-thermo-band-current {
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary);
+}
+
+@media (max-width: 760px) {
+  .cp-thermo-dims {
+    grid-template-columns: 1fr;
+  }
+
+  .cp-thermo-dim {
+    padding: 12px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--cp-line);
+  }
+
+  .cp-thermo-dim:last-child {
+    border-bottom: 0;
+  }
+}

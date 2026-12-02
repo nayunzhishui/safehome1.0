@@ -395,8 +395,8 @@ export function CompanionThermometerPage() {
           ) : null}
 
           {/* 3 Dimension Sliders */}
-          <div className="cp-grid-3">
-            <div className="cp-card-soft cp-field">
+          <div className="cp-thermo-dims">
+            <div className="cp-thermo-dim cp-field">
               <div className="cp-row-between">
                 <label className="cp-label" htmlFor="thermo-valence">
                   情绪愉悦度
@@ -415,7 +415,7 @@ export function CompanionThermometerPage() {
               <span className="cp-help">1 很不舒服 → 10 很舒畅</span>
             </div>
 
-            <div className="cp-card-soft cp-field">
+            <div className="cp-thermo-dim cp-field">
               <div className="cp-row-between">
                 <label className="cp-label" htmlFor="thermo-arousal">
                   身体唤起度
@@ -431,10 +431,10 @@ export function CompanionThermometerPage() {
                 onChange={(e) => setArousalLevel(clampLevel(Number(e.target.value)))}
                 className="cp-range"
               />
-              <span className="cp-help">1 沉重发木 → 10 心跳紧绷</span>
+              <span className="cp-help">1 沉重 → 10 心跳紧绷</span>
             </div>
 
-            <div className="cp-card-soft cp-field">
+            <div className="cp-thermo-dim cp-field">
               <div className="cp-row-between">
                 <label className="cp-label" htmlFor="thermo-control">
                   此刻可控感
@@ -559,23 +559,26 @@ export function CompanionThermometerPage() {
                 </div>
               </div>
             ) : (
-              <div className="cp-stack-sm">
-                {anchorBands.map((band) => (
-                  <div
-                    key={`${band.min}-${band.max}`}
-                    className="cp-card-soft cp-card-compact"
-                  >
-                    <div className="cp-row-between">
-                      <strong>
-                        {band.min === band.max ? `${band.min} 分` : `${band.min} – ${band.max} 分`}
-                      </strong>
-                      {intensityLevel >= band.min && intensityLevel <= band.max ? (
-                        <span className="cp-badge cp-badge-green">当前所在档</span>
-                      ) : null}
+              <div className="cp-hairline-list">
+                {anchorBands.map((band) => {
+                  const isCurrent = intensityLevel >= band.min && intensityLevel <= band.max;
+                  return (
+                    <div
+                      key={`${band.min}-${band.max}`}
+                      className={`cp-thermo-band${isCurrent ? " is-current" : ""}`}
+                    >
+                      <div className="cp-row-between">
+                        <strong>
+                          {band.min === band.max ? `${band.min} 分` : `${band.min}–${band.max} 分`}
+                        </strong>
+                        {isCurrent ? (
+                          <span className="cp-thermo-band-current">当前所在档</span>
+                        ) : null}
+                      </div>
+                      <p className="cp-copy-soft cp-meta-tight">{band.label}</p>
                     </div>
-                    <p className="cp-copy-soft cp-meta-offset">{band.label}</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -818,8 +821,8 @@ export function CompanionThermometerPage() {
               <div className="cp-card-tint cp-stack-xs">
                 <div className="cp-row-between">
                   <strong>
-                    {selectedPoint.timeLabel} · 强度 {selectedPoint.record.intensity_level} / 10
-                    {selectedPoint.record.emotion_label ? ` · ${selectedPoint.record.emotion_label}` : ""}
+                    {selectedPoint.timeLabel} 强度 {selectedPoint.record.intensity_level} / 10
+                    {selectedPoint.record.emotion_label ? `（${selectedPoint.record.emotion_label}）` : ""}
                   </strong>
                   <span className="cp-help">
                     {[
@@ -828,7 +831,7 @@ export function CompanionThermometerPage() {
                       selectedPoint.record.control_level != null ? `可控 ${selectedPoint.record.control_level}` : "",
                     ]
                       .filter(Boolean)
-                      .join(" · ")}
+                      .join("，")}
                   </span>
                 </div>
                 {selectedPoint.record.brief_text ? (
@@ -843,7 +846,7 @@ export function CompanionThermometerPage() {
                   <div>
                     <strong>
                       强度 {rec.intensity_level} / 10
-                      {rec.emotion_label ? ` · ${rec.emotion_label}` : ""}
+                      {rec.emotion_label ? `（${rec.emotion_label}）` : ""}
                     </strong>
                     <p className="cp-help cp-meta-offset">
                       {[
@@ -852,7 +855,7 @@ export function CompanionThermometerPage() {
                         rec.control_level != null ? `可控 ${rec.control_level}` : "",
                       ]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join("，")}
                     </p>
                     {rec.brief_text ? (
                       <p className="cp-copy-soft cp-meta-offset">{rec.brief_text}</p>
