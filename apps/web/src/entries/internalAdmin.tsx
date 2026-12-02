@@ -15,7 +15,7 @@ import {
   saveAuthSession,
   type AuthUser,
 } from "../services/authState";
-import { internalRdApi, participantApi } from "../services/domainApi";
+import { participantApi } from "../services/domainApi";
 import { displayActorRole } from "../utils/displayLabels";
 import { isUnauthorized, type AppMode, type EntryProps } from "./entryTypes";
 import "../styles/admin-workbench.css";
@@ -231,16 +231,15 @@ function AccessDeniedPage({ path, allowedRoles, user }: { path: string; allowedR
 }
 
 export async function bootstrapEntry(): Promise<EntryProps> {
-  const showcase = await internalRdApi.getShowcaseAccess().catch(() => ({ enabled: false }));
   const token = getStoredAuthToken();
-  if (!token) return { initialAuthUser: null, showcaseEnabled: showcase.enabled };
+  if (!token) return { initialAuthUser: null, showcaseEnabled: false };
   try {
     const user = await participantApi.getCurrentUser();
     saveAuthSession(token, user);
-    return { initialAuthUser: user, showcaseEnabled: showcase.enabled };
+    return { initialAuthUser: user, showcaseEnabled: false };
   } catch (error) {
     if (isUnauthorized(error)) clearAuthSession();
-    return { initialAuthUser: null, showcaseEnabled: showcase.enabled };
+    return { initialAuthUser: null, showcaseEnabled: false };
   }
 }
 

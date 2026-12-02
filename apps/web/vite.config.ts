@@ -1,15 +1,15 @@
-// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-// 双构建模式物理隔离（W5-01 · 决策 4）：
-//   默认 / public-2c   → "@app-entry" = src/entries/public2c.tsx，产物 dist/
-//   --mode internal-admin（或环境变量 VITE_APP_MODE=internal-admin）→ src/entries/internalAdmin.tsx，产物 dist-admin/
-// 公网入口不导入任何后台页面，图表库只会出现在内部构建里。
+// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
+// 方案 B 统一全量入口构建：
+//   默认构建与 --mode internal-admin（或环境变量 VITE_APP_MODE=internal-admin）均指向
+//   "@app-entry" = src/entries/internalAdmin.tsx；
+//   默认构建输出 dist/，--mode internal-admin 输出 dist-admin/，保持与既有 CI 命令兼容。
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig(({ mode }) => {
   const isInternalAdmin = mode === "internal-admin" || process.env.VITE_APP_MODE === "internal-admin";
-  const entry = fileURLToPath(new URL(isInternalAdmin ? "./src/entries/internalAdmin.tsx" : "./src/entries/public2c.tsx", import.meta.url));
+  const entry = fileURLToPath(new URL("./src/entries/internalAdmin.tsx", import.meta.url));
 
   return {
     plugins: [react()],

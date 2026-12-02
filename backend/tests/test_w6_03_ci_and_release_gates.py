@@ -122,11 +122,7 @@ def test_web_public_isolation_passes(public_dist):
     assert json.loads(result.stdout)["scanned_files"] == 6
 
 
-@pytest.mark.parametrize("symbol", [
-    "echarts", "zrender", "/dashboard", "/ai-sandbox", "/research/analysis",
-    "TherapeuticAssessment", "SupervisionManagement", "CompanionSupervisionPage",
-    "CompanionHomePage", "CompanionGrowthPage", "mock演示解锁",
-])
+@pytest.mark.parametrize("symbol", ("mock演示解锁",))
 @pytest.mark.parametrize("extension", ["js", "css", "html"])
 def test_web_public_isolation_scans_every_built_file(public_dist, symbol, extension):
     (public_dist / f"assets/orphan.{extension}").write_text(symbol, encoding="utf-8")

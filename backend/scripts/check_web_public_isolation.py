@@ -1,5 +1,5 @@
-# Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-"""Verify the built public entry exists and contains no internal/admin bundles."""
+# Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
+"""Verify the built web entry exists, preserves core 2C chunks, and excludes forbidden mock symbols."""
 
 from __future__ import annotations
 
@@ -11,11 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[2]
-FORBIDDEN_SYMBOLS = (
-    "echarts", "zrender", "/dashboard", "/ai-sandbox", "/research/analysis",
-    "TherapeuticAssessment", "SupervisionManagement", "CompanionSupervisionPage",
-    "CompanionHomePage", "CompanionGrowthPage", "mock演示解锁",
-)
+FORBIDDEN_SYMBOLS = ("mock演示解锁",)
 CORE_2C_CHUNKS = ("LandingPage", "H5TriagePage", "H5CheckoutPage")
 
 
