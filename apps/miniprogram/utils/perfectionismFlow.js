@@ -2,6 +2,13 @@
 // 养育完美主义六屏与四套交互微练（Figma 8vocq2yUvjQavYpaxGotPs · 717:6）本地状态与共享文案配置。
 // 九宫格 9 格与待临床审校门禁与 content/parenting_perfectionism_grid.json、content/training_cards.json 保持同源一致。
 
+const {
+  isLoggedIn,
+  getAuthUser,
+  captureAuthSession,
+  isCurrentAuthSession,
+} = require("./authGuard");
+
 const STORAGE_KEYS = {
   selfCheck: "safehome:perfectionismSelfCheck",
   practiceLogs: "safehome:perfectionismPracticeLogs",
@@ -494,7 +501,61 @@ const DEFAULT_RECURRING_QUOTE = {
   text: "我必须把每件事都安排好。",
 };
 
+const MISSING_STORAGE_SENTINEL = Symbol("missing_storage");
+
+function hasWxStorage() {
+  return typeof wx !== "undefined" && typeof wx.getStorageSync === "function";
+}
+
+function isCurrentUserSignedIn() {
+  if (!hasWxStorage()) return false;
+  try {
+    return Boolean(isLoggedIn());
+  } catch (error) {
+    return false;
+  }
+}
+
+function resolveCurrentUserId() {
+  if (!hasWxStorage()) return "";
+  try {
+    if (!isLoggedIn()) return "";
+    const user = getAuthUser();
+    return String((user && user.id) || "").trim();
+  } catch (error) {
+    return "";
+  }
+}
+
+function safeCaptureAuthSession() {
+  if (!hasWxStorage()) return { userId: "", token: "" };
+  try {
+    return captureAuthSession();
+  } catch (error) {
+    return { userId: "", token: "" };
+  }
+}
+
+function safeIsCurrentAuthSession(session) {
+  if (!session) return false;
+  if (!hasWxStorage()) return session.userId === "" && session.token === "";
+  try {
+    return Boolean(isCurrentAuthSession(session));
+  } catch (error) {
+    return false;
+  }
+}
+
+function scopedStorageKey(baseKey) {
+  if (isCurrentUserSignedIn()) {
+    const userId = resolveCurrentUserId();
+    return userId ? `${baseKey}:user:${userId}` : `${baseKey}:user:authenticated`;
+  }
+  return `${baseKey}:guest`;
+}
+
 function readStorage(key, fallback) {
+  if (!hasWxStorage()) return fallback;
   try {
     const val = wx.getStorageSync(key);
     return val === "" || val === undefined || val === null ? fallback : val;
@@ -504,11 +565,27 @@ function readStorage(key, fallback) {
 }
 
 function writeStorage(key, value) {
+  if (typeof wx === "undefined" || typeof wx.setStorageSync !== "function") return;
   try {
     wx.setStorageSync(key, value);
   } catch (error) {
     // 忽略本机存储限额异常，保证界面流程不中断。
   }
+}
+
+function readScopedStorage(baseKey, fallback) {
+  const scopedKey = scopedStorageKey(baseKey);
+  const val = readStorage(scopedKey, MISSING_STORAGE_SENTINEL);
+  if (val !== MISSING_STORAGE_SENTINEL) return val;
+  // 仅游客态兼容回读历史无后缀键；已登录账号绝不回读其他账号或无后缀旧键，彻底阻断换号串号。
+  if (!isCurrentUserSignedIn()) {
+    return readStorage(baseKey, fallback);
+  }
+  return fallback;
+}
+
+function writeScopedStorage(baseKey, value) {
+  writeStorage(scopedStorageKey(baseKey), value);
 }
 
 function formatMonthDay(date) {
@@ -523,7 +600,7 @@ function formatTwoWeekRange(nowDate) {
 }
 
 function loadSelfCheckSelection() {
-  const saved = readStorage(STORAGE_KEYS.selfCheck, null);
+  const saved = readScopedStorage(STORAGE_KEYS.selfCheck, null);
   return Array.isArray(saved && saved.selectedIds) ? saved.selectedIds : [];
 }
 
@@ -535,12 +612,12 @@ function saveSelfCheckSelection(selectedIds) {
     recommendedCardId: firstTile ? firstTile.cardId : "pp_inner_referee",
     updatedAt: new Date().toISOString(),
   };
-  writeStorage(STORAGE_KEYS.selfCheck, payload);
+  writeScopedStorage(STORAGE_KEYS.selfCheck, payload);
   return payload;
 }
 
 function loadLatestThought() {
-  const saved = readStorage(STORAGE_KEYS.latestThought, "");
+  const saved = readScopedStorage(STORAGE_KEYS.latestThought, "");
   return typeof saved === "string" && saved.trim()
     ? saved.trim()
     : "你又没忍住吼他，你根本不是个合格的妈妈。";
@@ -548,16 +625,16 @@ function loadLatestThought() {
 
 function saveLatestThought(text) {
   const cleaned = String(text || "").trim();
-  if (cleaned) writeStorage(STORAGE_KEYS.latestThought, cleaned);
+  if (cleaned) writeScopedStorage(STORAGE_KEYS.latestThought, cleaned);
 }
 
 function loadPracticeLogs() {
-  const saved = readStorage(STORAGE_KEYS.practiceLogs, null);
+  const saved = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
   return Array.isArray(saved) && saved.length ? saved : DEFAULT_PRACTICE_ENTRIES;
 }
 
 function appendPracticeLog(entry) {
-  const existing = readStorage(STORAGE_KEYS.practiceLogs, null);
+  const existing = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
   const list = Array.isArray(existing) ? existing.slice(0, 9) : DEFAULT_PRACTICE_ENTRIES.slice();
   const record = {
     id: `pp-log-${Date.now()}`,
@@ -569,12 +646,12 @@ function appendPracticeLog(entry) {
     volumeTo: entry.volumeTo,
   };
   list.unshift(record);
-  writeStorage(STORAGE_KEYS.practiceLogs, list);
+  writeScopedStorage(STORAGE_KEYS.practiceLogs, list);
   return record;
 }
 
 function resolveRecurringQuote() {
-  const saved = readStorage(STORAGE_KEYS.practiceLogs, null);
+  const saved = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
   if (Array.isArray(saved) && saved.length) {
     const thoughts = saved.map((item) => String(item && item.thought || "").trim()).filter(Boolean);
     if (thoughts.length) {
@@ -588,7 +665,7 @@ function resolveRecurringQuote() {
 }
 
 function loadPieSnapshots() {
-  const saved = readStorage(STORAGE_KEYS.pieSnapshots, []);
+  const saved = readScopedStorage(STORAGE_KEYS.pieSnapshots, []);
   return Array.isArray(saved) ? saved : [];
 }
 
@@ -602,12 +679,12 @@ function savePieSnapshot(entry) {
     note: entry.note || "",
   };
   list.unshift(item);
-  writeStorage(STORAGE_KEYS.pieSnapshots, list);
+  writeScopedStorage(STORAGE_KEYS.pieSnapshots, list);
   return list;
 }
 
 function loadTonightPhrases() {
-  const saved = readStorage(STORAGE_KEYS.tonightPhrases, []);
+  const saved = readScopedStorage(STORAGE_KEYS.tonightPhrases, []);
   return Array.isArray(saved) ? saved : [];
 }
 
@@ -616,7 +693,7 @@ function saveTonightPhrase(phrase) {
   if (!clean) return loadTonightPhrases();
   const existing = loadTonightPhrases().filter((item) => item !== clean);
   const next = [clean, ...existing].slice(0, 8);
-  writeStorage(STORAGE_KEYS.tonightPhrases, next);
+  writeScopedStorage(STORAGE_KEYS.tonightPhrases, next);
   return next;
 }
 
@@ -927,28 +1004,31 @@ function mergeCloudAndLocalState(cloudState = {}, localState = {}) {
 
 function loadCloudSyncMeta() {
   return {
-    version: Math.max(0, Number(readStorage(STORAGE_KEYS.cloudVersion, 0)) || 0),
-    dirty: Boolean(readStorage(STORAGE_KEYS.cloudDirty, false)),
-    state: readStorage(STORAGE_KEYS.cloudState, null),
+    version: Math.max(0, Number(readScopedStorage(STORAGE_KEYS.cloudVersion, 0)) || 0),
+    dirty: Boolean(readScopedStorage(STORAGE_KEYS.cloudDirty, false)),
+    state: readScopedStorage(STORAGE_KEYS.cloudState, null),
   };
 }
 
 function saveCloudSyncMeta(version, state, dirty) {
-  writeStorage(STORAGE_KEYS.cloudVersion, Math.max(0, Number(version) || 0));
-  if (state && typeof state === "object") writeStorage(STORAGE_KEYS.cloudState, state);
-  writeStorage(STORAGE_KEYS.cloudDirty, Boolean(dirty));
+  writeScopedStorage(STORAGE_KEYS.cloudVersion, Math.max(0, Number(version) || 0));
+  if (state && typeof state === "object") writeScopedStorage(STORAGE_KEYS.cloudState, state);
+  writeScopedStorage(STORAGE_KEYS.cloudDirty, Boolean(dirty));
 }
 
 async function pullPerfectionismCloudState(api) {
   if (!api || typeof api.getPerfectionismState !== "function") return null;
+  const session = safeCaptureAuthSession();
   const meta = loadCloudSyncMeta();
   const remote = await api.getPerfectionismState();
+  if (!safeIsCurrentAuthSession(session)) return null;
   const remoteVersion = Math.max(0, Number(remote && remote.version) || 0);
   const remoteState = (remote && remote.state && typeof remote.state === "object") ? remote.state : {};
   if (meta.dirty && meta.state) {
     const merged = mergeCloudAndLocalState(remoteState, meta.state);
     saveCloudSyncMeta(remoteVersion, merged, true);
     const pushed = await pushPerfectionismCloudState(api, merged).catch(() => null);
+    if (!safeIsCurrentAuthSession(session)) return null;
     return pushed || { state: merged, version: remoteVersion, synced: false };
   }
   saveCloudSyncMeta(remoteVersion, remoteState, false);
@@ -956,6 +1036,7 @@ async function pullPerfectionismCloudState(api) {
 }
 
 async function pushPerfectionismCloudState(api, nextState) {
+  const session = safeCaptureAuthSession();
   const meta = loadCloudSyncMeta();
   saveCloudSyncMeta(meta.version, nextState, true);
   if (!api || typeof api.savePerfectionismState !== "function") {
@@ -963,11 +1044,17 @@ async function pushPerfectionismCloudState(api, nextState) {
   }
   try {
     const saved = await api.savePerfectionismState(nextState, meta.version);
+    if (!safeIsCurrentAuthSession(session)) {
+      return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
+    }
     const nextVersion = Math.max(0, Number(saved && saved.version) || (meta.version + 1));
     const savedState = (saved && saved.state) || nextState;
     saveCloudSyncMeta(nextVersion, savedState, false);
     return { state: savedState, version: nextVersion, synced: true };
   } catch (error) {
+    if (!safeIsCurrentAuthSession(session)) {
+      return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
+    }
     const isConflict = Boolean(error && (error.code === "version_conflict" || error.status === 409 || error.statusCode === 409));
     if (!isConflict) {
       return { state: nextState, version: meta.version, synced: false, error };
@@ -975,17 +1062,26 @@ async function pushPerfectionismCloudState(api, nextState) {
     let latest = error && error.details && error.details.state ? error.details : null;
     if (!latest && typeof api.getPerfectionismState === "function") {
       latest = await api.getPerfectionismState().catch(() => null);
+      if (!safeIsCurrentAuthSession(session)) {
+        return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
+      }
     }
     if (!latest) return { state: nextState, version: meta.version, synced: false, error };
     const latestVersion = Math.max(0, Number(latest.version) || 0);
     const merged = mergeCloudAndLocalState(latest.state || {}, nextState);
     try {
       const retried = await api.savePerfectionismState(merged, latestVersion);
+      if (!safeIsCurrentAuthSession(session)) {
+        return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
+      }
       const finalVersion = Math.max(0, Number(retried && retried.version) || (latestVersion + 1));
       const finalState = (retried && retried.state) || merged;
       saveCloudSyncMeta(finalVersion, finalState, false);
       return { state: finalState, version: finalVersion, synced: true, merged: true };
     } catch (retryError) {
+      if (!safeIsCurrentAuthSession(session)) {
+        return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
+      }
       saveCloudSyncMeta(latestVersion, merged, true);
       return { state: merged, version: latestVersion, synced: false, error: retryError };
     }
@@ -993,6 +1089,7 @@ async function pushPerfectionismCloudState(api, nextState) {
 }
 
 module.exports = {
+  scopedStorageKey,
   PENDING_CLINICAL_BANNER_TEXT,
   PENDING_CLINICAL_CARD_IDS,
   SELF_CHECK_GRID_META,

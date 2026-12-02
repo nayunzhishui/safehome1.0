@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 const { createSafeHomeApi } = require("../../services/api");
-const { isLoggedIn } = require("../../utils/authGuard");
+const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { joinRules, firstSentence } = require("../../utils/card-text");
 const {
   CHILD_STAGE_OPTIONS,
@@ -42,6 +42,27 @@ const {
 } = require("../../utils/companionGuides");
 
 const api = createSafeHomeApi();
+
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function navigateSafe(url) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 const LATEST_TRAINING_RECOMMENDATION_KEY = "safehome:latestTrainingRecommendation";
 const INTERNAL_TOKEN_RE = /(^|_)(SCS|RSCA|HPLP|PRFQ|RFQ|PSSS|student|self|scs|rsca|hplp|prfq|rfq|psss)(_|$)|^[a-z]+_[a-z0-9_]+$/;
 const PIE_CANVAS_SIZE = 240;
@@ -253,7 +274,7 @@ Page({
     safeExperimentOptions: initialStageProfile.safeExperiments,
     selectedSafeExpId: initialStageProfile.safeExperiments[0].id,
     worryScore: 7,
-    afterWorryScore: 3,
+    afterWorryScore: 0,
     afterWorrySet: false,
     worryText: initialStageProfile.safeExperiments[0].worry,
     actualText: "",
@@ -300,11 +321,12 @@ Page({
   cloudSyncTimer: null,
 
   onLoad(options = {}) {
+    this._disposed = false;
     this.refereeSpeaker = createGentleSpeaker();
     const pendingGate = canShowPendingClinicalContent();
-    const tagsText = decodeURIComponent(options.tags || "");
+    const tagsText = safeDecode(options.tags || "");
     const tags = tagsText ? tagsText.split(",").filter(Boolean) : [];
-    const cardIdsText = decodeURIComponent(options.card_ids || "");
+    const cardIdsText = safeDecode(options.card_ids || "");
     const rawCardIds = cardIdsText ? cardIdsText.split(",").filter(Boolean) : [];
     const wantsPerfectionismRoute = options.mode === "perfectionism"
       || rawCardIds.some((id) => isPendingClinicalCard(id));
@@ -314,13 +336,13 @@ Page({
       ? rawCardIds
       : rawCardIds.filter((id) => !isPendingClinicalCard(id));
     const librarySource = options.source === "library" && cardIds.length > 0;
-    const topic = librarySource ? decodeURIComponent(options.topic || "") || "全部练习" : "";
+    const topic = librarySource ? safeDecode(options.topic || "") || "全部练习" : "";
     const reasonText = !librarySource && cardIds.length ? storedAssessmentReason(cardIds) : "";
     const rawWorkshop = String(options.workshop || "").trim().toLowerCase();
     const mappedWorkshop = rawWorkshop === "cooling" ? "up" : rawWorkshop;
     const allowedWorkshops = ["referee", "pie", "experiment", "up"];
     const workshop = allowedWorkshops.includes(mappedWorkshop) ? mappedWorkshop : "referee";
-    const cohortParam = decodeURIComponent(options.cohortLabel || options.cohort || "").trim();
+    const cohortParam = safeDecode(options.cohortLabel || options.cohort || "").trim();
     const cohortLabel = cohortParam || "家长自我苛责专题";
     const resolvedStageId = options.stage ? saveChildStage(options.stage).id : loadChildStage();
     const stageProfile = getChildStageProfile(resolvedStageId);
@@ -335,7 +357,7 @@ Page({
         : (reasonText || formatRecommendationSource(tags, cardIds, topic)),
       librarySource,
       cardIds,
-      diaryId: decodeURIComponent(options.diary_id || ""),
+      diaryId: safeDecode(options.diary_id || ""),
       perfectionismGuidedMode: isPerfectionismRoute,
       cohortLabel,
       showPendingPreviewBanner: isPerfectionismRoute && pendingGate.showPreviewBanner,
@@ -355,6 +377,7 @@ Page({
       refereeThought: initialThought,
       pieSnapshots: loadPieSnapshots(),
     }, () => {
+      if (this._disposed) return;
       if (isPerfectionismRoute) {
         this.loadWorkshopGuideVideo(workshop);
         if (workshop === "pie") {
@@ -400,6 +423,8 @@ Page({
 
   onUnload() {
     this._disposed = true;
+    this._cardsLoadId = (this._cardsLoadId || 0) + 1;
+    this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this.cleanupTimersAndAudio();
   },
 
@@ -417,7 +442,12 @@ Page({
       this.flipTimer = null;
     }
     if (this.refereeSpeaker) {
+      if (this._disposed) {
+        this.refereeSpeaker.stop();
+        return;
+      }
       this.refereeSpeaker.stop((state) => {
+        if (this._disposed) return;
         this.setData({ refereeSpeaking: state.speaking, refereeSubtitle: state.subtitle });
       });
     }
@@ -438,11 +468,12 @@ Page({
   },
 
   async syncPerfectionismFromCloud() {
-    if (!isLoggedIn() || this._cloudPulling) return;
+    if (!isLoggedIn() || this._cloudPulling || this._disposed) return;
+    const session = captureAuthSession();
     this._cloudPulling = true;
     try {
       const result = await pullPerfectionismCloudState(api);
-      if (this._disposed || !result || !result.state) return;
+      if (this._disposed || !isCurrentAuthSession(session) || !result || !result.state) return;
       const remote = result.state;
       const patch = { cloudSyncNote: result.synced ? "已与云端同步" : "暂存本机，联网后自动同步" };
       const weights = remote.value_weights && typeof remote.value_weights === "object" ? remote.value_weights : null;
@@ -465,50 +496,66 @@ Page({
         patch.refereeKindReply = buildRefereeReply(vol);
       }
       this.setData(patch, () => {
-        if (this.data.activeWorkshop === "pie") this.refreshPieView();
+        if (!this._disposed && this.data.activeWorkshop === "pie") this.refreshPieView();
       });
     } catch (error) {
-      if (!this._disposed) this.setData({ cloudSyncNote: "暂存本机，稍后自动同步" });
+      if (!this._disposed && isCurrentAuthSession(session)) {
+        this.setData({ cloudSyncNote: "暂存本机，稍后自动同步" });
+      }
     } finally {
       this._cloudPulling = false;
     }
   },
 
   schedulePerfectionismSync() {
-    if (!this.data.perfectionismGuidedMode) return;
+    if (!this.data.perfectionismGuidedMode || this._disposed) return;
     if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
     this.cloudSyncTimer = setTimeout(async () => {
       this.cloudSyncTimer = null;
       if (this._disposed) return;
+      const session = captureAuthSession();
       const payload = this.buildCurrentCloudPayload();
-      if (!isLoggedIn()) {
-        await pushPerfectionismCloudState(null, payload);
-        if (!this._disposed) this.setData({ cloudSyncNote: "已暂存本机，登录后自动同步云端" });
-        return;
+      try {
+        if (!isLoggedIn()) {
+          await pushPerfectionismCloudState(null, payload);
+          if (!this._disposed && isCurrentAuthSession(session)) {
+            this.setData({ cloudSyncNote: "已暂存本机，登录后自动同步云端" });
+          }
+          return;
+        }
+        const res = await pushPerfectionismCloudState(api, payload);
+        if (this._disposed || !isCurrentAuthSession(session)) return;
+        this.setData({
+          cloudSyncNote: res && res.synced
+            ? (res.merged ? "已自动合并并同步至云端" : "已同步至云端")
+            : "暂存本机，联网后自动同步",
+        });
+      } catch (error) {
+        if (!this._disposed && isCurrentAuthSession(session)) {
+          this.setData({ cloudSyncNote: "暂存本机，联网后自动同步" });
+        }
       }
-      const res = await pushPerfectionismCloudState(api, payload);
-      if (this._disposed) return;
-      this.setData({
-        cloudSyncNote: res && res.synced
-          ? (res.merged ? "已自动合并并同步至云端" : "已同步至云端")
-          : "暂存本机，联网后自动同步",
-      });
     }, 900);
   },
 
   async loadWorkshopGuideVideo(workshop) {
+    if (this._disposed) return;
     const url = await fetchWorkshopVideoUrl(api, workshop).catch(() => "");
+    if (this._disposed) return;
     if (this.data.activeWorkshop === workshop) {
       this.setData({ currentGuideVideoUrl: url });
     }
   },
 
   async loadCards(tags, cardIds = []) {
+    const loadId = this._cardsLoadId = (this._cardsLoadId || 0) + 1;
+    if (this._disposed) return;
     const pendingGate = canShowPendingClinicalContent();
     this.setData({ loading: true, errorMessage: "", errorDetail: "", practiceMessage: "" });
 
     try {
       const result = cardIds.length ? await api.listCards() : await api.recommendCards({ tags, limit: 3 });
+      if (this._disposed || loadId !== this._cardsLoadId) return;
       const rawAllCards = result.items || [];
       const hadBlockedCardInResult = !pendingGate.allowed && rawAllCards.some((card) => isPendingClinicalCard(card));
       const allCards = pendingGate.allowed
@@ -544,6 +591,7 @@ Page({
         guidedDuration: (firstCard && firstCard.duration_minutes) || 3,
         loading: false,
       }, () => {
+        if (this._disposed || loadId !== this._cardsLoadId) return;
         if (shouldUseGuided) {
           this.loadWorkshopGuideVideo(this.data.activeWorkshop);
           if (this.data.activeWorkshop === "pie") {
@@ -552,6 +600,7 @@ Page({
         }
       });
     } catch (error) {
+      if (this._disposed || loadId !== this._cardsLoadId) return;
       this.setData({
         loading: false,
         errorMessage: (this.data.perfectionismGuidedMode || this.data.pendingReviewBlocked) ? "" : "训练卡暂时没有加载成功",
@@ -610,11 +659,13 @@ Page({
     const title = detail.title || event.currentTarget.dataset.title || "这张训练卡";
     const selectedCard = this.data.cards.find((card) => card.id === cardId);
     if (selectedCard) {
-      wx.setStorageSync("safehome:selectedTrainingCard", selectedCard);
+      try {
+        wx.setStorageSync("safehome:selectedTrainingCard", selectedCard);
+      } catch (error) {
+        // 忽略本机存储限额异常，继续跳转练习详情
+      }
     }
-    wx.navigateTo({
-      url: `/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}&card_title=${encodeURIComponent(title)}&diary_id=${encodeURIComponent(this.data.diaryId)}`,
-    });
+    navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}&card_title=${encodeURIComponent(title)}&diary_id=${encodeURIComponent(this.data.diaryId)}`);
   },
 
   toggleCardDetails(event) {
@@ -662,6 +713,7 @@ Page({
     const raw = String(event.currentTarget.dataset.workshop || "referee").trim().toLowerCase();
     const workshop = raw === "cooling" ? "up" : raw;
     if (workshop === this.data.activeWorkshop) return;
+    this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this.cleanupTimersAndAudio();
     if (this.data.activeWorkshop === "pie") {
       this.pieCanvasNode = null;
@@ -672,10 +724,12 @@ Page({
       activeWorkshop: workshop,
       currentGuide: WORKSHOP_GUIDES[workshop] || WORKSHOP_GUIDES.referee,
       currentGuideVideoUrl: "",
+      submittingFeedback: false,
       instantFeedbackMode: "",
       qualityCheck: {},
       instantFeedback: {},
     }, () => {
+      if (this._disposed) return;
       this.loadWorkshopGuideVideo(workshop);
       if (workshop === "pie") {
         this.refreshPieView();
@@ -703,9 +757,11 @@ Page({
   },
 
   toggleRefereeSpeech() {
+    if (this._disposed) return;
     if (!this.refereeSpeaker) this.refereeSpeaker = createGentleSpeaker();
     if (this.data.refereeSpeaking) {
       this.refereeSpeaker.stop((state) => {
+        if (this._disposed) return;
         this.setData({ refereeSpeaking: state.speaking, refereeSubtitle: state.subtitle });
       });
       return;
@@ -717,6 +773,7 @@ Page({
       audioUrl: "",
       text: spokenText,
       onStateChange: (state) => {
+        if (this._disposed) return;
         this.setData({
           refereeSpeaking: Boolean(state.speaking),
           refereeSubtitle: state.subtitle || "",
@@ -819,6 +876,7 @@ Page({
   },
 
   ensurePieCanvas2D(callback) {
+    if (this._disposed || this.data.activeWorkshop !== "pie") return;
     if (this.pieCanvasNode && this.pieCanvasCtx && this.pieCanvasRect) {
       if (typeof callback === "function") callback();
       return;
@@ -829,6 +887,7 @@ Page({
       .select("#valuePieCanvas")
       .fields({ node: true, size: true, rect: true })
       .exec((res) => {
+        if (this._disposed || this.data.activeWorkshop !== "pie") return;
         const entry = res && res[0];
         if (!entry || !entry.node) return;
         const width = Math.max(120, Math.round(entry.width || PIE_CANVAS_SIZE));
@@ -838,6 +897,7 @@ Page({
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
         const ctx = canvas.getContext("2d");
+        if (!ctx) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         this.pieCanvasNode = canvas;
         this.pieCanvasCtx = ctx;
@@ -1085,6 +1145,10 @@ Page({
     const isEase = this.data.pieMode === "ease";
     const key = isEase ? "easeSlices" : "nowSlices";
     const list = normalizePieSlices(this.data[key] || []);
+    if (list.length >= 7) {
+      wx.showToast({ title: "最多切分 7 块角色，可先合并两块", icon: "none" });
+      return false;
+    }
     if (list.some((item) => item.label === label)) {
       wx.showToast({ title: "圆盘里已有这一块", icon: "none" });
       return false;
@@ -1098,7 +1162,10 @@ Page({
     }));
     const patch = { [key]: next };
     if (isEase) patch.easeEdited = true;
-    this.setData(patch, () => this.refreshPieView());
+    this.setData(patch, () => {
+      this.refreshPieView();
+      this.schedulePerfectionismSync();
+    });
     return true;
   },
 
@@ -1160,6 +1227,7 @@ Page({
     if (isEase) patch.easeEdited = true;
     this.setData(patch, () => {
       this.refreshPieView();
+      this.schedulePerfectionismSync();
       wx.showToast({ title: "已合并为一块", icon: "none" });
     });
   },
@@ -1221,7 +1289,7 @@ Page({
       clearInterval(this.groundingTimer);
       this.groundingTimer = null;
     }
-    if (this.data.groundingRunning) {
+    if (!this._disposed && this.data.groundingRunning) {
       this.setData({ groundingRunning: false });
     }
   },
@@ -1234,6 +1302,11 @@ Page({
     const startSec = this.data.groundingLeft <= 0 ? 60 : this.data.groundingLeft;
     this.setData({ groundingRunning: true, groundingLeft: startSec });
     this.groundingTimer = setInterval(() => {
+      if (this._disposed) {
+        clearInterval(this.groundingTimer);
+        this.groundingTimer = null;
+        return;
+      }
       const next = this.data.groundingLeft - 1;
       if (next <= 0) {
         this.stopGroundingTimer();
@@ -1267,7 +1340,7 @@ Page({
       clearInterval(this.breathTimer);
       this.breathTimer = null;
     }
-    if (this.data.breathRunning) {
+    if (!this._disposed && this.data.breathRunning) {
       this.setData({ breathRunning: false, breathPhaseKind: "" });
     }
   },
@@ -1285,6 +1358,11 @@ Page({
       breathPhaseText: "慢慢吸气（4 秒）",
     });
     this.breathTimer = setInterval(() => {
+      if (this._disposed) {
+        clearInterval(this.breathTimer);
+        this.breathTimer = null;
+        return;
+      }
       const next = this.data.breathLeft - 1;
       if (next <= 0) {
         this.stopBreathTimer();
@@ -1322,8 +1400,9 @@ Page({
       selfKindText: flipFriendToSelf(this.data.friendComfortText),
     });
     this.flipTimer = setTimeout(() => {
-      this.setData({ flipTransitioning: false });
       this.flipTimer = null;
+      if (this._disposed) return;
+      this.setData({ flipTransitioning: false });
     }, 180);
   },
 
@@ -1449,19 +1528,22 @@ Page({
 
   async completePerfectionismPractice(forceArg) {
     const force = forceArg === true;
-    if (this.data.submittingFeedback) return;
+    if (this.data.submittingFeedback || this._disposed) return;
+    const workshop = this.data.activeWorkshop;
+    const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     const payload = this.buildWorkshopSubmissionPayload();
     this.setData({ submittingFeedback: true });
 
     try {
       const review = await requestWritingFeedback(api, {
-        kind: `pp_${this.data.activeWorkshop}`,
+        kind: `pp_${workshop}`,
         text: payload.text,
         scene: payload.scene,
         intensity: payload.intensity,
         thought: payload.thought,
         behavior: payload.behavior,
       });
+      if (this._disposed || reqId !== this._feedbackReqId || this.data.activeWorkshop !== workshop) return;
 
       if (review.crisisIntercept && review.safetyGuidance) {
         this.setData({
@@ -1488,24 +1570,32 @@ Page({
         feedbackBoundaryNote: review.boundaryNote,
       });
       wx.showToast({ title: "已记下这次尝试", icon: "none" });
+    } catch (error) {
+      if (!this._disposed && reqId === this._feedbackReqId && this.data.activeWorkshop === workshop) {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: (error && error.message) || "回应暂时未能生成，请稍后再试", icon: "none" });
+        }
+      }
     } finally {
-      this.setData({ submittingFeedback: false });
+      if (!this._disposed && reqId === this._feedbackReqId) {
+        this.setData({ submittingFeedback: false });
+      }
     }
   },
 
   goReviewPage() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/personalized-plan/index?tab=review" });
+    navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=review");
   },
 
   goDiary() {
-    wx.navigateTo({ url: "/pages/diary-form/index" });
+    navigateSafe("/pages/diary-form/index");
   },
 
   async submitTrainingFeedback(event) {
     const cardId = event.currentTarget.dataset.id || "";
     const evaluation = event.detail.evaluation;
     const card = this.data.cards.find((item) => item.id === cardId);
-    if (!card || this.data.feedbackEvaluationSaving) return;
+    if (!card || this.data.feedbackEvaluationSaving || this._disposed) return;
     this.setData({ feedbackEvaluationSaving: true });
     try {
       await api.createFeedbackLedgerEntry({
@@ -1515,6 +1605,7 @@ Page({
         evaluation,
         idempotency_key: `training:${cardId}:${Date.now()}`,
       });
+      if (this._disposed) return;
       let cards = this.data.cards.map((item) => ({
         ...item,
         feedbackEvaluation: item.id === cardId ? evaluation : item.feedbackEvaluation,
@@ -1530,9 +1621,13 @@ Page({
         icon: "none",
       });
     } catch (error) {
-      wx.showToast({ title: error.message || "暂时没能保存", icon: "none" });
+      if (!this._disposed) {
+        wx.showToast({ title: error.message || "暂时没能保存", icon: "none" });
+      }
     } finally {
-      this.setData({ feedbackEvaluationSaving: false });
+      if (!this._disposed) {
+        this.setData({ feedbackEvaluationSaving: false });
+      }
     }
   },
 });

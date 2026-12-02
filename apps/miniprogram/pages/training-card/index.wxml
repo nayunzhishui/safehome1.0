@@ -393,7 +393,7 @@
           </view>
           <view class="pp-volume">
             <text class="pp-volume__label">事后实际感受：{{afterWorrySet ? afterWorryScore + ' / 10' : '试做后可再拖动'}}</text>
-            <p3-intensity-slider min="0" max="10" value="{{afterWorryScore}}" aria-label="事后实际感受刻度" bind:change="onAfterWorryScoreChange" />
+            <p3-intensity-slider min="0" max="10" value="{{afterWorryScore}}" unset="{{!afterWorrySet}}" aria-label="事后实际感受刻度" bind:change="onAfterWorryScoreChange" />
           </view>
         </view>
 
@@ -444,7 +444,7 @@
           <safety-action-row marker="1" title="先给身体降一点温" text="情绪上头时先照顾呼吸和身体，不急着分析对错。" show-divider="{{false}}" />
           <view class="pp-volume">
             <text class="pp-volume__label">此刻情绪温度 {{upTemp}} / 10</text>
-            <p3-intensity-slider min="1" max="10" value="{{upTemp}}" aria-label="此刻情绪温度" bind:change="onUpTempChange" />
+            <p3-intensity-slider min="0" max="10" value="{{upTemp}}" aria-label="此刻情绪温度" bind:change="onUpTempChange" />
           </view>
 
           <!-- 情绪温度 ≥8 分自动切出 1 分钟着陆暂停 -->
