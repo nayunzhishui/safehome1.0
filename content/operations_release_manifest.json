@@ -5,8 +5,8 @@
     {
       "artifact_type": "content",
       "path": "content/training_cards.json",
-      "sha256": "dcce9a83201c5a179964d9555442e2a5eababa15a03ab5bce4e52e0572efb2aa",
-      "size_bytes": 589232
+      "sha256": "2c01b235a456739ac91d7f6e040793036ea62a160df57f48ace18ee19b66f72f",
+      "size_bytes": 599699
     },
     {
       "artifact_type": "content",
@@ -131,7 +131,7 @@
     {
       "artifact_type": "knowledge_index",
       "path": "content/operations_knowledge_index.json",
-      "sha256": "ceef5fa9cf7561ca5fec20b1c95bda5792e2c21f305b9f55443cf4180c89c5fe",
+      "sha256": "57b2b7afa08295b932f5110671bdc81b605785bb2c1a8ba23887e34c7c8365e6",
       "size_bytes": 12405
     },
     {
@@ -160,5 +160,5 @@
   "revision_policy": "never_edit_verified_package_create_new_version",
   "atomic_runtime_switch": true,
   "production_release_approved": false,
-  "manifest_hash": "abaeef403ec5098794d22e5860981c5cdb7084460fbaa4caae4a0414f07ec32d"
+  "manifest_hash": "a7c7d605613d7daf43237b1df5a16155bbf154fba48d1dab81dc501504a615b9"
 }
