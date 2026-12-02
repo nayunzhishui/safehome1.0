@@ -24,9 +24,13 @@ function isFuture(iso, ms) {
 }
 
 function laterIso(a, b) {
-  if (!a) return b || "";
-  if (!b) return a;
-  return Date.parse(b) > Date.parse(a) ? b : a;
+  const ta = a ? Date.parse(a) : NaN;
+  const tb = b ? Date.parse(b) : NaN;
+  const validA = Number.isFinite(ta);
+  const validB = Number.isFinite(tb);
+  if (!validA) return validB ? b : "";
+  if (!validB) return a;
+  return tb > ta ? b : a;
 }
 
 function readStore() {
@@ -37,7 +41,7 @@ function readStore() {
   } catch (error) {
     stored = null;
   }
-  memoryState = stored && typeof stored === "object" ? stored : {};
+  memoryState = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
   return memoryState;
 }
 

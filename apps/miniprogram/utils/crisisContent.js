@@ -30,8 +30,17 @@ const PROBE_OPTIONS = { now: "2026-01-01T00:00:00.000Z", state: {} };
 const viewCache = {};
 let confirmationCache = null;
 
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
 function normalizeSubtype(raw) {
-  const value = String(raw || "").trim();
+  const value = safeDecode(raw).trim();
   if (!value) return DEFAULT_SUBTYPE;
   const upper = value.toUpperCase();
   for (let i = 0; i < SUBTYPE_TABS.length; i += 1) {
@@ -52,25 +61,49 @@ function hotlineView(item) {
   };
 }
 
+function buildFallbackCrisisView(subtype) {
+  const source = rules.OFFICIAL_HOTLINES_DK09 && typeof rules.OFFICIAL_HOTLINES_DK09 === "object"
+    ? Object.values(rules.OFFICIAL_HOTLINES_DK09)
+    : [];
+  const hotlines = source.filter((item) => item && item.number).map(hotlineView);
+  return {
+    subtype,
+    headline: "请把人身安全放在第一位，立刻联系现实帮助",
+    banner: "本工具不提供实时人工危机干预。请先离开冲突或危险现场，确保自己和孩子安全，并直接联系身边可信赖的人或拨打下方官方求助热线。",
+    steps: [
+      "先离开冲突或危险现场，确认自己与孩子处于安全空间。",
+      "直接拨打下方官方求助电话，或联系身边可信赖的家人、朋友与社区人员到场陪伴。",
+      "此刻不需要完成任何记录或练习，先把当下安全与专业求助放在第一位。",
+    ],
+    primary: hotlines[0] || { number: "", dial: "", name: "官方求助热线", hours: "", summary: "", note: "" },
+    hotlines,
+    disclaimer: rules.SHORT_DISCLAIMER || "",
+  };
+}
+
 function getCrisisView(rawSubtype) {
   const subtype = normalizeSubtype(rawSubtype);
   if (viewCache[subtype]) return viewCache[subtype];
-  const result = rules.evaluateOfflineRisk(SUBTYPE_PROBES[subtype], PROBE_OPTIONS);
-  if (result.risk_subtype !== subtype || !result.hotlines_ordered.length) {
-    throw new Error(`危机规则包子轨不一致：${subtype}`);
+  try {
+    const result = rules.evaluateOfflineRisk(SUBTYPE_PROBES[subtype], PROBE_OPTIONS);
+    if (!result || result.risk_subtype !== subtype || !Array.isArray(result.hotlines_ordered) || !result.hotlines_ordered.length) {
+      return buildFallbackCrisisView(subtype);
+    }
+    const hotlines = result.hotlines_ordered.map(hotlineView);
+    const view = {
+      subtype,
+      headline: result.headline,
+      banner: result.safe_response,
+      steps: Array.isArray(result.immediate_steps) ? result.immediate_steps.slice(0, 3) : [],
+      primary: hotlines[0],
+      hotlines,
+      disclaimer: rules.SHORT_DISCLAIMER,
+    };
+    viewCache[subtype] = view;
+    return view;
+  } catch (error) {
+    return buildFallbackCrisisView(subtype);
   }
-  const hotlines = result.hotlines_ordered.map(hotlineView);
-  const view = {
-    subtype,
-    headline: result.headline,
-    banner: result.safe_response,
-    steps: result.immediate_steps.slice(0, 3),
-    primary: hotlines[0],
-    hotlines,
-    disclaimer: rules.SHORT_DISCLAIMER,
-  };
-  viewCache[subtype] = view;
-  return view;
 }
 
 function getSubtypeTabs(activeSubtype) {
@@ -87,7 +120,13 @@ function getConfirmationCard() {
 }
 
 function showToast(title) {
-  if (typeof wx !== "undefined" && typeof wx.showToast === "function") wx.showToast({ title, icon: "none" });
+  try {
+    if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+      wx.showToast({ title, icon: "none" });
+    }
+  } catch (error) {
+    // 忽略受限运行时 toast 异常
+  }
 }
 
 function copyNumber(number) {
@@ -95,14 +134,18 @@ function copyNumber(number) {
     showToast(`请拨打 ${number}`);
     return;
   }
-  wx.setClipboardData({
-    data: number,
-    success: () => showToast(`已复制号码 ${number}`),
-    fail: () => showToast(`请拨打 ${number}`),
-  });
+  try {
+    wx.setClipboardData({
+      data: number,
+      success: () => showToast(`已复制号码 ${number}`),
+      fail: () => showToast(`请拨打 ${number}`),
+    });
+  } catch (error) {
+    showToast(`请拨打 ${number}`);
+  }
 }
 
-// 直接拨号；拨号失败（含设备不支持）自动复制号码并轻提示。
+// 直接拨号；拨号失败（非用户主动取消）自动复制号码并轻提示。
 function dialNumber(rawNumber) {
   const number = String(rawNumber || "").replace(/[^\d]/g, "");
   if (!number) return;
@@ -110,7 +153,17 @@ function dialNumber(rawNumber) {
     copyNumber(number);
     return;
   }
-  wx.makePhoneCall({ phoneNumber: number, fail: () => copyNumber(number) });
+  try {
+    wx.makePhoneCall({
+      phoneNumber: number,
+      fail: (err) => {
+        if (err && /cancel/i.test(String(err.errMsg || ""))) return;
+        copyNumber(number);
+      },
+    });
+  } catch (error) {
+    copyNumber(number);
+  }
 }
 
 module.exports = {

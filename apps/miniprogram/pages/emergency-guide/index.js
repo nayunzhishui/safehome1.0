@@ -5,7 +5,12 @@ const { getCrisisView, getSubtypeTabs, normalizeSubtype, dialNumber } = require(
 const safetyState = require("../../utils/safetyState");
 
 function buildData(subtype) {
-  const view = getCrisisView(subtype);
+  let view;
+  try {
+    view = getCrisisView(subtype);
+  } catch (error) {
+    view = getCrisisView("");
+  }
   return {
     subtype: view.subtype,
     tabs: getSubtypeTabs(view.subtype),
@@ -21,11 +26,17 @@ function buildData(subtype) {
 Page({
   data: buildData(""),
 
-  onLoad(options) {
+  onLoad(options = {}) {
     const subtype = normalizeSubtype(options && options.subtype);
     this.setData(buildData(subtype));
     // 进入危机页即进入当次商业熔断：本次使用期间任何付费面板都不再弹出。
-    safetyState.suppressCurrentSession("emergency_guide_visit");
+    try {
+      if (safetyState && typeof safetyState.suppressCurrentSession === "function") {
+        safetyState.suppressCurrentSession("emergency_guide_visit");
+      }
+    } catch (error) {
+      // 忽略异常，优先确保危机页正常展示
+    }
   },
 
   switchSubtype(event) {
@@ -35,7 +46,9 @@ Page({
   },
 
   dialPrimary() {
-    dialNumber(this.data.primary.dial);
+    if (this.data.primary && this.data.primary.dial) {
+      dialNumber(this.data.primary.dial);
+    }
   },
 
   dialHotline(event) {
@@ -43,10 +56,43 @@ Page({
   },
 
   openResources() {
-    wx.navigateTo({ url: `/pages/emergency-resources/index?subtype=${encodeURIComponent(this.data.subtype)}` });
+    const url = `/pages/emergency-resources/index?subtype=${encodeURIComponent(this.data.subtype)}`;
+    wx.navigateTo({
+      url,
+      fail: () => {
+        if (typeof wx.redirectTo === "function") {
+          wx.redirectTo({
+            url,
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "请直接拨打上方官方求助电话", icon: "none" });
+              }
+            },
+          });
+        } else if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "请直接拨打上方官方求助电话", icon: "none" });
+        }
+      },
+    });
   },
 
   goHome() {
-    wx.reLaunch({ url: "/pages/home/index" });
+    wx.reLaunch({
+      url: "/pages/home/index",
+      fail: () => {
+        if (typeof wx.switchTab === "function") {
+          wx.switchTab({
+            url: "/pages/home/index",
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" });
+              }
+            },
+          });
+        } else if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" });
+        }
+      },
+    });
   },
 });

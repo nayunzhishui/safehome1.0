@@ -10,16 +10,27 @@ const RESOURCES = [
 ];
 
 function buildData(subtype) {
-  const view = getCrisisView(subtype);
+  let view;
+  try {
+    view = getCrisisView(subtype);
+  } catch (error) {
+    view = getCrisisView("");
+  }
   return { subtype: view.subtype, hotlines: view.hotlines, resources: RESOURCES, disclaimer: view.disclaimer };
 }
 
 Page({
   data: buildData(""),
 
-  onLoad(options) {
+  onLoad(options = {}) {
     this.setData(buildData(normalizeSubtype(options && options.subtype)));
-    safetyState.suppressCurrentSession("emergency_resources_visit");
+    try {
+      if (safetyState && typeof safetyState.suppressCurrentSession === "function") {
+        safetyState.suppressCurrentSession("emergency_resources_visit");
+      }
+    } catch (error) {
+      // 忽略异常，优先确保求助资源页正常展示
+    }
   },
 
   dialHotline(event) {
@@ -27,6 +38,23 @@ Page({
   },
 
   goGuide() {
-    wx.navigateTo({ url: `/pages/emergency-guide/index?subtype=${encodeURIComponent(this.data.subtype)}` });
+    const url = `/pages/emergency-guide/index?subtype=${encodeURIComponent(this.data.subtype)}`;
+    wx.navigateTo({
+      url,
+      fail: () => {
+        if (typeof wx.redirectTo === "function") {
+          wx.redirectTo({
+            url,
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "请直接拨打上方官方求助电话", icon: "none" });
+              }
+            },
+          });
+        } else if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "请直接拨打上方官方求助电话", icon: "none" });
+        }
+      },
+    });
   },
 });
