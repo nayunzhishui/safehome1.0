@@ -11,10 +11,18 @@ function formatSavedAt(timestamp) {
   return `草稿已于 ${`${date.getHours()}`.padStart(2, "0")}:${`${date.getMinutes()}`.padStart(2, "0")} 保存在本机`;
 }
 
+function readCurrentOwnerId() {
+  try {
+    return String((wx.getStorageSync("auth_user") || {}).id || "");
+  } catch (error) {
+    return "";
+  }
+}
+
 function createResilientForm({ storageKey, fields, submissionPrefix, hasContent }) {
-  const ownerId = String((wx.getStorageSync("auth_user") || {}).id || "");
+  const ownerId = readCurrentOwnerId();
   const scopedStorageKey = `${storageKey}:user:${encodeURIComponent(ownerId)}`;
-  const isOwner = () => !!ownerId && String((wx.getStorageSync("auth_user") || {}).id || "") === ownerId;
+  const isOwner = () => !!ownerId && readCurrentOwnerId() === ownerId;
   let timer = null;
   let currentSubmissionId = createSubmissionId(submissionPrefix);
 

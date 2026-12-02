@@ -1,8 +1,57 @@
 const { captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { createSafeHomeApi } = require("../../services/api");
+const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
 const LATEST_TRAINING_RECOMMENDATION_KEY = "safehome:latestTrainingRecommendation";
+
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function removeStorageSafe(key) {
+  try {
+    wx.removeStorageSync(key);
+  } catch (error) {
+    // 忽略本机存储清理异常
+  }
+}
+
+function writeStorageSafe(key, value) {
+  try {
+    wx.setStorageSync(key, value);
+  } catch (error) {
+    // 忽略本机存储限额异常
+  }
+}
+
+function navigateSafe(url, { fallbackRedirect = false } = {}) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+            }
+          },
+        });
+        return;
+      }
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 
 Page({
   onShow() {
@@ -34,8 +83,9 @@ Page({
     feedbackEvaluationSaving: false,
   },
 
-  onLoad(options) {
-    const diaryId = decodeURIComponent(options.diary_id || "");
+  onLoad(options = {}) {
+    this._consentDisposed = false;
+    const diaryId = safeDecode((options && options.diary_id) || "");
     this.setData({ diaryId });
     this.loadFeedback(diaryId);
   },
@@ -67,9 +117,13 @@ Page({
       const trainingRecommendation = this.buildTrainingRecommendation(feedback, canShowTraining);
       const recommendedTrainings = this.buildRecommendedTrainings(trainingRecommendation, cards);
       if (isHighRisk) {
-        wx.removeStorageSync(LATEST_TRAINING_RECOMMENDATION_KEY);
-        wx.removeStorageSync("safehome:threeDayLightPlan");
+        safetyState.applyRiskAssessment(feedback.risk_assessment || { risk_tier: "high" });
+        removeStorageSafe(LATEST_TRAINING_RECOMMENDATION_KEY);
+        removeStorageSafe("safehome:threeDayLightPlan");
       } else {
+        if (feedback && feedback.risk_assessment) {
+          safetyState.applyRiskAssessment(feedback.risk_assessment);
+        }
         this.saveLatestTrainingRecommendation(trainingRecommendation, recommendedTrainings);
       }
       this.setData({
@@ -200,7 +254,7 @@ Page({
       return;
     }
 
-    wx.setStorageSync(LATEST_TRAINING_RECOMMENDATION_KEY, {
+    writeStorageSafe(LATEST_TRAINING_RECOMMENDATION_KEY, {
       sourceType: "diary",
       sourceTitle: "情绪日记今日建议",
       reason: rule.reason || "",
@@ -228,7 +282,7 @@ Page({
   async submitFeedbackEvaluation(event) {
     const evaluation = event.detail.evaluation;
     const feedback = this.data.feedback;
-    if (!feedback || !feedback.id || this.data.feedbackEvaluationSaving) return;
+    if (!feedback || !feedback.id || this.data.feedbackEvaluationSaving || this._consentDisposed) return;
     this.setData({ feedbackEvaluationSaving: true });
     try {
       await api.createFeedbackLedgerEntry({
@@ -238,17 +292,22 @@ Page({
         evaluation,
         idempotency_key: `instant:${feedback.id}:${Date.now()}`,
       });
+      if (this._consentDisposed) return;
       this.setData({ feedbackEvaluation: evaluation });
       wx.showToast({ title: evaluation === "uncomfortable" ? "已记录并等待人工复核" : "已记录你的核对", icon: "none" });
     } catch (error) {
-      wx.showToast({ title: error.message || "暂时没能保存", icon: "none" });
+      if (!this._consentDisposed) {
+        wx.showToast({ title: error.message || "暂时没能保存", icon: "none" });
+      }
     } finally {
-      this.setData({ feedbackEvaluationSaving: false });
+      if (!this._consentDisposed) {
+        this.setData({ feedbackEvaluationSaving: false });
+      }
     }
   },
 
   goToDiaryForm() {
-    wx.navigateTo({ url: "/pages/diary-form/index" });
+    navigateSafe("/pages/diary-form/index");
   },
 
   handleFeedbackStateAction() {
@@ -271,12 +330,10 @@ Page({
     const tags = this.data.feedback && this.data.feedback.tags ? this.data.feedback.tags : [];
     const rule = this.data.trainingRecommendation || {};
     const cardIds = Array.isArray(rule.recommended_card_ids) ? rule.recommended_card_ids.join(",") : "";
-    wx.navigateTo({
-      url: `/pages/training-card/index?tags=${encodeURIComponent(tags.join(","))}&card_ids=${encodeURIComponent(cardIds)}&diary_id=${encodeURIComponent(this.data.diaryId)}`,
-    });
+    navigateSafe(`/pages/training-card/index?tags=${encodeURIComponent(tags.join(","))}&card_ids=${encodeURIComponent(cardIds)}&diary_id=${encodeURIComponent(this.data.diaryId)}`);
   },
 
   openEmergencyGuide() {
-    wx.navigateTo({ url: "/pages/emergency-guide/index" });
+    navigateSafe("/pages/emergency-guide/index", { fallbackRedirect: true });
   },
 });

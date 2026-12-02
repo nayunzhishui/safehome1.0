@@ -3,6 +3,24 @@ const { ensureServiceConsent, finishServiceConsent } = require("../../utils/serv
 const { joinRules } = require("../../utils/card-text");
 const api = createSafeHomeApi();
 
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function readStorageSafe(key, fallback = null) {
+  try {
+    const value = wx.getStorageSync(key);
+    return value === undefined || value === null || value === "" ? fallback : value;
+  } catch (error) {
+    return fallback;
+  }
+}
+
 // Legacy navigation IDs select a real card; they never provide fallback content.
 const TASK_CARD_IDS = {
   emotion_education: "emotion_naming", emotion_awareness: "emotion_naming",
@@ -19,17 +37,20 @@ Page({
     serviceEntryError: "",
   },
   onLoad(options = {}) {
-    this._cardId = decodeURIComponent(options.card_id || "") || TASK_CARD_IDS[decodeURIComponent(options.id || "")] || "";
-    this.setData({ diaryId: decodeURIComponent(options.diary_id || "") });
+    this._consentDisposed = false;
+    this._cardId = safeDecode(options.card_id || "") || TASK_CARD_IDS[safeDecode(options.id || "")] || "";
+    this.setData({ diaryId: safeDecode(options.diary_id || "") });
   },
   onShow() {
     this._hidden = false;
-    this._userId = (wx.getStorageSync("auth_user") || {}).id;
-    this._token = wx.getStorageSync("auth_token");
+    this._userId = (readStorageSafe("auth_user", null) || {}).id;
+    this._token = readStorageSafe("auth_token", "");
     return this.loadTask();
   },
   isCurrentAccount() {
-    return !this._hidden && !this._consentDisposed && this._userId === (wx.getStorageSync("auth_user") || {}).id && this._token === wx.getStorageSync("auth_token");
+    return !this._hidden && !this._consentDisposed
+      && this._userId === (readStorageSafe("auth_user", null) || {}).id
+      && this._token === readStorageSafe("auth_token", "");
   },
   async loadTask() {
     const requestId = this._requestId = (this._requestId || 0) + 1;
@@ -64,8 +85,32 @@ Page({
     this.setData({ task: null, serviceReady: false, reflection: "", emotionLevel: 5 });
   },
   onUnload() { this._consentDisposed = true; this.onHide(); },
-  goBack() { wx.navigateBack(); },
-  returnToPrivacyHome() { wx.switchTab({ url: "/pages/home/index" }); },
+  goBack() {
+    wx.navigateBack({
+      fail: () => {
+        if (typeof wx.switchTab === "function") {
+          wx.switchTab({
+            url: "/pages/training/index",
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+              }
+            },
+          });
+        }
+      },
+    });
+  },
+  returnToPrivacyHome() {
+    wx.switchTab({
+      url: "/pages/home/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+        }
+      },
+    });
+  },
   onServiceConsent(event) { finishServiceConsent(this, !!event.detail.agreed); },
   async beginReflection() {
     if (!this.data.task || !this.isCurrentAccount() || this._consentPending) return;
@@ -93,7 +138,14 @@ Page({
       if (!await this.loadTask()) return;
       const task = this.data.task;
       const diaryQuery = this.data.diaryId ? `&diary_id=${encodeURIComponent(this.data.diaryId)}` : "";
-      wx.navigateTo({ url: `/subpackages/tools/pages/checkin/index?card_id=${encodeURIComponent(task.cardId)}&card_title=${encodeURIComponent(task.title)}${diaryQuery}` });
+      wx.navigateTo({
+        url: `/subpackages/tools/pages/checkin/index?card_id=${encodeURIComponent(task.cardId)}&card_title=${encodeURIComponent(task.title)}${diaryQuery}`,
+        fail: () => {
+          if (typeof wx.showToast === "function") {
+            wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+          }
+        },
+      });
     } finally { this._openingCheckin = false; }
   },
   recordFeeling() {

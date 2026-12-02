@@ -4,9 +4,54 @@ const { requireLogin } = require("../../utils/authGuard");
 const { createResilientForm } = require("../../utils/resilientForm");
 const emotionEntry = require("../../utils/emotion-entry");
 const { saveLatestThought } = require("../../utils/perfectionismFlow");
-const { getPageGuide, evaluateWritingAndBuildFeedback } = require("../../utils/companionGuides");
+const { getPageGuide, evaluateWritingAndBuildFeedback, buildLocalSafetyGuidance } = require("../../utils/companionGuides");
+const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
+
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function navigateSafe(url, { fallbackRedirect = false } = {}) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+            }
+          },
+        });
+        return;
+      }
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function switchTabSafe(url) {
+  if (!url || typeof wx.switchTab !== "function") return;
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 
 const sceneOptions = ["作业拖延", "睡前冲突", "手机使用", "出门准备", "亲子沟通"];
 const SIX_STEP_BODY_WORDS = ["喉咙发紧", "胸口闷", "手心出汗", "头胀", "肩膀僵", "说不清"];
@@ -29,7 +74,7 @@ function decorateSixStepBody(selectedList) {
 // 场景、情绪、强度、身体感觉都不预选，避免没改的默认值进入记录和统计。
 Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
-  returnToPrivacyHome() { wx.switchTab({ url: "/pages/home/index" }); },
+  returnToPrivacyHome() { switchTabSafe("/pages/home/index"); },
   data: {
     serviceReady: false,
     entryMode: "free", // free | six_step
@@ -81,8 +126,9 @@ Page({
 
   onLoad(options = {}) { return beginServiceEntry(this, api, "diary", options, "/pages/diary-form/index"); },
   loadAfterConsent(options) {
-    const redirect = options && options.goal_id
-      ? `/pages/diary-form/index?goal_id=${encodeURIComponent(decodeURIComponent(options.goal_id))}`
+    const decodedGoalId = options && options.goal_id ? safeDecode(options.goal_id) : "";
+    const redirect = decodedGoalId
+      ? `/pages/diary-form/index?goal_id=${encodeURIComponent(decodedGoalId)}`
       : "/pages/diary-form/index";
     if (!requireLogin({
       redirectUrl: redirect,
@@ -93,8 +139,8 @@ Page({
     if (options && options.mode === "six_step") {
       this.setData({ entryMode: "six_step", guideStrip: getPageGuide("diary_six_step") });
     }
-    if (options && options.goal_id) {
-      this.setData({ goalId: decodeURIComponent(options.goal_id) });
+    if (decodedGoalId) {
+      this.setData({ goalId: decodedGoalId });
     }
     this.draftController = createResilientForm({
       storageKey: `safehome:resilientDraft:diary:${this.data.goalId || "general"}`,
@@ -116,7 +162,15 @@ Page({
   },
 
   onHide() { if (this.draftController && !this.data.submitting) this.setData(this.draftController.flush(this.data)); },
-  onUnload() { this._consentDisposed = true; finishServiceConsent(this, false); if (this.draftController && !this.data.submitting) this.draftController.flush(this.data); },
+  onUnload() {
+    this._consentDisposed = true;
+    if (this.slowTimer) {
+      clearTimeout(this.slowTimer);
+      this.slowTimer = null;
+    }
+    finishServiceConsent(this, false);
+    if (this.draftController && !this.data.submitting) this.draftController.flush(this.data);
+  },
 
   scheduleDraftSave() {
     if (!this.draftController) return;
@@ -154,7 +208,7 @@ Page({
   },
 
   openQuickCalmSupport() {
-    wx.navigateTo({ url: "/pages/emergency-guide/index" });
+    navigateSafe("/pages/emergency-guide/index", { fallbackRedirect: true });
   },
 
   updateEmotions(role, result) {
@@ -242,9 +296,7 @@ Page({
 
   openSubmittedFeedbackDetail() {
     if (!this.data.submittedDiaryId) return;
-    wx.navigateTo({
-      url: `/pages/feedback-result/index?diary_id=${encodeURIComponent(this.data.submittedDiaryId)}`,
-    });
+    navigateSafe(`/pages/feedback-result/index?diary_id=${encodeURIComponent(this.data.submittedDiaryId)}`);
   },
 
   resetForAnotherDiary() {
@@ -330,6 +382,7 @@ Page({
     });
 
     if (review.crisisIntercept && review.safetyGuidance) {
+      safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high" });
       this.setData({
         instantFeedbackMode: "crisis",
         crisisGuidance: review.safetyGuidance,
@@ -350,10 +403,14 @@ Page({
 
     saveLatestThought(this.data.automaticThought);
 
-    if (this.data.submitting) return;
+    if (this.data.submitting || this._consentDisposed) return;
     if (this.draftController) this.setData(this.draftController.flush(this.data));
     this.setData({ submitting: true, slowSubmitting: false, errorMessage: "", instantFeedbackMode: "" });
-    this.slowTimer = setTimeout(() => this.setData({ slowSubmitting: true }), 8000);
+    if (this.slowTimer) clearTimeout(this.slowTimer);
+    this.slowTimer = setTimeout(() => {
+      this.slowTimer = null;
+      if (!this._consentDisposed) this.setData({ slowSubmitting: true });
+    }, 8000);
 
     const childEmotion = emotionEntry.composeEmotions(this.data.childEmotions);
     try {
@@ -372,7 +429,36 @@ Page({
         client_submission_id: this.draftController ? this.draftController.getSubmissionId() : undefined,
       });
 
+      const serverHighRisk = Boolean(
+        diary && (
+          diary.risk_level === "high"
+          || (diary.risk_assessment && (diary.risk_assessment.risk_tier === "high" || diary.risk_assessment.risk_level === "high"))
+        ),
+      );
+      if (serverHighRisk) {
+        safetyState.applyRiskAssessment(
+          diary.risk_assessment || { risk_tier: "high", safe_response: diary.safe_response },
+        );
+      } else if (diary && diary.risk_assessment) {
+        safetyState.applyRiskAssessment(diary.risk_assessment);
+      }
+
       if (this.draftController) this.draftController.clear();
+      if (this._consentDisposed) return;
+
+      if (serverHighRisk) {
+        this.setData({
+          submittedDiaryId: diary && diary.id ? String(diary.id) : "",
+          instantFeedbackMode: "crisis",
+          crisisGuidance: buildLocalSafetyGuidance(
+            { message: (diary && diary.safe_response) || "" },
+            diary && diary.risk_assessment,
+          ),
+          instantFeedback: {},
+          saveStatus: "已保存",
+        });
+        return;
+      }
 
       this.setData({
         submittedDiaryId: diary && diary.id ? String(diary.id) : "",
@@ -382,12 +468,18 @@ Page({
       });
       wx.showToast({ title: "已记下", icon: "success" });
     } catch (error) {
+      if (this._consentDisposed) return;
       this.setData({
         errorMessage: error.message || "这次记录暂时没能保存，可能是网络的原因。你写的内容还在，检查网络后再点一次保存就好。",
       });
     } finally {
-      if (this.slowTimer) clearTimeout(this.slowTimer);
-      this.setData({ submitting: false, slowSubmitting: false });
+      if (this.slowTimer) {
+        clearTimeout(this.slowTimer);
+        this.slowTimer = null;
+      }
+      if (!this._consentDisposed) {
+        this.setData({ submitting: false, slowSubmitting: false });
+      }
     }
   },
 });
