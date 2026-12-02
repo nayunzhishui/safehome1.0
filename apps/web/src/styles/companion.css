@@ -8915,3 +8915,407 @@ h2.cp-card-title {
     align-items: flex-start;
   }
 }
+
+/* ---------- P4-07 内容库画册封面卡 / 无边框故事杂志流 / 气话强对比对照卡 ---------- */
+@media (min-width: 960px) {
+  .cp-lib-column--catalog {
+    max-width: 1040px;
+  }
+}
+
+.cp-lib-head-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cp-lib-edition-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+}
+
+.cp-lib-edition-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--cp-muted);
+  font: inherit;
+  font-size: 13.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cp-lib-edition-btn.is-active {
+  background: var(--cp-primary);
+  color: var(--cp-surface);
+  font-weight: var(--cp-fw-medium);
+}
+
+.cp-lib-poster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 20px;
+}
+
+.cp-lib-poster-card {
+  background: transparent;
+  border: 0;
+}
+
+.cp-lib-poster-card-btn {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--cp-ink);
+}
+
+.cp-lib-poster-thumb {
+  aspect-ratio: 3 / 4;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+  transition: transform 0.22s ease, border-color 0.2s ease;
+}
+
+.cp-lib-poster-card-btn:hover .cp-lib-poster-thumb {
+  transform: translateY(-3px);
+  border-color: var(--cp-primary);
+}
+
+.cp-lib-poster-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cp-lib-poster-thumb-fallback {
+  height: 100%;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  background: var(--cp-surface);
+}
+
+.cp-lib-poster-thumb-fallback span {
+  font-size: 12px;
+  color: var(--cp-primary);
+}
+
+.cp-lib-poster-thumb-fallback strong {
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-lib-poster-thumb-fallback p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--cp-muted);
+}
+
+.cp-lib-poster-caption {
+  display: grid;
+  gap: 3px;
+  padding: 2px 4px;
+}
+
+.cp-lib-poster-cat {
+  font-size: 12px;
+  color: var(--cp-muted);
+}
+
+.cp-lib-poster-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-lib-poster-card-btn:hover .cp-lib-poster-title {
+  color: var(--cp-primary);
+}
+
+/* 陪伴故事：无边框编辑部杂志流 */
+.cp-lib-story-hero {
+  margin: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--cp-surface-2);
+}
+
+.cp-lib-story-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cp-lib-story-stream {
+  display: grid;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-lib-story-row {
+  border-bottom: 1px solid var(--cp-line);
+}
+
+.cp-lib-story-row-btn {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  width: 100%;
+  padding: 22px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--cp-ink);
+  transition: background-color 0.16s ease;
+}
+
+.cp-lib-story-row-btn:hover {
+  background: rgba(255, 253, 249, 0.72);
+}
+
+.cp-lib-story-thumb {
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--cp-surface-2);
+}
+
+.cp-lib-story-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s ease;
+}
+
+.cp-lib-story-row-btn:hover .cp-lib-story-thumb img {
+  transform: scale(1.03);
+}
+
+.cp-lib-story-copy {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cp-lib-story-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.cp-lib-story-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.45;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-lib-story-row-btn:hover .cp-lib-story-title {
+  color: var(--cp-primary);
+}
+
+.cp-lib-story-excerpt {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--cp-muted);
+}
+
+/* 气话换法：双色强对比对照卡 + 温和说法编辑部语录墙 */
+.cp-lib-scene-tip {
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--cp-primary-soft);
+  display: grid;
+  gap: 6px;
+}
+
+.cp-lib-scene-tip strong {
+  font-size: 15px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+}
+
+.cp-lib-scene-tip p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--cp-ink);
+}
+
+.cp-lib-contrast-list {
+  display: grid;
+  gap: 18px;
+}
+
+.cp-lib-contrast-card {
+  border-radius: 18px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  overflow: hidden;
+  display: grid;
+}
+
+.cp-lib-contrast-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--cp-line);
+}
+
+.cp-lib-contrast-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cp-lib-contrast-raw {
+  padding: 20px 22px;
+  background: var(--cp-warm-bg);
+  border-right: 1px solid var(--cp-line);
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.cp-lib-contrast-better {
+  padding: 20px 22px;
+  background: var(--cp-primary-soft);
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.cp-lib-contrast-label {
+  font-size: 12px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-muted);
+}
+
+.cp-lib-contrast-raw .cp-lib-contrast-label {
+  color: var(--cp-warm-ink);
+}
+
+.cp-lib-contrast-better .cp-lib-contrast-label {
+  color: var(--cp-primary);
+}
+
+.cp-lib-contrast-quote {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-ink);
+}
+
+.cp-lib-contrast-hear {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--cp-muted);
+}
+
+.cp-lib-quote-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 28px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-lib-quote-item {
+  padding: 20px 2px;
+  border-bottom: 1px solid var(--cp-line);
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.cp-lib-quote-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--cp-ink);
+}
+
+.cp-lib-quote-copy {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--cp-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+}
+
+@media (max-width: 960px) {
+  .cp-lib-poster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cp-lib-contrast-grid,
+  .cp-lib-quote-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cp-lib-contrast-raw {
+    border-right: 0;
+    border-bottom: 1px solid var(--cp-line);
+  }
+}
+
+@media (max-width: 640px) {
+  .cp-lib-poster-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cp-lib-story-row-btn {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 18px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-lib-poster-thumb,
+  .cp-lib-story-thumb img {
+    transition: none;
+  }
+  .cp-lib-poster-card-btn:hover .cp-lib-poster-thumb,
+  .cp-lib-story-row-btn:hover .cp-lib-story-thumb img {
+    transform: none;
+  }
+}
