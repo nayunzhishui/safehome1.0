@@ -27,7 +27,7 @@ Component({
   observers: {
     show(show) {
       this.stopAudio();
-      if (show) this.setData({ phase: "before", index: 0, emotionBefore: UNSET, emotionAfter: UNSET, audioFailed: false });
+      if (show) this.setData({ phase: "before", index: 0, emotionBefore: UNSET, emotionAfter: UNSET, hasAudio: false, audioFailed: false });
     },
   },
   lifetimes: {
@@ -55,7 +55,10 @@ Component({
       }
       const audio = wx.createInnerAudioContext();
       audio.src = src;
-      audio.onError(() => this.setData({ audioFailed: true }));
+      audio.onError(() => {
+        this.stopAudio();
+        this.setData({ audioFailed: true, hasAudio: false });
+      });
       audio.play();
       this._audio = audio;
       this.setData({ hasAudio: true, audioFailed: false });
@@ -91,6 +94,7 @@ Component({
       this.setData({ phase: "after" });
     },
     finish(score) {
+      if (this.data.phase === "done") return;
       this.setData({ emotionAfter: score, phase: "done" });
       this.triggerEvent("completed", {
         card_id: this.currentCard().id,
@@ -118,7 +122,14 @@ Component({
     },
     onOpenEmergency() {
       this.stopAudio();
-      wx.navigateTo({ url: "/pages/emergency-guide/index" });
+      wx.navigateTo({
+        url: "/pages/emergency-guide/index",
+        fail: () => {
+          if (typeof wx.redirectTo === "function") {
+            wx.redirectTo({ url: "/pages/emergency-guide/index" });
+          }
+        },
+      });
     },
   },
 });

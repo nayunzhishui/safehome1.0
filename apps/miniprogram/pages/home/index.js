@@ -58,6 +58,25 @@ function writeStorage(key, value) {
   }
 }
 
+function navigateSafe(url, { fallbackRedirect = false } = {}) {
+  if (!url) return;
+  wx.navigateTo({
+    url,
+    fail() {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail() {
+            wx.showToast({ title: "页面打开失败，请返回上一页后重试", icon: "none" });
+          },
+        });
+        return;
+      }
+      wx.showToast({ title: "页面打开失败，请返回上一页后重试", icon: "none" });
+    },
+  });
+}
+
 function scopedKey(key) {
   try {
     wx.removeStorageSync(key);
@@ -176,6 +195,8 @@ Page({
     this._clusters = triageBundle.scene_clusters;
     this._cardCache = {};
     this._cardToken = 0;
+    this._triageRecorded = false;
+    this._triageRecordedHigh = false;
     const nav = navMetrics();
     this.setData({ heroTop: Math.round(nav.navBottom + 12) });
   },
@@ -185,9 +206,25 @@ Page({
     if (!this._session || !isCurrentAuthSession(this._session)) {
       this._bootstrap = null;
       this._triageRecorded = false;
+      this._triageRecordedHigh = false;
       this._triageSubmission = null;
-      if (this._recordTimer) clearTimeout(this._recordTimer);
-      this.setData({ peer: null, afterMessage: "", afterSet: false, afterValue: 0, saving: false, reminderNoticeVisible: false });
+      if (this._recordTimer) {
+        clearTimeout(this._recordTimer);
+        this._recordTimer = null;
+      }
+      this.setData({
+        peer: null,
+        afterMessage: "",
+        afterSet: false,
+        afterValue: 0,
+        saving: false,
+        reminderNoticeVisible: false,
+        homeOverviewError: "",
+        confirmShow: false,
+        confirmCard: null,
+        recoveryVisible: false,
+        recoveryBusy: false,
+      });
     }
     this._session = captureAuthSession();
     const reminder = readStorage(scopedKey(REMINDER_KEY), null);
@@ -325,7 +362,12 @@ Page({
     const id = event.currentTarget.dataset.id;
     if (!id || id === this.data.selectedClusterId) return;
     this._triageRecorded = false;
+    this._triageRecordedHigh = false;
     this._triageSubmission = null;
+    if (this._recordTimer) {
+      clearTimeout(this._recordTimer);
+      this._recordTimer = null;
+    }
     this._cardToken += 1;
     this.setData({
       selectedClusterId: id,
@@ -376,27 +418,45 @@ Page({
     this.showCard(route.primary_card_id, cluster, route, false);
   },
 
-  // 已登录才记录温度并接收服务端风控；同一次分诊最多记 1 次，滑动停稳 1.5 秒后才发。
+  // 已登录才记录温度并接收服务端风控；同一次分诊最多记 1 次，滑动停稳 1.5 秒后才发；
+  // 若从低/中分升级到 >=8 高紧绷且尚未上报高紧绷，允许追加一次高紧绷上报以触发服务端风控评估。
   scheduleRecord(temperature) {
-    if (!isLoggedIn() || this._triageRecorded) return;
+    const isHigh = temperature >= HIGH_MIN;
+    if (!isLoggedIn()) return;
+    if (this._triageRecorded && !(isHigh && !this._triageRecordedHigh)) return;
     const session = captureAuthSession();
     if (this._recordTimer) clearTimeout(this._recordTimer);
     const clusterId = this.data.selectedClusterId;
     this._recordTimer = setTimeout(() => {
       this._recordTimer = null;
-      if (this._disposed || !isCurrentAuthSession(session) || this._triageRecorded || clusterId !== this.data.selectedClusterId) return;
+      const escalatingToHigh = isHigh && !this._triageRecordedHigh;
+      if (
+        this._disposed ||
+        !isCurrentAuthSession(session) ||
+        clusterId !== this.data.selectedClusterId ||
+        (this._triageRecorded && !escalatingToHigh)
+      ) {
+        return;
+      }
+      const prevRecorded = Boolean(this._triageRecorded);
+      const prevRecordedHigh = Boolean(this._triageRecordedHigh);
       this._triageRecorded = true;
+      if (isHigh) this._triageRecordedHigh = true;
       if (!this._triageSubmission || this._triageSubmission.temperature !== temperature) {
         this._triageSubmission = { id: clientId(), temperature };
       }
+      const submissionId = this._triageSubmission.id;
       api.trackProductEvent("triage_complete", { cluster_id: clusterId, band: bandFor(temperature) }).catch(() => {});
       api
-        .createEmotionThermometer({ intensity_level: temperature, scene_cluster: clusterId, client_submission_id: this._triageSubmission.id })
+        .createEmotionThermometer({ intensity_level: temperature, scene_cluster: clusterId, client_submission_id: submissionId })
         .then((record) => {
           if (isCurrentAuthSession(session)) this.handleServerRisk(record && record.risk_assessment);
         })
         .catch(() => {
-          if (isCurrentAuthSession(session) && clusterId === this.data.selectedClusterId) this._triageRecorded = false;
+          if (isCurrentAuthSession(session) && clusterId === this.data.selectedClusterId) {
+            if (!prevRecorded) this._triageRecorded = false;
+            if (isHigh && !prevRecordedHigh) this._triageRecordedHigh = false;
+          }
         });
     }, RECORD_DEBOUNCE_MS);
   },
@@ -406,7 +466,7 @@ Page({
     safetyState.applyRiskAssessment(ra);
     if (ra.risk_tier === "high" || ra.risk_level === "high") {
       const subtype = ra.risk_subtype && ra.risk_subtype !== "none" ? ra.risk_subtype : "";
-      wx.navigateTo({ url: `/pages/emergency-guide/index${subtype ? `?subtype=${encodeURIComponent(subtype)}` : ""}` });
+      navigateSafe(`/pages/emergency-guide/index${subtype ? `?subtype=${encodeURIComponent(subtype)}` : ""}`, { fallbackRedirect: true });
       return;
     }
     if (ra.needs_confirmation && !this.data.confirmShow) {
@@ -442,7 +502,7 @@ Page({
     }
     if (actionId === "confirm_safety_help") {
       const subtype = detail.subtype || (offlineResolved && offlineResolved.risk_subtype !== "none" ? offlineResolved.risk_subtype : "") || "H1_self_harm_parent";
-      wx.navigateTo({ url: `/pages/emergency-guide/index?subtype=${encodeURIComponent(subtype)}` });
+      navigateSafe(`/pages/emergency-guide/index?subtype=${encodeURIComponent(subtype)}`, { fallbackRedirect: true });
     }
     const cluster = this.currentCluster();
     if (cluster) this.enterGrounding(cluster, true);
@@ -517,23 +577,25 @@ Page({
 
   onCardDetail() {
     const id = this.data.card && this.data.card.id;
-    if (id) wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(id)}` });
+    if (id) navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(id)}`);
   },
 
   onResonate() {
     const cluster = this.currentCluster();
     const peer = this.data.peer;
     if (!cluster || !peer || peer.resonated || this._resonating) return;
+    const session = captureAuthSession();
+    const clusterId = cluster.cluster_id;
     this._resonating = true;
     const map = { ...readStorage(scopedKey(RESONANCE_KEY), {}) };
-    map[cluster.cluster_id] = todayKey();
+    map[clusterId] = todayKey();
     writeStorage(scopedKey(RESONANCE_KEY), map);
     this.setData({ peer: { ...peer, resonated: true, busy: true } });
     api
-      .postPeerResonance(cluster.cluster_id)
+      .postPeerResonance(clusterId)
       .catch(() => null)
       .then(() => {
-        if (this._disposed) return;
+        if (this._disposed || !isCurrentAuthSession(session) || this.data.selectedClusterId !== clusterId || !this.data.peer) return;
         const lit = Object.keys(map).length;
         this.setData({ "peer.busy": false });
         wx.showToast({ title: lit > 1 ? `你已在 ${lit} 个画面点过“我也是”` : "收到，你不是一个人", icon: "none" });
@@ -645,7 +707,7 @@ Page({
 
   // ---------- 隐私与跳转 ----------
   openPrivacyNotice() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" });
+    navigateSafe("/subpackages/tools/pages/settings-detail/index?type=privacy");
   },
 
   acknowledgePrivacyNotice() {
@@ -655,14 +717,14 @@ Page({
   },
 
   openEmergencyGuide() {
-    wx.navigateTo({ url: "/pages/emergency-guide/index" });
+    navigateSafe("/pages/emergency-guide/index", { fallbackRedirect: true });
   },
 
   openEmergencyResources() {
-    wx.navigateTo({ url: "/pages/emergency-resources/index" });
+    navigateSafe("/pages/emergency-resources/index", { fallbackRedirect: true });
   },
 
   openWeeklyReport() {
-    wx.navigateTo({ url: "/pages/weekly-report/index" });
+    navigateSafe("/pages/weekly-report/index");
   },
 });

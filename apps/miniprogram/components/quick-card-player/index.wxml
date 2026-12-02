@@ -76,6 +76,10 @@
       <block wx:else>
         <before-after-badge before="{{emotionBefore}}" after="{{emotionAfter}}" />
         <view class="qc__done">刚刚这一小步已经记下了。</view>
+        <view wx:if="{{emotionAfter >= 8}}" class="qc__high-notice" role="status">
+          <text class="qc__high-text">此刻紧绷分仍偏高，先不用勉强继续；可以先把双脚踩实地面、喝口温水，有需要时点下方免费紧急求助。</text>
+          <button class="p3-btn p3-btn--secondary qc__high-btn" bindtap="onOpenEmergency">打开免费紧急求助</button>
+        </view>
         <view wx:if="{{saveMessage}}" class="qc__hint" role="status">{{saveMessage}}</view>
         <button wx:if="{{!loggedIn}}" class="p3-btn p3-btn--secondary qc__login-btn" bindtap="onLogin">登录后保存到我的记录</button>
         <button class="p3-btn p3-btn--primary" bindtap="onClose">收起</button>

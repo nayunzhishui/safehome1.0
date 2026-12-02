@@ -66,6 +66,7 @@ Component({
     "card.id"() {
       this.resetBreath();
       this.stopAudio();
+      if (this.data.audioFailed) this.setData({ audioFailed: false });
     },
   },
   methods: {

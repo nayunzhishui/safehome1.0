@@ -150,6 +150,10 @@ page {
   background: var(--p3-soft);
 }
 
+.home-cluster:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .home-cluster__label {
   flex: 1 0 0;
   min-width: 0;

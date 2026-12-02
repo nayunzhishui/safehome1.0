@@ -187,6 +187,27 @@
   color: var(--p3-ink);
 }
 
+.qc__high-notice {
+  margin: 20rpx 0 24rpx;
+  padding: 24rpx 28rpx;
+  border-radius: 24rpx;
+  background: var(--p3-warm-soft);
+  border: 1rpx solid var(--p3-warm-line);
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.qc__high-text {
+  font-size: 28rpx;
+  line-height: 46rpx;
+  color: var(--p3-warm-ink);
+}
+
+.qc__high-btn {
+  min-height: 88rpx;
+}
+
 .qc__login-btn {
   margin-bottom: 16rpx;
 }
