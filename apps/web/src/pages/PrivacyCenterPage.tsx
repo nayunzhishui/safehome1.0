@@ -433,14 +433,14 @@ function PublicPrivacyCenter2C() {
         <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-export">
           <div className="cp-privacy-head">
             <h2 id="privacy-sec-export" className="cp-card-title">个人数据摘要导出与登录方式</h2>
-            <p className="cp-help">支持下载脱敏 JSON 摘要，并自主管理已连接的微信或手机号登录方式。</p>
+            <p className="cp-help">支持下载个人汇总摘要（JSON），并自主管理已连接的微信或手机号登录方式。</p>
           </div>
 
           <div className="cp-privacy-subblock">
             <div className="cp-row-between">
               <div className="cp-stack-xs">
                 <strong className="cp-privacy-subtitle">导出我的数据摘要（JSON）</strong>
-                <p className="cp-help">包含脱敏后的账户与练习汇总统计，不含联系方式或敏感私密备注。</p>
+                <p className="cp-help">包含账户与练习汇总统计，不含联系方式或敏感私密备注。</p>
               </div>
               {isLoggedIn ? (
                 <button
@@ -604,7 +604,7 @@ function PublicPrivacyCenter2C() {
           </div>
 
           <p className="cp-privacy-copy">
-            心安处仅用于家庭日常情绪稳态与亲子沟通轻练习，不构成精神心理科临床诊断、心理治疗或危机干预。如出现自伤念头、儿童伤害或家庭暴力风险，请直接联系线下专业机构或拨打 24 小时官方免费热线（12356 / 120 / 110 / 12338）。
+            心安处仅用于家庭日常情绪稳态与亲子沟通轻练习，不构成精神心理科临床诊断、心理治疗或危机干预。如出现自伤念头、儿童伤害或家庭暴力风险，请直接联系线下专业机构或拨打 24 小时官方求助热线（12356 / 120 / 110 / 12338）。
           </p>
 
           <div className="cp-row">
@@ -807,7 +807,7 @@ function InternalAdminPrivacyCenter() {
     <section className="dashboardShell privacyPage" aria-label="隐私中心（内部兼容模式）">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">心安处 · 内部研究授权兼容页</p>
+          <p className="eyebrow">心安处 内部研究授权兼容页</p>
           <h1>隐私中心</h1>
         </div>
         <p className="subtitle">
@@ -960,7 +960,7 @@ function InternalAdminPrivacyCenter() {
             {privacyRequests.map((item) => (
               <li key={item.id}>
                 <strong>{REQUEST_STATUS_LABELS[item.status] ?? item.status}</strong>
-                {` · 提交于 ${item.created_at.slice(0, 10)} · 更新于 ${item.updated_at.slice(0, 10)}`}
+                {`，提交于 ${item.created_at.slice(0, 10)}，更新于 ${item.updated_at.slice(0, 10)}`}
                 {item.status === "pending" ? (
                   <button className="pill muted" type="button" onClick={() => void cancelPrivacyRequest(item)} style={{ marginLeft: 10 }}>
                     取消申请

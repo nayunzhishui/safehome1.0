@@ -179,7 +179,7 @@ export function EmergencySupportPage() {
       <div className="cp-standalone-inner cp-crisis-inner">
         <header className="cp-crisis-header">
           <div>
-            <span className="cp-kicker">免费 · 免登录直达</span>
+            <span className="cp-kicker">免登录直达</span>
             <h1 className="cp-crisis-title">紧急安全指引</h1>
           </div>
           <div className="cp-row">
@@ -232,7 +232,7 @@ export function EmergencySupportPage() {
               拨打 {primary.number}
             </a>
             <p className="cp-crisis-cta-meta">
-              {primary.official_name} · {primary.hours}
+              {primary.official_name}（{primary.hours.replace(/\s*·\s*/g, "，")}）
             </p>
           </div>
         ) : null}
@@ -266,7 +266,7 @@ export function EmergencySupportPage() {
                 <span className="cp-crisis-hotline-number">{item.number}</span>
                 <div className="cp-crisis-hotline-copy">
                   <strong>{item.official_name}</strong>
-                  <span className="cp-crisis-note">{item.hours}</span>
+                  <span className="cp-crisis-note">{item.hours.replace(/\s*·\s*/g, "，")}</span>
                   <span className="cp-crisis-note">{item.summary}</span>
                   {item.outpatient_note ? <span className="cp-crisis-note">{item.outpatient_note}</span> : null}
                 </div>
@@ -326,7 +326,7 @@ export function EmergencySupportPage() {
                   <input type="checkbox" checked={done} onChange={() => toggleStep(step.count)} />
                   <span>
                     <strong>
-                      {step.count} · {step.title}
+                      {step.count}、{step.title}
                     </strong>
                     <span className="cp-crisis-note">{step.prompt}</span>
                   </span>
