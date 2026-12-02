@@ -19,6 +19,11 @@
       <text class="checkin-slider__label">练习后情绪强度 {{afterText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionAfter}}" unset="{{!afterSet}}" aria-label="练习后情绪强度" bind:change="onEmotionAfterChange" />
     </view>
+    <view wx:if="{{afterSet && emotionAfter >= 8}}" class="p3-notice p3-notice--warm" role="status">
+      <text class="p3-notice__title">此刻紧绷程度偏高，先停一停</text>
+      <text class="p3-notice__body">不用勉强继续写完，先放下手机缓一口气；如果需要现实支持，可以随时查看官方求助资源。</text>
+      <button class="p3-btn p3-btn--secondary" bindtap="openEmergencyResources">查看求助资源</button>
+    </view>
   </view>
 
   <view class="checkin-section">

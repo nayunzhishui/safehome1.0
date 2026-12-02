@@ -1,7 +1,8 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { firstSentence } = require("../../../../utils/card-text");
 const { getPlatform } = require("../../../../utils/commerce");
+const safetyState = require("../../../../utils/safetyState");
 const {
   formatTwoWeekRange,
   loadPracticeLogs,
@@ -9,6 +10,18 @@ const {
 } = require("../../../../utils/perfectionismFlow");
 
 const api = createSafeHomeApi();
+
+function navigateSafe(url) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 
 function todayKey() {
   const now = new Date();
@@ -107,6 +120,7 @@ Page({
     errorMessage: "",
     boundaryNotice: "练习建议只用于自我观察和自助练习，不构成诊断、治疗方案或固定评价。",
     platform: getPlatform(),
+    commerceSuppressed: safetyState.isCommerceSuppressed(),
     commerceAvailable: false,
     hasFourWeekEntitlement: false,
     paywallSkus: [],
@@ -114,6 +128,16 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._disposed = false;
+    if (this._unsubSafety) this._unsubSafety();
+    this._unsubSafety = safetyState.subscribe((snap) => {
+      if (this._disposed) return;
+      if (snap && snap.suppressed) {
+        this.setData({ commerceSuppressed: true, commerceAvailable: false, paywallShow: false });
+      } else {
+        this.setData({ commerceSuppressed: Boolean(snap && snap.suppressed) });
+      }
+    });
     if (options.tab === "rhythm") {
       this.setData({ viewTab: "rhythm" });
     } else if (options.tab === "review") {
@@ -121,23 +145,65 @@ Page({
     }
   },
 
+  onUnload() {
+    this._disposed = true;
+    if (this._unsubSafety) {
+      this._unsubSafety();
+      this._unsubSafety = null;
+    }
+    this._planReqId = (this._planReqId || 0) + 1;
+    this._commerceReqId = (this._commerceReqId || 0) + 1;
+    this._notifReqId = (this._notifReqId || 0) + 1;
+    this._saveReqId = (this._saveReqId || 0) + 1;
+    this._reminderReqId = (this._reminderReqId || 0) + 1;
+  },
+
   onShow() {
-    this.setData({
+    const suppressed = safetyState.isCommerceSuppressed();
+    const basePatch = {
       twoWeekRange: formatTwoWeekRange(new Date()),
       practiceLogs: loadPracticeLogs(),
       recurringQuote: resolveRecurringQuote(),
-    });
+      commerceSuppressed: suppressed,
+    };
+    if (suppressed) {
+      basePatch.paywallShow = false;
+      basePatch.commerceAvailable = false;
+    }
+    this.setData(basePatch);
     const authUser = getAuthUser();
     if (!authUser) {
+      this._lastSession = captureAuthSession();
+      this.setData({
+        loading: false,
+        plan: null,
+        planItems: [],
+        commerceAvailable: false,
+        paywallSkus: [],
+        hasFourWeekEntitlement: false,
+        paywallShow: false,
+        errorMessage: "",
+      });
       if (this.data.viewTab === "rhythm") {
         requireLogin({
           redirectUrl: "/subpackages/tools/pages/personalized-plan/index?tab=rhythm",
           message: "请先登录后查看训练方案。",
         });
       }
-      this.setData({ loading: false });
       return;
     }
+    if (this._lastSession && !isCurrentAuthSession(this._lastSession)) {
+      this.setData({
+        plan: null,
+        planItems: [],
+        commerceAvailable: false,
+        paywallSkus: [],
+        hasFourWeekEntitlement: false,
+        paywallShow: false,
+        errorMessage: "",
+      });
+    }
+    this._lastSession = captureAuthSession();
     this.loadPlan();
     this.loadNotificationConfig();
     this.loadCommerceState();
@@ -162,10 +228,26 @@ Page({
   },
 
   loadCommerceState() {
+    if (this._disposed) return;
+    const session = captureAuthSession();
+    const reqId = this._commerceReqId = (this._commerceReqId || 0) + 1;
     Promise.all([
       api.getCommerceSkus().catch(() => null),
       api.getMyEntitlements().catch(() => null),
     ]).then(([skuPayload, entPayload]) => {
+      if (this._disposed || reqId !== this._commerceReqId || !isCurrentAuthSession(session)) return;
+      if (skuPayload && skuPayload.commerce_suppression && skuPayload.commerce_suppression.suppressed) {
+        safetyState.applyRiskAssessment({ commerce_suppression: skuPayload.commerce_suppression });
+      }
+      if (safetyState.isCommerceSuppressed()) {
+        this.setData({
+          commerceSuppressed: true,
+          commerceAvailable: false,
+          paywallSkus: [],
+          paywallShow: false,
+        });
+        return;
+      }
       const skus = (skuPayload && skuPayload.enabled && Array.isArray(skuPayload.items)) ? skuPayload.items : [];
       const planSkus = skus.filter((sku) => Array.isArray(sku.entitlements)
         && sku.entitlements.some((ent) => ent.type === "four_week_plan"));
@@ -174,6 +256,7 @@ Page({
         (item) => item && item.entitlement_type === "four_week_plan" && item.status === "active",
       );
       this.setData({
+        commerceSuppressed: false,
         commerceAvailable: planSkus.length > 0,
         paywallSkus: planSkus,
         hasFourWeekEntitlement,
@@ -182,6 +265,10 @@ Page({
   },
 
   openPaywall() {
+    if (safetyState.isCommerceSuppressed()) {
+      this.setData({ commerceSuppressed: true, commerceAvailable: false, paywallShow: false });
+      return;
+    }
     if (!this.data.paywallSkus.length) {
       wx.showToast({ title: "当前体验阶段暂未开启付费", icon: "none" });
       return;
@@ -206,23 +293,34 @@ Page({
   },
 
   loadNotificationConfig() {
+    if (this._disposed) return;
+    const session = captureAuthSession();
+    const reqId = this._notifReqId = (this._notifReqId || 0) + 1;
     api
       .getNotificationConfig()
       .then((notification) => {
+        if (this._disposed || reqId !== this._notifReqId || !isCurrentAuthSession(session)) return;
         const next = {
           ...notification,
           preference: notification.preference || { consent_status: "unknown" },
         };
         this.setData({ notification: next, reminder: reminderView(next) });
       })
-      .catch(() => this.setData({ "notification.available": false, reminder: reminderView(null) }));
+      .catch(() => {
+        if (this._disposed || reqId !== this._notifReqId || !isCurrentAuthSession(session)) return;
+        this.setData({ "notification.available": false, reminder: reminderView(null) });
+      });
   },
 
   loadPlan() {
+    if (this._disposed) return;
+    const session = captureAuthSession();
+    const reqId = this._planReqId = (this._planReqId || 0) + 1;
     this.setData({ loading: true, errorMessage: "" });
     api
       .getTrainingPlan()
       .then((plan) => {
+        if (this._disposed || reqId !== this._planReqId || !isCurrentAuthSession(session)) return;
         const assignment = plan.assignment || this.data.assignment;
         this.setData({
           loading: false,
@@ -246,6 +344,7 @@ Page({
         });
       })
       .catch((error) => {
+        if (this._disposed || reqId !== this._planReqId || !isCurrentAuthSession(session)) return;
         this.setData({
           loading: false,
           errorMessage: error.message || "训练方案暂时没能读取，请检查网络后再试一次。",
@@ -270,37 +369,46 @@ Page({
   },
 
   saveAssignment() {
-    if (this.data.savingAssignment) return;
+    if (this.data.savingAssignment || this._disposed) return;
+    const session = captureAuthSession();
+    const reqId = this._saveReqId = (this._saveReqId || 0) + 1;
     this.setData({ savingAssignment: true });
     api
       .saveTrainingPlanAssignment(this.data.assignment)
       .then((assignment) => {
+        if (this._disposed || reqId !== this._saveReqId || !isCurrentAuthSession(session)) return;
         this.setData({ ...assignmentView(assignment), savingAssignment: false });
         wx.showToast({ title: "练习节奏已保存", icon: "success" });
         this.loadPlan();
         this.loadNotificationConfig();
       })
       .catch((error) => {
+        if (this._disposed || reqId !== this._saveReqId || !isCurrentAuthSession(session)) return;
         this.setData({ savingAssignment: false });
         wx.showToast({ title: error.message || "保存失败", icon: "none" });
       });
   },
 
   requestTrainingReminder() {
+    if (this._disposed) return;
     const notification = this.data.notification || {};
     if (!notification.available || !notification.template_id) {
       wx.showToast({ title: "微信提醒模板尚未配置", icon: "none" });
       return;
     }
     if (this.data.requestingReminder || typeof wx.requestSubscribeMessage !== "function") return;
+    const session = captureAuthSession();
+    const reqId = this._reminderReqId = (this._reminderReqId || 0) + 1;
     this.setData({ requestingReminder: true });
     wx.requestSubscribeMessage({
       tmplIds: [notification.template_id],
       success: (result) => {
+        if (this._disposed || reqId !== this._reminderReqId || !isCurrentAuthSession(session)) return;
         const decision = result[notification.template_id] || "reject";
         api
           .saveNotificationConsent({ template_id: notification.template_id, decision })
           .then(({ preference }) => {
+            if (this._disposed || reqId !== this._reminderReqId || !isCurrentAuthSession(session)) return;
             this.setData({
               "notification.preference": preference,
               reminder: reminderView({ ...this.data.notification, preference }),
@@ -312,11 +420,13 @@ Page({
             });
           })
           .catch((error) => {
+            if (this._disposed || reqId !== this._reminderReqId || !isCurrentAuthSession(session)) return;
             this.setData({ requestingReminder: false });
             wx.showToast({ title: error.message || "授权状态保存失败", icon: "none" });
           });
       },
       fail: () => {
+        if (this._disposed || reqId !== this._reminderReqId || !isCurrentAuthSession(session)) return;
         this.setData({ requestingReminder: false });
         wx.showToast({ title: "未开启提醒，可稍后再试", icon: "none" });
       },
@@ -324,11 +434,20 @@ Page({
   },
 
   openNotificationSettings() {
-    if (typeof wx.openSetting === "function") wx.openSetting({ withSubscriptions: true });
+    if (typeof wx.openSetting === "function") {
+      wx.openSetting({
+        withSubscriptions: true,
+        fail: () => {
+          if (typeof wx.showToast === "function") {
+            wx.showToast({ title: "暂时未能打开微信设置，请稍后再试", icon: "none" });
+          }
+        },
+      });
+    }
   },
 
   openAssessment() {
-    wx.navigateTo({ url: "/pages/assessment/index" });
+    navigateSafe("/pages/assessment/index");
   },
 
   openCard(event) {
@@ -337,12 +456,12 @@ Page({
       wx.showToast({ title: "暂无可打开的训练卡", icon: "none" });
       return;
     }
-    wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(ids)}` });
+    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(ids)}`);
   },
 
   openSingleCard(event) {
     const cardId = (event.detail && event.detail.id) || event.currentTarget.dataset.cardId || "";
     if (!cardId) return;
-    wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}` });
+    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}`);
   },
 });

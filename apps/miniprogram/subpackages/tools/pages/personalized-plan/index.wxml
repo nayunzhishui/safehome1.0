@@ -25,7 +25,7 @@
 
     <view class="plan-review-section">
       <p3-section-header title="你试过的" />
-      <view class="plan-review-timeline">
+      <view wx:if="{{practiceLogs.length}}" class="plan-review-timeline">
         <p3-timeline-item
           wx:for="{{practiceLogs}}"
           wx:key="id"
@@ -36,6 +36,7 @@
           show-line="{{index < practiceLogs.length - 1}}"
         />
       </view>
+      <text wx:else class="p3-meta">这两周还没有练过的记录，可以从下面挑一张最轻松的小练习开始。</text>
     </view>
 
     <view class="plan-review-section">
@@ -71,7 +72,7 @@
       >开始这张练习</button>
     </view>
 
-    <view class="plan-review-section">
+    <view wx:if="{{!commerceSuppressed}}" class="plan-review-section">
       <p3-section-header title="想系统地练" />
       <button
         class="plan-list-row"
@@ -226,7 +227,7 @@
       </view>
     </block>
 
-    <view wx:if="{{commerceAvailable && !hasFourWeekEntitlement}}" class="plan-unlock-note">
+    <view wx:if="{{!commerceSuppressed && commerceAvailable && !hasFourWeekEntitlement}}" class="plan-unlock-note">
       <text class="p3-body-compact">如需更完整的四周陪伴安排、近 30 天阶段回看与全部课程小节，可以按需了解。</text>
       <button class="p3-btn p3-btn--secondary" bindtap="openPaywall">了解四周陪伴方案</button>
     </view>
@@ -239,6 +240,7 @@
     skus="{{paywallSkus}}"
     platform="{{platform}}"
     source="{{paywallSource}}"
+    suppressed="{{commerceSuppressed}}"
     bind:purchased="onPlanPurchased"
     bind:close="closePaywall"
   />

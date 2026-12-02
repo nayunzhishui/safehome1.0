@@ -11,7 +11,16 @@ const DRAFT_FIELDS = ["selectedScene", "customScene", "oldReaction", "newReactio
 
 Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
-  returnToPrivacyHome() { wx.switchTab({ url: "/pages/home/index" }); },
+  returnToPrivacyHome() {
+    wx.switchTab({
+      url: "/pages/home/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+        }
+      },
+    });
+  },
   data: {
     serviceReady: false,
     sceneOptions,
@@ -42,7 +51,15 @@ Page({
   },
 
   onHide() { if (this.draftController && !this.data.submitting) this.setData(this.draftController.flush(this.data)); },
-  onUnload() { this._consentDisposed = true; finishServiceConsent(this, false); if (this.draftController && !this.data.submitting) this.draftController.flush(this.data); },
+  onUnload() {
+    this._consentDisposed = true;
+    if (this.slowTimer) {
+      clearTimeout(this.slowTimer);
+      this.slowTimer = null;
+    }
+    finishServiceConsent(this, false);
+    if (this.draftController && !this.data.submitting) this.draftController.flush(this.data);
+  },
 
   scheduleDraftSave() {
     if (!this.draftController) return;
@@ -81,10 +98,14 @@ Page({
       return;
     }
 
-    if (this.data.submitting) return;
+    if (this.data.submitting || this._consentDisposed) return;
     if (this.draftController) this.setData(this.draftController.flush(this.data));
     this.setData({ submitting: true, slowSubmitting: false, errorMessage: "" });
-    this.slowTimer = setTimeout(() => this.setData({ slowSubmitting: true }), 8000);
+    if (this.slowTimer) clearTimeout(this.slowTimer);
+    this.slowTimer = setTimeout(() => {
+      this.slowTimer = null;
+      if (!this._consentDisposed) this.setData({ slowSubmitting: true });
+    }, 8000);
 
     try {
       const goal = await api.createGoal({
@@ -96,22 +117,36 @@ Page({
       });
 
       if (this.draftController) this.draftController.clear();
+      if (this._consentDisposed) return;
 
       wx.showToast({
         title: "目标已保存",
         icon: "success",
       });
 
-      wx.navigateTo({
-        url: `/pages/diary-form/index?goal_id=${encodeURIComponent(goal.id)}`,
-      });
+      if (goal && goal.id) {
+        wx.navigateTo({
+          url: `/pages/diary-form/index?goal_id=${encodeURIComponent(goal.id)}`,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+            }
+          },
+        });
+      }
     } catch (error) {
+      if (this._consentDisposed) return;
       this.setData({
         errorMessage: error.message || "目标暂时没能保存，请检查网络后再试一次。",
       });
     } finally {
-      if (this.slowTimer) clearTimeout(this.slowTimer);
-      this.setData({ submitting: false, slowSubmitting: false });
+      if (this.slowTimer) {
+        clearTimeout(this.slowTimer);
+        this.slowTimer = null;
+      }
+      if (!this._consentDisposed) {
+        this.setData({ submitting: false, slowSubmitting: false });
+      }
     }
   },
 });

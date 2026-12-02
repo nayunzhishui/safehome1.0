@@ -1,8 +1,43 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { requireLogin } = require("../../../../utils/authGuard");
+const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildEmotionInsightsView } = require("../../../../utils/emotion-insights-view");
 
 const api = createSafeHomeApi();
+
+function navigateSafe(url, { fallbackRedirect = false } = {}) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+            }
+          },
+        });
+        return;
+      }
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function switchTabSafe(url) {
+  if (!url || typeof wx.switchTab !== "function") return;
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 const SECTION_KEYS = ["activity", "assessments"];
 const SECTION_META = {
   activity: { label: "记录与练习", hint: "我做过什么" },
@@ -51,19 +86,55 @@ Page({
   },
 
   onLoad(options = {}) {
-    if (!requireLogin({ redirectUrl: "/subpackages/tools/pages/growth-dashboard/index" })) return;
+    this._disposed = false;
+    this._readSession = captureAuthSession();
+    if (!requireLogin({ redirectUrl: "/subpackages/tools/pages/growth-dashboard/index" })) {
+      this.setData({ loading: false });
+      return;
+    }
     const activeSection = SECTION_KEYS.includes(options.section) ? options.section : "activity";
     this.setData({ activeSection });
     this.loadGrowth();
   },
 
+  onShow() {
+    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
+      this._readSession = captureAuthSession();
+      this.setData({
+        growth: null,
+        baseline: null,
+        sectionTabs: buildSectionTabs({}, this.data.activeSection),
+        activityTimeline: [],
+        thermometer: [],
+        emotionInsights: null,
+        assessmentGroups: [],
+        errorMessage: "",
+      });
+      if (!requireLogin({ redirectUrl: "/subpackages/tools/pages/growth-dashboard/index" })) {
+        this.setData({ loading: false });
+        return;
+      }
+      this.loadGrowth();
+    }
+  },
+
+  onUnload() {
+    this._disposed = true;
+    this._growthReqId = (this._growthReqId || 0) + 1;
+  },
+
   async loadGrowth() {
+    if (this._disposed) return;
+    const session = captureAuthSession();
+    this._readSession = session;
+    const reqId = this._growthReqId = (this._growthReqId || 0) + 1;
     this.setData({ loading: true, errorMessage: "" });
     try {
       const [growth, baseline] = await Promise.all([
         api.getGrowthOverview(),
         api.getPersonalBaseline().catch(() => null),
       ]);
+      if (this._disposed || reqId !== this._growthReqId || !isCurrentAuthSession(session)) return;
       const sections = growth.sections || {};
       const timeline = (growth.timeline || []).map((item) => {
         const dated = { ...item, dateText: formatDate(item.created_at) };
@@ -93,6 +164,7 @@ Page({
         activityTimeline: timeline.filter((item) => activityTypes.has(item.type)),
       });
     } catch (error) {
+      if (this._disposed || reqId !== this._growthReqId || !isCurrentAuthSession(session)) return;
       this.setData({ loading: false, errorMessage: error.message || "成长记录暂时无法读取。" });
     }
   },
@@ -107,27 +179,27 @@ Page({
   },
 
   startDiary() {
-    wx.navigateTo({ url: "/pages/diary-form/index" });
+    navigateSafe("/pages/diary-form/index");
   },
 
   onEmotionInsightsAction() {
     const insights = this.data.emotionInsights;
     if (insights && insights.availability === "withheld") {
-      wx.navigateTo({ url: "/pages/emergency-resources/index" });
+      navigateSafe("/pages/emergency-resources/index", { fallbackRedirect: true });
       return;
     }
     this.startDiary();
   },
 
   openTraining() {
-    wx.switchTab({ url: "/pages/training/index" });
+    switchTabSafe("/pages/training/index");
   },
 
   openAssessment() {
-    wx.navigateTo({ url: "/pages/assessment/index" });
+    navigateSafe("/pages/assessment/index");
   },
 
   openMessages() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/messages/index" });
+    navigateSafe("/subpackages/tools/pages/messages/index");
   },
 });

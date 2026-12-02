@@ -4,6 +4,29 @@
 // 杜绝 35–45 岁家长误入恋爱/学生页，同时严格保留 A2 学生自助支持能力。
 const { getAuthUser } = require("../../../../utils/authGuard");
 
+function navigateSafe(url, { fallbackRedirect = false } = {}) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+            }
+          },
+        });
+        return;
+      }
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
 const FLAGSHIP_WEEKS = [
   { num: "01", title: "看见耳边裁判", note: "把一次具体疏漏与“我不够好”的自我攻击拆开" },
   { num: "02", title: "拓宽价值篮子", note: "把自我价值从作业与考分里慢慢松开几格" },
@@ -54,19 +77,25 @@ Page({
 
   syncRoleVisibility() {
     const user = getAuthUser() || {};
+    const userId = String(user.id || "");
     const isStudent = user.role === "student";
+    const accountChanged = this._lastUserId !== undefined && this._lastUserId !== userId;
+    this._lastUserId = userId;
+    const studentSectionOpen = isStudent
+      ? true
+      : (accountChanged ? false : this.data.studentSectionOpen);
     this.setData({
       isStudent,
-      studentSectionOpen: isStudent ? true : this.data.studentSectionOpen,
+      studentSectionOpen,
     });
   },
 
   openPerfectionismTopic() {
-    wx.navigateTo({ url: "/pages/hot-topics/index?tab=topic" });
+    navigateSafe("/pages/hot-topics/index?tab=topic");
   },
 
   openPerfectionismWorkshop() {
-    wx.navigateTo({ url: "/pages/training-card/index?mode=perfectionism" });
+    navigateSafe("/pages/training-card/index?mode=perfectionism");
   },
 
   toggleStudentSection() {
@@ -75,10 +104,10 @@ Page({
 
   openDirection(event) {
     const url = (event.currentTarget.dataset && event.currentTarget.dataset.url) || "";
-    if (url) wx.navigateTo({ url });
+    if (url) navigateSafe(url);
   },
 
   openEmergencyGuide() {
-    wx.navigateTo({ url: "/pages/emergency-guide/index" });
+    navigateSafe("/pages/emergency-guide/index", { fallbackRedirect: true });
   },
 });

@@ -5,6 +5,24 @@ const { createResilientForm } = require("../../../../utils/resilientForm");
 
 const api = createSafeHomeApi();
 
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function readStorageSafe(key, fallback = null) {
+  try {
+    const value = wx.getStorageSync(key);
+    return value === undefined || value === null || value === "" ? fallback : value;
+  } catch (error) {
+    return fallback;
+  }
+}
+
 const REFLECTION_PROMPTS = ["这次做到哪一步？", "练习前后情绪有什么变化？", "下次想轻一点尝试什么？"];
 
 // 前后分数不给默认值：没拖过滑块就不记分（负责人 11-05 定）；0 分写“平静”。
@@ -16,7 +34,16 @@ function scoreText(isSet, value) {
 
 Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
-  returnToPrivacyHome() { wx.switchTab({ url: "/pages/home/index" }); },
+  returnToPrivacyHome() {
+    wx.switchTab({
+      url: "/pages/home/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+        }
+      },
+    });
+  },
   data: {
     serviceReady: false,
     cardId: "",
@@ -50,10 +77,10 @@ Page({
 
   onLoad(options = {}) { return beginServiceEntry(this, api, "checkin", options, "/subpackages/tools/pages/checkin/index"); },
   loadAfterConsent(options) {
-    const cardId = decodeURIComponent(options.card_id || "");
-    const diaryId = decodeURIComponent(options.diary_id || "");
-    const cardTitle = decodeURIComponent(options.card_title || "这张训练卡");
-    const selectedCard = wx.getStorageSync("safehome:selectedTrainingCard");
+    const cardId = safeDecode((options && options.card_id) || "");
+    const diaryId = safeDecode((options && options.diary_id) || "");
+    const cardTitle = safeDecode((options && options.card_title) || "这张训练卡") || "这张训练卡";
+    const selectedCard = readStorageSafe("safehome:selectedTrainingCard", null);
     if (!requireLogin({
       redirectUrl: `/subpackages/tools/pages/checkin/index?card_id=${encodeURIComponent(cardId)}&diary_id=${encodeURIComponent(diaryId)}&card_title=${encodeURIComponent(cardTitle)}`,
       message: "请先登录后再记录练习。",
@@ -82,7 +109,15 @@ Page({
   },
 
   onHide() { if (this.draftController && !this.data.submitting && !this.data.submitted) this.setData(this.draftController.flush(this.data)); },
-  onUnload() { this._consentDisposed = true; finishServiceConsent(this, false); if (this.draftController && !this.data.submitting && !this.data.submitted) this.draftController.flush(this.data); },
+  onUnload() {
+    this._consentDisposed = true;
+    if (this.slowTimer) {
+      clearTimeout(this.slowTimer);
+      this.slowTimer = null;
+    }
+    finishServiceConsent(this, false);
+    if (this.draftController && !this.data.submitting && !this.data.submitted) this.draftController.flush(this.data);
+  },
 
   scheduleDraftSave() {
     if (!this.draftController || this.data.submitted) return;
@@ -117,7 +152,7 @@ Page({
   },
 
   async submitCheckin() {
-    if (this.data.submitting || this.data.submitted) return;
+    if (this.data.submitting || this.data.submitted || this._consentDisposed) return;
     if (!this.data.cardId) {
       this.setData({ errorMessage: "缺少训练卡信息，请返回重新选择训练卡。" });
       return;
@@ -125,7 +160,11 @@ Page({
 
     if (this.draftController) this.setData(this.draftController.flush(this.data));
     this.setData({ submitting: true, slowSubmitting: false, successMessage: "", errorMessage: "" });
-    this.slowTimer = setTimeout(() => this.setData({ slowSubmitting: true }), 8000);
+    if (this.slowTimer) clearTimeout(this.slowTimer);
+    this.slowTimer = setTimeout(() => {
+      this.slowTimer = null;
+      if (!this._consentDisposed) this.setData({ slowSubmitting: true });
+    }, 8000);
 
     try {
       await api.createCheckin({
@@ -142,22 +181,61 @@ Page({
       });
 
       if (this.draftController) this.draftController.clear();
+      if (this._consentDisposed) return;
       this.setData({
         successMessage: "已记录这次尝试。可以先观察这次练习对自己回应方式的帮助。",
         submitted: true,
         saveStatus: "已提交",
       });
     } catch (error) {
+      if (this._consentDisposed) return;
       this.setData({
         errorMessage: error.message || "这次打卡暂时没能保存，请检查网络后再试一次。",
       });
     } finally {
-      if (this.slowTimer) clearTimeout(this.slowTimer);
-      this.setData({ submitting: false, slowSubmitting: false });
+      if (this.slowTimer) {
+        clearTimeout(this.slowTimer);
+        this.slowTimer = null;
+      }
+      if (!this._consentDisposed) {
+        this.setData({ submitting: false, slowSubmitting: false });
+      }
     }
   },
 
+  openEmergencyResources() {
+    wx.navigateTo({
+      url: "/pages/emergency-resources/index",
+      fail: () => {
+        if (typeof wx.redirectTo === "function") {
+          wx.redirectTo({
+            url: "/pages/emergency-resources/index",
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+              }
+            },
+          });
+        }
+      },
+    });
+  },
+
   goHome() {
-    wx.reLaunch({ url: "/pages/home/index" });
+    wx.reLaunch({
+      url: "/pages/home/index",
+      fail: () => {
+        if (typeof wx.switchTab === "function") {
+          wx.switchTab({
+            url: "/pages/home/index",
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" });
+              }
+            },
+          });
+        }
+      },
+    });
   },
 });

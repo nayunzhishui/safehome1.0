@@ -43,14 +43,35 @@ Page({
   },
 
   openAssessment() {
-    wx.navigateTo({ url: "/pages/assessment/index" });
+    wx.navigateTo({
+      url: "/pages/assessment/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+        }
+      },
+    });
   },
 
   startDiary() {
-    wx.navigateTo({ url: "/pages/diary-form/index" });
+    wx.navigateTo({
+      url: "/pages/diary-form/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+        }
+      },
+    });
   },
 
   openTraining() {
-    wx.switchTab({ url: "/pages/training/index" });
+    wx.switchTab({
+      url: "/pages/training/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+        }
+      },
+    });
   },
 });

@@ -1,8 +1,43 @@
 const { captureAuthSession, getAuthUser, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
+const safetyState = require("../../../../utils/safetyState");
 
 const api = createSafeHomeApi();
+
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function readStorageSafe(key, fallback = "") {
+  try {
+    const value = wx.getStorageSync(key);
+    return value === undefined || value === null || value === "" ? fallback : value;
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function writeStorageSafe(key, value) {
+  try {
+    wx.setStorageSync(key, value);
+  } catch (error) {
+    // 忽略本机存储限额异常
+  }
+}
+
+function removeStorageSafe(key) {
+  try {
+    wx.removeStorageSync(key);
+  } catch (error) {
+    // 忽略本机存储清理异常
+  }
+}
 
 const RESEARCH_ROLES = ["researcher", "supervisor", "admin"];
 const HELP_RESOURCES_URL = "/pages/emergency-resources/index";
@@ -89,10 +124,19 @@ function formatProgram(program) {
 }
 
 Page({
-  isDraftOwner() { return !!this._draftOwner && String((wx.getStorageSync("auth_user") || {}).id || "") === this._draftOwner; },
+  isDraftOwner() { return !!this._draftOwner && String((readStorageSafe("auth_user", null) || {}).id || "") === this._draftOwner; },
   onUnload() { this._consentDisposed = true; finishServiceConsent(this, false); },
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
-  returnToPrivacyHome() { wx.switchTab({ url: "/pages/home/index" }); },
+  returnToPrivacyHome() {
+    wx.switchTab({
+      url: "/pages/home/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+        }
+      },
+    });
+  },
   data: {
     serviceReady: false,
     programId: "",
@@ -138,8 +182,8 @@ Page({
   onHide() { this._hidden = true; },
 
   loadAfterConsent(query) {
-    this._draftOwner = String((wx.getStorageSync("auth_user") || {}).id || "");
-    const programId = decodeURIComponent(query.id || "");
+    this._draftOwner = String((readStorageSafe("auth_user", null) || {}).id || "");
+    const programId = safeDecode((query && query.id) || "");
     const previewMode = query.preview === "1";
     const requestedSessionNo = query.session ? Number(query.session) : null;
     const showResearchInfo = previewMode || RESEARCH_ROLES.includes(String((getAuthUser() || {}).role || ""));
@@ -214,7 +258,21 @@ Page({
   },
 
   openHelpResources() {
-    wx.navigateTo({ url: HELP_RESOURCES_URL });
+    wx.navigateTo({
+      url: HELP_RESOURCES_URL,
+      fail: () => {
+        if (typeof wx.redirectTo === "function") {
+          wx.redirectTo({
+            url: HELP_RESOURCES_URL,
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+              }
+            },
+          });
+        }
+      },
+    });
   },
 
   loadDraft() {
@@ -223,7 +281,7 @@ Page({
     if (!this.data.programId || !session) {
       return;
     }
-    const stored = wx.getStorageSync(draftKey(this.data.programId, session.session_no, this._draftOwner));
+    const stored = readStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner), "");
     if (stored && typeof stored === "object") {
       this.setData({
         draftText: stored.draftText || "",
@@ -292,7 +350,7 @@ Page({
     if (!this.data.programId || !session) {
       return;
     }
-    wx.setStorageSync(draftKey(this.data.programId, session.session_no, this._draftOwner), {
+    writeStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner), {
       draftText: this.data.draftText || "",
       reflectionAnswers: this.data.reflectionAnswers || {},
     });
@@ -367,8 +425,16 @@ Page({
         adverse_response: this.data.adverseResponse,
         boundary_notice: this.data.program ? this.data.program.boundary_notice : "",
       });
+      if (result && result.risk_assessment) {
+        safetyState.applyRiskAssessment(result.risk_assessment);
+      } else if (result && (result.risk_level === "high" || result.requires_review)) {
+        safetyState.applyRiskAssessment({
+          risk_tier: result.risk_level === "high" ? "high" : "medium",
+          needs_confirmation: Boolean(result.requires_review),
+        });
+      }
       if (!isCurrent()) return;
-      if (this.isDraftOwner()) wx.removeStorageSync(draftKey(this.data.programId, session.session_no, this._draftOwner));
+      if (this.isDraftOwner()) removeStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner));
       this.setData({
         draftText: "",
         reflectionAnswers: {},
