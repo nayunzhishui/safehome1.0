@@ -5140,7 +5140,7 @@ h2.cp-card-title {
   text-align: left;
   cursor: pointer;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 12px;
+  grid-template-columns: minmax(0, 1fr) 12px;
   align-items: center;
   gap: 10px;
   font-size: 16px;
@@ -5499,13 +5499,15 @@ h2.cp-card-title {
 
 .h5-report-count {
   flex-shrink: 0;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--cp-soft);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--cp-primary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-medium);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .h5-report-block {
@@ -5623,6 +5625,7 @@ h2.cp-card-title {
 }
 
 .h5-cool-copy strong {
+  min-width: 0;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.5;
@@ -5632,11 +5635,12 @@ h2.cp-card-title {
 .h5-cool-drop {
   flex-shrink: 0;
   white-space: nowrap;
-  padding: 2px 10px;
-  border-radius: 8px;
-  background: var(--cp-soft);
-  font-size: 13px;
-  font-weight: 600;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--cp-text-meta);
+  font-weight: var(--cp-fw-medium);
   font-variant-numeric: tabular-nums;
   color: var(--cp-primary);
 }
@@ -5658,9 +5662,14 @@ h2.cp-card-title {
 
 .h5-route-row {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
+  gap: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.h5-route-row:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .h5-route-row strong {
@@ -5668,7 +5677,6 @@ h2.cp-card-title {
   font-size: 16px;
   font-weight: 600;
   color: var(--cp-ink);
-  margin-bottom: 4px;
 }
 
 .h5-route-row p {
@@ -5790,7 +5798,7 @@ h2.cp-card-title {
   padding: 4px 4px 12px;
 }
 
-/* 底部吸底毛玻璃操作栏 */
+/* 底部吸底实色操作栏 */
 .h5-sticky-bar {
   position: sticky;
   left: 0;
@@ -5799,9 +5807,6 @@ h2.cp-card-title {
   z-index: 30;
   width: 100%;
   background: var(--cp-surface);
-  background: color-mix(in srgb, var(--cp-surface) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--cp-line);
   padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
 }

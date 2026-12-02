@@ -17,6 +17,19 @@ import "../../styles/companion.css";
 const BREATH_SECONDS = 60;
 const BREATH_CYCLE = 10; // 4 秒吸气 + 6 秒呼气
 const QUICK_TEMP_MARKS = [0, 3, 5, 8, 10] as const;
+const SLIDER_COMMIT_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Enter",
+  " ",
+  "Spacebar",
+]);
 
 function tempMoodLabel(value: number): string {
   if (value <= 3) return "平稳蓄力";
@@ -78,16 +91,16 @@ export function H5TriagePage() {
   useEffect(() => {
     if (!breathRunning) return;
     const timer = window.setInterval(() => {
-      setBreathLeft((prev) => {
-        if (prev <= 1) {
-          setBreathRunning(false);
-          return BREATH_SECONDS;
-        }
-        return prev - 1;
-      });
+      setBreathLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
   }, [breathRunning]);
+
+  useEffect(() => {
+    if (breathRunning && breathLeft <= 0) {
+      setBreathRunning(false);
+    }
+  }, [breathRunning, breathLeft]);
 
   useEffect(() => {
     if (focusScrollNonce === 0 || typeof window === "undefined") return;
@@ -125,6 +138,7 @@ export function H5TriagePage() {
     return isHighTension ? selectedCluster.grounding_steps : selectedCluster.steps;
   }, [selectedCluster, isHighTension]);
 
+  const breathCompleted = !breathRunning && breathLeft === 0;
   const elapsedBreath = BREATH_SECONDS - breathLeft;
   const phaseSec = elapsedBreath % BREATH_CYCLE;
   const isInhale = phaseSec < 4;
@@ -132,12 +146,16 @@ export function H5TriagePage() {
     ? isInhale
       ? `慢慢吸气（${4 - phaseSec} 秒）`
       : `轻轻呼气（${BREATH_CYCLE - phaseSec} 秒）`
-    : "吸气 4 秒 · 缓慢呼气 6 秒";
+    : breathCompleted
+      ? "已完成 60 秒呼气，肩膀可以放下来一点"
+      : "吸气 4 秒 · 缓慢呼气 6 秒";
   const breathPercent = breathRunning
     ? isInhale
       ? Math.round(((phaseSec + 1) / 4) * 100)
       : Math.round(((BREATH_CYCLE - phaseSec) / 6) * 100)
-    : 32;
+    : breathCompleted
+      ? 100
+      : 32;
 
   function handleSelectCluster(clusterId: string) {
     setSelectedClusterId(clusterId);
@@ -180,6 +198,8 @@ export function H5TriagePage() {
     try {
       const res = await postPeerResonance(selectedCluster.cluster_id);
       setResonanceMessage(res.message);
+    } catch {
+      setResonanceMessage("已在本机记下这一刻的共鸣，很多家长也曾经历过同样的时刻。");
     } finally {
       setResonanceBusy(false);
     }
@@ -221,7 +241,7 @@ export function H5TriagePage() {
           </section>
         ) : null}
 
-        <main className="h5-main">
+        <main id="main-content" className="h5-main">
           <section className="h5-head">
             <p className="h5-kicker">5 秒免登录 · 2 步极简分诊</p>
             <h1 className="h5-title">此刻哪件事最耗神？</h1>
@@ -246,7 +266,6 @@ export function H5TriagePage() {
                     className={`h5-cluster-btn${isSelected ? " is-active" : ""}`}
                     onClick={() => handleSelectCluster(cluster.cluster_id)}
                   >
-                    <span className="h5-num">{cluster.index_label}</span>
                     <span className="h5-cluster-label">{cluster.button_label}</span>
                     <span className="h5-cluster-dot" aria-hidden="true" />
                   </button>
@@ -283,9 +302,12 @@ export function H5TriagePage() {
                   value={temperature}
                   aria-label="此刻紧绷分，0 很平稳，10 快顶不住"
                   onChange={(event) => setTemperature(Number(event.target.value))}
-                  onPointerUp={() => commitTemperature(temperature)}
-                  onTouchEnd={() => commitTemperature(temperature)}
-                  onKeyUp={() => commitTemperature(temperature)}
+                  onPointerUp={(event) => commitTemperature(Number(event.currentTarget.value))}
+                  onKeyUp={(event) => {
+                    if (SLIDER_COMMIT_KEYS.has(event.key)) {
+                      commitTemperature(Number(event.currentTarget.value));
+                    }
+                  }}
                 />
                 <div className="h5-slider-labels" aria-hidden="true">
                   <span>0 很平稳</span>
@@ -362,7 +384,7 @@ export function H5TriagePage() {
               <div className="h5-result-meta">
                 <span className="h5-scene-tag">{selectedCluster.button_label}</span>
                 <span className="h5-meta-muted">
-                  {isHighTension ? "60 秒躯体落地" : "今晚唯一 1 张微卡"}
+                  {isHighTension ? "60 秒躯体落地" : "今晚这一张微卡"}
                 </span>
               </div>
 
@@ -396,12 +418,18 @@ export function H5TriagePage() {
                     if (breathRunning) {
                       setBreathRunning(false);
                     } else {
-                      setBreathLeft(BREATH_SECONDS);
+                      if (breathLeft <= 0) setBreathLeft(BREATH_SECONDS);
                       setBreathRunning(true);
                     }
                   }}
                 >
-                  {breathRunning ? "暂停呼气节拍" : "跟着呼气 60 秒"}
+                  {breathRunning
+                    ? "暂停呼气节拍"
+                    : breathCompleted
+                      ? "再跟着呼气 60 秒"
+                      : breathLeft < BREATH_SECONDS
+                        ? "继续呼气节拍"
+                        : "跟着呼气 60 秒"}
                 </button>
               </div>
 

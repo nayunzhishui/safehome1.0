@@ -131,7 +131,7 @@ export function EntryApp(_props: EntryProps) {
     return (
       <>
         <a className="skipLink" href="#main-content">跳到主要内容</a>
-        <div className="h5ViewportRoot" data-route={path} id="main-content">{suspended}</div>
+        <div className="h5ViewportRoot" data-route={path}>{suspended}</div>
       </>
     );
   }

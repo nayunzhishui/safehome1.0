@@ -2,9 +2,14 @@
 // 移动端 ≤430px 脱敏模式图谱样张与微信 JSAPI 收银骨架页（路由 /h5/checkout · W5-02 · DEF-14 / DEF-18）。
 // 参考 Apple iOS Health / Oura Insight Report 视觉语言：纯 CSS 结构化 4 模块样张、100% --cp-* 变量、
 // 0 原始色值、0 渐变、0 内部码；高危熔断立即隐藏购买区；未定价/未开售展示诚实内测态；严格零 mock 演示解锁按钮。
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppLink, navigate, useLocationState } from "../../router";
-import { getUser } from "../../services/authState";
+import {
+  getAuthSessionRevision,
+  getToken,
+  getUser,
+  subscribeAuthSession,
+} from "../../services/authState";
 import {
   consumeAndVerifyWechatOAuthState,
   createH5Order,
@@ -90,7 +95,13 @@ function resolveWeixinBridge(): WeixinBridgeLike | null {
 
 export function H5CheckoutPage() {
   const location = useLocationState();
-  const [authUser, setAuthUser] = useState(() => getUser());
+  const authSessionRevision = useSyncExternalStore(
+    subscribeAuthSession,
+    getAuthSessionRevision,
+    getAuthSessionRevision,
+  );
+  const authUser = useMemo(() => getUser(), [authSessionRevision]);
+  const authUserId = authUser?.id || "";
   const [oauthMessage, setOauthMessage] = useState("");
   const [skusLoading, setSkusLoading] = useState(true);
   const [skusData, setSkusData] = useState<H5SkusResponse>({
@@ -107,6 +118,22 @@ export function H5CheckoutPage() {
     void trackH5Event("sample_report_view", { target_type: "page", target_id: "h5_checkout" });
   }, []);
 
+  useEffect(() => {
+    if (!authUserId) {
+      setSkusData((prev) =>
+        prev.requires_login && !prev.enabled && prev.items.length === 0 && !prev.commerce_suppression?.suppressed
+          ? prev
+          : {
+              enabled: false,
+              items: [],
+              commerce_suppression: { suppressed: false },
+              requires_login: true,
+            },
+      );
+      setSelectedSkuId("");
+    }
+  }, [authUserId]);
+
   // 监听微信服务号 OAuth2 回调 ?code= 同步 UnionID 会话并加载 SKU
   useEffect(() => {
     let active = true;
@@ -121,9 +148,8 @@ export function H5CheckoutPage() {
           if (!consumeAndVerifyWechatOAuthState(oauthState)) {
             setOauthMessage("登录链接已失效或来源异常，请重新发起授权");
           } else {
-            const loginRes = await wechatH5Login(oauthCode);
+            await wechatH5Login(oauthCode);
             if (!active) return;
-            setAuthUser(loginRes.user);
             setOauthMessage("已同步微信服务号账号，与小程序记录互通。");
           }
         } catch (error) {
@@ -146,15 +172,41 @@ export function H5CheckoutPage() {
         }
       }
 
-      const skuRes = await fetchH5Skus();
-      if (!active) return;
-      setSkusData(skuRes);
-      const purchasable = skuRes.items.filter(isSkuPurchasable);
-      if (purchasable.length > 0) {
-        const firstId = purchasable[0].sku_id || purchasable[0].id || "";
-        setSelectedSkuId(firstId);
+      if (!getToken()) {
+        if (!active) return;
+        setSkusData({
+          enabled: false,
+          items: [],
+          commerce_suppression: { suppressed: false },
+          requires_login: true,
+        });
+        setSelectedSkuId("");
+        setSkusLoading(false);
+        return;
       }
-      setSkusLoading(false);
+
+      try {
+        const skuRes = await fetchH5Skus();
+        if (!active) return;
+        setSkusData(skuRes);
+        const purchasable = skuRes.items.filter(isSkuPurchasable);
+        setSelectedSkuId(
+          purchasable.length > 0 ? purchasable[0].sku_id || purchasable[0].id || "" : "",
+        );
+      } catch {
+        if (!active) return;
+        setSkusData({
+          enabled: false,
+          items: [],
+          commerce_suppression: { suppressed: false },
+          offline_fallback: true,
+        });
+        setSelectedSkuId("");
+      } finally {
+        if (active) {
+          setSkusLoading(false);
+        }
+      }
     }
 
     void hydrate();
@@ -245,7 +297,7 @@ export function H5CheckoutPage() {
           </AppLink>
         </header>
 
-        <main className="h5-main">
+        <main id="main-content" className="h5-main">
           {oauthMessage ? (
             <p className="h5-status-note" role="status">
               {oauthMessage}
@@ -286,11 +338,11 @@ export function H5CheckoutPage() {
               <span className="h5-report-count">7 次记录</span>
             </div>
 
-            {/* 01 高频耗电时段 Top 2 */}
+            {/* 01 高频耗电时段 */}
             <section className="h5-report-block" aria-labelledby="h5-mod-01">
               <div className="h5-step-head">
                 <span className="h5-num">01</span>
-                <h3 id="h5-mod-01">高频耗电时段 Top 2</h3>
+                <h3 id="h5-mod-01">高频耗电时段</h3>
               </div>
               <div className="h5-window-list">
                 {SAMPLE_DRAIN_WINDOWS.map((item) => (
@@ -341,12 +393,11 @@ export function H5CheckoutPage() {
               <div className="h5-cool-list">
                 {SAMPLE_COOLING_CARDS.map((card) => (
                   <div key={card.rank} className="h5-cool-row">
-                    <div className="h5-cool-meta">
-                      <span className="h5-num">{card.rank}</span>
-                      <span className="h5-cool-drop">{card.drop}</span>
-                    </div>
                     <div className="h5-cool-copy">
-                      <strong>{card.title}</strong>
+                      <div className="h5-cool-top">
+                        <strong>{card.title}</strong>
+                        <span className="h5-cool-drop">{card.drop}</span>
+                      </div>
                       <p>{card.note}</p>
                     </div>
                   </div>
@@ -363,11 +414,8 @@ export function H5CheckoutPage() {
               <ol className="h5-route-list">
                 {SAMPLE_MICRO_ROUTE.map((item) => (
                   <li key={item.step} className="h5-route-row">
-                    <span className="h5-num">{item.step}</span>
-                    <div>
-                      <strong>{item.title}</strong>
-                      <p>{item.detail}</p>
-                    </div>
+                    <strong>{item.title}</strong>
+                    <p>{item.detail}</p>
                   </li>
                 ))}
               </ol>
@@ -460,7 +508,7 @@ export function H5CheckoutPage() {
         </main>
       </div>
 
-      {/* 底部吸底毛玻璃操作栏（1px 顶线 + 安全区留白 + 唯一主按钮） */}
+      {/* 底部吸底操作栏（1px 顶线 + 安全区留白 + 唯一主按钮） */}
       <footer className="h5-sticky-bar" aria-label="底部主操作">
         <div className="h5-sticky-inner">
           {isSuppressed ? (
