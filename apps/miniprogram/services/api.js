@@ -8,6 +8,38 @@ const DEFAULT_HTTP_BASE_URL = DEFAULT_CLOUD_CONFIG.httpBaseUrl;
 const PENDING_LOGOUT_KEY = "safehome_pending_logout";
 const PENDING_LOGOUT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
+function readStorageSafe(key, fallback = "") {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
+      const value = wx.getStorageSync(key);
+      return value === undefined || value === null ? fallback : value;
+    }
+  } catch (error) {
+    // 忽略本机存储读取异常
+  }
+  return fallback;
+}
+
+function writeStorageSafe(key, value) {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
+      wx.setStorageSync(key, value);
+    }
+  } catch (error) {
+    // 忽略本机存储写入异常
+  }
+}
+
+function removeStorageSafe(key) {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.removeStorageSync === "function") {
+      wx.removeStorageSync(key);
+    }
+  } catch (error) {
+    // 忽略本机存储清理异常
+  }
+}
+
 function getClientVersion() {
   try {
     const account = wx.getAccountInfoSync && wx.getAccountInfoSync();
@@ -74,13 +106,13 @@ const ERROR_MESSAGES_BY_CODE = {
   wechat_upstream_http_error: "微信服务拒绝了服务器连接，请稍后重试或使用账号密码登录。",
   wechat_upstream_invalid_response: "微信服务返回异常，请稍后重试或使用账号密码登录。",
   phone_account_conflict: "该手机号已关联其他账号，请使用原账号登录。",
-  backend_role_quick_login_forbidden: "研究者、督导和管理员请使用后台账号登录。",
+  backend_role_quick_login_forbidden: "研究者、支持人员和管理员请使用后台账号登录。",
   last_login_identity: "请先连接另一种登录方式，再撤销当前唯一登录方式。",
   identity_version_conflict: "账号状态已更新，请刷新后重试。",
   merge_version_conflict: "账号合并流程已更新，请重新读取后操作。",
   password_change_required: "首次登录需要先设置新密码。",
   not_eligible: "最近 30 天记录还不够 3 条，继续记录后即可生成。",
-  safety_cooldown_active: "当前仍在 24 小时安全冷静期内，请先照顾好当下的安全，冷静期后再恢复常规页面。",
+  safety_cooldown_active: "当前仍在安全冷静期内，请先照顾好当下的安全，冷静期后再恢复常规页面。",
   version_conflict: "内容已在其他地方更新，请刷新后再试一次。",
   entitlement_required: "需要先解锁对应权益后再查看。",
   sku_not_available: "该方案暂未开放购买。",
@@ -181,7 +213,7 @@ function createSafeHomeApi(options = {}) {
 
   function getCurrentDefaultUserId() {
     try {
-      const storedUser = wx.getStorageSync("auth_user");
+      const storedUser = readStorageSafe("auth_user", null);
       if (storedUser && storedUser.id) {
         return storedUser.id;
       }
@@ -205,15 +237,15 @@ function createSafeHomeApi(options = {}) {
   }
 
   function clearAuthSession() {
-    wx.removeStorageSync("auth_token");
-    wx.removeStorageSync("auth_user");
-    wx.removeStorageSync("safehome_dismissed_data_claim_id");
-    wx.removeStorageSync("safehome:selectedTrainingCard");
-    wx.removeStorageSync("safehome:latestTrainingRecommendation");
-    wx.removeStorageSync("safehome:threeDayLightPlan");
-    wx.removeStorageSync("safehome.quickCard.pending");
-    wx.removeStorageSync("safehome.quickCard.pendingEvents");
-    wx.removeStorageSync("safehome.channel");
+    removeStorageSafe("auth_token");
+    removeStorageSafe("auth_user");
+    removeStorageSafe("safehome_dismissed_data_claim_id");
+    removeStorageSafe("safehome:selectedTrainingCard");
+    removeStorageSafe("safehome:latestTrainingRecommendation");
+    removeStorageSafe("safehome:threeDayLightPlan");
+    removeStorageSafe("safehome.quickCard.pending");
+    removeStorageSafe("safehome.quickCard.pendingEvents");
+    removeStorageSafe("safehome.channel");
     try {
       const app = typeof getApp === "function" ? getApp() : null;
       if (app && app.globalData) {
@@ -226,14 +258,14 @@ function createSafeHomeApi(options = {}) {
   }
 
   function getPendingLogout() {
-    const pending = wx.getStorageSync(PENDING_LOGOUT_KEY);
+    const pending = readStorageSafe(PENDING_LOGOUT_KEY, null);
     if (!pending || typeof pending !== "object" || !pending.user_id || !pending.requested_at) {
-      wx.removeStorageSync(PENDING_LOGOUT_KEY);
+      removeStorageSafe(PENDING_LOGOUT_KEY);
       return null;
     }
     const requestedAt = Date.parse(pending.requested_at);
     if (!Number.isFinite(requestedAt) || Date.now() - requestedAt > PENDING_LOGOUT_MAX_AGE_MS) {
-      wx.removeStorageSync(PENDING_LOGOUT_KEY);
+      removeStorageSafe(PENDING_LOGOUT_KEY);
       return null;
     }
     return pending;
@@ -246,12 +278,12 @@ function createSafeHomeApi(options = {}) {
       auth_epoch: Number.isInteger(user.auth_epoch) ? user.auth_epoch : null,
       requested_at: new Date().toISOString(),
     };
-    wx.setStorageSync(PENDING_LOGOUT_KEY, marker);
+    writeStorageSafe(PENDING_LOGOUT_KEY, marker);
     return marker;
   }
 
   function clearPendingLogout() {
-    wx.removeStorageSync(PENDING_LOGOUT_KEY);
+    removeStorageSafe(PENDING_LOGOUT_KEY);
   }
 
   function clearPendingLogoutForUser(userId) {
@@ -274,9 +306,9 @@ function createSafeHomeApi(options = {}) {
 
   function saveAuthResult(result) {
     if (result && result.token) {
-      wx.setStorageSync("auth_token", result.token);
-      wx.setStorageSync("auth_user", result.user || null);
-      wx.removeStorageSync("safehome_anonymous_user_id");
+      writeStorageSafe("auth_token", result.token);
+      writeStorageSafe("auth_user", result.user || null);
+      removeStorageSafe("safehome_anonymous_user_id");
     }
     if (result && result.pending_logout_resolved) {
       clearPendingLogout();
@@ -296,7 +328,7 @@ function createSafeHomeApi(options = {}) {
     };
     const authToken = options.authToken !== undefined
       ? options.authToken
-      : wx.getStorageSync("auth_token") || "";
+      : readStorageSafe("auth_token", "") || "";
     const authHeader = authToken ? { Authorization: `Bearer ${authToken}` } : {};
     // wx.request 和云托管调用都不接受 PATCH：改用 POST 发，后端按这个头当 PATCH 处理。
     const wireMethod = method === "PATCH" ? "POST" : method;
@@ -328,6 +360,7 @@ function createSafeHomeApi(options = {}) {
           method: wireMethod,
           data: options.data || {},
           dataType: options.rawText ? "text" : "json",
+          timeout: options.timeout || 15000,
           header: {
             "content-type": "application/json",
             ...authHeader,
@@ -415,7 +448,7 @@ function createSafeHomeApi(options = {}) {
   function settleText(res, resolve, reject, path, method, debug, authToken) {
     const statusCode = res.statusCode || 0;
     if (statusCode >= 200 && statusCode < 300 && typeof res.data === "string") {
-      if (authToken !== (wx.getStorageSync("auth_token") || "")) {
+      if (authToken !== (readStorageSafe("auth_token", "") || "")) {
         reject({ code: "auth_session_changed", message: "登录状态已变化，请重新打开页面。", status: 409, retryable: false, path, method });
         return;
       }
@@ -434,7 +467,7 @@ function createSafeHomeApi(options = {}) {
   }
 
   function handleResponse(res, resolve, reject, path, method, debug, authToken) {
-    if (authToken !== (wx.getStorageSync("auth_token") || "")) {
+    if (authToken !== (readStorageSafe("auth_token", "") || "")) {
       reject({ code: "auth_session_changed", message: "登录状态已变化，请重新打开页面。", status: 409, retryable: false, path, method });
       return;
     }
@@ -444,7 +477,7 @@ function createSafeHomeApi(options = {}) {
     if (statusCode < 200 || statusCode >= 300) {
       const backendCode = String(payload && payload.error && payload.error.code || "");
       if (statusCode === 401 && backendCode !== "invalid_credentials"
-          && authToken && authToken === (wx.getStorageSync("auth_token") || "")) {
+          && authToken && authToken === (readStorageSafe("auth_token", "") || "")) {
         clearAuthSession();
       }
       reject(normalizeApiError({
@@ -592,8 +625,8 @@ function createSafeHomeApi(options = {}) {
         requiresAuth: true,
       }).then((result) => {
         if (result && result.token) {
-          wx.setStorageSync("auth_token", result.token);
-          wx.setStorageSync("auth_user", result.user || null);
+          writeStorageSafe("auth_token", result.token);
+          writeStorageSafe("auth_user", result.user || null);
         }
         return result;
       });
@@ -605,7 +638,7 @@ function createSafeHomeApi(options = {}) {
         data: { nickname },
         requiresAuth: true,
       }).then((result) => {
-        if (result && result.user) wx.setStorageSync("auth_user", result.user);
+        if (result && result.user) writeStorageSafe("auth_user", result.user);
         return result;
       });
     },
@@ -639,29 +672,31 @@ function createSafeHomeApi(options = {}) {
         },
       }).then((result) => {
         if (result && result.token) {
-          wx.setStorageSync("auth_token", result.token);
-          wx.setStorageSync("auth_user", result.user || null);
-          wx.removeStorageSync("safehome_anonymous_user_id");
+          writeStorageSafe("auth_token", result.token);
+          writeStorageSafe("auth_user", result.user || null);
+          removeStorageSafe("safehome_anonymous_user_id");
         }
         return result;
       });
     },
 
     logout() {
-      const authToken = wx.getStorageSync("auth_token") || "";
-      const authUser = wx.getStorageSync("auth_user") || null;
+      const authToken = readStorageSafe("auth_token", "") || "";
+      const authUser = readStorageSafe("auth_user", null) || null;
       return request(API_ENDPOINTS.authLogout, {
         method: "POST",
         authToken,
       }).then((result) => {
         clearPendingLogoutForUser(authUser && authUser.id);
-        if ((wx.getStorageSync("auth_token") || "") && authToken !== wx.getStorageSync("auth_token")) {
+        const currentToken = readStorageSafe("auth_token", "") || "";
+        if (currentToken && authToken !== currentToken) {
           return { tokens_revoked: false, pending_logout: false, session_changed: true };
         }
         clearAuthSession();
         return { ...result, pending_logout: false };
       }).catch((error) => {
-        if ((wx.getStorageSync("auth_token") || "") && authToken !== wx.getStorageSync("auth_token")) {
+        const currentToken = readStorageSafe("auth_token", "") || "";
+        if (currentToken && authToken !== currentToken) {
           return { tokens_revoked: false, pending_logout: false, session_changed: true };
         }
         const pending = authToken ? markPendingLogout(authUser) : null;

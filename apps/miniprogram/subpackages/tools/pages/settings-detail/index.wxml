@@ -155,6 +155,25 @@
   </view>
 
   <block wx:if="{{noticeType === 'privacy'}}">
+    <view wx:if="{{isLoggedIn && !privacyNeedsLogin && !privacyLoading}}" class="sd-block">
+      <p3-section-header title="7 天冷静期自助注销" />
+      <view class="sd-card">
+        <view class="sd-card__head">
+          <text class="p3-item-title">自助注销账号</text>
+          <text class="sd-status {{selfDelete.active ? '' : 'sd-status--done'}}">{{selfDelete.active ? '冷静期中' : '正常使用中'}}</text>
+        </view>
+        <block wx:if="{{selfDelete.active}}">
+          <text class="sd-card__text">已提交自助注销申请，预计生效日期：{{selfDelete.deadlineText || '7 天后'}}。冷静期内可随时撤销，账号与历史记录将完整保留。</text>
+          <text wx:if="{{selfDelete.guidance}}" class="p3-meta">{{selfDelete.guidance}}</text>
+          <button class="p3-btn p3-btn--secondary" disabled="{{selfDeleteBusy}}" bindtap="cancelSelfDelete">{{selfDeleteBusy ? '正在处理...' : '撤销注销申请'}}</button>
+        </block>
+        <block wx:else>
+          <text class="sd-card__text">提交后进入 7 天冷静期，冷静期内可随时撤销；到期后将清除个人数据且不可恢复。</text>
+          <button class="p3-btn p3-btn--secondary" disabled="{{selfDeleteBusy}}" bindtap="requestSelfDelete">{{selfDeleteBusy ? '正在处理...' : '发起 7 天冷静期自助注销'}}</button>
+        </block>
+      </view>
+    </view>
+
     <view class="sd-block">
       <p3-section-header title="我的删除申请" />
 

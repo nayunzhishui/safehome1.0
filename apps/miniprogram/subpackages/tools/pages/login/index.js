@@ -24,23 +24,60 @@ function phoneAuthFailureMessage(detail) {
   return `没有取得新的手机号授权凭证，请重新点击或使用账号密码登录。${errMsg ? `（${errMsg}）` : ""}`;
 }
 
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return "";
+  }
+}
+
 function normalizeRedirect(rawRedirect) {
-  if (!rawRedirect) return "";
-  const decoded = decodeURIComponent(rawRedirect);
+  const decoded = safeDecode(rawRedirect);
   return decoded.startsWith("/pages/") || decoded.startsWith("/subpackages/tools/pages/") ? decoded : "";
+}
+
+function switchTabSafe(url) {
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function redirectToSafe(url) {
+  wx.redirectTo({
+    url,
+    fail: () => switchTabSafe("/pages/home/index"),
+  });
+}
+
+function navigateToSafe(url) {
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
 }
 
 function navigateAfterAuth(redirectUrl) {
   if (redirectUrl) {
     const tabPages = ["/pages/home/index", "/pages/training/index", "/pages/profile/index"];
     if (tabPages.includes(redirectUrl)) {
-      wx.switchTab({ url: redirectUrl });
+      switchTabSafe(redirectUrl);
     } else {
-      wx.redirectTo({ url: redirectUrl });
+      redirectToSafe(redirectUrl);
     }
     return;
   }
-  wx.switchTab({ url: "/pages/home/index" });
+  switchTabSafe("/pages/home/index");
 }
 
 function needsMinorSafeguardFlow(status) {
@@ -50,23 +87,25 @@ function needsMinorSafeguardFlow(status) {
   return status.status !== "active";
 }
 
-function navigateAfterParticipantGate(user, redirectUrl) {
+function navigateAfterParticipantGate(user, redirectUrl, page) {
   if (!user || user.role !== "student") {
     navigateAfterAuth(redirectUrl);
     return;
   }
   getMinorSafeguardStatus()
     .then((status) => {
+      if (page && page._disposed) return;
       if (needsMinorSafeguardFlow(status)) {
-        wx.redirectTo({ url: PROTECTION_URL });
+        redirectToSafe(PROTECTION_URL);
         return;
       }
       navigateAfterAuth(redirectUrl);
     })
     .catch(() => {
+      if (page && page._disposed) return;
       // For a student account, fail toward the protection flow. The page can
       // show a retry state without exposing protected functions.
-      wx.redirectTo({ url: PROTECTION_URL });
+      redirectToSafe(PROTECTION_URL);
     });
 }
 
@@ -94,13 +133,19 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._disposed = false;
     this.setData({ redirectUrl: normalizeRedirect(options.redirect) });
     this.loadAuthCapabilities();
+  },
+
+  onUnload() {
+    this._disposed = true;
   },
 
   loadAuthCapabilities() {
     api.getAuthCapabilities()
       .then((capabilities) => {
+        if (this._disposed) return;
         const wechatAvailable = !!(capabilities.wechat_login && capabilities.wechat_login.available);
         const phoneAvailable = !!(capabilities.phone_login && capabilities.phone_login.available);
         let capabilityMessage = "";
@@ -128,11 +173,11 @@ Page({
   },
 
   openAgreement() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=agreement" });
+    navigateToSafe("/subpackages/tools/pages/settings-detail/index?type=agreement");
   },
 
   openPrivacy() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" });
+    navigateToSafe("/subpackages/tools/pages/settings-detail/index?type=privacy");
   },
 
   ensureAgreed() {
@@ -150,7 +195,7 @@ Page({
   },
 
   submitLogin() {
-    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading || this._disposed) return;
     if (!this.ensureAgreed()) return;
     const username = this.data.username.trim();
     const password = this.data.password;
@@ -161,17 +206,21 @@ Page({
     this.setData({ loading: true, status: "loading", message: "正在登录..." });
     api.login({ username, password })
       .then((result) => {
+        if (this._disposed) return;
         this.completeLogin(result, "已登录");
       })
       .catch((error) => {
+        if (this._disposed) return;
         this.setData({ status: "error", message: error.message || "登录失败，请稍后重试。" });
       })
       .finally(() => {
+        if (this._disposed) return;
         this.setData({ loading: false });
       });
   },
 
   completeLogin(result, toastTitle, offerWechatProfile = false) {
+    if (this._disposed) return;
     const app = getApp();
     if (app && app.setAuthSession) {
       app.setAuthSession(result.token, result.user);
@@ -195,14 +244,16 @@ Page({
       this.setData({ profileSheetVisible: true, profileSheetUserId: userId });
       return;
     }
-    navigateAfterParticipantGate(result.user, this.data.redirectUrl);
+    navigateAfterParticipantGate(result.user, this.data.redirectUrl, this);
   },
 
   onProfileSheetDone() {
     const user = this._pendingAuthUser;
     this._pendingAuthUser = null;
-    this.setData({ profileSheetVisible: false });
-    navigateAfterParticipantGate(user, this.data.redirectUrl);
+    if (!this._disposed) {
+      this.setData({ profileSheetVisible: false });
+    }
+    navigateAfterParticipantGate(user, this.data.redirectUrl, this);
   },
 
   onCurrentPasswordInput(event) {
@@ -218,7 +269,7 @@ Page({
   },
 
   submitPasswordChange() {
-    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading || this._disposed) return;
     const currentPassword = this.data.currentPassword;
     const newPassword = this.data.newPassword;
     if (!currentPassword || !newPassword) {
@@ -232,19 +283,24 @@ Page({
     this.setData({ loading: true, status: "loading", message: "正在更新密码..." });
     api.changePassword({ current_password: currentPassword, new_password: newPassword })
       .then((result) => {
+        if (this._disposed) return;
         const app = getApp();
         if (app && app.setAuthSession) app.setAuthSession(result.token, result.user);
         wx.showToast({ title: "密码已更新", icon: "success" });
-        navigateAfterParticipantGate(result.user, this.data.redirectUrl);
+        navigateAfterParticipantGate(result.user, this.data.redirectUrl, this);
       })
       .catch((error) => {
+        if (this._disposed) return;
         this.setData({ status: "error", message: error.message || "密码更新失败，请检查后重试。" });
       })
-      .finally(() => this.setData({ loading: false }));
+      .finally(() => {
+        if (this._disposed) return;
+        this.setData({ loading: false });
+      });
   },
 
   submitWechatLogin() {
-    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading || this._disposed) return;
     if (!this.ensureAgreed()) return;
     let cloudIdentity = false;
     if (this.data.wechatMode === "cloudbase_identity") {
@@ -258,9 +314,18 @@ Page({
     if (cloudIdentity) {
       this.setData({ wechatLoading: true, status: "loading", message: "正在完成微信登录..." });
       api.wechatLogin({})
-        .then((result) => this.completeLogin(result, "微信登录成功", true))
-        .catch((error) => this.setData({ status: "error", message: error.message || "微信登录暂不可用，请稍后重试。" }))
-        .finally(() => this.setData({ wechatLoading: false }));
+        .then((result) => {
+          if (this._disposed) return;
+          this.completeLogin(result, "微信登录成功", true);
+        })
+        .catch((error) => {
+          if (this._disposed) return;
+          this.setData({ status: "error", message: error.message || "微信登录暂不可用，请稍后重试。" });
+        })
+        .finally(() => {
+          if (this._disposed) return;
+          this.setData({ wechatLoading: false });
+        });
       return;
     }
     if (!wx.login) {
@@ -277,6 +342,7 @@ Page({
     });
     wx.login({
       success: (loginResult) => {
+        if (this._disposed) return;
         if (!loginResult.code) {
           this.setData({
             wechatLoading: false,
@@ -287,19 +353,23 @@ Page({
         }
         api.wechatLogin({ code: loginResult.code })
           .then((result) => {
+            if (this._disposed) return;
             this.completeLogin(result, "微信登录成功", true);
           })
           .catch((error) => {
+            if (this._disposed) return;
             this.setData({
               status: "error",
               message: error.message || "微信登录暂不可用，请尝试其他登录方式。",
             });
           })
           .finally(() => {
+            if (this._disposed) return;
             this.setData({ wechatLoading: false });
           });
       },
       fail: (error) => {
+        if (this._disposed) return;
         const canceled = String((error && error.errMsg) || "").includes("cancel");
         this.setData({
           wechatLoading: false,
@@ -313,7 +383,7 @@ Page({
   },
 
   handlePhoneLogin(event) {
-    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading) return;
+    if (this.data.loading || this.data.wechatLoading || this.data.phoneLoading || this._disposed) return;
     if (!this.ensureAgreed()) return;
     const detail = event.detail || {};
     const code = detail.code || "";
@@ -335,21 +405,24 @@ Page({
     });
     api.phoneLogin({ code })
       .then((result) => {
+        if (this._disposed) return;
         this.completeLogin(result, "手机号登录成功", true);
       })
       .catch((error) => {
+        if (this._disposed) return;
         this.setData({
           status: "error",
           message: error.message || "手机号登录暂不可用，请尝试其他登录方式。",
         });
       })
       .finally(() => {
+        if (this._disposed) return;
         this.setData({ phoneLoading: false });
       });
   },
 
   goRegister() {
     const redirectQuery = this.data.redirectUrl ? `?redirect=${encodeURIComponent(this.data.redirectUrl)}` : "";
-    wx.navigateTo({ url: `/subpackages/tools/pages/register/index${redirectQuery}` });
+    navigateToSafe(`/subpackages/tools/pages/register/index${redirectQuery}`);
   },
 });

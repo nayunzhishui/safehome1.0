@@ -1,5 +1,7 @@
 // B5 付费的前端工具。见 docs/11_商业化开发/开发框架.md 第 7 节。
 // 只有安卓显示购买按钮；iOS 和电脑端不显示，也不写引导去别处付款的话。
+const safetyState = require("./safetyState");
+
 const MAX_POLL_ATTEMPTS = 5;
 const POLL_DELAY_MS = 400;
 
@@ -70,6 +72,11 @@ async function pollOrderDelivered(api, orderId) {
 }
 
 async function purchase(api, skuId) {
+  if (safetyState && typeof safetyState.isCommerceSuppressed === "function" && safetyState.isCommerceSuppressed()) {
+    const err = new Error("当前处于安全冷静期，已暂停付费功能。");
+    err.code = "commerce_suppressed";
+    throw err;
+  }
   if (!api || typeof api.createCommerceOrder !== "function") {
     throw new Error("支付接口尚未初始化。");
   }

@@ -52,7 +52,7 @@
         <button wx:else class="p3-btn p3-btn--secondary phone-action" disabled="{{loading || wechatLoading || phoneLoading}}" bindtap="ensureAgreed">手机号快捷登录</button>
       </block>
       <view wx:else class="p3-btn p3-btn--unavailable auth-unavailable" aria-label="手机号快捷登录暂不可用">手机号快捷登录（暂不可用）</view>
-      <text class="login-note">手机号登录仅保存用于识别账号的摘要，不保存该授权流程中的完整号码；人工支持中自填的联系方式另行说明。</text>
+      <text class="login-note">手机号登录仅保存用于识别账号的摘要，不保存该授权流程中的完整号码。</text>
       <text wx:if="{{capabilityMessage}}" class="login-note" aria-live="polite">{{capabilityMessage}}</text>
     </view>
 

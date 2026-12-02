@@ -7,14 +7,33 @@ const PURPOSES = {
   goal: { title: "目标记录知情说明", purpose: "practice_goal", text: "输入内容可能以草稿保存在本机，仅当前账号可恢复。你的练习目标、场景与动机将保存到账号，用于练习追踪与回看；不要填写他人身份信息。" },
   checkin: { title: "练习打卡知情说明", purpose: "practice_checkin", text: "输入内容可能以草稿保存在本机，仅当前账号可恢复。本次练习、完成情况和感受将保存到账号，用于练习追踪和阶段复盘，不用于诊断或排名。" },
   thermometer: { title: "情绪温度计知情说明", purpose: "emotion_thermometer", text: "你的情绪强度、记录时间与补充内容将保存到账号，用于回看自己的变化。这是自我观察记录，不是诊断结果。" },
-  supervision: { title: "人工支持知情说明", purpose: "human_support_request", text: "输入内容可能以草稿保存在本机，仅当前账号可恢复。你主动提交的说明及关联记录将用于人工补充理解，并按授权提供给负责人员。这里不是实时危机服务，请不要填写不必要的身份信息。" },
   relationship: { title: "关系项目参与知情说明", purpose: "relationship_participation", text: "输入内容可能以草稿保存在本机，仅当前账号可恢复。报名与作答将按项目说明保存到账号，用于你选择的关系项目。仍须符合当前项目的年龄、同意与开放条件；本确认不替代监护同意、项目研究同意或其他人的授权。" },
   program: { title: "项目记录知情说明", purpose: "program_entry", text: "输入内容可能以草稿保存在本机，仅当前账号可恢复。你提交的书写、反思和练习感受将保存到当前项目，用于过程复盘、训练建议及必要的人工支持。项目有单独参与条件时，仍需完成原有确认。" },
 };
 // 每个功能各自确认；共同的边界只留一句，详细说明在“我的→隐私说明”。
 const BOUNDARY = "研究等其他用途要另外同意，可以在“我的→隐私说明”里查看和撤回。";
-function hasLocalNotice() { return wx.getStorageSync(LOCAL_NOTICE_KEY) === LOCAL_NOTICE_VERSION; }
-function acceptLocalNotice() { wx.setStorageSync(LOCAL_NOTICE_KEY, LOCAL_NOTICE_VERSION); }
+function readStorageSafe(key, fallback = "") {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
+      const value = wx.getStorageSync(key);
+      return value === undefined || value === null ? fallback : value;
+    }
+  } catch (error) {
+    // 忽略本机存储读取异常
+  }
+  return fallback;
+}
+function writeStorageSafe(key, value) {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
+      wx.setStorageSync(key, value);
+    }
+  } catch (error) {
+    // 忽略本机存储写入异常
+  }
+}
+function hasLocalNotice() { return readStorageSafe(LOCAL_NOTICE_KEY, "") === LOCAL_NOTICE_VERSION; }
+function acceptLocalNotice() { writeStorageSafe(LOCAL_NOTICE_KEY, LOCAL_NOTICE_VERSION); }
 function latest(items, type) {
   return items.filter(item => item.consent_type === type).sort((a, b) => Number(b.event_version || 0) - Number(a.event_version || 0) || String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
 }
@@ -24,7 +43,7 @@ async function ensureServiceConsent(page, api, feature, native = true) {
   if (!hasLocalNotice()) throw new Error("请先返回首页阅读隐私与基础使用说明，再使用本功能。");
   if (!notice) throw new Error("缺少对应功能的知情说明。");
   if (page._consentPending) throw new Error("请先完成当前知情确认。");
-  const userId = (wx.getStorageSync("auth_user") || {}).id;
+  const userId = (readStorageSafe("auth_user", null) || {}).id;
   if (!userId) throw new Error("请先登录，再确认本人的知情选择。");
   const ensureSameUser = () => {
     if (page._consentDisposed) throw new Error("页面已关闭，请重新进入后确认。");
@@ -32,7 +51,7 @@ async function ensureServiceConsent(page, api, feature, native = true) {
       const pages = getCurrentPages();
       if (pages.length && pages[pages.length - 1] !== page) throw new Error("页面已切换，请回到原页面重新确认。");
     }
-    if ((wx.getStorageSync("auth_user") || {}).id !== userId) throw new Error("账号已变化，请重新打开页面确认。");
+    if ((readStorageSafe("auth_user", null) || {}).id !== userId) throw new Error("账号已变化，请重新打开页面确认。");
   };
   page._consentPending = true;
   try {
@@ -73,8 +92,10 @@ async function ensureServiceConsent(page, api, feature, native = true) {
   } finally { page._consentPending = false; page._resolveServiceConsent = null; }
 }
 function finishServiceConsent(page, accepted) {
-  const resolve = page._resolveServiceConsent;
-  page.setData({ serviceConsent: null });
+  const resolve = page && page._resolveServiceConsent;
+  if (page && !page._consentDisposed && typeof page.setData === "function") {
+    page.setData({ serviceConsent: null });
+  }
   if (resolve) resolve(accepted);
 }
 async function beginServiceEntry(page, api, feature, options, route) {
@@ -84,9 +105,10 @@ async function beginServiceEntry(page, api, feature, options, route) {
   if (!requireLogin({ redirectUrl: route + (query ? "?" + query : ""), message: "请先登录，再确认本人的知情选择。" })) return;
   try {
     if (!await ensureServiceConsent(page, api, feature)) {
-      page.setData({ errorMessage: "尚未同意本功能的数据处理说明；本页草稿尚未恢复或保存。" });
+      if (!page._consentDisposed) page.setData({ errorMessage: "尚未同意本功能的数据处理说明；本页草稿尚未恢复或保存。" });
       return;
     }
+    if (page._consentDisposed) return;
     page.setData({ serviceReady: true, errorMessage: "" });
     return page.loadAfterConsent(options || {});
   } catch (error) {

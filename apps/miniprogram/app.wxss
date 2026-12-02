@@ -231,8 +231,7 @@ input {
 .growth-card,
 .training-card,
 .record-card,
-.profile-card,
-.supervision-card {
+.profile-card {
   border: 1rpx solid var(--safe-border);
   border-radius: var(--safe-radius-md);
   background: var(--safe-card);

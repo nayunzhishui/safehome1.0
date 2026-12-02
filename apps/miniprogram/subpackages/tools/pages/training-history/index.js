@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { requireLogin } = require("../../../../utils/authGuard");
+const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils/errorDiagnostics");
 
 const api = createSafeHomeApi();
@@ -38,6 +38,22 @@ function formatCheckin(item) {
 }
 
 Page({
+  onShow() {
+    this._hidden = false;
+    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
+      this.setData({ items: [], total: 0, hasMore: false, errorMessage: "", errorDiagnostic: null });
+      this.loadPage(1);
+    } else if ((this.data.loading || this.data.loadingMore) && this._readSession) {
+      this.loadPage(1);
+    }
+  },
+  onHide() { this._hidden = true; },
+  onUnload() {
+    this._consentDisposed = true;
+    this._hidden = true;
+    this._historyRequestId = (this._historyRequestId || 0) + 1;
+  },
+
   data: {
     loading: true,
     loadingMore: false,
@@ -50,6 +66,8 @@ Page({
   },
 
   onLoad() {
+    this._consentDisposed = false;
+    this._hidden = false;
     if (!requireLogin({
       redirectUrl: "/subpackages/tools/pages/training-history/index",
       message: "请先登录后再查看训练记录。",
@@ -61,10 +79,15 @@ Page({
   },
 
   async loadPage(page) {
+    const session = captureAuthSession();
+    this._readSession = session;
+    const requestId = this._historyRequestId = (this._historyRequestId || 0) + 1;
+    const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._historyRequestId && isCurrentAuthSession(session);
     const append = page > 1;
     this.setData({ loading: !append, loadingMore: append, errorMessage: append ? this.data.errorMessage : "", errorDiagnostic: append ? this.data.errorDiagnostic : null });
     try {
       const result = await api.listCheckins({ page, page_size: PAGE_SIZE, completed: true });
+      if (!isCurrent()) return;
       const nextItems = (result.items || []).map(formatCheckin);
       this.setData({
         loading: false,
@@ -77,6 +100,7 @@ Page({
         hasMore: Boolean(result.has_more),
       });
     } catch (error) {
+      if (!isCurrent()) return;
       this.setData({
         loading: false,
         loadingMore: false,
@@ -107,10 +131,24 @@ Page({
   openCard(event) {
     const cardId = event.currentTarget.dataset.cardId || "";
     if (!cardId) return;
-    wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}&mode=repeat` });
+    wx.navigateTo({
+      url: `/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}&mode=repeat`,
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+        }
+      },
+    });
   },
 
   goTraining() {
-    wx.switchTab({ url: "/pages/training/index" });
+    wx.switchTab({
+      url: "/pages/training/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+        }
+      },
+    });
   },
 });

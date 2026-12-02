@@ -6,43 +6,84 @@ const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=prot
 const TAB_PAGES = ["/pages/home/index", "/pages/training/index", "/pages/profile/index"];
 const AGREEMENT_REQUIRED = "请先阅读并勾选同意《用户服务协议》和《隐私政策》。";
 
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return "";
+  }
+}
+
 function normalizeRedirect(rawRedirect) {
-  if (!rawRedirect) return "";
-  const decoded = decodeURIComponent(rawRedirect);
+  const decoded = safeDecode(rawRedirect);
   return decoded.startsWith("/pages/") || decoded.startsWith("/subpackages/tools/pages/") ? decoded : "";
+}
+
+function switchTabSafe(url) {
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function redirectToSafe(url) {
+  wx.redirectTo({
+    url,
+    fail: () => switchTabSafe("/pages/home/index"),
+  });
+}
+
+function navigateToSafe(url) {
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
 }
 
 function navigateAfterAuth(redirectUrl) {
   if (redirectUrl) {
     if (TAB_PAGES.includes(redirectUrl)) {
-      wx.switchTab({ url: redirectUrl });
+      switchTabSafe(redirectUrl);
     } else {
-      wx.redirectTo({ url: redirectUrl });
+      redirectToSafe(redirectUrl);
     }
     return;
   }
-  wx.switchTab({ url: "/pages/home/index" });
+  switchTabSafe("/pages/home/index");
 }
 
 // Same gate as the login page: a new student account goes through the
 // participant-protection flow before reaching protected functions.
-function navigateAfterParticipantGate(user, redirectUrl) {
+function navigateAfterParticipantGate(user, redirectUrl, page) {
   if (!user || user.role !== "student") {
     navigateAfterAuth(redirectUrl);
     return;
   }
   getMinorSafeguardStatus()
     .then((status) => {
+      if (page && page._disposed) return;
       const needsFlow = !status
         || status.age_verification_required
         || (status.minor_safeguards_required && status.status !== "active");
       if (needsFlow) {
-        wx.redirectTo({ url: PROTECTION_URL });
+        redirectToSafe(PROTECTION_URL);
         return;
       }
       navigateAfterAuth(redirectUrl);
     })
-    .catch(() => wx.redirectTo({ url: PROTECTION_URL }));
+    .catch(() => {
+      if (page && page._disposed) return;
+      redirectToSafe(PROTECTION_URL);
+    });
 }
 
 Page({
@@ -64,9 +105,11 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._disposed = false;
     this.setData({ redirectUrl: normalizeRedirect(options.redirect) });
     api.getAuthCapabilities()
       .then((caps) => {
+        if (this._disposed) return;
         if (caps && caps.student_entry_enabled === false) {
           this.setData({
             studentEntryEnabled: false,
@@ -76,6 +119,10 @@ Page({
         }
       })
       .catch(() => {});
+  },
+
+  onUnload() {
+    this._disposed = true;
   },
 
   onAgreementChange(event) {
@@ -88,11 +135,11 @@ Page({
   },
 
   openAgreement() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=agreement" });
+    navigateToSafe("/subpackages/tools/pages/settings-detail/index?type=agreement");
   },
 
   openPrivacy() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/settings-detail/index?type=privacy" });
+    navigateToSafe("/subpackages/tools/pages/settings-detail/index?type=privacy");
   },
 
   onUsernameInput(event) {
@@ -116,10 +163,11 @@ Page({
   },
 
   submitRegister() {
-    if (this.data.loading) return;
+    if (this.data.loading || this._disposed) return;
     const username = this.data.username.trim();
     const password = this.data.password;
-    const role = this.data.roleOptions[this.data.roleIndex].value;
+    const roleOption = this.data.roleOptions[this.data.roleIndex] || this.data.roleOptions[0] || { value: "parent" };
+    const role = roleOption.value;
     if (!this.data.agreed) {
       this.setData({ status: "error", message: AGREEMENT_REQUIRED });
       return;
@@ -135,23 +183,26 @@ Page({
     this.setData({ loading: true, status: "loading", message: "正在注册..." });
     api.register({ username, password, role, nickname: this.data.nickname.trim() || undefined })
       .then((result) => {
+        if (this._disposed) return;
         const app = getApp();
         if (app && app.setAuthSession) {
           app.setAuthSession(result.token, result.user);
         }
         wx.showToast({ title: "已注册", icon: "success" });
-        navigateAfterParticipantGate(result.user, this.data.redirectUrl);
+        navigateAfterParticipantGate(result.user, this.data.redirectUrl, this);
       })
       .catch((error) => {
+        if (this._disposed) return;
         this.setData({ status: "error", message: error.message || "注册失败，请稍后重试。" });
       })
       .finally(() => {
+        if (this._disposed) return;
         this.setData({ loading: false });
       });
   },
 
   goLogin() {
     const redirectQuery = this.data.redirectUrl ? `?redirect=${encodeURIComponent(this.data.redirectUrl)}` : "";
-    wx.navigateTo({ url: `/subpackages/tools/pages/login/index${redirectQuery}` });
+    navigateToSafe(`/subpackages/tools/pages/login/index${redirectQuery}`);
   },
 });

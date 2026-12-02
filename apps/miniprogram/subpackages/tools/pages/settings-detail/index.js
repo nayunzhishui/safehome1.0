@@ -299,16 +299,66 @@ function noticeView(notice) {
   };
 }
 
+function defaultSelfDelete() {
+  return {
+    active: false,
+    status: "inactive",
+    deadlineText: "",
+    remainingDays: 0,
+    guidance: "",
+  };
+}
+
+function formatSelfDeleteStatus(raw) {
+  if (!raw || typeof raw !== "object") return defaultSelfDelete();
+  const status = String(raw.status || "none");
+  const active = status === "cooling_off";
+  const deadlineText = raw.scheduled_delete_at ? String(raw.scheduled_delete_at).slice(0, 10) : "";
+  let remainingDays = Number(raw.remaining_days);
+  if (!Number.isFinite(remainingDays) || remainingDays < 0) {
+    if (active && raw.scheduled_delete_at) {
+      const diffMs = Date.parse(raw.scheduled_delete_at) - Date.now();
+      remainingDays = Number.isFinite(diffMs)
+        ? Math.max(0, Math.ceil(diffMs / (24 * 60 * 60 * 1000)))
+        : (Number(raw.cooling_off_days) || 7);
+    } else {
+      remainingDays = active ? (Number(raw.cooling_off_days) || 7) : 0;
+    }
+  }
+  return {
+    active,
+    status: active ? "cooling_off" : (status === "none" ? "inactive" : status),
+    deadlineText,
+    remainingDays,
+    guidance: raw.cancel_guidance || "",
+  };
+}
+
+function navigateSafe(url) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
 Page({
   data: {
     notice: NOTICE_MAP.boundary,
     ...noticeView(NOTICE_MAP.boundary),
     noticeType: "boundary",
+    isLoggedIn: false,
     privacyLoading: false,
     privacyError: "",
     privacyNeedsLogin: false,
     privacyRequests: [],
     privacySubmitting: false,
+    selfDelete: defaultSelfDelete(),
+    selfDeleteBusy: false,
     protectionLoading: false,
     protectionError: "",
     protectionNeedsLogin: false,
@@ -329,6 +379,7 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._consentDisposed = false;
     const type = options.type || "boundary";
     const notice = NOTICE_MAP[type] || NOTICE_MAP.boundary;
     this.setData({
@@ -337,12 +388,27 @@ Page({
       ...noticeView(notice),
     });
     // 导航栏显示具体说明名（Figma：知情与边界 / 隐私说明 / 参与者保护）。
-    if (notice.kicker) wx.setNavigationBarTitle({ title: notice.kicker });
+    if (notice.kicker && typeof wx.setNavigationBarTitle === "function") {
+      wx.setNavigationBarTitle({ title: notice.kicker, fail: () => {} });
+    }
   },
 
   onShow() {
     this._hidden = false;
-    if (this._readSession && !isCurrentAuthSession(this._readSession)) this.setData({ privacyRequests: [], protectionStatus: null, guardianChildren: [], generatedBindCode: "", bindCodeInput: "" });
+    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
+      this.setData({
+        isLoggedIn: false,
+        privacyRequests: [],
+        privacySubmitting: false,
+        selfDelete: defaultSelfDelete(),
+        selfDeleteBusy: false,
+        protectionBusy: false,
+        protectionStatus: null,
+        guardianChildren: [],
+        generatedBindCode: "",
+        bindCodeInput: "",
+      });
+    }
     if (this.data.noticeType === "privacy") {
       this.loadPrivacyRequests();
     }
@@ -424,14 +490,25 @@ Page({
   },
 
   chooseAge(event) {
-    if (this.data.protectionBusy) return;
+    if (this.data.protectionBusy || this._consentDisposed) return;
     const ageBand = event.currentTarget.dataset.age;
     if (!ageBand) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     this.setData({ protectionBusy: true, protectionError: "" });
     confirmAge(ageBand)
-      .then(() => this.loadProtectionStatus())
-      .catch((error) => this.setData({ protectionError: error.message || "年龄确认没有完成。" }))
-      .finally(() => this.setData({ protectionBusy: false }));
+      .then(() => {
+        if (!isStillValid()) return;
+        return this.loadProtectionStatus();
+      })
+      .catch((error) => {
+        if (!isStillValid()) return;
+        this.setData({ protectionError: error.message || "年龄确认没有完成。" });
+      })
+      .finally(() => {
+        if (!isStillValid()) return;
+        this.setData({ protectionBusy: false });
+      });
   },
 
   onBindCodeInput(event) {
@@ -439,41 +516,62 @@ Page({
   },
 
   submitStudentBinding() {
+    if (this._consentDisposed) return;
     const bindCode = String(this.data.bindCodeInput || "").trim();
     if (bindCode.length !== 10 || this.data.protectionBusy) {
       this.setData({ protectionError: "请输入家长提供的10位绑定码。" });
       return;
     }
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     this.setData({ protectionBusy: true, protectionError: "" });
     bindStudent(bindCode)
       .then(() => {
+        if (!isStillValid()) return;
         this.setData({ bindCodeInput: "" });
         wx.showToast({ title: "已完成绑定", icon: "success" });
         return this.loadProtectionStatus();
       })
-      .catch((error) => this.setData({ protectionError: error.message || "绑定没有完成，请检查绑定码。" }))
-      .finally(() => this.setData({ protectionBusy: false }));
+      .catch((error) => {
+        if (!isStillValid()) return;
+        this.setData({ protectionError: error.message || "绑定没有完成，请检查绑定码。" });
+      })
+      .finally(() => {
+        if (!isStillValid()) return;
+        this.setData({ protectionBusy: false });
+      });
   },
 
   createGuardianBindCode() {
-    if (this.data.protectionBusy) return;
+    if (this.data.protectionBusy || this._consentDisposed) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     this.setData({ protectionBusy: true, protectionError: "" });
     createFamilyBindCode("家长")
       .then((result) => {
+        if (!isStillValid()) return;
         this.setData({
           generatedBindCode: result.bind_code || "",
           generatedBindExpiresAt: result.expires_at || "",
         });
       })
-      .catch((error) => this.setData({ protectionError: error.message || "绑定码暂时没有生成成功。" }))
-      .finally(() => this.setData({ protectionBusy: false }));
+      .catch((error) => {
+        if (!isStillValid()) return;
+        this.setData({ protectionError: error.message || "绑定码暂时没有生成成功。" });
+      })
+      .finally(() => {
+        if (!isStillValid()) return;
+        this.setData({ protectionBusy: false });
+      });
   },
 
   updateGuardianDecision(event) {
-    if (this.data.protectionBusy) return;
+    if (this.data.protectionBusy || this._consentDisposed) return;
     const childUserId = event.currentTarget.dataset.child;
     const agreed = String(event.currentTarget.dataset.agreed) === "true";
     if (!childUserId) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     const actionText = agreed ? "同意" : "撤回同意";
     wx.showModal({
       title: `${actionText}受保护功能`,
@@ -482,19 +580,30 @@ Page({
         : "撤回后，自评与成长档案功能、自由文本和画像等受保护功能将停止。",
       confirmText: actionText,
       success: (result) => {
-        if (!result.confirm) return;
+        if (!result.confirm || !isStillValid()) return;
         this.setData({ protectionBusy: true, protectionError: "" });
         updateGuardianConsent(childUserId, agreed)
-          .then(() => this.loadProtectionStatus())
-          .catch((error) => this.setData({ protectionError: error.message || "监护人确认没有完成。" }))
-          .finally(() => this.setData({ protectionBusy: false }));
+          .then(() => {
+            if (!isStillValid()) return;
+            return this.loadProtectionStatus();
+          })
+          .catch((error) => {
+            if (!isStillValid()) return;
+            this.setData({ protectionError: error.message || "监护人确认没有完成。" });
+          })
+          .finally(() => {
+            if (!isStillValid()) return;
+            this.setData({ protectionBusy: false });
+          });
       },
     });
   },
 
   updateChildDecision(event) {
-    if (this.data.protectionBusy) return;
+    if (this.data.protectionBusy || this._consentDisposed) return;
     const assented = String(event.currentTarget.dataset.assented) === "true";
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     wx.showModal({
       title: assented ? "确认继续" : "确认暂不继续",
       content: assented
@@ -502,12 +611,21 @@ Page({
         : "选择暂不继续后，自评与成长档案功能、自由文本和画像等受保护功能会停止。",
       confirmText: assented ? "我愿意继续" : "暂不继续",
       success: (result) => {
-        if (!result.confirm) return;
+        if (!result.confirm || !isStillValid()) return;
         this.setData({ protectionBusy: true, protectionError: "" });
         updateChildAssent(assented)
-          .then(() => this.loadProtectionStatus())
-          .catch((error) => this.setData({ protectionError: error.message || "本人确认没有完成。" }))
-          .finally(() => this.setData({ protectionBusy: false }));
+          .then(() => {
+            if (!isStillValid()) return;
+            return this.loadProtectionStatus();
+          })
+          .catch((error) => {
+            if (!isStillValid()) return;
+            this.setData({ protectionError: error.message || "本人确认没有完成。" });
+          })
+          .finally(() => {
+            if (!isStillValid()) return;
+            this.setData({ protectionBusy: false });
+          });
       },
     });
   },
@@ -517,9 +635,20 @@ Page({
     this._readSession = session;
     const requestId = this._privacyRequestId = (this._privacyRequestId || 0) + 1;
     const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._privacyRequestId && isCurrentAuthSession(session);
-    this.setData({ privacyLoading: true, privacyError: "", privacyNeedsLogin: false });
+    const loggedIn = isLoggedIn();
+    this.setData({
+      privacyLoading: true,
+      privacyError: "",
+      privacyNeedsLogin: false,
+      isLoggedIn: loggedIn,
+      ...(loggedIn ? {} : { selfDelete: defaultSelfDelete() }),
+    });
+    const selfDeletePromise = api.getPrivacySelfDeleteStatus().catch(() => null);
     try {
-      const result = await api.listPrivacyRequests({ page: 1, page_size: 50 });
+      const [result, selfDeleteRaw] = await Promise.all([
+        api.listPrivacyRequests({ page: 1, page_size: 50 }),
+        selfDeletePromise,
+      ]);
       if (!isCurrent()) return;
       const items = (result.items || []).map((item) => ({
         ...item,
@@ -529,37 +658,117 @@ Page({
         createdDate: String(item.created_at || "").slice(0, 10),
         updatedDate: String(item.updated_at || "").slice(0, 10),
       }));
-      this.setData({ privacyLoading: false, privacyRequests: items });
+      this.setData({
+        privacyLoading: false,
+        privacyRequests: items,
+        isLoggedIn: true,
+        selfDelete: formatSelfDeleteStatus(selfDeleteRaw),
+      });
     } catch (error) {
       if (!isCurrent()) return;
       const privacyNeedsLogin = Boolean(error && (error.statusCode === 401 || error.status === 401 || error.code === "unauthorized" || error.code === "auth_required"));
       this.setData({
         privacyLoading: false,
         privacyNeedsLogin,
+        isLoggedIn: privacyNeedsLogin ? false : isLoggedIn(),
+        selfDelete: privacyNeedsLogin ? defaultSelfDelete() : this.data.selfDelete,
         privacyError: privacyNeedsLogin ? "登录后才能查看和管理自己的删除申请。" : (error.message || "删除申请暂时没有读取成功。"),
       });
     }
   },
 
+  requestSelfDelete() {
+    if (!this.data.isLoggedIn || this.data.privacyNeedsLogin || this.data.selfDeleteBusy || this._consentDisposed) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
+    wx.showModal({
+      title: "自助申请注销账号",
+      content: "提交后将进入 7 天冷静期。冷静期内可随时撤销并完整保留全部日记、温度计与图谱记录；到期后将清除个人数据且不可恢复。",
+      confirmText: "下一步确认",
+      cancelText: "先不注销",
+      success: (first) => {
+        if (!first.confirm || !isStillValid()) return;
+        wx.showModal({
+          title: "再次确认提交注销",
+          content: "确认进入 7 天自助注销冷静期吗？冷静期内仍可回到本页撤销申请。",
+          confirmText: "确认提交",
+          cancelText: "取消",
+          success: async (second) => {
+            if (!second.confirm || !isStillValid()) return;
+            this.setData({ selfDeleteBusy: true, privacyError: "" });
+            try {
+              const res = await api.requestPrivacySelfDelete("用户在隐私说明页自助申请注销");
+              if (!isStillValid()) return;
+              this.setData({
+                selfDeleteBusy: false,
+                selfDelete: formatSelfDeleteStatus(res),
+              });
+              wx.showToast({ title: "已进入 7 天注销冷静期", icon: "none" });
+            } catch (error) {
+              if (!isStillValid()) return;
+              this.setData({ selfDeleteBusy: false });
+              wx.showToast({ title: (error && error.message) || "申请未提交，请稍后再试", icon: "none" });
+            }
+          },
+        });
+      },
+    });
+  },
+
+  cancelSelfDelete() {
+    if (!this.data.isLoggedIn || this.data.privacyNeedsLogin || this.data.selfDeleteBusy || this._consentDisposed) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
+    wx.showModal({
+      title: "撤销账号注销申请",
+      content: "撤销后将终止 7 天冷静期，你的账号与全部历史记录会完整保留。",
+      confirmText: "确认撤销",
+      cancelText: "返回",
+      success: async (modalResult) => {
+        if (!modalResult.confirm || !isStillValid()) return;
+        this.setData({ selfDeleteBusy: true, privacyError: "" });
+        try {
+          const res = await api.cancelPrivacySelfDelete();
+          if (!isStillValid()) return;
+          this.setData({
+            selfDeleteBusy: false,
+            selfDelete: formatSelfDeleteStatus(res),
+          });
+          wx.showToast({ title: "已撤销注销申请，记录完整保留", icon: "none" });
+        } catch (error) {
+          if (!isStillValid()) return;
+          this.setData({ selfDeleteBusy: false });
+          wx.showToast({ title: (error && error.message) || "撤销未完成，请稍后重试", icon: "none" });
+        }
+      },
+    });
+  },
+
   submitPrivacyDeleteRequest() {
-    if (this.data.privacySubmitting) return;
+    if (this.data.privacySubmitting || this._consentDisposed) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     wx.showModal({
       title: "提交删除申请",
-      content: "申请提交后不会立即删除数据，我们会先核对范围与保存规则；如需 7 天冷静期自助注销，也可在「档案」直接发起。",
+      content: "申请提交后不会立即删除数据，我们会先核对范围与保存规则；如需 7 天冷静期自助注销，也可在上方或「档案」直接发起。",
       editable: true,
       placeholderText: "可选：简要说明原因",
       confirmText: "提交申请",
       success: async (result) => {
-        if (!result.confirm) return;
+        if (!result.confirm || !isStillValid()) return;
         this.setData({ privacySubmitting: true, privacyError: "" });
         try {
           const response = await api.createPrivacyDeleteRequest({ reason: String(result.content || "").trim() });
+          if (!isStillValid()) return;
           wx.showToast({ title: response.already_active ? "已有申请处理中" : "申请已提交", icon: "none" });
           await this.loadPrivacyRequests();
         } catch (error) {
+          if (!isStillValid()) return;
           this.setData({ privacyError: error.message || "申请没有提交成功，请稍后重试。" });
         } finally {
-          this.setData({ privacySubmitting: false });
+          if (isStillValid()) {
+            this.setData({ privacySubmitting: false });
+          }
         }
       },
     });
@@ -567,23 +776,29 @@ Page({
 
   cancelPrivacyRequest(event) {
     const requestId = event.currentTarget.dataset.id;
-    if (!requestId || this.data.privacySubmitting) return;
+    if (!requestId || this.data.privacySubmitting || this._consentDisposed) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     wx.showModal({
       title: "取消删除申请",
       content: "只可取消尚未开始处理的申请。",
       confirmText: "确认取消",
       success: async (result) => {
-        if (!result.confirm) return;
+        if (!result.confirm || !isStillValid()) return;
         const idempotencyKey = `privacy-cancel-${requestId}-${Date.now()}`;
         this.setData({ privacySubmitting: true, privacyError: "" });
         try {
           await api.cancelPrivacyRequest(requestId, { reason: "参与者主动取消" }, idempotencyKey);
+          if (!isStillValid()) return;
           wx.showToast({ title: "申请已取消", icon: "success" });
           await this.loadPrivacyRequests();
         } catch (error) {
+          if (!isStillValid()) return;
           this.setData({ privacyError: error.message || "申请状态没有改变，请刷新后重试。" });
         } finally {
-          this.setData({ privacySubmitting: false });
+          if (isStillValid()) {
+            this.setData({ privacySubmitting: false });
+          }
         }
       },
     });
@@ -591,7 +806,9 @@ Page({
 
   appealPrivacyRequest(event) {
     const requestId = event.currentTarget.dataset.id;
-    if (!requestId || this.data.privacySubmitting) return;
+    if (!requestId || this.data.privacySubmitting || this._consentDisposed) return;
+    const session = captureAuthSession();
+    const isStillValid = () => !this._consentDisposed && isCurrentAuthSession(session);
     wx.showModal({
       title: "补充说明后重新提交",
       content: "请说明希望继续核对的内容。内部处理备注不会在这里展示。",
@@ -599,7 +816,7 @@ Page({
       placeholderText: "必填，不超过500字",
       confirmText: "重新提交",
       success: async (result) => {
-        if (!result.confirm) return;
+        if (!result.confirm || !isStillValid()) return;
         const reason = String(result.content || "").trim();
         if (!reason) {
           this.setData({ privacyError: "请先填写补充说明。" });
@@ -608,12 +825,16 @@ Page({
         this.setData({ privacySubmitting: true, privacyError: "" });
         try {
           await api.appealPrivacyRequest(requestId, { reason }, `privacy-appeal-${requestId}-${Date.now()}`);
+          if (!isStillValid()) return;
           wx.showToast({ title: "已重新提交", icon: "success" });
           await this.loadPrivacyRequests();
         } catch (error) {
+          if (!isStillValid()) return;
           this.setData({ privacyError: error.message || "暂时无法重新提交，请刷新后重试。" });
         } finally {
-          this.setData({ privacySubmitting: false });
+          if (isStillValid()) {
+            this.setData({ privacySubmitting: false });
+          }
         }
       },
     });
@@ -621,17 +842,29 @@ Page({
 
   handlePrivacyStateAction() {
     if (this.data.privacyNeedsLogin) {
-      wx.navigateTo({ url: "/subpackages/tools/pages/login/index?redirect=%2Fsubpackages%2Ftools%2Fpages%2Fsettings-detail%2Findex%3Ftype%3Dprivacy" });
+      navigateSafe("/subpackages/tools/pages/login/index?redirect=%2Fsubpackages%2Ftools%2Fpages%2Fsettings-detail%2Findex%3Ftype%3Dprivacy");
       return;
     }
     this.loadPrivacyRequests();
   },
 
   goProtectionLogin() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/login/index?redirect=%2Fsubpackages%2Ftools%2Fpages%2Fsettings-detail%2Findex%3Ftype%3Dprotection" });
+    navigateSafe("/subpackages/tools/pages/login/index?redirect=%2Fsubpackages%2Ftools%2Fpages%2Fsettings-detail%2Findex%3Ftype%3Dprotection");
   },
 
   goBack() {
-    wx.navigateBack({ delta: 1 });
+    wx.navigateBack({
+      delta: 1,
+      fail: () => {
+        wx.switchTab({
+          url: "/pages/home/index",
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" });
+            }
+          },
+        });
+      },
+    });
   },
 });
