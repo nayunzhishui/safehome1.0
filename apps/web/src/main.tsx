@@ -3,6 +3,7 @@
 // 默认（public-2c）由 vite.config.ts 指向 entries/public2c.tsx；`--mode internal-admin` 指向 entries/internalAdmin.tsx。
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { MotionConfig } from "motion/react";
 import { EntryApp, bootstrapEntry } from "@app-entry";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { RouterProvider } from "./router";
@@ -14,9 +15,11 @@ void bootstrapEntry().then((props) => {
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
-        <RouterProvider>
-          <EntryApp {...props} />
-        </RouterProvider>
+        <MotionConfig reducedMotion="user">
+          <RouterProvider>
+            <EntryApp {...props} />
+          </RouterProvider>
+        </MotionConfig>
       </ErrorBoundary>
     </React.StrictMode>,
   );

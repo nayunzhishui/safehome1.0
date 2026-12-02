@@ -4225,20 +4225,32 @@ h2.cp-card-title {
   color: var(--cp-muted);
 }
 
-/* ---------- 11.25 原版首页兼容样式（不覆写阶段三精修规则，交互区 >= 44px，字重 <= 600） ---------- */
+/* ---------- P4-05 首页编辑部排版、此刻轻交互卡与克制 Sticky 3 步叙事样式 ---------- */
 .lp-hero {
-  padding: 56px 0 40px;
+  padding: 44px 0 48px;
   border-bottom: 1px solid var(--cp-line);
   display: grid;
   gap: 24px;
 }
 
+.lp-hero-grid--editorial {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.lp-hero-left {
+  display: grid;
+  gap: 0;
+}
+
 .lp-hero-sub {
   margin: 14px 0 0;
-  font-size: var(--cp-text-body);
-  line-height: var(--cp-lh-body);
+  font-size: 18px;
+  line-height: 1.6;
   color: var(--cp-muted);
-  max-width: 48ch;
+  max-width: 30ch;
 }
 
 .lp-actions {
@@ -4249,37 +4261,188 @@ h2.cp-card-title {
   margin-top: 24px;
 }
 
-.lp-preview-card {
+.lp-hero-figure {
+  margin: 28px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.lp-hero-figure img {
+  width: 100%;
+  aspect-ratio: 16 / 7.5;
+  object-fit: cover;
+  border-radius: 16px;
+  display: block;
+  background: var(--cp-surface-2);
+}
+
+.lp-hero-figure figcaption {
+  font-size: var(--cp-text-kicker);
+  color: var(--cp-muted);
+  line-height: 1.5;
+}
+
+.lp-checkin-card {
   background: var(--cp-surface);
   border: 1px solid var(--cp-line);
-  border-radius: 20px;
-  padding: 22px 24px;
+  border-radius: 22px;
+  padding: 24px 26px;
   display: grid;
-  gap: 14px;
+  gap: 16px;
+}
+
+.lp-checkin-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lp-checkin-hint {
+  font-size: var(--cp-text-kicker);
+  color: var(--cp-muted);
 }
 
 .lp-preview-title {
-  font-size: var(--cp-text-body);
+  font-size: 18px;
   font-weight: var(--cp-fw-semibold);
   color: var(--cp-ink);
 }
 
-.lp-preview-moods {
-  color: var(--cp-primary);
+.lp-mood-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lp-mood-chip {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-bg);
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 14px;
   font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.lp-mood-chip:hover {
+  border-color: var(--cp-primary);
+}
+
+.lp-mood-chip.is-active {
+  background: var(--cp-primary-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.lp-mood-chip.is-tone-warm.is-active {
+  background: var(--cp-warm-bg);
+  border-color: var(--cp-warm-border);
+  color: var(--cp-warm-ink);
+}
+
+.lp-scene-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lp-scene-chip {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: transparent;
+  color: var(--cp-muted);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.lp-scene-chip:hover {
+  color: var(--cp-ink);
+  border-color: var(--cp-ink-soft);
+}
+
+.lp-scene-chip.is-active {
+  background: var(--cp-primary);
+  border-color: var(--cp-primary);
+  color: var(--cp-surface);
+  font-weight: var(--cp-fw-medium);
+}
+
+.lp-note-field {
+  display: grid;
+  gap: 6px;
+}
+
+.lp-note-label {
+  font-size: var(--cp-text-kicker);
+  color: var(--cp-muted);
+}
+
+.lp-note-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-bg);
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.lp-note-input:focus {
+  outline: none;
+  border-color: var(--cp-primary);
+  background: var(--cp-surface);
+}
+
+.lp-live-response {
+  border-top: 1px solid var(--cp-line);
+  padding-top: 16px;
+}
+
+.lp-live-response-inner {
+  display: grid;
+  gap: 12px;
+}
+
+.lp-live-heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
 }
 
 .lp-preview-feedback {
   margin: 0;
   font-size: var(--cp-text-meta);
   line-height: 1.7;
-  color: var(--cp-ink);
+  color: var(--cp-ink-soft);
 }
 
 .lp-preview-step {
   font-size: var(--cp-text-meta);
   line-height: 1.65;
-  color: var(--cp-ink-soft);
+  color: var(--cp-ink);
+}
+
+.lp-live-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 4px;
 }
 
 .lp-kicker-tight {
@@ -4287,78 +4450,283 @@ h2.cp-card-title {
 }
 
 .lp-section {
-  padding: 44px 0;
+  padding: 56px 0;
   border-bottom: 1px solid var(--cp-line);
+  display: grid;
+  gap: 28px;
+}
+
+.lp-section--last {
+  border-bottom: 0;
+}
+
+.lp-section-intro {
+  display: grid;
+  gap: 8px;
+  max-width: 56ch;
+}
+
+.lp-section-lead {
+  margin: 0;
+  font-size: 16px;
+}
+
+/* ---------- 克制的苹果式 Sticky 3 步滚动叙事带 ---------- */
+.lp-story-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.lp-story-stage {
+  position: sticky;
+  top: 92px;
+}
+
+.lp-story-frame {
+  display: grid;
+  gap: 14px;
+}
+
+.lp-story-media {
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--cp-surface-2);
+  aspect-ratio: 16 / 10;
+}
+
+.lp-story-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lp-story-stage-meta {
+  display: grid;
+  gap: 10px;
+}
+
+.lp-story-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+  width: fit-content;
+}
+
+.lp-story-tab {
+  position: relative;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cp-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lp-story-tab.is-active {
+  color: var(--cp-surface);
+  font-weight: var(--cp-fw-medium);
+}
+
+.lp-story-tab-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--cp-primary);
+  z-index: 0;
+}
+
+.lp-story-tab-label {
+  position: relative;
+  z-index: 1;
+}
+
+.lp-story-caption {
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  color: var(--cp-muted);
+  line-height: 1.6;
+}
+
+.lp-story-chapters {
   display: grid;
   gap: 20px;
 }
 
-.lp-section-meta {
-  margin-top: 4px;
-}
-
-.lp-entry-grid {
+.lp-story-chapter {
+  padding: 26px 24px;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  border-left: 2px solid var(--cp-line);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 28px;
-}
-
-.lp-entry-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 44px;
-  padding: 18px 2px;
-  border-top: 1px solid var(--cp-line);
-  text-decoration: none;
-  color: var(--cp-ink);
-  transition: color 0.15s ease;
-}
-
-.lp-entry-row:hover {
-  color: var(--cp-primary);
-}
-
-.lp-entry-body {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.lp-entry-head {
-  display: flex;
-  align-items: baseline;
   gap: 10px;
-  flex-wrap: wrap;
 }
 
-.lp-entry-title {
-  font-size: var(--cp-text-body);
-  font-weight: var(--cp-fw-semibold);
-  color: var(--cp-ink);
-  transition: color 0.15s ease;
+.lp-story-chapter.is-active {
+  background: var(--cp-surface);
+  border-color: var(--cp-line);
+  border-left-color: var(--cp-primary);
 }
 
-.lp-entry-row:hover .lp-entry-title {
-  color: var(--cp-primary);
+.lp-story-mobile-media {
+  display: none;
+  border-radius: 14px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9.5;
+  margin-bottom: 6px;
 }
 
-.lp-entry-row.is-risk .lp-entry-num,
-.lp-entry-row.is-risk .lp-entry-title {
-  color: var(--cp-danger-ink);
+.lp-story-mobile-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
-.lp-entry-arrow {
-  flex-shrink: 0;
-}
-
-.lp-entry-num {
+.lp-story-tag {
   font-size: var(--cp-text-kicker);
   color: var(--cp-primary);
   font-weight: var(--cp-fw-semibold);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
+}
+
+.lp-story-chapter-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.lp-story-chapter-body {
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  line-height: 1.75;
+  color: var(--cp-ink-soft);
+}
+
+.lp-story-chapter-action {
+  padding-top: 6px;
+}
+
+/* ---------- 第三屏：3 张精选图文专题大卡 + 静默快捷入口条 ---------- */
+.lp-portal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.lp-portal-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+  border-radius: 20px;
+  overflow: hidden;
+  text-decoration: none;
+  color: var(--cp-ink);
+  transition: transform 0.22s ease, border-color 0.22s ease;
+}
+
+.lp-portal-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--cp-primary);
+}
+
+.lp-portal-cover {
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--cp-surface-2);
+}
+
+.lp-portal-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.lp-portal-cover.is-poster img {
+  object-position: center top;
+}
+
+.lp-portal-card:hover .lp-portal-cover img {
+  transform: scale(1.03);
+}
+
+.lp-portal-body {
+  padding: 20px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lp-portal-kicker {
+  font-size: var(--cp-text-kicker);
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-medium);
+}
+
+.lp-portal-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.lp-portal-desc {
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  line-height: 1.7;
+  color: var(--cp-muted);
+  flex: 1;
+}
+
+.lp-portal-cta {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+}
+
+.lp-quiet-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.lp-quiet-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--cp-ink-soft);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.lp-quiet-link:hover {
+  color: var(--cp-primary);
+}
+
+.lp-quiet-link.is-risk {
+  color: var(--cp-danger-ink);
+  font-weight: var(--cp-fw-medium);
 }
 
 .lp-faq-sub {
@@ -4408,6 +4776,74 @@ h2.cp-card-title {
   color: var(--cp-muted);
   font-size: var(--cp-text-meta);
   line-height: 1.7;
+}
+
+@media (max-width: 960px) {
+  .lp-hero {
+    padding: 28px 0 36px;
+  }
+
+  .lp-hero-grid--editorial,
+  .lp-story-grid,
+  .lp-portal-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .lp-story-stage {
+    display: none;
+  }
+
+  .lp-story-mobile-media {
+    display: block;
+  }
+
+  .lp-story-chapter {
+    padding: 20px 18px;
+    border: 1px solid var(--cp-line);
+    background: var(--cp-surface);
+  }
+
+  .lp-mood-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@keyframes lp-gentle-rise {
+  from {
+    opacity: 0.72;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-scroll-reveal {
+      animation: lp-gentle-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 24%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-portal-card,
+  .lp-portal-cover img,
+  .lp-mood-chip,
+  .lp-scene-chip {
+    transition: none;
+  }
+  .lp-portal-card:hover,
+  .lp-portal-card:hover .lp-portal-cover img {
+    transform: none;
+  }
+  .lp-scroll-reveal {
+    animation: none;
+  }
 }
 
 @media (max-width: 1024px) {
