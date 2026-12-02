@@ -296,7 +296,7 @@ export function QuickCardModal({
       <div className="cp-modal cp-qm-modal">
         <div className="cp-row-between">
           <div>
-            <span className="cp-kicker cp-kicker-warm">免登录 · 3 秒急救卡</span>
+            <span className="cp-kicker cp-kicker-warm">3 秒急救卡（免登录）</span>
             <h2 id="quick-card-modal-title" className="cp-card-title cp-qm-title">
               先稳住这一刻，不用做到完美
             </h2>
@@ -473,11 +473,8 @@ export function QuickCardModal({
                         {breathLabel}
                       </div>
                       <p className="cp-help">
-                        温和文字陪伴模式 · 第 {activeStepIndex + 1} / {Math.max(1, currentCard.steps.length)} 步（本步还剩 {stepSecondsLeft} 秒）
+                        温和文字陪伴，第 {activeStepIndex + 1} / {Math.max(1, currentCard.steps.length)} 步（本步还剩 {stepSecondsLeft} 秒）
                       </p>
-                      {currentCard.ai_notice && (
-                        <p className="cp-help">提示：{currentCard.ai_notice}（当前以呼吸节拍与文字分步陪伴）</p>
-                      )}
                       <div className="cp-row cp-qm-controls">
                         <button
                           type="button"
@@ -562,7 +559,7 @@ export function QuickCardModal({
                       navigate("/emergency");
                     }}
                   >
-                    感觉快失控 · 去紧急支持
+                    感觉快失控，去紧急求助
                   </button>
                 </div>
               </div>

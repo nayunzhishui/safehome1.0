@@ -9563,6 +9563,11 @@ h2.cp-card-title {
   color: var(--cp-primary);
 }
 
+.cp-qm-breathing .cp-breath-ring {
+  justify-self: center;
+  margin-inline: auto;
+}
+
 @media (max-width: 760px) {
   .cp-thermo-dims {
     grid-template-columns: 1fr;

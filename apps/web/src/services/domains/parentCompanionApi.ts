@@ -861,7 +861,7 @@ export interface TrainingStageConfig {
 export const TRAINING_STAGE_CONFIGS: readonly TrainingStageConfig[] = [
   {
     level: 1,
-    title: "阶段一 · 认识和稳定情绪",
+    title: "阶段一：认识和稳定情绪",
     subtitle: "先看见情绪，再让身体慢下来",
     categories: [
       { key: "awareness", label: "情绪觉察", types: ["emotion_awareness", "emotion_regulation", "mindfulness"] },
@@ -873,7 +873,7 @@ export const TRAINING_STAGE_CONFIGS: readonly TrainingStageConfig[] = [
   },
   {
     level: 2,
-    title: "阶段二 · 改变想法和行为",
+    title: "阶段二：改变想法和行为",
     subtitle: "从自动反应转向更有帮助的回应",
     categories: [
       { key: "reframe", label: "认知调整", types: ["cognitive_flexibility", "attribution_retraining", "psychological_flexibility", "worry_management"] },
@@ -884,7 +884,7 @@ export const TRAINING_STAGE_CONFIGS: readonly TrainingStageConfig[] = [
   },
   {
     level: 3,
-    title: "阶段三 · 改善亲子关系",
+    title: "阶段三：改善亲子关系",
     subtitle: "先连接，再讨论问题",
     categories: [
       { key: "nonjudgmental", label: "非评判陪伴", types: ["nonjudgmental_response", "parent_reflection", "mentalizing"] },

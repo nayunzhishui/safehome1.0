@@ -104,7 +104,7 @@ export function RelationshipAssessmentPage() {
       <div className="status">{message}</div>
       <label className="tokenField">选择量表
         <select value={selectedId} onChange={(event) => selectWorksheet(event.target.value)}>
-          {worksheets.map((item) => <option key={item.id} value={item.id}>{item.display_title} · {item.questions.length}题</option>)}
+          {worksheets.map((item) => <option key={item.id} value={item.id}>{item.display_title}（{item.questions.length} 题）</option>)}
         </select>
       </label>
       {worksheet && !result ? (

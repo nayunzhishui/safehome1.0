@@ -2,7 +2,7 @@
   "version": "2026.07.relationship-ui-v1",
   "report_statuses": {
     "pending_review": { "label": "待人工复核", "tone": "warning" },
-    "ready": { "label": "可查看 · 待确认", "tone": "info" },
+    "ready": { "label": "可查看，待确认", "tone": "info" },
     "confirmed": { "label": "研究者已确认", "tone": "success" },
     "sent": { "label": "已发送", "tone": "success" },
     "updated": { "label": "已更新", "tone": "info" }
