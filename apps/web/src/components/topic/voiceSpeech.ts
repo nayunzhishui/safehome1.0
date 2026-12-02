@@ -50,6 +50,7 @@ export function useGentleSpeech(): GentleSpeechState {
   const timerRef = useRef<number | null>(null);
   const fallbackTimeoutRef = useRef<number | null>(null);
   const startedSpeechRef = useRef(false);
+  const speechSeqRef = useRef(0);
   const captionStateRef = useRef({ elapsedMs: 0, totalMs: 4000, paused: false });
 
   const clearTimers = useCallback(() => {
@@ -64,6 +65,7 @@ export function useGentleSpeech(): GentleSpeechState {
   }, []);
 
   const stop = useCallback(() => {
+    speechSeqRef.current += 1;
     clearTimers();
     startedSpeechRef.current = false;
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -80,7 +82,8 @@ export function useGentleSpeech(): GentleSpeechState {
   }, [clearTimers]);
 
   const startCaptionMode = useCallback(
-    (cleanText: string, clipId: string | null) => {
+    (cleanText: string, clipId: string | null, seq: number) => {
+      if (seq !== speechSeqRef.current) return;
       clearTimers();
       setMode("caption");
       setIsPlaying(true);
@@ -92,6 +95,10 @@ export function useGentleSpeech(): GentleSpeechState {
       setCaptionProgress(0.05);
 
       timerRef.current = window.setInterval(() => {
+        if (seq !== speechSeqRef.current) {
+          clearTimers();
+          return;
+        }
         if (captionStateRef.current.paused) return;
         captionStateRef.current.elapsedMs += 100;
         const pct = Math.min(1, captionStateRef.current.elapsedMs / captionStateRef.current.totalMs);
@@ -115,6 +122,7 @@ export function useGentleSpeech(): GentleSpeechState {
 
       const clipId = options?.clipId ?? null;
       stop();
+      const seq = ++speechSeqRef.current;
 
       setCaptionText(cleanText);
       setActiveClipId(clipId);
@@ -125,7 +133,7 @@ export function useGentleSpeech(): GentleSpeechState {
         typeof window.SpeechSynthesisUtterance !== "undefined";
 
       if (!canUseSpeech) {
-        startCaptionMode(cleanText, clipId);
+        startCaptionMode(cleanText, clipId, seq);
         return;
       }
 
@@ -147,12 +155,17 @@ export function useGentleSpeech(): GentleSpeechState {
         captionStateRef.current = { elapsedMs: 0, totalMs, paused: false };
 
         utterance.onstart = () => {
+          if (seq !== speechSeqRef.current) return;
           startedSpeechRef.current = true;
           if (fallbackTimeoutRef.current !== null) {
             window.clearTimeout(fallbackTimeoutRef.current);
             fallbackTimeoutRef.current = null;
           }
           timerRef.current = window.setInterval(() => {
+            if (seq !== speechSeqRef.current) {
+              clearTimers();
+              return;
+            }
             if (captionStateRef.current.paused) return;
             captionStateRef.current.elapsedMs += 120;
             setCaptionProgress(Math.min(0.96, captionStateRef.current.elapsedMs / captionStateRef.current.totalMs));
@@ -160,6 +173,7 @@ export function useGentleSpeech(): GentleSpeechState {
         };
 
         utterance.onend = () => {
+          if (seq !== speechSeqRef.current) return;
           clearTimers();
           setIsPlaying(false);
           setIsPaused(false);
@@ -168,8 +182,9 @@ export function useGentleSpeech(): GentleSpeechState {
         };
 
         utterance.onerror = () => {
+          if (seq !== speechSeqRef.current) return;
           if (!startedSpeechRef.current) {
-            startCaptionMode(cleanText, clipId);
+            startCaptionMode(cleanText, clipId, seq);
           } else {
             clearTimers();
             setIsPlaying(false);
@@ -183,17 +198,21 @@ export function useGentleSpeech(): GentleSpeechState {
 
         // If the browser has no speech engine or stays silent, degrade seamlessly to silent timed captions
         fallbackTimeoutRef.current = window.setTimeout(() => {
+          if (seq !== speechSeqRef.current) return;
           if (!startedSpeechRef.current) {
+            utterance.onstart = null;
+            utterance.onend = null;
+            utterance.onerror = null;
             try {
               window.speechSynthesis.cancel();
             } catch {
               // Ignore
             }
-            startCaptionMode(cleanText, clipId);
+            startCaptionMode(cleanText, clipId, seq);
           }
         }, 650);
       } catch {
-        startCaptionMode(cleanText, clipId);
+        startCaptionMode(cleanText, clipId, seq);
       }
     },
     [clearTimers, startCaptionMode, stop],

@@ -43,25 +43,63 @@ export interface PendingLogout {
   requested_at: string;
 }
 
+type StorageKind = "session" | "local";
+
+function getBrowserStorage(kind: StorageKind): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return kind === "session" ? window.sessionStorage : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageGet(kind: StorageKind, key: string): string | null {
+  try {
+    return getBrowserStorage(kind)?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(kind: StorageKind, key: string, value: string): boolean {
+  try {
+    const store = getBrowserStorage(kind);
+    if (!store) return false;
+    store.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safeStorageRemove(kind: StorageKind, key: string): void {
+  try {
+    getBrowserStorage(kind)?.removeItem(key);
+  } catch {
+    // Ignore storage removal failures in strict privacy mode or restricted WebViews
+  }
+}
+
 function migrateLegacyLocalStorage(): void {
   if (typeof window === "undefined") return;
-  const legacyToken = window.localStorage.getItem(AUTH_TOKEN_KEY);
-  const legacyUser = window.localStorage.getItem(AUTH_USER_KEY);
-  if (!window.sessionStorage.getItem(AUTH_TOKEN_KEY) && legacyToken) {
-    window.sessionStorage.setItem(AUTH_TOKEN_KEY, legacyToken);
+  const legacyToken = safeStorageGet("local", AUTH_TOKEN_KEY);
+  const legacyUser = safeStorageGet("local", AUTH_USER_KEY);
+  if (!safeStorageGet("session", AUTH_TOKEN_KEY) && legacyToken) {
+    safeStorageSet("session", AUTH_TOKEN_KEY, legacyToken);
   }
-  if (!window.sessionStorage.getItem(AUTH_USER_KEY) && legacyUser) {
-    window.sessionStorage.setItem(AUTH_USER_KEY, legacyUser);
+  if (!safeStorageGet("session", AUTH_USER_KEY) && legacyUser) {
+    safeStorageSet("session", AUTH_USER_KEY, legacyUser);
   }
   // Remove long-lived copies even when migration parsing later fails.
-  window.localStorage.removeItem(AUTH_TOKEN_KEY);
-  window.localStorage.removeItem(AUTH_USER_KEY);
+  safeStorageRemove("local", AUTH_TOKEN_KEY);
+  safeStorageRemove("local", AUTH_USER_KEY);
 }
 
 export function getStoredAuthToken(): string {
   if (typeof window === "undefined") return "";
   migrateLegacyLocalStorage();
-  return window.sessionStorage.getItem(AUTH_TOKEN_KEY) || "";
+  return safeStorageGet("session", AUTH_TOKEN_KEY) || "";
 }
 
 export function getToken(): string {
@@ -72,7 +110,7 @@ export function getStoredAuthUser(): AuthUser | null {
   if (typeof window === "undefined") return null;
   migrateLegacyLocalStorage();
   try {
-    const raw = window.sessionStorage.getItem(AUTH_USER_KEY);
+    const raw = safeStorageGet("session", AUTH_USER_KEY);
     return raw ? (JSON.parse(raw) as AuthUser) : null;
   } catch {
     clearAuthSession();
@@ -87,8 +125,8 @@ export function getUser(): AuthUser | null {
 export function saveAuthSession(token: string, user: AuthUser): void {
   if (typeof window === "undefined") return;
   migrateLegacyLocalStorage();
-  window.sessionStorage.setItem(AUTH_TOKEN_KEY, token);
-  window.sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  safeStorageSet("session", AUTH_TOKEN_KEY, token);
+  safeStorageSet("session", AUTH_USER_KEY, JSON.stringify(user));
   notifyAuthSessionChanged();
 }
 
@@ -98,31 +136,31 @@ export function login(token: string, user: AuthUser): void {
 
 export function clearAuthSession(): void {
   if (typeof window === "undefined") return;
-  window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
-  window.sessionStorage.removeItem(AUTH_USER_KEY);
-  window.localStorage.removeItem(AUTH_TOKEN_KEY);
-  window.localStorage.removeItem(AUTH_USER_KEY);
-  window.localStorage.removeItem("safehome_anonymous_user_id");
-  window.localStorage.removeItem("safehome_dismissed_data_claim_id");
-  window.localStorage.removeItem("safehome:selectedTrainingCard");
-  window.localStorage.removeItem("safehome:latestTrainingRecommendation");
-  window.localStorage.removeItem("safehome:threeDayLightPlan");
+  safeStorageRemove("session", AUTH_TOKEN_KEY);
+  safeStorageRemove("session", AUTH_USER_KEY);
+  safeStorageRemove("local", AUTH_TOKEN_KEY);
+  safeStorageRemove("local", AUTH_USER_KEY);
+  safeStorageRemove("local", "safehome_anonymous_user_id");
+  safeStorageRemove("local", "safehome_dismissed_data_claim_id");
+  safeStorageRemove("local", "safehome:selectedTrainingCard");
+  safeStorageRemove("local", "safehome:latestTrainingRecommendation");
+  safeStorageRemove("local", "safehome:threeDayLightPlan");
   notifyAuthSessionChanged();
 }
 
 export function getPendingLogout(): PendingLogout | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(PENDING_LOGOUT_KEY);
+    const raw = safeStorageGet("local", PENDING_LOGOUT_KEY);
     const parsed = raw ? (JSON.parse(raw) as PendingLogout) : null;
     const requestedAt = parsed ? Date.parse(parsed.requested_at) : Number.NaN;
     if (!parsed?.user_id || !Number.isFinite(requestedAt) || Date.now() - requestedAt > PENDING_LOGOUT_MAX_AGE_MS) {
-      window.localStorage.removeItem(PENDING_LOGOUT_KEY);
+      safeStorageRemove("local", PENDING_LOGOUT_KEY);
       return null;
     }
     return parsed;
   } catch {
-    window.localStorage.removeItem(PENDING_LOGOUT_KEY);
+    safeStorageRemove("local", PENDING_LOGOUT_KEY);
     return null;
   }
 }
@@ -134,12 +172,12 @@ export function markPendingLogout(user: AuthUser): void {
     auth_epoch: Number.isInteger(user.auth_epoch) ? Number(user.auth_epoch) : null,
     requested_at: new Date().toISOString(),
   };
-  window.localStorage.setItem(PENDING_LOGOUT_KEY, JSON.stringify(marker));
+  safeStorageSet("local", PENDING_LOGOUT_KEY, JSON.stringify(marker));
 }
 
 export function clearPendingLogout(): void {
   if (typeof window === "undefined") return;
-  window.localStorage.removeItem(PENDING_LOGOUT_KEY);
+  safeStorageRemove("local", PENDING_LOGOUT_KEY);
 }
 
 export function clearPendingLogoutForUser(userId: string): void {

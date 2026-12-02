@@ -10,9 +10,35 @@ const WECHAT_OAUTH_STATE_KEY = "safehome:h5:wechat_oauth_state";
 const WECHAT_OAUTH_STATE_MAX_AGE_MS = 10 * 60 * 1000;
 
 export function createWechatOAuthState(): string {
-  const bytes = window.crypto.getRandomValues(new Uint8Array(32));
-  const state = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
-  window.sessionStorage.setItem(WECHAT_OAUTH_STATE_KEY, JSON.stringify({ state, created_at: Date.now() }));
+  let state = "";
+  const cryptoObj =
+    typeof window !== "undefined" && window.crypto
+      ? window.crypto
+      : typeof globalThis !== "undefined" && "crypto" in globalThis
+        ? globalThis.crypto
+        : undefined;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+    const bytes = cryptoObj.getRandomValues(new Uint8Array(32));
+    state = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  } else if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    state = (cryptoObj.randomUUID() + cryptoObj.randomUUID()).replace(/-/g, "").slice(0, 64);
+  } else {
+    const chunks: string[] = [];
+    while (chunks.join("").length < 64) {
+      chunks.push(Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0"));
+    }
+    state = chunks.join("").slice(0, 64);
+  }
+  try {
+    if (typeof window !== "undefined" && window.sessionStorage) {
+      window.sessionStorage.setItem(
+        WECHAT_OAUTH_STATE_KEY,
+        JSON.stringify({ state, created_at: Date.now() }),
+      );
+    }
+  } catch {
+    // 无痕/受限浏览器禁止写入 sessionStorage 时静默兜底，不中断跳转
+  }
   return state;
 }
 
