@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AuthIntro } from "../components/WebUi";
-import { AppLink, navigate } from "../router";
+import { AppLink, navigate, useLocationState } from "../router";
 
 import { saveAuthSession } from "../services/authState";
 import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHomeApi } from "../services/domains/publicAccountApi";
@@ -9,17 +9,17 @@ import { DataClaimPrompt } from "../components/DataClaimPrompt";
 
 const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
 
-function resolveSafeNextParam(): string | null {
-  if (typeof window === "undefined") return null;
-  const raw = new URLSearchParams(window.location.search).get("next") || "";
+function resolveSafeNextParam(search?: string): string | null {
+  const qs = search !== undefined ? search : typeof window !== "undefined" ? window.location.search : "";
+  const raw = new URLSearchParams(qs).get("next") || "";
   if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/api/")) {
     return raw;
   }
   return null;
 }
 
-function destinationForRole(role: string): string {
-  const explicitNext = resolveSafeNextParam();
+function destinationForRole(role: string, search?: string): string {
+  const explicitNext = resolveSafeNextParam(search);
   if (explicitNext) return explicitNext;
   if (IS_INTERNAL_ADMIN) {
     if (["admin", "researcher", "supervisor"].includes(role)) return "/dashboard";
@@ -31,6 +31,9 @@ function destinationForRole(role: string): string {
 }
 
 export function LoginPage() {
+  const { search } = useLocationState();
+  const safeNext = resolveSafeNextParam(search);
+  const registerHref = safeNext ? `/register?next=${encodeURIComponent(safeNext)}` : "/register";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -43,6 +46,7 @@ export function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (status === "loading") return;
     if (!username.trim() || !password) {
       setStatus("error");
       setMessage("请填写用户名和密码");
@@ -53,7 +57,7 @@ export function LoginPage() {
     try {
       const data = await safeHomeApi.login({ username: username.trim(), password });
       saveAuthSession(data.token, data.user);
-      const nextDestination = destinationForRole(data.user.role);
+      const nextDestination = destinationForRole(data.user.role, search);
       if (data.user.must_change_password) {
         setDestination(nextDestination);
         setMustChangePassword(true);
@@ -85,6 +89,7 @@ export function LoginPage() {
 
   async function handlePasswordChange(e: React.FormEvent) {
     e.preventDefault();
+    if (status === "loading") return;
     if (newPassword !== confirmPassword) {
       setStatus("error");
       setMessage("两次输入的新密码不一致。");
@@ -106,6 +111,7 @@ export function LoginPage() {
   }
 
   async function confirmClaim() {
+    if (status === "loading") return;
     if (!claimPreview?.claim_id) return;
     setStatus("loading");
     setMessage("正在合并本机试用记录...");
@@ -176,20 +182,30 @@ export function LoginPage() {
 
       {IS_INTERNAL_ADMIN ? (
         <details className="authHelp">
-          <summary>忘记密码，或需要后台账号？</summary>
+          <summary>
+            <span>忘记密码，或需要后台账号？</span>
+            <svg className="authHelpChevron" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
           <p>请联系项目负责人核对账号并安排密码重置。普通注册不会获得管理员权限，后台令牌也不是登录密码。</p>
           <p>如收到临时密码，请在首次登录时按提示设置新密码；不要在情绪记录、反馈或共享文档中填写密码。</p>
         </details>
       ) : (
         <details className="authHelp">
-          <summary>忘记密码或登录遇到问题？</summary>
+          <summary>
+            <span>忘记密码或登录遇到问题？</span>
+            <svg className="authHelpChevron" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
           <p>日常 5 秒分诊与记录也可以直接在微信小程序搜索「心安处」快捷使用；如忘记网页端账号密码，可通过「心安处」官方公众号留言协助处理。</p>
           <p>请勿在任何练习或记录文本框中填写你的登录密码。</p>
         </details>
       )}
 
       <p className="authLinks">
-        还没有账号？<AppLink to="/register">注册新账号</AppLink>
+        还没有账号？<AppLink to={registerHref}>注册新账号</AppLink>
         <span aria-hidden="true"> ｜ </span>
         <AppLink to="/privacy">隐私中心</AppLink>
       </p>

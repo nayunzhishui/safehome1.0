@@ -1,7 +1,7 @@
 // Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 // Web 隐私中心：公网 2C 模式采用青瓷米纸编辑部外壳（CompanionShell），聚焦数据最小化、W2-03 7 天冷静期自助注销、
 // 个人数据摘要导出、已连接登录方式管理与永久免费紧急求助；仅在 internal-admin 模式下保留研究授权状态区。
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CompanionShell } from "../components/CompanionShell";
 import { PageHeader, SectionNavigation } from "../components/WebUi";
 import { AppLink, navigate } from "../router";
@@ -76,9 +76,12 @@ function PublicPrivacyCenter2C() {
 
   // 已连接登录方式（微信 / 手机号）
   const [identityStatus, setIdentityStatus] = useState<IdentityStatus | null>(null);
+  const [identityLoadState, setIdentityLoadState] = useState<LoadStatus>("idle");
   const [identityFeedback, setIdentityFeedback] = useState<{ tone: "info" | "error" | "success"; text: string } | null>(null);
   const [pendingUnbind, setPendingUnbind] = useState<"wechat" | "phone" | null>(null);
   const [unbindBusy, setUnbindBusy] = useState(false);
+  const identityRequestSeqRef = useRef(0);
+  const authUserId = authUser?.id || "";
 
   const loadSelfDeleteStatus = useCallback(async () => {
     if (!isLoggedIn) {
@@ -104,29 +107,38 @@ function PublicPrivacyCenter2C() {
     void loadSelfDeleteStatus();
   }, [loadSelfDeleteStatus]);
 
-  useEffect(() => {
-    if (!isLoggedIn || !authUser) {
+  const loadIdentityStatus = useCallback(async () => {
+    const seq = ++identityRequestSeqRef.current;
+    if (!isLoggedIn || !authUserId) {
       setIdentityStatus(null);
+      setIdentityLoadState("idle");
+      setIdentityFeedback(null);
       return;
     }
-    let active = true;
-    void publicAccountApi
-      .getIdentityStatus()
-      .then((res) => {
-        if (active) setIdentityStatus(res);
-      })
-      .catch(() => {
-        if (active) {
-          setIdentityFeedback({
-            tone: "info",
-            text: "已连接登录方式暂时未能加载，不影响正常使用。",
-          });
-        }
+    setIdentityLoadState("loading");
+    try {
+      const res = await publicAccountApi.getIdentityStatus();
+      if (identityRequestSeqRef.current !== seq) return;
+      setIdentityStatus(res);
+      setIdentityLoadState("success");
+      setIdentityFeedback(null);
+    } catch (error) {
+      if (identityRequestSeqRef.current !== seq) return;
+      setIdentityStatus(null);
+      setIdentityLoadState("error");
+      setIdentityFeedback({
+        tone: "error",
+        text: formatAccountError(error, "暂时未能获取已连接登录方式，不影响正常使用，请稍后重试。"),
       });
+    }
+  }, [isLoggedIn, authUserId]);
+
+  useEffect(() => {
+    void loadIdentityStatus();
     return () => {
-      active = false;
+      identityRequestSeqRef.current += 1;
     };
-  }, [isLoggedIn, authUser?.id]);
+  }, [loadIdentityStatus]);
 
   const isCoolingOff = Boolean(
     selfDeleteStatus &&
@@ -252,40 +264,11 @@ function PublicPrivacyCenter2C() {
       subtitle="数据最小化、归属透明，所有个人记录由你自主查看、导出与注销。"
     >
       <div className="cp-privacy-column">
-        {/* ==================== 01 · 数据最小化与归属承诺 ==================== */}
-        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-01">
+        {/* ==================== 7 天冷静期自助注销 ==================== */}
+        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-delete">
           <div className="cp-privacy-head">
-            <span className="cp-step-num" aria-hidden="true">01</span>
-            <div>
-              <h2 id="privacy-sec-01" className="cp-card-title">数据最小化与归属承诺</h2>
-              <p className="cp-help">只记录你主动留下的轻练习内容，绝不索取多余个人身份信息。</p>
-            </div>
-          </div>
-
-          <ul className="cp-privacy-list">
-            <li>
-              <strong>免登录体验不采集隐私身份：</strong>
-              体验 5 秒分诊、松动完美工坊与科普精读时，无需填写手机号、微信号或真实姓名。
-            </li>
-            <li>
-              <strong>本地与云端记录边界清晰：</strong>
-              未登录时的试用记录仅保存在当前设备的浏览器本地；登录账号后，练习与工坊记录才会加密同步至你的云端账户。
-            </li>
-            <li>
-              <strong>个人数据归你所有，绝不出售：</strong>
-              所有数据均采用加密传输与存储；绝不向学校、社区或任何合作方回传家长的个人记录或自评结果。
-            </li>
-          </ul>
-        </section>
-
-        {/* ==================== 02 · 7 天冷静期自助注销 ==================== */}
-        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-02">
-          <div className="cp-privacy-head">
-            <span className="cp-step-num" aria-hidden="true">02</span>
-            <div>
-              <h2 id="privacy-sec-02" className="cp-card-title">7 天冷静期自助注销</h2>
-              <p className="cp-help">无需人工审批；提交后有 7 天冷静期，期内随时可一键撤销。</p>
-            </div>
+            <h2 id="privacy-sec-delete" className="cp-card-title">7 天冷静期自助注销</h2>
+            <p className="cp-help">无需人工审批；提交后有 7 天冷静期，期内随时可一键撤销。</p>
           </div>
 
           {!isLoggedIn ? (
@@ -446,19 +429,16 @@ function PublicPrivacyCenter2C() {
           ) : null}
         </section>
 
-        {/* ==================== 03 · 个人数据摘要导出 & 已连接登录方式 ==================== */}
-        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-03">
+        {/* ==================== 个人数据摘要导出 & 已连接登录方式 ==================== */}
+        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-export">
           <div className="cp-privacy-head">
-            <span className="cp-step-num" aria-hidden="true">03</span>
-            <div>
-              <h2 id="privacy-sec-03" className="cp-card-title">个人数据摘要导出与登录方式</h2>
-              <p className="cp-help">支持下载脱敏 JSON 摘要，并自主管理已连接的微信或手机号登录方式。</p>
-            </div>
+            <h2 id="privacy-sec-export" className="cp-card-title">个人数据摘要导出与登录方式</h2>
+            <p className="cp-help">支持下载脱敏 JSON 摘要，并自主管理已连接的微信或手机号登录方式。</p>
           </div>
 
           <div className="cp-privacy-subblock">
             <div className="cp-row-between">
-              <div className="cp-stack-sm" style={{ gap: 4 }}>
+              <div className="cp-stack-xs">
                 <strong className="cp-privacy-subtitle">导出我的数据摘要（JSON）</strong>
                 <p className="cp-help">包含脱敏后的账户与练习汇总统计，不含联系方式或敏感私密备注。</p>
               </div>
@@ -491,101 +471,145 @@ function PublicPrivacyCenter2C() {
             ) : null}
           </div>
 
-          {isLoggedIn && identityStatus ? (
+          {isLoggedIn ? (
             <div className="cp-privacy-subblock">
-              <div className="cp-stack-sm" style={{ gap: 4 }}>
+              <div className="cp-stack-xs">
                 <strong className="cp-privacy-subtitle">已连接的登录方式</strong>
                 <p className="cp-help">
                   系统不会在页面上明文展示微信号或手机号；解除登录方式会退出全部设备，但不会删除你的练习记录。
                 </p>
               </div>
 
-              <div className="cp-grid-2">
-                {(["wechat", "phone"] as const).map((identityType) => {
-                  const descriptor = identityStatus.identities[identityType];
-                  const label = identityType === "wechat" ? "微信登录" : "手机号登录";
-                  const connected = descriptor.state !== "unbound";
-                  const confirming = pendingUnbind === identityType;
-                  return (
-                    <div key={identityType} className="cp-privacy-identity-item">
-                      <div className="cp-row-between">
-                        <strong className="cp-privacy-identity-label">{label}</strong>
-                        <span className={`cp-badge${connected ? " cp-badge-green" : ""}`}>
-                          {connected ? "已连接" : "未连接"}
-                        </span>
-                      </div>
-                      <p className="cp-help">
-                        {connected ? "已绑定当前账号，页面不展示原始身份信息。" : "当前未连接此登录方式。"}
-                      </p>
-                      {descriptor.can_unbind ? (
-                        confirming ? (
-                          <div className="cp-row">
-                            <button
-                              type="button"
-                              className="cp-btn cp-btn-danger"
-                              disabled={unbindBusy}
-                              onClick={() => {
-                                void handleConfirmUnbind(identityType);
-                              }}
-                            >
-                              {unbindBusy ? "处理中…" : `确认解除${label}`}
-                            </button>
-                            <button
-                              type="button"
-                              className="cp-btn cp-btn-ghost"
-                              disabled={unbindBusy}
-                              onClick={() => setPendingUnbind(null)}
-                            >
-                              取消
-                            </button>
+              {identityLoadState === "loading" && !identityStatus ? (
+                <p className="cp-help" aria-live="polite">正在读取已连接的登录方式…</p>
+              ) : !identityStatus && (identityLoadState === "error" || identityFeedback?.tone === "error") ? (
+                <div className="cp-stack-sm">
+                  <p className="cp-privacy-status is-error" role="alert" aria-live="polite">
+                    {identityFeedback?.text || "暂时未能获取已连接登录方式，请稍后重试。"}
+                  </p>
+                  <div>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      onClick={() => {
+                        setIdentityFeedback(null);
+                        void loadIdentityStatus();
+                      }}
+                    >
+                      重新获取
+                    </button>
+                  </div>
+                </div>
+              ) : identityStatus ? (
+                <>
+                  <div className="cp-grid-2">
+                    {(["wechat", "phone"] as const).map((identityType) => {
+                      const descriptor = identityStatus.identities[identityType];
+                      const label = identityType === "wechat" ? "微信登录" : "手机号登录";
+                      const connected = descriptor.state !== "unbound";
+                      const confirming = pendingUnbind === identityType;
+                      return (
+                        <div key={identityType} className="cp-privacy-identity-item">
+                          <div className="cp-row-between">
+                            <strong className="cp-privacy-identity-label">{label}</strong>
+                            <span className={`cp-privacy-identity-state${connected ? " is-connected" : ""}`}>
+                              {connected ? "已连接" : "未连接"}
+                            </span>
                           </div>
-                        ) : (
-                          <div>
-                            <button
-                              type="button"
-                              className="cp-btn cp-btn-outline"
-                              onClick={() => setPendingUnbind(identityType)}
-                            >
-                              解除此登录方式
-                            </button>
-                          </div>
-                        )
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
+                          <p className="cp-help">
+                            {connected ? "已绑定当前账号，页面不展示原始身份信息。" : "当前未连接此登录方式。"}
+                          </p>
+                          {descriptor.can_unbind ? (
+                            confirming ? (
+                              <div className="cp-row">
+                                <button
+                                  type="button"
+                                  className="cp-btn cp-btn-danger"
+                                  disabled={unbindBusy}
+                                  onClick={() => {
+                                    void handleConfirmUnbind(identityType);
+                                  }}
+                                >
+                                  {unbindBusy ? "处理中…" : `确认解除${label}`}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cp-btn cp-btn-ghost"
+                                  disabled={unbindBusy}
+                                  onClick={() => setPendingUnbind(null)}
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <div>
+                                <button
+                                  type="button"
+                                  className="cp-btn cp-btn-outline"
+                                  onClick={() => setPendingUnbind(identityType)}
+                                >
+                                  解除此登录方式
+                                </button>
+                              </div>
+                            )
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
 
-              {identityFeedback ? (
-                <p
-                  className={`cp-privacy-status is-${identityFeedback.tone}`}
-                  role={identityFeedback.tone === "error" ? "alert" : "status"}
-                  aria-live="polite"
-                >
-                  {identityFeedback.text}
-                </p>
+                  {identityFeedback ? (
+                    <p
+                      className={`cp-privacy-status is-${identityFeedback.tone}`}
+                      role={identityFeedback.tone === "error" ? "alert" : "status"}
+                      aria-live="polite"
+                    >
+                      {identityFeedback.text}
+                    </p>
+                  ) : null}
+                </>
               ) : null}
             </div>
           ) : null}
         </section>
 
-        {/* ==================== 04 · 非医疗边界与永久免费求助入口 ==================== */}
-        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-04">
+        {/* ==================== 数据最小化与归属承诺 ==================== */}
+        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-commit">
           <div className="cp-privacy-head">
-            <span className="cp-step-num" aria-hidden="true">04</span>
-            <div>
-              <h2 id="privacy-sec-04" className="cp-card-title">非医疗边界与永久免费求助</h2>
-              <p className="cp-help">清楚划定家庭自助练习与专业危机支持的分界。</p>
-            </div>
+            <h2 id="privacy-sec-commit" className="cp-card-title">数据最小化与归属承诺</h2>
+            <p className="cp-help">只记录你主动留下的轻练习内容，绝不索取多余个人身份信息。</p>
+          </div>
+
+          <ul className="cp-privacy-list">
+            <li>
+              <strong>免登录体验不采集隐私身份：</strong>
+              体验 5 秒分诊、松动完美工坊与科普精读时，无需填写手机号、微信号或真实姓名。
+            </li>
+            <li>
+              <strong>本地与云端记录边界清晰：</strong>
+              未登录时的试用记录仅保存在当前设备的浏览器本地；登录账号后，练习与工坊记录才会加密同步至你的云端账户。
+            </li>
+            <li>
+              <strong>个人数据归你所有，绝不出售：</strong>
+              所有数据均采用加密传输与存储；绝不向学校、社区或任何合作方回传家长的个人记录或自评结果。
+            </li>
+          </ul>
+        </section>
+
+        {/* ==================== 非医疗边界与永久免费求助入口 ==================== */}
+        <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-boundary">
+          <div className="cp-privacy-head">
+            <h2 id="privacy-sec-boundary" className="cp-card-title">非医疗边界与永久免费求助</h2>
+            <p className="cp-help">清楚划定家庭自助练习与专业危机支持的分界。</p>
           </div>
 
           <p className="cp-privacy-copy">
-            心安处仅用于家庭日常情绪稳态与亲子沟通轻练习，不构成精神心理科临床诊断、心理治疗或危机干预。如出现自伤念头、儿童伤害或家庭暴力风险，请直接联系线下专业机构或拨打 24 小时官方免费热线。
+            心安处仅用于家庭日常情绪稳态与亲子沟通轻练习，不构成精神心理科临床诊断、心理治疗或危机干预。如出现自伤念头、儿童伤害或家庭暴力风险，请直接联系线下专业机构或拨打 24 小时官方免费热线（12356 / 120 / 110 / 12338）。
           </p>
 
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              打开永久免费紧急求助（12356 / 120 / 110 / 12338）
+              打开永久免费紧急求助
             </AppLink>
           </div>
         </section>

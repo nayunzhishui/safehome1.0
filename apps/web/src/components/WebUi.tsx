@@ -286,9 +286,7 @@ export function PageSkeleton({ label = "正在加载页面内容…" }: { label?
 export function AuthIntro({ registering = false }: { registering?: boolean }) {
   return (
     <aside className="authIntro">
-      <span className="authIntroMark" aria-hidden="true">
-        <UiIcon name="book" size={28} />
-      </span>
+      <span className="authIntroKicker">心安处 · 家长情绪稳态</span>
       <h2>
         {registering ? (
           <>

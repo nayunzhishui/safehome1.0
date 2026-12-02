@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AuthIntro } from "../components/WebUi";
-import { AppLink, navigate } from "../router";
+import { AppLink, navigate, useLocationState } from "../router";
 
 import { saveAuthSession } from "../services/authState";
 import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHomeApi } from "../services/domains/publicAccountApi";
@@ -9,13 +9,18 @@ import type { DataClaimPreview } from "../../../../shared/types/api";
 
 const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
 
-function destinationForRole(role: string): string {
-  if (typeof window !== "undefined") {
-    const raw = new URLSearchParams(window.location.search).get("next") || "";
-    if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/api/")) {
-      return raw;
-    }
+function resolveSafeNextParam(search?: string): string | null {
+  const qs = search !== undefined ? search : typeof window !== "undefined" ? window.location.search : "";
+  const raw = new URLSearchParams(qs).get("next") || "";
+  if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/api/")) {
+    return raw;
   }
+  return null;
+}
+
+function destinationForRole(role: string, search?: string): string {
+  const explicitNext = resolveSafeNextParam(search);
+  if (explicitNext) return explicitNext;
   return role === "student" && IS_INTERNAL_ADMIN ? "/student" : "/companion/topic";
 }
 
@@ -25,6 +30,9 @@ const INTERNAL_ROLES = [
 ];
 
 export function RegisterPage() {
+  const { search } = useLocationState();
+  const safeNext = resolveSafeNextParam(search);
+  const loginHref = safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : "/login";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("parent");
@@ -36,6 +44,7 @@ export function RegisterPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (status === "loading") return;
     if (username.trim().length < 3) {
       setStatus("error");
       setMessage("用户名至少需要 3 个字符");
@@ -56,7 +65,7 @@ export function RegisterPage() {
         nickname: nickname.trim() || undefined,
       });
       saveAuthSession(data.token, data.user);
-      const nextDestination = destinationForRole(data.user.role);
+      const nextDestination = destinationForRole(data.user.role, search);
       const preview = await safeHomeApi.getDataClaimPreview().catch(() => null);
       if (preview?.available) {
         setClaimPreview(preview);
@@ -73,11 +82,12 @@ export function RegisterPage() {
   }
 
   async function confirmClaim() {
+    if (status === "loading") return;
     if (!claimPreview?.claim_id) return;
     setStatus("loading");
     setMessage("正在合并本机试用记录...");
     try {
-      const result = await safeHomeApi.claimAnonymousData(claimPreview.claim_id);
+      const result = await safeHomeApi.claimAnonymousData(claimPreview.claim_id, claimPreview.version);
       setMessage(`已合并 ${result.total_records} 条记录。`);
       navigate(destination);
     } catch (error) {
@@ -144,7 +154,7 @@ export function RegisterPage() {
       )}
 
       <p className="authLinks">
-        已有账号？<AppLink to="/login">登录</AppLink>
+        已有账号？<AppLink to={loginHref}>登录</AppLink>
         <span aria-hidden="true"> ｜ </span>
         <AppLink to="/privacy">隐私中心</AppLink>
       </p>

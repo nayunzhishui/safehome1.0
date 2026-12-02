@@ -711,6 +711,11 @@ h2.cp-card-title {
   gap: 10px;
 }
 
+.cp-stack-xs {
+  display: grid;
+  gap: var(--cp-space-1);
+}
+
 .cp-row {
   display: flex;
   align-items: center;
@@ -6207,9 +6212,7 @@ h2.cp-card-title {
 
 .cp-privacy-head {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
+  gap: var(--cp-space-1);
 }
 
 .cp-privacy-list {
@@ -6318,6 +6321,17 @@ h2.cp-card-title {
   background: var(--cp-paper);
 }
 
+.cp-privacy-identity-state {
+  font-size: var(--cp-text-meta);
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-muted);
+  white-space: nowrap;
+}
+
+.cp-privacy-identity-state.is-connected {
+  color: var(--cp-primary);
+}
+
 .cp-privacy-status {
   margin: 0;
   padding: 12px 16px;
@@ -6392,18 +6406,28 @@ h2.cp-card-title {
 }
 
 [data-web-ui].landingMode .authIntro {
-  background: var(--cp-mist);
-  border: 1px solid var(--cp-teal-line);
-  border-radius: 16px;
-  padding: 32px;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--cp-line);
+  border-radius: 0;
+  padding: 4px 44px 4px 0;
+  min-height: auto;
+  gap: 20px;
   color: var(--cp-ink);
 }
 
-[data-web-ui].landingMode .authIntroMark {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-teal-line);
+.authIntroKicker {
+  display: inline-block;
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-medium);
+  line-height: var(--cp-lh-kicker);
+  letter-spacing: var(--cp-ls-kicker);
+  opacity: 0.88;
+}
+
+[data-web-ui].landingMode .authIntroKicker {
   color: var(--cp-primary);
-  border-radius: 14px;
+  opacity: 1;
 }
 
 [data-web-ui].landingMode .authIntro h2 {
@@ -6532,34 +6556,81 @@ h2.cp-card-title {
   color: var(--cp-primary);
 }
 
+.authHelp summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.authHelp summary::-webkit-details-marker {
+  display: none;
+}
+
+.authHelpChevron {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s ease;
+}
+
+.authHelp[open] > summary .authHelpChevron {
+  transform: rotate(180deg);
+}
+
 [data-web-ui].landingMode .authPage .authHelp {
   display: block;
   width: 100%;
   max-width: 420px;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 12px 18px;
-  border: 1px solid var(--cp-line);
-  border-radius: 14px;
-  background: var(--cp-paper);
-  font-size: 14px;
+  padding: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--cp-line);
+  border-bottom: 1px solid var(--cp-line);
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--cp-text-meta);
   line-height: 1.7;
   color: var(--cp-ink-soft);
+}
+
+[data-web-ui].landingMode .authPage .authHelp[open] {
+  padding-bottom: 14px;
 }
 
 [data-web-ui].landingMode .authPage .authHelp summary {
   min-height: 44px;
   display: flex;
   align-items: center;
-  font-size: 14px;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--cp-text-meta);
   font-weight: var(--cp-fw-medium);
   color: var(--cp-primary);
+  cursor: pointer;
+}
+
+[data-web-ui].landingMode .authPage .authHelpChevron {
+  stroke: var(--cp-primary);
 }
 
 [data-web-ui].landingMode .authPage .authHelp p {
-  font-size: 14px;
+  margin: 8px 0 0;
+  font-size: var(--cp-text-meta);
   line-height: 1.7;
   color: var(--cp-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .authHelpChevron {
+    transition: none;
+  }
 }
 
 [data-web-ui].landingMode .authLinks {
@@ -6588,6 +6659,25 @@ h2.cp-card-title {
 }
 
 @media (max-width: 820px) {
+  [data-web-ui].landingMode .authIntro {
+    display: flex;
+    grid-column: 1;
+    grid-row: auto;
+    min-height: 0;
+    gap: 12px;
+    padding: 0 0 20px;
+    border-right: 0;
+    border-bottom: 1px solid var(--cp-line);
+  }
+
+  [data-web-ui].landingMode .authIntro h2 {
+    font-size: 22px;
+  }
+
+  [data-web-ui].landingMode .authIntroBoundary {
+    margin-top: 4px;
+  }
+
   [data-web-ui].landingMode .authPage > :not(.authIntro),
   [data-web-ui].landingMode .authPage .authForm,
   [data-web-ui].landingMode .authPage .authHelp {
