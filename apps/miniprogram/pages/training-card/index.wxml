@@ -598,25 +598,51 @@
       <text class="p3-meta">{{primaryCard.metaText}}</text>
 
       <view class="card-goal">
-        <text class="card-goal__label">今天的小目标</text>
+        <text class="card-goal__label">今天只做这一小步</text>
         <text class="card-goal__text">{{primaryCard.todayGoal}}</text>
+      </view>
+
+      <view wx:if="{{primaryCard.anchor15s}}" class="card-anchor">
+        <text class="card-anchor__label">来不及看全文？先做这 15 秒</text>
+        <text class="card-anchor__text">{{primaryCard.anchor15s}}</text>
+      </view>
+
+      <view wx:if="{{primaryCard.ifThen}}" class="card-ifthen">
+        <text class="p3-meta">什么时候用它</text>
+        <text class="p3-body-compact">{{primaryCard.ifThen}}</text>
       </view>
 
       <view class="card-details">
         <button class="card-details__toggle" aria-expanded="{{expandedCardId === primaryCard.id}}" data-id="{{primaryCard.id}}" bindtap="toggleCardDetails">
-          <text class="card-details__title">适用与安全说明</text>
+          <text class="card-details__title">说法、退路与科学依据</text>
           <text class="card-details__action">{{expandedCardId === primaryCard.id ? '收起 −' : '展开 +'}}</text>
         </button>
         <block wx:if="{{expandedCardId === primaryCard.id}}">
-          <view class="card-details__row"><text class="card-details__label">适合</text><text class="card-details__value">{{primaryCard.scenarioText}}</text></view>
+          <view class="card-details__row"><text class="card-details__label">适合</text><text class="card-details__value">{{primaryCard.scenarioText}}{{primaryCard.ageBandsText ? '（' + primaryCard.ageBandsText + '）' : ''}}</text></view>
           <view class="card-details__row"><text class="card-details__label">节奏</text><text class="card-details__value">{{primaryCard.doseText}}</text></view>
           <view class="card-details__row"><text class="card-details__label">完成</text><text class="card-details__value">{{primaryCard.completionText}}</text></view>
-          <view wx:if="{{primaryCard.examplePhrase}}" class="card-say">
-            <text class="card-say__label">可以这样说</text>
+          <view wx:if="{{primaryCard.hotPhrase}}" class="card-say card-say--hot">
+            <text class="card-say__label">火气上来时（止损短句）</text>
+            <text class="p3-quote">“{{primaryCard.hotPhrase}}”</text>
+          </view>
+          <view wx:if="{{primaryCard.calmPhrase}}" class="card-say">
+            <text class="card-say__label">缓下来后再谈（协商句）</text>
+            <text class="p3-quote">“{{primaryCard.calmPhrase}}”</text>
+          </view>
+          <view wx:elif="{{primaryCard.examplePhrase}}" class="card-say">
+            <text class="card-say__label">可以直接这样说</text>
             <text class="p3-quote">“{{primaryCard.examplePhrase}}”</text>
           </view>
+          <view wx:if="{{primaryCard.planB}}" class="card-details__row">
+            <text class="card-details__label">退路</text>
+            <text class="card-details__value">{{primaryCard.planB}}</text>
+          </view>
+          <view wx:if="{{primaryCard.theorySource}}" class="card-details__row">
+            <text class="card-details__label">依据</text>
+            <text class="card-details__value">{{primaryCard.theorySource}}</text>
+          </view>
           <view wx:if="{{primaryCard.stopText}}" class="p3-notice p3-notice--warm">
-            <text class="p3-notice__title">这些情况先停下来</text>
+            <text class="p3-notice__title">什么时候先停下来</text>
             <text class="p3-notice__body">{{primaryCard.stopText}}</text>
           </view>
         </block>

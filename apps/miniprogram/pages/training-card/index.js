@@ -1,7 +1,7 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 const { createSafeHomeApi } = require("../../services/api");
 const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
-const { joinRules, firstSentence } = require("../../utils/card-text");
+const { joinRules, firstSentence, sanitizeTheorySource } = require("../../utils/card-text");
 const {
   CHILD_STAGE_OPTIONS,
   getChildStageProfile,
@@ -624,7 +624,14 @@ Page({
       metaText: `${durationShort}，${scenarioText}`,
       altMetaText: `${recommendationSource === "library" ? "可选" : "备选"}，${durationShort}`,
       altScene: firstSentence(card.purpose),
-      todayGoal: firstStep,
+      todayGoal: card.today_goal || firstStep,
+      anchor15s: card.anchor_15s || "",
+      ifThen: card.if_then || "",
+      hotPhrase: card.hot_phrase || "",
+      calmPhrase: card.calm_phrase || "",
+      planB: card.plan_b || "",
+      ageBandsText: Array.isArray(card.age_bands) ? card.age_bands.join("、") : "",
+      theorySource: sanitizeTheorySource(card.theory_source || ""),
       examplePhrase: card.example_phrase || card.example || "",
       beforePrompt: card.before_note_prompt || card.pre_practice_prompt || "",
       afterPrompt: card.after_note_prompt || card.post_practice_prompt || "",

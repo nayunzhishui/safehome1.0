@@ -1,6 +1,6 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { ensureServiceConsent, finishServiceConsent } = require("../../utils/serviceConsent");
-const { joinRules } = require("../../utils/card-text");
+const { joinRules, sanitizeTheorySource } = require("../../utils/card-text");
 const api = createSafeHomeApi();
 
 function safeDecode(raw) {
@@ -34,7 +34,7 @@ Page({
   data: {
     task: null, loading: true, errorMessage: "", diaryId: "",
     reflection: "", emotionLevel: 5, serviceReady: false, serviceConsent: null,
-    serviceEntryError: "",
+    serviceEntryError: "", theoryOpen: false,
   },
   onLoad(options = {}) {
     this._consentDisposed = false;
@@ -62,12 +62,20 @@ Page({
       const card = (result.items || []).find(item => item.id === this._cardId);
       if (!card) throw new Error("这张训练卡当前未开放，请返回选择可用练习。");
       const steps = card.steps || [];
-      this.setData({ loading: false, task: {
-        id: card.id, cardId: card.id, title: card.title || "陪伴练习",
+      this.setData({ loading: false, theoryOpen: false, task: {
+        id: card.id, cardId: card.id, title: card.user_facing_title || card.title || "陪伴练习",
         subtitle: card.purpose || card.subtitle || "",
         scenario: card.suitable_scene || (card.suitable_for || [])[0] || "请按个人情况选择",
         duration: card.duration_minutes ? `${card.duration_minutes} 分钟` : "按个人节奏",
-        goal: card.today_goal || steps[0] || "", steps,
+        ageBandsText: Array.isArray(card.age_bands) ? card.age_bands.join("、") : "",
+        goal: card.today_goal || steps[0] || "",
+        anchor15s: card.anchor_15s || "",
+        ifThen: card.if_then || "",
+        hotPhrase: card.hot_phrase || "",
+        calmPhrase: card.calm_phrase || "",
+        planB: card.plan_b || "",
+        theorySource: sanitizeTheorySource(card.theory_source || ""),
+        steps,
         scripts: card.example_phrase || card.example ? [card.example_phrase || card.example] : [],
         boundaryNotice: card.boundary_notice || "陪伴练习不替代专业咨询或紧急帮助。",
         stopText: joinRules(card.stop_rules || card.not_suitable_for || []),
@@ -130,6 +138,9 @@ Page({
   },
   startPractice() {
     if (this.data.task && this.isCurrentAccount()) wx.showToast({ title: "可以从第一步开始", icon: "none" });
+  },
+  toggleTheory() {
+    this.setData({ theoryOpen: !this.data.theoryOpen });
   },
   async finishPractice() {
     if (this._openingCheckin || !this.data.task || !this.isCurrentAccount()) return;

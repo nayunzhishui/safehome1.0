@@ -16,9 +16,20 @@
         <text class="p3-item-title">{{task.duration}}</text>
       </view>
     </view>
+    <view wx:if="{{task.ageBandsText}}" class="task-age">
+      <text class="p3-meta">适用学段：{{task.ageBandsText}}</text>
+    </view>
     <view wx:if="{{task.goal}}" class="task-goal">
-      <text class="task-goal__label">今天的小目标</text>
+      <text class="task-goal__label">今天只做这一小步</text>
       <text class="task-goal__text">{{task.goal}}</text>
+    </view>
+    <view wx:if="{{task.anchor15s}}" class="task-anchor">
+      <text class="task-anchor__label">来不及看全文？先做这 15 秒</text>
+      <text class="task-anchor__text">{{task.anchor15s}}</text>
+    </view>
+    <view wx:if="{{task.ifThen}}" class="task-ifthen">
+      <text class="p3-meta">什么时候用它</text>
+      <text class="p3-body-compact">{{task.ifThen}}</text>
     </view>
   </view>
 
@@ -35,10 +46,28 @@
     </view>
   </view>
 
-  <view wx:if="{{task.scripts.length}}" class="task-section">
-    <p3-section-header title="示例话术" />
+  <view wx:if="{{task.hotPhrase || task.calmPhrase}}" class="task-section">
+    <p3-section-header title="可以直接这样说" />
+    <view wx:if="{{task.hotPhrase}}" class="task-quote task-quote--hot">
+      <text class="task-quote__label">火气上来时（止损短句）</text>
+      <text class="p3-quote">“{{task.hotPhrase}}”</text>
+    </view>
+    <view wx:if="{{task.calmPhrase}}" class="task-quote">
+      <text class="task-quote__label">缓下来后再谈（协商句）</text>
+      <text class="p3-quote">“{{task.calmPhrase}}”</text>
+    </view>
+  </view>
+  <view wx:elif="{{task.scripts.length}}" class="task-section">
+    <p3-section-header title="可以直接这样说" />
     <view wx:for="{{task.scripts}}" wx:key="*this" class="task-quote">
       <text class="p3-quote">“{{item}}”</text>
+    </view>
+  </view>
+
+  <view wx:if="{{task.planB}}" class="task-section">
+    <view class="task-planb">
+      <text class="task-planb__label">如果孩子顶嘴、冷脸或不配合</text>
+      <text class="p3-body-compact">{{task.planB}}</text>
     </view>
   </view>
 
@@ -73,8 +102,15 @@
 
   <view class="task-section">
     <view wx:if="{{task.stopText}}" class="p3-notice p3-notice--warm">
-      <text class="p3-notice__title">何时暂停</text>
+      <text class="p3-notice__title">什么时候先停下来</text>
       <text class="p3-notice__body">{{task.stopText}}</text>
+    </view>
+    <view wx:if="{{task.theorySource}}" class="task-theory">
+      <button class="task-theory__toggle" aria-expanded="{{theoryOpen}}" bindtap="toggleTheory">
+        <text class="task-theory__title">科学依据与原理</text>
+        <text class="task-theory__state">{{theoryOpen ? '收起' : '展开'}}</text>
+      </button>
+      <text wx:if="{{theoryOpen}}" class="p3-meta task-theory__body">{{task.theorySource}}</text>
     </view>
   </view>
 

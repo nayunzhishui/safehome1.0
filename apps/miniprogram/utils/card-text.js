@@ -13,7 +13,18 @@ function firstSentence(text) {
   return end >= 0 ? value.slice(0, end + 1) : value;
 }
 
+// 清洗面向家长的理论依据：去除 (E-001、E-076) 等内部索引码，不使用后行断言确保 iOS 低版本兼容。
+function sanitizeTheorySource(raw) {
+  return String(raw || "")
+    .replace(/[（(]\s*(?:E|K|SA|SC|CL|CV|DK|T)-\d{1,3}(?:[、，,/·\s]+(?:E|K|SA|SC|CL|CV|DK|T)-\d{1,3})*\s*[）)]/gi, "")
+    .replace(/\b(?:E|K|SA|SC|CL|CV|DK|T)-\d{1,3}\b/gi, "")
+    .replace(/\bcard:[a-z0-9_-]+/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 module.exports = {
   joinRules,
   firstSentence,
+  sanitizeTheorySource,
 };

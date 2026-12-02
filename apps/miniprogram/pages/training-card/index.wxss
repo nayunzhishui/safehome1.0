@@ -988,3 +988,38 @@
   align-items: center;
   justify-content: center;
 }
+
+.card-anchor {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-paper);
+  border-left: 4rpx solid var(--p3-warm-ink);
+}
+
+.card-anchor__label {
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.card-anchor__text {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 48rpx;
+}
+
+.card-ifthen {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.card-say--hot {
+  border-left-color: var(--p3-warm-ink);
+}

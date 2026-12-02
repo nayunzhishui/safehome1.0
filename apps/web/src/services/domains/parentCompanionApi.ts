@@ -36,6 +36,15 @@ export interface TrainingCardItem {
   mechanism?: string;
   duration_minutes?: number | null;
   suitable_scene?: string;
+  today_goal?: string;
+  if_then?: string;
+  anchor_15s?: string;
+  hot_phrase?: string;
+  calm_phrase?: string;
+  plan_b?: string;
+  age_bands?: string[];
+  cluster_id?: string;
+  theory_source?: string;
   suitable_for?: string[];
   not_suitable_for?: string[];
   tags?: string[];
