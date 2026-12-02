@@ -35,6 +35,7 @@ const IntegrationSmokeTest = lazy(() => import("../pages/IntegrationSmokeTest").
 const LandingPage = lazy(() => import("../pages/LandingPage").then((module) => ({ default: module.LandingPage })));
 const ProfilesManagement = lazy(() => import("../pages/ProfilesManagement").then((module) => ({ default: module.ProfilesManagement })));
 const AboutStudyPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.AboutStudyPage })));
+const AssessmentCenterPage = lazy(() => import("../pages/AssessmentCenterPage").then((module) => ({ default: module.AssessmentCenterPage })));
 const ParentAssessmentPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.ParentAssessmentPage })));
 const ParentReportPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.ParentReportPage })));
 const StudentAssessmentPage = lazy(() => import("../pages/ReadFeedbackIntegrationPages").then((module) => ({ default: module.StudentAssessmentPage })));
@@ -291,6 +292,10 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
 
   const isLandingPath = cleanPath === "/";
   const isCompanionPath = cleanPath === "/companion" || cleanPath.startsWith("/companion/");
+  const isAssessmentCenterPath =
+    cleanPath === "/assessment" ||
+    cleanPath.startsWith("/assessment/play/") ||
+    cleanPath.startsWith("/assessment/results/");
   const isEmergencyPath = cleanPath === "/emergency";
   const isH5Path = cleanPath === "/h5/triage" || cleanPath === "/h5/checkout";
   const isPrivacyWithCompanionShell = cleanPath === "/privacy" && import.meta.env.MODE !== "internal-admin";
@@ -342,7 +347,8 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
       {cleanPath === "/login" ? <LoginPage /> : null}
       {cleanPath === "/register" ? <RegisterPage /> : null}
       {cleanPath === "/privacy" ? <PrivacyCenterPage /> : null}
-      {cleanPath === "/assessment" ? <ParentAssessmentPage /> : null}
+      {isAssessmentCenterPath ? <AssessmentCenterPage /> : null}
+      {cleanPath === "/assessment/comprehensive" ? <ParentAssessmentPage /> : null}
       {cleanPath.startsWith("/assessment/report/") ? <ParentReportPage /> : null}
       {isStudentEntryPath ? <StudentEntryPage /> : null}
       {cleanPath === "/student/assessment" ? <StudentAssessmentPage /> : null}
@@ -358,7 +364,7 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     </ErrorBoundary>
   );
 
-  if (isCompanionPath || isEmergencyPath || isH5Path || isPrivacyWithCompanionShell) {
+  if (isCompanionPath || isAssessmentCenterPath || isEmergencyPath || isH5Path || isPrivacyWithCompanionShell) {
     return (
       <>
         <a className="skipLink" href="#main-content">跳到主要内容</a>
