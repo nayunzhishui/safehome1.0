@@ -1,8 +1,29 @@
 const { createSafeHomeApi } = require("../../services/api");
-const { isLoggedIn, requireLogin } = require("../../utils/authGuard");
+const { isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { assessmentScene } = require("../../utils/assessment-scenes");
 
 const api = createSafeHomeApi();
+
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function navigateSafe(url) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 
 const AUDIENCE_TABS = [
   { key: "all", label: "全部", description: "查看当前可填写内容" },
@@ -212,15 +233,25 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._disposed = false;
     const requestedAudience = String(options.audience_class || "");
     const activeAudience = AUDIENCE_TABS.some((item) => item.key === requestedAudience) ? requestedAudience : this.data.activeAudience;
-    const searchKeyword = decodeURIComponent(options.query || "");
+    const searchKeyword = safeDecode(options.query || "");
     this.setData({ activeAudience, searchKeyword });
     this.loadAssessments();
   },
 
   onShow() {
+    if (!isLoggedIn() || (this._recentSession && !isCurrentAuthSession(this._recentSession))) {
+      this.setData({ recentResults: [] });
+    }
     this.loadRecentResults();
+  },
+
+  onUnload() {
+    this._disposed = true;
+    this._listReqId = (this._listReqId || 0) + 1;
+    this._recentReqId = (this._recentReqId || 0) + 1;
   },
 
   refreshVisibleAssessments() {
@@ -232,9 +263,13 @@ Page({
   },
 
   async loadAssessments() {
+    if (this._disposed) return;
+    const session = captureAuthSession();
+    const reqId = this._listReqId = (this._listReqId || 0) + 1;
     this.setData({ loading: true, errorMessage: "" });
     try {
       const result = await api.listAssessments();
+      if (this._disposed || reqId !== this._listReqId || !isCurrentAuthSession(session)) return;
       this.setData({
         loading: false,
         boundaryNotice: result.boundary_notice || "",
@@ -242,6 +277,7 @@ Page({
       });
       this.refreshVisibleAssessments();
     } catch (error) {
+      if (this._disposed || reqId !== this._listReqId || !isCurrentAuthSession(session)) return;
       this.setData({
         loading: false,
         errorMessage: formatRequestError(error, "测一测内容暂时没能加载出来，请检查网络后再试一次。"),
@@ -250,7 +286,11 @@ Page({
   },
 
   async loadRecentResults() {
-    if (!isLoggedIn()) {
+    if (this._disposed) return;
+    const reqId = this._recentReqId = (this._recentReqId || 0) + 1;
+    const session = captureAuthSession();
+    this._recentSession = session;
+    if (!isLoggedIn() || !session.token) {
       this.setData({
         recentResults: [],
         recentLoginTip: "登录后会在这里显示最近的测一测记录。",
@@ -259,11 +299,13 @@ Page({
     }
     try {
       const result = await api.listAssessmentResults({ limit: 3 });
+      if (this._disposed || reqId !== this._recentReqId || !isCurrentAuthSession(session)) return;
       this.setData({
         recentResults: (result.items || []).map(formatRecentResult),
         recentLoginTip: "",
       });
     } catch (error) {
+      if (this._disposed || reqId !== this._recentReqId || !isCurrentAuthSession(session)) return;
       this.setData({
         recentResults: [],
         recentLoginTip: "最近记录暂时没能读取，请稍后再试。",
@@ -302,18 +344,14 @@ Page({
       wx.showToast({ title: "内容仍在审核中", icon: "none" });
       return;
     }
-    wx.navigateTo({
-      url: `/pages/assessment-detail/index?id=${encodeURIComponent(id)}`,
-    });
+    navigateSafe(`/pages/assessment-detail/index?id=${encodeURIComponent(id)}`);
   },
 
   openRecentResult(event) {
     const id = event.currentTarget.dataset.id || "";
     const worksheetId = event.currentTarget.dataset.worksheetId || "";
     if (!id) return;
-    wx.navigateTo({
-      url: `/pages/assessment-result/index?id=${encodeURIComponent(id)}&worksheet_id=${encodeURIComponent(worksheetId)}`,
-    });
+    navigateSafe(`/pages/assessment-result/index?id=${encodeURIComponent(id)}&worksheet_id=${encodeURIComponent(worksheetId)}`);
   },
 
   goLogin() {

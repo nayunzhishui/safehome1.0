@@ -231,6 +231,7 @@
   </block>
 
   <view wx:else class="result-missing">
-    <page-state kind="error" title="没有读取到这份结果" description="{{errorMessage || '没有找到结果。'}}" />
+    <page-state kind="error" title="没有读取到这份结果" description="{{errorMessage || '没有找到结果。'}}" action-label="重新加载" bind:action="loadResult" />
+    <button class="p3-btn p3-btn--quiet" bindtap="backToAssessment">返回测一测</button>
   </view>
 </view>

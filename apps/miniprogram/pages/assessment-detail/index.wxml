@@ -91,7 +91,7 @@
   </block>
 
   <view wx:else class="state-box error">
-    <page-state kind="error" title="内容暂时没有读取成功" description="{{errorMessage || '没有找到工作表内容。'}}" />
+    <page-state kind="error" title="内容暂时没有读取成功" description="{{errorMessage || '没有找到工作表内容。'}}" action-label="{{needsLogin ? '' : '重新加载'}}" bind:action="loadDetail" />
     <button wx:if="{{needsLogin}}" class="p3-btn p3-btn--primary" bindtap="goLogin">去登录后继续</button>
   </view>
 </view>

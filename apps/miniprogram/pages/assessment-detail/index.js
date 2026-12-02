@@ -3,8 +3,53 @@ const { beginServiceEntry, finishServiceConsent } = require("../../utils/service
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { createResilientForm } = require("../../utils/resilientForm");
 const { fetchScaleExplainer } = require("../../utils/companionGuides");
+const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
+
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function navigateSafe(url, { fallbackRedirect = false } = {}) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+            }
+          },
+        });
+        return;
+      }
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function switchTabSafe(url) {
+  if (!url || typeof wx.switchTab !== "function") return;
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 
 function cleanDisplayText(value) {
   return String(value || "")
@@ -68,7 +113,7 @@ function answeredCountOf(worksheet) {
 
 Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
-  returnToPrivacyHome() { wx.switchTab({ url: "/pages/home/index" }); },
+  returnToPrivacyHome() { switchTabSafe("/pages/home/index"); },
   data: {
     serviceReady: false,
     worksheetId: "",
@@ -87,7 +132,7 @@ Page({
 
   onLoad(options = {}) { return beginServiceEntry(this, api, "assessment", options, "/pages/assessment-detail/index"); },
   loadAfterConsent(options) {
-    const worksheetId = decodeURIComponent(options.id || "");
+    const worksheetId = safeDecode((options && options.id) || "");
     if (!requireLogin({
       redirectUrl: `/pages/assessment-detail/index?id=${encodeURIComponent(worksheetId)}`,
       message: "请先登录后再填写测评。",
@@ -125,18 +170,27 @@ Page({
 
   onUnload() {
     this._consentDisposed = true;
+    if (this.slowTimer) {
+      clearTimeout(this.slowTimer);
+      this.slowTimer = null;
+    }
     finishServiceConsent(this, false);
     if (this.draftController && !this.data.submitting && this.data.worksheet) {
       this.draftController.flush({ answers: this.buildAnswers() });
     }
   },
 
+  loadDetail() {
+    return this.loadWorksheet(this.data.worksheetId);
+  },
+
   async loadWorksheet(worksheetId) {
+    const effectiveId = typeof worksheetId === "string" && worksheetId ? worksheetId : this.data.worksheetId;
     const session = captureAuthSession();
     this._readSession = session;
     const requestId = this._worksheetRequestId = (this._worksheetRequestId || 0) + 1;
     const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._worksheetRequestId && isCurrentAuthSession(session);
-    if (!worksheetId) {
+    if (!effectiveId) {
       this.setData({ loading: false, errorMessage: "缺少工作表 ID。" });
       return;
     }
@@ -144,8 +198,8 @@ Page({
     this.setData({ loading: true, errorMessage: "" });
     try {
       const [worksheet, guideStrip] = await Promise.all([
-        api.getAssessment(worksheetId),
-        fetchScaleExplainer(api, worksheetId, "pre").catch(() => null),
+        api.getAssessment(effectiveId),
+        fetchScaleExplainer(api, effectiveId, "pre").catch(() => null),
       ]);
       if (!isCurrent()) return;
       const hydrated = withAnswerState(worksheet);
@@ -287,7 +341,11 @@ Page({
 
     if (this.draftController) this.setData(this.draftController.flush({ answers }));
     this.setData({ submitting: true, slowSubmitting: false, errorMessage: "" });
-    this.slowTimer = setTimeout(() => { if (isCurrent()) this.setData({ slowSubmitting: true }); }, 8000);
+    if (this.slowTimer) clearTimeout(this.slowTimer);
+    this.slowTimer = setTimeout(() => {
+      this.slowTimer = null;
+      if (isCurrent()) this.setData({ slowSubmitting: true });
+    }, 8000);
     try {
       const result = worksheet.isStudentProfile
         ? await api.createProfile(this.buildProfilePayload(answers))
@@ -296,6 +354,11 @@ Page({
             answers,
             client_submission_id: this.draftController ? this.draftController.getSubmissionId() : undefined,
           });
+      if (result && result.risk_assessment) {
+        safetyState.applyRiskAssessment(result.risk_assessment);
+      } else if (result && (result.risk_level === "high" || result.risk_tier === "high")) {
+        safetyState.applyRiskAssessment({ risk_tier: "high" });
+      }
       if (!isCurrent()) return;
       const resultId = worksheet.isStudentProfile ? result.assessment_result_id : result.id;
       if (!resultId) {
@@ -303,9 +366,10 @@ Page({
       }
       if (this.draftController) this.draftController.clear();
       wx.showToast({ title: "已保存", icon: "success" });
-      wx.navigateTo({
-        url: `/pages/assessment-result/index?id=${encodeURIComponent(resultId)}&worksheet_id=${encodeURIComponent(worksheet.id)}`,
-      });
+      navigateSafe(
+        `/pages/assessment-result/index?id=${encodeURIComponent(resultId)}&worksheet_id=${encodeURIComponent(worksheet.id)}`,
+        { fallbackRedirect: true },
+      );
     } catch (error) {
       if (!isCurrent()) return;
       const needsLogin = error && (
@@ -319,7 +383,10 @@ Page({
         errorMessage: error.message || "保存暂时没能完成，请检查网络后再试一次。你填写的内容还在。",
       });
     } finally {
-      if (this.slowTimer) clearTimeout(this.slowTimer);
+      if (this.slowTimer) {
+        clearTimeout(this.slowTimer);
+        this.slowTimer = null;
+      }
       if (isCurrentAuthSession(session) && !this._consentDisposed) this.setData({ submitting: false, slowSubmitting: false });
     }
   },

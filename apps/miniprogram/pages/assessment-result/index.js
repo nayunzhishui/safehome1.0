@@ -3,8 +3,69 @@ const { createSafeHomeApi } = require("../../services/api");
 const { buildDimensionVisualization } = require("../../utils/assessment-dimension-visualization");
 const { buildEmotionInsightsView } = require("../../utils/emotion-insights-view");
 const { fetchScaleExplainer } = require("../../utils/companionGuides");
+const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
+
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function writeStorageSafe(key, value) {
+  try {
+    wx.setStorageSync(key, value);
+  } catch (error) {
+    // 忽略本机存储限额异常
+  }
+}
+
+function removeStorageSafe(key) {
+  try {
+    wx.removeStorageSync(key);
+  } catch (error) {
+    // 忽略本机存储清理异常
+  }
+}
+
+function navigateSafe(url, { fallbackRedirect = false, fallbackToast = "页面暂时未能打开，请稍后再试" } = {}) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: fallbackToast, icon: "none" });
+            }
+          },
+        });
+        return;
+      }
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: fallbackToast, icon: "none" });
+      }
+    },
+  });
+}
+
+function switchTabSafe(url) {
+  if (!url || typeof wx.switchTab !== "function") return;
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
 // 图表颜色与 UIproduct3 令牌一致（画布里不能用 CSS 变量）。
 const CHART_COLORS = {
   ink: "#173C43",
@@ -473,7 +534,7 @@ function saveLatestTrainingRecommendation(trainingRecommendation) {
     return;
   }
 
-  wx.setStorageSync(LATEST_TRAINING_RECOMMENDATION_KEY, {
+  writeStorageSafe(LATEST_TRAINING_RECOMMENDATION_KEY, {
     sourceType: "assessment",
     sourceTitle: "测一测结果推荐",
     reason: trainingRecommendation.reason || "",
@@ -515,7 +576,7 @@ function saveThreeDayLightPlan(trainingRecommendation) {
     };
   });
 
-  wx.setStorageSync(THREE_DAY_LIGHT_PLAN_KEY, {
+  writeStorageSafe(THREE_DAY_LIGHT_PLAN_KEY, {
     sourceType: "assessment",
     sourceTitle: "测一测 3 天轻量计划",
     longTermSuggestion: trainingRecommendation.longTermSuggestion,
@@ -557,10 +618,11 @@ Page({
     guideStrip: null,
   },
 
-  onLoad(options) {
+  onLoad(options = {}) {
+    this._consentDisposed = false;
     this.setData({
-      resultId: decodeURIComponent(options.id || ""),
-      worksheetId: decodeURIComponent(options.worksheet_id || ""),
+      resultId: safeDecode((options && options.id) || ""),
+      worksheetId: safeDecode((options && options.worksheet_id) || ""),
     });
     this.loadResult();
   },
@@ -604,11 +666,16 @@ Page({
       // Apply the existing high-risk boundary before display and local recommendation caching.
       const highRisk = (riskSummary && riskSummary.riskLevel === "high")
         || (profileSummary && profileSummary.riskLevel === "high");
+      if (highRisk) {
+        safetyState.applyRiskAssessment((result && result.risk_assessment) || { risk_tier: "high" });
+      } else if (result && result.risk_assessment) {
+        safetyState.applyRiskAssessment(result.risk_assessment);
+      }
       const trainingRecommendation = highRisk ? null : buildTrainingRecommendation(worksheet, profileSummary, cards, result);
       if (highRisk || (profileSummary && !profileSummary.allowAutoFeedback)) {
         // These are derived suggestions, not the user's assessment or diary records.
-        wx.removeStorageSync(LATEST_TRAINING_RECOMMENDATION_KEY);
-        wx.removeStorageSync(THREE_DAY_LIGHT_PLAN_KEY);
+        removeStorageSafe(LATEST_TRAINING_RECOMMENDATION_KEY);
+        removeStorageSafe(THREE_DAY_LIGHT_PLAN_KEY);
       }
       const exploratoryAnalysis = buildEmotionInsightsView(exploratoryPayload);
       saveLatestTrainingRecommendation(trainingRecommendation);
@@ -661,24 +728,33 @@ Page({
   },
 
   withCanvas2D(selector, fallback, draw) {
+    if (this._consentDisposed || this._hidden) return;
     if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") return;
     wx.createSelectorQuery()
       .in(this)
       .select(selector)
       .fields({ node: true, size: true })
       .exec((res) => {
+        if (this._consentDisposed || this._hidden) return;
         const entry = res && res[0];
         if (!entry || !entry.node) return;
-        const width = entry.width ? entry.width : fallback.width;
-        const height = entry.height ? entry.height : fallback.height;
-        const info = typeof wx.getWindowInfo === "function" ? wx.getWindowInfo() : (typeof wx.getSystemInfoSync === "function" ? wx.getSystemInfoSync() : null);
-        const dpr = (info && Number(info.pixelRatio) > 0) ? Number(info.pixelRatio) : 2;
-        const canvas = entry.node;
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-        const ctx = canvas.getContext("2d");
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        draw({ ctx, width, height });
+        try {
+          const width = entry.width ? entry.width : fallback.width;
+          const height = entry.height ? entry.height : fallback.height;
+          const info = typeof wx.getWindowInfo === "function"
+            ? wx.getWindowInfo()
+            : (typeof wx.getSystemInfoSync === "function" ? wx.getSystemInfoSync() : null);
+          const dpr = (info && Number(info.pixelRatio) > 0) ? Number(info.pixelRatio) : 2;
+          const canvas = entry.node;
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          draw({ ctx, width, height });
+        } catch (error) {
+          // Canvas 绘制异常时静默降级，不阻断文字结果与风险提示展示
+        }
       });
   },
 
@@ -886,32 +962,55 @@ Page({
 
     const trainingRecommendation = this.data.trainingRecommendation;
     if (trainingRecommendation && trainingRecommendation.cardIds && trainingRecommendation.cardIds.length) {
-      wx.navigateTo({
-        url: `/pages/training-card/index?card_ids=${encodeURIComponent(trainingRecommendation.cardIds.join(","))}`,
-      });
+      navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(trainingRecommendation.cardIds.join(","))}`);
       return;
     }
     if (profileSummary && profileSummary.recommendedCardIds && profileSummary.recommendedCardIds.length) {
-      wx.navigateTo({
-        url: `/pages/training-card/index?card_ids=${encodeURIComponent(profileSummary.recommendedCardIds.join(","))}`,
-      });
+      navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(profileSummary.recommendedCardIds.join(","))}`);
       return;
     }
     const targetUrl = (this.data.result && this.data.result.target_url)
       || (this.data.profilePosition && this.data.profilePosition.target_url)
       || "";
     if (targetUrl) {
-      wx.navigateTo({ url: targetUrl });
+      navigateSafe(targetUrl);
       return;
     }
-    wx.switchTab({ url: "/pages/training/index" });
+    switchTabSafe("/pages/training/index");
   },
 
   openEmergencyResources() {
-    wx.navigateTo({ url: "/pages/emergency-resources/index" });
+    navigateSafe("/pages/emergency-resources/index", {
+      fallbackRedirect: true,
+      fallbackToast: "请直接联系身边可信赖的人或拨打官方热线",
+    });
   },
 
   backToAssessment() {
-    wx.navigateBack({ delta: 2 });
+    const goAssessmentPage = () => {
+      if (typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url: "/pages/assessment/index",
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" });
+            }
+          },
+        });
+      }
+    };
+    if (typeof wx.navigateBack !== "function") {
+      goAssessmentPage();
+      return;
+    }
+    wx.navigateBack({
+      delta: 2,
+      fail: () => {
+        wx.navigateBack({
+          delta: 1,
+          fail: goAssessmentPage,
+        });
+      },
+    });
   },
 });
