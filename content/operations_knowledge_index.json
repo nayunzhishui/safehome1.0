@@ -3,17 +3,6 @@
   "version": "2026-07-21-t34-v1",
   "entries": [
     {
-      "source_file": "ai_qa_safety_responses.json",
-      "source_version": "2026.07-task28-safety-v1",
-      "source_sha256": "19e278b8be8cb7da89ae4f7bd7fc989ce3c14c86b424317b67e9c3506e319adc",
-      "content_types": [
-        "ai_safety_text"
-      ],
-      "governance_status": "draft_requires_psychology_ethics_review",
-      "runtime_admission": "requires_t27_published_version_and_active_release",
-      "raw_participant_text_included": false
-    },
-    {
       "source_file": "assessment_training_map.json",
       "source_version": "2026.07-task18-reviewed-scales-v1",
       "source_sha256": "8d80b9fd98dca68be1b4d252eaf02cd742babe35c582e1fa0f4e05c02b62ddfa",
@@ -172,7 +161,7 @@
     {
       "source_file": "operations_capability_registry.json",
       "source_version": "2026-07-21-t34-v1",
-      "source_sha256": "cbf06e21424279d887a6473f9a089285037f84cc2e3010366cab31b510e9bf29",
+      "source_sha256": "03a6ad2fecf6fdbb882e48fe117d2b17a536d3961f082cd8f4514f270e5a4a4f",
       "content_types": [
         "capability_registry",
         "release_gate",
@@ -244,7 +233,7 @@
     {
       "source_file": "security_privacy_abuse_registry.json",
       "source_version": "2026-07-20-t31-security-v1",
-      "source_sha256": "650adcb58570e55282c0a945db25ce5caf36b3abeccbd9df6f684e4b93329472",
+      "source_sha256": "11b2a83fef07de0f682d0c4494f8575c55fcc1d6bd519e6753f0d13f3cd202ab",
       "content_types": [
         "security_asset_inventory",
         "authorization_matrix",
@@ -279,7 +268,7 @@
     {
       "source_file": "training_cards.json",
       "source_version": "2026.07-task21-experience-review-v1",
-      "source_sha256": "22fc5244403553f0e20cd9deadbb8e437df15872029e1fd5b224e905946dbcc8",
+      "source_sha256": "b9bd0186b39e3867aa1e69e35228f0ae2bc80643b58bc78cf3945d6e65323c1c",
       "content_types": [
         "training_card"
       ],
@@ -305,5 +294,5 @@
   "draft_or_internal_notes_indexed": false,
   "participant_text_indexed": false,
   "production_release_approved": false,
-  "index_hash": "1a8e22522fd670b0c396a1ed46b0d50cb7869fc200b96b7367c8fdf3aac09d80"
+  "index_hash": "35c745644a486f6d9f984926c99dd3ded83904a23a6c152a290ad52b5d675cbf"
 }
