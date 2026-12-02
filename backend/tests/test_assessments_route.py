@@ -674,6 +674,65 @@ def test_confirmed_pilot_expansion_appears_and_accepts_submission(tmp_path):
         assert submit_response.status_code == 201
 
 
+def test_all_33_worksheets_are_exposed_and_submittable_for_web(tmp_path):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    _user_id, token = _wechat_login(client, "web-all-worksheets")
+    headers = {"Authorization": f"Bearer {token}"}
+    worksheets = json.loads((PROJECT_ROOT / "content" / "assessment_worksheets.json").read_text(encoding="utf-8"))["worksheets"]
+    expected_ids = {worksheet["id"] for worksheet in worksheets}
+    assert len(worksheets) == len(expected_ids) == 33
+
+    response = client.get("/api/assessments", headers=headers)
+    assert response.status_code == 200
+    items = response.get_json()["data"]["items"]
+    assert len(items) == 33
+    assert {item["id"] for item in items} == expected_ids
+
+    saved_results = {}
+    for worksheet_id in sorted(expected_ids):
+        response = client.get(f"/api/assessments/{worksheet_id}", headers=headers)
+        assert response.status_code == 200, (worksheet_id, response.get_json())
+        worksheet = response.get_json()["data"]
+        assert worksheet["id"] == worksheet_id
+        answers = [
+            {"question_id": question["id"], "value": str(question["options"][0]["value"]) if question.get("options") else "合成观察"}
+            for question in worksheet["questions"]
+        ]
+        response = client.post(
+            "/api/assessment-results",
+            headers={**headers, "Idempotency-Key": f"web-{worksheet_id}"},
+            json={"worksheet_id": worksheet_id, "answers": answers},
+        )
+        assert response.status_code == 201, (worksheet_id, response.get_json())
+        submitted = response.get_json()["data"]
+        assert submitted["worksheet_id"] == worksheet_id
+        assert len(submitted["answers"]) == len(answers)
+        assert isinstance(submitted["recommended_card_ids"], list), worksheet_id
+        assert submitted["risk_assessment"] == submitted["risk"] == submitted["scores"]["risk"], worksheet_id
+        if not submitted["risk_assessment"]["allow_recommended_training_cards"]:
+            assert submitted["recommended_card_ids"] == [], worksheet_id
+
+        response = client.get(f"/api/assessment-results/{submitted['id']}", headers=headers)
+        assert response.status_code == 200, (worksheet_id, response.get_json())
+        detail = response.get_json()["data"]
+        assert detail["answers"] == submitted["answers"], worksheet_id
+        assert detail["scores"] == submitted["scores"], worksheet_id
+        assert {item["key"] for item in detail["dimension_guides"]["items"]} == {
+            dimension["key"] for dimension in detail["scores"]["dimensions"]
+        }, worksheet_id
+        saved_results[submitted["id"]] = submitted
+
+    response = client.get("/api/assessment-results?limit=33", headers=headers)
+    assert response.status_code == 200
+    history = response.get_json()["data"]
+    assert history["total"] == len(history["items"]) == 33
+    assert history["has_more"] is False
+    assert {item["id"] for item in history["items"]} == set(saved_results)
+    for item in history["items"]:
+        assert item["scores"] == saved_results[item["id"]]["scores"]
+
+
 def test_erq_detail_exposes_dimensions(tmp_path):
     app = _fresh_app(tmp_path)
     client = app.test_client()

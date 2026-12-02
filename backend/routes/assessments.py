@@ -158,8 +158,25 @@ def _expand_result_row(row: dict, *, include_replay: bool = False) -> dict:
         else "当前结果按问卷原始量尺保存；没有模型兼容转换。"
     )
     row["profile_cluster_id"] = profile_cluster_value({"cluster_id": row.get("profile_cluster_id")})
+    snapshot = json_loads(row.get("content_snapshot_json"), {})
+    risk = row["scores"].get("risk") if isinstance(row.get("scores"), dict) else None
+    recommendation = snapshot.get("recommendation") if isinstance(snapshot, dict) else None
+    allow_recs = not (isinstance(risk, dict) and risk.get("allow_recommended_training_cards") is False)
+    row["recommended_card_ids"] = (
+        list(recommendation.get("card_ids") or [])
+        if allow_recs and isinstance(recommendation, dict)
+        else []
+    )
+    row["training_recommendation_rules"] = (
+        list(recommendation.get("rules") or [])
+        if allow_recs and isinstance(recommendation, dict)
+        else []
+    )
+    row["risk"] = risk
+    row["risk_assessment"] = risk
+    row["risk_level"] = (risk or {}).get("risk_level", "low") if isinstance(risk, dict) else "low"
     if include_replay:
-        row["content_snapshot"] = json_loads(row.get("content_snapshot_json"), {})
+        row["content_snapshot"] = snapshot
         row["historical_replay"] = replay_assessment_snapshot(row)
     return row
 
@@ -430,6 +447,12 @@ def get_assessment_result(result_id: str):
     payload = _expand_result_row(row_to_dict(row), include_replay=True)
     worksheet = _find_worksheet(payload.get("worksheet_id"), include_disabled=True, include_unapproved=True)
     if worksheet:
+        payload["worksheet_title"] = worksheet.get("display_title") or worksheet.get("source_title")
+        payload["boundary_notice"] = boundary_with_temporary_notice(
+            "assessments",
+            worksheet.get("boundary_notice") or _load_payload().get("boundary_notice"),
+        )
+        payload["result_disclaimer"] = worksheet.get("result_disclaimer") or _load_payload().get("boundary_notice")
         payload["dimension_guides"] = build_dimension_guides(worksheet, payload["scores"].get("dimensions") or [])
     return ok(payload)
 
