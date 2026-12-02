@@ -5,14 +5,14 @@
     {
       "artifact_type": "content",
       "path": "content/training_cards.json",
-      "sha256": "3c7e25f7a41d6bdd6c3778a741aaf2c5a76023f2890389fe967ce85b7af1d041",
-      "size_bytes": 610113
+      "sha256": "144a4e75f5307d3a10c78a1f31657685be2d80d59a528b126d5f44e97219b057",
+      "size_bytes": 610314
     },
     {
       "artifact_type": "content",
       "path": "content/courses.json",
-      "sha256": "0f175fb695be88d1ad58dbf19874ecd09bd182e79a7f646a8c2d6ac74cf78d9b",
-      "size_bytes": 111937
+      "sha256": "a0a342b067ba4935dcaf8b3d1f058c8eb021fa70f2415895d11343e8673c9905",
+      "size_bytes": 112033
     },
     {
       "artifact_type": "content",
@@ -53,14 +53,14 @@
     {
       "artifact_type": "rule",
       "path": "content/assessment_training_map.json",
-      "sha256": "8d80b9fd98dca68be1b4d252eaf02cd742babe35c582e1fa0f4e05c02b62ddfa",
-      "size_bytes": 180985
+      "sha256": "4c72cd94ea7c141ec3cc7bcbf7a333a19a06d9739b715a9739fd161668bb5ae6",
+      "size_bytes": 185563
     },
     {
       "artifact_type": "rule",
       "path": "content/diary_training_map.json",
-      "sha256": "38598b0e1d78f33fec8154db58850a0f3d6a30d045343ca85edd7f2d4b77aea0",
-      "size_bytes": 34340
+      "sha256": "86315d59e09fd2783de5a1fbba7751b7af6a16b80358effcdfbdea087a66f8ee",
+      "size_bytes": 34505
     },
     {
       "artifact_type": "rule",
@@ -131,7 +131,7 @@
     {
       "artifact_type": "knowledge_index",
       "path": "content/operations_knowledge_index.json",
-      "sha256": "2f10e56929d710a9c027913cdf1833aa7e77ef878aa6f7cc3d24750e4c624ec6",
+      "sha256": "1c4d955480299481402be5c56a3229ade7e3c837b3cc8cbdde519a0d65daa362",
       "size_bytes": 12405
     },
     {
@@ -160,5 +160,5 @@
   "revision_policy": "never_edit_verified_package_create_new_version",
   "atomic_runtime_switch": true,
   "production_release_approved": false,
-  "manifest_hash": "81d2fa8bac74b67063ac39436b882aa3352fb64f8cd6e4254e82d1f9be727566"
+  "manifest_hash": "eaf0cce14914753637c07bf5e98fe125618406cae4ae6605eb476f293690fbac"
 }
