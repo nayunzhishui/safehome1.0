@@ -596,10 +596,10 @@ function PublicPrivacyCenter2C() {
           </ul>
         </section>
 
-        {/* ==================== 非医疗边界与永久免费求助入口 ==================== */}
+        {/* ==================== 非医疗边界与紧急求助入口 ==================== */}
         <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-boundary">
           <div className="cp-privacy-head">
-            <h2 id="privacy-sec-boundary" className="cp-card-title">非医疗边界与永久免费求助</h2>
+            <h2 id="privacy-sec-boundary" className="cp-card-title">非医疗边界与紧急求助</h2>
             <p className="cp-help">清楚划定家庭自助练习与专业危机支持的分界。</p>
           </div>
 
@@ -609,7 +609,7 @@ function PublicPrivacyCenter2C() {
 
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              打开永久免费紧急求助
+              打开紧急求助
             </AppLink>
           </div>
         </section>

@@ -53,7 +53,7 @@ const DEFAULT_OPTION: ContextOption = {
 };
 
 const CHANNEL_UNAVAILABLE_COPY =
-  "当前部署渠道暂未开启人工督导队列；若为内部研究或轻 2B 联调，请按运维配置启用对应渠道。如遇紧急风险，请直接进入免费紧急求助联系 12356 / 120 / 110 / 12338。";
+  "当前部署渠道暂未开启人工督导队列；若为内部研究或轻 2B 联调，请按运维配置启用对应渠道。如遇紧急风险，请直接进入紧急求助联系 12356 / 120 / 110 / 12338。";
 
 function formatDayLabel(iso?: string): string {
   const matched = String(iso || "").match(/^\d{4}-(\d{2})-(\d{2})/);
@@ -244,7 +244,7 @@ export function CompanionSupervisionPage() {
       subtitle="当你觉得卡住、需要专业团队老师温和看看这段互动时，可以在这里留言"
       requireAuth
       authPromptTitle="登录后提交人工督导请求"
-      authPromptDescription="人工督导回复会安全发送到你的账号内。如遇到紧急安全情况，无需登录即可直接打开永久免费的紧急求助页面。"
+      authPromptDescription="人工督导回复会安全发送到你的账号内。如遇到紧急安全情况，无需登录即可直接打开紧急求助页面。"
     >
       {/* Non-emergency boundary banner */}
       <section className="cp-banner cp-banner-warn" aria-label="服务边界提醒">
@@ -256,7 +256,7 @@ export function CompanionSupervisionPage() {
             </p>
           </div>
           <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
-            免费紧急求助（12356 / 120 / 110 / 12338）
+            紧急求助（12356 / 120 / 110 / 12338）
           </AppLink>
         </div>
       </section>
@@ -268,7 +268,7 @@ export function CompanionSupervisionPage() {
           <p className="cp-copy-soft">{CHANNEL_UNAVAILABLE_COPY}</p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
-              打开免费紧急求助
+              打开紧急求助
             </AppLink>
             <AppLink to="/companion" className="cp-btn cp-btn-outline cp-btn-sm">
               回到今日工作台
@@ -287,7 +287,7 @@ export function CompanionSupervisionPage() {
           </p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              打开免费紧急求助（12356 / 120 / 110 / 12338）
+              打开紧急求助（12356 / 120 / 110 / 12338）
             </AppLink>
           </div>
         </section>

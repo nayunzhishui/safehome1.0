@@ -2053,7 +2053,7 @@ ul {
     background: rgba(255, 255, 255, 0.78);
     color: var(--safe-green-deep);
     font: inherit;
-    font-weight: 750;
+    font-weight: 600;
     cursor: pointer;
   }
 

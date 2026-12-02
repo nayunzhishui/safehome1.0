@@ -1113,7 +1113,7 @@ export function CompanionLibraryPage() {
           <section className="cp-lib-list" aria-label="陪伴故事目录">
             <div className="cp-lib-list-head">
               <h2>{activeCluster === "all" ? "全部陪伴故事" : `${clusterLabelForKey(activeCluster)} · 陪伴故事`}</h2>
-              <span className="cp-lib-muted">共 {filteredStories.length} 篇（均去识别化）</span>
+              <span className="cp-lib-muted">共 {filteredStories.length} 篇</span>
             </div>
 
             {filteredStories.length === 0 ? (

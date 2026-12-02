@@ -439,7 +439,7 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
       "8_to_10_high": {
         primary_card_id: "parent_body_grounding",
         post_cool_card_id: "scs_common_humanity",
-        why_this_card: "优先核查安全并提供永久免费官方求助热线；确认安全后仅做 60 秒躯体落地降温。",
+        why_this_card: "优先核查安全并提供官方紧急求助热线；确认安全后仅做 60 秒躯体落地降温。",
         safety_check_first: true,
       },
     },

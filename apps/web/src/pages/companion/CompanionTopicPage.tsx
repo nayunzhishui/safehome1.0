@@ -130,14 +130,14 @@ const EXTENDED_SCALE_GUIDES = [
     worksheetId: "parental_burnout_pba",
     label: "养育耗竭自评导览",
     fallbackTitle: "养育耗竭自评导览",
-    writingPrompt: "如需进一步了解近期的养育消耗状态，可以在微信小程序「心安处」的「测一测」里完成自评。",
+    writingPrompt: "如需进一步了解近期的养育消耗状态，可直接前往「支持性测评」完成在线自评。",
   },
   {
     id: "compassion" as const,
     worksheetId: "self_compassion_scs_cn",
     label: "自我关怀自评导览",
     fallbackTitle: "自我关怀自评导览",
-    writingPrompt: "如需了解日常对待自己的温和与苛责倾向，可以在微信小程序「心安处」的「测一测」里完成自评。",
+    writingPrompt: "如需了解日常对待自己的温和与苛责倾向，可直接前往「支持性测评」完成在线自评。",
   },
 ] as const;
 
@@ -660,7 +660,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
             <span className="cp-kicker">轻量书写 · 1 至 3 句即可</span>
             <h3 className="cp-card-title">记下此刻的一点观察</h3>
             <p className="cp-help cp-topic-writing-help">
-              写完即可在原地看到镜映、模式命名与紧接一步 2 分钟小动作，并支持轻声语音播报。
+              写完即可获得温和回应与一个马上能做的小动作。
             </p>
           </div>
 
@@ -846,7 +846,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       </details>
 
       <p className="cp-boundary-note">
-        本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时打开「<AppLink to="/emergency" className="cp-foot-risk-link">免费紧急求助</AppLink>」。
+        本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时打开「<AppLink to="/emergency" className="cp-foot-risk-link">紧急求助</AppLink>」。
       </p>
     </CompanionShell>
   );

@@ -510,7 +510,7 @@ export function CompanionCoursesPage() {
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-danger" to="/emergency">
-                打开免费紧急求助（12356 / 120 / 110 / 12338）
+                打开紧急求助（12356 / 120 / 110 / 12338）
               </AppLink>
               <AppLink className="cp-btn cp-btn-outline" to="/companion/supervision">
                 提交人工督导关注
@@ -1124,7 +1124,7 @@ export function CompanionCoursesPage() {
                           <p>{entryRiskAlert.message || entryRiskAlert.support_message}</p>
                           <div className="cp-row">
                             <AppLink className="cp-btn cp-btn-danger" to="/emergency">
-                              打开免费紧急求助（12356 / 120 / 110 / 12338）
+                              打开紧急求助（12356 / 120 / 110 / 12338）
                             </AppLink>
                             <AppLink className="cp-btn cp-btn-outline" to="/companion/supervision">
                               联系人工督导
@@ -1235,11 +1235,11 @@ export function CompanionCoursesPage() {
                         {distressAfter !== null && distressAfter >= 8 ? (
                           <div className="cp-banner cp-banner-warn" role="status">
                             <p className="cp-copy-soft">
-                              写完后困扰分仍然偏高，可以先停下来照顾身体与呼吸；如需要即时支持，可随时直达免费紧急求助。
+                              写完后困扰分仍然偏高，可以先停下来照顾身体与呼吸；如需要即时支持，可随时直达紧急求助。
                             </p>
                             <div>
                               <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm">
-                                免费紧急求助（12356 / 120 / 110 / 12338）
+                                紧急求助（12356 / 120 / 110 / 12338）
                               </AppLink>
                             </div>
                           </div>

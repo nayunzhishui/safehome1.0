@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
 // 心安处今日工作台（/companion）：恢复 11.25 原版双端同步工作台，按阶段三标准加固登录态同步、
-// 异步竞态保护、高紧绷/高危直达免费紧急求助，并接入「5 秒 7 簇分诊」轻量直达入口。
+// 异步竞态保护、高紧绷/高危直达免费紧急求助，并接入「5 秒快速分诊」轻量直达入口。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
@@ -72,7 +72,7 @@ function describeTemperature(level: number): string {
   if (level <= 3) return "相对平稳，可以按自己的节奏挑一个小练习。";
   if (level <= 6) return "有点绷紧，先停一拍再决定要不要回应。";
   if (level <= 7) return "情绪偏高，先照顾好呼吸和身体，不必急着讲道理。";
-  return "此刻紧绷分已经较高，先点「3 秒急救」慢下来，若感到撑不住可直接打开免费紧急求助。";
+  return "此刻紧绷分已经较高，先点「3 秒急救」慢下来，若感到撑不住可直接打开紧急求助。";
 }
 
 export function CompanionHomePage() {
@@ -269,7 +269,7 @@ export function CompanionHomePage() {
           </p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              打开免费紧急求助（12356 / 120 / 110 / 12338）
+              打开紧急求助（12356 / 120 / 110 / 12338）
             </AppLink>
             <button
               type="button"
@@ -324,7 +324,7 @@ export function CompanionHomePage() {
               去松动完美工坊
             </AppLink>
             <AppLink to="/h5/triage" className="cp-btn cp-btn-ghost">
-              5 秒 7 簇分诊
+              5 秒快速分诊
             </AppLink>
           </div>
         ) : journey?.primary_action ? (
@@ -341,7 +341,7 @@ export function CompanionHomePage() {
               进入松动完美工坊
             </AppLink>
             <AppLink to="/h5/triage" className="cp-btn cp-btn-ghost">
-              5 秒 7 簇分诊
+              5 秒快速分诊
             </AppLink>
           </div>
         ) : (
@@ -350,7 +350,7 @@ export function CompanionHomePage() {
               进入松动完美工坊
             </AppLink>
             <AppLink to="/h5/triage" className="cp-btn cp-btn-secondary">
-              5 秒 7 簇分诊
+              5 秒快速分诊
             </AppLink>
             <AppLink to="/companion/diary" className="cp-btn cp-btn-ghost">
               记一件小事
@@ -417,7 +417,7 @@ export function CompanionHomePage() {
                   先用 3 秒急救降温
                 </button>
                 <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm">
-                  免费紧急求助
+                  紧急求助
                 </AppLink>
               </div>
             </div>
@@ -475,7 +475,7 @@ export function CompanionHomePage() {
               <span className="cp-help">80 组换法</span>
             </AppLink>
             <AppLink to="/h5/triage" className="cp-hairline-row">
-              <span>06 · 5 秒 7 簇分诊体验</span>
+              <span>06 · 5 秒快速分诊</span>
               <span className="cp-help">3 分钟微动作</span>
             </AppLink>
           </div>
@@ -615,7 +615,7 @@ export function CompanionHomePage() {
       ) : null}
 
       <p className="cp-boundary-note">
-        心安处仅用于自我观察、情绪调节与日常沟通练习，不构成临床心理诊断、医疗建议或危机干预；遇到危险请直接打开「免费紧急求助」联系 12356 / 120 / 110 / 12338。
+        心安处仅用于自我观察、情绪调节与日常沟通练习，不构成临床心理诊断、医疗建议或危机干预；遇到危险请直接打开「紧急求助」联系 12356 / 120 / 110 / 12338。
       </p>
     </CompanionShell>
   );

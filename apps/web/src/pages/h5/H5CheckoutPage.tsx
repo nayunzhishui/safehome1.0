@@ -310,7 +310,7 @@ export function H5CheckoutPage() {
               <div className="h5-risk-banner-copy">
                 <strong>此刻先照顾安全，不展示任何付费内容</strong>
                 <p>
-                  系统检测到你近期处于高紧绷或安全冷却期，已自动静默屏蔽购买入口。日常分诊、60 秒降温与官方求助热线永久免费开放。
+                  系统检测到你近期处于高紧绷或安全冷却期，已自动静默屏蔽购买入口。日常记录、60 秒降温与紧急求助热线均可直接使用。
                 </p>
               </div>
               <AppLink className="h5-risk-btn" to="/emergency">
@@ -436,7 +436,7 @@ export function H5CheckoutPage() {
             <div className="h5-fit-group h5-fit-group--boundary">
               <span className="h5-fit-label h5-fit-label--risk">不必购买，如果</span>
               <p>
-                此刻正处于急性情绪危机、出现自伤或家庭暴力风险，或需要医院精神心理科的临床诊断与药物治疗——这些情况请直接前往正规医院门诊，或打开永久免费的{" "}
+                此刻正处于急性情绪危机、出现自伤或家庭暴力风险，或需要医院精神心理科的临床诊断与药物治疗——这些情况请直接前往正规医院门诊，或直接打开{" "}
                 <AppLink className="lp-inline-link" to="/emergency">
                   官方求助热线（12356 / 120 / 110 / 12338）
                 </AppLink>
@@ -495,8 +495,8 @@ export function H5CheckoutPage() {
               </section>
             ) : (
               <section className="h5-card h5-beta-card" aria-label="内测筹备说明">
-                <span className="h5-kicker">诚实进度说明</span>
-                <h2>首批内测筹备中 · 日常分诊与急救降温卡均可免费使用</h2>
+                <span className="h5-kicker">使用说明</span>
+                <h2>日常轻练习与降温工具均已开放使用</h2>
                 <p>
                   进阶模式图谱与专题工具包的正式定价仍在审校中，目前尚未开启收费，本页不会产生任何扣款。现在可以直接免费使用 5 秒分诊、60 秒躯体降温、科普精读与松动完美工坊。
                 </p>
@@ -530,7 +530,7 @@ export function H5CheckoutPage() {
             </button>
           ) : (
             <AppLink className="cp-btn cp-btn-primary h5-full-btn" to="/h5/triage">
-              去体验 5 秒免费分诊
+              开始 5 秒快速分诊
             </AppLink>
           )}
         </div>

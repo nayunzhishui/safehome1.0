@@ -4592,7 +4592,7 @@ h2.cp-card-title {
     bottom: 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     background: var(--cp-surface);
     border-top: 1px solid var(--cp-line);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));

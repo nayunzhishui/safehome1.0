@@ -470,7 +470,7 @@ export function CompanionDiaryPage() {
       setFeedbackEval(evaluation);
       setFeedbackEvalNotice(
         evaluation === "uncomfortable"
-          ? "已记录你的感受，系统已标记人工复核；如果现在心里沉重，随时可以联系人工督导或免费紧急求助。"
+          ? "已记录你的感受，系统已标记人工复核；如果现在心里沉重，随时可以联系人工督导或紧急求助。"
           : evaluation === "does_not_match"
             ? "已记录你的核对，这能帮我们把反馈调得更贴近你的真实处境。"
             : "谢谢你的反馈，很高兴这条回应有帮上一点忙。",
@@ -541,7 +541,7 @@ export function CompanionDiaryPage() {
           </p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              立即打开免费紧急求助（12356 / 120 / 110 / 12338）
+              立即打开紧急求助（12356 / 120 / 110 / 12338）
             </AppLink>
             <AppLink
               to={`/companion/supervision${activeDiary ? `?diary_id=${encodeURIComponent(activeDiary.id)}` : ""}`}

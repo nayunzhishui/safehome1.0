@@ -32,7 +32,7 @@ export interface CompanionNavItem {
 export const COMPANION_NAV_ITEMS: readonly CompanionNavItem[] = [
   {
     path: "/companion",
-    label: "今日",
+    label: "今日工作台",
     shortLabel: "今日",
     icon: "home",
     matchPaths: ["/companion"],
@@ -45,9 +45,30 @@ export const COMPANION_NAV_ITEMS: readonly CompanionNavItem[] = [
     matchPaths: ["/companion/topic"],
   },
   {
+    path: "/companion/library",
+    label: "内容库",
+    shortLabel: "内容库",
+    icon: "library",
+    matchPaths: ["/companion/library"],
+  },
+  {
+    path: "/assessment",
+    label: "支持性测评",
+    shortLabel: "测评",
+    icon: "assessment",
+    matchPaths: ["/assessment", "/student/assessment", "/relationship-assessment"],
+  },
+  {
+    path: "/companion/training",
+    label: "练习与短课",
+    shortLabel: "练习短课",
+    icon: "practice",
+    matchPaths: ["/companion/training", "/companion/courses"],
+  },
+  {
     path: "/companion/growth",
     label: "探索与复盘",
-    shortLabel: "探索复盘",
+    shortLabel: "复盘",
     icon: "growth",
     matchPaths: [
       "/companion/growth",
@@ -56,27 +77,18 @@ export const COMPANION_NAV_ITEMS: readonly CompanionNavItem[] = [
       "/companion/supervision",
     ],
   },
-  {
-    path: "/companion/library",
-    label: "内容库",
-    shortLabel: "内容库",
-    icon: "library",
-    matchPaths: ["/companion/library", "/companion/courses", "/companion/training"],
-  },
 ];
+
+const PRACTICE_SUBNAV = [
+  { path: "/companion/training", label: "练习卡库" },
+  { path: "/companion/courses", label: "主题短课" },
+] as const;
 
 const GROWTH_SUBNAV = [
   { path: "/companion/growth", label: "变化与复盘" },
   { path: "/companion/thermometer", label: "情绪温度计" },
   { path: "/companion/diary", label: "记一件事" },
-  { path: "/assessment", label: "支持性测评" },
   { path: "/companion/supervision", label: "督导补充" },
-] as const;
-
-const LIBRARY_SUBNAV = [
-  { path: "/companion/library", label: "知识卡 · 故事 · 说法库" },
-  { path: "/companion/courses", label: "主题短课" },
-  { path: "/companion/training", label: "练习卡库" },
 ] as const;
 
 export const OPEN_QUICK_CARD_EVENT = "safehome:open-quick-card";
@@ -90,8 +102,10 @@ function CompanionIcon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, string> = {
     home: "m3 10 9-7 9 7v11H3V10ZM9 21v-7h6v7",
     topic: "M12 3a9 9 0 1 0 9 9h-9V3Zm3.2 1.2A9 9 0 0 1 19.8 8.8",
-    growth: "M4 19h16M7 15l3-4 4 2 4-6",
     library: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z",
+    assessment: "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12h6M9 16h4",
+    practice: "M12 6.5V19m0-12.5C10.2 5.3 7.6 5 5 5.6v12.8c2.6-.6 5.2-.3 7 .9m0-12.8c1.8-1.2 4.4-1.5 7-.9v12.8c-2.6-.6-5.2-.3-7 .9",
+    growth: "M4 19h16M7 15l3-4 4 2 4-6",
   };
   return (
     <svg
@@ -188,14 +202,12 @@ export function CompanionShell({
     }
   }
 
-  const subnavItems = COMPANION_NAV_ITEMS[2].matchPaths.some(
-    (p) => currentPath === p || currentPath.startsWith(`${p}/`),
+  const subnavItems = PRACTICE_SUBNAV.some(
+    (s) => currentPath === s.path || currentPath.startsWith(`${s.path}/`),
   )
-    ? GROWTH_SUBNAV
-    : COMPANION_NAV_ITEMS[3].matchPaths.some(
-          (p) => currentPath === p || currentPath.startsWith(`${p}/`),
-        )
-      ? LIBRARY_SUBNAV
+    ? PRACTICE_SUBNAV
+    : GROWTH_SUBNAV.some((s) => currentPath === s.path || currentPath.startsWith(`${s.path}/`))
+      ? GROWTH_SUBNAV
       : null;
 
   const displayName = user?.nickname || user?.username || (user ? "心安家长" : "");
@@ -253,7 +265,7 @@ export function CompanionShell({
           </div>
 
           <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm cp-btn-full">
-            免费紧急求助
+            紧急求助
           </AppLink>
 
           <div className="cp-sidebar-links">
@@ -289,7 +301,7 @@ export function CompanionShell({
               3 秒急救
             </button>
             <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm cp-topbar-mobile-only">
-              免费紧急求助
+              紧急求助
             </AppLink>
             {user ? (
               <span className="cp-user-badge cp-topbar-mobile-only" title="当前已登录">
@@ -345,7 +357,7 @@ export function CompanionShell({
       </div>
 
       <nav className="cp-mobile-bar" aria-label="移动端主导航">
-        {COMPANION_NAV_ITEMS.map((item) => {
+        {COMPANION_NAV_ITEMS.slice(0, 5).map((item) => {
           const active = isNavActive(item);
           return (
             <AppLink

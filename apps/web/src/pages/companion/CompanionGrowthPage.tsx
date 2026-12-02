@@ -677,7 +677,7 @@ export function CompanionGrowthPage() {
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-danger" to="/emergency">
-                打开免费紧急求助（12356 / 120 / 110 / 12338）
+                打开紧急求助（12356 / 120 / 110 / 12338）
               </AppLink>
               <AppLink className="cp-btn cp-btn-outline" to="/companion/supervision">
                 提交人工督导关注
@@ -1519,11 +1519,11 @@ export function CompanionGrowthPage() {
                   <div className="cp-banner-safety" role="status">
                     <h3>安全优先期间，不展示任何付费或方案推广</h3>
                     <p>
-                      当前处于安全冷静期或优先支持状态，已自动隐藏全部付费与方案卡片。请先照顾好自己与孩子，所有基础记录与官方求助热线均永久免费开放。
+                      当前处于安全冷静期或优先支持状态，已自动隐藏全部付费与方案卡片。请先照顾好自己与孩子，基础记录持续可用，遇紧急情况请直接拨打官方求助热线。
                     </p>
                     <div>
                       <AppLink className="cp-btn cp-btn-danger cp-btn-sm" to="/emergency">
-                        打开免费紧急求助（12356 / 120 / 110 / 12338）
+                        打开紧急求助（12356 / 120 / 110 / 12338）
                       </AppLink>
                     </div>
                   </div>
@@ -1545,7 +1545,7 @@ export function CompanionGrowthPage() {
                       </div>
                     ) : (
                       <p className="cp-help">
-                        当前账号暂无已开通的扩展权益。温度计、日记、6 张急救卡、84 张练习卡、64 张双版知识卡、19 篇陪伴故事、250 句说法库与每周复盘均永久免费开放。
+                        当前账号暂无已开通的扩展权益。温度计、日记、6 张急救卡、84 张练习卡、64 张双版知识卡、19 篇陪伴故事、250 句说法库与每周复盘均可直接开放使用。
                       </p>
                     )}
 

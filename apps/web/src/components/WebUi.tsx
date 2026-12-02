@@ -43,21 +43,22 @@ export interface PublicNavItem {
   tone?: "risk";
 }
 
-// 顶栏 5 项主导航（11.25 原版节奏，零换行溢出）；工作台入口通过 staffLink 传入。
+// 顶栏 6 项主导航（与工作台侧边栏同构，零换行溢出）；工作台入口通过 staffLink 传入。
 export const PUBLIC_SITE_NAV_ITEMS: ReadonlyArray<PublicNavItem> = [
   { path: "/companion", label: "今日工作台" },
   { path: "/companion/topic", label: "松动完美" },
   { path: "/companion/library", label: "内容库" },
   { path: "/assessment", label: "支持性测评" },
-  { path: "/emergency", label: "免费紧急求助", tone: "risk" },
+  { path: "/companion/training", label: "练习与短课" },
+  { path: "/emergency", label: "紧急求助", tone: "risk" },
 ];
 
 const FOOTER_SITE_NAV_ITEMS: ReadonlyArray<PublicNavItem> = [
   { path: "/", label: "网站首页" },
   { path: "/companion", label: "今日工作台" },
-  { path: "/h5/triage", label: "5 秒分诊" },
+  { path: "/assessment", label: "支持性测评" },
   { path: "/privacy", label: "隐私中心" },
-  { path: "/emergency", label: "免费紧急求助", tone: "risk" },
+  { path: "/emergency", label: "紧急求助", tone: "risk" },
 ];
 
 export function SiteBrand({ href = "/", compact = false, workspace = false }: { href?: string; compact?: boolean; workspace?: boolean }) {
@@ -118,7 +119,9 @@ export function SiteHeader({ home: _home = false, staffLink }: { home?: boolean;
       ? currentPath === "/"
       : item.path === "/companion"
         ? currentPath === "/companion"
-        : currentPath === item.path || currentPath.startsWith(`${item.path}/`);
+        : item.path === "/companion/training"
+          ? currentPath === "/companion/training" || currentPath.startsWith("/companion/training/") || currentPath === "/companion/courses" || currentPath.startsWith("/companion/courses/")
+          : currentPath === item.path || currentPath.startsWith(`${item.path}/`);
   const displayName = user?.nickname || user?.username || (user ? "心安家长" : "");
 
   async function handleLogout() {
@@ -297,7 +300,7 @@ export function PageSkeleton({ label = "正在加载页面内容…" }: { label?
 export function AuthIntro({ registering = false }: { registering?: boolean }) {
   return (
     <aside className="authIntro">
-      <span className="authIntroKicker">心安处 · 家长情绪稳态</span>
+      <span className="authIntroKicker">心安处家长支持</span>
       <h2>
         {registering ? (
           <>
@@ -320,7 +323,7 @@ export function AuthIntro({ registering = false }: { registering?: boolean }) {
         <br />
         再试一个温和、做得到的回应。
       </p>
-      <span className="authIntroBoundary">家庭情绪稳态与亲子轻练习 · 不作心理诊断</span>
+      <span className="authIntroBoundary">家庭情绪稳态与亲子轻练习，不作心理诊断</span>
     </aside>
   );
 }

@@ -96,7 +96,7 @@ export function WritingFeedbackPanel({
       speech.togglePause();
       return;
     }
-    const script = `看见与镜映：${mirror}。命名当下模式：${pattern}。紧接一个两分钟小动作：${microStep}`;
+    const script = `先听见你：${mirror}。此刻正在发生：${pattern}。接下来可以试的小动作：${microStep}`;
     speech.speak(script, {
       clipId: "writing-feedback",
       volume: 0.88,
@@ -147,7 +147,7 @@ export function WritingFeedbackPanel({
       )}
 
       <div className="cp-feedback-part">
-        <span className="cp-help">01 · 看见与镜映</span>
+        <span className="cp-help">先听见你</span>
         <p className="cp-feedback-text">{mirror}</p>
       </div>
       <div className="cp-feedback-part">

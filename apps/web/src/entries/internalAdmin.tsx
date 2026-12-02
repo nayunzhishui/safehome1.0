@@ -263,7 +263,7 @@ function resolveDocumentTitle(path: string, matchedAdminLink?: AdminLink): strin
   if (clean === "/companion/thermometer") return "情绪温度计｜心安处";
   if (clean === "/companion/diary") return "记一件事｜心安处";
   if (clean === "/companion/supervision") return "督导补充｜心安处";
-  if (clean === "/emergency") return "免费紧急求助｜心安处";
+  if (clean === "/emergency") return "紧急求助｜心安处";
   if (clean === "/h5/triage") return "5 秒分诊｜心安处";
   if (clean === "/h5/checkout") return "个人养育压力模式图谱｜心安处";
   if (clean === "/privacy") return "隐私中心｜心安处";

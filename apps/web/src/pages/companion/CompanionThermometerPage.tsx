@@ -276,7 +276,7 @@ export function CompanionThermometerPage() {
       if (isHighRiskTriggered(res)) {
         setAnchorSafeResponse(
           res.safe_response ||
-            "你刚刚写下的内容提示可能存在现实安全压力。请优先联系现实中可信任的人或前往免费紧急求助页面。",
+            "你刚刚写下的内容提示可能存在现实安全压力。请优先联系现实中可信任的人或前往紧急求助页面。",
         );
       }
     } catch (err: unknown) {
@@ -304,11 +304,11 @@ export function CompanionThermometerPage() {
           <p>
             {latestSaved?.safe_response ||
               anchorSafeResponse ||
-              "你刚刚记录的内容包含需要优先关注安全的线索。现在不需要勉强做常规练习，请先联系身边可信赖的人或查看免费紧急求助资源。"}
+              "你刚刚记录的内容包含需要优先关注安全的线索。现在不需要勉强做常规练习，请先联系身边可信赖的人或查看紧急求助资源。"}
           </p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              立即打开免费紧急求助（12356 / 120 / 110 / 12338）
+              立即打开紧急求助（12356 / 120 / 110 / 12338）
             </AppLink>
             <AppLink to="/companion/supervision" className="cp-btn cp-btn-outline">
               提交人工督导关注
@@ -377,7 +377,7 @@ export function CompanionThermometerPage() {
           {intensityLevel >= 8 ? (
             <div className="cp-banner cp-banner-warn" role="status">
               <p className="cp-copy-soft">
-                你选择了 {intensityLevel} 分（高紧绷区间）。不急着分析对错，可以先用 3 秒急救缓一缓呼吸；如果此刻感觉很难独自承受，也可以直接打开免费紧急求助。
+                你选择了 {intensityLevel} 分（高紧绷区间）。不急着分析对错，可以先用 3 秒急救缓一缓呼吸；如果此刻感觉很难独自承受，也可以直接打开紧急求助。
               </p>
               <div className="cp-row">
                 <button
@@ -388,7 +388,7 @@ export function CompanionThermometerPage() {
                   先做 3 秒急救降温
                 </button>
                 <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm">
-                  免费紧急求助（12356 / 120 / 110 / 12338）
+                  紧急求助（12356 / 120 / 110 / 12338）
                 </AppLink>
               </div>
             </div>

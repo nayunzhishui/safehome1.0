@@ -384,7 +384,7 @@ export function CompanionTrainingPage() {
           </p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              立即打开免费紧急求助（12356 / 120 / 110 / 12338）
+              立即打开紧急求助（12356 / 120 / 110 / 12338）
             </AppLink>
             <AppLink to="/companion/supervision" className="cp-btn cp-btn-outline">
               提交人工督导关注
@@ -789,7 +789,7 @@ export function CompanionTrainingPage() {
                               先做 3 秒呼吸降温
                             </button>
                             <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm">
-                              免费紧急求助（12356 / 120 / 110 / 12338）
+                              紧急求助（12356 / 120 / 110 / 12338）
                             </AppLink>
                           </div>
                         </div>

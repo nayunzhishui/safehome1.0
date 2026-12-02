@@ -40,7 +40,7 @@ const QUESTIONS: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "网页端和微信小程序有什么不同？",
-    "心安处双端同步：均支持 6 张急救卡、情绪温度计、记一件事与实时反馈、84 张练习卡、64 张双版知识卡、19 篇陪伴故事、250 句场景说法与 80 组气话换法、5 门短课及个人复盘。网页端支持双栏交互工坊，大屏体验更从容。",
+    "网页端与小程序账号数据互通，均支持 6 张急救卡、情绪温度计、记一件事与实时反馈、84 张练习卡、64 张双版知识卡、19 篇陪伴故事、250 句场景说法与 80 组气话换法、5 门短课及个人复盘。网页端支持双栏交互工坊，大屏体验更从容。",
   ],
   [
     "这里的练习和测评能用来诊断吗？",
@@ -48,7 +48,7 @@ const QUESTIONS: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "如何了解数据使用与安全边界？",
-    "参与测评或记录前可阅读隐私与知情说明；如遇自伤、家庭暴力或儿童安全风险，可随时进入永久免费的紧急求助页直达 12356 / 120 / 110 / 12338 官方热线。",
+    "参与测评或记录前可阅读隐私与知情说明；如遇自伤、家庭暴力或儿童安全风险，可随时进入紧急求助页直达 12356 / 120 / 110 / 12338 官方热线。",
   ],
 ];
 
@@ -94,7 +94,7 @@ const DIRECT_ENTRIES: readonly DirectEntry[] = [
   {
     num: "06",
     href: "/h5/triage",
-    title: "5 秒 7 簇分诊体验",
+    title: "5 秒快速分诊",
     copy: "选眼下最耗神的画面与紧绷分，即刻拿今晚 3 分钟微动作。",
   },
   {
@@ -106,7 +106,7 @@ const DIRECT_ENTRIES: readonly DirectEntry[] = [
   {
     num: "08",
     href: "/emergency",
-    title: "免费紧急求助（永久免费）",
+    title: "紧急求助",
     copy: "60 秒着陆步骤与 12356 / 120 / 110 / 12338 官方热线。",
     tone: "risk",
   },
@@ -215,7 +215,7 @@ export function LandingPage() {
           <div className="cp-row-between">
             <div>
               <h2 id="lp-usage-heading" className="lp-section-title">
-                双端同步，按需直达
+                按此刻需要开始
               </h2>
               <p className="cp-help lp-section-meta">
                 84 张练习卡 · 64 张双版知识卡 · 19 篇陪伴故事 · 250 句场景说法与 80 组气话换法

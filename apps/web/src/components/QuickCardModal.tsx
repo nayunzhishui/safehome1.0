@@ -638,9 +638,9 @@ export function QuickCardModal({
 
                 {emotionAfter !== null && emotionAfter >= 8 && (
                   <div className="cp-qm-safety" role="status">
-                    <p>做完这一步紧绷感仍然偏高，可以先喝口冷水再慢呼气 60 秒；如果觉得快扛不住，随时打开免费紧急求助（12356 / 120 / 110 / 12338）。</p>
+                    <p>做完这一步紧绷感仍然偏高，可以先喝口冷水再慢呼气 60 秒；如果觉得快扛不住，随时打开紧急求助（12356 / 120 / 110 / 12338）。</p>
                     <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm" onClick={onClose}>
-                      打开免费紧急求助
+                      打开紧急求助
                     </AppLink>
                   </div>
                 )}

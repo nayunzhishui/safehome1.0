@@ -49,7 +49,7 @@ function PublicGuidePage() {
       <span className="cp-kicker">这里没有你要找的页面</span>
       <h1 id="public-guide-title">换个入口继续，也完全可以</h1>
       <p>
-        这个地址在公开网站上不提供。你可以先体验 5 秒免登录分诊、松动完美工坊或科普精读，遇到危险请直接打开永久免费紧急求助。
+        这个地址在公开网站上不提供。你可以先体验 5 秒免登录分诊、松动完美工坊或科普精读，遇到危险请直接打开紧急求助。
       </p>
       <div className="cp-row">
         <AppLink to="/" className="cp-btn cp-btn-primary">
@@ -59,7 +59,7 @@ function PublicGuidePage() {
           体验 5 秒分诊
         </AppLink>
         <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk">
-          免费紧急求助
+          紧急求助
         </AppLink>
       </div>
     </section>
@@ -94,7 +94,7 @@ export function EntryApp(_props: EntryProps) {
       landing: "心安处｜家庭情绪稳态与亲子轻练习",
       topic: "松动完美工坊｜心安处",
       library: "科普精读｜心安处",
-      emergency: "免费紧急求助｜心安处",
+      emergency: "紧急求助｜心安处",
       "h5-triage": "5 秒分诊｜心安处",
       "h5-checkout": "个人养育压力模式图谱｜心安处",
       privacy: "隐私中心｜心安处",
