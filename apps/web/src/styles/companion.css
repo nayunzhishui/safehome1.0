@@ -9331,6 +9331,15 @@ h2.cp-card-title {
   text-align: center;
 }
 
+.cp-phrase-scene-pills {
+  gap: 6px;
+}
+
+.cp-phrase-scene-pills .cp-pill {
+  padding: 6px 11px;
+  font-size: 13.5px;
+}
+
 .cp-pie-slice-row {
   padding: 10px 12px;
   border-radius: 12px;

@@ -232,7 +232,7 @@ export function ValuePieWorkshop({
             : 0;
       const dx = Math.cos(midRad) * offset;
       const dy = Math.sin(midRad) * offset;
-      const labelR = 64;
+      const labelR = 68;
       const lx = 120 + Math.cos(midRad) * labelR;
       const ly = 120 + Math.sin(midRad) * labelR;
 
@@ -574,7 +574,7 @@ export function ValuePieWorkshop({
                               : 1
                       }
                     />
-                    {slice.pct >= 14 && (
+                    {slice.pct >= 14 && focusedSlice?.id !== slice.id && (
                       <text
                         x={slice.lx}
                         y={slice.ly}
@@ -592,11 +592,11 @@ export function ValuePieWorkshop({
                 );
               })}
 
-              {/* 中心读数盘：让小比例切片也能一眼看清 */}
+              {/* 中心读数盘：聚焦切片唯一读数，避免与扇区数字重复 */}
               <circle
                 cx="120"
                 cy="120"
-                r="34"
+                r="39"
                 fill="var(--cp-surface)"
                 stroke="var(--cp-line)"
                 strokeWidth="1.5"
@@ -606,22 +606,22 @@ export function ValuePieWorkshop({
                 <g style={{ pointerEvents: "none" }}>
                   <text
                     x="120"
-                    y="114"
+                    y="112"
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill="var(--cp-ink)"
-                    fontSize="16"
+                    fontSize="17.5"
                     fontWeight="600"
                   >
                     {focusedSlice.pct}%
                   </text>
                   <text
                     x="120"
-                    y="131"
+                    y="132"
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill="var(--cp-muted)"
-                    fontSize="10"
+                    fontSize="11.5"
                   >
                     {focusedSlice.label.slice(0, 5)}
                   </text>
@@ -823,19 +823,27 @@ export function ValuePieWorkshop({
           </div>
         ) : (
           <div className="cp-stack-sm">
-            <div className="cp-pills" role="group" aria-label="快捷切开新角色">
-              {PRESET_NEW_ROLES.map((role) => (
-                <button
-                  key={role}
-                  type="button"
-                  className="cp-pill"
-                  disabled={currentSlices.some((s) => s.label === role)}
-                  onClick={() => addPieSlice(role)}
-                >
-                  + {role}
-                </button>
-              ))}
-            </div>
+            {(() => {
+              const unaddedRoles = PRESET_NEW_ROLES.filter(
+                (role) => !currentSlices.some((s) => s.label === role),
+              );
+              return unaddedRoles.length > 0 ? (
+                <div className="cp-pills" role="group" aria-label="快捷切开新角色">
+                  {unaddedRoles.map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      className="cp-pill"
+                      onClick={() => addPieSlice(role)}
+                    >
+                      + {role}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="cp-help">常用生活维度均已在圆盘中，可在下方输入自定义角色。</p>
+              );
+            })()}
             <div className="cp-row">
               <input
                 type="text"

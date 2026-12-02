@@ -123,7 +123,7 @@ export function PhraseFlipWorkshop({
       </div>
 
       {/* Scene Filter Bar */}
-      <div className="cp-pills" role="group" aria-label="按场景筛选气话换法">
+      <div className="cp-pills cp-phrase-scene-pills" role="group" aria-label="按场景筛选气话换法">
         {swapScenes.map((scene) => (
           <button
             key={scene}
