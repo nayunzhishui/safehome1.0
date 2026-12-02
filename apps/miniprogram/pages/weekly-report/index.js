@@ -163,6 +163,7 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._disposed = false;
     this._session = captureAuthSession();
     readSavedSnapshots();
     if (!requireLogin({
@@ -178,6 +179,10 @@ Page({
     if (startTab === "deep") {
       this.loadDeepTab();
     }
+  },
+
+  onUnload() {
+    this._disposed = true;
   },
 
   onShow() {
@@ -217,7 +222,7 @@ Page({
         api.getPersonalBaseline().catch(() => null),
         api.getPeerSceneCounts().catch(() => null),
       ]);
-      if (!isCurrentAuthSession(session)) return;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
       const frequentScenes = formatPairs(report.frequent_scenes || []);
       const frequentEmotions = formatPairs(report.frequent_emotions || []);
       const commonPatterns = formatPairs(report.common_patterns || []);
@@ -290,7 +295,7 @@ Page({
         status: "shown",
       }, `weekly_report_viewed:${report.week_start || "current"}`).catch(() => {});
     } catch (error) {
-      if (!isCurrentAuthSession(session)) return;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
       this.setData({
         loading: false,
         errorMessage: error.message || "周度复盘暂时没能加载，请检查网络后再试一次。",
@@ -300,13 +305,14 @@ Page({
 
   async loadDeepTab() {
     const session = captureAuthSession();
+    if (this._disposed) return;
     this.setData({ deepLoading: true, deepErrorMessage: "" });
     try {
       const [preview, latest] = await Promise.all([
         api.getDeepReportPreview(),
         api.getLatestDeepReport().catch(() => null),
       ]);
-      if (!isCurrentAuthSession(session)) return;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
       const validLatest = latest && (!latest.user_id || String(latest.user_id) === session.userId)
         && (latest.sections || latest.pattern_map) ? latest : null;
       const historySnapshots = validLatest && (validLatest.permanently_readable || validLatest.unlocked_by_order_id)
@@ -327,7 +333,7 @@ Page({
         ),
       });
     } catch (error) {
-      if (!isCurrentAuthSession(session)) return;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
       const isClosed = error && error.status === 404;
       this.setData({
         deepLoading: false,
@@ -339,14 +345,14 @@ Page({
   },
 
   async onGenerateDeepReport() {
-    if (this.data.generatingDeep) return;
+    if (this.data.generatingDeep || this._disposed) return;
     const session = captureAuthSession();
     this.setData({ generatingDeep: true });
     try {
       const snapshot = await api.generateDeepReport();
-      if (!isCurrentAuthSession(session)) return;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
       const preview = await api.getDeepReportPreview().catch(() => this.data.deepPreview);
-      if (!isCurrentAuthSession(session)) return;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
       const historySnapshots = snapshot && (snapshot.permanently_readable || snapshot.unlocked_by_order_id)
         ? storeSavedSnapshot(snapshot)
         : this.data.historySnapshots;
@@ -357,7 +363,7 @@ Page({
         historySnapshots,
       });
     } catch (error) {
-      if (!isCurrentAuthSession(session)) return;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
       this.setData({ generatingDeep: false });
       if (error && error.code === "entitlement_required") {
         this.openPaywall();
@@ -378,14 +384,37 @@ Page({
   },
 
   async openPaywall() {
+    if (this._openingPaywall || this._disposed) return;
     if (this.data.isHighRisk
       || safetyState.isCommerceSuppressed()
       || (this.data.deepReport && this.data.deepReport.safety && this.data.deepReport.safety.show_support_first)
       || (this.data.deepPreview && (this.data.deepPreview.show_support_first || this.data.deepPreview.commerce_enabled === false))) {
       return;
     }
+    const session = captureAuthSession();
+    this._openingPaywall = true;
     try {
       const payload = await api.getCommerceSkus();
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      if (payload && payload.commerce_suppression && payload.commerce_suppression.suppressed) {
+        safetyState.applyRiskAssessment({ commerce_suppression: payload.commerce_suppression });
+        this.setData({
+          paywallSkus: [],
+          paywallSuppressed: true,
+          paywallShow: false,
+        });
+        return;
+      }
+      if (payload && payload.enabled === false) {
+        this.setData({
+          paywallSkus: [],
+          paywallShow: false,
+        });
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "进阶图谱当前筹备中，日常分诊与回看均可免费使用", icon: "none" });
+        }
+        return;
+      }
       const items = (payload && Array.isArray(payload.items)) ? payload.items : [];
       const deepSkus = items.filter((sku) => Array.isArray(sku.entitlements)
         && sku.entitlements.some((ent) => ent.type === "deep_report"));
@@ -401,11 +430,20 @@ Page({
         status: "shown",
       }).catch(() => {});
     } catch (error) {
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      const isClosed = Boolean(error && error.status === 404);
       this.setData({
         paywallSkus: [],
-        paywallShow: true,
-        paywallSuppressed: false,
+        paywallShow: false,
       });
+      if (typeof wx.showToast === "function") {
+        wx.showToast({
+          title: isClosed ? "当前暂未开启付费服务" : "暂时未能获取方案信息，请稍后再试",
+          icon: "none",
+        });
+      }
+    } finally {
+      this._openingPaywall = false;
     }
   },
 
@@ -414,15 +452,34 @@ Page({
   },
 
   onDeepReportPurchased() {
+    if (this._disposed) return;
+    const session = captureAuthSession();
     this.setData({ paywallShow: false });
     wx.showToast({ title: "已解锁深度报告", icon: "success" });
-    this.loadDeepTab().then(() => this.onGenerateDeepReport());
+    this.loadDeepTab().then(() => {
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      return this.onGenerateDeepReport();
+    });
   },
 
   openNextWeekSupport() {
     const support = this.data.report && this.data.report.next_week_support;
     const url = (support && support.url) || "/pages/emergency-guide/index";
-    wx.navigateTo({ url });
+    wx.navigateTo({
+      url,
+      fail: () => {
+        if (typeof wx.redirectTo === "function") {
+          wx.redirectTo({
+            url,
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+              }
+            },
+          });
+        }
+      },
+    });
   },
 
   refreshReport() {

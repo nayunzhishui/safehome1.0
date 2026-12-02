@@ -74,12 +74,17 @@ Component({
   },
   lifetimes: {
     attached() {
+      this._detached = false;
       const resolved = this.data.platform || getPlatform();
       this.setData({ purchasable: canPurchase(resolved) });
-      this.unsubscribeSafety = safetyState.subscribe(() => this.applyGate());
+      this.unsubscribeSafety = safetyState.subscribe(() => {
+        if (this._detached) return;
+        this.applyGate();
+      });
       this.applyGate();
     },
     detached() {
+      this._detached = true;
       if (this.unsubscribeSafety) this.unsubscribeSafety();
       this.unsubscribeSafety = null;
     },
@@ -133,6 +138,7 @@ Component({
       }
     },
     async onBuy(event) {
+      if (this._detached) return;
       if (this.isBlocked()) {
         this.applyGate();
         return;
@@ -144,14 +150,29 @@ Component({
       this.triggerEvent("buy", { sku_id: sku, source: this.data.source });
       try {
         const result = await purchase(api, sku);
+        if (this._detached) return;
+        if (this.isBlocked()) {
+          this.setData({ buyingSkuId: "" });
+          this.applyGate();
+          return;
+        }
         this.setData({ buyingSkuId: "" });
         this.triggerEvent("purchased", { sku_id: sku, source: this.data.source, result });
         this.triggerEvent("close");
       } catch (error) {
+        if (this._detached) return;
+        const rawErrMsg = String((error && (error.errMsg || error.message)) || "");
+        const isCancel = /cancel/i.test(rawErrMsg);
+        const message = isCancel
+          ? "已取消支付，不会产生扣款"
+          : ((error && (error.message || error.errMsg)) || "购买未完成，请稍后再试。");
         this.setData({
           buyingSkuId: "",
-          errorMessage: (error && (error.message || error.errMsg)) || "购买未完成，请稍后再试。",
+          errorMessage: message,
         });
+        if (isCancel && typeof wx !== "undefined" && typeof wx.showToast === "function") {
+          wx.showToast({ title: "已取消支付，不会产生扣款", icon: "none" });
+        }
       }
     },
     onClose() {

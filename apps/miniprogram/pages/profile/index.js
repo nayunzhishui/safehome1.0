@@ -6,6 +6,66 @@ const { localDisplayIdentity } = require("../../utils/wechatProfile");
 
 const api = createSafeHomeApi();
 
+function readStorageSafe(key, fallback = "") {
+  try {
+    const value = wx.getStorageSync(key);
+    return value === undefined || value === null || value === "" ? fallback : value;
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function writeStorageSafe(key, value) {
+  try {
+    wx.setStorageSync(key, value);
+  } catch (error) {
+    // 忽略本机存储限额异常
+  }
+}
+
+function removeStorageSafe(key) {
+  try {
+    wx.removeStorageSync(key);
+  } catch (error) {
+    // 忽略本机存储清理异常
+  }
+}
+
+function navigateSafe(url, { fallbackRedirect = false } = {}) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (fallbackRedirect && typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+            }
+          },
+        });
+        return;
+      }
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function switchTabSafe(url) {
+  if (!url || typeof wx.switchTab !== "function") return;
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
 const RECORD_ENTRIES = [
   { title: "本周复盘与模式图谱", subtitle: "回看近期节奏与 3/7 次个人养育压力模式图谱", url: "/pages/weekly-report/index", private: true },
   { title: "情绪温度计记录", subtitle: "10 秒免打字回看每日紧绷分走势", url: "/pages/thermometer/index", private: true },
@@ -124,6 +184,7 @@ Page({
   },
 
   onLoad() {
+    this._consentDisposed = false;
     this.setData({ hero: heroLayout() });
   },
 
@@ -146,7 +207,14 @@ Page({
   },
 
   onHide() { this._hidden = true; },
-  onUnload() { this._consentDisposed = true; this._hidden = true; },
+  onUnload() {
+    this._consentDisposed = true;
+    this._hidden = true;
+    if (this._unbindTimer) {
+      clearTimeout(this._unbindTimer);
+      this._unbindTimer = null;
+    }
+  },
 
   async loadProfile() {
     const session = captureAuthSession();
@@ -164,7 +232,7 @@ Page({
     ]);
     const selfDelete = loggedIn ? formatSelfDeleteStatus(selfDeleteRaw) : null;
     if (!isCurrent()) return;
-    const dismissedClaimId = wx.getStorageSync("safehome_dismissed_data_claim_id") || "";
+    const dismissedClaimId = readStorageSafe("safehome_dismissed_data_claim_id", "");
     const dataClaim = claimPreview && claimPreview.available && claimPreview.claim_id !== dismissedClaimId
       ? claimPreview
       : null;
@@ -215,34 +283,36 @@ Page({
     })) {
       return;
     }
-    wx.navigateTo({ url: "/pages/weekly-report/index?tab=deep" });
+    navigateSafe("/pages/weekly-report/index?tab=deep");
   },
 
   requestSelfDelete() {
-    if (!this.data.loggedIn || this.data.selfDeleteBusy) return;
+    if (!this.data.loggedIn || this.data.selfDeleteBusy || this._consentDisposed) return;
     wx.showModal({
       title: "自助申请注销账号",
       content: "提交后将进入 7 天冷静期。冷静期内可随时撤销并完整保留全部日记、温度计与图谱记录；到期后将清除个人数据且不可恢复。",
       confirmText: "下一步确认",
       cancelText: "先不注销",
       success: (first) => {
-        if (!first.confirm) return;
+        if (!first.confirm || this._consentDisposed) return;
         wx.showModal({
           title: "再次确认提交注销",
           content: "确认进入 7 天自助注销冷静期吗？冷静期内仍可回到本页撤销申请。",
           confirmText: "确认提交",
           cancelText: "取消",
           success: async (second) => {
-            if (!second.confirm) return;
+            if (!second.confirm || this._consentDisposed) return;
             this.setData({ selfDeleteBusy: true });
             try {
               const res = await api.requestPrivacySelfDelete("用户在档案页自助申请注销");
+              if (this._consentDisposed) return;
               this.setData({
                 selfDeleteBusy: false,
                 selfDelete: formatSelfDeleteStatus(res),
               });
               wx.showToast({ title: "已进入 7 天注销冷静期", icon: "none" });
             } catch (error) {
+              if (this._consentDisposed) return;
               this.setData({ selfDeleteBusy: false });
               wx.showToast({ title: (error && error.message) || "申请未提交，请稍后再试", icon: "none" });
             }
@@ -253,23 +323,25 @@ Page({
   },
 
   cancelSelfDelete() {
-    if (!this.data.loggedIn || this.data.selfDeleteBusy) return;
+    if (!this.data.loggedIn || this.data.selfDeleteBusy || this._consentDisposed) return;
     wx.showModal({
       title: "撤销账号注销申请",
       content: "撤销后将终止 7 天冷静期，你的账号与全部历史记录会完整保留。",
       confirmText: "确认撤销",
       cancelText: "返回",
       success: async (modalResult) => {
-        if (!modalResult.confirm) return;
+        if (!modalResult.confirm || this._consentDisposed) return;
         this.setData({ selfDeleteBusy: true });
         try {
           const res = await api.cancelPrivacySelfDelete();
+          if (this._consentDisposed) return;
           this.setData({
             selfDeleteBusy: false,
             selfDelete: formatSelfDeleteStatus(res),
           });
           wx.showToast({ title: "已撤销注销申请，记录完整保留", icon: "none" });
         } catch (error) {
+          if (this._consentDisposed) return;
           this.setData({ selfDeleteBusy: false });
           wx.showToast({ title: (error && error.message) || "撤销未完成，请稍后重试", icon: "none" });
         }
@@ -294,14 +366,14 @@ Page({
       return;
     }
     if (entry.tab) {
-      wx.switchTab({ url: entry.url });
+      switchTabSafe(entry.url);
       return;
     }
-    wx.navigateTo({ url: entry.url });
+    navigateSafe(entry.url, { fallbackRedirect: key === "safetyEntries" });
   },
 
   goLogin() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/login/index?redirect=%2Fpages%2Fprofile%2Findex" });
+    navigateSafe("/subpackages/tools/pages/login/index?redirect=%2Fpages%2Fprofile%2Findex");
   },
 
   openProfileSheet() {
@@ -322,27 +394,29 @@ Page({
   },
 
   goRegister() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/register/index?redirect=%2Fpages%2Fprofile%2Findex" });
+    navigateSafe("/subpackages/tools/pages/register/index?redirect=%2Fpages%2Fprofile%2Findex");
   },
 
   dismissDataClaim() {
     if (this.data.dataClaim && this.data.dataClaim.claim_id) {
-      wx.setStorageSync("safehome_dismissed_data_claim_id", this.data.dataClaim.claim_id);
+      writeStorageSafe("safehome_dismissed_data_claim_id", this.data.dataClaim.claim_id);
     }
     this.setData({ dataClaim: null });
   },
 
   async confirmDataClaim() {
     const claim = this.data.dataClaim;
-    if (!claim || !claim.claim_id || this.data.claimBusy) return;
+    if (!claim || !claim.claim_id || this.data.claimBusy || this._consentDisposed) return;
     this.setData({ claimBusy: true });
     try {
       const result = await api.claimAnonymousData(claim.claim_id, claim.version || 0);
-      wx.removeStorageSync("safehome_dismissed_data_claim_id");
+      removeStorageSafe("safehome_dismissed_data_claim_id");
+      if (this._consentDisposed) return;
       this.setData({ dataClaim: null, claimBusy: false });
       wx.showToast({ title: `已合并 ${result.total_records || 0} 条记录`, icon: "success" });
       await this.loadProfile();
     } catch (error) {
+      if (this._consentDisposed) return;
       this.setData({ claimBusy: false });
       wx.showToast({ title: error.message || "暂时未能合并，请稍后再试", icon: "none" });
     }
@@ -352,23 +426,28 @@ Page({
     const identityType = event.currentTarget.dataset.identity;
     const status = this.data.identityStatus;
     const descriptor = status && status.identities ? status.identities[identityType] : null;
-    if (!descriptor || !descriptor.can_unbind || this.data.identityBusy) return;
+    if (!descriptor || !descriptor.can_unbind || this.data.identityBusy || this._consentDisposed) return;
     const label = identityType === "wechat" ? "微信登录" : "手机号登录";
     wx.showModal({
       title: `撤销${label}`,
       content: "撤销后会退出所有设备，但不会删除日记、测评或练习记录。确认继续吗？",
       confirmText: "确认撤销",
       success: async (modalResult) => {
-        if (!modalResult.confirm) return;
+        if (!modalResult.confirm || this._consentDisposed) return;
         this.setData({ identityBusy: true });
         try {
           await api.unbindIdentity(identityType, status.auth_epoch);
           logout();
+          if (this._consentDisposed) return;
           wx.showToast({ title: "绑定已撤销，请重新登录", icon: "none" });
-          setTimeout(() => {
+          if (this._unbindTimer) clearTimeout(this._unbindTimer);
+          this._unbindTimer = setTimeout(() => {
+            this._unbindTimer = null;
+            if (this._consentDisposed) return;
             wx.redirectTo({ url: "/subpackages/tools/pages/login/index?redirect=%2Fpages%2Fprofile%2Findex" });
           }, 500);
         } catch (error) {
+          if (this._consentDisposed) return;
           this.setData({ identityBusy: false });
           wx.showToast({ title: error.message || "状态已更新，请刷新后重试", icon: "none" });
         }
@@ -377,15 +456,31 @@ Page({
   },
 
   async doLogout() {
-    if (this.data.logoutBusy) return;
+    if (this.data.logoutBusy || this._consentDisposed) return;
     this.setData({ logoutBusy: true });
-    const result = await api.logout();
-    if (result.session_changed) return;
-    this.setData({ logoutBusy: false });
-    wx.showToast({
-      title: result.pending_logout ? "已退出，联网后将撤销旧会话" : "已退出",
-      icon: "none",
-    });
-    await this.loadProfile();
+    let shouldReload = false;
+    try {
+      const result = await api.logout();
+      if (this._consentDisposed || (result && result.session_changed)) return;
+      shouldReload = true;
+      wx.showToast({
+        title: result && result.pending_logout ? "已退出，联网后将撤销旧会话" : "已退出",
+        icon: "none",
+      });
+    } catch (error) {
+      if (!this._consentDisposed) {
+        wx.showToast({
+          title: (error && error.message) || "退出遇到一点问题，请稍后重试",
+          icon: "none",
+        });
+      }
+    } finally {
+      if (!this._consentDisposed) {
+        this.setData({ logoutBusy: false });
+      }
+    }
+    if (shouldReload && !this._consentDisposed) {
+      await this.loadProfile();
+    }
   },
 });

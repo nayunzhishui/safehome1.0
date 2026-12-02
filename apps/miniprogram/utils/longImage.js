@@ -94,25 +94,40 @@ function estimateLongImageHeight(blocks = [], minHeight = 980, title = "") {
 }
 
 function exportCanvas2DToPreview({ canvas, height, previewOnSuccess = true, onSuccess, onFail }) {
-  wx.canvasToTempFilePath({
-    canvas,
-    width: 640,
-    height,
-    destWidth: 1280,
-    destHeight: height * 2,
-    fileType: "png",
-    quality: 1,
-    success: ({ tempFilePath }) => {
-      if (typeof onSuccess === "function") onSuccess(tempFilePath);
-      if (previewOnSuccess && typeof wx.previewImage === "function") {
-        wx.previewImage({ current: tempFilePath, urls: [tempFilePath] });
-      }
-    },
-    fail: (error) => {
-      if (typeof onFail === "function") onFail(error);
-      else wx.showToast({ title: "长图生成失败，请稍后重试", icon: "none" });
-    },
-  });
+  try {
+    wx.canvasToTempFilePath({
+      canvas,
+      width: 640,
+      height,
+      destWidth: 1280,
+      destHeight: height * 2,
+      fileType: "png",
+      quality: 1,
+      success: ({ tempFilePath }) => {
+        if (typeof onSuccess === "function") onSuccess(tempFilePath);
+        if (previewOnSuccess && typeof wx.previewImage === "function") {
+          wx.previewImage({
+            current: tempFilePath,
+            urls: [tempFilePath],
+            fail: () => {
+              if (typeof wx.showToast === "function") {
+                wx.showToast({ title: "图片预览未能打开，请稍后再试", icon: "none" });
+              }
+            },
+          });
+        }
+      },
+      fail: (error) => {
+        if (typeof onFail === "function") onFail(error);
+        else wx.showToast({ title: "长图生成失败，请稍后重试", icon: "none" });
+      },
+    });
+  } catch (error) {
+    if (typeof onFail === "function") onFail(error);
+    else if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+      wx.showToast({ title: "长图生成失败，请稍后重试", icon: "none" });
+    }
+  }
 }
 
 function resolveCanvas2D(context, canvasId, onReady, onFail) {
@@ -153,11 +168,16 @@ function drawAndExportLongImage({
   const height = estimateLongImageHeight(blocks, minHeight, title);
   const render = () => {
     resolveCanvas2D(context, canvasId, (canvas) => {
-      const dpr = 2;
-      canvas.width = 640 * dpr;
-      canvas.height = height * dpr;
-      const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      try {
+        const dpr = 2;
+        canvas.width = 640 * dpr;
+        canvas.height = height * dpr;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          if (typeof onFail === "function") onFail(new Error("canvas2d_context_unavailable"));
+          return;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       // 1. 米纸肌理外底与内页素笺
       ctx.fillStyle = "#F6F4EF";
@@ -337,13 +357,19 @@ function drawAndExportLongImage({
         ctx.fillText(footnote, 60, footerY);
       }
 
-      setTimeout(() => exportCanvas2DToPreview({
-        canvas,
-        height,
-        previewOnSuccess,
-        onSuccess,
-        onFail,
-      }), 80);
+        setTimeout(() => exportCanvas2DToPreview({
+          canvas,
+          height,
+          previewOnSuccess,
+          onSuccess,
+          onFail,
+        }), 80);
+      } catch (error) {
+        if (typeof onFail === "function") onFail(error);
+        else if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+          wx.showToast({ title: "长图生成失败，请稍后重试", icon: "none" });
+        }
+      }
     }, onFail);
   };
 

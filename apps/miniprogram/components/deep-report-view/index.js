@@ -215,12 +215,15 @@ Component({
   },
   lifetimes: {
     attached() {
+      this._detached = false;
       this.setData({ commerceSuppressed: safetyState.isCommerceSuppressed() });
       this.unsubscribeSafety = safetyState.subscribe(() => {
+        if (this._detached) return;
         this.setData({ commerceSuppressed: safetyState.isCommerceSuppressed() });
       });
     },
     detached() {
+      this._detached = true;
       if (this.unsubscribeSafety) this.unsubscribeSafety();
       this.unsubscribeSafety = null;
     },
@@ -265,11 +268,18 @@ Component({
       const preview = this.data.preview;
       if ((view && view.showSupportFirst) || (preview && preview.show_support_first)) return;
       this.triggerEvent("openplan");
-      wx.navigateTo({ url: "/subpackages/tools/pages/personalized-plan/index" });
+      wx.navigateTo({
+        url: "/subpackages/tools/pages/personalized-plan/index",
+        fail: () => {
+          if (typeof wx.showToast === "function") {
+            wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+          }
+        },
+      });
     },
     onExportImage() {
       const view = this.data.reportView;
-      if (!view || this.data.exporting) return;
+      if (!view || this.data.exporting || this._detached) return;
       const blocks = [];
       if (view.showSupportFirst) {
         blocks.push({ title: "先照顾好自己", lines: wrapText(view.supportMessage, 28) });
@@ -278,7 +288,7 @@ Component({
         const pm = view.patternMap;
         if (pm.drainWindows.length) {
           blocks.push({
-            title: "高频耗电时段 Top 2",
+            title: "高频耗电时段",
             lines: pm.drainWindows.flatMap((w) => wrapText(`${w.scene} · ${w.slotLabel}（${w.count} 次，中位 ${w.medianIntensity} 分）`, 28)),
           });
         }
@@ -314,19 +324,38 @@ Component({
         subtitle: view.windowText,
         blocks,
         footnote: "日常情绪观察与自我回看手账，不替代医学诊断或心理治疗",
-        onHeight: (height, done) => this.setData({ shareCanvasHeight: height, exporting: true }, done),
+        onHeight: (height, done) => {
+          if (this._detached) return;
+          this.setData({ shareCanvasHeight: height, exporting: true }, done);
+        },
         onSuccess: () => {
+          if (this._detached) return;
           this.setData({ exporting: false });
           this.triggerEvent("exportimage");
         },
         onFail: () => {
+          if (this._detached) return;
           this.setData({ exporting: false });
           wx.showToast({ title: "长图生成失败，请稍后重试", icon: "none" });
         },
       });
     },
     onOpenSupport() {
-      wx.navigateTo({ url: "/pages/emergency-guide/index" });
+      wx.navigateTo({
+        url: "/pages/emergency-guide/index",
+        fail: () => {
+          if (typeof wx.redirectTo === "function") {
+            wx.redirectTo({
+              url: "/pages/emergency-guide/index",
+              fail: () => {
+                if (typeof wx.showToast === "function") {
+                  wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+                }
+              },
+            });
+          }
+        },
+      });
     },
   },
 });

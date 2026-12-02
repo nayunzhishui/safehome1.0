@@ -36,6 +36,14 @@ Component({
     message: "",
     maxLength: NICKNAME_MAX_LENGTH,
   },
+  lifetimes: {
+    attached() {
+      this._detached = false;
+    },
+    detached() {
+      this._detached = true;
+    },
+  },
   observers: {
     "visible, userId"(visible, userId) {
       if (!visible) return;
@@ -100,10 +108,12 @@ Component({
       nicknameSaved
         .then(() => saveLocalAvatar(this.data.userId, this.data.chosenAvatar))
         .then(() => {
+          if (this._detached) return;
           this.setData({ saving: false });
           this.triggerEvent("done", { saved: true });
         })
         .catch((error) => {
+          if (this._detached) return;
           this.setData({ saving: false, message: error.message || "没有保存成功，请检查网络后再试一次。" });
         });
     },
@@ -127,10 +137,12 @@ Component({
       nicknameCleared
         .then(() => {
           clearLocalAvatar(this.data.userId);
+          if (this._detached) return;
           this.setData({ saving: false });
           this.triggerEvent("done", { saved: true });
         })
         .catch((error) => {
+          if (this._detached) return;
           this.setData({ saving: false, message: error.message || "没有清除成功，请检查网络后再试一次。" });
         });
     },
