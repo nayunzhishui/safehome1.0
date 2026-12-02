@@ -1,27 +1,114 @@
-// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-// 2C Web 编辑部统一外壳：复用全站唯一 SiteHeader（心安处品牌 + 6 入口 SPA 导航 + 轻盈登录/退出），
-// 移除顶栏冗余「3 秒急救」大胶囊，仍保留 QuickCardModal 事件监听供页面内部触发。
+// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
+// 心安处家长工作台统一外壳：恢复 11.25 原版左侧固定栏 + 顶部页眉 + 二级子导航 + 移动端底栏，
+// 融入阶段三实时登录态同步（useSyncExternalStore）、?next= 回跳、全站统一「心安处」品牌与免费紧急求助直达。
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { AppLink, useLocationState } from "../router";
-import { getAuthSessionRevision, getUser, subscribeAuthSession } from "../services/authState";
+import { AppLink, navigate, useLocationState } from "../router";
+import {
+  clearAuthSession,
+  clearPendingLogoutForUser,
+  getAuthSessionRevision,
+  getUser,
+  markPendingLogout,
+  subscribeAuthSession,
+} from "../services/authState";
 import {
   flushChannelAttribution,
   rememberChannelFromSearch,
   syncPendingGuestQuickCheckins,
   type QuickCardGroupKey,
 } from "../services/domains/parentCompanionApi";
+import { logout as logoutAccount } from "../services/domains/publicAccountApi";
 import { QuickCardModal } from "./QuickCardModal";
-import { PUBLIC_SITE_NAV_ITEMS, SiteHeader, type PublicNavItem } from "./WebUi";
 import "../styles/companion.css";
 
-export type CompanionNavItem = PublicNavItem;
-export const COMPANION_NAV_ITEMS: readonly CompanionNavItem[] = PUBLIC_SITE_NAV_ITEMS;
+export interface CompanionNavItem {
+  path: string;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  matchPaths: readonly string[];
+}
+
+export const COMPANION_NAV_ITEMS: readonly CompanionNavItem[] = [
+  {
+    path: "/companion",
+    label: "今日",
+    shortLabel: "今日",
+    icon: "home",
+    matchPaths: ["/companion"],
+  },
+  {
+    path: "/companion/topic",
+    label: "松动完美",
+    shortLabel: "松动完美",
+    icon: "topic",
+    matchPaths: ["/companion/topic"],
+  },
+  {
+    path: "/companion/growth",
+    label: "探索与复盘",
+    shortLabel: "探索复盘",
+    icon: "growth",
+    matchPaths: [
+      "/companion/growth",
+      "/companion/thermometer",
+      "/companion/diary",
+      "/companion/supervision",
+    ],
+  },
+  {
+    path: "/companion/library",
+    label: "内容库",
+    shortLabel: "内容库",
+    icon: "library",
+    matchPaths: ["/companion/library", "/companion/courses", "/companion/training"],
+  },
+];
+
+const GROWTH_SUBNAV = [
+  { path: "/companion/growth", label: "变化与复盘" },
+  { path: "/companion/thermometer", label: "情绪温度计" },
+  { path: "/companion/diary", label: "记一件事" },
+  { path: "/assessment", label: "支持性测评" },
+  { path: "/companion/supervision", label: "督导补充" },
+] as const;
+
+const LIBRARY_SUBNAV = [
+  { path: "/companion/library", label: "知识卡 · 故事 · 说法库" },
+  { path: "/companion/courses", label: "主题短课" },
+  { path: "/companion/training", label: "练习卡库" },
+] as const;
 
 export const OPEN_QUICK_CARD_EVENT = "safehome:open-quick-card";
 
 export function triggerQuickCardModal(detail?: { group?: QuickCardGroupKey; cardId?: string }): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(OPEN_QUICK_CARD_EVENT, { detail: detail || {} }));
+}
+
+function CompanionIcon({ name, size = 18 }: { name: string; size?: number }) {
+  const paths: Record<string, string> = {
+    home: "m3 10 9-7 9 7v11H3V10ZM9 21v-7h6v7",
+    topic: "M12 3a9 9 0 1 0 9 9h-9V3Zm3.2 1.2A9 9 0 0 1 19.8 8.8",
+    growth: "M4 19h16M7 15l3-4 4 2 4-6",
+    library: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z",
+  };
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={paths[name] || paths.home} />
+    </svg>
+  );
 }
 
 export interface CompanionShellProps {
@@ -39,7 +126,7 @@ export function CompanionShell({
   subtitle,
   requireAuth = false,
   authPromptTitle = "登录后继续这段记录",
-  authPromptDescription = "登录后，工坊记录会与微信小程序同步。未登录时，你仍可以免登录体验「松动完美」工坊、5 秒分诊与科普精读。",
+  authPromptDescription = "情绪温度、事件记录与复盘会按账号隔离保存，并与微信小程序同步。未登录时，你仍可以免登录体验「松动完美」工坊、3 秒急救卡与内容库。",
   headerActions,
   children,
 }: CompanionShellProps) {
@@ -49,6 +136,7 @@ export function CompanionShell({
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickGroup, setQuickGroup] = useState<QuickCardGroupKey>("heat");
   const [quickCardId, setQuickCardId] = useState<string | undefined>(undefined);
+  const [logoutBusy, setLogoutBusy] = useState(false);
 
   useEffect(() => {
     rememberChannelFromSearch(location.search);
@@ -69,52 +157,216 @@ export function CompanionShell({
     return () => window.removeEventListener(OPEN_QUICK_CARD_EVENT, handler);
   }, []);
 
+  const currentPath = location.pathname.replace(/\/$/, "") || "/";
+  const nextQuery = `?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
+
+  const isNavActive = (item: CompanionNavItem) => {
+    if (item.path === "/companion") {
+      return currentPath === "/companion";
+    }
+    return item.matchPaths.some((p) => currentPath === p || currentPath.startsWith(`${p}/`));
+  };
+
+  const openQuickNow = (group: QuickCardGroupKey = "heat") => {
+    setQuickGroup(group);
+    setQuickCardId(undefined);
+    setQuickOpen(true);
+  };
+
+  async function handleLogout() {
+    if (!user || logoutBusy) return;
+    setLogoutBusy(true);
+    try {
+      await logoutAccount();
+      clearPendingLogoutForUser(user.id);
+    } catch {
+      markPendingLogout(user);
+    } finally {
+      clearAuthSession();
+      setLogoutBusy(false);
+      navigate("/login");
+    }
+  }
+
+  const subnavItems = COMPANION_NAV_ITEMS[2].matchPaths.some(
+    (p) => currentPath === p || currentPath.startsWith(`${p}/`),
+  )
+    ? GROWTH_SUBNAV
+    : COMPANION_NAV_ITEMS[3].matchPaths.some(
+          (p) => currentPath === p || currentPath.startsWith(`${p}/`),
+        )
+      ? LIBRARY_SUBNAV
+      : null;
+
+  const displayName = user?.nickname || user?.username || (user ? "心安家长" : "");
+
   return (
-    <div className="cp-site">
-      <SiteHeader />
+    <div className="cp-shell">
+      <aside className="cp-sidebar" aria-label="心安处家长工作台导航">
+        <AppLink to="/" className="cp-brand">
+          <span className="cp-brand-text">
+            <strong>心安处</strong>
+            <span>家庭情绪稳态与亲子轻练习</span>
+          </span>
+        </AppLink>
 
-      <main className="cp-site-main" id="main-content">
-        <div className="cp-site-head">
-          <div>
-            <h1 className="cp-site-title">{title}</h1>
-            {subtitle ? <p className="cp-site-subtitle">{subtitle}</p> : null}
+        <nav className="cp-nav" aria-label="主导航">
+          {COMPANION_NAV_ITEMS.map((item) => {
+            const active = isNavActive(item);
+            return (
+              <AppLink
+                key={item.path}
+                to={item.path}
+                aria-current={active ? "page" : undefined}
+                className={`cp-nav-item${active ? " is-active" : ""}`}
+              >
+                <CompanionIcon name={item.icon} size={18} />
+                <span>{item.label}</span>
+              </AppLink>
+            );
+          })}
+        </nav>
+
+        <div className="cp-sidebar-footer">
+          <div className="cp-sidebar-auth">
+            {user ? (
+              <>
+                <span className="cp-user-badge" title="当前已登录">
+                  <span>{displayName}</span>
+                </span>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-outline cp-btn-sm cp-btn-full"
+                  disabled={logoutBusy}
+                  onClick={() => {
+                    void handleLogout();
+                  }}
+                >
+                  {logoutBusy ? "正在退出…" : "退出登录"}
+                </button>
+              </>
+            ) : (
+              <AppLink to={`/login${nextQuery}`} className="cp-btn cp-btn-secondary cp-btn-sm cp-btn-full">
+                登录账号
+              </AppLink>
+            )}
           </div>
-          {headerActions ? <div className="cp-row">{headerActions}</div> : null}
-        </div>
 
-        {requireAuth && !user ? (
-          <section className="cp-login-gate" aria-label="登录提示">
-            <h2>{authPromptTitle}</h2>
-            <p>{authPromptDescription}</p>
-            <div className="cp-row">
-              <AppLink to={`/login?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`} className="cp-btn cp-btn-primary">
-                去登录
-              </AppLink>
-              <AppLink to="/companion/topic" className="cp-btn cp-btn-ghost">
-                先体验松动完美
-              </AppLink>
+          <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm cp-btn-full">
+            免费紧急求助
+          </AppLink>
+
+          <div className="cp-sidebar-links">
+            <AppLink to="/privacy" className="cp-text-link">
+              隐私中心
+            </AppLink>
+            <AppLink to="/dashboard" className="cp-text-link">
+              研究者平台
+            </AppLink>
+          </div>
+          <p className="cp-sidebar-note">
+            用于自我观察与日常练习，不构成心理诊断或医疗建议。
+          </p>
+        </div>
+      </aside>
+
+      <div className="cp-main-wrap">
+        <header className="cp-topbar">
+          <div className="cp-topbar-left">
+            <div>
+              <h1 className="cp-topbar-title">{title}</h1>
+              {subtitle ? <p className="cp-topbar-subtitle">{subtitle}</p> : null}
             </div>
-          </section>
-        ) : (
-          children
-        )}
-      </main>
+          </div>
 
-      <footer className="cp-site-foot">
-        <div className="cp-site-foot-inner">
-          <p className="cp-site-foot-brand">心安处 · 家庭情绪稳态与亲子轻练习</p>
-          <nav className="cp-site-foot-nav" aria-label="页脚导航">
-            {PUBLIC_SITE_NAV_ITEMS.map((item) => (
-              <AppLink key={item.path} to={item.path} className={item.tone === "risk" ? "is-risk" : undefined}>
-                {item.label}
+          <div className="cp-topbar-actions">
+            {headerActions}
+            <button
+              type="button"
+              className="cp-btn cp-btn-warm cp-btn-sm"
+              onClick={() => openQuickNow("heat")}
+            >
+              3 秒急救
+            </button>
+            <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm cp-topbar-mobile-only">
+              免费紧急求助
+            </AppLink>
+            {user ? (
+              <span className="cp-user-badge cp-topbar-mobile-only" title="当前已登录">
+                <span>{displayName}</span>
+              </span>
+            ) : (
+              <AppLink to={`/login${nextQuery}`} className="cp-btn cp-btn-secondary cp-btn-sm cp-topbar-mobile-only">
+                登录
               </AppLink>
-            ))}
-          </nav>
-          <p>本网站用于家庭日常的自我观察与轻练习，不构成心理诊断或医疗建议；遇到危险请打开「<AppLink to="/emergency" className="cp-foot-risk-link">免费紧急求助</AppLink>」直接拨打官方热线。</p>
-        </div>
-      </footer>
+            )}
+          </div>
+        </header>
 
-      <QuickCardModal open={quickOpen} onClose={() => setQuickOpen(false)} initialGroup={quickGroup} initialCardId={quickCardId} />
+        <main className="cp-content" id="main-content">
+          {subnavItems ? (
+            <nav className="cp-subnav" aria-label="本区快捷切换">
+              {subnavItems.map((sub) => {
+                const active = currentPath === sub.path;
+                return (
+                  <AppLink
+                    key={sub.path}
+                    to={sub.path}
+                    aria-current={active ? "page" : undefined}
+                    className={`cp-subnav-link${active ? " is-active" : ""}`}
+                  >
+                    {sub.label}
+                  </AppLink>
+                );
+              })}
+            </nav>
+          ) : null}
+
+          {requireAuth && !user ? (
+            <section className="cp-login-gate" aria-label="登录提示">
+              <h2>{authPromptTitle}</h2>
+              <p>{authPromptDescription}</p>
+              <div className="cp-row">
+                <AppLink to={`/login${nextQuery}`} className="cp-btn cp-btn-primary">
+                  去登录
+                </AppLink>
+                <AppLink to={`/register${nextQuery}`} className="cp-btn cp-btn-secondary">
+                  注册账号
+                </AppLink>
+                <AppLink to="/companion/topic" className="cp-btn cp-btn-ghost">
+                  先体验松动完美
+                </AppLink>
+              </div>
+            </section>
+          ) : (
+            children
+          )}
+        </main>
+      </div>
+
+      <nav className="cp-mobile-bar" aria-label="移动端主导航">
+        {COMPANION_NAV_ITEMS.map((item) => {
+          const active = isNavActive(item);
+          return (
+            <AppLink
+              key={item.path}
+              to={item.path}
+              aria-current={active ? "page" : undefined}
+              className={`cp-mobile-tab${active ? " is-active" : ""}`}
+            >
+              <CompanionIcon name={item.icon} size={18} />
+              <span>{item.shortLabel}</span>
+            </AppLink>
+          );
+        })}
+      </nav>
+
+      <QuickCardModal
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        initialGroup={quickGroup}
+        initialCardId={quickCardId}
+      />
     </div>
   );
 }

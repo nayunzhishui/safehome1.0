@@ -43,12 +43,19 @@ export interface PublicNavItem {
   tone?: "risk";
 }
 
-// 公网 2C 顶栏与页脚只列 2C 入口；工作台入口只由内部构建（entries/internalAdmin.tsx）通过 staffLink 传入。
+// 顶栏 5 项主导航（11.25 原版节奏，零换行溢出）；工作台入口通过 staffLink 传入。
 export const PUBLIC_SITE_NAV_ITEMS: ReadonlyArray<PublicNavItem> = [
-  { path: "/", label: "首页" },
+  { path: "/companion", label: "今日工作台" },
+  { path: "/companion/topic", label: "松动完美" },
+  { path: "/companion/library", label: "内容库" },
+  { path: "/assessment", label: "支持性测评" },
+  { path: "/emergency", label: "免费紧急求助", tone: "risk" },
+];
+
+const FOOTER_SITE_NAV_ITEMS: ReadonlyArray<PublicNavItem> = [
+  { path: "/", label: "网站首页" },
+  { path: "/companion", label: "今日工作台" },
   { path: "/h5/triage", label: "5 秒分诊" },
-  { path: "/companion/topic", label: "松动完美工坊" },
-  { path: "/companion/library", label: "科普精读" },
   { path: "/privacy", label: "隐私中心" },
   { path: "/emergency", label: "免费紧急求助", tone: "risk" },
 ];
@@ -107,7 +114,11 @@ export function SiteHeader({ home: _home = false, staffLink }: { home?: boolean;
   }, [currentPath]);
 
   const isActive = (item: PublicNavItem) =>
-    item.path === "/" ? currentPath === "/" : currentPath === item.path || currentPath.startsWith(`${item.path}/`);
+    item.path === "/"
+      ? currentPath === "/"
+      : item.path === "/companion"
+        ? currentPath === "/companion"
+        : currentPath === item.path || currentPath.startsWith(`${item.path}/`);
   const displayName = user?.nickname || user?.username || (user ? "心安家长" : "");
 
   async function handleLogout() {
@@ -254,7 +265,7 @@ export function SiteFooter({ staffLink }: { staffLink?: SiteStaffLink }) {
           <p>家庭情绪稳态与亲子轻练习</p>
         </div>
         <nav aria-label="页脚导航">
-          {PUBLIC_SITE_NAV_ITEMS.map((item) => (
+          {FOOTER_SITE_NAV_ITEMS.map((item) => (
             <AppLink
               key={item.path}
               to={item.path}

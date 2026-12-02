@@ -18,6 +18,7 @@ import {
 import { participantApi } from "../services/domainApi";
 import { displayActorRole } from "../utils/displayLabels";
 import { isUnauthorized, type AppMode, type EntryProps } from "./entryTypes";
+import "../styles/companion.css";
 import "../styles/admin-workbench.css";
 
 export const APP_MODE: AppMode = "internal-admin";
@@ -243,6 +244,32 @@ export async function bootstrapEntry(): Promise<EntryProps> {
   }
 }
 
+function resolveDocumentTitle(path: string, matchedAdminLink?: AdminLink): string {
+  const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  if (clean === "/") return "心安处｜家庭情绪稳态与亲子轻练习";
+  if (clean === "/companion") return "今日工作台｜心安处";
+  if (clean === "/companion/topic") return "松动完美工坊｜心安处";
+  if (clean === "/companion/library") return "内容库｜心安处";
+  if (clean === "/companion/courses") return "主题短课｜心安处";
+  if (clean === "/companion/training") return "练习卡库｜心安处";
+  if (clean === "/companion/growth") return "探索与复盘｜心安处";
+  if (clean === "/companion/thermometer") return "情绪温度计｜心安处";
+  if (clean === "/companion/diary") return "记一件事｜心安处";
+  if (clean === "/companion/supervision") return "督导补充｜心安处";
+  if (clean === "/emergency") return "免费紧急求助｜心安处";
+  if (clean === "/h5/triage") return "5 秒分诊｜心安处";
+  if (clean === "/h5/checkout") return "个人养育压力模式图谱｜心安处";
+  if (clean === "/privacy") return "隐私中心｜心安处";
+  if (clean === "/login") return "登录｜心安处";
+  if (clean === "/register") return "注册｜心安处";
+  if (clean === "/assessment" || clean.startsWith("/assessment/report/")) return "支持性测评｜心安处";
+  if (clean === "/student" || clean.startsWith("/student/")) return "学生支持性画像｜心安处";
+  if (clean === "/about-study") return "研究参与说明｜心安处";
+  if (clean === "/relationship-assessment") return "亲子关系评估｜心安处";
+  if (matchedAdminLink) return `${matchedAdminLink.label}｜心安处`;
+  return "心安处｜家庭情绪稳态与亲子轻练习";
+}
+
 export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   const [authUser, setAuthUser] = useState<AuthUser | null>(initialAuthUser);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -262,11 +289,16 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   const isCompanionPath = path === "/companion" || path.startsWith("/companion/");
   const isEmergencyPath = path === "/emergency";
   const isH5Path = path === "/h5/triage" || path === "/h5/checkout";
+  const isPrivacyWithCompanionShell = path === "/privacy" && import.meta.env.MODE !== "internal-admin";
   const isStudentEntryPath = path === "/student";
   const isAboutStudyPath = path === "/about-study";
   const isKnownAdminPath = KNOWN_ADMIN_ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
   const matchedAdminLink = findAdminLink(path);
   const shouldBlockAdminPath = isKnownAdminPath && matchedAdminLink && !canAccessPath(matchedAdminLink, authUser, showcaseEnabled);
+
+  useEffect(() => {
+    document.title = resolveDocumentTitle(path, matchedAdminLink);
+  }, [path, matchedAdminLink]);
 
   async function handleLogout() {
     if (!authUser || logoutBusy) return;
@@ -315,11 +347,22 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     </ErrorBoundary>
   );
 
-  if (isCompanionPath || isEmergencyPath || isH5Path) {
+  if (isCompanionPath || isEmergencyPath || isH5Path || isPrivacyWithCompanionShell) {
     return (
       <>
         <a className="skipLink" href="#main-content">跳到主要内容</a>
-        <div className="h5ViewportRoot" data-route={path} id="main-content">{suspendedPageContent}</div>
+        <div className="h5ViewportRoot" data-route={path}>{suspendedPageContent}</div>
+      </>
+    );
+  }
+
+  if (isLandingPath) {
+    return (
+      <>
+        <a className="skipLink" href="#main-content">跳到主要内容</a>
+        <div className="page landingMode homeMode" data-web-ui>
+          <div className="webPageContent" data-route={path}>{suspendedPageContent}</div>
+        </div>
       </>
     );
   }
@@ -328,8 +371,8 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     return (
       <>
         <a className="skipLink" href="#main-content">跳到主要内容</a>
-        <main className={`page landingMode${isLandingPath ? " homeMode" : ""}`} id="main-content" data-web-ui>
-          {!isLandingPath && !isStudentEntryPath && !isAboutStudyPath ? <SiteHeader staffLink={STAFF_LINK} /> : null}
+        <div className="page landingMode" data-web-ui>
+          {!isStudentEntryPath && !isAboutStudyPath ? <SiteHeader staffLink={STAFF_LINK} /> : null}
           {authUser && path !== "/login" && path !== "/register" ? (
             <div className="publicSessionBar">
               <span>当前已登录</span>
@@ -338,9 +381,9 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
               </button>
             </div>
           ) : null}
-          <div className="webPageContent" data-route={path}>{suspendedPageContent}</div>
-          {!isLandingPath ? <SiteFooter staffLink={STAFF_LINK} /> : null}
-        </main>
+          <main className="webPageContent" id="main-content" data-route={path}>{suspendedPageContent}</main>
+          <SiteFooter staffLink={STAFF_LINK} />
+        </div>
       </>
     );
   }
