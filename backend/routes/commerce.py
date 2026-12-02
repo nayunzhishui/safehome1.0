@@ -30,6 +30,8 @@ bp = Blueprint("commerce", __name__, url_prefix="/api/commerce")
 
 @bp.before_request
 def _hide_when_disabled():
+    if request.method == "OPTIONS":
+        return "", 204
     if not current_app.config.get("COMMERCE_ENABLED"):
         return fail("not_found", "接口不存在", status=404)
     return None

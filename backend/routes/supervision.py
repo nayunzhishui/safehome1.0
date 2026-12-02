@@ -31,6 +31,8 @@ bp = Blueprint("supervision", __name__, url_prefix="/api/supervision")
 
 @bp.before_request
 def _enforce_channel_isolation():
+    if request.method == "OPTIONS":
+        return "", 204
     channel_info = effective_deployment_channel(current_app.config)
     requested = channel_info["requested_channel"]
     if requested == "contracted_2b_batch":
