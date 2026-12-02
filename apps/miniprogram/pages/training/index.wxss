@@ -419,3 +419,30 @@ page {
   align-items: center;
   justify-content: center;
 }
+
+.training-phrase-more {
+  width: 100%;
+  min-height: 88rpx;
+  margin: 4rpx 0 0;
+  padding: 0 24rpx;
+  border-radius: 12rpx;
+  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.training-phrase-empty {
+  padding: 24rpx 22rpx;
+  border-radius: 16rpx;
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}

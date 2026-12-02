@@ -7,6 +7,86 @@ const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
 
+function safeDecode(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function navigateSafe(url) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function switchTabSafe(url) {
+  if (!url || typeof wx.switchTab !== "function") return;
+  wx.switchTab({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function previewImageSafe(options) {
+  if (!options || typeof wx.previewImage !== "function") return;
+  wx.previewImage({
+    ...options,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "图片预览未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function resolvePlayableExplainerVideo(item) {
+  if (!item || typeof item !== "object") return "";
+  if (item.has_playable_video === false || item.playable === false) return "";
+  const candidates = [];
+  if (item.videos && typeof item.videos === "object") {
+    const landscape = item.videos.landscape_16x9;
+    const portrait = item.videos.portrait_9x16;
+    if (landscape && landscape.playable === true && landscape.url) {
+      candidates.push({ url: landscape.url, explicitPlayable: true });
+    }
+    if (portrait && portrait.playable === true && portrait.url) {
+      candidates.push({ url: portrait.url, explicitPlayable: true });
+    }
+  }
+  const itemPlayable = item.has_playable_video === true || item.playable === true;
+  if (itemPlayable && item.video_urls && typeof item.video_urls === "object") {
+    if (item.video_urls.landscape) candidates.push({ url: item.video_urls.landscape, explicitPlayable: true });
+    if (item.video_urls.portrait) candidates.push({ url: item.video_urls.portrait, explicitPlayable: true });
+  }
+  if (item.video_url) candidates.push({ url: item.video_url, explicitPlayable: itemPlayable });
+  if (item.videoUrl) candidates.push({ url: item.videoUrl, explicitPlayable: itemPlayable });
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const raw = String(candidates[i].url || "").trim();
+    if (!raw) continue;
+    const hasRealUrl = /^(https?:\/\/|cloud:\/\/)/i.test(raw);
+    if (hasRealUrl) return raw;
+    if (candidates[i].explicitPlayable && raw.startsWith("/") && typeof api.buildMediaUrl === "function") {
+      const built = String(api.buildMediaUrl(raw) || "").trim();
+      if (built) return built;
+    }
+  }
+  return "";
+}
+
 const CLUSTER_KEYWORDS = {
   "CL-01": ["作业", "考分", "成绩", "错题", "学习", "拖延", "书写"],
   "CL-02": ["早晨", "出门", "迟到", "起床", "书包"],
@@ -179,10 +259,11 @@ Page({
   swapFlipTimer: null,
 
   onLoad(options = {}) {
+    this._disposed = false;
     this.swapSpeaker = createGentleSpeaker();
     const allowedTabs = ["topic", "cards", "stories", "phrases"];
     const tab = allowedTabs.includes(options.tab) ? options.tab : "";
-    const requestedId = decodeURIComponent(options.id || "");
+    const requestedId = safeDecode(options.id || "");
     this.setData({
       activeTab: tab || (requestedId ? "stories" : "topic"),
       requestedId,
@@ -195,6 +276,9 @@ Page({
   },
 
   onUnload() {
+    this._disposed = true;
+    this._libraryLoadId = (this._libraryLoadId || 0) + 1;
+    this._nextStepsLoadId = (this._nextStepsLoadId || 0) + 1;
     this.stopSwapMedia();
   },
 
@@ -204,13 +288,20 @@ Page({
       this.swapFlipTimer = null;
     }
     if (this.swapSpeaker) {
+      if (this._disposed) {
+        this.swapSpeaker.stop();
+        return;
+      }
       this.swapSpeaker.stop((state) => {
+        if (this._disposed) return;
         this.setData({ swapSpeaking: state.speaking, swapSubtitle: state.subtitle });
       });
     }
   },
 
   async loadLibrary() {
+    const loadId = this._libraryLoadId = (this._libraryLoadId || 0) + 1;
+    if (this._disposed) return;
     this.setData({ loading: true, errorMessage: "" });
     try {
       const [payload, phrasePayload, explainerPayload] = await Promise.all([
@@ -218,10 +309,22 @@ Page({
         api.getPhraseLibrary().catch(() => null),
         api.getScaleExplainers().catch(() => null),
       ]);
-      const explainers = Array.isArray(explainerPayload && explainerPayload.items) ? explainerPayload.items : [];
-      const topicExplainer = explainers.find((it) => it && it.playable === true && String(it.video_url || "").trim());
-      const topicVideo = topicExplainer
-        ? { playable: true, videoUrl: api.buildMediaUrl(topicExplainer.video_url) }
+      if (this._disposed || loadId !== this._libraryLoadId) return;
+      const explainers = Array.isArray(explainerPayload && explainerPayload.explainers)
+        ? explainerPayload.explainers
+        : Array.isArray(explainerPayload && explainerPayload.items)
+          ? explainerPayload.items
+          : [];
+      let topicVideoUrl = "";
+      for (let i = 0; i < explainers.length; i += 1) {
+        const resolvedUrl = resolvePlayableExplainerVideo(explainers[i]);
+        if (resolvedUrl) {
+          topicVideoUrl = resolvedUrl;
+          break;
+        }
+      }
+      const topicVideo = topicVideoUrl
+        ? { playable: true, videoUrl: topicVideoUrl }
         : { playable: false, videoUrl: "" };
       const cards = ((payload && payload.knowledge_cards) || []).map(decorateCard);
       const stories = ((payload && payload.stories) || []).map(decorateStory);
@@ -246,10 +349,12 @@ Page({
 
       // 整理说法库数据
       const rawScenes = (phrasePayload && Array.isArray(phrasePayload.scenes) ? phrasePayload.scenes : []);
-      const phraseScenes = rawScenes.map((s) => s.scene).filter(Boolean);
+      const phraseScenes = rawScenes
+        .map((s) => (typeof s === "string" ? s.trim() : String((s && s.scene) || "").trim()))
+        .filter(Boolean);
       const phraseSceneMeta = {};
       rawScenes.forEach((s) => {
-        if (s && s.scene) phraseSceneMeta[s.scene] = s;
+        if (s && typeof s === "object" && s.scene) phraseSceneMeta[s.scene] = s;
       });
       const allPhrases = (phrasePayload && Array.isArray(phrasePayload.phrases) ? phrasePayload.phrases : []);
       const allSwaps = (phrasePayload && Array.isArray(phrasePayload.swaps) ? phrasePayload.swaps : []);
@@ -310,6 +415,7 @@ Page({
         this.setData({ nextSteps: [] });
       }
     } catch (error) {
+      if (this._disposed || loadId !== this._libraryLoadId) return;
       this.setData({
         loading: false,
         errorMessage: (error && error.message) || "内容库暂时没能加载，请检查网络后重试。",
@@ -401,7 +507,16 @@ Page({
     if (typeof wx.setClipboardData === "function") {
       wx.setClipboardData({
         data: text,
-        success: () => wx.showToast({ title: "已复制这句温和说法", icon: "none" }),
+        success: () => {
+          if (typeof wx.showToast === "function") {
+            wx.showToast({ title: "已复制这句温和说法", icon: "none" });
+          }
+        },
+        fail: () => {
+          if (typeof wx.showToast === "function") {
+            wx.showToast({ title: "复制失败，请长按手动复制", icon: "none" });
+          }
+        },
       });
     }
   },
@@ -427,8 +542,8 @@ Page({
     const celUrl = this.resolvePosterUrl(card, "celadon");
     const current = this.data.posterEdition === "celadon" ? celUrl : wcUrl;
     const urls = [wcUrl, celUrl].filter(Boolean);
-    if (urls.length && typeof wx.previewImage === "function") {
-      wx.previewImage({ current: current || urls[0], urls });
+    if (urls.length) {
+      previewImageSafe({ current: current || urls[0], urls });
     }
   },
 
@@ -443,15 +558,18 @@ Page({
     wx.downloadFile({
       url,
       success: (res) => {
+        if (this._disposed) return;
         if (res && res.statusCode === 200 && res.tempFilePath) {
           if (typeof wx.saveImageToPhotosAlbum === "function") {
             wx.saveImageToPhotosAlbum({
               filePath: res.tempFilePath,
               success: () => {
+                if (this._disposed) return;
                 this.setData({ exportingCard: false });
                 wx.showToast({ title: "已保存海报到相册", icon: "success" });
               },
               fail: () => {
+                if (this._disposed) return;
                 this.setData({ exportingCard: false });
                 wx.showToast({ title: "请长按大图保存", icon: "none" });
                 this.previewKnowledgePosters();
@@ -464,6 +582,7 @@ Page({
         this.exportKnowledgeCard();
       },
       fail: () => {
+        if (this._disposed) return;
         this.setData({ exportingCard: false });
         this.exportKnowledgeCard();
       },
@@ -516,15 +635,24 @@ Page({
   },
 
   toggleSwapFlip() {
-    if (this.data.swapFlipping) return;
+    if (this.data.swapFlipping || this._disposed) return;
     this.stopSwapMedia();
     const targetFlipped = !this.data.swapFlipped;
     this.setData({ swapFlipping: true });
     this.swapFlipTimer = setTimeout(() => {
+      if (this._disposed) {
+        this.swapFlipTimer = null;
+        return;
+      }
       this.setData({ swapFlipped: targetFlipped }, () => {
-        this.swapFlipTimer = setTimeout(() => {
-          this.setData({ swapFlipping: false });
+        if (this._disposed) {
           this.swapFlipTimer = null;
+          return;
+        }
+        this.swapFlipTimer = setTimeout(() => {
+          this.swapFlipTimer = null;
+          if (this._disposed) return;
+          this.setData({ swapFlipping: false });
         }, 30);
       });
     }, 170);
@@ -532,10 +660,11 @@ Page({
 
   toggleSwapReadAlong() {
     const swap = this.data.currentSwap;
-    if (!swap || !swap.better_phrase) return;
+    if (!swap || !swap.better_phrase || this._disposed) return;
     if (!this.swapSpeaker) this.swapSpeaker = createGentleSpeaker();
     if (this.data.swapSpeaking) {
       this.swapSpeaker.stop((state) => {
+        if (this._disposed) return;
         this.setData({ swapSpeaking: state.speaking, swapSubtitle: state.subtitle });
       });
       return;
@@ -551,6 +680,7 @@ Page({
       audioUrl,
       text: readText,
       onStateChange: (state) => {
+        if (this._disposed) return;
         this.setData({
           swapSpeaking: Boolean(state.speaking),
           swapSubtitle: state.subtitle || "",
@@ -628,17 +758,20 @@ Page({
   },
 
   loadNextSteps(storyId) {
+    const reqId = this._nextStepsLoadId = (this._nextStepsLoadId || 0) + 1;
     if (!storyId) {
-      this.setData({ nextSteps: [] });
+      if (!this._disposed) this.setData({ nextSteps: [] });
       return;
     }
     api.getContentMapNextStep(`story:${storyId}`)
       .then((res) => {
+        if (this._disposed || reqId !== this._nextStepsLoadId) return;
         if (this.data.selectedStory && this.data.selectedStory.id === storyId) {
           this.setData({ nextSteps: (res && Array.isArray(res.next) ? res.next : []) });
         }
       })
       .catch(() => {
+        if (this._disposed || reqId !== this._nextStepsLoadId) return;
         if (this.data.selectedStory && this.data.selectedStory.id === storyId) {
           this.setData({ nextSteps: [] });
         }
@@ -649,10 +782,10 @@ Page({
     const nextId = event.currentTarget.dataset.nextId || "";
     const url = pathFor(nextId);
     if (url) {
-      wx.navigateTo({ url });
+      navigateSafe(url);
       return;
     }
-    wx.switchTab({ url: "/pages/training/index" });
+    switchTabSafe("/pages/training/index");
   },
 
   openCardById(event) {
@@ -660,10 +793,10 @@ Page({
     if (!cardId) return;
     const url = pathFor(`card:${cardId}`);
     if (url) {
-      wx.navigateTo({ url });
+      navigateSafe(url);
       return;
     }
-    wx.switchTab({ url: "/pages/training/index" });
+    switchTabSafe("/pages/training/index");
   },
 
   exportKnowledgeCard() {
@@ -706,8 +839,12 @@ Page({
       blocks,
       footnote: card.authorityText ? `权威参考：${card.authorityText}` : "日常情绪理解与亲子沟通参考 · 非医疗诊断",
       previewOnSuccess: false,
-      onHeight: (height, done) => this.setData({ shareCanvasHeight: height, exportingCard: true }, done),
+      onHeight: (height, done) => {
+        if (this._disposed) return;
+        this.setData({ shareCanvasHeight: height, exportingCard: true }, done);
+      },
       onSuccess: (tempFilePath) => {
+        if (this._disposed) return;
         this.setData({ exportingCard: false });
         if (typeof wx.saveImageToPhotosAlbum === "function") {
           wx.saveImageToPhotosAlbum({
@@ -715,16 +852,15 @@ Page({
             success: () => wx.showToast({ title: "已保存到相册", icon: "success" }),
             fail: () => {
               wx.showToast({ title: "请长按预览图保存", icon: "none" });
-              if (typeof wx.previewImage === "function") {
-                wx.previewImage({ current: tempFilePath, urls: [tempFilePath] });
-              }
+              previewImageSafe({ current: tempFilePath, urls: [tempFilePath] });
             },
           });
-        } else if (typeof wx.previewImage === "function") {
-          wx.previewImage({ current: tempFilePath, urls: [tempFilePath] });
+        } else {
+          previewImageSafe({ current: tempFilePath, urls: [tempFilePath] });
         }
       },
       onFail: () => {
+        if (this._disposed) return;
         this.setData({ exportingCard: false });
         wx.showToast({ title: "分享卡片生成失败，请稍后重试", icon: "none" });
       },
@@ -769,10 +905,10 @@ Page({
   },
 
   startPerfectionismSelfCheck() {
-    wx.navigateTo({ url: "/pages/assessment/index" });
+    navigateSafe("/pages/assessment/index");
   },
 
   goHome() {
-    wx.switchTab({ url: "/pages/home/index" });
+    switchTabSafe("/pages/home/index");
   },
 });

@@ -409,13 +409,13 @@
       </button>
 
       <view wx:if="{{swapSpeaking && swapSubtitle}}" class="swap-caption" role="status" aria-live="polite">
-        <text class="swap-caption__label">音频与字幕跟读</text>
+        <text class="swap-caption__label">{{currentSwap.audio_url ? '音频与字幕跟读' : '逐句字幕跟读'}}</text>
         <text class="swap-caption__text">{{swapSubtitle}}</text>
       </view>
 
       <view class="phrase-card__foot">
         <button wx:if="{{sceneSwaps.length > 1}}" class="phrase-pill-btn" bindtap="nextSwap">换一组说法</button>
-        <button class="sheet-inline-link" bindtap="toggleSwapReadAlong">{{swapSpeaking ? '停止跟读' : '听音跟读'}}</button>
+        <button class="sheet-inline-link" bindtap="toggleSwapReadAlong">{{swapSpeaking ? '停止跟读' : (currentSwap.audio_url ? '听音跟读' : '字幕跟读')}}</button>
         <button class="sheet-inline-link" bindtap="saveCurrentSwapTonight">{{currentSwapSaved ? '已收藏今晚试' : '收藏今晚试一句'}}</button>
         <button
           wx:if="{{currentSwap.card_ids && currentSwap.card_ids.length}}"

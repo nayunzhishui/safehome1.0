@@ -8,6 +8,46 @@ const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
 
+const PHRASE_PAGE_SIZE = 24;
+const SWAP_PAGE_SIZE = 20;
+
+function readStorage(key, fallback = "") {
+  try {
+    const value = wx.getStorageSync(key);
+    return value === undefined || value === null || value === "" ? fallback : value;
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function navigateSafe(url) {
+  if (!url || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function normalizePhraseScenes(rawScenes) {
+  const list = Array.isArray(rawScenes) ? rawScenes : [];
+  const seen = new Set(["全部"]);
+  const scenes = [];
+  list.forEach((item) => {
+    const name = typeof item === "string"
+      ? item.trim()
+      : String((item && item.scene) || "").trim();
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      scenes.push(name);
+    }
+  });
+  return scenes;
+}
+
 const CLUSTER_KEYWORDS = {
   "CL-01": ["作业", "考分", "成绩", "错题", "学习", "拖延"],
   "CL-02": ["早晨", "出门", "迟到", "书包", "起床"],
@@ -112,17 +152,24 @@ Page({
     swapItems: [],
     phraseTotalCount: 0,
     swapTotalCount: 0,
+    phraseRemainingCount: 0,
+    swapRemainingCount: 0,
+  },
+
+  onLoad() {
+    this._disposed = false;
   },
 
   async loadAvailableCards() {
     const loadId = this._cardsLoadId = (this._cardsLoadId || 0) + 1;
-    const token = wx.getStorageSync("auth_token");
+    const token = readStorage("auth_token", "");
     this._availableCards = [];
     this._completedCardIds = new Set();
+    if (this._disposed) return;
     this.setData({ cardsLoading: true, cardsError: "", filteredCards: [], libraryStages: [], latestRecommendation: null, threeDayPlan: null });
     try {
       const result = await api.listCards();
-      if (loadId !== this._cardsLoadId || token !== wx.getStorageSync("auth_token")) return;
+      if (this._disposed || loadId !== this._cardsLoadId || token !== readStorage("auth_token", "")) return;
       const cards = result.items || [];
       this._availableCards = cards;
       this.setData({
@@ -134,7 +181,7 @@ Page({
       this.loadThreeDayPlan();
       this.filterCompletedRecommendations(getAuthUser());
     } catch (error) {
-      if (loadId === this._cardsLoadId && token === wx.getStorageSync("auth_token")) {
+      if (!this._disposed && loadId === this._cardsLoadId && token === readStorage("auth_token", "")) {
         this.setData({ cardsLoading: false, cardsError: error.message || "可用练习暂时无法读取，请重试。" });
       }
     }
@@ -143,14 +190,20 @@ Page({
   onHide() {
     this._cardsLoadId = (this._cardsLoadId || 0) + 1;
     this._availableCards = [];
-    this.setData({ filteredCards: [], libraryStages: [], latestRecommendation: null, threeDayPlan: null });
+    if (!this._disposed) {
+      this.setData({ filteredCards: [], libraryStages: [], latestRecommendation: null, threeDayPlan: null });
+    }
   },
 
   onUnload() {
-    this.onHide();
+    this._disposed = true;
+    this._cardsLoadId = (this._cardsLoadId || 0) + 1;
+    this._phraseLoadId = (this._phraseLoadId || 0) + 1;
+    this._availableCards = [];
   },
 
   async onShow() {
+    this._disposed = false;
     await this.loadAvailableCards();
   },
 
@@ -167,9 +220,7 @@ Page({
     const id = event.currentTarget.dataset.id || "";
     const title = event.currentTarget.dataset.title || "";
     if (!id) return;
-    wx.navigateTo({
-      url: `/pages/training-card/index?card_ids=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`,
-    });
+    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`);
   },
 
   async togglePhraseDrawer() {
@@ -180,29 +231,72 @@ Page({
     }
   },
 
+  retryPhraseLibrary() {
+    const currentScene = this.data.selectedPhraseScene;
+    this.loadPhraseLibrary(currentScene === "全部" ? "" : currentScene);
+  },
+
   async loadPhraseLibrary(scene = "") {
+    const sceneName = typeof scene === "string" ? scene.trim() : "";
+    const loadId = this._phraseLoadId = (this._phraseLoadId || 0) + 1;
+    if (this._disposed) return;
     this.setData({ phraseLoading: true, phraseError: "" });
     try {
-      const res = await api.getPhraseLibrary(scene);
-      const rawScenes = Array.isArray(res && res.scenes) ? res.scenes : [];
-      const scenes = rawScenes.length ? ["全部", ...rawScenes] : this.data.phraseScenes;
+      const res = await api.getPhraseLibrary(sceneName);
+      if (this._disposed || loadId !== this._phraseLoadId) return;
+      const extractedScenes = normalizePhraseScenes(res && res.scenes);
+      const shouldReplaceScenes = !sceneName || (Array.isArray(this.data.phraseScenes) && this.data.phraseScenes.length <= 1);
+      const scenes = shouldReplaceScenes && extractedScenes.length
+        ? ["全部", ...extractedScenes]
+        : this.data.phraseScenes;
       const phrases = Array.isArray(res && res.phrases) ? res.phrases : [];
       const swaps = Array.isArray(res && res.swaps) ? res.swaps : [];
+      this._allPhrases = phrases;
+      this._allSwaps = swaps;
+      this._phraseLimit = PHRASE_PAGE_SIZE;
+      this._swapLimit = SWAP_PAGE_SIZE;
+      const visiblePhrases = phrases.slice(0, this._phraseLimit);
+      const visibleSwaps = swaps.slice(0, this._swapLimit);
       this._phrasesLoaded = true;
       this.setData({
         phraseLoading: false,
         phraseScenes: scenes,
-        phraseItems: phrases.slice(0, 24),
-        swapItems: swaps.slice(0, 20),
+        phraseItems: visiblePhrases,
+        swapItems: visibleSwaps,
         phraseTotalCount: phrases.length,
         swapTotalCount: swaps.length,
+        phraseRemainingCount: Math.max(0, phrases.length - visiblePhrases.length),
+        swapRemainingCount: Math.max(0, swaps.length - visibleSwaps.length),
       });
     } catch (error) {
+      if (this._disposed || loadId !== this._phraseLoadId) return;
       this.setData({
         phraseLoading: false,
         phraseError: (error && error.message) || "说法速查暂时未能加载，请稍后重试。",
       });
     }
+  },
+
+  loadMorePhrases() {
+    const all = Array.isArray(this._allPhrases) ? this._allPhrases : [];
+    const nextLimit = (this._phraseLimit || PHRASE_PAGE_SIZE) + PHRASE_PAGE_SIZE;
+    this._phraseLimit = nextLimit;
+    const visible = all.slice(0, nextLimit);
+    this.setData({
+      phraseItems: visible,
+      phraseRemainingCount: Math.max(0, all.length - visible.length),
+    });
+  },
+
+  loadMoreSwaps() {
+    const all = Array.isArray(this._allSwaps) ? this._allSwaps : [];
+    const nextLimit = (this._swapLimit || SWAP_PAGE_SIZE) + SWAP_PAGE_SIZE;
+    this._swapLimit = nextLimit;
+    const visible = all.slice(0, nextLimit);
+    this.setData({
+      swapItems: visible,
+      swapRemainingCount: Math.max(0, all.length - visible.length),
+    });
   },
 
   switchPhraseTab(event) {
@@ -219,22 +313,29 @@ Page({
 
   copyPhrase(event) {
     const text = String(event.currentTarget.dataset.text || "").trim();
-    if (!text) return;
+    if (!text || typeof wx.setClipboardData !== "function") return;
     wx.setClipboardData({
       data: text,
       success: () => {
-        wx.showToast({ title: "已复制这句话", icon: "none" });
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "已复制这句话", icon: "none" });
+        }
+      },
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "复制失败，请长按手动复制", icon: "none" });
+        }
       },
     });
   },
 
   async filterCompletedRecommendations(user) {
-    if (!user) return;
+    if (!user || this._disposed) return;
     const loadId = this._cardsLoadId;
-    const token = wx.getStorageSync("auth_token");
+    const token = readStorage("auth_token", "");
     try {
       const plan = await api.getTrainingPlan();
-      if (loadId !== this._cardsLoadId || token !== wx.getStorageSync("auth_token")) return;
+      if (this._disposed || loadId !== this._cardsLoadId || token !== readStorage("auth_token", "")) return;
       const completed = new Set(plan.recently_completed_card_ids || []);
       if (!completed.size) return;
       this._completedCardIds = completed;
@@ -259,7 +360,7 @@ Page({
   },
 
   loadLatestRecommendation() {
-    let recommendation = wx.getStorageSync(LATEST_TRAINING_RECOMMENDATION_KEY);
+    let recommendation = readStorage(LATEST_TRAINING_RECOMMENDATION_KEY, null);
     if (!recommendation || !Array.isArray(recommendation.cardIds) || !recommendation.cardIds.length) {
       this.setData({ latestRecommendation: null });
       return;
@@ -269,7 +370,7 @@ Page({
     if (!cardIds.length) { this.setData({ latestRecommendation: null }); return; }
     recommendation = { ...recommendation, cardIds, cards: cardIds.map((id) => available.get(id)) };
     const primaryCard = recommendation.cards[0] || null;
-    const plan = wx.getStorageSync(THREE_DAY_LIGHT_PLAN_KEY);
+    const plan = readStorage(THREE_DAY_LIGHT_PLAN_KEY, null);
     const hasPlan = !!(plan && plan.sourceType === "assessment" && Array.isArray(plan.days) && plan.days.length);
     this.setData({
       recommendationReasonOpen: false,
@@ -286,7 +387,7 @@ Page({
   },
 
   loadThreeDayPlan() {
-    let plan = wx.getStorageSync(THREE_DAY_LIGHT_PLAN_KEY);
+    let plan = readStorage(THREE_DAY_LIGHT_PLAN_KEY, null);
     if (!plan || plan.sourceType !== "assessment" || !Array.isArray(plan.days) || !plan.days.length) {
       this.setData({ threeDayPlan: null });
       return;
@@ -304,7 +405,7 @@ Page({
       wx.showToast({ title: "这一天还没有对应训练卡。", icon: "none" });
       return;
     }
-    wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}` });
+    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}`);
   },
 
   openLatestRecommendation() {
@@ -313,7 +414,7 @@ Page({
       wx.showToast({ title: "还没有最近推荐，可以先完成一次测一测或情绪日记。", icon: "none" });
       return;
     }
-    wx.navigateTo({ url: `/pages/training-card/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}` });
+    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}`);
   },
 
   toggleRecommendationReason() {
@@ -327,28 +428,26 @@ Page({
   openLibraryCategory(event) {
     const { ids, label } = event.currentTarget.dataset;
     if (!ids) return;
-    wx.navigateTo({
-      url: `/pages/training-card/index?card_ids=${encodeURIComponent(ids)}&source=library&topic=${encodeURIComponent(label || "")}`,
-    });
+    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(ids)}&source=library&topic=${encodeURIComponent(label || "")}`);
   },
 
   openAssessment() {
-    wx.navigateTo({ url: "/pages/assessment/index" });
+    navigateSafe("/pages/assessment/index");
   },
 
   openPerfectionismWorkshop() {
-    wx.navigateTo({ url: "/pages/training-card/index?mode=perfectionism" });
+    navigateSafe("/pages/training-card/index?mode=perfectionism");
   },
 
   openHotTopics() {
-    wx.navigateTo({ url: "/pages/hot-topics/index" });
+    navigateSafe("/pages/hot-topics/index");
   },
 
   openPersonalizedPlan() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/personalized-plan/index" });
+    navigateSafe("/subpackages/tools/pages/personalized-plan/index");
   },
 
   openProgramList() {
-    wx.navigateTo({ url: "/subpackages/tools/pages/program-list/index" });
+    navigateSafe("/subpackages/tools/pages/program-list/index");
   },
 });

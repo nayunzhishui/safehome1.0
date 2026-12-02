@@ -92,24 +92,32 @@
         </scroll-view>
 
         <page-state wx:if="{{phraseLoading}}" kind="loading" title="正在读取说法速查" />
-        <page-state wx:elif="{{phraseError}}" kind="error" title="说法速查读取失败" description="{{phraseError}}" action-label="重试" bind:action="loadPhraseLibrary" />
+        <page-state wx:elif="{{phraseError}}" kind="error" title="说法速查读取失败" description="{{phraseError}}" action-label="重试" bind:action="retryPhraseLibrary" />
 
         <view wx:elif="{{phraseTab === 'phrases'}}" class="training-phrase-list">
-          <view wx:for="{{phraseItems}}" wx:key="id" class="training-phrase-item">
-            <text class="training-phrase-item__scene">{{item.scene}}{{item.group ? ' · ' + item.group : ''}}</text>
-            <text class="training-phrase-item__text">{{item.text}}</text>
-            <button class="training-phrase-copy" data-text="{{item.text}}" bindtap="copyPhrase">复制这句话</button>
-          </view>
+          <block wx:if="{{phraseItems.length}}">
+            <view wx:for="{{phraseItems}}" wx:key="id" class="training-phrase-item">
+              <text class="training-phrase-item__scene">{{item.scene}}{{item.group ? ' · ' + item.group : ''}}</text>
+              <text class="training-phrase-item__text">{{item.text}}</text>
+              <button class="training-phrase-copy" data-text="{{item.text}}" bindtap="copyPhrase">复制这句话</button>
+            </view>
+            <button wx:if="{{phraseRemainingCount > 0}}" class="training-phrase-more" bindtap="loadMorePhrases">展开更多（剩余 {{phraseRemainingCount}} 条）</button>
+          </block>
+          <view wx:else class="training-phrase-empty">当前场景下暂无开口说法，可切换“全部”或其他场景看看。</view>
         </view>
 
         <view wx:else class="training-phrase-list">
-          <view wx:for="{{swapItems}}" wx:key="id" class="training-phrase-item">
-            <text class="training-phrase-item__scene">{{item.scene}}</text>
-            <text class="training-phrase-item__raw">少说：{{item.raw_phrase}}</text>
-            <text class="training-phrase-item__text">换一句：{{item.better_phrase}}</text>
-            <text wx:if="{{item.reply_when_resisted}}" class="training-phrase-item__resist">若孩子冷脸：{{item.reply_when_resisted}}</text>
-            <button class="training-phrase-copy" data-text="{{item.better_phrase}}" bindtap="copyPhrase">复制换法</button>
-          </view>
+          <block wx:if="{{swapItems.length}}">
+            <view wx:for="{{swapItems}}" wx:key="id" class="training-phrase-item">
+              <text class="training-phrase-item__scene">{{item.scene}}</text>
+              <text class="training-phrase-item__raw">少说：{{item.raw_phrase}}</text>
+              <text class="training-phrase-item__text">换一句：{{item.better_phrase}}</text>
+              <text wx:if="{{item.reply_when_resisted}}" class="training-phrase-item__resist">若孩子冷脸：{{item.reply_when_resisted}}</text>
+              <button class="training-phrase-copy" data-text="{{item.better_phrase}}" bindtap="copyPhrase">复制换法</button>
+            </view>
+            <button wx:if="{{swapRemainingCount > 0}}" class="training-phrase-more" bindtap="loadMoreSwaps">展开更多（剩余 {{swapRemainingCount}} 条）</button>
+          </block>
+          <view wx:else class="training-phrase-empty">当前场景下暂无急话换一句，可切换“全部”或其他场景看看。</view>
         </view>
       </view>
     </view>

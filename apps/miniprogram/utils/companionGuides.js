@@ -771,7 +771,8 @@ async function requestWritingFeedback(api, options = {}) {
 function splitCaptionLines(text) {
   const cleaned = String(text || "").replace(/\s+/g, " ").trim();
   if (!cleaned) return [];
-  const parts = cleaned.split(/(?<=[。！？；\n])/).map((s) => s.trim()).filter(Boolean);
+  const matched = cleaned.match(/[^。！？；\n]+[。！？；\n]?/g);
+  const parts = (matched || []).map((s) => s.trim()).filter(Boolean);
   return parts.length ? parts : [cleaned];
 }
 
@@ -780,6 +781,7 @@ function createGentleSpeaker() {
   let audioCtx = null;
   let timer = null;
   let speaking = false;
+  let playToken = 0;
 
   function clearSubtitleTimer() {
     if (timer) {
@@ -790,17 +792,19 @@ function createGentleSpeaker() {
 
   function destroyAudio() {
     if (audioCtx) {
+      const ctx = audioCtx;
+      audioCtx = null;
       try {
-        audioCtx.stop();
-        audioCtx.destroy();
+        ctx.stop();
+        ctx.destroy();
       } catch (error) {
         // 忽略释放阶段异常
       }
-      audioCtx = null;
     }
   }
 
   function stop(onStateChange) {
+    playToken += 1;
     clearSubtitleTimer();
     destroyAudio();
     const wasSpeaking = speaking;
@@ -810,7 +814,8 @@ function createGentleSpeaker() {
     }
   }
 
-  function startSubtitleFallback(text, onStateChange) {
+  function startSubtitleFallback(text, onStateChange, token) {
+    if (token !== playToken) return;
     clearSubtitleTimer();
     const lines = splitCaptionLines(text);
     if (!lines.length) {
@@ -823,7 +828,12 @@ function createGentleSpeaker() {
     if (typeof onStateChange === "function") {
       onStateChange({ speaking: true, subtitle: lines[0], mode: "subtitle" });
     }
+    if (token !== playToken) return;
     timer = setInterval(() => {
+      if (token !== playToken) {
+        clearSubtitleTimer();
+        return;
+      }
       index += 1;
       if (index >= lines.length) {
         clearSubtitleTimer();
@@ -841,29 +851,38 @@ function createGentleSpeaker() {
 
   function play({ audioUrl = "", text = "", onStateChange }) {
     stop();
+    playToken += 1;
+    const token = playToken;
     const cleanUrl = String(audioUrl || "").trim();
     if (cleanUrl && typeof wx !== "undefined" && typeof wx.createInnerAudioContext === "function") {
       try {
-        audioCtx = wx.createInnerAudioContext();
-        audioCtx.src = cleanUrl;
+        const ctx = wx.createInnerAudioContext();
+        audioCtx = ctx;
+        ctx.src = cleanUrl;
         speaking = true;
         if (typeof onStateChange === "function") {
           onStateChange({ speaking: true, subtitle: splitCaptionLines(text)[0] || "", mode: "audio" });
         }
-        audioCtx.onEnded(() => {
+        if (token !== playToken) {
+          destroyAudio();
+          return;
+        }
+        ctx.onEnded(() => {
+          if (token !== playToken) return;
           stop(onStateChange);
         });
-        audioCtx.onError(() => {
+        ctx.onError(() => {
+          if (token !== playToken) return;
           destroyAudio();
-          startSubtitleFallback(text, onStateChange);
+          startSubtitleFallback(text, onStateChange, token);
         });
-        audioCtx.play();
+        ctx.play();
         return;
       } catch (error) {
         destroyAudio();
       }
     }
-    startSubtitleFallback(text, onStateChange);
+    startSubtitleFallback(text, onStateChange, token);
   }
 
   return {
