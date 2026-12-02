@@ -7,7 +7,7 @@ const CONTRACT = {
       "tone": "warning"
     },
     "ready": {
-      "label": "可查看 · 待确认",
+      "label": "可查看（待确认）",
       "tone": "info"
     },
     "confirmed": {

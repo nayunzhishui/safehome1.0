@@ -154,11 +154,11 @@ function resolveCanvas2D(context, canvasId, onReady, onFail) {
 function drawAndExportLongImage({
   context,
   canvasId = "reportShareCanvas",
-  headerKicker = "心安处 · 手账摘录",
+  headerKicker = "心安处｜手账摘录",
   title = "我的记录长图",
   subtitle = "",
   blocks = [],
-  footnote = "心安处 · 家庭情绪观察与练习手账，非医学诊断",
+  footnote = "心安处｜家庭情绪观察与练习手账，非医学诊断",
   minHeight = 980,
   previewOnSuccess = true,
   onHeight,

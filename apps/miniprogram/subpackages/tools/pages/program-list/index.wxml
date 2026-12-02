@@ -6,9 +6,9 @@
 
   <!-- 家长 2C 首推旗舰专题：《松动完美》4 周自助陪伴专题 -->
   <view class="hall-section" aria-label="家长旗舰专题">
-    <p3-section-header title="家长首推 · 4 周自助陪伴专题" />
+    <p3-section-header title="家长首推：4 周自助陪伴专题" />
     <view class="p3-card hall-flagship">
-      <text class="hall-flagship__kicker">心安处旗舰专题 · 适合高投入易自责家长</text>
+      <text class="hall-flagship__kicker">适合高投入易自责家长的 4 周专题</text>
       <text class="hall-flagship__title" role="heading" aria-level="2">《松动完美》4 周自助陪伴专题</text>
       <text class="hall-flagship__desc">给总觉得自己没做好、容易事后反复自责的父母：不追求满分，每周松开一格紧绷。</text>
 
@@ -21,7 +21,7 @@
         >
           <text class="hall-week__num" aria-hidden="true">{{item.num}}</text>
           <view class="hall-week__copy">
-            <text class="hall-week__title">第 {{index + 1}} 周 · {{item.title}}</text>
+            <text class="hall-week__title">第 {{index + 1}} 周：{{item.title}}</text>
             <text class="hall-week__note">{{item.note}}</text>
           </view>
         </view>

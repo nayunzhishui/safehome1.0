@@ -65,7 +65,7 @@ Page({
     skipReason: "",
     reflection: "",
     reflectionPrompts: REFLECTION_PROMPTS,
-    reflectionPromptsText: REFLECTION_PROMPTS.join(" · "),
+    reflectionPromptsText: REFLECTION_PROMPTS.join(" / "),
     submitting: false,
     successMessage: "",
     errorMessage: "",

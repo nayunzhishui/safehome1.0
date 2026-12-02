@@ -14,7 +14,7 @@
   <block wx:if="{{perfectionismGuidedMode}}">
     <view class="pp-practice-header">
       <view class="pp-practice-header__top">
-        <text class="pp-practice-header__kicker">松动完美 · {{cohortLabel}} · 约 {{guidedDuration}} 分钟</text>
+        <text class="pp-practice-header__kicker">松动完美｜{{cohortLabel}}（约 {{guidedDuration}} 分钟）</text>
         <text wx:if="{{cloudSyncNote}}" class="pp-sync-note">{{cloudSyncNote}}</text>
       </view>
       <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
@@ -35,7 +35,7 @@
       </view>
       <view class="pp-stage-context">
         <view class="pp-stage-context__head">
-          <text class="pp-stage-context__tag">{{activeStageProfile.label}} · 常见绷紧瞬间</text>
+          <text class="pp-stage-context__tag">{{activeStageProfile.label}}常见绷紧瞬间</text>
           <button
             wx:if="{{activeWorkshop === 'referee'}}"
             class="pp-stage-context__apply"
@@ -102,7 +102,7 @@
           <safety-action-row marker="1" title="听见并外化它" text="把脑子里责备自己的原话放到身旁的“内在裁判”区，不用急着反驳它。" show-divider="{{false}}" />
           <view class="pp-letter-quote {{thoughtExternalized ? 'pp-letter-quote--externalized' : ''}}">
             <view class="pp-letter-quote__head">
-              <text class="p3-meta">{{thoughtExternalized ? '已外化 · 放进“内在裁判”区' : '刚才冒出来的话'}}</text>
+              <text class="p3-meta">{{thoughtExternalized ? '已移入“内在裁判”区' : '刚才冒出来的话'}}</text>
               <view class="pp-letter-quote__tools">
                 <button class="pp-letter-quote__edit" bindtap="toggleRefereeSpeech">{{refereeSpeaking ? '停止朗读' : '温和听一遍'}}</button>
                 <button class="pp-letter-quote__edit" bindtap="toggleThoughtEditor">{{editingThought ? '完成' : '改写一句'}}</button>
@@ -268,7 +268,7 @@
         <view class="pp-pie-list">
           <view wx:for="{{activeSlices}}" wx:key="id" class="pp-pie-row">
             <view class="pp-pie-row__head">
-              <text class="p3-item-title">{{item.label}} · {{item.pct}}%</text>
+              <text class="p3-item-title">{{item.label}} {{item.pct}}%</text>
               <view class="pp-pie-row__tools">
                 <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="-5" aria-label="减少{{item.label}}百分之五" bindtap="stepPieSlicePercent">-5%</button>
                 <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="5" aria-label="增加{{item.label}}百分之五" bindtap="stepPieSlicePercent">+5%</button>
@@ -332,7 +332,7 @@
                 data-id="{{item.id}}"
                 aria-pressed="{{mergeSelectedMap[item.id] ? true : false}}"
                 bindtap="toggleMergeSlicePick"
-              >{{item.label}} · {{item.pct}}%</button>
+              >{{item.label}} {{item.pct}}%</button>
             </view>
             <block wx:if="{{mergeSelectedIds.length === 2}}">
               <input
@@ -482,7 +482,7 @@
               </view>
               <view class="pp-breath-copy">
                 <text class="p3-item-title">30 秒呼吸引导</text>
-                <text class="p3-meta">{{breathPhaseText}} · 吸 4 秒、呼 6 秒</text>
+                <text class="p3-meta">{{breathPhaseText}}（吸 4 秒、呼 6 秒）</text>
               </view>
             </view>
             <button class="p3-btn p3-btn--secondary" bindtap="toggleBreathCountdown">{{breathRunning ? '暂停呼吸' : breathLeft === 0 ? '再做一次' : '开始呼吸'}}</button>

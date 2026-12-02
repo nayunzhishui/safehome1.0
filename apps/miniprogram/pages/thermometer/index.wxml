@@ -88,7 +88,7 @@
     </view>
     <page-state wx:else kind="empty" title="今天还没有记录" description="先记录一次，再看曲线。" />
     <view wx:if="{{selectedPoint}}" class="thermo-selected" aria-live="polite">
-      <text class="thermo-selected__title">{{selectedPoint.label}} · 强度 {{selectedPoint.level}} / 10</text>
+      <text class="thermo-selected__title">{{selectedPoint.label}}（强度 {{selectedPoint.level}} / 10）</text>
       <text class="thermo-selected__body">{{selectedPoint.brief || "这次没有写备注。"}}</text>
     </view>
   </view>

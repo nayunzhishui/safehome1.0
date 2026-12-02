@@ -837,7 +837,7 @@ Page({
       title: card.title || "家庭陪伴手账",
       subtitle: card.authorityText || "",
       blocks,
-      footnote: card.authorityText ? `权威参考：${card.authorityText}` : "日常情绪理解与亲子沟通参考 · 非医疗诊断",
+      footnote: card.authorityText ? `权威参考：${card.authorityText}` : "日常情绪理解与亲子沟通参考，非医疗诊断",
       previewOnSuccess: false,
       onHeight: (height, done) => {
         if (this._disposed) return;

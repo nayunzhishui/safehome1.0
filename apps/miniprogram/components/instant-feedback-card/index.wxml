@@ -1,5 +1,5 @@
 <view wx:if="{{isCrisis || mode === 'crisis' || crisisIntercept || (feedback && feedback.crisisIntercept)}}" class="ifc-crisis" role="alert" aria-label="安全支持提示">
-  <text class="ifc-crisis__kicker">安全优先 · 暂停练习</text>
+  <text class="ifc-crisis__kicker">安全优先，暂停练习</text>
   <text class="ifc-crisis__title">{{displayCrisisTitle}}</text>
   <text class="ifc-crisis__body">{{displayCrisisMessage}}</text>
   <view wx:if="{{displayCrisisSteps.length}}" class="ifc-crisis__steps">

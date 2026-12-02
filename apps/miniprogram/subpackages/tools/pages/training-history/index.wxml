@@ -3,7 +3,7 @@
 
   <view wx:elif="{{errorMessage && !items.length}}" class="history-error">
     <page-state kind="error" title="记录暂时没有加载成功" description="{{errorMessage}}" action-label="重新加载" bind:action="retry" />
-    <text class="p3-footnote">请求编号：{{errorDiagnostic.requestId || '未返回'}} · 服务版本：{{errorDiagnostic.serviceVersion || '未知'}}</text>
+    <text class="p3-footnote">请求编号：{{errorDiagnostic.requestId || '未返回'}}，服务版本：{{errorDiagnostic.serviceVersion || '未知'}}</text>
     <button class="p3-link" bindtap="copyDiagnostic">复制诊断信息</button>
   </view>
 

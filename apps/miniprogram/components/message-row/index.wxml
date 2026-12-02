@@ -9,7 +9,7 @@
   </view>
   <text class="message-row__body">{{message.is_withdrawn ? '这条内容已撤回，请忽略此前版本。' : (message.body || '打开查看详情。')}}</text>
   <view class="message-row__meta">
-    <text class="message-row__time">{{message.sender_role ? '补充说明 · ' : ''}}{{displayTime}}{{message.delivery_version ? ' · 第 ' + message.delivery_version + ' 版' : ''}}</text>
+    <text class="message-row__time">{{message.sender_role ? '补充说明｜' : ''}}{{displayTime}}{{message.delivery_version ? '，第 ' + message.delivery_version + ' 版' : ''}}</text>
     <text class="message-row__status">{{message.is_withdrawn ? '已撤回' : (message.is_unread ? '未读' : '已读')}}</text>
   </view>
 </button>

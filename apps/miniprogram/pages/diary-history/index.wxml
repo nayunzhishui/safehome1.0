@@ -16,7 +16,7 @@
   />
 
   <block wx:elif="{{records.length}}">
-    <text class="history-count">共 {{records.length}} 条 · 按时间倒序</text>
+    <text class="history-count">共 {{records.length}} 条</text>
     <view class="history-list" role="list" aria-label="已保存的情绪记录">
       <view wx:for="{{records}}" wx:key="id" class="history-row" role="listitem">
         <view class="history-row__time">

@@ -109,7 +109,7 @@ function formatProgram(program) {
     sessionCountText: sessions.length ? `共 ${sessions.length} 节${minutes ? `，每节约 ${minutes} 分钟` : ""}` : "",
     reviewText: REVIEW_TEXT[program.review_status] || program.review_status || "",
     evidence: (program.evidence_basis || []).filter((item) => item && item.finding),
-    constructText: (program.target_constructs || []).join(" · "),
+    constructText: (program.target_constructs || []).join("、"),
     doseText: program.minimum_dose
       ? `计划 ${program.minimum_dose.planned_sessions} 节，至少完成 ${program.minimum_dose.minimum_completed_sessions} 节；建议间隔 ${program.minimum_dose.session_interval_days}`
       : "",
@@ -117,7 +117,7 @@ function formatProgram(program) {
       ? {
           ...measurementPlan,
           statusLabel: measurementPlan.status === "pilot_approved" ? "节奏已确认" : "筹备确认中",
-          outcomeText: (measurementPlan.primary_outcomes || []).join(" · "),
+          outcomeText: (measurementPlan.primary_outcomes || []).join("、"),
         }
       : null,
   };

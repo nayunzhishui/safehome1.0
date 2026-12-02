@@ -90,7 +90,7 @@ Page({
     nextRecommendedCard: {
       id: "pp_rule_to_guide",
       title: "把“必须”改成“尽量”",
-      subtitle: "约 1 分钟 · 写一句更有余地的说法",
+      subtitle: "约 1 分钟，写一句更有余地的说法",
     },
     paywallSource: "four_week_plan",
     loading: true,

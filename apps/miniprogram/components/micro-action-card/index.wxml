@@ -1,7 +1,7 @@
 <view wx:if="{{card}}" class="micro" role="region" aria-label="今天的 3 分钟小动作：{{card.title}}">
-  <button wx:if="{{grounding}}" class="micro-help" aria-label="需要时，免费紧急求助，打开紧急安全指引" bindtap="onEmergency">
+  <button wx:if="{{grounding}}" class="micro-help" aria-label="需要时，紧急求助，打开紧急安全指引" bindtap="onEmergency">
     <p3-icon name="phone" size="20" tone="warm" />
-    <text class="micro-help__text">需要时，免费紧急求助</text>
+    <text class="micro-help__text">需要时，紧急求助</text>
     <p3-icon name="chevron-right" size="18" tone="warm" />
   </button>
 
@@ -26,7 +26,7 @@
       <text class="micro-label">60 秒呼吸节拍</text>
       <view class="micro-breath micro-breath--{{breath.phase}}" aria-live="polite">
         <text class="micro-breath__label">{{breath.label}}</text>
-        <text wx:if="{{breath.round > 0 && breath.phase !== 'done'}}" class="micro-breath__meta">第 {{breath.round}} / 6 轮 · 还剩 {{breath.remaining}} 秒</text>
+        <text wx:if="{{breath.round > 0 && breath.phase !== 'done'}}" class="micro-breath__meta">第 {{breath.round}} / 6 轮，还剩 {{breath.remaining}} 秒</text>
       </view>
       <view class="micro-row">
         <button class="p3-btn p3-btn--secondary micro-row__main" bindtap="toggleBreath">{{breath.running ? '暂停' : (breath.phase === 'idle' || breath.phase === 'done' ? '跟着呼气 60 秒' : '继续')}}</button>

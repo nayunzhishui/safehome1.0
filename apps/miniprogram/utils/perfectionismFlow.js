@@ -21,7 +21,7 @@ const STORAGE_KEYS = {
   cloudState: "safehome:perfectionismCloudState",
 };
 
-const PENDING_CLINICAL_BANNER_TEXT = "内部访谈预览 · 待临床审校";
+const PENDING_CLINICAL_BANNER_TEXT = "内部访谈预览（待临床审校）";
 
 const PENDING_CLINICAL_CARD_IDS = [
   "pp_grid_checkin",
@@ -847,7 +847,7 @@ function describePieBalance(slices, pulledSliceId) {
       : `当前「${largest.label}」占 ${largest.pct}%；可以切开新一块，感受怎样的排布让你今天喘得过气。`;
   }
 
-  const compactSummary = normalized.map((item) => `${item.label} ${item.pct}%`).join(" · ");
+  const compactSummary = normalized.map((item) => `${item.label} ${item.pct}%`).join("、");
   return {
     normalized,
     dominantSlice: largest,

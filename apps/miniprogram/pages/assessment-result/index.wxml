@@ -28,7 +28,7 @@
       <view class="profile-card__head">
         <text class="profile-card__kicker">画像位置</text>
         <text class="profile-display-name">{{profilePosition.profileName}}</text>
-        <text class="profile-card__meta">匹配清晰度：{{profilePosition.confidenceText}}{{profilePosition.nCasesText ? ' · 参照 ' + profilePosition.nCasesText : ''}}{{profilePosition.featureText ? ' · ' + profilePosition.featureText : ''}}</text>
+        <text class="profile-card__meta">匹配清晰度：{{profilePosition.confidenceText}}{{profilePosition.nCasesText ? '，参照 ' + profilePosition.nCasesText : ''}}{{profilePosition.featureText ? '，' + profilePosition.featureText : ''}}</text>
       </view>
       <text wx:if="{{!profilePosition.canUseInterpretation}}" class="profile-warning">{{profilePosition.reliabilityText}}</text>
       <visualization-state wx:if="{{profilePosition.visualizationState !== 'data'}}" state="{{profilePosition.visualizationState}}" message="{{profilePosition.reliabilityText}}"></visualization-state>
@@ -173,7 +173,7 @@
       <p3-section-header title="近期情绪与互动线索" subtitle="来自你自己的结构化记录" />
       <view class="exploratory-card exploratory-card--{{exploratoryAnalysis.availability}}">
         <view class="exploratory-row exploratory-row--status">
-          <text class="exploratory-status">{{exploratoryAnalysis.statusText}} · {{exploratoryAnalysis.record_count}} 条记录</text>
+          <text class="exploratory-status">{{exploratoryAnalysis.statusText}}（{{exploratoryAnalysis.record_count}} 条记录）</text>
           <text wx:if="{{!exploratoryAnalysis.available}}" class="exploratory-reason">{{exploratoryAnalysis.reason}}</text>
         </view>
         <block wx:if="{{exploratoryAnalysis.available}}">
@@ -208,7 +208,7 @@
     </view>
 
     <view wx:if="{{trainingRecommendation}}" class="p3-card result-recommend" aria-label="推荐训练卡">
-      <text class="result-recommend__kicker">推荐训练卡 · 先选今天能做的一张</text>
+      <text class="result-recommend__kicker">推荐训练卡（先选今天能做的一张）</text>
       <text wx:if="{{trainingRecommendation.todaySuggestion}}" class="result-recommend__today">{{trainingRecommendation.todaySuggestion}}</text>
       <view class="result-recommend__cards">
         <view wx:for="{{trainingRecommendation.recommendedCards}}" wx:key="id" class="result-recommend__row">
@@ -222,7 +222,7 @@
     <next-step-card wx:if="{{!highRisk && nextSteps.length}}" items="{{nextSteps}}" />
 
     <view class="result-footer">
-      <text wx:if="{{sourceNotice}}" class="result-footer__text">{{sourceNotice.title}} · {{sourceNotice.content}}</text>
+      <text wx:if="{{sourceNotice}}" class="result-footer__text">{{sourceNotice.title}}：{{sourceNotice.content}}</text>
       <text wx:if="{{sourceNotice && sourceNotice.reviewNote}}" class="result-footer__text">{{sourceNotice.reviewNote}}</text>
       <button wx:if="{{!trainingRecommendation && (!riskSummary || riskSummary.riskLevel !== 'high') && (!profileSummary || profileSummary.canOpenRecommendedCards)}}" class="p3-btn p3-btn--secondary" bindtap="openRecommendedCards">查看可练习任务</button>
       <button class="p3-btn p3-btn--quiet" bindtap="backToAssessment">返回测一测</button>

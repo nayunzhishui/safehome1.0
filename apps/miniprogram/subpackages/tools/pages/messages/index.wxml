@@ -4,7 +4,7 @@
   <block wx:elif="{{errorMessage}}">
     <page-state kind="error" title="消息暂时没有读取成功" description="{{errorMessage}}" action-label="{{needsLogin ? '去登录' : '重新加载'}}" action-aria-label="{{needsLogin ? '登录后查看消息' : '重新加载消息'}}" bind:action="handleStateAction" />
     <view wx:if="{{errorDiagnostic}}" class="messages-diagnostic">
-      <text class="p3-meta">请求编号：{{errorDiagnostic.requestId || '未返回'}} · 服务版本：{{errorDiagnostic.serviceVersion || '未知'}}</text>
+      <text class="p3-meta">请求编号：{{errorDiagnostic.requestId || '未返回'}}，服务版本：{{errorDiagnostic.serviceVersion || '未知'}}</text>
       <button class="p3-btn p3-btn--quiet" aria-label="复制本次错误的诊断信息" bindtap="copyDiagnostic">复制诊断信息</button>
     </view>
   </block>

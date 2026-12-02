@@ -616,7 +616,7 @@ Page({
     const cluster = this.currentCluster();
     let message = "分数没变也没关系，你已经停下来照顾了自己。";
     if (after < before) message = `从 ${before} 分降到 ${after} 分，这 3 分钟没有白做。`;
-    if (after > before) message = "比刚才更紧了一点，先别硬撑，可以再跟一轮呼吸，或点上方的免费紧急求助。";
+    if (after > before) message = "比刚才更紧了一点，先别硬撑，可以再跟一轮呼吸，或点上方的紧急求助。";
     const session = captureAuthSession();
     const localRecord = {
       client_id: clientId(), owner_id: session.userId || null,

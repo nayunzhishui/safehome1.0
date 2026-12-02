@@ -498,7 +498,7 @@ Page({
     if (summary.avg_valence != null) parts.push(`愉悦 ${summary.avg_valence}`);
     if (summary.avg_arousal != null) parts.push(`唤起 ${summary.avg_arousal}`);
     if (summary.avg_control != null) parts.push(`可控 ${summary.avg_control}`);
-    return parts.join(" · ");
+    return parts.join("，");
   },
 
   formatTrainingEffectiveness(summary) {

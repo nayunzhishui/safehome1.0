@@ -5,8 +5,8 @@
       <view class="paywall__body">
         <view class="paywall__header">
           <view class="paywall__header-top">
-            <text class="paywall__kicker">心安处 · 进阶陪伴</text>
-            <text class="paywall__sample-tag">示例图谱 · 脱敏样张</text>
+            <text class="paywall__kicker">进阶陪伴</text>
+            <text class="paywall__sample-tag">示例图谱</text>
           </view>
           <text class="paywall__title">先看清交付内容，再决定要不要开</text>
           <text class="paywall__subtitle">基于你的日常记录整理成可回看的个人养育压力模式图谱，已购快照永久可读。</text>

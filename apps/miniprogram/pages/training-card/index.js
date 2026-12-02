@@ -104,7 +104,7 @@ function isUserFacingTag(tag) {
 
 function formatRecommendationSource(tags, cardIds, topic) {
   if (topic) {
-    return `训练库 · ${topic}：按自己的节奏挑一张，不必全部做完。`;
+    return `${topic}练习：按自己的节奏挑一张，不必全部做完。`;
   }
   if (cardIds && cardIds.length) {
     return "来自本次测评结果，先推荐一张最容易完成的小练习。";
@@ -621,8 +621,8 @@ Page({
       tagsText: (card.tags || []).filter(isUserFacingTag).slice(0, 3).join("、"),
       durationText: card.duration_minutes ? `${card.duration_minutes} 分钟` : "1 次小练习",
       scenarioText,
-      metaText: `${durationShort} · ${scenarioText}`,
-      altMetaText: `${recommendationSource === "library" ? "可选" : "备选"} · ${durationShort} · 改练这张`,
+      metaText: `${durationShort}，${scenarioText}`,
+      altMetaText: `${recommendationSource === "library" ? "可选" : "备选"}，${durationShort}`,
       altScene: firstSentence(card.purpose),
       todayGoal: firstStep,
       examplePhrase: card.example_phrase || card.example || "",
@@ -1434,7 +1434,7 @@ Page({
   buildWorkshopSubmissionPayload() {
     const mode = this.data.activeWorkshop;
     const stageProfile = this.data.activeStageProfile || getChildStageProfile(this.data.activeChildStage);
-    const stageScene = `养育完美主义 · ${stageProfile.label}`;
+    const stageScene = `养育完美主义（${stageProfile.label}）`;
     if (mode === "referee") {
       const chosen = (this.data.experimentOptions || []).find((item) => item.id === this.data.selectedExperimentId)
         || (stageProfile.microExperiments && stageProfile.microExperiments[0])
@@ -1461,7 +1461,7 @@ Page({
     }
     if (mode === "pie") {
       const slices = this.data.activeSlices || [];
-      const summary = slices.map((s) => `${s.label} ${s.pct}%`).join(" · ");
+      const summary = slices.map((s) => `${s.label} ${s.pct}%`).join("、");
       const text = String(this.data.pieNote || "").trim() || summary;
       return {
         text,

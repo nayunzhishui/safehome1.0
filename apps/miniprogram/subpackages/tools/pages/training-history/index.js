@@ -31,7 +31,7 @@ function formatCheckin(item) {
     cardTitle: item.card_title || item.card_id || "训练卡",
     createdAtText: formatDate(item.created_at),
     statusText: item.skip_reason ? "先暂停" : item.completed ? "已完成" : "已记录",
-    changeText: helpfulnessText ? `${changeText} · ${helpfulnessText}` : changeText,
+    changeText: helpfulnessText ? `${changeText}（${helpfulnessText}）` : changeText,
     helpfulnessText,
     quoteText: item.reflection || item.skip_reason || "",
   };

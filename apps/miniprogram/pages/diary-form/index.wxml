@@ -127,7 +127,7 @@
 
     <view wx:if="{{instantFeedbackMode !== 'feedback'}}" class="diary-six-footer">
       <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
-      <text class="p3-meta diary-six-footer__note" aria-live="polite">{{draftRestored ? '已恢复草稿 · ' : ''}}{{saveStatus === '尚未填写' ? '草稿自动保存在本机' : saveStatus}}</text>
+      <text class="p3-meta diary-six-footer__note" aria-live="polite">{{draftRestored ? '已恢复草稿，' : ''}}{{saveStatus === '尚未填写' ? '草稿自动保存在本机' : saveStatus}}</text>
       <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>
       <button class="p3-btn p3-btn--primary" bindtap="submitDiary" disabled="{{submitting}}">{{submitting ? '保存中...' : '保存并看建议'}}</button>
     </view>
@@ -184,7 +184,7 @@
     <view wx:if="{{parentCustom.length}}" class="diary-emotion-group">
       <text class="diary-emotion-group__label">自己写的</text>
       <view class="diary-chips" role="group" aria-label="自己写的情绪">
-        <button wx:for="{{parentCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="{{item.word}}，归为{{item.label}}，点一下移除" data-role="parent" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}} · {{item.label}}<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
+        <button wx:for="{{parentCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="{{item.word}}，归为{{item.label}}，点一下移除" data-role="parent" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}}（{{item.label}}）<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
       </view>
     </view>
     <view class="diary-custom">
@@ -221,7 +221,7 @@
     <view wx:if="{{childCustom.length}}" class="diary-emotion-group">
       <text class="diary-emotion-group__label">自己写的</text>
       <view class="diary-chips" role="group" aria-label="自己写的孩子情绪">
-        <button wx:for="{{childCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="孩子{{item.word}}，归为{{item.label}}，点一下移除" data-role="child" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}} · {{item.label}}<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
+        <button wx:for="{{childCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="孩子{{item.word}}，归为{{item.label}}，点一下移除" data-role="child" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}}（{{item.label}}）<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
       </view>
     </view>
     <view class="diary-custom">
@@ -260,7 +260,7 @@
     <button class="diary-more__toggle" aria-expanded="{{showMoreFields}}" bindtap="toggleMoreFields">
       <view class="diary-more__text">
         <text class="diary-more__title">{{showMoreFields ? '收起可选内容' : '还有什么想记录的？（可选）'}}</text>
-        <text class="diary-more__subtitle">想法与做法 · 孩子后来的反应 · 当下结果</text>
+        <text class="diary-more__subtitle">想法与做法、孩子后来的反应与当下结果</text>
       </view>
       <view class="diary-more__chevron {{showMoreFields ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
         <p3-icon name="chevron-down" size="20" tone="muted" />
@@ -297,7 +297,7 @@
     <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
     <view class="diary-save__note">
       <text aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
-      <text> · 保存后查看反馈和练习建议</text>
+      <text>，保存后查看反馈和练习建议</text>
     </view>
     <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>
     <button class="p3-btn p3-btn--primary" bindtap="submitDiary" disabled="{{submitting}}">{{submitting ? '提交中...' : '保存并查看反馈'}}</button>

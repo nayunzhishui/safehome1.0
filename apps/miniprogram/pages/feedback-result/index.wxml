@@ -35,7 +35,7 @@
           <text class="feedback-cell__label">情绪强度</text>
         </view>
       </view>
-      <text class="feedback-trigger">{{emotionOverview.scene ? '场景：' + emotionOverview.scene + ' · ' : ''}}可能触发点：{{emotionOverview.trigger}}</text>
+      <text class="feedback-trigger">{{emotionOverview.scene ? '场景：' + emotionOverview.scene + '；' : ''}}可能触发点：{{emotionOverview.trigger}}</text>
     </view>
 
     <view wx:if="{{!isHighRisk}}" class="feedback-section">
@@ -50,7 +50,7 @@
 
     <block wx:if="{{canShowTraining}}">
       <view wx:if="{{trainingRecommendation}}" class="p3-card feedback-today" aria-label="今天先做哪一步">
-        <text class="feedback-today__kicker">今天先做 · 主练习</text>
+        <text class="feedback-today__kicker">今天先做的主练习</text>
         <text class="feedback-today__title">{{recommendedTrainings[0].title || "一个轻量练习"}}</text>
         <text class="feedback-today__body">{{trainingRecommendation.today_suggestion}}</text>
         <text wx:if="{{trainingRecommendation.reason}}" class="feedback-today__reason">推荐理由：{{trainingRecommendation.reason}}</text>

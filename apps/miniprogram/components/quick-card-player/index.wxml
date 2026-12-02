@@ -15,7 +15,7 @@
     </block>
 
     <block wx:else>
-      <view class="qc__kicker">当下短练习{{cards[index].duration_minutes ? ' · 约 ' + cards[index].duration_minutes + ' 分钟' : ''}}</view>
+      <view class="qc__kicker">当下短练习{{cards[index].duration_minutes ? '（约 ' + cards[index].duration_minutes + ' 分钟）' : ''}}</view>
       <view class="qc__title">{{cards[index].title}}</view>
 
       <block wx:if="{{phase === 'before'}}">
@@ -77,8 +77,8 @@
         <before-after-badge before="{{emotionBefore}}" after="{{emotionAfter}}" />
         <view class="qc__done">刚刚这一小步已经记下了。</view>
         <view wx:if="{{emotionAfter >= 8}}" class="qc__high-notice" role="status">
-          <text class="qc__high-text">此刻紧绷分仍偏高，先不用勉强继续；可以先把双脚踩实地面、喝口温水，有需要时点下方免费紧急求助。</text>
-          <button class="p3-btn p3-btn--secondary qc__high-btn" bindtap="onOpenEmergency">打开免费紧急求助</button>
+          <text class="qc__high-text">此刻紧绷分仍偏高，先不用勉强继续；可以先把双脚踩实地面、喝口温水，有需要时点下方紧急求助。</text>
+          <button class="p3-btn p3-btn--secondary qc__high-btn" bindtap="onOpenEmergency">打开紧急求助</button>
         </view>
         <view wx:if="{{saveMessage}}" class="qc__hint" role="status">{{saveMessage}}</view>
         <button wx:if="{{!loggedIn}}" class="p3-btn p3-btn--secondary qc__login-btn" bindtap="onLogin">登录后保存到我的记录</button>
@@ -87,7 +87,7 @@
     </block>
 
     <view class="qc__safety" bindtap="onOpenEmergency">
-      <safety-action-row marker="!" text="遇到紧急情况 · 查看安全指引" showDivider="{{false}}" />
+      <safety-action-row marker="!" text="遇到紧急情况，查看安全指引" showDivider="{{false}}" />
     </view>
   </view>
 </page-container>

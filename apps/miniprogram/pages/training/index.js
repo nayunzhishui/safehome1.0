@@ -107,7 +107,7 @@ function filterCardsByCluster(cards, clusterId) {
 
 function recommendationMeta(card) {
   const minutes = card && Number(card.duration_minutes);
-  return minutes > 0 ? `约 ${minutes} 分钟 · 今天只做第一步` : "今天只做第一步";
+  return minutes > 0 ? `约 ${minutes} 分钟，今天只做第一步` : "今天只做第一步";
 }
 
 function reasonRows(recommendation, hasPlan) {
@@ -124,7 +124,7 @@ function planDays(days, completed) {
     const done = completed.has(day.cardId);
     const state = done ? "done" : currentAssigned ? "upcoming" : "current";
     if (!done) currentAssigned = true;
-    return { ...day, kicker: `${day.title} · ${day.role}`, state };
+    return { ...day, kicker: `${day.title}：${day.role}`, state };
   });
 }
 

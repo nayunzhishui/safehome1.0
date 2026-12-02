@@ -18,7 +18,7 @@
         <text class="resources-hotline__number">{{item.number}}</text>
         <view class="resources-hotline__copy">
           <text class="resources-hotline__name">{{item.name}}</text>
-          <text class="resources-hotline__summary">{{item.hours}} · {{item.summary}}</text>
+          <text class="resources-hotline__summary">{{item.hours}}｜{{item.summary}}</text>
           <text wx:if="{{item.note}}" class="resources-hotline__summary">{{item.note}}</text>
         </view>
         <p3-icon name="phone" size="24" tone="muted" />

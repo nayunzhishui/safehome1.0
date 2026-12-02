@@ -6,7 +6,7 @@ function percentText(value) {
 }
 
 function describeSceneEmotion(item) {
-  let text = `${item.scene} × ${item.emotion} · ${item.support} 次`;
+  let text = `${item.scene}（${item.emotion}）${item.support} 次`;
   if (item.share_in_scene !== undefined && item.share_in_scene !== null) {
     text += `，占该场景 ${percentText(item.share_in_scene)}`;
     if (item.share_overall !== undefined && item.share_overall !== null) text += `（全部记录中 ${percentText(item.share_overall)}）`;
@@ -36,7 +36,7 @@ function buildEmotionInsightsView(payload) {
     actionLabel: ACTION_LABELS[payload.availability] || "",
     affectItems: affectItems.map((item) => ({
       ...item,
-      summary: `${item.count} 次 · 平均强度 ${item.average_intensity}`,
+      summary: `${item.count} 次，平均强度 ${item.average_intensity}`,
       width: `${Math.max(8, Math.round((Number(item.count) || 0) / maxCount * 100))}%`,
     })),
     interactionEdges: ((payload.interaction_network && payload.interaction_network.edges) || []).map((item) => ({
@@ -49,7 +49,7 @@ function buildEmotionInsightsView(payload) {
     parentChildPairs: (parentChild.pairs || []).map((item) => ({
       ...item,
       key: `${item.parent_emotion}:${item.child_emotion}`,
-      summary: `你“${item.parent_emotion}”时孩子“${item.child_emotion}” · ${item.support} 次`,
+      summary: `你“${item.parent_emotion}”时孩子“${item.child_emotion}”（${item.support} 次）`,
     })),
     parentChildSummary: parentChild.paired_record_count ? parentChild.summary_text : "",
     parentChildNote: parentChild.next_check_text || "",

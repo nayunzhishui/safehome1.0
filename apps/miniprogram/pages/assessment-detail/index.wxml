@@ -10,7 +10,7 @@
     <view class="detail-head">
       <text class="p3-serif-title detail-title" role="heading" aria-level="1">{{worksheet.display_title}}</text>
       <view class="detail-progress-text">
-        <text class="detail-progress-text__count">{{worksheet.questions.length}} 题 · 已答 {{answeredCount}} 题</text>
+        <text class="detail-progress-text__count">共 {{worksheet.questions.length}} 题，已答 {{answeredCount}} 题</text>
         <text class="detail-progress-text__draft" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
       </view>
       <view class="detail-progress" aria-label="已答 {{answeredCount}} 题，共 {{worksheet.questions.length}} 题">

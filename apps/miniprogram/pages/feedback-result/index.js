@@ -136,7 +136,7 @@ Page({
         nextAction: this.buildNextAction(feedback, isHighRisk),
         trainingRecommendation,
         recommendedTrainings,
-        alternativeTrainings: recommendedTrainings.slice(1, 3).map((item) => ({ ...item, rowSubtitle: `${item.stage} · 约 ${item.duration}` })),
+        alternativeTrainings: recommendedTrainings.slice(1, 3).map((item) => ({ ...item, rowSubtitle: `${item.stage}，约 ${item.duration}` })),
         riskSupportText:
           (feedback.risk && feedback.risk.safe_response) ||
           "如果这次记录涉及现实安全风险，请先联系现实中的可信成年人、学校老师、专业机构或当地紧急服务。本系统不能替代危机干预。",

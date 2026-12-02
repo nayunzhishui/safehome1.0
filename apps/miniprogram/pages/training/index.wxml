@@ -97,7 +97,7 @@
         <view wx:elif="{{phraseTab === 'phrases'}}" class="training-phrase-list">
           <block wx:if="{{phraseItems.length}}">
             <view wx:for="{{phraseItems}}" wx:key="id" class="training-phrase-item">
-              <text class="training-phrase-item__scene">{{item.scene}}{{item.group ? ' · ' + item.group : ''}}</text>
+              <text class="training-phrase-item__scene">{{item.scene}}{{item.group ? '｜' + item.group : ''}}</text>
               <text class="training-phrase-item__text">{{item.text}}</text>
               <button class="training-phrase-copy" data-text="{{item.text}}" bindtap="copyPhrase">复制这句话</button>
             </view>
@@ -128,7 +128,7 @@
       <view class="p3-group training-card-list">
         <button class="training-card-row" bindtap="openPerfectionismWorkshop">
           <view class="training-card-row__copy">
-            <text class="training-card-row__title">松动完美 · 家长自我苛责工坊</text>
+            <text class="training-card-row__title">松动完美：家长自我苛责工坊</text>
             <text class="training-card-row__desc">调小内在裁判、价值饼图、微瑕小实验与破裂修复</text>
           </view>
           <p3-icon name="chevron-right" size="18" tone="muted" />
@@ -144,7 +144,7 @@
     </view>
 
     <view wx:if="{{latestRecommendation && latestRecommendation.primaryCard}}" class="p3-card training-today" aria-label="今天推荐">
-      <text class="training-today__kicker">今天推荐 · {{latestRecommendation.sourceLabel}}</text>
+      <text class="training-today__kicker">今天推荐（{{latestRecommendation.sourceLabel}}）</text>
       <view class="training-today__title-row">
         <text class="training-today__title">{{latestRecommendation.primaryCard.title}}</text>
         <status-pill class="training-today__pill" label="优先" tone="success" />

@@ -137,7 +137,7 @@
         <p3-section-header title="本周常见" subtitle="只看重复出现的位置，不判断好坏" />
         <view wx:if="{{commonRows.length}}" class="p3-group weekly-group">
           <view wx:for="{{commonRows}}" wx:key="key" class="weekly-row {{index < commonRows.length - 1 ? 'weekly-row--divided' : ''}}">
-            <text class="weekly-row__name">{{item.kind}} · {{item.name}}</text>
+            <text class="weekly-row__name">{{item.kind}}｜{{item.name}}</text>
             <text class="weekly-row__value">{{item.count}} 次</text>
           </view>
         </view>

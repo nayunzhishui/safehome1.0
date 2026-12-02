@@ -42,7 +42,7 @@ function formatEntitlements(list) {
       return Number.isFinite(days) && days > 0 ? `${label}（${days} 天）` : label;
     })
     .filter(Boolean)
-    .join(" · ");
+    .join("、");
 }
 
 function isSkuSaleable(item) {

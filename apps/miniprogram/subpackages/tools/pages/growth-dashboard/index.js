@@ -53,7 +53,7 @@ function formatDate(value) {
 
 function timelineKicker(item) {
   const label = item.type_label || item.typeLabel || "";
-  return [item.dateText, label].filter(Boolean).join(" · ");
+  return [item.dateText, label].filter(Boolean).join("｜");
 }
 
 function sectionCount(key, section = {}) {

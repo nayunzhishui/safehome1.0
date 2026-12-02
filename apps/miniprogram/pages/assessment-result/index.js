@@ -181,7 +181,7 @@ function decorateDimensionRow(item) {
     scoreText: formatScoreNumber(item.score),
     maxText: item.hasComparableRange ? `/ ${formatScoreNumber(item.maxScore)}` : "",
     metaText: item.hasComparableRange
-      ? `量尺 ${formatScoreNumber(item.minScore)}–${formatScoreNumber(item.maxScore)} · ${countText} · 竖线为中点`
+      ? `量尺 ${formatScoreNumber(item.minScore)}–${formatScoreNumber(item.maxScore)}，${countText}，竖线为中点`
       : "量尺范围暂未核定",
     positionShort: item.hasComparableRange ? `位置 ${item.positionPercent}%` : "保留原始得分",
     // 中间区没有单独标签时只显示统一句，用浅色字。
@@ -209,7 +209,7 @@ function buildResultMeta(result, worksheet) {
     ? worksheet.questions.length
     : Array.isArray(result.answers) ? result.answers.length : Array.isArray(answers) ? answers.length : 0;
   if (questionCount) parts.push(`${questionCount} 题`);
-  return parts.join(" · ");
+  return parts.join("，");
 }
 
 function buildSourceNotice(worksheet, profileSummary) {

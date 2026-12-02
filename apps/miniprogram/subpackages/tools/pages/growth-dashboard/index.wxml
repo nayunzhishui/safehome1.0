@@ -39,7 +39,7 @@
           <view wx:for="{{thermometer}}" wx:key="id" class="growth-bar-row {{index < thermometer.length - 1 ? 'growth-bar-row--divided' : ''}}">
             <view class="growth-bar-row__head">
               <text class="growth-bar-row__date">{{item.dateText}}</text>
-              <text class="growth-bar-row__value">{{item.emotion_label || "一次温度记录"}} · {{item.intensity_level}}</text>
+              <text class="growth-bar-row__value">{{item.emotion_label || "一次温度记录"}} {{item.intensity_level}}</text>
             </view>
             <view class="growth-bar" aria-hidden="true">
               <view class="growth-bar__fill" style="width: {{item.width}}; background: var(--p3-intensity-{{item.level}});"></view>

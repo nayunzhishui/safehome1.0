@@ -11,7 +11,7 @@
       <text class="p3-notice__body">{{program.boundary_notice}}</text>
     </view>
     <view class="pd-meta">
-      <text class="p3-meta">{{program.previewLabel}}{{program.sessionCountText ? ' · ' + program.sessionCountText : ''}}</text>
+      <text class="p3-meta">{{program.previewLabel}}{{program.sessionCountText ? '，' + program.sessionCountText : ''}}</text>
       <text wx:if="{{progressText}}" class="pd-accent">{{progressText}}</text>
       <text wx:if="{{program.constructText}}" class="pd-accent" aria-label="练习主题：{{program.constructText}}">{{program.constructText}}</text>
     </view>
@@ -45,7 +45,7 @@
       <text class="p3-item-title">研究信息</text>
       <text class="p3-meta">仅研究人员可见。</text>
     </view>
-    <text class="pd-body">方案 {{program.protocol_version}} · {{program.reviewText}}</text>
+    <text class="pd-body">方案 {{program.protocol_version}}（{{program.reviewText}}）</text>
     <text class="pd-body pd-body--muted">{{program.completion_definition}}</text>
     <text wx:if="{{program.safety_note}}" class="pd-body pd-body--muted">安全门槛：{{program.safety_gate}}</text>
     <text wx:if="{{program.interpretation_boundary}}" class="pd-body pd-body--muted">{{program.interpretation_boundary}}</text>
@@ -212,7 +212,7 @@
     </view>
     <view wx:for="{{submittedEntries}}" wx:key="id" class="pd-history">
       <view class="pd-history__copy">
-        <text class="pd-history__title">{{item.sessionText}} · {{item.createdAtText}}</text>
+        <text class="pd-history__title">{{item.sessionText}}｜{{item.createdAtText}}</text>
         <text class="p3-meta pd-history__text">{{item.reflection || '已完成本节填写'}}</text>
       </view>
       <text class="pd-history__status {{item.participation_status === 'completed' || !item.participation_status ? 'pd-history__status--done' : ''}}">{{item.statusText}}</text>

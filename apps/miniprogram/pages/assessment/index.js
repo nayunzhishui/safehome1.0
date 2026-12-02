@@ -122,7 +122,7 @@ function withRowText(item) {
   const parts = [item.topic_label];
   if (item.question_count) parts.push(`${item.question_count} 项`);
   if (!item.is_enabled_for_user) parts.push("暂不开放");
-  return { ...item, row_meta: parts.join(" · "), row_scene: assessmentScene(item) };
+  return { ...item, row_meta: parts.join("，"), row_scene: assessmentScene(item) };
 }
 
 function matchesQuery(item, query) {
@@ -207,7 +207,7 @@ function formatRecentResult(item) {
     createdAtText: item.created_at ? String(item.created_at).slice(0, 16).replace("T", " ") : "时间待补充",
     worksheet_title: cleanDisplayTitle(item.worksheet_title || "测一测记录"),
     result_summary: cleanDisplayText(item.result_summary || "已保存本次填写。"),
-    row_subtitle: `${shortDate(item.created_at)}${item.result_summary ? " · " + cleanDisplayText(item.result_summary) : ""}`,
+    row_subtitle: `${shortDate(item.created_at)}${item.result_summary ? "｜" + cleanDisplayText(item.result_summary) : ""}`,
   };
 }
 

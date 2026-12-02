@@ -1,7 +1,7 @@
 <view class="home-page" role="main" aria-label="此刻">
   <view class="home-head" style="padding-top: {{heroTop}}px;">
     <text class="p3-greeting" role="heading" aria-level="1">{{greeting}}</text>
-    <text class="home-date">{{dateText}} · 此刻</text>
+    <text class="home-date">{{dateText}} 此刻</text>
   </view>
 
   <view class="home-content">
@@ -91,7 +91,7 @@
     <view class="home-footer">
       <view class="home-footer__links">
         <button class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>
-        <text class="home-footer__dot" aria-hidden="true">·</text>
+        <text class="home-footer__dot" aria-hidden="true">|</text>
         <button class="home-footer__link" bindtap="openEmergencyResources">求助资源</button>
       </view>
       <text class="home-footer__note">{{disclaimer}}心安处不提供人工值班，遇到危险请点“紧急求助”免费拨打官方热线。</text>

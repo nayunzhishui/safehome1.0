@@ -182,7 +182,7 @@
           <text class="p3-meta">只在你主动授权后发送；关闭提醒不影响训练。</text>
         </view>
       </view>
-      <text class="plan-reminder__state">{{reminder.title}} · {{reminder.text}}</text>
+      <text class="plan-reminder__state">{{reminder.title}}：{{reminder.text}}</text>
       <button wx:if="{{reminder.showRequest}}" class="p3-btn p3-btn--secondary" loading="{{requestingReminder}}" disabled="{{requestingReminder}}" bindtap="requestTrainingReminder">开启一次微信提醒</button>
       <button wx:if="{{reminder.showSettings}}" class="p3-btn p3-btn--secondary" bindtap="openNotificationSettings">前往微信设置</button>
     </view>

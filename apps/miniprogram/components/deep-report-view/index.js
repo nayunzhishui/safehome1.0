@@ -289,7 +289,7 @@ Component({
         if (pm.drainWindows.length) {
           blocks.push({
             title: "高频耗电时段",
-            lines: pm.drainWindows.flatMap((w) => wrapText(`${w.scene} · ${w.slotLabel}（${w.count} 次，中位 ${w.medianIntensity} 分）`, 28)),
+            lines: pm.drainWindows.flatMap((w) => wrapText(`${w.scene}（${w.slotLabel}）（${w.count} 次，中位 ${w.medianIntensity} 分）`, 28)),
           });
         }
         if (pm.fiveFactors.length) {
@@ -309,7 +309,7 @@ Component({
       if (!blocks.length && view.sceneTimeAvailable) {
         blocks.push({
           title: SECTION_LABELS.scene_time,
-          lines: view.sceneTimeCells.flatMap((c) => wrapText(`${c.scene} · ${c.slotLabel}：${c.count} 次，温度中位数 ${c.medianIntensity} 分`, 28)),
+          lines: view.sceneTimeCells.flatMap((c) => wrapText(`${c.scene}（${c.slotLabel}）：${c.count} 次，温度中位数 ${c.medianIntensity} 分`, 28)),
         });
       }
       if (!blocks.length) {
@@ -319,7 +319,7 @@ Component({
       drawAndExportLongImage({
         context: this,
         canvasId: "deepReportShareCanvas",
-        headerKicker: "心安处 · 个人养育压力模式图谱",
+        headerKicker: "心安处｜个人养育压力模式图谱",
         title: "个人养育压力模式图谱",
         subtitle: view.windowText,
         blocks,

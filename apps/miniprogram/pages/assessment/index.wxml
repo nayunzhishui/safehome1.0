@@ -16,7 +16,7 @@
         bindtap="switchAudience"
       >{{item.label}}</button>
     </view>
-    <text wx:if="{{!loading && !errorMessage && visibleCount}}" class="assessment-count">{{visibleCount}} 份问卷 · 按情绪反射弧的位置分组</text>
+    <text wx:if="{{!loading && !errorMessage && visibleCount}}" class="assessment-count">共 {{visibleCount}} 份自评，按日常主题分组</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取测一测内容" />

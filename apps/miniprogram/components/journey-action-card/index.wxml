@@ -1,7 +1,7 @@
 <view class="journey-action journey-action--{{variant}} journey-action--{{loading ? 'loading' : (errorMessage ? 'error' : state)}}" role="region" aria-label="{{regionAriaLabel}}">
   <view class="journey-action__head">
     <text wx:if="{{showMarker}}" class="journey-action__marker" aria-hidden="true">{{marker}}</text>
-    <text class="journey-action__kicker">{{eyebrow}}{{!loading && !errorMessage && metaText ? ' · ' + metaText : ''}}</text>
+    <text class="journey-action__kicker">{{eyebrow}}{{!loading && !errorMessage && metaText ? '｜' + metaText : ''}}</text>
     <status-pill wx:if="{{!loading && !errorMessage}}" label="{{stateLabel}}" tone="{{statusTone}}" />
   </view>
 

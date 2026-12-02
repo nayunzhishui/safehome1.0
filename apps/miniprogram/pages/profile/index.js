@@ -266,7 +266,7 @@ Page({
         user: {
           ...this.data.user,
           ...localDisplayIdentity(storedUser, DEFAULT_USER.nickname),
-          metaText: storedUser ? "已登录 · 本次暂时离线" : "登录后保存记录并同步模式图谱",
+          metaText: storedUser ? "已登录（本次暂时离线）" : "登录后保存记录并同步模式图谱",
           growthLevel: patternProgress.stageLabel,
         },
         dataClaim,

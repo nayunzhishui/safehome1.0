@@ -1,7 +1,7 @@
 <view class="deep-report">
   <view class="deep-report__preface">
     <text class="deep-report__notice">这是你近期的记录回看与模式整理，用来帮自己看清规律，不构成医学判断或疗效证明，也不能代替线下就医。</text>
-    <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况 · 查看安全指引</button>
+    <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况，查看安全指引</button>
   </view>
 
   <!-- 永不清零 3/7 次解锁进度卡 -->
@@ -20,7 +20,7 @@
   <block wx:if="{{reportView}}">
     <view class="deep-report__meta-row">
       <text wx:if="{{reportView.windowText}}" class="deep-report__window">回看时段：{{reportView.windowText}}</text>
-      <text wx:if="{{reportView.permanentlyReadable}}" class="deep-report__perm">已购快照 · 永久可读</text>
+      <text wx:if="{{reportView.permanentlyReadable}}" class="deep-report__perm">已购快照，永久可读</text>
     </view>
 
     <view wx:if="{{reportView.showSupportFirst}}" class="deep-report__section deep-report__section--support" role="alert">
@@ -46,8 +46,8 @@
             wx:key="key"
             class="deep-report__row {{index < reportView.patternMap.drainWindows.length - 1 ? 'deep-report__row--divided' : ''}}"
           >
-            <text class="deep-report__row-title">{{item.rank}} · {{item.scene}}（{{item.slotLabel}}）</text>
-            <text class="deep-report__row-meta">记录 {{item.count}} 次 · 紧绷中位数 {{item.medianIntensity}} 分</text>
+            <text class="deep-report__row-title">{{item.rank}}. {{item.scene}}（{{item.slotLabel}}）</text>
+            <text class="deep-report__row-meta">记录 {{item.count}} 次，紧绷中位数 {{item.medianIntensity}} 分</text>
           </view>
         </view>
       </view>
@@ -106,11 +106,11 @@
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
           <view wx:if="{{reportView.patternMap.week1}}" class="deep-report__route-item">
-            <text class="deep-report__route-kicker">第 1 周 · {{reportView.patternMap.week1.focusLabel}}</text>
+            <text class="deep-report__route-kicker">第 1 周：{{reportView.patternMap.week1.focusLabel}}</text>
             <text class="deep-report__body">{{reportView.patternMap.week1.action}}</text>
           </view>
           <view wx:if="{{reportView.patternMap.week2}}" class="deep-report__route-item deep-report__route-item--divided">
-            <text class="deep-report__route-kicker">第 2 周 · {{reportView.patternMap.week2.focusLabel}}</text>
+            <text class="deep-report__route-kicker">第 2 周：{{reportView.patternMap.week2.focusLabel}}</text>
             <text class="deep-report__body">{{reportView.patternMap.week2.action}}</text>
           </view>
           <text wx:if="{{reportView.patternMap.routeNote}}" class="deep-report__footnote">{{reportView.patternMap.routeNote}}</text>
@@ -133,7 +133,7 @@
           class="deep-report__row {{index < reportView.sceneWordItems.length - 1 ? 'deep-report__row--divided' : ''}}"
         >
           <text class="deep-report__row-title">{{item.scene}}</text>
-          <text class="deep-report__row-meta">{{item.emotionsText}}{{item.medianText ? ' · ' + item.medianText : ''}}</text>
+          <text class="deep-report__row-meta">{{item.emotionsText}}{{item.medianText ? '，' + item.medianText : ''}}</text>
         </view>
       </view>
     </view>
@@ -216,7 +216,7 @@
       >
         <view class="deep-report__snap-copy">
           <text class="deep-report__row-title">{{item.title}}</text>
-          <text class="deep-report__row-meta">{{item.windowText}} · 永久可回看</text>
+          <text class="deep-report__row-meta">{{item.windowText}}（永久可回看）</text>
         </view>
         <text class="deep-report__snap-action">查看</text>
       </button>

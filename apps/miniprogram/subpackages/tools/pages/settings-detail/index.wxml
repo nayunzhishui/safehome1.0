@@ -192,7 +192,7 @@
             <text class="p3-item-title">删除申请</text>
             <text class="sd-status {{item.status === 'completed' ? 'sd-status--done' : ''}}">{{item.statusLabel}}</text>
           </view>
-          <text class="p3-meta">提交于 {{item.createdDate}} · 更新于 {{item.updatedDate}}</text>
+          <text class="p3-meta">提交于 {{item.createdDate}}，更新于 {{item.updatedDate}}</text>
           <text wx:if="{{item.participant_notice}}" class="sd-card__text">{{item.participant_notice}}</text>
           <text wx:if="{{item.execution_proof_hash}}" class="p3-meta sd-proof">处理回执：{{item.execution_proof_hash}}</text>
           <button

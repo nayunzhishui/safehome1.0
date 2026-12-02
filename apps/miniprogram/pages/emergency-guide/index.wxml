@@ -23,7 +23,7 @@
       aria-label="拨打{{primary.name}}，号码{{primary.number}}"
       bindtap="dialPrimary"
     >拨打 {{primary.number}}</button>
-    <text class="emergency-cta__meta">{{primary.name}} · {{primary.hours}}</text>
+    <text class="emergency-cta__meta">{{primary.name}}（{{primary.hours}}）</text>
   </view>
 
   <view class="emergency-section">

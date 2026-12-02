@@ -197,7 +197,7 @@ function buildScaleGuideObject(rawItem, worksheetId, stage, api) {
   return {
     explainerId: (fallback && fallback.id) || worksheetId || "scale",
     videoUrl: pickPlayableVideoUrl(rawItem, api),
-    title: isResult ? `看结果前先花 1 分钟 · ${cleanTitle}` : `作答前先了解 · ${cleanTitle}`,
+    title: isResult ? `看结果前先花 1 分钟：${cleanTitle}` : `作答前先了解：${cleanTitle}`,
     durationLabel,
     steps,
     writingPrompt,

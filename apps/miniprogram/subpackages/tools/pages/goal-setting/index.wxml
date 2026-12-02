@@ -81,7 +81,7 @@
         bindinput="onTextInput"
         data-key="smartGoal"
       />
-      <text class="p3-field__hint">具体场景 · 一个做法 · 次数</text>
+      <text class="p3-field__hint">具体场景、一个做法与次数</text>
     </view>
   </view>
 

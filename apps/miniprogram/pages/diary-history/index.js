@@ -29,7 +29,7 @@ function normalizeIntensity(value) {
 function emotionText(item) {
   const parent = item.parent_emotion ? `我：${displayEmotions(item.parent_emotion)}` : "";
   const child = item.child_emotion ? `孩子：${displayEmotions(item.child_emotion)}` : "";
-  return [parent, child].filter(Boolean).join(" · ") || "情绪待补充";
+  return [parent, child].filter(Boolean).join(" / ") || "情绪待补充";
 }
 
 function formatRecord(item) {

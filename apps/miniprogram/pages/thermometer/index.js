@@ -47,7 +47,7 @@ function recordMeta(item) {
   if (item.valence_level) parts.push(`愉悦 ${item.valence_level}`);
   if (item.arousal_level) parts.push(`唤起 ${item.arousal_level}`);
   if (item.control_level) parts.push(`可控 ${item.control_level}`);
-  return parts.join(" · ");
+  return parts.join("，");
 }
 
 function todayKey() {
