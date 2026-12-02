@@ -42,6 +42,7 @@ const PRESET_NEW_ROLES = [
 ] as const;
 
 const MIN_PCT = 5;
+const MAX_SLICES = 7;
 
 /** Guarantee integer percentages always sum to exactly 100 with every slice >= MIN_PCT. */
 export function rebalanceSlices(slices: PieSlice[], lockedId?: string, targetPct?: number): PieSlice[] {
@@ -168,6 +169,7 @@ export function ValuePieWorkshop({
   const [pulledSliceId, setPulledSliceId] = useState<string | null>("mother");
   const [livePullOffsets, setLivePullOffsets] = useState<Record<string, number>>({});
   const [customSliceName, setCustomSliceName] = useState("");
+  const [sliceNotice, setSliceNotice] = useState("");
 
   // Merge mode state
   const [mergeMode, setMergeMode] = useState(false);
@@ -238,20 +240,15 @@ export function ValuePieWorkshop({
   );
 
   function toggleMergePick(sliceId: string) {
-    setMergeSelectedIds((prev) => {
-      if (prev.includes(sliceId)) {
-        const next = prev.filter((id) => id !== sliceId);
-        setMergeName("");
-        return next;
-      }
-      const next = prev.length >= 2 ? [prev[1], sliceId] : [...prev, sliceId];
-      if (next.length === 2) {
-        const a = currentSlices.find((s) => s.id === next[0]);
-        const b = currentSlices.find((s) => s.id === next[1]);
-        if (a && b) setMergeName(`${a.label}与${b.label}`.slice(0, 12));
-      }
-      return next;
-    });
+    const next = mergeSelectedIds.includes(sliceId)
+      ? mergeSelectedIds.filter((id) => id !== sliceId)
+      : mergeSelectedIds.length >= 2
+        ? [mergeSelectedIds[1], sliceId]
+        : [...mergeSelectedIds, sliceId];
+    setMergeSelectedIds(next);
+    const first = currentSlices.find((slice) => slice.id === next[0]);
+    const second = currentSlices.find((slice) => slice.id === next[1]);
+    setMergeName(first && second ? `${first.label}与${second.label}`.slice(0, 12) : "");
   }
 
   function handleSlicePointerDown(
@@ -365,7 +362,15 @@ export function ValuePieWorkshop({
   function addPieSlice(label: string) {
     const trimmed = label.trim();
     if (!trimmed) return;
-    if (currentSlices.some((s) => s.label === trimmed)) return;
+    if (currentSlices.length >= MAX_SLICES) {
+      setSliceNotice("最多切分 7 块角色，可先合并或删去一块再添加。");
+      return;
+    }
+    if (currentSlices.some((s) => s.label === trimmed)) {
+      setSliceNotice("这一块已经在圆盘里了，可以直接调整它的比例。");
+      return;
+    }
+    setSliceNotice("");
     const nextColor = PIE_SLICE_PALETTE[currentSlices.length % PIE_SLICE_PALETTE.length];
     const newId = `slice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const carvePct = Math.min(18, Math.max(10, Math.round(100 / (currentSlices.length + 1))));
@@ -379,6 +384,7 @@ export function ValuePieWorkshop({
 
   function removePieSlice(id: string) {
     if (currentSlices.length <= 2) return;
+    setSliceNotice("");
     setCurrentSlices((prev) => rebalanceSlices(prev.filter((s) => s.id !== id)));
     if (pulledSliceId === id) setPulledSliceId(null);
   }
@@ -389,6 +395,7 @@ export function ValuePieWorkshop({
     const first = currentSlices.find((s) => s.id === firstId);
     const second = currentSlices.find((s) => s.id === secondId);
     if (!first || !second) return;
+    setSliceNotice("");
     const label = mergeName.trim() || `${first.label}与${second.label}`.slice(0, 12);
     const combinedPct = first.pct + second.pct;
     const mergedId = `merged-${Date.now()}`;
@@ -425,6 +432,7 @@ export function ValuePieWorkshop({
             aria-pressed={pieMode === "now"}
             onClick={() => {
               onChangePieMode("now");
+              setSliceNotice("");
               setMergeMode(false);
               setMergeSelectedIds([]);
             }}
@@ -437,6 +445,7 @@ export function ValuePieWorkshop({
             aria-pressed={pieMode === "ease"}
             onClick={() => {
               onChangePieMode("ease");
+              setSliceNotice("");
               setMergeMode(false);
               setMergeSelectedIds([]);
             }}
@@ -538,7 +547,7 @@ export function ValuePieWorkshop({
                     fill="var(--cp-surface)"
                     stroke="var(--cp-primary)"
                     strokeWidth="2"
-                    aria-label={`拖动调整${slice.label}边界`}
+                    aria-hidden="true"
                     onPointerDown={(e) => handleBoundaryPointerDown(e, slice.index)}
                   />
                 ))}
@@ -571,7 +580,7 @@ export function ValuePieWorkshop({
                       {slice.pct}%
                     </span>
                   </div>
-                  <div className="cp-row" style={{ gap: 4 }}>
+                  <div className="cp-row cp-pie-slice-actions">
                     {mergeMode ? (
                       <button
                         type="button"
@@ -757,6 +766,7 @@ export function ValuePieWorkshop({
             </div>
           </div>
         )}
+        {sliceNotice && <p className="cp-topic-slice-notice" role="status">{sliceNotice}</p>}
       </div>
     </section>
   );

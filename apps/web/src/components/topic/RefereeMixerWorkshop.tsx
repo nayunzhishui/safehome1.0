@@ -209,6 +209,7 @@ export function RefereeMixerWorkshop({
             key={preset}
             type="button"
             className={`cp-pill${quote === preset ? " is-active" : ""}`}
+            aria-pressed={quote === preset}
             onClick={() => onChangeQuote(preset)}
           >
             {preset.slice(0, 14)}…
@@ -359,7 +360,9 @@ export function RefereeMixerWorkshop({
             if (!externalized && next <= 6) {
               setExternalized(true);
             }
-            onChangeReply(generateRefereeReply(next));
+            if (!reply.trim() || reply.trim() === generateRefereeReply(volume)) {
+              onChangeReply(generateRefereeReply(next));
+            }
           }}
         />
         <div className="cp-row-between cp-help">
@@ -390,6 +393,7 @@ export function RefereeMixerWorkshop({
               key={choice}
               type="button"
               className={`cp-pill${reply === choice ? " is-active" : ""}`}
+              aria-pressed={reply === choice}
               onClick={() => onChangeReply(choice)}
             >
               备选 {idx + 1}：{choice.slice(0, 12)}…

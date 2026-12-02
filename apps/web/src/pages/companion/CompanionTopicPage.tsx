@@ -29,7 +29,7 @@ import {
   type WorkshopCloudPatch,
   usePerfectionismCloudSync,
 } from "../../components/topic/perfectionismCloudSync";
-import { AppLink, useLocationState } from "../../router";
+import { AppLink, navigate, useLocationState } from "../../router";
 import {
   getPhraseLibrary,
   requestWritingFeedback,
@@ -39,6 +39,8 @@ import {
 
 type WorkshopKey = "pie" | "referee" | "experiment" | "up" | "phrases";
 
+const WORKSHOP_KEYS: WorkshopKey[] = ["pie", "referee", "experiment", "up", "phrases"];
+
 const PIE_SNAPSHOT_KEY = "safehome:web:topicPieSnapshots";
 const TONIGHT_PHRASE_KEY = "safehome:web:tonightPhrases";
 const TOPIC_LOGS_KEY = "safehome:web:topicPracticeLogs";
@@ -46,7 +48,6 @@ const TOPIC_LOGS_KEY = "safehome:web:topicPracticeLogs";
 const WORKSHOP_META: Record<
   WorkshopKey,
   {
-    index: string;
     label: string;
     scene: string;
     guideTitle: string;
@@ -57,7 +58,6 @@ const WORKSHOP_META: Record<
   }
 > = {
   pie: {
-    index: "01",
     label: "自我价值饼图",
     scene: "养育完美主义",
     guideTitle: "自我价值饼图 · 看看日常角色占比",
@@ -71,7 +71,6 @@ const WORKSHOP_META: Record<
     writeInstruction: "在右侧写下 1–2 句：拉出某块或切开新块时你注意到了什么？今晚想先给哪一小块留 5 分钟？",
   },
   referee: {
-    index: "02",
     label: "内在裁判调音台",
     scene: "自责内疚",
     guideTitle: "内在裁判调音台 · 三步调小苛责音量",
@@ -85,7 +84,6 @@ const WORKSHOP_META: Record<
     writeInstruction: "在右侧微调那句给自己的友善回应，写完即可获得即时回应并可选语音朗读。",
   },
   experiment: {
-    index: "03",
     label: "微瑕实验对照尺",
     scene: "养育完美主义",
     guideTitle: "微瑕实验对照尺 · 安全对照担心与实际",
@@ -99,7 +97,6 @@ const WORKSHOP_META: Record<
     writeInstruction: "在右侧填完「担心会发生」和「实际发生了」两行，看看两行文字之间的真实落差。",
   },
   up: {
-    index: "04",
     label: "先降温，再对自己说",
     scene: "情绪失控",
     guideTitle: "先降温再书写 · 身体稳住后再安慰自己",
@@ -113,7 +110,6 @@ const WORKSHOP_META: Record<
     writeInstruction: "在左侧完成降温与翻卡书写，右侧可顺手补充一句具体情境后获取即时回应。",
   },
   phrases: {
-    index: "05",
     label: "气话换法翻卡",
     scene: "亲子沟通",
     guideTitle: "气话换法翻卡 · 先停三秒换一句顺口的话",
@@ -214,7 +210,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   );
 
   // --- First-screen collapsible reference example & bottom extended scale drawer ---
-  const [showWritingExample, setShowWritingExample] = useState<boolean>(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [extendedGuideOpen, setExtendedGuideOpen] = useState<boolean>(false);
   const [extendedScaleId, setExtendedScaleId] = useState<ExtendedGuideId>("burnout");
 
@@ -248,10 +244,17 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   // --- Right Pane: Shared Note + Backend Writing Feedback ---
   const [noteText, setNoteText] = useState("");
   const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState("");
   const [feedbackResult, setFeedbackResult] = useState<WritingFeedbackResponse | null>(null);
   const [feedbackSavedAt, setFeedbackSavedAt] = useState("");
   const [qualityGateActive, setQualityGateActive] = useState(false);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const submitSeqRef = useRef(0);
+  const activeWorkshopRef = useRef(activeWorkshop);
+
+  useEffect(() => {
+    activeWorkshopRef.current = activeWorkshop;
+  }, [activeWorkshop]);
 
   // --- 与小程序云同步（BE-16）：登录后拉取并合并，编辑停稳后写回 ---
   const applyCloudPatch = useCallback((patch: WorkshopCloudPatch) => {
@@ -273,7 +276,15 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   );
 
   useEffect(() => {
+    if (initialWorkshop === activeWorkshopRef.current) return;
+    activeWorkshopRef.current = initialWorkshop;
+    submitSeqRef.current += 1;
     setActiveWorkshop(initialWorkshop);
+    setFeedbackLoading(false);
+    setFeedbackResult(null);
+    setFeedbackError("");
+    setQualityGateActive(false);
+    setGuideOpen(false);
   }, [initialWorkshop]);
 
   useEffect(() => {
@@ -311,10 +322,49 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   }
 
   function switchWorkshop(next: WorkshopKey) {
+    activeWorkshopRef.current = next;
+    submitSeqRef.current += 1;
     setActiveWorkshop(next);
+    setFeedbackLoading(false);
     setFeedbackResult(null);
+    setFeedbackError("");
     setQualityGateActive(false);
-    setShowWritingExample(false);
+    setGuideOpen(false);
+    const params = new URLSearchParams(location.search);
+    if (next === "pie") params.delete("workshop");
+    else params.set("workshop", next);
+    const search = params.toString();
+    navigate(`${location.pathname}${search ? `?${search}` : ""}${location.hash}`, {
+      replace: true,
+      preserveScroll: true,
+    });
+  }
+
+  function handleWorkshopKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, key: WorkshopKey) {
+    const index = WORKSHOP_KEYS.indexOf(key);
+    let nextIndex: number;
+    switch (event.key) {
+      case "ArrowRight":
+      case "ArrowDown":
+        nextIndex = (index + 1) % WORKSHOP_KEYS.length;
+        break;
+      case "ArrowLeft":
+      case "ArrowUp":
+        nextIndex = (index - 1 + WORKSHOP_KEYS.length) % WORKSHOP_KEYS.length;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = WORKSHOP_KEYS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const next = WORKSHOP_KEYS[nextIndex];
+    switchWorkshop(next);
+    document.getElementById(`cp-ws-tab-${next}`)?.focus();
   }
 
   function savePieSnapshot(note: string) {
@@ -371,6 +421,9 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   }
 
   async function handleSubmitWorkshop(forceBypassQuality = false) {
+    if (feedbackLoading) return;
+    const reqSeq = ++submitSeqRef.current;
+    const submittedWorkshop = activeWorkshop;
     const text = composePrimarySubmissionText();
     const moodScore =
       activeWorkshop === "up"
@@ -388,26 +441,6 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       );
     }
 
-    setFeedbackLoading(true);
-    const res = await requestWritingFeedback({
-      text,
-      scene: activeMeta.scene,
-      mood_score: moodScore,
-      context: { workshop: activeWorkshop },
-    });
-    setFeedbackLoading(false);
-
-    const savedAt = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
-    setFeedbackResult(res);
-    setFeedbackSavedAt(savedAt);
-
-    const shouldGate =
-      !forceBypassQuality &&
-      !res.crisis_intercept &&
-      Boolean(res.quality_check?.needs_gentle_followup) &&
-      (noteText.trim().length > 0 || activeWorkshop === "experiment" || activeWorkshop === "up");
-    setQualityGateActive(shouldGate);
-
     const existingLogs = loadJsonStorage<Array<Record<string, string>>>(TOPIC_LOGS_KEY, [], ownerUserId);
     const nextLogs = [
       {
@@ -419,48 +452,70 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       ...existingLogs,
     ].slice(0, 12);
     saveJsonStorage(TOPIC_LOGS_KEY, nextLogs, ownerUserId);
+
+    setFeedbackLoading(true);
+    setFeedbackError("");
+    setFeedbackResult(null);
+    setQualityGateActive(false);
+    try {
+      const res = await requestWritingFeedback({
+        text,
+        scene: activeMeta.scene,
+        mood_score: moodScore,
+        context: { workshop: submittedWorkshop },
+      });
+      if (reqSeq !== submitSeqRef.current || activeWorkshopRef.current !== submittedWorkshop) return;
+
+      const savedAt = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+      setFeedbackResult(res);
+      setFeedbackSavedAt(savedAt);
+      setQualityGateActive(
+        !forceBypassQuality &&
+        !res.crisis_intercept &&
+        Boolean(res.quality_check?.needs_gentle_followup) &&
+        (noteText.trim().length > 0 || submittedWorkshop === "experiment" || submittedWorkshop === "up"),
+      );
+    } catch {
+      if (reqSeq === submitSeqRef.current && activeWorkshopRef.current === submittedWorkshop) {
+        setFeedbackError("暂时未能生成即时回应，你的观察已保存在本机，可稍后重试。");
+      }
+    } finally {
+      if (reqSeq === submitSeqRef.current) setFeedbackLoading(false);
+    }
   }
 
   return (
     <CompanionShell
-      title="松动完美 · 专题交互工坊"
-      subtitle="保留用心，松动自我苛责 · 左侧动手体验 + 右侧轻量书写与即时回应"
+      title="松动完美工坊"
+      subtitle="高标准不是错，耗电的是把价值绑死在每件小事上。左侧动手体验，右侧记下 1–2 句即刻收到温和回应。"
     >
       {/* Top Topic Header */}
-      <section className="cp-topic-hero" aria-label="专题概览">
-        <div>
-          <h2 className="cp-topic-title">高标准不是错，耗电的是把价值绑死在每件小事上</h2>
-          <p className="cp-topic-lead">
-            挑一个此刻最顺手的交互工坊动手体验，写下 1–2 句即可在原地收到温和回应。
-          </p>
-          <p className="cp-topic-sync" role="status" aria-live="polite">
-            {SYNC_STATUS_TEXT[syncStatus]}
-            {syncStatus === "guest" ? (
-              <>
-                {" "}
-                <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-text-link">
-                  去登录
-                </AppLink>
-              </>
-            ) : null}
-          </p>
-        </div>
-      </section>
+      <div className="cp-topic-sync-bar" role="status" aria-live="polite">
+        <span className="cp-topic-sync-text">{SYNC_STATUS_TEXT[syncStatus]}</span>
+        {syncStatus === "guest" ? (
+          <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-text-link">
+            去登录
+          </AppLink>
+        ) : null}
+      </div>
 
       {/* 5 Workshop Tabs */}
       <div className="cp-workshop-switcher" role="tablist" aria-label="切换松动完美交互工坊">
-        {(["pie", "referee", "experiment", "up", "phrases"] as WorkshopKey[]).map((key) => {
+        {WORKSHOP_KEYS.map((key) => {
           const meta = WORKSHOP_META[key];
           return (
             <button
               key={key}
               type="button"
               role="tab"
+              id={`cp-ws-tab-${key}`}
+              aria-controls="cp-ws-tabpanel"
               aria-selected={activeWorkshop === key}
+              tabIndex={activeWorkshop === key ? 0 : -1}
               className={`cp-workshop-tab${activeWorkshop === key ? " is-active" : ""}`}
               onClick={() => switchWorkshop(key)}
+              onKeyDown={(event) => handleWorkshopKeyDown(event, key)}
             >
-              <span>{meta.index}</span>
               <span>{meta.label}</span>
             </button>
           );
@@ -468,47 +523,40 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       </div>
 
       {/* Top 3-Sentence Quick-Start Guide (Collapsible Writing Reference Examples) */}
-      <section className="cp-guide-box" aria-label="3 句话开练提示">
-        <div className="cp-row-between" style={{ gap: 12 }}>
-          <div className="cp-stack-sm" style={{ gap: 2 }}>
-            <span className="cp-kicker" style={{ marginBottom: 0 }}>
-              3 句话开练提示 · {activeMeta.label}
-            </span>
-            <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
-              {activeMeta.guideTitle}
-            </strong>
-          </div>
-          <button
-            type="button"
-            className="cp-btn cp-btn-ghost cp-btn-sm"
-            aria-expanded={showWritingExample}
-            onClick={() => setShowWritingExample((prev) => !prev)}
-          >
-            {showWritingExample ? "收起填写参考示例" : "查看填写参考示例"}
-          </button>
-        </div>
+      <details
+        key={activeWorkshop}
+        className="cp-guide-details"
+        open={guideOpen}
+        onToggle={(event) => setGuideOpen(event.currentTarget.open)}
+      >
+        <summary className="cp-guide-details-summary">
+          <span>不知道怎么开始？查看「{activeMeta.label}」3 步指引与填写示例</span>
+          <svg className="cp-topic-guide-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="m5 7.5 5 5 5-5" />
+          </svg>
+        </summary>
+        <div className="cp-stack-sm cp-topic-guide-body">
+          <strong className="cp-topic-guide-title">{activeMeta.guideTitle}</strong>
+          <ol className="cp-step-list">
+            {activeMeta.steps.slice(0, 3).map((step, i) => (
+              <li key={`${activeWorkshop}-step-${i}`} className="cp-step-item">
+                <span className="cp-step-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+                <span className="cp-topic-guide-step">{step}</span>
+              </li>
+            ))}
+          </ol>
 
-        <ol className="cp-step-list">
-          {activeMeta.steps.slice(0, 3).map((step, i) => (
-            <li key={`${activeWorkshop}-step-${i}`} className="cp-step-item">
-              <span className="cp-step-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-              <span style={{ fontSize: "var(--cp-text-meta)", lineHeight: "var(--cp-lh-meta)" }}>{step}</span>
-            </li>
-          ))}
-        </ol>
-
-        {showWritingExample && (
           <div className="cp-stack-sm">
             <div className="cp-guide-compare">
               <div className="cp-guide-col">
                 <span className="cp-help">偏笼统的写法</span>
-                <span style={{ color: "var(--cp-muted)" }}>{activeMeta.vagueExample}</span>
+                <span className="cp-topic-muted">{activeMeta.vagueExample}</span>
               </div>
               <div className="cp-guide-col">
-                <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+                <span className="cp-help cp-topic-example-label">
                   具体可用的写法
                 </span>
-                <span style={{ color: "var(--cp-ink)" }}>{activeMeta.concreteExample}</span>
+                <span className="cp-topic-example-text">{activeMeta.concreteExample}</span>
               </div>
             </div>
             <div className="cp-guide-prompt cp-row-between">
@@ -517,7 +565,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 type="button"
                 className="cp-btn cp-btn-ghost cp-btn-sm"
                 onClick={() => {
-                  setShowWritingExample(false);
+                  setGuideOpen(false);
                   noteInputRef.current?.focus();
                 }}
               >
@@ -525,11 +573,11 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
               </button>
             </div>
           </div>
-        )}
-      </section>
+        </div>
+      </details>
 
       {/* Dual-Pane Workspace */}
-      <div className="cp-topic-workspace">
+      <div className="cp-topic-workspace" id="cp-ws-tabpanel" role="tabpanel" aria-labelledby={`cp-ws-tab-${activeWorkshop}`}>
         {/* LEFT PANE: Dedicated Interactive Workshop */}
         <div className="cp-stack">
           {activeWorkshop === "pie" && (
@@ -611,7 +659,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
           <div>
             <span className="cp-kicker">轻量书写 · 1 至 3 句即可</span>
             <h3 className="cp-card-title">记下此刻的一点观察</h3>
-            <p className="cp-help" style={{ marginTop: 4 }}>
+            <p className="cp-help cp-topic-writing-help">
               写完即可在原地看到镜映、模式命名与紧接一步 2 分钟小动作，并支持轻声语音播报。
             </p>
           </div>
@@ -623,8 +671,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
               </label>
               <textarea
                 id="referee-reply-edit"
-                className="cp-textarea"
-                style={{ minHeight: 84 }}
+                className="cp-textarea cp-topic-reply-input"
                 value={refereeCustomReply}
                 onChange={(e) => setRefereeCustomReply(e.target.value)}
               />
@@ -664,10 +711,10 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
 
           {activeWorkshop === "up" && (
             <div className="cp-card-soft cp-stack-sm">
-              <span className="cp-help" style={{ color: "var(--cp-primary)", fontWeight: 600 }}>
+              <span className="cp-help cp-topic-preview-label">
                 当前自我关怀记录预览
               </span>
-              <p className="cp-help" style={{ color: "var(--cp-ink-soft)" }}>
+              <p className="cp-help cp-topic-preview-text">
                 {flippedToSelf && (selfNotice || selfKind)
                   ? `看见：${selfNotice || "已标注情绪温度"} · 给自己：${selfKind || "待微调"}`
                   : "完成左侧翻卡后，你写给自己的三句话会自动汇总到这里一起保存。"}
@@ -710,6 +757,19 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
           </button>
 
           {/* Backend-first + Local-fallback Writing Feedback Panel with Optional Voice Readout */}
+          {feedbackError && (
+            <div className="cp-topic-feedback-error" role="status">
+              <p>{feedbackError}</p>
+              <button
+                type="button"
+                className="cp-btn cp-btn-outline cp-btn-sm"
+                disabled={feedbackLoading}
+                onClick={() => void handleSubmitWorkshop(false)}
+              >
+                重试
+              </button>
+            </div>
+          )}
           <WritingFeedbackPanel
             result={feedbackResult}
             savedAt={feedbackSavedAt}
@@ -730,12 +790,12 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 {pieSnapshots.slice(0, 3).map((snap) => (
                   <div key={snap.id} className="cp-timeline-item">
                     <div>
-                      <strong style={{ fontSize: "var(--cp-text-meta)" }}>{snap.modeLabel}</strong>
-                      <p className="cp-help" style={{ marginTop: 2 }}>
+                      <strong className="cp-topic-snapshot-title">{snap.modeLabel}</strong>
+                      <p className="cp-help cp-topic-snapshot-summary">
                         {snap.summary}
                       </p>
                       {snap.note && (
-                        <p style={{ margin: "4px 0 0", fontSize: "var(--cp-text-meta)", color: "var(--cp-ink-soft)" }}>
+                        <p className="cp-topic-snapshot-note">
                           {snap.note}
                         </p>
                       )}
@@ -786,7 +846,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       </details>
 
       <p className="cp-boundary-note">
-        本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时点击顶栏「免费紧急求助」。
+        本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时打开「<AppLink to="/emergency" className="cp-foot-risk-link">免费紧急求助</AppLink>」。
       </p>
     </CompanionShell>
   );

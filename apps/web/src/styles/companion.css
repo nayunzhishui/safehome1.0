@@ -1348,17 +1348,25 @@ h2.cp-card-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
-  padding: 12px 0;
+  padding: 10px 0;
   border-top: 1px solid var(--cp-line);
   border-bottom: 1px solid var(--cp-line);
 }
 
+.cp-pie-summary-row > .cp-help {
+  flex: 1 1 220px;
+}
+
+.cp-pie-summary-row > .cp-btn {
+  flex-shrink: 0;
+}
+
 .cp-pie-stage {
   display: grid;
-  grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(210px, 232px) minmax(0, 1fr);
+  gap: 20px;
   align-items: center;
   padding: 4px 0;
 }
@@ -1370,8 +1378,8 @@ h2.cp-card-title {
 }
 
 .cp-pie-svg {
-  width: 256px;
-  height: 256px;
+  width: 224px;
+  height: 224px;
   overflow: visible;
   touch-action: none;
   user-select: none;
@@ -3860,11 +3868,178 @@ h2.cp-card-title {
 }
 
 /* 松动完美工坊云同步状态与底部折叠导览 */
-.cp-topic-sync {
-  margin: 8px 0 0;
-  font-size: 14px;
-  line-height: 1.6;
+.cp-topic-sync-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  line-height: var(--cp-lh-meta);
   color: var(--cp-muted);
+}
+
+.cp-topic-sync-bar .cp-text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+.cp-boundary-note .cp-foot-risk-link {
+  display: inline;
+  padding: 2px 0;
+}
+
+.cp-pie-slice-row .cp-row-between {
+  gap: 8px;
+}
+
+.cp-pie-slice-actions {
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cp-pie-slice-actions .cp-btn-sm {
+  padding: 0 8px;
+  min-width: 44px;
+}
+
+.cp-guide-details {
+  border-block: 1px solid var(--cp-line);
+}
+
+.cp-guide-details-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cp-space-3);
+  min-height: 44px;
+  padding-block: var(--cp-space-2);
+  color: var(--cp-ink-soft);
+  font-size: var(--cp-text-body);
+  line-height: var(--cp-lh-body);
+  cursor: pointer;
+  list-style: none;
+}
+
+.cp-guide-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cp-guide-details-summary:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.cp-topic-guide-chevron {
+  width: var(--cp-space-5);
+  height: var(--cp-space-5);
+  flex-shrink: 0;
+  stroke: var(--cp-primary);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s ease;
+}
+
+.cp-guide-details[open] > .cp-guide-details-summary .cp-topic-guide-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-topic-guide-chevron {
+    transition: none;
+  }
+}
+
+.cp-topic-guide-body {
+  padding-block: var(--cp-space-3) var(--cp-space-4);
+}
+
+.cp-topic-guide-title {
+  color: var(--cp-ink);
+  font-size: var(--cp-text-body);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-topic-guide-step,
+.cp-topic-snapshot-title {
+  font-size: var(--cp-text-meta);
+  line-height: var(--cp-lh-meta);
+}
+
+.cp-topic-muted {
+  color: var(--cp-muted);
+}
+
+.cp-topic-example-label,
+.cp-topic-preview-label {
+  color: var(--cp-primary);
+}
+
+.cp-topic-preview-label {
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-topic-example-text {
+  color: var(--cp-ink);
+}
+
+.cp-topic-writing-help {
+  margin-top: var(--cp-space-1);
+}
+
+.cp-topic-reply-input {
+  min-height: 84px;
+}
+
+.cp-topic-workspace .cp-range {
+  min-height: 44px;
+}
+
+.cp-topic-preview-text {
+  color: var(--cp-ink-soft);
+}
+
+.cp-topic-snapshot-summary {
+  margin-top: 2px;
+}
+
+.cp-topic-snapshot-note {
+  margin: var(--cp-space-1) 0 0;
+  color: var(--cp-ink-soft);
+  font-size: var(--cp-text-meta);
+}
+
+.cp-topic-feedback-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cp-space-3);
+  padding: var(--cp-space-4);
+  background: var(--cp-warm-bg);
+  border: 1px solid var(--cp-warm-line);
+  border-radius: var(--cp-space-2);
+  color: var(--cp-warm-ink);
+  font-size: var(--cp-text-body);
+  line-height: var(--cp-lh-body);
+}
+
+.cp-topic-feedback-error p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.cp-topic-feedback-error button {
+  min-height: 44px;
+}
+
+.cp-topic-slice-notice {
+  margin: 0;
+  color: var(--cp-warm-ink);
+  font-size: var(--cp-text-body);
+  line-height: var(--cp-lh-body);
 }
 
 .cp-topic-extend {

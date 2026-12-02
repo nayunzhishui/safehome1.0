@@ -83,13 +83,7 @@ export function CoolingCompassionWorkshop({
       return;
     }
     breathTimerRef.current = window.setInterval(() => {
-      setBreathLeft((prev) => {
-        if (prev <= 1) {
-          setBreathRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setBreathLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => {
       if (breathTimerRef.current !== null) {
@@ -100,6 +94,10 @@ export function CoolingCompassionWorkshop({
   }, [breathRunning]);
 
   useEffect(() => {
+    if (breathRunning && breathLeft === 0) setBreathRunning(false);
+  }, [breathRunning, breathLeft]);
+
+  useEffect(() => {
     if (!groundRunning) {
       if (groundTimerRef.current !== null) {
         window.clearInterval(groundTimerRef.current);
@@ -108,13 +106,7 @@ export function CoolingCompassionWorkshop({
       return;
     }
     groundTimerRef.current = window.setInterval(() => {
-      setGroundLeft((prev) => {
-        if (prev <= 1) {
-          setGroundRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setGroundLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => {
       if (groundTimerRef.current !== null) {
@@ -123,6 +115,10 @@ export function CoolingCompassionWorkshop({
       }
     };
   }, [groundRunning]);
+
+  useEffect(() => {
+    if (groundRunning && groundLeft === 0) setGroundRunning(false);
+  }, [groundRunning, groundLeft]);
 
   const breathPhase = useMemo(() => {
     if (!breathRunning && breathLeft === 30) {
@@ -171,7 +167,7 @@ export function CoolingCompassionWorkshop({
         <input
           id="up-temp"
           type="range"
-          min={1}
+          min={0}
           max={10}
           step={1}
           value={upTemp}
@@ -179,7 +175,7 @@ export function CoolingCompassionWorkshop({
           onChange={(e) => onChangeUpTemp(Number(e.target.value))}
         />
         <div className="cp-row-between cp-help">
-          <span>1 · 较平稳</span>
+          <span>0 · 平稳</span>
           <span>5 · 有点绷紧</span>
           <span>8–10 · 先着陆暂停</span>
         </div>
@@ -384,6 +380,8 @@ export function CoolingCompassionWorkshop({
                     key={preset}
                     type="button"
                     className={`cp-pill${friendText === preset ? " is-active" : ""}`}
+                    aria-pressed={friendText === preset}
+                    disabled={flippedToSelf}
                     onClick={() => onChangeFriendText(preset)}
                   >
                     参考 {idx + 1}：{preset.slice(0, 13)}…
@@ -393,6 +391,7 @@ export function CoolingCompassionWorkshop({
 
               <textarea
                 id="friend-comfort"
+                disabled={flippedToSelf}
                 className="cp-textarea"
                 style={{ minHeight: 82 }}
                 value={friendText}
@@ -406,6 +405,7 @@ export function CoolingCompassionWorkshop({
                   type="button"
                   className="cp-btn cp-btn-secondary cp-btn-sm"
                   onClick={handleTriggerFlipToSelf}
+                  disabled={flippedToSelf}
                 >
                   翻看背面送给自己 ↻
                 </button>
@@ -422,6 +422,7 @@ export function CoolingCompassionWorkshop({
                   type="button"
                   className="cp-btn cp-btn-ghost cp-btn-sm"
                   onClick={() => onFlipToSelf(false)}
+                  disabled={!flippedToSelf}
                 >
                   翻回正面修改
                 </button>
@@ -433,6 +434,7 @@ export function CoolingCompassionWorkshop({
                 </label>
                 <input
                   id="up-card-notice"
+                  disabled={!flippedToSelf}
                   type="text"
                   className="cp-input"
                   value={selfNotice}
@@ -447,6 +449,7 @@ export function CoolingCompassionWorkshop({
                 </label>
                 <input
                   id="up-card-common"
+                  disabled={!flippedToSelf}
                   type="text"
                   className="cp-input"
                   value={selfCommon}
@@ -460,6 +463,7 @@ export function CoolingCompassionWorkshop({
                 </label>
                 <textarea
                   id="up-card-kind"
+                  disabled={!flippedToSelf}
                   className="cp-textarea"
                   style={{ minHeight: 74 }}
                   value={selfKind}
