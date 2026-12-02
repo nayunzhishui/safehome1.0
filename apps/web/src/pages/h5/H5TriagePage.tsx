@@ -34,7 +34,7 @@ const SLIDER_COMMIT_KEYS = new Set([
 function tempMoodLabel(value: number): string {
   if (value <= 3) return "平稳蓄力";
   if (value <= 7) return "紧绷升温";
-  return "临近顶不住 · 优先稳住身体";
+  return "临近顶不住，优先稳住身体";
 }
 
 function resolveInitialClusterId(search: string, clusters: readonly TriageClusterItem[]): string {
@@ -148,7 +148,7 @@ export function H5TriagePage() {
       : `轻轻呼气（${BREATH_CYCLE - phaseSec} 秒）`
     : breathCompleted
       ? "已完成 60 秒呼气，肩膀可以放下来一点"
-      : "吸气 4 秒 · 缓慢呼气 6 秒";
+      : "吸气 4 秒，缓慢呼气 6 秒";
   const breathPercent = breathRunning
     ? isInhale
       ? Math.round(((phaseSec + 1) / 4) * 100)
@@ -222,18 +222,18 @@ export function H5TriagePage() {
           <AppLink className="h5-back-link" to="/">
             ← 返回首页
           </AppLink>
-          <span className="h5-brand-pill">心安处 · 此刻</span>
+          <span className="h5-brand-pill">心安处</span>
           <AppLink className="h5-risk-link" to="/emergency">
-            免费求助
+            紧急求助
           </AppLink>
         </header>
 
         {/* 任意簇 >= 8 分：顶部挂载永久免费安全直达条 */}
         {tempCommitted && temperature >= 8 ? (
-          <section className="h5-risk-banner" role="region" aria-label="免费安全求助直达">
+          <section className="h5-risk-banner" role="region" aria-label="紧急安全求助直达">
             <div className="h5-risk-banner-copy">
               <strong>此刻压力已经很高，先把安全放在第一位</strong>
-              <p>如果快撑不住或家里出现安全风险，免费官方热线 24 小时可拨打，无需登录。</p>
+              <p>如果快撑不住或家里出现安全风险，官方求助热线 24 小时可拨打，无需登录。</p>
             </div>
             <AppLink className="h5-risk-btn" to="/emergency">
               打开 12356 / 120 / 110 / 12338
@@ -243,7 +243,7 @@ export function H5TriagePage() {
 
         <main id="main-content" className="h5-main">
           <section className="h5-head">
-            <p className="h5-kicker">5 秒免登录 · 2 步极简分诊</p>
+            <p className="h5-kicker">5 秒免登录，2 步直达微动作</p>
             <h1 className="h5-title">此刻哪件事最耗神？</h1>
             <p className="h5-sub">不用打字，点选最贴近眼下的画面，再滑一下此刻紧绷分。</p>
           </section>
@@ -350,10 +350,10 @@ export function H5TriagePage() {
               aria-modal="false"
               aria-labelledby="h5-confirm-title"
             >
-              <p className="h5-kicker h5-kicker--risk">安全核查 · 先确认这一句</p>
+              <p className="h5-kicker h5-kicker--risk">安全确认</p>
               <h2 id="h5-confirm-title">这会儿有没有伤害自己、伤害孩子，或家里正在发生危险的念头？</h2>
               <p className="h5-body-copy">
-                不管答案是什么，你都不会被评判。如果需要专业人工接住，官方热线全年免费；如果只是扛太久累极了，我们先做 60 秒躯体落地降温。
+                不管答案是什么，你都不会被评判。如果需要专业人工接住，官方求助热线 24 小时可拨打；如果只是扛太久累极了，我们先做 60 秒躯体落地降温。
               </p>
               <div className="h5-confirm-actions">
                 <button
@@ -459,7 +459,7 @@ export function H5TriagePage() {
                   disabled={resonanceBusy}
                   onClick={() => void handlePeerResonance()}
                 >
-                  {resonanceBusy ? "正在轻记共鸣…" : "我也是 · 给此刻留个静默共鸣"}
+                  {resonanceBusy ? "正在轻记共鸣…" : "我也是，给此刻留个静默共鸣"}
                 </button>
                 {resonanceMessage ? (
                   <p className="h5-resonance-note" role="status">
@@ -486,11 +486,11 @@ export function H5TriagePage() {
                   <div className="h5-done-actions">
                     {!isHighTension && !isSelfBlameHigh ? (
                       <AppLink className="cp-btn cp-btn-secondary h5-full-btn" to="/h5/checkout">
-                        看看《个人养育压力模式图谱》脱敏样张
+                        看看《个人养育压力模式图谱》示例样张
                       </AppLink>
                     ) : (
                       <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
-                        仍觉得难顶？打开免费官方热线
+                        仍觉得难顶？打开官方求助热线
                       </AppLink>
                     )}
                     <AppLink

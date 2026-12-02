@@ -77,12 +77,12 @@ const SAMPLE_COOLING_CARDS = [
 const SAMPLE_MICRO_ROUTE = [
   {
     step: "01",
-    title: "第 1 周 · 先减掉晚间最耗电的一格",
+    title: "第 1 周：先减掉晚间最耗电的一格",
     detail: "晚 8 点前留一次 10 分钟起点选项，作业中途不贴身盯梢。",
   },
   {
     step: "02",
-    title: "第 2 周 · 给自己松开一项低后果小事",
+    title: "第 2 周：给自己松开一项低后果小事",
     detail: "每周选一件留一点小瑕疵也无妨的家务，在睡前替自己调低耳边苛责音量。",
   },
 ] as const;
@@ -157,7 +157,7 @@ export function H5CheckoutPage() {
           setOauthMessage(
             error instanceof DomainApiError
               ? error.message
-              : "微信授权凭证已过期或服务未开启，可先浏览脱敏样张与免费分诊。",
+              : "微信授权凭证已过期或服务未开启，可先浏览示例样张与 5 秒分诊。",
           );
         } finally {
           if (active) {
@@ -261,7 +261,7 @@ export function H5CheckoutPage() {
               target_id: orderId,
               status: "completed",
             });
-            setPayNotice("已完成开启，请返回微信小程序「心安处 · 档案」查看你的永久快照。");
+            setPayNotice("已完成开启，请返回微信小程序「心安处」档案页查看你的永久快照。");
           } else if (msg.includes("cancel")) {
             setPayNotice("已取消本次操作，日常分诊与急救卡仍可免费使用。");
           } else {
@@ -278,7 +278,7 @@ export function H5CheckoutPage() {
       setPayError(
         error instanceof DomainApiError
           ? error.message
-          : "当前暂时未能发起订单，请稍后重试或继续使用免费分诊。",
+          : "当前暂时未能发起订单，请稍后重试或继续使用 5 秒分诊。",
       );
       setPayBusy(false);
     }
@@ -293,7 +293,7 @@ export function H5CheckoutPage() {
           </AppLink>
           <span className="h5-brand-pill">模式图谱样张</span>
           <AppLink className="h5-risk-link" to="/emergency">
-            免费求助
+            紧急求助
           </AppLink>
         </header>
 
@@ -314,14 +314,14 @@ export function H5CheckoutPage() {
                 </p>
               </div>
               <AppLink className="h5-risk-btn" to="/emergency">
-                打开免费官方求助热线
+                打开官方求助热线
               </AppLink>
             </section>
           ) : null}
 
           {/* 样张页眉 */}
           <section className="h5-head">
-            <p className="h5-kicker">高清脱敏样张 · 示例家长 7 次记录整理</p>
+            <p className="h5-kicker">示例样张（基于 7 次记录整理）</p>
             <h1 className="h5-title">《个人养育压力模式图谱》</h1>
             <p className="h5-sub">
               在微信小程序累计 3 次即可点亮初版，累计 7 次生成深化版。先看清长什么样，再决定是否需要。
@@ -332,7 +332,7 @@ export function H5CheckoutPage() {
           <article className="h5-report-card" aria-label="个人养育压力模式图谱脱敏样张">
             <div className="h5-report-head">
               <div>
-                <span className="h5-report-tag">示例报告 · 已脱敏</span>
+                <span className="h5-report-tag">示例报告</span>
                 <h2>近 14 天养育压力节律与缓冲线索</h2>
               </div>
               <span className="h5-report-count">7 次记录</span>
@@ -453,7 +453,7 @@ export function H5CheckoutPage() {
               </section>
             ) : purchasableSkus.length > 0 && selectedSku ? (
               <section className="h5-card h5-sku-card" aria-label="可选陪伴方案">
-                <span className="h5-kicker">透明单次方案 · 已购快照永久可读</span>
+                <span className="h5-kicker">透明单次方案，已购快照永久可读</span>
                 <div className="h5-sku-list">
                   {purchasableSkus.map((sku) => {
                     const key = sku.sku_id || sku.id || sku.name;
@@ -494,7 +494,7 @@ export function H5CheckoutPage() {
                 ) : null}
               </section>
             ) : (
-              <section className="h5-card h5-beta-card" aria-label="内测筹备说明">
+              <section className="h5-card h5-beta-card" aria-label="当前开放说明">
                 <span className="h5-kicker">使用说明</span>
                 <h2>日常轻练习与降温工具均已开放使用</h2>
                 <p>
@@ -513,7 +513,7 @@ export function H5CheckoutPage() {
         <div className="h5-sticky-inner">
           {isSuppressed ? (
             <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
-              打开免费官方求助热线
+              打开官方求助热线
             </AppLink>
           ) : purchasableSkus.length > 0 && selectedSku ? (
             <button
