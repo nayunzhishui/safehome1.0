@@ -1,6 +1,6 @@
-// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-// 内部管理与科研工作台构建入口（`vite build --mode internal-admin` → dist-admin/）。
-// 完整保留后台管理、科研工作台、内容审核与隐私审批页面；已停更的 7 个家长镜像页不再挂载。
+// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
+// 方案 B 统一全量构建入口（默认 `vite build` → dist/；`vite build --mode internal-admin` → dist-admin/）。
+// 完整挂载首页、全部 9 个家长工作台与安全支持页（含 7 个恢复精修页）、5 秒分诊与图谱样张、隐私/登录、测评以及 29 个内部后台与科研工作台页面。
 // 新入口只经由 services/domainApi 分域 facade 调用旧 client，不直接依赖 services/safehomeApi。
 import React, { Suspense, useEffect, useState } from "react";
 import { ErrorBoundary, lazyWithRetry as lazy } from "../components/ErrorBoundary";
@@ -64,8 +64,15 @@ const OperationsGovernanceWorkbench = lazy(() => import("../pages/OperationsGove
 const CommerceOrdersManagement = lazy(() => import("../pages/CommerceOrdersManagement").then((module) => ({ default: module.CommerceOrdersManagement })));
 const TherapeuticAssessmentWorkbench = lazy(() => import("../pages/TherapeuticAssessmentWorkbench").then((module) => ({ default: module.TherapeuticAssessmentWorkbench })));
 const TherapeuticAssessmentQualityWorkbench = lazy(() => import("../pages/TherapeuticAssessmentQualityWorkbench").then((module) => ({ default: module.TherapeuticAssessmentQualityWorkbench })));
+const CompanionHomePage = lazy(() => import("../pages/companion/CompanionHomePage").then((module) => ({ default: module.CompanionHomePage })));
 const CompanionTopicPage = lazy(() => import("../pages/companion/CompanionTopicPage").then((module) => ({ default: module.CompanionTopicPage })));
+const CompanionThermometerPage = lazy(() => import("../pages/companion/CompanionThermometerPage").then((module) => ({ default: module.CompanionThermometerPage })));
+const CompanionDiaryPage = lazy(() => import("../pages/companion/CompanionDiaryPage").then((module) => ({ default: module.CompanionDiaryPage })));
+const CompanionTrainingPage = lazy(() => import("../pages/companion/CompanionTrainingPage").then((module) => ({ default: module.CompanionTrainingPage })));
 const CompanionLibraryPage = lazy(() => import("../pages/companion/CompanionLibraryPage").then((module) => ({ default: module.CompanionLibraryPage })));
+const CompanionCoursesPage = lazy(() => import("../pages/companion/CompanionCoursesPage").then((module) => ({ default: module.CompanionCoursesPage })));
+const CompanionGrowthPage = lazy(() => import("../pages/companion/CompanionGrowthPage").then((module) => ({ default: module.CompanionGrowthPage })));
+const CompanionSupervisionPage = lazy(() => import("../pages/companion/CompanionSupervisionPage").then((module) => ({ default: module.CompanionSupervisionPage })));
 const EmergencySupportPage = lazy(() => import("../pages/companion/EmergencySupportPage").then((module) => ({ default: module.EmergencySupportPage })));
 const H5TriagePage = lazy(() => import("../pages/h5/H5TriagePage").then((module) => ({ default: module.H5TriagePage })));
 const H5CheckoutPage = lazy(() => import("../pages/h5/H5CheckoutPage").then((module) => ({ default: module.H5CheckoutPage })));
@@ -252,7 +259,7 @@ function resolveDocumentTitle(path: string, matchedAdminLink?: AdminLink): strin
   if (clean === "/companion/library") return "内容库｜心安处";
   if (clean === "/companion/courses") return "主题短课｜心安处";
   if (clean === "/companion/training") return "练习卡库｜心安处";
-  if (clean === "/companion/growth") return "探索与复盘｜心安处";
+  if (clean === "/companion/growth") return "变化与复盘｜心安处";
   if (clean === "/companion/thermometer") return "情绪温度计｜心安处";
   if (clean === "/companion/diary") return "记一件事｜心安处";
   if (clean === "/companion/supervision") return "督导补充｜心安处";
@@ -275,30 +282,27 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const path = usePathname();
+  const cleanPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
 
   useEffect(() => {
     setAuthUser(getStoredAuthUser());
     setMobileNavOpen(false);
   }, [path]);
 
-  useEffect(() => {
-    if (path === "/companion") navigate("/companion/topic", { replace: true });
-  }, [path]);
-
-  const isLandingPath = path === "/";
-  const isCompanionPath = path === "/companion" || path.startsWith("/companion/");
-  const isEmergencyPath = path === "/emergency";
-  const isH5Path = path === "/h5/triage" || path === "/h5/checkout";
-  const isPrivacyWithCompanionShell = path === "/privacy" && import.meta.env.MODE !== "internal-admin";
-  const isStudentEntryPath = path === "/student";
-  const isAboutStudyPath = path === "/about-study";
-  const isKnownAdminPath = KNOWN_ADMIN_ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
-  const matchedAdminLink = findAdminLink(path);
+  const isLandingPath = cleanPath === "/";
+  const isCompanionPath = cleanPath === "/companion" || cleanPath.startsWith("/companion/");
+  const isEmergencyPath = cleanPath === "/emergency";
+  const isH5Path = cleanPath === "/h5/triage" || cleanPath === "/h5/checkout";
+  const isPrivacyWithCompanionShell = cleanPath === "/privacy" && import.meta.env.MODE !== "internal-admin";
+  const isStudentEntryPath = cleanPath === "/student";
+  const isAboutStudyPath = cleanPath === "/about-study";
+  const isKnownAdminPath = KNOWN_ADMIN_ROUTES.some((route) => cleanPath === route || cleanPath.startsWith(`${route}/`));
+  const matchedAdminLink = findAdminLink(cleanPath);
   const shouldBlockAdminPath = isKnownAdminPath && matchedAdminLink && !canAccessPath(matchedAdminLink, authUser, showcaseEnabled);
 
   useEffect(() => {
-    document.title = resolveDocumentTitle(path, matchedAdminLink);
-  }, [path, matchedAdminLink]);
+    document.title = resolveDocumentTitle(cleanPath, matchedAdminLink);
+  }, [cleanPath, matchedAdminLink]);
 
   async function handleLogout() {
     if (!authUser || logoutBusy) return;
@@ -316,29 +320,36 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     }
   }
 
-  const AdminPageComponent = ADMIN_PAGES.find(([matches]) => matches(path))?.[1];
+  const AdminPageComponent = ADMIN_PAGES.find(([matches]) => matches(cleanPath))?.[1];
   const pageContent = shouldBlockAdminPath ? (
-    <AccessDeniedPage path={path} allowedRoles={matchedAdminLink.roles || []} user={authUser} />
+    <AccessDeniedPage path={cleanPath} allowedRoles={matchedAdminLink.roles || []} user={authUser} />
   ) : (
     <>
       {isLandingPath ? <LandingPage /> : null}
-      {path === "/companion/topic" ? <CompanionTopicPage /> : null}
-      {path === "/companion/library" ? <CompanionLibraryPage /> : null}
+      {cleanPath === "/companion" ? <CompanionHomePage /> : null}
+      {cleanPath === "/companion/topic" ? <CompanionTopicPage /> : null}
+      {cleanPath === "/companion/thermometer" ? <CompanionThermometerPage /> : null}
+      {cleanPath === "/companion/diary" ? <CompanionDiaryPage /> : null}
+      {cleanPath === "/companion/training" ? <CompanionTrainingPage /> : null}
+      {cleanPath === "/companion/library" ? <CompanionLibraryPage /> : null}
+      {cleanPath === "/companion/courses" ? <CompanionCoursesPage /> : null}
+      {cleanPath === "/companion/growth" ? <CompanionGrowthPage /> : null}
+      {cleanPath === "/companion/supervision" ? <CompanionSupervisionPage /> : null}
       {isEmergencyPath ? <EmergencySupportPage /> : null}
-      {path === "/h5/triage" ? <H5TriagePage /> : null}
-      {path === "/h5/checkout" ? <H5CheckoutPage /> : null}
+      {cleanPath === "/h5/triage" ? <H5TriagePage /> : null}
+      {cleanPath === "/h5/checkout" ? <H5CheckoutPage /> : null}
       {isAboutStudyPath ? <AboutStudyPage /> : null}
-      {path === "/login" ? <LoginPage /> : null}
-      {path === "/register" ? <RegisterPage /> : null}
-      {path === "/privacy" ? <PrivacyCenterPage /> : null}
-      {path === "/assessment" ? <ParentAssessmentPage /> : null}
-      {path.startsWith("/assessment/report/") ? <ParentReportPage /> : null}
+      {cleanPath === "/login" ? <LoginPage /> : null}
+      {cleanPath === "/register" ? <RegisterPage /> : null}
+      {cleanPath === "/privacy" ? <PrivacyCenterPage /> : null}
+      {cleanPath === "/assessment" ? <ParentAssessmentPage /> : null}
+      {cleanPath.startsWith("/assessment/report/") ? <ParentReportPage /> : null}
       {isStudentEntryPath ? <StudentEntryPage /> : null}
-      {path === "/student/assessment" ? <StudentAssessmentPage /> : null}
-      {path.startsWith("/student/report/") ? <StudentReportPage /> : null}
-      {path === "/relationship-assessment" ? <RelationshipAssessmentPage /> : null}
+      {cleanPath === "/student/assessment" ? <StudentAssessmentPage /> : null}
+      {cleanPath.startsWith("/student/report/") ? <StudentReportPage /> : null}
+      {cleanPath === "/relationship-assessment" ? <RelationshipAssessmentPage /> : null}
       {AdminPageComponent ? <AdminPageComponent /> : null}
-      {isKnownAdminPath && !AdminPageComponent ? <DeferredAdminPage path={path} /> : null}
+      {isKnownAdminPath && !AdminPageComponent ? <DeferredAdminPage path={cleanPath} /> : null}
     </>
   );
   const suspendedPageContent = (
