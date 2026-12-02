@@ -61,11 +61,39 @@ export function QuickCardModal({
   const [stepSecondsLeft, setStepSecondsLeft] = useState(15);
   const [breathTick, setBreathTick] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const finishingRef = useRef(false);
+  const openRef = useRef(open);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const user = getUser();
 
   useEffect(() => {
+    openRef.current = open;
+    return () => {
+      openRef.current = false;
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeBtnRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previousFocusRef.current?.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && phase === "before") finishingRef.current = false;
+  }, [open, phase]);
+
+  useEffect(() => {
+    if (!open) return;
+    finishingRef.current = false;
     setGroup(initialGroup);
     setPhase("before");
     setEmotionBefore(null);
@@ -138,17 +166,19 @@ export function QuickCardModal({
   // Breathing & step countdown loop while playing
   useEffect(() => {
     if (!open || phase !== "playing" || !timerRunning || !currentCard) return;
-    const stepCount = Math.max(1, currentCard.steps.length);
     const interval = window.setInterval(() => {
       setBreathTick((t) => (t + 1) % 14);
-      setStepSecondsLeft((prev) => {
-        if (prev > 1) return prev - 1;
-        setActiveStepIndex((idx) => (idx + 1 < stepCount ? idx + 1 : idx));
-        return 15;
-      });
+      setStepSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearInterval(interval);
   }, [open, phase, timerRunning, currentCard]);
+
+  useEffect(() => {
+    if (!open || phase !== "playing" || !timerRunning || !currentCard || stepSecondsLeft !== 0) return;
+    const stepCount = Math.max(1, currentCard.steps.length);
+    setActiveStepIndex((idx) => (idx + 1 < stepCount ? idx + 1 : idx));
+    setStepSecondsLeft(15);
+  }, [open, phase, timerRunning, stepSecondsLeft, currentCard]);
 
   // Close on Escape
   useEffect(() => {
@@ -199,9 +229,10 @@ export function QuickCardModal({
   };
 
   const finishPractice = (score: number | null) => {
+    if (finishingRef.current || !currentCard) return;
+    finishingRef.current = true;
     setEmotionAfter(score);
     setPhase("done");
-    if (!currentCard) return;
 
     const checkinPayload = {
       card_id: currentCard.id,
@@ -222,11 +253,11 @@ export function QuickCardModal({
 
     createCheckin(checkinPayload)
       .then(() => {
-        setSaveMessage("已保存到你的练习记录。");
+        if (openRef.current) setSaveMessage("已保存到你的练习记录。");
       })
       .catch(() => {
         savePendingGuestQuickCheckin(checkinPayload);
-        setSaveMessage("网络稍有波动，本次记录已先保存在本机，下次打开会自动补传。");
+        if (openRef.current) setSaveMessage("网络稍有波动，本次记录已先保存在本机，下次打开会自动补传。");
       });
   };
 
@@ -262,11 +293,11 @@ export function QuickCardModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="cp-modal">
+      <div className="cp-modal cp-qm-modal">
         <div className="cp-row-between">
           <div>
             <span className="cp-kicker cp-kicker-warm">免登录 · 3 秒急救卡</span>
-            <h2 id="quick-card-modal-title" className="cp-card-title" style={{ fontSize: "var(--cp-text-h2)" }}>
+            <h2 id="quick-card-modal-title" className="cp-card-title cp-qm-title">
               先稳住这一刻，不用做到完美
             </h2>
           </div>
@@ -275,6 +306,7 @@ export function QuickCardModal({
             className="cp-btn cp-btn-ghost cp-btn-sm"
             onClick={onClose}
             aria-label="关闭急救卡"
+            ref={closeBtnRef}
           >
             关闭
           </button>
@@ -306,7 +338,7 @@ export function QuickCardModal({
           <div className="cp-card-soft">正在读取急救卡步骤…</div>
         ) : loadError && !currentCard ? (
           <div className="cp-banner cp-banner-warn">
-            <p style={{ margin: 0 }}>{loadError}</p>
+            <p className="cp-qm-error">{loadError}</p>
             <div className="cp-row">
               <button type="button" className="cp-btn cp-btn-secondary cp-btn-sm" onClick={retryLoad}>
                 重新读取
@@ -330,6 +362,7 @@ export function QuickCardModal({
                     key={card.id}
                     type="button"
                     className={`cp-pill${idx === cardIndex ? " is-active" : ""}`}
+                    aria-pressed={idx === cardIndex}
                     onClick={() => {
                       setCardIndex(idx);
                       setActiveStepIndex(0);
@@ -349,9 +382,9 @@ export function QuickCardModal({
                 <div className="cp-card-tint">
                   <div className="cp-row-between">
                     <strong>{currentCard.title}</strong>
-                    <span className="cp-badge cp-badge-green">约 {currentCard.duration_minutes} 分钟</span>
+                    <span className="cp-qm-duration">约 {currentCard.duration_minutes} 分钟</span>
                   </div>
-                  <p className="cp-help" style={{ marginTop: 6 }}>
+                  <p className="cp-help cp-qm-guidance">
                     点一下你现在的情绪强度，立即开始引导；不想打分也可以直接开始。
                   </p>
                 </div>
@@ -402,7 +435,7 @@ export function QuickCardModal({
                   <div className="cp-row-between">
                     <div>
                       <strong>{currentCard.title}</strong>
-                      <p className="cp-help" style={{ marginTop: 2 }}>
+                      <p className="cp-help cp-qm-practice-meta">
                         练习前记录：{formatScoreDisplay(emotionBefore)}
                       </p>
                     </div>
@@ -419,14 +452,14 @@ export function QuickCardModal({
 
                   {/* Audio player or gentle breathing text companion fallback */}
                   {hasWebAudio ? (
-                    <div className="cp-stack-sm" style={{ marginTop: 12 }}>
+                    <div className="cp-stack-sm cp-qm-audio">
                       <audio
                         ref={audioRef}
                         controls
                         autoPlay
                         src={currentCard.audio_file_id}
                         onError={() => setAudioFailed(true)}
-                        style={{ width: "100%" }}
+                        className="cp-qm-audio-player"
                       />
                       {currentCard.ai_notice && (
                         <p className="cp-help">{currentCard.ai_notice}</p>
@@ -434,8 +467,7 @@ export function QuickCardModal({
                     </div>
                   ) : (
                     <div
-                      className="cp-stack-sm"
-                      style={{ marginTop: 14, textAlign: "center" }}
+                      className="cp-stack-sm cp-qm-breathing"
                     >
                       <div className={`cp-breath-ring is-${breathStage}`} aria-live="polite">
                         {breathLabel}
@@ -446,7 +478,7 @@ export function QuickCardModal({
                       {currentCard.ai_notice && (
                         <p className="cp-help">提示：{currentCard.ai_notice}（当前以呼吸节拍与文字分步陪伴）</p>
                       )}
-                      <div className="cp-row" style={{ justifyContent: "center" }}>
+                      <div className="cp-row cp-qm-controls">
                         <button
                           type="button"
                           className="cp-btn cp-btn-outline cp-btn-sm"
@@ -477,13 +509,19 @@ export function QuickCardModal({
                     <li
                       key={`${currentCard.id}-step-${idx}`}
                       className={`cp-step-item${idx === activeStepIndex ? " is-current" : ""}`}
-                      onClick={() => {
-                        setActiveStepIndex(idx);
-                        setStepSecondsLeft(15);
-                      }}
                     >
-                      <span className="cp-step-num" aria-hidden="true">{String(idx + 1).padStart(2, "0")}</span>
-                      <span>{stepText}</span>
+                      <button
+                        type="button"
+                        className="cp-step-btn"
+                        aria-current={idx === activeStepIndex ? "step" : undefined}
+                        onClick={() => {
+                          setActiveStepIndex(idx);
+                          setStepSecondsLeft(15);
+                        }}
+                      >
+                        <span className="cp-step-num" aria-hidden="true">{String(idx + 1).padStart(2, "0")}</span>
+                        <span>{stepText}</span>
+                      </button>
                     </li>
                   ))}
                 </ol>
@@ -491,7 +529,7 @@ export function QuickCardModal({
                 {currentCard.example_phrase && (
                   <div className="cp-card-soft">
                     <span className="cp-label">可以直接这样说</span>
-                    <p style={{ margin: "6px 0 0", fontSize: "var(--cp-text-body)" }}>
+                    <p className="cp-qm-phrase">
                       “{currentCard.example_phrase}”
                     </p>
                   </div>
@@ -500,7 +538,7 @@ export function QuickCardModal({
                 {currentCard.stop_rules.length > 0 && (
                   <div className="cp-banner cp-banner-warn">
                     <strong>停练提示（什么时候先停下来）</strong>
-                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    <ul className="cp-qm-stop-rules">
                       {currentCard.stop_rules.map((rule, idx) => (
                         <li key={`${currentCard.id}-stop-${idx}`}>{rule}</li>
                       ))}
@@ -535,7 +573,7 @@ export function QuickCardModal({
               <div className="cp-stack">
                 <div className="cp-card-tint">
                   <strong>做完刚才这一小步，现在的情绪强度大概在几分？</strong>
-                  <p className="cp-help" style={{ marginTop: 4 }}>
+                  <p className="cp-help cp-qm-reflection-note">
                     没有变低也很正常，我们只是如实观察一次变化。
                   </p>
                 </div>
@@ -577,26 +615,35 @@ export function QuickCardModal({
                 <div className="cp-card-tint">
                   <span className="cp-kicker">完成了一次停顿</span>
                   <h3 className="cp-card-title">{currentCard.title}</h3>
-                  <div className="cp-grid-2" style={{ marginTop: 12 }}>
+                  <div className="cp-grid-2 cp-qm-results">
                     <div className="cp-stat">
                       <span className="cp-stat-label">练习前</span>
-                      <span className="cp-stat-value" style={{ fontSize: "var(--cp-text-h2)" }}>
+                      <span className="cp-stat-value cp-qm-score-value">
                         {formatScoreDisplay(emotionBefore)}
                       </span>
                     </div>
                     <div className="cp-stat">
                       <span className="cp-stat-label">练习后</span>
-                      <span className="cp-stat-value" style={{ fontSize: "var(--cp-text-h2)" }}>
+                      <span className="cp-stat-value cp-qm-score-value">
                         {formatScoreDisplay(emotionAfter)}
                       </span>
                     </div>
                   </div>
                   {saveMessage && (
-                    <p className="cp-help" style={{ marginTop: 12 }}>
+                    <p className="cp-help cp-qm-save-message">
                       {saveMessage}
                     </p>
                   )}
                 </div>
+
+                {emotionAfter !== null && emotionAfter >= 8 && (
+                  <div className="cp-qm-safety" role="status">
+                    <p>做完这一步紧绷感仍然偏高，可以先喝口冷水再慢呼气 60 秒；如果觉得快扛不住，随时打开免费紧急求助（12356 / 120 / 110 / 12338）。</p>
+                    <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm" onClick={onClose}>
+                      打开免费紧急求助
+                    </AppLink>
+                  </div>
+                )}
 
                 <div className="cp-row-between">
                   <div className="cp-row">
@@ -622,7 +669,7 @@ export function QuickCardModal({
                   </div>
                   {!user && (
                     <AppLink
-                      to="/login"
+                      to={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}
                       className="cp-btn cp-btn-outline cp-btn-sm"
                       onClick={onClose}
                     >

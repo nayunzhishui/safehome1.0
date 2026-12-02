@@ -47,6 +47,10 @@ interface SceneClusterOption {
 const ALLOWED_TABS: readonly LibraryTab[] = ["cards", "stories", "phrases"];
 const INITIAL_VISIBLE_CARDS = 16;
 const CARDS_PAGE_STEP = 16;
+const INITIAL_VISIBLE_SWAPS = 8;
+const SWAPS_PAGE_STEP = 12;
+const INITIAL_VISIBLE_PHRASES = 12;
+const PHRASES_PAGE_STEP = 20;
 
 // 7 个高频育儿场景簇白话短名（与小程序「此刻」「练习」「知识卡」同口径，不向家长露出内部编码）
 const SCENE_CLUSTERS: readonly SceneClusterOption[] = [
@@ -243,6 +247,14 @@ interface DecoratedStory {
   nextTitle: string;
 }
 
+function LibraryChevron() {
+  return (
+    <svg className="cp-lib-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+      <path d="m5 7.5 5 5 5-5" />
+    </svg>
+  );
+}
+
 export function CompanionLibraryPage() {
   const location = useLocationState();
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -272,8 +284,13 @@ export function CompanionLibraryPage() {
   const [failedPosterKeys, setFailedPosterKeys] = useState<Record<string, boolean>>({});
 
   // Single-column active reader items
-  const [selectedCardId, setSelectedCardId] = useState<string>(() => params.get("card") || params.get("id") || "");
+  const [selectedCardId, setSelectedCardId] = useState<string>(() => {
+    const id = params.get("id") || "";
+    return params.get("card") || (id.startsWith("s") ? "" : id);
+  });
   const [visibleCardCount, setVisibleCardCount] = useState<number>(INITIAL_VISIBLE_CARDS);
+  const [visibleSwapCount, setVisibleSwapCount] = useState(INITIAL_VISIBLE_SWAPS);
+  const [visiblePhraseCount, setVisiblePhraseCount] = useState(INITIAL_VISIBLE_PHRASES);
   const [cardNextSteps, setCardNextSteps] = useState<ContentNextStepItem[]>([]);
   const [selectedStoryId, setSelectedStoryId] = useState<string>(() => {
     const id = params.get("id") || "";
@@ -314,14 +331,22 @@ export function CompanionLibraryPage() {
     if (reqCard) {
       setActiveTab("cards");
       setSelectedCardId(reqCard);
+      setSelectedStoryId("");
     } else if (reqId) {
       if (reqId.startsWith("s")) {
         setActiveTab("stories");
         setSelectedStoryId(reqId);
+        setSelectedCardId("");
       } else {
         setActiveTab("cards");
         setSelectedCardId(reqId);
+        setSelectedStoryId("");
       }
+    } else {
+      setSelectedCardId("");
+      setSelectedStoryId("");
+      if (!rawCluster && !rawScene) setActiveCluster("all");
+      if (!rawTab) setActiveTab("cards");
     }
   }, [params]);
 
@@ -454,6 +479,16 @@ export function CompanionLibraryPage() {
     [stories, selectedStoryId],
   );
 
+  useEffect(() => {
+    if (activeTab === "cards" && selectedCard) {
+      document.title = `${selectedCard.title}｜科普精读｜心安处`;
+    } else if (activeTab === "stories" && selectedStory) {
+      document.title = `${selectedStory.title}｜陪伴故事｜心安处`;
+    } else {
+      document.title = "科普精读｜心安处";
+    }
+  }, [activeTab, selectedCard, selectedStory]);
+
   // Load safe next-steps for active card
   useEffect(() => {
     if (!selectedCard) {
@@ -518,9 +553,10 @@ export function CompanionLibraryPage() {
     });
   }, [cards, activeCluster, searchQuery]);
 
-  // 切换筛选簇、搜索词或阅读分区时重置为首批 16 张知识卡
   useEffect(() => {
     setVisibleCardCount(INITIAL_VISIBLE_CARDS);
+    setVisibleSwapCount(INITIAL_VISIBLE_SWAPS);
+    setVisiblePhraseCount(INITIAL_VISIBLE_PHRASES);
   }, [activeCluster, searchQuery, activeTab]);
 
   const visibleCards = useMemo(
@@ -585,6 +621,11 @@ export function CompanionLibraryPage() {
       return item.quote.toLowerCase().includes(kw) || (item.context || "").toLowerCase().includes(kw);
     });
   }, [allVoices, activeCluster, searchQuery]);
+
+  const visibleSwaps = filteredSwaps.slice(0, visibleSwapCount);
+  const visiblePhrases = filteredPhrases.slice(0, visiblePhraseCount);
+  const remainingSwapCount = Math.max(0, filteredSwaps.length - visibleSwaps.length);
+  const remainingPhraseCount = Math.max(0, filteredPhrases.length - visiblePhrases.length);
 
   const activeSceneGuide = useMemo(() => {
     if (activeCluster === "all") return null;
@@ -665,11 +706,12 @@ export function CompanionLibraryPage() {
         {/* 顶部分类切换 + 7 簇单行横滑筛选（进入单篇精读态时自动收起，让正文直接落进首屏黄金区） */}
         {!isImmersiveReader ? (
         <section className="cp-lib-panel" aria-label="科普精读筛选">
-          <nav className="cp-lib-tabs" aria-label="阅读分区">
+          <div className="cp-lib-tabs" role="tablist" aria-label="阅读分区">
             <button
               type="button"
               className={`cp-lib-tab${activeTab === "cards" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "cards"}
+              role="tab"
+              aria-selected={activeTab === "cards"}
               onClick={() => handleTabChange("cards")}
             >
               <span>家长知识卡</span>
@@ -678,7 +720,8 @@ export function CompanionLibraryPage() {
             <button
               type="button"
               className={`cp-lib-tab${activeTab === "stories" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "stories"}
+              role="tab"
+              aria-selected={activeTab === "stories"}
               onClick={() => handleTabChange("stories")}
             >
               <span>陪伴故事</span>
@@ -687,13 +730,14 @@ export function CompanionLibraryPage() {
             <button
               type="button"
               className={`cp-lib-tab${activeTab === "phrases" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "phrases"}
+              role="tab"
+              aria-selected={activeTab === "phrases"}
               onClick={() => handleTabChange("phrases")}
             >
               <span>说法与气话换法</span>
               {!loading && !errorMessage ? <span className="cp-lib-count">{allSwaps.length + allPhrases.length}</span> : null}
             </button>
-          </nav>
+          </div>
 
           <div className="cp-lib-cluster-strip" role="group" aria-label="按 7 个高频育儿场景筛选">
             {SCENE_CLUSTERS.map((cluster) => {
@@ -749,6 +793,27 @@ export function CompanionLibraryPage() {
         {loading ? (
           <section className="cp-lib-panel" aria-live="polite">
             <p className="cp-lib-muted">正在整理知识卡、陪伴故事与温和说法，请稍候…</p>
+          </section>
+        ) : null}
+
+        {selectedCardId && !loading && !errorMessage && !selectedCard ? (
+          <section className="cp-lib-notice" role="status">
+            <p>未找到对应知识卡，已为你展示全部科普精读。</p>
+            <div>
+              <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeCardReader}>
+                关闭提示，返回目录
+              </button>
+            </div>
+          </section>
+        ) : null}
+        {selectedStoryId && !loading && !errorMessage && !selectedStory ? (
+          <section className="cp-lib-notice" role="status">
+            <p>未找到对应陪伴故事，已为你展示全部陪伴故事。</p>
+            <div>
+              <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeStoryReader}>
+                关闭提示，返回目录
+              </button>
+            </div>
           </section>
         ) : null}
 
@@ -816,7 +881,10 @@ export function CompanionLibraryPage() {
 
             {/* 可选折叠：双风格视觉笔记海报预览（未配置海报清单或加载失败时直接展示温和文字兜底，绝不露出碎图） */}
             <details className="cp-lib-details">
-              <summary className="cp-lib-details-summary">查看这张知识卡的图文海报版</summary>
+              <summary className="cp-lib-details-summary">
+                查看这张知识卡的图文海报版
+                <LibraryChevron />
+              </summary>
               <div className="cp-lib-details-body">
                 {(() => {
                   const posterUrl = resolvePosterUrl(selectedCard.id, posterEdition);
@@ -871,7 +939,10 @@ export function CompanionLibraryPage() {
             {/* 底部默认折叠：研究文献与专业依据 */}
             {(selectedCard.authoritySource || selectedCard.evidenceNote) ? (
               <details className="cp-lib-details">
-                <summary className="cp-lib-details-summary">研究依据与参考来源</summary>
+                <summary className="cp-lib-details-summary">
+                  研究依据与参考来源
+                  <LibraryChevron />
+                </summary>
                 <div className="cp-lib-details-body">
                   {selectedCard.authoritySource ? (
                     <p className="cp-lib-evidence-source">{selectedCard.authoritySource}</p>
@@ -937,6 +1008,7 @@ export function CompanionLibraryPage() {
                       >
                         <div className="cp-lib-meta-row">
                           <span className="cp-lib-badge">{card.clusterLabel}</span>
+                          <span className="cp-lib-meta-dot" aria-hidden="true">·</span>
                           <span className="cp-lib-meta-text">{card.category}</span>
                         </div>
                         <h3 className="cp-lib-item-title">{card.title}</h3>
@@ -1091,7 +1163,7 @@ export function CompanionLibraryPage() {
                 <p className="cp-lib-muted">当前筛选下暂无气话换法，可以清空搜索词或切换回「全部」。</p>
               </div>
             ) : (
-              filteredSwaps.map((swap) => {
+              visibleSwaps.map((swap) => {
                 const rawDisplay = formatQuotedPhrase(swap.raw_phrase);
                 const betterClean = stripOuterQuotes(swap.better_phrase);
                 const betterDisplay = formatQuotedPhrase(swap.better_phrase);
@@ -1132,6 +1204,19 @@ export function CompanionLibraryPage() {
               })
             )}
 
+            {remainingSwapCount > 0 ? (
+              <div className="cp-lib-more">
+                <p className="cp-lib-muted">已展示 {visibleSwaps.length} / {filteredSwaps.length} 组</p>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => setVisibleSwapCount((prev) => prev + SWAPS_PAGE_STEP)}
+                >
+                  展开更多气话换法（还剩 {remainingSwapCount} 组）
+                </button>
+              </div>
+            ) : null}
+
             <div className="cp-lib-list-head">
               <h2>可直接照着说的温和说法</h2>
               <span className="cp-lib-muted">共 {filteredPhrases.length} 句</span>
@@ -1142,7 +1227,7 @@ export function CompanionLibraryPage() {
                 <p className="cp-lib-muted">当前筛选下暂无匹配说法。</p>
               </div>
             ) : (
-              filteredPhrases.map((phrase) => {
+              visiblePhrases.map((phrase) => {
                 const phraseClean = stripOuterQuotes(phrase.text);
                 const phraseDisplay = formatQuotedPhrase(phrase.text);
                 const copyKey = `phrase-${phrase.id}`;
@@ -1169,10 +1254,24 @@ export function CompanionLibraryPage() {
               })
             )}
 
+            {remainingPhraseCount > 0 ? (
+              <div className="cp-lib-more">
+                <p className="cp-lib-muted">已展示 {visiblePhrases.length} / {filteredPhrases.length} 句</p>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => setVisiblePhraseCount((prev) => prev + PHRASES_PAGE_STEP)}
+                >
+                  展开更多温和说法（还剩 {remainingPhraseCount} 句）
+                </button>
+              </div>
+            ) : null}
+
             {filteredVoices.length > 0 ? (
               <details className="cp-lib-details">
                 <summary className="cp-lib-details-summary">
                   同行家长原声（{filteredVoices.length} 条，去识别化整理）
+                  <LibraryChevron />
                 </summary>
                 <div className="cp-lib-details-body">
                   {voiceDisclosure ? <p className="cp-lib-muted">{voiceDisclosure}</p> : null}
@@ -1188,7 +1287,10 @@ export function CompanionLibraryPage() {
 
             {authorityRefs.length > 0 ? (
               <details className="cp-lib-details">
-                <summary className="cp-lib-details-summary">研究依据与专业参考口径（{authorityRefs.length} 项）</summary>
+                <summary className="cp-lib-details-summary">
+                  研究依据与专业参考口径（{authorityRefs.length} 项）
+                  <LibraryChevron />
+                </summary>
                 <div className="cp-lib-details-body">
                   {authorityRefs.map((ref, idx) => (
                     <div key={`${ref.topic}-${idx}`} className="cp-lib-ref-item">
