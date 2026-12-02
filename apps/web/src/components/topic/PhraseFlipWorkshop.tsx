@@ -113,9 +113,7 @@ export function PhraseFlipWorkshop({
           <h3 className="cp-card-title">
             {allSwaps.length > 0 ? `气话换法翻卡（共 ${allSwaps.length} 组）` : "气话换法翻卡"}
           </h3>
-          <p className="cp-help">
-            点击卡片翻看背面：正面看脱口而出的急话，背面换个温和说法并可轻声朗读。
-          </p>
+
         </div>
         {filteredSwaps.length > 0 && (
           <span className="cp-help cp-phrase-counter">
@@ -160,7 +158,7 @@ export function PhraseFlipWorkshop({
               <div className="cp-flip-face cp-flip-face--front" aria-hidden={swapFlipped}>
                 <div className="cp-row-between">
                   <span className="cp-help cp-flip-face-label">
-                    正面 · 急躁脱口版 · {currentSwap.scene}
+                    急躁脱口版（{currentSwap.scene}）
                   </span>
                   <span className="cp-help cp-flip-face-hint">
                     点击卡片翻看换法 ↻
@@ -209,7 +207,7 @@ export function PhraseFlipWorkshop({
               <div className="cp-flip-face cp-flip-face--back" aria-hidden={!swapFlipped}>
                 <div className="cp-row-between">
                   <span className="cp-help cp-flip-face-label cp-flip-face-label--back">
-                    背面 · 稳住重说版 · {currentSwap.scene}
+                    稳住重说版（{currentSwap.scene}）
                   </span>
                   <span className="cp-help cp-flip-face-hint">
                     点击卡片翻回正面 ↻
@@ -302,7 +300,7 @@ export function PhraseFlipWorkshop({
       {/* Saved Tonight Phrases */}
       {tonightPhrases.length > 0 && (
         <div className="cp-section-divider cp-stack-sm">
-          <span className="cp-label">已收藏 · 今晚想试的一句</span>
+          <span className="cp-label">已收藏，今晚想试的一句</span>
           <div className="cp-hairline-list">
             {tonightPhrases.slice(0, 4).map((phrase) => (
               <div key={phrase} className="cp-hairline-row cp-hairline-row--static">

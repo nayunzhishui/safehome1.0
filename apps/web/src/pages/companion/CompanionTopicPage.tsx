@@ -1,7 +1,6 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getAuthSessionRevision, getToken, getUser, subscribeAuthSession } from "../../services/authState";
-import { CompanionMediaStrip } from "../../components/CompanionMediaStrip";
 import { CompanionShell } from "../../components/CompanionShell";
 import {
   CoolingCompassionWorkshop,
@@ -60,20 +59,20 @@ const WORKSHOP_META: Record<
   pie: {
     label: "自我价值饼图",
     scene: "养育完美主义",
-    guideTitle: "自我价值饼图 · 看看日常角色占比",
+    guideTitle: "自我价值饼图：看看日常角色占比",
     steps: [
       "在「现在的分配」里向外拖动任意扇区拉出观察，或拖动边缘圆点与滑块调节占比（总和自动保持 100%）。",
       "留意每一块目前在圆盘里占了多少空间，以及拉出不同角色时心里的直观感受。",
       "切到「想松动一点」，从你当前的分配出发微调比例，或试试「切开新一块」为自己留出一小块留白。",
     ],
     vagueExample: "我整天围着家里转，好累。",
-    concreteExample: "刚才拉出「妈妈与养育」那块，发现平时绝大部分心思都放在这儿，孩子一顶嘴我整个人就慌；我想把「独处喘息」切出一小块。",
+    concreteExample: "刚才拉出「养育与陪伴」那块，发现平时绝大部分心思都放在这儿，孩子一顶嘴我整个人就慌；我想把「独处喘息」切出一小块。",
     writeInstruction: "在右侧写下 1–2 句：拉出某块或切开新块时你注意到了什么？今晚想先给哪一小块留 5 分钟？",
   },
   referee: {
     label: "内在裁判调音台",
     scene: "自责内疚",
-    guideTitle: "内在裁判调音台 · 三步调小苛责音量",
+    guideTitle: "内在裁判调音台：三步调小苛责音量",
     steps: [
       "先把刚才脑子里责备自己的原话放进卡片，点「温和语音引导」听一听它听起来有多急。",
       "把卡片从「我的心里」拖进或移入「内在裁判」收音机，再用推子把音量从 10 拧到 3 格附近。",
@@ -86,7 +85,7 @@ const WORKSHOP_META: Record<
   experiment: {
     label: "微瑕实验对照尺",
     scene: "养育完美主义",
-    guideTitle: "微瑕实验对照尺 · 安全对照担心与实际",
+    guideTitle: "微瑕实验对照尺：安全对照担心与实际",
     steps: [
       "从安全低后果清单挑 1 件留一点小瑕疵、也不会伤害安全或承诺的日常小事。",
       "标记事前「有多担心会出事」0–10，并在右侧如实记下那句最担心的预测。",
@@ -99,7 +98,7 @@ const WORKSHOP_META: Record<
   up: {
     label: "先降温，再对自己说",
     scene: "情绪失控",
-    guideTitle: "先降温再书写 · 身体稳住后再安慰自己",
+    guideTitle: "先降温再书写：身体稳住后再安慰自己",
     steps: [
       "先拉情绪温度滑轨（8 分以上先停在 1 分钟着陆暂停卡），再在人体轮廓上点出紧绷部位。",
       "跟着动态呼吸圆环做 30 秒吸 4 秒 / 呼 6 秒，让身体先松开一点。",
@@ -112,7 +111,7 @@ const WORKSHOP_META: Record<
   phrases: {
     label: "气话换法翻卡",
     scene: "亲子沟通",
-    guideTitle: "气话换法翻卡 · 先停三秒换一句顺口的话",
+    guideTitle: "气话换法翻卡：先停三秒换一句顺口的话",
     steps: [
       "按家庭场景筛选最近最容易卡壳的一组话。",
       "点击卡片翻看背面：先看或听正面急躁脱口版，再换个温和说法听一遍稳住重说版。",
@@ -123,25 +122,6 @@ const WORKSHOP_META: Record<
     writeInstruction: "翻完卡片后，可以在右侧记一句你今晚最想试的场景与那句话。",
   },
 };
-
-const EXTENDED_SCALE_GUIDES = [
-  {
-    id: "burnout" as const,
-    worksheetId: "parental_burnout_pba",
-    label: "养育耗竭自评导览",
-    fallbackTitle: "养育耗竭自评导览",
-    writingPrompt: "如需进一步了解近期的养育消耗状态，可直接前往「支持性测评」完成在线自评。",
-  },
-  {
-    id: "compassion" as const,
-    worksheetId: "self_compassion_scs_cn",
-    label: "自我关怀自评导览",
-    fallbackTitle: "自我关怀自评导览",
-    writingPrompt: "如需了解日常对待自己的温和与苛责倾向，可直接前往「支持性测评」完成在线自评。",
-  },
-] as const;
-
-type ExtendedGuideId = (typeof EXTENDED_SCALE_GUIDES)[number]["id"];
 
 const SYNC_STATUS_TEXT: Record<CloudSyncStatus, string> = {
   guest: "登录后可与小程序同步本工坊记录，现在先保存在本机。",
@@ -209,10 +189,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     loadJsonStorage<PieSnapshot[]>(PIE_SNAPSHOT_KEY, [], ownerUserId),
   );
 
-  // --- First-screen collapsible reference example & bottom extended scale drawer ---
+  // --- First-screen collapsible reference example ---
   const [guideOpen, setGuideOpen] = useState(false);
-  const [extendedGuideOpen, setExtendedGuideOpen] = useState<boolean>(false);
-  const [extendedScaleId, setExtendedScaleId] = useState<ExtendedGuideId>("burnout");
 
   // --- Workshop 2: Inner Referee ---
   const [refereeQuote, setRefereeQuote] = useState<string>(REFEREE_PRESETS[0]);
@@ -303,8 +281,6 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   const activeMeta = WORKSHOP_META[activeWorkshop];
   const currentSlices =
     pieMode === "now" ? nowSlices : easeEdited ? easeSlices : nowSlices;
-  const activeExtendedScale =
-    EXTENDED_SCALE_GUIDES.find((item) => item.id === extendedScaleId) || EXTENDED_SCALE_GUIDES[0];
 
   function handleChangePieMode(nextMode: "now" | "ease") {
     if (nextMode === "ease" && !easeEdited) {
@@ -368,7 +344,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   }
 
   function savePieSnapshot(note: string) {
-    const summary = currentSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ");
+    const summary = currentSlices.map((s) => `${s.label} ${s.pct}%`).join("、");
     const snap: PieSnapshot = {
       id: `snap-${Date.now()}`,
       savedAt: new Date().toLocaleString("zh-CN", { hour12: false }).slice(0, 16),
@@ -654,14 +630,33 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
           )}
         </div>
 
-        {/* RIGHT PANE: Lightweight Writing + Backend Rule Feedback with Voice Readout */}
-        <aside className="cp-card cp-stack" aria-label="轻量书写与即时回应">
-          <div>
-            <span className="cp-kicker">轻量书写 · 1 至 3 句即可</span>
-            <h3 className="cp-card-title">记下此刻的一点观察</h3>
-            <p className="cp-help cp-topic-writing-help">
-              写完即可获得温和回应与一个马上能做的小动作。
-            </p>
+        {/* RIGHT PANE: Sticky Balanced Writing Panel with Live Left-Side Context Mirror */}
+        <aside className="cp-card cp-stack cp-topic-aside-sticky" aria-label="记下此刻与即时回应">
+          <div className="cp-topic-aside-head">
+            <h3 className="cp-card-title">记下此刻</h3>
+            <div className="cp-topic-live-sync" aria-live="polite">
+              {activeWorkshop === "pie" && (
+                <span>
+                  当前{pieMode === "now" ? "分配" : "想松动"}共 {currentSlices.length} 块，最大占比为「
+                  {[...currentSlices].sort((a, b) => b.pct - a.pct)[0]?.label || ""}」
+                  {[...currentSlices].sort((a, b) => b.pct - a.pct)[0]?.pct || 0}%
+                </span>
+              )}
+              {activeWorkshop === "referee" && (
+                <span>当前内在裁判音量：{refereeVolume} / 10</span>
+              )}
+              {activeWorkshop === "experiment" && (
+                <span>
+                  事前担心 {worryScale} 分{actualScale !== null ? `，事后实际 ${actualScale} 分` : "，待标记事后实际"}
+                </span>
+              )}
+              {activeWorkshop === "up" && (
+                <span>当前情绪温度：{upTemp} / 10</span>
+              )}
+              {activeWorkshop === "phrases" && (
+                <span>已收藏今晚想试的话：{tonightPhrases.length} 句</span>
+              )}
+            </div>
           </div>
 
           {activeWorkshop === "referee" && (
@@ -716,7 +711,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
               </span>
               <p className="cp-help cp-topic-preview-text">
                 {flippedToSelf && (selfNotice || selfKind)
-                  ? `看见：${selfNotice || "已标注情绪温度"} · 给自己：${selfKind || "待微调"}`
+                  ? `看见：${selfNotice || "已标注情绪温度"}；给自己：${selfKind || "待微调"}`
                   : "完成左侧翻卡后，你写给自己的三句话会自动汇总到这里一起保存。"}
               </p>
             </div>
@@ -736,7 +731,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
               onChange={(e) => setNoteText(e.target.value)}
               placeholder={
                 activeWorkshop === "pie"
-                  ? "例如：拉出「妈妈与养育」时心里很慌，今晚想先给「身体与休息」留出 10 分钟。"
+                  ? "例如：拉出「养育与陪伴」时心里很慌，今晚想先给「身体与休息」留出 10 分钟。"
                   : "写一句具体的小事或感受，不用追求完整。"
               }
             />
@@ -809,41 +804,25 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         </aside>
       </div>
 
-      {/* 底部折叠：养育耗竭与自我关怀自评导览（不向家长露出量表缩写或内部编号） */}
-      <details className="cp-guide-box cp-topic-extend" onToggle={(e) => setExtendedGuideOpen(e.currentTarget.open)}>
-        <summary className="cp-topic-extend-summary">
-          <span>延伸了解：养育耗竭与自我关怀自评导览</span>
-          <span className="cp-topic-extend-state">{extendedGuideOpen ? "收起导览" : "展开导览"}</span>
-        </summary>
-
-        {extendedGuideOpen && (
-          <div className="cp-stack-sm cp-topic-extend-body">
-            <p className="cp-help">
-              以下导览用于介绍养育耗竭与自我关怀两类自评关注的方面，仅供延伸了解，并非上方交互工坊的操作教学。
-            </p>
-            <div className="cp-pills" role="group" aria-label="选择延伸导览">
-              {EXTENDED_SCALE_GUIDES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`cp-pill${extendedScaleId === item.id ? " is-active" : ""}`}
-                  aria-pressed={extendedScaleId === item.id}
-                  onClick={() => setExtendedScaleId(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <CompanionMediaStrip
-              worksheetId={activeExtendedScale.worksheetId}
-              kicker="延伸自评导览"
-              fallbackTitle={activeExtendedScale.fallbackTitle}
-              writingPrompt={activeExtendedScale.writingPrompt}
-              defaultExpanded={true}
-            />
-          </div>
-        )}
-      </details>
+      {/* 底部单层清爽延伸测评入口（取代三层嵌套导览盒，直达站内在线量表） */}
+      <section className="cp-topic-assess-strip" aria-label="相关支持性自评">
+        <div className="cp-topic-assess-head">
+          <h2>想进一步看清近期的养育消耗或自我苛责倾向？</h2>
+          <AppLink className="cp-text-link" to="/assessment">
+            查看全部 33 份量表
+          </AppLink>
+        </div>
+        <div className="cp-topic-assess-grid">
+          <AppLink to="/assessment/play/parental_burnout_pba" className="cp-topic-assess-link">
+            <strong>父母养育倦怠自评</strong>
+            <span>23 题，约 5 分钟，识别长期带娃后的精疲力竭与疏离感</span>
+          </AppLink>
+          <AppLink to="/assessment/play/self_compassion_scs_cn" className="cp-topic-assess-link">
+            <strong>自我关怀自评</strong>
+            <span>26 题，约 5 分钟，观察出错或发火后你习惯怎样跟自己说话</span>
+          </AppLink>
+        </div>
+      </section>
 
       <p className="cp-boundary-note">
         本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时打开「<AppLink to="/emergency" className="cp-foot-risk-link">紧急求助</AppLink>」。

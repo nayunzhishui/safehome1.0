@@ -2,11 +2,19 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useGentleSpeech } from "./voiceSpeech";
 
-export const REFEREE_PRESETS = [
-  "你又没忍住吼他，你根本不是个合格的妈妈。",
-  "作业都盯不好，别家妈妈怎么都能安排得清清楚楚。",
-  "晚饭少做一个菜、屋子没收利索，今天又白忙了。",
+export interface RefereePresetOption {
+  label: string;
+  quote: string;
+}
+
+export const REFEREE_PRESET_OPTIONS: readonly RefereePresetOption[] = [
+  { label: "吼完自责", quote: "你又没忍住吼他，你根本不是个合格的妈妈。" },
+  { label: "作业盯不好", quote: "作业都盯不好，别家妈妈怎么都能安排得清清楚楚。" },
+  { label: "家务没顾全", quote: "晚饭少做一个菜、屋子没收利索，今天又白忙了。" },
+  { label: "怕耽误孩子", quote: "今天又让他多玩了半小时，再这样下去迟早掉队。" },
 ] as const;
+
+export const REFEREE_PRESETS = REFEREE_PRESET_OPTIONS.map((item) => item.quote);
 
 const KIND_REPLY_CHOICES = [
   "刚才确实急了一下，但这只是我今天太累了，不代表我不够用心。",
@@ -142,9 +150,6 @@ export function RefereeMixerWorkshop({
       <div className="cp-row-between">
         <div>
           <h3 className="cp-card-title">内在裁判调音台</h3>
-          <p className="cp-help">
-            把脑中的苛责从「我的心里」移到「内在裁判」收音机，拧小音量，再换一句站得住脚的友善回应。
-          </p>
         </div>
 
         {/* Gentle Voice Playback Trigger */}
@@ -186,7 +191,7 @@ export function RefereeMixerWorkshop({
           <div className="cp-row-between">
             <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
               {speech.mode === "speech" ? "正在温和朗读" : "静音字幕陪伴模式"}
-              {speech.isPaused ? " · 已暂停" : ""}
+              {speech.isPaused ? "（已暂停）" : ""}
             </span>
             <span className="cp-help">音量档位 {volume} / 10</span>
           </div>
@@ -202,17 +207,17 @@ export function RefereeMixerWorkshop({
         </div>
       )}
 
-      {/* Preset Harsh Quotes */}
-      <div className="cp-pills" role="group" aria-label="常见内心苛责句">
-        {REFEREE_PRESETS.map((preset) => (
+      {/* Preset Harsh Quotes: crisp short labels without ellipsis truncation */}
+      <div className="cp-pills" role="group" aria-label="常见内心苛责场景">
+        {REFEREE_PRESET_OPTIONS.map((preset) => (
           <button
-            key={preset}
+            key={preset.label}
             type="button"
-            className={`cp-pill${quote === preset ? " is-active" : ""}`}
-            aria-pressed={quote === preset}
-            onClick={() => onChangeQuote(preset)}
+            className={`cp-pill${quote === preset.quote ? " is-active" : ""}`}
+            aria-pressed={quote === preset.quote}
+            onClick={() => onChangeQuote(preset.quote)}
           >
-            {preset.slice(0, 14)}…
+            {preset.label}
           </button>
         ))}
       </div>
@@ -366,9 +371,9 @@ export function RefereeMixerWorkshop({
           }}
         />
         <div className="cp-row-between cp-help">
-          <span>0 · 静音</span>
-          <span style={{ color: "var(--cp-primary)" }}>3 · 轻声背景</span>
-          <span>10 · 刺耳响亮</span>
+          <span>0 静音</span>
+          <span style={{ color: "var(--cp-primary)" }}>3 轻声背景</span>
+          <span>10 刺耳响亮</span>
         </div>
       </div>
 

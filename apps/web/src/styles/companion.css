@@ -88,12 +88,13 @@
   --cp-space-22: 88px;
   /* 松动完美工坊色板（W5-01）：价值饼图扇区与人体轮廓高亮，组件里只引用变量，不写原始色值。 */
   --cp-pie-1: #23666e;
-  --cp-pie-2: #4c8b8f;
-  --cp-pie-3: #7aa9a3;
-  --cp-pie-4: #b59f7e;
-  --cp-pie-5: #c98a5b;
-  --cp-pie-6: #6d8394;
-  --cp-pie-7: #8fa382;
+  --cp-pie-2: #d4835f;
+  --cp-pie-3: #6e9b7e;
+  --cp-pie-4: #d9b061;
+  --cp-pie-5: #6c87a6;
+  --cp-pie-6: #9e84a3;
+  --cp-pie-7: #a89378;
+  --cp-pie-8: #588b94;
   --cp-body-active: rgba(35, 102, 110, 0.16);
   --cp-body-idle: rgba(109, 146, 148, 0.08);
 }
@@ -9317,5 +9318,116 @@ h2.cp-card-title {
   .cp-lib-poster-card-btn:hover .cp-lib-poster-thumb,
   .cp-lib-story-row-btn:hover .cp-lib-story-thumb img {
     transform: none;
+  }
+}
+
+/* ---------- P4-08 松动完美 5 工坊精细打磨（饼图联动高亮 / 吸顶平衡右栏 / 单层测评条） ---------- */
+.cp-pie-template-row {
+  gap: 8px;
+  align-items: center;
+}
+
+.cp-pie-svg-hint {
+  text-align: center;
+}
+
+.cp-pie-slice-row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.cp-pie-slice-row.is-focused {
+  background: var(--cp-bg);
+  border-color: var(--cp-line);
+}
+
+.cp-topic-aside-sticky {
+  align-self: start;
+}
+
+@media (min-width: 961px) {
+  .cp-topic-aside-sticky {
+    position: sticky;
+    top: 84px;
+  }
+}
+
+.cp-topic-aside-head {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--cp-line);
+}
+
+.cp-topic-live-sync {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--cp-primary);
+  background: var(--cp-primary-soft);
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.cp-topic-assess-strip {
+  display: grid;
+  gap: 14px;
+  padding-top: 24px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-topic-assess-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cp-topic-assess-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-topic-assess-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cp-topic-assess-link {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+  text-decoration: none;
+  color: var(--cp-ink);
+  transition: border-color 0.15s ease;
+}
+
+.cp-topic-assess-link:hover {
+  border-color: var(--cp-primary);
+}
+
+.cp-topic-assess-link strong {
+  font-size: 16px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-topic-assess-link span {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--cp-muted);
+}
+
+@media (max-width: 720px) {
+  .cp-topic-assess-grid {
+    grid-template-columns: 1fr;
   }
 }

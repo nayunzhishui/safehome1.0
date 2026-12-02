@@ -102,9 +102,9 @@ export function MicroExperimentWorkshop({
           onChange={(e) => onChangeWorryScale(Number(e.target.value))}
         />
         <div className="cp-row-between cp-help">
-          <span>0 · 几乎不担心</span>
-          <span>5 · 心里发毛</span>
-          <span>10 · 觉得肯定出事</span>
+          <span>0 几乎不担心</span>
+          <span>5 心里发毛</span>
+          <span>10 觉得肯定出事</span>
         </div>
       </div>
 
@@ -164,9 +164,9 @@ export function MicroExperimentWorkshop({
           }}
         />
         <div className="cp-row-between cp-help">
-          <span>0 · 没出什么事</span>
-          <span>5 · 有点小尴尬但能应付</span>
-          <span>10 · 很糟糕</span>
+          <span>0 没出什么事</span>
+          <span>5 有点小尴尬但能应付</span>
+          <span>10 很糟糕</span>
         </div>
       </div>
 

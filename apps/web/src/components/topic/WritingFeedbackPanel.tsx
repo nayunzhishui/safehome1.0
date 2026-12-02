@@ -151,12 +151,12 @@ export function WritingFeedbackPanel({
         <p className="cp-feedback-text">{mirror}</p>
       </div>
       <div className="cp-feedback-part">
-        <span className="cp-help">02 · 命名当下模式</span>
+        <span className="cp-help">此刻正在发生</span>
         <p className="cp-feedback-text">{pattern}</p>
       </div>
       <div className="cp-feedback-part">
         <span className="cp-help cp-feedback-part-accent">
-          03 · 紧接一个 2 分钟小动作
+          接下来可以试的小动作
         </span>
         <p className="cp-feedback-text cp-feedback-text--step">
           {microStep}

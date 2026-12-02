@@ -1,5 +1,6 @@
-// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
 import React, { useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
 
 export interface PieSlice {
   id: string;
@@ -24,25 +25,49 @@ export const PIE_SLICE_PALETTE = [
   "var(--cp-pie-5)",
   "var(--cp-pie-6)",
   "var(--cp-pie-7)",
+  "var(--cp-pie-8)",
 ] as const;
 
 export const INITIAL_NOW_SLICES: PieSlice[] = [
-  { id: "mother", label: "妈妈与养育", pct: 74, color: PIE_SLICE_PALETTE[0] },
-  { id: "work", label: "工作与事务", pct: 16, color: PIE_SLICE_PALETTE[1] },
-  { id: "rest", label: "自己的休息", pct: 10, color: PIE_SLICE_PALETTE[3] },
+  { id: "mother", label: "养育与陪伴", pct: 68, color: PIE_SLICE_PALETTE[0] },
+  { id: "work", label: "工作与事务", pct: 20, color: PIE_SLICE_PALETTE[1] },
+  { id: "rest", label: "身体与休息", pct: 12, color: PIE_SLICE_PALETTE[2] },
+];
+
+const PIE_BASELINE_TEMPLATES: ReadonlyArray<{ label: string; slices: PieSlice[] }> = [
+  {
+    label: "紧绷现状",
+    slices: [
+      { id: "mother", label: "养育与陪伴", pct: 72, color: PIE_SLICE_PALETTE[0] },
+      { id: "work", label: "工作与事务", pct: 18, color: PIE_SLICE_PALETTE[1] },
+      { id: "rest", label: "身体与休息", pct: 10, color: PIE_SLICE_PALETTE[2] },
+    ],
+  },
+  {
+    label: "留出喘息示例",
+    slices: [
+      { id: "mother", label: "养育与陪伴", pct: 40, color: PIE_SLICE_PALETTE[0] },
+      { id: "work", label: "工作与事务", pct: 20, color: PIE_SLICE_PALETTE[1] },
+      { id: "rest", label: "身体与休息", pct: 18, color: PIE_SLICE_PALETTE[2] },
+      { id: "partner", label: "伴侣与亲密", pct: 12, color: PIE_SLICE_PALETTE[3] },
+      { id: "hobby", label: "独处与爱好", pct: 10, color: PIE_SLICE_PALETTE[5] },
+    ],
+  },
 ];
 
 const PRESET_NEW_ROLES = [
-  "职场与专业",
-  "朋友与人际",
+  "伴侣与亲密",
   "身体与休息",
-  "独处喘息",
-  "个人兴趣",
+  "朋友与社交",
+  "独处与爱好",
+  "工作与事务",
+  "父母与长辈",
+  "家务与后勤",
   "学习与成长",
 ] as const;
 
 const MIN_PCT = 5;
-const MAX_SLICES = 7;
+const MAX_SLICES = 8;
 
 /** Guarantee integer percentages always sum to exactly 100 with every slice >= MIN_PCT. */
 export function rebalanceSlices(slices: PieSlice[], lockedId?: string, targetPct?: number): PieSlice[] {
@@ -167,6 +192,7 @@ export function ValuePieWorkshop({
 }: ValuePieWorkshopProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [pulledSliceId, setPulledSliceId] = useState<string | null>("mother");
+  const [hoveredSliceId, setHoveredSliceId] = useState<string | null>(null);
   const [livePullOffsets, setLivePullOffsets] = useState<Record<string, number>>({});
   const [customSliceName, setCustomSliceName] = useState("");
   const [sliceNotice, setSliceNotice] = useState("");
@@ -186,8 +212,6 @@ export function ValuePieWorkshop({
     () => [...currentSlices].sort((a, b) => b.pct - a.pct)[0] || null,
     [currentSlices],
   );
-  const remainingPct = Math.max(0, 100 - (largestSlice?.pct ?? 0));
-  const otherSliceCount = Math.max(0, currentSlices.length - 1);
 
   const pieGeometry = useMemo(() => {
     let cursor = 0;
@@ -208,7 +232,7 @@ export function ValuePieWorkshop({
             : 0;
       const dx = Math.cos(midRad) * offset;
       const dy = Math.sin(midRad) * offset;
-      const labelR = 62;
+      const labelR = 64;
       const lx = 120 + Math.cos(midRad) * labelR;
       const ly = 120 + Math.sin(midRad) * labelR;
 
@@ -363,7 +387,7 @@ export function ValuePieWorkshop({
     const trimmed = label.trim();
     if (!trimmed) return;
     if (currentSlices.length >= MAX_SLICES) {
-      setSliceNotice("最多切分 7 块角色，可先合并或删去一块再添加。");
+      setSliceNotice("最多切分 8 块角色，可先合并或删去一块再添加。");
       return;
     }
     if (currentSlices.some((s) => s.label === trimmed)) {
@@ -416,14 +440,27 @@ export function ValuePieWorkshop({
     setMergeName("");
   }
 
+  const focusedSlice = useMemo(
+    () =>
+      currentSlices.find((s) => s.id === (hoveredSliceId || pulledSliceId)) ||
+      largestSlice,
+    [currentSlices, hoveredSliceId, pulledSliceId, largestSlice],
+  );
+
+  function applyTemplate(slices: PieSlice[]) {
+    setSliceNotice("");
+    setMergeMode(false);
+    setMergeSelectedIds([]);
+    const cloned = slices.map((s) => ({ ...s }));
+    setCurrentSlices(rebalanceSlices(cloned));
+    setPulledSliceId(cloned[0]?.id || null);
+  }
+
   return (
     <section className="cp-card cp-pie-card" aria-label="自我价值饼图工坊">
       <div className="cp-row-between">
         <div>
           <h3 className="cp-card-title">自我价值饼图</h3>
-          <p className="cp-help">
-            向外拖动扇区可拉出观察，拖动边缘圆点或滑块调节占比（总和保持 100%）。
-          </p>
         </div>
         <div className="cp-row" role="group" aria-label="切换现在与想松动状态">
           <button
@@ -455,13 +492,21 @@ export function ValuePieWorkshop({
         </div>
       </div>
 
-      {/* Quiet hairline summary row (no boxed tint container) */}
+      {/* 快捷现状模板与快照行 */}
       <div className="cp-pie-summary-row" role="status" aria-live="polite">
-        <span className="cp-help">
-          {pieMode === "ease" && !easeEdited
-            ? `已从「现在的分配」出发（共 ${currentSlices.length} 块，「${largestSlice?.label ?? ""}」占 ${largestSlice?.pct ?? 0}%），可自由微调或切出留白。`
-            : `共 ${currentSlices.length} 块：占比最大的是「${largestSlice?.label ?? ""}」（${largestSlice?.pct ?? 0}%），其余 ${remainingPct}% 分布在另外 ${otherSliceCount} 块。`}
-        </span>
+        <div className="cp-row cp-pie-template-row" role="group" aria-label="套用快捷分配模板">
+          <span className="cp-help">快捷起点</span>
+          {PIE_BASELINE_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.label}
+              type="button"
+              className="cp-btn cp-btn-outline cp-btn-sm"
+              onClick={() => applyTemplate(tpl.slices)}
+            >
+              {tpl.label}
+            </button>
+          ))}
+        </div>
         {onQuickSaveSnapshot && (
           <button
             type="button"
@@ -486,19 +531,28 @@ export function ValuePieWorkshop({
             onPointerCancel={handleSvgPointerUp}
           >
             {/* Subtle base rim */}
-            <circle cx="120" cy="120" r="98" fill="none" stroke="var(--cp-line)" strokeDasharray="3 4" />
+            <circle cx="120" cy="120" r="102" fill="none" stroke="var(--cp-line)" strokeDasharray="3 4" />
             <g className="cp-pie-disk is-steady">
               {pieGeometry.map((slice) => {
                 const isMergePicked = mergeSelectedIds.includes(slice.id);
                 const isPulled = pulledSliceId === slice.id;
+                const isHovered = hoveredSliceId === slice.id;
+                const hoverExtra = isHovered && !isPulled && !dragRef.current ? 5 : 0;
+                const targetX = slice.dx + Math.cos(slice.midRad) * hoverExtra;
+                const targetY = slice.dy + Math.sin(slice.midRad) * hoverExtra;
                 return (
-                  <g
+                  <motion.g
                     key={slice.id}
-                    transform={`translate(${slice.dx.toFixed(1)}, ${slice.dy.toFixed(1)})`}
-                    style={{
-                      cursor: mergeMode ? "pointer" : "grab",
-                      transition: dragRef.current ? "none" : "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
-                    }}
+                    initial={false}
+                    animate={{ x: targetX, y: targetY }}
+                    transition={
+                      dragRef.current
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 280, damping: 24 }
+                    }
+                    style={{ cursor: mergeMode ? "pointer" : "grab" }}
+                    onMouseEnter={() => setHoveredSliceId(slice.id)}
+                    onMouseLeave={() => setHoveredSliceId((prev) => (prev === slice.id ? null : prev))}
                     onPointerDown={(e) => handleSlicePointerDown(e, slice.id, slice.midRad)}
                   >
                     <path
@@ -511,28 +565,68 @@ export function ValuePieWorkshop({
                           ? isMergePicked
                             ? 1
                             : 0.55
-                          : pulledSliceId && !isPulled
-                            ? 0.84
-                            : 1
+                          : hoveredSliceId
+                            ? isHovered
+                              ? 1
+                              : 0.72
+                            : pulledSliceId && !isPulled
+                              ? 0.86
+                              : 1
                       }
                     />
-                    {slice.pct >= 12 && (
+                    {slice.pct >= 14 && (
                       <text
                         x={slice.lx}
                         y={slice.ly}
                         textAnchor="middle"
                         dominantBaseline="central"
                         fill="var(--cp-surface-pure)"
-                        fontSize="13"
-                        fontWeight="500"
+                        fontSize="12.5"
+                        fontWeight="600"
                         style={{ pointerEvents: "none" }}
                       >
                         {slice.pct}%
                       </text>
                     )}
-                  </g>
+                  </motion.g>
                 );
               })}
+
+              {/* 中心读数盘：让小比例切片也能一眼看清 */}
+              <circle
+                cx="120"
+                cy="120"
+                r="34"
+                fill="var(--cp-surface)"
+                stroke="var(--cp-line)"
+                strokeWidth="1.5"
+                style={{ pointerEvents: "none" }}
+              />
+              {focusedSlice ? (
+                <g style={{ pointerEvents: "none" }}>
+                  <text
+                    x="120"
+                    y="114"
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="var(--cp-ink)"
+                    fontSize="16"
+                    fontWeight="600"
+                  >
+                    {focusedSlice.pct}%
+                  </text>
+                  <text
+                    x="120"
+                    y="131"
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="var(--cp-muted)"
+                    fontSize="10"
+                  >
+                    {focusedSlice.label.slice(0, 5)}
+                  </text>
+                </g>
+              ) : null}
 
               {/* Interactive seam handles for direct pointer resizing */}
               {!mergeMode &&
@@ -553,20 +647,23 @@ export function ValuePieWorkshop({
                 ))}
             </g>
           </svg>
-          <span className="cp-help" style={{ textAlign: "center" }}>
+          <span className="cp-help cp-pie-svg-hint">
             {mergeMode
               ? `合并模式：请点选 2 块（已选 ${mergeSelectedIds.length} / 2）`
-              : "向外拖扇区可拉出 · 拖边缘白点可调占比"}
+              : "拖扇区可拉出，拖边缘白点可调占比"}
           </span>
         </div>
 
         <div className="cp-stack-sm">
           {currentSlices.map((slice) => {
             const isPicked = mergeSelectedIds.includes(slice.id);
+            const isRowHighlighted = hoveredSliceId === slice.id || pulledSliceId === slice.id;
             return (
               <div
                 key={slice.id}
-                className={`cp-pie-slice-row${isPicked ? " is-merge-picked" : ""}`}
+                className={`cp-pie-slice-row${isPicked ? " is-merge-picked" : ""}${isRowHighlighted ? " is-focused" : ""}`}
+                onMouseEnter={() => setHoveredSliceId(slice.id)}
+                onMouseLeave={() => setHoveredSliceId((prev) => (prev === slice.id ? null : prev))}
               >
                 <div className="cp-row-between">
                   <div className="cp-row" style={{ gap: 8 }}>
@@ -655,7 +752,7 @@ export function ValuePieWorkshop({
               ))}
             </div>
             <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
-              {nowSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")}
+              {nowSlices.map((s) => `${s.label} ${s.pct}%`).join("、")}
             </span>
           </div>
 
@@ -673,7 +770,7 @@ export function ValuePieWorkshop({
             </div>
             <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
               {easeEdited
-                ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join(" · ")
+                ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join("、")
                 : "切到「想松动一点」微调一小块留白"}
             </span>
           </div>

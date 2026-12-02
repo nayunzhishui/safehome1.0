@@ -122,7 +122,7 @@ export function CoolingCompassionWorkshop({
 
   const breathPhase = useMemo(() => {
     if (!breathRunning && breathLeft === 30) {
-      return { cls: "", label: "准备开始", sub: "吸 4 秒 · 呼 6 秒" };
+      return { cls: "", label: "准备开始", sub: "吸 4 秒，呼 6 秒" };
     }
     if (breathLeft === 0) {
       return { cls: "", label: "已完成 30 秒", sub: "感受肩膀落下来一点" };
@@ -130,9 +130,9 @@ export function CoolingCompassionWorkshop({
     const elapsed = 30 - breathLeft;
     const cycle = elapsed % 10;
     if (cycle < 4) {
-      return { cls: "is-inhale", label: "慢慢吸气", sub: `吸气 ${4 - cycle} 秒 · 胸廓展开` };
+      return { cls: "is-inhale", label: "慢慢吸气", sub: `吸气 ${4 - cycle} 秒，胸廓展开` };
     }
-    return { cls: "is-exhale", label: "舒缓呼气", sub: `呼气 ${10 - cycle} 秒 · 肩膀下沉` };
+    return { cls: "is-exhale", label: "舒缓呼气", sub: `呼气 ${10 - cycle} 秒，肩膀下沉` };
   }, [breathRunning, breathLeft]);
 
   function handleTriggerFlipToSelf() {
@@ -152,7 +152,7 @@ export function CoolingCompassionWorkshop({
     <section className="cp-card cp-stack" aria-label="先降温，再对自己说">
       {/* STEP 1: Cool Down */}
       <div>
-        <span className="cp-kicker">第一步 · 先给身体降一点温</span>
+        <span className="cp-kicker">第一步：先给身体降一点温</span>
         <h3 className="cp-card-title">情绪上头时不急着讲道理，先让身体慢下来</h3>
       </div>
 
@@ -175,9 +175,9 @@ export function CoolingCompassionWorkshop({
           onChange={(e) => onChangeUpTemp(Number(e.target.value))}
         />
         <div className="cp-row-between cp-help">
-          <span>0 · 平稳</span>
-          <span>5 · 有点绷紧</span>
-          <span>8–10 · 先着陆暂停</span>
+          <span>0 平稳</span>
+          <span>5 有点绷紧</span>
+          <span>8–10 先着陆暂停</span>
         </div>
       </div>
 
@@ -292,7 +292,7 @@ export function CoolingCompassionWorkshop({
                     aria-pressed={active}
                     onClick={() => onToggleBodyPart(spot.label)}
                   >
-                    {spot.short} · {spot.label}
+                    {spot.label}
                   </button>
                 );
               })}
@@ -317,7 +317,7 @@ export function CoolingCompassionWorkshop({
           </div>
         </div>
         <div className="cp-stack-sm" style={{ flex: 1 }}>
-          <strong>30 秒呼吸引导 · {breathPhase.sub}</strong>
+          <strong>30 秒呼吸引导（{breathPhase.sub}）</strong>
           <p className="cp-help">
             吸气 4 秒让圆环轻轻胀开，呼气 6 秒让圆环舒缓收拢，肩膀顺着呼气松下来。
           </p>
@@ -352,7 +352,7 @@ export function CoolingCompassionWorkshop({
       <div className="cp-stack-sm">
         <div className="cp-row-between">
           <span className="cp-kicker" style={{ marginBottom: 0 }}>
-            第二步 · 翻看背面，把安慰朋友的话留给自己
+            第二步：翻看背面，把安慰朋友的话留给自己
           </span>
           <button
             type="button"
@@ -369,7 +369,7 @@ export function CoolingCompassionWorkshop({
             <div className="cp-flip-face cp-flip-face--front" aria-hidden={flippedToSelf}>
               <div className="cp-row-between">
                 <strong style={{ fontSize: "var(--cp-text-body)" }}>
-                  正面 · 如果好朋友遇到这件事，我会怎么安慰她？
+                  如果好朋友遇到这件事，我会怎么安慰她？
                 </strong>
                 <span className="cp-help">对朋友说，往往更容易温和</span>
               </div>
@@ -416,7 +416,7 @@ export function CoolingCompassionWorkshop({
             <div className="cp-flip-face cp-flip-face--back" aria-hidden={!flippedToSelf}>
               <div className="cp-row-between">
                 <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-primary)" }}>
-                  背面 · 送给自己的温柔三部曲
+                  送给自己的温柔三部曲
                 </strong>
                 <button
                   type="button"

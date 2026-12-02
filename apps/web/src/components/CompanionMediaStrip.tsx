@@ -159,7 +159,7 @@ export function CompanionMediaStrip({
       >
         <span className="cp-stack-sm cp-media-head-copy">
           <span className="cp-kicker">
-            {hasPlayableVideo ? `${kicker} · ${durationText}` : "写法导览"}
+            {hasPlayableVideo ? `${kicker}（${durationText}）` : "写法导览"}
           </span>
           <span className="cp-media-title">{displayTitle}</span>
         </span>
@@ -210,7 +210,7 @@ export function CompanionMediaStrip({
                   </video>
                 ) : (
                   <div className="cp-media-video-fallback">
-                    <span className="cp-media-title">文字导览模式 · {displayTitle}</span>
+                    <span className="cp-media-title">{displayTitle}</span>
                     <p className="cp-help">
                       短片暂时未能加载，先看右侧 3 条要点也能顺利开始练习。
                     </p>
