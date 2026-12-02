@@ -205,7 +205,7 @@ export function LandingPage() {
     <div className="lp-page">
       <SiteHeader home />
 
-      <main className="lp-main">
+      <main className="lp-main" id="main-content">
         {/* ==================== 第 1 屏：5 秒定位区（非对称黄金比例 1.1fr / 0.9fr） ==================== */}
         <section className="lp-screen lp-screen--hero" id="home" aria-labelledby="lp-hero-heading">
           <div className="lp-container">

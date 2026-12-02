@@ -119,6 +119,7 @@ export function CompanionMediaStrip({
     }
     return "";
   }, [matchedExplainer, orientation]);
+  const hasPlayableVideo = Boolean(videoSrc);
 
   useEffect(() => {
     setVideoFailed(false);
@@ -156,14 +157,16 @@ export function CompanionMediaStrip({
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
       >
-        <div className="cp-stack-sm" style={{ gap: 2 }}>
-          <span className="cp-kicker" style={{ marginBottom: 0 }}>
-            {kicker} · {durationText}
+        <span className="cp-stack-sm cp-media-head-copy">
+          <span className="cp-kicker">
+            {hasPlayableVideo ? `${kicker} · ${durationText}` : "写法导览"}
           </span>
-          <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>{displayTitle}</strong>
-        </div>
-        <span className="cp-help" style={{ color: "var(--cp-primary)", flexShrink: 0 }}>
-          {expanded ? "收起短片与导览" : "展开观看短片"}
+          <span className="cp-media-title">{displayTitle}</span>
+        </span>
+        <span className="cp-help cp-media-toggle">
+          {hasPlayableVideo
+            ? (expanded ? "收起短片与导览" : "展开观看短片")
+            : (expanded ? "收起写法导览" : "展开写法导览")}
         </span>
       </button>
 
@@ -189,32 +192,39 @@ export function CompanionMediaStrip({
             </div>
           )}
 
-          <div className="cp-media-grid">
+          <div className={`cp-media-grid${hasPlayableVideo ? "" : " cp-media-grid--text-only"}`}>
             {/* Real HTML5 Video Player (Landscape MP4 stream with graceful text fallback) */}
-            <div className="cp-media-video-box">
-              {videoSrc && !videoFailed ? (
-                <video
-                  key={videoSrc}
-                  className="cp-media-video"
-                  controls
-                  playsInline
-                  preload="metadata"
-                  src={videoSrc}
-                  onError={() => setVideoFailed(true)}
-                >
-                  你的浏览器暂不支持视频播放，请直接查看右侧文字要点。
-                </video>
-              ) : (
-                <div className="cp-media-video-fallback">
-                  <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
-                    文字导览模式 · {displayTitle}
-                  </strong>
-                  <p className="cp-help">
-                    当前网络暂未加载到视频流，直接浏览右侧 3 条要点也能顺利开始练习。
-                  </p>
-                </div>
-              )}
-            </div>
+            {hasPlayableVideo && (
+              <div className="cp-media-video-box">
+                {!videoFailed ? (
+                  <video
+                    key={videoSrc}
+                    className="cp-media-video"
+                    controls
+                    playsInline
+                    preload="metadata"
+                    src={videoSrc}
+                    onError={() => setVideoFailed(true)}
+                  >
+                    你的浏览器暂不支持视频播放，请直接查看右侧文字要点。
+                  </video>
+                ) : (
+                  <div className="cp-media-video-fallback">
+                    <span className="cp-media-title">文字导览模式 · {displayTitle}</span>
+                    <p className="cp-help">
+                      短片暂时未能加载，先看右侧 3 条要点也能顺利开始练习。
+                    </p>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-ghost cp-btn-sm"
+                      onClick={() => setVideoFailed(false)}
+                    >
+                      重新加载短片
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Text Guide Points + Explicit Writing Prompt */}
             <div className="cp-stack-sm">
@@ -223,7 +233,7 @@ export function CompanionMediaStrip({
                   {derivedSteps.slice(0, 3).map((step, i) => (
                     <li key={`${i}-${step.slice(0, 12)}`} className="cp-step-item">
                       <span className="cp-step-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-                      <span style={{ fontSize: "var(--cp-text-meta)", lineHeight: "var(--cp-lh-meta)" }}>{step}</span>
+                      <span className="cp-media-step-text">{step}</span>
                     </li>
                   ))}
                 </ol>
@@ -234,15 +244,15 @@ export function CompanionMediaStrip({
                   {vagueExample && (
                     <div className="cp-guide-col">
                       <span className="cp-help">偏笼统的写法</span>
-                      <span style={{ color: "var(--cp-muted)" }}>{vagueExample}</span>
+                      <span className="cp-media-example-vague">{vagueExample}</span>
                     </div>
                   )}
                   {concreteExample && (
                     <div className="cp-guide-col">
-                      <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+                      <span className="cp-help cp-media-example-good-label">
                         具体可用的写法
                       </span>
-                      <span style={{ color: "var(--cp-ink)" }}>{concreteExample}</span>
+                      <span className="cp-media-example-good">{concreteExample}</span>
                     </div>
                   )}
                 </div>

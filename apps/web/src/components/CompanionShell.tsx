@@ -73,7 +73,7 @@ export function CompanionShell({
     <div className="cp-site">
       <SiteHeader />
 
-      <main className="cp-site-main">
+      <main className="cp-site-main" id="main-content">
         <div className="cp-site-head">
           <div>
             <h1 className="cp-site-title">{title}</h1>
@@ -87,7 +87,7 @@ export function CompanionShell({
             <h2>{authPromptTitle}</h2>
             <p>{authPromptDescription}</p>
             <div className="cp-row">
-              <AppLink to="/login" className="cp-btn cp-btn-primary">
+              <AppLink to={`/login?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`} className="cp-btn cp-btn-primary">
                 去登录
               </AppLink>
               <AppLink to="/companion/topic" className="cp-btn cp-btn-ghost">
@@ -103,7 +103,14 @@ export function CompanionShell({
       <footer className="cp-site-foot">
         <div className="cp-site-foot-inner">
           <p className="cp-site-foot-brand">心安处 · 家庭情绪稳态与亲子轻练习</p>
-          <p>本网站用于家庭日常的自我观察与轻练习，不构成心理诊断或医疗建议；遇到危险请打开「免费紧急求助」直接拨打官方热线。</p>
+          <nav className="cp-site-foot-nav" aria-label="页脚导航">
+            {PUBLIC_SITE_NAV_ITEMS.map((item) => (
+              <AppLink key={item.path} to={item.path} className={item.tone === "risk" ? "is-risk" : undefined}>
+                {item.label}
+              </AppLink>
+            ))}
+          </nav>
+          <p>本网站用于家庭日常的自我观察与轻练习，不构成心理诊断或医疗建议；遇到危险请打开「<AppLink to="/emergency" className="cp-foot-risk-link">免费紧急求助</AppLink>」直接拨打官方热线。</p>
         </div>
       </footer>
 

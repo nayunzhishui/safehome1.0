@@ -493,6 +493,16 @@ html [data-web-ui] :is(.contentReadingNote, .authHelp) summary:focus-visible {
   background: var(--cp-soft);
 }
 
+.cp-btn-ghost.is-risk {
+  min-height: 44px;
+  color: var(--cp-danger-ink);
+  border-color: var(--cp-danger-border);
+}
+
+.cp-btn-ghost.is-risk:hover:not(:disabled) {
+  background: var(--cp-danger-bg);
+}
+
 .cp-btn-warm {
   background: var(--cp-warm-soft);
   color: var(--cp-warm-ink);
@@ -1173,13 +1183,54 @@ h2.cp-card-title {
   align-items: start;
 }
 
+.cp-media-grid--text-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cp-media-head-copy {
+  min-width: 0;
+  flex: 1 1 200px;
+  gap: 2px;
+}
+
+.cp-media-head-copy .cp-kicker {
+  margin-bottom: 0;
+}
+
+.cp-media-title {
+  font-size: var(--cp-text-body);
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-media-toggle {
+  color: var(--cp-primary);
+  flex-shrink: 0;
+}
+
+.cp-media-step-text {
+  font-size: var(--cp-text-meta);
+  line-height: var(--cp-lh-meta);
+}
+
+.cp-media-example-vague {
+  color: var(--cp-muted);
+}
+
+.cp-media-example-good-label {
+  color: var(--cp-primary);
+}
+
+.cp-media-example-good {
+  color: var(--cp-ink);
+}
+
 .cp-media-video-box {
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--cp-line);
   background: var(--cp-surface-media);
   width: 100%;
-  aspect-ratio: 16 / 9;
 }
 
 .cp-media-video {
@@ -1203,6 +1254,8 @@ h2.cp-card-title {
 
 .cp-guide-head {
   display: flex;
+  flex-wrap: wrap;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -3617,6 +3670,51 @@ h2.cp-card-title {
   color: var(--cp-ink);
 }
 
+.cp-site-foot-nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 var(--cp-space-4);
+}
+
+.cp-site-foot-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--cp-text-meta);
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-ink-soft);
+  text-decoration: none;
+}
+
+.cp-site-foot-nav a:hover {
+  color: var(--cp-primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cp-site-foot-nav a.is-risk {
+  color: var(--cp-danger-ink);
+}
+
+.cp-site-foot-nav a.is-risk:hover {
+  color: var(--cp-danger-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cp-foot-risk-link {
+  display: inline;
+  color: var(--cp-danger-ink);
+  font-weight: var(--cp-fw-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cp-foot-risk-link:hover {
+  color: var(--cp-danger);
+}
+
 .cp-site-foot p {
   margin: 0 auto;
   max-width: 720px;
@@ -5463,7 +5561,8 @@ h2.cp-card-title {
   }
 }
 
-.siteFooter {
+.siteFooter,
+[data-web-ui].landingMode .siteFooter {
   width: 100%;
   max-width: none;
   margin: 0;
@@ -5518,6 +5617,17 @@ h2.cp-card-title {
 
 .siteFooter nav a.is-risk {
   color: var(--cp-danger-ink);
+}
+
+.siteFooter .siteFooterDisclaimer,
+.landingMode .siteFooter .siteFooterDisclaimer {
+  max-width: 1120px;
+  margin: var(--cp-space-6) auto 0;
+  padding-top: var(--cp-space-4);
+  border-top: 1px solid var(--cp-line);
+  font-size: var(--cp-text-meta);
+  line-height: var(--cp-lh-meta);
+  color: var(--cp-muted);
 }
 
 /* ---------- 2C 隐私中心（.cp-privacy-*） ---------- */
@@ -5693,7 +5803,15 @@ h2.cp-card-title {
   color: var(--cp-ink);
 }
 
+.page.landingMode:not(.homeMode) {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 [data-web-ui].landingMode:not(.homeMode) .webPageContent {
+  flex: 1;
+  width: 100%;
   max-width: 1120px;
   padding: 40px 32px 64px;
 }

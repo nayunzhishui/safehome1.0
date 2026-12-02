@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
 import { AppLink, navigate, useLocationState } from "../router";
 import {
   clearAuthSession,
@@ -90,8 +90,22 @@ export function SiteHeader({ home: _home = false, staffLink }: { home?: boolean;
   const location = useLocationState();
   const user = getStoredAuthUser();
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const mobileNavRef = useRef<HTMLDetailsElement>(null);
 
   const currentPath = location.pathname.replace(/\/$/, "") || "/";
+  useEffect(() => {
+    if (mobileNavRef.current) mobileNavRef.current.open = false;
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const mobileNav = mobileNavRef.current;
+      if (mobileNav?.open && event.target instanceof Node && !mobileNav.contains(event.target)) {
+        mobileNav.open = false;
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [currentPath]);
+
   const isActive = (item: PublicNavItem) =>
     item.path === "/" ? currentPath === "/" : currentPath === item.path || currentPath.startsWith(`${item.path}/`);
   const displayName = user?.nickname || user?.username || (user ? "心安家长" : "");
@@ -168,6 +182,7 @@ export function SiteHeader({ home: _home = false, staffLink }: { home?: boolean;
           </div>
 
           <details
+            ref={mobileNavRef}
             className="siteMobileNav"
             onKeyDown={(event) => {
               if (event.key === "Escape" && event.currentTarget.open) {
@@ -255,6 +270,7 @@ export function SiteFooter({ staffLink }: { staffLink?: SiteStaffLink }) {
           ) : null}
         </nav>
       </div>
+      <p className="siteFooterDisclaimer">本工具仅作家庭日常情绪稳态与沟通轻练习参考，不替代医院精神心理科诊断、临床治疗或危机干预；遇紧急危险请拨打 12356 / 120 / 110 / 12338。</p>
     </footer>
   );
 }
