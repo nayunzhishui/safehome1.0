@@ -522,7 +522,7 @@ export function CompanionDiaryPage() {
 
   return (
     <CompanionShell
-      title="记一件事 · 情绪日记与支持性反馈"
+      title="记一件事"
       subtitle="3 分钟写下刚发生的亲子小事，获得温和、非评判的支持性反馈"
       requireAuth
       authPromptTitle="登录后开始记下这件小事"
@@ -559,7 +559,7 @@ export function CompanionDiaryPage() {
       {/* Companion Teaching Video / Honest Text Guide Strip for Diary Writing */}
       <CompanionMediaStrip
         explainerId="SA-02"
-        kicker="记一件事 · 教学导览短片"
+        kicker="写法导览"
         fallbackTitle="怎么用 2 分钟把刚发生的亲子小事写具体"
         fallbackDuration="约 75 秒"
         steps={[
@@ -832,7 +832,7 @@ export function CompanionDiaryPage() {
               className="cp-textarea"
               value={form.eventDescription}
               onChange={(e) => setForm((prev) => ({ ...prev, eventDescription: e.target.value }))}
-              placeholder="像拍一段短视频一样写下具体经过，例如：晚上九点孩子还在玩橡皮，我催了三遍他顶了一句，我一下子火就上来了。"
+              placeholder="像拍一段短视频一样写下具体经过，例如：放学到家催了几遍收拾书包，孩子顶了一句，我一下子火就上来了。"
             />
           </div>
 
@@ -891,7 +891,7 @@ export function CompanionDiaryPage() {
             </div>
 
             {/* Custom emotion word input */}
-            <div className="cp-card-soft cp-diary-custom-box cp-stack-sm">
+            <div className="cp-section-divider cp-diary-custom-box cp-stack-sm">
               <span className="cp-help">词表里没有贴合的？可以自己填一个词并归类：</span>
               <div className="cp-row">
                 <input
@@ -1031,7 +1031,7 @@ export function CompanionDiaryPage() {
               aria-expanded={form.showMoreFields}
               onClick={() => setForm((prev) => ({ ...prev, showMoreFields: !prev.showMoreFields }))}
             >
-              {form.showMoreFields ? "收起更多细节" : "展开更多细节（孩子的感受、当时的念头与做法）"}
+              {form.showMoreFields ? "收起更多细节" : "展开更多细节（可选）"}
             </button>
           </div>
 
@@ -1206,7 +1206,7 @@ export function CompanionDiaryPage() {
           ) : null}
 
           <div className="cp-row-between">
-            <span className="cp-help">支持自动幂等防重；保存后立即在此页呈现温和反馈。</span>
+            <span className="cp-help">内容自动存草稿，保存后立即呈现支持性反馈。</span>
             <button type="submit" className="cp-btn cp-btn-primary" disabled={submitting}>
               {submitting ? "正在保存并生成反馈…" : "保存并查看支持性反馈"}
             </button>
@@ -1266,7 +1266,7 @@ export function CompanionDiaryPage() {
                   </div>
                   <span>
                     {displayStoredEmotion(item.parent_emotion)}
-                    {item.parent_emotion_intensity ? ` · 强度 ${item.parent_emotion_intensity}/10` : ""}
+                    {item.parent_emotion_intensity ? `，紧绷 ${item.parent_emotion_intensity}/10` : ""}
                   </span>
                   <span className="cp-history-excerpt">
                     {item.event_description.slice(0, 48)}

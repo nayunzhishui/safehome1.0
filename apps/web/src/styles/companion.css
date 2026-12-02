@@ -2353,11 +2353,30 @@ h2.cp-card-title {
 
 .cp-diary-group-pills {
   flex: 1 1 220px;
+  min-width: 0;
 }
 
 .cp-diary-custom-box {
   margin-top: 6px;
-  padding: 14px;
+  padding: 14px 0 0;
+}
+
+@media (max-width: 640px) {
+  .cp-diary-group {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cp-diary-group-label,
+  .cp-diary-group-label--wide {
+    width: auto;
+    padding-top: 0;
+  }
+
+  .cp-diary-group-pills {
+    flex: 1 1 auto;
+    width: 100%;
+  }
 }
 
 .cp-diary-custom-input {
