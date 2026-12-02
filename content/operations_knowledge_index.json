@@ -268,7 +268,7 @@
     {
       "source_file": "training_cards.json",
       "source_version": "2026.07-task21-experience-review-v1",
-      "source_sha256": "5b1d786f165b58a310e977668323389bf74105f32c8cc771b1c0a9ab4aacd364",
+      "source_sha256": "3c9ec308d2b2e4ce508c054d18a66096a99f27dd0d85b3bdc20e05247069bbe7",
       "content_types": [
         "training_card"
       ],
@@ -294,5 +294,5 @@
   "draft_or_internal_notes_indexed": false,
   "participant_text_indexed": false,
   "production_release_approved": false,
-  "index_hash": "23dd2ec212ea719bbe9f31418f3d6d365c03bee9bd6e4cdbf922556847425365"
+  "index_hash": "273d992e87f83d27204edf1adab7dabbf27b24afec605581183c450afcbff249"
 }
