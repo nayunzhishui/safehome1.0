@@ -34,6 +34,7 @@ import { DomainApiError } from "../../services/domains/httpClient";
 import { CompanionShell } from "../../components/CompanionShell";
 import { WritingFeedbackPanel } from "../../components/topic/WritingFeedbackPanel";
 import { useGentleSpeech } from "../../components/topic/voiceSpeech";
+import { sanitizeParentCopy } from "../../utils/parentCopySanitizer";
 
 type CoursesMode = "courses" | "programs";
 
@@ -466,7 +467,7 @@ export function CompanionCoursesPage() {
             title: wf?.safety_guidance?.title || "先照顾好眼下的安全",
             message:
               wf?.safety_guidance?.message ||
-              "记录中出现了需要优先照顾自己的信号。请先联系身边可信赖的人或使用免费官方援助热线，练习随时可以暂停。",
+              "记录中出现了需要优先照顾自己的信号。请先联系身边可信赖的人或使用官方援助热线，练习随时可以暂停。",
           },
         );
       } else {
@@ -499,14 +500,14 @@ export function CompanionCoursesPage() {
   return (
     <CompanionShell
       title="主题短课与分节引导书写"
-      subtitle="5 门 15 节循证短课 · 3 个分节书写反思项目 · 第 1 节免费试读"
+      subtitle="5 门主题短课与 3 个分节书写项目，第 1 节可直接试读。"
     >
       <div className="cp-crs">
         {showSupportFirst ? (
           <section className="cp-banner-safety" role="alert">
             <h3>先优先照顾好你和孩子的安全</h3>
             <p>
-              系统检测到近期记录中有需要优先关注的支持信号。所有课程和书写练习都可以随时停下，请先联系身边可信赖的人、当地紧急服务或免费官方援助热线。
+              系统检测到近期记录中有需要优先关注的支持信号。所有课程和书写练习都可以随时停下，请先联系身边可信赖的人、当地紧急服务或官方援助热线。
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-danger" to="/emergency">
@@ -519,21 +520,7 @@ export function CompanionCoursesPage() {
           </section>
         ) : null}
 
-        <header className="cp-crs-hero">
-          <div className="cp-crs-hero__top">
-            <div className="cp-stack-xs">
-              <span className="cp-crs-kicker">系统化主题学习 · 心安处循证亲子微课与分节书写</span>
-              <h2 className="cp-crs-hero-title">5 门主题短课（15 节）与 3 个分节引导书写项目</h2>
-              <p className="cp-crs-hero-lead">
-                大屏双栏沉浸阅读：每节短课聚焦一个真实家庭困境，配正反例对照、语音朗读、2
-                题温和理解小检查与回家微练习；书写项目支持记录练习前后 0–10 困扰度、三段即时回应与长期回看。
-              </p>
-            </div>
-            <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/companion/library">
-              返回知识卡与说法库
-            </AppLink>
-          </div>
-
+        <header className="cp-grw-bar">
           <nav className="cp-crs-tabs" aria-label="短课与书写项目切换">
             <button
               type="button"
@@ -555,9 +542,12 @@ export function CompanionCoursesPage() {
                 if (selectedProgramId) updateUrl({ program: selectedProgramId });
               }}
             >
-              分节引导书写项目（{programs.length} 个）
+              分节引导书写（{programs.length} 个）
             </button>
           </nav>
+          <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/companion/library">
+            浏览知识卡与说法库
+          </AppLink>
         </header>
 
         {errorMessage ? (
@@ -623,7 +613,7 @@ export function CompanionCoursesPage() {
                       </div>
                       <strong className="cp-crs-node-title">{course.title}</strong>
                       <span className="cp-help">
-                        {course.section_count} 节 · 约 {course.duration_minutes || 25} 分钟
+                        {course.section_count} 节，约 {course.duration_minutes || 25} 分钟
                       </span>
                     </button>
 
@@ -671,7 +661,7 @@ export function CompanionCoursesPage() {
                         <span className="cp-crs-tag">{courseDetail.theme}</span>
                       ) : null}
                       <span className="cp-crs-tag cp-crs-tag--muted">
-                        共 {courseDetail.sections.length} 节 · 约 {courseDetail.duration_minutes || 25} 分钟
+                        共 {courseDetail.sections.length} 节，约 {courseDetail.duration_minutes || 25} 分钟
                       </span>
                     </div>
                     <h2 className="cp-crs-reader-title">{courseDetail.title}</h2>
@@ -781,7 +771,7 @@ export function CompanionCoursesPage() {
                             <div className="cp-crs-prose">
                               {currentSection.body.split(/\n{2,}/).map((para, pIdx) => (
                                 <p key={pIdx} className="cp-copy-body">
-                                  {para}
+                                  {sanitizeParentCopy(para)}
                                 </p>
                               ))}
                             </div>
@@ -792,7 +782,7 @@ export function CompanionCoursesPage() {
                               <h4 className="cp-crs-subheading">本节划重点</h4>
                               <ul className="cp-crs-list">
                                 {currentSection.key_points.map((pt, idx) => (
-                                  <li key={idx}>{pt}</li>
+                                  <li key={idx}>{sanitizeParentCopy(pt)}</li>
                                 ))}
                               </ul>
                             </div>
@@ -801,7 +791,7 @@ export function CompanionCoursesPage() {
                           {currentSection.home_practice ? (
                             <div className="cp-crs-card cp-crs-card--warm">
                               <h4 className="cp-crs-subheading">回家微练习（先试 1 次就够）</h4>
-                              <p className="cp-copy-body">{currentSection.home_practice}</p>
+                              <p className="cp-copy-body">{sanitizeParentCopy(currentSection.home_practice)}</p>
                               {currentSection.practice_card_id ? (
                                 <div>
                                   <AppLink
@@ -979,13 +969,13 @@ export function CompanionCoursesPage() {
                     courseDetail.relation_to_cards_or_programs.length > 0 ? (
                       <div className="cp-crs-related-row">
                         <span className="cp-help">关联训练卡：</span>
-                        {courseDetail.relation_to_cards_or_programs.map((cardId) => (
+                        {courseDetail.relation_to_cards_or_programs.map((cardId, idx) => (
                           <AppLink
                             key={cardId}
                             className="cp-btn cp-btn-outline cp-btn-sm"
                             to={`/companion/training?card_id=${encodeURIComponent(cardId)}`}
                           >
-                            去练关联卡片
+                            去练关联卡 {idx + 1}
                           </AppLink>
                         ))}
                       </div>
@@ -1080,7 +1070,7 @@ export function CompanionCoursesPage() {
                           setEntryFeedback(null);
                         }}
                       >
-                        第 {sess.session_no} 节 · {sess.title}
+                        第 {sess.session_no} 节：{sess.title}
                       </button>
                     ))}
                   </div>

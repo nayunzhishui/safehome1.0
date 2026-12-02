@@ -2656,32 +2656,44 @@ h2.cp-card-title {
 }
 
 .cp-crs-card {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
-  border-radius: 14px;
-  padding: 18px 20px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--cp-line);
+  border-radius: 0;
+  padding: 20px 0 0;
   display: grid;
   gap: 12px;
 }
 
 .cp-crs-card--accent {
   background: var(--cp-mist);
-  border-color: var(--cp-mist-line);
+  border: 0;
+  border-left: 3px solid var(--cp-primary);
+  border-radius: 0 12px 12px 0;
+  padding: 16px 20px;
 }
 
 .cp-crs-card--warm {
   background: var(--cp-warm-bg);
-  border-color: var(--cp-warm-line);
+  border: 0;
+  border-left: 3px solid var(--cp-warm-ink);
+  border-radius: 0 12px 12px 0;
+  padding: 16px 20px;
 }
 
 .cp-crs-card--danger {
   background: var(--cp-danger-bg);
-  border-color: var(--cp-danger-border);
+  border: 0;
+  border-left: 3px solid var(--cp-danger-ink);
+  border-radius: 0 12px 12px 0;
+  padding: 16px 20px;
 }
 
 .cp-crs-prose {
   display: grid;
-  gap: 12px;
+  gap: 14px;
+  max-width: 65ch;
+  line-height: 1.8;
 }
 
 .cp-crs-list {
@@ -2704,6 +2716,8 @@ h2.cp-card-title {
   background: var(--cp-soft);
   color: var(--cp-primary);
   width: fit-content;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cp-crs-tag--done {
@@ -2733,12 +2747,15 @@ h2.cp-card-title {
 }
 
 .cp-crs-misconception {
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--cp-paper);
-  border: 1px solid var(--cp-line);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cp-line);
   display: grid;
   gap: 6px;
+}
+
+.cp-crs-misconception:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .cp-crs-misconception-myth {
