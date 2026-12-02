@@ -53,7 +53,7 @@ const DEFAULT_OPTION: ContextOption = {
 };
 
 const CHANNEL_UNAVAILABLE_COPY =
-  "当前部署渠道暂未开启人工督导队列；若为内部研究或轻 2B 联调，请按运维配置启用对应渠道。如遇紧急风险，请直接进入紧急求助联系 12356 / 120 / 110 / 12338。";
+  "当前站点暂未开放人工督导通道，你仍可继续使用情绪日记、练习卡与松动完美工坊。如遇紧急风险，请直接进入紧急求助联系 12356 / 120 / 110 / 12338。";
 
 function formatDayLabel(iso?: string): string {
   const matched = String(iso || "").match(/^\d{4}-(\d{2})-(\d{2})/);
@@ -155,15 +155,15 @@ export function CompanionSupervisionPage() {
         type: "diary",
         id: d.id,
         title: `${formatDayLabel(d.created_at)} 的情绪日记`,
-        meta: `${d.scene || "亲子互动"} · ${displayStoredEmotion(d.parent_emotion)}`,
-        sourceTitle: `情绪日记 · ${d.scene || d.parent_emotion || "具体事件"}`,
+        meta: `${d.scene || "亲子互动"}（${displayStoredEmotion(d.parent_emotion)}）`,
+        sourceTitle: `情绪日记：${d.scene || d.parent_emotion || "具体事件"}`,
       }));
       const assessOpts: ContextOption[] = (assessRes.items || []).map((a) => ({
         type: "assessment",
         id: a.id,
         title: `${formatDayLabel(a.created_at)} 的测评结果`,
         meta: a.worksheet_title || "支持性测评",
-        sourceTitle: `测一测 · ${a.worksheet_title || "支持性测评"}`,
+        sourceTitle: `支持性测评：${a.worksheet_title || "支持性测评"}`,
       }));
       setSourceOptions([DEFAULT_OPTION, ...diaryOpts, ...assessOpts]);
 
@@ -264,7 +264,7 @@ export function CompanionSupervisionPage() {
       {/* Channel unavailable graceful fallback (public_2c 404 / contracted_2b preconditions 403) */}
       {channelUnavailable ? (
         <section className="cp-banner cp-banner-info" role="status" aria-live="polite">
-          <strong>当前部署渠道暂未开启人工督导队列</strong>
+          <strong>当前暂未开放人工督导通道</strong>
           <p className="cp-copy-soft">{CHANNEL_UNAVAILABLE_COPY}</p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
@@ -411,7 +411,7 @@ export function CompanionSupervisionPage() {
         ) : null}
 
         <div className="cp-row-between">
-          <span className="cp-help">人工支持申请免费开放；联系方式在系统中受权限与脱敏保护。</span>
+          <span className="cp-help">联系方式仅用于必要回访，并受严格隐私保护。</span>
           <button type="submit" className="cp-btn cp-btn-primary" disabled={submitting}>
             {submitting ? "正在提交…" : "提交人工督导申请"}
           </button>
