@@ -38,6 +38,7 @@ from routes.utils import (
     require_user_id,
     resolve_user_id_for_query,
 )
+from routes.auth_utils import AuthError, auth_error_response as jwt_auth_error_response, require_role
 from routes.consent import get_latest_consent
 
 bp = Blueprint("profile", __name__, url_prefix="/api")
@@ -526,9 +527,9 @@ def check_risk():
 @bp.get("/profile-results")
 def list_profile_results():
     try:
-        require_admin_token()
-    except ValueError as exc:
-        return admin_token_error_response(exc)
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=True)
+    except AuthError as exc:
+        return jwt_auth_error_response(exc)
 
     user_id = request.args.get("user_id")
     limit = parse_int(request.args.get("limit"), 50)
@@ -859,9 +860,9 @@ def create_profile_sandplay(profile_id: str):
 @bp.get("/profile-results/<profile_id>/reviews")
 def list_profile_reviews(profile_id: str):
     try:
-        require_admin_token()
-    except ValueError as exc:
-        return admin_token_error_response(exc)
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=True)
+    except AuthError as exc:
+        return jwt_auth_error_response(exc)
 
     with get_connection() as conn:
         profile = conn.execute("SELECT id FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
@@ -881,9 +882,10 @@ def list_profile_reviews(profile_id: str):
 @bp.post("/profile-results/<profile_id>/review")
 def create_profile_review(profile_id: str):
     try:
-        actor_id = require_admin_token()
-    except ValueError as exc:
-        return admin_token_error_response(exc)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+    except AuthError as exc:
+        return jwt_auth_error_response(exc)
+    actor_id = str(actor["id"])
 
     payload = request.get_json(silent=True) or {}
     review_status = str(payload.get("review_status") or "reviewed").strip()

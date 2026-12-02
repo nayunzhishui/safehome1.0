@@ -124,3 +124,135 @@ def test_card_endpoints_serialize_additive_clinical_fields(app, tmp_path, monkey
     data = response.get_json()["data"]
     result = next(item for item in data["items"] if item["id"] == "emotion_naming") if path == "/api/cards" else data
     assert {field: result[field] for field in clinical_fields} == clinical_fields
+
+
+def _seed_user_and_token(app, username: str, role: str) -> str:
+    from database import get_connection, now_iso
+    from routes.auth_utils import generate_auth_token
+
+    user_id = f"u-{username}"
+    ts = now_iso()
+    with app.app_context():
+        with get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO users (id, username, role, status, auth_epoch, must_change_password, created_at, updated_at)
+                VALUES (?, ?, ?, 'active', 0, 0, ?, ?)
+                """,
+                (user_id, username, role, ts, ts),
+            )
+            conn.commit()
+        return generate_auth_token({"id": user_id, "role": role, "auth_epoch": 0})
+
+
+@pytest.mark.parametrize("role", ["researcher", "supervisor", "admin"])
+def test_named_staff_jwt_reads_profile_results_and_parent_assessments(app, role):
+    token = _seed_user_and_token(app, f"staff_{role}", role)
+    headers = {"Authorization": f"Bearer {token}"}
+    client = app.test_client()
+
+    res_profiles = client.get("/api/profile-results?limit=20", headers=headers)
+    res_parents = client.get("/api/parent-assessments", headers=headers)
+
+    assert res_profiles.status_code == 200
+    assert isinstance(res_profiles.get_json()["data"]["items"], list)
+    assert res_parents.status_code == 200
+    assert isinstance(res_parents.get_json()["data"]["items"], list)
+
+
+@pytest.mark.parametrize("role", ["parent", "student"])
+def test_participant_jwt_blocked_from_staff_profile_and_parent_lists(app, role):
+    token = _seed_user_and_token(app, f"part_{role}", role)
+    headers = {"Authorization": f"Bearer {token}"}
+    client = app.test_client()
+
+    assert client.get("/api/profile-results", headers=headers).status_code == 403
+    assert client.get("/api/parent-assessments", headers=headers).status_code == 403
+
+
+def test_anonymous_blocked_from_profile_results_and_parent_assessments(app):
+    client = app.test_client()
+    assert client.get("/api/profile-results").status_code == 401
+    assert client.get("/api/parent-assessments").status_code == 401
+
+
+def test_profile_review_rbac_named_jwt_and_legacy_compat(app):
+    client = app.test_client()
+    create_res = client.post(
+        "/api/profile",
+        json={
+            "user_id": "stu-rbac-1",
+            "round": 1,
+            "scores": {
+                "test_anxiety": 4.2,
+                "iu_score": 4.1,
+                "f_score": 2.8,
+                "self_compassion": 2.7,
+            },
+            "free_text": "考试前有些担心，愿意先做一次情绪命名。",
+        },
+    )
+    assert create_res.status_code == 201
+    profile_id = create_res.get_json()["data"]["student_profile_id"]
+
+    parent_token = _seed_user_and_token(app, "par_rev", "parent")
+    researcher_token = _seed_user_and_token(app, "res_rev", "researcher")
+    supervisor_token = _seed_user_and_token(app, "sup_rev", "supervisor")
+    admin_token = _seed_user_and_token(app, "adm_rev", "admin")
+
+    # Anonymous blocked (401); parent blocked (403)
+    assert client.get(f"/api/profile-results/{profile_id}/reviews").status_code == 401
+    assert client.post(
+        f"/api/profile-results/{profile_id}/review",
+        json={"review_decision": "匿名尝试"},
+    ).status_code == 401
+    assert client.get(
+        f"/api/profile-results/{profile_id}/reviews",
+        headers={"Authorization": f"Bearer {parent_token}"},
+    ).status_code == 403
+    assert client.post(
+        f"/api/profile-results/{profile_id}/review",
+        json={"review_decision": "家长尝试"},
+        headers={"Authorization": f"Bearer {parent_token}"},
+    ).status_code == 403
+
+    # Researcher can read reviews, cannot post write review
+    assert client.get(
+        f"/api/profile-results/{profile_id}/reviews",
+        headers={"Authorization": f"Bearer {researcher_token}"},
+    ).status_code == 200
+    assert client.post(
+        f"/api/profile-results/{profile_id}/review",
+        json={"review_decision": "继续观察"},
+        headers={"Authorization": f"Bearer {researcher_token}"},
+    ).status_code == 403
+
+    # Supervisor and Admin JWTs can post review and record named reviewer_id
+    post_sup = client.post(
+        f"/api/profile-results/{profile_id}/review",
+        json={"review_decision": "督导复核通过"},
+        headers={"Authorization": f"Bearer {supervisor_token}"},
+    )
+    assert post_sup.status_code == 201
+    assert post_sup.get_json()["data"]["reviewer_id"] == "u-sup_rev"
+
+    post_admin = client.post(
+        f"/api/profile-results/{profile_id}/review",
+        json={"review_decision": "管理员复核通过"},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert post_admin.status_code == 201
+    assert post_admin.get_json()["data"]["reviewer_id"] == "u-adm_rev"
+
+    # Legacy X-Admin-Token still accepted in development/testing compatibility mode
+    legacy_headers = {"X-Admin-Token": app.config["ADMIN_EXPORT_TOKEN"]}
+    assert client.get("/api/profile-results", headers=legacy_headers).status_code == 200
+    assert client.get("/api/parent-assessments", headers=legacy_headers).status_code == 200
+    post_legacy = client.post(
+        f"/api/profile-results/{profile_id}/review",
+        json={"review_decision": "兼容令牌复核"},
+        headers=legacy_headers,
+    )
+    assert post_legacy.status_code == 201
+    assert post_legacy.get_json()["data"]["reviewer_id"] == "admin-token"
+

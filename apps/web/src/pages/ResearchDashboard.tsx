@@ -335,14 +335,18 @@ export function ResearchDashboard() {
     {
       title: "今日高风险",
       value: todayHighRiskReviews.length + todayHighRiskProfiles.length,
-      note: "只显示数量，不展示高风险原文；请进入复核或画像页面查看处置状态。",
-      href: "/reviews",
+      note: canManageSensitiveWorkItems
+        ? "只显示数量，不展示高风险原文；请进入复核或画像页面查看处置状态。"
+        : "风险复核队列仅对督导与管理员开放，此处展示今日高风险画像数量。",
+      href: canManageSensitiveWorkItems ? "/reviews" : "/profiles",
     },
     {
       title: "待人工复核",
       value: pendingRiskReviews.length + pendingProfileReviews.length,
-      note: "包含风险复核队列和需复核画像。",
-      href: "/reviews",
+      note: canManageSensitiveWorkItems
+        ? "包含风险复核队列和需复核画像。"
+        : "风险复核队列仅对督导与管理员开放，此处展示待复核画像数量。",
+      href: canManageSensitiveWorkItems ? "/reviews" : "/profiles",
     },
     {
       title: "本周练习尝试",
@@ -372,18 +376,28 @@ export function ResearchDashboard() {
     }));
 
     try {
+      const storedAdminToken = getStoredAdminToken().trim();
+      const hasRiskReviewAccess =
+        Boolean(storedAdminToken) || ["admin", "supervisor"].includes(currentAuthUser?.role || "");
       const [goals, diaries, checkins, cards, riskReviews, profiles, assessmentResults, relationshipPilot, textAnalysis, researchParticipants, operations] = await Promise.all([
         api.listGoals(),
         api.listDiaries({ limit: 50 }),
         api.listCheckins({ limit: 50 }),
         api.listCards(),
-        api.listRiskReviews({ limit: 50 }, getStoredAdminToken().trim()),
-        api.listProfileResults({ limit: 50 }, getStoredAdminToken().trim()),
-        api.listAdminAssessmentResults({ limit: 50 }, getStoredAdminToken().trim()),
-        api.getRelationshipResearchDashboard(getStoredAdminToken().trim()),
+        hasRiskReviewAccess
+          ? api.listRiskReviews({ limit: 50 }, storedAdminToken).catch((err) => {
+              if (err instanceof SafeHomeApiError && err.status === 403) {
+                return { items: [] };
+              }
+              throw err;
+            })
+          : Promise.resolve({ items: [] }),
+        api.listProfileResults({ limit: 50 }, storedAdminToken),
+        api.listAdminAssessmentResults({ limit: 50 }, storedAdminToken),
+        api.getRelationshipResearchDashboard(storedAdminToken),
         api.getTextAnalysisSummary().catch(() => ({ items: {}, raw_text_included: false, boundary_notice: "离线分析摘要暂不可用。" })),
-        api.listResearchParticipants({ limit: 100 }, getStoredAdminToken().trim()),
-        api.getResearchOperations(getStoredAdminToken().trim()),
+        api.listResearchParticipants({ limit: 100 }, storedAdminToken),
+        api.getResearchOperations(storedAdminToken),
       ]);
       const firstParticipant = researchParticipants.items[0];
       const firstAssessment = assessmentResults.items[0];
@@ -888,20 +902,38 @@ export function ResearchDashboard() {
         </section>
       ) : null}
 
-      <section className="guidanceBox" aria-label="后台令牌">
-        <label className="tokenField">
-          后台令牌
-          <input
-            type="password"
-            value={adminToken}
-            onChange={(event) => {
-              setAdminToken(event.target.value);
-              setStoredAdminToken(event.target.value);
-            }}
-            placeholder="请输入 X-Admin-Token"
-          />
-        </label>
-      </section>
+      {["admin", "researcher", "supervisor"].includes(currentAuthUser?.role || "") ? (
+        <details className="contentReadingNote">
+          <summary>高级兼容项：旧版后台令牌（当前已通过具名账号登录，通常无需填写）</summary>
+          <label className="tokenField">
+            后台令牌
+            <input
+              type="password"
+              value={adminToken}
+              onChange={(event) => {
+                setAdminToken(event.target.value);
+                setStoredAdminToken(event.target.value);
+              }}
+              placeholder="仅在需要旧版 X-Admin-Token 兼容接口时填写"
+            />
+          </label>
+        </details>
+      ) : (
+        <section className="guidanceBox" aria-label="后台令牌">
+          <label className="tokenField">
+            后台令牌
+            <input
+              type="password"
+              value={adminToken}
+              onChange={(event) => {
+                setAdminToken(event.target.value);
+                setStoredAdminToken(event.target.value);
+              }}
+              placeholder="请输入 X-Admin-Token"
+            />
+          </label>
+        </section>
+      )}
 
       <section className="guidanceBox" id="overview-today" aria-label="今日待处理">
         <div className="sectionTitleRow">
