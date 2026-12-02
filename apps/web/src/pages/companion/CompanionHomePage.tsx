@@ -250,7 +250,7 @@ export function CompanionHomePage() {
   return (
     <CompanionShell
       title={`${greeting}，${user?.nickname || user?.username || "先照顾好此刻的自己"}`}
-      subtitle={`${dateText} · 心安处今日工作台 · 一屏只做最顺手的一小步`}
+      subtitle={`${dateText}，挑一件最顺手的小步开始`}
     >
       {channelInfo ? (
         <div className="cp-banner cp-banner-info" role="status">
@@ -265,7 +265,7 @@ export function CompanionHomePage() {
           <p>
             {latestThermo?.safe_response ||
               recentDiaries[0]?.safe_response ||
-              "你近期的记录包含需要优先关注安全的线索。现在不必勉强做常规练习，可以先稳住呼吸，或随时联系免费官方热线。"}
+              "你近期的记录包含需要优先关注安全的线索。现在不必勉强做常规练习，可以先稳住呼吸，或随时联系官方求助热线。"}
           </p>
           <div className="cp-row">
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
@@ -295,7 +295,7 @@ export function CompanionHomePage() {
             {showDraftFirst && localDraft
               ? `上次写到「${localDraft.scenePreview}」，接着补一两句即可。`
               : journey?.primary_action?.description ||
-                "进入「松动完美」专题工坊，先动手切一张自我价值饼图，或用 5 秒分诊拿一张今晚就能落地的 3 分钟微卡。"}
+                "先切一张自我价值饼图，或用 5 秒分诊挑一张今晚就能落地的微卡。"}
           </p>
         </div>
 
@@ -371,7 +371,7 @@ export function CompanionHomePage() {
                 {user
                   ? latestThermo
                     ? `今日已记 ${thermoDay?.summary?.count ?? 0} 次，最近一次 ${latestThermo.intensity_level} / 10`
-                    : "拖动滑轨感受此刻的紧绷程度（1 轻微 — 10 快压不住）"
+                    : "拖动滑轨标出此刻的紧绷程度（0 平静 — 10 快压不住）"
                   : "拖动滑轨感受此刻状态，登录后可保存每日变化"}
               </p>
             </div>
@@ -381,21 +381,21 @@ export function CompanionHomePage() {
           <div className="cp-field">
             <input
               type="range"
-              min={1}
+              min={0}
               max={10}
               step={1}
               value={intensity}
               className="cp-range"
-              aria-label="选择 1 到 10 的情绪温度"
+              aria-label="选择 0 到 10 的情绪温度"
               onChange={(event) => {
                 setIntensity(Number(event.target.value));
                 setSliderTouched(true);
               }}
             />
             <div className="cp-row-between cp-help">
-              <span>1 · 较平稳</span>
-              <span>5 · 有点紧绷</span>
-              <span>10 · 快压不住</span>
+              <span>0 平静</span>
+              <span>5 有点紧绷</span>
+              <span>10 快压不住</span>
             </div>
           </div>
 
@@ -446,36 +446,36 @@ export function CompanionHomePage() {
         <section className="cp-card cp-stack" aria-labelledby="home-topic-heading">
           <div>
             <h2 id="home-topic-heading" className="cp-card-title">
-              松动完美 · 专题交互工坊与轻入口
+              松动完美工坊
             </h2>
             <p className="cp-help cp-meta-offset">
-              保留用心，不把“我是不是好家长”绑死在每一件小事上。同屏支持伴随引导、动手交互与写后即时回应。
+              把“我是不是好家长”从每一件小事上轻轻摘下来。
             </p>
           </div>
 
           <div className="cp-hairline-list">
             <AppLink to="/companion/topic?workshop=pie" className="cp-hairline-row">
-              <span>01 · 自我价值饼图工坊</span>
+              <span>自我价值饼图</span>
               <span className="cp-help">拖动切分</span>
             </AppLink>
             <AppLink to="/companion/topic?workshop=referee" className="cp-hairline-row">
-              <span>02 · 内在裁判调音台</span>
+              <span>内在裁判调音台</span>
               <span className="cp-help">调小音量</span>
             </AppLink>
             <AppLink to="/companion/topic?workshop=experiment" className="cp-hairline-row">
-              <span>03 · 微瑕实验对照尺</span>
-              <span className="cp-help">担心 vs 实际</span>
+              <span>微瑕实验对照尺</span>
+              <span className="cp-help">担心与实际</span>
             </AppLink>
             <AppLink to="/companion/topic?workshop=up" className="cp-hairline-row">
-              <span>04 · 先降温，再对自己说</span>
+              <span>先降温，再对自己说</span>
               <span className="cp-help">呼吸与翻转</span>
             </AppLink>
             <AppLink to="/companion/topic?workshop=phrases" className="cp-hairline-row">
-              <span>05 · 气话换法翻卡</span>
+              <span>气话换法翻卡</span>
               <span className="cp-help">80 组换法</span>
             </AppLink>
             <AppLink to="/h5/triage" className="cp-hairline-row">
-              <span>06 · 5 秒快速分诊</span>
+              <span>5 秒快速分诊</span>
               <span className="cp-help">3 分钟微动作</span>
             </AppLink>
           </div>
@@ -513,7 +513,7 @@ export function CompanionHomePage() {
                   <strong>{card.title}</strong>
                   <span>约 {card.duration_minutes} 分钟</span>
                 </div>
-                <span>{card.group === "heat" ? "在气头上 · 先稳住身体" : "冲突过后 · 温和修复"}</span>
+                <span>{card.group === "heat" ? "在气头上，先稳住身体" : "冲突过后，温和修复"}</span>
               </button>
             ))}
           </div>
@@ -555,7 +555,7 @@ export function CompanionHomePage() {
                         <strong>{item.scene || "亲子互动"}</strong>
                         <p className="cp-help cp-meta-tight">
                           {displayStoredEmotion(item.parent_emotion)}
-                          {item.parent_emotion_intensity ? ` · 强度 ${item.parent_emotion_intensity}/10` : ""}
+                          {item.parent_emotion_intensity ? `，紧绷 ${item.parent_emotion_intensity}/10` : ""}
                         </p>
                         <p className="cp-copy-soft cp-meta-offset">
                           {item.event_description.slice(0, 60)}
