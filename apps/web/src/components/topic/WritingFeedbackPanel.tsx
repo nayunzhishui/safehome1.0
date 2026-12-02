@@ -1,5 +1,5 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
-import React from "react";
+import React, { useEffect } from "react";
 import { AppLink } from "../../router";
 import type { WritingFeedbackResponse } from "../../services/domains/contentLibraryApi";
 import { useGentleSpeech } from "./voiceSpeech";
@@ -23,6 +23,14 @@ export function WritingFeedbackPanel({
   onContinueAnyway,
 }: WritingFeedbackPanelProps) {
   const speech = useGentleSpeech();
+  const { stop: stopSpeech } = speech;
+
+  useEffect(() => {
+    stopSpeech();
+    return () => {
+      stopSpeech();
+    };
+  }, [result, stopSpeech]);
 
   if (loading) {
     return (
@@ -41,7 +49,7 @@ export function WritingFeedbackPanel({
         <h3>{result.safety_guidance?.title || "此刻先暂停记录，安全放在第一位"}</h3>
         <p>{result.safety_guidance?.message || result.mirror}</p>
         {result.safety_guidance?.immediate_steps && result.safety_guidance.immediate_steps.length > 0 && (
-          <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.65 }}>
+          <ul className="cp-feedback-safety-steps">
             {result.safety_guidance.immediate_steps.map((step, idx) => (
               <li key={idx}>{step}</li>
             ))}
@@ -60,7 +68,7 @@ export function WritingFeedbackPanel({
   if (showQualityGate && result.quality_check?.needs_gentle_followup && result.quality_check.gentle_followup) {
     return (
       <div className="cp-banner cp-banner-warn" role="status" aria-live="polite">
-        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", lineHeight: 1.65 }}>
+        <p className="cp-feedback-followup">
           {result.quality_check.gentle_followup}
         </p>
         <div className="cp-row">
@@ -101,14 +109,14 @@ export function WritingFeedbackPanel({
     <section className="cp-feedback-box" aria-live="polite" aria-label="写后三段即时回应">
       <div className="cp-row-between">
         <div>
-          <strong style={{ color: "var(--cp-primary)" }}>即时回应</strong>
+          <strong className="cp-feedback-heading">即时回应</strong>
           {savedAt && (
-            <span className="cp-help" style={{ marginLeft: 8 }}>
+            <span className="cp-help cp-feedback-saved">
               {savedAt} 已记录
             </span>
           )}
         </div>
-        <div className="cp-row" style={{ gap: 6 }}>
+        <div className="cp-row cp-feedback-actions">
           <button type="button" className="cp-btn cp-btn-outline cp-btn-sm" onClick={handleSpeak}>
             {speech.isPlaying && speech.activeClipId === "writing-feedback"
               ? speech.isPaused
@@ -125,8 +133,8 @@ export function WritingFeedbackPanel({
       </div>
 
       {speech.isPlaying && speech.activeClipId === "writing-feedback" && (
-        <div className="cp-stack-sm" style={{ gap: 4 }}>
-          <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+        <div className="cp-stack-sm cp-feedback-caption">
+          <span className="cp-help cp-speech-status">
             {speech.mode === "speech" ? "正在温和播报回应" : "静音字幕陪伴中"}
           </span>
           <div className="cp-caption-bar" aria-hidden="true">
@@ -140,32 +148,32 @@ export function WritingFeedbackPanel({
 
       <div className="cp-feedback-part">
         <span className="cp-help">01 · 看见与镜映</span>
-        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", lineHeight: 1.68 }}>{mirror}</p>
+        <p className="cp-feedback-text">{mirror}</p>
       </div>
       <div className="cp-feedback-part">
         <span className="cp-help">02 · 命名当下模式</span>
-        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", lineHeight: 1.68 }}>{pattern}</p>
+        <p className="cp-feedback-text">{pattern}</p>
       </div>
       <div className="cp-feedback-part">
-        <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+        <span className="cp-help cp-feedback-part-accent">
           03 · 紧接一个 2 分钟小动作
         </span>
-        <p style={{ margin: 0, fontSize: "var(--cp-text-body)", fontWeight: 500, lineHeight: 1.68 }}>
+        <p className="cp-feedback-text cp-feedback-text--step">
           {microStep}
         </p>
       </div>
 
       {result.suggested_phrase?.text && (
-        <div className="cp-spine-note" style={{ paddingBottom: 2 }}>
+        <div className="cp-spine-note cp-feedback-phrase-note">
           <div className="cp-spine-rail" aria-hidden="true">
             <span className="cp-spine-joint" />
             <span className="cp-spine-line" />
           </div>
           <div className="cp-spine-body">
-            <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+            <span className="cp-help cp-feedback-part-accent">
               顺手可借用的一句话
             </span>
-            <p style={{ margin: 0, fontFamily: "var(--cp-font-serif)", fontSize: "var(--cp-text-body)" }}>
+            <p className="cp-feedback-phrase-text">
               {`“${String(result.suggested_phrase.text || "").trim().replace(/^[“"「『]+|[”"」』]+$/g, "").trim()}”`}
             </p>
           </div>

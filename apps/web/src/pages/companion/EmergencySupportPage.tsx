@@ -67,26 +67,34 @@ function orderedHotlines(subtype: SubtypeId): HotlineEntry[] {
   return SUBTYPES[subtype].hotline_order.map((num) => DIRECTORY[num]).filter((item): item is HotlineEntry => Boolean(item));
 }
 
-function copyText(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text).then(
-      () => true,
-      () => false,
-    );
-  }
+function copyViaTextarea(text: string): boolean {
+  if (typeof document === "undefined" || !document.body) return false;
+  let field: HTMLTextAreaElement | null = null;
   try {
-    const field = document.createElement("textarea");
+    field = document.createElement("textarea");
     field.value = text;
     field.setAttribute("readonly", "");
     field.className = "cp-crisis-clipboard";
     document.body.appendChild(field);
     field.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(field);
-    return Promise.resolve(ok);
+    return document.execCommand("copy");
   } catch {
-    return Promise.resolve(false);
+    return false;
+  } finally {
+    if (field && field.parentNode) {
+      field.parentNode.removeChild(field);
+    }
   }
+}
+
+function copyText(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard && typeof window !== "undefined" && window.isSecureContext) {
+    return navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => copyViaTextarea(text));
+  }
+  return Promise.resolve(copyViaTextarea(text));
 }
 
 export function EmergencySupportPage() {
@@ -98,6 +106,7 @@ export function EmergencySupportPage() {
 
   const [notice, setNotice] = useState("");
   const noticeTimer = useRef<number | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
   const [breathOn, setBreathOn] = useState(false);
   const [breathTick, setBreathTick] = useState(0);
@@ -137,6 +146,26 @@ export function EmergencySupportPage() {
     navigate(`/emergency?subtype=${encodeURIComponent(next)}`, { replace: true, preserveScroll: true });
   };
 
+  const handleSubtypeKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    const count = SUBTYPE_TABS.length;
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      nextIndex = (currentIndex + 1) % count;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      nextIndex = (currentIndex - 1 + count) % count;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = count - 1;
+    }
+    if (nextIndex === null) return;
+    e.preventDefault();
+    const nextTab = SUBTYPE_TABS[nextIndex];
+    if (!nextTab) return;
+    switchSubtype(nextTab.id);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
   const toggleStep = (count: number) => {
     setCheckedSteps((prev) => (prev.includes(count) ? prev.filter((item) => item !== count) : [...prev, count]));
   };
@@ -163,20 +192,29 @@ export function EmergencySupportPage() {
           </div>
         </header>
 
-        <div className="cp-crisis-tabs" role="radiogroup" aria-label="现在更接近哪种情况">
-          {SUBTYPE_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="radio"
-              aria-checked={tab.id === subtype}
-              className={`cp-crisis-tab${tab.id === subtype ? " is-active" : ""}`}
-              onClick={() => switchSubtype(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <main id="main-content" className="cp-crisis-main">
+          <div className="cp-crisis-tabs" role="radiogroup" aria-label="现在更接近哪种情况">
+            {SUBTYPE_TABS.map((tab, index) => {
+              const active = tab.id === subtype;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(node) => {
+                    tabRefs.current[index] = node;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  tabIndex={active ? 0 : -1}
+                  className={`cp-crisis-tab${active ? " is-active" : ""}`}
+                  onClick={() => switchSubtype(tab.id)}
+                  onKeyDown={(e) => handleSubtypeKeyDown(e, index)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
         <section className="cp-crisis-band" role="alert" aria-labelledby="crisis-headline">
           <h2 id="crisis-headline">{detail.headline}</h2>
@@ -297,6 +335,7 @@ export function EmergencySupportPage() {
             })}
           </div>
         </section>
+        </main>
 
         <footer className="cp-crisis-boundary">
           <p>{DISCLAIMERS.short_banner_copy}</p>

@@ -118,7 +118,7 @@ export function PhraseFlipWorkshop({
           </p>
         </div>
         {filteredSwaps.length > 0 && (
-          <span className="cp-help" style={{ fontWeight: 600, color: "var(--cp-primary)" }}>
+          <span className="cp-help cp-phrase-counter">
             {safeIndex + 1} / {filteredSwaps.length}
           </span>
         )}
@@ -149,41 +149,30 @@ export function PhraseFlipWorkshop({
         <div className="cp-stack-sm">
           <div className="cp-flip-scene">
             <div
-              className={`cp-flip-inner${swapFlipped ? " is-flipped" : ""}`}
-              role="button"
-              tabIndex={0}
-              aria-pressed={swapFlipped}
-              aria-label={swapFlipped ? "当前为稳住重说版，点击翻回正面" : "当前为急躁脱口版，点击翻看稳住重说版"}
-              style={{ cursor: "pointer" }}
-              onClick={() => {
+              className={`cp-flip-inner cp-flip-inner--interactive${swapFlipped ? " is-flipped" : ""}`}
+              onClick={(e) => {
+                if ((e.target as HTMLElement | null)?.closest?.("button, a, input")) return;
                 speech.stop();
                 setSwapFlipped((prev) => !prev);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  speech.stop();
-                  setSwapFlipped((prev) => !prev);
-                }
               }}
             >
               {/* FRONT FACE: Raw impatient phrase */}
               <div className="cp-flip-face cp-flip-face--front" aria-hidden={swapFlipped}>
                 <div className="cp-row-between">
-                  <span className="cp-help" style={{ fontWeight: 600, color: "var(--cp-ink-soft)" }}>
+                  <span className="cp-help cp-flip-face-label">
                     正面 · 急躁脱口版 · {currentSwap.scene}
                   </span>
-                  <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+                  <span className="cp-help cp-flip-face-hint">
                     点击卡片翻看换法 ↻
                   </span>
                 </div>
 
-                <p className="cp-quote-serif" style={{ border: 0, padding: "8px 0" }}>
+                <p className="cp-quote-serif cp-flip-quote">
                   {formatQuotedPhrase(currentSwap.raw_phrase)}
                 </p>
 
                 {currentSwap.child_reaction && (
-                  <p className="cp-help" style={{ color: "var(--cp-muted)" }}>
+                  <p className="cp-help">
                     孩子听到的往往是：{currentSwap.child_reaction}
                   </p>
                 )}
@@ -192,6 +181,7 @@ export function PhraseFlipWorkshop({
                   <button
                     type="button"
                     className="cp-btn cp-btn-outline cp-btn-sm"
+                    disabled={swapFlipped}
                     onClick={(e) => handleSpeakFace("front", e)}
                   >
                     {speech.isPlaying && speech.activeClipId === `phrase-${currentSwap.id}-front`
@@ -203,6 +193,7 @@ export function PhraseFlipWorkshop({
                   <button
                     type="button"
                     className="cp-btn cp-btn-secondary cp-btn-sm"
+                    disabled={swapFlipped}
                     onClick={(e) => {
                       e.stopPropagation();
                       speech.stop();
@@ -217,19 +208,19 @@ export function PhraseFlipWorkshop({
               {/* BACK FACE: Calm rephrased version */}
               <div className="cp-flip-face cp-flip-face--back" aria-hidden={!swapFlipped}>
                 <div className="cp-row-between">
-                  <span className="cp-help" style={{ fontWeight: 600, color: "var(--cp-primary)" }}>
+                  <span className="cp-help cp-flip-face-label cp-flip-face-label--back">
                     背面 · 稳住重说版 · {currentSwap.scene}
                   </span>
-                  <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+                  <span className="cp-help cp-flip-face-hint">
                     点击卡片翻回正面 ↻
                   </span>
                 </div>
 
-                <p className="cp-quote-serif" style={{ border: 0, padding: "8px 0" }}>
+                <p className="cp-quote-serif cp-flip-quote">
                   {formatQuotedPhrase(currentSwap.better_phrase)}
                 </p>
 
-                <p className="cp-help" style={{ color: "var(--cp-ink-soft)" }}>
+                <p className="cp-help cp-flip-back-note">
                   先停三秒、把音量放平，只说出这一句就够了。
                 </p>
 
@@ -237,6 +228,7 @@ export function PhraseFlipWorkshop({
                   <button
                     type="button"
                     className="cp-btn cp-btn-outline cp-btn-sm"
+                    disabled={!swapFlipped}
                     onClick={(e) => handleSpeakFace("back", e)}
                   >
                     {speech.isPlaying && speech.activeClipId === `phrase-${currentSwap.id}-back`
@@ -248,12 +240,14 @@ export function PhraseFlipWorkshop({
                   <button
                     type="button"
                     className="cp-btn cp-btn-secondary cp-btn-sm"
+                    disabled={!swapFlipped}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (currentBetterClean) onSaveTonightPhrase(currentBetterClean);
+                      speech.stop();
+                      setSwapFlipped(false);
                     }}
                   >
-                    {isSavedTonight ? "已收藏今晚试一句" : "收藏今晚试一句"}
+                    翻回正面
                   </button>
                 </div>
               </div>
@@ -262,9 +256,9 @@ export function PhraseFlipWorkshop({
 
           {/* Caption fallback progress bar when playing */}
           {speech.isPlaying && (
-            <div className="cp-card-soft cp-stack-sm" style={{ padding: "10px 14px" }} aria-live="polite">
+            <div className="cp-card-soft cp-stack-sm cp-speech-caption" aria-live="polite">
               <div className="cp-row-between">
-                <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+                <span className="cp-help cp-speech-status">
                   {speech.mode === "speech" ? "正在温和朗读" : "静音字幕陪伴"}
                 </span>
                 <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={speech.stop}>
@@ -282,7 +276,7 @@ export function PhraseFlipWorkshop({
 
           {/* Prev / Next / Save Bar */}
           <div className="cp-row-between">
-            <div className="cp-row" style={{ gap: 8 }}>
+            <div className="cp-row cp-row-tight">
               <button type="button" className="cp-btn cp-btn-outline cp-btn-sm" onClick={goPrev}>
                 上一组
               </button>
@@ -311,8 +305,8 @@ export function PhraseFlipWorkshop({
           <span className="cp-label">已收藏 · 今晚想试的一句</span>
           <div className="cp-hairline-list">
             {tonightPhrases.slice(0, 4).map((phrase) => (
-              <div key={phrase} className="cp-hairline-row" style={{ cursor: "default" }}>
-                <span style={{ fontFamily: "var(--cp-font-serif)", lineHeight: 1.65 }}>
+              <div key={phrase} className="cp-hairline-row cp-hairline-row--static">
+                <span className="cp-phrase-saved-text">
                   {formatQuotedPhrase(phrase)}
                 </span>
                 {onRemoveTonightPhrase && (

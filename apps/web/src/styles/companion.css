@@ -718,6 +718,10 @@ h2.cp-card-title {
   flex-wrap: wrap;
 }
 
+.cp-row-tight {
+  gap: var(--cp-space-2);
+}
+
 .cp-row-between {
   display: flex;
   align-items: center;
@@ -904,6 +908,16 @@ h2.cp-card-title {
   cursor: pointer;
 }
 
+.cp-range.is-unset {
+  accent-color: var(--cp-control);
+  opacity: 0.72;
+}
+
+.cp-range.is-unset:hover,
+.cp-range.is-unset:focus-visible {
+  opacity: 1;
+}
+
 .cp-score-grid {
   display: grid;
   grid-template-columns: repeat(11, minmax(0, 1fr));
@@ -1009,9 +1023,18 @@ h2.cp-card-title {
   background: var(--cp-paper);
 }
 
+.cp-hairline-row--static {
+  cursor: default;
+}
+
+.cp-hairline-row--static:hover {
+  background: transparent;
+}
+
 .cp-quick-card-btn {
   text-align: left;
   width: 100%;
+  min-height: 44px;
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid var(--cp-line);
@@ -1025,6 +1048,11 @@ h2.cp-card-title {
 .cp-quick-card-btn:hover {
   border-color: var(--cp-primary);
   background: var(--cp-mist);
+}
+
+.cp-quick-card-btn.is-active {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
 }
 
 .cp-quick-card-btn strong {
@@ -1696,7 +1724,75 @@ h2.cp-card-title {
   inset: 0;
 }
 
+.cp-flip-inner--interactive {
+  cursor: pointer;
+}
+
+.cp-phrase-counter {
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-flip-face-label {
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink-soft);
+}
+
+.cp-flip-face-label--back {
+  color: var(--cp-primary);
+}
+
+.cp-flip-face-hint {
+  color: var(--cp-primary);
+}
+
+.cp-flip-quote {
+  border: 0;
+  padding: var(--cp-space-2) 0;
+}
+
+.cp-flip-back-note {
+  color: var(--cp-ink-soft);
+}
+
+.cp-speech-caption {
+  padding: 10px 14px;
+}
+
+.cp-speech-status {
+  color: var(--cp-primary);
+}
+
+.cp-phrase-saved-text {
+  font-family: var(--cp-font-serif);
+  line-height: 1.65;
+  min-width: 0;
+}
+
 /* Compare Rows (Micro-experiment Worry vs Reality) */
+.cp-experiment-boundary-copy {
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  line-height: var(--cp-lh-meta);
+}
+
+.cp-experiment-scale-val {
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-experiment-actual-val {
+  color: var(--cp-ink-soft);
+  font-weight: var(--cp-fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-experiment-zero-btn {
+  padding: 0 var(--cp-space-3);
+}
+
 .cp-compare-rows {
   display: grid;
   gap: 10px;
@@ -1704,6 +1800,17 @@ h2.cp-card-title {
   border-radius: 12px;
   background: var(--cp-paper);
   border: 1px solid var(--cp-line);
+}
+
+.cp-compare-title {
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-compare-delta {
+  font-size: var(--cp-text-kicker);
+  color: var(--cp-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .cp-compare-row {
@@ -1716,6 +1823,16 @@ h2.cp-card-title {
 .cp-compare-row:first-child {
   border-top: 0;
   padding-top: 0;
+}
+
+.cp-compare-label-actual {
+  color: var(--cp-primary);
+}
+
+.cp-compare-value {
+  font-family: var(--cp-font-serif);
+  font-size: var(--cp-text-body);
+  color: var(--cp-ink);
 }
 
 /* Breath Ring (30s Countdown: 4s Inhale / 6s Exhale) */
@@ -1804,6 +1921,58 @@ h2.cp-card-title {
 .cp-feedback-part:first-child {
   border-top: 0;
   padding-top: 0;
+}
+
+.cp-feedback-safety-steps {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.65;
+}
+
+.cp-feedback-followup {
+  margin: 0;
+  font-size: var(--cp-text-body);
+  line-height: 1.65;
+}
+
+.cp-feedback-heading {
+  color: var(--cp-primary);
+}
+
+.cp-feedback-saved {
+  margin-left: var(--cp-space-2);
+}
+
+.cp-feedback-actions {
+  gap: 6px;
+}
+
+.cp-feedback-caption {
+  gap: var(--cp-space-1);
+}
+
+.cp-feedback-text {
+  margin: 0;
+  font-size: var(--cp-text-body);
+  line-height: 1.68;
+}
+
+.cp-feedback-text--step {
+  font-weight: var(--cp-fw-medium);
+}
+
+.cp-feedback-part-accent {
+  color: var(--cp-primary);
+}
+
+.cp-feedback-phrase-note {
+  padding-bottom: 2px;
+}
+
+.cp-feedback-phrase-text {
+  margin: 0;
+  font-family: var(--cp-font-serif);
+  font-size: var(--cp-text-body);
 }
 
 /* ---------- Library / Posters / Phrase Swaps ---------- */
@@ -3328,6 +3497,12 @@ h2.cp-card-title {
 
 .cp-crisis-inner {
   max-width: var(--cp-measure);
+}
+
+.cp-crisis-main {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
 }
 
 .cp-crisis .cp-btn {

@@ -55,21 +55,15 @@ export function MicroExperimentWorkshop({
       </div>
 
       {/* Safe Low-Consequence Checklist */}
-      <div className="cp-stack-sm" role="radiogroup" aria-label="安全低后果清单">
+      <div className="cp-stack-sm" role="group" aria-label="安全低后果清单">
         {SAFE_EXPERIMENTS.map((item) => {
-          const selected = expId === item.id;
+          const active = expId === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              role="radio"
-              aria-checked={selected}
-              className="cp-quick-card-btn"
-              style={
-                selected
-                  ? { borderColor: "var(--cp-primary)", background: "var(--cp-soft)" }
-                  : undefined
-              }
+              aria-pressed={active}
+              className={`cp-quick-card-btn${active ? " is-active" : ""}`}
               onClick={() => onSelectExperiment(item.id, item.defaultWorry)}
             >
               <strong>{item.label}</strong>
@@ -82,7 +76,7 @@ export function MicroExperimentWorkshop({
       {/* Warm Safety Boundary Red-Line Card */}
       <div className="cp-banner cp-banner-warn" role="note" aria-label="安全边界红线提示">
         <strong>安全边界：这些不拿来做微瑕实验</strong>
-        <p style={{ margin: 0, fontSize: "var(--cp-text-meta)", lineHeight: 1.6 }}>
+        <p className="cp-experiment-boundary-copy">
           孩子的安全、按时接送、医疗与基本照护、答应孩子的重要约定以及重要考试，一律不在微瑕实验范围内。
         </p>
       </div>
@@ -93,7 +87,7 @@ export function MicroExperimentWorkshop({
           <label className="cp-label" htmlFor="worry-scale">
             事前：有多担心会出事（0–10）
           </label>
-          <span className="cp-help" style={{ color: "var(--cp-primary)", fontWeight: 600 }}>
+          <span className="cp-help cp-experiment-scale-val">
             担心 {worryScale} / 10
           </span>
         </div>
@@ -120,11 +114,19 @@ export function MicroExperimentWorkshop({
           <label className="cp-label" htmlFor="actual-scale">
             事后：实际有多糟（0–10，做完或回想后拖动）
           </label>
-          <div className="cp-row" style={{ gap: 8 }}>
-            <span className="cp-help" style={{ color: "var(--cp-ink-soft)", fontWeight: 600 }}>
+          <div className="cp-row cp-row-tight">
+            <span className="cp-help cp-experiment-actual-val">
               {actualScale === null ? "尚未标记" : `实际 ${actualScale} / 10`}
             </span>
-            {actualScale !== null && (
+            {actualScale === null ? (
+              <button
+                type="button"
+                className="cp-btn cp-btn-outline cp-btn-sm cp-experiment-zero-btn"
+                onClick={() => onChangeActualScale(0)}
+              >
+                记为 0 分（没发生）
+              </button>
+            ) : (
               <button
                 type="button"
                 className="cp-btn cp-btn-ghost cp-btn-sm"
@@ -141,9 +143,25 @@ export function MicroExperimentWorkshop({
           min={0}
           max={10}
           step={1}
-          value={actualScale ?? 2}
-          className="cp-range"
+          value={actualScale ?? 0}
+          aria-valuetext={actualScale === null ? "尚未标记" : `${actualScale} 分`}
+          className={`cp-range${actualScale === null ? " is-unset" : ""}`}
           onChange={(e) => onChangeActualScale(Number(e.target.value))}
+          onPointerUp={(e) => {
+            if (actualScale === null) onChangeActualScale(Number(e.currentTarget.value));
+          }}
+          onClick={(e) => {
+            if (actualScale === null) onChangeActualScale(Number(e.currentTarget.value));
+          }}
+          onKeyDown={(e) => {
+            if (actualScale !== null) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onChangeActualScale(Number(e.currentTarget.value));
+            } else if (e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "Home") {
+              onChangeActualScale(Number(e.currentTarget.value));
+            }
+          }}
         />
         <div className="cp-row-between cp-help">
           <span>0 · 没出什么事</span>
@@ -155,10 +173,10 @@ export function MicroExperimentWorkshop({
       {/* Minimalist Two-Line Comparison (Quiet small-text delta, zero big scorecards) */}
       <div className="cp-compare-rows" aria-label="担心与实际极简两行对照">
         <div className="cp-row-between">
-          <span className="cp-help" style={{ fontWeight: 600, color: "var(--cp-ink)" }}>
+          <span className="cp-help cp-compare-title">
             两行对照
           </span>
-          <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)", color: "var(--cp-primary)" }}>
+          <span className="cp-help cp-compare-delta">
             {actualScale !== null
               ? `担心 ${worryScale} → 实际 ${actualScale}`
               : `担心 ${worryScale} → 实际待体验`}
@@ -166,15 +184,15 @@ export function MicroExperimentWorkshop({
         </div>
         <div className="cp-compare-row">
           <span className="cp-help">担心会发生</span>
-          <span style={{ fontFamily: "var(--cp-font-serif)", fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
+          <span className="cp-compare-value">
             {worryText.trim() || "在右侧写下一句此刻最担心的预测"}
           </span>
         </div>
         <div className="cp-compare-row">
-          <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
+          <span className="cp-help cp-compare-label-actual">
             实际发生了
           </span>
-          <span style={{ fontFamily: "var(--cp-font-serif)", fontSize: "var(--cp-text-body)", color: "var(--cp-ink)" }}>
+          <span className="cp-compare-value">
             {actualText.trim() || "试做完回来补写这一行即可"}
           </span>
         </div>
