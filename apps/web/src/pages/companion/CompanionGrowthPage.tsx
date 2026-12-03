@@ -38,8 +38,8 @@ import {
   type UserEntitlement,
   type WeeklyReportResponse,
 } from "../../services/domains/growthCommerceApi";
-import { CompanionMediaStrip } from "../../components/CompanionMediaStrip";
-import { CompanionShell } from "../../components/CompanionShell";
+import { listTrainingCards } from "../../services/domains/parentCompanionApi";
+import { CompanionShell, triggerQuickCardModal } from "../../components/CompanionShell";
 import { DomainApiError } from "../../services/domains/httpClient";
 
 type GrowthTab = "overview" | "weekly" | "deep" | "plan";
@@ -131,6 +131,11 @@ function formatDropStatement(drop: number, count: number): string {
     return `练完中位降了 ${drop} 分（${count} 次）`;
   }
   return `练完中位升了 ${Math.abs(drop)} 分（${count} 次）`;
+}
+
+function isRawInternalCode(text?: string | null): boolean {
+  const s = String(text || "").trim();
+  return /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(s);
 }
 
 function formatShortDate(value?: string | null): string {
@@ -248,6 +253,18 @@ export function CompanionGrowthPage() {
   const [progressSummary, setProgressSummary] = useState<ProgressSummaryResponse | null>(null);
   const [baseline, setBaseline] = useState<PersonalBaselineResponse | null>(null);
   const [effectiveness, setEffectiveness] = useState<TrainingEffectivenessResponse | null>(null);
+  const [cardTitleMap, setCardTitleMap] = useState<Record<string, string>>({});
+
+  const resolveCardTitle = useCallback(
+    (cardId?: string | null, explicitTitle?: string | null): string => {
+      const cleanExplicit = String(explicitTitle || "").trim();
+      if (cleanExplicit && !isRawInternalCode(cleanExplicit)) return cleanExplicit;
+      const key = String(cardId || "").trim();
+      if (key && cardTitleMap[key]) return cardTitleMap[key];
+      return "日常情绪练习卡";
+    },
+    [cardTitleMap],
+  );
 
   // Weekly state
   const weekOptions = useMemo(
@@ -355,6 +372,7 @@ export function CompanionGrowthPage() {
         summaryRes,
         baselineRes,
         effRes,
+        cardsRes,
         deepPreviewRes,
         deepLatestRes,
         planRes,
@@ -364,6 +382,7 @@ export function CompanionGrowthPage() {
         getProgressSummary(rangeKey),
         getPersonalBaseline().catch(() => null),
         getTrainingEffectiveness("30d").catch(() => null),
+        listTrainingCards().catch(() => ({ items: [] })),
         getDeepReportPreview().catch(() => ({ enabled: false, preview: null })),
         getLatestDeepReport().catch(() => ({
           enabled: false,
@@ -376,6 +395,17 @@ export function CompanionGrowthPage() {
       ]);
 
       if (!mountedRef.current || seq !== overviewReqSeqRef.current) return;
+
+      const titleMap: Record<string, string> = {};
+      for (const c of cardsRes.items || []) {
+        const displayTitle = String(c.user_facing_title || c.title || "").trim();
+        if (c.id && displayTitle && !isRawInternalCode(displayTitle)) {
+          titleMap[c.id] = displayTitle;
+        }
+      }
+      if (Object.keys(titleMap).length > 0) {
+        setCardTitleMap(titleMap);
+      }
 
       setProgressSummary(summaryRes);
       setBaseline(baselineRes);
@@ -502,13 +532,14 @@ export function CompanionGrowthPage() {
     const seedIds = deepReport?.plan_seed?.card_ids || [];
     if (!seedIds.length) return;
     setSeededCardIds(seedIds);
-    const seedHint = `优先复练深度报告合拍卡片：${seedIds.join("、")}`;
+    const seedTitles = seedIds.map((id) => resolveCardTitle(id));
+    const seedHint = `优先复练深度报告合拍卡片：${seedTitles.join("、")}`;
     setGoalText((prev) => {
-      if (prev.includes(seedIds[0])) return prev;
+      if (prev.includes(seedTitles[0])) return prev;
       const merged = prev.trim() ? `${prev.trim()}；${seedHint}` : seedHint;
       return merged.slice(0, 200);
     });
-    setPlanMessage(`已将推荐种子卡（${seedIds.join("、")}）带入下方 4 周方案目标，保存节奏即可生效。`);
+    setPlanMessage(`已将推荐练习卡（${seedTitles.join("、")}）带入下方 4 周方案目标，保存节奏即可生效。`);
     switchTab("plan");
   };
 
@@ -612,23 +643,16 @@ export function CompanionGrowthPage() {
     }
   };
 
-  const worksheetIdFromQuery = useMemo(() => {
-    return params.get("worksheet_id") || undefined;
-  }, [params]);
-
   const nextQuery = `?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
 
   if (!loggedIn) {
     return (
-      <CompanionShell
-        title="变化与复盘"
-        subtitle="只与昨天的自己比较，看见日常情绪与陪伴节奏的微小变化。"
-      >
+      <CompanionShell title="变化与复盘">
         <div className="cp-grw">
           <div className="cp-grw-hero">
             <h2 className="cp-grw-hero-title">把日常温度、周度复盘与 4 周陪伴节奏收在同一处</h2>
             <p className="cp-grw-hero-lead">
-              这里只用你自己的日常记录做纵向对照，不做人群打分或诊断。登录后可查看 28 天个人情绪基线、每周复盘与 4 周陪伴安排。
+              登录后可纵向查看 28 天个人情绪基线、各张练习卡练完后的温度变化、每周复盘与 4 周陪伴节奏。
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-primary" to={`/login${nextQuery}`}>
@@ -638,35 +662,21 @@ export function CompanionGrowthPage() {
                 查看模式图谱样张
               </AppLink>
               <AppLink className="cp-btn cp-btn-outline" to="/companion/library">
-                先免登录逛内容库
+                浏览内容库
               </AppLink>
             </div>
           </div>
-
-          <CompanionMediaStrip
-            worksheetId={worksheetIdFromQuery}
-            allowSwitcher={true}
-            kicker="支持性测评与复盘说明短片（免登录可看）"
-            fallbackTitle="问卷测什么、不测什么、结果怎么拿来用"
-            fallbackDuration="约 75 秒"
-            writingPrompt="看完对应说明短片后再看测评结果或复盘趋势，更容易把数字放回日常情境里理解。"
-            defaultExpanded={true}
-          />
         </div>
       </CompanionShell>
     );
   }
 
   return (
-    <CompanionShell
-      title="变化与复盘"
-      subtitle="只与昨天的自己比较，把日常记录整理成清晰的陪伴线索。"
-    >
+    <CompanionShell title="变化与复盘">
       <div className="cp-grw">
         {/* High-Risk Support-First Pinned Banner */}
         {highRiskSupportFirst ? (
           <section className="cp-banner-safety" role="alert">
-            <span className="cp-crs-tag cp-crs-tag--risk">安全优先，已自动隐藏方案推广入口</span>
             <h3>先照顾好眼下的安全与休息</h3>
             <p>
               {deepReport?.sections?.support?.message ||
@@ -675,11 +685,15 @@ export function CompanionGrowthPage() {
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-danger" to="/emergency">
-                打开紧急求助（12356 / 120 / 110 / 12338）
+                打开紧急求助（12356 / 120 / 110 / 全国妇联妇女维权公益服务热线 12338）
               </AppLink>
-              <AppLink className="cp-btn cp-btn-outline" to="/companion/supervision">
-                提交人工督导关注
-              </AppLink>
+              <button
+                type="button"
+                className="cp-btn cp-btn-outline"
+                onClick={() => triggerQuickCardModal({ group: "heat" })}
+              >
+                先做 3 秒急救降温
+              </button>
             </div>
           </section>
         ) : null}
@@ -692,7 +706,7 @@ export function CompanionGrowthPage() {
               aria-pressed={activeTab === "overview"}
               onClick={() => switchTab("overview")}
             >
-              看见变化与基线
+              看见变化
             </button>
             <button
               type="button"
@@ -700,7 +714,7 @@ export function CompanionGrowthPage() {
               aria-pressed={activeTab === "weekly"}
               onClick={() => switchTab("weekly")}
             >
-              周度复盘与同行
+              周度复盘
             </button>
             <button
               type="button"
@@ -708,7 +722,7 @@ export function CompanionGrowthPage() {
               aria-pressed={activeTab === "deep"}
               onClick={() => switchTab("deep")}
             >
-              近 30 天规律报告
+              近 30 天规律
             </button>
             <button
               type="button"
@@ -721,7 +735,7 @@ export function CompanionGrowthPage() {
           </nav>
           <button
             type="button"
-            className="cp-btn cp-btn-outline cp-btn-sm"
+            className="cp-btn cp-btn-ghost cp-btn-sm"
             disabled={exportingImage}
             onClick={handleExportReportLongImage}
           >
@@ -734,16 +748,6 @@ export function CompanionGrowthPage() {
             {exportNotice}
           </p>
         ) : null}
-
-        <CompanionMediaStrip
-          worksheetId={worksheetIdFromQuery}
-          allowSwitcher={true}
-          kicker="量表前置与结果解读短片"
-          fallbackTitle="如何看懂自己的测评与成长复盘线索"
-          fallbackDuration="约 75 秒"
-          writingPrompt="先看短片了解测什么与不测什么，再结合近 28 天自己的节奏挑 1 件小事练习。"
-          defaultExpanded={false}
-        />
 
         {errorMessage ? (
           <div className="cp-banner cp-banner-warn" role="alert">
@@ -762,299 +766,332 @@ export function CompanionGrowthPage() {
         ) : null}
 
         {loading && !progressSummary ? (
-          <div className="cp-card" aria-live="polite">
+          <div className="cp-grw-panel" aria-live="polite">
             <p className="cp-copy-flush">正在汇总你的情绪温度计、打卡与复盘线索…</p>
           </div>
         ) : null}
 
-        {/* TAB 1: Overview & Personal Baseline */}
+        {/* TAB 1: Desktop Editorial Longitudinal Overview */}
         {activeTab === "overview" && progressSummary ? (
-          <section className="cp-stack" aria-label="看见变化与个人基线">
-            <div className="cp-grw-card cp-grw-card--accent">
-              <div className="cp-row-between">
-                <div className="cp-row cp-row-tight">
-                  <span className="cp-grw-tag">
+          <section className="cp-grw-section-stack" aria-label="看见变化与个人基线">
+            {/* Editorial Headline Synthesis Strip */}
+            <div className="cp-grw-headline-band">
+              <div className="cp-grw-headline-copy">
+                <div className="cp-grw-meta-line">
+                  <span className="cp-grw-status-kicker">
                     {STABILITY_LABELS[progressSummary.stability_status] || progressSummary.stability_status}
                   </span>
                   <span className="cp-help">
-                    统计窗口：{progressSummary.start_date} 至 {progressSummary.end_date}
+                    {progressSummary.start_date} 至 {progressSummary.end_date}
                   </span>
                 </div>
-                <div className="cp-row cp-row-tight" role="group" aria-label="切换统计窗口">
-                  {(["7d", "14d", "30d"] as ProgressRangeKey[]).map((rk) => (
-                    <button
-                      key={rk}
-                      type="button"
-                      className={`cp-pill${rangeKey === rk ? " is-active" : ""}`}
-                      aria-pressed={rangeKey === rk}
-                      onClick={() => setRangeKey(rk)}
-                    >
-                      近 {rk.replace("d", "")} 天
-                    </button>
-                  ))}
-                </div>
+                <h2 className="cp-grw-synthesis">{progressSummary.summary_text}</h2>
+                <p className="cp-grw-next-line">{progressSummary.next_action}</p>
               </div>
-              <p className="cp-grw-summary-lead">{progressSummary.summary_text}</p>
-              <p className="cp-copy-soft">建议下一步：{progressSummary.next_action}</p>
+              <div className="cp-row cp-row-tight" role="group" aria-label="切换统计窗口">
+                {(["7d", "14d", "30d"] as ProgressRangeKey[]).map((rk) => (
+                  <button
+                    key={rk}
+                    type="button"
+                    className={`cp-pill${rangeKey === rk ? " is-active" : ""}`}
+                    aria-pressed={rangeKey === rk}
+                    onClick={() => setRangeKey(rk)}
+                  >
+                    近 {rk.replace("d", "")} 天
+                  </button>
+                ))}
+              </div>
             </div>
 
+            {/* Borderless 4-Column Typographic Metric Strip */}
             <div className="cp-grw-grid-4">
               <div className="cp-grw-kpi">
-                <span className="cp-help">情绪日记</span>
+                <span className="cp-grw-kpi__label">情绪日记</span>
                 <span className="cp-grw-kpi__num">{progressSummary.diaries.count} 次</span>
                 <span className="cp-help">
-                  高频场景：
                   {progressSummary.diaries.frequent_scenes.length
-                    ? progressSummary.diaries.frequent_scenes.map(([s, c]) => `${s}(${c})`).join("、")
-                    : "继续记录后显现"}
+                    ? progressSummary.diaries.frequent_scenes.map(([s, c]) => `${s} ${c} 次`).join("，")
+                    : "暂无场景记录"}
                 </span>
               </div>
               <div className="cp-grw-kpi">
-                <span className="cp-help">情绪温度计</span>
+                <span className="cp-grw-kpi__label">情绪温度计</span>
                 <span className="cp-grw-kpi__num">
                   {progressSummary.thermometer.avg !== null ? `${progressSummary.thermometer.avg} 分` : "—"}
                 </span>
                 <span className="cp-help">
-                  共 {progressSummary.thermometer.count} 次
-                  {progressSummary.thermometer.min !== null && progressSummary.thermometer.max !== null
-                    ? `（${progressSummary.thermometer.min}–${progressSummary.thermometer.max} 分）`
-                    : ""}
+                  {progressSummary.thermometer.count > 0
+                    ? `共 ${progressSummary.thermometer.count} 次${
+                        progressSummary.thermometer.min !== null && progressSummary.thermometer.max !== null
+                          ? `（${progressSummary.thermometer.min}–${progressSummary.thermometer.max} 分）`
+                          : ""
+                      }`
+                    : "暂无记录"}
                 </span>
               </div>
               <div className="cp-grw-kpi">
-                <span className="cp-help">完成训练打卡</span>
+                <span className="cp-grw-kpi__label">完成训练打卡</span>
                 <span className="cp-grw-kpi__num">{progressSummary.checkins.completed_count} 次</span>
                 <span className="cp-help">
                   {progressSummary.checkins.average_emotion_delta !== null
-                    ? `练习前后平均变化 ${progressSummary.checkins.average_emotion_delta > 0 ? `+${progressSummary.checkins.average_emotion_delta}` : progressSummary.checkins.average_emotion_delta} 分`
+                    ? `练完平均变化 ${progressSummary.checkins.average_emotion_delta > 0 ? `+${progressSummary.checkins.average_emotion_delta}` : progressSummary.checkins.average_emotion_delta} 分`
                     : progressSummary.checkins.effectiveness_text}
                 </span>
               </div>
               <div className="cp-grw-kpi">
-                <span className="cp-help">支持性测评</span>
+                <span className="cp-grw-kpi__label">支持性测评</span>
                 <span className="cp-grw-kpi__num">{progressSummary.assessment.count} 次</span>
                 <span className="cp-help">
                   {progressSummary.assessment.latest
                     ? `最近：${progressSummary.assessment.latest.title}`
-                    : "完成测评后可查看纵向变化"}
+                    : "暂无记录"}
                 </span>
               </div>
             </div>
 
-            <div className="cp-grw-grid-2">
-              {/* Personal Baseline Card */}
-              <div className="cp-grw-card">
-                <div className="cp-row-between">
-                  <h3>28 天个人情绪基线</h3>
-                  <span className="cp-help">参照物是你自己</span>
-                </div>
-                {baseline && baseline.available ? (
-                  <>
-                    <p className="cp-copy-soft">
-                      近 {baseline.window_days} 天共 {baseline.record_count} 条温度计记录：你的情绪温度中位数为{" "}
-                      <strong>{baseline.median} 分</strong>，平时最常落在{" "}
-                      <strong>
-                        {baseline.q1}–{baseline.q3} 分
-                      </strong>
-                      之间。高于 {baseline.q3} 分时，记得先用 3 秒急救给自己降降温。
-                    </p>
-                    <svg
-                      className="cp-grw-ruler-svg"
-                      viewBox="0 0 360 44"
-                      role="img"
-                      aria-label={`0到10情绪基线刻度尺，常见区间${baseline.q1}到${baseline.q3}分，中位数${baseline.median}分`}
-                    >
-                      <rect x="0" y="0" width="360" height="44" rx="12" fill="var(--cp-mist)" stroke="var(--cp-line)" />
-                      <rect
-                        x={Math.max(4, (baseline.q1 / 10) * 352 + 4)}
-                        y="8"
-                        width={Math.max(14, ((baseline.q3 - baseline.q1) / 10) * 352)}
-                        height="28"
-                        rx="8"
-                        fill="var(--cp-soft)"
-                        stroke="var(--cp-primary)"
-                        strokeWidth="1.2"
-                      />
-                      <rect
-                        x={Math.max(4, Math.min(352, (baseline.median / 10) * 352 + 2))}
-                        y="4"
-                        width="4"
-                        height="36"
-                        rx="2"
-                        fill="var(--cp-primary-deep)"
-                      />
-                    </svg>
-                    <div className="cp-row-between cp-help">
-                      <span>0 分（松弛）</span>
-                      <span>
-                        常见区间 {baseline.q1}–{baseline.q3} 分，中位数 {baseline.median} 分
-                      </span>
-                      <span>10 分（紧绷）</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p className="cp-help">
-                      个人基线需要「首次记录满 14 天」且「近 28 天至少 6 条情绪温度计记录」后才会呈现，避免样本太少造成误读。
-                    </p>
-                    {baseline && !baseline.available ? (
-                      <div className="cp-stack-sm">
-                        <div className="cp-stack-xs">
-                          <div className="cp-row-between cp-help">
-                            <span>记录跨度进度（满 14 天）</span>
-                            <span>
-                              {Math.max(0, 14 - baseline.need_days)}/14 天
-                              {baseline.need_days > 0 ? `（还差 ${baseline.need_days} 天）` : " ✓"}
-                            </span>
-                          </div>
-                          <progress
-                            className="cp-grw-progress"
-                            value={Math.min(14, Math.max(0, 14 - baseline.need_days))}
-                            max={14}
-                          />
-                        </div>
-                        <div className="cp-stack-xs">
-                          <div className="cp-row-between cp-help">
-                            <span>近 28 天记录条数（满 6 条）</span>
-                            <span>
-                              {Math.max(0, 6 - baseline.need_records)}/6 条
-                              {baseline.need_records > 0 ? `（还差 ${baseline.need_records} 条）` : " ✓"}
-                            </span>
-                          </div>
-                          <progress
-                            className="cp-grw-progress"
-                            value={Math.min(6, Math.max(0, 6 - baseline.need_records))}
-                            max={6}
-                          />
-                        </div>
+            {/* Desktop Asymmetric Two-Column Longitudinal Reflection Canvas */}
+            <div className="cp-grw-desktop-grid">
+              {/* Left Column: 28-Day Baseline & High-Tension Review */}
+              <div className="cp-grw-col">
+                <section className="cp-grw-panel">
+                  <div className="cp-row-between">
+                    <h3>28 天个人情绪基线</h3>
+                    <span className="cp-help">只和自己的日常对照</span>
+                  </div>
+                  {baseline && baseline.available ? (
+                    <>
+                      <p className="cp-copy-soft">
+                        近 {baseline.window_days} 天共 {baseline.record_count} 条记录：情绪温度中位数为{" "}
+                        <strong>{baseline.median} 分</strong>，常见区间落在{" "}
+                        <strong>
+                          {baseline.q1}–{baseline.q3} 分
+                        </strong>
+                        。高于 {baseline.q3} 分时，可先用 3 秒急救给自己留出缓冲。
+                      </p>
+                      <svg
+                        className="cp-grw-ruler-svg"
+                        viewBox="0 0 360 44"
+                        role="img"
+                        aria-label={`0到10情绪基线刻度尺，常见区间${baseline.q1}到${baseline.q3}分，中位数${baseline.median}分`}
+                      >
+                        <rect x="0" y="0" width="360" height="44" rx="12" fill="var(--cp-mist)" stroke="var(--cp-line)" />
+                        <rect
+                          x={Math.max(4, (baseline.q1 / 10) * 352 + 4)}
+                          y="8"
+                          width={Math.max(14, ((baseline.q3 - baseline.q1) / 10) * 352)}
+                          height="28"
+                          rx="8"
+                          fill="var(--cp-soft)"
+                          stroke="var(--cp-primary)"
+                          strokeWidth="1.2"
+                        />
+                        <rect
+                          x={Math.max(4, Math.min(352, (baseline.median / 10) * 352 + 2))}
+                          y="4"
+                          width="4"
+                          height="36"
+                          rx="2"
+                          fill="var(--cp-primary-deep)"
+                        />
+                      </svg>
+                      <div className="cp-row-between cp-help">
+                        <span>0 分（松弛）</span>
+                        <span>
+                          常见区间 {baseline.q1}–{baseline.q3} 分，中位数 {baseline.median} 分
+                        </span>
+                        <span>10 分（紧绷）</span>
                       </div>
-                    ) : null}
-                    <div>
-                      <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/companion/thermometer">
-                        去记一次情绪温度计
-                      </AppLink>
+                    </>
+                  ) : (
+                    <>
+                      <p className="cp-help">
+                        累计满 14 天且近 28 天达到 6 条温度计记录后，这里会绘出你的个人常驻区间。
+                      </p>
+                      {baseline && !baseline.available ? (
+                        <div className="cp-stack-sm">
+                          <div className="cp-stack-xs">
+                            <div className="cp-row-between cp-help">
+                              <span>记录跨度（满 14 天）</span>
+                              <span>
+                                {Math.max(0, 14 - baseline.need_days)} / 14 天
+                              </span>
+                            </div>
+                            <progress
+                              className="cp-grw-progress"
+                              value={Math.min(14, Math.max(0, 14 - baseline.need_days))}
+                              max={14}
+                            />
+                          </div>
+                          <div className="cp-stack-xs">
+                            <div className="cp-row-between cp-help">
+                              <span>近 28 天记录（满 6 条）</span>
+                              <span>
+                                {Math.max(0, 6 - baseline.need_records)} / 6 条
+                              </span>
+                            </div>
+                            <progress
+                              className="cp-grw-progress"
+                              value={Math.min(6, Math.max(0, 6 - baseline.need_records))}
+                              max={6}
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+                      <div>
+                        <AppLink className="cp-text-link" to="/companion/thermometer">
+                          去记一次情绪温度计 →
+                        </AppLink>
+                      </div>
+                    </>
+                  )}
+                </section>
+
+                {/* Surface recent high-tension moments directly on desktop overview */}
+                <section className="cp-grw-panel">
+                  <div className="cp-row-between">
+                    <h3>本周高紧绷片段</h3>
+                    <button
+                      type="button"
+                      className="cp-text-link cp-grw-inline-btn"
+                      onClick={() => switchTab("weekly")}
+                    >
+                      看完整周报 →
+                    </button>
+                  </div>
+                  {weeklyReport && weeklyReport.top_intensity_moments.length > 0 ? (
+                    <div className="cp-grw-hairline-list">
+                      {weeklyReport.top_intensity_moments.map((m, idx) => (
+                        <div key={idx} className="cp-grw-hairline-row">
+                          <div>
+                            <strong>{m.scene || "日常互动"}</strong>
+                            <div className="cp-help">{formatShortDate(m.event_time)}</div>
+                          </div>
+                          <span className="cp-grw-delta cp-grw-delta--warm">{m.intensity} / 10</span>
+                        </div>
+                      ))}
                     </div>
-                  </>
-                )}
+                  ) : (
+                    <p className="cp-help">
+                      本周暂无高紧绷片段。平时在「记一件事」留下具体画面，会自动汇总到这里。
+                    </p>
+                  )}
+                </section>
               </div>
 
-              {/* Per-card Training Effectiveness */}
-              <div className="cp-grw-card">
-                <div className="cp-row-between">
-                  <h3>近 30 天各训练卡练习变化</h3>
-                  <span className="cp-help">仅作个人复盘线索</span>
-                </div>
-                {effectiveness && effectiveness.per_card_effectiveness.length > 0 ? (
-                  <div className="cp-stack-sm">
-                    {effectiveness.per_card_effectiveness.map((item) => {
-                      const drop = -item.average_intensity_delta;
-                      return (
-                        <div key={item.card_id} className="cp-grw-subcard">
-                          <div className="cp-row-between">
-                            <strong>{item.card_id}</strong>
-                            <span className="cp-grw-tag">
-                              {drop > 0
-                                ? `练完平均降了 ${drop} 分（${item.sample_count} 次）`
-                                : drop < 0
-                                  ? `练完平均升了 ${Math.abs(drop)} 分（${item.sample_count} 次）`
-                                  : `练完变化不大（${item.sample_count} 次）`}
-                            </span>
-                          </div>
-                          <div className="cp-row-between">
-                            <span className="cp-help">
-                              标记“有帮助”占比 {Math.round(item.helpful_rate * 100)}%，{item.sample_note}
-                            </span>
-                            <AppLink
-                              className="cp-text-link"
-                              to={`/companion/training?card_id=${encodeURIComponent(item.card_id)}`}
-                            >
-                              再次练习
-                            </AppLink>
-                          </div>
-                        </div>
-                      );
-                    })}
+              {/* Right Column: Card Effectiveness (strictly mapped to Chinese titles!) */}
+              <div className="cp-grw-col">
+                <section className="cp-grw-panel">
+                  <div className="cp-row-between">
+                    <h3>近 30 天练习卡温度变化</h3>
+                    <AppLink className="cp-text-link" to="/companion/training">
+                      全部练习卡
+                    </AppLink>
                   </div>
-                ) : (
-                  <p className="cp-help">
-                    完成几次带“练习前后分数”的训练打卡后，这里会按你的个人记录整理每张卡的温度变化趋势。
-                  </p>
-                )}
+                  {effectiveness && effectiveness.per_card_effectiveness.length > 0 ? (
+                    <div className="cp-grw-hairline-list">
+                      {effectiveness.per_card_effectiveness.map((item) => {
+                        const drop = -item.average_intensity_delta;
+                        const displayTitle = resolveCardTitle(item.card_id, (item as { title?: string }).title);
+                        return (
+                          <div key={item.card_id} className="cp-grw-card-eff-row">
+                            <div className="cp-grw-card-eff-main">
+                              <strong>{displayTitle}</strong>
+                              <span className="cp-help">
+                                尝试 {item.sample_count} 次，感觉有帮助 {Math.round(item.helpful_rate * 100)}%
+                              </span>
+                            </div>
+                            <div className="cp-grw-card-eff-side">
+                              <span className={`cp-grw-delta${drop > 0 ? " cp-grw-delta--calm" : drop < 0 ? " cp-grw-delta--warm" : ""}`}>
+                                {drop > 0
+                                  ? `均降 ${drop} 分`
+                                  : drop < 0
+                                    ? `均升 ${Math.abs(drop)} 分`
+                                    : "基本持平"}
+                              </span>
+                              <AppLink
+                                className="cp-text-link"
+                                to={`/companion/training?card_id=${encodeURIComponent(item.card_id)}`}
+                              >
+                                再练
+                              </AppLink>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="cp-help">
+                      完成几次带练前、练后温度记录的练习卡打卡后，这里会整理每张卡对你的实际降温变化。
+                    </p>
+                  )}
+                </section>
               </div>
             </div>
-
-            <p className="cp-boundary-note">说明：{progressSummary.boundary_notice}</p>
           </section>
         ) : null}
 
         {/* TAB 2: Weekly Report & Peer Scene Counts */}
         {activeTab === "weekly" ? (
-          <section className="cp-stack" aria-label="周度复盘与同行场景计数">
-            <div className="cp-grw-card">
-              <div className="cp-row-between">
-                <div>
-                  <h3>周度复盘</h3>
-                  <p className="cp-help cp-meta-offset">
-                    {weeklyReport ? `${weeklyReport.week_start} 至 ${weeklyReport.week_end}` : "请选择复盘周期"}
-                  </p>
-                </div>
-                <div className="cp-row cp-row-tight" role="group" aria-label="切换复盘周">
-                  {weekOptions.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className={`cp-pill${selectedWeekStart === opt.value ? " is-active" : ""}`}
-                      aria-pressed={selectedWeekStart === opt.value}
-                      onClick={() => setSelectedWeekStart(opt.value)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+          <section className="cp-grw-section-stack" aria-label="周度复盘与同行场景计数">
+            <div className="cp-grw-headline-band">
+              <div className="cp-grw-headline-copy">
+                <h2 className="cp-grw-synthesis">周度复盘</h2>
+                <p className="cp-help">
+                  {weeklyReport ? `${weeklyReport.week_start} 至 ${weeklyReport.week_end}` : "选择复盘周期"}
+                </p>
+              </div>
+              <div className="cp-row cp-row-tight" role="group" aria-label="切换复盘周">
+                {weekOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`cp-pill${selectedWeekStart === opt.value ? " is-active" : ""}`}
+                    aria-pressed={selectedWeekStart === opt.value}
+                    onClick={() => setSelectedWeekStart(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Peer Scene Counts */}
-            <div className="cp-grw-card cp-grw-card--accent">
-              <div className="cp-row-between">
-                <h3>同行家长也在练习</h3>
-                <span className="cp-help">满 {peerCounts?.min_n ?? 10} 位同周记录后展示</span>
-              </div>
-              {peerCounts && peerCounts.items.length > 0 ? (
+            {peerCounts && peerCounts.items.length > 0 ? (
+              <div className="cp-grw-peer-band">
+                <span className="cp-grw-status-kicker">本周同行家长</span>
                 <div className="cp-row">
                   {peerCounts.items.map((item) => (
                     <div key={item.scene} className="cp-grw-peer-chip">
-                      本周还有 <strong>{item.n}</strong> 位家长也在练习应对「<strong>{item.scene}</strong>」
+                      还有 <strong>{item.n}</strong> 位家长同周也在练习应对「<strong>{item.scene}</strong>」
                     </div>
                   ))}
                 </div>
-              ) : (
-                <p className="cp-help">
-                  你不是一个人在面对家庭里的摩擦。为保护隐私，单场景满 10 位家长同周记录后才会展示匿名同行人数。
-                </p>
-              )}
-            </div>
+              </div>
+            ) : (
+              <p className="cp-help">
+                同行提示：为保护隐私，单场景满 {peerCounts?.min_n ?? 10} 位家长同周记录后展示匿名同行人数。
+              </p>
+            )}
 
             {weeklyReport ? (
-              <>
-                <div className="cp-grw-grid-2">
-                  <div className="cp-grw-card">
-                    <h3>本周高频场景与情绪线索</h3>
+              <div className="cp-grw-desktop-grid">
+                <div className="cp-grw-col">
+                  <section className="cp-grw-panel">
+                    <h3>本周高频场景与温度</h3>
                     <div className="cp-stack-sm">
                       <div className="cp-copy-soft">
                         <strong>高频场景：</strong>
                         {weeklyReport.frequent_scenes.length
-                          ? weeklyReport.frequent_scenes.map(([s, n]) => `${s} (${n}次)`).join("、")
-                          : "本周暂无场景日记"}
+                          ? weeklyReport.frequent_scenes.map(([s, n]) => `${s}（${n} 次）`).join("、")
+                          : "本周暂无场景记录"}
                       </div>
                       <div className="cp-copy-soft">
-                        <strong>高频情绪词：</strong>
+                        <strong>常见感受：</strong>
                         {weeklyReport.frequent_emotions.length
-                          ? weeklyReport.frequent_emotions.map(([e, n]) => `${e} (${n}次)`).join("、")
-                          : "本周暂无情绪词记录"}
+                          ? weeklyReport.frequent_emotions.map(([e, n]) => `${e}（${n} 次）`).join("、")
+                          : "本周暂无感受词记录"}
                       </div>
                       <div className="cp-copy-soft">
-                        <strong>温度趋势：</strong>
+                        <strong>温度走势：</strong>
                         {weeklyReport.thermometer_summary.trend_text}
                         {weeklyReport.thermometer_summary.first_half_median !== null &&
                         weeklyReport.thermometer_summary.second_half_median !== null
@@ -1062,10 +1099,10 @@ export function CompanionGrowthPage() {
                           : ""}
                       </div>
                     </div>
-                  </div>
+                  </section>
 
-                  <div className="cp-grw-card cp-grw-card--warm">
-                    <h3>下周微行动建议</h3>
+                  <section className="cp-grw-warm-note">
+                    <span className="cp-grw-warm-kicker">下周可以试的一小步</span>
                     <p className="cp-copy-body">{weeklyReport.next_week_suggestion}</p>
                     {weeklyReport.next_week_support ? (
                       <div>
@@ -1074,24 +1111,24 @@ export function CompanionGrowthPage() {
                         </AppLink>
                       </div>
                     ) : null}
-                  </div>
+                  </section>
                 </div>
 
-                <div className="cp-grw-grid-2">
-                  <div className="cp-grw-card">
-                    <h3>本周练习前后配对对比（{weeklyReport.practice_pairs.length} 次）</h3>
+                <div className="cp-grw-col">
+                  <section className="cp-grw-panel">
+                    <h3>练习前后变化（{weeklyReport.practice_pairs.length} 次）</h3>
                     {weeklyReport.practice_pairs.length > 0 ? (
-                      <div className="cp-stack-sm">
+                      <div className="cp-grw-hairline-list">
                         {weeklyReport.practice_pairs.map((pair, idx) => {
                           const diff = pair.after - pair.before;
                           return (
-                            <div key={`${pair.card_id}-${idx}`} className="cp-grw-subcard cp-row-between">
+                            <div key={`${pair.card_id}-${idx}`} className="cp-grw-hairline-row">
                               <div>
-                                <strong>{pair.title}</strong>
+                                <strong>{resolveCardTitle(pair.card_id, pair.title)}</strong>
                                 <div className="cp-help">{formatShortDate(pair.created_at)}</div>
                               </div>
-                              <span className={`cp-grw-tag${diff > 0 ? " cp-grw-tag--warm" : ""}`}>
-                                {pair.before} 分 → {pair.after} 分（
+                              <span className={`cp-grw-delta${diff < 0 ? " cp-grw-delta--calm" : diff > 0 ? " cp-grw-delta--warm" : ""}`}>
+                                {pair.before} → {pair.after} 分（
                                 {diff < 0 ? `降 ${Math.abs(diff)}` : diff > 0 ? `升 ${diff}` : "持平"}）
                               </span>
                             </div>
@@ -1099,30 +1136,30 @@ export function CompanionGrowthPage() {
                         })}
                       </div>
                     ) : (
-                      <p className="cp-help">本周暂无带前后分数的打卡配对记录。</p>
+                      <p className="cp-help">本周暂无带练前、练后分数的配对记录。</p>
                     )}
-                  </div>
+                  </section>
 
-                  <div className="cp-grw-card">
-                    <h3>本周高紧绷时刻复盘（前 3 次）</h3>
+                  <section className="cp-grw-panel">
+                    <h3>本周高紧绷时刻</h3>
                     {weeklyReport.top_intensity_moments.length > 0 ? (
-                      <div className="cp-stack-sm">
+                      <div className="cp-grw-hairline-list">
                         {weeklyReport.top_intensity_moments.map((m, idx) => (
-                          <div key={idx} className="cp-grw-moment-row">
+                          <div key={idx} className="cp-grw-hairline-row">
                             <div>
                               <strong>{m.scene || "日常互动"}</strong>
                               <div className="cp-help">{formatShortDate(m.event_time)}</div>
                             </div>
-                            <span className="cp-grw-tag cp-grw-tag--warm">强度 {m.intensity} 分</span>
+                            <span className="cp-grw-delta cp-grw-delta--warm">{m.intensity} / 10</span>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="cp-help">本周暂无高强度时刻记录，平时记一件事后会自动整理在这里。</p>
+                      <p className="cp-help">本周暂无高紧绷时刻记录。</p>
                     )}
-                  </div>
+                  </section>
                 </div>
-              </>
+              </div>
             ) : null}
           </section>
         ) : null}
@@ -1244,78 +1281,80 @@ export function CompanionGrowthPage() {
                     </div>
 
                     <div className="cp-grw-grid-2">
-                      {/* 1. scene_time */}
-                      <div className="cp-grw-card">
-                        <h4>1. {SECTION_LABELS.scene_time}</h4>
+                      {/* scene_time */}
+                      <div className="cp-grw-panel">
+                        <h4>{SECTION_LABELS.scene_time}</h4>
                         {deepReport.sections.scene_time?.available &&
                         (deepReport.sections.scene_time.cells?.length ?? 0) > 0 ? (
-                          <div className="cp-stack-sm">
+                          <div className="cp-grw-hairline-list">
                             {deepReport.sections.scene_time.cells?.map((cell, idx) => (
-                              <div key={idx} className="cp-grw-subcard cp-row-between">
+                              <div key={idx} className="cp-grw-hairline-row">
                                 <span>
                                   <strong>{cell.scene}</strong>（{SLOT_LABELS[cell.slot] || cell.slot}）
                                 </span>
-                                <span>
-                                  {cell.count} 次，中位温度 <strong>{cell.median_intensity} 分</strong>
+                                <span className="cp-grw-delta cp-grw-delta--warm">
+                                  {cell.count} 次，中位 {cell.median_intensity} 分
                                 </span>
                               </div>
                             ))}
                           </div>
                         ) : (
                           <p className="cp-help">
-                            {deepReport.sections.scene_time?.reason || "当前样本未达到本节门槛。"}
+                            {deepReport.sections.scene_time?.reason || "当前记录尚未达到本节门槛。"}
                           </p>
                         )}
                       </div>
 
-                      {/* 2. scene_words */}
-                      <div className="cp-grw-card">
-                        <h4>2. {SECTION_LABELS.scene_words}</h4>
+                      {/* scene_words */}
+                      <div className="cp-grw-panel">
+                        <h4>{SECTION_LABELS.scene_words}</h4>
                         {deepReport.sections.scene_words?.available &&
                         (deepReport.sections.scene_words.items?.length ?? 0) > 0 ? (
-                          <div className="cp-stack-sm">
+                          <div className="cp-grw-hairline-list">
                             {deepReport.sections.scene_words.items?.map((item, idx) => (
-                              <div key={idx} className="cp-grw-subcard">
-                                <strong>{item.scene}</strong>：{item.top_emotions.join("、") || "暂无高频词"}
-                                {item.median_intensity !== null ? `（温度中位数 ${item.median_intensity} 分）` : ""}
+                              <div key={idx} className="cp-grw-hairline-row">
+                                <div>
+                                  <strong>{item.scene}</strong>：{item.top_emotions.join("、") || "暂无高频词"}
+                                  {item.median_intensity !== null ? `（中位 ${item.median_intensity} 分）` : ""}
+                                </div>
                               </div>
                             ))}
                           </div>
                         ) : (
                           <p className="cp-help">
-                            {deepReport.sections.scene_words?.reason || "当前样本未达到本节门槛。"}
+                            {deepReport.sections.scene_words?.reason || "当前记录尚未达到本节门槛。"}
                           </p>
                         )}
                       </div>
 
-                      {/* 3. scene_cards */}
-                      <div className="cp-grw-card">
-                        <h4>3. {SECTION_LABELS.scene_cards}</h4>
+                      {/* scene_cards */}
+                      <div className="cp-grw-panel">
+                        <h4>{SECTION_LABELS.scene_cards}</h4>
                         {deepReport.sections.scene_cards?.available &&
                         (deepReport.sections.scene_cards.items?.length ?? 0) > 0 ? (
-                          <div className="cp-stack-sm">
+                          <div className="cp-grw-hairline-list">
                             {deepReport.sections.scene_cards.items?.map((item, idx) => (
-                              <div key={idx} className="cp-grw-subcard cp-grw-subcard--accent">
+                              <div key={idx} className="cp-grw-hairline-row">
                                 <div>
-                                  <strong>{item.scene}</strong>：{item.title}
+                                  <strong>{item.scene}</strong>：{resolveCardTitle((item as { card_id?: string }).card_id, item.title)}
                                 </div>
-                                <div className="cp-copy-success">
+                                <span className="cp-grw-delta cp-grw-delta--calm">
                                   {formatDropStatement(item.median_drop, item.count)}
-                                </div>
+                                </span>
                               </div>
                             ))}
                           </div>
                         ) : (
                           <p className="cp-help">
-                            同一场景下同一张训练卡完成 3 次以上打卡后，会展示该卡的中位温度变化。
+                            同一场景下同一张练习卡完成 3 次以上打卡后，会展示该卡的中位温度变化。
                           </p>
                         )}
                       </div>
 
-                      {/* 4. worksheet_compare & 5. vs_previous */}
-                      <div className="cp-stack">
-                        <div className="cp-grw-card">
-                          <h4>4. {SECTION_LABELS.worksheet_compare}</h4>
+                      {/* worksheet_compare & vs_previous */}
+                      <div className="cp-grw-col">
+                        <div className="cp-grw-panel">
+                          <h4>{SECTION_LABELS.worksheet_compare}</h4>
                           {deepReport.sections.worksheet_compare?.available ? (
                             <p className="cp-copy-soft">
                               《{deepReport.sections.worksheet_compare.worksheet_title}》（间隔{" "}
@@ -1331,8 +1370,8 @@ export function CompanionGrowthPage() {
                           )}
                         </div>
 
-                        <div className="cp-grw-card">
-                          <h4>5. {SECTION_LABELS.vs_previous}</h4>
+                        <div className="cp-grw-panel">
+                          <h4>{SECTION_LABELS.vs_previous}</h4>
                           {deepReport.sections.vs_previous?.available ? (
                             <p className="cp-copy-soft">
                               整体趋势：<strong>{deepReport.sections.vs_previous.label}</strong>（温度中位数变化{" "}
@@ -1354,9 +1393,9 @@ export function CompanionGrowthPage() {
                       </div>
                     </div>
 
-                    {/* 6. own_words */}
-                    <div className="cp-grw-card">
-                      <h4>6. {SECTION_LABELS.own_words}</h4>
+                    {/* own_words */}
+                    <div className="cp-grw-panel">
+                      <h4>{SECTION_LABELS.own_words}</h4>
                       {deepReport.sections.own_words?.available && deepReport.sections.own_words.by_scene ? (
                         <div className="cp-stack-sm">
                           {Object.entries(deepReport.sections.own_words.by_scene).map(([scene, lines]) => (
@@ -1475,14 +1514,14 @@ export function CompanionGrowthPage() {
 
                 {seededCardIds.length > 0 && !highRiskSupportFirst ? (
                   <div className="cp-row cp-row-tight">
-                    <span className="cp-label">来自深度报告的推荐种子卡：</span>
+                    <span className="cp-label">来自深度报告的推荐练习：</span>
                     {seededCardIds.map((cardId) => (
                       <AppLink
                         key={cardId}
                         className="cp-btn cp-btn-outline cp-btn-sm"
                         to={`/companion/training?card_id=${encodeURIComponent(cardId)}`}
                       >
-                        去练 {cardId}
+                        {resolveCardTitle(cardId)}
                       </AppLink>
                     ))}
                   </div>

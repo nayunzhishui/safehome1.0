@@ -66,7 +66,7 @@ const SAMPLE_FIVE_FACTORS = [
 const SAMPLE_COOLING_CARDS = [
   {
     rank: "01",
-    title: "三秒停顿，把催促缩成 10 分钟第一步",
+    title: "三秒停顿，把催促缩成第一步",
     drop: "均降 2.8 分",
     note: "在晚间作业摩擦前使用，减少对立升温。",
   },
@@ -434,7 +434,7 @@ export function H5CheckoutPage() {
             <div className="h5-fit-group">
               <span className="h5-fit-label">适合你，如果</span>
               <p>
-                你已经用过几次免费的 3 分钟微动作，希望在积累 3–7 次后，把零散的疲惫整理成一份能反复回看的长期模式图谱。
+                你已经用过几次 3 分钟微动作，希望在积累 3–7 次后，把零散的疲惫整理成一份能反复回看的长期模式图谱。
               </p>
             </div>
             <div className="h5-fit-group h5-fit-group--boundary">
@@ -442,7 +442,7 @@ export function H5CheckoutPage() {
               <p>
                 此刻正处于急性情绪危机、出现自伤或家庭暴力风险，或需要医院精神心理科的临床诊断与药物治疗——这些情况请直接前往正规医院门诊，或直接打开{" "}
                 <AppLink className="lp-inline-link" to="/emergency">
-                  官方求助热线（12356 / 120 / 110 / 12338）
+                  紧急求助（12356 / 120 / 110 / 全国妇联妇女维权公益服务热线 12338）
                 </AppLink>
                 。
               </p>
@@ -502,7 +502,7 @@ export function H5CheckoutPage() {
                 <span className="h5-kicker">使用说明</span>
                 <h2>日常轻练习与降温工具均已开放使用</h2>
                 <p>
-                  进阶模式图谱与专题工具包的正式定价仍在审校中，目前尚未开启收费，本页不会产生任何扣款。现在可以直接免费使用 5 秒分诊、60 秒躯体降温、科普精读与松动完美工坊。
+                  进阶模式图谱与专题工具包的正式定价仍在审校中，目前尚未开启收费，本页不会产生任何扣款。现在可以直接使用 5 秒分诊、60 秒躯体降温、科普精读与松动完美工坊。
                 </p>
               </section>
             )
