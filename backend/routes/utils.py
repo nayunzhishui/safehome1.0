@@ -1,7 +1,5 @@
 """Small response and parsing helpers for route modules."""
 
-import hmac
-
 from flask import current_app, g, has_request_context, jsonify, request
 
 
@@ -21,29 +19,6 @@ def fail(code: str, message: str, status: int = 400, details: dict | list | None
     return jsonify({"ok": False, "error": error, "request_id": request_id}), status
 
 
-def _legacy_admin_token_enabled() -> bool:
-    configured = current_app.config.get("LEGACY_ADMIN_TOKEN_ENABLED")
-    if configured is not None:
-        return bool(configured)
-    return str(current_app.config.get("APP_ENV", "development")).lower() in {"development", "testing"}
-
-
-def require_admin_token() -> str:
-    if not _legacy_admin_token_enabled():
-        raise ValueError("当前环境已停用 X-Admin-Token，请使用具名后台账号登录")
-    admin_token = current_app.config.get("ADMIN_EXPORT_TOKEN")
-    request_token = request.headers.get("X-Admin-Token", "")
-    if not admin_token or not hmac.compare_digest(
-        str(request_token).encode("utf-8"), str(admin_token).encode("utf-8")
-    ):
-        raise ValueError("后台操作需要有效的 X-Admin-Token")
-    return "admin-token"
-
-
-def admin_token_error_response(exc: ValueError):
-    return fail("unauthorized", str(exc), status=401)
-
-
 def get_request_user_id() -> str | None:
     """Development-only compatibility accessor for pre-auth endpoints."""
     if str(current_app.config.get("APP_ENV", "development")).lower() != "development":
@@ -59,7 +34,7 @@ def require_admin_or_owner(record_user_id: str | None, *, conn=None) -> str:
     from routes.auth_utils import AuthError, get_current_actor
 
     try:
-        actor = get_current_actor(allow_legacy_admin=True)
+        actor = get_current_actor(allow_legacy_admin=False)
     except AuthError as exc:
         raise ValueError(str(exc)) from exc
     if actor is not None:
@@ -163,7 +138,7 @@ def resolve_user_id_for_query(user_id: str | None) -> str:
     try:
         return resolve_actor_user_id(
             requested_user_id=user_id,
-            allow_legacy_admin=True,
+            allow_legacy_admin=False,
             allow_dev_fallback=True,
         )
     except AuthError as exc:

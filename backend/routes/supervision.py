@@ -351,7 +351,7 @@ def get_supervision_request(request_id: str):
 @bp.get("/<request_id>/reviewer")
 def get_supervision_request_for_reviewer(request_id: str):
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     with get_connection() as conn:
@@ -374,7 +374,7 @@ def get_supervision_request_for_reviewer(request_id: str):
 @bp.post("/<request_id>/acknowledge")
 def acknowledge_supervision_request(request_id: str):
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     timestamp = now_iso()
@@ -405,7 +405,7 @@ def acknowledge_supervision_request(request_id: str):
 @bp.post("/<request_id>/reply")
 def reply_supervision_request(request_id: str):
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
 
@@ -456,7 +456,7 @@ def reply_supervision_request(request_id: str):
 @bp.post("/<request_id>/resolve")
 def resolve_supervision_request(request_id: str):
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     payload = request.get_json(silent=True) or {}

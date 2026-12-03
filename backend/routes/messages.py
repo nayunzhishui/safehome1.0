@@ -27,13 +27,13 @@ def _resolve_message_user_id(
     requested_user_id: str | None = None,
 ) -> tuple[str | None, dict | None, tuple | None]:
     try:
-        actor = require_login(allow_legacy_admin=True)
+        actor = require_login(allow_legacy_admin=False)
     except AuthError as exc:
         return None, None, auth_error_response(exc)
     try:
         user_id = resolve_actor_user_id(
             requested_user_id=requested_user_id,
-            allow_legacy_admin=True,
+            allow_legacy_admin=False,
         )
     except AuthError as exc:
         return None, actor, auth_error_response(exc)
@@ -57,7 +57,7 @@ def list_messages():
 @bp.post("")
 def send_researcher_message():
     try:
-        actor = require_capability("research.message.send", allow_legacy_admin=True)
+        actor = require_capability("research.message.send", allow_legacy_admin=False)
         item, status = send_message_to_participant(
             actor,
             request.get_json(silent=True) or {},

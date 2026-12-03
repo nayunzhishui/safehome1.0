@@ -252,7 +252,7 @@ def child_assent():
 def supervised_age_override():
     """Allow a supervised correction when an under-14 record needs updating."""
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     payload = request.get_json(silent=True) or {}

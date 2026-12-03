@@ -13,7 +13,7 @@ bp = Blueprint("text_analysis", __name__, url_prefix="/api/text-analysis")
 @bp.get("/summary")
 def text_analysis_summary():
     try:
-        actor = require_role("admin", "researcher", allow_legacy_admin=True)
+        actor = require_role("admin", "researcher", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     payload = load_text_analysis_summary()

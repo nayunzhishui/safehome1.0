@@ -27,14 +27,12 @@ from services.student_profile_model_service import (
     get_student_assessment_payload,
 )
 from routes.utils import (
-    admin_token_error_response,
     auth_error_response,
     fail,
     ok,
     parse_bool,
     parse_int,
     require_admin_or_owner,
-    require_admin_token,
     require_user_id,
     resolve_user_id_for_query,
 )
@@ -527,7 +525,7 @@ def check_risk():
 @bp.get("/profile-results")
 def list_profile_results():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=True)
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
 
@@ -860,7 +858,7 @@ def create_profile_sandplay(profile_id: str):
 @bp.get("/profile-results/<profile_id>/reviews")
 def list_profile_reviews(profile_id: str):
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=True)
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
 
@@ -882,7 +880,7 @@ def list_profile_reviews(profile_id: str):
 @bp.post("/profile-results/<profile_id>/review")
 def create_profile_review(profile_id: str):
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
     actor_id = str(actor["id"])

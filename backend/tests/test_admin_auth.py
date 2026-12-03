@@ -6,7 +6,28 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+LEGACY_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+
+
+def _staff_headers(app, username: str = "admin-test", role: str = "admin"):
+    import database
+    from routes.auth_utils import generate_auth_token
+
+    uid = f"u-{username}"
+    with app.app_context():
+        with database.get_connection() as conn:
+            now = database.now_iso()
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO users (
+                    id, username, role, nickname, status, must_change_password, auth_epoch, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'active', 0, 1, ?, ?)
+                """,
+                (uid, username, role, username, now, now),
+            )
+            conn.commit()
+        token = generate_auth_token({"id": uid, "role": role, "auth_epoch": 1})
+    return uid, {"Authorization": f"Bearer {token}"}
 
 
 def _fresh_app(tmp_path, monkeypatch):
@@ -62,81 +83,85 @@ def _wechat_login(client, code: str):
     return data["user"]["id"], data["token"]
 
 
-def test_risk_review_list_requires_admin_token(tmp_path, monkeypatch):
+def test_risk_review_list_requires_named_staff_jwt(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
+    _admin_id, admin_headers = _staff_headers(app, "risk-adm", "admin")
+    _res_id, res_headers = _staff_headers(app, "risk-res", "researcher")
 
-    no_token = client.get("/api/risk-review")
-    wrong_token = client.get("/api/risk-review", headers={"X-Admin-Token": "wrong-token"})
-    ok_response = client.get("/api/risk-review", headers=ADMIN_HEADERS)
-
-    assert no_token.status_code == 401
-    assert wrong_token.status_code == 401
-    assert ok_response.status_code == 200
+    assert client.get("/api/risk-review").status_code == 401
+    assert client.get("/api/risk-review", headers=LEGACY_HEADERS).status_code == 401
+    assert client.get("/api/risk-review", headers=res_headers).status_code == 403
+    assert client.get("/api/risk-review", headers=admin_headers).status_code == 200
 
 
-def test_risk_review_update_requires_admin_token(tmp_path, monkeypatch):
+def test_risk_review_update_requires_named_staff_jwt(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
+    admin_id, admin_headers = _staff_headers(app, "risk-upd-adm", "admin")
 
     feedback_id = _create_high_risk_feedback(client)
-    list_response = client.get("/api/risk-review?status=priority_review", headers=ADMIN_HEADERS)
+    list_response = client.get("/api/risk-review?status=priority_review", headers=admin_headers)
     review = next(item for item in list_response.get_json()["data"]["items"] if item["source_id"] == feedback_id)
 
     no_token = client.post(
         f"/api/risk-review/{review['id']}/review",
         json={"review_status": "reviewed", "review_note": "已查看。"},
     )
+    legacy_token = client.post(
+        f"/api/risk-review/{review['id']}/review",
+        json={"review_status": "reviewed", "review_note": "已查看。"},
+        headers=LEGACY_HEADERS,
+    )
     ok_response = client.post(
         f"/api/risk-review/{review['id']}/review",
         json={"review_status": "reviewed", "review_note": "已查看。"},
-        headers=ADMIN_HEADERS,
+        headers=admin_headers,
     )
 
     assert no_token.status_code == 401
+    assert legacy_token.status_code == 401
     assert ok_response.status_code == 200
-    assert ok_response.get_json()["data"]["reviewer_id"] == "admin-token"
+    assert ok_response.get_json()["data"]["reviewer_id"] == admin_id
 
 
-def test_profile_results_list_requires_admin_token(tmp_path, monkeypatch):
+def test_profile_results_list_requires_named_staff_jwt(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
+    _admin_id, admin_headers = _staff_headers(app, "prof-adm", "admin")
     _create_profile(client)
 
-    no_token = client.get("/api/profile-results")
-    ok_response = client.get("/api/profile-results", headers=ADMIN_HEADERS)
-
-    assert no_token.status_code == 401
-    assert ok_response.status_code == 200
+    assert client.get("/api/profile-results").status_code == 401
+    assert client.get("/api/profile-results", headers=LEGACY_HEADERS).status_code == 401
+    assert client.get("/api/profile-results", headers=admin_headers).status_code == 200
 
 
-def test_profile_review_endpoints_require_admin_token(tmp_path, monkeypatch):
+def test_profile_review_endpoints_require_named_staff_jwt(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
+    admin_id, admin_headers = _staff_headers(app, "prof-rev-adm", "admin")
     profile_id = _create_profile(client)
 
-    no_token_list = client.get(f"/api/profile-results/{profile_id}/reviews")
-    ok_list = client.get(f"/api/profile-results/{profile_id}/reviews", headers=ADMIN_HEADERS)
-    no_token_post = client.post(
+    assert client.get(f"/api/profile-results/{profile_id}/reviews").status_code == 401
+    assert client.get(f"/api/profile-results/{profile_id}/reviews", headers=LEGACY_HEADERS).status_code == 401
+    assert client.get(f"/api/profile-results/{profile_id}/reviews", headers=admin_headers).status_code == 200
+    assert client.post(
         f"/api/profile-results/{profile_id}/review",
         json={"review_decision": "建议继续观察。"},
-    )
+    ).status_code == 401
     ok_post = client.post(
         f"/api/profile-results/{profile_id}/review",
         json={"review_decision": "建议继续观察。"},
-        headers=ADMIN_HEADERS,
+        headers=admin_headers,
     )
-
-    assert no_token_list.status_code == 401
-    assert ok_list.status_code == 200
-    assert no_token_post.status_code == 401
     assert ok_post.status_code == 201
-    assert ok_post.get_json()["data"]["reviewer_id"] == "admin-token"
+    assert ok_post.get_json()["data"]["reviewer_id"] == admin_id
 
 
-def test_diary_admin_list_can_read_all_users_without_user_filter(tmp_path, monkeypatch):
+def test_diary_admin_list_can_read_all_users_with_scope_all_jwt(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
+    admin_id, admin_headers = _staff_headers(app, "diary-adm", "admin")
     owner_a_id, owner_a_token = _wechat_login(client, "parent-a")
     owner_b_id, owner_b_token = _wechat_login(client, "parent-b")
 
@@ -157,14 +182,19 @@ def test_diary_admin_list_can_read_all_users_without_user_filter(tmp_path, monke
         f"/api/diaries?user_id={owner_a_id}",
         headers={"Authorization": f"Bearer {owner_a_token}"},
     )
-    admin_response = client.get("/api/diaries?limit=10", headers=ADMIN_HEADERS)
-    wrong_token = client.get("/api/diaries?limit=10", headers={"X-Admin-Token": "wrong-token"})
+    owner_scope_all = client.get(
+        "/api/diaries?scope=all&limit=10",
+        headers={"Authorization": f"Bearer {owner_a_token}"},
+    )
+    admin_response = client.get("/api/diaries?scope=all&limit=10", headers=admin_headers)
+    legacy_attempt = client.get("/api/diaries?scope=all&limit=10", headers=LEGACY_HEADERS)
 
     assert owner_response.status_code == 200
     assert len(owner_response.get_json()["data"]["items"]) == 1
+    assert owner_scope_all.status_code == 403
     assert admin_response.status_code == 200
     assert len(admin_response.get_json()["data"]["items"]) == 2
-    assert wrong_token.status_code == 401
+    assert legacy_attempt.status_code == 401
 
     import database
 
@@ -179,7 +209,7 @@ def test_diary_admin_list_can_read_all_users_without_user_filter(tmp_path, monke
         ).fetchone()
 
     assert row is not None
-    assert row["actor_id"] == "admin-token"
+    assert row["actor_id"] == admin_id
     metadata = json.loads(row["metadata_json"])
     assert metadata["route"] == "/api/diaries"
     assert metadata["row_count"] == 2

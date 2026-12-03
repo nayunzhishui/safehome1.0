@@ -55,7 +55,7 @@ def _reviewer_preview_requested() -> bool:
     if not parse_bool(request.args.get("include_unapproved"), False):
         return False
     try:
-        actor = get_current_actor(allow_legacy_admin=True)
+        actor = get_current_actor(allow_legacy_admin=False)
     except AuthError:
         return False
     return bool(actor and actor.get("role") in REVIEWER_ROLES)

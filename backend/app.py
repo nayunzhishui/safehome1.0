@@ -439,7 +439,7 @@ def create_app(
         origin = request.headers.get("Origin")
         if origin in app.config.get("ALLOWED_ORIGINS", []):
             response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Admin-Token, Authorization, Idempotency-Key, X-Request-ID, X-Retry-Count, X-Recovered, X-HTTP-Method-Override, If-None-Match"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Idempotency-Key, X-Request-ID, X-Retry-Count, X-Recovered, X-HTTP-Method-Override, If-None-Match"
         response.headers["Access-Control-Expose-Headers"] = "ETag, X-Request-ID"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")

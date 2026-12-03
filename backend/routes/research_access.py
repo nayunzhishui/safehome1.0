@@ -23,7 +23,7 @@ bp = Blueprint("research_access", __name__, url_prefix="/api/research/access")
 
 def _actor():
     try:
-        return elevate_actor_for_showcase_researcher_platform(require_login(allow_legacy_admin=True)), None
+        return elevate_actor_for_showcase_researcher_platform(require_login(allow_legacy_admin=False)), None
     except AuthError as exc:
         return None, auth_error_response(exc)
 

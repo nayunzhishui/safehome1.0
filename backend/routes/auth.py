@@ -25,7 +25,7 @@ from routes.auth_utils import (
     require_login,
     require_role,
 )
-from routes.utils import fail, ok, parse_int, require_admin_token
+from routes.utils import fail, ok, parse_int
 from services.data_claim_service import claim_preview, claim_records, register_claim_candidate
 from services.product_events_service import merge_anon_events
 from services.redis_service import hash_component
@@ -97,21 +97,7 @@ def _public_user(row: dict) -> dict:
 
 
 def _require_admin_operator(*, allow_legacy_admin: bool = False) -> dict:
-    try:
-        return require_role("admin", allow_legacy_admin=False)
-    except AuthError:
-        if not allow_legacy_admin or not request.headers.get("X-Admin-Token"):
-            raise
-        try:
-            actor_id = require_admin_token()
-        except ValueError as exc:
-            raise AuthError(str(exc), status=401) from exc
-        return {
-            "id": actor_id,
-            "role": "admin",
-            "source": "legacy_admin_token",
-            "legacy_auth": True,
-        }
+    return require_role("admin", allow_legacy_admin=False)
 
 
 def _apply_pending_logout(conn, row: dict, payload: dict) -> tuple[bool, bool]:
@@ -1365,7 +1351,7 @@ def bind_phone():
 def admin_create_account():
     """具名 admin Bearer 创建任意角色账号；兼容明确的 X-Admin-Token 旧入口。"""
     try:
-        admin_actor = _require_admin_operator(allow_legacy_admin=True)
+        admin_actor = _require_admin_operator(allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
 
@@ -1585,7 +1571,7 @@ def change_password():
 @bp.post("/admin-accounts/<username>/unlock")
 def admin_unlock_account(username: str):
     try:
-        admin_actor = _require_admin_operator(allow_legacy_admin=True)
+        admin_actor = _require_admin_operator(allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     normalized = str(username or "").strip()
@@ -1634,7 +1620,7 @@ def _admin_account_status(row: dict) -> dict:
 @bp.get("/admin-accounts/<username>")
 def admin_verify_account(username: str):
     try:
-        _require_admin_operator(allow_legacy_admin=True)
+        _require_admin_operator(allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     normalized = str(username or "").strip()
@@ -1648,7 +1634,7 @@ def admin_verify_account(username: str):
 @bp.post("/admin-accounts/<username>/revoke")
 def admin_revoke_account(username: str):
     try:
-        admin_actor = _require_admin_operator(allow_legacy_admin=True)
+        admin_actor = _require_admin_operator(allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     normalized = str(username or "").strip()

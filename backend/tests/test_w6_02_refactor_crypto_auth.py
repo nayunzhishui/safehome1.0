@@ -389,31 +389,29 @@ def test_audit_chain_supports_batch_pages_and_detects_cross_page_tampering(app):
     assert tampered["reason"] == "audit_chain_mismatch"
 
 
-def test_auth_helpers_default_to_no_legacy_header_and_admin_token_uses_compare_digest(app):
+def test_auth_helpers_default_to_no_legacy_header_and_reject_static_admin_token(app):
     auth_utils = importlib.import_module("routes.auth_utils")
     utils = importlib.import_module("routes.utils")
     for name in AUTH_HELPERS:
         parameter = inspect.signature(getattr(auth_utils, name)).parameters["allow_legacy_admin"]
         assert parameter.default is False, name
-    assert "hmac.compare_digest" in inspect.getsource(utils.require_admin_token)
-    app.config["LEGACY_ADMIN_TOKEN_ENABLED"] = True
+    assert not hasattr(utils, "require_admin_token")
+    assert auth_utils.legacy_admin_token_enabled() is False
     with app.test_request_context(headers={"X-Admin-Token": app.config["ADMIN_EXPORT_TOKEN"]}):
-        assert auth_utils._resolve_actor_uncached() is None
-        assert auth_utils.get_current_actor(allow_legacy_admin=True)["legacy_auth"] is True
-        assert auth_utils.get_current_actor() is None
         for resolve in (
+            auth_utils._resolve_actor_uncached,
+            lambda: auth_utils.get_current_actor(allow_legacy_admin=True),
+            auth_utils.get_current_actor,
             auth_utils.require_login,
             lambda: auth_utils.require_role("admin"),
             lambda: auth_utils.require_capability("research.export"),
         ):
-            with pytest.raises(auth_utils.AuthError):
+            with pytest.raises(auth_utils.AuthError) as exc_info:
                 resolve()
-    with app.test_request_context(headers={"X-Admin-Token": "无效令牌"}):
-        with pytest.raises(ValueError):
-            utils.require_admin_token()
+            assert exc_info.value.code == "legacy_admin_token_disabled"
 
 
-def test_named_admin_works_and_legacy_header_requires_explicit_operational_opt_in(app, tmp_path, monkeypatch):
+def test_named_admin_works_and_legacy_header_is_always_rejected(app, tmp_path, monkeypatch):
     client = app.test_client()
     named_admin_headers = _named_admin_headers(app)
     operational_endpoint = "/api/auth/admin-create-account"
@@ -443,7 +441,7 @@ def test_named_admin_works_and_legacy_header_requires_explicit_operational_opt_i
     # In default public_2c mode, /api/admin/export is physically absent (404).
     assert client.get("/api/admin/export?type=diaries", headers=named_admin_headers).status_code == 404
 
-    # In internal_admin mode, named admin works and legacy header requires explicit opt-in.
+    # In internal_admin mode, named admin works and legacy static token stays permanently disabled.
     monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     app_module = importlib.import_module("app")
     admin_app = app_module.create_app(
@@ -454,7 +452,6 @@ def test_named_admin_works_and_legacy_header_requires_explicit_operational_opt_i
             "DB_PROVIDER": "sqlite",
             "DATABASE_PATH": str(tmp_path / "w602.sqlite3"),
             "CONTENT_DIR": str(ROOT / "content"),
-            "LEGACY_ADMIN_TOKEN_ENABLED": False,
         }
     )
     admin_client = admin_app.test_client()
@@ -463,21 +460,7 @@ def test_named_admin_works_and_legacy_header_requires_explicit_operational_opt_i
 
     disabled = admin_client.get("/api/admin/export?type=diaries", headers=legacy_headers)
     assert disabled.status_code == 401
-    app.config["LEGACY_ADMIN_TOKEN_ENABLED"] = True
-    admin_app.config["LEGACY_ADMIN_TOKEN_ENABLED"] = True
-
-    enabled_operation = client.post(
-        operational_endpoint,
-        headers=legacy_headers,
-        json={
-            "username": "w602-legacy-enabled",
-            "password": "W602adminpass!",
-            "role": "researcher",
-        },
-    )
-    assert enabled_operation.status_code == 201, enabled_operation.get_json()
-    enabled = admin_client.get("/api/admin/export?type=diaries", headers=legacy_headers)
-    assert enabled.status_code == 200
+    assert disabled.get_json()["error"]["code"] == "legacy_admin_token_disabled"
 
 
 def _load_production_config(monkeypatch):

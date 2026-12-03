@@ -3,13 +3,11 @@
 from flask import Blueprint, request
 
 from database import ensure_user, get_connection, new_id, now_iso, write_audit_log
-from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
+from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
 from routes.utils import (
-    admin_token_error_response,
     fail,
     ok,
     parse_int,
-    require_admin_token,
     require_fields,
 )
 from services.emotion_vocabulary_service import load_emotion_vocabulary
@@ -171,12 +169,14 @@ def create_diary():
 @bp.get("")
 def list_diaries():
     requested_user_id = request.args.get("user_id")
+    requested_scope = str(request.args.get("scope") or "").strip().lower()
     admin_actor = None
-    if request.headers.get("X-Admin-Token") and not requested_user_id:
+    if requested_scope == "all" and not requested_user_id:
         try:
-            admin_actor = require_admin_token()
-        except ValueError as exc:
-            return admin_token_error_response(exc)
+            staff_actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+            admin_actor = str(staff_actor["id"])
+        except AuthError as exc:
+            return auth_error_response(exc)
 
     try:
         user_id = None if admin_actor else resolve_actor_user_id(requested_user_id)

@@ -4,7 +4,7 @@ from flask import current_app, g, has_request_context, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from database import get_connection, row_to_dict, write_audit_log
-from routes.utils import fail, require_admin_token
+from routes.utils import fail
 
 AUTH_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 7
 ALLOWED_ROLES = {"parent", "student", "researcher", "supervisor", "admin"}
@@ -43,18 +43,9 @@ class AuthError(ValueError):
 
 
 def legacy_admin_token_enabled() -> bool:
-    """Return whether the compatibility X-Admin-Token path is allowed.
+    """Legacy static X-Admin-Token authentication has been retired across all environments."""
 
-    The old static token remains available for local/test migration work, but
-    pilot and production converge on named authenticated actors by default.
-    A deployment that still needs the compatibility path must opt in explicitly
-    with LEGACY_ADMIN_TOKEN_ENABLED=1 and should treat that as temporary debt.
-    """
-
-    configured = current_app.config.get("LEGACY_ADMIN_TOKEN_ENABLED")
-    if configured is not None:
-        return bool(configured)
-    return str(current_app.config.get("APP_ENV") or "development").strip().lower() in {"development", "testing"}
+    return False
 
 
 def _serializer() -> URLSafeTimedSerializer:
@@ -95,24 +86,13 @@ def verify_auth_token(token: str) -> dict:
 
 
 def _resolve_actor_uncached(allow_legacy_admin: bool = False) -> dict | None:
-    if allow_legacy_admin and request.headers.get("X-Admin-Token"):
-        if not legacy_admin_token_enabled():
-            raise AuthError(
-                "当前环境已停用 X-Admin-Token，请使用具名后台账号登录。",
-                status=401,
-                code="legacy_admin_token_disabled",
-            )
-        try:
-            require_admin_token()
-        except ValueError as exc:
-            raise AuthError("后台操作需要有效的 X-Admin-Token", status=401) from exc
-        return {
-            "id": "admin-token",
-            "role": "admin",
-            "source": "legacy_admin_token",
-            "legacy_auth": True,
-        }
     auth_header = request.headers.get("Authorization", "")
+    if request.headers.get("X-Admin-Token") and not auth_header.startswith("Bearer "):
+        raise AuthError(
+            "后台静态令牌已停用，请使用研究者或管理员账号登录后操作。",
+            status=401,
+            code="legacy_admin_token_disabled",
+        )
     if not auth_header.startswith("Bearer "):
         return None
     token = auth_header.removeprefix("Bearer ").strip()
@@ -138,12 +118,9 @@ def _resolve_actor_uncached(allow_legacy_admin: bool = False) -> dict | None:
 
 def get_current_actor(allow_legacy_admin: bool = False) -> dict | None:
     if not has_request_context():
-        return _resolve_actor_uncached(allow_legacy_admin=allow_legacy_admin)
-    legacy_header = request.headers.get("X-Admin-Token", "")
-    use_legacy = bool(allow_legacy_admin and legacy_header)
+        return _resolve_actor_uncached(allow_legacy_admin=False)
     cache_key = (
-        use_legacy,
-        legacy_header if use_legacy else "",
+        bool(request.headers.get("X-Admin-Token")),
         request.headers.get("Authorization", ""),
         request.path,
         request.method,
@@ -158,7 +135,7 @@ def get_current_actor(allow_legacy_admin: bool = False) -> dict | None:
             raise cached_error
         return cached_actor
     try:
-        actor = _resolve_actor_uncached(allow_legacy_admin=allow_legacy_admin)
+        actor = _resolve_actor_uncached(allow_legacy_admin=False)
     except AuthError as exc:
         cache[cache_key] = (None, exc)
         raise
@@ -314,8 +291,6 @@ def resolve_actor_user_id(
                     )
                     conn.commit()
                 return str(explicit_user_id)
-            if actor.get("source") == "legacy_admin_token":
-                raise AuthError("后台查询需要指定 user_id", status=400)
         return str(actor["id"])
 
     if allow_dev_fallback and str(current_app.config.get("APP_ENV")).lower() == "development":

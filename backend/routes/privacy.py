@@ -141,7 +141,7 @@ def cancel_privacy_request(request_id: str):
 
 def _privacy_reviewer():
     try:
-        return require_role("supervisor", "admin", allow_legacy_admin=True), None
+        return require_role("supervisor", "admin", allow_legacy_admin=False), None
     except AuthError as exc:
         return None, auth_error_response(exc)
 

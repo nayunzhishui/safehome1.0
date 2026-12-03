@@ -5,7 +5,7 @@ from flask import Blueprint, current_app, request
 from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts
 from routes.auth_utils import AuthError, auth_error_response as jwt_auth_error_response, require_role
 from routes.consent import DEFAULT_CONSENT_VERSION, get_latest_consent
-from routes.utils import auth_error_response, fail, ok, parse_bool, require_admin_or_owner, require_admin_token, require_user_id
+from routes.utils import auth_error_response, fail, ok, parse_bool, require_admin_or_owner, require_user_id
 from services.consent_service import ConsentError, append_consent_event, is_verified_participant_event
 from services.content_loader import ContentLoadError
 from services.field_crypto_service import anonymized_digest
@@ -329,7 +329,7 @@ def create_parent_assessment():
 @bp.get("/parent-assessments")
 def list_parent_assessments():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=True)
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
 

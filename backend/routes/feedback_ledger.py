@@ -85,7 +85,7 @@ def apply_entry_action(entry_id: str):
 @bp.get("/summary")
 def summary():
     try:
-        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
         data = researcher_feedback_summary(actor, str(request.args.get("user_id") or "").strip())
     except AuthError as exc:
         return auth_error_response(exc)

@@ -14,7 +14,7 @@ bp = Blueprint("risk_review", __name__, url_prefix="/api/risk-review")
 @bp.get("")
 def list_reviews():
     try:
-        require_role("supervisor", "admin", allow_legacy_admin=True)
+        require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
 
@@ -30,7 +30,7 @@ def list_reviews():
 @bp.post("/<review_id>/review")
 def update_review(review_id: str):
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=True)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
 

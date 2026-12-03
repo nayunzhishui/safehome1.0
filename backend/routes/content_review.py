@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, request
 
 from database import get_connection, write_audit_log
 from routes.auth_utils import route_actor as _actor
-from routes.utils import admin_token_error_response, fail, ok, require_admin_token
+from routes.utils import fail, ok
 from services.content_governance_service import (
     GovernanceError,
     change_release_state,
@@ -99,10 +99,9 @@ def _write_content(path: Path, payload: dict) -> None:
 
 @bp.post("/update")
 def update_content_review():
-    try:
-        require_admin_token()
-    except ValueError as exc:
-        return admin_token_error_response(exc)
+    current_actor, error = _actor("admin")
+    if error:
+        return error
 
     if current_app.config.get("CONTENT_GOVERNANCE_ENFORCED", False):
         return fail("legacy_content_update_disabled", "当前环境已启用完整内容治理，请通过版本、审核和发布接口操作。", status=409)
@@ -175,7 +174,7 @@ def update_content_review():
 
     _write_content(path, content)
     with get_connection() as conn:
-        write_audit_log(conn, "legacy_content_review_updated", "admin-token", content_type, item_id, {"review_status": review_status, "enabled_for_user": enabled_for_user, "governance_bypassed": True})
+        write_audit_log(conn, "legacy_content_review_updated", current_actor["id"], content_type, item_id, {"review_status": review_status, "enabled_for_user": enabled_for_user, "governance_bypassed": True})
         conn.commit()
 
     return ok(

@@ -49,7 +49,7 @@ def _scope_label(actor: dict) -> str:
 
 def _actor():
     try:
-        return require_role("researcher", "supervisor", "admin", allow_legacy_admin=True), None
+        return require_role("researcher", "supervisor", "admin", allow_legacy_admin=False), None
     except AuthError as exc:
         return None, auth_error_response(exc)
 

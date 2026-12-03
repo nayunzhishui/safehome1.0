@@ -244,15 +244,17 @@ def test_profile_review_rbac_named_jwt_and_legacy_compat(app):
     assert post_admin.status_code == 201
     assert post_admin.get_json()["data"]["reviewer_id"] == "u-adm_rev"
 
-    # Legacy X-Admin-Token still accepted in development/testing compatibility mode
+    # Legacy X-Admin-Token is strictly rejected everywhere (P5-13 retired static token)
     legacy_headers = {"X-Admin-Token": app.config["ADMIN_EXPORT_TOKEN"]}
-    assert client.get("/api/profile-results", headers=legacy_headers).status_code == 200
-    assert client.get("/api/parent-assessments", headers=legacy_headers).status_code == 200
-    post_legacy = client.post(
-        f"/api/profile-results/{profile_id}/review",
-        json={"review_decision": "兼容令牌复核"},
-        headers=legacy_headers,
-    )
-    assert post_legacy.status_code == 201
-    assert post_legacy.get_json()["data"]["reviewer_id"] == "admin-token"
+    for res in (
+        client.get("/api/profile-results", headers=legacy_headers),
+        client.get("/api/parent-assessments", headers=legacy_headers),
+        client.post(
+            f"/api/profile-results/{profile_id}/review",
+            json={"review_decision": "旧令牌尝试"},
+            headers=legacy_headers,
+        ),
+    ):
+        assert res.status_code == 401
+        assert res.get_json()["error"]["code"] == "legacy_admin_token_disabled"
 

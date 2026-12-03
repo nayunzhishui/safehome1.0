@@ -275,11 +275,7 @@ class Config:
     CLOUDBASE_ACCESS_TOKEN_PATH = os.environ.get(
         "CLOUDBASE_ACCESS_TOKEN_PATH", "/.tencentcloudbase/wx/cloudbase_access_token"
     ).strip()
-    LEGACY_ADMIN_TOKEN_ENABLED = (
-        None
-        if os.environ.get("LEGACY_ADMIN_TOKEN_ENABLED") is None
-        else os.environ.get("LEGACY_ADMIN_TOKEN_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
-    )
+    LEGACY_ADMIN_TOKEN_ENABLED = False
     WECHAT_TRAINING_DUE_TEMPLATE_ID = os.environ.get("WECHAT_TRAINING_DUE_TEMPLATE_ID", "").strip()
     WECHAT_TRAINING_DUE_TEMPLATE_FIELDS = os.environ.get("WECHAT_TRAINING_DUE_TEMPLATE_FIELDS", "").strip()
     WECHAT_TRAINING_DUE_PAGE = os.environ.get(

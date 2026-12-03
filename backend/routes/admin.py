@@ -639,7 +639,7 @@ def _codebook_rows() -> list[dict]:
 @bp.get("/worksheets")
 def list_admin_worksheets():
     try:
-        require_role("admin", allow_legacy_admin=True)
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     with get_connection() as conn:
@@ -650,7 +650,7 @@ def list_admin_worksheets():
 @bp.post("/worksheets")
 def create_admin_worksheet():
     try:
-        actor = require_role("admin", allow_legacy_admin=True)
+        actor = require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     payload = request.get_json(silent=True) or {}
@@ -683,7 +683,7 @@ def create_admin_worksheet():
 @bp.put("/worksheets/<worksheet_id>")
 def update_admin_worksheet(worksheet_id: str):
     try:
-        actor = require_role("admin", allow_legacy_admin=True)
+        actor = require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     payload = request.get_json(silent=True) or {}
@@ -717,7 +717,7 @@ def update_admin_worksheet(worksheet_id: str):
 @bp.delete("/worksheets/<worksheet_id>")
 def disable_admin_worksheet(worksheet_id: str):
     try:
-        actor = require_role("admin", allow_legacy_admin=True)
+        actor = require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     timestamp = now_iso()
@@ -799,7 +799,7 @@ def _assessment_result_from_row(row) -> dict:
 @bp.get("/assessment-results")
 def list_admin_assessment_results():
     try:
-        actor = require_capability("research.participant.read", allow_legacy_admin=True)
+        actor = require_capability("research.participant.read", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
 
@@ -895,7 +895,7 @@ def _parent_long_rows(rows) -> list[dict]:
 def export_csv():
     export_type = request.args.get("type", "diaries")
     try:
-        actor = require_capability("research.export", allow_legacy_admin=True)
+        actor = require_capability("research.export", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     limit, limit_error = _parse_export_limit(request.args.get("limit"))
