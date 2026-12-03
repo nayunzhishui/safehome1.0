@@ -993,14 +993,26 @@ export function mapMiniprogramUrlToWeb(rawUrl: string): string {
 export function isHighRiskTriggered(payload?: {
   risk_level?: string | null;
   safe_response?: string | null;
-  risk?: { risk_level?: string | null; safe_response?: string | null; allow_recommended_training_cards?: boolean } | null;
+  risk_assessment?: {
+    risk_level?: string | null;
+    risk_tier?: string | null;
+    allow_recommended_training_cards?: boolean;
+  } | null;
+  risk?: {
+    risk_level?: string | null;
+    risk_tier?: string | null;
+    safe_response?: string | null;
+    allow_recommended_training_cards?: boolean;
+  } | null;
 } | null): boolean {
   if (!payload) return false;
   if (payload.risk_level === "high") return true;
-  if (payload.safe_response && payload.safe_response.trim().length > 0) return true;
-  if (payload.risk?.risk_level === "high") return true;
-  if (payload.risk?.safe_response && payload.risk.safe_response.trim().length > 0) return true;
+  if (payload.risk?.risk_level === "high" || payload.risk?.risk_tier === "high") return true;
   if (payload.risk?.allow_recommended_training_cards === false) return true;
+  if (payload.risk_assessment?.risk_level === "high" || payload.risk_assessment?.risk_tier === "high") {
+    return true;
+  }
+  if (payload.risk_assessment?.allow_recommended_training_cards === false) return true;
   return false;
 }
 

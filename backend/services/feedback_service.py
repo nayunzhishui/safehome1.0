@@ -61,22 +61,22 @@ def _emotion_overview(payload: dict) -> dict:
 def _trigger_summary(payload: dict, overview: dict) -> str:
     scene = overview["scene"]
     emotion = overview["primary_emotion"]
-    return f"这次记录发生在“{scene}”场景，当时较明显的感受是“{emotion}”。可以继续观察它从哪一刻开始升高。"
+    return f"刚才在「{scene}」里，最先涌上来的感受是「{emotion}」。"
 
 
 def _pattern_summary(payload: dict, labels: list[str]) -> str:
     behavior = str(payload.get("behavior") or "").strip()
     thought = str(payload.get("automatic_thought") or "").strip()
     if behavior and thought:
-        return f"当时先出现了“{thought}”这样的想法，随后记录到的回应是“{behavior}”。可以观察两者是否相互推动。"
+        return f"脑海里冒出“{thought}”之后，紧接着做出了“{behavior}”——想法一急，动作往往就跟着绷紧。"
     if behavior:
-        return f"这次记录到的回应是“{behavior}”。可以回看它出现前，情绪或身体感受发生了什么变化。"
+        return f"刚才的回应是“{behavior}”，通常在出手或开口前的几秒钟，身体就已经先发紧了。"
     if thought:
-        return f"这次记录到的自动想法是“{thought}”。可以把它和可观察事实分开看一看。"
+        return f"脑海里闪过的念头是“{thought}”，把这句念头和眼前实际发生的事稍微分开看，心里会松一点。"
     visible_labels = [label for label in labels if label != "一般情绪记录"]
     if visible_labels:
-        return "这次记录中可以继续观察：" + "、".join(visible_labels) + "。这些只是本次互动线索，不代表固定评价。"
-    return "这次暂时没有记录具体想法或回应方式，可以在下一次补充“我当时想了什么、随后做了什么”。"
+        return "这一幕里比较明显的线索是：" + "、".join(visible_labels) + "。"
+    return "先把经过和感受记清楚已经够了，下次如果顺手，也可以顺带补一句当时脑海里冒出的念头。"
 
 
 def generate_feedback(payload: dict) -> dict:
@@ -100,9 +100,9 @@ def generate_feedback(payload: dict) -> dict:
             {
                 "id": "general_support",
                 "label": "一般情绪记录",
-                "explanation": "这次记录提供了一个回看具体事件的入口。可以先分开看当时的情绪、想法和行为。",
-                "supportive_feedback": "你已经把这次发生的片段写了下来。现在不需要马上得出结论，可以先确认自己的感受，再选一个低负担动作。",
-                "alternative_response": "可以先说一句观察：“我看到这件事让我们都有些着急。我们先把第一步找出来。”",
+                "explanation": "把具体经过写出来，能帮自己把“当时的情绪”和“眼前的事实”稍微拉开一点距离。",
+                "supportive_feedback": "这一幕已经记下来了。眼下不必立刻给出完美答案，先照顾好自己的感受，再选一个最省力的小动作就好。",
+                "alternative_response": "下次可以先稳住语气说一句：“刚才我们俩都有点急了，先停一停，咱们把第一步找出来。”",
                 "recommended_card_ids": ["emotion_naming", "three_second_pause"],
                 "risk_level": "low",
             }

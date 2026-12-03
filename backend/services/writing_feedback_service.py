@@ -16,7 +16,7 @@ WRITING_FEEDBACK_MAX_TEXT_CHARS = 2000
 WRITING_FEEDBACK_MAX_SCENE_CHARS = 64
 WRITING_FEEDBACK_MAX_CONTEXT_CHARS = 500
 WRITING_FEEDBACK_MAX_CONTEXT_KEYS = 32
-WRITING_FEEDBACK_BOUNDARY_NOTICE = "以上回应基于可审计心理学支持规则生成，仅用于家庭日常自我理解与轻量陪伴练习，不构成临床心理诊断、治疗方案或危机处置。"
+WRITING_FEEDBACK_BOUNDARY_NOTICE = "以上回应供日常自我梳理与亲子沟通参考，不替代医院心理门诊或紧急医疗救助。"
 WRITING_CRISIS_BOUNDARY_NOTICE = "安全优先：当出现自伤、他伤、家庭暴力或失控伤害风险时，系统已暂停普通练习建议，请优先联系现实中的可信支持或紧急援助（12356 / 12338 / 110 / 120）。"
 AI_ADAPTER = None
 def _safe_load_content(filename: str, loader: Callable[[str], dict] | None = None) -> dict:
@@ -57,9 +57,9 @@ def _parse_mood_score(value) -> int | None:
     return max(0, min(10, score))
 def _describe_mood_intensity(mood_score: int | None) -> tuple[str | None, str]:
     if mood_score is None: return None, ""
-    if mood_score >= 8: return "高度紧绷", "此刻情绪温度已经拉得很满，先不用急着讲道理或立刻改完所有事。"
-    if mood_score >= 5: return "明显紧绷", "此刻情绪明显紧绷、有些上涌，先不用苛责自己，给自己留出一点缓冲空间。"
-    if mood_score >= 3: return "轻度波动", "此刻心里已经有一点波动，趁着还在可控区间先停顿一下很划算。"
+    if mood_score >= 8: return "高度紧绷", "这会儿心里已经绷到顶了，先不用急着讲道理，把刚才那口气缓缓吐出来。"
+    if mood_score >= 5: return "明显紧绷", "这会儿情绪明显紧绷，先缓一拍，不必急着马上把事情拉回正轨。"
+    if mood_score >= 3: return "轻度波动", "趁着心里还有余地，现在停下来看一眼刚才卡住的地方最省力。"
     return "相对平稳", ""
 def _infer_writing_scene(raw_scene: str, text: str, lexicon: dict | None = None) -> str:
     scene = str(raw_scene or "").strip()
@@ -299,24 +299,22 @@ def evaluate_writing_feedback(
     phrase_support = _match_phrase_support(scene, loader)
     excerpt = _extract_writing_excerpt(text)
     if quality_check["needs_gentle_followup"]:
-        mirror = f"你写下了“{excerpt}”，哪怕此刻只有短短几个字，能停下来把感受落成文字就已经很不容易。{mood_note}".strip()
+        mirror = f"记下了“{excerpt}”。哪怕只有短短几字，把堵在心里的感受落到纸上，紧绷感就已经松开了一角。{mood_note}".strip()
+    elif mood_score is not None and mood_score >= 8:
+        mirror = f"“{excerpt}”——「{scene}」这一幕来得又急又猛，换作谁卡在当场都很难保持平稳。{mood_note}".strip()
     else:
-        mirror = f"看到你写到“{excerpt}”，在「{scene}」这一幕里承受着不小的拉扯，还愿意停下来记下来，这份觉察本身就很难得。{mood_note}".strip()
+        mirror = f"“{excerpt}”——在「{scene}」里反复拉扯确实很耗心力，把这一幕写清比硬扛着往前冲稳得多。{mood_note}".strip()
     primary_reason = str(primary_rule.get("reason") or "").strip()
     explanation = str(feedback_rules[0].get("explanation") or "").strip() if feedback_rules else ""
-    if pp_cell_note:
-        pattern = f"这里悄悄在发力的，常常是一份想把孩子照顾好的用心被拉得太紧：{pp_cell_note}"
-    elif primary_reason:
-        pattern = f"这里悄悄在发力的地方是：{primary_reason}"
-    elif explanation:
-        pattern = f"这里悄悄在发力的线索是：{explanation}"
-    else:
-        pattern = "这里悄悄在发力的，往往是疲惫和担心叠在一起，让大脑自动切进了“赶紧解决、不能出错”的紧绷模式。"
+    if pp_cell_note: pattern = pp_cell_note
+    elif primary_reason: pattern = primary_reason
+    elif explanation: pattern = explanation
+    else: pattern = "累意和担心叠在一起时，人很容易下意识提高语速、想立刻把事情拉回正轨，反而让双方都绷得更紧。"
     suggestion = str(primary_rule.get("today_suggestion") or "").strip()
     alternative = str(feedback_rules[0].get("alternative_response") or "").strip() if feedback_rules else ""
-    step_parts = [suggestion or alternative or "今晚先不做大改动，挑一个 3 分钟内能完成的小停顿，先照顾好自己的呼吸。"]
+    step_parts = [suggestion or alternative or "今晚先不做大改动，挑一个 3 分钟内能完成的小停顿，先把自己的呼吸放慢。"]
     if phrase_support:
-        step_parts.append(f"落地动作提示：{phrase_support['action_tip']}" if phrase_support.get("action_tip") else f"手边可直接借用的一句话：{phrase_support['text']}")
+        step_parts.append(phrase_support["action_tip"] if phrase_support.get("action_tip") else f"顺口可以借用一句：“{phrase_support['text']}”")
     micro_step = " ".join(step_parts)
     cards = {str(card.get("id")): card for card in _safe_load_content("training_cards.json", loader).get("cards") or [] if isinstance(card, dict) and card.get("id")}
     recommended_card_ids, used_pending_card = [], False

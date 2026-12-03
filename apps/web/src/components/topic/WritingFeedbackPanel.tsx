@@ -147,16 +147,16 @@ export function WritingFeedbackPanel({
       )}
 
       <div className="cp-feedback-part">
-        <span className="cp-help">先听见你</span>
+        <span className="cp-help">回应你此刻的感受</span>
         <p className="cp-feedback-text">{mirror}</p>
       </div>
       <div className="cp-feedback-part">
-        <span className="cp-help">此刻正在发生</span>
+        <span className="cp-help">刚才拉紧的原因</span>
         <p className="cp-feedback-text">{pattern}</p>
       </div>
       <div className="cp-feedback-part">
         <span className="cp-help cp-feedback-part-accent">
-          接下来可以试的小动作
+          接下来可以试的一小步
         </span>
         <p className="cp-feedback-text cp-feedback-text--step">
           {microStep}

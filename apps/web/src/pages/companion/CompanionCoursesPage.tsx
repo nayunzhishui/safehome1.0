@@ -1072,10 +1072,7 @@ export function CompanionCoursesPage() {
                           <p>{entryRiskAlert.message || entryRiskAlert.support_message}</p>
                           <div className="cp-row">
                             <AppLink className="cp-btn cp-btn-danger" to="/emergency">
-                              打开紧急求助（12356 / 120 / 110 / 12338）
-                            </AppLink>
-                            <AppLink className="cp-btn cp-btn-outline" to="/companion/supervision">
-                              联系人工督导
+                              打开紧急求助（12356 / 120 / 110 / 全国妇联妇女维权公益服务热线 12338）
                             </AppLink>
                           </div>
                         </section>
