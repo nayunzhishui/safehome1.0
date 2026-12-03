@@ -54,7 +54,6 @@ const RulesManagement = lazy(() => import("../pages/RulesManagement").then((modu
 const ScalesReview = lazy(() => import("../pages/ScalesReview").then((module) => ({ default: module.ScalesReview })));
 const SupervisionManagement = lazy(() => import("../pages/SupervisionManagement").then((module) => ({ default: module.SupervisionManagement })));
 const WorksheetsManagement = lazy(() => import("../pages/WorksheetsManagement").then((module) => ({ default: module.WorksheetsManagement })));
-const AiQaSandboxPage = lazy(() => import("../pages/AiQaSandboxPage").then((module) => ({ default: module.AiQaSandboxPage })));
 const OfflineBenchmarkWorkbench = lazy(() => import("../pages/OfflineBenchmarkWorkbench").then((module) => ({ default: module.OfflineBenchmarkWorkbench })));
 const ResearchMethodologyWorkbench = lazy(() => import("../pages/ResearchMethodologyWorkbench").then((module) => ({ default: module.ResearchMethodologyWorkbench })));
 const ResearchAnalysisWorkbench = lazy(() => import("../pages/ResearchAnalysisWorkbench").then((module) => ({ default: module.ResearchAnalysisWorkbench })));
@@ -103,7 +102,6 @@ const allAdminLinks: AdminLink[] = [
   { href: "/privacy-requests", label: "隐私申请", match: (p) => p === "/privacy-requests", roles: ["admin", "supervisor"] },
   { href: "/goals", label: "目标管理", match: (p) => p === "/goals", roles: ["admin", "researcher"] },
   { href: "/content/rules", label: "反馈规则", match: (p) => p === "/content/rules", roles: ["admin", "researcher"] },
-  { href: "/ai-sandbox", label: "AI 合成沙盒", match: (p) => p === "/ai-sandbox", roles: ["admin", "researcher", "supervisor"] },
   { href: "/research/benchmarks", label: "离线算法基准", match: (p) => p === "/research/benchmarks", roles: ["admin", "researcher", "supervisor"] },
   { href: "/research/methodology", label: "研究方法冻结准备", match: (p) => p === "/research/methodology", roles: ["admin", "researcher", "supervisor"] },
   { href: "/research/analysis", label: "在线分析任务", match: (p) => p === "/research/analysis", roles: ["admin", "researcher", "supervisor"] },
@@ -130,14 +128,14 @@ const researcherWorkspaces = [
   { label: "待处理", paths: ["/dashboard", "/feedback", "/supervision", "/reviews", "/privacy-requests"] },
   { label: "参与者", paths: ["/diaries", "/goals", "/checkins", "/reports", "/profiles"] },
   { label: "内容", paths: ["/content/review", "/content/scales", "/content/worksheets", "/content/cards", "/content/rules"] },
-  { label: "研究/导出", paths: ["/ai-sandbox", "/research/analysis", "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/research/benchmarks", "/research/methodology", "/export"] },
+  { label: "研究/导出", paths: ["/research/analysis", "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/research/benchmarks", "/research/methodology", "/export"] },
   { label: "系统状态", paths: ["/security/privacy", "/reliability/release", "/system/experience", "/system/operations-governance", "/commerce-orders", "/integration-test"] },
 ];
 
 const KNOWN_ADMIN_ROUTES = [
   "/dashboard", "/goals", "/diaries", "/feedback", "/checkins", "/reports", "/profiles", "/reviews", "/privacy-requests",
   "/supervision", "/content/review", "/content/scales", "/content/worksheets", "/content/cards", "/content/rules", "/export",
-  "/integration-test", "/family", "/ai-sandbox", "/research/benchmarks", "/research/methodology", "/research/analysis",
+  "/integration-test", "/family", "/research/benchmarks", "/research/methodology", "/research/analysis",
   "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/security/privacy", "/reliability/release",
   "/system/experience", "/system/operations-governance", "/commerce-orders",
 ];
@@ -163,7 +161,6 @@ const ADMIN_PAGES: ReadonlyArray<readonly [(path: string) => boolean, React.Comp
   [exact("/reviews"), ReviewManagement],
   [exact("/privacy-requests"), PrivacyRequestsManagement],
   [prefix("/family"), FamilyBindPage],
-  [exact("/ai-sandbox"), AiQaSandboxPage],
   [exact("/research/benchmarks"), OfflineBenchmarkWorkbench],
   [exact("/research/methodology"), ResearchMethodologyWorkbench],
   [exact("/research/analysis"), ResearchAnalysisWorkbench],

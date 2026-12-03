@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { ADMIN_EXPORT_TYPES } from "../../../../shared/constants/api";
 import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
 import {
-  buildResearchExportUrl,
   downloadResearchExport,
   fetchResearchExport,
   formatResearchSyncError,
@@ -16,6 +15,7 @@ import {
   type ResearchWideExportType,
 } from "../services/domains/researchSyncApi";
 import { DomainApiError } from "../services/domains/httpClient";
+import type { RecentExportsSummary } from "../../../../shared/types/api";
 
 type ExportType = (typeof ADMIN_EXPORT_TYPES)[number];
 type LoadStatus = "idle" | "loading" | "success" | "error";
@@ -38,28 +38,28 @@ const RESEARCH_WIDE_TYPES: ReadonlyArray<{
     label: "每人一行多量表并排宽表",
     unit: "人",
     scaleMode: "multi",
-    note: "每人一行，所选量表依次并排；同一量表多次填写自动展开为“第1次、第2次…”并附北京时间。不勾选量表则默认导出全部。",
+    note: "每人一行，所选量表依次并排；同一量表多次填写自动展开为「第 1 次、第 2 次…」并附时间。不勾选则默认导出全部开放量表。",
   },
   {
     id: "assessment_wide",
-    label: "单量表按题宽表（问卷星式）",
+    label: "单量表逐题宽表（问卷星格式）",
     unit: "份答卷",
     scaleMode: "one",
-    note: "必选一份量表，每份答卷一行：总分、各维度分，随后每道题一列（列名为题干，格内为该题得分）。",
+    note: "选择一份量表，每份答卷一行：总分、各维度分及每道题得分，适合直接导入 SPSS、R 或 Excel。",
   },
   {
     id: "assessment_items",
     label: "测评逐题作答长表",
     unit: "份答卷",
     scaleMode: "optional",
-    note: "每道已作答题一行：题号、题干、选项、原始分与计分维度。自由文字题仅导出字数，原文需在脱敏原文导出中获取。",
+    note: "每道已作答题一行，包含题号、题干、所选选项、得分与所属维度；开放文字题仅导出字数。",
   },
   {
     id: "texts",
-    label: "4 源脱敏自由文本原文导出",
+    label: "四源脱敏自由文本原文",
     unit: "条",
     scaleMode: "none",
-    note: "导出用户自由填写原文（情绪日记 / 练习感想 / 温度计备注 / 量表文字题）。手机号、邮箱、证件号与 IP 自动遮盖，人名与学校名无法自动识别，每次导出均需伦理二次确认并记入审计。",
+    note: "导出情绪日记、练习感想、温度计备注或量表文字题原文；手机号、邮箱、证件号与 IP 自动遮盖，人名与校名需人工复核，每次导出均记入审计。",
   },
 ];
 
@@ -67,44 +67,48 @@ const RESEARCH_EXPORT_LIMITS: readonly number[] = [1000, 5000];
 
 const api = new SafeHomeApiClient();
 
-const EXPORT_TYPE_LABELS: Record<ExportType, string> = {
-  goals: "目标数据",
+const EXPORT_TYPE_LABELS: Record<string, string> = {
+  goals: "练习目标",
   diaries: "情绪记录",
-  feedback: "反馈结果",
-  checkins: "练习尝试记录",
-  assessments: "测一测结果",
-  profile: "学生画像",
-  student_profiles: "学生画像 KMeans",
-  records: "研究摘要",
+  feedback: "支持性反馈",
+  checkins: "练习打卡记录",
+  assessments: "测评结果摘要",
+  assessment_person_wide: "多量表并排宽表",
+  assessment_wide: "单量表逐题宽表",
+  assessment_items: "测评逐题长表",
+  texts: "脱敏自由文本",
+  profile: "学生画像摘要",
+  student_profiles: "学生画像聚类表",
+  records: "统一研究摘要",
   student_followups: "学生追踪记录",
-  sandplay: "沙盘表达记录",
-  parent_assessments: "家长双量表",
-  raw_wide: "家长原始宽表",
-  long: "家长长表",
-  codebook: "量表 Codebook",
+  sandplay: "沙盘表达摘要",
+  parent_assessments: "家长双量表报告",
+  raw_wide: "家长双量表原始宽表",
+  long: "家长双量表长表",
+  codebook: "量表变量词典",
   reports: "周报记录",
-  supervision: "督导请求",
-  cards: "训练卡内容",
+  supervision: "人工支持记录",
+  cards: "训练卡目录快照",
 };
 
 const EXPORT_TYPE_NOTES: Record<ExportType, string> = {
-  goals: "用于查看试点目标设定情况。",
-  diaries: "用于查看家长提交的情绪事件记录。",
-  feedback: "用于查看规则反馈结果和推荐卡片线索。",
-  checkins: "用于查看训练卡练习后的尝试和复盘情况。",
-  assessments: "用于查看测一测填写结果。",
-  profile: "用于导出学生画像摘要，默认匿名化且不含自由文本原文。",
-  student_profiles: "用于导出学生 KMeans/PCA 画像摘要，默认匿名化且不含自由文本原文。",
-  records: "用于导出统一研究摘要，可按 module_type 筛选。",
-  student_followups: "用于导出学生画像后的追踪反馈、任务完成和状态评分。",
-  sandplay: "用于导出学生沙盘式表达任务摘要，不默认导出完整自由文本原文。",
-  parent_assessments: "用于导出家长双量表报告摘要、量表均分和质量标记。",
-  raw_wide: "用于研究清洗的家长双量表原始宽表，仅导出同意研究使用的数据。",
-  long: "用于统计分析的家长双量表长表，仅导出同意研究使用的数据。",
-  codebook: "用于说明学生画像量表和家长双量表的题目、维度和反向计分。",
-  reports: "用于查看已经生成的周度复盘记录。",
-  supervision: "用于查看家长提交的人工补充支持请求。",
-  cards: "用于查看后端训练卡表中的内容快照。",
+  goals: "导出参与者的每周练习目标、场景与状态。",
+  diaries: "导出情绪事件记录，默认仅保留脱敏摘要与结构化字段。",
+  feedback: "导出规则生成的支持性反馈与推荐训练卡记录。",
+  checkins: "导出训练卡练习打卡、前后强度变化与复盘心得。",
+  assessments: "导出测评总分与维度得分摘要。",
+  profile: "导出学生画像摘要，默认去标识化且不含自由文本。",
+  student_profiles: "导出学生画像聚类特征摘要，不含自由文本。",
+  records: "导出统一研究记录摘要，支持按模块类型筛选。",
+  student_followups: "导出学生画像后的追踪反馈与状态评分。",
+  sandplay: "导出沙盘式表达任务摘要。",
+  parent_assessments: "导出家长双量表报告均分与质量标记。",
+  raw_wide: "导出家长双量表原始宽表（仅含同意研究授权的数据）。",
+  long: "导出家长双量表长表（仅含同意研究授权的数据）。",
+  codebook: "导出量表题目、维度与反向计分变量说明表。",
+  reports: "导出已保存的周度复盘记录。",
+  supervision: "导出人工支持请求及处理进度。",
+  cards: "导出当前训练卡配置表快照。",
 };
 
 const SENSITIVE_PREVIEW_FIELDS = new Set([
@@ -136,7 +140,6 @@ function parseCsvRows(text: string): string[][] {
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
     const next = text[index + 1];
-
     if (char === '"' && next === '"') {
       current += '"';
       index += 1;
@@ -146,9 +149,7 @@ function parseCsvRows(text: string): string[][] {
       row.push(current);
       current = "";
     } else if ((char === "\n" || char === "\r") && !inQuotes) {
-      if (char === "\r" && next === "\n") {
-        index += 1;
-      }
+      if (char === "\r" && next === "\n") index += 1;
       row.push(current);
       rows.push(row);
       row = [];
@@ -157,41 +158,39 @@ function parseCsvRows(text: string): string[][] {
       current += char;
     }
   }
-
   if (current || row.length > 0) {
     row.push(current);
     rows.push(row);
   }
-
   return rows;
 }
 
 function csvCell(value: string) {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
+  if (/[",\r\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
   return value;
 }
 
 function buildSafeCsvPreview(text: string) {
   const normalized = text.replace(/^\uFEFF/, "").trim();
-  if (!normalized) {
-    return "";
-  }
-
+  if (!normalized) return "";
   const rows = parseCsvRows(normalized);
   const [headers = [], ...dataRows] = rows;
   const previewRows = [headers, ...dataRows.slice(0, 7)].map((row, rowIndex) => {
-    if (rowIndex === 0) {
-      return row;
-    }
+    if (rowIndex === 0) return row;
     return row.map((value, index) => {
       const fieldName = headers[index] || "";
       return SENSITIVE_PREVIEW_FIELDS.has(fieldName) && value ? "[已隐藏]" : value;
     });
   });
-
   return previewRows.map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
+function formatTime(value?: string | null) {
+  if (!value) return "未记录";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 export function ExportManagement() {
@@ -199,13 +198,14 @@ export function ExportManagement() {
   const [userId, setUserId] = useState("");
   const [moduleType, setModuleType] = useState("");
   const [highRiskConfirmed, setHighRiskConfirmed] = useState(false);
+  const [exportHistory, setExportHistory] = useState<RecentExportsSummary | null>(null);
   const [state, setState] = useState<ExportState>({
     status: "idle",
-    message: "请选择导出类型，可先预览 CSV 前几行，再按需保存文件。",
+    message: "选择数据类型后可先预览前几行脱敏字段，确认无误再下载 CSV。",
     previewText: "",
   });
 
-  // 双端同步：问卷星式科研宽表与 4 源脱敏文本导出状态
+  // 科研宽表与脱敏自由文本导出
   const [researchType, setResearchType] = useState<ResearchWideExportType>("assessment_person_wide");
   const [researchLimit, setResearchLimit] = useState<number>(1000);
   const [researchFormat, setResearchFormat] = useState<ResearchExportFormat>("csv");
@@ -221,7 +221,7 @@ export function ExportManagement() {
   const [researchHighRiskConfirmed, setResearchHighRiskConfirmed] = useState(false);
   const [researchState, setResearchState] = useState<ExportState>({
     status: "idle",
-    message: "支持与小程序研究者工作台一致的 4 种科研宽表与脱敏原文格式，下载时自动携带身份令牌并记录审计。",
+    message: "支持 SPSS / R / Excel 常用宽表、逐题长表与脱敏文本导出，全部下载动作自动写入审计记录。",
     previewText: "",
   });
 
@@ -229,6 +229,15 @@ export function ExportManagement() {
     () => RESEARCH_WIDE_TYPES.find((item) => item.id === researchType) || RESEARCH_WIDE_TYPES[0],
     [researchType],
   );
+
+  async function refreshHistory() {
+    try {
+      const history = await api.getExportHistory(10);
+      setExportHistory(history);
+    } catch {
+      // ignore if role lacks access
+    }
+  }
 
   async function refreshResearchCatalog() {
     setResearchCatalogStatus("loading");
@@ -240,12 +249,13 @@ export function ExportManagement() {
       setSelectedWorksheetId((current) => current || items[0]?.id || "");
     } catch (error) {
       setResearchCatalogStatus("error");
-      setResearchCatalogNote(formatResearchSyncError(error, "量表目录暂未加载，登录后可点击“刷新量表目录”重试。"));
+      setResearchCatalogNote(formatResearchSyncError(error, "量表目录加载失败，可点击「刷新量表目录」重试。"));
     }
   }
 
   useEffect(() => {
     void refreshResearchCatalog();
+    void refreshHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -260,9 +270,7 @@ export function ExportManagement() {
           ? selectedWorksheetId.trim() || undefined
           : undefined,
       worksheet_ids:
-        activeResearchMeta.scaleMode === "multi" && selectedWorksheetIds.length > 0
-          ? selectedWorksheetIds
-          : undefined,
+        activeResearchMeta.scaleMode === "multi" && selectedWorksheetIds.length > 0 ? selectedWorksheetIds : undefined,
       source: researchType === "texts" ? selectedTextSource : undefined,
       confirm_high_risk: researchHighRiskConfirmed || undefined,
       confirm_raw_text: researchType === "texts" ? confirmRawText : undefined,
@@ -282,29 +290,22 @@ export function ExportManagement() {
     ],
   );
 
-  const researchExportUrl = useMemo(
-    () => buildResearchExportUrl(researchExportParams),
-    [researchExportParams],
-  );
-
   function toggleMultiWorksheet(worksheetId: string) {
     setSelectedWorksheetIds((current) =>
-      current.includes(worksheetId)
-        ? current.filter((item) => item !== worksheetId)
-        : [...current, worksheetId],
+      current.includes(worksheetId) ? current.filter((item) => item !== worksheetId) : [...current, worksheetId],
     );
   }
 
   function validateResearchExport(): string | null {
     if (researchType === "assessment_wide" && !selectedWorksheetId.trim()) {
-      return "单量表按题宽表导出前，请先选择一份量表。";
+      return "导出单量表逐题宽表前，请先选择一份量表。";
     }
     if (researchType === "texts") {
       if (!researchEthicsPurpose.trim()) {
-        return "导出脱敏自由文本前，请先填写本次伦理研究用途说明。";
+        return "导出脱敏自由文本前，请先填写本次研究用途说明。";
       }
       if (!confirmRawText) {
-        return "请先勾选脱敏原文二次确认框，确认仅用于授权研究且使用后及时清理。";
+        return "请勾选脱敏原文导出确认框后再继续。";
       }
     }
     return null;
@@ -329,22 +330,23 @@ export function ExportManagement() {
         status: "success",
         message:
           result.rowCount > 0
-            ? `已读取预览（共 ${result.rowCount} 行数据，格式：${result.format.toUpperCase()}）。`
-            : "当前筛选条件下暂无可导出的数据记录。",
-        previewText: preview || "empty",
+            ? `已读取预览（共 ${result.rowCount} 行数据，格式 ${result.format.toUpperCase()}）。`
+            : "当前筛选条件下暂无可导出的数据行。",
+        previewText: preview || "暂无数据",
       });
+      void refreshHistory();
     } catch (error) {
       if (error instanceof DomainApiError && error.code === "high_risk_export_confirmation_required") {
         setResearchState({
           status: "error",
-          message: `${error.message} 请勾选下方“高风险记录二次确认”后重试。`,
+          message: `${error.message} 请勾选下方「高风险记录二次确认」后重试。`,
           previewText: "",
         });
         return;
       }
       setResearchState({
         status: "error",
-        message: formatResearchSyncError(error, "科研导出预览失败，请确认权限与后端状态。"),
+        message: formatResearchSyncError(error, "科研导出预览失败，请确认当前账号具备导出权限。"),
         previewText: "",
       });
     }
@@ -356,11 +358,7 @@ export function ExportManagement() {
       setResearchState((current) => ({ ...current, status: "error", message: validationError }));
       return;
     }
-    setResearchState((current) => ({
-      ...current,
-      status: "loading",
-      message: "正在生成并下载科研数据文件...",
-    }));
+    setResearchState((current) => ({ ...current, status: "loading", message: "正在生成并下载科研数据文件..." }));
     try {
       const result = await downloadResearchExport(researchExportParams);
       setResearchState((current) => ({
@@ -368,26 +366,18 @@ export function ExportManagement() {
         status: "success",
         message:
           result.rowCount > 0
-            ? `已触发下载：${result.filename}（共 ${result.rowCount} 行数据，已写入后台审计日志）。`
-            : `已下载 ${result.filename}，但当前筛选条件下无可导出数据行。`,
+            ? `已下载 ${result.filename}（共 ${result.rowCount} 行，已记入导出审计）。`
+            : `已下载 ${result.filename}，当前条件下暂无数据行。`,
       }));
+      void refreshHistory();
     } catch (error) {
       setResearchState((current) => ({
         ...current,
         status: "error",
-        message: formatResearchSyncError(error, "科研导出下载失败，请确认账号权限与参数后重试。"),
+        message: formatResearchSyncError(error, "下载失败，请确认当前账号具备导出权限。"),
       }));
     }
   }
-
-  const exportUrl = useMemo(() => {
-    return api.buildAdminExportUrl({
-      type: exportType,
-      user_id: userId.trim() || undefined,
-      module_type: exportType === "records" ? moduleType.trim() || undefined : undefined,
-      confirm_high_risk: highRiskConfirmed || undefined,
-    });
-  }, [exportType, highRiskConfirmed, moduleType, userId]);
 
   const canFilterByUser = !["cards", "codebook", "raw_wide", "long"].includes(exportType);
   const canFilterByModule = exportType === "records";
@@ -404,38 +394,28 @@ export function ExportManagement() {
   }
 
   async function previewExport() {
-    setState({
-      status: "loading",
-      message: "正在读取导出内容...",
-      previewText: "",
-    });
-
+    setState({ status: "loading", message: "正在读取导出预览...", previewText: "" });
     try {
       const blob = await readCsvBlob();
       const text = (await blob.text()).replace(/^\uFEFF/, "");
       const preview = buildSafeCsvPreview(text);
-
       setState({
         status: "success",
-        message: preview ? "已读取 CSV 预览。" : "接口返回为空内容。",
-        previewText: preview || "empty",
+        message: preview ? "已加载脱敏表头与前 7 行预览。" : "当前条件下暂无可导出记录。",
+        previewText: preview || "暂无数据",
       });
+      void refreshHistory();
     } catch (error) {
       setState({
         status: "error",
-        message: formatSafeHomeError(error, "读取失败，请确认 backend 是否已启动，令牌是否正确。"),
+        message: formatSafeHomeError(error, "读取失败，请确认当前账号已登录并具备导出权限。"),
         previewText: "",
       });
     }
   }
 
   async function saveExport() {
-    setState((current) => ({
-      ...current,
-      status: "loading",
-      message: "正在准备 CSV 文件...",
-    }));
-
+    setState((current) => ({ ...current, status: "loading", message: "正在生成 CSV 文件..." }));
     try {
       const blob = await readCsvBlob();
       const url = URL.createObjectURL(blob);
@@ -446,173 +426,46 @@ export function ExportManagement() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-
-      setState((current) => ({
-        ...current,
-        status: "success",
-        message: "CSV 文件已准备完成。",
-      }));
+      setState((current) => ({ ...current, status: "success", message: "CSV 文件已开始下载并记入审计。" }));
+      void refreshHistory();
     } catch (error) {
       setState((current) => ({
         ...current,
         status: "error",
-        message: formatSafeHomeError(error, "导出失败，请确认 backend 是否已启动，令牌是否正确。"),
+        message: formatSafeHomeError(error, "导出失败，请确认当前账号已登录并具备导出权限。"),
       }));
     }
   }
 
   return (
-    <section className="dashboardShell exportPage" aria-label="数据导出后台">
+    <section className="dashboardShell exportPage" aria-label="研究数据导出">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">Data Export</p>
-          <h1>数据导出</h1>
-          <p className="summary">复用现有后台 CSV 导出接口，用于试点数据核对和研究资料整理。导出前请确认授权和脱敏要求。</p>
+          <h1>研究数据导出</h1>
+          <p className="summary">按研究分析需要导出量表宽表、逐题长表、常规结构化数据表或脱敏文本，所有导出自动写入审计日志。</p>
         </div>
         <div className="dashboardActions">
           <a className="secondaryButton" href="/dashboard">
             返回总览
           </a>
-          <button className="primaryButton" type="button" onClick={previewExport} disabled={state.status === "loading"}>
-            {state.status === "loading" ? "读取中..." : "预览 CSV"}
-          </button>
         </div>
       </PageHeader>
 
-      <div className={`status ${state.status}`}>{state.message}</div>
-
-      <section className="guidanceBox" aria-label="导出前确认">
-        <h2>导出前确认</h2>
-        <p>
-          导出前请确认用户授权、研究授权和脱敏要求。后端已按字段白名单输出 CSV，页面预览仍会再次隐藏可能敏感字段。保存后请按 docs/数据字典.md 核对字段用途。
-        </p>
-      </section>
-
-      <div className="metricGrid" aria-label="导出概况">
-        <MetricCard label="导出类型" value={ADMIN_EXPORT_TYPES.length} />
-        <MetricCard label="当前类型" value={EXPORT_TYPE_LABELS[exportType]} />
-        <MetricCard label="用户筛选" value={canFilterByUser ? "可用" : "不适用"} />
-        <MetricCard label="高风险确认" value={needsHighRiskConfirmation ? "需要关注" : "不适用"} />
-      </div>
-
-      <div className="dashboardGrid goalsGrid">
-        <section className="listPanel" aria-label="导出设置">
-          <div className="sectionTitleRow">
-            <h2>导出设置</h2>
-            <span className="countBadge">只读</span>
-          </div>
-
-          <label className="tokenField">
-            导出类型
-            <select value={exportType} onChange={(event) => setExportType(event.target.value as ExportType)}>
-              {ADMIN_EXPORT_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {EXPORT_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="tokenField">
-            用户 ID（可选）
-            <input
-              type="text"
-              value={canFilterByUser ? userId : ""}
-              disabled={!canFilterByUser}
-              onChange={(event) => setUserId(event.target.value)}
-              placeholder={canFilterByUser ? "例如 web_user_..." : "训练卡内容不按用户筛选"}
-            />
-          </label>
-
-          <label className="tokenField">
-            模块类型（records 可选）
-            <input
-              type="text"
-              value={canFilterByModule ? moduleType : ""}
-              disabled={!canFilterByModule}
-              onChange={(event) => setModuleType(event.target.value)}
-              placeholder={canFilterByModule ? "例如 student_profile" : "仅 records 导出可用"}
-            />
-          </label>
-
-
-          {needsHighRiskConfirmation ? (
-            <label className="tokenField inlineCheck">
-              <input type="checkbox" checked={highRiskConfirmed} onChange={(event) => setHighRiskConfirmed(event.target.checked)} />
-              我确认本次导出可能包含高风险或需复核记录，且不会导出自由文本原文。
-            </label>
-          ) : null}
-
-          <div className="dashboardActions exportActions">
-            <button className="secondaryButton" type="button" onClick={previewExport} disabled={state.status === "loading"}>
-              预览 CSV
-            </button>
-            <button className="primaryButton" type="button" onClick={saveExport} disabled={state.status === "loading"}>
-              保存 CSV
-            </button>
-          </div>
-        </section>
-
-        <section className="detailPanel" aria-label="导出详情">
-          <div className="sectionTitleRow">
-            <h2>导出详情</h2>
-            <span className="countBadge">{exportType}</span>
-          </div>
-
-          <div className="detailContent">
-            <DetailRow label="当前类型" value={EXPORT_TYPE_LABELS[exportType]} />
-            <DetailRow label="用途说明" value={selectedNote} />
-            <DetailRow label="导出接口" value="GET /api/admin/export" />
-            <DetailRow label="认证方式" value="当前登录账号（Bearer 会话）" />
-            <DetailRow label="请求地址" value={exportUrl} />
-
-            <section className="guidanceBox" aria-label="数据保护提示">
-              <h3>数据保护提示</h3>
-              <p>
-                导出文件可能包含试点记录、联系方式或复盘文本。对外讨论、汇报或归档前，请先确认授权范围，并去除可识别个人身份的信息。
-              </p>
-            </section>
-
-            <section className="guidanceBox" aria-label="数据字典">
-              <h3>数据字典</h3>
-              <p>字段名、中文含义、数据类型、脱敏状态、敏感性、研究用途和缺失说明已整理在本地文档：docs/数据字典.md。</p>
-            </section>
-
-            {needsHighRiskConfirmation ? (
-              <section className="guidanceBox" aria-label="高风险导出确认">
-                <h3>高风险确认</h3>
-                <p>如果导出结果中包含高风险或需复核记录，后端会要求勾选确认后才能继续。导出仍默认不包含自由文本原文。</p>
-              </section>
-            ) : null}
-
-            <section className="guidanceBox" aria-label="CSV 预览">
-              <h3>CSV 预览</h3>
-              {state.previewText ? <pre className="csvPreview">{state.previewText}</pre> : <p>点击“预览 CSV”后，这里会显示前几行内容；自由文本和敏感 JSON 字段会在预览中隐藏。</p>}
-            </section>
-          </div>
-        </section>
-      </div>
-
-      <section
-        className="guidanceBox"
-        aria-label="问卷星式科研宽表与脱敏文本导出"
-        style={{ marginTop: "24px" }}
-      >
+      <section className="guidanceBox" aria-label="科研宽表与脱敏文本导出">
         <div className="sectionTitleRow">
           <div>
-            <p className="eyebrow">双端同步 · 科研导出</p>
-            <h2>问卷星式科研宽表与脱敏文本导出（双端同步）</h2>
+            <h2>科研宽表与脱敏文本导出</h2>
+            <p className="rdScopeFootnote">适用于 SPSS、R 与 Excel 直接统计分析，支持 CSV 与 JSON 双格式。</p>
           </div>
-          <span className="countBadge">{researchType}</span>
+          <span className="countBadge">{activeResearchMeta.label}</span>
         </div>
-        <p>
-          与小程序研究者工作台保持同一套后端字段与脱敏口径，支持 SPSS / R / Excel 直接分析的宽表、逐题长表以及 4 源脱敏自由文本原文导出。
-        </p>
 
-        <div className={`status compact ${researchState.status}`}>{researchState.message}</div>
+        <div className={`status compact ${researchState.status}`} style={{ marginTop: "10px" }}>
+          {researchState.message}
+        </div>
 
         <div className="dashboardGrid goalsGrid" style={{ marginTop: "16px" }}>
-          <section className="listPanel" aria-label="科研宽表与脱敏文本参数设置">
+          <section className="listPanel" aria-label="科研宽表参数设置">
             <div className="sectionTitleRow">
               <h3>导出格式与参数</h3>
               <button
@@ -626,7 +479,7 @@ export function ExportManagement() {
             </div>
 
             <label className="tokenField">
-              科研导出类型
+              科研表类型
               <select
                 value={researchType}
                 onChange={(event) => {
@@ -636,7 +489,7 @@ export function ExportManagement() {
               >
                 {RESEARCH_WIDE_TYPES.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.label}（{item.id}）
+                    {item.label}
                   </option>
                 ))}
               </select>
@@ -646,14 +499,9 @@ export function ExportManagement() {
 
             {activeResearchMeta.scaleMode === "one" || activeResearchMeta.scaleMode === "optional" ? (
               <label className="tokenField">
-                {activeResearchMeta.scaleMode === "one" ? "选择量表（必选）" : "筛选量表（可选，留空为全部量表）"}
-                <select
-                  value={selectedWorksheetId}
-                  onChange={(event) => setSelectedWorksheetId(event.target.value)}
-                >
-                  <option value="">
-                    {activeResearchMeta.scaleMode === "one" ? "请选择一份量表" : "全部量表"}
-                  </option>
+                {activeResearchMeta.scaleMode === "one" ? "选择量表（必选）" : "筛选量表（可选，留空为全部）"}
+                <select value={selectedWorksheetId} onChange={(event) => setSelectedWorksheetId(event.target.value)}>
+                  <option value="">{activeResearchMeta.scaleMode === "one" ? "请选择一份量表" : "全部量表"}</option>
                   {researchCatalog.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.title}（{item.question_count} 题）
@@ -665,31 +513,21 @@ export function ExportManagement() {
 
             {activeResearchMeta.scaleMode === "multi" ? (
               <fieldset className="participantMessageBox">
-                <legend>选择并排量表（不勾选则导出全部量表）</legend>
+                <legend>勾选需要并排导出的量表（不勾选则默认全部）</legend>
                 {researchCatalog.length > 0 ? (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                     {researchCatalog.map((item) => {
                       const checked = selectedWorksheetIds.includes(item.id);
                       return (
-                        <label
-                          key={item.id}
-                          className="tokenField inlineCheck"
-                          style={{ margin: 0, width: "auto" }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleMultiWorksheet(item.id)}
-                          />
+                        <label key={item.id} className="tokenField inlineCheck" style={{ margin: 0, width: "auto" }}>
+                          <input type="checkbox" checked={checked} onChange={() => toggleMultiWorksheet(item.id)} />
                           {item.title}（{item.question_count} 题）
                         </label>
                       );
                     })}
                   </div>
                 ) : (
-                  <p className="muted">
-                    {researchCatalogNote || "尚未读取到开放量表；直接下载仍会按全部量表导出。"}
-                  </p>
+                  <p className="muted">{researchCatalogNote || "尚未读取到开放量表，直接下载将导出全部量表。"}</p>
                 )}
               </fieldset>
             ) : null}
@@ -697,7 +535,7 @@ export function ExportManagement() {
             {researchType === "texts" ? (
               <>
                 <label className="tokenField">
-                  脱敏文本来源（4 源）
+                  脱敏文本来源
                   <select
                     value={selectedTextSource}
                     onChange={(event) => {
@@ -719,7 +557,7 @@ export function ExportManagement() {
                     type="text"
                     value={researchEthicsPurpose}
                     onChange={(event) => setResearchEthicsPurpose(event.target.value)}
-                    placeholder="例如：2026 秋季试点定性编码复核，仅团队内部加密环境使用"
+                    placeholder="例如：2026 秋季试点定性编码复核，仅内部加密环境使用"
                   />
                 </label>
 
@@ -729,7 +567,7 @@ export function ExportManagement() {
                     checked={confirmRawText}
                     onChange={(event) => setConfirmRawText(event.target.checked)}
                   />
-                  我已确认本次导出包含用户自由填写原文（手机号、邮箱、证件号与 IP 自动遮盖，人名与学校名需人工通读复核），仅用于已授权研究用途，用完及时删除本地文件并接受审计记录。
+                  确认本次导出包含脱敏自由文本（人名与学校名需人工通读复核），仅用于已授权研究且用后清理。
                 </label>
               </>
             ) : null}
@@ -737,10 +575,7 @@ export function ExportManagement() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
               <label className="tokenField">
                 导出上限（{activeResearchMeta.unit}）
-                <select
-                  value={researchLimit}
-                  onChange={(event) => setResearchLimit(Number(event.target.value))}
-                >
+                <select value={researchLimit} onChange={(event) => setResearchLimit(Number(event.target.value))}>
                   {RESEARCH_EXPORT_LIMITS.map((limitValue) => (
                     <option key={limitValue} value={limitValue}>
                       最多 {limitValue} {activeResearchMeta.unit}
@@ -751,23 +586,20 @@ export function ExportManagement() {
 
               <label className="tokenField">
                 文件格式
-                <select
-                  value={researchFormat}
-                  onChange={(event) => setResearchFormat(event.target.value as ResearchExportFormat)}
-                >
-                  <option value="csv">CSV（Excel UTF-8 BOM）</option>
-                  <option value="json">JSON（结构化研究数组）</option>
+                <select value={researchFormat} onChange={(event) => setResearchFormat(event.target.value as ResearchExportFormat)}>
+                  <option value="csv">CSV（Excel 直接打开）</option>
+                  <option value="json">JSON（结构化数组）</option>
                 </select>
               </label>
             </div>
 
             <label className="tokenField">
-              指定用户 ID（可选）
+              按指定参与者编号筛选（可选）
               <input
                 type="text"
                 value={researchUserId}
                 onChange={(event) => setResearchUserId(event.target.value)}
-                placeholder="留空则导出全部研究授权参与者"
+                placeholder="留空则导出全部授权参与者"
               />
             </label>
 
@@ -777,7 +609,7 @@ export function ExportManagement() {
                 checked={researchHighRiskConfirmed}
                 onChange={(event) => setResearchHighRiskConfirmed(event.target.checked)}
               />
-              高风险记录二次确认（若后端返回高风险确认提示，勾选后继续）
+              高风险记录二次确认（当导出结果命中高风险标记时需勾选）
             </label>
 
             <div className="dashboardActions exportActions">
@@ -787,7 +619,7 @@ export function ExportManagement() {
                 onClick={() => void previewResearchExport()}
                 disabled={researchState.status === "loading"}
               >
-                {researchState.status === "loading" ? "读取中..." : "预览科研导出"}
+                {researchState.status === "loading" ? "读取中..." : "预览前几行"}
               </button>
               <button
                 className="primaryButton"
@@ -803,39 +635,160 @@ export function ExportManagement() {
             </div>
           </section>
 
-          <section className="detailPanel" aria-label="科研宽表与脱敏文本导出详情">
+          <section className="detailPanel" aria-label="科研导出预览">
             <div className="sectionTitleRow">
-              <h3>同步导出详情与预览</h3>
+              <h3>预览与口径</h3>
               <span className="countBadge">{researchFormat.toUpperCase()}</span>
             </div>
             <div className="detailContent">
               <DetailRow label="导出类型" value={activeResearchMeta.label} />
-              <DetailRow label="认证方式" value="当前登录账号（Bearer 会话）" />
-              <DetailRow label="确认参数" value={researchType === "texts" ? "confirm_raw_text=1" : "默认脱敏无原文"} />
-              <DetailRow label="请求地址" value={researchExportUrl} />
+              <DetailRow label="认证方式" value="当前已登录的研究账号" />
+              <DetailRow label="隐私脱敏口径" value={researchType === "texts" ? "自动遮盖联系方式与证件号，需人工二次核查" : "默认匿名化，不含自由原文"} />
               {researchCatalogNote ? <p className="muted">{researchCatalogNote}</p> : null}
-              <section className="guidanceBox" aria-label="科研导出预览">
-                <h4>导出内容预览</h4>
+              <section className="guidanceBox" aria-label="科研预览内容">
+                <h4>导出预览</h4>
                 {researchState.previewText ? (
                   <pre className="csvPreview">{researchState.previewText}</pre>
                 ) : (
-                  <p>点击“预览科研导出”可先核对表头与前几行脱敏结构，确认无误后再下载文件。</p>
+                  <p>点击「预览前几行」可先核对表头与脱敏字段结构，确认后再下载文件。</p>
                 )}
               </section>
             </div>
           </section>
         </div>
       </section>
-    </section>
-  );
-}
 
-function MetricCard({ label, value }: { label: string; value: string | number }) {
-  return (
-    <article className="metricCard">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </article>
+      <section className="guidanceBox" aria-label="常规业务数据表导出" style={{ marginTop: "20px" }}>
+        <div className="sectionTitleRow">
+          <div>
+            <h2>常规业务数据表导出</h2>
+            <p className="rdScopeFootnote">按模块导出目标、情绪记录、练习打卡、周报或变量词典 CSV。</p>
+          </div>
+          <span className="countBadge">共 {ADMIN_EXPORT_TYPES.length} 类</span>
+        </div>
+
+        <div className={`status compact ${state.status}`} style={{ marginTop: "10px" }}>
+          {state.message}
+        </div>
+
+        <div className="dashboardGrid goalsGrid" style={{ marginTop: "16px" }}>
+          <section className="listPanel" aria-label="常规导出设置">
+            <label className="tokenField">
+              数据表类型
+              <select value={exportType} onChange={(event) => setExportType(event.target.value as ExportType)}>
+                {ADMIN_EXPORT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {EXPORT_TYPE_LABELS[type] || type}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <p className="muted">{selectedNote}</p>
+
+            <label className="tokenField">
+              按参与者编号筛选（可选）
+              <input
+                type="text"
+                value={canFilterByUser ? userId : ""}
+                disabled={!canFilterByUser}
+                onChange={(event) => setUserId(event.target.value)}
+                placeholder={canFilterByUser ? "留空则导出全部授权记录" : "当前类型不按参与者筛选"}
+              />
+            </label>
+
+            {canFilterByModule ? (
+              <label className="tokenField">
+                模块类型筛选（可选）
+                <input
+                  type="text"
+                  value={moduleType}
+                  onChange={(event) => setModuleType(event.target.value)}
+                  placeholder="例如 student_profile"
+                />
+              </label>
+            ) : null}
+
+            {needsHighRiskConfirmation ? (
+              <label className="tokenField inlineCheck">
+                <input
+                  type="checkbox"
+                  checked={highRiskConfirmed}
+                  onChange={(event) => setHighRiskConfirmed(event.target.checked)}
+                />
+                确认本次导出可能包含高风险标记记录（不含自由文本原文）。
+              </label>
+            ) : null}
+
+            <div className="dashboardActions exportActions">
+              <button className="secondaryButton" type="button" onClick={() => void previewExport()} disabled={state.status === "loading"}>
+                预览 CSV
+              </button>
+              <button className="primaryButton" type="button" onClick={() => void saveExport()} disabled={state.status === "loading"}>
+                下载 CSV
+              </button>
+            </div>
+          </section>
+
+          <section className="detailPanel" aria-label="常规导出预览">
+            <div className="sectionTitleRow">
+              <h3>数据表预览</h3>
+              <span className="countBadge">{EXPORT_TYPE_LABELS[exportType] || exportType}</span>
+            </div>
+            <div className="detailContent">
+              <DetailRow label="数据表" value={EXPORT_TYPE_LABELS[exportType] || exportType} />
+              <DetailRow label="说明" value={selectedNote} />
+              <section className="guidanceBox" aria-label="CSV 预览">
+                <h4>前 7 行脱敏预览</h4>
+                {state.previewText ? (
+                  <pre className="csvPreview">{state.previewText}</pre>
+                ) : (
+                  <p>点击「预览 CSV」查看字段结构；自由文本字段在预览中自动隐藏。</p>
+                )}
+              </section>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      {exportHistory ? (
+        <section className="guidanceBox" aria-label="最近导出审计记录" style={{ marginTop: "20px" }}>
+          <div className="sectionTitleRow">
+            <h2>最近导出审计记录</h2>
+            <span className="countBadge">累计 {exportHistory.total_count} 次</span>
+          </div>
+          {exportHistory.items.length > 0 ? (
+            <table className="rdExportTable" style={{ marginTop: "10px" }}>
+              <thead>
+                <tr>
+                  <th>导出时间</th>
+                  <th>数据类型</th>
+                  <th>导出条数</th>
+                  <th>操作人</th>
+                  <th>内容范围</th>
+                </tr>
+              </thead>
+              <tbody>
+                {exportHistory.items.map((record) => (
+                  <tr key={record.id}>
+                    <td>{formatTime(record.created_at)}</td>
+                    <td>{EXPORT_TYPE_LABELS[record.export_type] || record.export_type}</td>
+                    <td>{record.row_count} 行</td>
+                    <td>{record.actor_label}</td>
+                    <td>
+                      {record.raw_text_included ? "脱敏原文" : "结构化数据"}
+                      {record.contains_high_risk ? "（含高风险标记）" : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="emptyState">暂无导出记录。</p>
+          )}
+        </section>
+      ) : null}
+    </section>
   );
 }
 

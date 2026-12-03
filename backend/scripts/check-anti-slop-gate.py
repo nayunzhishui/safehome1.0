@@ -23,7 +23,6 @@ MP_SRC = ROOT / "apps" / "miniprogram"
 # Internal-only researcher/admin pages where statistical/clinical/audit terms are legitimate.
 WEB_INTERNAL_ONLY_FILES = {
     "AdminDashboard.tsx",
-    "AiQaSandboxPage.tsx",
     "CardsManagement.tsx",
     "CheckinsManagement.tsx",
     "CommerceOrdersManagement.tsx",
