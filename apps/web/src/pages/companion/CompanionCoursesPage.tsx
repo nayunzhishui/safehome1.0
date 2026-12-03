@@ -499,22 +499,18 @@ export function CompanionCoursesPage() {
 
   return (
     <CompanionShell
-      title="主题短课与分节引导书写"
-      subtitle="5 门主题短课与 3 个分节书写项目，第 1 节可直接试读。"
+      title="主题短课"
     >
       <div className="cp-crs">
         {showSupportFirst ? (
           <section className="cp-banner-safety" role="alert">
             <h3>先优先照顾好你和孩子的安全</h3>
             <p>
-              系统检测到近期记录中有需要优先关注的支持信号。所有课程和书写练习都可以随时停下，请先联系身边可信赖的人、当地紧急服务或官方援助热线。
+              系统检测到近期记录中有需要优先关注的支持信号。所有课程和书写练习都可以随时停下，请先联系身边可信赖的人或官方援助热线。
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-danger" to="/emergency">
                 打开紧急求助（12356 / 120 / 110 / 12338）
-              </AppLink>
-              <AppLink className="cp-btn cp-btn-outline" to="/companion/supervision">
-                提交人工督导关注
               </AppLink>
             </div>
           </section>
@@ -580,7 +576,7 @@ export function CompanionCoursesPage() {
                 </span>
               </div>
 
-              {courses.map((course, idx) => {
+              {courses.map((course) => {
                 const isSelected = course.id === selectedCourseId;
                 const prog = progressByCourse[course.id];
                 const isDone = prog?.status === "completed";
@@ -598,22 +594,18 @@ export function CompanionCoursesPage() {
                         updateUrl({ course: course.id });
                       }}
                     >
-                      <div className="cp-row cp-row-tight">
-                        <span className="cp-crs-tag">第 {idx + 1} 门</span>
-                        {course.theme ? (
-                          <span className="cp-crs-tag cp-crs-tag--muted">{course.theme}</span>
-                        ) : null}
+                      <div className="cp-row-between">
+                        <strong className="cp-crs-node-title">{course.title}</strong>
                         {isDone ? (
-                          <span className="cp-crs-tag cp-crs-tag--done">已读完 ✓</span>
+                          <span className="cp-crs-tag cp-crs-tag--done">已读完</span>
                         ) : prog ? (
                           <span className="cp-crs-tag cp-crs-tag--warm">
-                            已读 {prog.completed_section_count}/{course.section_count}
+                            {prog.completed_section_count}/{course.section_count}
                           </span>
                         ) : null}
                       </div>
-                      <strong className="cp-crs-node-title">{course.title}</strong>
                       <span className="cp-help">
-                        {course.section_count} 节，约 {course.duration_minutes || 25} 分钟
+                        {course.section_count} 节，约 {course.duration_minutes || 16} 分钟
                       </span>
                     </button>
 
@@ -635,7 +627,7 @@ export function CompanionCoursesPage() {
                               {locked ? (
                                 <span className="cp-crs-tag cp-crs-tag--warm">完整版</span>
                               ) : sec.free_preview ? (
-                                <span className="cp-crs-tag cp-crs-tag--muted">免费试读</span>
+                                <span className="cp-crs-tag cp-crs-tag--muted">试读</span>
                               ) : null}
                             </button>
                           );
@@ -656,40 +648,15 @@ export function CompanionCoursesPage() {
               ) : (
                 <>
                   <header className="cp-stack-sm">
-                    <div className="cp-row cp-row-tight">
-                      {courseDetail.theme ? (
-                        <span className="cp-crs-tag">{courseDetail.theme}</span>
-                      ) : null}
-                      <span className="cp-crs-tag cp-crs-tag--muted">
-                        共 {courseDetail.sections.length} 节，约 {courseDetail.duration_minutes || 25} 分钟
-                      </span>
-                    </div>
                     <h2 className="cp-crs-reader-title">{courseDetail.title}</h2>
-                    {courseDetail.scene ? (
-                      <p className="cp-help">适用场景：{courseDetail.scene}</p>
-                    ) : null}
+                    <span className="cp-help">
+                      共 {courseDetail.sections.length} 节轻讲义，约 {courseDetail.duration_minutes || 16} 分钟
+                    </span>
                   </header>
 
-                  {/* Learning objectives & core concept */}
-                  {courseDetail.core_concept || (courseDetail.learning_objectives?.length ?? 0) > 0 ? (
-                    <div className="cp-crs-card cp-crs-card--accent">
-                      {courseDetail.core_concept ? (
-                        <div className="cp-stack-xs">
-                          <h3 className="cp-crs-subheading">本门核心理念</h3>
-                          <p className="cp-copy-body">{courseDetail.core_concept}</p>
-                        </div>
-                      ) : null}
-                      {courseDetail.learning_objectives && courseDetail.learning_objectives.length > 0 ? (
-                        <div className="cp-stack-xs">
-                          <h3 className="cp-crs-subheading">学完后你能带走什么</h3>
-                          <ul className="cp-crs-list">
-                            {courseDetail.learning_objectives.map((obj, idx) => (
-                              <li key={idx}>{obj}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ) : null}
-                    </div>
+                  {/* Learning objectives & core concept folded lightly */}
+                  {courseDetail.core_concept ? (
+                    <p className="cp-copy-body cp-crs-lead">{courseDetail.core_concept}</p>
                   ) : null}
 
                   {/* Current Section Content */}
@@ -751,19 +718,10 @@ export function CompanionCoursesPage() {
 
                       {isSectionLocked ? (
                         <div className="cp-crs-card cp-crs-card--warm">
-                          <h4 className="cp-crs-subheading">本节属于完整短课权益章节</h4>
+                          <h4 className="cp-crs-subheading">本节为后续微课章节</h4>
                           <p className="cp-copy-soft">
-                            当前账号尚未开通「完整短课」权益，该权益包含在「4
-                            周心安处陪伴方案」中。你可以先完整阅读每门课第 1 节免费试读讲义与全部 64
-                            张双版知识卡、19 篇陪伴故事及 250 句说法库。
+                            当前每门短课已开放第 1 节试读，其余章节将在完整微课上线后开放。你可以先使用全部 84 张练习卡、64 张双版知识卡与 19 篇陪伴故事。
                           </p>
-                          {!showSupportFirst ? (
-                            <div>
-                              <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/companion/growth?tab=plan">
-                                查看 4 周心安处陪伴方案状态
-                              </AppLink>
-                            </div>
-                          ) : null}
                         </div>
                       ) : (
                         <>
