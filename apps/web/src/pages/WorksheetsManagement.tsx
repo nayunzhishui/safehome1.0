@@ -2,7 +2,6 @@ import { PageHeader, DetailSection } from "../components/WebUi";
 import { useEffect, useMemo, useState } from "react";
 
 import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
-import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
 import type { AdminWorksheet, AdminWorksheetInput } from "../../../../shared/types/api";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
@@ -54,7 +53,6 @@ function formFromWorksheet(item: AdminWorksheet): AdminWorksheetInput {
 }
 
 export function WorksheetsManagement() {
-  const [adminToken, setAdminToken] = useState(getStoredAdminToken);
   const [worksheets, setWorksheets] = useState<AdminWorksheet[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [form, setForm] = useState<AdminWorksheetInput>(emptyForm);
@@ -68,7 +66,7 @@ export function WorksheetsManagement() {
     setStatus("loading");
     setMessage("正在读取数据库中的测评题库。");
     try {
-      const response = await api.listAdminWorksheets(adminToken.trim());
+      const response = await api.listAdminWorksheets();
       setWorksheets(response.items);
       const nextSelected = selectedId || response.items[0]?.id || "";
       setSelectedId(nextSelected);
@@ -136,8 +134,8 @@ export function WorksheetsManagement() {
 
     try {
       const saved = selected
-        ? await api.updateAdminWorksheet(selected.id, payload, adminToken.trim())
-        : await api.createAdminWorksheet(payload, adminToken.trim());
+        ? await api.updateAdminWorksheet(selected.id, payload)
+        : await api.createAdminWorksheet(payload);
       setSelectedId(saved.id);
       setForm(formFromWorksheet(saved));
       await loadWorksheets();
@@ -154,7 +152,7 @@ export function WorksheetsManagement() {
     setStatus("loading");
     setMessage("正在隐藏该测评。");
     try {
-      const saved = await api.disableAdminWorksheet(selected.id, adminToken.trim());
+      const saved = await api.disableAdminWorksheet(selected.id);
       setForm(formFromWorksheet(saved));
       await loadWorksheets();
       setStatus("success");
@@ -187,20 +185,6 @@ export function WorksheetsManagement() {
 
       <div className={`status ${status}`}>{message}</div>
 
-      <section className="guidanceBox" aria-label="后台令牌">
-        <label className="tokenField">
-          后台令牌
-          <input
-            type="password"
-            value={adminToken}
-            onChange={(event) => {
-              setAdminToken(event.target.value);
-              setStoredAdminToken(event.target.value);
-            }}
-            placeholder="请输入 X-Admin-Token"
-          />
-        </label>
-      </section>
 
       <div className="metricGrid" aria-label="题库状态">
         <MetricCard label="数据库测评" value={worksheets.length} />

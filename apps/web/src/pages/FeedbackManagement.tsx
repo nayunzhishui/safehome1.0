@@ -2,7 +2,6 @@ import { PageHeader, DetailSection } from "../components/WebUi";
 import { useMemo, useState } from "react";
 
 import { SafeHomeApiClient } from "../services/safehomeApi";
-import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
 import { displayRisk } from "../utils/displayLabels";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
@@ -137,7 +136,6 @@ export function FeedbackManagement() {
     message: "点击读取，可以通过当前 CSV 导出接口查看已生成的反馈结果。",
     feedback: [],
   });
-  const [adminToken, setAdminToken] = useState(getStoredAdminToken);
 
   const selectedFeedback = useMemo(() => {
     return state.feedback.find((item) => item.id === state.selectedId) ?? state.feedback[0];
@@ -157,16 +155,6 @@ export function FeedbackManagement() {
   );
 
   async function loadFeedback() {
-    const token = adminToken.trim();
-    if (!token) {
-      setState((current) => ({
-        ...current,
-        status: "error",
-        message: "请先填写后台导出令牌。",
-      }));
-      return;
-    }
-
     setState((current) => ({
       ...current,
       status: "loading",
@@ -174,7 +162,7 @@ export function FeedbackManagement() {
     }));
 
     try {
-      const blob = await api.downloadAdminExport({ type: "feedback", adminToken: token });
+      const blob = await api.downloadAdminExport({ type: "feedback" });
       const text = await blob.text();
       const feedback = parseCsv(text);
       setState({
@@ -187,7 +175,7 @@ export function FeedbackManagement() {
       setState((current) => ({
         ...current,
         status: "error",
-        message: error instanceof Error ? error.message : "读取失败，请确认 backend 是否已启动，令牌是否正确。",
+        message: error instanceof Error ? error.message : "读取失败，请确认当前账号已登录并具备查看权限。",
       }));
     }
   }
@@ -210,16 +198,6 @@ export function FeedbackManagement() {
         </div>
       </PageHeader>
 
-      <label className="tokenField">
-        后台导出令牌
-        <input
-          value={adminToken}
-          onChange={(event) => {
-            setAdminToken(event.target.value);
-            setStoredAdminToken(event.target.value);
-          }}
-        />
-      </label>
 
       <div className={`status ${state.status}`}>{state.message}</div>
 

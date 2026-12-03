@@ -1,7 +1,6 @@
 import { PageHeader } from "../components/WebUi";
 import { useEffect, useMemo, useState } from "react";
 
-import { getStoredAdminToken } from "../services/adminToken";
 import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
 import type {
   PrivacyHandlingScope,
@@ -67,14 +66,13 @@ export function PrivacyRequestsManagement() {
     setLoading(true);
     try {
       const result = await safeHomeApi.listPrivacyRequestsForReview(
-        { status: statusFilter || undefined, page: 1, page_size: 100 },
-        getStoredAdminToken().trim(),
+        { status: statusFilter || undefined, page: 1, page_size: 100 }
       );
       setItems(result.items);
       const nextId = preferredId || (result.items.some((item) => item.id === selectedId) ? selectedId : result.items[0]?.id || "");
       setSelectedId(nextId);
       if (nextId) {
-        const detail = await safeHomeApi.getPrivacyRequestForReview(nextId, getStoredAdminToken().trim());
+        const detail = await safeHomeApi.getPrivacyRequestForReview(nextId);
         setSelected(detail);
         setSelectedScopes(detail.request.handling_scope || []);
         setPreview(null);
@@ -95,7 +93,7 @@ export function PrivacyRequestsManagement() {
     setSelectedId(requestId);
     setLoading(true);
     try {
-      const detail = await safeHomeApi.getPrivacyRequestForReview(requestId, getStoredAdminToken().trim());
+      const detail = await safeHomeApi.getPrivacyRequestForReview(requestId);
       setSelected(detail);
       setSelectedScopes(detail.request.handling_scope || []);
       setPreview(null);
@@ -127,8 +125,7 @@ export function PrivacyRequestsManagement() {
           scope: selectedScopes,
           note: note.trim(),
           idempotency_key: idempotencyKey(selectedRequest.id, action),
-        },
-        getStoredAdminToken().trim(),
+        }
       );
       setSelected(detail);
       setSelectedScopes(detail.request.handling_scope || []);
@@ -150,7 +147,7 @@ export function PrivacyRequestsManagement() {
     if (!selectedRequest || selectedRequest.status !== "processing") return;
     setSaving(true);
     try {
-      const result = await safeHomeApi.previewPrivacyRequest(selectedRequest.id, getStoredAdminToken().trim());
+      const result = await safeHomeApi.previewPrivacyRequest(selectedRequest.id);
       setPreview(result);
       setMessage(`范围预览已生成：${result.total_affected}条记录可能受影响。`);
     } catch (error) {
@@ -168,8 +165,7 @@ export function PrivacyRequestsManagement() {
     try {
       const result = await safeHomeApi.executePrivacyRequest(
         selectedRequest.id,
-        { dry_run: dryRun, expected_version: preview.request_version, idempotency_key: idempotencyKey(selectedRequest.id, dryRun ? "dry-run" : "execute") },
-        getStoredAdminToken().trim(),
+        { dry_run: dryRun, expected_version: preview.request_version, idempotency_key: idempotencyKey(selectedRequest.id, dryRun ? "dry-run" : "execute") }
       );
       const completionMessage = dryRun ? `Dry-run完成：预计影响${result.result.would_affect ?? preview.total_affected}条，未修改数据。` : `执行完成，证明哈希：${result.execution.proof_hash || "未返回"}`;
       await loadList(selectedRequest.id);
@@ -187,8 +183,7 @@ export function PrivacyRequestsManagement() {
     try {
       await safeHomeApi.approvePrivacyExecution(
         selectedRequest.id,
-        { scope_hash: preview.scope_hash, policy_version: preview.policy_version, idempotency_key: idempotencyKey(selectedRequest.id, "approve") },
-        getStoredAdminToken().trim(),
+        { scope_hash: preview.scope_hash, policy_version: preview.policy_version, idempotency_key: idempotencyKey(selectedRequest.id, "approve") }
       );
       setMessage("已记录本人对当前范围和策略版本的批准；生产仍需不同人员双重批准。 ");
       await openRequest(selectedRequest.id);

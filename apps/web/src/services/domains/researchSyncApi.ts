@@ -272,7 +272,6 @@ export interface ResearchExportParams {
   confirm_high_risk?: boolean;
   confirm_raw_text?: boolean;
   confirm_text_export?: boolean;
-  adminToken?: string;
   format?: ResearchExportFormat;
 }
 
@@ -317,11 +316,6 @@ export interface ChangeStaffRoleResult {
   changed: boolean;
 }
 
-function adminTokenHeaders(adminToken?: string): Record<string, string> {
-  const trimmed = (adminToken || "").trim();
-  return trimmed ? { "X-Admin-Token": trimmed } : {};
-}
-
 export function formatResearchSyncError(error: unknown, fallback: string): string {
   if (error instanceof DomainApiError) {
     return error.requestId ? `${error.message}（请求编号：${error.requestId}）` : error.message;
@@ -334,27 +328,23 @@ export function formatResearchSyncError(error: unknown, fallback: string): strin
 
 export async function getGroupInsights(
   windowDays: GroupInsightsWindow = 90,
-  adminToken = "",
 ): Promise<GroupInsightsPayload> {
   const query = new URLSearchParams({ window_days: String(windowDays) });
   return requestDomainJson<GroupInsightsPayload>(
     `/api/research/group-insights?${query.toString()}`,
     {
       method: "GET",
-      headers: adminTokenHeaders(adminToken),
       fallbackMessage: "群体趋势洞察暂时无法读取，请稍后重试。",
     },
   );
 }
 
 export async function listAssessmentCatalog(
-  adminToken = "",
 ): Promise<ResearchAssessmentCatalogItem[]> {
   const payload = await requestDomainJson<{ items?: ResearchAssessmentCatalogItem[] }>(
     "/api/research/assessment-catalog",
     {
       method: "GET",
-      headers: adminTokenHeaders(adminToken),
       fallbackMessage: "可发放量表目录暂时无法读取。",
     },
   );
@@ -364,7 +354,6 @@ export async function listAssessmentCatalog(
 export async function getParticipantAssessmentDetail(
   userId: string,
   resultId: string,
-  adminToken = "",
 ): Promise<ParticipantAssessmentDetail> {
   const safeUserId = encodeURIComponent(userId.trim());
   const safeResultId = encodeURIComponent(resultId.trim());
@@ -372,7 +361,6 @@ export async function getParticipantAssessmentDetail(
     `/api/research/participants/${safeUserId}/assessments/${safeResultId}`,
     {
       method: "GET",
-      headers: adminTokenHeaders(adminToken),
       fallbackMessage: "该次测评逐题明细暂时无法读取。",
     },
   );
@@ -380,14 +368,12 @@ export async function getParticipantAssessmentDetail(
 
 export async function listParticipantAssessmentInvitations(
   userId: string,
-  adminToken = "",
 ): Promise<AssessmentInvitationItem[]> {
   const safeUserId = encodeURIComponent(userId.trim());
   const payload = await requestDomainJson<{ items?: AssessmentInvitationItem[] }>(
     `/api/research/participants/${safeUserId}/assessment-invitations`,
     {
       method: "GET",
-      headers: adminTokenHeaders(adminToken),
       fallbackMessage: "量表邀请记录暂时无法读取。",
     },
   );
@@ -397,14 +383,12 @@ export async function listParticipantAssessmentInvitations(
 export async function sendParticipantAssessmentInvitation(
   userId: string,
   worksheetId: string,
-  adminToken = "",
 ): Promise<SentAssessmentInvitation> {
   const safeUserId = encodeURIComponent(userId.trim());
   return requestDomainJson<SentAssessmentInvitation>(
     `/api/research/participants/${safeUserId}/assessment-invitations`,
     {
       method: "POST",
-      headers: adminTokenHeaders(adminToken),
       body: { worksheet_id: worksheetId.trim() },
       fallbackMessage: "发送定向量表邀请失败，请稍后重试。",
     },
@@ -540,7 +524,6 @@ export async function fetchResearchExport(
   const headers: Record<string, string> = {
     Accept: "text/csv, application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...adminTokenHeaders(params.adminToken),
   };
 
   let response: Response;

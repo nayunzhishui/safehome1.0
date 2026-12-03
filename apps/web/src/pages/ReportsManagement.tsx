@@ -2,7 +2,6 @@ import { PageHeader, SectionNavigation, DetailSection } from "../components/WebU
 import { useMemo, useState } from "react";
 
 import { SafeHomeApiClient } from "../services/safehomeApi";
-import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
 import type { AssessmentResult, Checkin, RiskLevel } from "../../../../shared/types/api";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
@@ -194,7 +193,6 @@ export function ReportsManagement() {
     profileResults: [],
     checkins: [],
   });
-  const [adminToken, setAdminToken] = useState(getStoredAdminToken);
 
   const selectedReport = useMemo(() => {
     return state.reports.find((item) => item.id === state.selectedId) ?? state.reports[0];
@@ -209,16 +207,6 @@ export function ReportsManagement() {
   const trendSuggestion = buildTrendSuggestion(studentProfiles, state.checkins);
 
   async function loadReports() {
-    const token = adminToken.trim();
-    if (!token) {
-      setState((current) => ({
-        ...current,
-        status: "error",
-        message: "请先填写后台导出令牌。",
-      }));
-      return;
-    }
-
     setState((current) => ({
       ...current,
       status: "loading",
@@ -227,7 +215,7 @@ export function ReportsManagement() {
 
     try {
       const [blob, profileResults, checkins] = await Promise.all([
-        api.downloadAdminExport({ type: "reports", adminToken: token }),
+        api.downloadAdminExport({ type: "reports" }),
         api.listAssessmentResults({ limit: 100 }),
         api.listCheckins({ limit: 100 }),
       ]);
@@ -245,7 +233,7 @@ export function ReportsManagement() {
       setState((current) => ({
         ...current,
         status: "error",
-        message: error instanceof Error ? error.message : "读取失败，请确认 backend 是否已启动，令牌是否正确。",
+        message: error instanceof Error ? error.message : "读取失败，请确认当前账号已登录并具备查看权限。",
       }));
     }
   }
@@ -269,16 +257,6 @@ export function ReportsManagement() {
       </PageHeader>
       <SectionNavigation items={[{"id":"web-reportsmanagement-1","label":"报告边界"},{"id":"web-reportsmanagement-2","label":"趋势增强"},{"id":"web-reportsmanagement-3","label":"周报列表"}]} />
 
-      <label className="tokenField">
-        后台导出令牌
-        <input
-          value={adminToken}
-          onChange={(event) => {
-            setAdminToken(event.target.value);
-            setStoredAdminToken(event.target.value);
-          }}
-        />
-      </label>
 
       <div className={`status ${state.status}`}>{state.message}</div>
 

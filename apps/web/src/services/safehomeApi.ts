@@ -206,7 +206,6 @@ import type {
   UserMessage,
   WeeklyReport,
 } from "../../../../shared/types/api";
-import { getStoredAdminToken } from "./adminToken";
 import type { AuthUser } from "./authState";
 import { clearPendingLogout, getPendingLogout, getStoredAuthUser, getToken } from "./authState";
 import { clearAnonymousUserId, getAnonymousUserId } from "./userIdentity";
@@ -275,7 +274,7 @@ export async function copySafeHomeErrorDiagnostic(error: SafeHomeApiError): Prom
 
 export function formatSafeHomeError(error: unknown, fallback: string): string {
   if (error instanceof SafeHomeApiError && error.status === 401 && error.code === "admin_unauthorized") {
-    return "后台令牌缺失或无效。请使用当前部署环境提供的后台令牌。";
+    return "需要先登录具备研究者、督导或管理员权限的账号，或重新登录。";
   }
   return error instanceof Error ? error.message : fallback;
 }
@@ -525,18 +524,15 @@ export class SafeHomeApiClient {
     });
   }
 
-  listDiaries(params: { user_id?: string; limit?: number } = {}, adminToken?: string): Promise<ListResponse<EmotionDiary>> {
-    const query = adminToken ? params : this.withDefaultUserParam(params);
-    return this.requestData<ListResponse<EmotionDiary>>(this.withQuery(API_ENDPOINTS.diaries, query), {
-      headers: this.adminHeaders(adminToken),
-    });
+  listDiaries(params: { user_id?: string; limit?: number; scope?: "all" | "self"; date?: string } = {}): Promise<ListResponse<EmotionDiary>> {
+    const query = params.scope === "all" ? params : this.withDefaultUserParam(params);
+    return this.requestData<ListResponse<EmotionDiary>>(this.withQuery(API_ENDPOINTS.diaries, query));
   }
 
-  generateFeedback(input: FeedbackGenerateInput, adminToken?: string): Promise<FeedbackResult> {
+  generateFeedback(input: FeedbackGenerateInput): Promise<FeedbackResult> {
     return this.requestData<FeedbackResult>(API_ENDPOINTS.feedbackGenerate, {
       method: "POST",
       body: this.withDefaultUser(input),
-      headers: this.adminHeaders(adminToken),
     });
   }
 
@@ -549,36 +545,23 @@ export class SafeHomeApiClient {
   }
 
   listProfileResults(
-    params: { user_id?: string; round?: number; limit?: number } = {},
-    adminToken?: string,
+    params: { user_id?: string; round?: number; limit?: number } = {}
   ): Promise<ListResponse<StudentProfileRecord>> {
-    return this.requestData<ListResponse<StudentProfileRecord>>(this.withQuery(API_ENDPOINTS.profileResults, params), {
-      headers: this.adminHeaders(adminToken),
-    });
+    return this.requestData<ListResponse<StudentProfileRecord>>(this.withQuery(API_ENDPOINTS.profileResults, params));
   }
 
-  getProfileResult(id: string, adminToken?: string): Promise<StudentProfileRecord> {
-    if (adminToken) {
-      return this.requestData<StudentProfileRecord>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}`, {
-        headers: this.adminHeaders(adminToken),
-      });
-    }
-    return this.requestData<StudentProfileRecord>(
-      this.withQuery(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}`, this.withDefaultUserParam({})),
-    );
+  getProfileResult(id: string): Promise<StudentProfileRecord> {
+    return this.requestData<StudentProfileRecord>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}`);
   }
 
-  listProfileReviews(id: string, adminToken?: string): Promise<ListResponse<ProfileReview>> {
-    return this.requestData<ListResponse<ProfileReview>>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/reviews`, {
-      headers: this.adminHeaders(adminToken),
-    });
+  listProfileReviews(id: string): Promise<ListResponse<ProfileReview>> {
+    return this.requestData<ListResponse<ProfileReview>>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/reviews`);
   }
 
-  createProfileReview(id: string, input: ProfileReviewInput, adminToken?: string): Promise<ProfileReview> {
+  createProfileReview(id: string, input: ProfileReviewInput): Promise<ProfileReview> {
     return this.requestData<ProfileReview>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/review`, {
       method: "POST",
       body: input,
-      headers: this.adminHeaders(adminToken),
     });
   }
 
@@ -589,17 +572,14 @@ export class SafeHomeApiClient {
     });
   }
 
-  listRiskReviews(params: { status?: string; limit?: number } = {}, adminToken?: string): Promise<ListResponse<RiskReviewRecord>> {
-    return this.requestData<ListResponse<RiskReviewRecord>>(this.withQuery(API_ENDPOINTS.riskReview, params), {
-      headers: this.adminHeaders(adminToken),
-    });
+  listRiskReviews(params: { status?: string; limit?: number } = {}): Promise<ListResponse<RiskReviewRecord>> {
+    return this.requestData<ListResponse<RiskReviewRecord>>(this.withQuery(API_ENDPOINTS.riskReview, params));
   }
 
-  updateRiskReview(id: string, input: RiskReviewInput, adminToken?: string): Promise<RiskReviewRecord> {
+  updateRiskReview(id: string, input: RiskReviewInput): Promise<RiskReviewRecord> {
     return this.requestData<RiskReviewRecord>(`${API_ENDPOINTS.riskReview}/${encodeURIComponent(id)}/review`, {
       method: "POST",
       body: input,
-      headers: this.adminHeaders(adminToken),
     });
   }
 
@@ -680,12 +660,9 @@ export class SafeHomeApiClient {
   }
 
   listAdminAssessmentResults(
-    params: { worksheet_id?: string; profile_model_id?: string; limit?: number } = {},
-    adminToken?: string,
+    params: { worksheet_id?: string; profile_model_id?: string; limit?: number } = {}
   ): Promise<ListResponse<AssessmentResult>> {
-    return this.requestData<ListResponse<AssessmentResult>>(this.withQuery(API_ENDPOINTS.adminAssessmentResults, params), {
-      headers: this.adminHeaders(adminToken),
-    });
+    return this.requestData<ListResponse<AssessmentResult>>(this.withQuery(API_ENDPOINTS.adminAssessmentResults, params));
   }
 
   getAssessmentProfilePosition(
@@ -721,7 +698,7 @@ export class SafeHomeApiClient {
     );
   }
 
-  getRelationshipResearchDashboard(_adminToken?: string): Promise<ListResponse<RelationshipPilotEnrollment> & { boundary_notice?: string }> {
+  getRelationshipResearchDashboard(): Promise<ListResponse<RelationshipPilotEnrollment> & { boundary_notice?: string }> {
     return Promise.resolve({
       items: [],
       count: 0,
@@ -796,70 +773,53 @@ export class SafeHomeApiClient {
   }
 
   listResearchParticipants(
-    params: { q?: string; limit?: number; page?: number; page_size?: number } = {},
-    adminToken?: string,
+    params: { q?: string; limit?: number; page?: number; page_size?: number } = {}
   ): Promise<ResearchParticipantPage> {
-    return this.requestData(this.withQuery(API_ENDPOINTS.researchParticipants, params), {
-      headers: this.adminHeaders(adminToken),
-    });
+    return this.requestData(this.withQuery(API_ENDPOINTS.researchParticipants, params));
   }
 
-  getResearchParticipant(userId: string, adminToken?: string): Promise<ResearchParticipantDossier> {
-    return this.requestData(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}`, {
-      headers: this.adminHeaders(adminToken),
-    });
+  getResearchParticipant(userId: string): Promise<ResearchParticipantDossier> {
+    return this.requestData(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}`);
   }
 
   getResearchParticipantModule(
     userId: string,
     moduleKey: ResearchParticipantModuleKey,
-    params: { page?: number; page_size?: number; date_from?: string; date_to?: string; type?: string; status?: string; batch?: string } = {},
-    adminToken?: string,
+    params: { page?: number; page_size?: number; date_from?: string; date_to?: string; type?: string; status?: string; batch?: string } = {}
   ): Promise<ResearchParticipantModulePage> {
     return this.requestData(
       this.withQuery(`${API_ENDPOINTS.researchParticipants}/${encodeURIComponent(userId)}/modules/${encodeURIComponent(moduleKey)}`, params),
-      { headers: this.adminHeaders(adminToken) },
     );
   }
 
-  getResearchOperations(adminToken?: string): Promise<ResearchOperationsSnapshot> {
-    return this.requestData(API_ENDPOINTS.researchOperations, {
-      headers: this.adminHeaders(adminToken),
-    });
+  getResearchOperations(): Promise<ResearchOperationsSnapshot> {
+    return this.requestData(API_ENDPOINTS.researchOperations);
   }
 
   getResearchQueue(
     queue: ResearchQueueType,
-    params: { page?: number; page_size?: number } = {},
-    adminToken?: string,
+    params: { page?: number; page_size?: number } = {}
   ): Promise<ResearchQueuePage> {
-    return this.requestData(this.withQuery(API_ENDPOINTS.researchQueues, { queue, ...params }), {
-      headers: this.adminHeaders(adminToken),
-    });
+    return this.requestData(this.withQuery(API_ENDPOINTS.researchQueues, { queue, ...params }));
   }
 
-  getResearchWorkItem(workItemId: string, adminToken?: string): Promise<ResearchWorkItemDetail> {
-    return this.requestData(`${API_ENDPOINTS.researchWorkItems}/${encodeURIComponent(workItemId)}`, {
-      headers: this.adminHeaders(adminToken),
-    });
+  getResearchWorkItem(workItemId: string): Promise<ResearchWorkItemDetail> {
+    return this.requestData(`${API_ENDPOINTS.researchWorkItems}/${encodeURIComponent(workItemId)}`);
   }
 
   actOnResearchWorkItem(
     workItemId: string,
-    input: ResearchWorkItemActionInput,
-    adminToken?: string,
+    input: ResearchWorkItemActionInput
   ): Promise<ResearchWorkItemActionResult> {
     return this.requestData(`${API_ENDPOINTS.researchWorkItems}/${encodeURIComponent(workItemId)}/actions`, {
       method: "POST",
-      headers: { ...this.adminHeaders(adminToken), "Idempotency-Key": input.idempotency_key },
+      headers: { "Idempotency-Key": input.idempotency_key },
       body: input,
     });
   }
 
-  getResearchWorkItemMetrics(windowDays = 7, adminToken?: string): Promise<ResearchWorkItemMetrics> {
-    return this.requestData(this.withQuery(API_ENDPOINTS.researchWorkItemMetrics, { window_days: windowDays }), {
-      headers: this.adminHeaders(adminToken),
-    });
+  getResearchWorkItemMetrics(windowDays = 7): Promise<ResearchWorkItemMetrics> {
+    return this.requestData(this.withQuery(API_ENDPOINTS.researchWorkItemMetrics, { window_days: windowDays }));
   }
 
   listPrivacyRequests(params: { page?: number; page_size?: number; user_id?: string } = {}): Promise<ListResponse<PrivacyRequest>> {
@@ -883,63 +843,55 @@ export class SafeHomeApiClient {
   }
 
   listPrivacyRequestsForReview(
-    params: { status?: string; page?: number; page_size?: number } = {},
-    adminToken?: string,
+    params: { status?: string; page?: number; page_size?: number } = {}
   ): Promise<ListResponse<PrivacyReviewRequest> & { boundary_notice: string }> {
-    return this.requestData(this.withQuery(API_ENDPOINTS.privacyAdminRequests, params), {
-      headers: this.adminHeaders(adminToken),
-    });
+    return this.requestData(this.withQuery(API_ENDPOINTS.privacyAdminRequests, params));
   }
 
-  getPrivacyRequestForReview(requestId: string, adminToken?: string): Promise<PrivacyReviewDetail> {
-    return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}`, {
-      headers: this.adminHeaders(adminToken),
-    });
+  getPrivacyRequestForReview(requestId: string): Promise<PrivacyReviewDetail> {
+    return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}`);
   }
 
   transitionPrivacyRequest(
     requestId: string,
-    input: { action: PrivacyReviewAction; scope: PrivacyHandlingScope[]; note: string; idempotency_key: string },
-    adminToken?: string,
+    input: { action: PrivacyReviewAction; scope: PrivacyHandlingScope[]; note: string; idempotency_key: string }
   ): Promise<PrivacyReviewDetail> {
     return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/transition`, {
       method: "POST",
-      headers: { ...this.adminHeaders(adminToken), "Idempotency-Key": input.idempotency_key },
+      headers: { "Idempotency-Key": input.idempotency_key },
       body: input,
     });
   }
 
-  previewPrivacyRequest(requestId: string, adminToken?: string): Promise<PrivacyScopePreview> {
-    return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/preview`, {
-      headers: this.adminHeaders(adminToken),
-    });
+  previewPrivacyRequest(requestId: string): Promise<PrivacyScopePreview> {
+    return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/preview`);
   }
 
-  approvePrivacyExecution(requestId: string, input: { scope_hash: string; policy_version: string; idempotency_key: string }, adminToken?: string) {
+  approvePrivacyExecution(requestId: string, input: { scope_hash: string; policy_version: string; idempotency_key: string }) {
     return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/approvals`, {
       method: "POST",
-      headers: { ...this.adminHeaders(adminToken), "Idempotency-Key": input.idempotency_key },
+      headers: { "Idempotency-Key": input.idempotency_key },
       body: input,
     });
   }
 
-  executePrivacyRequest(requestId: string, input: { dry_run: boolean; expected_version: number; idempotency_key: string }, adminToken?: string): Promise<PrivacyExecutionResult> {
+  executePrivacyRequest(requestId: string, input: { dry_run: boolean; expected_version: number; idempotency_key: string }): Promise<PrivacyExecutionResult> {
     return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/execute`, {
       method: "POST",
-      headers: { ...this.adminHeaders(adminToken), "Idempotency-Key": input.idempotency_key },
+      headers: { "Idempotency-Key": input.idempotency_key },
       body: input,
     });
   }
 
-  getRelationshipEnrollment(_id: string, _adminToken?: string): Promise<RelationshipPilotEnrollment> {
+  getRelationshipEnrollment(_id: string): Promise<RelationshipPilotEnrollment> {
     return this.retiredEndpoint("relationship-pilot.enrollment");
   }
 
-  getRelationshipReport(_id: string, _adminToken?: string): Promise<RelationshipScreeningReport> {
+  getRelationshipReport(_id: string): Promise<RelationshipScreeningReport> {
     return this.retiredEndpoint("relationship-pilot.report");
   }
 
-  confirmRelationshipReport(_id: string, _adminToken?: string): Promise<RelationshipScreeningReport> {
+  confirmRelationshipReport(_id: string): Promise<RelationshipScreeningReport> {
     return this.retiredEndpoint("relationship-pilot.report-confirm");
   }
 
@@ -952,17 +904,16 @@ export class SafeHomeApiClient {
       suggested_assessment_questions?: string[];
       recommended_project_tasks?: string[];
       boundary_notice?: string;
-    },
-    _adminToken?: string,
+    }
   ): Promise<RelationshipScreeningReport> {
     return this.retiredEndpoint("relationship-pilot.report-update");
   }
 
-  sendRelationshipReport(_id: string, _adminToken?: string): Promise<UserMessage> {
+  sendRelationshipReport(_id: string): Promise<UserMessage> {
     return this.retiredEndpoint("relationship-pilot.report-send");
   }
 
-  createRelationshipResearchNote(_id: string, _note: string, _adminToken?: string): Promise<Record<string, unknown>> {
+  createRelationshipResearchNote(_id: string, _note: string): Promise<Record<string, unknown>> {
     return this.retiredEndpoint("relationship-pilot.research-note");
   }
 
@@ -992,40 +943,34 @@ export class SafeHomeApiClient {
     return this.absoluteUrl(this.withQuery(API_ENDPOINTS.adminExport, params));
   }
 
-  updateContentReview(input: ContentReviewUpdateInput, adminToken?: string): Promise<ContentReviewUpdateResult> {
+  updateContentReview(input: ContentReviewUpdateInput): Promise<ContentReviewUpdateResult> {
     return this.requestData<ContentReviewUpdateResult>(API_ENDPOINTS.contentReviewUpdate, {
       method: "POST",
       body: input,
-      headers: this.adminHeaders(adminToken),
     });
   }
 
-  listAdminWorksheets(adminToken?: string): Promise<ListResponse<AdminWorksheet>> {
-    return this.requestData<ListResponse<AdminWorksheet>>(API_ENDPOINTS.adminWorksheets, {
-      headers: this.adminHeaders(adminToken),
-    });
+  listAdminWorksheets(): Promise<ListResponse<AdminWorksheet>> {
+    return this.requestData<ListResponse<AdminWorksheet>>(API_ENDPOINTS.adminWorksheets);
   }
 
-  createAdminWorksheet(input: AdminWorksheetInput, adminToken?: string): Promise<AdminWorksheet> {
+  createAdminWorksheet(input: AdminWorksheetInput): Promise<AdminWorksheet> {
     return this.requestData<AdminWorksheet>(API_ENDPOINTS.adminWorksheets, {
       method: "POST",
       body: input,
-      headers: this.adminHeaders(adminToken),
     });
   }
 
-  updateAdminWorksheet(id: string, input: AdminWorksheetInput, adminToken?: string): Promise<AdminWorksheet> {
+  updateAdminWorksheet(id: string, input: AdminWorksheetInput): Promise<AdminWorksheet> {
     return this.requestData<AdminWorksheet>(`${API_ENDPOINTS.adminWorksheets}/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: input,
-      headers: this.adminHeaders(adminToken),
     });
   }
 
-  disableAdminWorksheet(id: string, adminToken?: string): Promise<AdminWorksheet> {
+  disableAdminWorksheet(id: string): Promise<AdminWorksheet> {
     return this.requestData<AdminWorksheet>(`${API_ENDPOINTS.adminWorksheets}/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      headers: this.adminHeaders(adminToken),
     });
   }
 
@@ -1034,8 +979,8 @@ export class SafeHomeApiClient {
     user_id?: string;
     module_type?: string;
     confirm_high_risk?: boolean;
-    adminToken: string;
   }): Promise<Blob> {
+    const authToken = getToken();
     const response = await fetch(
       this.absoluteUrl(
         this.withQuery(API_ENDPOINTS.adminExport, {
@@ -1046,7 +991,7 @@ export class SafeHomeApiClient {
         }),
       ),
       {
-        headers: this.adminHeaders(params.adminToken),
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
       },
     );
 
@@ -1061,7 +1006,7 @@ export class SafeHomeApiClient {
         message = `导出失败：HTTP ${response.status}`;
       }
       if (response.status === 401) {
-        message = "后台令牌缺失或无效。请使用当前部署环境提供的后台令牌。";
+        message = "当前账号未登录或会话已过期，请使用研究者或管理员账号登录后重试。";
       }
       throw new SafeHomeApiError(message, "export_error", response.status);
     }
@@ -1074,48 +1019,48 @@ export class SafeHomeApiClient {
     return { ...input, user_id: userId ?? this.currentDefaultUserId() };
   }
 
-  getContentGovernanceInventory(adminToken?: string): Promise<{ items: ContentGovernanceInventoryItem[]; missing_sources: string[]; import_policy: string }> {
-    return this.requestData(API_ENDPOINTS.contentGovernanceInventory, { headers: this.adminHeaders(adminToken) });
+  getContentGovernanceInventory(): Promise<{ items: ContentGovernanceInventoryItem[]; missing_sources: string[]; import_policy: string }> {
+    return this.requestData(API_ENDPOINTS.contentGovernanceInventory);
   }
 
-  registerContentGovernanceInventory(adminToken?: string): Promise<{ created: number; skipped: number; auto_approved: false }> {
-    return this.requestData(`${API_ENDPOINTS.contentGovernanceInventory}/register`, { method: "POST", headers: this.adminHeaders(adminToken) });
+  registerContentGovernanceInventory(): Promise<{ created: number; skipped: number; auto_approved: false }> {
+    return this.requestData(`${API_ENDPOINTS.contentGovernanceInventory}/register`, { method: "POST" });
   }
 
-  listContentGovernanceVersions(params: { content_type?: string; item_id?: string } = {}, adminToken?: string): Promise<{ items: ContentGovernanceVersion[] }> {
-    return this.requestData(this.withQuery(API_ENDPOINTS.contentGovernanceVersions, params), { headers: this.adminHeaders(adminToken) });
+  listContentGovernanceVersions(params: { content_type?: string; item_id?: string } = {}): Promise<{ items: ContentGovernanceVersion[] }> {
+    return this.requestData(this.withQuery(API_ENDPOINTS.contentGovernanceVersions, params));
   }
 
-  createContentGovernanceDraft(input: ContentGovernanceDraftInput, adminToken?: string): Promise<ContentGovernanceVersion> {
-    return this.requestData(API_ENDPOINTS.contentGovernanceVersions, { method: "POST", body: input, headers: this.adminHeaders(adminToken) });
+  createContentGovernanceDraft(input: ContentGovernanceDraftInput): Promise<ContentGovernanceVersion> {
+    return this.requestData(API_ENDPOINTS.contentGovernanceVersions, { method: "POST", body: input });
   }
 
-  getContentGovernanceVersion(id: string, adminToken?: string): Promise<ContentGovernanceVersion> {
-    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}`, { headers: this.adminHeaders(adminToken) });
+  getContentGovernanceVersion(id: string): Promise<ContentGovernanceVersion> {
+    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}`);
   }
 
-  getContentGovernanceDiff(id: string, adminToken?: string): Promise<ContentGovernanceDiff> {
-    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/diff`, { headers: this.adminHeaders(adminToken) });
+  getContentGovernanceDiff(id: string): Promise<ContentGovernanceDiff> {
+    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/diff`);
   }
 
-  submitContentGovernanceVersion(id: string, adminToken?: string): Promise<ContentGovernanceVersion> {
-    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/submit`, { method: "POST", headers: this.adminHeaders(adminToken) });
+  submitContentGovernanceVersion(id: string): Promise<ContentGovernanceVersion> {
+    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/submit`, { method: "POST" });
   }
 
-  reviewContentGovernanceVersion(id: string, input: { discipline: ContentReviewDiscipline; decision: "approved" | "rejected"; evidence_path: string; note?: string }, adminToken?: string): Promise<ContentGovernanceVersion> {
-    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/reviews`, { method: "POST", body: input, headers: this.adminHeaders(adminToken) });
+  reviewContentGovernanceVersion(id: string, input: { discipline: ContentReviewDiscipline; decision: "approved" | "rejected"; evidence_path: string; note?: string }): Promise<ContentGovernanceVersion> {
+    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/reviews`, { method: "POST", body: input });
   }
 
-  publishContentGovernanceVersion(id: string, input: { confirm_publish: true; expected_hash: string; dependency_impact_confirmed?: boolean; release_reason: string }, adminToken?: string): Promise<Record<string, unknown>> {
-    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/publish`, { method: "POST", body: input, headers: this.adminHeaders(adminToken) });
+  publishContentGovernanceVersion(id: string, input: { confirm_publish: true; expected_hash: string; dependency_impact_confirmed?: boolean; release_reason: string }): Promise<Record<string, unknown>> {
+    return this.requestData(`${API_ENDPOINTS.contentGovernanceVersions}/${encodeURIComponent(id)}/publish`, { method: "POST", body: input });
   }
 
-  changeContentGovernanceRelease(releaseId: string, action: "pause" | "retire" | "restore", input: { confirm_action: true; dependency_impact_confirmed?: boolean; reason?: string }, adminToken?: string): Promise<Record<string, unknown>> {
-    return this.requestData(`/api/content-review/releases/${encodeURIComponent(releaseId)}/${action}`, { method: "POST", body: input, headers: this.adminHeaders(adminToken) });
+  changeContentGovernanceRelease(releaseId: string, action: "pause" | "retire" | "restore", input: { confirm_action: true; dependency_impact_confirmed?: boolean; reason?: string }): Promise<Record<string, unknown>> {
+    return this.requestData(`/api/content-review/releases/${encodeURIComponent(releaseId)}/${action}`, { method: "POST", body: input });
   }
 
-  replayContentGovernance(cases: ContentReplayCase[], adminToken?: string): Promise<ContentReplayResult> {
-    return this.requestData(API_ENDPOINTS.contentGovernanceReplay, { method: "POST", body: { cases }, headers: this.adminHeaders(adminToken) });
+  replayContentGovernance(cases: ContentReplayCase[]): Promise<ContentReplayResult> {
+    return this.requestData(API_ENDPOINTS.contentGovernanceReplay, { method: "POST", body: { cases } });
   }
 
   getAiQaConfig(): Promise<AiQaConfig> {
@@ -2357,11 +2302,6 @@ export class SafeHomeApiClient {
     return getStoredAuthUser()?.id || this.defaultUserId;
   }
 
-  private adminHeaders(adminToken?: string): Record<string, string> {
-    const token = (adminToken || getStoredAdminToken()).trim();
-    return token ? { "X-Admin-Token": token } : {};
-  }
-
   private withQuery(path: string, params: Record<string, string | number | boolean | undefined>): string {
     const search = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
@@ -2429,10 +2369,10 @@ export class SafeHomeApiClient {
       occurredAt: new Date().toISOString(),
     };
     if (!response.ok) {
-      const isAdminRequest = path.startsWith("/api/admin") || Boolean(options.headers?.["X-Admin-Token"]);
+      const isAdminRequest = path.startsWith("/api/admin");
       const message =
         response.status === 401 && isAdminRequest
-          ? "后台令牌缺失或无效。请使用当前部署环境提供的后台令牌。"
+          ? payload?.error?.message ?? "需要先登录具备研究者、督导或管理员权限的账号，或重新登录。"
           : payload?.error?.message ?? (response.status === 401 ? "需要先登录或重新登录。" : "请求失败");
       const code = response.status === 401 && isAdminRequest ? "admin_unauthorized" : payload?.error?.code ?? "http_error";
       throw new SafeHomeApiError(message, code, response.status, diagnostic);

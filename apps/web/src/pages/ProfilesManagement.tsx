@@ -2,7 +2,6 @@ import { PageHeader, DetailSection } from "../components/WebUi";
 import { useEffect, useMemo, useState } from "react";
 
 import { formatSafeHomeError, safeHomeApi as api } from "../services/safehomeApi";
-import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
 import type { ProfileDimension, StudentProfileRecord } from "../../../../shared/types/api";
 
 function parseJson<T>(value: string | null | undefined, fallback: T): T {
@@ -44,7 +43,6 @@ export function ProfilesManagement() {
   const [items, setItems] = useState<StudentProfileRecord[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [selectedDetail, setSelectedDetail] = useState<StudentProfileRecord | null>(null);
-  const [adminToken, setAdminToken] = useState(getStoredAdminToken);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("正在读取学生画像结果...");
 
@@ -61,8 +59,7 @@ export function ProfilesManagement() {
       setStatus("loading");
       setMessage("正在读取学生画像结果...");
       try {
-        const token = getStoredAdminToken().trim();
-        const result = await api.listProfileResults({ limit: 100 }, token);
+        const result = await api.listProfileResults({ limit: 100 });
         const profiles = result.items || [];
         setItems(profiles);
         const selectedProfile = profiles.find((item) => item.id === pathProfileId) ?? profiles[0];
@@ -85,8 +82,7 @@ export function ProfilesManagement() {
         return;
       }
       try {
-        const token = getStoredAdminToken().trim();
-        const detail = await api.getProfileResult(selectedId, token);
+        const detail = await api.getProfileResult(selectedId);
         setSelectedDetail(detail);
       } catch {
         setSelectedDetail(null);
@@ -116,20 +112,6 @@ export function ProfilesManagement() {
         <div className={`status compact ${status}`}>{message}</div>
       </PageHeader>
 
-      <section className="guidanceBox" aria-label="后台令牌">
-        <label className="tokenField">
-          后台令牌
-          <input
-            type="password"
-            value={adminToken}
-            onChange={(event) => {
-              setAdminToken(event.target.value);
-              setStoredAdminToken(event.target.value);
-            }}
-            placeholder="请输入 X-Admin-Token"
-          />
-        </label>
-      </section>
 
       <section className="metricGrid">
         <div className="metricCard">

@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ADMIN_EXPORT_TYPES } from "../../../../shared/constants/api";
 import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
-import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
 import {
   buildResearchExportUrl,
   downloadResearchExport,
@@ -200,7 +199,6 @@ export function ExportManagement() {
   const [userId, setUserId] = useState("");
   const [moduleType, setModuleType] = useState("");
   const [highRiskConfirmed, setHighRiskConfirmed] = useState(false);
-  const [adminToken, setAdminToken] = useState(getStoredAdminToken);
   const [state, setState] = useState<ExportState>({
     status: "idle",
     message: "请选择导出类型，可先预览 CSV 前几行，再按需保存文件。",
@@ -232,11 +230,11 @@ export function ExportManagement() {
     [researchType],
   );
 
-  async function refreshResearchCatalog(tokenOverride?: string) {
+  async function refreshResearchCatalog() {
     setResearchCatalogStatus("loading");
     setResearchCatalogNote("");
     try {
-      const items = await listAssessmentCatalog(tokenOverride ?? adminToken.trim());
+      const items = await listAssessmentCatalog();
       setResearchCatalog(items);
       setResearchCatalogStatus("success");
       setSelectedWorksheetId((current) => current || items[0]?.id || "");
@@ -247,7 +245,7 @@ export function ExportManagement() {
   }
 
   useEffect(() => {
-    void refreshResearchCatalog(getStoredAdminToken().trim());
+    void refreshResearchCatalog();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -269,11 +267,9 @@ export function ExportManagement() {
       confirm_high_risk: researchHighRiskConfirmed || undefined,
       confirm_raw_text: researchType === "texts" ? confirmRawText : undefined,
       confirm_text_export: researchType === "texts" ? confirmRawText : undefined,
-      adminToken: adminToken.trim(),
     }),
     [
       activeResearchMeta.scaleMode,
-      adminToken,
       confirmRawText,
       researchFormat,
       researchHighRiskConfirmed,
@@ -404,7 +400,6 @@ export function ExportManagement() {
       user_id: canFilterByUser ? userId.trim() || undefined : undefined,
       module_type: canFilterByModule ? moduleType.trim() || undefined : undefined,
       confirm_high_risk: highRiskConfirmed,
-      adminToken: adminToken.trim(),
     });
   }
 
@@ -540,18 +535,6 @@ export function ExportManagement() {
             />
           </label>
 
-          <label className="tokenField">
-            后台导出令牌
-            <input
-              type="password"
-              value={adminToken}
-              onChange={(event) => {
-                setAdminToken(event.target.value);
-                setStoredAdminToken(event.target.value);
-              }}
-              placeholder="请输入 X-Admin-Token"
-            />
-          </label>
 
           {needsHighRiskConfirmation ? (
             <label className="tokenField inlineCheck">
@@ -580,7 +563,7 @@ export function ExportManagement() {
             <DetailRow label="当前类型" value={EXPORT_TYPE_LABELS[exportType]} />
             <DetailRow label="用途说明" value={selectedNote} />
             <DetailRow label="导出接口" value="GET /api/admin/export" />
-            <DetailRow label="请求头" value="X-Admin-Token" />
+            <DetailRow label="认证方式" value="当前登录账号（Bearer 会话）" />
             <DetailRow label="请求地址" value={exportUrl} />
 
             <section className="guidanceBox" aria-label="数据保护提示">
@@ -827,7 +810,7 @@ export function ExportManagement() {
             </div>
             <div className="detailContent">
               <DetailRow label="导出类型" value={activeResearchMeta.label} />
-              <DetailRow label="认证方式" value="Authorization: Bearer + 可选 X-Admin-Token" />
+              <DetailRow label="认证方式" value="当前登录账号（Bearer 会话）" />
               <DetailRow label="确认参数" value={researchType === "texts" ? "confirm_raw_text=1" : "默认脱敏无原文"} />
               <DetailRow label="请求地址" value={researchExportUrl} />
               {researchCatalogNote ? <p className="muted">{researchCatalogNote}</p> : null}

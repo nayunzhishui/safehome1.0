@@ -13,7 +13,6 @@ import {
   type ResearchParticipantModulePage,
   type ResearchParticipantSummary,
 } from "../services/safehomeApi";
-import { getStoredAdminToken, setStoredAdminToken } from "../services/adminToken";
 import { getStoredAuthUser } from "../services/authState";
 import {
   changeStaffAccountRole,
@@ -227,7 +226,6 @@ function fixedMetric(value: number | null | undefined): string {
 }
 
 export function ResearchDashboard() {
-  const [adminToken, setAdminToken] = useState(getStoredAdminToken);
   const [participantSearch, setParticipantSearch] = useState("");
   const [participantMatrix, setParticipantMatrix] = useState<ResearchParticipantSummary[]>([]);
   const [participantDossier, setParticipantDossier] = useState<ResearchParticipantDossier | null>(null);
@@ -309,7 +307,7 @@ export function ResearchDashboard() {
   const [staffBusyId, setStaffBusyId] = useState("");
 
   const latestDiary = state.diaries[0];
-  const canManageSensitiveWorkItems = Boolean(adminToken.trim()) || ["admin", "supervisor"].includes(currentAuthUser?.role || "");
+  const canManageSensitiveWorkItems = ["admin", "supervisor"].includes(currentAuthUser?.role || "");
   const latestGoal = state.goals[0];
   const activeGoals = useMemo(() => state.goals.filter((goal) => goal.status === "active"), [state.goals]);
   const completedCheckins = useMemo(() => state.checkins.filter((checkin) => checkin.completed === 1), [state.checkins]);
@@ -376,42 +374,41 @@ export function ResearchDashboard() {
     }));
 
     try {
-      const storedAdminToken = getStoredAdminToken().trim();
       const hasRiskReviewAccess =
-        Boolean(storedAdminToken) || ["admin", "supervisor"].includes(currentAuthUser?.role || "");
+        ["admin", "supervisor"].includes(currentAuthUser?.role || "");
       const [goals, diaries, checkins, cards, riskReviews, profiles, assessmentResults, relationshipPilot, textAnalysis, researchParticipants, operations] = await Promise.all([
         api.listGoals(),
         api.listDiaries({ limit: 50 }),
         api.listCheckins({ limit: 50 }),
         api.listCards(),
         hasRiskReviewAccess
-          ? api.listRiskReviews({ limit: 50 }, storedAdminToken).catch((err) => {
+          ? api.listRiskReviews({ limit: 50 }).catch((err) => {
               if (err instanceof SafeHomeApiError && err.status === 403) {
                 return { items: [] };
               }
               throw err;
             })
           : Promise.resolve({ items: [] }),
-        api.listProfileResults({ limit: 50 }, storedAdminToken),
-        api.listAdminAssessmentResults({ limit: 50 }, storedAdminToken),
-        api.getRelationshipResearchDashboard(storedAdminToken),
+        api.listProfileResults({ limit: 50 }),
+        api.listAdminAssessmentResults({ limit: 50 }),
+        api.getRelationshipResearchDashboard(),
         api.getTextAnalysisSummary().catch(() => ({ items: {}, raw_text_included: false, boundary_notice: "离线分析摘要暂不可用。" })),
-        api.listResearchParticipants({ limit: 100 }, storedAdminToken),
-        api.getResearchOperations(storedAdminToken),
+        api.listResearchParticipants({ limit: 100 }),
+        api.getResearchOperations(),
       ]);
       const firstParticipant = researchParticipants.items[0];
       const firstAssessment = assessmentResults.items[0];
       const firstRelationship = relationshipPilot.items[0];
       const [firstDossier, profilePosition, selectedRelationshipEnrollment] = await Promise.all([
-        firstParticipant ? api.getResearchParticipant(firstParticipant.user_id, getStoredAdminToken().trim()) : Promise.resolve(null),
+        firstParticipant ? api.getResearchParticipant(firstParticipant.user_id) : Promise.resolve(null),
         firstAssessment ? api.getAssessmentProfilePosition(firstAssessment.id, { user_id: firstAssessment.user_id }) : Promise.resolve(null),
-        firstRelationship ? api.getRelationshipEnrollment(firstRelationship.id, getStoredAdminToken().trim()) : Promise.resolve(null),
+        firstRelationship ? api.getRelationshipEnrollment(firstRelationship.id) : Promise.resolve(null),
       ]);
       setParticipantMatrix(researchParticipants.items);
       setParticipantDossier(firstDossier);
       const firstRelationshipReportId = selectedRelationshipEnrollment?.reports?.[0]?.id;
       const relationshipReport = firstRelationshipReportId
-        ? await api.getRelationshipReport(firstRelationshipReportId, getStoredAdminToken().trim())
+        ? await api.getRelationshipReport(firstRelationshipReportId)
         : null;
 
       setState({
@@ -448,10 +445,10 @@ export function ResearchDashboard() {
   async function loadOperationsQueue(queue: ResearchQueueType) {
     setOperationsQueueStatus("loading");
     try {
-      const result = await api.getResearchQueue(queue, { page: 1, page_size: 20 }, getStoredAdminToken().trim());
+      const result = await api.getResearchQueue(queue, { page: 1, page_size: 20 });
       setOperationsQueue(result);
       setSelectedWorkItem(null);
-      setOperationsMetrics(await api.getResearchWorkItemMetrics(7, getStoredAdminToken().trim()));
+      setOperationsMetrics(await api.getResearchWorkItemMetrics(7));
       setOperationsQueueStatus("success");
     } catch (error) {
       setLastError(error instanceof SafeHomeApiError ? error : null);
@@ -464,7 +461,7 @@ export function ResearchDashboard() {
   async function openWorkItem(workItemId: string) {
     setWorkItemStatus("loading");
     try {
-      setSelectedWorkItem(await api.getResearchWorkItem(workItemId, getStoredAdminToken().trim()));
+      setSelectedWorkItem(await api.getResearchWorkItem(workItemId));
       setWorkItemStatus("success");
     } catch (error) {
       setWorkItemStatus("error");
@@ -484,17 +481,15 @@ export function ResearchDashboard() {
           expected_version: selectedWorkItem.work_item.version,
           idempotency_key: idempotencyKey,
           ...extra,
-        },
-        getStoredAdminToken().trim(),
+        }
       );
-      setSelectedWorkItem(await api.getResearchWorkItem(selectedWorkItem.work_item.id, getStoredAdminToken().trim()));
+      setSelectedWorkItem(await api.getResearchWorkItem(selectedWorkItem.work_item.id));
       const refreshedQueue = await api.getResearchQueue(
         operationsQueue.queue,
-        { page: operationsQueue.page, page_size: operationsQueue.page_size },
-        getStoredAdminToken().trim(),
+        { page: operationsQueue.page, page_size: operationsQueue.page_size }
       );
       setOperationsQueue(refreshedQueue);
-      setOperationsMetrics(await api.getResearchWorkItemMetrics(7, getStoredAdminToken().trim()));
+      setOperationsMetrics(await api.getResearchWorkItemMetrics(7));
       setWorkItemNote("");
       if (action === "send_participant_message") setParticipantMessageBody("");
       setWorkItemStatus("success");
@@ -525,10 +520,10 @@ export function ResearchDashboard() {
   async function selectRelationshipEnrollment(enrollmentId: string) {
     try {
       setDeliveryWorkflow(null);
-      const enrollment = await api.getRelationshipEnrollment(enrollmentId, getStoredAdminToken().trim());
+      const enrollment = await api.getRelationshipEnrollment(enrollmentId);
       const reportId = enrollment.reports?.[0]?.id;
       const relationshipReport = reportId
-        ? await api.getRelationshipReport(reportId, getStoredAdminToken().trim())
+        ? await api.getRelationshipReport(reportId)
         : null;
       setState((current) => ({ ...current, selectedRelationshipEnrollment: enrollment, relationshipReport }));
     } catch (error) {
@@ -538,13 +533,13 @@ export function ResearchDashboard() {
 
   async function confirmRelationshipReport() {
     if (!state.relationshipReport) return;
-    const report = await api.confirmRelationshipReport(state.relationshipReport.id, getStoredAdminToken().trim());
+    const report = await api.confirmRelationshipReport(state.relationshipReport.id);
     setState((current) => ({ ...current, relationshipReport: report }));
   }
 
   async function sendRelationshipReport() {
     if (!state.relationshipReport) return;
-    await api.sendRelationshipReport(state.relationshipReport.id, getStoredAdminToken().trim());
+    await api.sendRelationshipReport(state.relationshipReport.id);
     setState((current) => ({ ...current, message: "关系初筛报告已发送到用户消息。" }));
   }
 
@@ -552,7 +547,7 @@ export function ResearchDashboard() {
     if (!state.selectedRelationshipEnrollment) return;
     const note = window.prompt("请输入仅供研究者使用的访谈备注：")?.trim();
     if (!note) return;
-    await api.createRelationshipResearchNote(state.selectedRelationshipEnrollment.id, note, getStoredAdminToken().trim());
+    await api.createRelationshipResearchNote(state.selectedRelationshipEnrollment.id, note);
     await selectRelationshipEnrollment(state.selectedRelationshipEnrollment.id);
   }
 
@@ -636,12 +631,11 @@ export function ResearchDashboard() {
   async function searchParticipants() {
     try {
       const payload = await api.listResearchParticipants(
-        { q: participantSearch.trim(), limit: 100 },
-        getStoredAdminToken().trim(),
+        { q: participantSearch.trim(), limit: 100 }
       );
       setParticipantMatrix(payload.items);
       const selected = payload.items[0]
-        ? await api.getResearchParticipant(payload.items[0].user_id, getStoredAdminToken().trim())
+        ? await api.getResearchParticipant(payload.items[0].user_id)
         : null;
       setParticipantDossier(selected);
       setParticipantModule(null);
@@ -657,7 +651,7 @@ export function ResearchDashboard() {
 
   async function selectParticipant(userId: string) {
     try {
-      setParticipantDossier(await api.getResearchParticipant(userId, getStoredAdminToken().trim()));
+      setParticipantDossier(await api.getResearchParticipant(userId));
       setParticipantModule(null);
       resetParticipantSyncState();
     } catch (error) {
@@ -678,8 +672,7 @@ export function ResearchDashboard() {
       const payload = await api.getResearchParticipantModule(
         participantDossier.participant.user_id,
         moduleKey,
-        { page, page_size: 20 },
-        getStoredAdminToken().trim(),
+        { page, page_size: 20 }
       );
       setParticipantModule((current) => page > 1 && current?.module === payload.module
         ? { ...payload, items: [...current.items, ...payload.items] }
@@ -696,7 +689,7 @@ export function ResearchDashboard() {
     setGroupInsightsStatus("loading");
     setGroupInsightsMessage("");
     try {
-      const payload = await getGroupInsights(windowDays, getStoredAdminToken().trim());
+      const payload = await getGroupInsights(windowDays);
       setGroupInsights(payload);
       setGroupInsightsStatus("success");
     } catch (error) {
@@ -725,8 +718,7 @@ export function ResearchDashboard() {
     try {
       const detail = await getParticipantAssessmentDetail(
         participantDossier.participant.user_id,
-        resultId,
-        getStoredAdminToken().trim(),
+        resultId
       );
       setSelectedAssessmentDetail(detail);
     } catch (error) {
@@ -743,8 +735,8 @@ export function ResearchDashboard() {
       const [catalogItems, invitations] = await Promise.all([
         assessmentCatalogLoaded
           ? Promise.resolve(assessmentCatalog)
-          : listAssessmentCatalog(getStoredAdminToken().trim()),
-        listParticipantAssessmentInvitations(userId, getStoredAdminToken().trim()),
+          : listAssessmentCatalog(),
+        listParticipantAssessmentInvitations(userId),
       ]);
       if (!assessmentCatalogLoaded) {
         setAssessmentCatalog(catalogItems);
@@ -781,8 +773,7 @@ export function ResearchDashboard() {
     try {
       await sendParticipantAssessmentInvitation(
         participantDossier.participant.user_id,
-        selectedInviteWorksheetId,
-        getStoredAdminToken().trim(),
+        selectedInviteWorksheetId
       );
       setInvitationMessage(`已向参与者发送 ${label} 测评邀请。`);
       await loadDossierInvitations(participantDossier.participant.user_id);
@@ -901,39 +892,6 @@ export function ResearchDashboard() {
           </div>
         </section>
       ) : null}
-
-      {["admin", "researcher", "supervisor"].includes(currentAuthUser?.role || "") ? (
-        <details className="contentReadingNote">
-          <summary>高级兼容项：旧版后台令牌（当前已通过具名账号登录，通常无需填写）</summary>
-          <label className="tokenField">
-            后台令牌
-            <input
-              type="password"
-              value={adminToken}
-              onChange={(event) => {
-                setAdminToken(event.target.value);
-                setStoredAdminToken(event.target.value);
-              }}
-              placeholder="仅在需要旧版 X-Admin-Token 兼容接口时填写"
-            />
-          </label>
-        </details>
-      ) : (
-        <section className="guidanceBox" aria-label="后台令牌">
-          <label className="tokenField">
-            后台令牌
-            <input
-              type="password"
-              value={adminToken}
-              onChange={(event) => {
-                setAdminToken(event.target.value);
-                setStoredAdminToken(event.target.value);
-              }}
-              placeholder="请输入 X-Admin-Token"
-            />
-          </label>
-        </section>
-      )}
 
       <section className="guidanceBox" id="overview-today" aria-label="今日待处理">
         <div className="sectionTitleRow">
