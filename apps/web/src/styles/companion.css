@@ -1679,6 +1679,69 @@ h2.cp-card-title {
   min-height: 96px;
 }
 
+.cp-exp-custom-box {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-paper);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.cp-exp-custom-box.is-active {
+  border-color: var(--cp-primary);
+  background: var(--cp-surface);
+}
+
+.cp-exp-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-exp-preset-item {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--cp-line);
+  border-left: 2px solid transparent;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-left-color 0.16s ease;
+}
+
+.cp-exp-preset-item:hover {
+  background: var(--cp-paper);
+}
+
+.cp-exp-preset-item.is-active {
+  background: var(--cp-accent-soft);
+  border-left-color: var(--cp-primary);
+}
+
+.cp-exp-preset-item strong {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--cp-ink);
+}
+
+.cp-exp-preset-item span {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cp-muted);
+}
+
+@media (max-width: 720px) {
+  .cp-exp-preset-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .cp-referee-zone.is-drop-ready {
   border-color: var(--cp-primary);
   background: var(--cp-soft);

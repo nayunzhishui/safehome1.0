@@ -1,11 +1,21 @@
-// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-04 | Tool created by Antigravity
 import React from "react";
 
 export const SAFE_EXPERIMENTS = [
   {
-    id: "wechat",
-    label: "微信消息只检查一遍就发",
-    defaultWorry: "漏了个字，对方会觉得我不靠谱。",
+    id: "homework_neat",
+    label: "今晚作业不逐字帮擦重写",
+    defaultWorry: "字写得不够工整，老师会觉得家长没认真盯。",
+  },
+  {
+    id: "weekend_blank",
+    label: "周末留一小时空白，不安排打卡",
+    defaultWorry: "少练这一小时，会被同班孩子拉开差距。",
+  },
+  {
+    id: "meal",
+    label: "晚饭或便当不摆盘，简单做两样",
+    defaultWorry: "家人会觉得我今天敷衍、没照顾好大家。",
   },
   {
     id: "livingroom",
@@ -13,19 +23,21 @@ export const SAFE_EXPERIMENTS = [
     defaultWorry: "家里不整齐，看着就像我把生活搞砸了。",
   },
   {
-    id: "meal",
-    label: "便当或晚饭不摆盘，简单做两样",
-    defaultWorry: "家人会觉得我今天敷衍、没照顾好大家。",
+    id: "wechat",
+    label: "消息只检查一遍就发",
+    defaultWorry: "漏了个字，对方会觉得我不靠谱。",
   },
   {
     id: "stain",
-    label: "衣服上留一点小污渍，不反复擦",
-    defaultWorry: "别人看见会觉得我邋遢。",
+    label: "衣服留一点小褶皱，不反复重理",
+    defaultWorry: "别人看见会觉得我不够体面。",
   },
 ] as const;
 
 export interface MicroExperimentWorkshopProps {
   expId: string;
+  customExpLabel: string;
+  onChangeCustomExpLabel: (value: string) => void;
   onSelectExperiment: (id: string, defaultWorry: string) => void;
   worryScale: number;
   onChangeWorryScale: (value: number) => void;
@@ -37,6 +49,8 @@ export interface MicroExperimentWorkshopProps {
 
 export function MicroExperimentWorkshop({
   expId,
+  customExpLabel,
+  onChangeCustomExpLabel,
   onSelectExperiment,
   worryScale,
   onChangeWorryScale,
@@ -45,39 +59,90 @@ export function MicroExperimentWorkshop({
   worryText,
   actualText,
 }: MicroExperimentWorkshopProps) {
+  const isCustom = expId === "custom";
+  const activePreset = SAFE_EXPERIMENTS.find((item) => item.id === expId);
+  const currentExpTitle = isCustom
+    ? customExpLabel.trim() || "我自定义的低后果小事"
+    : activePreset?.label || SAFE_EXPERIMENTS[0].label;
+
   return (
     <section className="cp-card cp-stack" aria-label="微瑕小实验对照尺">
-      <div>
-        <h3 className="cp-card-title">选一件安全的低后果小事</h3>
+      <div className="cp-stack-xs">
+        <h3 className="cp-card-title">挑一件低后果小事，或自己写一件</h3>
         <p className="cp-help">
-          只挑一件留一点小瑕疵、也不会伤害安全或承诺的日常小事，安静对照「担心」与「实际」。
+          只选留一点小瑕疵也不伤安全与承诺的小事，安静对照「事前担心」与「事后实际」。
         </p>
       </div>
 
-      {/* Safe Low-Consequence Checklist */}
-      <div className="cp-stack-sm" role="group" aria-label="安全低后果清单">
-        {SAFE_EXPERIMENTS.map((item) => {
-          const active = expId === item.id;
-          return (
+      {/* Custom Low-Consequence Experiment Input (First-class user creation) */}
+      <div className={`cp-exp-custom-box${isCustom ? " is-active" : ""}`}>
+        <div className="cp-row-between">
+          <label className="cp-label" htmlFor="custom-exp-input">
+            自己写一件今晚想试的小事
+          </label>
+          {isCustom ? (
+            <span className="cp-help cp-referee-vol-sweet">当前使用自填小事</span>
+          ) : null}
+        </div>
+        <div className="cp-row cp-row-tight">
+          <input
+            id="custom-exp-input"
+            type="text"
+            maxLength={50}
+            className="cp-input"
+            value={customExpLabel}
+            onFocus={() => {
+              if (expId !== "custom") {
+                onSelectExperiment("custom", worryText);
+              }
+            }}
+            onChange={(e) => {
+              onChangeCustomExpLabel(e.target.value);
+              if (expId !== "custom") {
+                onSelectExperiment("custom", "");
+              }
+            }}
+            placeholder="例如：今晚不替孩子重理书包，只提醒一次"
+          />
+          {!isCustom && customExpLabel.trim() ? (
             <button
-              key={item.id}
               type="button"
-              aria-pressed={active}
-              className={`cp-quick-card-btn${active ? " is-active" : ""}`}
-              onClick={() => onSelectExperiment(item.id, item.defaultWorry)}
+              className="cp-btn cp-btn-secondary cp-btn-sm"
+              onClick={() => onSelectExperiment("custom", worryText)}
             >
-              <strong>{item.label}</strong>
-              <span>常见担心：{item.defaultWorry}</span>
+              用这件
             </button>
-          );
-        })}
+          ) : null}
+        </div>
       </div>
 
-      {/* Warm Safety Boundary Red-Line Card */}
+      {/* 6 Parenting & Daily Reference Examples (2-column compact grid, hairline style) */}
+      <div className="cp-stack-xs">
+        <span className="cp-help">或者从这 6 件日常参考里直接挑一件</span>
+        <div className="cp-exp-preset-grid" role="group" aria-label="安全低后果参考清单">
+          {SAFE_EXPERIMENTS.map((item) => {
+            const active = expId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                className={`cp-exp-preset-item${active ? " is-active" : ""}`}
+                onClick={() => onSelectExperiment(item.id, item.defaultWorry)}
+              >
+                <strong>{item.label}</strong>
+                <span>担心：{item.defaultWorry}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Safety Boundary Red-Line */}
       <div className="cp-banner cp-banner-warn" role="note" aria-label="安全边界红线提示">
         <strong>安全边界：这些不拿来做微瑕实验</strong>
         <p className="cp-experiment-boundary-copy">
-          孩子的安全、按时接送、医疗与基本照护、答应孩子的重要约定以及重要考试，一律不在微瑕实验范围内。
+          孩子的安全、按时接送、医疗与基本照护、答应孩子的重要约定以及重要考试，一律不在实验范围内。
         </p>
       </div>
 
@@ -170,11 +235,11 @@ export function MicroExperimentWorkshop({
         </div>
       </div>
 
-      {/* Minimalist Two-Line Comparison (Quiet small-text delta, zero big scorecards) */}
+      {/* Minimalist Two-Line Comparison */}
       <div className="cp-compare-rows" aria-label="担心与实际极简两行对照">
         <div className="cp-row-between">
           <span className="cp-help cp-compare-title">
-            两行对照
+            当前对照：{currentExpTitle}
           </span>
           <span className="cp-help cp-compare-delta">
             {actualScale !== null

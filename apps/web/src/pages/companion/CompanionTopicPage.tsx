@@ -199,6 +199,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
 
   // --- Workshop 3: Micro Experiment ---
   const [expId, setExpId] = useState<string>(SAFE_EXPERIMENTS[0].id);
+  const [customExpLabel, setCustomExpLabel] = useState<string>("");
   const [worryScale, setWorryScale] = useState<number>(7);
   const [actualScale, setActualScale] = useState<number | null>(null);
   const [worryText, setWorryText] = useState<string>(SAFE_EXPERIMENTS[0].defaultWorry);
@@ -210,7 +211,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   const [friendText, setFriendText] = useState<string>(FRIEND_PRESETS[0]);
   const [flippedToSelf, setFlippedToSelf] = useState<boolean>(false);
   const [selfNotice, setSelfNotice] = useState<string>("");
-  const [selfCommon, setSelfCommon] = useState<string>("很多正在带娃的妈妈，累到傍晚也会绷不住。");
+  const [selfCommon, setSelfCommon] = useState<string>("很多正在带娃的家长，累到傍晚也会绷不住。");
   const [selfKind, setSelfKind] = useState<string>("");
 
   // --- Workshop 5: Phrase Flip Cards ---
@@ -387,8 +388,11 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       return `${refereeQuote}。音量调到 ${refereeVolume}/10，想对自己说：${refereeCustomReply} ${noteText}`.trim();
     }
     if (activeWorkshop === "experiment") {
-      const chosen = SAFE_EXPERIMENTS.find((e) => e.id === expId) || SAFE_EXPERIMENTS[0];
-      return `微瑕小实验「${chosen.label}」：担心 ${worryText}；实际 ${actualText || "准备体验"}。${noteText}`.trim();
+      const chosenLabel =
+        expId === "custom"
+          ? customExpLabel.trim() || "自定义低后果小事"
+          : (SAFE_EXPERIMENTS.find((e) => e.id === expId) || SAFE_EXPERIMENTS[0]).label;
+      return `微瑕小实验「${chosenLabel}」：担心 ${worryText}；实际 ${actualText || "准备体验"}。${noteText}`.trim();
     }
     if (activeWorkshop === "up") {
       return `${selfNotice} ${selfCommon} ${selfKind} ${noteText}`.trim() || `此刻情绪 ${upTemp} 分，${bodyParts.join("、")}`;
@@ -585,9 +589,11 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
           {activeWorkshop === "experiment" && (
             <MicroExperimentWorkshop
               expId={expId}
+              customExpLabel={customExpLabel}
+              onChangeCustomExpLabel={setCustomExpLabel}
               onSelectExperiment={(id, defaultWorry) => {
                 setExpId(id);
-                setWorryText(defaultWorry);
+                if (id !== "custom" || defaultWorry) setWorryText(defaultWorry);
               }}
               worryScale={worryScale}
               onChangeWorryScale={setWorryScale}

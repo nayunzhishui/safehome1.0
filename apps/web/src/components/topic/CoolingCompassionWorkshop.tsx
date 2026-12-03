@@ -2,10 +2,22 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { triggerQuickCardModal } from "../CompanionShell";
 
-export const FRIEND_PRESETS = [
-  "你今天已经撑了一整天了，刚才急了一下，不代表你不是好妈妈。",
-  "换作谁连着加班又盯作业都会绷不住，先歇五分钟再说。",
+export const FRIEND_PRESET_OPTIONS = [
+  {
+    label: "撑了一整天",
+    text: "你今天已经撑了一整天了，刚才急了一下，不代表你不够用心。",
+  },
+  {
+    label: "谁都会绷不住",
+    text: "换作谁连着忙工作又盯作业都会绷不住，先歇五分钟再说。",
+  },
+  {
+    label: "今晚先放过自己",
+    text: "这一件没顾全真的没关系，你已经为家里操心够多了，今晚早点歇。",
+  },
 ] as const;
+
+export const FRIEND_PRESETS = FRIEND_PRESET_OPTIONS.map((item) => item.text);
 
 interface BodyHotspot {
   id: string;
@@ -26,9 +38,9 @@ export function flipFriendSentenceToSelf(raw: string): string {
   const text = raw.trim();
   if (!text) return "我今天已经撑了很久了，刚才绷紧一下不代表我不够用心，先给自己缓一口气。";
   return text
-    .replace(/换作谁/g, "很多妈妈遇到这样")
+    .replace(/换作谁/g, "很多正在带娃的家长遇到这样")
     .replace(/你/g, "我")
-    .replace(/她/g, "我自己");
+    .replace(/她|他/g, "我自己");
 }
 
 export interface CoolingCompassionWorkshopProps {
@@ -368,23 +380,23 @@ export function CoolingCompassionWorkshop({
             {/* FRONT FACE: Comforting a close friend */}
             <div className="cp-flip-face cp-flip-face--front" aria-hidden={flippedToSelf}>
               <div className="cp-row-between">
-                <strong style={{ fontSize: "var(--cp-text-body)" }}>
-                  如果好朋友遇到这件事，我会怎么安慰她？
+                <strong className="cp-referee-zone-title">
+                  如果好朋友遇到这件事，我会怎么安慰对方？
                 </strong>
-                <span className="cp-help">对朋友说，往往更容易温和</span>
+                <span className="cp-help">对朋友说往往更容易温和</span>
               </div>
 
               <div className="cp-pills" role="group" aria-label="安慰好朋友参考句">
-                {FRIEND_PRESETS.map((preset, idx) => (
+                {FRIEND_PRESET_OPTIONS.map((preset) => (
                   <button
-                    key={preset}
+                    key={preset.label}
                     type="button"
-                    className={`cp-pill${friendText === preset ? " is-active" : ""}`}
-                    aria-pressed={friendText === preset}
+                    className={`cp-pill${friendText === preset.text ? " is-active" : ""}`}
+                    aria-pressed={friendText === preset.text}
                     disabled={flippedToSelf}
-                    onClick={() => onChangeFriendText(preset)}
+                    onClick={() => onChangeFriendText(preset.text)}
                   >
-                    参考 {idx + 1}：{preset.slice(0, 13)}…
+                    {preset.label}
                   </button>
                 ))}
               </div>
