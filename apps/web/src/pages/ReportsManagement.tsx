@@ -1,31 +1,23 @@
-import { PageHeader, SectionNavigation, DetailSection } from "../components/WebUi";
-import { useMemo, useState } from "react";
+import { PageHeader, DetailSection } from "../components/WebUi";
+import { useEffect, useMemo, useState } from "react";
 
-import { SafeHomeApiClient } from "../services/safehomeApi";
-import type { AssessmentResult, Checkin, RiskLevel } from "../../../../shared/types/api";
+import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
+import type { AssessmentResult, Checkin, RiskLevel, TrainingCard } from "../../../../shared/types/api";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
 
-interface WeeklyReportExportRow {
+interface WeeklyReportItem {
   id: string;
-  user_id: string;
+  anonymous_id: string;
+  participant_nickname: string;
   week_start: string;
   week_end: string;
-  frequent_scenes_json: string;
-  frequent_emotions_json: string;
-  common_patterns_json: string;
-  completed_cards_json: string;
+  frequent_scenes: unknown[];
+  frequent_emotions: unknown[];
+  common_patterns: unknown[];
+  completed_cards: string[];
   next_week_suggestion: string;
   created_at: string;
-}
-
-interface ReportsState {
-  status: LoadStatus;
-  message: string;
-  reports: WeeklyReportExportRow[];
-  profileResults: AssessmentResult[];
-  checkins: Checkin[];
-  selectedId?: string;
 }
 
 interface ProfileScores {
@@ -37,82 +29,17 @@ interface ProfileScores {
 
 const api = new SafeHomeApiClient();
 
-function parseCsv(text: string): WeeklyReportExportRow[] {
-  const normalized = text.replace(/^\uFEFF/, "").trim();
-  if (!normalized || normalized === "empty") {
-    return [];
-  }
-
-  const rows: string[][] = [];
-  let current = "";
-  let row: string[] = [];
-  let inQuotes = false;
-
-  for (let index = 0; index < normalized.length; index += 1) {
-    const char = normalized[index];
-    const next = normalized[index + 1];
-
-    if (char === '"' && next === '"') {
-      current += '"';
-      index += 1;
-    } else if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
-      row.push(current);
-      current = "";
-    } else if ((char === "\n" || char === "\r") && !inQuotes) {
-      if (char === "\r" && next === "\n") {
-        index += 1;
-      }
-      row.push(current);
-      rows.push(row);
-      row = [];
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-
-  row.push(current);
-  rows.push(row);
-
-  const [headers = [], ...dataRows] = rows;
-  return dataRows.map((items) => {
-    const record: Record<string, string> = {};
-    headers.forEach((header, index) => {
-      record[header] = items[index] ?? "";
-    });
-    return record as unknown as WeeklyReportExportRow;
-  });
-}
-
 function formatDate(value?: string | null) {
-  if (!value) {
-    return "未记录";
-  }
-
+  if (!value) return "未记录";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) {
-    return "未记录";
-  }
-
+  if (!value) return "未记录";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
+  if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -123,37 +50,22 @@ function formatDateTime(value?: string | null) {
 }
 
 function displayText(value?: string | number | null) {
-  if (value === undefined || value === null || value === "") {
-    return "未填写";
-  }
+  if (value === undefined || value === null || value === "") return "未填写";
   return String(value);
 }
 
-function summarizeJsonList(value: string) {
-  if (!value) {
-    return "未记录";
-  }
-
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    if (Array.isArray(parsed)) {
-      if (parsed.length === 0) {
-        return "未记录";
+function summarizeArray(items: unknown[], cardTitleById?: Map<string, string>) {
+  if (!Array.isArray(items) || items.length === 0) return "未记录";
+  return items
+    .map((item) => {
+      if (Array.isArray(item)) return item.join(" × ");
+      const raw = String(item);
+      if (cardTitleById) {
+        return cardTitleById.get(raw) || "训练卡练习";
       }
-      return parsed
-        .map((item) => {
-          if (Array.isArray(item)) {
-            return item.join(" x ");
-          }
-          return String(item);
-        })
-        .join("、");
-    }
-  } catch {
-    return value;
-  }
-
-  return value;
+      return raw;
+    })
+    .join("、");
 }
 
 function parseProfileScores(result: AssessmentResult): ProfileScores {
@@ -174,162 +86,139 @@ function buildTrendSuggestion(profileResults: AssessmentResult[], checkins: Chec
   const completedCount = checkins.filter((item) => item.completed).length;
 
   if (highRiskCount > 0 || reviewCount > 0) {
-    return "下周优先安排人工关注和现实支持确认，暂不把高风险个案推入普通自动训练。";
+    return "优先跟进高关注或待人工复核个案，暂缓将其纳入常规自助练习推送。";
   }
   if (completedCount > 0) {
-    return "下周继续保留一张最容易完成的训练卡，观察练习前后感受是否有轻微变化。";
+    return "保持低门槛日常训练卡频率，继续追踪练习前后的情绪强度变化。";
   }
   if (profileResults.length > 0) {
-    return "下周可以参考阶段性画像推荐的一张训练卡，先记录一次 3-5 分钟小练习。";
+    return "可参考阶段画像对应的训练卡，引导参与者完成一次 3 分钟微练习。";
   }
-  return "下周先完成一次具体记录或一次支持性测评，再生成更稳定的趋势线索。";
+  return "待更多情绪记录或支持性测评积累后，周度趋势线索将逐步显现。";
 }
 
 export function ReportsManagement() {
-  const [state, setState] = useState<ReportsState>({
-    status: "idle",
-    message: "点击读取，查看已保存的周报、画像结果和练习记录。本页不会自动生成新周报。",
-    reports: [],
-    profileResults: [],
-    checkins: [],
-  });
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [message, setMessage] = useState("正在读取周报与关联数据...");
+  const [reports, setReports] = useState<WeeklyReportItem[]>([]);
+  const [profileResults, setProfileResults] = useState<AssessmentResult[]>([]);
+  const [checkins, setCheckins] = useState<Checkin[]>([]);
+  const [cards, setCards] = useState<TrainingCard[]>([]);
+  const [selectedId, setSelectedId] = useState("");
 
-  const selectedReport = useMemo(() => {
-    return state.reports.find((item) => item.id === state.selectedId) ?? state.reports[0];
-  }, [state.reports, state.selectedId]);
+  const cardTitleById = useMemo(() => new Map(cards.map((card) => [card.id, card.title])), [cards]);
 
-  const uniqueUsers = new Set(state.reports.map((item) => item.user_id).filter(Boolean));
-  const withSuggestions = state.reports.filter((item) => item.next_week_suggestion).length;
-  const studentProfiles = state.profileResults.filter(isStudentProfile);
-  const reviewProfiles = studentProfiles.filter((item) => parseProfileScores(item).requires_review);
-  const highRiskProfiles = studentProfiles.filter((item) => parseProfileScores(item).risk_level === "high");
-  const completedCheckins = state.checkins.filter((item) => item.completed).length;
-  const trendSuggestion = buildTrendSuggestion(studentProfiles, state.checkins);
+  const selectedReport = useMemo(
+    () => reports.find((item) => item.id === selectedId) ?? reports[0],
+    [reports, selectedId],
+  );
+
+  const uniqueUsers = useMemo(
+    () => new Set(reports.map((item) => item.anonymous_id).filter(Boolean)).size,
+    [reports],
+  );
+  const withSuggestions = useMemo(() => reports.filter((item) => item.next_week_suggestion).length, [reports]);
+  const studentProfiles = useMemo(() => profileResults.filter(isStudentProfile), [profileResults]);
+  const reviewProfiles = useMemo(
+    () => studentProfiles.filter((item) => parseProfileScores(item).requires_review),
+    [studentProfiles],
+  );
+  const completedCheckins = useMemo(() => checkins.filter((item) => item.completed).length, [checkins]);
+  const trendSuggestion = useMemo(
+    () => buildTrendSuggestion(studentProfiles, checkins),
+    [studentProfiles, checkins],
+  );
 
   async function loadReports() {
-    setState((current) => ({
-      ...current,
-      status: "loading",
-      message: "正在读取已保存的周报记录...",
-    }));
-
+    setStatus("loading");
+    setMessage("正在读取已保存的周报记录...");
     try {
-      const [blob, profileResults, checkins] = await Promise.all([
-        api.downloadAdminExport({ type: "reports" }),
-        api.listAssessmentResults({ limit: 100 }),
+      const [reportsRes, assessmentsRes, checkinsRes, cardsRes] = await Promise.all([
+        api.listWeeklyReports({ limit: 100 }),
+        api.listAdminAssessmentResults({ limit: 100 }).catch(() => ({ items: [] as AssessmentResult[] })),
         api.listCheckins({ limit: 100 }),
+        api.listCards().catch(() => ({ items: [] as TrainingCard[] })),
       ]);
-      const text = await blob.text();
-      const reports = parseCsv(text);
-      setState({
-        status: "success",
-        message: reports.length > 0 ? "已读取周报记录。" : "当前还没有已生成的周报记录。",
-        reports,
-        profileResults: profileResults.items || [],
-        checkins: checkins.items || [],
-        selectedId: reports[0]?.id,
-      });
+      const items = reportsRes.items || [];
+      setReports(items);
+      setProfileResults(assessmentsRes.items || []);
+      setCheckins(checkinsRes.items || []);
+      setCards(cardsRes.items || []);
+      setSelectedId((prev) => (items.some((item) => item.id === prev) ? prev : items[0]?.id || ""));
+      setStatus("success");
+      setMessage(items.length > 0 ? `已读取 ${reportsRes.total} 份周报记录。` : "当前还没有已生成的周报记录。");
     } catch (error) {
-      setState((current) => ({
-        ...current,
-        status: "error",
-        message: error instanceof Error ? error.message : "读取失败，请确认当前账号已登录并具备查看权限。",
-      }));
+      setStatus("error");
+      setMessage(formatSafeHomeError(error, "周报记录读取失败，请确认当前账号权限。"));
     }
   }
 
+  useEffect(() => {
+    void loadReports();
+  }, []);
+
   return (
-    <section className="dashboardShell recordWorkspacePage" aria-label="周报记录后台">
+    <section className="dashboardShell recordWorkspacePage" aria-label="周报记录">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">Research Platform</p>
           <h1>周报记录</h1>
-          <p className="summary">只读查看已经生成的周度复盘记录。周报是过程复盘，画像只是阶段性补充线索，不用于固定判断。</p>
+          <p className="summary">查看参与者生成的周度复盘摘要、高频场景与下周建议，结合近期练习打卡与测评画像观察阶段变化。</p>
         </div>
         <div className="dashboardActions">
           <a className="secondaryButton" href="/dashboard">
             返回总览
           </a>
-          <button className="primaryButton" type="button" onClick={loadReports} disabled={state.status === "loading"}>
-            {state.status === "loading" ? "读取中..." : "读取周报记录"}
+          <button className="primaryButton" type="button" onClick={() => void loadReports()} disabled={status === "loading"}>
+            {status === "loading" ? "同步中..." : "刷新周报"}
           </button>
         </div>
       </PageHeader>
-      <SectionNavigation items={[{"id":"web-reportsmanagement-1","label":"报告边界"},{"id":"web-reportsmanagement-2","label":"趋势增强"},{"id":"web-reportsmanagement-3","label":"周报列表"}]} />
 
+      {status === "error" ? <div className="status error">{message}</div> : null}
 
-      <div className={`status ${state.status}`}>{state.message}</div>
+      <div className="metricGrid" aria-label="周报概况">
+        <MetricCard label="周报总数" value={reports.length} />
+        <MetricCard label="覆盖参与者" value={uniqueUsers} />
+        <MetricCard label="含下周建议" value={withSuggestions} />
+        <MetricCard label="近期练习打卡" value={completedCheckins} />
+      </div>
 
-      <section className="guidanceBox" aria-label="周报与画像关系" id="web-reportsmanagement-1" tabIndex={-1}>
-        <h2>周报与画像关系</h2>
-        <p>
-          本周复盘主要来自情绪记录、练习尝试和人工关注状态；如果有阶段性画像，只作为理解近期压力状态的补充线索。画像不是固定判断，重点仍是找到下周可以尝试的一小步。
+      <section className="panel" aria-label="阶段趋势补充">
+        <div className="sectionTitleRow">
+          <h2>阶段趋势补充</h2>
+          <span className="countBadge">
+            画像 {studentProfiles.length} 份，待复核 {reviewProfiles.length} 份
+          </span>
+        </div>
+        <p className="muted" style={{ marginTop: "6px" }}>
+          跟进提示：{trendSuggestion}
         </p>
       </section>
 
-      <details className="contentReadingNote">
-        <summary>统计范围与阅读顺序</summary>
-        <p>先选择一份周报，核对报告周期，再阅读具体场景与下周建议。下方画像和练习为本次另外读取的数据，各最多 100 条，不会随选中周报切换，也不限定在该周报周期内。</p>
-        <p>画像结果条数不等于复测人数；练习数量不代表效果或完成率。不同人的结果不用于排名。</p>
-      </details>
-      {state.status === "success" ? <>
-      <div className="metricGrid" aria-label="周报概况">
-        <MetricCard label="周报记录" value={state.reports.length} />
-        <MetricCard label="关联用户" value={uniqueUsers.size} />
-        <MetricCard label="含下周建议" value={withSuggestions} />
-        <MetricCard label="学生画像结果" value={studentProfiles.length} />
-        <MetricCard label="需复核画像" value={reviewProfiles.length} />
-        <MetricCard label="高风险画像" value={highRiskProfiles.length} />
-        <MetricCard label="练习尝试" value={completedCheckins} />
-        <MetricCard label="展示范围" value="本次读取" />
-      </div>
-
-      <section className="panel" aria-label="趋势增强" id="web-reportsmanagement-2" tabIndex={-1}>
-        <div className="sectionTitleRow">
-          <h2>画像与练习补充</h2>
-
-        </div>
-        <div className="overviewGrid">
-          <article className="guidanceBox">
-            <h3>阶段性画像线索</h3>
-            <p>已读取 {studentProfiles.length} 条学生画像结果。这里只作为补充线索查看，其中 {reviewProfiles.length} 条需要人工关注，{highRiskProfiles.length} 条为高风险。</p>
-          </article>
-          <article className="guidanceBox">
-            <h3>练习积累</h3>
-            <p>已读取 {state.checkins.length} 条练习尝试记录，其中 {completedCheckins} 条已记录尝试。</p>
-          </article>
-        </div>
-        <section className="guidanceBox" aria-label="下周一个小任务">
-          <h3>下周一个小任务</h3>
-          <p>{trendSuggestion}</p>
-        </section>
-      </section>
-
-      </> : <p className="contentReadingNote">{state.status === "loading" ? "正在读取数据，完成后显示统计与补充线索。" : "数据尚未成功读取，暂不显示统计或下周建议。请使用上方读取按钮；读取失败时先核对账号权限。"}</p>}
-      <div className="dashboardGrid goalsGrid" id="web-reportsmanagement-3" tabIndex={-1}>
+      <div className="dashboardGrid goalsGrid">
         <section className="listPanel" aria-label="周报列表">
           <div className="sectionTitleRow">
             <h2>周报列表</h2>
-            <span className="countBadge">{state.reports.length} 条</span>
+            <span className="countBadge">{reports.length} 份</span>
           </div>
 
-          {state.reports.length === 0 ? (
-            <div className="emptyState">还没有周报记录。请先在小程序或测试流程中生成周度复盘。</div>
+          {reports.length === 0 ? (
+            <div className="emptyState">{status === "loading" ? "正在读取周报..." : "当前还没有已生成的周报记录。"}</div>
           ) : (
             <div className="recordList">
-              {state.reports.map((report) => (
+              {reports.map((report) => (
                 <button
                   className={`recordItem ${selectedReport?.id === report.id ? "active" : ""}`}
                   key={report.id}
                   type="button"
-                  onClick={() => setState((current) => ({ ...current, selectedId: report.id }))}
+                  onClick={() => setSelectedId(report.id)}
                 >
                   <span className="recordScene">
-                    {formatDate(report.week_start)} - {formatDate(report.week_end)}
+                    {formatDate(report.week_start)} 至 {formatDate(report.week_end)}
                   </span>
                   <span className="recordDescription">{report.next_week_suggestion || "未填写下周建议"}</span>
                   <span className="recordMeta">
-                    {report.user_id || "未知用户"} · {formatDateTime(report.created_at)}
+                    {report.participant_nickname || report.anonymous_id} / {formatDateTime(report.created_at)}
                   </span>
                 </button>
               ))}
@@ -340,34 +229,31 @@ export function ReportsManagement() {
         <section className="detailPanel" aria-label="周报详情">
           <div className="sectionTitleRow">
             <h2>周报详情</h2>
-            {selectedReport && <span className="countBadge">ID {selectedReport.id.slice(0, 8)}</span>}
+            {selectedReport ? (
+              <span className="countBadge">
+                {formatDate(selectedReport.week_start)} 至 {formatDate(selectedReport.week_end)}
+              </span>
+            ) : null}
           </div>
 
           {selectedReport ? (
             <div className="detailContent">
-              <DetailSection title="主要内容">
-<DetailRow label="周开始" value={formatDate(selectedReport.week_start)} />
-<DetailRow label="周结束" value={formatDate(selectedReport.week_end)} />
-<DetailRow label="高频场景" value={summarizeJsonList(selectedReport.frequent_scenes_json)} />
-<DetailRow label="常见情绪" value={summarizeJsonList(selectedReport.frequent_emotions_json)} />
-<DetailRow label="常见模式" value={summarizeJsonList(selectedReport.common_patterns_json)} />
-<DetailRow label="已记录训练卡" value={summarizeJsonList(selectedReport.completed_cards_json)} />
-<DetailRow label="下周建议" value={selectedReport.next_week_suggestion} />
-</DetailSection>
-<DetailSection title="审核、来源与记录信息">
-<DetailRow label="家长用户" value={selectedReport.user_id} />
-<DetailRow label="创建时间" value={formatDateTime(selectedReport.created_at)} />
-</DetailSection>
-
-              <section className="guidanceBox" aria-label="周报边界提示">
-                <h3>边界提示</h3>
-                <p>
-                  周报用于帮助研究者查看家长练习和记录趋势，只做复盘线索整理；阶段性画像只作为补充线索，不用于诊断家长、孩子或家庭关系。
-                </p>
-              </section>
+              <DetailSection title="周度汇总">
+                <DetailRow label="统计周期" value={`${formatDate(selectedReport.week_start)} 至 ${formatDate(selectedReport.week_end)}`} />
+                <DetailRow label="高频场景" value={summarizeArray(selectedReport.frequent_scenes)} />
+                <DetailRow label="高频情绪" value={summarizeArray(selectedReport.frequent_emotions)} />
+                <DetailRow label="常见互动模式" value={summarizeArray(selectedReport.common_patterns)} />
+                <DetailRow label="练习过的训练卡" value={summarizeArray(selectedReport.completed_cards, cardTitleById)} />
+                <DetailRow label="下周建议" value={selectedReport.next_week_suggestion} />
+              </DetailSection>
+              <DetailSection title="记录信息">
+                <DetailRow label="参与者" value={selectedReport.participant_nickname || selectedReport.anonymous_id} />
+                <DetailRow label="匿名编号" value={selectedReport.anonymous_id} />
+                <DetailRow label="生成时间" value={formatDateTime(selectedReport.created_at)} />
+              </DetailSection>
             </div>
           ) : (
-            <div className="emptyState">选择左侧周报后，这里会显示详情。</div>
+            <div className="emptyState">从左侧选择一份周报查看详细汇总。</div>
           )}
         </section>
       </div>
@@ -375,7 +261,7 @@ export function ReportsManagement() {
   );
 }
 
-function MetricCard({ label, value }: { label: string; value: string | number }) {
+function MetricCard({ label, value }: { label: string; value: number }) {
   return (
     <article className="metricCard">
       <span>{label}</span>

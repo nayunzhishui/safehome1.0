@@ -1,17 +1,10 @@
 import { PageHeader, DetailSection } from "../components/WebUi";
 import { useEffect, useMemo, useState } from "react";
 
-import { SafeHomeApiClient } from "../services/safehomeApi";
+import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
 import type { Goal, GoalStatus } from "../../../../shared/types/api";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
-
-interface GoalsState {
-  status: LoadStatus;
-  message: string;
-  goals: Goal[];
-  selectedId?: string;
-}
 
 const api = new SafeHomeApiClient();
 
@@ -22,15 +15,9 @@ const STATUS_LABELS: Record<GoalStatus, string> = {
 };
 
 function formatDateTime(value?: string | null) {
-  if (!value) {
-    return "未记录";
-  }
-
+  if (!value) return "未记录";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
+  if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -41,44 +28,31 @@ function formatDateTime(value?: string | null) {
 }
 
 function displayText(value?: string | number | null) {
-  if (value === undefined || value === null || value === "") {
-    return "未填写";
-  }
+  if (value === undefined || value === null || value === "") return "未填写";
   return String(value);
 }
 
 export function GoalsManagement() {
-  const [state, setState] = useState<GoalsState>({
-    status: "idle",
-    message: "点击刷新，可以查看小程序端保存的本周目标。",
-    goals: [],
-  });
-
-  const selectedGoal = useMemo(() => {
-    return state.goals.find((goal) => goal.id === state.selectedId) ?? state.goals[0];
-  }, [state.goals, state.selectedId]);
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [message, setMessage] = useState("正在读取练习目标...");
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [statusFilter, setStatusFilter] = useState<GoalStatus | "">("");
 
   async function loadGoals() {
-    setState((current) => ({
-      ...current,
-      status: "loading",
-      message: "正在读取目标数据...",
-    }));
-
+    setStatus("loading");
+    setMessage("正在读取练习目标...");
     try {
       const result = await api.listGoals();
-      setState({
-        status: "success",
-        message: result.items.length > 0 ? "已读取小程序端保存的目标。" : "当前还没有目标。请先在小程序中设定本周小目标。",
-        goals: result.items,
-        selectedId: result.items[0]?.id,
-      });
+      setGoals(result.items);
+      setSelectedId((prev) =>
+        result.items.some((item) => item.id === prev) ? prev : result.items[0]?.id || "",
+      );
+      setStatus("success");
+      setMessage(result.items.length > 0 ? `已读取 ${result.items.length} 个练习目标。` : "当前还没有练习目标记录。");
     } catch (error) {
-      setState((current) => ({
-        ...current,
-        status: "error",
-        message: error instanceof Error ? error.message : "读取失败，请确认 backend 是否已启动。",
-      }));
+      setStatus("error");
+      setMessage(formatSafeHomeError(error, "练习目标读取失败，请确认当前账号权限。"));
     }
   }
 
@@ -86,55 +60,76 @@ export function GoalsManagement() {
     void loadGoals();
   }, []);
 
+  const filteredGoals = useMemo(
+    () => (statusFilter ? goals.filter((goal) => goal.status === statusFilter) : goals),
+    [goals, statusFilter],
+  );
+
+  const selectedGoal = useMemo(
+    () => filteredGoals.find((goal) => goal.id === selectedId) ?? filteredGoals[0],
+    [filteredGoals, selectedId],
+  );
+
   return (
-    <section className="dashboardShell recordWorkspacePage" aria-label="目标管理后台">
+    <section className="dashboardShell recordWorkspacePage" aria-label="练习目标管理">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">SafeHome Admin</p>
-          <h1>目标管理</h1>
-          <p className="summary">查看家长在小程序端设定的本周目标，用于确认目标是否具体、可练习、可追踪。</p>
+          <h1>练习目标管理</h1>
+          <p className="summary">查看参与者设定的每周练习目标、高频场景与进展状态，观察日常练习落地情况。</p>
         </div>
         <div className="dashboardActions">
           <a className="secondaryButton" href="/dashboard">
-            查看记录后台
+            返回总览
           </a>
-          <button className="primaryButton" type="button" onClick={loadGoals} disabled={state.status === "loading"}>
-            {state.status === "loading" ? "刷新中..." : "刷新目标"}
+          <button className="primaryButton" type="button" onClick={() => void loadGoals()} disabled={status === "loading"}>
+            {status === "loading" ? "同步中..." : "刷新目标"}
           </button>
         </div>
       </PageHeader>
 
-      <div className={`status ${state.status}`}>{state.message}</div>
+      {status === "error" ? <div className="status error">{message}</div> : null}
 
       <div className="metricGrid" aria-label="目标概况">
-        <MetricCard label="全部目标" value={state.goals.length} />
-        <MetricCard label="进行中" value={state.goals.filter((goal) => goal.status === "active").length} />
-        <MetricCard label="已完成" value={state.goals.filter((goal) => goal.status === "done").length} />
-        <MetricCard label="已暂停" value={state.goals.filter((goal) => goal.status === "paused").length} />
+        <MetricCard label="全部目标" value={goals.length} />
+        <MetricCard label="进行中" value={goals.filter((goal) => goal.status === "active").length} />
+        <MetricCard label="已完成" value={goals.filter((goal) => goal.status === "done").length} />
+        <MetricCard label="已暂停" value={goals.filter((goal) => goal.status === "paused").length} />
+      </div>
+
+      <div className="privacyReviewToolbar" aria-label="状态筛选">
+        <label>
+          目标状态
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as GoalStatus | "")}>
+            <option value="">全部状态</option>
+            <option value="active">进行中</option>
+            <option value="done">已完成</option>
+            <option value="paused">已暂停</option>
+          </select>
+        </label>
       </div>
 
       <div className="dashboardGrid goalsGrid">
         <section className="listPanel" aria-label="目标列表">
           <div className="sectionTitleRow">
             <h2>目标列表</h2>
-            <span className="countBadge">{state.goals.length} 条</span>
+            <span className="countBadge">{filteredGoals.length} 条</span>
           </div>
 
-          {state.goals.length === 0 ? (
-            <div className="emptyState">还没有目标。请先在小程序首页进入“设定本周小目标”。</div>
+          {filteredGoals.length === 0 ? (
+            <div className="emptyState">{status === "loading" ? "正在读取目标..." : "当前筛选条件下暂无目标记录。"}</div>
           ) : (
             <div className="recordList">
-              {state.goals.map((goal) => (
+              {filteredGoals.map((goal) => (
                 <button
                   className={`recordItem ${selectedGoal?.id === goal.id ? "active" : ""}`}
                   key={goal.id}
                   type="button"
-                  onClick={() => setState((current) => ({ ...current, selectedId: goal.id }))}
+                  onClick={() => setSelectedId(goal.id)}
                 >
                   <span className="recordScene">{goal.scene}</span>
                   <span className="recordDescription">{goal.smart_goal}</span>
                   <span className="recordMeta">
-                    {STATUS_LABELS[goal.status]} · {formatDateTime(goal.created_at)}
+                    {STATUS_LABELS[goal.status]} / {formatDateTime(goal.created_at)}
                   </span>
                 </button>
               ))}
@@ -145,35 +140,26 @@ export function GoalsManagement() {
         <section className="detailPanel" aria-label="目标详情">
           <div className="sectionTitleRow">
             <h2>目标详情</h2>
-            {selectedGoal && <span className="countBadge">ID {selectedGoal.id.slice(0, 8)}</span>}
+            {selectedGoal ? <span className="countBadge">{STATUS_LABELS[selectedGoal.status]}</span> : null}
           </div>
 
           {selectedGoal ? (
             <div className="detailContent">
-              <DetailSection title="主要内容">
-<DetailRow label="高频场景" value={selectedGoal.scene} />
-<DetailRow label="本周目标" value={selectedGoal.smart_goal} />
-<DetailRow label="练习动机" value={selectedGoal.motivation} />
-</DetailSection>
-<DetailSection title="状态与跟进">
-<DetailRow label="开始日期" value={selectedGoal.start_date} />
-<DetailRow label="当前状态" value={STATUS_LABELS[selectedGoal.status]} />
-</DetailSection>
-<DetailSection title="审核、来源与记录信息">
-<DetailRow label="家长用户" value={selectedGoal.user_id} />
-<DetailRow label="创建时间" value={formatDateTime(selectedGoal.created_at)} />
-<DetailRow label="更新时间" value={formatDateTime(selectedGoal.updated_at)} />
-</DetailSection>
-
-              <section className="guidanceBox" aria-label="研究用途提示">
-                <h3>试点评估用途</h3>
-                <p>
-                  目标页用于观察家长常见冲突场景、练习意愿和目标是否足够具体。这里不做诊断判断，只帮助研究人员确认数据是否完整。
-                </p>
-              </section>
+              <DetailSection title="目标内容">
+                <DetailRow label="高频场景" value={selectedGoal.scene} />
+                <DetailRow label="具体目标" value={selectedGoal.smart_goal} />
+                <DetailRow label="练习动机" value={selectedGoal.motivation} />
+              </DetailSection>
+              <DetailSection title="时间与归属">
+                <DetailRow label="开始日期" value={selectedGoal.start_date} />
+                <DetailRow label="当前状态" value={STATUS_LABELS[selectedGoal.status]} />
+                <DetailRow label="参与者" value={selectedGoal.user_id ? `参与者 ${selectedGoal.user_id.slice(-6)}` : "匿名参与者"} />
+                <DetailRow label="创建时间" value={formatDateTime(selectedGoal.created_at)} />
+                <DetailRow label="更新时间" value={formatDateTime(selectedGoal.updated_at)} />
+              </DetailSection>
             </div>
           ) : (
-            <div className="emptyState">选择左侧目标后，这里会显示详情。</div>
+            <div className="emptyState">从左侧选择一条目标查看详细内容。</div>
           )}
         </section>
       </div>

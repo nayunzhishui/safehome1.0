@@ -2,9 +2,10 @@
 
 from flask import Blueprint, request
 
-from database import get_connection, json_dumps, new_id, now_iso
-from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
-from routes.utils import fail, ok
+from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict
+from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
+from routes.utils import fail, ok, parse_int
+from services.field_crypto_service import anonymized_digest
 from services.report_service import build_weekly_report
 
 bp = Blueprint("reports", __name__, url_prefix="/api")
@@ -124,3 +125,54 @@ def save_weekly_report():
         return error_response
     saved, replayed = _persist_weekly_report(user_id, report)
     return ok(saved, status=200 if replayed else 201)
+
+
+@bp.get("/weekly-reports")
+def list_weekly_reports_for_staff():
+    try:
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+
+    limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
+    with get_connection() as conn:
+        total_row = conn.execute("SELECT COUNT(*) AS count FROM weekly_reports").fetchone()
+        rows = conn.execute(
+            """
+            SELECT r.id, r.user_id, r.week_start, r.week_end,
+                   r.frequent_scenes_json, r.frequent_emotions_json,
+                   r.common_patterns_json, r.completed_cards_json,
+                   r.next_week_suggestion, r.created_at,
+                   u.nickname AS participant_nickname
+            FROM weekly_reports r
+            LEFT JOIN users u ON u.id = r.user_id
+            ORDER BY r.created_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+
+    items = []
+    for row in rows:
+        data = row_to_dict(row)
+        raw_user_id = str(data.get("user_id") or "")
+        scenes = json_loads(data.get("frequent_scenes_json"), [])
+        emotions = json_loads(data.get("frequent_emotions_json"), [])
+        patterns = json_loads(data.get("common_patterns_json"), [])
+        completed_cards = json_loads(data.get("completed_cards_json"), [])
+        items.append(
+            {
+                "id": data["id"],
+                "anonymous_id": f"anon_{anonymized_digest(raw_user_id)[:10]}" if raw_user_id else "匿名参与者",
+                "participant_nickname": data.get("participant_nickname") or "",
+                "week_start": data.get("week_start") or "",
+                "week_end": data.get("week_end") or "",
+                "frequent_scenes": scenes if isinstance(scenes, list) else [],
+                "frequent_emotions": emotions if isinstance(emotions, list) else [],
+                "common_patterns": patterns if isinstance(patterns, list) else [],
+                "completed_cards": completed_cards if isinstance(completed_cards, list) else [],
+                "next_week_suggestion": data.get("next_week_suggestion") or "",
+                "created_at": data.get("created_at") or "",
+            }
+        )
+    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items)})

@@ -1000,6 +1000,25 @@ export class SafeHomeApiClient {
     });
   }
 
+  listWeeklyReports(params: { limit?: number } = {}): Promise<{
+    items: Array<{
+      id: string;
+      anonymous_id: string;
+      participant_nickname: string;
+      week_start: string;
+      week_end: string;
+      frequent_scenes: unknown[];
+      frequent_emotions: unknown[];
+      common_patterns: unknown[];
+      completed_cards: string[];
+      next_week_suggestion: string;
+      created_at: string;
+    }>;
+    total: number;
+  }> {
+    return this.requestData(this.withQuery("/api/weekly-reports", params));
+  }
+
   buildAdminExportUrl(params: { type?: string; user_id?: string; module_type?: string; confirm_high_risk?: boolean } = {}): string {
     return this.absoluteUrl(this.withQuery(API_ENDPOINTS.adminExport, params));
   }
