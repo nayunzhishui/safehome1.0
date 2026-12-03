@@ -200,7 +200,7 @@ const STORY_STEPS: readonly StoryStep[] = [
     title: "情绪顶上来时，先用 3 秒停住惯性",
     body: "不必在最生气的时候逼自己讲大道理。打开 3 秒急救，顺着 60 秒呼气节拍让心率回落，把“马上要吼出口”的惯性按停。",
     image: "/media/home/step-tension.jpg",
-    imageAlt: "书桌上的练习册与橡皮屑，晚间催作业的紧绷瞬间",
+    imageAlt: "原木沙漏、泛起微澜的青瓷水碗与静放的绿叶水彩手账插画",
     caption: "当书桌前的空气开始凝固，先照顾身体，再处理事情。",
     actionLabel: "试一张 3 秒急救卡",
     openQuick: true,
@@ -211,7 +211,7 @@ const STORY_STEPS: readonly StoryStep[] = [
     title: "动手交互，把紧绷和自责慢慢松开",
     body: "高标准本身没错，消耗人的是把全部自我价值绑在一件没做好的小事上。在松动完美工坊里，拨动价值饼图、拧小内在裁判的音量。",
     image: "/media/home/step-pause.jpg",
-    imageAlt: "清晨窗边阳光下捧着温水杯平复心情的家长",
+    imageAlt: "五色手绘水彩陶盘、原木音量旋钮与橄榄枝博物手账插画",
     caption: "不必一次读完很多理论，动手拨动两分钟就能感到一点松动。",
     actionLabel: "进入松动完美工坊",
     actionTo: "/companion/topic",
@@ -222,7 +222,7 @@ const STORY_STEPS: readonly StoryStep[] = [
     title: "换一句顺口的话，护住底线也留住温情",
     body: "冷静下来后，按眼下的真实画面翻一页水彩知识卡、挑一句不伤关系的换法，或通过分类自评看清近期消耗源头。",
     image: "/media/home/step-connect.jpg",
-    imageAlt: "半掩房门外小凳上切好的橙子，安静温和的修复信号",
+    imageAlt: "半掩木门透出暖光，门口小凳上青瓷小碟盛着剥好的橘子与素白便签水彩插画",
     caption: "一次温和的修复，比一百次完美的说教更有力量。",
     actionLabel: "翻看内容库画册",
     actionTo: "/companion/library",
@@ -231,41 +231,36 @@ const STORY_STEPS: readonly StoryStep[] = [
 
 interface FeaturedPortal {
   title: string;
-  kicker: string;
   desc: string;
   href: string;
   image: string;
   imageAlt: string;
   cta: string;
-  tallImage?: boolean;
 }
 
 const FEATURED_PORTALS: readonly FeaturedPortal[] = [
   {
     title: "松动完美工坊",
-    kicker: "核心交互体验",
-    desc: "通过自我价值饼图、内在裁判调音台、微瑕实验与气话翻卡，把紧绷变成看得见的松动。",
+    desc: "拨动自我价值饼图、拧小内在裁判音量、做一件微瑕小实验，把紧绷变成看得见的松动。",
     href: "/companion/topic",
     image: "/media/home/card-workshop.jpg",
-    imageAlt: "晚间暖灯点亮的中式客厅，安静柔和的居家空间",
+    imageAlt: "黄铜原木小天平、金缮白瓷茶杯与青瓷暖赭水彩手稿插画",
     cta: "进入工坊",
   },
   {
     title: "支持性测评中心",
-    kicker: "33 份分类自评",
-    desc: "覆盖家长育儿、成人自我照顾与学生自助，按主题分类在线填写，当场获得维度解读与推荐练习。",
+    desc: "33 份分类自评覆盖家长育儿、成人自我照顾与学生自助，在线填写即得维度解读与练习建议。",
     href: "/assessment",
     image: "/media/home/card-assessment.jpg",
-    imageAlt: "午后暖光下的咨询室茶几与温热清茶",
+    imageAlt: "线装手账本、黄铜指南针、原木尺与绿叶玻璃瓶博物手账水彩插画",
     cta: "浏览全部量表",
   },
   {
     title: "内容库画册",
-    kicker: "知识卡与说法速查",
-    desc: "64 张水彩与青瓷双版知识卡、19 篇家庭陪伴故事与 330 条高频场景换法，免登录直接翻阅。",
+    desc: "64 张水彩与青瓷双版知识卡、19 篇家庭陪伴故事与 330 条场景换法，免登录随手翻阅。",
     href: "/companion/library",
     image: "/media/home/card-library.jpg",
-    imageAlt: "午后客厅窗边安静阅读的居家日常场景",
+    imageAlt: "麻绳轻系的四张手绘水彩口袋卡片与画笔笔搁博物手账插画",
     cta: "翻阅内容库",
   },
 ];
@@ -364,16 +359,15 @@ export function LandingPage() {
       <SiteHeader home staffLink={STAFF_LINK} />
 
       <main className="lp-container" id="main-content">
-        {/* 第一屏：极简主标题 + 温茶实景意象 + 右侧「此刻状态轻交互卡」 */}
+        {/* 第一屏：主标题 + 博物学手账温茶水彩 + 右侧「此刻状态轻交互卡」 */}
         <section className="lp-hero" id="home" aria-labelledby="lp-hero-heading">
           <div className="lp-hero-grid lp-hero-grid--editorial">
             <motion.div
               className="lp-hero-left"
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
             >
-              <span className="cp-kicker">家长情绪稳态与亲子陪伴</span>
               <h1 id="lp-hero-heading" className="lp-hero-title">
                 保留用心，
                 <br />
@@ -397,13 +391,12 @@ export function LandingPage() {
                 </AppLink>
               </div>
 
-              <figure className="lp-hero-figure">
+              <figure className="lp-hero-figure lp-hero-figure--watercolor">
                 <img
                   src="/media/home/hero-tea.jpg"
-                  alt="双手轻捧一只青瓷热茶杯，柔和的居家自然光"
+                  alt="青瓷热茶杯、一枝青竹叶与翻开的空白手账本博物学水彩插画"
                   loading="eager"
                 />
-                <figcaption>在高频养育日常里，给自己留一杯温茶的缓冲</figcaption>
               </figure>
             </motion.div>
 
@@ -520,32 +513,37 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 第二屏：克制的苹果式 Sticky 3 步滚动叙事带 */}
+        {/* 第二屏：克制的苹果式 Sticky 3 步滚动叙事带（叠加平滑淡入，彻底消除切换闪白） */}
         <section className="lp-section lp-story-section" id="rhythm" aria-labelledby="lp-story-heading">
           <div className="lp-section-intro">
             <h2 id="lp-story-heading" className="lp-section-title">
               一次紧绷，如何慢慢松开
             </h2>
-            <p className="cp-help lp-section-lead">
-              顺着节奏走完三步，不必一口气记住所有方法。
-            </p>
           </div>
 
           <div className="lp-story-grid">
             <div className="lp-story-stage" aria-live="polite">
               <div className="lp-story-frame">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={currentStory.id}
-                    className="lp-story-media"
-                    initial={{ opacity: 0, scale: 1.03 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.99 }}
-                    transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    <img src={currentStory.image} alt={currentStory.imageAlt} />
-                  </motion.div>
-                </AnimatePresence>
+                <div className="lp-story-media lp-story-media--watercolor">
+                  {STORY_STEPS.map((step, index) => {
+                    const isCurrent = activeStep === index;
+                    return (
+                      <motion.img
+                        key={step.id}
+                        src={step.image}
+                        alt={step.imageAlt}
+                        className="lp-story-layer-img"
+                        aria-hidden={!isCurrent}
+                        initial={false}
+                        animate={{
+                          opacity: isCurrent ? 1 : 0,
+                          scale: isCurrent ? 1 : 0.985,
+                        }}
+                        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                      />
+                    );
+                  })}
+                </div>
 
                 <div className="lp-story-stage-meta">
                   <div className="lp-story-dots" role="tablist" aria-label="切换三步体验画面">
@@ -641,12 +639,11 @@ export function LandingPage() {
           <div className="lp-portal-grid">
             {FEATURED_PORTALS.map((portal) => (
               <div key={portal.href} className="lp-scroll-reveal">
-                <AppLink to={portal.href} className="lp-portal-card">
-                  <div className={`lp-portal-cover${portal.tallImage ? " is-poster" : ""}`}>
+                <AppLink to={portal.href} className="lp-portal-card lp-portal-card--plate">
+                  <div className="lp-portal-cover lp-portal-cover--watercolor">
                     <img src={portal.image} alt={portal.imageAlt} />
                   </div>
                   <div className="lp-portal-body">
-                    <span className="lp-portal-kicker">{portal.kicker}</span>
                     <h3 className="lp-portal-title">{portal.title}</h3>
                     <p className="lp-portal-desc">{portal.desc}</p>
                     <span className="lp-portal-cta">{portal.cta}</span>

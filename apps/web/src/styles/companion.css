@@ -4349,18 +4349,26 @@ h2.cp-card-title {
 }
 
 .lp-hero-figure {
-  margin: 28px 0 0;
+  margin: 22px 0 0;
   display: grid;
   gap: 8px;
 }
 
 .lp-hero-figure img {
   width: 100%;
-  aspect-ratio: 16 / 7.5;
-  object-fit: cover;
-  border-radius: 16px;
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  border-radius: 12px;
   display: block;
-  background: var(--cp-surface-2);
+  background: transparent;
+}
+
+.lp-hero-figure--watercolor img {
+  max-height: 304px;
+  object-position: left center;
+  border-radius: 0;
+  -webkit-mask-image: radial-gradient(ellipse 86% 84% at 48% 50%, #000 68%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 84% at 48% 50%, #000 68%, transparent 100%);
 }
 
 .lp-hero-figure figcaption {
@@ -4372,7 +4380,7 @@ h2.cp-card-title {
 .lp-checkin-card {
   background: var(--cp-surface);
   border: 1px solid var(--cp-line);
-  border-radius: 22px;
+  border-radius: 14px;
   padding: 24px 26px;
   display: grid;
   gap: 16px;
@@ -4577,17 +4585,28 @@ h2.cp-card-title {
 }
 
 .lp-story-media {
-  border-radius: 20px;
+  position: relative;
+  border-radius: 12px;
   overflow: hidden;
-  background: var(--cp-surface-2);
-  aspect-ratio: 16 / 10;
+  background: transparent;
+  aspect-ratio: 3 / 2;
 }
 
-.lp-story-media img {
+.lp-story-media--watercolor {
+  border-radius: 0;
+  overflow: visible;
+}
+
+.lp-story-media img,
+.lp-story-layer-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
+  -webkit-mask-image: radial-gradient(ellipse 86% 84% at 50% 50%, #000 68%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 84% at 50% 50%, #000 68%, transparent 100%);
 }
 
 .lp-story-stage-meta {
@@ -4650,34 +4669,36 @@ h2.cp-card-title {
 }
 
 .lp-story-chapter {
-  padding: 26px 24px;
-  border-radius: 18px;
-  border: 1px solid transparent;
+  padding: 22px 0 22px 22px;
+  border-radius: 0;
+  border: 0;
   border-left: 2px solid var(--cp-line);
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.22s ease, opacity 0.22s ease;
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  opacity: 0.72;
 }
 
 .lp-story-chapter.is-active {
-  background: var(--cp-surface);
-  border-color: var(--cp-line);
+  background: transparent;
   border-left-color: var(--cp-primary);
+  opacity: 1;
 }
 
 .lp-story-mobile-media {
   display: none;
-  border-radius: 14px;
-  overflow: hidden;
-  aspect-ratio: 16 / 9.5;
+  border-radius: 0;
+  overflow: visible;
+  aspect-ratio: 3 / 2;
   margin-bottom: 6px;
 }
 
 .lp-story-mobile-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  mix-blend-mode: multiply;
   display: block;
 }
 
@@ -4719,30 +4740,49 @@ h2.cp-card-title {
   height: 100%;
   background: var(--cp-surface);
   border: 1px solid var(--cp-line);
-  border-radius: 20px;
+  border-radius: 14px;
   overflow: hidden;
   text-decoration: none;
   color: var(--cp-ink);
   transition: transform 0.22s ease, border-color 0.22s ease;
 }
 
+.lp-portal-card--plate {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--cp-line);
+  border-radius: 0;
+  padding-top: 18px;
+  overflow: visible;
+}
+
 .lp-portal-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   border-color: var(--cp-primary);
 }
 
 .lp-portal-cover {
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 3 / 2;
   overflow: hidden;
-  background: var(--cp-surface-2);
+  background: transparent;
+}
+
+.lp-portal-cover--watercolor {
+  overflow: visible;
 }
 
 .lp-portal-cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
   transition: transform 0.35s ease;
+  -webkit-mask-image: radial-gradient(ellipse 86% 84% at 50% 50%, #000 68%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 84% at 50% 50%, #000 68%, transparent 100%);
+}
+
+.lp-portal-card--plate .lp-portal-body {
+  padding: 16px 4px 8px;
 }
 
 .lp-portal-cover.is-poster img {
