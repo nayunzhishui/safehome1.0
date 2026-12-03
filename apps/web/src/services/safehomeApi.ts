@@ -796,6 +796,14 @@ export class SafeHomeApiClient {
     return this.requestData(API_ENDPOINTS.researchOperations);
   }
 
+  getExportHistory(limit = 10): Promise<NonNullable<ResearchOperationsSnapshot["recent_exports"]>> {
+    return this.requestData(this.withQuery("/api/admin/export-history", { limit }));
+  }
+
+  getContentHealth(): Promise<NonNullable<ResearchOperationsSnapshot["content_health"]>> {
+    return this.requestData("/api/admin/content-health");
+  }
+
   getResearchQueue(
     queue: ResearchQueueType,
     params: { page?: number; page_size?: number } = {}

@@ -220,6 +220,32 @@ export interface IdentityMergeWorkflow {
   updated_at: ISODateTime;
 }
 
+export interface ExportAuditRecord {
+  id: string;
+  export_type: string;
+  actor_label: string;
+  actor_role: string;
+  row_count: number;
+  raw_text_included: boolean;
+  contains_high_risk: boolean;
+  created_at: string;
+}
+
+export interface RecentExportsSummary {
+  total_count: number;
+  latest_at: string | null;
+  items: ExportAuditRecord[];
+}
+
+export interface ContentHealthSummary {
+  ok: boolean;
+  missing_count: number;
+  invalid_model_count: number;
+  missing_files: string[];
+  invalid_models: string[];
+  content_versions: Record<string, string>;
+}
+
 export interface ResearchOperationsSnapshot {
   scope: "assigned_participants" | "all_participants";
   generated_at: string;
@@ -227,6 +253,8 @@ export interface ResearchOperationsSnapshot {
   notification_deliveries: { pending: number; sending: number; sent: number; failed: number; retry_queue: number; exhausted: number; overdue: number };
   failure_reasons: Array<{ error_code: string; retry_category?: string; count: number }>;
   backlog: { stage_feedback: number; supervision: number; risk_review: number; privacy_requests: number };
+  recent_exports?: RecentExportsSummary;
+  content_health?: ContentHealthSummary;
   privacy_management_available: boolean;
   boundary_notice: string;
 }

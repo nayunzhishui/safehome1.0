@@ -31,3 +31,201 @@
   --ta-border: #dfe5dc;
   --ta-muted: #68736d;
 }
+
+/* Researcher Workbench Overview & Shared Editorial Polish (P5-15+) */
+[data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  text-align: left;
+  padding: 8px 0 18px;
+}
+
+[data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) > div:first-child {
+  flex: 1 1 420px;
+  text-align: left;
+}
+
+[data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) h1 {
+  text-align: left;
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.3;
+}
+
+[data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) .eyebrow {
+  text-align: left;
+  margin: 0 0 6px;
+}
+
+[data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) :is(.summary, .subtitle),
+[data-web-ui] .adminPage .dashboardHero > div > p:not(.eyebrow) {
+  text-align: left;
+  margin: 8px 0 0;
+  max-width: 68ch;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #5b6963;
+}
+
+[data-web-ui] :is(.dashboardShell, .adminPage) .dashboardHeader > .dashboardActions {
+  width: auto;
+  padding-top: 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.rdRoleTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #edf4f0;
+  color: #265647;
+  margin-bottom: 6px;
+}
+
+.rdScopeFootnote {
+  margin: 0;
+  font-size: 12.5px;
+  color: #68736d;
+}
+
+.rdStatusGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .rdStatusGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rdStatusCard {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid #e3eae5;
+  border-radius: 12px;
+  background: #fbfcfa;
+}
+
+.rdStatusCardMain {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rdStatusCardTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f332c;
+  text-decoration: none;
+}
+
+a.rdStatusCardTitle:hover {
+  color: #245f4c;
+  text-decoration: underline;
+}
+
+.rdStatusCardNote {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #606e68;
+}
+
+.rdStatusCardRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rdStatusCardValue {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1e4d3f;
+  white-space: nowrap;
+}
+
+.rdStatusActionBtn {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd7d0;
+  background: #ffffff;
+  color: #2c4a40;
+  cursor: pointer;
+}
+
+.rdStatusActionBtn:hover {
+  background: #edf4f0;
+}
+
+.rdExportHistoryDrawer {
+  margin-top: 12px;
+  border-top: 1px solid #e4eae6;
+  padding-top: 12px;
+}
+
+.rdExportTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.rdExportTable th,
+.rdExportTable td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid #ecf0ed;
+}
+
+.rdExportTable th {
+  font-weight: 600;
+  color: #4f5d57;
+  background: #f8faf8;
+}
+
+.rdMetaLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12.5px;
+  color: #5d6a64;
+}
+
+.rdContentVersions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #ecf0ed;
+  font-size: 12.5px;
+  color: #5b6862;
+}
+
+.rdModuleToggleHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rdSubSection {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}

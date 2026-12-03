@@ -756,6 +756,97 @@ def content_sync_plan():
     return ok(plan_content_sync())
 
 
+def query_recent_export_history(conn, limit: int = 10) -> dict:
+    """Return redacted export audit history without participant identifiers or raw text."""
+    safe_limit = max(1, min(int(limit or 10), 50))
+    total_row = conn.execute(
+        "SELECT COUNT(*) AS count FROM audit_logs WHERE target_type = 'export'"
+    ).fetchone()
+    rows = conn.execute(
+        """
+        SELECT a.id, a.action, a.target_id, a.metadata_json, a.created_at,
+               u.nickname AS actor_nickname, u.role AS actor_role
+        FROM audit_logs a
+        LEFT JOIN users u ON u.id = a.actor_id
+        WHERE a.target_type = 'export'
+        ORDER BY a.created_at DESC, a.sequence_no DESC
+        LIMIT ?
+        """,
+        (safe_limit,),
+    ).fetchall()
+    items = []
+    for row in rows:
+        meta = json_loads(row["metadata_json"], {}) if row["metadata_json"] else {}
+        if not isinstance(meta, dict):
+            meta = {}
+        export_type = str(meta.get("type") or row["target_id"] or str(row["action"] or "").replace("export_", ""))
+        actor_role = str(row["actor_role"] or "staff")
+        role_fallback = {"admin": "管理员", "supervisor": "督导", "researcher": "研究员"}.get(actor_role, "研究成员")
+        actor_label = str(row["actor_nickname"] or "").strip() or role_fallback
+        items.append(
+            {
+                "id": str(row["id"]),
+                "export_type": export_type,
+                "actor_label": actor_label,
+                "actor_role": actor_role,
+                "row_count": int(meta.get("row_count_exported") or meta.get("row_count") or 0),
+                "raw_text_included": bool(meta.get("raw_text_included")),
+                "contains_high_risk": bool(meta.get("contains_high_risk")),
+                "created_at": str(row["created_at"] or ""),
+            }
+        )
+    return {
+        "total_count": int(total_row["count"]) if total_row else 0,
+        "latest_at": items[0]["created_at"] if items else None,
+        "items": items,
+    }
+
+
+def build_content_health_summary() -> dict:
+    """Inspect deployed content files and profile model integrity using app.check_content_health."""
+    from pathlib import Path
+    from app import check_content_health
+
+    configured_dir = current_app.config.get("CONTENT_DIR")
+    content_dir = Path(configured_dir) if configured_dir else Path(__file__).resolve().parents[2] / "content"
+    channel = str(current_app.config.get("DEPLOYMENT_CHANNEL") or "internal_admin")
+    raw = check_content_health(content_dir, deployment_channel=channel)
+    missing_files = list(raw.get("missing_files") or [])
+    invalid_models = sorted(
+        set(list(raw.get("invalid_profile_artifacts") or []) + list(raw.get("ungoverned_profile_models") or []))
+    )
+    return {
+        "ok": bool(raw.get("ok")),
+        "missing_count": len(missing_files),
+        "invalid_model_count": len(invalid_models),
+        "missing_files": missing_files,
+        "invalid_models": invalid_models,
+        "content_versions": raw.get("content_versions") or {},
+    }
+
+
+@bp.get("/export-history")
+def list_export_history():
+    try:
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    limit = parse_int(request.args.get("limit"), 10) or 10
+    if limit < 1 or limit > 50:
+        return fail("validation_error", "limit 需为 1 至 50。", status=400)
+    with get_connection() as conn:
+        return ok(query_recent_export_history(conn, limit=limit))
+
+
+@bp.get("/content-health")
+def get_admin_content_health():
+    try:
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    return ok(build_content_health_summary())
+
+
 @bp.post("/content-sync/apply")
 def content_sync_apply():
     try:

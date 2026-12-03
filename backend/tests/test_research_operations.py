@@ -20,17 +20,23 @@ def _fresh_app(tmp_path):
     return app
 
 
-def _create_researcher(client):
-    response = client.post(
-        "/api/auth/admin-create-account",
-        headers={"X-Admin-Token": "operations-admin-token"},
-        json={"username": "operations-researcher", "password": "password-123", "role": "researcher"},
-    )
-    assert response.status_code == 201
-    researcher_id = response.get_json()["data"]["user"]["id"]
-    login = client.post("/api/auth/login", json={"username": "operations-researcher", "password": "password-123"})
+def _create_staff_user(client, username: str, role: str):
+    register = client.post("/api/auth/register", json={"username": username, "password": "password-123"})
+    assert register.status_code == 201
+    user_id = register.get_json()["data"]["user"]["id"]
+    if role != "parent":
+        database = importlib.import_module("database")
+        with database.get_connection() as conn:
+            conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
+            conn.commit()
+    login = client.post("/api/auth/login", json={"username": username, "password": "password-123"})
+    assert login.status_code == 200
     token = login.get_json()["data"]["token"]
-    return researcher_id, {"Authorization": f"Bearer {token}"}
+    return user_id, {"Authorization": f"Bearer {token}"}
+
+
+def _create_researcher(client):
+    return _create_staff_user(client, "operations-researcher", "researcher")
 
 
 def _seed_operations(researcher_id):
@@ -118,15 +124,43 @@ def test_research_operations_are_role_scoped_and_redacted(tmp_path):
     assert data["notification_deliveries"]["failed"] == 1
     assert data["backlog"] == {"stage_feedback": 1, "supervision": 1, "risk_review": 1, "privacy_requests": 0}
     assert data["privacy_management_available"] is False
+    assert data["content_health"]["ok"] is True
+    assert data["content_health"]["missing_count"] == 0
+    assert data["recent_exports"]["total_count"] == 0
+    assert data["recent_exports"]["items"] == []
     serialized = str(data)
     assert "PRIVATE_" not in serialized
     assert "template-private" not in serialized
     assert "'openid':" not in serialized.lower()
 
+    _, parent_headers = _create_staff_user(client, "operations-parent", "parent")
+    _, admin_headers = _create_staff_user(client, "operations-admin", "admin")
+
+    assert client.get("/api/research/operations", headers={"X-Admin-Token": "operations-admin-token"}).status_code == 401
+    assert client.get("/api/admin/export-history").status_code == 401
+    assert client.get("/api/admin/export-history", headers=parent_headers).status_code == 403
+    assert client.get("/api/admin/content-health").status_code == 401
+    assert client.get("/api/admin/content-health", headers=parent_headers).status_code == 403
+
+    export_res = client.get("/api/admin/export?type=goals&limit=10", headers=admin_headers)
+    assert export_res.status_code == 200
+
+    history_res = client.get("/api/admin/export-history", headers=researcher_headers)
+    assert history_res.status_code == 200
+    history_data = history_res.get_json()["data"]
+    assert history_data["total_count"] == 1
+    assert history_data["items"][0]["export_type"] == "goals"
+
+    health_res = client.get("/api/admin/content-health", headers=researcher_headers)
+    assert health_res.status_code == 200
+    assert health_res.get_json()["data"]["ok"] is True
+
     admin_data = client.get(
         "/api/research/operations",
-        headers={"X-Admin-Token": "operations-admin-token"},
+        headers=admin_headers,
     ).get_json()["data"]
     assert admin_data["scope"] == "all_participants"
     assert admin_data["notification_deliveries"]["failed"] == 2
     assert admin_data["backlog"]["supervision"] == 2
+    assert admin_data["recent_exports"]["total_count"] == 1
+    assert admin_data["content_health"]["ok"] is True

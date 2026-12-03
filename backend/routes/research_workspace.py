@@ -34,6 +34,7 @@ from services.research_assessment_service import (
     send_assessment_invitation,
 )
 from routes.assessments import user_visible_worksheets, worksheets_by_id
+from routes.admin import build_content_health_summary, query_recent_export_history
 
 
 bp = Blueprint("research_workspace", __name__, url_prefix="/api/research")
@@ -547,6 +548,7 @@ def get_research_operations():
             privacy_request_count = conn.execute(
                 "SELECT COUNT(*) AS count FROM privacy_requests WHERE status IN ('pending', 'processing')"
             ).fetchone()["count"]
+        recent_exports = query_recent_export_history(conn, limit=10)
         write_audit_log(
             conn,
             "research_operations_viewed",
@@ -561,6 +563,7 @@ def get_research_operations():
         )
         conn.commit()
 
+    content_health = build_content_health_summary()
     return ok(
         {
             "scope": _scope_label(actor),
@@ -589,6 +592,8 @@ def get_research_operations():
                 "risk_review": int(risk_review_count),
                 "privacy_requests": int(privacy_request_count),
             },
+            "recent_exports": recent_exports,
+            "content_health": content_health,
             "privacy_management_available": actor.get("role") == "admin",
             "boundary_notice": "仅展示脱敏数量和错误代码，不返回 OpenID、模板密钥、联系方式或填写原文。",
         }
