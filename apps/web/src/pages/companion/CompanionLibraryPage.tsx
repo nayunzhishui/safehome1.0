@@ -694,7 +694,6 @@ export function CompanionLibraryPage() {
   return (
     <CompanionShell
       title="内容库"
-      subtitle="知识卡画册、家庭陪伴故事与高频场景温和说法，免登录直接翻阅。"
       headerActions={
         <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/companion/topic">
           去松动完美工坊
@@ -1233,11 +1232,13 @@ export function CompanionLibraryPage() {
                     <article key={swap.id} className="cp-lib-contrast-card">
                       <div className="cp-lib-contrast-top">
                         <span className="cp-lib-badge">
-                          {clusterLabelForKey(matchClusterKey(swap.scene, swap.raw_phrase, swap.better_phrase))}
+                          {activeCluster === "all"
+                            ? clusterLabelForKey(matchClusterKey(swap.scene, swap.raw_phrase, swap.better_phrase))
+                            : sanitizeDisplayText(swap.scene) || "日常场景"}
                         </span>
                         <button
                           type="button"
-                          className="cp-btn cp-btn-ghost cp-btn-sm"
+                          className="cp-lib-quote-copy cp-lib-contrast-copy"
                           onClick={() => void handleCopy(copyKey, betterClean)}
                         >
                           {copiedId === copyKey ? "已复制换法 ✓" : "复制换法"}
@@ -1245,12 +1246,12 @@ export function CompanionLibraryPage() {
                       </div>
                       <div className="cp-lib-contrast-grid">
                         <div className="cp-lib-contrast-raw">
-                          <span className="cp-lib-contrast-label">脱口而出的急话</span>
+                          <span className="cp-lib-contrast-label">急躁脱口</span>
                           <p className="cp-lib-contrast-quote">{rawDisplay}</p>
                           <p className="cp-lib-contrast-hear">孩子听到的是：{sanitizeDisplayText(swap.child_reaction)}</p>
                         </div>
                         <div className="cp-lib-contrast-better">
-                          <span className="cp-lib-contrast-label">稳住底线、不伤关系的换法</span>
+                          <span className="cp-lib-contrast-label">稳住重说</span>
                           <p className="cp-lib-contrast-quote">{betterDisplay}</p>
                         </div>
                       </div>

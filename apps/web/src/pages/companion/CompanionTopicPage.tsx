@@ -657,7 +657,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 <span>当前情绪温度：{upTemp} / 10</span>
               )}
               {activeWorkshop === "phrases" && (
-                <span>已收藏今晚想试的话：{tonightPhrases.length} 句</span>
+                <span>可自写气话定制翻卡，已收藏今晚想试的话：{tonightPhrases.length} 句</span>
               )}
             </div>
           </div>
