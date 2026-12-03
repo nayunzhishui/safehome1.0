@@ -70,13 +70,22 @@ MP_SKIP_SUBSTRINGS = (
 )
 
 FORBIDDEN_FREE_EMERGENCY = re.compile(
-    r"免费紧急求助|永久免费的?\s*(?:官方)?(?:紧急)?求助|永久免费|5\s*秒免费分诊"
+    r"免费紧急求助|永久免费的?\s*(?:官方)?(?:紧急)?求助|永久免费|5\s*秒免费分诊|24\s*小时免费热线|免费热线"
 )
 FORBIDDEN_INTERNAL_JARGON = re.compile(
-    r"诚实进度说明|首批内测筹备中|均去识别化|镜映|模式命名|7\s*簇分诊|双端同步"
+    r"诚实进度说明|首批内测筹备中|均去识别化|镜映|模式命名|7\s*簇分诊|双端同步|Offline Research Lens|Operations pulse"
 )
 FORBIDDEN_MP_REDIRECT = re.compile(
     r"在微信小程序.{0,20}测一测|去微信小程序|在小程序里完成自评"
+)
+FORBIDDEN_VISIBLE_RAW_ID = re.compile(
+    r">[^<]*\{\s*(?:item|card|pair|row)\.(?:card_id|worksheet_id)\s*\}[^<]*<"
+)
+FORBIDDEN_ADMIN_TOKEN = re.compile(
+    r"X-Admin-Token|getStoredAdminToken|setStoredAdminToken|后台令牌"
+)
+FORBIDDEN_ADMIN_INTERNAL_CODE = re.compile(
+    r"Offline Research Lens|Operations pulse|SafeHome Admin|SafeHome MVP|Research Platform|Human Review|Privacy request desk|Content Governance|Content Review|Assessment Worksheets|Content Management|Data Export|Student Profile|Deferred Page|T2[89]\b|T3[0-4]\b|code=\"(?:AFFECT|SEMANTIC|TOPOLOGY)\""
 )
 
 # Matches quoted string literals or JSX/WXML visible text nodes containing middle-dot ·
@@ -151,6 +160,55 @@ def _line_has_user_middle_dot(line: str, ext: str) -> bool:
     return False
 
 
+def _iter_admin_files() -> list[Path]:
+    files: list[Path] = []
+    if not WEB_SRC.exists():
+        return files
+    for path in sorted(WEB_SRC.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in {".ts", ".tsx"}:
+            continue
+        if path.name in WEB_INTERNAL_ONLY_FILES:
+            files.append(path)
+    return files
+
+
+def scan_admin_file(path: Path) -> list[dict]:
+    raw = path.read_text(encoding="utf-8", errors="ignore")
+    ext = path.suffix.lower()
+    stripped = _strip_comments(raw, ext)
+    rel = str(path.relative_to(ROOT)).replace("\\", "/")
+    findings: list[dict] = []
+    for lineno, line in enumerate(stripped.splitlines(), start=1):
+        for match in FORBIDDEN_ADMIN_TOKEN.finditer(line):
+            findings.append({
+                "platform": "admin",
+                "rule": "forbidden-admin-token",
+                "file": rel,
+                "line": lineno,
+                "match": match.group(0),
+                "snippet": line.strip()[:120],
+            })
+        for match in FORBIDDEN_ADMIN_INTERNAL_CODE.finditer(line):
+            findings.append({
+                "platform": "admin",
+                "rule": "forbidden-admin-internal-code",
+                "file": rel,
+                "line": lineno,
+                "match": match.group(0),
+                "snippet": line.strip()[:120],
+            })
+        if _line_has_user_middle_dot(line, ext):
+            findings.append({
+                "platform": "admin",
+                "rule": "forbidden-middle-dot",
+                "file": rel,
+                "line": lineno,
+                "match": "·",
+                "snippet": line.strip()[:120],
+            })
+    return findings
+
+
 def scan_file(path: Path, platform: str) -> list[dict]:
     raw = path.read_text(encoding="utf-8", errors="ignore")
     ext = path.suffix.lower()
@@ -190,6 +248,15 @@ def scan_file(path: Path, platform: str) -> list[dict]:
                     "match": match.group(0),
                     "snippet": line.strip()[:120],
                 })
+            for match in FORBIDDEN_VISIBLE_RAW_ID.finditer(line):
+                findings.append({
+                    "platform": platform,
+                    "rule": "forbidden-visible-raw-id",
+                    "file": rel,
+                    "line": lineno,
+                    "match": match.group(0),
+                    "snippet": line.strip()[:120],
+                })
         if _line_has_user_middle_dot(line, ext):
             findings.append({
                 "platform": platform,
@@ -204,13 +271,13 @@ def scan_file(path: Path, platform: str) -> list[dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Web 2C & MiniProgram against DESIGN.md anti-AI-slop rules.")
-    parser.add_argument("--scope", choices=("all", "web", "miniprogram"), default="all")
+    parser.add_argument("--scope", choices=("all", "web", "miniprogram", "admin"), default="all")
     parser.add_argument("--report-only", action="store_true", help="Print JSON summary without non-zero exit.")
     parser.add_argument("--json", action="store_true", help="Emit full findings as JSON.")
     args = parser.parse_args()
 
     findings: list[dict] = []
-    scanned = {"web": 0, "miniprogram": 0}
+    scanned = {"web": 0, "miniprogram": 0, "admin": 0}
     if args.scope in ("all", "web"):
         for f in _iter_web_files():
             scanned["web"] += 1
@@ -219,9 +286,13 @@ def main() -> int:
         for f in _iter_mp_files():
             scanned["miniprogram"] += 1
             findings.extend(scan_file(f, "miniprogram"))
+    if args.scope == "admin":
+        for f in _iter_admin_files():
+            scanned["admin"] += 1
+            findings.extend(scan_admin_file(f))
 
     by_rule: dict[str, int] = {}
-    by_platform: dict[str, int] = {"web": 0, "miniprogram": 0}
+    by_platform: dict[str, int] = {"web": 0, "miniprogram": 0, "admin": 0}
     by_file: dict[str, int] = {}
     for item in findings:
         by_rule[item["rule"]] = by_rule.get(item["rule"], 0) + 1

@@ -325,10 +325,9 @@ html [data-web-ui] :is(.contentReadingNote, .authHelp) summary:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
   padding: 16px 32px;
-  background: rgba(246, 244, 239, 0.94);
-  backdrop-filter: blur(8px);
+  background: var(--cp-paper);
   border-bottom: 1px solid var(--cp-line);
 }
 
@@ -336,6 +335,7 @@ html [data-web-ui] :is(.contentReadingNote, .authHelp) summary:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -353,16 +353,26 @@ html [data-web-ui] :is(.contentReadingNote, .authHelp) summary:focus-visible {
   margin: 2px 0 0;
   font-size: var(--cp-text-meta);
   color: var(--cp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cp-topbar-actions {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
 }
 
-.cp-topbar-mobile-only {
+.cp-topbar-actions .cp-btn,
+.cp-topbar-actions .cp-user-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cp-topbar .cp-topbar-mobile-only {
   display: none;
 }
 
@@ -5058,9 +5068,10 @@ h2.cp-card-title {
   .cp-topbar-actions {
     width: 100%;
     gap: 8px;
+    flex-wrap: wrap;
   }
 
-  .cp-topbar-mobile-only {
+  .cp-topbar .cp-topbar-mobile-only {
     display: inline-flex;
   }
 

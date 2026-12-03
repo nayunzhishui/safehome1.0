@@ -57,7 +57,7 @@ export function WritingFeedbackPanel({
         )}
         <div className="cp-row">
           <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-            前往安全支持与 24 小时免费热线
+            前往紧急求助（12356 / 120 / 110 / 12338）
           </AppLink>
         </div>
       </section>
