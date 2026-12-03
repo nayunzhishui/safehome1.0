@@ -461,10 +461,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   }
 
   return (
-    <CompanionShell
-      title="松动完美工坊"
-      subtitle="高标准不是错，耗电的是把价值绑死在每件小事上。左侧动手体验，右侧记下 1–2 句即刻收到温和回应。"
-    >
+    <CompanionShell title="松动完美工坊">
       {/* Top Topic Header */}
       <div className="cp-topic-sync-bar" role="status" aria-live="polite">
         <span className="cp-topic-sync-text">{SYNC_STATUS_TEXT[syncStatus]}</span>
@@ -804,28 +801,34 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         </aside>
       </div>
 
-      {/* 底部单层清爽延伸测评入口（取代三层嵌套导览盒，直达站内在线量表） */}
+      {/* 底部无框编辑部延伸自评目录（去双白框 AI 模板感） */}
       <section className="cp-topic-assess-strip" aria-label="相关支持性自评">
         <div className="cp-topic-assess-head">
-          <h2>想进一步看清近期的养育消耗或自我苛责倾向？</h2>
+          <h2>延伸自评</h2>
           <AppLink className="cp-text-link" to="/assessment">
-            查看全部 33 份量表
+            全部 33 份量表
           </AppLink>
         </div>
-        <div className="cp-topic-assess-grid">
-          <AppLink to="/assessment/play/parental_burnout_pba" className="cp-topic-assess-link">
-            <strong>父母养育倦怠自评</strong>
-            <span>23 题，约 5 分钟，识别长期带娃后的精疲力竭与疏离感</span>
+        <div className="cp-topic-assess-list">
+          <AppLink to="/assessment/play/parental_burnout_pba" className="cp-topic-assess-row">
+            <div>
+              <strong>父母养育倦怠自评</strong>
+              <span>23 题，约 5 分钟，观察长期带娃后的消耗与疏离感</span>
+            </div>
+            <span className="cp-topic-assess-go" aria-hidden="true">去自评 →</span>
           </AppLink>
-          <AppLink to="/assessment/play/self_compassion_scs_cn" className="cp-topic-assess-link">
-            <strong>自我关怀自评</strong>
-            <span>26 题，约 5 分钟，观察出错或发火后你习惯怎样跟自己说话</span>
+          <AppLink to="/assessment/play/self_compassion_scs_cn" className="cp-topic-assess-row">
+            <div>
+              <strong>自我关怀自评</strong>
+              <span>26 题，约 5 分钟，留意出错或发火后你习惯怎样对自己说话</span>
+            </div>
+            <span className="cp-topic-assess-go" aria-hidden="true">去自评 →</span>
           </AppLink>
         </div>
       </section>
 
       <p className="cp-boundary-note">
-        本专题工坊仅用于自我观察与日常情绪松动练习，不作评判或心理诊断；如出现持续痛苦或安全风险，请随时打开「<AppLink to="/emergency" className="cp-foot-risk-link">紧急求助</AppLink>」。
+        日常自我观察与情绪松动练习参考；如遇持续痛苦或安全风险，请随时打开「<AppLink to="/emergency" className="cp-foot-risk-link">紧急求助</AppLink>」。
       </p>
     </CompanionShell>
   );

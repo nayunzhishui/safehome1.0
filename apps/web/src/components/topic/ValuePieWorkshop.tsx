@@ -741,26 +741,26 @@ export function ValuePieWorkshop({
         )}
 
         <div className="cp-pie-compare-mini">
-          <div className="cp-stack-sm" style={{ gap: 6 }}>
+          <div className="cp-pie-compare-col">
             <div className="cp-row-between">
-              <strong style={{ fontSize: "var(--cp-text-meta)", fontWeight: 500 }}>现在的分配</strong>
-              <span className="cp-help">{nowSlices.length} 块</span>
+              <strong className="cp-pie-compare-heading">现在</strong>
+              <span className="cp-help">{nowSlices.length} 项</span>
             </div>
             <div className="cp-pie-bar-strip" aria-hidden="true">
               {nowSlices.map((s) => (
                 <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
               ))}
             </div>
-            <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
-              {nowSlices.map((s) => `${s.label} ${s.pct}%`).join("、")}
+            <span className="cp-pie-compare-summary">
+              {nowSlices.map((s) => `${s.label} ${s.pct}%`).join(" / ")}
             </span>
           </div>
 
-          <div className="cp-stack-sm" style={{ gap: 6 }}>
+          <div className="cp-pie-compare-col">
             <div className="cp-row-between">
-              <strong style={{ fontSize: "var(--cp-text-meta)", fontWeight: 500, color: "var(--cp-primary)" }}>想松动一点</strong>
+              <strong className="cp-pie-compare-heading is-accent">想松动一点</strong>
               <span className="cp-help">
-                {easeEdited ? `${effectiveEaseSlices.length} 块` : "尚未微调"}
+                {easeEdited ? `${effectiveEaseSlices.length} 项` : "待微调"}
               </span>
             </div>
             <div className="cp-pie-bar-strip" aria-hidden="true">
@@ -768,10 +768,10 @@ export function ValuePieWorkshop({
                 <span key={s.id} style={{ width: `${s.pct}%`, background: s.color }} />
               ))}
             </div>
-            <span className="cp-help" style={{ fontSize: "var(--cp-text-kicker)" }}>
+            <span className="cp-pie-compare-summary">
               {easeEdited
-                ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join("、")
-                : "切到「想松动一点」微调一小块留白"}
+                ? effectiveEaseSlices.map((s) => `${s.label} ${s.pct}%`).join(" / ")
+                : "点上方「想松动一点」，给休息或自己多挪出 5–10%"}
             </span>
           </div>
         </div>

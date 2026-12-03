@@ -9506,10 +9506,31 @@ h2.cp-card-title {
   border-radius: 10px;
 }
 
+.cp-pie-compare-col {
+  display: grid;
+  gap: 8px;
+}
+
+.cp-pie-compare-heading {
+  font-size: var(--cp-text-meta);
+  font-weight: 500;
+  color: var(--cp-ink);
+}
+
+.cp-pie-compare-heading.is-accent {
+  color: var(--cp-primary);
+}
+
+.cp-pie-compare-summary {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--cp-muted);
+}
+
 .cp-topic-assess-strip {
   display: grid;
-  gap: 14px;
-  padding-top: 24px;
+  gap: 10px;
+  padding-top: 28px;
   border-top: 1px solid var(--cp-line);
 }
 
@@ -9523,48 +9544,63 @@ h2.cp-card-title {
 
 .cp-topic-assess-head h2 {
   margin: 0;
-  font-size: 18px;
+  font-family: var(--cp-font-serif);
+  font-size: 19px;
   font-weight: var(--cp-fw-semibold);
   color: var(--cp-ink);
 }
 
-.cp-topic-assess-grid {
+.cp-topic-assess-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  border-top: 1px solid var(--cp-line);
 }
 
-.cp-topic-assess-link {
-  display: grid;
-  gap: 6px;
-  padding: 16px 18px;
-  border-radius: 14px;
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-line);
+.cp-topic-assess-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--cp-line);
   text-decoration: none;
   color: var(--cp-ink);
-  transition: border-color 0.15s ease;
+  transition: color 0.16s ease, padding-left 0.16s ease;
 }
 
-.cp-topic-assess-link:hover {
-  border-color: var(--cp-primary);
+.cp-topic-assess-row:hover {
+  color: var(--cp-primary);
+  padding-left: 6px;
 }
 
-.cp-topic-assess-link strong {
+.cp-topic-assess-row div {
+  display: grid;
+  gap: 4px;
+}
+
+.cp-topic-assess-row strong {
   font-size: 16px;
-  font-weight: var(--cp-fw-semibold);
-  color: var(--cp-ink);
+  font-weight: var(--cp-fw-medium);
+  color: inherit;
 }
 
-.cp-topic-assess-link span {
+.cp-topic-assess-row span {
   font-size: 13.5px;
-  line-height: 1.6;
+  line-height: 1.55;
   color: var(--cp-muted);
 }
 
+.cp-topic-assess-go {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--cp-primary) !important;
+  white-space: nowrap;
+}
+
 @media (max-width: 720px) {
-  .cp-topic-assess-grid {
-    grid-template-columns: 1fr;
+  .cp-topic-assess-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
   }
 }
 
