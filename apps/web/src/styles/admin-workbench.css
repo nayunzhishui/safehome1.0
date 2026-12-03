@@ -229,3 +229,61 @@ a.rdStatusCardTitle:hover {
   gap: 14px;
   margin-top: 12px;
 }
+
+/* Collapsible engineering-governance subgroup inside admin sidebar (S5-D4) */
+.adminNavFold {
+  margin-top: 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(36, 95, 76, 0.14);
+  background: rgba(246, 249, 247, 0.72);
+  padding: 4px 6px;
+}
+
+.adminNavFoldSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #465b53;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.adminNavFoldSummary::-webkit-details-marker {
+  display: none;
+}
+
+.adminNavFoldSummary::before {
+  content: "▸";
+  font-size: 11px;
+  color: #6b7d76;
+  transition: transform 0.18s ease;
+}
+
+.adminNavFold[open] > .adminNavFoldSummary::before {
+  transform: rotate(90deg);
+}
+
+.adminNavFoldCount {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(36, 95, 76, 0.1);
+  color: #2c5a4b;
+  font-size: 11px;
+}
+
+.adminNavFoldList {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 4px;
+}
+
+.adminNavFoldList a {
+  font-size: 13px;
+  padding-left: 10px;
+}

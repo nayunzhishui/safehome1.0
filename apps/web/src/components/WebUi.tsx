@@ -344,12 +344,14 @@ export function PageHeader({ children, className = "", ...attributes }: HTMLAttr
       const titleParts = nested.filter(
         (node) => isValidElement<{ className?: string }>(node) && (node.type === "h1" || /eyebrow/i.test(node.props.className || "")),
       );
-      identity.push(cloneElement(child, undefined, titleParts));
-      context.push(...nested.filter((node) => !titleParts.includes(node)));
+      identity.push(cloneElement(child, { key: `id-${identity.length}` }, titleParts));
+      for (const node of nested.filter((item) => !titleParts.includes(item))) {
+        context.push(isValidElement(node) ? cloneElement(node, { key: `ctx-${context.length}` }) : node);
+      }
     } else if (child.type === "p" || child.type === "span") {
-      context.push(child);
+      context.push(cloneElement(child, { key: `ctx-${context.length}` }));
     } else {
-      actions.push(child);
+      actions.push(cloneElement(child, { key: `act-${actions.length}` }));
     }
   }
   return (

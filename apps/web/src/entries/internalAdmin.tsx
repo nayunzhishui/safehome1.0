@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
 // 方案 B 统一全量构建入口（默认 `vite build` → dist/；`vite build --mode internal-admin` → dist-admin/）。
-// 完整挂载首页、全部 9 个家长工作台与安全支持页（含 7 个恢复精修页）、5 秒分诊与图谱样张、隐私/登录、测评以及 29 个内部后台与科研工作台页面。
+// 完整挂载首页、全部 9 个家长工作台与安全支持页（含 7 个恢复精修页）、5 秒分诊与图谱样张、隐私/登录、测评以及 28 个内部后台与科研工作台页面。
 // 新入口只经由 services/domainApi 分域 facade 调用旧 client，不直接依赖 services/safehomeApi。
 import React, { Suspense, useEffect, useState } from "react";
 import { ErrorBoundary, lazyWithRetry as lazy } from "../components/ErrorBoundary";
@@ -124,12 +124,24 @@ const publicLinks: AdminLink[] = [
   { href: "/register", label: "注册", match: (p) => p === "/register" },
 ];
 
+const SYSTEM_GOVERNANCE_PATHS = [
+  "/security/privacy",
+  "/reliability/release",
+  "/system/experience",
+  "/system/operations-governance",
+] as const;
+
 const researcherWorkspaces = [
   { label: "待处理", paths: ["/dashboard", "/feedback", "/supervision", "/reviews", "/privacy-requests"] },
   { label: "参与者", paths: ["/diaries", "/goals", "/checkins", "/reports", "/profiles"] },
   { label: "内容", paths: ["/content/review", "/content/scales", "/content/worksheets", "/content/cards", "/content/rules"] },
   { label: "研究/导出", paths: ["/research/analysis", "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/research/benchmarks", "/research/methodology", "/export"] },
-  { label: "系统状态", paths: ["/security/privacy", "/reliability/release", "/system/experience", "/system/operations-governance", "/commerce-orders", "/integration-test"] },
+  {
+    label: "系统状态",
+    paths: ["/commerce-orders", "/integration-test", ...SYSTEM_GOVERNANCE_PATHS],
+    foldedPaths: SYSTEM_GOVERNANCE_PATHS as readonly string[],
+    foldedLabel: "工程治理与发布检查",
+  },
 ];
 
 const KNOWN_ADMIN_ROUTES = [
@@ -180,7 +192,7 @@ function navigationIcon(path: string) {
   if (path.includes("privacy") || path.includes("security") || path === "/reviews") return "shield";
   if (path.includes("research") || path === "/reports" || path.includes("reliability")) return "chart";
   if (path.includes("content")) return "book";
-  if (path.includes("supervision") || path.includes("feedback") || path.includes("sandbox")) return "message";
+  if (path.includes("supervision") || path.includes("feedback")) return "message";
   if (path === "/goals") return "target";
   if (path.includes("profiles") || path.includes("family")) return "people";
   if (path.includes("system") || path.includes("integration")) return "settings";
@@ -429,25 +441,47 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
             <span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span>
           </button>
           <nav className={`adminNav ${mobileNavOpen ? "isOpen" : ""}`} id="admin-function-nav" aria-label="后台功能导航">
-            {groupedVisibleLinks(authUser, showcaseEnabled).map((workspace) => (
-              <section className="adminNavGroup" aria-label={workspace.label} key={workspace.label}>
-                <strong className="adminNavGroupLabel">{workspace.label}</strong>
-                {workspace.links.map((link) => (
-                  <a className={link.match(path) ? "active" : ""} aria-current={link.match(path) ? "page" : undefined} href={link.href} key={link.href}>
-                    <UiIcon name={navigationIcon(link.href)} size={18} />
-                    {link.label}
-                  </a>
-                ))}
-              </section>
-            ))}
+            {groupedVisibleLinks(authUser, showcaseEnabled).map((workspace) => {
+              const foldedSet = new Set(workspace.foldedPaths || []);
+              const primaryLinks = workspace.links.filter((link) => !foldedSet.has(link.href));
+              const foldedLinks = workspace.links.filter((link) => foldedSet.has(link.href));
+              const foldedActive = foldedLinks.some((link) => link.match(cleanPath));
+              return (
+                <section className="adminNavGroup" aria-label={workspace.label} key={workspace.label}>
+                  <strong className="adminNavGroupLabel">{workspace.label}</strong>
+                  {primaryLinks.map((link) => (
+                    <a className={link.match(cleanPath) ? "active" : ""} aria-current={link.match(cleanPath) ? "page" : undefined} href={link.href} key={link.href}>
+                      <UiIcon name={navigationIcon(link.href)} size={18} />
+                      {link.label}
+                    </a>
+                  ))}
+                  {foldedLinks.length ? (
+                    <details className="adminNavFold" open={foldedActive} key={`${workspace.label}-${foldedActive ? "open" : "closed"}`}>
+                      <summary className="adminNavFoldSummary">
+                        <span>{workspace.foldedLabel || "更多工程工具"}</span>
+                        <span className="adminNavFoldCount">{foldedLinks.length}</span>
+                      </summary>
+                      <div className="adminNavFoldList">
+                        {foldedLinks.map((link) => (
+                          <a className={link.match(cleanPath) ? "active" : ""} aria-current={link.match(cleanPath) ? "page" : undefined} href={link.href} key={link.href}>
+                            <UiIcon name={navigationIcon(link.href)} size={16} />
+                            {link.label}
+                          </a>
+                        ))}
+                      </div>
+                    </details>
+                  ) : null}
+                </section>
+              );
+            })}
             <a href="/">
               <UiIcon name="home" size={18} />
               网站首页
             </a>
           </nav>
-          <section className="adminPrinciple" aria-label="平台原则">
-            <strong>非诊断支持原则</strong>
-            <span>所有反馈都保持非评判、支持性表达</span>
+          <section className="adminPrinciple" aria-label="工作台范围">
+            <strong>研究者与管理工作台</strong>
+            <span>仅限授权研究、督导与管理人员登录使用</span>
           </section>
         </aside>
         <section className="adminMain">

@@ -211,7 +211,6 @@ export function CommerceOrdersManagement() {
     <section className="dashboardShell operationsGovernance" aria-label="商业化订单与退款管理">
       <PageHeader className="dashboardHeader operationsHeader">
         <div>
-          <p className="eyebrow">方案服务与台账</p>
           <h1>方案订单与退款台账</h1>
           <p className="summary">
             核对陪伴方案与深度报告的订单状态、支付明细，并为需要退订的家庭办理原路退款与权益收回。
@@ -251,9 +250,12 @@ export function CommerceOrdersManagement() {
         </section>
       ) : null}
 
-      <p className="boundaryCallout">
-        台账与非诊断边界说明：近 30 天深度报告、四周安心陪伴方案与课程小节仅用于家庭日常情绪观察与沟通练习，不构成心理或医学诊断。办理退款时，系统会先通过原支付渠道退回实付金额，确认成功后再同步收回对应方案权益并记录台账留痕。
-      </p>
+      <details className="rdExportHistoryDrawer" style={{ marginBottom: 14 }}>
+        <summary>查看订单与退款规则说明</summary>
+        <p className="rdScopeFootnote" style={{ marginTop: 8 }}>
+          办理退款时，系统先通过原支付渠道退回实付金额，确认成功后再同步收回对应方案权益并留存审计台账。
+        </p>
+      </details>
 
       {loadState !== "disabled" ? (
         <>
@@ -470,7 +472,7 @@ export function CommerceOrdersManagement() {
                   <div className="detailRow" key={item.id}>
                     <span className="detailLabel">{ENTITLEMENT_LABELS[item.entitlement_type] || "方案权益"}</span>
                     <span className="detailValue">
-                      状态：<strong>{ENTITLEMENT_STATUS_LABELS[item.status] || "已收回"}</strong> · 更新时间：{formatTime(item.updated_at)}
+                      状态：<strong>{ENTITLEMENT_STATUS_LABELS[item.status] || "已收回"}</strong>，更新时间：{formatTime(item.updated_at)}
                     </span>
                   </div>
                 ))}
