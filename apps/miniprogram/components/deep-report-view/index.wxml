@@ -29,37 +29,33 @@
       <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
     </view>
 
-    <!-- 4 模块结构化《个人养育压力模式图谱》（白话呈现，零 LF-A/PBA/SCS 内部码） -->
+    <!-- 4 模块结构化《个人养育压力模式图谱》（Swiss Editorial 排版，零编号堆砌与内部码） -->
     <block wx:if="{{reportView.patternMap}}">
       <view wx:if="{{reportView.patternMap.drainWindows.length}}" class="deep-report__section">
         <view class="deep-report__head">
-          <view class="deep-report__mark" aria-hidden="true">
-            <view class="deep-report__node deep-report__node--long"></view>
-            <view class="deep-report__node deep-report__node--short"></view>
-          </view>
-          <text class="deep-report__num" aria-hidden="true">01</text>
-          <text class="deep-report__h">高频耗电时段 Top 2</text>
+          <text class="deep-report__h">高频耗电时段</text>
         </view>
         <view class="deep-report__sheet">
           <view
             wx:for="{{reportView.patternMap.drainWindows}}"
             wx:key="key"
-            class="deep-report__row {{index < reportView.patternMap.drainWindows.length - 1 ? 'deep-report__row--divided' : ''}}"
+            class="deep-report__row deep-report__row--metric {{index < reportView.patternMap.drainWindows.length - 1 ? 'deep-report__row--divided' : ''}}"
           >
-            <text class="deep-report__row-title">{{item.rank}}. {{item.scene}}（{{item.slotLabel}}）</text>
-            <text class="deep-report__row-meta">记录 {{item.count}} 次，紧绷中位数 {{item.medianIntensity}} 分</text>
+            <view class="deep-report__row-copy">
+              <text class="deep-report__row-title">{{item.scene}}（{{item.slotLabel}}）</text>
+              <text class="deep-report__row-meta">记录 {{item.count}} 次</text>
+            </view>
+            <view class="deep-report__metric">
+              <text class="deep-report__metric-val">{{item.medianIntensity}}</text>
+              <text class="deep-report__metric-unit">/ 10</text>
+            </view>
           </view>
         </view>
       </view>
 
       <view wx:if="{{reportView.patternMap.fiveFactors.length}}" class="deep-report__section">
         <view class="deep-report__head">
-          <view class="deep-report__mark" aria-hidden="true">
-            <view class="deep-report__node deep-report__node--long"></view>
-            <view class="deep-report__node deep-report__node--short"></view>
-          </view>
-          <text class="deep-report__num" aria-hidden="true">02</text>
-          <text class="deep-report__h">5 维压力结构分布</text>
+          <text class="deep-report__h">五维压力结构</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
           <view wx:for="{{reportView.patternMap.fiveFactors}}" wx:key="key" class="deep-report__factor">
@@ -77,11 +73,6 @@
 
       <view class="deep-report__section">
         <view class="deep-report__head">
-          <view class="deep-report__mark" aria-hidden="true">
-            <view class="deep-report__node deep-report__node--long"></view>
-            <view class="deep-report__node deep-report__node--short"></view>
-          </view>
-          <text class="deep-report__num" aria-hidden="true">03</text>
           <text class="deep-report__h">实测降温微卡与保护力量</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
@@ -97,12 +88,7 @@
 
       <view wx:if="{{reportView.patternMap.week1 || reportView.patternMap.week2}}" class="deep-report__section">
         <view class="deep-report__head">
-          <view class="deep-report__mark" aria-hidden="true">
-            <view class="deep-report__node deep-report__node--long"></view>
-            <view class="deep-report__node deep-report__node--short"></view>
-          </view>
-          <text class="deep-report__num" aria-hidden="true">04</text>
-          <text class="deep-report__h">未来 2 周极轻微调路线</text>
+          <text class="deep-report__h">未来 2 周极轻微调</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
           <view wx:if="{{reportView.patternMap.week1}}" class="deep-report__route-item">
@@ -120,10 +106,6 @@
 
     <view wx:if="{{reportView.sceneWordsAvailable}}" class="deep-report__section">
       <view class="deep-report__head">
-        <view class="deep-report__mark" aria-hidden="true">
-          <view class="deep-report__node deep-report__node--long"></view>
-          <view class="deep-report__node deep-report__node--short"></view>
-        </view>
         <text class="deep-report__h">不同场景常浮现的感受</text>
       </view>
       <view class="deep-report__sheet">
@@ -140,10 +122,6 @@
 
     <view wx:if="{{reportView.ownWordsAvailable}}" class="deep-report__section">
       <view class="deep-report__head">
-        <view class="deep-report__mark" aria-hidden="true">
-          <view class="deep-report__node deep-report__node--long"></view>
-          <view class="deep-report__node deep-report__node--short"></view>
-        </view>
         <text class="deep-report__h">你当时写下的原话</text>
       </view>
       <view wx:for="{{reportView.ownWordGroups}}" wx:key="scene" class="deep-report__quote-group">
@@ -161,7 +139,7 @@
   <block wx:elif="{{preview}}">
     <view wx:if="{{preview.show_support_first || commerceSuppressed}}" class="deep-report__section deep-report__section--support" role="alert">
       <view class="deep-report__h deep-report__h--risk">先照顾好自己</view>
-      <view class="deep-report__body">近期记录里有需要优先照顾自己的信号。先联系身边可信的人或免费官方求助渠道，找规律可以以后再看。</view>
+      <view class="deep-report__body">近期记录里有需要优先照顾自己的信号。先联系身边可信的人或官方求助渠道，找规律可以以后再看。</view>
       <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
     </view>
 
@@ -174,10 +152,6 @@
     <block wx:else>
       <view class="deep-report__section">
         <view class="deep-report__head">
-          <view class="deep-report__mark" aria-hidden="true">
-            <view class="deep-report__node deep-report__node--long"></view>
-            <view class="deep-report__node deep-report__node--short"></view>
-          </view>
           <text class="deep-report__h">本次可为你整理的图谱模块</text>
         </view>
         <view class="deep-report__sheet deep-report__sheet--pad">
@@ -200,10 +174,6 @@
   <!-- 已购历史图谱快照列表（永久可读，不因权益结束消失） -->
   <view wx:if="{{historySnapshots.length}}" class="deep-report__section" aria-label="已购历史图谱快照">
     <view class="deep-report__head">
-      <view class="deep-report__mark" aria-hidden="true">
-        <view class="deep-report__node deep-report__node--long"></view>
-        <view class="deep-report__node deep-report__node--short"></view>
-      </view>
       <text class="deep-report__h">已购历史图谱快照（永久可读）</text>
     </view>
     <view class="deep-report__sheet">

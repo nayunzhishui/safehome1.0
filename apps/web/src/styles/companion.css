@@ -7263,64 +7263,89 @@ h2.cp-card-title {
   padding-top: 4px;
 }
 
-/* ==================== /h5/checkout Oura / Apple Health 脱敏模式图谱样张 ==================== */
+/* ==================== /h5/checkout Swiss Editorial / Oura Monograph 脱敏模式图谱样张 ==================== */
 .h5-report-card {
   gap: 0;
   padding: 0;
   overflow: hidden;
+  border-radius: 16px;
 }
 
 .h5-report-head {
-  padding: 22px 20px 18px;
+  padding: 24px 24px 18px;
   border-bottom: 1px solid var(--cp-line);
-  background: var(--cp-surface-soft);
+  background: transparent;
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-}
-
-.h5-report-tag {
-  display: inline-block;
-  font-size: var(--cp-text-kicker);
-  font-weight: var(--cp-fw-semibold);
-  line-height: var(--cp-lh-kicker);
-  letter-spacing: var(--cp-ls-kicker);
-  color: var(--cp-primary);
-  margin-bottom: var(--cp-space-2);
 }
 
 .h5-report-head h2 {
   margin: 0;
   font-family: var(--cp-font-serif);
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--cp-ink);
 }
 
 .h5-report-count {
   flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--cp-primary);
-  font-size: var(--cp-text-kicker);
-  font-weight: var(--cp-fw-medium);
+  color: var(--cp-muted);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .h5-report-block {
-  padding: 20px;
+  padding: 24px;
   border-bottom: 1px solid var(--cp-line);
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .h5-report-block:last-child {
   border-bottom: 0;
+}
+
+.h5-mod-heading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--cp-primary);
+}
+
+.h5-rhythm-band {
+  display: grid;
+  gap: 6px;
+}
+
+.h5-rhythm-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--cp-paper);
+  border: 1px solid var(--cp-line);
+  overflow: hidden;
+}
+
+.h5-rhythm-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--cp-warm-ink);
+  opacity: 0.85;
+}
+
+.h5-rhythm-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-muted);
 }
 
 .h5-window-list,
@@ -7331,8 +7356,51 @@ h2.cp-card-title {
 }
 
 .h5-window-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.h5-window-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.h5-window-copy {
   display: grid;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.h5-window-copy strong {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-ink);
+}
+
+.h5-window-metric {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.h5-metric-val {
+  font-family: var(--cp-font-serif);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--cp-warm-ink);
+}
+
+.h5-metric-unit {
+  font-size: 12px;
+  color: var(--cp-muted);
 }
 
 .h5-window-top,
@@ -7344,20 +7412,6 @@ h2.cp-card-title {
   gap: 10px;
 }
 
-.h5-window-top strong {
-  font-size: 16px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--cp-ink);
-}
-
-.h5-window-score {
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--cp-warm-ink);
-}
-
 .h5-window-scene {
   margin: 0;
   font-size: 14px;
@@ -7367,26 +7421,48 @@ h2.cp-card-title {
 
 .h5-factor-row {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .h5-factor-top span {
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--cp-ink);
+}
+
+.h5-factor-pct {
+  font-family: var(--cp-font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-ink);
+}
+
+.h5-scale-track {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--cp-line);
+  overflow: hidden;
+}
+
+.h5-scale-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
 }
 
 .h5-bar-track {
   position: relative;
-  height: 8px;
-  border-radius: 6px;
-  background: var(--cp-mist);
+  height: 4px;
+  border-radius: 999px;
+  background: var(--cp-line);
   overflow: hidden;
 }
 
 .h5-bar-fill {
   display: block;
   height: 100%;
-  border-radius: 6px;
+  border-radius: 999px;
 }
 
 .h5-bar-fill--primary {

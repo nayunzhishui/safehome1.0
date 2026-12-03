@@ -40,16 +40,20 @@ const SAMPLE_DRAIN_WINDOWS = [
     window: "晚 20:00–21:30",
     scene: "作业收尾与睡前手机交接",
     avgScore: "7.4",
-    fillPct: 74,
+    bandStartPct: 76,
+    bandWidthPct: 16,
   },
   {
     rank: "02",
     window: "早 07:10–07:50",
     scene: "起床洗漱与出门时间催促",
     avgScore: "6.6",
-    fillPct: 66,
+    bandStartPct: 16,
+    bandWidthPct: 12,
   },
 ] as const;
+
+const RHYTHM_TICKS = ["06:00", "12:00", "18:00", "24:00"] as const;
 
 const SAMPLE_FIVE_FACTORS = [
   { label: "高标准苛责与评价压力", pct: 78, tone: "warm" },
@@ -319,63 +323,69 @@ export function H5CheckoutPage() {
             </section>
           ) : null}
 
-          {/* 样张页眉 */}
+          {/* 样张页眉（Swiss Editorial 极简标题，无多余副标题堆砌） */}
           <section className="h5-head">
-            <p className="h5-kicker">示例样张（基于 7 次记录整理）</p>
-            <h1 className="h5-title">《个人养育压力模式图谱》</h1>
-            <p className="h5-sub">
-              在微信小程序累计 3 次即可点亮初版，累计 7 次生成深化版。先看清长什么样，再决定是否需要。
-            </p>
+            <h1 className="h5-title">个人养育压力模式图谱</h1>
+            <p className="h5-sub">近 14 天示例样张，小程序累计 3 次点亮初版、7 次生成深化版。</p>
           </section>
 
-          {/* ==================== 脱敏 4 模块洞察报告样张（Oura / Apple Health 质感） ==================== */}
+          {/* ==================== Swiss Editorial / Oura Monograph 脱敏样张 ==================== */}
           <article className="h5-report-card" aria-label="个人养育压力模式图谱脱敏样张">
             <div className="h5-report-head">
               <div>
-                <span className="h5-report-tag">示例报告</span>
-                <h2>近 14 天养育压力节律与缓冲线索</h2>
+                <h2>压力节律与缓冲线索</h2>
               </div>
-              <span className="h5-report-count">7 次记录</span>
+              <span className="h5-report-count">示例（7 次记录）</span>
             </div>
 
-            {/* 01 高频耗电时段 */}
+            {/* 高频耗电时段（时间节律带 + 大字号紧绷数值锚点） */}
             <section className="h5-report-block" aria-labelledby="h5-mod-01">
-              <div className="h5-step-head">
-                <span className="h5-num">01</span>
-                <h3 id="h5-mod-01">高频耗电时段</h3>
+              <h3 id="h5-mod-01" className="h5-mod-heading">高频耗电时段</h3>
+              <div className="h5-rhythm-band" aria-hidden="true">
+                <div className="h5-rhythm-track">
+                  {SAMPLE_DRAIN_WINDOWS.map((item) => (
+                    <span
+                      key={item.rank}
+                      className="h5-rhythm-peak"
+                      style={{ left: `${item.bandStartPct}%`, width: `${item.bandWidthPct}%` }}
+                    />
+                  ))}
+                </div>
+                <div className="h5-rhythm-ticks">
+                  {RHYTHM_TICKS.map((tick) => (
+                    <span key={tick}>{tick}</span>
+                  ))}
+                </div>
               </div>
               <div className="h5-window-list">
                 {SAMPLE_DRAIN_WINDOWS.map((item) => (
                   <div key={item.rank} className="h5-window-row">
-                    <div className="h5-window-top">
+                    <div className="h5-window-copy">
                       <strong>{item.window}</strong>
-                      <span className="h5-window-score">均分 {item.avgScore}</span>
+                      <p className="h5-window-scene">{item.scene}</p>
                     </div>
-                    <p className="h5-window-scene">{item.scene}</p>
-                    <div className="h5-bar-track" aria-hidden="true">
-                      <span className="h5-bar-fill h5-bar-fill--warm" style={{ width: `${item.fillPct}%` }} />
+                    <div className="h5-window-metric" aria-label={`平均紧绷 ${item.avgScore} 分`}>
+                      <span className="h5-metric-val">{item.avgScore}</span>
+                      <span className="h5-metric-unit">/ 10</span>
                     </div>
                   </div>
                 ))}
               </div>
             </section>
 
-            {/* 02 五维养育压力结构比例条 */}
+            {/* 五维养育压力结构（细刻比例标尺） */}
             <section className="h5-report-block" aria-labelledby="h5-mod-02">
-              <div className="h5-step-head">
-                <span className="h5-num">02</span>
-                <h3 id="h5-mod-02">五维养育压力结构</h3>
-              </div>
+              <h3 id="h5-mod-02" className="h5-mod-heading">五维养育压力结构</h3>
               <div className="h5-factor-grid">
                 {SAMPLE_FIVE_FACTORS.map((factor) => (
                   <div key={factor.label} className="h5-factor-row">
                     <div className="h5-factor-top">
                       <span>{factor.label}</span>
-                      <strong className="h5-num">{factor.pct}%</strong>
+                      <strong className="h5-factor-pct">{factor.pct}%</strong>
                     </div>
-                    <div className="h5-bar-track" aria-hidden="true">
+                    <div className="h5-scale-track" aria-hidden="true">
                       <span
-                        className={`h5-bar-fill h5-bar-fill--${factor.tone}`}
+                        className={`h5-scale-fill h5-bar-fill--${factor.tone}`}
                         style={{ width: `${factor.pct}%` }}
                       />
                     </div>
@@ -384,12 +394,9 @@ export function H5CheckoutPage() {
               </div>
             </section>
 
-            {/* 03 实测最有效降温 2 张微卡 */}
+            {/* 实测最有效降温微卡 */}
             <section className="h5-report-block" aria-labelledby="h5-mod-03">
-              <div className="h5-step-head">
-                <span className="h5-num">03</span>
-                <h3 id="h5-mod-03">实测最有效降温 2 张微卡</h3>
-              </div>
+              <h3 id="h5-mod-03" className="h5-mod-heading">实测最有效降温微卡</h3>
               <div className="h5-cool-list">
                 {SAMPLE_COOLING_CARDS.map((card) => (
                   <div key={card.rank} className="h5-cool-row">
@@ -405,12 +412,9 @@ export function H5CheckoutPage() {
               </div>
             </section>
 
-            {/* 04 未来 2 周极轻微调建议 */}
+            {/* 未来 2 周极轻微调建议 */}
             <section className="h5-report-block" aria-labelledby="h5-mod-04">
-              <div className="h5-step-head">
-                <span className="h5-num">04</span>
-                <h3 id="h5-mod-04">未来 2 周极轻微调建议</h3>
-              </div>
+              <h3 id="h5-mod-04" className="h5-mod-heading">未来 2 周极轻微调</h3>
               <ol className="h5-route-list">
                 {SAMPLE_MICRO_ROUTE.map((item) => (
                   <li key={item.step} className="h5-route-row">

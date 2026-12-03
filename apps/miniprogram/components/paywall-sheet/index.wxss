@@ -128,34 +128,31 @@
 }
 
 .paywall__module-title {
-  font-size: 28rpx;
-  line-height: 42rpx;
-  font-weight: 500;
-  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  letter-spacing: 2rpx;
+  font-weight: 600;
+  color: var(--p3-primary);
 }
 
 .paywall__slot-list {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 0;
 }
 
 .paywall__slot-item {
   display: flex;
   align-items: flex-start;
   gap: 16rpx;
-  padding: 16rpx 18rpx;
-  border-radius: 16rpx;
-  background: var(--p3-mist);
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid var(--p3-hairline);
+  background: transparent;
 }
 
-.paywall__slot-rank {
-  font-family: var(--p3-font-serif-open);
-  font-size: 28rpx;
-  line-height: 40rpx;
-  font-weight: 500;
-  color: var(--p3-primary);
-  flex-shrink: 0;
+.paywall__slot-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .paywall__slot-copy {
@@ -166,8 +163,8 @@
 }
 
 .paywall__slot-time {
-  font-size: 28rpx;
-  line-height: 40rpx;
+  font-size: 30rpx;
+  line-height: 42rpx;
   font-weight: 500;
   color: var(--p3-ink);
 }
@@ -181,7 +178,7 @@
 .paywall__bars {
   display: flex;
   flex-direction: column;
-  gap: 14rpx;
+  gap: 16rpx;
 }
 
 .paywall__bar-row {
@@ -192,33 +189,36 @@
 
 .paywall__bar-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12rpx;
 }
 
 .paywall__bar-label {
-  font-size: 26rpx;
-  line-height: 38rpx;
+  font-size: 28rpx;
+  line-height: 40rpx;
   color: var(--p3-ink);
 }
 
 .paywall__bar-val {
-  font-size: 26rpx;
-  line-height: 38rpx;
-  color: var(--p3-muted);
+  font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 40rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--p3-ink);
 }
 
 .paywall__bar-track {
-  height: 14rpx;
-  border-radius: 8rpx;
-  background: var(--p3-mist);
+  height: 6rpx;
+  border-radius: 6rpx;
+  background: var(--p3-hairline);
   overflow: hidden;
 }
 
 .paywall__bar-fill {
   height: 100%;
-  border-radius: 8rpx;
+  border-radius: 6rpx;
   background: var(--p3-primary);
 }
 
@@ -237,40 +237,48 @@
 .paywall__card-list {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 0;
 }
 
 .paywall__card-item {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 12rpx;
-  padding: 16rpx 18rpx;
-  border-radius: 16rpx;
-  background: var(--p3-soft);
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid var(--p3-hairline);
+  background: transparent;
+}
+
+.paywall__card-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .paywall__card-name {
   flex: 1;
   font-size: 28rpx;
-  line-height: 40rpx;
+  line-height: 42rpx;
   color: var(--p3-ink);
 }
 
 .paywall__card-delta {
-  font-size: 26rpx;
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
   line-height: 38rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--p3-primary);
   flex-shrink: 0;
 }
 
 .paywall__tip-text {
   font-size: 28rpx;
-  line-height: 46rpx;
+  line-height: 48rpx;
   color: var(--p3-ink);
-  padding: 16rpx 18rpx;
-  border-radius: 16rpx;
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .paywall__fit {

@@ -4,28 +4,17 @@
     <scroll-view scroll-y class="paywall__scroll">
       <view class="paywall__body">
         <view class="paywall__header">
-          <view class="paywall__header-top">
-            <text class="paywall__kicker">进阶陪伴</text>
-            <text class="paywall__sample-tag">示例图谱</text>
-          </view>
-          <text class="paywall__title">先看清交付内容，再决定要不要开</text>
-          <text class="paywall__subtitle">基于你的日常记录整理成可回看的个人养育压力模式图谱，已购快照永久可读。</text>
+          <text class="paywall__title">个人养育压力模式图谱</text>
+          <text class="paywall__subtitle">以下为示例样张，真实图谱由你本人的记录整理而成，已购快照永久可读。</text>
         </view>
 
         <view class="paywall__preview" aria-label="脱敏个人养育压力模式图谱示例">
-          <view class="paywall__preview-head">
-            <text class="paywall__preview-title">《个人养育压力模式图谱》样张预览</text>
-            <text class="paywall__preview-caption">以下为脱敏示例，真实图谱由你本人记录生成</text>
-          </view>
-
           <view class="paywall__module">
             <view class="paywall__module-head">
-              <text class="paywall__module-num" aria-hidden="true">01</text>
-              <text class="paywall__module-title">高频耗电时段 Top 2</text>
+              <text class="paywall__module-title">高频耗电时段</text>
             </view>
             <view class="paywall__slot-list">
               <view wx:for="{{sampleMap.drainSlots}}" wx:key="rank" class="paywall__slot-item">
-                <text class="paywall__slot-rank">{{item.rank}}</text>
                 <view class="paywall__slot-copy">
                   <text class="paywall__slot-time">{{item.slot}}</text>
                   <text class="paywall__slot-note">{{item.note}}</text>
@@ -36,8 +25,7 @@
 
           <view class="paywall__module">
             <view class="paywall__module-head">
-              <text class="paywall__module-num" aria-hidden="true">02</text>
-              <text class="paywall__module-title">5 维压力结构概览</text>
+              <text class="paywall__module-title">五维压力结构</text>
             </view>
             <view class="paywall__bars">
               <view wx:for="{{sampleMap.stressDimensions}}" wx:key="label" class="paywall__bar-row">
@@ -54,12 +42,10 @@
 
           <view class="paywall__module">
             <view class="paywall__module-head">
-              <text class="paywall__module-num" aria-hidden="true">03</text>
-              <text class="paywall__module-title">实测最有效降温 2 张微卡</text>
+              <text class="paywall__module-title">实测最有效降温微卡</text>
             </view>
             <view class="paywall__card-list">
               <view wx:for="{{sampleMap.effectiveCards}}" wx:key="title" class="paywall__card-item">
-                <p3-icon name="check" size="18" tone="primary" />
                 <text class="paywall__card-name">{{item.title}}</text>
                 <text class="paywall__card-delta">{{item.delta}}</text>
               </view>
@@ -68,8 +54,7 @@
 
           <view class="paywall__module paywall__module--last">
             <view class="paywall__module-head">
-              <text class="paywall__module-num" aria-hidden="true">04</text>
-              <text class="paywall__module-title">未来 2 周极轻微调建议</text>
+              <text class="paywall__module-title">未来 2 周极轻微调</text>
             </view>
             <text class="paywall__tip-text">{{sampleMap.twoWeekTip}}</text>
           </view>
@@ -82,7 +67,7 @@
           </view>
           <view class="paywall__fit-block paywall__fit-block--boundary">
             <text class="paywall__fit-title">不适合谁</text>
-            <text class="paywall__fit-text">如正处于急性危机、需要临床诊断或持续失眠低落，请优先使用免费官方求助渠道（12356、120、110）与医院精神心理科门诊，不必购买。</text>
+            <text class="paywall__fit-text">如正处于急性危机、需要临床诊断或持续失眠低落，请优先使用官方求助渠道（12356、120、110、12338）与医院精神心理科门诊，不必购买。</text>
           </view>
         </view>
 
