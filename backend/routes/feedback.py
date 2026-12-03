@@ -4,10 +4,11 @@ from flask import Blueprint, request
 
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 
-from database import get_connection, json_dumps, load_content_json, new_id, now_iso, row_to_dict
-from routes.utils import auth_error_response, fail, ok, require_admin_or_owner, require_user_id
+from database import get_connection, json_dumps, json_loads, load_content_json, new_id, now_iso, row_to_dict
+from routes.auth_utils import AuthError, auth_error_response as jwt_auth_error_response, require_role
+from routes.utils import auth_error_response, fail, ok, parse_int, require_admin_or_owner, require_user_id
 from services.feedback_service import generate_feedback
-from services.field_crypto_service import DIARY_TEXT_FIELDS, decrypt_diary_fields
+from services.field_crypto_service import DIARY_TEXT_FIELDS, anonymized_digest, decrypt_diary_fields
 from services.card_service import list_cards
 from services.risk_review_service import create_risk_review_record, ensure_risk_review_record
 from services.risk_service import check_text_risk
@@ -208,3 +209,67 @@ def generate():
         conn.commit()
 
     return ok({"id": feedback_id, "diary_id": diary_id, **result}, status=201)
+@bp.get("")
+def list_feedback_results_for_staff():
+    try:
+        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return jwt_auth_error_response(exc)
+
+    risk_filter = str(request.args.get("risk_level") or "").strip()
+    limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
+    where_clauses: list[str] = []
+    params: list[object] = []
+    if risk_filter:
+        if risk_filter not in {"low", "medium", "high"}:
+            return fail("validation_error", "不支持的风险等级筛选条件。", status=400)
+        where_clauses.append("f.risk_level = ?")
+        params.append(risk_filter)
+    where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+    with get_connection() as conn:
+        total_row = conn.execute(
+            f"SELECT COUNT(*) AS count FROM feedback_results f{where_sql}",
+            tuple(params),
+        ).fetchone()
+        rows = conn.execute(
+            f"""
+            SELECT f.id, f.user_id, f.diary_id, f.tags_json, f.trigger_summary,
+                   f.pattern_summary, f.supportive_feedback, f.alternative_response,
+                   f.recommended_card_ids_json, f.risk_level, f.created_at,
+                   u.nickname AS participant_nickname,
+                   d.scene AS diary_scene
+            FROM feedback_results f
+            LEFT JOIN users u ON u.id = f.user_id
+            LEFT JOIN emotion_diaries d ON d.id = f.diary_id
+            {where_sql}
+            ORDER BY f.created_at DESC
+            LIMIT ?
+            """,
+            tuple([*params, limit]),
+        ).fetchall()
+
+    items = []
+    for row in rows:
+        data = row_to_dict(row)
+        raw_user_id = str(data.get("user_id") or "")
+        tags = json_loads(data.get("tags_json"), [])
+        card_ids = json_loads(data.get("recommended_card_ids_json"), [])
+        items.append(
+            {
+                "id": data["id"],
+                "anonymous_id": f"anon_{anonymized_digest(raw_user_id)[:10]}" if raw_user_id else "匿名参与者",
+                "participant_nickname": data.get("participant_nickname") or "",
+                "diary_id": data.get("diary_id") or "",
+                "diary_scene": data.get("diary_scene") or "",
+                "tags": tags if isinstance(tags, list) else [],
+                "trigger_summary": data.get("trigger_summary") or "",
+                "pattern_summary": data.get("pattern_summary") or "",
+                "supportive_feedback": data.get("supportive_feedback") or "",
+                "alternative_response": data.get("alternative_response") or "",
+                "recommended_card_ids": card_ids if isinstance(card_ids, list) else [],
+                "risk_level": data.get("risk_level") or "low",
+                "created_at": data.get("created_at") or "",
+            }
+        )
+    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items)})

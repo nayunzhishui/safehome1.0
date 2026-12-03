@@ -9,7 +9,7 @@ from services.participant_safeguard_service import ParticipantSafeguardError, as
 
 from database import ensure_user, get_connection, json_dumps, new_id, now_iso, row_to_dict, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
-from routes.utils import fail, ok, require_fields
+from routes.utils import fail, ok, parse_int, require_fields
 from services.input_validation_service import InputValidationError, bounded_text, validate_supervision_payload
 from services.idempotency_service import (
     IdempotencyConflictError,
@@ -127,6 +127,60 @@ def _event(conn, request_id: str, actor_id: str, actor_role: str, action: str, f
             now_iso(),
         ),
     )
+
+
+@bp.get("")
+def list_supervision_requests_for_staff():
+    try:
+        require_role("supervisor", "admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+
+    status_filter = str(request.args.get("status") or "").strip()
+    risk_filter = str(request.args.get("risk_level") or "").strip()
+    limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
+    where_clauses: list[str] = []
+    params: list[object] = []
+    if status_filter:
+        if status_filter not in SUPERVISION_STATUSES:
+            return fail("validation_error", "不支持的状态筛选条件。", status=400)
+        where_clauses.append("s.status = ?")
+        params.append(status_filter)
+    if risk_filter:
+        if risk_filter not in {"low", "medium", "high"}:
+            return fail("validation_error", "不支持的风险等级筛选条件。", status=400)
+        where_clauses.append("s.risk_level = ?")
+        params.append(risk_filter)
+    where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+    with get_connection() as conn:
+        apply_pending_schema_migrations(conn)
+        total_row = conn.execute(
+            f"SELECT COUNT(*) AS count FROM supervision_requests s{where_sql}",
+            tuple(params),
+        ).fetchone()
+        rows = conn.execute(
+            f"""
+            SELECT s.id, s.user_id, s.diary_id, s.source_type, s.source_id, s.source_title,
+                   s.message, s.contact, s.risk_hint, s.risk_level, s.status, s.priority,
+                   s.due_at, s.supervisor_reply, s.acknowledged_at, s.replied_at,
+                   s.resolved_at, s.resolution_code, s.created_at,
+                   u.nickname AS participant_nickname
+            FROM supervision_requests s
+            LEFT JOIN users u ON u.id = s.user_id
+            {where_sql}
+            ORDER BY CASE s.status WHEN 'pending' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END,
+                     s.created_at DESC
+            LIMIT ?
+            """,
+            tuple([*params, limit]),
+        ).fetchall()
+
+    items = []
+    for row in rows:
+        item = _public_item(row_to_dict(row), include_contact=False)
+        items.append(item)
+    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items)})
 
 
 @bp.post("")

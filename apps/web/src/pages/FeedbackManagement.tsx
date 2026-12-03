@@ -1,93 +1,34 @@
 import { PageHeader, DetailSection } from "../components/WebUi";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { SafeHomeApiClient } from "../services/safehomeApi";
+import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
 import { displayRisk } from "../utils/displayLabels";
+import type { TrainingCard } from "../../../../shared/types/api";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
 
-interface FeedbackExportRow {
+interface FeedbackListItem {
   id: string;
-  user_id: string;
+  anonymous_id: string;
+  participant_nickname: string;
   diary_id: string;
-  tags_json: string;
+  diary_scene: string;
+  tags: string[];
   trigger_summary: string;
   pattern_summary: string;
   supportive_feedback: string;
   alternative_response: string;
-  recommended_card_ids_json: string;
+  recommended_card_ids: string[];
   risk_level: string;
   created_at: string;
 }
 
-interface FeedbackState {
-  status: LoadStatus;
-  message: string;
-  feedback: FeedbackExportRow[];
-  selectedId?: string;
-}
-
 const api = new SafeHomeApiClient();
 
-function parseCsv(text: string): FeedbackExportRow[] {
-  const normalized = text.replace(/^\uFEFF/, "").trim();
-  if (!normalized || normalized === "empty") {
-    return [];
-  }
-
-  const rows: string[][] = [];
-  let current = "";
-  let row: string[] = [];
-  let inQuotes = false;
-
-  for (let index = 0; index < normalized.length; index += 1) {
-    const char = normalized[index];
-    const next = normalized[index + 1];
-
-    if (char === '"' && next === '"') {
-      current += '"';
-      index += 1;
-    } else if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
-      row.push(current);
-      current = "";
-    } else if ((char === "\n" || char === "\r") && !inQuotes) {
-      if (char === "\r" && next === "\n") {
-        index += 1;
-      }
-      row.push(current);
-      rows.push(row);
-      row = [];
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-
-  row.push(current);
-  rows.push(row);
-
-  const [headers = [], ...dataRows] = rows;
-  return dataRows.map((items) => {
-    const record: Record<string, string> = {};
-    headers.forEach((header, index) => {
-      record[header] = items[index] ?? "";
-    });
-    return record as unknown as FeedbackExportRow;
-  });
-}
-
 function formatDateTime(value?: string | null) {
-  if (!value) {
-    return "未记录";
-  }
-
+  if (!value) return "未记录";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
+  if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -98,138 +39,178 @@ function formatDateTime(value?: string | null) {
 }
 
 function displayText(value?: string | number | null) {
-  if (value === undefined || value === null || value === "") {
-    return "未填写";
-  }
+  if (value === undefined || value === null || value === "") return "未填写";
   return String(value);
 }
 
-function summarizeJsonList(value: string) {
-  if (!value) {
-    return "未记录";
-  }
-
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    if (Array.isArray(parsed)) {
-      if (parsed.length === 0) {
-        return "未记录";
-      }
-      return parsed.map((item) => String(item)).join("、");
-    }
-  } catch {
-    return value;
-  }
-
-  return value;
-}
-
-function feedbackRecommendedCardsText(item?: FeedbackExportRow): string {
-  if (!item) return "未记录";
-  if (item.risk_level === "high") return "高风险记录不显示普通训练卡，需人工关注。";
-  return summarizeJsonList(item.recommended_card_ids_json);
-}
-
 export function FeedbackManagement() {
-  const [state, setState] = useState<FeedbackState>({
-    status: "idle",
-    message: "点击读取，可以通过当前 CSV 导出接口查看已生成的反馈结果。",
-    feedback: [],
-  });
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [message, setMessage] = useState("正在读取支持性反馈记录...");
+  const [feedback, setFeedback] = useState<FeedbackListItem[]>([]);
+  const [cards, setCards] = useState<TrainingCard[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [riskFilter, setRiskFilter] = useState("");
+  const [keyword, setKeyword] = useState("");
 
-  const selectedFeedback = useMemo(() => {
-    return state.feedback.find((item) => item.id === state.selectedId) ?? state.feedback[0];
-  }, [state.feedback, state.selectedId]);
+  const cardTitleMap = useMemo(() => {
+    const map = new Map<string, string>();
+    cards.forEach((card) => {
+      if (card.id && card.title) map.set(card.id, card.title);
+    });
+    return map;
+  }, [cards]);
 
-  const linkedDiaries = new Set(state.feedback.map((item) => item.diary_id).filter(Boolean));
-  const mediumOrHighFeedback = state.feedback.filter((item) => item.risk_level !== "low").length;
-  const recommendedCards = new Set(
-    state.feedback.flatMap((item) => {
-      try {
-        const parsed = JSON.parse(item.recommended_card_ids_json || "[]") as unknown;
-        return Array.isArray(parsed) ? parsed.map((id) => String(id)) : [];
-      } catch {
-        return [];
+  async function loadFeedback(nextRisk = riskFilter) {
+    setStatus("loading");
+    setMessage("正在读取支持性反馈记录...");
+    try {
+      const [feedbackRes, cardsRes] = await Promise.all([
+        api.listFeedbackResults({ risk_level: nextRisk || undefined, limit: 150 }),
+        cards.length > 0 ? Promise.resolve({ items: cards }) : api.listCards().catch(() => ({ items: [] as TrainingCard[] })),
+      ]);
+      if (cards.length === 0 && cardsRes.items.length > 0) {
+        setCards(cardsRes.items);
       }
-    }),
+      setFeedback(feedbackRes.items);
+      setSelectedId((prev) =>
+        feedbackRes.items.some((item) => item.id === prev) ? prev : feedbackRes.items[0]?.id || "",
+      );
+      setStatus("success");
+      setMessage(
+        feedbackRes.items.length > 0
+          ? `共读取 ${feedbackRes.total} 条反馈记录。`
+          : "当前筛选条件下暂无已生成的支持性反馈。",
+      );
+    } catch (error) {
+      setStatus("error");
+      setMessage(formatSafeHomeError(error, "反馈记录读取失败，请确认当前账号权限。"));
+    }
+  }
+
+  useEffect(() => {
+    void loadFeedback(riskFilter);
+  }, [riskFilter]);
+
+  const filteredFeedback = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    if (!q) return feedback;
+    return feedback.filter((item) => {
+      const hay = [
+        item.participant_nickname,
+        item.anonymous_id,
+        item.diary_scene,
+        item.pattern_summary,
+        item.supportive_feedback,
+        item.trigger_summary,
+        ...item.tags,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [feedback, keyword]);
+
+  const selectedFeedback = useMemo(
+    () => filteredFeedback.find((item) => item.id === selectedId) ?? filteredFeedback[0],
+    [filteredFeedback, selectedId],
   );
 
-  async function loadFeedback() {
-    setState((current) => ({
-      ...current,
-      status: "loading",
-      message: "正在读取反馈结果 CSV...",
-    }));
+  const linkedDiaries = useMemo(
+    () => new Set(feedback.map((item) => item.diary_id).filter(Boolean)).size,
+    [feedback],
+  );
+  const attentionCount = useMemo(
+    () => feedback.filter((item) => item.risk_level !== "low").length,
+    [feedback],
+  );
+  const recommendedCardCount = useMemo(
+    () => new Set(feedback.flatMap((item) => item.recommended_card_ids || [])).size,
+    [feedback],
+  );
 
-    try {
-      const blob = await api.downloadAdminExport({ type: "feedback" });
-      const text = await blob.text();
-      const feedback = parseCsv(text);
-      setState({
-        status: "success",
-        message: feedback.length > 0 ? "已读取反馈结果。" : "当前还没有已生成的反馈结果。",
-        feedback,
-        selectedId: feedback[0]?.id,
-      });
-    } catch (error) {
-      setState((current) => ({
-        ...current,
-        status: "error",
-        message: error instanceof Error ? error.message : "读取失败，请确认当前账号已登录并具备查看权限。",
-      }));
-    }
+  function renderRecommendedCards(item: FeedbackListItem): string {
+    if (item.risk_level === "high") return "高关注记录已转入人工支持流程，不推送普通训练卡。";
+    if (!item.recommended_card_ids?.length) return "未匹配训练卡";
+    return item.recommended_card_ids.map((id) => cardTitleMap.get(id) || "训练卡练习").join("、");
   }
 
   return (
-    <section className="dashboardShell recordWorkspacePage" aria-label="反馈结果后台">
+    <section className="dashboardShell recordWorkspacePage" aria-label="支持性反馈记录">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">Research Platform</p>
-          <h1>反馈结果</h1>
-          <p className="summary">只读查看已生成的规则反馈结果，用于检查反馈边界、标签和训练卡推荐是否稳定。</p>
+          <h1>支持性反馈记录</h1>
+          <p className="summary">查看系统已生成的规则反馈、触发点摘要与匹配的训练卡建议，支持按关注等级与关键词检索。</p>
         </div>
         <div className="dashboardActions">
           <a className="secondaryButton" href="/dashboard">
             返回总览
           </a>
-          <button className="primaryButton" type="button" onClick={loadFeedback} disabled={state.status === "loading"}>
-            {state.status === "loading" ? "读取中..." : "读取反馈结果"}
+          <button
+            className="primaryButton"
+            type="button"
+            onClick={() => void loadFeedback(riskFilter)}
+            disabled={status === "loading"}
+          >
+            {status === "loading" ? "同步中..." : "刷新记录"}
           </button>
         </div>
       </PageHeader>
 
+      {status === "error" ? <div className="status error">{message}</div> : null}
 
-      <div className={`status ${state.status}`}>{state.message}</div>
+      <div className="metricGrid" aria-label="反馈记录概况">
+        <MetricCard label="反馈总数" value={feedback.length} />
+        <MetricCard label="关联情绪记录" value={linkedDiaries} />
+        <MetricCard label="需关注 / 高风险" value={attentionCount} />
+        <MetricCard label="涉及训练卡" value={recommendedCardCount} />
+      </div>
 
-      <div className="metricGrid" aria-label="反馈结果概况">
-        <MetricCard label="反馈结果" value={state.feedback.length} />
-        <MetricCard label="关联记录" value={linkedDiaries.size} />
-        <MetricCard label="中高风险反馈" value={mediumOrHighFeedback} />
-        <MetricCard label="推荐卡片" value={recommendedCards.size} />
+      <div className="privacyReviewToolbar" aria-label="反馈筛选">
+        <label>
+          关注等级
+          <select value={riskFilter} onChange={(event) => setRiskFilter(event.target.value)}>
+            <option value="">全部等级</option>
+            <option value="low">常规</option>
+            <option value="medium">需关注</option>
+            <option value="high">高风险</option>
+          </select>
+        </label>
+        <label>
+          关键词检索
+          <input
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder="按场景、参与者或反馈内容筛选"
+          />
+        </label>
       </div>
 
       <div className="dashboardGrid goalsGrid">
-        <section className="listPanel" aria-label="反馈结果列表">
+        <section className="listPanel" aria-label="反馈列表">
           <div className="sectionTitleRow">
             <h2>反馈列表</h2>
-            <span className="countBadge">{state.feedback.length} 条</span>
+            <span className="countBadge">{filteredFeedback.length} 条</span>
           </div>
 
-          {state.feedback.length === 0 ? (
-            <div className="emptyState">还没有反馈结果。请先在情绪记录详情或小程序反馈流程中生成反馈。</div>
+          {filteredFeedback.length === 0 ? (
+            <div className="emptyState">{status === "loading" ? "正在读取反馈记录..." : "当前条件下没有支持性反馈记录。"}</div>
           ) : (
             <div className="recordList">
-              {state.feedback.map((item) => (
+              {filteredFeedback.map((item) => (
                 <button
                   className={`recordItem ${selectedFeedback?.id === item.id ? "active" : ""}`}
                   key={item.id}
                   type="button"
-                  onClick={() => setState((current) => ({ ...current, selectedId: item.id }))}
+                  onClick={() => setSelectedId(item.id)}
                 >
-                  <span className="recordScene">{displayRisk(item.risk_level)}</span>
-                  <span className="recordDescription">{item.pattern_summary || item.supportive_feedback || "未填写反馈内容"}</span>
+                  <span className="recordScene">
+                    {item.diary_scene || "情绪记录"}（{displayRisk(item.risk_level)}）
+                  </span>
+                  <span className="recordDescription">
+                    {item.pattern_summary || item.supportive_feedback || "暂无摘要"}
+                  </span>
                   <span className="recordMeta">
-                    {item.user_id || "未知用户"} · {formatDateTime(item.created_at)}
+                    {item.participant_nickname || item.anonymous_id} / {formatDateTime(item.created_at)}
                   </span>
                 </button>
               ))}
@@ -237,50 +218,39 @@ export function FeedbackManagement() {
           )}
         </section>
 
-        <section className="detailPanel" aria-label="反馈结果详情">
+        <section className="detailPanel" aria-label="反馈详情">
           <div className="sectionTitleRow">
             <h2>反馈详情</h2>
-            {selectedFeedback && <span className="countBadge">ID {selectedFeedback.id.slice(0, 8)}</span>}
+            {selectedFeedback ? <span className="countBadge">{displayRisk(selectedFeedback.risk_level)}</span> : null}
           </div>
 
           {selectedFeedback ? (
             <div className="detailContent">
-              <DetailSection title="主要内容">
-<DetailRow label="标签" value={summarizeJsonList(selectedFeedback.tags_json)} />
-<DetailRow label="触发点摘要" value={selectedFeedback.trigger_summary} />
-<DetailRow label="互动模式" value={selectedFeedback.pattern_summary} />
-<DetailRow label="支持性反馈" value={selectedFeedback.supportive_feedback} />
-<DetailRow label="替代回应" value={selectedFeedback.alternative_response} />
-<DetailRow label="推荐训练卡" value={feedbackRecommendedCardsText(selectedFeedback)} />
-</DetailSection>
-<DetailSection title="适用边界与安全">
-<DetailRow label="风险提示" value={displayRisk(selectedFeedback.risk_level)} />
-</DetailSection>
-<DetailSection title="审核、来源与记录信息">
-<DetailRow label="家长用户" value={selectedFeedback.user_id} />
-<DetailRow label="关联记录" value={selectedFeedback.diary_id} />
-<DetailRow label="创建时间" value={formatDateTime(selectedFeedback.created_at)} />
-</DetailSection>
-
-              <section className="guidanceBox" aria-label="下一步行动">
-                <h3>下一步行动</h3>
+              <DetailSection title="反馈正文与建议">
+                <DetailRow label="所属场景" value={selectedFeedback.diary_scene || "未记录"} />
+                <DetailRow label="命中主题" value={selectedFeedback.tags.length ? selectedFeedback.tags.join("、") : "未标注"} />
+                <DetailRow label="触发点摘要" value={selectedFeedback.trigger_summary} />
+                <DetailRow label="互动模式" value={selectedFeedback.pattern_summary} />
+                <DetailRow label="支持性反馈" value={selectedFeedback.supportive_feedback} />
+                <DetailRow label="替代回应" value={selectedFeedback.alternative_response} />
+                <DetailRow label="推荐训练卡" value={renderRecommendedCards(selectedFeedback)} />
+              </DetailSection>
+              <DetailSection title="来源与时间">
+                <DetailRow label="参与者" value={selectedFeedback.participant_nickname || selectedFeedback.anonymous_id} />
+                <DetailRow label="匿名编号" value={selectedFeedback.anonymous_id} />
+                <DetailRow label="生成时间" value={formatDateTime(selectedFeedback.created_at)} />
+              </DetailSection>
+              <section className="guidanceBox" aria-label="跟进建议">
+                <h3>跟进动作</h3>
                 <p>
                   {selectedFeedback.risk_level === "high"
-                    ? "该记录需要优先人工关注，不显示普通训练卡入口。"
-                    : "可引导用户从推荐训练卡中选择一个小练习，完成后记录一次尝试。"}
-                </p>
-              </section>
-
-              <section className="guidanceBox" aria-label="反馈边界提示">
-                <h3>边界提示</h3>
-                <p>
-                  反馈结果用于检查规则输出和推荐卡片是否稳定，不用于诊断家长、孩子或家庭关系。需要进一步理解时，应回到具体记录和支持性练习建议。
-                  高风险记录应优先进入人工支持流程，不作为普通训练卡推荐处理。
+                    ? "该记录已标记为高关注，请前往人工复核队列或督导工作台及时跟进。"
+                    : "可结合上方推荐训练卡，持续追踪参与者后续练习打卡情况。"}
                 </p>
               </section>
             </div>
           ) : (
-            <div className="emptyState">从反馈列表选择一条记录，查看触发点、支持性反馈与下一步建议。</div>
+            <div className="emptyState">从左侧选择一条记录查看反馈正文与匹配训练卡。</div>
           )}
         </section>
       </div>

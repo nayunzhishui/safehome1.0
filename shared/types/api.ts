@@ -1714,6 +1714,8 @@ export interface RiskReviewInput {
   review_status: RiskReviewStatus;
   review_note?: string;
   note?: string;
+  action_taken?: string;
+  closed_reason?: string;
 }
 
 export interface IdempotentWriteReceipt {

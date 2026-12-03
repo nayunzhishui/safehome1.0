@@ -947,6 +947,59 @@ export class SafeHomeApiClient {
     });
   }
 
+  listFeedbackResults(params: { risk_level?: string; limit?: number } = {}): Promise<{
+    items: Array<{
+      id: string;
+      anonymous_id: string;
+      participant_nickname: string;
+      diary_id: string;
+      diary_scene: string;
+      tags: string[];
+      trigger_summary: string;
+      pattern_summary: string;
+      supportive_feedback: string;
+      alternative_response: string;
+      recommended_card_ids: string[];
+      risk_level: string;
+      created_at: string;
+    }>;
+    total: number;
+  }> {
+    return this.requestData(this.withQuery("/api/feedback", params));
+  }
+
+  listSupervisionRequests(params: { status?: string; risk_level?: string; limit?: number } = {}): Promise<{
+    items: Array<SupervisionRequest & { participant_nickname?: string | null; contact_masked?: string | null; priority?: string | null; due_at?: string | null; acknowledged_at?: string | null; resolved_at?: string | null; resolution_code?: string | null; source_title?: string | null }>;
+    total: number;
+  }> {
+    return this.requestData(this.withQuery(API_ENDPOINTS.supervision, params));
+  }
+
+  getSupervisionForReviewer(requestId: string): Promise<SupervisionRequest & { contact?: string | null; contact_masked?: string | null }> {
+    return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/reviewer`);
+  }
+
+  acknowledgeSupervisionRequest(requestId: string): Promise<SupervisionRequest> {
+    return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/acknowledge`, {
+      method: "POST",
+      body: {},
+    });
+  }
+
+  replySupervisionRequest(requestId: string, supervisorReply: string): Promise<SupervisionRequest> {
+    return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/reply`, {
+      method: "POST",
+      body: { supervisor_reply: supervisorReply },
+    });
+  }
+
+  resolveSupervisionRequest(requestId: string, resolutionCode = "support_completed"): Promise<SupervisionRequest> {
+    return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/resolve`, {
+      method: "POST",
+      body: { resolution_code: resolutionCode },
+    });
+  }
+
   buildAdminExportUrl(params: { type?: string; user_id?: string; module_type?: string; confirm_high_risk?: boolean } = {}): string {
     return this.absoluteUrl(this.withQuery(API_ENDPOINTS.adminExport, params));
   }

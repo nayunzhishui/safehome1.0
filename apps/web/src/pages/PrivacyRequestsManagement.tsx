@@ -1,7 +1,9 @@
 import { PageHeader } from "../components/WebUi";
 import { useEffect, useMemo, useState } from "react";
 
+import { getStoredAuthUser } from "../services/authState";
 import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
+import { displayActorRole } from "../utils/displayLabels";
 import type {
   PrivacyHandlingScope,
   PrivacyRequestStatus,
@@ -11,10 +13,9 @@ import type {
   PrivacyScopePreview,
 } from "../../../../shared/types/api";
 
-
 const STATUS_LABELS: Record<PrivacyRequestStatus, string> = {
   pending: "待处理",
-  processing: "处理中",
+  processing: "核对中",
   completed: "已完成",
   rejected: "未执行",
   cancelled: "已取消",
@@ -36,12 +37,23 @@ function formatTime(value?: string | null) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("zh-CN");
 }
 
+function shortParticipant(userId?: string | null) {
+  if (!userId) return "匿名参与者";
+  return `参与者 ${userId.slice(-6)}`;
+}
+
 function idempotencyKey(requestId: string, action: string) {
-  const random = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+  const random =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random()}`;
   return `privacy-${requestId}-${action}-${random}`;
 }
 
 export function PrivacyRequestsManagement() {
+  const currentUser = getStoredAuthUser();
+  const canHandlePrivacy = ["supervisor", "admin"].includes(currentUser?.role || "");
+
   const [statusFilter, setStatusFilter] = useState<PrivacyRequestStatus | "">("");
   const [items, setItems] = useState<PrivacyReviewRequest[]>([]);
   const [selected, setSelected] = useState<PrivacyReviewDetail | null>(null);
@@ -63,13 +75,22 @@ export function PrivacyRequestsManagement() {
   );
 
   async function loadList(preferredId = "") {
+    if (!canHandlePrivacy) {
+      setLoading(false);
+      setMessage("隐私申请处理工作台仅对管理员与督导账号开放。");
+      return;
+    }
     setLoading(true);
     try {
-      const result = await safeHomeApi.listPrivacyRequestsForReview(
-        { status: statusFilter || undefined, page: 1, page_size: 100 }
-      );
+      const result = await safeHomeApi.listPrivacyRequestsForReview({
+        status: statusFilter || undefined,
+        page: 1,
+        page_size: 100,
+      });
       setItems(result.items);
-      const nextId = preferredId || (result.items.some((item) => item.id === selectedId) ? selectedId : result.items[0]?.id || "");
+      const nextId =
+        preferredId ||
+        (result.items.some((item) => item.id === selectedId) ? selectedId : result.items[0]?.id || "");
       setSelectedId(nextId);
       if (nextId) {
         const detail = await safeHomeApi.getPrivacyRequestForReview(nextId);
@@ -80,7 +101,7 @@ export function PrivacyRequestsManagement() {
         setSelected(null);
         setSelectedScopes([]);
       }
-      setMessage(result.items.length ? `已读取${result.total}条申请。` : "当前筛选条件下没有申请。");
+      setMessage(result.items.length ? `已读取 ${result.total} 条隐私申请。` : "当前筛选条件下没有隐私申请。");
     } catch (error) {
       setSelected(null);
       setMessage(formatSafeHomeError(error, "隐私申请暂时无法读取。"));
@@ -98,7 +119,7 @@ export function PrivacyRequestsManagement() {
       setSelectedScopes(detail.request.handling_scope || []);
       setPreview(null);
       setNote("");
-      setMessage("已打开申请详情，查看操作已记录审计。 ");
+      setMessage("已加载申请详情并记录查阅审计。");
     } catch (error) {
       setMessage(formatSafeHomeError(error, "申请详情暂时无法读取。"));
     } finally {
@@ -109,38 +130,43 @@ export function PrivacyRequestsManagement() {
   async function transition(action: PrivacyReviewAction) {
     if (!selectedRequest || saving) return;
     if (action === "start_processing" && !selectedScopes.length) {
-      setMessage("开始处理前，请至少选择一个处理范围。");
+      setMessage("开始核对前，请至少勾选一个处理范围。");
       return;
     }
     if ((action === "reject" || action === "return_to_pending") && !note.trim()) {
-      setMessage("该操作需要填写处理说明。");
+      setMessage("退回或记录为未执行时，请填写处理说明。");
       return;
     }
     setSaving(true);
     try {
-      const detail = await safeHomeApi.transitionPrivacyRequest(
-        selectedRequest.id,
-        {
-          action,
-          scope: selectedScopes,
-          note: note.trim(),
-          idempotency_key: idempotencyKey(selectedRequest.id, action),
-        }
-      );
+      const detail = await safeHomeApi.transitionPrivacyRequest(selectedRequest.id, {
+        action,
+        scope: selectedScopes,
+        note: note.trim(),
+        idempotency_key: idempotencyKey(selectedRequest.id, action),
+      });
       setSelected(detail);
       setSelectedScopes(detail.request.handling_scope || []);
       setNote("");
-      setMessage(action === "start_processing" ? "申请已领取，处理范围已锁定。" : action === "reject" ? "申请已记录为未执行。" : "申请已退回待处理队列。");
+      setMessage(
+        action === "start_processing"
+          ? "申请已领取，核对范围已锁定。"
+          : action === "reject"
+            ? "申请已记录为未执行。"
+            : "申请已退回待处理队列。",
+      );
       await loadList(selectedRequest.id);
     } catch (error) {
-      setMessage(formatSafeHomeError(error, "隐私申请状态没有更新。"));
+      setMessage(formatSafeHomeError(error, "隐私申请状态未更新。"));
     } finally {
       setSaving(false);
     }
   }
 
   function toggleScope(scope: PrivacyHandlingScope) {
-    setSelectedScopes((current) => current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]);
+    setSelectedScopes((current) =>
+      current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope],
+    );
   }
 
   async function loadPreview() {
@@ -149,7 +175,7 @@ export function PrivacyRequestsManagement() {
     try {
       const result = await safeHomeApi.previewPrivacyRequest(selectedRequest.id);
       setPreview(result);
-      setMessage(`范围预览已生成：${result.total_affected}条记录可能受影响。`);
+      setMessage(`已生成影响范围预览：预计涉及 ${result.total_affected} 条记录。`);
     } catch (error) {
       setPreview(null);
       setMessage(formatSafeHomeError(error, "范围预览暂时无法生成。"));
@@ -160,18 +186,26 @@ export function PrivacyRequestsManagement() {
 
   async function runExecution(dryRun: boolean) {
     if (!selectedRequest || !preview || saving) return;
-    if (!dryRun && !window.confirm("这是不可逆的正式执行入口。只有保存矩阵、功能开关和审批门禁均满足时后端才会执行。确认继续？")) return;
+    if (
+      !dryRun &&
+      !window.confirm("此操作将正式执行删除或匿名化且不可逆。仅当策略开关与双人审批均满足时才会执行。确认继续？")
+    ) {
+      return;
+    }
     setSaving(true);
     try {
-      const result = await safeHomeApi.executePrivacyRequest(
-        selectedRequest.id,
-        { dry_run: dryRun, expected_version: preview.request_version, idempotency_key: idempotencyKey(selectedRequest.id, dryRun ? "dry-run" : "execute") }
-      );
-      const completionMessage = dryRun ? `Dry-run完成：预计影响${result.result.would_affect ?? preview.total_affected}条，未修改数据。` : `执行完成，证明哈希：${result.execution.proof_hash || "未返回"}`;
+      const result = await safeHomeApi.executePrivacyRequest(selectedRequest.id, {
+        dry_run: dryRun,
+        expected_version: preview.request_version,
+        idempotency_key: idempotencyKey(selectedRequest.id, dryRun ? "dry-run" : "execute"),
+      });
+      const completionMessage = dryRun
+        ? `演练预演完成：预计影响 ${result.result.would_affect ?? preview.total_affected} 条记录，未修改任何数据。`
+        : `正式执行完成，证明校验码：${result.execution.proof_hash || "已存档"}`;
       await loadList(selectedRequest.id);
       setMessage(completionMessage);
     } catch (error) {
-      setMessage(formatSafeHomeError(error, dryRun ? "Dry-run失败，数据未修改。" : "正式执行被阻止或失败，事务已回滚。"));
+      setMessage(formatSafeHomeError(error, dryRun ? "演练预演失败，数据未修改。" : "正式执行未通过审批条件或已回滚。"));
     } finally {
       setSaving(false);
     }
@@ -181,14 +215,15 @@ export function PrivacyRequestsManagement() {
     if (!selectedRequest || !preview || saving) return;
     setSaving(true);
     try {
-      await safeHomeApi.approvePrivacyExecution(
-        selectedRequest.id,
-        { scope_hash: preview.scope_hash, policy_version: preview.policy_version, idempotency_key: idempotencyKey(selectedRequest.id, "approve") }
-      );
-      setMessage("已记录本人对当前范围和策略版本的批准；生产仍需不同人员双重批准。 ");
+      await safeHomeApi.approvePrivacyExecution(selectedRequest.id, {
+        scope_hash: preview.scope_hash,
+        policy_version: preview.policy_version,
+        idempotency_key: idempotencyKey(selectedRequest.id, "approve"),
+      });
+      setMessage("已记录本人对当前范围与保留策略的审批意见。");
       await openRequest(selectedRequest.id);
     } catch (error) {
-      setMessage(formatSafeHomeError(error, "批准记录没有保存。"));
+      setMessage(formatSafeHomeError(error, "审批记录保存失败。"));
     } finally {
       setSaving(false);
     }
@@ -196,157 +231,274 @@ export function PrivacyRequestsManagement() {
 
   useEffect(() => {
     void loadList();
-  }, [statusFilter]);
+  }, [statusFilter, canHandlePrivacy]);
 
   return (
-    <section className="dashboardShell privacyReviewShell recordWorkspacePage" aria-label="隐私申请处理工作台">
+    <section className="dashboardShell privacyReviewShell recordWorkspacePage" aria-label="隐私申请处理">
       <PageHeader className="dashboardHeader privacyReviewHeader">
         <div>
-          <p className="eyebrow">Privacy request desk</p>
           <h1>隐私申请处理</h1>
-          <p className="summary">先核对申请与保存规则，再锁定处理范围。这里不能直接把数据标记为已经删除。</p>
+          <p className="summary">按「领取核对 → 生成影响范围预览 → 演练预演 → 双人审批与正式执行」流程处理数据删除或撤回申请。</p>
         </div>
-        <div className="privacyReviewGuard" role="note">
-          <strong>受控处理</strong>
-          <span>仅管理员与督导可操作</span>
+        <div className="dashboardActions">
+          <a className="secondaryButton" href="/dashboard">
+            返回总览
+          </a>
+          {canHandlePrivacy ? (
+            <button className="primaryButton" type="button" onClick={() => void loadList()} disabled={loading}>
+              {loading ? "同步中..." : "刷新列表"}
+            </button>
+          ) : null}
         </div>
       </PageHeader>
 
-      <div className={`status ${message.includes("无法") || message.includes("没有更新") ? "error" : ""}`} role="status" aria-live="polite">
-        {message}
-      </div>
-
-      <div className="privacyReviewToolbar">
-        <label>
-          申请状态
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as PrivacyRequestStatus | "")}>
-            <option value="">全部状态</option>
-            {(Object.keys(STATUS_LABELS) as PrivacyRequestStatus[]).map((status) => <option value={status} key={status}>{STATUS_LABELS[status]}</option>)}
-          </select>
-        </label>
-        <button className="secondaryButton" type="button" onClick={() => void loadList()} disabled={loading}>刷新列表</button>
-      </div>
-
-      <div className="privacyReviewWorkspace">
-        <aside className="privacyRequestList" aria-label="隐私申请列表">
-          {items.length ? items.map((item) => (
-            <button
-              type="button"
-              className={`privacyRequestRow ${selectedId === item.id ? "active" : ""}`}
-              key={item.id}
-              onClick={() => void openRequest(item.id)}
-            >
-              <span className={`privacyStatus privacyStatus--${item.status}`}>{STATUS_LABELS[item.status]}</span>
-              <strong>{item.user_id}</strong>
-              <small>申请于 {formatTime(item.created_at)}</small>
-              {item.handled_by ? <small>处理人：{item.handled_by}</small> : <small>尚未领取</small>}
-            </button>
-          )) : <div className="privacyEmpty">没有需要显示的隐私申请。</div>}
-        </aside>
-
-        <section className="privacyCaseFile" aria-label="隐私申请详情">
-          {selectedRequest ? (
-            <>
-              <div className="privacyCaseHeading">
-                <div>
-                  <span className={`privacyStatus privacyStatus--${selectedRequest.status}`}>{STATUS_LABELS[selectedRequest.status]}</span>
-                  <h2>申请 {selectedRequest.id}</h2>
-                  <p>参与者：{selectedRequest.user_id} · 更新于 {formatTime(selectedRequest.updated_at)}</p>
-                </div>
-                <span className="countBadge">版本 {selectedRequest.version}</span>
-              </div>
-
-              <div className="privacyReasonBox">
-                <strong>参与者说明</strong>
-                <p>{selectedRequest.reason || "参与者没有补充说明。"}</p>
-              </div>
-
-              <fieldset className="privacyScopeFieldset" disabled={!canStart || saving}>
-                <legend>本次核对范围</legend>
-                <p>范围只决定后续预览和执行器检查哪些模块，不代表现在已经删除。</p>
-                <div className="privacyScopeGrid">
-                  {availableScopes.map((scope) => (
-                    <label className={selectedScopes.includes(scope) ? "selected" : ""} key={scope}>
-                      <input type="checkbox" checked={selectedScopes.includes(scope)} onChange={() => toggleScope(scope)} />
-                      <span>{SCOPE_LABELS[scope]}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <label className="privacyNoteField">
-                处理说明
-                <textarea value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} placeholder="记录判断依据、需补充的材料或退回原因。请勿复制无关敏感原文。" />
-              </label>
-
-              <div className="privacyActionBar">
-                {canStart ? <button className="primaryButton" type="button" disabled={saving} onClick={() => void transition("start_processing")}>领取并开始核对</button> : null}
-                {canReturn ? <button className="secondaryButton" type="button" disabled={saving} onClick={() => void transition("return_to_pending")}>退回待处理</button> : null}
-                {canReject ? <button className="dangerButton" type="button" disabled={saving} onClick={() => void transition("reject")}>记录为未执行</button> : null}
-              </div>
-              <p className="privacyExecutionBoundary">“已完成”只能由下一阶段的删除/匿名化执行器写入，并必须附带范围预览和执行证明。</p>
-
-              {selectedRequest.status === "processing" ? (
-                <section className="privacyExecutionPanel" aria-label="删除范围预览与受控执行">
-                  <div className="privacyExecutionPanel__heading">
-                    <div>
-                      <h3>范围预览与受控执行</h3>
-                      <p>先预览，再 dry-run；正式执行默认关闭，并由后端校验保存矩阵、版本、权限与生产双人批准。</p>
-                    </div>
-                    <button className="secondaryButton" type="button" disabled={saving} onClick={() => void loadPreview()}>生成范围预览</button>
-                  </div>
-                  {preview ? (
-                    <>
-                      <div className="privacyPreviewSummary">
-                        <strong>{preview.total_affected}</strong>
-                        <span>条记录可能受影响</span>
-                        <small>策略 {preview.policy_version} · 状态 {preview.policy_approval_status}</small>
-                      </div>
-                      <div className="privacyPreviewModules">
-                        {preview.modules.map((module) => (
-                          <article key={module.scope}>
-                            <strong>{module.label}</strong>
-                            <span>{module.count}条</span>
-                            <small>{module.tables.map((item) => `${item.table} ${item.count}`).join(" · ")}</small>
-                          </article>
-                        ))}
-                      </div>
-                      <div className="privacyRetainedBox">
-                        <strong>保留的最小类别</strong>
-                        {preview.retained_categories.map((item) => <p key={item.key}>{item.label}：{item.method}（{item.legal_basis}）</p>)}
-                        <p>{preview.irreversible_notice}</p>
-                      </div>
-                      <div className="privacyActionBar">
-                        <button className="secondaryButton" type="button" disabled={saving} onClick={() => void runExecution(true)}>执行 Dry-run</button>
-                        <button className="secondaryButton" type="button" disabled={saving} onClick={() => void approveExecution()}>批准当前范围</button>
-                        <button className="dangerButton" type="button" disabled={saving} onClick={() => void runExecution(false)}>正式执行</button>
-                      </div>
-                      <code className="privacyScopeHash">范围哈希：{preview.scope_hash}</code>
-                    </>
-                  ) : <p className="privacyExecutionBoundary">尚未生成范围预览。页面不会根据“临时展示越权”放宽执行权限。</p>}
-                </section>
-              ) : null}
-
-              <div className="privacyAuditTrail">
-                <h3>处理轨迹</h3>
-                {selected.actions.length ? selected.actions.map((action) => (
-                  <article key={action.id}>
-                    <span aria-hidden="true" />
-                    <div>
-                      <strong>{STATUS_LABELS[action.from_status]} → {STATUS_LABELS[action.to_status]}</strong>
-                      <p>{action.actor_role} · {action.actor_id} · {formatTime(action.created_at)}</p>
-                      {action.note ? <p>{action.note}</p> : null}
-                    </div>
-                  </article>
-                )) : <p>当前还没有处理动作。</p>}
-              </div>
-              {selected.approvals.length ? <p className="privacyExecutionBoundary">当前范围已有 {selected.approvals.length} 名不同处理人员留下批准记录。</p> : null}
-              {selected.executions.length ? <p className="privacyExecutionBoundary">已记录 {selected.executions.length} 次 dry-run/执行尝试；完成证明只以后端返回哈希为准。</p> : null}
-              <p className="analysisBoundary">{selected.boundary_notice}</p>
-            </>
-          ) : <div className="privacyEmpty">从左侧选择一条申请查看详情。</div>}
+      {!canHandlePrivacy ? (
+        <section className="guidanceBox">
+          <h2>当前账号权限说明</h2>
+          <p>隐私删除与匿名化审批仅对管理员与督导账号开放。如需查看或处理隐私申请，请使用管理员或督导账号登录。</p>
         </section>
-      </div>
+      ) : (
+        <>
+          <div
+            className={`status ${message.includes("无法") || message.includes("失败") ? "error" : ""}`}
+            role="status"
+            aria-live="polite"
+          >
+            {message}
+          </div>
+
+          <div className="privacyReviewToolbar">
+            <label>
+              申请状态
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as PrivacyRequestStatus | "")}
+              >
+                <option value="">全部状态</option>
+                {(Object.keys(STATUS_LABELS) as PrivacyRequestStatus[]).map((statusKey) => (
+                  <option value={statusKey} key={statusKey}>
+                    {STATUS_LABELS[statusKey]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="privacyReviewWorkspace">
+            <aside className="privacyRequestList" aria-label="隐私申请列表">
+              {items.length ? (
+                items.map((item) => (
+                  <button
+                    type="button"
+                    className={`privacyRequestRow ${selectedId === item.id ? "active" : ""}`}
+                    key={item.id}
+                    onClick={() => void openRequest(item.id)}
+                  >
+                    <span className={`privacyStatus privacyStatus--${item.status}`}>{STATUS_LABELS[item.status]}</span>
+                    <strong>{shortParticipant(item.user_id)}</strong>
+                    <small>提交于 {formatTime(item.created_at)}</small>
+                    {item.handled_by ? <small>当前负责人已领取</small> : <small>尚未领取</small>}
+                  </button>
+                ))
+              ) : (
+                <div className="privacyEmpty">当前筛选条件下没有隐私申请。</div>
+              )}
+            </aside>
+
+            <section className="privacyCaseFile" aria-label="隐私申请详情">
+              {selectedRequest ? (
+                <>
+                  <div className="privacyCaseHeading">
+                    <div>
+                      <span className={`privacyStatus privacyStatus--${selectedRequest.status}`}>
+                        {STATUS_LABELS[selectedRequest.status]}
+                      </span>
+                      <h2>申请单 {selectedRequest.id.slice(-8)}</h2>
+                      <p>
+                        {shortParticipant(selectedRequest.user_id)}，最近更新 {formatTime(selectedRequest.updated_at)}
+                      </p>
+                    </div>
+                    <span className="countBadge">第 {selectedRequest.version} 版</span>
+                  </div>
+
+                  <div className="privacyReasonBox">
+                    <strong>参与者说明</strong>
+                    <p>{selectedRequest.reason || "参与者未填写补充说明。"}</p>
+                  </div>
+
+                  <fieldset className="privacyScopeFieldset" disabled={!canStart || saving}>
+                    <legend>本次核对范围</legend>
+                    <p>勾选需要纳入影响预览与受控执行的数据模块。</p>
+                    <div className="privacyScopeGrid">
+                      {availableScopes.map((scope) => (
+                        <label className={selectedScopes.includes(scope) ? "selected" : ""} key={scope}>
+                          <input
+                            type="checkbox"
+                            checked={selectedScopes.includes(scope)}
+                            onChange={() => toggleScope(scope)}
+                          />
+                          <span>{SCOPE_LABELS[scope]}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  <label className="privacyNoteField">
+                    处理说明
+                    <textarea
+                      value={note}
+                      maxLength={1000}
+                      onChange={(event) => setNote(event.target.value)}
+                      placeholder="记录核查依据、需补充的材料或退回原因。"
+                    />
+                  </label>
+
+                  <div className="privacyActionBar">
+                    {canStart ? (
+                      <button
+                        className="primaryButton"
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void transition("start_processing")}
+                      >
+                        领取并开始核对
+                      </button>
+                    ) : null}
+                    {canReturn ? (
+                      <button
+                        className="secondaryButton"
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void transition("return_to_pending")}
+                      >
+                        退回待处理
+                      </button>
+                    ) : null}
+                    {canReject ? (
+                      <button
+                        className="dangerButton"
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void transition("reject")}
+                      >
+                        记录为未执行
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {selectedRequest.status === "processing" ? (
+                    <section className="privacyExecutionPanel" aria-label="删除范围预览与受控执行">
+                      <div className="privacyExecutionPanel__heading">
+                        <div>
+                          <h3>范围预览与受控执行</h3>
+                          <p>先生成影响预览并完成演练预演；正式执行需通过保留策略校验与双人审批。</p>
+                        </div>
+                        <button
+                          className="secondaryButton"
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void loadPreview()}
+                        >
+                          生成范围预览
+                        </button>
+                      </div>
+                      {preview ? (
+                        <>
+                          <div className="privacyPreviewSummary">
+                            <strong>{preview.total_affected}</strong>
+                            <span>条记录可能受影响</span>
+                            <small>
+                              保留策略 {preview.policy_version}，审批状态 {preview.policy_approval_status}
+                            </small>
+                          </div>
+                          <div className="privacyPreviewModules">
+                            {preview.modules.map((module) => (
+                              <article key={module.scope}>
+                                <strong>{module.label}</strong>
+                                <span>{module.count} 条</span>
+                                <small>{module.tables.map((item) => `${item.table} ${item.count}`).join(" / ")}</small>
+                              </article>
+                            ))}
+                          </div>
+                          <div className="privacyRetainedBox">
+                            <strong>依规保留的最小记录类别</strong>
+                            {preview.retained_categories.map((item) => (
+                              <p key={item.key}>
+                                {item.label}：{item.method}（{item.legal_basis}）
+                              </p>
+                            ))}
+                          </div>
+                          <div className="privacyActionBar">
+                            <button
+                              className="secondaryButton"
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void runExecution(true)}
+                            >
+                              演练预演（不改数据）
+                            </button>
+                            <button
+                              className="secondaryButton"
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void approveExecution()}
+                            >
+                              登记本人审批
+                            </button>
+                            <button
+                              className="dangerButton"
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void runExecution(false)}
+                            >
+                              正式执行
+                            </button>
+                          </div>
+                          <code className="privacyScopeHash">范围校验码：{preview.scope_hash}</code>
+                        </>
+                      ) : (
+                        <p className="privacyExecutionBoundary">点击右上角「生成范围预览」即可核算本次受影响的数据明细。</p>
+                      )}
+                    </section>
+                  ) : null}
+
+                  <div className="privacyAuditTrail">
+                    <h3>处理轨迹</h3>
+                    {selected.actions.length ? (
+                      selected.actions.map((action) => (
+                        <article key={action.id}>
+                          <span aria-hidden="true" />
+                          <div>
+                            <strong>
+                              {STATUS_LABELS[action.from_status]} → {STATUS_LABELS[action.to_status]}
+                            </strong>
+                            <p>
+                              {displayActorRole(action.actor_role)} / {formatTime(action.created_at)}
+                            </p>
+                            {action.note ? <p>{action.note}</p> : null}
+                          </div>
+                        </article>
+                      ))
+                    ) : (
+                      <p>当前还没有处理记录。</p>
+                    )}
+                  </div>
+                  {selected.approvals.length ? (
+                    <p className="privacyExecutionBoundary">
+                      当前范围已有 {selected.approvals.length} 名审核人员登记审批意见。
+                    </p>
+                  ) : null}
+                  {selected.executions.length ? (
+                    <p className="privacyExecutionBoundary">已留存 {selected.executions.length} 次预演或执行记录。</p>
+                  ) : null}
+                </>
+              ) : (
+                <div className="privacyEmpty">从左侧选择一条申请查看详情。</div>
+              )}
+            </section>
+          </div>
+        </>
+      )}
     </section>
   );
 }
