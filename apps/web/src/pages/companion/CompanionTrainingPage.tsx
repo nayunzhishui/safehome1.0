@@ -434,10 +434,7 @@ export function CompanionTrainingPage() {
   const totalSteps = selectedCard?.steps?.length || 0;
 
   return (
-    <CompanionShell
-      title="练习卡库"
-      subtitle={`共 ${cards.length || 84} 张日常情绪与沟通练习卡，每次挑一张最顺手的就好。`}
-    >
+    <CompanionShell title="练习卡库">
       {/* High-risk safety intercept pinned at top */}
       {highRiskCheckin ? (
         <section className="cp-banner-safety" role="alert" aria-live="assertive">
@@ -450,9 +447,13 @@ export function CompanionTrainingPage() {
             <AppLink to="/emergency" className="cp-btn cp-btn-danger">
               立即打开紧急求助（12356 / 120 / 110 / 12338）
             </AppLink>
-            <AppLink to="/companion/supervision" className="cp-btn cp-btn-outline">
-              提交人工督导关注
-            </AppLink>
+            <button
+              type="button"
+              className="cp-btn cp-btn-outline"
+              onClick={() => triggerQuickCardModal({ group: "heat" })}
+            >
+              先做 3 秒急救降温
+            </button>
           </div>
         </section>
       ) : null}
@@ -602,7 +603,6 @@ export function CompanionTrainingPage() {
                 <section key={stage.level} className="cp-trn-stage-block">
                   <header className="cp-trn-stage-head">
                     <h2>{stage.title}</h2>
-                    <span>{stage.subtitle}</span>
                   </header>
 
                   {stage.categories.map((cat) => (
@@ -628,9 +628,6 @@ export function CompanionTrainingPage() {
                                   <span className="cp-trn-pocket-time">{card.duration_minutes} 分钟</span>
                                 ) : null}
                               </div>
-                              <span className="cp-trn-pocket-scene">
-                                {card.suitable_scene || card.today_goal || card.purpose || "点击进入专注练习"}
-                              </span>
                             </button>
                           );
                         })}
@@ -642,7 +639,7 @@ export function CompanionTrainingPage() {
             )}
           </aside>
 
-          {/* Right: Dedicated Focus-Practice Card Stage */}
+          {/* Right: Editorial Practice Ledger Focus Stage */}
           <article
             ref={focusStageRef}
             className="cp-trn-focus"
@@ -650,60 +647,46 @@ export function CompanionTrainingPage() {
           >
             {selectedCard ? (
               <div className="cp-trn-focus-sheet">
-                {/* 1. Card Masthead */}
+                {/* 1. Editorial Masthead: single crisp title + minimal metadata + one lead line */}
                 <header className="cp-trn-focus-head">
                   <div className="cp-trn-focus-meta">
                     {selectedCard.suitable_scene ? (
                       <span className="cp-trn-scene-label">{selectedCard.suitable_scene}</span>
                     ) : null}
                     {selectedCard.duration_minutes ? (
-                      <span className="cp-help">每次约 {selectedCard.duration_minutes} 分钟</span>
-                    ) : null}
-                    {selectedCard.age_bands && selectedCard.age_bands.length > 0 ? (
-                      <span className="cp-help">适用：{selectedCard.age_bands.join("、")}</span>
+                      <span className="cp-help">约 {selectedCard.duration_minutes} 分钟</span>
                     ) : null}
                   </div>
                   <h2 id="selected-card-title" className="cp-trn-focus-title">
                     {selectedCard.user_facing_title || selectedCard.title}
                   </h2>
-                  {selectedCard.purpose ? (
-                    <p className="cp-trn-focus-purpose">{selectedCard.purpose}</p>
+                  {(selectedCard.today_goal || selectedCard.purpose) ? (
+                    <p className="cp-trn-focus-purpose">
+                      {selectedCard.today_goal || selectedCard.purpose}
+                    </p>
                   ) : null}
                 </header>
 
-                {/* 2. Today's 1 Small Goal */}
-                {selectedCard.today_goal ? (
-                  <div className="cp-trn-callout cp-trn-callout--goal">
-                    <span className="cp-trn-callout-kicker">今天只做这一小步</span>
-                    <p>{selectedCard.today_goal}</p>
-                  </div>
-                ) : null}
-
-                {/* 3. 15-Second Immediate Grounding Anchor (if present) */}
+                {/* 2. Single Warm Anchor Callout (the ONLY tinted block on the page) */}
                 {selectedCard.anchor_15s ? (
                   <div className="cp-trn-callout cp-trn-callout--anchor">
-                    <span className="cp-trn-callout-kicker">来不及看全文？先做这 15 秒</span>
+                    <span className="cp-trn-callout-kicker">先做这 15 秒</span>
                     <p>{selectedCard.anchor_15s}</p>
                   </div>
                 ) : null}
 
-                {/* 4. Implementation Intention Trigger (if_then, if present) */}
-                {selectedCard.if_then ? (
-                  <div className="cp-trn-section">
-                    <h3 className="cp-trn-section-title">什么时候用它</h3>
-                    <p className="cp-trn-prose">{selectedCard.if_then}</p>
-                  </div>
-                ) : null}
-
-                {/* 5. Interactive Checkable Practice Steps */}
+                {/* 3. Borderless Hairline Interactive Checklist (no 01-04 gray boxes) */}
                 {selectedCard.steps && selectedCard.steps.length > 0 ? (
                   <section className="cp-trn-section" aria-label="分步练习清单">
                     <div className="cp-row-between">
-                      <h3 className="cp-trn-section-title">按顺序试一遍（点击可勾选）</h3>
+                      <h3 className="cp-trn-section-title">练习步骤</h3>
                       <span className="cp-help">
-                        已完成 {checkedSteps.length} / {totalSteps} 步
+                        已勾选 {checkedSteps.length} / {totalSteps}
                       </span>
                     </div>
+                    {selectedCard.if_then ? (
+                      <p className="cp-trn-trigger-cue">{selectedCard.if_then}</p>
+                    ) : null}
                     <ol className="cp-trn-step-list">
                       {selectedCard.steps.map((step, i) => {
                         const done = checkedSteps.includes(i);
@@ -716,7 +699,7 @@ export function CompanionTrainingPage() {
                               onClick={() => handleToggleStep(i)}
                             >
                               <span className="cp-trn-step-mark" aria-hidden="true">
-                                {done ? "✓" : String(i + 1).padStart(2, "0")}
+                                {done ? "✓" : ""}
                               </span>
                               <span className="cp-trn-step-text">{step}</span>
                             </button>
@@ -727,15 +710,15 @@ export function CompanionTrainingPage() {
                   </section>
                 ) : null}
 
-                {/* 6. Temperature-Split Phrases (hot_phrase / calm_phrase) OR Single Quote */}
+                {/* 4. Quiet Two-Column Editorial Dialogue Split */}
                 {hasTempSplitPhrases ? (
                   <section className="cp-trn-section" aria-label="按情绪温度分流说法">
-                    <h3 className="cp-trn-section-title">可以直接这样说</h3>
+                    <h3 className="cp-trn-section-title">参考说法</h3>
                     <div className="cp-trn-phrase-split">
                       {selectedCard.hot_phrase ? (
                         <div className="cp-trn-phrase-box cp-trn-phrase-box--hot">
                           <div className="cp-row-between">
-                            <span className="cp-trn-phrase-label">火气上来时（止损短句）</span>
+                            <span className="cp-trn-phrase-label">火气上来时</span>
                             <button
                               type="button"
                               className="cp-trn-copy-link"
@@ -750,7 +733,7 @@ export function CompanionTrainingPage() {
                       {selectedCard.calm_phrase ? (
                         <div className="cp-trn-phrase-box cp-trn-phrase-box--calm">
                           <div className="cp-row-between">
-                            <span className="cp-trn-phrase-label">缓下来后再谈（协商句）</span>
+                            <span className="cp-trn-phrase-label">缓下来后再谈</span>
                             <button
                               type="button"
                               className="cp-trn-copy-link"
@@ -767,32 +750,24 @@ export function CompanionTrainingPage() {
                 ) : fallbackPhrase ? (
                   <section className="cp-trn-section" aria-label="参考说法">
                     <div className="cp-row-between">
-                      <h3 className="cp-trn-section-title">可以直接这样说</h3>
+                      <h3 className="cp-trn-section-title">参考说法</h3>
                       <button
                         type="button"
                         className="cp-trn-copy-link"
                         onClick={() => handleCopyPhrase("single", fallbackPhrase)}
                       >
-                        {copiedKey === "single" ? "已复制" : "复制这句话"}
+                        {copiedKey === "single" ? "已复制" : "复制"}
                       </button>
                     </div>
                     <blockquote className="cp-trn-single-quote">“{fallbackPhrase}”</blockquote>
                   </section>
                 ) : null}
 
-                {/* 7. Realistic Plan B (when child refuses / talks back / shuts door) */}
-                {selectedCard.plan_b ? (
-                  <div className="cp-trn-callout cp-trn-callout--planb">
-                    <span className="cp-trn-callout-kicker">如果孩子顶嘴、冷脸或不配合</span>
-                    <p>{selectedCard.plan_b}</p>
-                  </div>
-                ) : null}
-
-                {/* 8. Stop Rules (Always clearly visible) */}
+                {/* 5. Stop Rules (Always clearly visible, quiet hairline typography) */}
                 {(selectedCard.stop_rules && selectedCard.stop_rules.length > 0) ||
                 (selectedCard.not_suitable_for && selectedCard.not_suitable_for.length > 0) ? (
                   <section className="cp-trn-section cp-trn-stop-section" aria-label="停练边界">
-                    <h3 className="cp-trn-section-title">什么时候先停下来</h3>
+                    <h3 className="cp-trn-section-title">先停下来的信号</h3>
                     <ul className="cp-trn-stop-list">
                       {(selectedCard.stop_rules || selectedCard.not_suitable_for || []).map((r, i) => (
                         <li key={i}>{r}</li>
@@ -801,11 +776,24 @@ export function CompanionTrainingPage() {
                   </section>
                 ) : null}
 
-                {/* 9. Theory Source & Mechanism (Folded by default, sanitized) */}
+                {/* 6. Collapsible Plan B (when child refuses / talks back) */}
+                {selectedCard.plan_b ? (
+                  <details className="cp-trn-details">
+                    <summary>如果孩子顶嘴或不配合</summary>
+                    <div className="cp-trn-details-body">
+                      <p>{selectedCard.plan_b}</p>
+                    </div>
+                  </details>
+                ) : null}
+
+                {/* 7. Theory Source & Mechanism (Folded by default, sanitized) */}
                 {selectedTheoryClean || selectedCard.mechanism ? (
                   <details className="cp-trn-details">
-                    <summary>科学依据与原理</summary>
+                    <summary>科学依据与适用年龄</summary>
                     <div className="cp-trn-details-body">
+                      {selectedCard.age_bands && selectedCard.age_bands.length > 0 ? (
+                        <p>适用阶段：{selectedCard.age_bands.join("、")}</p>
+                      ) : null}
                       {selectedCard.mechanism ? <p>{sanitizeParentCopy(selectedCard.mechanism)}</p> : null}
                       {selectedTheoryClean ? <p className="cp-help">{selectedTheoryClean}</p> : null}
                     </div>
