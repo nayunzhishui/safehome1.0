@@ -1577,13 +1577,106 @@ h2.cp-card-title {
 
 .cp-referee-zone {
   border: 1px dashed var(--cp-line);
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 14px 16px;
   background: var(--cp-paper);
   display: grid;
   gap: 10px;
   align-content: start;
   transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.cp-referee-zone-title {
+  font-size: var(--cp-text-meta);
+  font-weight: 500;
+  color: var(--cp-ink);
+}
+
+.cp-referee-zone-title.is-accent {
+  color: var(--cp-primary);
+}
+
+.cp-referee-quote-text {
+  margin: 0;
+  font-family: var(--cp-font-serif);
+  font-size: var(--cp-text-body);
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+.cp-referee-radio-quote {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--cp-ink);
+  transition: opacity 0.22s ease, font-size 0.22s ease;
+}
+
+.cp-referee-empty-hint {
+  margin: 0;
+  padding: 10px 0;
+}
+
+.cp-referee-vol-readout {
+  font-size: var(--cp-text-meta);
+  font-weight: 600;
+  color: var(--cp-primary);
+}
+
+.cp-referee-vol-sweet {
+  color: var(--cp-primary);
+}
+
+.cp-referee-replies {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-referee-reply-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-referee-reply-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--cp-line);
+  border-left: 2px solid transparent;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-left-color 0.16s ease;
+}
+
+.cp-referee-reply-item:hover {
+  background: var(--cp-paper);
+}
+
+.cp-referee-reply-item.is-active {
+  background: var(--cp-accent-soft);
+  border-left-color: var(--cp-primary);
+}
+
+.cp-referee-reply-item strong {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--cp-ink);
+}
+
+.cp-referee-reply-item span {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--cp-muted);
+}
+
+.cp-topic-reply-input {
+  min-height: 96px;
 }
 
 .cp-referee-zone.is-drop-ready {

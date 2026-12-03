@@ -1,4 +1,4 @@
-// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-04 | Tool created by Antigravity
 import React, { useMemo, useRef, useState } from "react";
 import { useGentleSpeech } from "./voiceSpeech";
 
@@ -8,28 +8,48 @@ export interface RefereePresetOption {
 }
 
 export const REFEREE_PRESET_OPTIONS: readonly RefereePresetOption[] = [
-  { label: "吼完自责", quote: "你又没忍住吼他，你根本不是个合格的妈妈。" },
-  { label: "作业盯不好", quote: "作业都盯不好，别家妈妈怎么都能安排得清清楚楚。" },
-  { label: "家务没顾全", quote: "晚饭少做一个菜、屋子没收利索，今天又白忙了。" },
-  { label: "怕耽误孩子", quote: "今天又让他多玩了半小时，再这样下去迟早掉队。" },
+  { label: "吼完自责", quote: "刚才又没忍住发火，我根本带不好孩子。" },
+  { label: "作业盯不好", quote: "别家都能安排妥当，就我连作业都盯不住。" },
+  { label: "怕耽误孩子", quote: "今天又多玩了半小时，再松一点肯定掉队。" },
+  { label: "家务没顾全", quote: "晚饭凑合、屋子没收利索，今天又全白忙了。" },
+  { label: "班群比较慌", quote: "别人都在打卡加练，我什么都没跟上太不称职。" },
+  { label: "嫌自己不稳", quote: "明明懂道理还管不住脾气，我真是一点长进没有。" },
 ] as const;
 
 export const REFEREE_PRESETS = REFEREE_PRESET_OPTIONS.map((item) => item.quote);
 
-const KIND_REPLY_CHOICES = [
-  "刚才确实急了一下，但这只是我今天太累了，不代表我不够用心。",
-  "这个声音还在屋角里响着，但此刻它不用替我做决定，我先缓一口气。",
-  "我知道你在催我把孩子带好；等会儿平静一点，我去补一句温和的话就好。",
+interface KindReplyOption {
+  title: string;
+  text: string;
+}
+
+const KIND_REPLY_OPTIONS: readonly KindReplyOption[] = [
+  {
+    title: "把这一次和整个人分开",
+    text: "刚才确实急了一下，那是今天太累了，不代表我不够用心。",
+  },
+  {
+    title: "让它退成背景音",
+    text: "这句苛责还在响，但此刻不用它替我做决定，我先缓一口气。",
+  },
+  {
+    title: "看见担心，留出余地",
+    text: "我知道你在怕孩子吃亏；等平静一点，我再去补一句温和的话就好。",
+  },
+  {
+    title: "允许今天做到七分",
+    text: "今天没把每件事都顾全，但我已经尽力撑了一整天，先歇十分钟。",
+  },
 ] as const;
 
 export function generateRefereeReply(volume: number): string {
   if (volume <= 2) {
-    return "这个声音已经退到背景里了，此刻它不用替我做决定。我今晚确实累了，先缓一口气。";
+    return "这个声音已经退到背景里了，此刻不用它替我做决定，先缓一口气。";
   }
   if (volume <= 5) {
-    return "我知道你怕我没把孩子带好。刚才确实急了一下，不代表我整个人都不合格，等会儿温和补一句就好。";
+    return "刚才确实急了一下，不代表我整个人都不合格，等会儿温和补一句就好。";
   }
-  return "这会儿脑子里的苛责声很响，先不和它辩论，把它当成提醒我“太绷紧了”的信号，试着把推子往下拉到 3 格附近。";
+  return "这会儿苛责声还很响，先不和它争辩，把它当成提醒我“绷太紧了”的信号。";
 }
 
 export interface RefereeMixerWorkshopProps {
@@ -66,7 +86,6 @@ export function RefereeMixerWorkshop({
 
   const speech = useGentleSpeech();
 
-  // Visual softening tied continuously to volume (10 -> 0)
   const quoteOpacity = useMemo(() => {
     if (!externalized) return 1;
     return Number((0.36 + (volume / 10) * 0.64).toFixed(2));
@@ -121,8 +140,8 @@ export function RefereeMixerWorkshop({
     const spokenVolume = Math.max(0.14, Math.min(1, volume / 10));
     const spokenRate = volume <= 4 ? 0.86 : 0.94;
     const script = externalized
-      ? `听听屋角那台收音机在重复：“${quote || "你又没做好"}”。现在你把它的音量拧到了 ${volume} 格，它只是背景里的提醒，不必替你下结论。再听听你给自己的回应：${reply}`
-      : `先把这句话放到外面听一听：“${quote || "你又没做好"}”。试着把它拖进右边的内在裁判区，再把音量慢慢调到 3 格附近。`;
+      ? `听听屋角那台收音机在重复：“${quote || "你又没做好"}”。现在音量拧到了 ${volume} 格，它只是背景声，不必替你下结论。再听听你给自己的回应：${reply}`
+      : `先把这句话放到外面听一听：“${quote || "你又没做好"}”。把它移到右边的收音机里，再把音量慢慢调到 3 格附近。`;
 
     speech.speak(script, {
       clipId: "referee-guided",
@@ -148,12 +167,9 @@ export function RefereeMixerWorkshop({
   return (
     <section className="cp-card cp-stack" aria-label="内在裁判调音台">
       <div className="cp-row-between">
-        <div>
-          <h3 className="cp-card-title">内在裁判调音台</h3>
-        </div>
+        <h3 className="cp-card-title">内在裁判调音台</h3>
 
-        {/* Gentle Voice Playback Trigger */}
-        <div className="cp-row" style={{ gap: 8 }}>
+        <div className="cp-row cp-row-tight">
           <div
             className={`cp-wave-bars${speech.isPlaying && !speech.isPaused ? " is-playing" : ""}`}
             aria-hidden="true"
@@ -175,7 +191,7 @@ export function RefereeMixerWorkshop({
               ? speech.isPaused
                 ? "继续朗读"
                 : "暂停朗读"
-              : "温和语音引导"}
+              : "语音引导"}
           </button>
           {speech.isPlaying && (
             <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={speech.stop}>
@@ -185,19 +201,16 @@ export function RefereeMixerWorkshop({
         </div>
       </div>
 
-      {/* Graceful Caption Fallback / Live Subtitle Strip */}
       {speech.isPlaying && (
-        <div className="cp-card-soft cp-stack-sm" style={{ padding: "12px 14px" }} aria-live="polite">
+        <div className="cp-card-soft cp-stack-sm cp-speech-caption" aria-live="polite">
           <div className="cp-row-between">
-            <span className="cp-help" style={{ color: "var(--cp-primary)" }}>
-              {speech.mode === "speech" ? "正在温和朗读" : "静音字幕陪伴模式"}
+            <span className="cp-help cp-speech-status">
+              {speech.mode === "speech" ? "正在温和朗读" : "静音字幕陪伴"}
               {speech.isPaused ? "（已暂停）" : ""}
             </span>
-            <span className="cp-help">音量档位 {volume} / 10</span>
+            <span className="cp-help">音量 {volume} / 10</span>
           </div>
-          <p style={{ margin: 0, fontSize: "var(--cp-text-meta)", color: "var(--cp-ink-soft)" }}>
-            {speech.captionText}
-          </p>
+          <p className="cp-copy-soft">{speech.captionText}</p>
           <div className="cp-caption-bar" aria-hidden="true">
             <div
               className="cp-caption-bar-fill"
@@ -207,41 +220,43 @@ export function RefereeMixerWorkshop({
         </div>
       )}
 
-      {/* Preset Harsh Quotes: crisp short labels without ellipsis truncation */}
-      <div className="cp-pills" role="group" aria-label="常见内心苛责场景">
-        {REFEREE_PRESET_OPTIONS.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            className={`cp-pill${quote === preset.quote ? " is-active" : ""}`}
-            aria-pressed={quote === preset.quote}
-            onClick={() => onChangeQuote(preset.quote)}
-          >
-            {preset.label}
-          </button>
-        ))}
+      {/* Step 1: Pick or type the harsh inner sentence */}
+      <div className="cp-stack-sm">
+        <div className="cp-pills" role="group" aria-label="常见内心苛责情景">
+          {REFEREE_PRESET_OPTIONS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`cp-pill${quote === preset.quote ? " is-active" : ""}`}
+              aria-pressed={quote === preset.quote}
+              onClick={() => onChangeQuote(preset.quote)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="cp-field">
+          <label className="cp-label" htmlFor="referee-input">
+            脑子里刚冒出来的苛责原话
+          </label>
+          <input
+            id="referee-input"
+            type="text"
+            className="cp-input"
+            value={quote}
+            onChange={(e) => onChangeQuote(e.target.value)}
+            placeholder="原样写下刚才责备自己的那句话"
+          />
+        </div>
       </div>
 
-      <div className="cp-field">
-        <label className="cp-label" htmlFor="referee-input">
-          刚才脑子里冒出来的苛责原话
-        </label>
-        <input
-          id="referee-input"
-          type="text"
-          className="cp-input"
-          value={quote}
-          onChange={(e) => onChangeQuote(e.target.value)}
-          placeholder="原样写下脑子里责备自己的那句话"
-        />
-      </div>
-
-      {/* Two-Zone Externalization Area: Drag or Click to move from "我的心里" to "内在裁判" */}
+      {/* Step 2: Externalize into corner radio + volume fader */}
       <div className="cp-referee-zones" aria-label="外化苛责声音区域">
         <div className={`cp-referee-zone${!externalized ? " is-occupied" : ""}`}>
           <div className="cp-row-between">
-            <strong style={{ fontSize: "var(--cp-text-meta)", color: "var(--cp-ink)" }}>我的心里</strong>
-            <span className="cp-help">{externalized ? "已腾出空间" : "可按住向右拖"}</span>
+            <strong className="cp-referee-zone-title">脑海里</strong>
+            <span className="cp-help">{externalized ? "已腾出空间" : "拖向右方"}</span>
           </div>
 
           {!externalized ? (
@@ -250,7 +265,7 @@ export function RefereeMixerWorkshop({
                 className="cp-referee-drag-card"
                 role="button"
                 tabIndex={0}
-                aria-label="按住拖入右侧内在裁判区，或回车外化这句话"
+                aria-label="拖入右侧屋角收音机，或按回车外化这句话"
                 style={{
                   transform: draggingCard ? `translate(${dragDelta.x}px, ${dragDelta.y}px)` : undefined,
                   borderColor: draggingCard ? "var(--cp-primary)" : undefined,
@@ -266,15 +281,7 @@ export function RefereeMixerWorkshop({
                   }
                 }}
               >
-                <p
-                  style={{
-                    margin: 0,
-                    fontFamily: "var(--cp-font-serif)",
-                    fontSize: "var(--cp-text-body)",
-                    lineHeight: 1.7,
-                    color: "var(--cp-ink)",
-                  }}
-                >
+                <p className="cp-referee-quote-text">
                   {formatQuotedText(quote, "写下刚才那句苛责")}
                 </p>
               </div>
@@ -284,13 +291,13 @@ export function RefereeMixerWorkshop({
                   className="cp-btn cp-btn-outline cp-btn-sm"
                   onClick={() => setExternalized(true)}
                 >
-                  移到「内在裁判」区
+                  放进收音机
                 </button>
               </div>
             </>
           ) : (
-            <p className="cp-help" style={{ padding: "12px 0" }}>
-              这句苛责已经被放到你身外的收音机里，不再贴着你的名字说话。
+            <p className="cp-help cp-referee-empty-hint">
+              这句话已被放到身外，不再贴着你的名字说话。
             </p>
           )}
         </div>
@@ -300,56 +307,49 @@ export function RefereeMixerWorkshop({
           className={`cp-referee-zone${dropHover ? " is-drop-ready" : ""}${externalized ? " is-occupied" : ""}`}
         >
           <div className="cp-row-between">
-            <strong style={{ fontSize: "var(--cp-text-meta)", color: "var(--cp-primary)" }}>
-              内在裁判（屋角收音机）
-            </strong>
+            <strong className="cp-referee-zone-title is-accent">屋角收音机</strong>
             <span className="cp-help">音量 {volume} / 10</span>
           </div>
 
           {externalized ? (
             <>
               <blockquote
-                className="cp-quote-serif"
+                className="cp-quote-serif cp-referee-radio-quote"
                 style={{
                   opacity: quoteOpacity,
-                  fontSize: volume <= 3 ? "var(--cp-text-body)" : "var(--cp-text-h3)",
-                  transition: "opacity 0.22s ease, font-size 0.22s ease",
-                  padding: "10px 12px",
-                  color: "var(--cp-ink)",
+                  fontSize: volume <= 3 ? "var(--cp-text-meta)" : "var(--cp-text-body)",
                 }}
               >
                 {formatQuotedText(quote, "写下刚才那句苛责")}
               </blockquote>
               <div className="cp-row-between">
                 <span className="cp-help">
-                  {volume <= 3 ? "声音已经退到轻声背景" : "拖动下方推子把声音再拧小一点"}
+                  {volume <= 3 ? "已退为轻声背景" : "拖动下方推子调小音量"}
                 </span>
                 <button
                   type="button"
                   className="cp-btn cp-btn-ghost cp-btn-sm"
                   onClick={() => setExternalized(false)}
                 >
-                  移回对比
+                  移回
                 </button>
               </div>
             </>
           ) : (
-            <p className="cp-help" style={{ padding: "16px 0" }}>
-              把左侧卡片拖到这里（或点按钮移过来），把它当成屋角一台正在重复播报的收音机。
+            <p className="cp-help cp-referee-empty-hint">
+              把左边的话移到这里，当成屋角一台重复播报的收音机。
             </p>
           )}
         </div>
       </div>
 
-      {/* Continuous Volume Fader (10 -> 3 sweet spot) */}
+      {/* Continuous Volume Fader */}
       <div className="cp-field">
         <div className="cp-row-between">
           <label className="cp-label" htmlFor="referee-vol">
-            连续音量推子（从 10 格慢慢调到 3 格附近）
+            音量推子（试着从高处慢慢调到 3 格附近）
           </label>
-          <span style={{ color: "var(--cp-primary)", fontWeight: 600 }}>
-            当前 {volume} / 10
-          </span>
+          <span className="cp-referee-vol-readout">{volume} / 10</span>
         </div>
         <input
           id="referee-vol"
@@ -372,51 +372,40 @@ export function RefereeMixerWorkshop({
         />
         <div className="cp-row-between cp-help">
           <span>0 静音</span>
-          <span style={{ color: "var(--cp-primary)" }}>3 轻声背景</span>
-          <span>10 刺耳响亮</span>
+          <span className="cp-referee-vol-sweet">3 背景音</span>
+          <span>10 刺耳</span>
         </div>
       </div>
 
-      {/* Choose 1 Kind Response (Bamboo Spine Note) */}
-      <div className="cp-stack-sm">
+      {/* Step 3: Untruncated Kind Response Picker (syncs straight into right-side editor without duplicate text block) */}
+      <div className="cp-referee-replies">
         <div className="cp-row-between">
-          <span className="cp-label">挑一句更温和、站得住脚的回应（可在右侧继续改写）</span>
+          <span className="cp-label">挑一句更温和的回应（点选即填入右侧，可继续改写）</span>
           <button
             type="button"
             className="cp-btn cp-btn-ghost cp-btn-sm"
             onClick={handleSpeakReplyOnly}
           >
-            {speech.isPlaying && speech.activeClipId === "referee-reply"
-              ? "暂停这句"
-              : "轻声听这句"}
+            {speech.isPlaying && speech.activeClipId === "referee-reply" ? "暂停" : "轻声听这句"}
           </button>
         </div>
 
-        <div className="cp-pills" role="group" aria-label="备选温和回应">
-          {KIND_REPLY_CHOICES.map((choice, idx) => (
-            <button
-              key={choice}
-              type="button"
-              className={`cp-pill${reply === choice ? " is-active" : ""}`}
-              aria-pressed={reply === choice}
-              onClick={() => onChangeReply(choice)}
-            >
-              备选 {idx + 1}：{choice.slice(0, 12)}…
-            </button>
-          ))}
-        </div>
-
-        <div className="cp-spine-note">
-          <div className="cp-spine-rail" aria-hidden="true">
-            <span className="cp-spine-joint" />
-            <span className="cp-spine-line" />
-          </div>
-          <div className="cp-spine-body">
-            <span className="cp-kicker" style={{ marginBottom: 0 }}>
-              此刻给自己的友善回应
-            </span>
-            <p style={{ margin: 0, color: "var(--cp-ink)", lineHeight: 1.7 }}>{reply}</p>
-          </div>
+        <div className="cp-referee-reply-list" role="group" aria-label="备选温和回应">
+          {KIND_REPLY_OPTIONS.map((item) => {
+            const active = reply.trim() === item.text;
+            return (
+              <button
+                key={item.title}
+                type="button"
+                className={`cp-referee-reply-item${active ? " is-active" : ""}`}
+                aria-pressed={active}
+                onClick={() => onChangeReply(item.text)}
+              >
+                <strong>{item.title}</strong>
+                <span>{item.text}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>
