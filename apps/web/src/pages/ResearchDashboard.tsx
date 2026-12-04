@@ -8,6 +8,7 @@ import {
   formatSafeHomeError,
   SafeHomeApiError,
   SafeHomeApiClient,
+  type AuthorizedResearchParticipant,
   type ResearchParticipantDossier,
   type ResearchParticipantModuleKey,
   type ResearchParticipantModulePage,
@@ -51,11 +52,13 @@ import type {
   RiskReviewRecord,
   RelationshipPilotEnrollment,
   RelationshipScreeningReport,
+  ResearchAssignmentRole,
   ResearchOperationsSnapshot,
   ResearchDeliveryType,
   ResearchDeliveryWorkflow,
   ResearchQueuePage,
   ResearchQueueType,
+  ResearchScopeAssignment,
   ResearchWorkItemAction,
   ResearchWorkItemDetail,
   ResearchWorkItemMetrics,
@@ -329,6 +332,19 @@ export function ResearchDashboard() {
   const [staffStatus, setStaffStatus] = useState<LoadStatus>("idle");
   const [staffMessage, setStaffMessage] = useState("");
   const [staffBusyId, setStaffBusyId] = useState("");
+
+  // 参与者分配管理（仅管理员可见）
+  const [assignmentPanelOpen, setAssignmentPanelOpen] = useState(false);
+  const [assignments, setAssignments] = useState<ResearchScopeAssignment[]>([]);
+  const [authorizedParticipants, setAuthorizedParticipants] = useState<AuthorizedResearchParticipant[]>([]);
+  const [assignableStaff, setAssignableStaff] = useState<StaffAccountItem[]>([]);
+  const [assignmentStatus, setAssignmentStatus] = useState<LoadStatus>("idle");
+  const [assignmentMessage, setAssignmentMessage] = useState("");
+  const [assignmentBusyId, setAssignmentBusyId] = useState("");
+  const [assignmentEnrollmentId, setAssignmentEnrollmentId] = useState("");
+  const [assignmentRole, setAssignmentRole] = useState<ResearchAssignmentRole>("researcher");
+  const [assignmentActorId, setAssignmentActorId] = useState("");
+  const [transferTargets, setTransferTargets] = useState<Record<string, string>>({});
 
   const cardTitleMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -913,6 +929,143 @@ export function ResearchDashboard() {
     }
   }
 
+  function makeAssignmentIdempotencyKey(prefix: string) {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return `${prefix}-${crypto.randomUUID()}`;
+    }
+    return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+  }
+
+  async function loadAssignmentsPanel() {
+    if (!isAdminOwner) return;
+    setAssignmentStatus("loading");
+    setAssignmentMessage("");
+    try {
+      const [assignmentRes, participantRes, staffPage] = await Promise.all([
+        api.listResearchAssignments(),
+        api.listAuthorizedResearchParticipants(100),
+        listStaffAccounts({ limit: 50, offset: 0 }),
+      ]);
+      const eligible = staffPage.items.filter(
+        (item) => item.role === "researcher" || item.role === "supervisor",
+      );
+      setAssignments(assignmentRes.items || []);
+      setAuthorizedParticipants(participantRes.items || []);
+      setAssignableStaff(eligible);
+      setAssignmentEnrollmentId((current) => {
+        if (current) return current;
+        const firstActive = state.relationshipEnrollments.find((item) =>
+          ["enrolled", "active"].includes(item.status),
+        );
+        return firstActive?.id || state.relationshipEnrollments[0]?.id || "";
+      });
+      setAssignmentActorId((current) => {
+        if (current && eligible.some((item) => item.id === current && item.role === assignmentRole)) {
+          return current;
+        }
+        return eligible.find((item) => item.role === assignmentRole)?.id || "";
+      });
+      setAssignmentStatus("success");
+    } catch (error) {
+      setAssignmentStatus("error");
+      setAssignmentMessage(formatSafeHomeError(error, "参与者分配列表暂时无法读取。"));
+    }
+  }
+
+  function toggleAssignmentPanel() {
+    if (!isAdminOwner) return;
+    const next = !assignmentPanelOpen;
+    setAssignmentPanelOpen(next);
+    if (next && assignmentStatus === "idle") {
+      void loadAssignmentsPanel();
+    }
+  }
+
+  function handleSelectAssignmentRole(nextRole: ResearchAssignmentRole) {
+    setAssignmentRole(nextRole);
+    const matching = assignableStaff.find((item) => item.role === nextRole);
+    setAssignmentActorId(matching?.id || "");
+  }
+
+  async function handleCreateAssignment() {
+    if (!isAdminOwner || assignmentBusyId) return;
+    const enrollmentId = assignmentEnrollmentId.trim();
+    const actorId = assignmentActorId.trim();
+    if (!enrollmentId || !actorId) {
+      setAssignmentStatus("error");
+      setAssignmentMessage("请先选择或填写有效报名记录，并指定负责成员。");
+      return;
+    }
+    setAssignmentBusyId("create");
+    setAssignmentMessage("");
+    try {
+      await api.createResearchAssignment({
+        enrollment_id: enrollmentId,
+        actor_id: actorId,
+        assignment_role: assignmentRole,
+        idempotency_key: makeAssignmentIdempotencyKey("assign"),
+      });
+      await loadAssignmentsPanel();
+      setAssignmentMessage("已完成参与者分配，变更已写入审计记录。");
+    } catch (error) {
+      setAssignmentStatus("error");
+      setAssignmentMessage(formatSafeHomeError(error, "新增参与者分配未能完成，请核对报名状态与成员角色。"));
+    } finally {
+      setAssignmentBusyId("");
+    }
+  }
+
+  async function handleRevokeAssignment(item: ResearchScopeAssignment) {
+    if (!isAdminOwner || assignmentBusyId) return;
+    if (!window.confirm("确定撤销该条参与者分配记录？撤销后对应成员将不再具有该参与者的访问范围。")) {
+      return;
+    }
+    setAssignmentBusyId(item.id);
+    setAssignmentMessage("");
+    try {
+      await api.updateResearchAssignment(item.id, {
+        status: "revoked",
+        expected_version: item.version,
+        idempotency_key: makeAssignmentIdempotencyKey("revoke"),
+      });
+      await loadAssignmentsPanel();
+      setAssignmentMessage("已撤销该条分配记录。");
+    } catch (error) {
+      setAssignmentStatus("error");
+      setAssignmentMessage(formatSafeHomeError(error, "撤销分配失败，请刷新后重试。"));
+    } finally {
+      setAssignmentBusyId("");
+    }
+  }
+
+  async function handleTransferAssignment(item: ResearchScopeAssignment) {
+    if (!isAdminOwner || assignmentBusyId) return;
+    const targetActorId = (transferTargets[item.id] || "").trim();
+    if (!targetActorId) {
+      setAssignmentStatus("error");
+      setAssignmentMessage("请先选择要转交的目标成员。");
+      return;
+    }
+    setAssignmentBusyId(item.id);
+    setAssignmentMessage("");
+    try {
+      await api.updateResearchAssignment(item.id, {
+        action: "transfer",
+        target_actor_id: targetActorId,
+        expected_version: item.version,
+        idempotency_key: makeAssignmentIdempotencyKey("transfer"),
+      });
+      setTransferTargets((current) => ({ ...current, [item.id]: "" }));
+      await loadAssignmentsPanel();
+      setAssignmentMessage("已将该参与者分配转交给新负责成员。");
+    } catch (error) {
+      setAssignmentStatus("error");
+      setAssignmentMessage(formatSafeHomeError(error, "转交分配失败，请刷新后重试。"));
+    } finally {
+      setAssignmentBusyId("");
+    }
+  }
+
   return (
     <section className="dashboardShell" aria-label="研究者工作台总览">
       <div className="dashboardHeader">
@@ -940,6 +1093,7 @@ export function ResearchDashboard() {
         <a href="#overview-participants">参与者档案</a>
         <a href="#overview-group-insights">群体趋势</a>
         <a href="#overview-tools">专题分析</a>
+        {isAdminOwner ? <a href="#overview-assignments">参与者分配</a> : null}
         {isAdminOwner ? <a href="#overview-staff-accounts">成员权限</a> : null}
       </nav>
 
@@ -1627,11 +1781,19 @@ export function ResearchDashboard() {
         <div className="analysisDeckHeader">
           <div>
             <h2>离线聚合线索概览</h2>
-            <p className="rdScopeFootnote">汇总情绪特征、语义共现与家庭关系结构三项离线聚合产物的当前状态。</p>
+            <p className="rdScopeFootnote">汇总情绪特征、语义共现与家庭关系结构三项离线聚合产物的当前状态，可直达对应分析与导出入口。</p>
           </div>
-          <a className="secondaryButton" href="/research/analysis">
-            进入研究分析
-          </a>
+          <div className="dashboardActions">
+            <a className="primaryButton" href="/research/analysis">
+              进入在线分析
+            </a>
+            <a className="secondaryButton" href="/research/benchmarks">
+              离线算法与群体网络
+            </a>
+            <a className="secondaryButton" href="/export">
+              导出聚合摘要
+            </a>
+          </div>
         </div>
         <div className="analysisTrack">
           <AnalysisCard
@@ -2014,6 +2176,34 @@ export function ResearchDashboard() {
           </div>
         ) : null}
       </section>
+
+      {isAdminOwner ? (
+        <ResearchAssignmentsSection
+          open={assignmentPanelOpen}
+          assignments={assignments}
+          authorizedParticipants={authorizedParticipants}
+          assignableStaff={assignableStaff}
+          enrollments={state.relationshipEnrollments}
+          status={assignmentStatus}
+          message={assignmentMessage}
+          busyId={assignmentBusyId}
+          enrollmentId={assignmentEnrollmentId}
+          assignmentRole={assignmentRole}
+          actorId={assignmentActorId}
+          transferTargets={transferTargets}
+          onToggle={toggleAssignmentPanel}
+          onRefresh={() => void loadAssignmentsPanel()}
+          onEnrollmentChange={setAssignmentEnrollmentId}
+          onRoleChange={handleSelectAssignmentRole}
+          onActorChange={setAssignmentActorId}
+          onTransferTargetChange={(id, value) =>
+            setTransferTargets((current) => ({ ...current, [id]: value }))
+          }
+          onCreate={() => void handleCreateAssignment()}
+          onRevoke={(item) => void handleRevokeAssignment(item)}
+          onTransfer={(item) => void handleTransferAssignment(item)}
+        />
+      ) : null}
 
       {isAdminOwner ? (
         <StaffAccountsSection
@@ -2519,6 +2709,267 @@ function GroupInsightsSection({
               )}
             </>
           ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ResearchAssignmentsSection({
+  open,
+  assignments,
+  authorizedParticipants,
+  assignableStaff,
+  enrollments,
+  status,
+  message,
+  busyId,
+  enrollmentId,
+  assignmentRole,
+  actorId,
+  transferTargets,
+  onToggle,
+  onRefresh,
+  onEnrollmentChange,
+  onRoleChange,
+  onActorChange,
+  onTransferTargetChange,
+  onCreate,
+  onRevoke,
+  onTransfer,
+}: {
+  open: boolean;
+  assignments: ResearchScopeAssignment[];
+  authorizedParticipants: AuthorizedResearchParticipant[];
+  assignableStaff: StaffAccountItem[];
+  enrollments: RelationshipPilotEnrollment[];
+  status: LoadStatus;
+  message: string;
+  busyId: string;
+  enrollmentId: string;
+  assignmentRole: ResearchAssignmentRole;
+  actorId: string;
+  transferTargets: Record<string, string>;
+  onToggle: () => void;
+  onRefresh: () => void;
+  onEnrollmentChange: (value: string) => void;
+  onRoleChange: (value: ResearchAssignmentRole) => void;
+  onActorChange: (value: string) => void;
+  onTransferTargetChange: (assignmentId: string, value: string) => void;
+  onCreate: () => void;
+  onRevoke: (item: ResearchScopeAssignment) => void;
+  onTransfer: (item: ResearchScopeAssignment) => void;
+}) {
+  const activeCount = assignments.filter((item) => item.status === "active").length;
+  const staffMap = new Map(assignableStaff.map((item) => [item.id, item]));
+  const matchingAssignees = assignableStaff.filter((item) => item.role === assignmentRole);
+  const activeEnrollments = enrollments.filter((item) => ["enrolled", "active"].includes(item.status));
+
+  function formatAssigneeLabel(id: string) {
+    const staff = staffMap.get(id);
+    if (!staff) return `成员尾号 ${id.slice(-6)}`;
+    const roleLabel = STAFF_ROLE_LABELS[staff.role] || staff.role;
+    return `${staff.nickname || "未设置昵称"}（${roleLabel}，尾号 ${staff.id.slice(-6)}）`;
+  }
+
+  return (
+    <section className="guidanceBox" id="overview-assignments" aria-label="参与者分配管理">
+      <div className="sectionTitleRow">
+        <div>
+          <h2>参与者分配管理</h2>
+          <p className="rdScopeFootnote">
+            为已完成报名的参与者指定、转交或撤销负责研究员与督导，并查看当前具备明确研究授权且在范围内的参与者列表。
+          </p>
+        </div>
+        <button type="button" className="secondaryButton" onClick={onToggle}>
+          {open ? "收起分配管理" : "展开分配管理"}
+        </button>
+      </div>
+
+      {open ? (
+        <div className="rdSubSection">
+          <div className="operationsDetails" aria-label="分配概览统计">
+            <span className="countBadge">分配记录 {assignments.length} 条</span>
+            <span className="countBadge">生效中 {activeCount} 条</span>
+            <span className="countBadge">已明确授权参与者 {authorizedParticipants.length} 人</span>
+            <button
+              type="button"
+              className="secondaryButton"
+              disabled={status === "loading"}
+              onClick={onRefresh}
+            >
+              {status === "loading" ? "刷新中..." : "刷新分配列表"}
+            </button>
+          </div>
+
+          {message ? (
+            <div className={`status compact ${status === "error" ? "error" : "success"}`}>{message}</div>
+          ) : null}
+
+          <form
+            className="participantSearch"
+            aria-label="新增参与者分配"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onCreate();
+            }}
+          >
+            <label>
+              <span>报名记录</span>
+              {activeEnrollments.length > 0 ? (
+                <select value={enrollmentId} onChange={(event) => onEnrollmentChange(event.target.value)}>
+                  <option value="">请选择报名记录</option>
+                  {activeEnrollments.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      报名尾号 {item.id.slice(-6)}（{displayStatus(item.status)}）
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  value={enrollmentId}
+                  onChange={(event) => onEnrollmentChange(event.target.value)}
+                  placeholder="当前暂无有效报名，可输入报名编号"
+                />
+              )}
+            </label>
+            <label>
+              <span>负责角色</span>
+              <select
+                value={assignmentRole}
+                onChange={(event) => onRoleChange(event.target.value as ResearchAssignmentRole)}
+              >
+                <option value="researcher">研究员</option>
+                <option value="supervisor">督导</option>
+              </select>
+            </label>
+            <label>
+              <span>分配给成员</span>
+              {matchingAssignees.length > 0 ? (
+                <select value={actorId} onChange={(event) => onActorChange(event.target.value)}>
+                  <option value="">请选择成员</option>
+                  {matchingAssignees.map((staff) => (
+                    <option key={staff.id} value={staff.id}>
+                      {staff.nickname || "未设置昵称"}（尾号 {staff.id.slice(-6)}）
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  value={actorId}
+                  onChange={(event) => onActorChange(event.target.value)}
+                  placeholder="暂无该角色成员，请先在下方授予角色"
+                />
+              )}
+            </label>
+            <button
+              type="submit"
+              className="primaryButton"
+              disabled={busyId === "create" || !enrollmentId.trim() || !actorId.trim()}
+            >
+              {busyId === "create" ? "提交中..." : "确认分配"}
+            </button>
+          </form>
+
+          <div>
+            <h3>当前分配记录</h3>
+            {assignments.length > 0 ? (
+              <div className="dossierModuleList">
+                {assignments.map((item) => {
+                  const isActive = item.status === "active";
+                  const transferCandidates = assignableStaff.filter(
+                    (staff) => staff.role === item.assignment_role && staff.id !== item.actor_id,
+                  );
+                  return (
+                    <article className="dossierRecord" key={item.id}>
+                      <div className="sectionTitleRow" style={{ width: "100%", flexWrap: "wrap", gap: "8px" }}>
+                        <div>
+                          <strong>
+                            报名尾号 {item.enrollment_id.slice(-6)} / {formatAssigneeLabel(item.actor_id)}
+                          </strong>
+                          <p className="muted" style={{ margin: "2px 0 0" }}>
+                            角色：{STAFF_ROLE_LABELS[item.assignment_role] || item.assignment_role}，状态：
+                            {item.status === "active" ? "生效中" : "已撤销"}，第 {item.version} 版，更新于{" "}
+                            {formatTime(item.updated_at)}
+                          </p>
+                        </div>
+                        {isActive ? (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                            {transferCandidates.length > 0 ? (
+                              <>
+                                <select
+                                  aria-label={`选择转交目标（${item.enrollment_id.slice(-6)}）`}
+                                  value={transferTargets[item.id] || ""}
+                                  onChange={(event) => onTransferTargetChange(item.id, event.target.value)}
+                                >
+                                  <option value="">选择转交成员</option>
+                                  {transferCandidates.map((staff) => (
+                                    <option key={staff.id} value={staff.id}>
+                                      {staff.nickname || "未设置昵称"}（尾号 {staff.id.slice(-6)}）
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  className="secondaryButton"
+                                  disabled={busyId === item.id || !(transferTargets[item.id] || "").trim()}
+                                  onClick={() => onTransfer(item)}
+                                >
+                                  {busyId === item.id ? "处理中..." : "转交"}
+                                </button>
+                              </>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="secondaryButton"
+                              disabled={busyId === item.id}
+                              onClick={() => onRevoke(item)}
+                            >
+                              {busyId === item.id ? "处理中..." : "撤销分配"}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="muted">已撤销</span>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : status === "loading" ? (
+              <div className="emptyState">正在读取参与者分配记录...</div>
+            ) : (
+              <div className="emptyState">
+                当前还没有参与者分配记录。待参与者完成项目报名后，可在此指定负责研究员或督导。
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h3>已明确授权且在范围内的参与者</h3>
+            {authorizedParticipants.length > 0 ? (
+              <div className="dossierModuleList">
+                {authorizedParticipants.map((participant) => (
+                  <article className="dossierRecord" key={participant.enrollment_id}>
+                    <div className="sectionTitleRow" style={{ width: "100%", flexWrap: "wrap", gap: "8px" }}>
+                      <div>
+                        <strong>{participant.anonymous_id}</strong>
+                        <p className="muted" style={{ margin: "2px 0 0" }}>
+                          报名尾号 {participant.enrollment_id.slice(-6)}，状态：
+                          {displayStatus(participant.status)}，复核进度：{displayStatus(participant.review_status)}
+                        </p>
+                      </div>
+                      <span className="muted">加入于 {formatTime(participant.created_at)}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : status === "loading" ? (
+              <div className="emptyState">正在读取授权参与者列表...</div>
+            ) : (
+              <div className="emptyState">当前没有同时具备明确研究授权与有效报名的参与者。</div>
+            )}
+          </div>
         </div>
       ) : null}
     </section>

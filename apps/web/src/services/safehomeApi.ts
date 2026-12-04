@@ -279,6 +279,24 @@ export function formatSafeHomeError(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+export interface AuthorizedResearchParticipant {
+  enrollment_id: string;
+  anonymous_id: string;
+  status?: string | null;
+  review_status?: string | null;
+  worksheet_id?: string | null;
+  profile_model_id?: string | null;
+  created_at?: string | null;
+}
+
+export interface ResearchScopeAssignmentUpdateInput {
+  expected_version: number;
+  idempotency_key: string;
+  status?: "revoked";
+  action?: "transfer";
+  target_actor_id?: string;
+}
+
 export class SafeHomeApiClient {
   private readonly baseUrl: string;
   private readonly defaultUserId: string;
@@ -770,6 +788,22 @@ export class SafeHomeApiClient {
       `${API_ENDPOINTS.researchAccess}/enrollments/${encodeURIComponent(enrollmentId)}/claim`,
       { method: "POST", headers: { "Idempotency-Key": idempotencyKey } },
     );
+  }
+
+  updateResearchAssignment(
+    assignmentId: string,
+    input: ResearchScopeAssignmentUpdateInput,
+  ): Promise<Record<string, unknown>> {
+    const { idempotency_key, ...body } = input;
+    return this.requestData(`${API_ENDPOINTS.researchAccess}/assignments/${encodeURIComponent(assignmentId)}`, {
+      method: "PATCH",
+      headers: { "Idempotency-Key": idempotency_key },
+      body,
+    });
+  }
+
+  listAuthorizedResearchParticipants(limit = 100): Promise<ListResponse<AuthorizedResearchParticipant>> {
+    return this.requestData(this.withQuery(`${API_ENDPOINTS.researchAccess}/participants`, { limit }));
   }
 
   listResearchParticipants(
