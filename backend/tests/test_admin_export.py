@@ -21,6 +21,27 @@ def _fresh_app(tmp_path):
     return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
 
 
+def _admin_headers(app, username: str = "admin-test"):
+    import database
+    from routes.auth_utils import generate_auth_token
+
+    uid = f"u-{username}"
+    with app.app_context():
+        with database.get_connection() as conn:
+            now = database.now_iso()
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO users (
+                    id, username, role, nickname, status, must_change_password, auth_epoch, created_at, updated_at
+                ) VALUES (?, ?, 'admin', ?, 'active', 0, 1, ?, ?)
+                """,
+                (uid, username, username, now, now),
+            )
+            conn.commit()
+        token = generate_auth_token({"id": uid, "role": "admin", "auth_epoch": 1})
+    return uid, {"Authorization": f"Bearer {token}"}
+
+
 def _wechat_login(client, code: str):
     response = client.post("/api/auth/wechat-login", json={"code": code, "nickname": code})
     assert response.status_code == 200
@@ -32,7 +53,8 @@ def test_admin_export_writes_audit_log_after_success(tmp_path):
     app = _fresh_app(tmp_path)
     client = app.test_client()
 
-    response = client.get("/api/admin/export?type=diaries", headers={"X-Admin-Token": "safehome-local-admin-token"})
+    admin_id, admin_headers = _admin_headers(app)
+    response = client.get("/api/admin/export?type=diaries", headers=admin_headers)
 
     assert response.status_code == 200
 
@@ -48,7 +70,7 @@ def test_admin_export_writes_audit_log_after_success(tmp_path):
         ).fetchone()
 
     assert audit is not None
-    assert audit["actor_id"] == "admin-token"
+    assert audit["actor_id"] == admin_id
     assert audit["target_type"] == "export"
     assert audit["target_id"] == "diaries"
     metadata = json.loads(audit["metadata_json"])
@@ -81,7 +103,7 @@ def test_admin_export_rejects_limit_over_max(tmp_path):
 
     response = client.get(
         "/api/admin/export?type=diaries&limit=5001",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=_admin_headers(app)[1],
     )
 
     assert response.status_code == 400
@@ -101,7 +123,7 @@ def test_admin_export_limit_applies_and_audit_records_counts(tmp_path):
 
     response = client.get(
         "/api/admin/export?type=goals&limit=1",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=_admin_headers(app)[1],
     )
 
     assert response.status_code == 200
@@ -173,7 +195,7 @@ def test_assessment_export_only_includes_active_assessment_ids(tmp_path):
 
     response = client.get(
         "/api/admin/export?type=assessments",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=_admin_headers(app)[1],
     )
 
     assert response.status_code == 200

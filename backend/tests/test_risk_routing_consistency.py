@@ -32,6 +32,27 @@ def _fresh_app(tmp_path):
     return app
 
 
+def _admin_headers(app, username: str = "admin-routing-test"):
+    import database
+    from routes.auth_utils import generate_auth_token
+
+    uid = f"u-{username}"
+    with app.app_context():
+        with database.get_connection() as conn:
+            now = database.now_iso()
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO users (
+                    id, username, role, nickname, status, must_change_password, auth_epoch, created_at, updated_at
+                ) VALUES (?, ?, 'admin', ?, 'active', 0, 1, ?, ?)
+                """,
+                (uid, username, username, now, now),
+            )
+            conn.commit()
+        token = generate_auth_token({"id": uid, "role": "admin", "auth_epoch": 1})
+    return {"Authorization": f"Bearer {token}"}
+
+
 def _wechat_login(client, code: str):
     response = client.post("/api/auth/wechat-login", json={"code": code, "nickname": code})
     assert response.status_code == 200
@@ -102,7 +123,7 @@ def test_medium_and_high_text_create_risk_review_records(tmp_path):
     assert high.get_json()["data"]["risk_level"] == "high"
     assert high.get_json()["data"]["recommended_card_ids"] == []
 
-    reviews = client.get("/api/risk-review", headers=ADMIN_HEADERS).get_json()["data"]["items"]
+    reviews = client.get("/api/risk-review", headers=_admin_headers(app)).get_json()["data"]["items"]
     levels = {item["risk_level"] for item in reviews}
     assert {"medium", "high"}.issubset(levels)
 
@@ -143,7 +164,7 @@ def test_high_profile_parent_assessment_and_supervision_use_boundary_routing(tmp
     assert supervision.status_code == 201
     assert supervision.get_json()["data"]["risk_level"] == "high"
 
-    reviews = client.get("/api/risk-review", headers=ADMIN_HEADERS).get_json()["data"]["items"]
+    reviews = client.get("/api/risk-review", headers=_admin_headers(app)).get_json()["data"]["items"]
     source_types = {item["source_type"] for item in reviews}
     assert {"student_profile", "parent_assessment", "supervision"}.issubset(source_types)
 

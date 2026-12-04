@@ -306,8 +306,9 @@ def evaluate_writing_feedback(
         mirror = f"“{excerpt}”——在「{scene}」里反复拉扯确实很耗心力，把这一幕写清比硬扛着往前冲稳得多。{mood_note}".strip()
     primary_reason = str(primary_rule.get("reason") or "").strip()
     explanation = str(feedback_rules[0].get("explanation") or "").strip() if feedback_rules else ""
+    fallback_pattern = str((lexicon.get("scene_pattern_by_scene") or {}).get(scene) or "").strip() if matched_rule_id.startswith("diary_scene_fallback_") else ""
     if pp_cell_note: pattern = pp_cell_note
-    elif primary_reason: pattern = primary_reason
+    elif fallback_pattern or primary_reason: pattern = fallback_pattern or primary_reason
     elif explanation: pattern = explanation
     else: pattern = "累意和担心叠在一起时，人很容易下意识提高语速、想立刻把事情拉回正轨，反而让双方都绷得更紧。"
     suggestion = str(primary_rule.get("today_suggestion") or "").strip()
@@ -315,7 +316,7 @@ def evaluate_writing_feedback(
     step_parts = [suggestion or alternative or "今晚先不做大改动，挑一个 3 分钟内能完成的小停顿，先把自己的呼吸放慢。"]
     if phrase_support:
         step_parts.append(phrase_support["action_tip"] if phrase_support.get("action_tip") else f"顺口可以借用一句：“{phrase_support['text']}”")
-    micro_step = " ".join(step_parts)
+    micro_step = "".join(step_parts)
     cards = {str(card.get("id")): card for card in _safe_load_content("training_cards.json", loader).get("cards") or [] if isinstance(card, dict) and card.get("id")}
     recommended_card_ids, used_pending_card = [], False
     for card_id in [str(value) for value in primary_rule.get("recommended_card_ids") or [] if value]:

@@ -21,6 +21,27 @@ def _fresh_app(tmp_path):
     return module.app
 
 
+def _admin_headers(app, username: str = "admin-test"):
+    import database
+    from routes.auth_utils import generate_auth_token
+
+    uid = f"u-{username}"
+    with app.app_context():
+        with database.get_connection() as conn:
+            now = database.now_iso()
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO users (
+                    id, username, role, nickname, status, must_change_password, auth_epoch, created_at, updated_at
+                ) VALUES (?, ?, 'admin', ?, 'active', 0, 1, ?, ?)
+                """,
+                (uid, username, username, now, now),
+            )
+            conn.commit()
+        token = generate_auth_token({"id": uid, "role": "admin", "auth_epoch": 1})
+    return uid, {"Authorization": f"Bearer {token}"}
+
+
 def _wechat_login(client, code: str):
     response = client.post("/api/auth/wechat-login", json={"code": code, "nickname": code})
     assert response.status_code == 200
@@ -176,7 +197,7 @@ def test_feedback_diary_id_requires_matching_owner_or_admin(tmp_path):
     admin = client.post(
         "/api/feedback/generate",
         json={"diary_id": diary_id},
-        headers=ADMIN_HEADERS,
+        headers=_admin_headers(app)[1],
     )
 
     assert wrong_owner.status_code == 404

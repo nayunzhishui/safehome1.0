@@ -85,9 +85,31 @@ def test_public_registered_accounts_cannot_access_admin_export(tmp_path, monkeyp
         assert export_response.status_code == 404
 
 
+def _admin_headers(app, username: str = "admin-route-test"):
+    import database
+    from routes.auth_utils import generate_auth_token
+
+    uid = f"u-{username}"
+    with app.app_context():
+        with database.get_connection() as conn:
+            now = database.now_iso()
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO users (
+                    id, username, role, nickname, status, must_change_password, auth_epoch, created_at, updated_at
+                ) VALUES (?, ?, 'admin', ?, 'active', 0, 1, ?, ?)
+                """,
+                (uid, username, username, now, now),
+            )
+            conn.commit()
+        token = generate_auth_token({"id": uid, "role": "admin", "auth_epoch": 1})
+    return {"Authorization": f"Bearer {token}"}
+
+
 def test_admin_create_account_requires_valid_admin_token(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
+    admin_headers = _admin_headers(app)
 
     payload = {
         "username": "created-researcher",
@@ -98,14 +120,20 @@ def test_admin_create_account_requires_valid_admin_token(tmp_path, monkeypatch):
 
     no_token = client.post("/api/auth/admin-create-account", json=payload)
     wrong_token = client.post("/api/auth/admin-create-account", json=payload, headers={"X-Admin-Token": "wrong-token"})
-    ok_response = client.post(
+    legacy_token = client.post(
         "/api/auth/admin-create-account",
         json=payload,
         headers={"X-Admin-Token": "safehome-local-admin-token"},
     )
+    ok_response = client.post(
+        "/api/auth/admin-create-account",
+        json=payload,
+        headers=admin_headers,
+    )
 
     assert no_token.status_code == 401
     assert wrong_token.status_code == 401
+    assert legacy_token.status_code == 401
     assert ok_response.status_code == 201
     body = ok_response.get_json()
     assert body["ok"] is True
@@ -125,7 +153,7 @@ def test_admin_created_backend_account_can_login_with_role(tmp_path, monkeypatch
             "role": "supervisor",
             "nickname": "督导账号",
         },
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=_admin_headers(app),
     )
     assert create_response.status_code == 201
 
@@ -144,7 +172,7 @@ def test_admin_created_backend_account_can_login_with_role(tmp_path, monkeypatch
 def test_admin_can_rotate_existing_researcher_credentials_explicitly(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
-    headers = {"X-Admin-Token": "safehome-local-admin-token"}
+    headers = _admin_headers(app)
     original = {
         "username": "safehome_researcher_01",
         "password": "initial-password-123",
@@ -182,7 +210,7 @@ def test_admin_create_account_rejects_unknown_role(tmp_path, monkeypatch):
             "password": "password123",
             "role": "owner",
         },
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=_admin_headers(app),
     )
 
     assert response.status_code == 400

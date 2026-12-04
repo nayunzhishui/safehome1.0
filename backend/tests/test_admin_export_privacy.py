@@ -28,8 +28,29 @@ def _wechat_login(client, code: str):
     return data["user"]["id"], data["token"]
 
 
+def _admin_headers(app, username: str = "admin-privacy-test"):
+    import database
+    from routes.auth_utils import generate_auth_token
+
+    uid = f"u-{username}"
+    with app.app_context():
+        with database.get_connection() as conn:
+            now = database.now_iso()
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO users (
+                    id, username, role, nickname, status, must_change_password, auth_epoch, created_at, updated_at
+                ) VALUES (?, ?, 'admin', ?, 'active', 0, 1, ?, ?)
+                """,
+                (uid, username, username, now, now),
+            )
+            conn.commit()
+        token = generate_auth_token({"id": uid, "role": "admin", "auth_epoch": 1})
+    return {"Authorization": f"Bearer {token}"}
+
+
 def _csv(client, export_type: str, query: str = "") -> str:
-    response = client.get(f"/api/admin/export?type={export_type}{query}", headers=ADMIN_HEADERS)
+    response = client.get(f"/api/admin/export?type={export_type}{query}", headers=_admin_headers(client.application))
     assert response.status_code == 200
     return response.get_data(as_text=True)
 
@@ -176,9 +197,10 @@ def test_high_risk_profile_and_records_export_confirmed_still_omits_raw_user_and
         )
         conn.commit()
 
-    blocked_profile = client.get("/api/admin/export?type=profile", headers=ADMIN_HEADERS)
+    admin_headers = _admin_headers(app)
+    blocked_profile = client.get("/api/admin/export?type=profile", headers=admin_headers)
     assert blocked_profile.status_code == 409
-    blocked_records = client.get("/api/admin/export?type=records&module_type=student_profile", headers=ADMIN_HEADERS)
+    blocked_records = client.get("/api/admin/export?type=records&module_type=student_profile", headers=admin_headers)
     assert blocked_records.status_code == 409
 
     profile_csv = _csv(client, "profile", "&confirm_high_risk=true")

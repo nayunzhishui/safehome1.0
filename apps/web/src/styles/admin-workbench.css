@@ -77,6 +77,79 @@
   justify-content: flex-end;
 }
 
+/* Unified left-aligned editorial header for all <PageHeader> pages inside adminWorkspace */
+[data-web-ui].adminWorkspace .webPageHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 24px;
+  padding: 6px 0 18px;
+  border-bottom: 1px solid #e4eae6;
+  text-align: left;
+}
+
+[data-web-ui].adminWorkspace .webPageHeader .webPageIdentity {
+  grid-column: 1;
+  width: auto;
+  text-align: left;
+}
+
+[data-web-ui].adminWorkspace .webPageHeader .webPageIdentity h1 {
+  text-align: left;
+  font-size: 28px;
+  line-height: 1.3;
+  margin: 0;
+}
+
+[data-web-ui].adminWorkspace .webPageHeader .webPageIdentity :is(.eyebrow, .pageEyebrow) {
+  text-align: left;
+  margin: 0 0 4px;
+}
+
+[data-web-ui].adminWorkspace .webPageHeader .webPageContext {
+  grid-column: 1;
+  width: auto;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+[data-web-ui].adminWorkspace .webPageHeader .webPageContext :is(p, .summary, .subtitle) {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #5b6963;
+}
+
+[data-web-ui].adminWorkspace .webPageHeader .webPageActions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: auto;
+  align-self: center;
+  justify-content: flex-end;
+}
+
+[data-web-ui].adminWorkspace .webPageHeader .webPageActions > .dashboardActions {
+  width: auto;
+  padding: 0;
+}
+
+@media (max-width: 900px) {
+  [data-web-ui].adminWorkspace .webPageHeader {
+    grid-template-columns: 1fr;
+  }
+  [data-web-ui].adminWorkspace .webPageHeader .webPageActions {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+}
+
 .rdRoleTag {
   display: inline-flex;
   align-items: center;
