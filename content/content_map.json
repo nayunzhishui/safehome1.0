@@ -1,6 +1,6 @@
 {
   "version": "2026.11-content-map-v3-11scenes",
-  "updated_at": "2026-11-24",
+  "updated_at": "2026-12-04",
   "review_status": "draft_owner_review",
   "notice": "内容地图：训练卡以外的内容和它们的下一步。条目由内容盘点表生成，负责人补标签。见 docs/11_商业化开发/开发框架.md 第 8 节。",
   "steps": {
@@ -242,7 +242,7 @@
     {
       "id": "video:V-01",
       "type": "video",
-      "title": "情绪温度计怎么用（4 分钟混合精讲片）",
+      "title": "情绪温度计怎么用",
       "step": 1,
       "scenes": [
         "亲子沟通",
@@ -259,7 +259,7 @@
     {
       "id": "video:V-02",
       "type": "video",
-      "title": "作业为什么越催越慢（4 分钟混合精讲片）",
+      "title": "作业为什么越催越慢",
       "step": 1,
       "scenes": [
         "作业拖延"
@@ -275,7 +275,7 @@
     {
       "id": "video:V-03",
       "type": "video",
-      "title": "气头上先做的一件事（4 分钟混合精讲片）",
+      "title": "气头上先做的一件事",
       "step": 1,
       "scenes": [
         "妈妈耗竭",
@@ -292,7 +292,7 @@
     {
       "id": "video:V-04",
       "type": "video",
-      "title": "吵完以后怎么开口（4 分钟混合精讲片）",
+      "title": "吵完以后怎么开口",
       "step": 1,
       "scenes": [
         "亲子沟通"
@@ -308,7 +308,7 @@
     {
       "id": "video:V-05",
       "type": "video",
-      "title": "孩子为什么睡得越来越晚（4 分钟混合精讲片）",
+      "title": "孩子为什么睡得越来越晚",
       "step": 1,
       "scenes": [
         "睡前冲突"
@@ -324,7 +324,7 @@
     {
       "id": "video:V-06",
       "type": "video",
-      "title": "手机约定怎么谈（4 分钟混合精讲片）",
+      "title": "手机约定怎么谈",
       "step": 1,
       "scenes": [
         "手机使用"
@@ -340,7 +340,7 @@
     {
       "id": "video:V-07",
       "type": "video",
-      "title": "早上出门为什么总是急（4 分钟混合精讲片）",
+      "title": "早上出门为什么总是急",
       "step": 1,
       "scenes": [
         "出门准备"
@@ -356,7 +356,7 @@
     {
       "id": "video:V-08",
       "type": "video",
-      "title": "妈妈累了怎么办（4 分钟混合精讲片）",
+      "title": "妈妈累了怎么办",
       "step": 1,
       "scenes": [
         "妈妈耗竭"
@@ -372,7 +372,7 @@
     {
       "id": "video:V-09",
       "type": "video",
-      "title": "什么时候该找专业帮助（4 分钟混合精讲片）",
+      "title": "什么时候该找专业帮助",
       "step": 1,
       "scenes": [
         "专业求助",
@@ -389,7 +389,7 @@
     {
       "id": "story:s01-li-week",
       "type": "story",
-      "title": "李女士的一周：从连环催促到先停三秒",
+      "title": "这一周，门缝重新亮起一点光",
       "step": 2,
       "scenes": [
         "其他"
@@ -405,7 +405,7 @@
     {
       "id": "story:s02-homework-ten-min",
       "type": "story",
-      "title": "作业拖延：先把整晚大山缩成十分钟",
+      "title": "咔哒响起的十分钟",
       "step": 2,
       "scenes": [
         "作业拖延"

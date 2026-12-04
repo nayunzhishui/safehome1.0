@@ -56,7 +56,7 @@
         aria-label="发生了什么"
         placeholder-class="p3-field__placeholder"
         value="{{eventDescription}}"
-        placeholder="例如：晚上 9 点，语文作业还差两行，孩子又在玩橡皮。"
+        placeholder="例如：晚饭后八点多，语文练笔还差最后一段，孩子趴在书桌前一直转笔发呆。"
         bindinput="onTextInput"
         data-key="eventDescription"
       />
