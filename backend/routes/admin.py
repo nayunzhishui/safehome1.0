@@ -2,6 +2,7 @@
 
 import csv
 import json
+from datetime import date, timedelta
 from io import StringIO
 
 from flask import Blueprint, Response, current_app, request
@@ -250,6 +251,43 @@ def _append_research_consent_filter(conn, where_clauses: list[str], params: list
     if clause:
         where_clauses.append(clause)
         params.extend(clause_params)
+
+
+def _parse_export_date_range(date_from_raw: str | None, date_to_raw: str | None):
+    date_from = str(date_from_raw or "").strip()
+    date_to = str(date_to_raw or "").strip()
+    parsed_from: date | None = None
+    parsed_to: date | None = None
+    if date_from:
+        try:
+            parsed_from = date.fromisoformat(date_from)
+        except ValueError:
+            return None, None, None, None, fail("invalid_date_range", "date_from 必须为 YYYY-MM-DD 格式。", status=400)
+    if date_to:
+        try:
+            parsed_to = date.fromisoformat(date_to)
+        except ValueError:
+            return None, None, None, None, fail("invalid_date_range", "date_to 必须为 YYYY-MM-DD 格式。", status=400)
+    if parsed_from and parsed_to and parsed_from > parsed_to:
+        return None, None, None, None, fail("invalid_date_range", "开始日期不能晚于结束日期。", status=400)
+    start_iso = f"{parsed_from.isoformat()}T00:00:00" if parsed_from else None
+    end_exclusive_iso = f"{(parsed_to + timedelta(days=1)).isoformat()}T00:00:00" if parsed_to else None
+    return start_iso, end_exclusive_iso, date_from or None, date_to or None, None
+
+
+def _append_date_range_filter(
+    where_clauses: list[str],
+    params: list,
+    start_iso: str | None,
+    end_exclusive_iso: str | None,
+    column: str = "created_at",
+) -> None:
+    if start_iso:
+        where_clauses.append(f"{column} >= ?")
+        params.append(start_iso)
+    if end_exclusive_iso:
+        where_clauses.append(f"{column} < ?")
+        params.append(end_exclusive_iso)
 
 
 def _anonymous_id(user_id: str) -> str:
@@ -992,6 +1030,12 @@ def export_csv():
     limit, limit_error = _parse_export_limit(request.args.get("limit"))
     if limit_error:
         return limit_error
+    start_iso, end_exclusive_iso, date_from, date_to, date_error = _parse_export_date_range(
+        request.args.get("date_from"),
+        request.args.get("date_to"),
+    )
+    if date_error:
+        return date_error
 
     user_id = request.args.get("user_id")
     module_type = request.args.get("module_type")
@@ -1024,6 +1068,7 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1056,6 +1101,7 @@ def export_csv():
                 ]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1084,6 +1130,7 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1102,6 +1149,7 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1120,6 +1168,7 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1138,6 +1187,7 @@ def export_csv():
                 where_clauses = ["research_consent = 1", "export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 rows, row_count_before_limit = _fetch_limited_rows(
                     conn,
                     f"""
@@ -1156,6 +1206,7 @@ def export_csv():
                 where_clauses = []
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1196,6 +1247,7 @@ def export_csv():
                 where_clauses = []
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1236,6 +1288,7 @@ def export_csv():
                 params = []
                 if table != "training_cards":
                     _append_research_consent_filter(conn, where_clauses, params, "user_id")
+                    _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id and table != "training_cards":
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
@@ -1282,6 +1335,8 @@ def export_csv():
                 metadata={
                     "type": export_type,
                     "user_id_filter": user_id,
+                    "date_from": date_from,
+                    "date_to": date_to,
                     "module_type_filter": module_type,
                     "worksheet_id_filter": worksheet_id or None,
                     "worksheet_ids_filter": worksheet_ids or None,

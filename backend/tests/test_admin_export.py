@@ -202,3 +202,54 @@ def test_assessment_export_only_includes_active_assessment_ids(tmp_path):
     csv_text = response.get_data(as_text=True)
     assert "student_profile_v1" in csv_text
     assert "worksheet_3_1_anxiety" not in csv_text
+
+
+def test_admin_export_date_range_filters_rows_and_validates_bounds(tmp_path):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    _, admin_headers = _admin_headers(app)
+
+    for scene in ["作业拖延", "睡前冲突"]:
+        create_response = client.post(
+            "/api/goals",
+            json={"user_id": "parent-export-date", "scene": scene, "smart_goal": "先记录一次具体事件"},
+        )
+        assert create_response.status_code == 201
+
+    import database
+
+    with database.get_connection() as conn:
+        rows = conn.execute("SELECT id FROM goals WHERE user_id = 'parent-export-date' ORDER BY id ASC").fetchall()
+        conn.execute("UPDATE goals SET created_at = '2026-01-10T09:00:00+00:00' WHERE id = ?", (rows[0]["id"],))
+        conn.execute("UPDATE goals SET created_at = '2026-03-15T14:30:00+00:00' WHERE id = ?", (rows[1]["id"],))
+        conn.commit()
+
+    in_range = client.get(
+        "/api/admin/export?type=goals&date_from=2026-03-01&date_to=2026-03-31",
+        headers=admin_headers,
+    )
+    assert in_range.status_code == 200
+    lines = [line for line in in_range.get_data(as_text=True).splitlines() if line.strip()]
+    assert len(lines) == 2
+    assert "2026-03-15" in lines[1]
+
+    out_of_range = client.get(
+        "/api/admin/export?type=goals&date_from=2025-01-01&date_to=2025-01-31",
+        headers=admin_headers,
+    )
+    assert out_of_range.status_code == 200
+    assert out_of_range.get_data(as_text=True).lstrip("\ufeff").strip() == "empty"
+
+    bad_format = client.get(
+        "/api/admin/export?type=goals&date_from=2026/01/01",
+        headers=admin_headers,
+    )
+    assert bad_format.status_code == 400
+    assert bad_format.get_json()["error"]["code"] == "invalid_date_range"
+
+    inverted = client.get(
+        "/api/admin/export?type=goals&date_from=2026-04-01&date_to=2026-03-01",
+        headers=admin_headers,
+    )
+    assert inverted.status_code == 400
+    assert inverted.get_json()["error"]["code"] == "invalid_date_range"

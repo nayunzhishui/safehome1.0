@@ -268,6 +268,8 @@ export interface ResearchExportParams {
   worksheet_ids?: string[];
   source?: ResearchTextSourceKey;
   user_id?: string;
+  date_from?: string;
+  date_to?: string;
   limit?: number;
   confirm_high_risk?: boolean;
   confirm_raw_text?: boolean;
@@ -405,6 +407,12 @@ export function buildResearchExportUrl(params: ResearchExportParams): string {
   }
   if (params.user_id?.trim()) {
     query.set("user_id", params.user_id.trim());
+  }
+  if (params.date_from?.trim()) {
+    query.set("date_from", params.date_from.trim());
+  }
+  if (params.date_to?.trim()) {
+    query.set("date_to", params.date_to.trim());
   }
   if (params.worksheet_id?.trim()) {
     query.set("worksheet_id", params.worksheet_id.trim());
@@ -562,7 +570,7 @@ export async function fetchResearchExport(
       (response.status === 401
         ? "请先登录后再执行研究导出。"
         : response.status === 403
-          ? "当前账号或令牌无权执行此项导出。"
+          ? "当前账号暂未开通原始数据表导出权限，请联系管理员处理。"
           : response.status === 409
             ? "后端要求完成二次确认后才能继续导出。"
             : "研究数据导出失败，请检查参数后重试。");

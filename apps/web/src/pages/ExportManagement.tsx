@@ -9,13 +9,14 @@ import {
   formatResearchSyncError,
   listAssessmentCatalog,
   RESEARCH_TEXT_SOURCES,
+  triggerBlobDownload,
   type ResearchAssessmentCatalogItem,
   type ResearchExportFormat,
   type ResearchTextSourceKey,
   type ResearchWideExportType,
 } from "../services/domains/researchSyncApi";
 import { DomainApiError } from "../services/domains/httpClient";
-import type { RecentExportsSummary } from "../../../../shared/types/api";
+import type { RecentExportsSummary, ResearchCapabilitySummary } from "../../../../shared/types/api";
 
 type ExportType = (typeof ADMIN_EXPORT_TYPES)[number];
 type LoadStatus = "idle" | "loading" | "success" | "error";
@@ -172,7 +173,7 @@ function csvCell(value: string) {
 
 function buildSafeCsvPreview(text: string) {
   const normalized = text.replace(/^\uFEFF/, "").trim();
-  if (!normalized) return "";
+  if (!normalized || normalized.toLowerCase() === "empty") return "";
   const rows = parseCsvRows(normalized);
   const [headers = [], ...dataRows] = rows;
   const previewRows = [headers, ...dataRows.slice(0, 7)].map((row, rowIndex) => {
@@ -185,6 +186,13 @@ function buildSafeCsvPreview(text: string) {
   return previewRows.map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
+function validateDateRange(dateFrom: string, dateTo: string): string | null {
+  if (dateFrom && dateTo && dateFrom > dateTo) {
+    return "开始日期不能晚于结束日期，请重新选择日期区间。";
+  }
+  return null;
+}
+
 function formatTime(value?: string | null) {
   if (!value) return "未记录";
   const date = new Date(value);
@@ -194,14 +202,26 @@ function formatTime(value?: string | null) {
 }
 
 export function ExportManagement() {
+  const [capabilities, setCapabilities] = useState<ResearchCapabilitySummary | null>(null);
+  const [capabilitiesLoading, setCapabilitiesLoading] = useState(true);
+  const [textSummary, setTextSummary] = useState<{
+    items: Record<string, Record<string, unknown>>;
+    raw_text_included: boolean;
+    boundary_notice: string;
+  } | null>(null);
+  const [textSummaryStatus, setTextSummaryStatus] = useState<LoadStatus>("idle");
+  const [textSummaryMessage, setTextSummaryMessage] = useState("可预览或导出脱敏离线文本分析聚合摘要 JSON，不含参与者自由文本原文。");
+
   const [exportType, setExportType] = useState<ExportType>("diaries");
   const [userId, setUserId] = useState("");
   const [moduleType, setModuleType] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [highRiskConfirmed, setHighRiskConfirmed] = useState(false);
   const [exportHistory, setExportHistory] = useState<RecentExportsSummary | null>(null);
   const [state, setState] = useState<ExportState>({
     status: "idle",
-    message: "选择数据类型后可先预览前几行脱敏字段，确认无误再下载 CSV。",
+    message: "选择数据类型与可选日期区间后，可先预览脱敏字段再下载 CSV。",
     previewText: "",
   });
 
@@ -216,6 +236,8 @@ export function ExportManagement() {
   const [selectedWorksheetIds, setSelectedWorksheetIds] = useState<string[]>([]);
   const [selectedTextSource, setSelectedTextSource] = useState<ResearchTextSourceKey>("diaries");
   const [researchUserId, setResearchUserId] = useState("");
+  const [researchDateFrom, setResearchDateFrom] = useState("");
+  const [researchDateTo, setResearchDateTo] = useState("");
   const [researchEthicsPurpose, setResearchEthicsPurpose] = useState("");
   const [confirmRawText, setConfirmRawText] = useState(false);
   const [researchHighRiskConfirmed, setResearchHighRiskConfirmed] = useState(false);
@@ -225,10 +247,53 @@ export function ExportManagement() {
     previewText: "",
   });
 
+  const canExportRawTables = Boolean(capabilities?.capability_ids.includes("research.export"));
   const activeResearchMeta = useMemo(
     () => RESEARCH_WIDE_TYPES.find((item) => item.id === researchType) || RESEARCH_WIDE_TYPES[0],
     [researchType],
   );
+
+  async function refreshCapabilities() {
+    setCapabilitiesLoading(true);
+    try {
+      const summary = await api.getResearchCapabilities();
+      setCapabilities(summary);
+    } catch {
+      setCapabilities(null);
+    } finally {
+      setCapabilitiesLoading(false);
+    }
+  }
+
+  async function refreshTextSummary() {
+    setTextSummaryStatus("loading");
+    setTextSummaryMessage("正在读取脱敏离线文本分析聚合摘要...");
+    try {
+      const payload = await api.getTextAnalysisSummary();
+      setTextSummary(payload);
+      setTextSummaryStatus("success");
+      const moduleCount = Object.keys(payload.items || {}).length;
+      setTextSummaryMessage(
+        moduleCount > 0
+          ? `已加载 ${moduleCount} 组离线文本分析聚合摘要，可直接预览或下载 JSON。`
+          : "当前暂无已生成的离线文本分析摘要，可前往在线分析任务或离线基准运行合成校验。",
+      );
+    } catch (error) {
+      setTextSummaryStatus("error");
+      setTextSummaryMessage(formatSafeHomeError(error, "离线文本分析摘要读取失败，请稍后重试。"));
+    }
+  }
+
+  function downloadTextSummaryJson() {
+    if (!textSummary) return;
+    const jsonText = JSON.stringify(textSummary, null, 2);
+    triggerBlobDownload(
+      new Blob([jsonText], { type: "application/json; charset=utf-8" }),
+      "safehome_text_analysis_summary.json",
+    );
+    setTextSummaryStatus("success");
+    setTextSummaryMessage("已下载脱敏聚合摘要文件 safehome_text_analysis_summary.json。");
+  }
 
   async function refreshHistory() {
     try {
@@ -254,8 +319,10 @@ export function ExportManagement() {
   }
 
   useEffect(() => {
+    void refreshCapabilities();
     void refreshResearchCatalog();
     void refreshHistory();
+    void refreshTextSummary();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -265,6 +332,8 @@ export function ExportManagement() {
       limit: researchLimit,
       format: researchFormat,
       user_id: researchUserId.trim() || undefined,
+      date_from: researchDateFrom || undefined,
+      date_to: researchDateTo || undefined,
       worksheet_id:
         activeResearchMeta.scaleMode === "one" || activeResearchMeta.scaleMode === "optional"
           ? selectedWorksheetId.trim() || undefined
@@ -279,6 +348,8 @@ export function ExportManagement() {
     [
       activeResearchMeta.scaleMode,
       confirmRawText,
+      researchDateFrom,
+      researchDateTo,
       researchFormat,
       researchHighRiskConfirmed,
       researchLimit,
@@ -297,6 +368,8 @@ export function ExportManagement() {
   }
 
   function validateResearchExport(): string | null {
+    const dateRangeError = validateDateRange(researchDateFrom, researchDateTo);
+    if (dateRangeError) return dateRangeError;
     if (researchType === "assessment_wide" && !selectedWorksheetId.trim()) {
       return "导出单量表逐题宽表前，请先选择一份量表。";
     }
@@ -321,18 +394,20 @@ export function ExportManagement() {
     try {
       const result = await fetchResearchExport(researchExportParams);
       const preview =
-        result.format === "json"
-          ? result.text.slice(0, 2600)
-          : researchType === "texts"
-            ? result.text.split(/\r?\n/).slice(0, 8).join("\n")
-            : buildSafeCsvPreview(result.text);
+        result.rowCount === 0
+          ? ""
+          : result.format === "json"
+            ? result.text.slice(0, 2600)
+            : researchType === "texts"
+              ? result.text.split(/\r?\n/).slice(0, 8).join("\n")
+              : buildSafeCsvPreview(result.text);
       setResearchState({
         status: "success",
         message:
           result.rowCount > 0
             ? `已读取预览（共 ${result.rowCount} 行数据，格式 ${result.format.toUpperCase()}）。`
-            : "当前筛选条件下暂无可导出的数据行。",
-        previewText: preview || "暂无数据",
+            : "当前筛选条件下暂无可导出的数据行，可调整日期区间或清空筛选条件后重试。",
+        previewText: preview,
       });
       void refreshHistory();
     } catch (error) {
@@ -367,9 +442,9 @@ export function ExportManagement() {
         message:
           result.rowCount > 0
             ? `已下载 ${result.filename}（共 ${result.rowCount} 行，已记入导出审计）。`
-            : `已下载 ${result.filename}，当前条件下暂无数据行。`,
+            : `已下载 ${result.filename}，当前筛选条件下暂无数据行。`,
       }));
-      void refreshHistory();
+      await refreshHistory();
     } catch (error) {
       setResearchState((current) => ({
         ...current,
@@ -380,6 +455,7 @@ export function ExportManagement() {
   }
 
   const canFilterByUser = !["cards", "codebook", "raw_wide", "long"].includes(exportType);
+  const canFilterByDate = !["cards", "codebook"].includes(exportType);
   const canFilterByModule = exportType === "records";
   const needsHighRiskConfirmation = ["profile", "student_profiles", "records"].includes(exportType);
   const selectedNote = EXPORT_TYPE_NOTES[exportType];
@@ -389,11 +465,18 @@ export function ExportManagement() {
       type: exportType,
       user_id: canFilterByUser ? userId.trim() || undefined : undefined,
       module_type: canFilterByModule ? moduleType.trim() || undefined : undefined,
+      date_from: canFilterByDate ? dateFrom || undefined : undefined,
+      date_to: canFilterByDate ? dateTo || undefined : undefined,
       confirm_high_risk: highRiskConfirmed,
     });
   }
 
   async function previewExport() {
+    const dateRangeError = canFilterByDate ? validateDateRange(dateFrom, dateTo) : null;
+    if (dateRangeError) {
+      setState({ status: "error", message: dateRangeError, previewText: "" });
+      return;
+    }
     setState({ status: "loading", message: "正在读取导出预览...", previewText: "" });
     try {
       const blob = await readCsvBlob();
@@ -401,10 +484,12 @@ export function ExportManagement() {
       const preview = buildSafeCsvPreview(text);
       setState({
         status: "success",
-        message: preview ? "已加载脱敏表头与前 7 行预览。" : "当前条件下暂无可导出记录。",
-        previewText: preview || "暂无数据",
+        message: preview
+          ? "已加载脱敏表头与前 7 行预览。"
+          : "当前筛选条件下暂无可导出记录，可调整日期区间或清空筛选后重试。",
+        previewText: preview,
       });
-      void refreshHistory();
+      await refreshHistory();
     } catch (error) {
       setState({
         status: "error",
@@ -415,6 +500,11 @@ export function ExportManagement() {
   }
 
   async function saveExport() {
+    const dateRangeError = canFilterByDate ? validateDateRange(dateFrom, dateTo) : null;
+    if (dateRangeError) {
+      setState((current) => ({ ...current, status: "error", message: dateRangeError }));
+      return;
+    }
     setState((current) => ({ ...current, status: "loading", message: "正在生成 CSV 文件..." }));
     try {
       const blob = await readCsvBlob();
@@ -427,7 +517,7 @@ export function ExportManagement() {
       link.remove();
       URL.revokeObjectURL(url);
       setState((current) => ({ ...current, status: "success", message: "CSV 文件已开始下载并记入审计。" }));
-      void refreshHistory();
+      await refreshHistory();
     } catch (error) {
       setState((current) => ({
         ...current,
@@ -451,11 +541,41 @@ export function ExportManagement() {
         </div>
       </PageHeader>
 
+      {capabilitiesLoading ? (
+        <div className="status" role="status">正在核验当前账号的导出权限范围...</div>
+      ) : null}
+
+      {!capabilitiesLoading && !canExportRawTables ? (
+        <section className="guidanceBox" aria-label="研究成员导出范围说明">
+          <div className="sectionTitleRow">
+            <div>
+              <h2>当前账号权限范围：聚合摘要与只读目录</h2>
+              <p className="rdScopeFootnote">
+                原始数据宽表与脱敏自由文本导出仅面向项目管理员开放；研究成员可直接导出脱敏聚合分析摘要，或前往在线分析任务导出合成聚合产物。
+              </p>
+            </div>
+            <span className="countBadge">
+              当前角色：{capabilities?.formal_role === "supervisor" ? "督导" : "研究员"}
+            </span>
+          </div>
+          <div className="dashboardActions" style={{ marginTop: "12px" }}>
+            <a className="secondaryButton" href="/research/analysis">
+              前往在线分析任务导出产物
+            </a>
+            <a className="secondaryButton" href="/research/benchmarks">
+              前往离线基准与群体网络
+            </a>
+          </div>
+        </section>
+      ) : null}
+
+      {!capabilitiesLoading && canExportRawTables ? (
+        <>
       <section className="guidanceBox" aria-label="科研宽表与脱敏文本导出">
         <div className="sectionTitleRow">
           <div>
             <h2>科研宽表与脱敏文本导出</h2>
-            <p className="rdScopeFootnote">适用于 SPSS、R 与 Excel 直接统计分析，支持 CSV 与 JSON 双格式。</p>
+            <p className="rdScopeFootnote">适用于 SPSS、R 与 Excel 直接统计分析，支持 CSV 与 JSON 双格式及日期区间筛选。</p>
           </div>
           <span className="countBadge">{activeResearchMeta.label}</span>
         </div>
@@ -574,6 +694,26 @@ export function ExportManagement() {
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
               <label className="tokenField">
+                开始日期（可选）
+                <input
+                  type="date"
+                  value={researchDateFrom}
+                  onChange={(event) => setResearchDateFrom(event.target.value)}
+                />
+              </label>
+
+              <label className="tokenField">
+                结束日期（可选）
+                <input
+                  type="date"
+                  value={researchDateTo}
+                  onChange={(event) => setResearchDateTo(event.target.value)}
+                />
+              </label>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
+              <label className="tokenField">
                 导出上限（{activeResearchMeta.unit}）
                 <select value={researchLimit} onChange={(event) => setResearchLimit(Number(event.target.value))}>
                   {RESEARCH_EXPORT_LIMITS.map((limitValue) => (
@@ -642,7 +782,11 @@ export function ExportManagement() {
             </div>
             <div className="detailContent">
               <DetailRow label="导出类型" value={activeResearchMeta.label} />
-              <DetailRow label="认证方式" value="当前已登录的研究账号" />
+              <DetailRow label="认证方式" value="当前已登录的管理员账号" />
+              <DetailRow
+                label="日期筛选"
+                value={researchDateFrom || researchDateTo ? `${researchDateFrom || "不限"} 至 ${researchDateTo || "不限"}` : "全部时间"}
+              />
               <DetailRow label="隐私脱敏口径" value={researchType === "texts" ? "自动遮盖联系方式与证件号，需人工二次核查" : "默认匿名化，不含自由原文"} />
               {researchCatalogNote ? <p className="muted">{researchCatalogNote}</p> : null}
               <section className="guidanceBox" aria-label="科研预览内容">
@@ -650,7 +794,11 @@ export function ExportManagement() {
                 {researchState.previewText ? (
                   <pre className="csvPreview">{researchState.previewText}</pre>
                 ) : (
-                  <p>点击「预览前几行」可先核对表头与脱敏字段结构，确认后再下载文件。</p>
+                  <p>
+                    {researchState.status === "success"
+                      ? "当前筛选条件下暂无可导出的数据行，可调整日期区间或筛选条件后重新预览。"
+                      : "点击「预览前几行」可先核对表头与脱敏字段结构，确认后再下载文件。"}
+                  </p>
                 )}
               </section>
             </div>
@@ -662,7 +810,7 @@ export function ExportManagement() {
         <div className="sectionTitleRow">
           <div>
             <h2>常规业务数据表导出</h2>
-            <p className="rdScopeFootnote">按模块导出目标、情绪记录、练习打卡、周报或变量词典 CSV。</p>
+            <p className="rdScopeFootnote">按模块与可选日期区间导出目标、情绪记录、练习打卡、周报或变量词典 CSV。</p>
           </div>
           <span className="countBadge">共 {ADMIN_EXPORT_TYPES.length} 类</span>
         </div>
@@ -685,6 +833,28 @@ export function ExportManagement() {
             </label>
 
             <p className="muted">{selectedNote}</p>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
+              <label className="tokenField">
+                开始日期（可选）
+                <input
+                  type="date"
+                  value={canFilterByDate ? dateFrom : ""}
+                  disabled={!canFilterByDate}
+                  onChange={(event) => setDateFrom(event.target.value)}
+                />
+              </label>
+
+              <label className="tokenField">
+                结束日期（可选）
+                <input
+                  type="date"
+                  value={canFilterByDate ? dateTo : ""}
+                  disabled={!canFilterByDate}
+                  onChange={(event) => setDateTo(event.target.value)}
+                />
+              </label>
+            </div>
 
             <label className="tokenField">
               按参与者编号筛选（可选）
@@ -737,18 +907,67 @@ export function ExportManagement() {
             </div>
             <div className="detailContent">
               <DetailRow label="数据表" value={EXPORT_TYPE_LABELS[exportType] || exportType} />
+              <DetailRow
+                label="日期筛选"
+                value={canFilterByDate && (dateFrom || dateTo) ? `${dateFrom || "不限"} 至 ${dateTo || "不限"}` : "全部时间"}
+              />
               <DetailRow label="说明" value={selectedNote} />
               <section className="guidanceBox" aria-label="CSV 预览">
                 <h4>前 7 行脱敏预览</h4>
                 {state.previewText ? (
                   <pre className="csvPreview">{state.previewText}</pre>
                 ) : (
-                  <p>点击「预览 CSV」查看字段结构；自由文本字段在预览中自动隐藏。</p>
+                  <p>
+                    {state.status === "success"
+                      ? "当前筛选条件下暂无可导出记录，可调整日期区间或更换数据表类型后重试。"
+                      : "点击「预览 CSV」查看字段结构；自由文本字段在预览中自动隐藏。"}
+                  </p>
                 )}
               </section>
             </div>
           </section>
         </div>
+      </section>
+        </>
+      ) : null}
+
+      <section className="guidanceBox" aria-label="脱敏离线文本分析聚合摘要导出" style={{ marginTop: "20px" }}>
+        <div className="sectionTitleRow">
+          <div>
+            <h2>脱敏离线文本分析聚合摘要导出</h2>
+            <p className="rdScopeFootnote">面向全部授权研究成员，仅含去标识化统计汇总，不含任何个人或自由文本原文。</p>
+          </div>
+          <span className="countBadge">JSON 聚合摘要</span>
+        </div>
+
+        <div className={`status compact ${textSummaryStatus}`} style={{ marginTop: "10px" }}>
+          {textSummaryMessage}
+        </div>
+
+        <div className="dashboardActions exportActions" style={{ marginTop: "12px" }}>
+          <button
+            className="secondaryButton"
+            type="button"
+            onClick={() => void refreshTextSummary()}
+            disabled={textSummaryStatus === "loading"}
+          >
+            {textSummaryStatus === "loading" ? "读取中..." : "刷新聚合摘要"}
+          </button>
+          <button
+            className="primaryButton"
+            type="button"
+            onClick={downloadTextSummaryJson}
+            disabled={!textSummary || textSummaryStatus === "loading"}
+          >
+            导出聚合摘要 JSON
+          </button>
+        </div>
+
+        {textSummary ? (
+          <pre className="csvPreview" style={{ marginTop: "12px" }}>
+            {JSON.stringify(textSummary, null, 2).slice(0, 2000)}
+          </pre>
+        ) : null}
       </section>
 
       {exportHistory ? (

@@ -1019,7 +1019,7 @@ export class SafeHomeApiClient {
     return this.requestData(this.withQuery("/api/weekly-reports", params));
   }
 
-  buildAdminExportUrl(params: { type?: string; user_id?: string; module_type?: string; confirm_high_risk?: boolean } = {}): string {
+  buildAdminExportUrl(params: { type?: string; user_id?: string; module_type?: string; date_from?: string; date_to?: string; confirm_high_risk?: boolean } = {}): string {
     return this.absoluteUrl(this.withQuery(API_ENDPOINTS.adminExport, params));
   }
 
@@ -1058,6 +1058,8 @@ export class SafeHomeApiClient {
     type?: string;
     user_id?: string;
     module_type?: string;
+    date_from?: string;
+    date_to?: string;
     confirm_high_risk?: boolean;
   }): Promise<Blob> {
     const authToken = getToken();
@@ -1067,6 +1069,8 @@ export class SafeHomeApiClient {
           type: params.type,
           user_id: params.user_id,
           module_type: params.module_type,
+          date_from: params.date_from,
+          date_to: params.date_to,
           confirm_high_risk: params.confirm_high_risk ? "true" : undefined,
         }),
       ),
