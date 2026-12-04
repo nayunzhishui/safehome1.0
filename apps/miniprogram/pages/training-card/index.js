@@ -11,6 +11,7 @@ const {
   isPendingClinicalCard,
   MICRO_EXPERIMENT_OPTIONS,
   SAFE_EXPERIMENT_OPTIONS,
+  CUSTOM_SAFE_EXPERIMENT_ID,
   PIE_PRESET_ROLES,
   PIE_SLICE_COLORS,
   PIE_INITIAL_NOW,
@@ -32,6 +33,8 @@ const {
   saveLatestThought,
   loadPracticeLogs,
   appendPracticeLog,
+  filterExperimentLogs,
+  saveExperimentLogActual,
   loadPieSnapshots,
   savePieSnapshot,
 } = require("../../utils/perfectionismFlow");
@@ -230,6 +233,7 @@ Page({
     userEditedRefereeThought: false,
     userEditedFriendComfort: false,
     activeWorkshop: "referee", // referee | pie | experiment | up
+    guideStripExpanded: false,
     currentGuide: WORKSHOP_GUIDES.referee,
     currentGuideVideoUrl: "",
     guidedTitle: "给耳边的“育儿裁判”调小音量",
@@ -273,6 +277,9 @@ Page({
     // 3. 微瑕小实验
     safeExperimentOptions: initialStageProfile.safeExperiments,
     selectedSafeExpId: initialStageProfile.safeExperiments[0].id,
+    customSafeExpLabel: "",
+    recentExperimentLogs: [],
+    editingExperimentLogId: "",
     worryScore: 7,
     afterWorryScore: 0,
     afterWorrySet: false,
@@ -292,11 +299,11 @@ Page({
     breathLeft: 30,
     breathPhaseKind: "", // "" | "inhale" | "exhale"
     breathPhaseText: "准备开始",
-    friendComfortText: "你今天已经撑了一整天了，刚才急了一下，不代表你不是好妈妈。",
+    friendComfortText: "你今天已经撑了一整天了，刚才急了一下，不代表你不是好家长。",
     flippedToSelf: false,
     flipTransitioning: false,
     selfNoticeText: "",
-    selfCommonText: "很多正在带娃的妈妈，累到傍晚也会绷不住。",
+    selfCommonText: "很多正在带娃的家长，累到傍晚也会绷不住。",
     selfKindText: "",
 
     // 统一写后温柔质检 / 危机引导 / 三段式即时回应
@@ -376,6 +383,7 @@ Page({
       currentGuide: WORKSHOP_GUIDES[workshop] || WORKSHOP_GUIDES.referee,
       refereeThought: initialThought,
       pieSnapshots: loadPieSnapshots(),
+      recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()),
     }, () => {
       if (this._disposed) return;
       if (isPerfectionismRoute) {
@@ -390,6 +398,7 @@ Page({
   },
 
   onShow() {
+    this.setData({ recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()) });
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
     if (this.data.perfectionismGuidedMode && isLoggedIn()) {
       this.syncPerfectionismFromCloud();
@@ -462,7 +471,12 @@ Page({
       worryScore: this.data.worryScore,
       afterWorrySet: this.data.afterWorrySet,
       afterWorryScore: this.data.afterWorryScore,
-      imperfectionList: logs.map((item) => ({ title: item.title || "", body: item.body || "", date: item.dateLabel || "" })),
+      imperfectionList: logs.map((item) => ({
+        ...(item.kind === "experiment" ? item : {}),
+        title: item.title || "",
+        body: item.body || "",
+        date: item.dateLabel || "",
+      })),
       repairRecords: this.data.selfKindText ? [{ kind_reply: this.data.selfKindText, temp: this.data.upTemp }] : [],
     });
   },
@@ -694,9 +708,15 @@ Page({
       experimentOptions: profile.microExperiments,
       selectedExperimentId: profile.microExperiments[0].id,
       safeExperimentOptions: profile.safeExperiments,
-      selectedSafeExpId: profile.safeExperiments[0].id,
-      worryText: profile.safeExperiments[0].worry,
     };
+    if (this.data.selectedSafeExpId !== CUSTOM_SAFE_EXPERIMENT_ID) {
+      patch.selectedSafeExpId = profile.safeExperiments[0].id;
+      patch.worryText = profile.safeExperiments[0].worry;
+      patch.editingExperimentLogId = "";
+      patch.afterWorrySet = false;
+      patch.afterWorryScore = 0;
+      patch.actualText = "";
+    }
     if (!this.data.userEditedRefereeThought) {
       patch.refereeThought = profile.refereeThought;
     }
@@ -716,6 +736,10 @@ Page({
   },
 
   /* ---------- 四套交互微练切换 ---------- */
+  toggleGuideStrip() {
+    this.setData({ guideStripExpanded: !this.data.guideStripExpanded });
+  },
+
   switchWorkshop(event) {
     const raw = String(event.currentTarget.dataset.workshop || "referee").trim().toLowerCase();
     const workshop = raw === "cooling" ? "up" : raw;
@@ -729,6 +753,7 @@ Page({
     }
     this.setData({
       activeWorkshop: workshop,
+      guideStripExpanded: false,
       currentGuide: WORKSHOP_GUIDES[workshop] || WORKSHOP_GUIDES.referee,
       currentGuideVideoUrl: "",
       submittingFeedback: false,
@@ -1248,14 +1273,47 @@ Page({
   /* ---------- 微练 3：微瑕小实验 ---------- */
   selectSafeExperiment(event) {
     const id = event.currentTarget.dataset.id || "";
+    if (id === this.data.selectedSafeExpId) return;
     const options = Array.isArray(this.data.safeExperimentOptions) && this.data.safeExperimentOptions.length
       ? this.data.safeExperimentOptions
       : SAFE_EXPERIMENT_OPTIONS;
     const matched = options.find((item) => item.id === id);
-    if (!matched) return;
+    if (!matched && id !== CUSTOM_SAFE_EXPERIMENT_ID) return;
+    const isDefaultWorry = [...options, ...SAFE_EXPERIMENT_OPTIONS]
+      .some((item) => item.worry === this.data.worryText);
     this.setData({
       selectedSafeExpId: id,
-      worryText: matched.worry,
+      worryText: matched ? matched.worry : (isDefaultWorry ? "" : this.data.worryText),
+      editingExperimentLogId: "",
+      afterWorrySet: false,
+      afterWorryScore: 0,
+      actualText: "",
+      instantFeedbackMode: "",
+    });
+  },
+
+  onCustomSafeExpLabelInput(event) {
+    this.setData({ customSafeExpLabel: event.detail.value, instantFeedbackMode: "" });
+  },
+
+  editExperimentLogActual(event) {
+    if (this.data.submittingFeedback) return;
+    const record = filterExperimentLogs(loadPracticeLogs(), 10)
+      .find((item) => item.id === event.currentTarget.dataset.id);
+    if (!record) return;
+    this.selectChildStage({ currentTarget: { dataset: { stage: record.childStage || "all" } } });
+    this.setData({
+      editingExperimentLogId: record.id,
+      selectedSafeExpId: record.isCustomExperiment ? CUSTOM_SAFE_EXPERIMENT_ID : record.experimentId,
+      customSafeExpLabel: record.isCustomExperiment ? record.title : "",
+      worryScore: record.worryScore,
+      worryText: record.worryText || "",
+      afterWorrySet: Boolean(record.afterWorrySet),
+      afterWorryScore: record.afterWorryScore || 0,
+      actualText: record.actualText || "",
+      instantFeedbackMode: "",
+    }, () => {
+      wx.pageScrollTo({ selector: "#safe-experiment-form", duration: 0 });
     });
   },
 
@@ -1495,8 +1553,26 @@ Page({
       const expPool = Array.isArray(this.data.safeExperimentOptions) && this.data.safeExperimentOptions.length
         ? this.data.safeExperimentOptions
         : SAFE_EXPERIMENT_OPTIONS;
-      const chosen = expPool.find((item) => item.id === this.data.selectedSafeExpId) || expPool[0];
-      const text = [this.data.worryText, this.data.actualText].map((s) => String(s || "").trim()).filter(Boolean).join(" ");
+      const isCustomExperiment = this.data.selectedSafeExpId === CUSTOM_SAFE_EXPERIMENT_ID;
+      const chosen = isCustomExperiment
+        ? { id: CUSTOM_SAFE_EXPERIMENT_ID, label: String(this.data.customSafeExpLabel || "").trim() }
+        : (expPool.find((item) => item.id === this.data.selectedSafeExpId) || expPool[0]);
+      if (!chosen.label) return null;
+      const entry = {
+        kind: "experiment",
+        experimentId: chosen.id,
+        childStage: this.data.activeChildStage,
+        title: chosen.label,
+        isCustomExperiment,
+        worryScore: this.data.worryScore,
+        afterWorrySet: this.data.afterWorrySet,
+        afterWorryScore: this.data.afterWorryScore,
+        worryText: this.data.worryText,
+        actualText: this.data.actualText,
+      };
+      const editingId = this.data.editingExperimentLogId;
+      const text = [isCustomExperiment ? chosen.label : "", entry.worryText, entry.actualText]
+        .map((value) => String(value || "").trim()).filter(Boolean).join(" ");
       return {
         text: text || chosen.label,
         hasUserFreeText: Boolean(text),
@@ -1505,9 +1581,14 @@ Page({
         thought: this.data.worryText,
         behavior: this.data.actualText || chosen.label,
         saveLocal: () => {
-          appendPracticeLog({
-            title: chosen.label,
-            body: `担心 ${this.data.worryScore} → 实际 ${this.data.afterWorrySet ? this.data.afterWorryScore : "待补"}：${this.data.worryText || "未填"} / ${this.data.actualText || "待补充"}`,
+          const record = editingId ? saveExperimentLogActual(editingId, entry) : appendPracticeLog(entry);
+          if (!record) {
+            wx.showToast({ title: "这条记录已不在近期记录中，请重新选择", icon: "none" });
+            return false;
+          }
+          this.setData({
+            recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()),
+            editingExperimentLogId: "",
           });
         },
       };
@@ -1537,8 +1618,13 @@ Page({
     const force = forceArg === true;
     if (this.data.submittingFeedback || this._disposed) return;
     const workshop = this.data.activeWorkshop;
+    const session = captureAuthSession();
     const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     const payload = this.buildWorkshopSubmissionPayload();
+    if (!payload) {
+      wx.showToast({ title: "请先写一件安全低后果小事", icon: "none" });
+      return;
+    }
     this.setData({ submittingFeedback: true });
 
     try {
@@ -1550,7 +1636,7 @@ Page({
         thought: payload.thought,
         behavior: payload.behavior,
       });
-      if (this._disposed || reqId !== this._feedbackReqId || this.data.activeWorkshop !== workshop) return;
+      if (this._disposed || reqId !== this._feedbackReqId || this.data.activeWorkshop !== workshop || !isCurrentAuthSession(session)) return;
 
       if (review.crisisIntercept && review.safetyGuidance) {
         this.setData({
@@ -1569,7 +1655,7 @@ Page({
         return;
       }
 
-      payload.saveLocal();
+      if (payload.saveLocal() === false) return;
       this.schedulePerfectionismSync();
       this.setData({
         instantFeedbackMode: "feedback",

@@ -82,8 +82,12 @@
       >先降温再写</button>
     </view>
 
-    <!-- 统一伴随短片与写法导览条 -->
-    <companion-guide-strip
+    <button class="pp-guide-toggle pp-guide-strip-toggle" aria-expanded="{{guideStripExpanded}}" bindtap="toggleGuideStrip">
+      <text class="p3-body pp-guide-toggle__copy">查看 1 分钟做法与写法示例</text>
+      <text class="pp-guide-toggle__action">{{guideStripExpanded ? '收起' : '展开'}}</text>
+    </button>
+    <block wx:if="{{guideStripExpanded}}">
+      <companion-guide-strip
       explainer-id="{{currentGuide.explainerId}}"
       video-url="{{currentGuideVideoUrl}}"
       title="{{currentGuide.title}}"
@@ -93,7 +97,8 @@
       vague-example="{{currentGuide.vague}}"
       good-example="{{currentGuide.concrete}}"
       dismiss-label="{{currentGuide.dismissLabel}}"
-    />
+      />
+    </block>
 
     <!-- 微练 1：内在裁判调音台 -->
     <block wx:if="{{activeWorkshop === 'referee'}}">
@@ -363,7 +368,7 @@
 
     <!-- 微练 3：微瑕小实验 -->
     <block wx:elif="{{activeWorkshop === 'experiment'}}">
-      <view class="pp-practice-steps">
+      <view id="safe-experiment-form" class="pp-practice-steps">
         <safety-action-row marker="1" title="选一件安全低后果小事" text="不触碰安全和基本照护，只选一件小瑕疵来观察。" show-divider="{{false}}" />
         <view class="pp-options" role="radiogroup" aria-label="安全微瑕实验清单">
           <button
@@ -383,7 +388,36 @@
             />
             <text class="pp-option-row__label">{{item.label}}</text>
           </button>
+          <button
+            class="pp-option-row {{selectedSafeExpId === 'custom_safe_exp' ? 'pp-option-row--selected' : ''}}"
+            role="radio"
+            aria-checked="{{selectedSafeExpId === 'custom_safe_exp'}}"
+            data-id="custom_safe_exp"
+            bindtap="selectSafeExperiment"
+          >
+            <image
+              class="pp-option-row__radio"
+              src="{{selectedSafeExpId === 'custom_safe_exp' ? '/assets/icons/p3/radio-20-selected.svg' : '/assets/icons/p3/radio-20-default.svg'}}"
+              mode="aspectFit"
+              aria-hidden="true"
+            />
+            <text class="pp-option-row__label">自己写一件低后果小事</text>
+          </button>
         </view>
+
+        <view wx:if="{{selectedSafeExpId === 'custom_safe_exp'}}" class="pp-experiment-custom">
+          <text class="p3-body">你想试的一件低后果小事</text>
+          <input
+            class="p3-field__input pp-experiment-input"
+            aria-label="你想试的一件低后果小事"
+            value="{{customSafeExpLabel}}"
+            placeholder="例如：朋友圈配文只看一遍直接发"
+            placeholder-class="p3-field__placeholder"
+            maxlength="60"
+            bindinput="onCustomSafeExpLabelInput"
+          />
+        </view>
+        <text wx:if="{{editingExperimentLogId}}" class="p3-body">正在补填已保存的实验，保存后更新原记录。</text>
 
         <view class="pp-practice-step pp-practice-step--spaced">
           <safety-action-row marker="2" title="记下事前担心与事后感受" text="先如实记下此刻有多担心，做完后再回头补事后刻度。" show-divider="{{false}}" />
@@ -434,6 +468,15 @@
       <view class="p3-notice p3-notice--warm">
         <text class="p3-notice__title">安全红线提示</text>
         <text class="p3-notice__body">孩子的安全、按时接送、医疗与基本照护、答应过的约定与重要考试，不在微瑕实验范围内。</text>
+      </view>
+      <view wx:if="{{recentExperimentLogs.length}}" class="pp-experiment-recent" role="region" aria-label="近期微瑕实验">
+        <text class="p3-body" role="heading" aria-level="2">近期微瑕实验</text>
+        <view wx:for="{{recentExperimentLogs}}" wx:key="id" class="pp-experiment-log">
+          <text class="p3-meta">{{item.dateLabel}}</text>
+          <text class="p3-body">{{item.title}}</text>
+          <text class="p3-body">{{item.body}}</text>
+          <button class="pp-experiment-refill" data-id="{{item.id}}" disabled="{{submittingFeedback}}" bindtap="editExperimentLogActual">回填事后感受</button>
+        </view>
       </view>
     </block>
 

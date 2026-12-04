@@ -1,7 +1,9 @@
 """Round-three mini-program behavior and consumer API contracts."""
 
 import importlib
+import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -45,6 +47,12 @@ const api = {
   createEmotionThermometer: async () => ({}), createDiary: async () => ({}),
   postPeerResonance: async () => ({}),
 };
+const perfectionismModule = {exports: {}};
+vm.runInNewContext(fs.readFileSync('apps/miniprogram/utils/perfectionismFlow.js', 'utf8'), {
+  module: perfectionismModule, wx, Date,
+  require(name) { assert.equal(name, './authGuard'); return auth; },
+});
+const perfectionismFlow = perfectionismModule.exports;
 function loadPage(relative) {
   const filename = path.resolve('apps/miniprogram', relative);
   const nativeRequire = createRequire(filename);
@@ -58,6 +66,7 @@ function loadPage(relative) {
     require(name) {
       if (name.endsWith('/services/api')) return {createSafeHomeApi: () => api};
       if (name.endsWith('/utils/authGuard')) return auth;
+      if (name.endsWith('/utils/perfectionismFlow')) return perfectionismFlow;
       if (name.endsWith('/utils/safetyState')) return safety;
       if (name.endsWith('/utils/greeting')) return {buildGreeting: () => ({})};
       if (name.endsWith('/utils/nav-metrics')) return {navMetrics: () => ({navBottom: 0})};
@@ -99,6 +108,231 @@ function home() {
 
 
 NODE_CASES = {
+    "experiment_feedback_checks": r"""
+login('alice');
+const page = loadPage('pages/training-card/index.js');
+page.data.activeWorkshop = 'experiment';
+page.selectSafeExperiment({currentTarget: {dataset: {id: 'custom_safe_exp'}}});
+page.data.customSafeExpLabel = '自己的便笺不再重新誊写';
+api.evaluateWritingFeedback = async () => ({quality_check: {needs_gentle_followup: true}});
+await page.completePerfectionismPractice();
+assert.equal(page.data.instantFeedbackMode, 'quality');
+assert.equal(page.data.recentExperimentLogs.length, 0);
+await page.completePerfectionismPractice(true);
+assert.equal(page.data.recentExperimentLogs.length, 1);
+const previousCount = perfectionismFlow.loadPracticeLogs().length;
+page.data.customSafeExpLabel = '我想自杀';
+api.evaluateWritingFeedback = async () => ({});
+await page.completePerfectionismPractice(true);
+assert.equal(page.data.instantFeedbackMode, 'crisis');
+assert.equal(perfectionismFlow.loadPracticeLogs().length, previousCount);
+""",
+    "experiment_custom_submission": r"""
+login('alice');
+const requests = []; const toasts = [];
+wx.showToast = value => toasts.push(value);
+api.evaluateWritingFeedback = async request => { requests.push(request); return {}; };
+const page = loadPage('pages/training-card/index.js');
+page.data.activeWorkshop = 'experiment';
+page.selectSafeExperiment({currentTarget: {dataset: {id: 'custom_safe_exp'}}});
+for (const label of ['', '   ', String.fromCharCode(9, 10)]) {
+  page.data.customSafeExpLabel = label;
+  assert.equal(page.buildWorkshopSubmissionPayload(), null);
+  await page.completePerfectionismPractice(true);
+  assert.equal(requests.length, 0);
+  assert.equal(toasts.at(-1).title, '请先写一件安全低后果小事');
+  assert.equal(toasts.at(-1).icon, 'none');
+  assert.equal(page.data.submittingFeedback, false);
+}
+page.data.customSafeExpLabel = '  朋友圈配文只看一遍直接发  ';
+page.data.worryScore = 6;
+page.data.worryText = '担心有个错别字会被朋友笑话';
+await page.completePerfectionismPractice();
+assert.equal(requests.length, 1);
+assert.ok(requests[0].text.includes('朋友圈配文只看一遍直接发'));
+assert.equal(page.data.instantFeedbackMode, 'feedback');
+const record = page.data.recentExperimentLogs[0];
+assert.equal(record.title, '朋友圈配文只看一遍直接发');
+assert.equal(record.kind, 'experiment');
+assert.equal(record.experimentId, 'custom_safe_exp');
+assert.equal(record.isCustomExperiment, true);
+assert.equal(record.worryScore, 6);
+assert.equal(record.afterWorrySet, false);
+assert.equal(record.actualText, '');
+assert.match(record.body, /待补/);
+const cloud = page.buildCurrentCloudPayload();
+assert.deepEqual(Object.keys(cloud).sort(), ['imperfection_list', 'judge_scales', 'repair_records', 'self_check_grid', 'value_weights']);
+assert.equal(cloud.imperfection_list[0].title, record.title);
+assert.equal(cloud.imperfection_list[0].isCustomExperiment, true);
+assert.equal(cloud.imperfection_list[0].worryText, record.worryText);
+assert.equal(cloud.judge_scales.worry_before, 6);
+assert.equal(cloud.judge_scales.worry_after, undefined);
+const legacyCloudRecord = cloud.imperfection_list.find(item => !item.kind);
+assert.deepEqual(Object.keys(legacyCloudRecord).sort(), ['body', 'date', 'title']);
+""",
+    "experiment_refill_and_recent": r"""
+login('alice');
+wx.pageScrollTo = options => assert.equal(options.selector, '#safe-experiment-form');
+api.evaluateWritingFeedback = async () => ({});
+const page = loadPage('pages/training-card/index.js');
+page.data.activeWorkshop = 'experiment';
+page.selectChildStage({currentTarget: {dataset: {stage: 'primary'}}});
+page.buildWorkshopSubmissionPayload().saveLocal();
+const preset = page.data.recentExperimentLogs[0];
+assert.equal(preset.isCustomExperiment, false);
+page.selectSafeExperiment({currentTarget: {dataset: {id: 'custom_safe_exp'}}});
+for (const label of ['便笺留一处涂改', '靠垫不必摆齐', '照片不再反复挑选']) {
+  page.data.customSafeExpLabel = label;
+  page.buildWorkshopSubmissionPayload().saveLocal();
+}
+assert.equal(page.data.recentExperimentLogs.length, 3);
+assert.equal(page.data.recentExperimentLogs[0].title, '照片不再反复挑选');
+const record = page.data.recentExperimentLogs[1];
+page.selectChildStage({currentTarget: {dataset: {stage: 'teen'}}});
+page.editExperimentLogActual({currentTarget: {dataset: {id: record.id}}});
+assert.equal(page.data.activeChildStage, 'primary');
+assert.equal(page.data.selectedSafeExpId, 'custom_safe_exp');
+assert.equal(page.data.customSafeExpLabel, record.title);
+assert.equal(page.data.editingExperimentLogId, record.id);
+assert.equal(page.data.worryScore, record.worryScore);
+page.onAfterWorryScoreChange({detail: {value: 0}});
+page.onActualTextInput({detail: {value: '靠垫歪一点也没有影响聊天'}});
+const count = perfectionismFlow.loadPracticeLogs().length;
+await page.completePerfectionismPractice(true);
+assert.equal(perfectionismFlow.loadPracticeLogs().length, count);
+const updated = perfectionismFlow.loadPracticeLogs().find(item => item.id === record.id);
+assert.equal(updated.afterWorrySet, true);
+assert.equal(updated.afterWorryScore, 0);
+assert.equal(updated.title, record.title);
+assert.equal(updated.dateLabel, record.dateLabel);
+assert.match(updated.body, /实际 0/);
+assert.equal(page.data.editingExperimentLogId, '');
+assert.equal(page.buildCurrentCloudPayload().judge_scales.worry_after, 0);
+page.editExperimentLogActual({currentTarget: {dataset: {id: preset.id}}});
+assert.equal(page.data.selectedSafeExpId, preset.experimentId);
+assert.equal(page.buildWorkshopSubmissionPayload().behavior, preset.title);
+""",
+    "experiment_account_isolation": r"""
+const flow = perfectionismFlow;
+login('alice');
+const record = flow.appendPracticeLog({kind: 'experiment', title: '便笺留涂改', isCustomExperiment: true, worryScore: 4});
+login('bob');
+assert.equal(flow.filterExperimentLogs(flow.loadPracticeLogs()).length, 0);
+assert.equal(flow.saveExperimentLogActual(record.id, {actualText: '不应该写入'}), null);
+login('alice');
+assert.equal(flow.loadPracticeLogs()[0].actualText, '');
+let finish;
+api.evaluateWritingFeedback = () => new Promise(resolve => { finish = resolve; });
+const page = loadPage('pages/training-card/index.js');
+page.data.activeWorkshop = 'experiment';
+page.selectSafeExperiment({currentTarget: {dataset: {id: 'custom_safe_exp'}}});
+page.data.customSafeExpLabel = '照片不反复挑选';
+const pending = page.completePerfectionismPractice(true);
+login('bob'); finish({}); await pending;
+assert.equal(flow.filterExperimentLogs(flow.loadPracticeLogs()).length, 0);
+login('alice'); assert.equal(flow.filterExperimentLogs(flow.loadPracticeLogs()).length, 1);
+storage.delete('auth_token'); storage.delete('auth_user');
+storage.set('safehome:perfectionismPracticeLogs', [{id: 'legacy', title: '旧格式', body: '原内容'}]);
+assert.equal(flow.loadPracticeLogs()[0].id, 'legacy');
+login('bob');
+assert.equal(flow.loadPracticeLogs().some(item => item.id === 'legacy'), false);
+""",
+    "experiment_presets": r"""
+const flow = perfectionismFlow;
+assert.equal(flow.CUSTOM_SAFE_EXPERIMENT_ID, 'custom_safe_exp');
+const previousIds = {
+  all: ['all_wechat', 'all_livingroom', 'all_meal', 'all_repair'],
+  preschool: ['pre_toy', 'pre_book', 'pre_meal', 'pre_handoff'],
+  primary: ['pri_handwriting', 'pri_group', 'pri_plan', 'pri_repair'],
+  teen: ['teen_desk', 'teen_one_sentence', 'teen_chat', 'teen_repair'],
+};
+const pools = [flow.SAFE_EXPERIMENT_OPTIONS];
+for (const [stage, ids] of Object.entries(previousIds)) {
+  const options = flow.getChildStageProfile(stage).safeExperiments;
+  assert.ok(ids.every(id => options.some(item => item.id === id)));
+  pools.push(options);
+}
+assert.ok(['wechat', 'livingroom', 'meal', 'stain', 'repair'].every(id => pools[0].some(item => item.id === id)));
+for (const options of pools) {
+  assert.equal(options.length, 6);
+  assert.equal(new Set(options.map(item => item.id)).size, 6);
+  for (const item of options) {
+    assert.deepEqual(Object.keys(item).sort(), ['id', 'label', 'worry']);
+    assert.ok(item.id && item.label && item.worry);
+    assert.notEqual(item.id, flow.CUSTOM_SAFE_EXPERIMENT_ID);
+  }
+}
+""",
+    "experiment_log_helpers": r"""
+const flow = perfectionismFlow;
+const legacy = {id: 'legacy', title: '旧格式练习', body: '原来的回看内容'};
+const records = [legacy, ...[4, 3, 2, 1].map(id => ({
+  id: String(id), kind: 'experiment', title: '随手便笺', dateLabel: '12 月 4 日',
+  isCustomExperiment: true, worryScore: 7, worryText: '怕写得不好', afterWorrySet: false,
+  afterWorryScore: 0, actualText: '', body: '原内容',
+}))];
+const before = JSON.stringify(records);
+assert.equal(flow.filterExperimentLogs(null).length, 0);
+assert.deepEqual(Array.from(flow.filterExperimentLogs(records), item => item.id), ['4', '3', '2']);
+const updated = flow.updateExperimentLogActual(records, '3', {actualText: '照样能看懂', afterWorrySet: true, afterWorryScore: 0});
+assert.equal(JSON.stringify(records), before);
+assert.strictEqual(updated[0], legacy);
+assert.equal(updated[2].title, records[2].title);
+assert.equal(updated[2].worryScore, 7);
+assert.equal(updated[2].afterWorryScore, 0);
+assert.match(updated[2].body, /实际 0/);
+assert.match(updated[2].body, /照样能看懂/);
+const merged = flow.mergeCloudAndLocalState({imperfection_list: [records[2], legacy]}, {imperfection_list: [updated[2]]});
+assert.equal(merged.imperfection_list.length, 2);
+assert.equal(merged.imperfection_list[0].actualText, '照样能看懂');
+assert.equal(merged.imperfection_list[1].body, legacy.body);
+assert.equal(flow.updateExperimentLogActual(null, 'missing', {}).length, 0);
+login('alice');
+storage.set(flow.scopedStorageKey('safehome:perfectionismPracticeLogs'), [legacy]);
+const first = flow.appendPracticeLog(records[1]);
+const second = flow.appendPracticeLog(records[2]);
+assert.notEqual(first.id, second.id);
+assert.equal(flow.loadPracticeLogs().find(item => item.id === 'legacy').body, legacy.body);
+assert.equal(first.kind, 'experiment');
+assert.equal(first.isCustomExperiment, true);
+assert.equal(first.afterWorrySet, false);
+assert.match(first.body, /待补/);
+""",
+    "experiment_selection_and_guide": r"""
+const page = loadPage('pages/training-card/index.js');
+const choose = id => page.selectSafeExperiment({currentTarget: {dataset: {id}}});
+assert.equal(page.data.guideStripExpanded, false);
+assert.ok(page.data.friendComfortText.includes('好家长'));
+assert.ok(page.data.selfCommonText.includes('家长'));
+choose('custom_safe_exp');
+assert.equal(page.data.worryText, '');
+page.onCustomSafeExpLabelInput({detail: {value: '朋友圈配文只看一遍直接发'}});
+page.onWorryTextInput({detail: {value: '担心措辞不够好看'}});
+page.onAfterWorryScoreChange({detail: {value: 0}});
+page.onActualTextInput({detail: {value: '朋友照常回复了'}});
+for (const stage of ['preschool', 'primary', 'teen', 'all']) {
+  page.selectChildStage({currentTarget: {dataset: {stage}}});
+  assert.equal(page.data.selectedSafeExpId, 'custom_safe_exp');
+  assert.equal(page.data.customSafeExpLabel, '朋友圈配文只看一遍直接发');
+  assert.equal(page.data.worryText, '担心措辞不够好看');
+  assert.equal(page.data.actualText, '朋友照常回复了');
+  assert.equal(page.data.afterWorrySet, true);
+}
+const option = page.data.safeExperimentOptions[1];
+choose(option.id);
+assert.equal(page.data.worryText, option.worry);
+assert.equal(page.data.actualText, '');
+assert.equal(page.data.afterWorrySet, false);
+page.onWorryTextInput({detail: {value: '我自己写的担心'}});
+choose('custom_safe_exp');
+assert.equal(page.data.worryText, '我自己写的担心');
+assert.equal(page.data.customSafeExpLabel, '朋友圈配文只看一遍直接发');
+page.toggleGuideStrip(); assert.equal(page.data.guideStripExpanded, true);
+page.switchWorkshop({currentTarget: {dataset: {workshop: 'experiment'}}});
+assert.equal(page.data.guideStripExpanded, false);
+page.toggleGuideStrip(); page.toggleGuideStrip();
+assert.equal(page.data.guideStripExpanded, false);
+""",
     "p601_labels": r"""
 const assessment = loadPage('pages/assessment/index.js');
 assessment.data.activeAudience = 'all';
@@ -282,6 +516,60 @@ wx.request = options => options.success({statusCode: 403, data: {ok: false, erro
 await assert.rejects(client.phoneLogin({}), error => error.message === '手机号登录暂不可用，请使用微信或账号登录。');
 """,
 }
+
+
+def test_experiment_structured_cloud_roundtrip(app, owner):
+    script = NODE_HARNESS + r"""
+login('alice');
+const page = loadPage('pages/training-card/index.js');
+page.data.activeWorkshop = 'experiment';
+page.selectSafeExperiment({currentTarget: {dataset: {id: 'custom_safe_exp'}}});
+page.data.customSafeExpLabel = '便笺留一处涂改';
+page.data.worryText = '担心字迹不够整齐';
+page.data.actualText = '我照样看懂了便笺';
+page.data.afterWorrySet = true;
+page.data.afterWorryScore = 0;
+page.buildWorkshopSubmissionPayload().saveLocal();
+console.log(JSON.stringify(page.buildCurrentCloudPayload()));
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+    state = json.loads(result.stdout)
+    client = app.test_client()
+    saved = client.post("/api/perfectionism/state", headers=owner[1], json={"state": state, "expected_version": 0})
+    assert saved.status_code == 200, saved.get_json()
+    assert saved.get_json()["data"]["state"] == state
+    restored = client.get("/api/perfectionism/state", headers=owner[1]).get_json()["data"]["state"]
+    record = restored["imperfection_list"][0]
+    assert record["title"] == "便笺留一处涂改"
+    assert record["kind"] == "experiment"
+    assert record["isCustomExperiment"] is True
+    assert record["afterWorrySet"] is True
+    assert record["afterWorryScore"] == 0
+    assert record["actualText"] == "我照样看懂了便笺"
+
+
+def test_experiment_layout_contract():
+    page = ROOT / "apps/miniprogram/pages/training-card"
+    markup = (page / "index.wxml").read_text(encoding="utf-8")
+    styles = (page / "index.wxss").read_text(encoding="utf-8")
+    experiment = markup.split('<!-- 微练 3：微瑕小实验 -->', 1)[1].split('<!-- 微练 4：先降温再写 -->', 1)[0]
+    assert experiment.index('wx:for="{{safeExperimentOptions}}"') < experiment.index('data-id="custom_safe_exp"')
+    assert '''aria-checked="{{selectedSafeExpId === 'custom_safe_exp'}}"''' in experiment
+    assert '''wx:if="{{selectedSafeExpId === 'custom_safe_exp'}}"''' in experiment
+    custom_input = re.search(r'<input\s[^>]*value="{{customSafeExpLabel}}"[^>]*/>', experiment).group()
+    assert 'maxlength="60"' in custom_input
+    assert 'placeholder="例如：朋友圈配文只看一遍直接发"' in custom_input
+    assert 'bindinput="onCustomSafeExpLabelInput"' in custom_input
+    assert 'bindtap="editExperimentLogActual"' in experiment
+    assert 'wx:for="{{recentExperimentLogs}}"' in experiment
+    guide = re.search(r'<block wx:if="{{guideStripExpanded}}">(.*?)</block>', markup, re.S).group(1)
+    assert '<companion-guide-strip' in guide
+    assert 'aria-expanded="{{guideStripExpanded}}"' in markup
+    assert '查看 1 分钟做法与写法示例' in markup
+    for selector in ('.pp-guide-toggle', '.pp-experiment-input', '.pp-experiment-refill', '.pp-option-row'):
+        rule = re.search(re.escape(selector) + r'\s*{([^}]+)}', styles).group(1)
+        assert int(re.search(r'min-height:\s*(\d+)rpx', rule).group(1)) >= 88
 
 
 @pytest.mark.parametrize("case", NODE_CASES)

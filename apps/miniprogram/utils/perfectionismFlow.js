@@ -264,10 +264,12 @@ const CHILD_STAGE_PROFILES = {
       { id: "all_repair", label: "跟孩子说一句“刚才我有点急了，现在慢慢来”", worry: "担心：承认自己急了会让孩子觉得我没威信。" },
     ],
     safeExperiments: [
-      { id: "all_wechat", label: "家长群或工作消息只检查一遍就发，不反复重读", worry: "担心：漏了一个字，别人觉得我粗心不靠谱。" },
-      { id: "all_livingroom", label: "客厅留一点日常凌乱，等明天有精力再收", worry: "担心：看着乱，像把整个生活都搞砸了。" },
-      { id: "all_meal", label: "今晚晚饭不追求摆盘和花样，简单做两样家常菜", worry: "担心：家人觉得我今天不够用心。" },
+      { id: "all_wechat", label: "给朋友的日常问候只检查一遍就发，不反复重读", worry: "担心：漏了一个字，别人觉得我粗心不靠谱。" },
+      { id: "all_livingroom", label: "沙发靠垫不必摆齐，今晚保留随手放的样子", worry: "担心：看着乱，像把整个生活都搞砸了。" },
+      { id: "all_meal", label: "今晚照常准备饭菜，只省去装饰摆盘", worry: "担心：家人觉得我今天不够用心。" },
       { id: "all_repair", label: "跟孩子温和说一句“刚才我急了，我们重来一次”", worry: "担心：主动放软语气会让孩子不再听我的。" },
+      { id: "all_note", label: "自己的日常便笺有一处涂改，不重新誊写", worry: "担心：便笺不整齐，显得自己做事不认真。" },
+      { id: "all_photo", label: "给自己留一张日常照片，不反复挑选角度", worry: "担心：照片不够好看，这个瞬间就没记好。" },
     ],
   },
   preschool: {
@@ -287,10 +289,12 @@ const CHILD_STAGE_PROFILES = {
       { id: "pre_outfit", label: "明天出门让孩子穿自己挑的混搭衣服，不反复劝换", worry: "担心：出门遇到熟人，别人觉得我连穿衣都没打理好。" },
     ],
     safeExperiments: [
-      { id: "pre_toy", label: "客厅绘本角和玩具筐留一点凌乱，明早再一起收", worry: "担心：家里看着乱，说明我没把生活秩序带好。" },
+      { id: "pre_toy", label: "玩具收到筐里即可，不再按颜色排列", worry: "担心：玩具没有分类，说明我没把生活秩序带好。" },
       { id: "pre_book", label: "绘本共读跳过孩子没兴趣的几页，顺着聊五分钟就收尾", worry: "担心：没有按计划读满二十分钟，耽误了语言发展。" },
-      { id: "pre_meal", label: "今晚儿童餐不做多格造型摆盘，简单做一碗营养均衡的饭", worry: "担心：没做精致造型，孩子吃得少是我不够用心。" },
-      { id: "pre_handoff", label: "把睡前讲故事交给伴侣按他的方式做一次，自己去歇十五分钟", worry: "担心：伴侣带得不够细致，会把孩子入睡节奏打乱。" },
+      { id: "pre_meal", label: "照常准备孩子的饭菜，只不做卡通造型摆盘", worry: "担心：没做精致造型，显得我不够用心。" },
+      { id: "pre_handoff", label: "一起讲故事时，让伴侣用自己的声音演一个角色", worry: "担心：讲法和我不同，故事就不够生动。" },
+      { id: "pre_drawing", label: "亲子涂鸦画出线时，不擦掉重画", worry: "担心：画面不整齐，今天的活动就没做好。" },
+      { id: "pre_singing", label: "一起唱熟悉的儿歌时，唱错一句也继续唱", worry: "担心：唱得不准确，孩子会觉得我做得不好。" },
     ],
   },
   primary: {
@@ -311,9 +315,11 @@ const CHILD_STAGE_PROFILES = {
     ],
     safeExperiments: [
       { id: "pri_handwriting", label: "日常练习本里留下两处不够工整的字，不要求擦掉重写", worry: "担心：老师看到字迹不够漂亮，觉得家长在家没管严。" },
-      { id: "pri_group", label: "班级群接龙或回复只核对一遍就发出，不反复重读措辞", worry: "担心：格式有一点小错，在家长群里显得不够仔细。" },
-      { id: "pri_plan", label: "把今晚“必须八点半前全写完”改成先完成两项再歇五分钟", worry: "担心：时间表一松动，后面所有安排都会全盘失控。" },
+      { id: "pri_group", label: "在家长群分享一句日常趣事，只看一遍就发", worry: "担心：措辞不够漂亮，显得自己不够仔细。" },
+      { id: "pri_plan", label: "自己的晚间随手清单写好即可，不反复美化排版", worry: "担心：清单不够整齐，就像自己没有安排好生活。" },
       { id: "pri_repair", label: "作业拉扯后跟孩子说一句“刚才我催太急了，歇两分钟再看这一道”", worry: "担心：主动放软语气会让孩子更不把时间当回事。" },
+      { id: "pri_bookmark", label: "和孩子做一张自用书签，边缘略歪也保留下来", worry: "担心：书签不够精致，这次手工就白做了。" },
+      { id: "pri_bookshelf", label: "休闲读物放回书架即可，不再按高矮重排", worry: "担心：书架不够齐整，显得家里没有秩序。" },
     ],
   },
   teen: {
@@ -333,10 +339,12 @@ const CHILD_STAGE_PROFILES = {
       { id: "teen_dinner", label: "今晚餐桌上不主动提成绩或排名，只聊一件生活日常", worry: "担心：不趁吃饭提醒紧迫感，他会彻底松懈下来。" },
     ],
     safeExperiments: [
-      { id: "teen_desk", label: "容许孩子书桌保留一点自己的摆放方式，今晚不去替他规整", worry: "担心：看着乱心里堵，觉得他学习态度也不够端正。" },
-      { id: "teen_one_sentence", label: "提醒收手机或早睡只平静说一遍，不连续追问三遍", worry: "担心：只说一遍他当耳旁风，熬夜耽误明天听课。" },
+      { id: "teen_desk", label: "孩子书桌上的装饰按他喜欢的方式放，不替他对齐", worry: "担心：摆放不整齐，就显得生活没有秩序。" },
+      { id: "teen_one_sentence", label: "给孩子分享一句轻松的日常见闻，不反复润色措辞", worry: "担心：表达不够好，聊天就会冷场。" },
       { id: "teen_chat", label: "刻意留出一顿不谈学习进度的晚饭，只聊彼此轻松的见闻", worry: "担心：不抓住机会督促，进度一落千丈来不及补。" },
       { id: "teen_repair", label: "发消息或当面补一句“刚才我焦虑成绩话重了，其实是担心你太累”", worry: "担心：向青春期孩子解释自己的焦虑，以后更没法立规矩。" },
+      { id: "teen_doodle", label: "自己随手画的小涂鸦有一笔画歪，不重新画", worry: "担心：画得不够好，就没有留下来的价值。" },
+      { id: "teen_album", label: "家庭相册留一张表情自然的照片，不要求重拍", worry: "担心：照片没有人人都好看，回忆就记录得不够好。" },
     ],
   },
 };
@@ -369,12 +377,15 @@ const MICRO_EXPERIMENT_OPTIONS = [
   { id: "repair", label: "跟孩子说一句“刚才我急了”", worry: "担心：孩子会觉得我没威信。" },
 ];
 
+const CUSTOM_SAFE_EXPERIMENT_ID = "custom_safe_exp";
+
 const SAFE_EXPERIMENT_OPTIONS = [
-  { id: "wechat", label: "微信只检查一遍就发", worry: "担心漏字，对方觉得我不靠谱。" },
-  { id: "livingroom", label: "客厅留一点乱，今晚不急着收完", worry: "担心看着乱，像把生活搞砸了。" },
-  { id: "meal", label: "便当或晚饭不摆盘，简单做两样", worry: "担心家人觉得我今天敷衍。" },
-  { id: "stain", label: "衣服上留一点小污渍，不反复擦", worry: "担心别人觉得我邋遢。" },
+  { id: "wechat", label: "给朋友的日常问候只检查一遍就发", worry: "担心漏字，对方觉得我不靠谱。" },
+  { id: "livingroom", label: "沙发靠垫随手放好，不必摆齐", worry: "担心看着乱，像把生活搞砸了。" },
+  { id: "meal", label: "晚饭照常准备，只省去装饰摆盘", worry: "担心家人觉得我今天敷衍。" },
+  { id: "stain", label: "自己的干净衣服有一点褶皱，不反复熨平", worry: "担心别人觉得我邋遢。" },
   { id: "repair", label: "跟孩子说一句“刚才我急了”", worry: "担心孩子觉得我没威信。" },
+  { id: "note", label: "自己的日常便笺有一处涂改，不重新誊写", worry: "担心便笺不整齐，显得自己不认真。" },
 ];
 
 const PIE_PRESET_ROLES = [
@@ -633,6 +644,34 @@ function loadPracticeLogs() {
   return Array.isArray(saved) && saved.length ? saved : DEFAULT_PRACTICE_ENTRIES;
 }
 
+function filterExperimentLogs(logs, limit = 3) {
+  return (Array.isArray(logs) ? logs : [])
+    .filter((item) => item && item.kind === "experiment")
+    .slice(0, limit);
+}
+
+function formatExperimentLogBody(entry) {
+  return `担心 ${entry.worryScore} → 实际 ${entry.afterWorrySet ? entry.afterWorryScore : "待补"}：${entry.worryText || "未填"} / ${entry.actualText || "待补充"}`;
+}
+
+function updateExperimentLogActual(logs, id, changes) {
+  return (Array.isArray(logs) ? logs : []).map((item) => {
+    if (!item || item.kind !== "experiment" || item.id !== id) return item;
+    const record = { ...item, ...changes, id: item.id, dateLabel: item.dateLabel, kind: "experiment" };
+    record.body = formatExperimentLogBody(record);
+    return record;
+  });
+}
+
+function saveExperimentLogActual(id, changes) {
+  const existing = readScopedStorage(STORAGE_KEYS.practiceLogs, []);
+  const list = updateExperimentLogActual(existing, id, changes);
+  const record = list.find((item) => item && item.kind === "experiment" && item.id === id);
+  if (!record) return null;
+  writeScopedStorage(STORAGE_KEYS.practiceLogs, list);
+  return record;
+}
+
 function appendPracticeLog(entry) {
   const existing = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
   const list = Array.isArray(existing) ? existing.slice(0, 9) : DEFAULT_PRACTICE_ENTRIES.slice();
@@ -645,6 +684,25 @@ function appendPracticeLog(entry) {
     volumeFrom: entry.volumeFrom,
     volumeTo: entry.volumeTo,
   };
+  if (entry.kind === "experiment") {
+    Object.assign(record, {
+      kind: "experiment",
+      experimentId: entry.experimentId,
+      childStage: entry.childStage,
+      isCustomExperiment: Boolean(entry.isCustomExperiment),
+      worryScore: entry.worryScore,
+      afterWorrySet: Boolean(entry.afterWorrySet),
+      afterWorryScore: entry.afterWorryScore,
+      worryText: entry.worryText || "",
+      actualText: entry.actualText || "",
+    });
+    record.body = formatExperimentLogBody(record);
+  }
+  const baseId = record.id;
+  let suffix = 1;
+  while (list.some((item) => item && item.id === record.id)) {
+    record.id = `${baseId}-${suffix++}`;
+  }
   list.unshift(record);
   writeScopedStorage(STORAGE_KEYS.practiceLogs, list);
   return record;
@@ -984,7 +1042,9 @@ function mergeCloudAndLocalState(cloudState = {}, localState = {}) {
     const seen = new Set();
     const out = [];
     [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].forEach((item) => {
-      const key = typeof item === "string" ? item : JSON.stringify(item);
+      const key = item && item.kind === "experiment" && item.id
+        ? item.id
+        : (typeof item === "string" ? item : JSON.stringify(item));
       if (!seen.has(key)) {
         seen.add(key);
         out.push(item);
@@ -1105,6 +1165,7 @@ module.exports = {
   FEATURED_CARDS_FALLBACK,
   MICRO_EXPERIMENT_OPTIONS,
   SAFE_EXPERIMENT_OPTIONS,
+  CUSTOM_SAFE_EXPERIMENT_ID,
   PIE_PRESET_ROLES,
   PIE_SLICE_COLORS,
   PIE_INITIAL_NOW,
@@ -1134,6 +1195,9 @@ module.exports = {
   saveLatestThought,
   loadPracticeLogs,
   appendPracticeLog,
+  filterExperimentLogs,
+  updateExperimentLogActual,
+  saveExperimentLogActual,
   resolveRecurringQuote,
   loadPieSnapshots,
   savePieSnapshot,

@@ -325,6 +325,11 @@
   gap: 4rpx;
 }
 
+.pp-guide-strip-toggle {
+  padding: 16rpx 0;
+  background: transparent;
+}
+
 .pp-guide-toggle__action {
   flex: 0 0 auto;
   color: var(--p3-primary);
@@ -698,6 +703,33 @@
 }
 
 /* 微瑕实验两行对照 */
+.pp-experiment-custom,
+.pp-experiment-recent,
+.pp-experiment-log {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.pp-experiment-input {
+  min-height: 88rpx;
+}
+
+.pp-experiment-log {
+  padding: 24rpx 0;
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.pp-experiment-refill {
+  min-height: 88rpx;
+  padding: 16rpx 24rpx;
+  color: var(--p3-primary);
+  background: transparent;
+  font-size: 28rpx;
+  line-height: 44rpx;
+  white-space: normal;
+}
+
 .pp-compare-card {
   gap: 20rpx;
 }
