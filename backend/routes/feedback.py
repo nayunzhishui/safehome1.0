@@ -106,6 +106,13 @@ def _match_diary_training_rules(feedback_result: dict) -> list[dict]:
         if _matches_diary_training_rule(rule, feedback_result):
             normalized = _normalize_training_rule(rule, eligible_card_ids)
             if normalized is not None:
+                if (
+                    str(rule.get("rule_id") or "").startswith("diary_scene_fallback_")
+                    or "反馈规则没有命中时" in str(rule.get("reason") or "")
+                ):
+                    scene = str((feedback_result.get("emotion_overview") or {}).get("scene") or "").strip()
+                    scene_patterns = load_content_json("writing_feedback_lexicon.json").get("scene_pattern_by_scene", {})
+                    normalized["reason"] = scene_patterns.get(scene) or scene_patterns.get("其他", "")
                 matched_rules.append(normalized)
 
     return matched_rules[:1]

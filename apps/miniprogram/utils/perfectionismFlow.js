@@ -45,7 +45,7 @@ const SELF_CHECK_GRID_META = {
   openingTitle: "保留用心，松动完美",
   openingCopy: "想把孩子照顾好，本身是一份很珍贵的用心。下面 9 个画面不是给你打分，也不是给你贴“完美主义父母”标签；请只勾选最近让你觉得紧绷或消耗的日常瞬间，再选出 1–2 格作为本周最想松动的一小步。",
   focusPrompt: "不需要一次全改，先圈出此刻最耗神、最想先松动一点的 1–2 个格子。",
-  boundaryNotice: "本九宫格仅用于 L0 支持性评估准备与个人养育困扰聚焦，不计总分、不设切分区间、不划分父母类型，不构成心理诊断、治疗方案或危机干预。",
+  boundaryNotice: "这里用于梳理日常养育里最耗神的几个瞬间，帮助聚焦眼下最想松动的一小处。",
 };
 
 // 与 content/parenting_perfectionism_grid.json 的 cells 逐条同源对齐（1~9 格）。
@@ -395,7 +395,7 @@ const PIE_SLICE_COLORS = [
 ];
 
 const PIE_INITIAL_NOW = [
-  { id: "mother", label: "妈妈与养育", weight: 65, pct: 65, color: PIE_SLICE_COLORS[0] },
+  { id: "mother", label: "养育与陪伴", weight: 65, pct: 65, color: PIE_SLICE_COLORS[0] },
   { id: "work", label: "工作与事务", weight: 20, pct: 20, color: PIE_SLICE_COLORS[1] },
   { id: "rest", label: "身体与休息", weight: 15, pct: 15, color: PIE_SLICE_COLORS[3] },
 ];

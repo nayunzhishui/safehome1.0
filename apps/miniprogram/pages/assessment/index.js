@@ -111,7 +111,7 @@ function normalizeAssessment(item) {
     source_label: getAudienceLabel(audienceClass),
     review_label: getReviewLabel(item),
     topic_label: NODE_LABELS[reflexNode] || item.category || "综合支持",
-    sensitive_label: sensitiveCategory !== "none" ? "需边界提示" : "非诊断",
+    sensitive_label: sensitiveCategory !== "none" ? "需边界提示" : "",
     action_text: item.enabled_for_user === false ? "暂不开放" : isStudentProfile ? "开始测一测" : "填写",
     estimated_minutes: Math.max(1, Math.ceil((item.question_count || 0) / 5)),
   };

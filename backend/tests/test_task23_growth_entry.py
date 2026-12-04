@@ -142,5 +142,7 @@ def test_growth_entry_keeps_historical_urls_and_one_profile_entry():
     assert "researcher_feedback" not in unified_source and "researcher_feedback" not in unified_markup
     for label in ["记录与练习", "测评变化"]:
         assert label in unified_source or label in unified_markup
-    assert "不合成总分" in unified_markup
+    assert 'activeSection === \'activity\'' in unified_markup
+    assert 'wx:for="{{assessmentGroups}}" wx:key="worksheet_id"' in unified_markup
+    assert '<text class="p3-footnote">{{growth.boundary_notice}}</text>' in unified_markup
     assert 'bind:action="loadGrowth"' in unified_markup

@@ -65,14 +65,13 @@ MP_SKIP_SUBSTRINGS = (
     "node_modules",
     "miniprogram_npm",
     "generatedRiskRules.js",
-    "generatedTriageClusters.js",
 )
 
 FORBIDDEN_FREE_EMERGENCY = re.compile(
-    r"免费紧急求助|永久免费的?\s*(?:官方)?(?:紧急)?求助|永久免费|5\s*秒免费分诊|24\s*小时免费热线|免费热线"
+    r"免费紧急(?:求助|安全)?|免费拨打|免费安全红线|永久免费的?\s*(?:官方)?(?:紧急)?求助|永久免费|5\s*秒免费分诊|24\s*小时免费热线|免费热线"
 )
 FORBIDDEN_INTERNAL_JARGON = re.compile(
-    r"诚实进度说明|首批内测筹备中|均去识别化|镜映|模式命名|7\s*簇分诊|双端同步|Offline Research Lens|Operations pulse"
+    r"诚实进度说明|首批内测筹备中|均去识别化|镜映|模式命名|7\s*簇分诊|双端同步|Offline Research Lens|Operations pulse|L0\s*支持性评估|本九宫格"
 )
 FORBIDDEN_MP_REDIRECT = re.compile(
     r"在微信小程序.{0,20}测一测|去微信小程序|在小程序里完成自评"

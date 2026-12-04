@@ -72,14 +72,9 @@
       >
         <p3-group-row icon="leaf" title="{{item.title}}" subtitle="{{item.rowSubtitle}}" />
       </button>
-      <button class="feedback-row" aria-label="担心撑不住时，查看免费紧急安全指引" bindtap="openEmergencyGuide">
-        <p3-group-row icon="phone" icon-tone="warm" title="担心撑不住时" subtitle="查看免费紧急安全指引，按情况一键拨打官方热线" show-divider="{{false}}" />
+      <button class="feedback-row" aria-label="担心撑不住时，查看紧急求助安全指引" bindtap="openEmergencyGuide">
+        <p3-group-row icon="phone" icon-tone="warm" title="担心撑不住时" subtitle="查看紧急求助安全指引，按情况一键拨打官方热线" show-divider="{{false}}" />
       </button>
-    </view>
-
-    <view class="p3-notice">
-      <text class="p3-notice__title">怎样理解这份反馈</text>
-      <text class="p3-notice__body">它只整理这一次记录里看得到的情绪、互动和可以练习的地方，不是诊断或评分。</text>
     </view>
 
     <button class="p3-btn p3-btn--quiet" bindtap="saveFeedback">查看保存说明</button>

@@ -9,7 +9,6 @@
   <view class="goal-step">
     <view class="goal-step__head">
       <view class="goal-step__joint" aria-hidden="true"></view>
-      <text class="goal-step__number" aria-hidden="true">01</text>
       <text class="goal-step__title" role="heading" aria-level="2">高频亲子冲突场景</text>
     </view>
     <view class="goal-chips" role="radiogroup" aria-label="高频亲子冲突场景">
@@ -31,7 +30,6 @@
   <view class="goal-step">
     <view class="goal-step__head">
       <view class="goal-step__joint" aria-hidden="true"></view>
-      <text class="goal-step__number" aria-hidden="true">02</text>
       <text class="goal-step__title" role="heading" aria-level="2">希望减少的旧反应</text>
     </view>
     <view class="goal-chips" role="radiogroup" aria-label="希望减少的旧反应">
@@ -49,7 +47,6 @@
   <view class="goal-step">
     <view class="goal-step__head">
       <view class="goal-step__joint" aria-hidden="true"></view>
-      <text class="goal-step__number" aria-hidden="true">03</text>
       <text class="goal-step__title" role="heading" aria-level="2">希望练习的新反应</text>
     </view>
     <view class="goal-chips" role="radiogroup" aria-label="希望练习的新反应">
@@ -67,7 +64,6 @@
   <view class="goal-step">
     <view class="goal-step__head">
       <view class="goal-step__joint" aria-hidden="true"></view>
-      <text class="goal-step__number" aria-hidden="true">04</text>
       <text class="goal-step__title" role="heading" aria-level="2">本周 SMART 小目标</text>
     </view>
     <view class="p3-field">

@@ -99,6 +99,30 @@ function home() {
 
 
 NODE_CASES = {
+    "p601_labels": r"""
+const assessment = loadPage('pages/assessment/index.js');
+assessment.data.activeAudience = 'all';
+assessment.data.allAssessments = [
+  {id: 'ordinary', display_title: '日常自评', sensitive_category: 'none'},
+  {id: 'sensitive', display_title: '敏感自评', sensitive_category: 'high'},
+];
+assessment.refreshVisibleAssessments();
+const items = assessment.data.categories.flatMap(section => section.items);
+assert.equal(items.find(item => item.id === 'ordinary').sensitive_label, '');
+assert.equal(items.find(item => item.id === 'sensitive').sensitive_label, '需边界提示');
+const flow = {exports: {}};
+vm.runInNewContext(fs.readFileSync('apps/miniprogram/utils/perfectionismFlow.js', 'utf8'), {
+  module: flow, wx, require: name => {
+    assert.equal(name, './authGuard');
+    return auth;
+  },
+});
+assert.equal(flow.exports.PIE_INITIAL_NOW[0].id, 'mother');
+assert.equal(flow.exports.PIE_INITIAL_NOW[0].label, '养育与陪伴');
+assert.equal(flow.exports.PIE_INITIAL_EASE[0].id, 'mother');
+assert.equal(flow.exports.PIE_INITIAL_EASE[0].label, '养育与陪伴');
+assert.ok(!flow.exports.SELF_CHECK_GRID_META.boundaryNotice.includes('L0'));
+""",
     "snapshots": r"""
 login('alice');
 storage.set('safehome_saved_pattern_snapshots', [{id: 'legacy', snapshot: {sections: []}}]);

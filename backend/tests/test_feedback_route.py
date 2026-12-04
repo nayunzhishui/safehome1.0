@@ -203,3 +203,56 @@ def test_feedback_diary_id_requires_matching_owner_or_admin(tmp_path):
     assert wrong_owner.status_code == 404
     assert owner.status_code == 201
     assert admin.status_code == 201
+
+
+def test_feedback_scene_fallback_reason_uses_scene_pattern(tmp_path):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    from database import load_content_json
+
+    scene_patterns = load_content_json("writing_feedback_lexicon.json")["scene_pattern_by_scene"]
+    for scene, pattern in scene_patterns.items():
+        response = client.post(
+            "/api/feedback/generate",
+            json={"user_id": "parent-scene", "scene": scene, "event_description": "记录今天的一件小事。"},
+        )
+        assert response.status_code == 201
+        data = response.get_json()["data"]
+        rule = data["training_recommendation_rules"][0]
+        assert rule["rule_id"].startswith("diary_scene_fallback_"), scene
+        assert rule["reason"] == pattern
+        assert rule["reason"] != rule["today_suggestion"]
+        assert "反馈规则没有命中时" not in rule["reason"]
+
+
+def test_feedback_reason_override_only_changes_returned_fallback_copy(tmp_path, monkeypatch):
+    _fresh_app(tmp_path)
+    feedback_route = importlib.import_module("routes.feedback")
+    from database import load_content_json
+
+    scene_patterns = load_content_json("writing_feedback_lexicon.json")["scene_pattern_by_scene"]
+    monkeypatch.setattr(feedback_route, "_eligible_training_card_ids", lambda: {"emotion_naming"})
+    for rule_id, reason, scene, expected in [
+        ("diary_scene_fallback_bedtime", "先做一个练习。", "睡前冲突", scene_patterns["睡前冲突"]),
+        ("legacy_fallback", "反馈规则没有命中时，优先按场景推荐。", "手机使用", scene_patterns["手机使用"]),
+        ("diary_scene_fallback_burnout", "先照顾自己。", "妈妈耗竭", scene_patterns["其他"]),
+        ("diary_regular", "保留已匹配规则的解释。", "睡前冲突", "保留已匹配规则的解释。"),
+    ]:
+        rule = {
+            "rule_id": rule_id,
+            "source_type": "diary",
+            "trigger_condition": {"scene": scene},
+            "recommended_card_ids": ["emotion_naming"],
+            "reason": reason,
+            "today_suggestion": "今天的小练习。",
+        }
+        monkeypatch.setattr(
+            feedback_route,
+            "load_content_json",
+            lambda name: {"rules": [rule]} if name == "diary_training_map.json" else load_content_json(name),
+        )
+        matched = feedback_route._match_diary_training_rules({"emotion_overview": {"scene": scene}})
+        assert matched[0]["reason"] == expected
+        assert matched[0]["today_suggestion"] == rule["today_suggestion"]
+        assert matched[0] is not rule
+        assert rule["reason"] == reason

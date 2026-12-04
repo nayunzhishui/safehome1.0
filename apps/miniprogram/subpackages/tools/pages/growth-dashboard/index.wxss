@@ -15,14 +15,6 @@ page {
   overflow-x: hidden;
 }
 
-.growth-intro {
-  display: block;
-  margin-bottom: -28rpx;
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 40rpx;
-}
-
 .growth-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -228,14 +220,6 @@ page {
 
 .growth-assessment__value {
   flex: 0 0 auto;
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 40rpx;
-}
-
-.growth-assessment__note {
-  display: block;
-  padding-top: 16rpx;
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;

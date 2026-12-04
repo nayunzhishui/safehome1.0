@@ -94,7 +94,7 @@
         <text class="home-footer__dot" aria-hidden="true">|</text>
         <button class="home-footer__link" bindtap="openEmergencyResources">求助资源</button>
       </view>
-      <text class="home-footer__note">{{disclaimer}}心安处不提供人工值班，遇到危险请点“紧急求助”免费拨打官方热线。</text>
+      <text class="home-footer__note">{{disclaimer}}心安处不提供人工值班，遇到危险请点“紧急求助”拨打官方热线。</text>
     </view>
   </view>
 </view>
