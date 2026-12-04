@@ -1515,6 +1515,35 @@ export class SafeHomeApiClient {
     });
   }
 
+  runQuickSyntheticAnalysis(input: {
+    analysis_type: ResearchAnalysisJob["analysis_type"];
+    synthetic_sample_size?: number;
+    minimum_count?: number;
+    random_seed?: number;
+  }): Promise<{ job: ResearchAnalysisJob }> {
+    return this.requestData(`${API_ENDPOINTS.researchAnalysis}/quick-synthetic`, { method: "POST", body: input });
+  }
+
+  executeSyntheticResearchAnalysisJob(jobId: string): Promise<ResearchAnalysisJob> {
+    return this.requestData(`${API_ENDPOINTS.researchAnalysis}/jobs/${encodeURIComponent(jobId)}/execute-synthetic`, { method: "POST" });
+  }
+
+  cancelResearchAnalysisJob(jobId: string): Promise<ResearchAnalysisJob> {
+    return this.requestData(`${API_ENDPOINTS.researchAnalysis}/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" });
+  }
+
+  suspendResearchAnalysisJob(jobId: string): Promise<ResearchAnalysisJob> {
+    return this.requestData(`${API_ENDPOINTS.researchAnalysis}/jobs/${encodeURIComponent(jobId)}/suspend`, {
+      method: "POST", body: { reason_code: "resource_disabled" },
+    });
+  }
+
+  recoverResearchAnalysisJob(jobId: string): Promise<ResearchAnalysisJob> {
+    return this.requestData(`${API_ENDPOINTS.researchAnalysis}/jobs/${encodeURIComponent(jobId)}/recover`, {
+      method: "POST", body: { reason_code: "operator_retry" },
+    });
+  }
+
   getResearchAnalysisCatalog(): Promise<ResearchAnalysisCatalog> {
     return this.requestData(`${API_ENDPOINTS.researchAnalysis}/catalog`);
   }

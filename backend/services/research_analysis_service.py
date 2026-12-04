@@ -181,6 +181,28 @@ def _job(conn, job_id: str) -> dict:
     return row_to_dict(row)
 
 
+def _is_synthetic_snapshot(snapshot: dict) -> bool:
+    return (
+        snapshot["consent_type"] == "synthetic_fixture"
+        and snapshot["enrollment_id"] == "synthetic_benchmark_240"
+    )
+
+
+def _require_snapshot_scope(conn, actor: dict, snapshot: dict, capability_id: str) -> None:
+    if _is_synthetic_snapshot(snapshot):
+        assert_capability(actor, capability_id)
+        return
+    enrollment = _enrollment(conn, str(snapshot["enrollment_id"]), str(snapshot["participant_user_id"]))
+    require_object_scope(conn, actor, enrollment, capability_id)
+
+
+def _assert_job_executor(actor: dict, item: dict, snapshot: dict) -> None:
+    if _is_synthetic_snapshot(snapshot) and item["created_by"] == actor["id"]:
+        assert_capability(actor, "research.analysis.create")
+        return
+    assert_capability(actor, "research.analysis.operate")
+
+
 def _event(
     conn,
     job_id: str,
@@ -232,6 +254,8 @@ def _freeze_invalid_snapshot(conn, snapshot: dict) -> None:
         )
         conn.commit()
         raise ResearchAnalysisError("analysis_expired", "数据快照已过期，任务和派生结果已冻结。", 409)
+    if _is_synthetic_snapshot(snapshot):
+        return
     consent = _latest_research_consent(conn, str(snapshot["participant_user_id"]))
     if not consent or str(consent["consent_version"]) != str(snapshot["consent_version"]):
         timestamp = _iso(now)
@@ -382,8 +406,7 @@ def enqueue_job(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
         raise ResearchAnalysisError("validation_error", "幂等键、分析类型、版本、资源SHA256或重试次数无效。")
     with get_connection() as conn:
         snapshot = _snapshot(conn, snapshot_id)
-        enrollment = _enrollment(conn, str(snapshot["enrollment_id"]), str(snapshot["participant_user_id"]))
-        require_object_scope(conn, actor, enrollment, "research.analysis.create")
+        _require_snapshot_scope(conn, actor, snapshot, "research.analysis.create")
         _freeze_invalid_snapshot(conn, snapshot)
         existing = conn.execute(
             "SELECT * FROM research_analysis_jobs WHERE created_by = ? AND idempotency_key = ?",
@@ -459,16 +482,24 @@ def list_jobs(actor: dict, status: str = "", limit: int = 50) -> dict:
             # admin 全量可见；避免列表接口泄漏他人任务参数与指标。
             try:
                 snapshot = _snapshot(conn, str(item["snapshot_id"]))
-                enrollment = _enrollment(conn, str(snapshot["enrollment_id"]), str(snapshot["participant_user_id"]))
+                if not _is_synthetic_snapshot(snapshot):
+                    enrollment = _enrollment(conn, str(snapshot["enrollment_id"]), str(snapshot["participant_user_id"]))
+                    if not has_object_scope(conn, actor, enrollment):
+                        continue
             except ResearchAnalysisError:
                 continue
-            if not has_object_scope(conn, actor, enrollment):
+            try:
+                _freeze_invalid_snapshot(conn, snapshot)
+            except ResearchAnalysisError:
+                item = _expand(_job(conn, item["id"]))
+                item["artifact"] = None
+                items.append(item)
                 continue
             artifact = conn.execute(
                 "SELECT * FROM research_analysis_artifacts WHERE job_id = ?",
                 (item["id"],),
             ).fetchone()
-            item["artifact"] = _expand(row_to_dict(artifact))
+            item["artifact"] = _expand(row_to_dict(artifact)) if artifact and artifact["status"] == "active" else None
             items.append(item)
     return {"items": items, "count": len(items), "raw_text_included": False, "boundary_notice": BOUNDARY_NOTICE}
 
@@ -478,13 +509,14 @@ def get_job(actor: dict, job_id: str) -> dict:
     with get_connection() as conn:
         item = _job(conn, job_id)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
-        enrollment = _enrollment(conn, str(snapshot["enrollment_id"]), str(snapshot["participant_user_id"]))
-        require_object_scope(conn, actor, enrollment, "research.analysis.read")
+        _require_snapshot_scope(conn, actor, snapshot, "research.analysis.read")
+        snapshot_valid = True
         try:
             _freeze_invalid_snapshot(conn, snapshot)
         except ResearchAnalysisError:
             conn.commit()
             item = _job(conn, job_id)
+            snapshot_valid = False
         events = [
             _expand(row_to_dict(row))
             for row in conn.execute(
@@ -508,7 +540,7 @@ def get_job(actor: dict, job_id: str) -> dict:
     return {
         **_expand(item),
         "events": events,
-        "artifact": _expand(row_to_dict(artifact)),
+        "artifact": _expand(row_to_dict(artifact)) if snapshot_valid and artifact and artifact["status"] == "active" else None,
         "raw_text_included": False,
         "boundary_notice": BOUNDARY_NOTICE,
     }
@@ -516,6 +548,10 @@ def get_job(actor: dict, job_id: str) -> dict:
 
 def claim_job(actor: dict, job_id: str, payload: dict) -> dict:
     assert_capability(actor, "research.analysis.operate")
+    return _claim_job(actor, job_id, payload)
+
+
+def _claim_job(actor: dict, job_id: str, payload: dict) -> dict:
     if not current_app.config.get("RESEARCH_ANALYSIS_JOB_EXECUTION_ENABLED", False):
         raise ResearchAnalysisError("analysis_execution_disabled", "当前环境未开启在线分析执行器。", 503)
     lease_seconds = max(30, min(int(payload.get("lease_seconds") or 300), 3600))
@@ -524,6 +560,7 @@ def claim_job(actor: dict, job_id: str, payload: dict) -> dict:
     with get_connection() as conn:
         item = _job(conn, job_id)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
+        _assert_job_executor(actor, item, snapshot)
         _freeze_invalid_snapshot(conn, snapshot)
         prior_status = str(item["status"])
         prior_lease = item.get("lease_expires_at")
@@ -575,6 +612,16 @@ def complete_job(
     execution_manifest_id: str | None = None,
 ) -> dict:
     assert_capability(actor, "research.analysis.operate")
+    return _complete_job(actor, job_id, payload, execution_manifest_id=execution_manifest_id)
+
+
+def _complete_job(
+    actor: dict,
+    job_id: str,
+    payload: dict,
+    *,
+    execution_manifest_id: str | None = None,
+) -> dict:
     metrics = payload.get("metrics") or {}
     _assert_safe_shape(metrics, METRIC_KEYS)
     if not execution_manifest_id:
@@ -601,6 +648,7 @@ def complete_job(
     with get_connection() as conn:
         item = _job(conn, job_id)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
+        _assert_job_executor(actor, item, snapshot)
         _freeze_invalid_snapshot(conn, snapshot)
         if item["status"] != "running" or item["lease_owner"] != actor["id"]:
             raise ResearchAnalysisError("job_lease_conflict", "只有当前租约持有人可以完成任务。", 409)
@@ -684,10 +732,16 @@ def complete_job(
 
 def fail_job(actor: dict, job_id: str, payload: dict) -> dict:
     assert_capability(actor, "research.analysis.operate")
+    return _fail_job(actor, job_id, payload)
+
+
+def _fail_job(actor: dict, job_id: str, payload: dict) -> dict:
     error_code = str(payload.get("error_code") or "analysis_failed")[:64]
     now = _now()
     with get_connection() as conn:
         item = _job(conn, job_id)
+        snapshot = _snapshot(conn, str(item["snapshot_id"]))
+        _assert_job_executor(actor, item, snapshot)
         if item["status"] != "running" or item["lease_owner"] != actor["id"]:
             raise ResearchAnalysisError("job_lease_conflict", "只有当前租约持有人可以记录失败。", 409)
         attempts = int(item["attempt_count"] or 0) + 1
@@ -733,7 +787,7 @@ def cancel_job(actor: dict, job_id: str) -> dict:
     timestamp = now_iso()
     with get_connection() as conn:
         item = _job(conn, job_id)
-        if item["status"] not in {"queued", "failed", "running"}:
+        if item["status"] not in {"queued", "failed", "running", "suspended"}:
             raise ResearchAnalysisError("job_state_conflict", "该任务当前不能取消。", 409)
         if actor["role"] != "admin" and str(item["created_by"]) != str(actor["id"]):
             raise ResearchAnalysisError("forbidden", "只能取消本人创建的分析任务。", 403)
@@ -828,8 +882,7 @@ def get_artifact(actor: dict, artifact_id: str) -> dict:
             raise ResearchAnalysisError("not_found", "没有找到分析结果。", 404)
         item = row_to_dict(row)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
-        enrollment = _enrollment(conn, str(snapshot["enrollment_id"]), str(snapshot["participant_user_id"]))
-        require_object_scope(conn, actor, enrollment, "research.analysis.read")
+        _require_snapshot_scope(conn, actor, snapshot, "research.analysis.read")
         _freeze_invalid_snapshot(conn, snapshot)
         if item["status"] != "active":
             raise ResearchAnalysisError("artifact_unavailable", "该派生结果已冻结或删除。", 410)

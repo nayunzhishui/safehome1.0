@@ -25,7 +25,7 @@ from services.research_analysis_service import (
     recover_job,
     suspend_job,
 )
-from services.research_online_analysis_service import execute_synthetic_job, get_catalog
+from services.research_online_analysis_service import execute_synthetic_job, get_catalog, run_quick_synthetic_analysis
 
 
 bp = Blueprint("research_analysis", __name__, url_prefix="/api/research/analysis")
@@ -55,6 +55,12 @@ def _respond(callable_, *args):
 def post_snapshot():
     actor, error = _actor()
     return error or _respond(create_snapshot, actor, request.get_json(silent=True) or {})
+
+
+@bp.post("/quick-synthetic")
+def post_quick_synthetic():
+    actor, error = _actor()
+    return error or _respond(run_quick_synthetic_analysis, actor, request.get_json(silent=True))
 
 
 @bp.get("/jobs")

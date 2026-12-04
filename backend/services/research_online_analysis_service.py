@@ -9,18 +9,22 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import current_app
 
-from database import get_connection, json_loads, write_audit_log
+from database import get_connection, json_loads, new_id, now_iso, write_audit_log
 from services.research_access_service import assert_capability
 from services.research_analysis_service import (
     BOUNDARY_NOTICE,
     ResearchAnalysisError,
-    claim_job,
-    complete_job,
-    fail_job,
+    _claim_job,
+    _complete_job,
+    _fail_job,
+    _is_synthetic_snapshot,
+    enqueue_job,
+    get_job,
 )
 from services.research_execution_manifest_service import (
     ResearchManifestError,
@@ -82,7 +86,7 @@ def _fixture_cases(source_bytes: bytes | None = None) -> list[dict]:
             "合成分析基准格式无效。",
             503,
         ) from exc
-    if payload.get("contains_real_data") is not False or not isinstance(payload.get("cases"), list):
+    if not isinstance(payload, dict) or payload.get("contains_real_data") is not False or not isinstance(payload.get("cases"), list):
         raise ResearchAnalysisError(
             "synthetic_fixture_rights_gate_failed",
             "只允许明确标记为不含真实数据的项目自有合成基准。",
@@ -224,10 +228,76 @@ def _topology_result(sample_size: int, minimum_count: int, suppressed: bool) -> 
     }
 
 
+def run_quick_synthetic_analysis(actor: dict, payload: dict) -> tuple[dict, int]:
+    assert_capability(actor, "research.analysis.create")
+    if not current_app.config.get("RESEARCH_ANALYSIS_JOB_EXECUTION_ENABLED", False):
+        raise ResearchAnalysisError("analysis_execution_disabled", "当前环境未开启在线分析执行器。", 503)
+    allowed = {"analysis_type", "synthetic_sample_size", "minimum_count", "random_seed"}
+    if not isinstance(payload, dict) or set(payload) - allowed:
+        raise ResearchAnalysisError("validation_error", "仅允许选择合成分析类型、样本量、最小计数和随机种子。")
+    analysis_type = payload.get("analysis_type")
+    if not isinstance(analysis_type, str) or analysis_type not in ALGORITHM_VERSIONS:
+        raise ResearchAnalysisError("validation_error", "请选择有效的分析管线。")
+    parameters = {}
+    for key, default, lower, upper in (
+        ("synthetic_sample_size", 240, 1, 240),
+        ("minimum_count", 5, 5, 50),
+        ("random_seed", 0, -(2**31), 2**31 - 1),
+    ):
+        value = payload.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not lower <= value <= upper:
+            raise ResearchAnalysisError("validation_error", "样本量、最小计数或随机种子超出允许的整数范围。")
+        parameters[key] = value
+    fixture_bytes = _fixture_bytes()
+    _fixture_cases(fixture_bytes)
+    fixture_hash = hashlib.sha256(fixture_bytes).hexdigest()
+    snapshot_id = new_id("analysis_snapshot")
+    timestamp = now_iso()
+    purpose_code = {
+        "affect_aggregate": "affect_research",
+        "semantic_network": "semantic_network_research",
+        "family_topology": "family_topology_research",
+    }[analysis_type]
+    with get_connection() as conn:
+        conn.execute(
+            """INSERT INTO research_analysis_snapshots
+               (id, participant_user_id, enrollment_id, purpose_code, consent_type, consent_version,
+                authorization_status, source_count, snapshot_hash, expires_at, created_by, created_at)
+               VALUES (?, 'synthetic_benchmark_cohort', 'synthetic_benchmark_240', ?, 'synthetic_fixture', ?,
+                       'active', 1, ?, ?, ?, ?)""",
+            (snapshot_id, purpose_code, CATALOG_VERSION, fixture_hash,
+             (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(), actor["id"], timestamp),
+        )
+        conn.execute(
+            """INSERT INTO research_analysis_snapshot_links
+               (id, snapshot_id, source_type, source_id, source_version, source_hash, created_at)
+               VALUES (?, ?, 'synthetic_fixture', ?, ?, ?, ?)""",
+            (new_id("analysis_link"), snapshot_id, FIXTURE_ID, CATALOG_VERSION, fixture_hash, timestamp),
+        )
+        write_audit_log(
+            conn, "research_analysis_snapshot_created", actor["id"], "research_analysis_snapshot", snapshot_id,
+            {"purpose_code": purpose_code, "source_count": 1, "real_participant_data_used": False},
+        )
+        conn.commit()
+    job, _ = enqueue_job(actor, {
+        "snapshot_id": snapshot_id,
+        "analysis_type": analysis_type,
+        "analysis_version": ALGORITHM_VERSIONS[analysis_type],
+        "resource_hash": fixture_hash,
+        "parameters": parameters,
+    }, new_id("quick_synthetic"))
+    _execute_synthetic_job(actor, job["id"])
+    return {"job": get_job(actor, job["id"])}, 201
+
+
 def execute_synthetic_job(actor: dict, job_id: str) -> dict:
     """Claim and complete one job against the governed project-owned fixture."""
 
     assert_capability(actor, "research.analysis.operate")
+    return _execute_synthetic_job(actor, job_id)
+
+
+def _execute_synthetic_job(actor: dict, job_id: str) -> dict:
     if not current_app.config.get("RESEARCH_ANALYSIS_JOB_EXECUTION_ENABLED", False):
         raise ResearchAnalysisError("analysis_execution_disabled", "当前环境未开启在线分析执行器。", 503)
     with get_connection() as conn:
@@ -244,10 +314,14 @@ def execute_synthetic_job(actor: dict, job_id: str) -> dict:
         ]
         snapshot = dict(
             conn.execute(
-                "SELECT snapshot_hash FROM research_analysis_snapshots WHERE id = ?",
+                "SELECT * FROM research_analysis_snapshots WHERE id = ?",
                 (item["snapshot_id"],),
             ).fetchone()
         )
+    if _is_synthetic_snapshot(snapshot) and item["created_by"] == actor["id"]:
+        assert_capability(actor, "research.analysis.create")
+    else:
+        assert_capability(actor, "research.analysis.operate")
     expected_version = ALGORITHM_VERSIONS.get(str(item["analysis_type"]))
     fixture_bytes = _fixture_bytes()
     expected_hash = hashlib.sha256(fixture_bytes).hexdigest()
@@ -256,7 +330,7 @@ def execute_synthetic_job(actor: dict, job_id: str) -> dict:
     ):
         raise ResearchAnalysisError(
             "real_participant_analysis_blocked",
-            "T35门禁未批准，在线执行器当前只接受项目自有合成基准。",
+            "在线执行器当前只接受项目自有合成基准。",
             409,
         )
     if any(link["source_hash"] != expected_hash for link in links) or item["resource_hash"] != expected_hash:
@@ -272,7 +346,7 @@ def execute_synthetic_job(actor: dict, job_id: str) -> dict:
             409,
         )
 
-    claim_job(actor, job_id, {"lease_seconds": 300})
+    _claim_job(actor, job_id, {"lease_seconds": 300})
     manifest_id = ""
     try:
         params = json_loads(item.get("parameters_json"), {})
@@ -330,7 +404,7 @@ def execute_synthetic_job(actor: dict, job_id: str) -> dict:
                 conn.commit()
                 raise
             conn.commit()
-        completed = complete_job(
+        completed = _complete_job(
             actor,
             job_id,
             {"metrics": metrics},
@@ -342,7 +416,7 @@ def execute_synthetic_job(actor: dict, job_id: str) -> dict:
                 fail_execution_manifest(conn, manifest_id, exc.code)
                 conn.commit()
         try:
-            fail_job(actor, job_id, {"error_code": exc.code})
+            _fail_job(actor, job_id, {"error_code": exc.code})
         except ResearchAnalysisError:
             pass
         raise ResearchAnalysisError(exc.code, exc.message, exc.status, exc.details) from exc
@@ -352,7 +426,7 @@ def execute_synthetic_job(actor: dict, job_id: str) -> dict:
                 fail_execution_manifest(conn, manifest_id, exc.code)
                 conn.commit()
         try:
-            fail_job(actor, job_id, {"error_code": exc.code})
+            _fail_job(actor, job_id, {"error_code": exc.code})
         except ResearchAnalysisError:
             pass
         raise
@@ -362,7 +436,7 @@ def execute_synthetic_job(actor: dict, job_id: str) -> dict:
                 fail_execution_manifest(conn, manifest_id, "algorithm_execution_failed")
                 conn.commit()
         try:
-            fail_job(actor, job_id, {"error_code": "algorithm_execution_failed"})
+            _fail_job(actor, job_id, {"error_code": "algorithm_execution_failed"})
         except ResearchAnalysisError:
             pass
         raise ResearchAnalysisError("algorithm_execution_failed", "研究算法执行失败，未生成部分结果。", 503) from exc

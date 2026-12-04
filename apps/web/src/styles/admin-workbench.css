@@ -1,6 +1,53 @@
 /* Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity */
 /* Internal admin/research workbench styles — imported ONLY by internalAdmin.tsx so public-2c CSS has zero admin leakage. */
 
+.researchAnalysisWorkbench .analysisJobActions,
+.researchAnalysisWorkbench .analysisCustomForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.researchAnalysisWorkbench .analysisJobActions {
+  margin-top: 16px;
+}
+
+.researchAnalysisWorkbench .analysisAdvanced {
+  margin-top: 24px;
+}
+
+.researchAnalysisWorkbench .analysisAdvanced summary {
+  cursor: pointer;
+  padding-block: 12px;
+  font-weight: 600;
+}
+
+.researchAnalysisWorkbench .analysisCustomForm .compactField {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.researchAnalysisWorkbench .analysisHash code {
+  overflow-wrap: anywhere;
+}
+
+.researchAnalysisWorkbench .analysisTableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 16px;
+}
+
+.researchAnalysisWorkbench .analysisTableScroll caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 8px;
+}
+
+.researchAnalysisWorkbench .analysisLiveStatus:empty {
+  display: none;
+}
+
 .benchmarkWorkbench .offlineTableScroll {
   max-width: 100%;
   overflow-x: auto;
