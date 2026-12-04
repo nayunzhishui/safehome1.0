@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -119,9 +120,11 @@ def test_explicit_admin_export_token_requires_legacy_opt_in(tmp_path, monkeypatc
     client = module.app.test_client()
 
     unauthorized = client.get("/api/admin/export?type=diaries", headers={"X-Admin-Token": "safehome-local-admin-token"})
-    authorized = client.get("/api/admin/export?type=diaries", headers={"X-Admin-Token": "production-test-token"})
+    legacy_rejected = client.get("/api/admin/export?type=diaries", headers={"X-Admin-Token": "production-test-token"})
+    authorized = client.get("/api/admin/export?type=diaries", headers=admin_bearer_headers(module.app))
 
     assert unauthorized.status_code == 401
+    assert legacy_rejected.status_code == 401
     assert authorized.status_code == 200
 
 

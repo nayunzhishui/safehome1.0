@@ -32,7 +32,6 @@ def _fresh_app(tmp_path, monkeypatch, *, publish_enabled=True):
         token = importlib.import_module("routes.auth_utils").generate_auth_token({"id": "admin-token", "role": "admin"})
     ADMIN_HEADERS.clear()
     ADMIN_HEADERS["Authorization"] = f"Bearer {token}"
-    ADMIN_HEADERS["X-Admin-Token"] = app.config["ADMIN_EXPORT_TOKEN"]
     return app, content_dir
 
 

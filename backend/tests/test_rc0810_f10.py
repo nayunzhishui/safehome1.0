@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -501,7 +502,7 @@ def test_f10b_server_rejects_bootstrap_binding_for_another_cloud_target(tmp_path
     app = importlib.import_module("app").app
     response = app.test_client().post(
         "/api/auth/admin-create-account",
-        headers={"X-Admin-Token": "binding-admin-token"},
+        headers=admin_bearer_headers(app),
         json={
             "username": "bound_researcher",
             "password": "Temporary-Binding-Password-123!",

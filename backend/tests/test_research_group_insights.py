@@ -6,7 +6,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 PRIVATE_TEXT = "这是一段只属于参与者的私密原文"
 
 
@@ -18,7 +19,10 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(app))
+    return app
 
 
 def _participant(client, code, *, consent=True, diaries=()):

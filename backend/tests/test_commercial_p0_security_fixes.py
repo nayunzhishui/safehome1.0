@@ -2,6 +2,7 @@ import importlib
 import json
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -197,7 +198,7 @@ def test_privacy_personal_records_deletion_and_strict_opt_in_export(tmp_path, mo
         headers=headers,
         json={"scene": "作业拖延", "event_description": "未授权日记", "parent_emotion": "着急"},
     ).status_code == 201
-    export_before = client.get("/api/admin/export?type=diaries", headers={"X-Admin-Token": "safehome-local-admin-token"})
+    export_before = client.get("/api/admin/export?type=diaries", headers=admin_bearer_headers(app))
     assert export_before.status_code == 200
     assert export_before.get_data(as_text=True).strip().splitlines() == ["\ufeffempty"]
 
@@ -208,7 +209,7 @@ def test_privacy_personal_records_deletion_and_strict_opt_in_export(tmp_path, mo
         json={"consent_type": "anonymous_research", "agreed": True, "consent_version": "2026.11-v1"},
     )
     assert consent_resp.status_code == 201
-    export_after = client.get("/api/admin/export?type=diaries", headers={"X-Admin-Token": "safehome-local-admin-token"})
+    export_after = client.get("/api/admin/export?type=diaries", headers=admin_bearer_headers(app))
     assert len(export_after.get_data(as_text=True).strip().splitlines()) == 2
     records_export = client.get("/api/admin/export?type=records", headers=admin_headers)
     assert records_export.status_code == 200

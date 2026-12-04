@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -489,7 +490,7 @@ def test_text_analysis_script_outputs_aggregate_without_raw_text(tmp_path, monke
     supervisor_reply = "老师补充 AlphaBeta123🙂：先把任务拆小。"
     reply_response = client.post(
         f"/api/supervision/{supervision_id}/reply",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=admin_bearer_headers(app),
         json={"supervisor_reply": supervisor_reply},
     )
     assert reply_response.status_code == 200

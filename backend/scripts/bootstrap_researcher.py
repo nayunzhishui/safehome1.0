@@ -135,7 +135,7 @@ def prepare(
 
 def _apply_receipt(receipt_path: Path, base_url: str, admin_token: str, expected_operation: str) -> dict:
     if not admin_token:
-        raise ValueError("缺少 ADMIN_EXPORT_TOKEN，不能创建或轮换云端账号。")
+        raise ValueError("缺少 ADMIN_BEARER_TOKEN，不能创建或轮换云端账号。")
     receipt = _read_receipt(receipt_path)
     _validate_target_environment(receipt, base_url)
     if receipt.get("operation") != expected_operation:
@@ -157,7 +157,7 @@ def _apply_receipt(receipt_path: Path, base_url: str, admin_token: str, expected
     request = Request(
         f"{base_url.rstrip('/')}/api/auth/admin-create-account",
         data=json.dumps(request_payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "X-Admin-Token": admin_token},
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {admin_token}"},
         method="POST",
     )
     try:
@@ -185,14 +185,14 @@ def rotate(receipt_path: Path, base_url: str, admin_token: str) -> dict:
 
 def _account_request(username: str, base_url: str, admin_token: str, *, action: str | None = None) -> dict:
     if not admin_token:
-        raise ValueError("缺少 ADMIN_EXPORT_TOKEN，不能核验、解锁或撤销账号。")
+        raise ValueError("缺少 ADMIN_BEARER_TOKEN，不能核验、解锁或撤销账号。")
     normalized = str(username or "").strip()
     if len(normalized) < 3:
         raise ValueError("账号名至少需要3个字符。")
     suffix = f"/{action}" if action else ""
     request = Request(
         f"{base_url.rstrip('/')}/api/auth/admin-accounts/{quote(normalized, safe='')}{suffix}",
-        headers={"Accept": "application/json", "X-Admin-Token": admin_token},
+        headers={"Accept": "application/json", "Authorization": f"Bearer {admin_token}"},
         method="POST" if action else "GET",
     )
     try:
@@ -253,7 +253,7 @@ def main() -> None:
         print("password=stored_in_receipt_only")
         return
 
-    admin_token = os.environ.get("ADMIN_EXPORT_TOKEN", "")
+    admin_token = os.environ.get("ADMIN_BEARER_TOKEN", "")
     if args.command in {"apply", "rotate"}:
         result = apply(args.receipt, args.base_url, admin_token) if args.command == "apply" else rotate(
             args.receipt, args.base_url, admin_token

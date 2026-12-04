@@ -1349,7 +1349,7 @@ def bind_phone():
 
 @bp.post("/admin-create-account")
 def admin_create_account():
-    """具名 admin Bearer 创建任意角色账号；兼容明确的 X-Admin-Token 旧入口。"""
+    """具名 admin Bearer 创建任意角色账号。"""
     try:
         admin_actor = _require_admin_operator(allow_legacy_admin=False)
     except AuthError as exc:

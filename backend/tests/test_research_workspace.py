@@ -6,7 +6,6 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
 
 
 def _fresh_app(tmp_path, monkeypatch):
@@ -140,60 +139,16 @@ def test_researcher_dossier_exposes_participant_exploratory_analysis(tmp_path, m
     assert data["items"][0]["other_participant_data_included"] is False
 
 
-def test_researcher_miniprogram_renders_affect_and_network_analysis_module():
-    script = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
-    markup = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
+def test_miniprogram_physically_excludes_researcher_dashboard_and_web_owns_analysis_views():
+    assert not (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard").exists()
+    app_json = (PROJECT_ROOT / "apps/miniprogram/app.json").read_text(encoding="utf-8")
+    assert "researcher-dashboard" not in app_json
 
-    assert "safehome.participant-exploratory-analysis.v1" in script
-    assert "record.exploratoryAnalysis" in markup
-    assert "情感计算" in markup
-    assert "场景—情绪网络" in markup
-
-
-def test_researcher_miniprogram_opens_read_only_knowledge_and_network_benchmark_views():
-    script = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
-    markup = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
-    api = (PROJECT_ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
-
-    assert "getAiKnowledgeInventory" in script
-    assert "retrieveAiKnowledge" in script
-    assert "searchKnowledge" in markup
-    assert "已审核知识库" in markup
-    assert "listOfflineBenchmarkRuns" in api
-    assert "网络分析基准" in markup
-    assert "networkPolicy" in script
-    assert "offlineBenchmarkRuns" in script
+    offline_page = (PROJECT_ROOT / "apps/web/src/pages/OfflineBenchmarkWorkbench.tsx").read_text(encoding="utf-8")
+    online_page = (PROJECT_ROOT / "apps/web/src/pages/ResearchAnalysisWorkbench.tsx").read_text(encoding="utf-8")
+    assert "群体描述网络分析" in offline_page
+    assert "可用分析管线" in online_page
 
     registry = json.loads((PROJECT_ROOT / "content/researcher_capability_registry.json").read_text(encoding="utf-8"))
     analysis_capability = next(item for item in registry["capabilities"] if item["id"] == "research.analysis.read")
-    assert "GET /api/ai-qa/knowledge/retrieve" in analysis_capability["operations"]
     assert "GET /api/research/benchmarks/runs" in analysis_capability["operations"]
-
-
-def test_researcher_analysis_workspace_has_explicit_content_sections():
-    markup = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
-
-    assert "analysis-section--status" in markup
-    assert "analysis-section--evidence" in markup
-    assert "analysis-section--quality" in markup
-    assert "analysis-section--tasks" in markup
-    assert "运行护栏" in markup
-    assert "已审核资料" in markup
-    assert "模型质量" in markup
-    assert "任务明细" in markup
-    assert markup.index("analysis-section--status") < markup.index("analysis-section--evidence")
-    assert markup.index("analysis-section--evidence") < markup.index("analysis-section--quality")
-    assert markup.index("analysis-section--quality") < markup.index("analysis-section--tasks")
-
-
-def test_researcher_analysis_workspace_omits_redundant_static_explanations():
-    markup = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
-
-    assert "移动端只读查看任务、证据和聚合质量" not in markup
-    assert "先确认数据与模型处于什么状态" not in markup
-    assert "查找可追溯的证据来源" not in markup
-    assert "核对合成基准与隐私阈值" not in markup
-    assert "查看在线分析任务状态" not in markup
-    assert "治疗性评估请进入“评估证据”工作区" not in markup
-    assert "输入停止 350 毫秒后搜索" not in markup
-    assert "幂等执行 · 租约并发 · 失败可恢复" not in markup

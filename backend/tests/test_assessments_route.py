@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -408,7 +409,7 @@ def test_production_governance_gate_only_opens_approved_scales_and_allows_review
 
     preview_detail = client.get(
         "/api/assessments/big_five_bfi_60?include_unapproved=true",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=admin_bearer_headers(app),
     )
     assert preview_detail.status_code == 200
     assert preview_detail.get_json()["data"]["review_status"] == "pending_review"
@@ -1391,12 +1392,12 @@ def test_participant_analysis_is_withheld_after_high_risk_feedback(tmp_path, mon
 
     reviews = client.get(
         "/api/risk-review?status=priority_review",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=admin_bearer_headers(app),
     ).get_json()["data"]["items"]
     review = next(item for item in reviews if item["source_id"] == feedback_id)
     closed = client.post(
         f"/api/risk-review/{review['id']}/review",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=admin_bearer_headers(app),
         json={
             "review_status": "closed",
             "review_note": "已由人工完成复核。",
@@ -1505,7 +1506,7 @@ def test_participant_analysis_withheld_until_high_risk_diary_review_closes(tmp_p
     client = app.test_client()
     user_id, token = _wechat_login(client, "participant-analysis-diary-risk")
     headers = {"Authorization": f"Bearer {token}"}
-    admin = {"X-Admin-Token": "safehome-local-admin-token"}
+    admin = admin_bearer_headers(app)
     result_id = _erq_result(client, token)
     for index in range(5):
         response = client.post(

@@ -1,6 +1,7 @@
 import importlib
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -107,7 +108,7 @@ def test_profile_stats_and_messages_flow(tmp_path, monkeypatch):
 
 
 def test_miniprogram_message_list_uses_cloudbase_safe_page_size_parameter():
-    page = (MINIPROGRAM_ROOT / "pages/messages/index.js").read_text(encoding="utf-8")
+    page = (MINIPROGRAM_ROOT / "subpackages/tools/pages/messages/index.js").read_text(encoding="utf-8")
 
     assert "page_size: 50" in page
     assert "limit: 50" not in page
@@ -116,7 +117,7 @@ def test_miniprogram_message_list_uses_cloudbase_safe_page_size_parameter():
 def test_admin_worksheet_crud_and_assessment_results_endpoint(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
-    headers = {"X-Admin-Token": "safehome-local-admin-token"}
+    headers = admin_bearer_headers(app)
 
     blocked_create = client.post(
         "/api/admin/worksheets",
@@ -187,7 +188,7 @@ def test_admin_worksheet_crud_and_assessment_results_endpoint(tmp_path, monkeypa
 def test_hidden_admin_worksheet_is_not_visible_or_submittable_to_users(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
-    headers = {"X-Admin-Token": "safehome-local-admin-token"}
+    headers = admin_bearer_headers(app)
 
     response = client.post(
         "/api/admin/worksheets",

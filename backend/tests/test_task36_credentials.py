@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 
 
 def _fresh_app(tmp_path, monkeypatch):
@@ -18,7 +19,10 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "task36-credentials.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
-    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(app))
+    return app
 
 
 def _temporary_account_payload(**overrides):

@@ -2,6 +2,7 @@ import importlib
 import json
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -296,7 +297,7 @@ def test_research_withdrawal_blocks_matrix_exports_and_offline_text_but_keeps_su
         json={"consent_type": "research_authorization"},
     )
     assert revoke.status_code == 200
-    matrix = client.get(f"/api/research/participants?q={owner['user']['id']}", headers={"X-Admin-Token": "safehome-local-admin-token"})
+    matrix = client.get(f"/api/research/participants?q={owner['user']['id']}", headers=admin_bearer_headers(app))
     assert matrix.status_code == 200 and matrix.get_json()["data"]["count"] == 0
 
     with app.app_context():

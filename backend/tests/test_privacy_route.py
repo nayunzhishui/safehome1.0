@@ -6,7 +6,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 
 
 def _fresh_app(tmp_path):
@@ -19,7 +20,10 @@ def _fresh_app(tmp_path):
     os.environ.pop("APP_ENV", None)
     os.environ.pop("DB_PROVIDER", None)
     module = importlib.import_module("app")
-    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(app))
+    return app
 
 
 def _fresh_production_app(tmp_path, monkeypatch):
@@ -36,6 +40,8 @@ def _fresh_production_app(tmp_path, monkeypatch):
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     module = importlib.import_module("app")
     module.app.config["APP_ENV"] = "production"
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(module.app))
     return module.app
 
 

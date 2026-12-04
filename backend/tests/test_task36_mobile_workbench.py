@@ -5,7 +5,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 
 
 def _fresh_app(tmp_path, monkeypatch):
@@ -16,7 +17,10 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(app))
+    return app
 
 
 def _participant_with_diary(client, code: str, nickname: str) -> str:
@@ -70,26 +74,13 @@ def test_participant_matrix_rejects_bad_pages_and_requires_auth(tmp_path, monkey
 
 
 def test_mobile_workbench_static_contract_covers_four_workspaces_and_recovery():
-    page_root = PROJECT_ROOT / "apps" / "miniprogram" / "pages" / "researcher-dashboard"
-    js = (page_root / "index.js").read_text(encoding="utf-8")
-    wxml = (page_root / "index.wxml").read_text(encoding="utf-8")
-    wxss = (page_root / "index.wxss").read_text(encoding="utf-8")
-    page_json = (page_root / "index.json").read_text(encoding="utf-8")
-    api_js = (PROJECT_ROOT / "apps" / "miniprogram" / "services" / "api.js").read_text(encoding="utf-8")
-
-    # 2026-10-15 负责人定：分区合并为待办、参与者、分析、项目与评估（管理只给总管理）。
-    for label in ("待办", "参与者", "分析", "项目与评估"):
-        assert label in js
-    assert "Promise.allSettled" in js
-    assert "wx.onNetworkStatusChange" in js
-    assert "setTimeout(() => this.loadParticipants(true), 350)" in js
-    assert "wx.setStorageSync" in js and "wx.getStorageSync" in js
-    assert "getResearchOperations" in api_js and "getResearchParticipants" in api_js
-    assert "服务版本" not in wxml
-    assert "请求编号" in wxml
-    assert "min-height: 88rpx" in wxss
-    assert "text-overflow: ellipsis" in wxss
-    assert '"enablePullDownRefresh": true' in page_json
+    # W6 2C isolation: miniprogram no longer ships researcher-dashboard; Web admin owns the workbench.
+    assert not (PROJECT_ROOT / "apps" / "miniprogram" / "pages" / "researcher-dashboard").exists()
+    web_admin = (PROJECT_ROOT / "apps" / "web" / "src" / "entries" / "internalAdmin.tsx").read_text(encoding="utf-8")
+    web_dashboard = (PROJECT_ROOT / "apps" / "web" / "src" / "pages" / "ResearchDashboard.tsx").read_text(encoding="utf-8")
+    assert "/research/analysis" in web_admin
+    assert "/research/benchmarks" in web_admin
+    assert "loadParticipantModule" in web_dashboard
 
 
 def test_shared_and_web_clients_expose_paginated_participant_contract():

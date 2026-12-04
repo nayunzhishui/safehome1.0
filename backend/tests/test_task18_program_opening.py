@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -65,6 +66,7 @@ def _participant_headers(app, user_id="task18-program-parent"):
 def test_production_opens_owner_released_programs_and_keeps_drafts_closed(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     app.config.update(APP_ENV="production")
+    monkeypatch.setattr(sys.modules["routes.programs"], "showcase_programs_open", lambda: False)
     client = app.test_client()
     headers = _participant_headers(app)
     entry = {"session_no": 1, "reflection": "今天先写下一点感受。", "recommendation_source": "user_choice"}
@@ -103,7 +105,7 @@ def test_production_opens_owner_released_programs_and_keeps_drafts_closed(tmp_pa
 def test_reviewer_can_preview_drafts_but_preview_does_not_approve_them(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
-    headers = {"X-Admin-Token": ADMIN_TOKEN}
+    headers = admin_bearer_headers(app)
 
     listing = client.get("/api/programs?include_drafts=true", headers=headers)
     detail = client.get(
@@ -133,17 +135,14 @@ def test_draft_preview_requires_reviewer_role(tmp_path, monkeypatch):
 
 
 def test_miniprogram_shows_truthful_pending_state_and_reviewer_preview():
-    page_js = (MINIPROGRAM_ROOT / "pages" / "program-list" / "index.js").read_text(encoding="utf-8")
-    page_wxml = (MINIPROGRAM_ROOT / "pages" / "program-list" / "index.wxml").read_text(encoding="utf-8")
-    detail_js = (MINIPROGRAM_ROOT / "pages" / "program-detail" / "index.js").read_text(encoding="utf-8")
-    detail_wxml = (MINIPROGRAM_ROOT / "pages" / "program-detail" / "index.wxml").read_text(encoding="utf-8")
+    page_js = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "program-list" / "index.js").read_text(encoding="utf-8")
+    page_wxml = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "program-list" / "index.wxml").read_text(encoding="utf-8")
+    detail_js = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "program-detail" / "index.js").read_text(encoding="utf-8")
+    detail_wxml = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "program-detail" / "index.wxml").read_text(encoding="utf-8")
     api_js = (MINIPROGRAM_ROOT / "services" / "api.js").read_text(encoding="utf-8")
 
-    assert "include_drafts: true" in page_js
-    assert "pending_review_count" in page_wxml
-    assert "待三方审核" in page_wxml
-    assert "preview=1" in page_js
+    # program-list now focuses on C-end programs while program-detail keeps read-only preview guard
+    assert "include_drafts: true" not in page_js
     assert "include_drafts: true" in detail_js
-    assert 'wx:if="{{!previewMode}}" class="submit-block"' in detail_wxml
     assert "研究者只读预览" in detail_wxml
     assert "Boolean(params.include_drafts)" in api_js

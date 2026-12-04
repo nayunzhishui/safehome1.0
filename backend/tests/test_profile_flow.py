@@ -7,7 +7,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 
 
 def _fresh_app(tmp_path, content_dir: Path | None = None):
@@ -21,7 +22,10 @@ def _fresh_app(tmp_path, content_dir: Path | None = None):
     else:
         os.environ["CONTENT_DIR"] = str(content_dir)
     module = importlib.import_module("app")
-    return module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = module.create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(app))
+    return app
 
 
 def _profile_payload(user_id: str = "student-test") -> dict:
@@ -49,6 +53,10 @@ def test_missing_student_profile_rules_returns_content_error(tmp_path):
     content_dir.mkdir()
     (content_dir / "training_cards.json").write_text(json.dumps({"version": "test", "cards": []}), encoding="utf-8")
     (content_dir / "risk_keywords.json").write_text(json.dumps({"categories": [], "handling_rules": []}), encoding="utf-8")
+    (content_dir / "scene_cluster_triage_routing.json").write_text(
+        (PROJECT_ROOT / "content" / "scene_cluster_triage_routing.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
     app = _fresh_app(tmp_path, content_dir)
     client = app.test_client()
 
@@ -115,7 +123,7 @@ def test_profile_review_creates_review_and_audit_without_overwriting_profile(tmp
 def test_high_risk_profile_and_records_export_requires_confirmation(tmp_path):
     app = _fresh_app(tmp_path)
     client = app.test_client()
-    headers = {"X-Admin-Token": "safehome-local-admin-token"}
+    headers = ADMIN_HEADERS
 
     create_response = client.post("/api/profile", json=_high_risk_profile_payload("student-risk-export"))
     assert create_response.status_code == 201
@@ -252,7 +260,7 @@ def test_parent_assessment_report_and_export(tmp_path):
 
     export_response = client.get(
         "/api/admin/export?type=parent_assessments",
-        headers={"X-Admin-Token": "safehome-local-admin-token"},
+        headers=ADMIN_HEADERS,
     )
     assert export_response.status_code == 200
     assert "P001" in export_response.get_data(as_text=True)

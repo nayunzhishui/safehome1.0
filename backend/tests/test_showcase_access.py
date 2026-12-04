@@ -2,6 +2,7 @@ import importlib
 import json
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -365,7 +366,7 @@ def test_old_participant_rotation_preserves_user_id_and_role(tmp_path, monkeypat
 
     rotated = client.post(
         "/api/auth/admin-create-account",
-        headers={"X-Admin-Token": "showcase-admin-token"},
+        headers=admin_bearer_headers(app),
         json={
             "username": "Test1-old",
             "password": "NewStrongPass456!",

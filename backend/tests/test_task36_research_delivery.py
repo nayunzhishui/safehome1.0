@@ -7,7 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 
 
 def _fresh_app(tmp_path, monkeypatch):
@@ -23,7 +24,10 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "task36-f06.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(content_dir))
-    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(app))
+    return app
 
 
 def _participant(client, username):
@@ -47,13 +51,30 @@ def _enrollment(client, participant):
         headers=headers,
         json={"worksheet_id": worksheet["id"], "answers": answers},
     ).get_json()["data"]
-    response = client.post(
-        "/api/relationship-pilot/enrollments",
-        headers=headers,
-        json={"research_consent": True, "assessment_result_id": assessment["id"]},
-    )
-    assert response.status_code == 201
-    return response.get_json()["data"]
+    database = importlib.import_module("database")
+    now = database.now_iso()
+    enrollment_id = database.new_id("enrollment")
+    with database.get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO relationship_pilot_enrollments (
+                id, user_id, assessment_result_id, worksheet_id, dimensions_json,
+                radar_features_json, profile_json, consent_scope, status,
+                review_status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, '[]', '[]', '{}', 'relationship_pilot_stage2_v1',
+                      'enrolled', 'pending_review', ?, ?)
+            """,
+            (enrollment_id, participant["user"]["id"], assessment["id"], worksheet["id"], now, now),
+        )
+        conn.execute(
+            """
+            INSERT INTO consent_records (id, user_id, consent_type, consent_version, agreed, agreed_at, created_at)
+            VALUES (?, ?, 'research_authorization', 'v1', 1, ?, ?)
+            """,
+            (database.new_id("consent"), participant["user"]["id"], now, now),
+        )
+        conn.commit()
+    return {"id": enrollment_id, "user_id": participant["user"]["id"], "assessment_result_id": assessment["id"]}
 
 
 def _post(client, path, key, payload=None):

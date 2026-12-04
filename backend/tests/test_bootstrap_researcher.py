@@ -37,7 +37,7 @@ def test_apply_researcher_receipt_requires_admin_token(tmp_path):
     try:
         module.apply(receipt_path, "https://example.invalid", "")
     except ValueError as exc:
-        assert "ADMIN_EXPORT_TOKEN" in str(exc)
+        assert "ADMIN_BEARER_TOKEN" in str(exc)
     else:
         raise AssertionError("missing admin token must block researcher provisioning")
 
@@ -137,7 +137,7 @@ def test_verify_and_revoke_require_admin_token_without_reading_receipt(tmp_path)
         try:
             operation()
         except ValueError as exc:
-            assert "ADMIN_EXPORT_TOKEN" in str(exc)
+            assert "ADMIN_BEARER_TOKEN" in str(exc)
         else:
             raise AssertionError("admin token must be required")
 

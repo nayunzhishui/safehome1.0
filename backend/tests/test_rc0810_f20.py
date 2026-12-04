@@ -228,9 +228,21 @@ def test_production_routes_follow_human_owned_allowlist(tmp_path, monkeypatch):
     # Emptying the owner-maintained allowlist closes production again; nothing falls back to "open".
     policy["production_manifest"]["worksheet_ids"] = []
     policy_path.write_text(json.dumps(policy, ensure_ascii=False, indent=2), encoding="utf-8")
+    with app.app_context():
+        database = importlib.import_module("database")
+        auth_utils = importlib.import_module("routes.auth_utils")
+        now = database.now_iso()
+        with database.get_connection() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO users (id, username, role, nickname, status, auth_epoch, created_at, updated_at) "
+                "VALUES ('u-f20-parent', 'f20-parent', 'parent', '家长测试', 'active', 1, ?, ?)",
+                (now, now),
+            )
+            conn.commit()
+        token = auth_utils.generate_auth_token({"id": "u-f20-parent", "role": "parent", "auth_epoch": 1})
     closed_listing = client.get("/api/assessments")
     legacy_profile = client.get("/api/student-assessment")
-    legacy_profile_write = client.post("/api/profile", json={})
+    legacy_profile_write = client.post("/api/profile", headers={"Authorization": f"Bearer {token}"}, json={})
 
     assert closed_listing.status_code == 200
     assert closed_listing.get_json()["data"]["items"] == []

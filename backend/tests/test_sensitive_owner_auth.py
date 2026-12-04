@@ -6,7 +6,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 
 
 def _fresh_app(tmp_path):
@@ -19,6 +20,8 @@ def _fresh_app(tmp_path):
     os.environ.pop("APP_ENV", None)
     os.environ.pop("ADMIN_EXPORT_TOKEN", None)
     module = importlib.import_module("app")
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(module.app))
     return module.app
 
 

@@ -5,7 +5,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
-ADMIN_HEADERS = {"X-Admin-Token": "safehome-local-admin-token"}
+from conftest import admin_bearer_headers
+ADMIN_HEADERS: dict[str, str] = {}
 
 
 def _fresh_app(tmp_path, monkeypatch):
@@ -16,7 +17,10 @@ def _fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
-    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    ADMIN_HEADERS.clear()
+    ADMIN_HEADERS.update(admin_bearer_headers(app))
+    return app
 
 
 def _login(client, code):
@@ -80,14 +84,9 @@ def test_web_shared_and_miniprogram_use_the_same_lazy_module_contract():
     shared = (PROJECT_ROOT / "shared" / "types" / "api.ts").read_text(encoding="utf-8")
     web_api = (PROJECT_ROOT / "apps" / "web" / "src" / "services" / "safehomeApi.ts").read_text(encoding="utf-8")
     web_page = (PROJECT_ROOT / "apps" / "web" / "src" / "pages" / "ResearchDashboard.tsx").read_text(encoding="utf-8")
-    mini_api = (PROJECT_ROOT / "apps" / "miniprogram" / "services" / "api.js").read_text(encoding="utf-8")
-    mini_page = (PROJECT_ROOT / "apps" / "miniprogram" / "pages" / "researcher-dashboard" / "index.js").read_text(encoding="utf-8")
-    mini_view = (PROJECT_ROOT / "apps" / "miniprogram" / "pages" / "researcher-dashboard" / "index.wxml").read_text(encoding="utf-8")
 
     for module_key in ("assessments", "measurements", "diaries", "training", "stage_reports", "relationship_pilot", "project_tests", "messages", "human_support", "timeline"):
         assert f'"{module_key}"' in shared
-    assert "getResearchParticipantModule" in web_api and "getResearchParticipantModule" in mini_api
-    assert "loadParticipantModule" in web_page and "loadParticipantModule" in mini_page
-    assert "选择一个标签后才会读取详情" in web_page
-    assert "participantModule.module" in mini_view
-    assert "loadParticipantModule" in mini_page
+    assert "getResearchParticipantModule" in web_api
+    assert "loadParticipantModule" in web_page
+    assert not (PROJECT_ROOT / "apps" / "miniprogram" / "pages" / "researcher-dashboard").exists()

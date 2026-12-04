@@ -196,7 +196,11 @@ def _participant_miniprogram_files(repo_root: Path) -> list[Path]:
 
 
 def _participant_copy_files(repo_root: Path) -> list[Path]:
-    web_files = (repo_root / "apps" / "web" / "src").rglob("*.tsx")
+    web_files = [
+        item
+        for item in (repo_root / "apps" / "web" / "src").rglob("*.tsx")
+        if item.name != "internalAdmin.tsx"
+    ]
     return sorted({*_participant_miniprogram_files(repo_root), *web_files})
 
 

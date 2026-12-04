@@ -1,6 +1,7 @@
 import importlib
 import sys
 from pathlib import Path
+from conftest import admin_bearer_headers
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -86,7 +87,7 @@ def test_work_item_claim_uses_versioned_lease_and_rejects_stale_claim(tmp_path, 
 
     stale = client.post(
         f"/api/research/work-items/{item['work_item_id']}/actions",
-        headers={"X-Admin-Token": "task25-admin-token", "Idempotency-Key": "task25-claim-stale"},
+        headers={**admin_bearer_headers(app), "Idempotency-Key": "task25-claim-stale"},
         json={"action": "claim", "expected_version": 0},
     )
     assert stale.status_code == 409
@@ -137,7 +138,7 @@ def test_work_item_notes_participant_message_and_lifecycle_are_separate_from_sou
     assert completed.get_json()["data"]["work_item"]["status"] == "completed"
 
     closed = act(
-        {"X-Admin-Token": "task25-admin-token"},
+        admin_bearer_headers(app),
         "lifecycle-close",
         "close",
         4,
@@ -148,7 +149,7 @@ def test_work_item_notes_participant_message_and_lifecycle_are_separate_from_sou
     assert closed.get_json()["data"]["work_item"]["status"] == "closed"
 
     reopened = act(
-        {"X-Admin-Token": "task25-admin-token"},
+        admin_bearer_headers(app),
         "lifecycle-reopen",
         "reopen",
         5,
@@ -219,7 +220,7 @@ def test_notification_failures_distinguish_reauthorization_and_manual_dead_lette
 
     reauth_retry = client.post(
         f"/api/research/work-items/{items['notify-reauth']['work_item_id']}/actions",
-        headers={"X-Admin-Token": "task25-admin-token", "Idempotency-Key": "notify-reauth-retry"},
+        headers={**admin_bearer_headers(app), "Idempotency-Key": "notify-reauth-retry"},
         json={"action": "retry_notification", "expected_version": 0},
     )
     assert reauth_retry.status_code == 409
@@ -227,7 +228,7 @@ def test_notification_failures_distinguish_reauthorization_and_manual_dead_lette
 
     recovered = client.post(
         f"/api/research/work-items/{items['notify-dead']['work_item_id']}/actions",
-        headers={"X-Admin-Token": "task25-admin-token", "Idempotency-Key": "notify-dead-recover"},
+        headers={**admin_bearer_headers(app), "Idempotency-Key": "notify-dead-recover"},
         json={"action": "recover_notification", "expected_version": 0, "note": "确认授权仍有效后恢复。"},
     )
     assert recovered.status_code == 200
@@ -267,7 +268,7 @@ def test_operational_metrics_report_backlog_sla_and_close_reasons_without_qualit
     assert complete.status_code == 200
     close = client.post(
         f"/api/research/work-items/{item['work_item_id']}/actions",
-        headers={"X-Admin-Token": "task25-admin-token", "Idempotency-Key": "metrics-close"},
+        headers={**admin_bearer_headers(app), "Idempotency-Key": "metrics-close"},
         json={"action": "close", "expected_version": 2, "resolution_code": "handled"},
     )
     assert close.status_code == 200
@@ -325,7 +326,7 @@ def test_sensitive_queues_share_work_item_contract_but_keep_role_permissions(tmp
 
     privacy = client.get(
         "/api/research/queues?queue=privacy_request",
-        headers={"X-Admin-Token": "task25-admin-token"},
+        headers=admin_bearer_headers(app),
     )
     assert privacy.status_code == 200
     assert "PRIVATE-REASON" not in privacy.get_data(as_text=True)
@@ -351,9 +352,9 @@ def test_work_item_renew_return_transfer_and_wait_transitions(tmp_path, monkeypa
     assert action(researcher_headers, "flow-claim", "claim", 0)["version"] == 1
     assert action(researcher_headers, "flow-renew", "renew", 1)["version"] == 2
     assert action(researcher_headers, "flow-return", "return", 2)["status"] == "open"
-    assert action({"X-Admin-Token": "task25-admin-token"}, "flow-admin-claim", "claim", 3)["status"] == "claimed"
+    assert action(admin_bearer_headers(app), "flow-admin-claim", "claim", 3)["status"] == "claimed"
     transferred = action(
-        {"X-Admin-Token": "task25-admin-token"},
+        admin_bearer_headers(app),
         "flow-transfer",
         "transfer",
         4,
