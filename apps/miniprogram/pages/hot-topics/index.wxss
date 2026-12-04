@@ -577,6 +577,103 @@
 }
 
 /* 孩子顶嘴或冷脸时：触发句 + 衬线回应，细线分隔 */
+.custom-swap-toggle {
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 12rpx 0;
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 30rpx;
+  line-height: 48rpx;
+  text-align: left;
+}
+
+.custom-swap-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.custom-swap-label {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.custom-swap-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 112rpx;
+  padding: 20rpx 24rpx;
+  border: 2rpx solid var(--p3-control);
+  border-radius: var(--p3-radius-card);
+  background: var(--p3-surface);
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 48rpx;
+}
+
+.custom-swap-scene {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  min-height: 88rpx;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.custom-swap-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.custom-swap-suggestion {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 20rpx 24rpx;
+  border: 2rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-card);
+  background: var(--p3-surface);
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  text-align: left;
+}
+
+.custom-swap-suggestion--selected {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+}
+
+.custom-swap-generate {
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-pill);
+  background: var(--p3-primary);
+  color: var(--p3-surface);
+  font-size: 30rpx;
+  line-height: 48rpx;
+}
+
+.custom-swap-delete {
+  min-height: 88rpx;
+  margin: 0;
+  padding: 12rpx 0;
+  background: transparent;
+  color: var(--p3-warm-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
 .reply-list {
   display: flex;
   flex-direction: column;

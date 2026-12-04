@@ -24,6 +24,7 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const storage = new Map();
 const timers = new Map();
+const intervals = new Map();
 let timerId = 0;
 const wx = {
   getStorageSync: key => storage.get(key) ?? '',
@@ -61,7 +62,8 @@ function loadPage(relative) {
     wx, console, Date, Promise,
     setTimeout(callback) { const id = ++timerId; timers.set(id, callback); return id; },
     clearTimeout: id => timers.delete(id),
-    setInterval() { return 1; }, clearInterval() {},
+    setInterval(callback) { const id = ++timerId; intervals.set(id, callback); return id; },
+    clearInterval: id => intervals.delete(id),
     Page: value => { definition = value; }, App: value => { definition = value; },
     require(name) {
       if (name.endsWith('/services/api')) return {createSafeHomeApi: () => api};
@@ -71,6 +73,14 @@ function loadPage(relative) {
       if (name.endsWith('/utils/greeting')) return {buildGreeting: () => ({})};
       if (name.endsWith('/utils/nav-metrics')) return {navMetrics: () => ({navBottom: 0})};
       if (name.endsWith('/utils/commerce')) return {getPlatform: () => 'android'};
+      if (name.endsWith('/utils/companionGuides')) {
+        const speakerFilename = nativeRequire.resolve(name);
+        const speakerModule = {exports: {}};
+        vm.runInNewContext(fs.readFileSync(speakerFilename, 'utf8'), {
+          ...context, module: speakerModule, require: createRequire(speakerFilename),
+        }, {filename: speakerFilename});
+        return speakerModule.exports;
+      }
       return nativeRequire(name);
     },
   };
@@ -104,10 +114,230 @@ function home() {
   page.data.card = {id: 'test-card', title: '合成练习'};
   return page;
 }
+async function hotTopics() {
+  api.getContentLibrary = async () => ({knowledge_cards: [], stories: []});
+  api.getScaleExplainers = async () => ({items: []});
+  api.getPhraseLibrary = async () => ({
+    scenes: ['作业拖延', '睡前收尾'],
+    phrases: [
+      {scene: '作业拖延', text: '  我们先做一小步  '},
+      {scene: '作业拖延', text: '我们先做一小步'},
+      {scene: '作业拖延', text: ''},
+      {scene: '作业拖延', text: '我愿意先听听你的想法'},
+      {scene: '睡前收尾', text: '我们一起收尾吧'},
+    ],
+    swaps: [
+      {id: 'example-homework', scene: '作业拖延', raw_phrase: '快写！', better_phrase: '我们先做一小步', card_ids: ['pp_rule_to_guide']},
+      {id: 'example-pause', scene: '作业拖延', raw_phrase: '别磨蹭！', better_phrase: '我们先停三秒'},
+      {id: 'example-help', scene: '作业拖延', raw_phrase: '这都不会！', better_phrase: '需要我怎么陪你'},
+      {id: 'example-more', scene: '作业拖延', raw_phrase: '马上写！', better_phrase: '从你愿意的地方开始'},
+      {id: 'example-bedtime', scene: '睡前收尾', raw_phrase: '马上睡！', better_phrase: '我们一起收尾吧'},
+    ],
+  });
+  const page = loadPage('pages/hot-topics/index.js');
+  page.onLoad({tab: 'phrases'});
+  page.onShow();
+  await settle();
+  assert.equal(page.data.loading, false);
+  assert.equal(page.data.errorMessage, '');
+  return page;
+}
 """
 
 
 NODE_CASES = {
+    "custom_swap_storage": r"""
+login('alice');
+const {loadCustomSwapCards, saveCustomSwapCard, removeCustomSwapCard} = perfectionismFlow;
+assert.equal(loadCustomSwapCards().length, 0);
+const input = {scene: ' 作业拖延 ', raw_phrase: ' 快写！ ', better_phrase: ' 我愿意陪你慢慢开始 '};
+const original = JSON.stringify(input);
+const first = saveCustomSwapCard(input)[0];
+assert.equal(JSON.stringify(input), original);
+assert.equal(first.scene, '作业拖延');
+assert.equal(first.raw_phrase, '快写！');
+assert.equal(first.better_phrase, '我愿意陪你慢慢开始');
+assert.equal(first.isCustom, true);
+assert.ok(first.id);
+assert.ok(Number.isFinite(Date.parse(first.createdAt)));
+assert.deepEqual(Object.keys(first).sort(), ['better_phrase', 'createdAt', 'id', 'isCustom', 'raw_phrase', 'scene']);
+assert.equal(saveCustomSwapCard({scene: '作业拖延', raw_phrase: '   ', better_phrase: '好'}).length, 1);
+const longCard = saveCustomSwapCard({scene: '作业拖延', raw_phrase: '急'.repeat(90), better_phrase: '缓'.repeat(130)})[0];
+assert.equal(longCard.raw_phrase.length, 80);
+assert.equal(longCard.better_phrase.length, 120);
+for (let index = 0; index < 25; index += 1) {
+  saveCustomSwapCard({scene: '作业拖延', raw_phrase: '急话' + index, better_phrase: '慢说' + index});
+}
+const cards = loadCustomSwapCards();
+assert.equal(cards.length, 20);
+assert.equal(new Set(cards.map(card => card.id)).size, 20);
+assert.equal(cards[0].raw_phrase, '急话24');
+assert.equal(cards[19].raw_phrase, '急话5');
+assert.equal(storage.get('safehome:customSwapCards:user:alice').length, 20);
+assert.equal(removeCustomSwapCard(cards[0].id).length, 19);
+assert.equal(loadCustomSwapCards()[0].raw_phrase, '急话23');
+const aliceSnapshot = JSON.stringify(loadCustomSwapCards());
+storage.set('safehome:customSwapCards', [first]);
+login('bob');
+assert.equal(loadCustomSwapCards().length, 0);
+assert.equal(removeCustomSwapCard(cards[1].id).length, 0);
+const bobCard = saveCustomSwapCard({scene: '睡前收尾', raw_phrase: '睡觉！', better_phrase: '一起收尾'})[0];
+assert.equal(storage.get('safehome:customSwapCards:user:bob')[0].id, bobCard.id);
+storage.delete('auth_token'); storage.delete('auth_user');
+saveCustomSwapCard({scene: '睡前收尾', raw_phrase: '关灯！', better_phrase: '先安静下来'});
+assert.ok(storage.has('safehome:customSwapCards:guest'));
+login('alice');
+assert.equal(JSON.stringify(loadCustomSwapCards()), aliceSnapshot);
+login('bob');
+assert.equal(loadCustomSwapCards().length, 1);
+assert.equal(loadCustomSwapCards()[0].id, bobCard.id);
+""",
+    "custom_swap_workshop": r"""
+login('alice');
+const page = await hotTopics();
+const presetSnapshot = JSON.stringify(page.data.allSwaps);
+assert.equal(page.data.customWorkshopOpen, false);
+page.toggleCustomWorkshop();
+assert.equal(page.data.customPhraseScene, page.data.activePhraseScene);
+assert.equal(page.data.customSceneIndex, 0);
+assert.deepEqual([...page.data.customSuggestions], ['我们先做一小步', '我愿意先听听你的想法', '我们先停三秒', '需要我怎么陪你']);
+page.onCustomRawPhraseInput({detail: {value: '  说了八百遍怎么还是磨蹭！  '}});
+page.selectCustomSuggestion({currentTarget: {dataset: {text: page.data.customSuggestions[0]}}});
+page.onCustomBetterPhraseInput({detail: {value: page.data.customBetterPhrase + '，我在这里。'}});
+page.generateCustomSwap();
+const custom = page.data.currentSwap;
+assert.equal(custom.isCustom, true);
+assert.equal(custom.raw_phrase, '说了八百遍怎么还是磨蹭！');
+assert.equal(custom.better_phrase, '我们先做一小步，我在这里。');
+assert.equal(page.data.sceneSwaps[0].id, custom.id);
+assert.equal(page.data.sceneSwaps.length, 5);
+assert.equal(page.data.swapIndexDisplay, '01');
+assert.equal(page.data.swapTotalDisplay, '05');
+assert.equal(page.data.customRawPhrase, '');
+assert.equal(page.data.customBetterPhrase, '');
+assert.equal(page.data.customWorkshopOpen, false);
+page.toggleCustomWorkshop();
+page.onCustomSceneChange({detail: {value: '1'}});
+assert.equal(page.data.customPhraseScene, '睡前收尾');
+assert.deepEqual([...page.data.customSuggestions], ['我们一起收尾吧']);
+page.onCustomRawPhraseInput({detail: {value: '快点睡！'}});
+page.selectCustomSuggestion({currentTarget: {dataset: {text: page.data.customSuggestions[0]}}});
+page.generateCustomSwap();
+assert.equal(page.data.activePhraseScene, '睡前收尾');
+assert.equal(page.data.currentSwap.scene, '睡前收尾');
+assert.equal(page.data.sceneSwaps.length, 2);
+page.applyPhraseScene('作业拖延');
+assert.equal(page.data.currentSwap.id, custom.id);
+page.nextSwap();
+assert.equal(page.data.currentSwap.id, 'example-homework');
+assert.equal(page.data.currentSwap.isCustom, undefined);
+const navigations = [];
+wx.navigateTo = options => navigations.push(options.url);
+page.openCardById({currentTarget: {dataset: {cardId: page.data.currentSwap.card_ids[0]}}});
+assert.ok(navigations[0].includes('pp_rule_to_guide'));
+page.deleteCurrentCustomSwap();
+assert.equal(page.data.customSwapCards.length, 2);
+assert.equal(JSON.stringify(page.data.allSwaps), presetSnapshot);
+page.onUnload();
+""",
+    "custom_swap_flip_read_save_delete": r"""
+login('alice');
+perfectionismFlow.saveCustomSwapCard({scene: '作业拖延', raw_phrase: '别磨蹭！', better_phrase: '我们慢慢来，我陪着你。'});
+const page = await hotTopics();
+const custom = page.data.currentSwap;
+function flushFlip() {
+  while (timers.size) {
+    const [id, callback] = timers.entries().next().value;
+    timers.delete(id); callback();
+  }
+}
+page.toggleSwapFlip(); flushFlip();
+assert.equal(page.data.swapFlipped, true);
+assert.equal(page.data.swapFlipping, false);
+page.toggleSwapFlip(); flushFlip();
+assert.equal(page.data.swapFlipped, false);
+page.toggleSwapReadAlong();
+assert.equal(page.data.swapFlipped, true);
+assert.equal(page.data.swapSpeaking, true);
+assert.ok(page.data.swapSubtitle);
+const captions = [page.data.swapSubtitle];
+while (intervals.size) {
+  intervals.values().next().value(); captions.push(page.data.swapSubtitle);
+}
+assert.ok(captions.join('').includes(custom.better_phrase));
+assert.equal(page.data.swapSpeaking, false);
+page.toggleSwapReadAlong(); page.toggleSwapReadAlong();
+assert.equal(page.data.swapSpeaking, false);
+assert.equal(intervals.size, 0);
+page.saveCurrentSwapTonight(); page.saveCurrentSwapTonight();
+assert.equal(page.data.currentSwapSaved, true);
+assert.deepEqual([...perfectionismFlow.loadTonightPhrases()], [custom.better_phrase]);
+page.nextSwap();
+assert.equal(page.data.currentSwap.id, 'example-homework');
+page.toggleSwapFlip(); flushFlip();
+assert.equal(page.data.swapFlipped, true);
+page.toggleSwapReadAlong();
+assert.equal(page.data.swapSpeaking, true);
+page.saveCurrentSwapTonight();
+assert.equal(page.data.currentSwapSaved, true);
+page.refreshSwapCards();
+assert.equal(page.data.currentSwap.id, custom.id);
+page.toggleSwapReadAlong(); page.deleteCurrentCustomSwap();
+assert.equal(perfectionismFlow.loadCustomSwapCards().length, 0);
+assert.equal(page.data.customSwapCards.length, 0);
+assert.equal(page.data.currentSwap.id, 'example-homework');
+assert.equal(page.data.swapFlipped, false);
+assert.equal(page.data.swapSpeaking, false);
+assert.equal(intervals.size, 0);
+assert.ok(perfectionismFlow.loadTonightPhrases().includes(custom.better_phrase));
+page.onUnload();
+""",
+    "custom_swap_empty_and_account_refresh": r"""
+login('alice');
+const page = await hotTopics();
+const toasts = [];
+wx.showToast = value => toasts.push(value);
+for (const [raw, better] of [['', '好'], ['急', ''], ['   ', '好'], ['急', String.fromCharCode(9, 10)]]) {
+  page.data.customRawPhrase = raw; page.data.customBetterPhrase = better;
+  page.generateCustomSwap();
+  assert.equal(perfectionismFlow.loadCustomSwapCards().length, 0);
+  assert.equal(toasts.at(-1).title, '请先写下气话和想换成的说法');
+  assert.equal(toasts.at(-1).icon, 'none');
+}
+page.data.customRawPhrase = '急话甲'; page.data.customBetterPhrase = '温和说法甲';
+page.generateCustomSwap(); page.saveCurrentSwapTonight();
+const aliceId = page.data.currentSwap.id;
+page.toggleCustomWorkshop();
+page.onCustomRawPhraseInput({detail: {value: '甲的草稿'}});
+page.onCustomBetterPhraseInput({detail: {value: '甲的背面草稿'}});
+page.toggleSwapReadAlong(); page.toggleSwapFlip();
+login('bob'); page.onShow();
+assert.equal(page.data.customSwapCards.length, 0);
+assert.equal(page.data.currentSwap.id, 'example-homework');
+assert.equal(page.data.tonightPhrases.length, 0);
+assert.equal(page.data.currentSwapSaved, false);
+assert.equal(page.data.customRawPhrase, '');
+assert.equal(page.data.customBetterPhrase, '');
+assert.equal(page.data.customWorkshopOpen, false);
+assert.equal(page.data.swapFlipping, false);
+assert.equal(page.data.swapSpeaking, false);
+assert.equal(page.data.swapSubtitle, '');
+assert.equal(timers.size, 0);
+assert.equal(intervals.size, 0);
+page.data.customRawPhrase = '急话乙'; page.data.customBetterPhrase = '温和说法乙';
+page.generateCustomSwap();
+const bobId = page.data.currentSwap.id;
+assert.notEqual(bobId, aliceId);
+login('alice'); page.onShow();
+assert.equal(page.data.currentSwap.id, aliceId);
+assert.equal(page.data.customSwapCards.length, 1);
+assert.equal(page.data.currentSwapSaved, true);
+page.deleteCurrentCustomSwap();
+login('bob'); page.onShow();
+assert.equal(page.data.currentSwap.id, bobId);
+assert.equal(page.data.customSwapCards.length, 1);
+page.onUnload();
+""",
     "experiment_feedback_checks": r"""
 login('alice');
 const page = loadPage('pages/training-card/index.js');
@@ -568,6 +798,49 @@ def test_experiment_layout_contract():
     assert 'aria-expanded="{{guideStripExpanded}}"' in markup
     assert '查看 1 分钟做法与写法示例' in markup
     for selector in ('.pp-guide-toggle', '.pp-experiment-input', '.pp-experiment-refill', '.pp-option-row'):
+        rule = re.search(re.escape(selector) + r'\s*{([^}]+)}', styles).group(1)
+        assert int(re.search(r'min-height:\s*(\d+)rpx', rule).group(1)) >= 88
+
+
+def test_custom_swap_workshop_layout_contract():
+    page = ROOT / "apps/miniprogram/pages/hot-topics"
+    markup = (page / "index.wxml").read_text(encoding="utf-8")
+    styles = (page / "index.wxss").read_text(encoding="utf-8")
+    workshop_start = markup.index('<view class="p3-card phrase-card custom-swap-workshop">')
+    workshop = markup[workshop_start:markup.index('<!-- 卡 2：', workshop_start)]
+    assert markup.index('bindtap="toggleSwapFlip"') < workshop_start < markup.index('<!-- 卡 2：')
+    assert 'aria-expanded="{{customWorkshopOpen}}"' in workshop
+    assert 'wx:if="{{customWorkshopOpen}}"' in workshop
+    assert '+ 写下我的气话，做一张专属翻卡' in workshop
+    for field, limit, handler in (
+        ("customRawPhrase", 80, "onCustomRawPhraseInput"),
+        ("customBetterPhrase", 120, "onCustomBetterPhraseInput"),
+    ):
+        control = re.search(r'<textarea[^>]*value="{{' + field + r'}}"[^>]*/>', workshop).group()
+        assert f'maxlength="{limit}"' in control
+        assert f'bindinput="{handler}"' in control
+        assert 'class="custom-swap-input"' in control
+    assert 'placeholder="例如：说了八百遍怎么还是磨蹭！"' in workshop
+    assert 'range="{{phraseScenes}}" value="{{customSceneIndex}}"' in workshop
+    assert 'bindchange="onCustomSceneChange"' in workshop
+    assert 'wx:for="{{customSuggestions}}"' in workshop
+    assert 'aria-pressed="{{customBetterPhrase === item}}"' in workshop
+    assert 'bindtap="selectCustomSuggestion"' in workshop
+    assert 'bindtap="generateCustomSwap">生成我的翻卡</button>' in workshop
+    assert "{{currentSwap.isCustom ? '我的翻卡' : '示例'}}" in markup
+    assert '<button wx:if="{{currentSwap.isCustom}}" class="custom-swap-delete" bindtap="deleteCurrentCustomSwap">删除这张自建卡</button>' in markup
+    for handler in ("toggleSwapFlip", "nextSwap", "toggleSwapReadAlong", "saveCurrentSwapTonight", "openCardById"):
+        assert f'bindtap="{handler}"' in markup
+    assert '好妈妈' not in markup
+    assert '其他妈妈' not in markup
+    assert '好家长' in markup
+    assert '其他家长的心里话' in markup
+    for forbidden in ("·", "免费紧急", "免费拨打"):
+        assert forbidden not in workshop
+    for selector in (
+        ".custom-swap-toggle", ".custom-swap-input", ".custom-swap-scene",
+        ".custom-swap-suggestion", ".custom-swap-generate", ".custom-swap-delete",
+    ):
         rule = re.search(re.escape(selector) + r'\s*{([^}]+)}', styles).group(1)
         assert int(re.search(r'min-height:\s*(\d+)rpx', rule).group(1)) >= 88
 

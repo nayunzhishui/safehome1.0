@@ -1,7 +1,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { pathFor } = require("../../utils/contentRoute");
 const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
-const { FEATURED_CARDS_FALLBACK, loadTonightPhrases, saveTonightPhrase } = require("../../utils/perfectionismFlow");
+const { FEATURED_CARDS_FALLBACK, loadTonightPhrases, saveTonightPhrase, loadCustomSwapCards, saveCustomSwapCard, removeCustomSwapCard } = require("../../utils/perfectionismFlow");
 const { createGentleSpeaker } = require("../../utils/companionGuides");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
@@ -239,6 +239,13 @@ Page({
     swapSubtitle: "",
     tonightPhrases: [],
     currentSwapSaved: false,
+    customSwapCards: [],
+    customWorkshopOpen: false,
+    customRawPhrase: "",
+    customBetterPhrase: "",
+    customSceneIndex: 0,
+    customPhraseScene: "",
+    customSuggestions: [],
     sceneVoices: [],
     voiceIndex: 0,
     currentVoice: null,
@@ -269,6 +276,11 @@ Page({
       requestedId,
     });
     this.loadLibrary();
+  },
+
+  onShow() {
+    this.setData({ customWorkshopOpen: false, customRawPhrase: "", customBetterPhrase: "" });
+    this.refreshSwapCards();
   },
 
   onHide() {
@@ -448,24 +460,16 @@ Page({
   applyPhraseScene(scene) {
     this.stopSwapMedia();
     const meta = this.data.phraseSceneMeta[scene] || null;
-    const swaps = this.data.allSwaps.filter((it) => it.scene === scene);
     const voices = this.data.allVoices.filter((it) => it.scene === scene);
     const sceneAllPhrases = this.data.allPhrases.filter((it) => it.scene === scene);
     const phraseGroups = uniqueTags(sceneAllPhrases, "group");
     const slice = this.computeVisiblePhrases(sceneAllPhrases, "全部", false);
-    const savedList = loadTonightPhrases();
-    const firstSwap = swaps[0] || null;
     this.setData({
       activePhraseScene: scene,
       currentSceneMeta: meta,
-      sceneSwaps: swaps,
-      swapIndex: 0,
-      swapIndexDisplay: this.padTwo(1),
-      swapTotalDisplay: this.padTwo(swaps.length),
-      currentSwap: firstSwap,
-      swapFlipped: false,
-      tonightPhrases: savedList,
-      currentSwapSaved: Boolean(firstSwap && savedList.includes(firstSwap.better_phrase)),
+      customSceneIndex: Math.max(0, this.data.phraseScenes.indexOf(scene)),
+      customPhraseScene: scene,
+      customSuggestions: this.buildCustomSuggestions(scene),
       sceneVoices: voices,
       voiceIndex: 0,
       currentVoice: voices[0] || null,
@@ -476,6 +480,92 @@ Page({
       showAllScenePhrases: false,
       ...slice,
     });
+    this.refreshSwapCards();
+  },
+
+  refreshSwapCards() {
+    this.stopSwapMedia();
+    const customSwapCards = loadCustomSwapCards();
+    const scene = this.data.activePhraseScene;
+    const swaps = [
+      ...customSwapCards.filter((item) => item.scene === scene),
+      ...this.data.allSwaps.filter((item) => item.scene === scene),
+    ];
+    const savedList = loadTonightPhrases();
+    const firstSwap = swaps[0] || null;
+    this.setData({
+      customSwapCards,
+      sceneSwaps: swaps,
+      swapIndex: 0,
+      swapIndexDisplay: this.padTwo(1),
+      swapTotalDisplay: this.padTwo(swaps.length),
+      currentSwap: firstSwap,
+      swapFlipped: false,
+      swapFlipping: false,
+      tonightPhrases: savedList,
+      currentSwapSaved: Boolean(firstSwap && savedList.includes(firstSwap.better_phrase)),
+    });
+  },
+
+  buildCustomSuggestions(scene) {
+    const phrases = this.data.allPhrases.filter((item) => item.scene === scene).map((item) => item.text);
+    const swaps = this.data.allSwaps.filter((item) => item.scene === scene).map((item) => item.better_phrase);
+    return [...new Set([...phrases, ...swaps].map((text) => String(text || "").trim()).filter(Boolean))].slice(0, 4);
+  },
+
+  toggleCustomWorkshop() {
+    const scene = this.data.activePhraseScene;
+    this.setData({
+      customWorkshopOpen: !this.data.customWorkshopOpen,
+      customSceneIndex: Math.max(0, this.data.phraseScenes.indexOf(scene)),
+      customPhraseScene: scene,
+      customSuggestions: this.buildCustomSuggestions(scene),
+    });
+  },
+
+  onCustomRawPhraseInput(event) {
+    this.setData({ customRawPhrase: event.detail.value });
+  },
+
+  onCustomBetterPhraseInput(event) {
+    this.setData({ customBetterPhrase: event.detail.value });
+  },
+
+  onCustomSceneChange(event) {
+    const index = Number(event.detail.value);
+    const scene = this.data.phraseScenes[index];
+    if (!scene) return;
+    this.setData({
+      customSceneIndex: index,
+      customPhraseScene: scene,
+      customBetterPhrase: "",
+      customSuggestions: this.buildCustomSuggestions(scene),
+    });
+  },
+
+  selectCustomSuggestion(event) {
+    this.setData({ customBetterPhrase: event.currentTarget.dataset.text });
+  },
+
+  generateCustomSwap() {
+    const rawPhrase = this.data.customRawPhrase.trim();
+    const betterPhrase = this.data.customBetterPhrase.trim();
+    if (!rawPhrase || !betterPhrase) {
+      wx.showToast({ title: "请先写下气话和想换成的说法", icon: "none" });
+      return;
+    }
+    const scene = this.data.customPhraseScene || this.data.activePhraseScene;
+    if (!this.data.phraseScenes.includes(scene)) return;
+    saveCustomSwapCard({ scene, raw_phrase: rawPhrase, better_phrase: betterPhrase });
+    this.setData({ customRawPhrase: "", customBetterPhrase: "", customWorkshopOpen: false });
+    this.applyPhraseScene(scene);
+  },
+
+  deleteCurrentCustomSwap() {
+    const swap = this.data.currentSwap;
+    if (!swap || !swap.isCustom) return;
+    removeCustomSwapCard(swap.id);
+    this.refreshSwapCards();
   },
 
   selectPhraseGroup(event) {

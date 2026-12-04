@@ -15,6 +15,7 @@ const STORAGE_KEYS = {
   latestThought: "safehome:perfectionismLatestThought",
   pieSnapshots: "safehome:perfectionismPieSnapshots",
   tonightPhrases: "safehome:tonightPhrases",
+  customSwapCards: "safehome:customSwapCards",
   childStage: "safehome:perfectionismChildStage",
   cloudVersion: "safehome:perfectionismCloudVersion",
   cloudDirty: "safehome:perfectionismCloudDirty",
@@ -755,6 +756,35 @@ function saveTonightPhrase(phrase) {
   return next;
 }
 
+function loadCustomSwapCards() {
+  const saved = readScopedStorage(STORAGE_KEYS.customSwapCards, []);
+  return Array.isArray(saved) ? saved.slice(0, 20) : [];
+}
+
+function saveCustomSwapCard(card = {}) {
+  const scene = String(card.scene || "").trim();
+  const rawPhrase = String(card.raw_phrase || "").trim().slice(0, 80);
+  const betterPhrase = String(card.better_phrase || "").trim().slice(0, 120);
+  if (!scene || !rawPhrase || !betterPhrase) return loadCustomSwapCards();
+  const savedCard = {
+    id: card.id || `custom-swap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    scene,
+    raw_phrase: rawPhrase,
+    better_phrase: betterPhrase,
+    isCustom: true,
+    createdAt: new Date().toISOString(),
+  };
+  const next = [savedCard, ...loadCustomSwapCards().filter((item) => item.id !== savedCard.id)].slice(0, 20);
+  writeScopedStorage(STORAGE_KEYS.customSwapCards, next);
+  return next;
+}
+
+function removeCustomSwapCard(id) {
+  const next = loadCustomSwapCards().filter((item) => item.id !== id);
+  writeScopedStorage(STORAGE_KEYS.customSwapCards, next);
+  return next;
+}
+
 function distributeIntegerTotal(values, totalTarget, minEach = 1) {
   const count = values.length;
   if (!count) return [];
@@ -1203,4 +1233,7 @@ module.exports = {
   savePieSnapshot,
   loadTonightPhrases,
   saveTonightPhrase,
+  loadCustomSwapCards,
+  saveCustomSwapCard,
+  removeCustomSwapCard,
 };

@@ -48,7 +48,7 @@
     <view class="pp-header">
       <text class="p3-meta">养育完美主义专题</text>
       <text class="p3-greeting" role="heading" aria-level="1">保留用心，松动完美</text>
-      <text class="p3-body p3-text-muted">高标准本身没有错。真正让人累的，是把“我是不是好妈妈”押在每一件小事上。</text>
+      <text class="p3-body p3-text-muted">高标准本身没有错。真正让人累的，是把“我是不是好家长”押在每一件小事上。</text>
     </view>
 
     <view class="pp-section">
@@ -372,7 +372,7 @@
       <view class="sheet-row-head">
         <view class="phrase-card__title-row">
           <text class="phrase-card__title">急话换法</text>
-          <text class="sheet-pill sheet-pill--celadon">{{swapFlipped ? '稳住版' : '点卡翻转'}}</text>
+          <text class="sheet-pill sheet-pill--celadon">{{currentSwap.isCustom ? '我的翻卡' : '示例'}}</text>
         </view>
         <text class="sheet-counter">{{swapIndexDisplay}} / {{swapTotalDisplay}}</text>
       </view>
@@ -426,6 +426,28 @@
           <text>对应练习</text>
           <p3-icon name="chevron-right" size="18" tone="muted" />
         </button>
+        <button wx:if="{{currentSwap.isCustom}}" class="custom-swap-delete" bindtap="deleteCurrentCustomSwap">删除这张自建卡</button>
+      </view>
+    </view>
+
+    <view class="p3-card phrase-card custom-swap-workshop">
+      <button class="custom-swap-toggle" aria-expanded="{{customWorkshopOpen}}" bindtap="toggleCustomWorkshop">{{customWorkshopOpen ? '收起我的气话工坊' : '+ 写下我的气话，做一张专属翻卡'}}</button>
+      <view wx:if="{{customWorkshopOpen}}" class="custom-swap-form">
+        <text class="phrase-card__title" role="heading" aria-level="2">写下我的气话</text>
+        <label class="custom-swap-label" for="custom-raw-phrase">容易脱口而出的气话</label>
+        <textarea id="custom-raw-phrase" class="custom-swap-input" value="{{customRawPhrase}}" maxlength="80" auto-height="{{true}}" placeholder="例如：说了八百遍怎么还是磨蹭！" bindinput="onCustomRawPhraseInput" />
+        <text class="custom-swap-label">所属场景</text>
+        <picker range="{{phraseScenes}}" value="{{customSceneIndex}}" bindchange="onCustomSceneChange" aria-label="选择所属场景">
+          <view class="custom-swap-scene">{{customPhraseScene}}<text>更换场景</text></view>
+        </picker>
+        <view wx:if="{{customSuggestions.length}}" class="custom-swap-suggestions">
+          <text class="custom-swap-label">选一句温和说法，也可以接着改</text>
+          <button wx:for="{{customSuggestions}}" wx:key="*this" class="custom-swap-suggestion {{customBetterPhrase === item ? 'custom-swap-suggestion--selected' : ''}}" data-text="{{item}}" aria-pressed="{{customBetterPhrase === item}}" bindtap="selectCustomSuggestion">{{item}}</button>
+        </view>
+        <label class="custom-swap-label" for="custom-better-phrase">想换成的温和说法</label>
+        <textarea id="custom-better-phrase" class="custom-swap-input" value="{{customBetterPhrase}}" maxlength="120" auto-height="{{true}}" placeholder="写下你愿意试着说的那一句" bindinput="onCustomBetterPhraseInput" />
+        <text class="phrase-card__sub">只保存在当前账号的本机，最多保留最近 20 张。</text>
+        <button class="custom-swap-generate" bindtap="generateCustomSwap">生成我的翻卡</button>
       </view>
     </view>
 
@@ -492,10 +514,10 @@
       >{{showAllScenePhrases ? '收起部分说法' : '展开其余 ' + hiddenPhraseCount + ' 句温和说法'}}</button>
     </view>
 
-    <!-- 卡 4：其他妈妈的心里话（去嵌套 · 直接以暖杏书笺卡呈现） -->
+    <!-- 其他家长的心里话 -->
     <view wx:if="{{currentVoice}}" class="voice-parchment-card">
       <view class="sheet-row-head">
-        <text class="voice-parchment-card__title">其他妈妈的心里话</text>
+        <text class="voice-parchment-card__title">其他家长的心里话</text>
         <text class="voice-parchment-card__pill">{{currentVoice.source_label}}</text>
       </view>
 
