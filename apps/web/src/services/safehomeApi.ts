@@ -1371,6 +1371,21 @@ export class SafeHomeApiClient {
     return this.requestData(`${API_ENDPOINTS.offlineBenchmarks}/release-gate`);
   }
 
+  recordOfflineReleaseGateEvidence(input: {
+    gate_id: string;
+    evidence_hash: string;
+    evidence_type: string;
+    signer_name: string;
+    source_environment: string;
+    notes?: string;
+    simulated_agent: false;
+  }): Promise<OfflineModelReleaseGateStatus["evidence"][string][number] & { production_release_approved: false }> {
+    return this.requestData(`${API_ENDPOINTS.offlineBenchmarks}/release-gate/evidence`, {
+      method: "POST",
+      body: input,
+    });
+  }
+
   buildOfflineModelReleaseGate(): Promise<OfflineModelReleaseGateRun & {
     boundary_notice: string;
     temporary_showcase_privilege_counts_as_approval: false;

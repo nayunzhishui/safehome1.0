@@ -1,6 +1,41 @@
 /* Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity */
 /* Internal admin/research workbench styles — imported ONLY by internalAdmin.tsx so public-2c CSS has zero admin leakage. */
 
+.benchmarkWorkbench .offlineTableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 16px 0;
+}
+
+.benchmarkWorkbench .offlineTableScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.benchmarkWorkbench .offlineTableScroll :is(th, td) {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--safe-line, #dfe5dc);
+  white-space: nowrap;
+}
+
+.benchmarkWorkbench .offlineTableScroll caption {
+  padding-bottom: 10px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.benchmarkWorkbench .offlineDisclosure summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
+
+.benchmarkWorkbench .annotationForm :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+}
+
 .therapeuticAssessmentWorkbench .summaryGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
