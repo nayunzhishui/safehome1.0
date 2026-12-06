@@ -155,6 +155,15 @@ def list_supervision_requests_for_staff():
 
     with get_connection() as conn:
         apply_pending_schema_migrations(conn)
+        counts = dict(conn.execute("""
+            SELECT COUNT(*) AS total,
+                   COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,
+                   COUNT(CASE WHEN status IN ('acknowledged', 'in_review') THEN 1 END) AS claimed,
+                   COUNT(CASE WHEN status = 'replied' THEN 1 END) AS replied,
+                   COUNT(CASE WHEN status IN ('resolved', 'closed', 'transferred') THEN 1 END) AS closed,
+                   COUNT(CASE WHEN priority IN ('high', 'urgent') THEN 1 END) AS high_priority
+            FROM supervision_requests
+        """).fetchone())
         total_row = conn.execute(
             f"SELECT COUNT(*) AS count FROM supervision_requests s{where_sql}",
             tuple(params),
@@ -180,7 +189,28 @@ def list_supervision_requests_for_staff():
     for row in rows:
         item = _public_item(row_to_dict(row), include_contact=False)
         items.append(item)
-    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items)})
+    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items), "counts": counts})
+
+
+@bp.get("/mine")
+def list_own_supervision_requests():
+    try:
+        actor = require_role("parent", "student", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    limit = max(1, min(parse_int(request.args.get("limit"), 50) or 50, 200))
+    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
+    with get_connection() as conn:
+        apply_pending_schema_migrations(conn)
+        total = conn.execute("SELECT COUNT(*) AS count FROM supervision_requests WHERE user_id = ?", (actor["id"],)).fetchone()["count"]
+        rows = conn.execute("""
+            SELECT id, message, source_type, source_id, source_title,
+                   status, created_at, supervisor_reply AS reply_text,
+                   replied_at, resolution_code AS resolution_reason
+            FROM supervision_requests WHERE user_id = ?
+            ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+        """, (actor["id"], limit, offset)).fetchall()
+    return ok({"items": [dict(row) for row in rows], "total": total, "limit": limit, "offset": offset})
 
 
 @bp.post("")

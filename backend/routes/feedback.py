@@ -1,6 +1,7 @@
 """Rule-based feedback endpoints."""
 
 from flask import Blueprint, request
+from services.research_access_service import participant_scope_clause
 
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 
@@ -219,14 +220,15 @@ def generate():
 @bp.get("")
 def list_feedback_results_for_staff():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
 
     risk_filter = str(request.args.get("risk_level") or "").strip()
     limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
-    where_clauses: list[str] = []
-    params: list[object] = []
+    scope, scope_params = participant_scope_clause(actor, "f.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
+    where_clauses: list[str] = [scope]
+    params: list[object] = list(scope_params)
     if risk_filter:
         if risk_filter not in {"low", "medium", "high"}:
             return fail("validation_error", "不支持的风险等级筛选条件。", status=400)
@@ -235,6 +237,27 @@ def list_feedback_results_for_staff():
     where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
 
     with get_connection() as conn:
+        counts = dict(conn.execute(f"""
+            SELECT COUNT(*) AS total,
+                   COUNT(CASE WHEN risk_level = 'high' THEN 1 END) AS high_risk,
+                   COUNT(CASE WHEN risk_level = 'medium' THEN 1 END) AS medium_risk,
+                   COUNT(CASE WHEN risk_level = 'low' THEN 1 END) AS low_risk
+            FROM feedback_results f WHERE {scope}
+        """, scope_params).fetchone())
+        evaluations = conn.execute(f"""
+            SELECT l.evaluation, COUNT(DISTINCT f.id) AS count
+            FROM feedback_ledger l JOIN feedback_results f ON f.id = l.source_id AND f.user_id = l.user_id
+            WHERE {scope} AND l.source_type = 'instant_feedback' AND l.status = 'active'
+            GROUP BY l.evaluation
+        """, scope_params).fetchall()
+        evaluation_counts = {row["evaluation"]: row["count"] for row in evaluations}
+        counts["uncomfortable_count"] = evaluation_counts.get("uncomfortable", 0)
+        counts["fit_count"] = evaluation_counts.get("matches", 0)
+        counts["evaluated_count"] = conn.execute(f"""
+            SELECT COUNT(DISTINCT f.id) AS count FROM feedback_results f
+            JOIN feedback_ledger l ON f.id = l.source_id AND f.user_id = l.user_id
+            WHERE {scope} AND l.source_type = 'instant_feedback' AND l.status = 'active'
+        """, scope_params).fetchone()["count"]
         total_row = conn.execute(
             f"SELECT COUNT(*) AS count FROM feedback_results f{where_sql}",
             tuple(params),
@@ -279,4 +302,4 @@ def list_feedback_results_for_staff():
                 "created_at": data.get("created_at") or "",
             }
         )
-    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items)})
+    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items), "counts": counts})

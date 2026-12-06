@@ -459,22 +459,19 @@ def enqueue_job(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
         return _expand(_job(conn, job_id)), 201
 
 
-def list_jobs(actor: dict, status: str = "", limit: int = 50) -> dict:
+def list_jobs(actor: dict, status: str = "", limit: int = 50, offset: int = 0) -> dict:
     assert_capability(actor, "research.analysis.read")
     if status and status not in JOB_STATUSES:
         raise ResearchAnalysisError("validation_error", "任务状态无效。")
     limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    counts = {state: 0 for state in JOB_STATUSES}
+    counts["total"] = 0
+    total = 0
     with get_connection() as conn:
-        if status:
-            rows = conn.execute(
-                "SELECT * FROM research_analysis_jobs WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                (status, limit),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT * FROM research_analysis_jobs ORDER BY created_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+        rows = conn.execute(
+            "SELECT * FROM research_analysis_jobs ORDER BY created_at DESC, id DESC",
+        ).fetchall()
         items = []
         for row in rows:
             item = _expand(row_to_dict(row))
@@ -488,20 +485,26 @@ def list_jobs(actor: dict, status: str = "", limit: int = 50) -> dict:
                         continue
             except ResearchAnalysisError:
                 continue
+            snapshot_valid = True
             try:
                 _freeze_invalid_snapshot(conn, snapshot)
             except ResearchAnalysisError:
                 item = _expand(_job(conn, item["id"]))
-                item["artifact"] = None
-                items.append(item)
+                snapshot_valid = False
+            counts["total"] += 1
+            counts[item["status"]] = counts.get(item["status"], 0) + 1
+            if status and item["status"] != status:
+                continue
+            total += 1
+            if total <= offset or len(items) >= limit:
                 continue
             artifact = conn.execute(
                 "SELECT * FROM research_analysis_artifacts WHERE job_id = ?",
                 (item["id"],),
             ).fetchone()
-            item["artifact"] = _expand(row_to_dict(artifact)) if artifact and artifact["status"] == "active" else None
+            item["artifact"] = _expand(row_to_dict(artifact)) if snapshot_valid and artifact and artifact["status"] == "active" else None
             items.append(item)
-    return {"items": items, "count": len(items), "raw_text_included": False, "boundary_notice": BOUNDARY_NOTICE}
+    return {"items": items, "count": len(items), "total": total, "counts": counts, "offset": offset, "raw_text_included": False, "boundary_notice": BOUNDARY_NOTICE}
 
 
 def get_job(actor: dict, job_id: str) -> dict:

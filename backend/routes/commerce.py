@@ -1,7 +1,7 @@
 # Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 """B5 付费接口：建单幂等与事务外下单、V3 JSAPI / XPay / 退款 3 条独立回调、纯只读管理端列表。
 
-COMMERCE_ENABLED 关闭时，所有 /api/commerce/* 都返回 404。
+COMMERCE_ENABLED 关闭时，仅具名管理员订单列表返回关闭状态，其他业务接口返回 404。
 """
 
 from flask import Blueprint, current_app, jsonify, request
@@ -33,6 +33,8 @@ def _hide_when_disabled():
     if request.method == "OPTIONS":
         return "", 204
     if not current_app.config.get("COMMERCE_ENABLED"):
+        if request.method == "GET" and request.endpoint == "commerce.list_admin_orders_route":
+            return None
         return fail("not_found", "接口不存在", status=404)
     return None
 
@@ -288,6 +290,8 @@ def list_admin_orders_route():
         require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
+    if not current_app.config.get("COMMERCE_ENABLED"):
+        return ok({"enabled": False, "orders": [], "items": [], "count": 0, "total": 0, "counts": {}})
     limit = parse_int(request.args.get("limit"), 50) or 50
     status = str(request.args.get("status") or "").strip() or None
     try:

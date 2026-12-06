@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, request
 
 from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.content_loader import ContentLoadError
+from services.research_access_service import participant_scope_clause
 from services.field_crypto_service import anonymized_digest
 from services.input_validation_service import bounded_text
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
@@ -108,7 +109,7 @@ def _latest_reviews_by_profile(conn, profile_ids: list[str]) -> dict[str, dict]:
         f"""
         SELECT * FROM profile_reviews
         WHERE profile_id IN ({placeholders})
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id DESC
         """,
         profile_ids,
     ).fetchall()
@@ -525,16 +526,18 @@ def check_risk():
 @bp.get("/profile-results")
 def list_profile_results():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
 
     user_id = request.args.get("user_id")
-    limit = parse_int(request.args.get("limit"), 50)
+    limit = max(1, min(parse_int(request.args.get("limit"), 50) or 50, 200))
+    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
     round_number = parse_int(request.args.get("round"))
 
-    where_clauses = []
-    params: list = []
+    scope, scope_params = participant_scope_clause(actor, "p.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
+    where_clauses = [scope]
+    params: list = list(scope_params)
     if user_id:
         where_clauses.append("user_id = ?")
         params.append(user_id)
@@ -543,17 +546,26 @@ def list_profile_results():
         params.append(round_number)
 
     where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-    params.append(limit)
-
     with get_connection() as conn:
+        counts = dict(conn.execute(f"""
+            SELECT COUNT(*) AS total,
+                   COUNT(CASE WHEN p.risk_level = 'high' THEN 1 END) AS high_risk,
+                   COUNT(CASE WHEN p.confidence < 0.5 THEN 1 END) AS low_confidence,
+                   COUNT(CASE WHEN (p.requires_review = 1 OR p.risk_level = 'high' OR p.confidence < 0.5)
+                     AND COALESCE((SELECT r.review_status FROM profile_reviews r WHERE r.profile_id = p.id
+                                   ORDER BY r.created_at DESC, r.id DESC LIMIT 1), 'pending') NOT IN ('reviewed', 'closed')
+                     THEN 1 END) AS needs_review
+            FROM student_profiles p WHERE {scope}
+        """, scope_params).fetchone())
+        total = conn.execute(f"SELECT COUNT(*) AS count FROM student_profiles p {where_sql}", params).fetchone()["count"]
         rows = conn.execute(
             f"""
-            SELECT * FROM student_profiles
+            SELECT p.* FROM student_profiles p
             {where_sql}
-            ORDER BY created_at DESC
-            LIMIT ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
             """,
-            params,
+            [*params, limit, offset],
         ).fetchall()
         items = rows_to_dicts(rows)
         latest_reviews = _latest_reviews_by_profile(conn, [item["id"] for item in items])
@@ -561,7 +573,7 @@ def list_profile_results():
     for item in items:
         item["latest_review"] = latest_reviews.get(item["id"])
         _expand_profile_row(item)
-    return ok({"items": items})
+    return ok({"items": items, "total": total, "counts": counts, "limit": limit, "offset": offset})
 
 
 @bp.get("/profile-results/<profile_id>")

@@ -2,7 +2,7 @@
 
 from flask import Blueprint, request
 
-from database import get_connection
+from database import get_connection, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_role
 from routes.utils import fail, ok, parse_int
 from services.input_validation_service import InputValidationError, validate_review_fields
@@ -14,7 +14,7 @@ bp = Blueprint("risk_review", __name__, url_prefix="/api/risk-review")
 @bp.get("")
 def list_reviews():
     try:
-        require_role("supervisor", "admin", allow_legacy_admin=False)
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
 
@@ -22,7 +22,10 @@ def list_reviews():
     limit = max(1, min(parse_int(request.args.get("limit"), 50) or 50, 200))
     try:
         with get_connection() as conn:
-            return ok(list_risk_review_records(conn, status=status, limit=limit))
+            data = list_risk_review_records(conn, status=status, limit=limit)
+            write_audit_log(conn, "list_risk_review", str(actor["id"]), "risk_review", "all", {"row_count": len(data["items"])})
+            conn.commit()
+            return ok(data)
     except ValueError as exc:
         return fail("validation_error", str(exc), status=400)
 

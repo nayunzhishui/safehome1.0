@@ -7,6 +7,7 @@ from routes.auth_utils import AuthError, auth_error_response, require_role, reso
 from routes.utils import fail, ok, parse_int
 from services.field_crypto_service import anonymized_digest
 from services.report_service import build_weekly_report
+from services.research_access_service import participant_scope_clause
 
 bp = Blueprint("reports", __name__, url_prefix="/api")
 
@@ -130,15 +131,25 @@ def save_weekly_report():
 @bp.get("/weekly-reports")
 def list_weekly_reports_for_staff():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
 
     limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
+    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
+    scope, params = participant_scope_clause(actor, "r.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
+    where = [scope]
+    if request.args.get("week"):
+        where.append("r.week_start = ?")
+        params.append(request.args["week"])
+    if request.args.get("q"):
+        where.append("(r.next_week_suggestion LIKE ? OR r.frequent_scenes_json LIKE ? OR u.nickname LIKE ?)")
+        params.extend([f"%{request.args['q']}%"] * 3)
+    where_sql = " AND ".join(where)
     with get_connection() as conn:
-        total_row = conn.execute("SELECT COUNT(*) AS count FROM weekly_reports").fetchone()
+        total_row = conn.execute(f"SELECT COUNT(*) AS count FROM weekly_reports r LEFT JOIN users u ON u.id = r.user_id WHERE {where_sql}", params).fetchone()
         rows = conn.execute(
-            """
+            f"""
             SELECT r.id, r.user_id, r.week_start, r.week_end,
                    r.frequent_scenes_json, r.frequent_emotions_json,
                    r.common_patterns_json, r.completed_cards_json,
@@ -146,10 +157,11 @@ def list_weekly_reports_for_staff():
                    u.nickname AS participant_nickname
             FROM weekly_reports r
             LEFT JOIN users u ON u.id = r.user_id
-            ORDER BY r.created_at DESC
-            LIMIT ?
+            WHERE {where_sql}
+            ORDER BY r.created_at DESC, r.id DESC
+            LIMIT ? OFFSET ?
             """,
-            (limit,),
+            (*params, limit, offset),
         ).fetchall()
 
     items = []
@@ -175,4 +187,4 @@ def list_weekly_reports_for_staff():
                 "created_at": data.get("created_at") or "",
             }
         )
-    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items)})
+    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items), "limit": limit, "offset": offset})

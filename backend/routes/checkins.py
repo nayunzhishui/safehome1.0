@@ -5,7 +5,8 @@ from flask import Blueprint, current_app, request
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 
 from database import ensure_user, get_connection, load_content_json, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
-from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
+from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
+from services.research_access_service import participant_scope_clause
 from routes.utils import fail, ok, parse_bool, parse_int, require_fields
 from services.card_service import list_cards
 from services.risk_review_service import screen_text
@@ -180,7 +181,13 @@ def create_checkin():
 @bp.get("")
 def list_checkins():
     try:
-        user_id = resolve_actor_user_id(request.args.get("user_id"))
+        if str(request.args.get("scope") or "").lower() == "all":
+            actor = require_role("admin", "researcher", "supervisor", allow_legacy_admin=False)
+            if actor.get("role") not in {"admin", "researcher", "supervisor"}:
+                raise AuthError("当前角色没有权限访问该接口", status=403)
+            scope, scope_params = participant_scope_clause(actor, "c.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
+        else:
+            scope, scope_params = "c.user_id = ?", [resolve_actor_user_id(request.args.get("user_id"))]
     except AuthError as exc:
         return auth_error_response(exc)
     page = max(1, parse_int(request.args.get("page"), 1) or 1)
@@ -188,26 +195,51 @@ def list_checkins():
     if page_size is None:
         page_size = parse_int(request.args.get("limit"), 50)
     page_size = max(1, min(page_size or 50, 100))
-    offset = (page - 1) * page_size
+    offset = max(0, parse_int(request.args.get("offset"), (page - 1) * page_size) or 0)
     completed_arg = request.args.get("completed")
     completed_filter = None if completed_arg is None else (1 if parse_bool(completed_arg, False) else 0)
-    where_sql = "user_id = ?"
-    query_params: list = [user_id]
+    where_sql = scope
+    query_params: list = list(scope_params)
     if completed_filter is not None:
-        where_sql += " AND completed = ?"
+        where_sql += " AND c.completed = ?"
         query_params.append(completed_filter)
+    for field in ("user_id", "diary_id"):
+        if field == "user_id" and str(request.args.get("scope") or "").lower() != "all":
+            continue
+        if request.args.get(field):
+            where_sql += f" AND c.{field} = ?"
+            query_params.append(request.args[field])
+    if request.args.get("goal_id"):
+        where_sql += " AND EXISTS (SELECT 1 FROM emotion_diaries d WHERE d.id = c.diary_id AND d.user_id = c.user_id AND d.goal_id = ?)"
+        query_params.append(request.args["goal_id"])
+    if parse_bool(request.args.get("worsened"), False):
+        where_sql += " AND c.emotion_after > c.emotion_before"
+    if request.args.get("q"):
+        where_sql += " AND (c.reflection LIKE ? OR c.skip_reason LIKE ? OR c.card_id LIKE ?)"
+        query_params.extend([f"%{request.args['q']}%"] * 3)
 
     with get_connection() as conn:
+        summary = dict(conn.execute(f"""
+            SELECT COUNT(*) AS total,
+                   COUNT(CASE WHEN completed = 1 THEN 1 END) AS completed,
+                   COUNT(CASE WHEN completed = 0 THEN 1 END) AS skipped,
+                   AVG(emotion_after - emotion_before) AS avg_delta,
+                   COUNT(CASE WHEN emotion_after > emotion_before THEN 1 END) AS worsened_count
+            FROM checkins c WHERE {scope}
+        """, scope_params).fetchone())
+        summary["avg_delta"] = float(summary["avg_delta"]) if summary["avg_delta"] is not None else None
+        summary["completion_rate"] = summary["completed"] / summary["total"] if summary["total"] else 0
         total_row = conn.execute(
-            f"SELECT COUNT(*) AS count FROM checkins WHERE {where_sql}",
+            f"SELECT COUNT(*) AS count FROM checkins c WHERE {where_sql}",
             tuple(query_params),
         ).fetchone()
         total = int(total_row["count"] if total_row else 0)
         rows = conn.execute(
             f"""
-            SELECT * FROM checkins
+            SELECT c.*, u.anonymous_id FROM checkins c
+            LEFT JOIN users u ON u.id = c.user_id
             WHERE {where_sql}
-            ORDER BY created_at DESC
+            ORDER BY c.created_at DESC, c.id DESC
             LIMIT ? OFFSET ?
             """,
             (*query_params, page_size, offset),
@@ -225,6 +257,9 @@ def list_checkins():
         items.append(
             {
                 **row,
+                "pre_intensity": row.get("emotion_before"),
+                "post_intensity": row.get("emotion_after"),
+                "intensity_delta": row["emotion_after"] - row["emotion_before"] if isinstance(row.get("emotion_before"), int) and isinstance(row.get("emotion_after"), int) else None,
                 "card_title": card.get("title") or row.get("card_id"),
                 "card_duration_minutes": card.get("duration_minutes"),
                 "card_safety_level": card.get("safety_level"),
@@ -237,6 +272,8 @@ def list_checkins():
             "page": page,
             "page_size": page_size,
             "total": total,
+            "counts": summary,
+            "offset": offset,
             "has_more": offset + len(items) < total,
         }
     )

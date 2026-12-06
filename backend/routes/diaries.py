@@ -10,6 +10,7 @@ from routes.utils import (
     parse_int,
     require_fields,
 )
+from services.research_access_service import participant_scope_clause
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.field_crypto_service import DIARY_TEXT_FIELDS, decrypt_diary_fields, encrypt_diary_fields
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
@@ -170,8 +171,9 @@ def create_diary():
 def list_diaries():
     requested_user_id = request.args.get("user_id")
     requested_scope = str(request.args.get("scope") or "").strip().lower()
+    staff_actor = None
     admin_actor = None
-    if requested_scope == "all" and not requested_user_id:
+    if requested_scope == "all":
         try:
             staff_actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
             admin_actor = str(staff_actor["id"])
@@ -183,60 +185,162 @@ def list_diaries():
     except AuthError as exc:
         return auth_error_response(exc)
     limit = max(1, min(parse_int(request.args.get("limit"), 50) or 50, 200))
+    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
     date_filter = str(request.args.get("date") or "").strip()
+    scene_filter = str(request.args.get("scene") or "").strip()
+    diary_id_filter = str(request.args.get("id") or request.args.get("diary_id") or "").strip()
     if date_filter and (len(date_filter) != 10 or date_filter[4:5] != "-" or date_filter[7:8] != "-"):
         return fail("validation_error", "date 必须使用 YYYY-MM-DD 格式。", status=400)
 
     with get_connection() as conn:
         if admin_actor:
+            base_scope, base_params = (
+                participant_scope_clause(staff_actor, "user_id")
+                if staff_actor["role"] == "researcher"
+                else ("1 = 1", [])
+            )
+            where_clauses = [base_scope]
+            params = list(base_params)
+            if requested_user_id:
+                where_clauses.append("user_id = ?")
+                params.append(requested_user_id)
+            if diary_id_filter:
+                where_clauses.append("id = ?")
+                params.append(diary_id_filter)
+            if scene_filter:
+                where_clauses.append("scene = ?")
+                params.append(scene_filter)
             if date_filter:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM emotion_diaries
-                    WHERE substr(COALESCE(event_time, created_at), 1, 10) = ?
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (date_filter, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM emotion_diaries
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (limit,),
-                ).fetchall()
+                where_clauses.append("substr(COALESCE(event_time, created_at), 1, 10) = ?")
+                params.append(date_filter)
+            where_sql = " AND ".join(where_clauses)
+            counts = dict(conn.execute(
+                f"""
+                SELECT COUNT(*) AS total,
+                       COUNT(CASE WHEN parent_emotion_intensity >= 7 THEN 1 END) AS high_intensity,
+                       COUNT(CASE WHEN COALESCE(child_emotion, '') <> '' THEN 1 END) AS with_child_emotion
+                FROM emotion_diaries WHERE {base_scope}
+                """,
+                base_params,
+            ).fetchone())
+            total = conn.execute(
+                f"SELECT COUNT(*) AS count FROM emotion_diaries WHERE {where_sql}",
+                params,
+            ).fetchone()["count"]
+            rows = conn.execute(
+                f"SELECT * FROM emotion_diaries WHERE {where_sql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                [*params, limit, offset],
+            ).fetchall()
             write_audit_log(
                 conn,
                 action="list_diaries_admin",
                 actor_id=admin_actor,
                 target_type="emotion_diaries",
                 target_id="all",
-                metadata={"route": "/api/diaries", "limit": limit, "date": date_filter or None, "row_count": len(rows)},
+                metadata={"route": "/api/diaries", "limit": limit, "offset": offset, "date": date_filter or None, "row_count": len(rows)},
             )
-        else:
-            if date_filter:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM emotion_diaries
-                    WHERE user_id = ?
-                      AND substr(COALESCE(event_time, created_at), 1, 10) = ?
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (user_id, date_filter, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM emotion_diaries
-                    WHERE user_id = ?
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (user_id, limit),
-                ).fetchall()
+            return ok({
+                "items": [public_idempotent_resource(decrypt_diary_fields(item)) for item in rows],
+                "total": total,
+                "counts": counts,
+                "limit": limit,
+                "offset": offset,
+            })
 
-    return ok({"items": [public_idempotent_resource(decrypt_diary_fields(item)) for item in rows]})
+        where_clauses = ["user_id = ?"]
+        params = [user_id]
+        if diary_id_filter:
+            where_clauses.append("id = ?")
+            params.append(diary_id_filter)
+        if scene_filter:
+            where_clauses.append("scene = ?")
+            params.append(scene_filter)
+        if date_filter:
+            where_clauses.append("substr(COALESCE(event_time, created_at), 1, 10) = ?")
+            params.append(date_filter)
+        where_sql = " AND ".join(where_clauses)
+        total = conn.execute(
+            f"SELECT COUNT(*) AS count FROM emotion_diaries WHERE {where_sql}",
+            params,
+        ).fetchone()["count"]
+        rows = conn.execute(
+            f"SELECT * FROM emotion_diaries WHERE {where_sql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        ).fetchall()
+
+    return ok({
+        "items": [public_idempotent_resource(decrypt_diary_fields(item)) for item in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    })
+
+
+@bp.patch("/<diary_id>")
+def update_own_diary(diary_id: str):
+    try:
+        actor = require_role("parent", "student", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    payload = request.get_json(silent=True)
+    allowed = {"scene", "parent_emotion", "child_emotion", "parent_emotion_intensity", "child_emotion_intensity", *DIARY_TEXT_FIELDS}
+    if not isinstance(payload, dict) or not payload or set(payload) - allowed:
+        return fail("validation_error", "仅支持修改记录的文字、情绪、场景和强度字段。", status=400)
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
+        if row is None:
+            return fail("not_found", "没有找到对应的情绪记录。", status=404)
+        if row["user_id"] != actor["id"]:
+            return fail("forbidden", "只能修改本人的情绪记录。", status=403)
+        try:
+            if safeguards_enforced():
+                assert_participant_capability(str(actor["id"]), "sensitive_text")
+            original = decrypt_diary_fields(row)
+            normalized = validate_diary_payload({**original, **payload})
+        except ParticipantSafeguardError as exc:
+            return fail(exc.code, exc.message, status=exc.status, details=exc.details)
+        except InputValidationError as exc:
+            return fail(exc.code, exc.message, status=400, details={"field": exc.field})
+        vocabulary = load_emotion_vocabulary()
+        for field, role in (("parent_emotion", "parent"), ("child_emotion", "child")):
+            if field in payload:
+                message = vocabulary.validation_error(normalized.get(field), role)
+                if message:
+                    return fail("validation_error", message, status=400, details={"field": field})
+        stored = encrypt_diary_fields(normalized)
+        fields = sorted(payload)
+        conn.execute(
+            f"UPDATE emotion_diaries SET {', '.join(field + ' = ?' for field in fields)}, updated_at = ? WHERE id = ? AND user_id = ?",
+            [*(stored[field] for field in fields), now_iso(), diary_id, actor["id"]],
+        )
+        item = public_idempotent_resource(decrypt_diary_fields(conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()))
+        text_fields = ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS)
+        if any(normalized.get(field) != original.get(field) for field in text_fields):
+            risk = evaluate_and_persist(conn, str(actor["id"]), {"text": [normalized.get(field) for field in text_fields]}, source_type="text")
+            ensure_risk_review_record(conn, str(actor["id"]), "diary", diary_id, risk, repeatable_source=True)
+            item["risk_assessment"] = risk
+            item["risk_level"] = risk["risk_level"]
+        # A create retry must not replay the old text after an edit or deletion.
+        conn.execute("UPDATE core_idempotency_records SET response_json = NULL WHERE actor_id = ? AND resource_type = 'diary' AND resource_id = ?", (actor["id"], diary_id))
+        write_audit_log(conn, "update_own_diary", str(actor["id"]), "emotion_diaries", diary_id, {"fields": fields})
+        conn.commit()
+    return ok(item)
+
+
+@bp.delete("/<diary_id>")
+def delete_own_diary(diary_id: str):
+    try:
+        actor = require_role("parent", "student", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with get_connection() as conn:
+        row = conn.execute("SELECT user_id FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
+        if row is None:
+            return fail("not_found", "没有找到对应的情绪记录。", status=404)
+        if row["user_id"] != actor["id"]:
+            return fail("forbidden", "只能删除本人的情绪记录。", status=403)
+        conn.execute("DELETE FROM emotion_diaries WHERE id = ? AND user_id = ?", (diary_id, actor["id"]))
+        conn.execute("UPDATE core_idempotency_records SET response_json = NULL WHERE actor_id = ? AND resource_type = 'diary' AND resource_id = ?", (actor["id"], diary_id))
+        write_audit_log(conn, "delete_own_diary", str(actor["id"]), "emotion_diaries", diary_id, {})
+        conn.commit()
+    return ok({"id": diary_id, "deleted": True})

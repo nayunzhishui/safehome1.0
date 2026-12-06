@@ -3,7 +3,9 @@
 from flask import Blueprint, request
 
 from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, rows_to_dicts
-from routes.utils import fail, ok, require_fields, require_user_id, resolve_user_id_for_query
+from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
+from routes.utils import fail, ok, parse_int, require_fields, require_user_id
+from services.research_access_service import participant_scope_clause
 from services.participant_safeguard_service import (
     ParticipantSafeguardError,
     assert_participant_capability,
@@ -136,19 +138,37 @@ def create_goal():
 @bp.get("")
 def list_goals():
     try:
-        user_id = resolve_user_id_for_query(request.args.get("user_id"))
-    except ValueError as exc:
-        return fail("validation_error", str(exc), status=400)
-    status = request.args.get("status")
-
-    sql = "SELECT * FROM goals WHERE user_id = ?"
-    params = [user_id]
-    if status:
-        sql += " AND status = ?"
-        params.append(status)
-    sql += " ORDER BY created_at DESC"
+        if str(request.args.get("scope") or "").lower() == "all":
+            actor = require_role("admin", "researcher", "supervisor", allow_legacy_admin=False)
+            if actor.get("role") not in {"admin", "researcher", "supervisor"}:
+                raise AuthError("当前角色没有权限访问该接口", status=403)
+            scope, scope_params = participant_scope_clause(actor, "user_id") if actor["role"] == "researcher" else ("1 = 1", [])
+        else:
+            scope, scope_params = "user_id = ?", [resolve_actor_user_id(request.args.get("user_id"))]
+    except AuthError as exc:
+        return auth_error_response(exc)
+    where, params = [scope], list(scope_params)
+    for field in ("status", "scene", "user_id"):
+        if field == "user_id" and str(request.args.get("scope") or "").lower() != "all":
+            continue
+        if request.args.get(field):
+            where.append(f"{field} = ?")
+            params.append(request.args[field])
+    if request.args.get("q"):
+        where.append("(smart_goal LIKE ? OR motivation LIKE ? OR scene LIKE ?)")
+        params.extend([f"%{request.args['q']}%"] * 3)
+    limit = max(1, min(parse_int(request.args.get("limit"), 200) or 200, 200))
+    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
+    where_sql = " AND ".join(where)
 
     with get_connection() as conn:
-        rows = conn.execute(sql, params).fetchall()
+        counts = {"total": 0, "active": 0, "completed": 0, "paused": 0}
+        status_rows = conn.execute(f"SELECT status, COUNT(*) AS count FROM goals WHERE {scope} GROUP BY status", scope_params).fetchall()
+        for row in status_rows:
+            counts["total"] += row["count"]
+            if row["status"] in counts:
+                counts[row["status"]] = row["count"]
+        total = conn.execute(f"SELECT COUNT(*) AS count FROM goals WHERE {where_sql}", params).fetchone()["count"]
+        rows = conn.execute(f"SELECT * FROM goals WHERE {where_sql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", [*params, limit, offset]).fetchall()
 
-    return ok({"items": [public_idempotent_resource(item) for item in rows_to_dicts(rows)]})
+    return ok({"items": [public_idempotent_resource(item) for item in rows_to_dicts(rows)], "total": total, "counts": counts, "limit": limit, "offset": offset})

@@ -474,6 +474,9 @@ def list_reviewer_requests(actor: dict, *, status: str, page: int, page_size: in
     where = "WHERE status = ?" if status else ""
     params: list[object] = [status] if status else []
     with get_connection() as conn:
+        counts = {state: 0 for state in PRIVACY_REQUEST_STATUSES}
+        counts.update({row["status"]: row["count"] for row in conn.execute("SELECT status, COUNT(*) AS count FROM privacy_requests GROUP BY status").fetchall()})
+        counts["total"] = sum(counts.values())
         total_row = conn.execute(
             f"SELECT COUNT(*) AS count FROM privacy_requests {where}",
             tuple(params),
@@ -506,6 +509,7 @@ def list_reviewer_requests(actor: dict, *, status: str, page: int, page_size: in
         "page_size": page_size,
         "total": total,
         "has_more": offset + len(rows) < total,
+        "counts": counts,
         "boundary_notice": "列表只展示申请状态和处理标识；申请原因与内部备注需进入详情并记录审计后查看。",
     }
 

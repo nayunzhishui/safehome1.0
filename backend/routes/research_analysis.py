@@ -76,6 +76,7 @@ def get_jobs():
         actor,
         str(request.args.get("status") or ""),
         limit,
+        max(0, parse_int(request.args.get("offset"), 0) or 0),
     )
 
 

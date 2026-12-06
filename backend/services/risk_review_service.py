@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from database import json_dumps, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.risk_service import check_text_risk
 from services.schema_migration_service import apply_pending_schema_migrations
+from services.field_crypto_service import decrypt_diary_fields
 
 REVIEWABLE_RISK_LEVELS = {"medium", "high"}
 ROUTE_PRIORITY = {"standard": 0, "human_review": 1, "urgent_human_review": 2}
@@ -188,6 +189,8 @@ def screen_diary(conn, user_id: str, diary_id: str, diary: dict) -> dict:
 
 
 def list_risk_review_records(conn, status: str | None = None, limit: int = 50) -> dict:
+    from services.research_text_export_service import mask_identifiers
+
     apply_pending_schema_migrations(conn)
     where_sql = ""
     params: list = []
@@ -196,6 +199,14 @@ def list_risk_review_records(conn, status: str | None = None, limit: int = 50) -
             raise ValueError("review_status 不在支持范围内")
         where_sql = "WHERE review_status = ?"
         params.append(status)
+    total = conn.execute(f"SELECT COUNT(*) AS count FROM risk_review_records {where_sql}", params).fetchone()["count"]
+    counts = dict(conn.execute("""
+        SELECT COUNT(*) AS total,
+               COUNT(CASE WHEN review_status IN ('pending', 'priority_review', 'follow_up_needed') THEN 1 END) AS pending,
+               COUNT(CASE WHEN review_status IN ('reviewed', 'transferred', 'closed') THEN 1 END) AS reviewed,
+               COUNT(CASE WHEN risk_level = 'high' THEN 1 END) AS high_risk
+        FROM risk_review_records
+    """).fetchone())
     params.append(max(1, min(int(limit or 50), 200)))
     rows = conn.execute(
         f"""
@@ -210,7 +221,29 @@ def list_risk_review_records(conn, status: str | None = None, limit: int = 50) -
         """,
         params,
     ).fetchall()
-    return {"items": rows_to_dicts(rows), "count": len(rows)}
+    items = rows_to_dicts(rows)
+    sources = {
+        "diary": ("emotion_diaries", DIARY_RISK_TEXT_FIELDS),
+        "feedback": ("feedback_results", ("trigger_summary", "supportive_feedback")),
+        "goal": ("goals", ("smart_goal", "motivation")),
+        "checkin": ("checkins", ("reflection", "skip_reason")),
+        "supervision": ("supervision_requests", ("message", "risk_hint")),
+    }
+    # Batch sources by type; ownership must match even for stale source links.
+    excerpts = {}
+    for source_type, (table, fields) in sources.items():
+        ids = list({item["source_id"] for item in items if item["source_type"] == source_type})
+        if not ids:
+            continue
+        placeholders = ",".join("?" for _ in ids)
+        source_rows = conn.execute(f"SELECT id, user_id, {', '.join(fields)} FROM {table} WHERE id IN ({placeholders})", ids).fetchall()
+        for source in source_rows:
+            source = decrypt_diary_fields(source) if source_type == "diary" else dict(source)
+            text = " ".join(str(source.get(field) or "") for field in fields).strip()
+            excerpts[(source_type, source["id"], source["user_id"])] = mask_identifiers(text)[0][:180]
+    for item in items:
+        item["source_excerpt"] = excerpts.get((item["source_type"], item["source_id"], item["user_id"]), "")
+    return {"items": items, "count": len(items), "total": total, "counts": counts}
 
 
 def update_risk_review_record(
