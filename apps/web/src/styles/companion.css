@@ -3312,6 +3312,8 @@ h2.cp-card-title {
   display: grid;
   gap: 24px;
   color: var(--cp-ink);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-hero {
@@ -3321,15 +3323,17 @@ h2.cp-card-title {
   padding: 28px 32px;
   display: grid;
   gap: 14px;
+  min-width: 0;
 }
 
 .cp-grw-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--cp-line);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-kicker {
@@ -3390,6 +3394,8 @@ h2.cp-card-title {
 .cp-grw-section-stack {
   display: grid;
   gap: 28px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-headline-band {
@@ -3443,19 +3449,24 @@ h2.cp-card-title {
   border-top: 1px solid var(--cp-line);
   border-bottom: 1px solid var(--cp-line);
   border-radius: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-desktop-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
   gap: 36px;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-col {
   display: grid;
   gap: 28px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-panel {
@@ -3463,6 +3474,8 @@ h2.cp-card-title {
   gap: 14px;
   padding-top: 18px;
   border-top: 1px solid var(--cp-line);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-col > .cp-grw-panel:first-child {
@@ -3533,11 +3546,12 @@ h2.cp-card-title {
 
 .cp-grw-warm-note {
   padding: 18px 20px;
-  border-left: 3px solid var(--cp-warm-ink);
-  border-radius: 0 12px 12px 0;
+  border: 1px solid var(--cp-warm-line);
+  border-radius: 14px;
   background: var(--cp-warm-bg);
   display: grid;
   gap: 8px;
+  min-width: 0;
 }
 
 .cp-grw-warm-kicker {
@@ -3567,6 +3581,8 @@ h2.cp-card-title {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 28px;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-card {
@@ -3576,6 +3592,8 @@ h2.cp-card-title {
   padding: 22px 24px;
   display: grid;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-grw-card--accent {
@@ -3632,7 +3650,7 @@ h2.cp-card-title {
   }
 
   .cp-grw-desktop-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 
@@ -3729,11 +3747,13 @@ h2.cp-card-title {
 }
 
 .cp-grw-subcard--accent {
-  padding: 10px 14px;
-  border-bottom: 0;
-  border-left: 3px solid var(--cp-primary);
-  border-radius: 0 10px 10px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--cp-mist-line);
+  border-radius: 12px;
   background: var(--cp-mist);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
 .cp-grw-peer-chip {
@@ -3800,7 +3820,7 @@ h2.cp-card-title {
   .cp-crs-layout,
   .cp-crs-compare,
   .cp-grw-grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .cp-crs-reader {
@@ -11138,50 +11158,52 @@ h2.cp-card-title {
   }
 }
 
-/* ---------- P4-09c 情绪温度计去套框细线分节 ---------- */
+/* ---------- P4-09c / P7-07 情绪温度计细线分节（零 border-left 竖线）---------- */
 .cp-thermo-dims {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--cp-line);
-  border-bottom: 1px solid var(--cp-line);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 4px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
 }
 
 .cp-thermo-dim {
-  padding: 14px 16px;
-  border-right: 1px solid var(--cp-line);
-  align-content: space-between;
-}
-
-.cp-thermo-dim:first-child {
-  padding-left: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cp-line);
 }
 
 .cp-thermo-dim:last-child {
-  border-right: 0;
-  padding-right: 0;
+  border-bottom: 0;
 }
 
 .cp-thermo-band {
-  padding: 12px 2px;
+  padding: 11px 10px;
   border-bottom: 1px solid var(--cp-line);
   display: grid;
   gap: 4px;
+  border-radius: 10px;
 }
 
 .cp-thermo-band:last-child {
   border-bottom: 0;
-  padding-bottom: 0;
 }
 
 .cp-thermo-band.is-current {
-  padding-left: 12px;
-  border-left: 3px solid var(--cp-primary);
+  background: var(--cp-mist);
+  border-bottom-color: transparent;
 }
 
 .cp-thermo-band-current {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--cp-soft);
   font-size: var(--cp-text-kicker);
   font-weight: var(--cp-fw-medium);
-  color: var(--cp-primary);
+  color: var(--cp-primary-deep);
 }
 
 .cp-qm-breathing .cp-breath-ring {
@@ -12883,9 +12905,655 @@ h2.cp-card-title {
   }
 }
 
+/* ---------- P7-07 变化与复盘分段器、轻可视化、4 周陪伴节奏 & 情绪温度计重构 ---------- */
+.cp-tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-pill--compact {
+  min-height: 38px;
+  padding: 5px 12px;
+  font-size: 13.5px;
+}
+
+.cp-grw-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-media);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cp-grw-segmented::-webkit-scrollbar {
+  display: none;
+}
+
+.cp-grw-seg-btn {
+  min-height: 38px;
+  padding: 7px 15px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cp-muted);
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-grw-seg-btn:hover {
+  color: var(--cp-ink);
+}
+
+.cp-grw-seg-btn.is-active {
+  background: var(--cp-surface);
+  border-color: var(--cp-mist-line);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-grw-range-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-media);
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.cp-grw-range-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cp-muted);
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-grw-range-btn:hover {
+  color: var(--cp-ink);
+}
+
+.cp-grw-range-btn.is-active {
+  background: var(--cp-surface);
+  border-color: var(--cp-mist-line);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-grw-viz-card {
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-mist-line);
+  background: var(--cp-mist);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cp-grw-ribbon-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.cp-grw-activity-list {
+  display: grid;
+  gap: 10px;
+}
+
+.cp-grw-activity-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.cp-grw-activity-label {
+  font-size: 13.5px;
+  color: var(--cp-ink-soft);
+}
+
+.cp-grw-activity-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-mist-line);
+  overflow: hidden;
+}
+
+.cp-grw-activity-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cp-primary);
+  transition: width 0.2s ease;
+}
+
+.cp-grw-activity-val {
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary-deep);
+  text-align: right;
+}
+
+/* 4-Week Companion Rhythm Track, Card Slots & If-Then Anchors */
+.cp-grw-stage-card {
+  gap: 16px;
+  min-width: 0;
+}
+
+.cp-grw-week-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.cp-grw-week-step {
+  min-height: 44px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink);
+  text-align: left;
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-grw-week-step:hover {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-surface);
+}
+
+.cp-grw-week-step.is-passed {
+  background: var(--cp-surface);
+  border-color: var(--cp-mist-line);
+}
+
+.cp-grw-week-step.is-current {
+  background: var(--cp-mist);
+  border-color: var(--cp-primary);
+}
+
+.cp-grw-week-num {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+}
+
+.cp-grw-week-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cp-primary);
+  color: var(--cp-on-primary);
+  font-size: 12px;
+  font-weight: var(--cp-fw-medium);
+}
+
+.cp-grw-week-title {
+  font-family: var(--cp-font-serif);
+  font-size: 16px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-grw-anchor-list {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--cp-line);
+  padding-top: 12px;
+}
+
+.cp-grw-anchor-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.cp-grw-anchor-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.cp-grw-anchor-tag {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
+}
+
+.cp-grw-anchor-tag--calm {
+  background: var(--cp-soft);
+  color: var(--cp-primary-deep);
+}
+
+.cp-grw-slot-list {
+  display: grid;
+  gap: 10px;
+}
+
+.cp-grw-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-mist-line);
+  background: var(--cp-mist);
+}
+
+.cp-grw-slot-index {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-mist-line);
+  color: var(--cp-primary);
+  font-family: var(--cp-font-serif);
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-semibold);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cp-grw-slot-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.cp-grw-picker-drawer {
+  padding-top: 12px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-grw-picker-list {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.cp-grw-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.cp-grw-sample-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+/* Web-08 Thermometer Layout, 1-10 Stepped Color Scale & Live Curve */
+.cp-thermo-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1.16fr);
+  gap: 22px;
+  align-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cp-thermo-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  align-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cp-thermo-capture-card,
+.cp-thermo-curve-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cp-thermo-score-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.cp-thermo-score-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  font-family: var(--cp-font-serif);
+  flex-shrink: 0;
+}
+
+.cp-thermo-score-badge span {
+  font-size: 28px;
+  line-height: 1;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-thermo-score-badge small {
+  font-size: 13.5px;
+  opacity: 0.8;
+}
+
+.cp-thermo-scale-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.cp-temp-tile {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--cp-line);
+  font-size: 15px;
+  font-weight: var(--cp-fw-semibold);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 4px 2px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cp-temp-tile--calm {
+  background: var(--cp-mist);
+  border-color: var(--cp-mist-line);
+  color: var(--cp-primary-deep);
+}
+
+.cp-temp-tile--calm:hover {
+  border-color: var(--cp-primary);
+}
+
+.cp-temp-tile--calm.is-active {
+  background: var(--cp-primary);
+  border-color: var(--cp-primary-deep);
+  color: var(--cp-on-primary);
+}
+
+.cp-temp-tile--mild {
+  background: var(--cp-surface-soft);
+  border-color: var(--cp-border-strong);
+  color: var(--cp-ink);
+}
+
+.cp-temp-tile--mild:hover {
+  border-color: var(--cp-teal-mid);
+}
+
+.cp-temp-tile--mild.is-active {
+  background: var(--cp-teal-mid);
+  border-color: var(--cp-primary);
+  color: var(--cp-on-primary);
+}
+
+.cp-temp-tile--tense {
+  background: var(--cp-warm-bg);
+  border-color: var(--cp-warm-line);
+  color: var(--cp-warm-ink);
+}
+
+.cp-temp-tile--tense:hover {
+  border-color: var(--cp-warn);
+}
+
+.cp-temp-tile--tense.is-active {
+  background: var(--cp-warn);
+  border-color: var(--cp-warm-ink);
+  color: var(--cp-on-primary);
+}
+
+.cp-temp-tile--high {
+  background: var(--cp-danger-bg);
+  border-color: var(--cp-danger-border);
+  color: var(--cp-danger-ink);
+}
+
+.cp-temp-tile--high:hover {
+  border-color: var(--cp-danger);
+}
+
+.cp-temp-tile--high.is-active {
+  background: var(--cp-danger);
+  border-color: var(--cp-danger-ink);
+  color: var(--cp-on-primary);
+}
+
+.cp-thermo-scale-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.cp-thermo-disclosure {
+  display: grid;
+  gap: 10px;
+}
+
+.cp-thermo-disclosure-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--cp-border-strong);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink-soft);
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  text-align: left;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.cp-thermo-disclosure-btn:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  color: var(--cp-ink);
+}
+
+.cp-thermo-submit-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cp-thermo-receipt {
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-mist-line);
+  background: var(--cp-mist);
+}
+
+.cp-thermo-receipt-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.cp-thermo-receipt-high {
+  padding-top: 10px;
+  border-top: 1px solid var(--cp-mist-line);
+}
+
+.cp-thermo-date-bar {
+  padding-bottom: 4px;
+}
+
+.cp-thermo-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--cp-line);
+  border-bottom: 1px solid var(--cp-line);
+}
+
+.cp-thermo-kpi {
+  padding: 10px 12px;
+  border-right: 1px solid var(--cp-line);
+  display: grid;
+  gap: 2px;
+}
+
+.cp-thermo-kpi:first-child {
+  padding-left: 0;
+}
+
+.cp-thermo-kpi:last-child {
+  border-right: 0;
+  padding-right: 0;
+}
+
+.cp-thermo-kpi-val {
+  font-family: var(--cp-font-serif);
+  font-size: 20px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+  line-height: 1.25;
+}
+
+.cp-thermo-empty-chart {
+  padding: 28px 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--cp-border-strong);
+  background: var(--cp-surface-soft);
+}
+
+@media (max-width: 980px) {
+  .cp-thermo-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .cp-grw-week-track,
+  .cp-thermo-secondary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cp-thermo-secondary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .cp-grw-bar {
+    gap: 10px;
+  }
+
+  .cp-grw-segmented {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .cp-grw-seg-btn {
+    padding: 7px 10px;
+    font-size: 13px;
+    min-height: 36px;
+  }
+
+  .cp-grw-export-btn {
+    margin-left: auto;
+  }
+
+  .cp-thermo-scale-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .cp-thermo-submit-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .cp-grw-week-track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cp-thermo-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cp-thermo-kpi {
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--cp-line);
+  }
+
+  .cp-thermo-kpi:first-child {
+    padding-left: 8px;
+  }
+
+  .cp-thermo-kpi:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .cp-thermo-kpi:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cp-ws-guide-chevron,
-  .cp-exp-gap-fill {
+  .cp-exp-gap-fill,
+  .cp-grw-activity-fill {
     transition: none;
   }
 }

@@ -216,9 +216,18 @@ export interface DeepReportPreview {
   eligible: boolean;
   record_count: number;
   threshold: number;
+  initial_threshold?: number;
+  deepened_threshold?: number;
+  unlock_stage?: "locked" | "initial_preview" | "deepened" | string;
   sections_available: string[];
+  section_labels?: Record<string, string>;
   entitled: boolean;
   commerce_enabled: boolean;
+  commerce_suppression?: {
+    suppressed?: boolean;
+    scope?: string;
+    until_iso?: string | null;
+  };
   show_support_first: boolean;
 }
 
@@ -274,6 +283,9 @@ export interface DeepReportSnapshot {
   eligibility: {
     records: number;
     threshold: number;
+    initial_threshold?: number;
+    deepened_threshold?: number;
+    unlock_stage?: string;
   };
   safety: {
     show_support_first: boolean;

@@ -141,10 +141,36 @@ export interface EmotionThermometerDaySummary {
   control_avg?: number | null;
 }
 
+export type EmotionThermometerTrendRange = "today" | "7d" | "30d";
+
 export interface EmotionThermometerDayResponse {
   user_id: string;
   date: string;
   items: EmotionThermometerRecord[];
+  summary: EmotionThermometerDaySummary;
+  boundary_notice?: string;
+}
+
+export interface EmotionThermometerDailySeriesItem {
+  date: string;
+  count: number;
+  min: number;
+  max: number;
+  avg: number;
+  latest_level: number;
+  latest_emotion: string;
+  latest_note: string;
+  latest_at: string;
+}
+
+export interface EmotionThermometerTrendResponse {
+  user_id: string;
+  range: EmotionThermometerTrendRange | string;
+  date: string;
+  start_date: string;
+  end_date: string;
+  items: EmotionThermometerRecord[];
+  daily_series: EmotionThermometerDailySeriesItem[];
   summary: EmotionThermometerDaySummary;
   boundary_notice?: string;
 }
@@ -584,6 +610,14 @@ export function createEmotionThermometer(payload: {
 export function getEmotionThermometerDay(date?: string): Promise<EmotionThermometerDayResponse> {
   const query = buildQuery({ date: date || formatLocalDateKey() });
   return requestDomainJson<EmotionThermometerDayResponse>(`/api/emotion-thermometer/day${query}`);
+}
+
+export function getEmotionThermometerTrend(
+  range: EmotionThermometerTrendRange = "today",
+  date?: string,
+): Promise<EmotionThermometerTrendResponse> {
+  const query = buildQuery({ range, date: date || formatLocalDateKey() });
+  return requestDomainJson<EmotionThermometerTrendResponse>(`/api/emotion-thermometer/trend${query}`);
 }
 
 export function getThermometerAnchors(): Promise<ThermometerAnchorsResponse> {

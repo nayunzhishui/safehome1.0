@@ -1078,3 +1078,340 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
     markCardRead,
   };
 }
+
+export interface WeeklyIfThenAnchor {
+  id: string;
+  situation: string;
+  action: string;
+  cardId?: string;
+}
+
+export interface WeeklyPlanAnchorsState {
+  weekStep: 1 | 2 | 3 | 4;
+  selectedCardIds: string[];
+  anchors: WeeklyIfThenAnchor[];
+  updatedAt?: string;
+}
+
+export interface WeeklyPlanAnchorsSyncResult {
+  planAnchors: WeeklyPlanAnchorsState;
+  syncStatus: CloudSyncStatus;
+  setWeekStep: (step: 1 | 2 | 3 | 4) => void;
+  setSelectedCardIds: (cardIds: string[]) => void;
+  toggleSelectedCard: (cardId: string) => boolean;
+  addIfThenAnchor: (situation: string, action: string, cardId?: string) => boolean;
+  removeIfThenAnchor: (id: string) => void;
+}
+
+const DEFAULT_WEEKLY_PLAN_ANCHORS: WeeklyPlanAnchorsState = {
+  weekStep: 1,
+  selectedCardIds: [],
+  anchors: [],
+};
+
+function normalizeWeekStep(raw: unknown): 1 | 2 | 3 | 4 {
+  const num = Math.round(Number(raw));
+  if (num === 2 || num === 3 || num === 4) return num;
+  return 1;
+}
+
+function parseWeeklyPlanAnchors(raw: unknown): WeeklyPlanAnchorsState {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_WEEKLY_PLAN_ANCHORS };
+  if (Array.isArray(raw)) {
+    const anchors: WeeklyIfThenAnchor[] = [];
+    for (let i = 0; i < raw.length; i += 1) {
+      const item = raw[i];
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      const situation = String(rec.situation || "").trim().slice(0, 80);
+      const action = String(rec.action || "").trim().slice(0, 80);
+      if (!situation || !action) continue;
+      anchors.push({
+        id: String(rec.id || `ifthen-${i}`).trim(),
+        situation,
+        action,
+        cardId: typeof rec.cardId === "string" && rec.cardId.trim() ? rec.cardId.trim() : undefined,
+      });
+      if (anchors.length >= 6) break;
+    }
+    return { weekStep: 1, selectedCardIds: [], anchors };
+  }
+  const obj = raw as Record<string, unknown>;
+  const rawCards = Array.isArray(obj.selectedCardIds)
+    ? obj.selectedCardIds
+    : Array.isArray(obj.selected_card_ids)
+      ? obj.selected_card_ids
+      : [];
+  const selectedCardIds = sanitizeStringIds(rawCards, 3);
+  const rawAnchors = Array.isArray(obj.anchors) ? obj.anchors : [];
+  const anchors: WeeklyIfThenAnchor[] = [];
+  for (let i = 0; i < rawAnchors.length; i += 1) {
+    const item = rawAnchors[i];
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const situation = String(rec.situation || "").trim().slice(0, 80);
+    const action = String(rec.action || "").trim().slice(0, 80);
+    if (!situation || !action) continue;
+    anchors.push({
+      id: String(rec.id || `ifthen-${i}`).trim(),
+      situation,
+      action,
+      cardId: typeof rec.cardId === "string" && rec.cardId.trim() ? rec.cardId.trim() : undefined,
+    });
+    if (anchors.length >= 6) break;
+  }
+  return {
+    weekStep: normalizeWeekStep(obj.weekStep ?? obj.week_step ?? 1),
+    selectedCardIds,
+    anchors,
+    updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : undefined,
+  };
+}
+
+function serializeWeeklyPlanAnchors(data: WeeklyPlanAnchorsState): Record<string, unknown> {
+  return {
+    weekStep: normalizeWeekStep(data.weekStep),
+    selectedCardIds: sanitizeStringIds(data.selectedCardIds, 3),
+    anchors: data.anchors.slice(0, 6).map((item) => ({
+      id: item.id,
+      situation: item.situation.trim().slice(0, 80),
+      action: item.action.trim().slice(0, 80),
+      ...(item.cardId ? { cardId: item.cardId.trim() } : {}),
+    })),
+    updatedAt: data.updatedAt || new Date().toISOString(),
+  };
+}
+
+/**
+ * 4 周陪伴节奏周卡槽位与 If-Then 情境锚点云同步 hook（CompanionGrowthPage 使用）：
+ * 按需加载（enabled=true 时才拉取云端），仅覆写 weekly_plan_anchors 键，完整保留工坊与内容库全部字段。
+ */
+export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncResult {
+  const revision = useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
+  const user = getUser();
+  const userId = getToken() && user ? user.id : "";
+
+  const [planAnchors, setPlanAnchors] = useState<WeeklyPlanAnchorsState>(() => {
+    const meta = readMeta(userId);
+    return parseWeeklyPlanAnchors(meta.state?.weekly_plan_anchors);
+  });
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(userId ? "synced" : "guest");
+
+  const baseRef = useRef<PerfectionismCloudState | null>(readMeta(userId).state);
+  const versionRef = useRef<number>(readMeta(userId).version);
+  const timerRef = useRef<number | null>(null);
+  const fetchedKeyRef = useRef<string>("");
+  const latestDataRef = useRef<WeeklyPlanAnchorsState>(planAnchors);
+  latestDataRef.current = planAnchors;
+  const pendingRef = useRef<WeeklyPlanAnchorsState | null>(null);
+
+  const hydrateFromState = useCallback((state: PerfectionismCloudState | null) => {
+    const clean = sanitizeCloudState(state);
+    baseRef.current = clean;
+    const next = parseWeeklyPlanAnchors(clean.weekly_plan_anchors);
+    latestDataRef.current = next;
+    setPlanAnchors(next);
+  }, []);
+
+  useEffect(() => {
+    const meta = readMeta(userId);
+    versionRef.current = meta.version;
+    hydrateFromState(meta.state);
+    if (!userId) {
+      fetchedKeyRef.current = "";
+      setSyncStatus("guest");
+    }
+  }, [userId, revision, hydrateFromState]);
+
+  useEffect(() => {
+    if (!enabled || !userId) return;
+    const fetchKey = `${userId}:${revision}`;
+    if (fetchedKeyRef.current === fetchKey) return;
+
+    const meta = readMeta(userId);
+    let active = true;
+    const isActive = () => active && isCurrentOwner(userId, revision);
+    const cancel = () => {
+      active = false;
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+    const unsubscribe = subscribeAuthSession(cancel);
+
+    setSyncStatus("loading");
+    getPerfectionismState()
+      .then(async (remote) => {
+        if (!isActive()) return;
+        fetchedKeyRef.current = fetchKey;
+        versionRef.current = remote.version;
+        const remoteClean = sanitizeCloudState(remote.state);
+        if (meta.dirty && meta.state) {
+          const saved = await pushPatchWithRetry(
+            (latest) => mergeCloudAndLocal(latest, meta.state!),
+            remoteClean,
+            remote.version,
+            userId,
+            revision,
+          );
+          if (!isActive()) return;
+          versionRef.current = saved.version;
+          const cleanSaved = sanitizeCloudState(saved.state);
+          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
+          hydrateFromState(cleanSaved);
+        } else {
+          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: remoteClean }, false);
+          hydrateFromState(remoteClean);
+        }
+        setSyncStatus("synced");
+      })
+      .catch(() => {
+        if (!isActive()) return;
+        setSyncStatus("offline");
+      });
+
+    return () => {
+      cancel();
+      unsubscribe();
+    };
+  }, [enabled, userId, revision, hydrateFromState]);
+
+  const scheduleCommit = useCallback(
+    (next: WeeklyPlanAnchorsState) => {
+      const normalized: WeeklyPlanAnchorsState = {
+        weekStep: normalizeWeekStep(next.weekStep),
+        selectedCardIds: sanitizeStringIds(next.selectedCardIds, 3),
+        anchors: next.anchors.slice(0, 6),
+        updatedAt: new Date().toISOString(),
+      };
+      latestDataRef.current = normalized;
+      setPlanAnchors(normalized);
+
+      const latestMeta = readMeta(userId);
+      const currentBase = sanitizeCloudState(latestMeta.state || baseRef.current);
+      const serialized = serializeWeeklyPlanAnchors(normalized);
+      const patched: PerfectionismCloudState = sanitizeCloudState({
+        ...currentBase,
+        weekly_plan_anchors: serialized,
+      });
+      baseRef.current = patched;
+      writeMeta({ owner_user_id: userId, version: versionRef.current, dirty: true, state: patched });
+
+      if (!userId) return;
+      pendingRef.current = normalized;
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        const payload = pendingRef.current;
+        if (!payload || !isCurrentOwner(userId, revision)) return;
+        setSyncStatus("saving");
+        pushPatchWithRetry(
+          (latest) => ({
+            ...latest,
+            weekly_plan_anchors: serializeWeeklyPlanAnchors(payload),
+          }),
+          baseRef.current,
+          versionRef.current,
+          userId,
+          revision,
+        )
+          .then((saved) => {
+            if (!isCurrentOwner(userId, revision)) return;
+            versionRef.current = saved.version;
+            const cleanSaved = sanitizeCloudState(saved.state);
+            baseRef.current = cleanSaved;
+            writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
+            setSyncStatus("synced");
+          })
+          .catch(() => {
+            if (isCurrentOwner(userId, revision)) setSyncStatus("offline");
+          });
+      }, 600);
+    },
+    [userId, revision],
+  );
+
+  const setWeekStep = useCallback(
+    (step: 1 | 2 | 3 | 4) => {
+      const cur = latestDataRef.current;
+      scheduleCommit({ ...cur, weekStep: step });
+    },
+    [scheduleCommit],
+  );
+
+  const setSelectedCardIds = useCallback(
+    (cardIds: string[]) => {
+      const cur = latestDataRef.current;
+      scheduleCommit({ ...cur, selectedCardIds: sanitizeStringIds(cardIds, 3) });
+    },
+    [scheduleCommit],
+  );
+
+  const toggleSelectedCard = useCallback(
+    (cardId: string): boolean => {
+      const clean = cardId.trim();
+      if (!clean) return false;
+      const cur = latestDataRef.current;
+      const exists = cur.selectedCardIds.includes(clean);
+      if (exists) {
+        scheduleCommit({
+          ...cur,
+          selectedCardIds: cur.selectedCardIds.filter((id) => id !== clean),
+        });
+        return false;
+      }
+      if (cur.selectedCardIds.length >= 3) return false;
+      scheduleCommit({
+        ...cur,
+        selectedCardIds: [...cur.selectedCardIds, clean],
+      });
+      return true;
+    },
+    [scheduleCommit],
+  );
+
+  const addIfThenAnchor = useCallback(
+    (situation: string, action: string, cardId?: string): boolean => {
+      const cleanSit = situation.trim().slice(0, 80);
+      const cleanAct = action.trim().slice(0, 80);
+      if (!cleanSit || !cleanAct) return false;
+      const cur = latestDataRef.current;
+      if (cur.anchors.length >= 6) return false;
+      const id = `anchor-${Date.now().toString(36)}`;
+      const nextAnchor: WeeklyIfThenAnchor = {
+        id,
+        situation: cleanSit,
+        action: cleanAct,
+        ...(cardId && cardId.trim() ? { cardId: cardId.trim() } : {}),
+      };
+      scheduleCommit({
+        ...cur,
+        anchors: [nextAnchor, ...cur.anchors].slice(0, 6),
+      });
+      return true;
+    },
+    [scheduleCommit],
+  );
+
+  const removeIfThenAnchor = useCallback(
+    (id: string) => {
+      const cur = latestDataRef.current;
+      scheduleCommit({
+        ...cur,
+        anchors: cur.anchors.filter((item) => item.id !== id),
+      });
+    },
+    [scheduleCommit],
+  );
+
+  return {
+    planAnchors,
+    syncStatus,
+    setWeekStep,
+    setSelectedCardIds,
+    toggleSelectedCard,
+    addIfThenAnchor,
+    removeIfThenAnchor,
+  };
+}
