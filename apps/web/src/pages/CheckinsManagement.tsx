@@ -1,217 +1,57 @@
-import { PageHeader, DetailSection } from "../components/WebUi";
-import { useEffect, useMemo, useState } from "react";
+import { PageHeader } from "../components/WebUi";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { safeHomeApi as api } from "../services/safehomeApi";
+import { participantCode, recordTime, useRecordExport, useRecordLocation, useRecordPages } from "../services/domains/participantRecords";
+import type { Checkin } from "../../../../shared/types/api";
 
-import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
-import type { Checkin, TrainingCard } from "../../../../shared/types/api";
-
-type LoadStatus = "idle" | "loading" | "success" | "error";
-
-const api = new SafeHomeApiClient();
-
-function formatDateTime(value?: string | null) {
-  if (!value) return "未记录";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function displayText(value?: string | number | null) {
-  if (value === undefined || value === null || value === "") return "未填写";
-  return String(value);
-}
-
-function getEmotionDelta(checkin: Checkin) {
-  if (typeof checkin.emotion_before !== "number" || typeof checkin.emotion_after !== "number") {
-    return null;
-  }
-  return checkin.emotion_after - checkin.emotion_before;
-}
-
+function delta(item: Checkin) { return typeof item.emotion_before === "number" && typeof item.emotion_after === "number" ? item.emotion_after - item.emotion_before : null; }
+function deltaLabel(value: number | null) { return value == null ? "未记录变化" : value > 0 ? `升温 +${value}` : value < 0 ? `降温 ${value}` : "持平 0"; }
+function deltaTone(value: number | null) { return value == null || value === 0 ? "neutral" : value > 0 ? "warn" : "teal"; }
 export function CheckinsManagement() {
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [message, setMessage] = useState("正在读取练习尝试记录...");
-  const [checkins, setCheckins] = useState<Checkin[]>([]);
-  const [cards, setCards] = useState<TrainingCard[]>([]);
+  const { url, navigate } = useRecordLocation();
+  const userId = url.searchParams.get("user_id") || "";
+  const goalId = url.searchParams.get("goal_id") || "";
+  const load = useCallback((offset: number) => api.listCheckins({ scope: "all", limit: 100, offset, user_id: userId || undefined, goal_id: goalId || undefined }), [userId, goalId]);
+  const records = useRecordPages(load);
   const [selectedId, setSelectedId] = useState("");
+  const [completed, setCompleted] = useState("");
+  const [worsened, setWorsened] = useState(false);
   const [keyword, setKeyword] = useState("");
-
-  const cardTitleById = useMemo(() => new Map(cards.map((card) => [card.id, card.title])), [cards]);
-
-  function resolveCardTitle(cardId?: string | null): string {
-    if (!cardId) return "日常练习卡";
-    return cardTitleById.get(cardId) || "日常练习卡";
-  }
-
-  async function loadCheckins() {
-    setStatus("loading");
-    setMessage("正在读取练习尝试记录...");
-    try {
-      const [checkinsRes, cardsRes] = await Promise.all([api.listCheckins({ limit: 100 }), api.listCards()]);
-      setCheckins(checkinsRes.items);
-      setCards(cardsRes.items);
-      setSelectedId((prev) =>
-        checkinsRes.items.some((item) => item.id === prev) ? prev : checkinsRes.items[0]?.id || "",
-      );
-      setStatus("success");
-      setMessage(checkinsRes.items.length > 0 ? `已读取 ${checkinsRes.items.length} 条练习记录。` : "当前还没有练习尝试记录。");
-    } catch (error) {
-      setStatus("error");
-      setMessage(formatSafeHomeError(error, "练习尝试记录读取失败，请确认当前账号权限。"));
-    }
-  }
-
-  useEffect(() => {
-    void loadCheckins();
-  }, []);
-
-  const filteredCheckins = useMemo(() => {
-    const q = keyword.trim().toLowerCase();
-    if (!q) return checkins;
-    return checkins.filter((checkin) => {
-      const title = resolveCardTitle(checkin.card_id);
-      return `${title} ${checkin.reflection || ""}`.toLowerCase().includes(q);
-    });
-  }, [checkins, cardTitleById, keyword]);
-
-  const selectedCheckin = useMemo(
-    () => filteredCheckins.find((checkin) => checkin.id === selectedId) ?? filteredCheckins[0],
-    [filteredCheckins, selectedId],
-  );
-
-  const recordedAttemptCount = checkins.filter((checkin) => checkin.completed === 1).length;
-  const linkedDiaryCount = checkins.filter((checkin) => checkin.diary_id).length;
-  const withReflectionCount = checkins.filter((checkin) => checkin.reflection).length;
-
-  return (
-    <section className="dashboardShell recordWorkspacePage" aria-label="练习尝试记录">
-      <PageHeader className="dashboardHeader">
-        <div>
-          <h1>练习尝试记录</h1>
-          <p className="summary">查看参与者使用训练卡的打卡次数、练习前后情绪强度变化与复盘心得。</p>
-        </div>
-        <div className="dashboardActions">
-          <a className="secondaryButton" href="/dashboard">
-            返回总览
-          </a>
-          <button className="primaryButton" type="button" onClick={() => void loadCheckins()} disabled={status === "loading"}>
-            {status === "loading" ? "同步中..." : "刷新记录"}
-          </button>
-        </div>
-      </PageHeader>
-
-      {status === "error" ? <div className="status error">{message}</div> : null}
-
-      <div className="metricGrid" aria-label="练习尝试概况">
-        <MetricCard label="练习记录总数" value={checkins.length} />
-        <MetricCard label="已完成打卡" value={recordedAttemptCount} />
-        <MetricCard label="关联情绪记录" value={linkedDiaryCount} />
-        <MetricCard label="附带复盘心得" value={withReflectionCount} />
-      </div>
-
-      <div className="privacyReviewToolbar" aria-label="筛选记录">
-        <label>
-          检索练习卡或复盘
-          <input
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            placeholder="输入训练卡名称或复盘关键词"
-          />
-        </label>
-      </div>
-
-      <div className="dashboardGrid goalsGrid">
-        <section className="listPanel" aria-label="练习尝试列表">
-          <div className="sectionTitleRow">
-            <h2>尝试列表</h2>
-            <span className="countBadge">{filteredCheckins.length} 条</span>
-          </div>
-
-          {filteredCheckins.length === 0 ? (
-            <div className="emptyState">{status === "loading" ? "正在读取记录..." : "当前条件下没有练习尝试记录。"}</div>
-          ) : (
-            <div className="recordList">
-              {filteredCheckins.map((checkin) => {
-                const cardTitle = resolveCardTitle(checkin.card_id);
-                const delta = getEmotionDelta(checkin);
-                return (
-                  <button
-                    className={`recordItem ${selectedCheckin?.id === checkin.id ? "active" : ""}`}
-                    key={checkin.id}
-                    type="button"
-                    onClick={() => setSelectedId(checkin.id)}
-                  >
-                    <span className="recordScene">{cardTitle}</span>
-                    <span className="recordDescription">{checkin.reflection || "未填写复盘心得"}</span>
-                    <span className="recordMeta">
-                      {checkin.completed === 1 ? "已完成打卡" : "未完整打卡"} / {formatDateTime(checkin.created_at)}
-                      {delta !== null ? ` / 强度变化 ${delta > 0 ? "+" : ""}${delta}` : ""}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className="detailPanel" aria-label="练习尝试详情">
-          <div className="sectionTitleRow">
-            <h2>尝试详情</h2>
-            {selectedCheckin ? (
-              <span className="countBadge">{selectedCheckin.completed === 1 ? "已完成打卡" : "未完整打卡"}</span>
-            ) : null}
-          </div>
-
-          {selectedCheckin ? (
-            <div className="detailContent">
-              <DetailSection title="练习过程与感受">
-                <DetailRow label="所用训练卡" value={resolveCardTitle(selectedCheckin.card_id)} />
-                <DetailRow label="练习前情绪强度" value={selectedCheckin.emotion_before} />
-                <DetailRow label="练习后情绪强度" value={selectedCheckin.emotion_after} />
-                <DetailRow
-                  label="前后强度变化"
-                  value={
-                    getEmotionDelta(selectedCheckin) === null
-                      ? "未记录"
-                      : `${getEmotionDelta(selectedCheckin)! > 0 ? "+" : ""}${getEmotionDelta(selectedCheckin)}`
-                  }
-                />
-                <DetailRow label="复盘心得" value={selectedCheckin.reflection} />
-              </DetailSection>
-              <DetailSection title="记录来源">
-                <DetailRow label="参与者" value={selectedCheckin.user_id ? `参与者 ${selectedCheckin.user_id.slice(-6)}` : "匿名参与者"} />
-                <DetailRow label="是否关联情绪记录" value={selectedCheckin.diary_id ? "已关联" : "独立练习"} />
-                <DetailRow label="记录时间" value={formatDateTime(selectedCheckin.created_at)} />
-              </DetailSection>
-            </div>
-          ) : (
-            <div className="emptyState">从左侧选择一条记录查看详细过程。</div>
-          )}
-        </section>
-      </div>
-    </section>
-  );
-}
-
-function MetricCard({ label, value }: { label: string; value: number }) {
-  return (
-    <article className="metricCard">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </article>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value?: string | number | null }) {
-  return (
-    <div className="detailRow">
-      <span className="detailLabel">{label}</span>
-      <span className="detailValue">{displayText(value)}</span>
+  const [visible, setVisible] = useState(50);
+  const exporting = useRecordExport((params) => api.downloadAdminExport(params), "checkins");
+  useEffect(() => { setSelectedId(""); setCompleted(""); setWorsened(false); setKeyword(""); }, [userId, goalId]);
+  useEffect(() => { setVisible(50); }, [completed, worsened, keyword, userId, goalId]);
+  const filtered = useMemo(() => records.items.filter((item) => (!completed || item.completed === Number(completed))
+    && (!worsened || (delta(item) ?? 0) > 0)
+    && [item.user_id, item.card_title, item.card_id, item.reflection, item.skip_reason].join(" ").toLowerCase().includes(keyword.trim().toLowerCase())), [records.items, completed, worsened, keyword]);
+  const selected = filtered.find((item) => item.id === selectedId) ?? filtered[0];
+  const counts = records.counts;
+  const total = counts.total ?? records.total;
+  const metrics = [["总打卡数", total], ["完成率", `${Math.round((counts.completion_rate ?? 0) * 100)}%`], ["平均练后情绪变化", counts.avg_delta == null ? "—" : `${counts.avg_delta > 0 ? "+" : ""}${counts.avg_delta.toFixed(1)}`], ["练后升温数", counts.worsened_count ?? 0]];
+  return <section className="dashboardShell recordWorkspacePage" aria-label="练习尝试记录">
+    <PageHeader className="dashboardHeader"><div><h1>练习尝试记录</h1><p className="summary">查看练习前后的情绪变化、完成情况与复盘心得。</p></div><div className="dashboardActions"><a className="secondaryButton" href="/dashboard">返回总览</a>
+      {exporting.canExport && <button className="secondaryButton" disabled={exporting.exporting} onClick={() => void exporting.exportCsv()}>导出脱敏 CSV</button>}<button className="primaryButton" disabled={records.loading} onClick={records.refresh}>{records.loading ? "同步中…" : "刷新记录"}</button></div></PageHeader>
+    {records.error && <div className="wbToast wbToast--error" role="alert">{records.error}</div>}{exporting.toast && <div className={`wbToast wbToast--${exporting.toast.error ? "error" : "success"}`} role="status">{exporting.toast.text}</div>}
+    <div className="metricGrid">{metrics.map(([label, value]) => <article className="metricCard" key={label}><span>{label}</span><strong className="wbTabular">{value}</strong></article>)}</div>
+    <div className="wbToolbar" aria-label="练习筛选"><div className="wbSegmented" role="group" aria-label="完成状态">{[["", "全部"], ["1", "已完成"], ["0", "未完成"]].map(([value, label]) => <button className="wbSegmentedBtn" aria-pressed={completed === value} key={value} onClick={() => setCompleted(value)}>{label}</button>)}</div>
+      <button className="wbToggleChip" aria-pressed={worsened} onClick={() => setWorsened(!worsened)}>仅看练后升温 &gt; 0</button>
+      <div className="wbSearchBox wbRecordSearch"><input aria-label="搜索练习记录" placeholder="参与者 / 训练卡 / 复盘" value={keyword} onChange={(event) => setKeyword(event.target.value)} />{keyword && <button className="wbSearchClear" aria-label="清除搜索" onClick={() => setKeyword("")}>×</button>}</div>
+      <button className="wbGhostBtn" onClick={() => { setCompleted(""); setWorsened(false); setKeyword(""); navigate("/checkins"); }}>重置</button>
+      {userId && <span className="wbPill wbPill--neutral wbMono">参与者 {participantCode(userId)}</span>}{goalId && <a className="wbPill wbPill--neutral" href={`/goals?id=${encodeURIComponent(goalId)}`}>已按关联目标筛选</a>}
     </div>
-  );
+    <div className="wbSplitLayout wbRecordSplit"><section className="wbPane" aria-label="尝试列表"><div className="wbPaneHeader"><h2>尝试列表</h2><span className="wbPill wbPill--neutral wbTabular">{filtered.length} / {records.total} 条</span></div>
+      <div className="wbListScroll">{filtered.slice(0, visible).map((item) => <button className={`wbListRow ${selected?.id === item.id ? "isActive" : ""}`} aria-pressed={selected?.id === item.id} key={item.id} onClick={() => setSelectedId(item.id)}>
+        <span className="wbListRowTop"><span className="wbListRowTitle wbMono">{participantCode(item.user_id)}</span><span className={`wbPill wbPill--${deltaTone(delta(item))}`}>{deltaLabel(delta(item))}</span></span><span className="wbListRowExcerpt">{item.card_title || "日常练习卡"}</span><span className="wbListRowMeta"><span>{item.completed ? "已完成" : "未完成"}</span><span className="wbTabular">{recordTime(item.created_at)}</span></span>
+      </button>)}</div>
+      {!filtered.length && <div className="emptyState">{records.loading ? "正在读取练习…" : "当前条件下没有练习记录。"}</div>}{filtered.length > visible && <button className="wbGhostBtn" onClick={() => setVisible(visible + 50)}>加载更多</button>}{records.loading && <p className="wbScrollHint wbTabular" role="status">正在读取 {records.items.length} / {records.total} 条</p>}
+    </section><section className="wbPane" aria-label="尝试详情"><div className="wbPaneHeader"><h2>尝试详情</h2>{selected && <span className="wbPill wbPill--neutral">{selected.completed ? "已完成" : "未完成"}</span>}</div>
+      {selected ? <><div className="wbSoftBand"><h3 className="wbDetailBlockTitle">{selected.card_title || "日常练习卡"}</h3><div className="wbPillGroup"><strong className="wbEmotionDelta wbTabular">练前 {selected.emotion_before ?? "—"} → 练后 {selected.emotion_after ?? "—"}</strong><span className={`wbPill wbPill--${deltaTone(delta(selected))}`}>{deltaLabel(delta(selected))}</span></div></div>
+        {!selected.completed && <div className="wbDetailBlock"><h3 className="wbDetailBlockTitle">未完成原因</h3><p>{selected.skip_reason || "本次未补充原因。"}</p></div>}
+        {selected.reflection && <div className="wbDetailBlock"><h3 className="wbDetailBlockTitle">复盘心得</h3><p>{selected.reflection}</p></div>}
+        {selected.helpfulness_rating != null && <div className="detailRow"><span>帮助程度</span><span className="wbTabular">{selected.helpfulness_rating}</span></div>}
+        <div className="wbDetailBlock"><div className="detailRow"><span>参与者</span><span className="wbMono">{participantCode(selected.user_id)}</span></div><div className="detailRow"><span>记录时间</span><span className="wbTabular">{recordTime(selected.created_at)}</span></div>
+          <div className="wbPillGroup">{selected.diary_id && <a className="wbTonalBtn" href={`/diaries?id=${encodeURIComponent(selected.diary_id)}`}>查看关联情绪记录</a>}<a className="wbTonalBtn" href={`/diaries?user_id=${encodeURIComponent(selected.user_id)}`}>查看参与者情绪记录</a></div></div>
+      </> : <div className="emptyState">从左侧选择一条练习记录。</div>}
+    </section></div>
+  </section>;
 }

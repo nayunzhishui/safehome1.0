@@ -3346,6 +3346,7 @@ export interface SupervisionInput {
 
 export interface ListResponse<T> {
   items: T[];
+  offset?: number;
   page?: number;
   page_size?: number;
   total?: number;

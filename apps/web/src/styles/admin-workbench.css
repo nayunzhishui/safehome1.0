@@ -131,6 +131,11 @@
   text-align: left;
 }
 
+[data-web-ui] :is(.dashboardShell:not(.authPage), .adminPage) :is(.dashboardHeader, .dashboardHero) .actionRow {
+  justify-content: flex-start;
+  max-width: none;
+}
+
 @media (max-width: 900px) {
   [data-web-ui] :is(.dashboardShell:not(.authPage), .adminPage) :is(.dashboardHeader, .dashboardHero) {
     flex-direction: column;
@@ -835,6 +840,62 @@ a.rdStatusCardTitle:hover {
   line-height: 1.45;
   color: #677770;
   font-variant-numeric: tabular-nums;
+}
+
+/* Participant records reuse the workbench primitives without pane offsets. */
+.recordWorkspacePage .wbRecordSplit {
+  grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+}
+
+.recordWorkspacePage .wbRecordSearch {
+  flex: 1;
+  min-width: 160px;
+}
+
+.recordWorkspacePage .wbRecordSearch input {
+  width: 100%;
+}
+
+[data-web-ui] button.wbRecordSelect {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.recordWorkspacePage .wbPaneHeader {
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.recordWorkspacePage .wbSourceExcerpt h3,
+.recordWorkspacePage .wbSoftBand p,
+.recordWorkspacePage .wbDimension p {
+  margin: 0;
+}
+
+.recordWorkspacePage .wbDetailBlock p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wbEmotionDelta { font-size: 22px; }
+.wbDimension { display: grid; gap: 8px; }
+.wbDimensionBar { width: 100%; height: 14px; accent-color: #2f7d5d; }
+.wbDimensionBar::-webkit-meter-bar { background: #e9efeb; border: 0; }
+.wbDimensionBar::-webkit-meter-optimum-value { background: #2f7d5d; }
+.wbDimensionBar::-moz-meter-bar { background: #2f7d5d; }
+
+@media (max-width: 960px) {
+  .recordWorkspacePage .wbRecordSplit { grid-template-columns: 1fr; }
 }
 
 /* Single-row Compact Filter Toolbar */

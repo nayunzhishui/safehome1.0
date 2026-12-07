@@ -1,293 +1,105 @@
-import { PageHeader, DetailSection } from "../components/WebUi";
-import { useEffect, useMemo, useState } from "react";
-
+import { PageHeader } from "../components/WebUi";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatSafeHomeError, safeHomeApi as api } from "../services/safehomeApi";
-import type { ProfileDimension, StudentProfileRecord, TrainingCard } from "../../../../shared/types/api";
+import { recordTime, useRecordExport, useRecordLocation, useRecordPages } from "../services/domains/participantRecords";
+import type { ProfileDimension, ProfileReview, StudentProfileRecord, TrainingCard } from "../../../../shared/types/api";
 
 function parseJson<T>(value: string | null | undefined, fallback: T): T {
   if (!value) return fallback;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return fallback;
-  }
+  try { return JSON.parse(value) as T; } catch { return fallback; }
 }
-
-function formatConfidence(value?: number | null): string {
-  if (value === undefined || value === null || Number.isNaN(Number(value))) return "未计算";
-  return `${Math.round(Number(value) * 100)}%`;
+const riskLabel: Record<string, string> = { high: "高风险", medium: "需关注", low: "常规" };
+const reviewLabel: Record<string, string> = { pending: "待复核", in_progress: "复核中", reviewed: "已复核", escalated: "已升级", closed: "已关闭" };
+const levels: Record<string, { label: string; value?: number }> = {
+  high: { label: "较高", value: 3 }, medium: { label: "中等", value: 2 }, moderate: { label: "中等", value: 2 },
+  low: { label: "较低", value: 1 }, developing: { label: "发展中", value: 1 }, available: { label: "可用", value: 3 },
+  mixed: { label: "混合线索" }, elevated: { label: "偏高", value: 3 }, balanced: { label: "较均衡", value: 2 },
+};
+function confidence(value?: number | null) { return value == null ? "未计算" : `${Math.round(value * 100)}%`; }
+function isLow(item: StudentProfileRecord) { return item.confidence != null && item.confidence < 0.5; }
+function needsReview(item: StudentProfileRecord) {
+  return !["reviewed", "closed"].includes(item.latest_review?.review_status || "pending") && (Boolean(item.requires_review) || item.risk_level === "high" || isLow(item));
 }
-
-function riskText(level?: string): string {
-  if (level === "high") return "高风险";
-  if (level === "medium") return "需关注";
-  return "常规";
-}
-
-function reviewStatusText(status?: string | null): string {
-  if (status === "in_progress") return "复核中";
-  if (status === "reviewed") return "已复核";
-  if (status === "escalated") return "已升级";
-  if (status === "closed") return "已关闭";
-  return "待复核";
-}
-
-function formatTime(value?: string | null) {
-  if (!value) return "未记录";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString("zh-CN", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-}
-
 export function ProfilesManagement() {
-  const [items, setItems] = useState<StudentProfileRecord[]>([]);
+  const { url, navigate } = useRecordLocation();
+  const pathId = decodeURIComponent(url.pathname.match(/^\/profiles\/([^/]+)$/)?.[1] || "");
+  const load = useCallback((offset: number) => api.listProfileResults({ limit: 100, offset }), []);
+  const records = useRecordPages(load);
+  const [selectedId, setSelectedId] = useState(pathId);
+  const [detail, setDetail] = useState<StudentProfileRecord | null>(null);
+  const [detailError, setDetailError] = useState("");
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailRevision, setDetailRevision] = useState(0);
+  const [reviews, setReviews] = useState<ProfileReview[]>([]);
+  const [reviewError, setReviewError] = useState("");
   const [cards, setCards] = useState<TrainingCard[]>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [selectedDetail, setSelectedDetail] = useState<StudentProfileRecord | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [message, setMessage] = useState("正在读取学生画像结果...");
-
-  const cardTitleById = useMemo(() => new Map(cards.map((card) => [card.id, card.title])), [cards]);
-
-  const pathProfileId = useMemo(() => {
-    const match = window.location.pathname.match(/^\/profiles\/([^/]+)$/);
-    return match ? decodeURIComponent(match[1]) : "";
-  }, []);
-
-  const selected = useMemo(
-    () => selectedDetail ?? items.find((item) => item.id === selectedId) ?? items[0] ?? null,
-    [items, selectedDetail, selectedId],
-  );
-  const reviewCount = items.filter((item) => item.requires_review).length;
-  const highRiskCount = items.filter((item) => item.risk_level === "high").length;
-
-  async function loadProfiles() {
-    setStatus("loading");
-    setMessage("正在读取学生画像结果...");
-    try {
-      const [result, cardsRes] = await Promise.all([
-        api.listProfileResults({ limit: 100 }),
-        api.listCards().catch(() => ({ items: [] as TrainingCard[] })),
-      ]);
-      const profiles = result.items || [];
-      setItems(profiles);
-      setCards(cardsRes.items || []);
-      const selectedProfile = profiles.find((item) => item.id === pathProfileId) ?? profiles[0];
-      setSelectedId(selectedProfile?.id ?? "");
-      setStatus("ready");
-      setMessage(profiles.length ? `已读取 ${profiles.length} 份学生画像结果。` : "暂无学生画像结果。");
-    } catch (error) {
-      setStatus("error");
-      setMessage(formatSafeHomeError(error, "学生画像结果读取失败，请确认当前账号权限。"));
-    }
-  }
-
+  const [cardError, setCardError] = useState("");
+  const [risk, setRisk] = useState("");
+  const [reviewStatus, setReviewStatus] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const [visible, setVisible] = useState(50);
+  const [confirmExport, setConfirmExport] = useState(false);
+  const exporting = useRecordExport((params) => api.downloadAdminExport(params), "profile");
+  useEffect(() => { setSelectedId(pathId); }, [pathId]);
+  useEffect(() => { setVisible(50); }, [risk, reviewStatus, lowOnly, keyword]);
   useEffect(() => {
-    void loadProfiles();
-  }, [pathProfileId]);
-
+    let active = true;
+    void api.listCards().then((result) => { if (active) { setCards(result.items); setCardError(""); } }).catch(() => { if (active) setCardError("训练卡名称读取失败，请刷新重试。"); });
+    return () => { active = false; };
+  }, [detailRevision]);
+  const filtered = useMemo(() => records.items.filter((item) => (!risk || item.risk_level === risk)
+    && (!reviewStatus || (reviewStatus === "needs_review" ? needsReview(item) : (item.latest_review?.review_status || "pending") === reviewStatus))
+    && (!lowOnly || isLow(item)) && [item.anonymous_id, item.profile_name].join(" ").toLowerCase().includes(keyword.trim().toLowerCase())), [records.items, risk, reviewStatus, lowOnly, keyword]);
+  const hasFilters = Boolean(risk || reviewStatus || lowOnly || keyword);
+  const effectiveId = filtered.find((item) => item.id === selectedId)?.id || (!hasFilters && pathId ? pathId : filtered[0]?.id || "");
   useEffect(() => {
-    async function loadDetail() {
-      if (!selectedId) {
-        setSelectedDetail(null);
-        return;
-      }
-      try {
-        const detail = await api.getProfileResult(selectedId);
-        setSelectedDetail(detail);
-      } catch {
-        setSelectedDetail(null);
-      }
-    }
-    void loadDetail();
-  }, [selectedId]);
-
-  function selectProfile(id: string) {
-    setSelectedId(id);
-    setSelectedDetail(null);
-    window.history.pushState(null, "", `/profiles/${encodeURIComponent(id)}`);
-  }
-
-  const dimensions = parseJson<ProfileDimension[]>(selected?.dimensions_json, []);
-  const recommendedCardIds = parseJson<string[]>(selected?.recommended_task_ids_json, []);
-
-  function renderRecommendedCards(profile: StudentProfileRecord | null): string {
-    if (!profile) return "暂无";
-    if (profile.risk_level === "high") return "高关注记录不推送常规训练卡，请优先人工跟进。";
-    if (profile.requires_review && recommendedCardIds.length === 0) return "待人工复核后确认训练建议。";
-    if (recommendedCardIds.length === 0) return "暂无";
-    return recommendedCardIds.map((id) => cardTitleById.get(id) || "支持性练习卡").join("、");
-  }
-
-  return (
-    <div className="adminPage profileManagementPage">
-      <PageHeader className="dashboardHero">
-        <div>
-          <h1>{pathProfileId ? "学生画像详情" : "学生画像管理"}</h1>
-          <p className="summary">查看阶段性测评画像的维度观察、模型置信度、匹配训练卡与人工复核进度。</p>
-        </div>
-        <div className="dashboardActions">
-          <a className="secondaryButton" href="/dashboard">
-            返回总览
-          </a>
-          <a className="secondaryButton" href="/reviews">
-            进入人工复核
-          </a>
-          <button className="primaryButton" type="button" onClick={() => void loadProfiles()} disabled={status === "loading"}>
-            {status === "loading" ? "同步中..." : "刷新列表"}
-          </button>
-        </div>
-      </PageHeader>
-
-      {status === "error" ? <div className="status error">{message}</div> : null}
-
-      <section className="metricGrid" aria-label="画像概况">
-        <div className="metricCard">
-          <span>画像总数</span>
-          <strong>{items.length}</strong>
-        </div>
-        <div className="metricCard">
-          <span>待人工关注</span>
-          <strong>{reviewCount}</strong>
-        </div>
-        <div className="metricCard">
-          <span>高风险提示</span>
-          <strong>{highRiskCount}</strong>
-        </div>
-      </section>
-
-      <section className="dashboardGrid twoColumn">
-        <div className="panel">
-          <div className="sectionHeader">
-            <div>
-              <h2>画像记录</h2>
-              <p>列表按去标识化匿名编号展示。</p>
-            </div>
-            <span className="countBadge">{items.length} 条</span>
-          </div>
-
-          {items.length === 0 ? (
-            <div className="emptyState">{status === "loading" ? "正在读取画像..." : "当前还没有学生画像记录。"}</div>
-          ) : (
-            <div className="recordList">
-              {items.map((item) => (
-                <button
-                  className={`recordItem ${selected?.id === item.id ? "active" : ""}`}
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectProfile(item.id)}
-                >
-                  <strong>{item.profile_name || "未命名画像"}</strong>
-                  <span>
-                    {item.anonymous_id} / 置信度 {formatConfidence(item.confidence)} / {riskText(item.risk_level)}
-                  </span>
-                  <small>{formatTime(item.created_at)}</small>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="panel">
-          <div className="sectionHeader">
-            <div>
-              <h2>画像详情</h2>
-              <p>核对维度观察与人工复核意见。</p>
-            </div>
-            {selected?.requires_review ? (
-              <a className="secondaryButton" href="/reviews">
-                去人工复核
-              </a>
-            ) : null}
-          </div>
-
-          {selected ? (
-            <div className="detailStack">
-              <DetailSection title="画像与支持线索">
-                <div className="detailRow">
-                  <span>画像名称</span>
-                  <strong>{selected.profile_name || "未命名画像"}</strong>
-                </div>
-                <div className="detailRow">
-                  <span>模型置信度</span>
-                  <strong>{formatConfidence(selected.confidence)}</strong>
-                </div>
-                <div className="detailRow">
-                  <span>推荐训练卡</span>
-                  <strong>{renderRecommendedCards(selected)}</strong>
-                </div>
-              </DetailSection>
-
-              <DetailSection title="风险与复核状态">
-                <div className="detailRow">
-                  <span>关注等级</span>
-                  <strong>{riskText(selected.risk_level)}</strong>
-                </div>
-                <div className="detailRow">
-                  <span>是否需人工复核</span>
-                  <strong>{selected.requires_review ? "需要" : "暂不需要"}</strong>
-                </div>
-                <div className="detailRow">
-                  <span>复核进度</span>
-                  <strong>{reviewStatusText(selected.latest_review?.review_status)}</strong>
-                </div>
-                <div className="detailRow">
-                  <span>匿名编号</span>
-                  <strong>{selected.anonymous_id}</strong>
-                </div>
-                <div className="detailRow">
-                  <span>生成时间</span>
-                  <strong>{formatTime(selected.created_at)}</strong>
-                </div>
-              </DetailSection>
-
-              <div className="detailBlock">
-                <h3>维度观察</h3>
-                {dimensions.length ? (
-                  dimensions.map((dimension) => (
-                    <p key={dimension.key || dimension.label}>
-                      <strong>{dimension.label}</strong>：{dimension.summary}（{dimension.level}）
-                    </p>
-                  ))
-                ) : (
-                  <p>暂无维度摘要。</p>
-                )}
-              </div>
-
-              <div className="detailBlock">
-                <h3>人工复核摘要</h3>
-                {selected.latest_review ? (
-                  <>
-                    <p>
-                      <strong>结论：</strong>
-                      {selected.latest_review.review_decision || "暂无"}
-                    </p>
-                    <p>
-                      <strong>处置：</strong>
-                      {selected.latest_review.action_summary || "暂无"}
-                    </p>
-                    <p>
-                      <strong>备注：</strong>
-                      {selected.latest_review.note || "暂无"}
-                    </p>
-                  </>
-                ) : (
-                  <p>尚未录入人工复核结论。</p>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="emptyState">从左侧选择一条画像查看详情。</div>
-          )}
-        </div>
-      </section>
+    let active = true;
+    setDetail(null); setDetailError(""); setReviews([]); setReviewError("");
+    if (!effectiveId) { setDetailLoading(false); return; }
+    setDetailLoading(true);
+    // Fetch by ID even when the linked record is beyond the loaded first page.
+    void Promise.allSettled([api.getProfileResult(effectiveId), api.listProfileReviews(effectiveId)]).then(([result, history]) => {
+      if (!active) return;
+      if (result.status === "fulfilled") setDetail(result.value);
+      else setDetailError(formatSafeHomeError(result.reason, "指定画像读取失败，请重试。"));
+      if (history.status === "fulfilled") setReviews(history.value.items);
+      else setReviewError("历史复核读取失败，请重试。");
+      setDetailLoading(false);
+    });
+    return () => { active = false; };
+  }, [effectiveId, detailRevision]);
+  const selected = detail?.id === effectiveId ? detail : filtered.find((item) => item.id === effectiveId);
+  const rows = filtered.slice(0, visible);
+  if (selected && !hasFilters && !rows.some((item) => item.id === selected.id)) rows.unshift(selected);
+  const dimensions = selected?.dimensions ?? parseJson<ProfileDimension[]>(selected?.dimensions_json, []);
+  const cardIds = selected?.recommended_task_ids ?? parseJson<string[]>(selected?.recommended_task_ids_json, []);
+  const counts = records.counts;
+  const metrics = [["画像总数", counts.total ?? records.total], ["待人工关注", counts.needs_review ?? 0], ["高风险", counts.high_risk ?? 0], ["低置信 < 50%", counts.low_confidence ?? 0]];
+  function refresh() { records.refresh(); setDetailRevision((value) => value + 1); }
+  return <section className="dashboardShell recordWorkspacePage profileManagementPage" aria-label="学生画像管理">
+    <PageHeader className="dashboardHeader"><div><h1>{pathId ? "学生画像详情" : "学生画像管理"}</h1><p className="summary">查看阶段性画像的维度观察与人工复核记录。</p></div><div className="dashboardActions"><a className="secondaryButton" href="/dashboard">返回总览</a><a className="secondaryButton" href="/reviews">进入人工复核</a>{exporting.canExport && <button className="secondaryButton" disabled={exporting.exporting} onClick={() => setConfirmExport(true)}>导出脱敏 CSV</button>}<button className="primaryButton" disabled={records.loading} onClick={refresh}>{records.loading ? "同步中…" : "刷新列表"}</button></div></PageHeader>
+    {records.error && <div className="wbToast wbToast--error" role="alert">{records.error}</div>}{exporting.toast && <div className={`wbToast wbToast--${exporting.toast.error ? "error" : "success"}`} role="status">{exporting.toast.text}</div>}
+    {confirmExport && <div className="wbInlineConfirm" role="group" aria-label="确认导出"><span>导出授权范围内的脱敏画像，可能包含高风险或待复核记录。确认用于已授权研究？</span><div className="wbPillGroup"><button className="wbGhostBtn" onClick={() => setConfirmExport(false)}>取消</button><button className="wbTonalBtn" disabled={exporting.exporting} onClick={() => { setConfirmExport(false); void exporting.exportCsv(true); }}>确认导出</button></div></div>}
+    <div className="metricGrid">{metrics.map(([label, value]) => <article className="metricCard" key={label}><span>{label}</span><strong className="wbTabular">{value}</strong></article>)}</div>
+    <div className="wbToolbar" aria-label="画像筛选"><div className="wbSegmented" role="group" aria-label="风险等级">{[["", "全部"], ["low", "常规"], ["medium", "需关注"], ["high", "高风险"]].map(([value, label]) => <button className="wbSegmentedBtn" aria-pressed={risk === value} key={value} onClick={() => setRisk(value)}>{label}</button>)}</div>
+      <select className="wbSelect" aria-label="复核状态" value={reviewStatus} onChange={(event) => setReviewStatus(event.target.value)}><option value="">全部复核状态</option><option value="needs_review">待人工关注</option>{Object.entries(reviewLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <button className="wbToggleChip" aria-pressed={lowOnly} onClick={() => setLowOnly(!lowOnly)}>低置信 &lt; 50%</button><div className="wbSearchBox wbRecordSearch"><input aria-label="搜索画像" placeholder="匿名编号 / 画像名称" value={keyword} onChange={(event) => setKeyword(event.target.value)} />{keyword && <button className="wbSearchClear" aria-label="清除搜索" onClick={() => setKeyword("")}>×</button>}</div><button className="wbGhostBtn" onClick={() => { setRisk(""); setReviewStatus(""); setLowOnly(false); setKeyword(""); navigate("/profiles"); }}>重置</button>
     </div>
-  );
+    <div className="wbSplitLayout wbRecordSplit"><section className="wbPane" aria-label="画像记录"><div className="wbPaneHeader sectionHeader"><h2>画像记录</h2><span className="countBadge wbTabular">{filtered.length} / {records.total} 条</span></div>
+      <div className="wbListScroll">{rows.map((item) => <button className={`wbListRow ${effectiveId === item.id ? "isActive" : ""}`} aria-pressed={effectiveId === item.id} key={item.id} onClick={() => { setSelectedId(item.id); navigate(`/profiles/${encodeURIComponent(item.id)}`); }}><span className="wbListRowTop"><span className="wbListRowTitle"><span className={`wbDot wbDot--${item.risk_level}`} />{item.profile_name || "阶段性画像"}</span><span className={`wbPill wbPill--${item.risk_level === "high" ? "danger" : item.risk_level === "medium" ? "warn" : "teal"}`}>{riskLabel[item.risk_level]}</span></span><span className="wbListRowMeta"><span className="wbMono">{item.anonymous_id}</span><span className={`wbPill wbPill--${isLow(item) ? "warn" : "neutral"}`}>置信度 {confidence(item.confidence)}</span></span><span className="wbListRowMeta"><span>{reviewLabel[item.latest_review?.review_status || "pending"]}</span><span className="wbTabular">{recordTime(item.created_at)}</span></span></button>)}</div>
+      {!rows.length && <div className="emptyState">{records.loading ? "正在读取画像…" : "当前条件下没有画像记录。"}</div>}{filtered.length > visible && <button className="wbGhostBtn" onClick={() => setVisible(visible + 50)}>加载更多</button>}{records.loading && <p className="wbScrollHint wbTabular" role="status">正在读取 {records.items.length} / {records.total} 份</p>}
+    </section><section className="wbPane" aria-label="画像详情"><div className="wbPaneHeader sectionHeader"><h2>画像详情</h2>{selected && needsReview(selected) && <a className="wbPill wbPill--warn" href="/reviews">去人工复核</a>}</div>
+      {detailLoading && <p role="status">正在读取画像详情…</p>}{detailError && <div className="wbToast wbToast--error" role="alert">{detailError}<button className="wbGhostBtn" onClick={() => setDetailRevision(detailRevision + 1)}>重试</button></div>}
+      {selected ? <><div className="wbSourceExcerpt"><h3>{selected.profile_name || "阶段性画像"}</h3><span className="wbMono">{selected.anonymous_id}</span><div className="wbPillGroup"><span className={`wbPill wbPill--${isLow(selected) ? "warn" : "neutral"}`}>置信度 {confidence(selected.confidence)}{isLow(selected) ? " / 低于 50%，需人工关注" : ""}</span><span className="wbPill wbPill--neutral">{reviewLabel[selected.latest_review?.review_status || "pending"]}</span></div></div>
+        <div className="wbDetailBlock"><h3 className="wbDetailBlockTitle">维度观察</h3>{dimensions.length ? <><span className="muted">横条表示定性等级，不代表测评分数。</span>{dimensions.map((dimension) => {
+          const level = levels[(dimension.level || "").toLowerCase()] || { label: /[\u4e00-\u9fff]/.test(dimension.level) ? dimension.level : "待核对" };
+          return <div className="wbDimension" key={dimension.key}><div className="wbListRowTop"><strong>{dimension.label}</strong><span className="wbPill wbPill--neutral">{level.label}</span></div>{level.value != null && <meter className="wbDimensionBar" min={0} max={3} value={level.value} aria-label={`${dimension.label}：${level.label}`} />}<p>{dimension.summary}</p></div>;
+        })}</> : <p className="muted">暂无维度摘要。</p>}</div>
+        <div className="wbDetailBlock"><h3 className="wbDetailBlockTitle">推荐训练卡</h3>{cardError && <p role="status">{cardError}</p>}{selected.risk_level === "high" ? <p>高风险记录优先人工跟进，不展示常规训练建议。</p> : <div className="wbPillGroup">{cardIds.length ? cardIds.map((id) => <span className="wbPill wbPill--teal" key={id}>{cards.find((card) => card.id === id)?.title || "支持性练习卡"}</span>) : <span className="muted">{selected.requires_review ? "待人工复核后确认训练建议。" : "暂无推荐训练卡。"}</span>}</div>}</div>
+        <div className="wbDetailBlock"><h3 className="wbDetailBlockTitle">历史人工复核</h3>{reviewError && <p role="alert">{reviewError}<button className="wbGhostBtn" onClick={() => setDetailRevision(detailRevision + 1)}>重试</button></p>}{reviews.length ? reviews.map((review) => <div className="wbDetailBlock" key={review.id}><div className="wbListRowTop"><span className="wbPill wbPill--neutral">{reviewLabel[review.review_status]}</span><span className="wbTabular">{recordTime(review.created_at)}</span></div>{review.review_decision && <p>结论：{review.review_decision}</p>}{review.action_summary && <p>处置：{review.action_summary}</p>}{review.note && <p>备注：{review.note}</p>}</div>) : !detailLoading && !reviewError && <p className="muted">尚未录入人工复核记录。</p>}</div>
+        {selected.boundary_notice && <p className="muted">{selected.boundary_notice}</p>}<span className="wbListRowMeta wbTabular">生成于 {recordTime(selected.created_at)}</span>
+      </> : !detailLoading && !detailError && <div className="emptyState">从左侧选择一条画像。</div>}
+    </section></div>
+  </section>;
 }

@@ -1,186 +1,76 @@
-import { PageHeader, DetailSection } from "../components/WebUi";
-import { useEffect, useMemo, useState } from "react";
+import { PageHeader } from "../components/WebUi";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { safeHomeApi as api } from "../services/safehomeApi";
+import { participantCode, recordTime, useRecordExport, useRecordLocation, useRecordPages } from "../services/domains/participantRecords";
 
-import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
-import type { Goal, GoalStatus } from "../../../../shared/types/api";
-
-type LoadStatus = "idle" | "loading" | "success" | "error";
-
-const api = new SafeHomeApiClient();
-
-const STATUS_LABELS: Record<GoalStatus, string> = {
-  active: "进行中",
-  done: "已完成",
-  paused: "已暂停",
-};
-
-function formatDateTime(value?: string | null) {
-  if (!value) return "未记录";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function displayText(value?: string | number | null) {
-  if (value === undefined || value === null || value === "") return "未填写";
-  return String(value);
-}
-
+const STATUS_LABELS: Record<string, string> = { active: "进行中", done: "已完成", completed: "已完成", paused: "已暂停" };
+const statusTone = (value: string) => value === "paused" ? "neutral" : "teal";
 export function GoalsManagement() {
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [message, setMessage] = useState("正在读取练习目标...");
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [statusFilter, setStatusFilter] = useState<GoalStatus | "">("");
-
-  async function loadGoals() {
-    setStatus("loading");
-    setMessage("正在读取练习目标...");
-    try {
-      const result = await api.listGoals();
-      setGoals(result.items);
-      setSelectedId((prev) =>
-        result.items.some((item) => item.id === prev) ? prev : result.items[0]?.id || "",
-      );
-      setStatus("success");
-      setMessage(result.items.length > 0 ? `已读取 ${result.items.length} 个练习目标。` : "当前还没有练习目标记录。");
-    } catch (error) {
-      setStatus("error");
-      setMessage(formatSafeHomeError(error, "练习目标读取失败，请确认当前账号权限。"));
-    }
-  }
-
+  const { url, navigate } = useRecordLocation();
+  const userId = url.searchParams.get("user_id") || "";
+  const targetId = url.searchParams.get("id") || "";
+  const load = useCallback((offset: number) => api.listGoals({ scope: "all", limit: 100, offset }), []);
+  const records = useRecordPages(load);
+  const [selectedId, setSelectedId] = useState(targetId);
+  const [status, setStatus] = useState("");
+  const [scene, setScene] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [visible, setVisible] = useState(50);
+  const [progress, setProgress] = useState<{ total: number; done: number } | null>(null);
+  const [progressError, setProgressError] = useState("");
+  const exporting = useRecordExport((params) => api.downloadAdminExport(params), "goals");
+  useEffect(() => { setSelectedId(targetId); }, [targetId]);
+  useEffect(() => { setStatus(""); setScene(""); setKeyword(""); }, [userId]);
+  useEffect(() => { setVisible(50); }, [status, scene, keyword, userId]);
+  const filtered = useMemo(() => records.items.filter((goal) => (!userId || goal.user_id === userId)
+    && (!status || (status === "done" ? ["done", "completed"].includes(goal.status) : goal.status === status))
+    && (!scene || goal.scene === scene)
+    && [goal.user_id, goal.scene, goal.smart_goal, goal.motivation].join(" ").toLowerCase().includes(keyword.trim().toLowerCase())), [records.items, userId, status, scene, keyword]);
+  const selected = filtered.find((goal) => goal.id === selectedId) ?? (targetId && selectedId === targetId && !status && !scene && !keyword ? undefined : filtered[0]);
+  const rows = filtered.slice(0, visible);
+  if (selected && !rows.some((item) => item.id === selected.id)) rows.unshift(selected);
+  const counts = records.counts;
+  const total = counts.total ?? records.total;
+  // Existing writes use done, while the summary names that bucket completed.
+  const completed = Math.max(0, total - (counts.active ?? 0) - (counts.paused ?? 0));
+  const metrics = [["全部目标", total], ["进行中", counts.active ?? 0], ["已完成", completed], ["已暂停", counts.paused ?? 0]];
   useEffect(() => {
-    void loadGoals();
-  }, []);
-
-  const filteredGoals = useMemo(
-    () => (statusFilter ? goals.filter((goal) => goal.status === statusFilter) : goals),
-    [goals, statusFilter],
-  );
-
-  const selectedGoal = useMemo(
-    () => filteredGoals.find((goal) => goal.id === selectedId) ?? filteredGoals[0],
-    [filteredGoals, selectedId],
-  );
-
-  return (
-    <section className="dashboardShell recordWorkspacePage" aria-label="练习目标管理">
-      <PageHeader className="dashboardHeader">
-        <div>
-          <h1>练习目标管理</h1>
-          <p className="summary">查看参与者设定的每周练习目标、高频场景与进展状态，观察日常练习落地情况。</p>
-        </div>
-        <div className="dashboardActions">
-          <a className="secondaryButton" href="/dashboard">
-            返回总览
-          </a>
-          <button className="primaryButton" type="button" onClick={() => void loadGoals()} disabled={status === "loading"}>
-            {status === "loading" ? "同步中..." : "刷新目标"}
-          </button>
-        </div>
-      </PageHeader>
-
-      {status === "error" ? <div className="status error">{message}</div> : null}
-
-      <div className="metricGrid" aria-label="目标概况">
-        <MetricCard label="全部目标" value={goals.length} />
-        <MetricCard label="进行中" value={goals.filter((goal) => goal.status === "active").length} />
-        <MetricCard label="已完成" value={goals.filter((goal) => goal.status === "done").length} />
-        <MetricCard label="已暂停" value={goals.filter((goal) => goal.status === "paused").length} />
-      </div>
-
-      <div className="privacyReviewToolbar" aria-label="状态筛选">
-        <label>
-          目标状态
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as GoalStatus | "")}>
-            <option value="">全部状态</option>
-            <option value="active">进行中</option>
-            <option value="done">已完成</option>
-            <option value="paused">已暂停</option>
-          </select>
-        </label>
-      </div>
-
-      <div className="dashboardGrid goalsGrid">
-        <section className="listPanel" aria-label="目标列表">
-          <div className="sectionTitleRow">
-            <h2>目标列表</h2>
-            <span className="countBadge">{filteredGoals.length} 条</span>
-          </div>
-
-          {filteredGoals.length === 0 ? (
-            <div className="emptyState">{status === "loading" ? "正在读取目标..." : "当前筛选条件下暂无目标记录。"}</div>
-          ) : (
-            <div className="recordList">
-              {filteredGoals.map((goal) => (
-                <button
-                  className={`recordItem ${selectedGoal?.id === goal.id ? "active" : ""}`}
-                  key={goal.id}
-                  type="button"
-                  onClick={() => setSelectedId(goal.id)}
-                >
-                  <span className="recordScene">{goal.scene}</span>
-                  <span className="recordDescription">{goal.smart_goal}</span>
-                  <span className="recordMeta">
-                    {STATUS_LABELS[goal.status]} / {formatDateTime(goal.created_at)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="detailPanel" aria-label="目标详情">
-          <div className="sectionTitleRow">
-            <h2>目标详情</h2>
-            {selectedGoal ? <span className="countBadge">{STATUS_LABELS[selectedGoal.status]}</span> : null}
-          </div>
-
-          {selectedGoal ? (
-            <div className="detailContent">
-              <DetailSection title="目标内容">
-                <DetailRow label="高频场景" value={selectedGoal.scene} />
-                <DetailRow label="具体目标" value={selectedGoal.smart_goal} />
-                <DetailRow label="练习动机" value={selectedGoal.motivation} />
-              </DetailSection>
-              <DetailSection title="时间与归属">
-                <DetailRow label="开始日期" value={selectedGoal.start_date} />
-                <DetailRow label="当前状态" value={STATUS_LABELS[selectedGoal.status]} />
-                <DetailRow label="参与者" value={selectedGoal.user_id ? `参与者 ${selectedGoal.user_id.slice(-6)}` : "匿名参与者"} />
-                <DetailRow label="创建时间" value={formatDateTime(selectedGoal.created_at)} />
-                <DetailRow label="更新时间" value={formatDateTime(selectedGoal.updated_at)} />
-              </DetailSection>
-            </div>
-          ) : (
-            <div className="emptyState">从左侧选择一条目标查看详细内容。</div>
-          )}
-        </section>
-      </div>
-    </section>
-  );
-}
-
-function MetricCard({ label, value }: { label: string; value: number }) {
-  return (
-    <article className="metricCard">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </article>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value?: string | number | null }) {
-  return (
-    <div className="detailRow">
-      <span className="detailLabel">{label}</span>
-      <span className="detailValue">{displayText(value)}</span>
+    let active = true;
+    setProgress(null); setProgressError("");
+    if (!selected) return;
+    const goalId = selected.id;
+    void Promise.all([
+      api.listCheckins({ scope: "all", goal_id: goalId, limit: 1 }),
+      api.listCheckins({ scope: "all", goal_id: goalId, completed: true, limit: 1 }),
+    ]).then(([all, done]) => { if (active) setProgress({ total: all.total ?? all.items.length, done: done.total ?? done.items.length }); })
+      .catch(() => { if (active) setProgressError("关联打卡读取失败，可进入练习记录重试。"); });
+    return () => { active = false; };
+  }, [selected?.id, records.items]);
+  return <section className="dashboardShell recordWorkspacePage" aria-label="练习目标管理">
+    <PageHeader className="dashboardHeader"><div><h1>练习目标管理</h1><p className="summary">查看参与者的练习目标与关联打卡进展。</p></div><div className="dashboardActions">
+      <a className="secondaryButton" href="/dashboard">返回总览</a>{exporting.canExport && <button className="secondaryButton" disabled={exporting.exporting} onClick={() => void exporting.exportCsv()}>导出脱敏 CSV</button>}
+      <button className="primaryButton" disabled={records.loading} onClick={records.refresh}>{records.loading ? "同步中…" : "刷新目标"}</button></div></PageHeader>
+    {records.error && <div className="wbToast wbToast--error" role="alert">{records.error}</div>}
+    {exporting.toast && <div className={`wbToast wbToast--${exporting.toast.error ? "error" : "success"}`} role="status">{exporting.toast.text}</div>}
+    <div className="metricGrid">{metrics.map(([label, value]) => <article className="metricCard" key={label}><span>{label}</span><strong className="wbTabular">{value}</strong>{label === "已完成" && <span className="wbMetricSub wbTabular">完成率 {total ? Math.round(completed / total * 100) : 0}%</span>}</article>)}</div>
+    <div className="wbToolbar" aria-label="目标筛选"><div className="wbSegmented" role="group" aria-label="目标状态">{[["", "全部"], ["active", "进行中"], ["done", "已完成"], ["paused", "已暂停"]].map(([value, label]) => <button className="wbSegmentedBtn" aria-pressed={status === value} key={value} onClick={() => setStatus(value)}>{label}</button>)}</div>
+      <select className="wbSelect" aria-label="场景" value={scene} onChange={(event) => setScene(event.target.value)}><option value="">全部场景</option>{[...new Set(records.items.map((item) => item.scene).filter(Boolean))].map((value) => <option key={value}>{value}</option>)}</select>
+      <div className="wbSearchBox wbRecordSearch"><input aria-label="搜索目标或参与者" placeholder="目标 / 参与者编号" value={keyword} onChange={(event) => setKeyword(event.target.value)} />{keyword && <button className="wbSearchClear" aria-label="清除搜索" onClick={() => setKeyword("")}>×</button>}</div>
+      <button className="wbGhostBtn" onClick={() => { setStatus(""); setScene(""); setKeyword(""); navigate("/goals"); }}>重置</button>{userId && <span className="wbPill wbPill--neutral wbMono">参与者 {participantCode(userId)}</span>}
     </div>
-  );
+    <div className="wbSplitLayout wbRecordSplit"><section className="wbPane" aria-label="目标列表"><div className="wbPaneHeader"><h2>目标列表</h2><span className="wbPill wbPill--neutral wbTabular">{filtered.length} / {records.total} 条</span></div>
+      <div className="wbListScroll">{rows.map((goal) => <button className={`wbListRow ${selected?.id === goal.id ? "isActive" : ""}`} aria-pressed={selected?.id === goal.id} key={goal.id} onClick={() => { setSelectedId(goal.id); navigate(`/goals?id=${encodeURIComponent(goal.id)}${userId ? `&user_id=${encodeURIComponent(userId)}` : ""}`); }}>
+        <span className="wbListRowTop"><span className="wbListRowTitle"><span className={`wbDot wbDot--${goal.status === "paused" ? "neutral" : "ok"}`} /><span className="wbMono">{participantCode(goal.user_id)}</span></span><span className={`wbPill wbPill--${statusTone(goal.status)}`}>{STATUS_LABELS[goal.status] || "待核对"}</span></span>
+        <span className="wbListRowExcerpt">{goal.smart_goal}</span><span className="wbListRowMeta"><span>{goal.scene}</span><span className="wbTabular">{recordTime(goal.created_at)}</span></span>
+      </button>)}</div>
+      {!rows.length && <div className="emptyState">{records.loading ? "正在读取目标…" : "当前条件下没有目标记录。"}</div>}
+      {filtered.length > visible && <button className="wbGhostBtn" onClick={() => setVisible(visible + 50)}>加载更多</button>}{records.loading && <p className="wbScrollHint wbTabular" role="status">正在读取 {records.items.length} / {records.total} 条</p>}
+    </section><section className="wbPane" aria-label="目标详情"><div className="wbPaneHeader"><h2>目标详情</h2>{selected && <span className={`wbPill wbPill--${statusTone(selected.status)}`}>{STATUS_LABELS[selected.status]}</span>}</div>
+      {selected ? <><div className="wbSourceExcerpt"><div className="wbPillGroup"><span className="wbPill wbPill--neutral">{selected.scene}</span><span className="wbMono">{participantCode(selected.user_id)}</span></div><h3>{selected.smart_goal}</h3>{selected.motivation && <p>{selected.motivation}</p>}</div>
+        <div className="wbDetailBlock"><h3 className="wbDetailBlockTitle">实施进展</h3>{progress ? <p className="wbTabular">关联打卡 {progress.total} 次 / 已完成 {progress.done} 次 / 完成率 {progress.total ? Math.round(progress.done / progress.total * 100) : 0}%</p> : <p role="status">{progressError || "正在读取关联打卡…"}</p>}
+          <div className="wbPillGroup"><a className="wbTonalBtn" href={`/checkins?goal_id=${encodeURIComponent(selected.id)}`}>查看关联打卡</a><a className="wbTonalBtn" href={`/diaries?user_id=${encodeURIComponent(selected.user_id)}`}>查看参与者情绪记录</a></div></div>
+        <div className="wbDetailBlock">{selected.start_date && <div className="detailRow"><span>开始日期</span><span className="wbTabular">{selected.start_date}</span></div>}<div className="detailRow"><span>创建时间</span><span className="wbTabular">{recordTime(selected.created_at)}</span></div><div className="detailRow"><span>更新时间</span><span className="wbTabular">{recordTime(selected.updated_at)}</span></div></div>
+      </> : <div className="emptyState">{targetId ? records.loading ? "正在定位指定目标…" : "未找到指定目标，或当前账号无权查看。" : "从左侧选择一条目标。"}</div>}
+    </section></div>
+  </section>;
 }

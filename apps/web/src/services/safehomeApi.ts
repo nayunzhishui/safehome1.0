@@ -515,8 +515,8 @@ export class SafeHomeApiClient {
     });
   }
 
-  listGoals(params: { user_id?: string; status?: string } = {}): Promise<ListResponse<Goal>> {
-    return this.requestData<ListResponse<Goal>>(this.withQuery(API_ENDPOINTS.goals, this.withDefaultUserParam(params)));
+  listGoals(params: { scope?: "all" | "self"; limit?: number; offset?: number; scene?: string; user_id?: string; status?: string } = {}): Promise<ListResponse<Goal>> {
+    return this.requestData<ListResponse<Goal>>(this.withQuery(API_ENDPOINTS.goals, params.scope === "all" ? params : this.withDefaultUserParam(params)));
   }
 
   createConsent(input: ConsentInput): Promise<ConsentRecord> {
@@ -542,7 +542,7 @@ export class SafeHomeApiClient {
     });
   }
 
-  listDiaries(params: { user_id?: string; id?: string; limit?: number; scope?: "all" | "self"; date?: string } = {}): Promise<ListResponse<EmotionDiary>> {
+  listDiaries(params: { user_id?: string; id?: string; limit?: number; offset?: number; scene?: string; scope?: "all" | "self"; date?: string } = {}): Promise<ListResponse<EmotionDiary>> {
     const query = params.scope === "all" ? params : this.withDefaultUserParam(params);
     return this.requestData<ListResponse<EmotionDiary>>(this.withQuery(API_ENDPOINTS.diaries, query));
   }
@@ -563,7 +563,7 @@ export class SafeHomeApiClient {
   }
 
   listProfileResults(
-    params: { user_id?: string; round?: number; limit?: number } = {}
+    params: { user_id?: string; round?: number; limit?: number; offset?: number } = {}
   ): Promise<ListResponse<StudentProfileRecord>> {
     return this.requestData<ListResponse<StudentProfileRecord>>(this.withQuery(API_ENDPOINTS.profileResults, params));
   }
@@ -966,8 +966,8 @@ export class SafeHomeApiClient {
     });
   }
 
-  listCheckins(params: { user_id?: string; completed?: boolean; page?: number; page_size?: number; limit?: number } = {}): Promise<ListResponse<Checkin>> {
-    return this.requestData<ListResponse<Checkin>>(this.withQuery(API_ENDPOINTS.checkins, this.withDefaultUserParam(params)));
+  listCheckins(params: { scope?: "all" | "self"; goal_id?: string; user_id?: string; completed?: boolean; page?: number; page_size?: number; limit?: number; offset?: number; worsened?: boolean } = {}): Promise<ListResponse<Checkin>> {
+    return this.requestData<ListResponse<Checkin>>(this.withQuery(API_ENDPOINTS.checkins, params.scope === "all" ? params : this.withDefaultUserParam(params)));
   }
 
   getWeeklyReport(params: { user_id?: string; week_start?: string } = {}): Promise<WeeklyReport> {
@@ -1034,7 +1034,7 @@ export class SafeHomeApiClient {
     });
   }
 
-  listWeeklyReports(params: { limit?: number } = {}): Promise<{
+  listWeeklyReports(params: { limit?: number; offset?: number; week?: string } = {}): Promise<{
     items: Array<{
       id: string;
       anonymous_id: string;
