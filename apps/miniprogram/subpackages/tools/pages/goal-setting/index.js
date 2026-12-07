@@ -4,10 +4,25 @@ const { createResilientForm } = require("../../../../utils/resilientForm");
 
 const api = createSafeHomeApi();
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
 const sceneOptions = ["作业拖延", "考试成绩", "睡前冲突", "手机使用", "亲子沟通"];
 const oldReactionOptions = ["反复催促", "声音变大", "讲道理停不下来", "直接批评", "沉默冷处理"];
 const newReactionOptions = ["先停三秒", "先说出情绪", "问一个小问题", "给一个选择", "用一句话说明期待"];
 const DRAFT_FIELDS = ["selectedScene", "customScene", "oldReaction", "newReaction", "smartGoal"];
+
+function composeIfThenSentence(selectedScene, customScene, oldReaction, newReaction) {
+  const scene = String(customScene || "").trim() || String(selectedScene || "日常互动").trim();
+  const oldAct = String(oldReaction || "着急反应").trim();
+  const newAct = String(newReaction || "先停三秒").trim();
+  return `这周如果遇到「${scene}」而快要「${oldAct}」时，我就先「${newAct}」，至少练习 3 次。`;
+}
 
 Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
@@ -30,6 +45,8 @@ Page({
     customScene: "",
     oldReaction: "反复催促",
     newReaction: "先停三秒",
+    ifThenDraft: composeIfThenSentence("作业拖延", "", "反复催促", "先停三秒"),
+    ifThenCustomEdited: false,
     smartGoal: "",
     submitting: false,
     errorMessage: "",
@@ -47,7 +64,20 @@ Page({
       hasContent: (values) => Boolean(String(values.smartGoal || "").trim() || String(values.customScene || "").trim()),
     });
     const restored = this.draftController.restore();
-    if (restored) this.setData({ ...restored.values, saveStatus: restored.saveStatus, draftRestored: true });
+    if (restored) {
+      const vals = restored.values || {};
+      const nextScene = vals.selectedScene || this.data.selectedScene;
+      const nextCustom = vals.customScene || "";
+      const nextOld = vals.oldReaction || this.data.oldReaction;
+      const nextNew = vals.newReaction || this.data.newReaction;
+      this.setData({
+        ...vals,
+        ifThenDraft: composeIfThenSentence(nextScene, nextCustom, nextOld, nextNew),
+        ifThenCustomEdited: false,
+        saveStatus: restored.saveStatus,
+        draftRestored: true,
+      });
+    }
   },
 
   onHide() { if (this.draftController && !this.data.submitting) this.setData(this.draftController.flush(this.data)); },
@@ -67,21 +97,69 @@ Page({
     this.draftController.schedule(this.data, (status) => this.setData(status));
   },
 
+  refreshIfThenDraft(overrides = {}) {
+    const nextScene = overrides.selectedScene !== undefined ? overrides.selectedScene : this.data.selectedScene;
+    const nextCustom = overrides.customScene !== undefined ? overrides.customScene : this.data.customScene;
+    const nextOld = overrides.oldReaction !== undefined ? overrides.oldReaction : this.data.oldReaction;
+    const nextNew = overrides.newReaction !== undefined ? overrides.newReaction : this.data.newReaction;
+    return composeIfThenSentence(nextScene, nextCustom, nextOld, nextNew);
+  },
+
   selectScene(event) {
-    this.setData({ selectedScene: event.currentTarget.dataset.value, errorMessage: "" }, () => this.scheduleDraftSave());
+    vibrateLight();
+    const val = event.currentTarget.dataset.value;
+    this.setData({
+      selectedScene: val,
+      ifThenDraft: this.refreshIfThenDraft({ selectedScene: val }),
+      ifThenCustomEdited: false,
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
   },
 
   selectOldReaction(event) {
-    this.setData({ oldReaction: event.currentTarget.dataset.value, errorMessage: "" }, () => this.scheduleDraftSave());
+    vibrateLight();
+    const val = event.currentTarget.dataset.value;
+    this.setData({
+      oldReaction: val,
+      ifThenDraft: this.refreshIfThenDraft({ oldReaction: val }),
+      ifThenCustomEdited: false,
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
   },
 
   selectNewReaction(event) {
-    this.setData({ newReaction: event.currentTarget.dataset.value, errorMessage: "" }, () => this.scheduleDraftSave());
+    vibrateLight();
+    const val = event.currentTarget.dataset.value;
+    this.setData({
+      newReaction: val,
+      ifThenDraft: this.refreshIfThenDraft({ newReaction: val }),
+      ifThenCustomEdited: false,
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
+  },
+
+  onIfThenInput(event) {
+    this.setData({ ifThenDraft: event.detail.value, ifThenCustomEdited: true });
+  },
+
+  applyIfThenToSmartGoal() {
+    const text = String(this.data.ifThenDraft || "").trim();
+    if (!text) return;
+    vibrateLight();
+    this.setData({ smartGoal: text, errorMessage: "" }, () => {
+      this.scheduleDraftSave();
+      wx.showToast({ title: "已填入下方目标框", icon: "success" });
+    });
   },
 
   onTextInput(event) {
     const key = event.currentTarget.dataset.key;
-    this.setData({ [key]: event.detail.value, errorMessage: "" }, () => this.scheduleDraftSave());
+    const value = event.detail.value;
+    const patch = { [key]: value, errorMessage: "" };
+    if (key === "customScene" && !this.data.ifThenCustomEdited) {
+      patch.ifThenDraft = this.refreshIfThenDraft({ customScene: value });
+    }
+    this.setData(patch, () => this.scheduleDraftSave());
   },
 
   async submitGoal() {
@@ -94,7 +172,7 @@ Page({
     }
 
     if (!smartGoal) {
-      this.setData({ errorMessage: "请写下一个本周可以练习的小目标。" });
+      this.setData({ errorMessage: "请写下一个本周可以练习的小目标，或点击上方一键填入。" });
       return;
     }
 

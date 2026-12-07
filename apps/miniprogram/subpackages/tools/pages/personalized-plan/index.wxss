@@ -1,139 +1,20 @@
-/* 个性化方案（Figma 655:1676）：节奏卡（唯一实心按钮）→ 微信提醒 → 方案条目 → 边界说明。 */
+/* 个人陪伴计划：视图一温润手账复盘与单张行动卡；视图二首屏置顶「今日是否该练 + 4 周轨道 + 本周卡槽 + 执行意图锚 + 专属方案」，8 项节奏设置与微信提醒收进轻折栏。 */
 .plan-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 40rpx;
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
-.plan-rhythm {
-  gap: var(--p3-stack);
+.plan-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-.plan-rhythm__head,
-.plan-item__source {
-  display: flex;
-  align-items: center;
-  gap: var(--p3-tight);
-}
-
-.plan-rhythm__title,
-.plan-item__worksheet {
-  flex: 1 0 0;
-  min-width: 0;
-}
-
-.plan-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--p3-tight);
-}
-
-.plan-date {
-  display: flex;
-  align-items: center;
-  color: var(--p3-ink);
-}
-
-.plan-cadence {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-soft);
-}
-
-.plan-cadence__title {
-  color: var(--p3-primary);
-  font-size: 32rpx;
-  line-height: 48rpx;
-  font-weight: 500;
-}
-
-.plan-cadence__text,
-.plan-reminder__state,
-.plan-item__reason {
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
-}
-
-/* 微信提醒：纸白组块，36px 青瓷浅底圆章 + 铃铛 */
-.plan-reminder,
-.plan-empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-stack);
-  padding: 36rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-surface);
-}
-
-.plan-reminder__head {
-  display: flex;
-  align-items: center;
-  gap: var(--p3-stack);
-}
-
-.plan-reminder__badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 36rpx;
-  background: var(--p3-soft);
-}
-
-.plan-reminder__copy {
-  display: flex;
-  flex: 1 0 0;
-  flex-direction: column;
-  gap: 4rpx;
-  min-width: 0;
-}
-
-.plan-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-stack);
-}
-
-.plan-item__source-tag {
-  flex: 0 0 auto;
-  padding: 4rpx 16rpx;
-  border-radius: 12rpx;
-  background: var(--p3-soft);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
-.plan-item__card {
-  display: block;
-  width: 100%;
-  min-height: 88rpx;
-  text-align: left;
-}
-
-.plan-unlock-note {
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-  padding-top: 24rpx;
-  border-top: 2rpx solid var(--p3-hairline);
-}
-
-/* 这两周的复盘（Figma 8vocq2yUvjQavYpaxGotPs · 719:228） */
 .plan-review-header {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
+  gap: 10rpx;
 }
 
 .plan-review-section {
@@ -147,10 +28,65 @@
   flex-direction: column;
 }
 
-.plan-quote {
+/* 零记录温和手账空卡 */
+.plan-empty-journal {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 12rpx;
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-letter-wash);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.plan-empty-journal__head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.plan-empty-journal__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.plan-empty-journal__text {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+/* 引文块 + 淡青瓷章印 */
+.plan-quote-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 28rpx 30rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-warm-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.plan-quote-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.plan-seal {
+  flex: 0 0 auto;
+  padding: 2rpx 14rpx;
+  border-radius: 8rpx;
+  border: 1rpx solid var(--p3-celadon-line);
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 26rpx;
+  line-height: 34rpx;
+  letter-spacing: 2rpx;
+  opacity: 0.72;
 }
 
 .plan-quote__row {
@@ -164,7 +100,7 @@
   color: var(--p3-primary);
   font-family: var(--p3-font-serif);
   font-size: 48rpx;
-  line-height: 64rpx;
+  line-height: 52rpx;
   font-weight: 500;
 }
 
@@ -173,19 +109,507 @@
   min-width: 0;
   color: var(--p3-ink);
   font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 52rpx;
+}
+
+/* 合并后的单张行动手账卡 */
+.plan-next-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  padding: 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-celadon-ring);
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.plan-next-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+}
+
+.plan-next-card__icon {
+  flex: 0 0 auto;
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.plan-next-card__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+/* 视图二：今日状态条 */
+.plan-today-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-celadon-wash);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
+.plan-today-banner__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.plan-today-banner__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
   font-size: 34rpx;
-  line-height: 56rpx;
-  letter-spacing: 0.6rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+}
+
+.plan-today-banner__text {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+/* 4 周可视化轨道 + 卡槽 + 执行意图锚 */
+.plan-track {
+  gap: 24rpx;
+}
+
+.plan-track__head,
+.plan-slots-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.plan-sync-tag {
+  padding: 2rpx 14rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-tint);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
+.plan-weeks-rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10rpx;
+}
+
+.plan-week-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  width: 100%;
+  min-height: 108rpx;
+  padding: 12rpx 8rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.plan-week-node--done {
+  background: var(--p3-celadon-tint);
+  border-color: var(--p3-celadon-ring);
+}
+
+.plan-week-node--active {
+  background: var(--p3-soft);
+  border-color: var(--p3-primary);
+}
+
+.plan-week-node__num {
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 36rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-week-node__theme {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 34rpx;
+  text-align: center;
+}
+
+.plan-week-node--active .plan-week-node__theme {
+  color: var(--p3-ink);
+  font-weight: 500;
+}
+
+.plan-inline-btn {
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 12rpx;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+}
+
+.plan-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.plan-slot {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 18rpx 22rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx dashed var(--p3-celadon-line);
+  text-align: left;
+}
+
+.plan-slot--filled {
+  background: var(--p3-celadon-tint);
+  border-style: solid;
+  border-color: var(--p3-celadon-ring);
+}
+
+.plan-slot__num {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-slot__title {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 40rpx;
+}
+
+.plan-slot-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 20rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.plan-anchors {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+}
+
+.plan-anchor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.plan-anchor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 16rpx 20rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-warm-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.plan-anchor-row__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.plan-anchor-row__del {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 12rpx;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  display: inline-flex;
+  align-items: center;
+}
+
+.plan-anchor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+/* 推荐方案卡行与「已练 N 次」等宽徽章 */
+.plan-item {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.plan-item__source {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+}
+
+.plan-item__worksheet {
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.plan-item__source-tag {
+  flex: 0 0 auto;
+  padding: 4rpx 16rpx;
+  border-radius: 12rpx;
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.plan-item__reason {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.plan-item__card {
+  display: block;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 22rpx 0;
+  text-align: left;
+}
+
+.plan-item__card--divided {
+  border-bottom: 1rpx solid var(--p3-hairline);
+}
+
+.plan-card-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.plan-card-row__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.plan-card-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.plan-card-row__title {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.plan-done-badge {
+  flex: 0 0 auto;
+  padding: 2rpx 14rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plan-card-row__scene {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.plan-card-row__meta {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+/* 可折叠节奏设置与微信提醒轻折栏 */
+.plan-fold-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  overflow: hidden;
+}
+
+.plan-fold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  width: 100%;
+  min-height: 96rpx;
+  padding: 26rpx 32rpx;
+  text-align: left;
+}
+
+.plan-fold-head__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.plan-fold-head__chevron {
+  flex: 0 0 auto;
+  display: flex;
+  transition: transform 0.2s ease;
+}
+
+.plan-fold-head__chevron--open {
+  transform: rotate(180deg);
+}
+
+.plan-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: 8rpx 32rpx 32rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+}
+
+.plan-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--p3-tight);
+}
+
+.plan-date {
+  display: flex;
+  align-items: center;
+  color: var(--p3-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-reminder-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+  padding-top: 24rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+}
+
+.plan-reminder__head {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.plan-reminder__badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 34rpx;
+  background: var(--p3-soft);
+}
+
+.plan-reminder__copy {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.plan-reminder__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.plan-reminder__state {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.plan-unlock-note {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-top: 24rpx;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .plan-list-row {
   display: flex;
   align-items: center;
-  gap: 28rpx;
+  gap: 24rpx;
   width: 100%;
   min-height: 88rpx;
-  padding: 28rpx 0;
-  background: transparent;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
   text-align: left;
 }
 

@@ -5,17 +5,34 @@ const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils
 const api = createSafeHomeApi();
 const PAGE_SIZE = 50;
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
 const HELPFULNESS_LABELS = {
   helpful: "有帮助",
   neutral: "一般",
   not_helpful_yet: "暂时没有帮助",
 };
 
-// “10月9日 21:30”（Figma 652:1729）
 function formatDate(value) {
   const matched = String(value || "").match(/^\d{4}-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/);
   if (!matched) return value ? String(value).slice(0, 16).replace("T", " ") : "时间待补充";
   return `${Number(matched[1])}月${Number(matched[2])}日 ${matched[3]}`;
+}
+
+function monthKeyOf(value) {
+  const matched = String(value || "").match(/^(\d{4})-(\d{2})/);
+  return matched ? `${matched[1]}-${matched[2]}` : "recent";
+}
+
+function monthLabelOf(key) {
+  const matched = String(key || "").match(/^(\d{4})-(\d{2})$/);
+  return matched ? `${matched[1]}年${Number(matched[2])}月` : "近期记录";
 }
 
 function formatCheckin(item) {
@@ -25,23 +42,65 @@ function formatCheckin(item) {
   const after = hasAfter ? Number(item.emotion_after) : null;
   const hasChange = hasBefore && hasAfter && Number.isFinite(before) && Number.isFinite(after);
   const helpfulnessText = HELPFULNESS_LABELS[item.helpfulness_rating] || "";
-  const changeText = hasChange ? `练习前 ${before} → 练习后 ${after}` : "本次未记录前后强度";
+  const isPaused = Boolean(item.skip_reason || item.completed === false || item.completed === 0);
+
+  let coolingBadgeText = "";
+  let coolingTone = "flat";
+  if (hasChange) {
+    const diff = before - after;
+    if (diff > 0) {
+      coolingBadgeText = `${before} -> ${after} / 轻了 ${diff} 分`;
+      coolingTone = "calm";
+    } else if (diff === 0) {
+      coolingBadgeText = `${before} -> ${after} / 保持平稳`;
+      coolingTone = "flat";
+    } else {
+      coolingBadgeText = `${before} -> ${after} / 上升了 ${Math.abs(diff)} 分`;
+      coolingTone = "warm";
+    }
+  }
+
+  const mKey = monthKeyOf(item.created_at);
   return {
     ...item,
     cardTitle: item.card_title || item.card_id || "训练卡",
     createdAtText: formatDate(item.created_at),
-    statusText: item.skip_reason ? "先暂停" : item.completed ? "已完成" : "已记录",
-    changeText: helpfulnessText ? `${changeText}（${helpfulnessText}）` : changeText,
+    monthKey: mKey,
+    monthLabel: monthLabelOf(mKey),
+    isPaused,
+    statusText: isPaused ? "先暂停" : "已完成",
+    hasChange,
+    coolingBadgeText,
+    coolingTone,
     helpfulnessText,
     quoteText: item.reflection || item.skip_reason || "",
   };
+}
+
+function groupByMonth(items = [], filter = "all") {
+  const filtered = items.filter((item) => {
+    if (filter === "completed") return !item.isPaused;
+    if (filter === "paused") return item.isPaused;
+    return true;
+  });
+  const groups = [];
+  const map = {};
+  filtered.forEach((item) => {
+    const key = item.monthKey || "recent";
+    if (!map[key]) {
+      map[key] = { monthKey: key, monthLabel: item.monthLabel || "近期记录", items: [] };
+      groups.push(map[key]);
+    }
+    map[key].items.push(item);
+  });
+  return { filteredCount: filtered.length, monthGroups: groups };
 }
 
 Page({
   onShow() {
     this._hidden = false;
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ items: [], total: 0, hasMore: false, errorMessage: "", errorDiagnostic: null });
+      this.setData({ items: [], monthGroups: [], filteredCount: 0, activeFilter: "all", total: 0, hasMore: false, errorMessage: "", errorDiagnostic: null });
       this.loadPage(1);
     } else if ((this.data.loading || this.data.loadingMore) && this._readSession) {
       this.loadPage(1);
@@ -60,6 +119,11 @@ Page({
     errorMessage: "",
     errorDiagnostic: null,
     items: [],
+    monthGroups: [],
+    activeFilter: "all",
+    filteredCount: 0,
+    completedCount: 0,
+    pausedCount: 0,
     page: 1,
     total: 0,
     hasMore: false,
@@ -86,17 +150,25 @@ Page({
     const append = page > 1;
     this.setData({ loading: !append, loadingMore: append, errorMessage: append ? this.data.errorMessage : "", errorDiagnostic: append ? this.data.errorDiagnostic : null });
     try {
-      const result = await api.listCheckins({ page, page_size: PAGE_SIZE, completed: true });
+      const result = await api.listCheckins({ page, page_size: PAGE_SIZE });
       if (!isCurrent()) return;
       const nextItems = (result.items || []).map(formatCheckin);
+      const merged = append ? this.data.items.concat(nextItems) : nextItems;
+      const { filteredCount, monthGroups } = groupByMonth(merged, this.data.activeFilter);
+      const pausedCount = merged.filter((it) => it.isPaused).length;
+      const completedCount = merged.length - pausedCount;
       this.setData({
         loading: false,
         loadingMore: false,
         errorMessage: "",
         errorDiagnostic: null,
-        items: append ? this.data.items.concat(nextItems) : nextItems,
+        items: merged,
+        monthGroups,
+        filteredCount,
+        completedCount,
+        pausedCount,
         page: result.page || page,
-        total: Number(result.total || 0),
+        total: Number(result.total || merged.length),
         hasMore: Boolean(result.has_more),
       });
     } catch (error) {
@@ -108,6 +180,14 @@ Page({
         errorDiagnostic: buildErrorDiagnostic(error),
       });
     }
+  },
+
+  switchFilter(event) {
+    const filter = String((event.currentTarget.dataset && event.currentTarget.dataset.filter) || "all");
+    if (filter === this.data.activeFilter || !["all", "completed", "paused"].includes(filter)) return;
+    vibrateLight();
+    const { filteredCount, monthGroups } = groupByMonth(this.data.items, filter);
+    this.setData({ activeFilter: filter, filteredCount, monthGroups });
   },
 
   async copyDiagnostic() {

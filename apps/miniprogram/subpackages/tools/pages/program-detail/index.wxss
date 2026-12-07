@@ -1,10 +1,14 @@
-/* 项目详情（Figma 666:2798）：标题与边界、参与前先了解、项目记录节奏（研究角色）、小节切换、本节练习、已提交记录、练习依据。 */
+/* 项目详情：可折叠参与前说明与研究者方案卡、Things 3 可勾选步骤、同心 16rpx 内盒圆角、自动防抖草稿、P0 物理隔离安全上报与研究同意；严格保留 .draft-input 类名。 */
 .pd-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 36rpx;
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.pd-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .pd-head,
@@ -25,15 +29,98 @@
 
 .pd-card {
   gap: var(--p3-stack);
-  padding: var(--p3-card);
-  border-radius: var(--p3-radius-card);
+  padding: 36rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
 }
 
-.pd-card__head {
+.pd-fold-card {
   display: flex;
-  align-items: flex-start;
-  gap: var(--p3-tight);
+  flex-direction: column;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  overflow: hidden;
+}
+
+.pd-fold-top {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 16rpx 24rpx 16rpx 30rpx;
+}
+
+.pd-fold-trigger {
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  text-align: left;
+}
+
+.pd-fold-trigger--full {
+  width: 100%;
+  padding: 20rpx 30rpx;
+}
+
+.pd-fold-trigger__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.pd-research-head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.pd-help-pill {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 22rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-warm-soft);
+  border: 1rpx solid var(--p3-warm-line);
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.pd-chevron {
+  flex: 0 0 auto;
+  display: flex;
+  transition: transform 0.2s ease;
+}
+
+.pd-chevron--open {
+  transform: rotate(180deg);
+}
+
+.pd-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+  padding: 18rpx 30rpx 28rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+}
+
+.pd-divider {
+  height: 1rpx;
+  background: var(--p3-hairline);
 }
 
 .pd-titles {
@@ -51,7 +138,7 @@
 .pd-body {
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 50rpx;
 }
 
 .pd-body--muted {
@@ -87,46 +174,77 @@
   font-size: 26rpx;
 }
 
-/* 本节练习：块之间 12，块内 8 */
 .pd-block {
   gap: var(--p3-tight);
 }
 
-.pd-step {
+/* Things 3 可勾选步骤清单 */
+.pd-checklist {
   display: flex;
-  align-items: flex-start;
-  gap: var(--p3-tight);
+  flex-direction: column;
+  gap: 12rpx;
 }
 
-.pd-step__index {
+.pd-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 18rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 18rpx 20rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+  text-align: left;
+}
+
+.pd-check-row--done {
+  background: var(--p3-celadon-tint);
+  border-color: var(--p3-celadon-ring);
+}
+
+.pd-check-circle {
+  flex: 0 0 auto;
+  width: 40rpx;
+  height: 40rpx;
+  margin-top: 6rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 2rpx solid var(--p3-control);
+  background: var(--p3-surface);
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  width: 48rpx;
-  height: 44rpx;
-  margin-top: 4rpx;
-  border-radius: 14rpx;
-  background: var(--p3-soft);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 40rpx;
+}
+
+.pd-check-circle--done {
+  border-color: var(--p3-primary);
+  background: var(--p3-primary);
+}
+
+.pd-check-tick {
+  width: 24rpx;
+  height: 24rpx;
 }
 
 .pd-step__text {
   flex: 1 0 0;
   min-width: 0;
   color: var(--p3-ink);
-  font-size: 30rpx;
-  line-height: 52rpx;
+  font-size: 28rpx;
+  line-height: 46rpx;
+  white-space: normal;
 }
 
+.pd-step__text--done {
+  color: var(--p3-muted);
+}
+
+/* 同心圆角 16rpx 内嵌纸卡 */
 .pd-paper {
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
+  padding: 22rpx 26rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .pd-paper__text {
@@ -135,38 +253,64 @@
   line-height: 44rpx;
 }
 
-/* 书写提示用宋体引语（UIproduct3/Quote 17/28） */
 .pd-prompt {
-  font-size: 34rpx;
-  line-height: 56rpx;
+  font-size: 32rpx;
+  line-height: 52rpx;
 }
 
-/* 我的书写：多行文本框（P3/Field Multi，高 128）；测试要求类名保持 draft-input */
+/* 测试锁定类名 .draft-input */
 .draft-input {
   box-sizing: border-box;
   width: 100%;
   height: 256rpx;
   padding: 24rpx 28rpx;
   border: 2rpx solid var(--p3-control);
-  border-radius: 28rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 50rpx;
 }
 
 .pd-closing {
   color: var(--p3-primary);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 50rpx;
+}
+
+.pd-notes-fold {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+  overflow: hidden;
+}
+
+.pd-notes-fold__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 16rpx 24rpx;
+  text-align: left;
+}
+
+.pd-notes-fold__title {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
 }
 
 .pd-notes {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
+  padding: 16rpx 24rpx 22rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+  border-radius: 0;
   background: var(--p3-paper);
   color: var(--p3-muted);
   font-size: 26rpx;
@@ -199,12 +343,86 @@
   margin-top: 8rpx;
 }
 
+/* [P0 防误触] 独立暖色警戒开关区 */
+.pd-adverse-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 22rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-warm-paper);
+  border: 1rpx solid var(--p3-warm-line);
+}
+
+.pd-adverse-box--alert {
+  background: var(--p3-warm-soft);
+}
+
+.pd-adverse-box__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18rpx;
+}
+
+.pd-adverse-box__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.pd-adverse-box__kicker {
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.pd-adverse-box__desc {
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.pd-adverse-switch {
+  flex: 0 0 auto;
+}
+
+.pd-adverse-box__follow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid var(--p3-warm-line);
+}
+
+.pd-adverse-box__note {
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+/* 独立研究同意区 */
+.pd-consent-box {
+  padding: 6rpx 22rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.pd-consent-box__row {
+  padding: 16rpx 0;
+}
+
 .pd-history {
   display: flex;
   align-items: center;
   gap: var(--p3-tight);
   padding-top: 16rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .pd-history__copy {
@@ -245,7 +463,7 @@
   flex-direction: column;
   gap: 4rpx;
   padding-top: 16rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .pd-evidence__practice {

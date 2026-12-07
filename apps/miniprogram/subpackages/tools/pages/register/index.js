@@ -6,6 +6,14 @@ const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=prot
 const TAB_PAGES = ["/pages/home/index", "/pages/training/index", "/pages/profile/index"];
 const AGREEMENT_REQUIRED = "请先阅读并勾选同意《用户服务协议》和《隐私政策》。";
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
 function safeDecode(raw) {
   if (!raw) return "";
   try {
@@ -61,8 +69,6 @@ function navigateAfterAuth(redirectUrl) {
   switchTabSafe("/pages/home/index");
 }
 
-// Same gate as the login page: a new student account goes through the
-// participant-protection flow before reaching protected functions.
 function navigateAfterParticipantGate(user, redirectUrl, page) {
   if (!user || user.role !== "student") {
     navigateAfterAuth(redirectUrl);
@@ -86,10 +92,27 @@ function navigateAfterParticipantGate(user, redirectUrl, page) {
     });
 }
 
+function buildChecks(username, password, confirmPassword) {
+  const u = String(username || "").trim();
+  const p = String(password || "");
+  const c = String(confirmPassword || "");
+  return {
+    userLenOk: u.length >= 3,
+    pwdLenOk: p.length >= 8,
+    pwdMatchOk: p.length > 0 && p === c,
+  };
+}
+
 Page({
   data: {
     username: "",
     password: "",
+    confirmPassword: "",
+    showPassword: false,
+    showConfirmPassword: false,
+    userLenOk: false,
+    pwdLenOk: false,
+    pwdMatchOk: false,
     nickname: "",
     redirectUrl: "",
     roleIndex: 0,
@@ -125,6 +148,13 @@ Page({
     this._disposed = true;
   },
 
+  togglePasswordVisibility(event) {
+    const field = String((event.currentTarget.dataset && event.currentTarget.dataset.field) || "showPassword");
+    if (field !== "showPassword" && field !== "showConfirmPassword") return;
+    vibrateLight();
+    this.setData({ [field]: !this.data[field] });
+  },
+
   onAgreementChange(event) {
     const values = (event.detail && event.detail.value) || [];
     this.setData({ agreed: values.indexOf("agreed") !== -1 });
@@ -143,11 +173,27 @@ Page({
   },
 
   onUsernameInput(event) {
-    this.setData({ username: event.detail.value });
+    const val = event.detail.value;
+    this.setData({
+      username: val,
+      ...buildChecks(val, this.data.password, this.data.confirmPassword),
+    });
   },
 
   onPasswordInput(event) {
-    this.setData({ password: event.detail.value });
+    const val = event.detail.value;
+    this.setData({
+      password: val,
+      ...buildChecks(this.data.username, val, this.data.confirmPassword),
+    });
+  },
+
+  onConfirmPasswordInput(event) {
+    const val = event.detail.value;
+    this.setData({
+      confirmPassword: val,
+      ...buildChecks(this.data.username, this.data.password, val),
+    });
   },
 
   onNicknameInput(event) {
@@ -159,6 +205,7 @@ Page({
   },
 
   selectRole(event) {
+    vibrateLight();
     this.setData({ roleIndex: Number(event.currentTarget.dataset.index || 0) });
   },
 
@@ -166,6 +213,7 @@ Page({
     if (this.data.loading || this._disposed) return;
     const username = this.data.username.trim();
     const password = this.data.password;
+    const confirmPassword = this.data.confirmPassword;
     const roleOption = this.data.roleOptions[this.data.roleIndex] || this.data.roleOptions[0] || { value: "parent" };
     const role = roleOption.value;
     if (!this.data.agreed) {
@@ -178,6 +226,10 @@ Page({
     }
     if (password.length < 8) {
       this.setData({ status: "error", message: "密码至少需要 8 个字符" });
+      return;
+    }
+    if (password !== confirmPassword) {
+      this.setData({ status: "error", message: "两次输入的密码不一致，请核对后再提交" });
       return;
     }
     this.setData({ loading: true, status: "loading", message: "正在注册..." });

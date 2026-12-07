@@ -8,7 +8,7 @@
 
   <view class="goal-step">
     <view class="goal-step__head">
-      <view class="goal-step__joint" aria-hidden="true"></view>
+      <text class="goal-step__idx" aria-hidden="true">01</text>
       <text class="goal-step__title" role="heading" aria-level="2">高频亲子冲突场景</text>
     </view>
     <view class="goal-chips" role="radiogroup" aria-label="高频亲子冲突场景">
@@ -27,9 +27,9 @@
     </view>
   </view>
 
-  <view class="goal-step">
+  <view class="goal-step goal-step--divided">
     <view class="goal-step__head">
-      <view class="goal-step__joint" aria-hidden="true"></view>
+      <text class="goal-step__idx" aria-hidden="true">02</text>
       <text class="goal-step__title" role="heading" aria-level="2">希望减少的旧反应</text>
     </view>
     <view class="goal-chips" role="radiogroup" aria-label="希望减少的旧反应">
@@ -44,9 +44,9 @@
     </view>
   </view>
 
-  <view class="goal-step">
+  <view class="goal-step goal-step--divided">
     <view class="goal-step__head">
-      <view class="goal-step__joint" aria-hidden="true"></view>
+      <text class="goal-step__idx" aria-hidden="true">03</text>
       <text class="goal-step__title" role="heading" aria-level="2">希望练习的新反应</text>
     </view>
     <view class="goal-chips" role="radiogroup" aria-label="希望练习的新反应">
@@ -61,11 +61,29 @@
     </view>
   </view>
 
-  <view class="goal-step">
+  <view class="goal-step goal-step--divided">
     <view class="goal-step__head">
-      <view class="goal-step__joint" aria-hidden="true"></view>
+      <text class="goal-step__idx" aria-hidden="true">04</text>
       <text class="goal-step__title" role="heading" aria-level="2">本周 SMART 小目标</text>
     </view>
+
+    <!-- Gollwitzer「如果—那么」自动拼句卡 -->
+    <view class="goal-ifthen-card" aria-label="如果那么执行意图拼句卡">
+      <view class="goal-ifthen-card__head">
+        <text class="goal-ifthen-card__kicker">「如果—那么」执行意图草稿</text>
+        <text class="goal-ifthen-card__hint">随上方选项实时生成，可直接微调</text>
+      </view>
+      <textarea
+        class="goal-ifthen-card__input"
+        auto-height
+        maxlength="200"
+        aria-label="如果那么执行意图句"
+        value="{{ifThenDraft}}"
+        bindinput="onIfThenInput"
+      />
+      <button class="goal-ifthen-card__btn" bindtap="applyIfThenToSmartGoal">一键填入下方目标框</button>
+    </view>
+
     <view class="p3-field">
       <text class="p3-field__label">用一句话写下这周的目标</text>
       <textarea

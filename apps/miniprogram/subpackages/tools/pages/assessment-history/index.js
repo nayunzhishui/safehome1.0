@@ -4,6 +4,14 @@ const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../.
 const api = createSafeHomeApi();
 const PAGE_SIZE = 50;
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
 // “10月10日 20:40”；读不到时间时显示占位。
 function formatDate(value) {
   const matched = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
@@ -12,21 +20,37 @@ function formatDate(value) {
   return matched[4] ? `${day} ${matched[4]}:${matched[5]}` : day;
 }
 
+// 保留国际英文量表缩写（如 RFQ-8 / AAQ-II / SCS-26 / PBA / PRFQ / PSI-SF / PHQ-9 / GAD-7 / MAAS / IUS-12）
+function extractScaleChipLabel(title, worksheetId) {
+  const raw = String(title || "");
+  const parenMatch = raw.match(/[（(]([A-Za-z][A-Za-z0-9-]{1,14})[）)]/);
+  if (parenMatch) return parenMatch[1];
+  const tokenMatch = raw.match(/\b([A-Z]{2,6}(?:-[A-Za-z0-9]{1,4})?)\b/);
+  if (tokenMatch) return tokenMatch[1];
+  const clean = raw.replace(/[（(][^）)]*[）)]/g, "").trim();
+  if (clean) return clean.length > 6 ? clean.slice(0, 6) : clean;
+  return String(worksheetId || "测评");
+}
+
 function formatResult(item) {
   const scores = item.scores || {};
   const dimensions = Array.isArray(scores.dimensions) ? scores.dimensions : [];
   const worksheetTitle = item.worksheet_title || "支持性测评";
+  const worksheetId = String(item.worksheet_id || worksheetTitle);
+  const scaleTag = extractScaleChipLabel(worksheetTitle, worksheetId);
   const createdAtText = formatDate(item.created_at);
   const summaryText = item.result_summary || "已保存本次测评记录。";
   const dimensionText = dimensions.length ? `${dimensions.length} 个维度` : "";
   return {
     ...item,
+    worksheetKey: worksheetId,
+    scaleTag,
     worksheetTitle,
     createdAtText,
     summaryText,
     dimensionCount: dimensions.length,
     dimensionText,
-    rowMeta: `${createdAtText}｜查看结果`,
+    rowMeta: `${createdAtText}｜查看报告与对比`,
     cardItem: {
       id: item.id,
       display_title: worksheetTitle,
@@ -41,11 +65,35 @@ function formatResult(item) {
   };
 }
 
+function buildScaleFilters(items = []) {
+  const countMap = {};
+  const labelMap = {};
+  const order = [];
+  items.forEach((item) => {
+    const key = item.worksheetKey || "other";
+    if (!countMap[key]) {
+      countMap[key] = 0;
+      labelMap[key] = item.scaleTag || "测评";
+      order.push(key);
+    }
+    countMap[key] += 1;
+  });
+  return [
+    { key: "all", label: "全部", count: items.length },
+    ...order.map((key) => ({ key, label: labelMap[key], count: countMap[key] })),
+  ];
+}
+
+function filterItemsByScale(items = [], scaleKey = "all") {
+  if (!scaleKey || scaleKey === "all") return items;
+  return items.filter((item) => item.worksheetKey === scaleKey);
+}
+
 Page({
   onShow() {
     this._hidden = false;
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ items: [], total: 0, hasMore: false });
+      this.setData({ items: [], visibleItems: [], scaleFilters: [], activeScaleKey: "all", total: 0, hasMore: false });
       this.loadPage(1);
     } else if ((this.data.loading || this.data.loadingMore) && this._readSession) { this.loadPage(1); }
   },
@@ -56,6 +104,9 @@ Page({
     loadingMore: false,
     errorMessage: "",
     items: [],
+    visibleItems: [],
+    scaleFilters: [],
+    activeScaleKey: "all",
     page: 1,
     total: 0,
     hasMore: false,
@@ -87,13 +138,21 @@ Page({
       const result = await api.listAssessmentResults({ page, page_size: PAGE_SIZE });
       if (!isCurrent()) return;
       const nextItems = (result.items || []).map(formatResult);
+      const merged = append ? this.data.items.concat(nextItems) : nextItems;
+      const scaleFilters = buildScaleFilters(merged);
+      const activeScaleKey = scaleFilters.some((f) => f.key === this.data.activeScaleKey)
+        ? this.data.activeScaleKey
+        : "all";
       this.setData({
         loading: false,
         loadingMore: false,
         errorMessage: "",
-        items: append ? this.data.items.concat(nextItems) : nextItems,
+        items: merged,
+        scaleFilters,
+        activeScaleKey,
+        visibleItems: filterItemsByScale(merged, activeScaleKey),
         page: result.page || page,
-        total: Number(result.total || 0),
+        total: Number(result.total || merged.length),
         hasMore: Boolean(result.has_more),
       });
     } catch (error) {
@@ -104,6 +163,16 @@ Page({
         errorMessage: error.message || "测评记录暂时没能加载，请检查网络后再试一次。",
       });
     }
+  },
+
+  selectScaleFilter(event) {
+    const key = String((event.currentTarget.dataset && event.currentTarget.dataset.key) || "all");
+    if (key === this.data.activeScaleKey) return;
+    vibrateLight();
+    this.setData({
+      activeScaleKey: key,
+      visibleItems: filterItemsByScale(this.data.items, key),
+    });
   },
 
   loadMore() {

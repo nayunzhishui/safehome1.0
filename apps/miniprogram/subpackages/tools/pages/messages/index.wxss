@@ -1,18 +1,89 @@
-/* 消息（Figma 670:3108）：一张纸白分组列表，行间细线；页尾一行居中说明。 */
+/* 消息中心：顶栏「全部 / 未读」切换 + 全部标为已读 + 空态轻竹笺氛围。 */
 .messages-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 32rpx;
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.messages-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.messages-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 6rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.messages-filter__pill {
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: transparent;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.messages-filter__pill--active {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.messages-read-all {
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 22rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .messages-list {
   display: flex;
   flex-direction: column;
   padding: 0 32rpx;
-  border-radius: var(--p3-radius-group);
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.messages-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  padding-top: 24rpx;
+}
+
+.messages-empty__art {
+  width: 140rpx;
+  height: 120rpx;
+  opacity: 0.42;
+  mix-blend-mode: multiply;
 }
 
 .messages-diagnostic {

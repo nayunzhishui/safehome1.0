@@ -8,27 +8,70 @@
   </view>
 
   <block wx:elif="{{items.length}}">
-    <view class="history-total">
-      <text class="p3-greeting">{{total}}</text>
-      <text class="p3-meta history-total__label">次练习记录</text>
-    </view>
+    <view class="history-head">
+      <view class="history-total">
+        <text class="history-total__num">{{total}}</text>
+        <text class="p3-meta history-total__label">次练习记录</text>
+      </view>
 
-    <view class="history-list">
-      <view wx:for="{{items}}" wx:key="id" class="history-record">
-        <view class="history-record__head">
-          <text class="history-record__status">{{item.statusText}}</text>
-          <text class="p3-meta history-record__time">{{item.createdAtText}}</text>
-        </view>
-        <text class="p3-item-title">{{item.cardTitle}}</text>
-        <text class="history-record__change">{{item.changeText}}</text>
-        <text wx:if="{{item.quoteText}}" class="p3-body-compact">“{{item.quoteText}}”</text>
-        <button class="history-record__repeat" data-card-id="{{item.card_id}}" aria-label="再次练习：{{item.cardTitle}}" bindtap="openCard">再次练习 ›</button>
+      <!-- 顶部轻筛选：全部 / 已完成 / 暂停 -->
+      <view class="history-filters" role="tablist" aria-label="按状态筛选练习记录">
+        <button
+          class="history-filter {{activeFilter === 'all' ? 'history-filter--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeFilter === 'all'}}"
+          data-filter="all"
+          bindtap="switchFilter"
+        >全部</button>
+        <button
+          class="history-filter {{activeFilter === 'completed' ? 'history-filter--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeFilter === 'completed'}}"
+          data-filter="completed"
+          bindtap="switchFilter"
+        >已完成 {{completedCount}}</button>
+        <button
+          class="history-filter {{activeFilter === 'paused' ? 'history-filter--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeFilter === 'paused'}}"
+          data-filter="paused"
+          bindtap="switchFilter"
+        >暂停 {{pausedCount}}</button>
       </view>
     </view>
 
+    <view wx:if="{{monthGroups.length}}" class="history-months">
+      <view wx:for="{{monthGroups}}" wx:key="monthKey" wx:for-item="group" class="history-month">
+        <view class="history-month__head">
+          <text class="history-month__label">{{group.monthLabel}}</text>
+          <view class="history-month__line" aria-hidden="true"></view>
+        </view>
+        <view class="history-list">
+          <view wx:for="{{group.items}}" wx:key="id" class="history-record">
+            <view class="history-record__head">
+              <text class="history-record__status {{item.isPaused ? 'history-record__status--paused' : ''}}">{{item.statusText}}</text>
+              <text class="p3-meta history-record__time">{{item.createdAtText}}</text>
+            </view>
+            <text class="p3-item-title">{{item.cardTitle}}</text>
+
+            <view wx:if="{{item.hasChange}}" class="history-cooling history-cooling--{{item.coolingTone}}">
+              <view class="history-cooling__dot" aria-hidden="true"></view>
+              <text class="history-cooling__text">{{item.coolingBadgeText}}</text>
+              <text wx:if="{{item.helpfulnessText}}" class="history-cooling__help">｜{{item.helpfulnessText}}</text>
+            </view>
+            <text wx:else class="p3-meta">本次未记录前后强度{{item.helpfulnessText ? ' / ' + item.helpfulnessText : ''}}</text>
+
+            <text wx:if="{{item.quoteText}}" class="p3-body-compact history-record__quote">“{{item.quoteText}}”</text>
+            <button class="history-record__repeat" data-card-id="{{item.card_id}}" aria-label="再次练习：{{item.cardTitle}}" bindtap="openCard">再次练习 ›</button>
+          </view>
+        </view>
+      </view>
+    </view>
+    <page-state wx:else kind="empty" title="这一分类下暂时没有记录" description="可以切换回「全部」查看全部练习记录。" />
+
     <view class="history-more">
       <button wx:if="{{hasMore}}" class="p3-btn p3-btn--secondary" loading="{{loadingMore}}" disabled="{{loadingMore}}" bindtap="loadMore">{{loadingMore ? '加载中' : '加载更多'}}</button>
-      <text wx:else class="p3-meta">已显示全部 {{total}} 次记录</text>
+      <text wx:else class="p3-meta history-nums">当前共显示 {{filteredCount}} / {{total}} 次记录</text>
       <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
       <button wx:if="{{errorMessage && errorDiagnostic}}" class="p3-link" bindtap="copyDiagnostic">复制诊断信息</button>
     </view>

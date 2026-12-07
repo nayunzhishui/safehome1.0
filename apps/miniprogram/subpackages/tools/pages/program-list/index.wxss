@@ -28,6 +28,30 @@
 
 .hall-flagship {
   gap: var(--p3-stack);
+  padding: 0 0 36rpx;
+  overflow: hidden;
+}
+
+.hall-flagship__cover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding: 32rpx 36rpx 26rpx;
+  background: var(--p3-celadon-cover);
+  border-bottom: 1rpx solid var(--p3-celadon-ring);
+  overflow: hidden;
+}
+
+.hall-flagship__art {
+  position: absolute;
+  right: -12rpx;
+  top: -8rpx;
+  width: 152rpx;
+  height: 132rpx;
+  opacity: 0.36;
+  mix-blend-mode: multiply;
+  pointer-events: none;
 }
 
 .hall-flagship__kicker {
@@ -43,7 +67,7 @@
   color: var(--p3-ink);
   font-family: var(--p3-font-serif-open);
   font-size: 36rpx;
-  line-height: 52rpx;
+  line-height: 50rpx;
   font-weight: 500;
 }
 
@@ -51,26 +75,31 @@
   display: block;
   color: var(--p3-muted);
   font-size: 28rpx;
-  line-height: 46rpx;
+  line-height: 44rpx;
 }
 
 .hall-weeks {
   display: flex;
   flex-direction: column;
-  padding: 4rpx 28rpx;
-  border-radius: 24rpx;
+  margin: 0 28rpx;
+  padding: 4rpx 24rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .hall-week {
   display: flex;
-  align-items: flex-start;
-  gap: 20rpx;
+  align-items: center;
+  gap: 18rpx;
+  width: 100%;
+  min-height: 88rpx;
   padding: 20rpx 0;
+  text-align: left;
 }
 
 .hall-week--divided {
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .hall-week__num {
@@ -110,6 +139,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
+  padding: 0 28rpx;
 }
 
 .hall-fold {
@@ -187,13 +217,34 @@
   gap: 6rpx;
 }
 
+.hall-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
 .hall-row__title {
+  flex: 1 0 0;
+  min-width: 0;
   display: block;
   color: var(--p3-ink);
-  font-size: 32rpx;
-  line-height: 48rpx;
+  font-size: 30rpx;
+  line-height: 44rpx;
   font-weight: 500;
   white-space: normal;
+}
+
+.hall-row__badge {
+  flex: 0 0 auto;
+  padding: 2rpx 14rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  white-space: nowrap;
 }
 
 .hall-row__fit {

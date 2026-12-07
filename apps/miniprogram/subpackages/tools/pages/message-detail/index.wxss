@@ -1,8 +1,8 @@
-/* 消息详情（Figma 670:3155）：像一封短信——小标签、宋体标题、来源、细线、正文段落；下方核对卡、边界脚注与返回。 */
+/* 消息详情：正常信笺包裹 28rpx 微暖纸白信笺卡与页尾青瓷章印，撤回态零装饰；严格保留 safe-outline-button return-action。 */
 .detail-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 44rpx;
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
@@ -11,6 +11,21 @@
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
+}
+
+.detail-letter--sheet {
+  padding: 36rpx 32rpx 30rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-letter-wash);
+  border: 1rpx solid var(--p3-hairline);
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.detail-letter--withdrawn {
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .detail-head {
@@ -23,18 +38,41 @@
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
 }
 
 .detail-title {
   overflow-wrap: anywhere;
 }
 
+.detail-meta {
+  font-variant-numeric: tabular-nums;
+}
+
 .detail-body {
   display: block;
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 54rpx;
   overflow-wrap: anywhere;
+}
+
+.detail-seal {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12rpx;
+}
+
+.detail-seal__text {
+  padding: 4rpx 16rpx;
+  border-radius: 8rpx;
+  border: 1rpx solid var(--p3-celadon-line);
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  letter-spacing: 3rpx;
+  opacity: 0.72;
 }
 
 .detail-letter--withdrawn .detail-title,

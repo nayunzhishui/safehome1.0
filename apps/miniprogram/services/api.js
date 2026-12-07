@@ -815,6 +815,14 @@ function createSafeHomeApi(options = {}) {
       return request(`${API_ENDPOINTS.messages}/${encodeURIComponent(id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
+    markAllMessagesRead(params = {}) {
+      return request(`${API_ENDPOINTS.messages}/read-all`, {
+        method: "POST",
+        data: withDefaultUser(params),
+        requiresAuth: true,
+      });
+    },
+
     listCards() {
       return request(API_ENDPOINTS.cards);
     },

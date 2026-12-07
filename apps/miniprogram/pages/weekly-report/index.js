@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { requireLogin, getAuthUser, isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { getPlatform } = require("../../utils/commerce");
+const { buildTrendPoints, drawThermometerRibbon } = require("../../utils/thermometer-curve");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -64,7 +65,19 @@ function formatPairs(items = []) {
   }));
 }
 
-function formatDimensionSummaries(items = []) {
+function directionTone(direction, delta) {
+  if (typeof delta === "number" && Number.isFinite(delta)) {
+    if (delta > 0) return "up";
+    if (delta < 0) return "down";
+    return "flat";
+  }
+  const text = String(direction || "");
+  if (text.includes("升") || text.includes("高") || text.includes("增")) return "up";
+  if (text.includes("降") || text.includes("低") || text.includes("减")) return "down";
+  return "flat";
+}
+
+function formatDimensionSummaries(items = [], latestResultMap = {}) {
   const groups = [];
   const groupMap = {};
   items.forEach((item) => {
@@ -72,16 +85,25 @@ function formatDimensionSummaries(items = []) {
     if (!groupMap[worksheetId]) {
       groupMap[worksheetId] = {
         worksheetId,
+        resultId: latestResultMap[worksheetId] || "",
         worksheetTitle: item.worksheet_title || "支持性测评",
         dimensions: [],
       };
       groups.push(groupMap[worksheetId]);
     }
+    const delta = item.score_delta;
+    const tone = directionTone(item.direction, delta);
+    const arrow = tone === "up" ? "↑" : tone === "down" ? "↓" : "";
+    const deltaText = delta === null || delta === undefined
+      ? (item.count > 1 ? "暂不比较" : "首次记录")
+      : `${delta > 0 ? "+" : ""}${delta}`;
     groupMap[worksheetId].dimensions.push({
       key: item.key || item.label,
       label: item.label || item.key,
       direction: item.direction || "暂无变化",
-      deltaText: item.score_delta === null || item.score_delta === undefined ? (item.count > 1 ? "暂不比较" : "暂无复测") : `${item.score_delta > 0 ? "+" : ""}${item.score_delta}`,
+      tone,
+      arrow,
+      deltaText,
     });
   });
   return groups;
@@ -142,10 +164,17 @@ Page({
     assessmentNamesText: "",
     dimensionGroups: [],
     recommendedCardsText: "",
+    recommendedCardItems: [],
+    hasProfileClues: false,
+    hasAssessments: false,
+    emptyNotesText: "",
+    trendPoints: [],
     thermometerDetailText: "",
     trainingEffectivenessText: "",
     rangeText: "",
     statCells: [],
+    primaryStatCells: [],
+    secondaryStatCells: [],
     commonRows: [],
     progressSummary: null,
     // B4 深度报告与 B5 付费
@@ -181,6 +210,10 @@ Page({
     }
   },
 
+  onReady() {
+    this.drawWeeklyTrendCanvas();
+  },
+
   onUnload() {
     this._disposed = true;
   },
@@ -192,8 +225,9 @@ Page({
       report: null, baseline: null, practicePairs: [], topMoments: [], peerSceneItems: [],
       isHighRisk: false, nextSteps: [], frequentScenes: [], frequentEmotions: [], commonPatterns: [],
       completedCardsText: "", profileTrendNamesText: "", assessmentNamesText: "", dimensionGroups: [],
-      recommendedCardsText: "", thermometerDetailText: "", trainingEffectivenessText: "", rangeText: "",
-      statCells: [], commonRows: [], progressSummary: null,
+      recommendedCardsText: "", recommendedCardItems: [], hasProfileClues: false, hasAssessments: false,
+      emptyNotesText: "", trendPoints: [], thermometerDetailText: "", trainingEffectivenessText: "", rangeText: "",
+      statCells: [], primaryStatCells: [], secondaryStatCells: [], commonRows: [], progressSummary: null,
       deepReport: null, deepPreview: null, historySnapshots: readSavedSnapshots(),
       generatingDeep: false, deepLoading: false, paywallShow: false, paywallSkus: [],
     });
@@ -205,7 +239,9 @@ Page({
   switchTab(event) {
     const tab = event.currentTarget.dataset.tab;
     if (!tab || tab === this.data.activeTab) return;
-    this.setData({ activeTab: tab });
+    this.setData({ activeTab: tab }, () => {
+      if (tab === "weekly") this.drawWeeklyTrendCanvas();
+    });
     if (tab === "deep" && !this.data.deepPreview && !this.data.deepReport && !this.data.deepLoading) {
       this.loadDeepTab();
     }
@@ -216,11 +252,17 @@ Page({
     this.setData({ loading: true, errorMessage: "" });
 
     try {
-      const [report, progress, baseline, peerCounts] = await Promise.all([
+      const [report, progress, baseline, peerCounts, trendRes, resultsRes] = await Promise.all([
         api.getWeeklyReport(),
         api.getProgressSummary({ range: "7d" }).catch(() => null),
         api.getPersonalBaseline().catch(() => null),
         api.getPeerSceneCounts().catch(() => null),
+        typeof api.getEmotionThermometerTrend === "function"
+          ? api.getEmotionThermometerTrend({ range: "7d" }).catch(() => null)
+          : Promise.resolve(null),
+        typeof api.listAssessmentResults === "function"
+          ? api.listAssessmentResults().catch(() => null)
+          : Promise.resolve(null),
       ]);
       if (this._disposed || !isCurrentAuthSession(session)) return;
       const frequentScenes = formatPairs(report.frequent_scenes || []);
@@ -229,6 +271,7 @@ Page({
       const completedCards = report.completed_cards || [];
       const practicePairs = (report.practice_pairs || []).map((item, index) => ({
         key: `${item.card_id || "card"}-${item.created_at || index}-${index}`,
+        cardId: item.card_id || "",
         title: item.title || userLabel(item.card_id, "练习卡"),
         before: Number(item.before),
         after: Number(item.after),
@@ -247,6 +290,57 @@ Page({
         || (report.profile_trend && (report.profile_trend.high_risk_count > 0 || report.profile_trend.requires_review_count > 0)),
       );
 
+      const latestResultMap = {};
+      const resultItems = Array.isArray(resultsRes && resultsRes.items)
+        ? resultsRes.items
+        : Array.isArray(resultsRes)
+          ? resultsRes
+          : [];
+      resultItems.forEach((item) => {
+        if (item && item.worksheet_id && item.id && !latestResultMap[item.worksheet_id]) {
+          latestResultMap[item.worksheet_id] = item.id;
+        }
+      });
+
+      const profileTrendNamesText = ((report.profile_trend && report.profile_trend.profile_names) || [])
+        .map((item) => `${item[0]} ${item[1]} 次`)
+        .join("、");
+      const assessmentNamesText = ((report.assessment_summary && report.assessment_summary.worksheet_names) || (report.assessment_trend && report.assessment_trend.worksheet_names) || [])
+        .map((item) => `${item[0]} ${item[1]} 次`)
+        .join("、");
+      const dimensionGroups = formatDimensionSummaries(
+        (report.assessment_summary && report.assessment_summary.dimension_summaries) || [],
+        latestResultMap,
+      );
+      const recommendedCardIds = (report.assessment_summary && report.assessment_summary.recommended_card_ids) || [];
+      const recommendedCardItems = recommendedCardIds.map((cardId) => ({
+        id: String(cardId),
+        title: userLabel(cardId, "适合当前阶段的小练习"),
+      }));
+      const hasProfileClues = Boolean(
+        (report.profile_trend && (report.profile_trend.profile_count > 0 || report.profile_trend.requires_review_count > 0))
+        || profileTrendNamesText,
+      );
+      const hasAssessments = Boolean(dimensionGroups.length || assessmentNamesText || recommendedCardItems.length);
+      const emptyParts = [];
+      if (!hasProfileClues) emptyParts.push("阶段性画像线索");
+      if (!hasAssessments) emptyParts.push("本周测评记录");
+      const emptyNotesText = emptyParts.length
+        ? `本周暂无${emptyParts.join("与")}，不影响你继续按自己的节奏记录与练习。`
+        : "";
+
+      const primaryStatCells = [
+        { label: "温度记录", value: String(report.thermometer_trend ? report.thermometer_trend.record_count || 0 : 0) },
+        { label: "测评记录", value: String(report.assessment_trend ? report.assessment_trend.assessment_count || 0 : 0) },
+        { label: "练习尝试", value: completedCards.length ? `${completedCards.length} 项` : "待记" },
+      ];
+      const secondaryStatCells = [
+        { label: "常见场景", value: `${frequentScenes.length} 类` },
+        { label: "常见情绪", value: `${frequentEmotions.length} 类` },
+        { label: "互动线索", value: `${commonPatterns.length} 条` },
+      ];
+      const trendPoints = trendRes ? buildTrendPoints("7d", trendRes) : [];
+
       this.setData({
         report,
         baseline,
@@ -259,35 +353,30 @@ Page({
         frequentEmotions,
         commonPatterns,
         rangeText: formatRange(report.week_start, report.week_end),
-        // 数字格直接展示接口计数，不做加总。
-        statCells: [
-          { label: "温度记录", value: String(report.thermometer_trend ? report.thermometer_trend.record_count || 0 : 0) },
-          { label: "测评记录", value: String(report.assessment_trend ? report.assessment_trend.assessment_count || 0 : 0) },
-          { label: "练习尝试", value: completedCards.length ? "已记" : "待记" },
-          { label: "常见场景", value: `${frequentScenes.length} 类` },
-          { label: "常见情绪", value: `${frequentEmotions.length} 类` },
-          { label: "互动线索", value: `${commonPatterns.length} 条` },
-        ],
+        statCells: [...primaryStatCells, ...secondaryStatCells],
+        primaryStatCells,
+        secondaryStatCells,
         commonRows: [
           ...frequentScenes.map((item, index) => ({ ...item, kind: "场景", key: `scene-${index}` })),
           ...frequentEmotions.map((item, index) => ({ ...item, kind: "情绪", key: `emotion-${index}` })),
           ...commonPatterns.map((item, index) => ({ ...item, kind: "线索", key: `pattern-${index}` })),
         ],
         progressSummary: formatProgressSummary(progress),
-        completedCardsText: (report.completed_cards || []).map((item) => userLabel(item, "已完成一项练习")).join("、"),
-        profileTrendNamesText: ((report.profile_trend && report.profile_trend.profile_names) || [])
-          .map((item) => `${item[0]} ${item[1]} 次`)
-          .join("、"),
-        assessmentNamesText: ((report.assessment_summary && report.assessment_summary.worksheet_names) || (report.assessment_trend && report.assessment_trend.worksheet_names) || [])
-          .map((item) => `${item[0]} ${item[1]} 次`)
-          .join("、"),
-        dimensionGroups: formatDimensionSummaries((report.assessment_summary && report.assessment_summary.dimension_summaries) || []),
-        recommendedCardsText: ((report.assessment_summary && report.assessment_summary.recommended_card_ids) || [])
-          .map((item) => userLabel(item, "适合当前阶段的小练习"))
-          .join("、"),
+        completedCardsText: completedCards.map((item) => userLabel(item, "已完成一项练习")).join("、"),
+        profileTrendNamesText,
+        assessmentNamesText,
+        dimensionGroups,
+        recommendedCardsText: recommendedCardItems.map((item) => item.title).join("、"),
+        recommendedCardItems,
+        hasProfileClues,
+        hasAssessments,
+        emptyNotesText,
+        trendPoints,
         thermometerDetailText: this.formatThermometerDetail(report.thermometer_summary || report.thermometer_trend),
         trainingEffectivenessText: this.formatTrainingEffectiveness(report.training_effectiveness_summary),
         loading: false,
+      }, () => {
+        this.drawWeeklyTrendCanvas();
       });
 
       api.trackProductEvent("weekly_report_viewed", {
@@ -300,6 +389,80 @@ Page({
         loading: false,
         errorMessage: error.message || "周度复盘暂时没能加载，请检查网络后再试一次。",
       });
+    }
+  },
+
+  drawWeeklyTrendCanvas() {
+    if (this._disposed || this.data.activeTab !== "weekly" || !this.data.trendPoints.length || !wx.createSelectorQuery) {
+      return;
+    }
+    wx.createSelectorQuery()
+      .in(this)
+      .select("#weeklyTrendCanvas")
+      .fields({ node: true, size: true })
+      .exec((res) => {
+        const entry = res && res[0];
+        if (this._disposed || !entry || !entry.node) return;
+        try {
+          const width = entry.width || 300;
+          const height = entry.height || 132;
+          const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+          const dpr = Number(info && info.pixelRatio) > 0 ? Number(info.pixelRatio) : 2;
+          entry.node.width = Math.round(width * dpr);
+          entry.node.height = Math.round(height * dpr);
+          const ctx = entry.node.getContext("2d");
+          if (!ctx) return;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawThermometerRibbon(ctx, width, height, this.data.trendPoints, this.data.trendPoints.length - 1);
+        } catch (error) {
+          // 忽略低版本画布初始化异常
+        }
+      });
+  },
+
+  openAssessmentResult(event) {
+    const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
+    const resultId = String(dataset.resultId || "");
+    const worksheetId = String(dataset.worksheetId || "");
+    if (resultId) {
+      wx.navigateTo({
+        url: `/pages/assessment-result/index?id=${encodeURIComponent(resultId)}&worksheet_id=${encodeURIComponent(worksheetId)}`,
+      });
+      return;
+    }
+    wx.navigateTo({
+      url: "/subpackages/tools/pages/assessment-history/index",
+    });
+  },
+
+  openPracticeCard(event) {
+    const cardId = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.cardId) || "");
+    if (cardId) {
+      wx.navigateTo({
+        url: `/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}`,
+      });
+      return;
+    }
+    if (typeof wx.switchTab === "function") {
+      wx.switchTab({ url: "/pages/training/index" });
+    }
+  },
+
+  openNextPractice() {
+    const items = this.data.recommendedCardItems || [];
+    if (items.length && items[0].id) {
+      wx.navigateTo({
+        url: `/pages/task-detail/index?card_id=${encodeURIComponent(items[0].id)}`,
+      });
+      return;
+    }
+    const nextAction = (this.data.progressSummary && this.data.progressSummary.nextAction) || "";
+    if (nextAction.includes("测一测") || nextAction.includes("测评")) {
+      wx.navigateTo({ url: "/pages/assessment/index" });
+      return;
+    }
+    if (typeof wx.switchTab === "function") {
+      wx.switchTab({ url: "/pages/training/index" });
     }
   },
 
@@ -509,7 +672,7 @@ Page({
     const first = perCard[0];
     const delta = first.average_intensity_delta;
     const deltaText = delta < 0 ? `练习后强度平均低 ${Math.abs(delta)} 分` : delta > 0 ? `练习后强度平均高 ${delta} 分` : "练习前后强度变化不大";
-    return `${userLabel(first.card_id, "本次练习")}：${ first.sample_note ? `${first.sample_note}，` : "" }${deltaText}。`;
+    return `${userLabel(first.card_id, "本次练习")}：${first.sample_note ? `${first.sample_note}，` : ""}${deltaText}。`;
   },
 
   goHome() {

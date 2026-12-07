@@ -1,4 +1,4 @@
-/* 全部测评记录（Figma 651:1533）：记录行（标题 · 维度摘要 · 时间与“查看结果”）；加载更多描边；到底显示总数。 */
+/* 测评历史记录：顶部横滑量表筛选胶囊（保留英文国际缩写）、tabular-nums 总数与直达带纵向对比的报告页。 */
 page {
   background: var(--p3-paper);
 }
@@ -6,12 +6,18 @@ page {
 .history-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 32rpx;
   box-sizing: border-box;
   min-height: 100vh;
   padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
   background: var(--p3-paper);
   overflow-x: hidden;
+}
+
+.history-top {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
 }
 
 .history-total,
@@ -20,14 +26,53 @@ page {
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-filter-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.history-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding-bottom: 4rpx;
+}
+
+.history-filter {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.history-filter--active {
+  background: var(--p3-soft);
+  border-color: var(--p3-primary);
+  color: var(--p3-primary);
+  font-weight: 500;
 }
 
 .history-group {
   display: flex;
   flex-direction: column;
-  padding: 8rpx 36rpx;
-  border-radius: var(--p3-radius-group);
+  padding: 8rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .history-row {

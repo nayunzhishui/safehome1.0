@@ -1,10 +1,20 @@
-/* 训练记录（Figma 652:1704）：衬线合计数 → 每次练习一张纸白卡 → 列表结束说明。 */
+/* 练习记录：状态轻筛选（全部/已完成/暂停）、按月发丝线分隔、tabular-nums 计数与柔和青瓷降温微徽章。 */
 .history-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 36rpx;
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.history-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.history-head {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
 }
 
 .history-error,
@@ -16,8 +26,17 @@
 
 .history-total {
   display: flex;
-  align-items: center;
-  gap: var(--p3-tight);
+  align-items: baseline;
+  gap: 14rpx;
+}
+
+.history-total__num {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 56rpx;
+  line-height: 68rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .history-total__label {
@@ -25,19 +44,83 @@
   min-width: 0;
 }
 
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.history-filter {
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.history-filter--active {
+  background: var(--p3-soft);
+  border-color: var(--p3-primary);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.history-months {
+  display: flex;
+  flex-direction: column;
+  gap: 36rpx;
+}
+
+.history-month {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.history-month__head {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.history-month__label {
+  flex: 0 0 auto;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-month__line {
+  flex: 1 0 0;
+  height: 1rpx;
+  background: var(--p3-hairline);
+}
+
 .history-list {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: 20rpx;
 }
 
 .history-record {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
-  padding: 32rpx 36rpx;
-  border-radius: var(--p3-radius-group);
+  gap: 14rpx;
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .history-record__head {
@@ -48,32 +131,95 @@
 
 .history-record__status {
   flex: 0 0 auto;
+  padding: 2rpx 14rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-tint);
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 36rpx;
   font-weight: 500;
+}
+
+.history-record__status--paused {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
 }
 
 .history-record__time {
   flex: 1 0 0;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
-.history-record__change {
-  color: var(--p3-primary);
+/* 柔和青瓷降温微徽章 */
+.history-cooling {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 10rpx;
+  padding: 10rpx 20rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
+.history-cooling--flat {
+  background: var(--p3-neutral-soft);
+  border-color: var(--p3-neutral-line);
+}
+
+.history-cooling--warm {
+  background: var(--p3-warm-soft);
+  border-color: var(--p3-warm-line);
+}
+
+.history-cooling__dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+}
+
+.history-cooling--flat .history-cooling__dot {
+  background: var(--p3-muted);
+}
+
+.history-cooling--warm .history-cooling__dot {
+  background: var(--p3-warm-ink);
+}
+
+.history-cooling__text {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
-/* “再次练习 ›”：保持文字链视觉位置，同时满足 >= 88rpx 触控热区 */
+.history-cooling--warm .history-cooling__text {
+  color: var(--p3-warm-ink);
+}
+
+.history-cooling__help {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.history-record__quote {
+  color: var(--p3-muted);
+}
+
 .history-record__repeat {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
   width: auto;
   min-height: 88rpx;
-  margin: -20rpx 0;
-  padding: 24rpx 0;
+  margin: -14rpx 0;
+  padding: 20rpx 0;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

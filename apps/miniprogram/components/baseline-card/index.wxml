@@ -1,7 +1,32 @@
-<view wx:if="{{baseline}}" class="baseline-card">
+<view wx:if="{{baseline}}" class="baseline-card" aria-label="个人情绪温度基线">
   <block wx:if="{{baseline.available}}">
-    <view class="baseline-card__main">近 {{baseline.window_days}} 天个人温度中位数 {{baseline.median}} 分</view>
-    <view class="baseline-card__sub">常见区间：{{baseline.q1}}–{{baseline.q3}} 分（共 {{baseline.record_count}} 条温度记录，只与自己对照）</view>
+    <view class="baseline-card__head">
+      <view class="baseline-card__title-wrap">
+        <text class="baseline-card__kicker">近 {{baseline.window_days}} 天个人基线</text>
+        <text class="baseline-card__title">常见区间 {{q1Text}}–{{q3Text}} 分</text>
+      </view>
+      <view class="baseline-card__median">
+        <text class="baseline-card__median-val">{{medianText}}</text>
+        <text class="baseline-card__median-unit">/ 10</text>
+      </view>
+    </view>
+
+    <view class="baseline-card__ruler" aria-hidden="true">
+      <view class="baseline-card__track">
+        <view class="baseline-card__band" style="left: {{bandLeft}}%; width: {{bandWidth}}%;"></view>
+        <view class="baseline-card__dot" style="left: {{medianLeft}}%;"></view>
+      </view>
+      <view class="baseline-card__ticks">
+        <text class="baseline-card__tick">0 平稳</text>
+        <text class="baseline-card__tick">5</text>
+        <text class="baseline-card__tick">10 紧绷</text>
+      </view>
+    </view>
+
+    <text class="baseline-card__sub">中位 {{medianText}} 分 / 共 {{baseline.record_count}} 条温度记录，只与自己对照</text>
   </block>
-  <view wx:else class="baseline-card__sub">{{waitingText}}</view>
+  <view wx:else class="baseline-card__wait">
+    <text class="baseline-card__kicker">个人温度基线</text>
+    <text class="baseline-card__sub">{{waitingText}}</text>
+  </view>
 </view>

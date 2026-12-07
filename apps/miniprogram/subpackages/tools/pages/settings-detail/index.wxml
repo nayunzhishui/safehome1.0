@@ -110,8 +110,12 @@
         <text class="sd-card__text">先生成绑定码给学生。学生完成绑定后，如果其年龄为未满14周岁，你可以在下方单独同意或撤回受保护的数据处理。</text>
         <button class="p3-btn p3-btn--primary" disabled="{{protectionBusy}}" bindtap="createGuardianBindCode">生成10位绑定码</button>
         <view wx:if="{{generatedBindCode}}" class="sd-paper">
-          <text class="p3-item-title">绑定码：{{generatedBindCode}}</text>
-          <text class="p3-meta">有效期至：{{generatedBindExpiresAt}}</text>
+          <text class="p3-meta">10 位家长绑定码</text>
+          <view class="sd-bind-code-row">
+            <text class="sd-bind-code-digits" user-select="{{true}}">{{generatedBindCodeFormatted || generatedBindCode}}</text>
+            <button class="sd-copy-btn" bindtap="copyBindCode">一键复制</button>
+          </view>
+          <text class="p3-meta sd-nums">有效期至：{{generatedBindExpiresAt}}</text>
           <text class="p3-meta">绑定码只用于建立家庭账号关系，不代表已经同意敏感数据处理。</text>
         </view>
 
@@ -226,6 +230,14 @@
       </view>
     </view>
   </block>
+
+  <button class="sd-emergency-card" bindtap="openEmergencyGuide">
+    <view class="sd-emergency-card__copy">
+      <text class="sd-emergency-card__title">遇到紧急情况，先找现实帮助</text>
+      <text class="sd-emergency-card__desc">查看安全指引与 12356 / 120 / 110 / 12338 官方求助渠道</text>
+    </view>
+    <p3-icon name="chevron-right" size="18" tone="warm" />
+  </button>
 
   <button class="p3-btn p3-btn--secondary" bindtap="goBack">返回</button>
 </view>

@@ -1,12 +1,22 @@
-<view class="p3-timeline-item p3-timeline-item--{{state}}">
+<view
+  class="p3-timeline-item p3-timeline-item--{{state}} {{clickable ? 'p3-timeline-item--clickable' : ''}}"
+  role="{{clickable ? 'button' : ''}}"
+  aria-label="{{clickable ? (kicker ? kicker + '，' + title + '，点击查看详情' : title + '，点击查看详情') : ''}}"
+  bindtap="onItemTap"
+>
   <view class="p3-timeline-item__rail" aria-hidden="true">
     <view class="p3-timeline-item__joint"></view>
     <view wx:if="{{showLine}}" class="p3-timeline-item__line"></view>
   </view>
-  <view class="p3-timeline-item__text">
-    <text wx:if="{{kicker}}" class="p3-timeline-item__kicker">{{kicker}}</text>
-    <text class="p3-timeline-item__title">{{title}}</text>
-    <text wx:if="{{body}}" class="p3-timeline-item__body">{{body}}</text>
-    <slot></slot>
+  <view class="p3-timeline-item__content">
+    <view class="p3-timeline-item__text">
+      <text wx:if="{{kicker}}" class="p3-timeline-item__kicker">{{kicker}}</text>
+      <text class="p3-timeline-item__title">{{title}}</text>
+      <text wx:if="{{body}}" class="p3-timeline-item__body">{{body}}</text>
+      <slot></slot>
+    </view>
+    <view wx:if="{{clickable}}" class="p3-timeline-item__arrow" aria-hidden="true">
+      <p3-icon name="chevron-right" size="18" tone="muted" />
+    </view>
   </view>
 </view>

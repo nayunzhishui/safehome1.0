@@ -5,19 +5,34 @@
     <p3-section-header title="账号信息" />
     <view class="p3-field">
       <text class="p3-field__label">用户名</text>
-      <input class="p3-field__input" value="{{username}}" aria-label="用户名，至少3个字符" placeholder-class="p3-field__placeholder" placeholder="请输入用户名" bindinput="onUsernameInput" />
-      <text class="p3-field__hint">至少 3 个字符</text>
+      <input class="p3-field__input" value="{{username}}" aria-label="用户名，至少3个字符" placeholder-class="p3-field__placeholder" placeholder="请输入用户名（至少 3 个字符）" bindinput="onUsernameInput" />
     </view>
     <view class="p3-field">
       <text class="p3-field__label">密码</text>
-      <input class="p3-field__input" value="{{password}}" aria-label="密码，至少8个字符" placeholder-class="p3-field__placeholder" password placeholder="请输入密码" bindinput="onPasswordInput" />
-      <text class="p3-field__hint">至少 8 个字符</text>
+      <view class="register-pwd-wrap">
+        <input class="p3-field__input register-pwd-input" value="{{password}}" aria-label="密码，至少8个字符" placeholder-class="p3-field__placeholder" password="{{!showPassword}}" placeholder="请输入密码（至少 8 个字符）" bindinput="onPasswordInput" />
+        <button class="register-pwd-toggle" data-field="showPassword" aria-label="{{showPassword ? '隐藏密码' : '显示密码'}}" bindtap="togglePasswordVisibility">{{showPassword ? '隐藏' : '显示'}}</button>
+      </view>
+    </view>
+    <view class="p3-field">
+      <text class="p3-field__label">确认密码</text>
+      <view class="register-pwd-wrap">
+        <input class="p3-field__input register-pwd-input" value="{{confirmPassword}}" aria-label="再次输入密码" placeholder-class="p3-field__placeholder" password="{{!showConfirmPassword}}" placeholder="请再次输入密码" bindinput="onConfirmPasswordInput" />
+        <button class="register-pwd-toggle" data-field="showConfirmPassword" aria-label="{{showConfirmPassword ? '隐藏确认密码' : '显示确认密码'}}" bindtap="togglePasswordVisibility">{{showConfirmPassword ? '隐藏' : '显示'}}</button>
+      </view>
+    </view>
+
+    <!-- 实时点亮校验条 -->
+    <view class="register-rules" aria-live="polite">
+      <text class="register-rule {{userLenOk ? 'register-rule--ok' : ''}}">{{userLenOk ? '✓ ' : ''}}用户名满 3 位</text>
+      <text class="register-rule {{pwdLenOk ? 'register-rule--ok' : ''}}">{{pwdLenOk ? '✓ ' : ''}}密码满 8 位</text>
+      <text class="register-rule {{pwdMatchOk ? 'register-rule--ok' : ''}}">{{pwdMatchOk ? '✓ ' : ''}}两次一致</text>
     </view>
   </view>
 
   <view class="register-section">
-    <p3-section-header title="使用身份" subtitle="{{studentEntryEnabled ? '学生注册后会先完成未成年人保护确认' : '当前版本仅面向家长开放注册'}}" />
-    <view class="p3-segment" role="radiogroup" aria-label="使用身份">
+    <p3-section-header title="使用身份" subtitle="{{studentEntryEnabled ? '学生注册后会先完成未成年人保护确认' : ''}}" />
+    <view wx:if="{{studentEntryEnabled && roleOptions.length > 1}}" class="p3-segment" role="radiogroup" aria-label="使用身份">
       <button
         wx:for="{{roleOptions}}"
         wx:key="value"
@@ -27,6 +42,10 @@
         data-index="{{index}}"
         bindtap="selectRole"
       >{{item.segmentLabel}}</button>
+    </view>
+    <view wx:else class="register-role-note">
+      <text class="register-role-note__badge">家长身份</text>
+      <text class="register-role-note__text">当前版本仅面向家长开放注册</text>
     </view>
     <view class="p3-field">
       <text class="p3-field__label">昵称（可选）</text>

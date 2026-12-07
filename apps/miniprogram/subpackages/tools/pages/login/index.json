@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "登录",
   "usingComponents": {
+    "p3-icon": "/components/p3-icon/index",
     "wechat-profile-sheet": "/components/wechat-profile-sheet/index"
   }
 }

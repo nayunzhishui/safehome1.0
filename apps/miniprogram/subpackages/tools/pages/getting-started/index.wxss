@@ -1,4 +1,4 @@
-/* 三步开始（Figma 645:910）：衬线开场；三步竹节时间线；七个位置七节竹（越往后越深）；开始前先了解；行动区。 */
+/* 三步开始：植物水彩轻题头、细轨小圆点时间线、默认折叠紧凑流向胶囊情绪反射弧、唯一主钮 + 2 列轻次钮；严格保留 before-start-copy/link。 */
 page {
   background: var(--p3-paper);
 }
@@ -6,7 +6,7 @@ page {
 .getting-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 40rpx;
   box-sizing: border-box;
   min-height: 100vh;
   padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
@@ -14,18 +14,41 @@ page {
   overflow-x: hidden;
 }
 
-.getting-intro {
+.getting-hero {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
-  min-width: 0;
+  gap: 12rpx;
+  padding: 30rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-celadon-wash);
+  border: 1rpx solid var(--p3-celadon-ring);
+  overflow: hidden;
+}
+
+.getting-hero__art {
+  position: absolute;
+  right: -8rpx;
+  top: -8rpx;
+  width: 152rpx;
+  height: 132rpx;
+  opacity: 0.34;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.getting-hero__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
 }
 
 .intro-text {
   display: block;
-  color: var(--p3-muted);
-  font-size: 30rpx;
-  line-height: 52rpx;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
 }
 
 .getting-section {
@@ -40,54 +63,79 @@ page {
   flex-direction: column;
 }
 
-.getting-arc {
+/* 可折叠紧凑流向胶囊情绪反射弧 */
+.getting-arc-card {
   display: flex;
   flex-direction: column;
-  padding: 28rpx 36rpx;
-  border-radius: var(--p3-radius-group);
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  overflow: hidden;
 }
 
-.getting-arc__row {
+.getting-arc-card__head {
   display: flex;
   align-items: center;
-  gap: var(--p3-stack);
-  padding: 14rpx 0;
+  justify-content: space-between;
+  gap: 16rpx;
+  width: 100%;
+  min-height: 92rpx;
+  padding: 22rpx 28rpx;
+  text-align: left;
 }
 
-.getting-arc__rail {
-  display: flex;
-  justify-content: center;
-  width: 28rpx;
-  height: 60rpx;
-  flex: 0 0 auto;
-}
-
-.getting-arc__joint {
-  width: 16rpx;
-  height: 36rpx;
-  border-radius: 8rpx;
-  background: var(--p3-primary);
-}
-
-.getting-arc__index {
-  flex: 0 0 44rpx;
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 40rpx;
-}
-
-.getting-arc__label {
+.getting-arc-card__copy {
   flex: 1 0 0;
   min-width: 0;
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
 }
 
-/* 说明行放在页面层（与 SectionHeader 自带副标题同字号、同间距），便于开发者工具冒烟检查读取。 */
+.getting-arc-card__chevron {
+  flex: 0 0 auto;
+  display: flex;
+  transition: transform 0.2s ease;
+}
+
+.getting-arc-card__chevron--open {
+  transform: rotate(180deg);
+}
+
+.getting-arc-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  padding: 20rpx 28rpx 28rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+  background: var(--p3-surface-wash);
+}
+
+.getting-arc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
+.getting-arc-pill__num {
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.getting-arc-pill__label {
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
 .getting-section__head {
   display: flex;
   flex-direction: column;
@@ -111,7 +159,7 @@ page {
 }
 
 .getting-row--divided {
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .getting-row__title {
@@ -126,7 +174,13 @@ page {
 .getting-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: 18rpx;
+}
+
+.getting-actions__sub {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
 }
 
 .getting-help {

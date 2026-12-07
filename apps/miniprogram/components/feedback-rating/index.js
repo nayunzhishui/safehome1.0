@@ -18,6 +18,13 @@ Component({
   methods: {
     select(event) {
       if (this.data.disabled) return;
+      try {
+        if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+          wx.vibrateShort({ type: "light" });
+        }
+      } catch (error) {
+        // 忽略不支持震动的环境
+      }
       this.triggerEvent("select", { evaluation: event.currentTarget.dataset.value });
     },
   },

@@ -7,6 +7,14 @@ const api = createSafeHomeApi();
 const CHECKIN_HANDOFF_KEY = "safehome:taskDetailCheckinHandoff";
 const HANDOFF_TTL_MS = 15 * 60 * 1000;
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
 function safeDecode(raw) {
   if (!raw) return "";
   try {
@@ -64,11 +72,42 @@ function parseHandoffPayload(cardId, options = {}) {
 
 const REFLECTION_PROMPTS = ["这次做到哪一步？", "练习前后情绪有什么变化？", "下次想轻一点尝试什么？"];
 
-// 前后分数不给默认值：没拖过滑块就不记分（负责人 11-05 定）；0 分写“平静”。
+// 前后分数不给默认值：没拖过滑块就不记分；0 分写“平静”。
 const UNSET_SCORE_TEXT = "还没选，拖一下滑块";
 function scoreText(isSet, value) {
   if (!isSet) return UNSET_SCORE_TEXT;
   return `${value} / 10${Number(value) === 0 ? "（平静）" : ""}`;
+}
+
+function buildCoolingFeedback(beforeSet, afterSet, before, after) {
+  if (!beforeSet || !afterSet) {
+    return { showCoolingBadge: false, coolingBadgeText: "", coolingBadgeTone: "calm" };
+  }
+  const b = Number(before);
+  const a = Number(after);
+  if (!Number.isFinite(b) || !Number.isFinite(a)) {
+    return { showCoolingBadge: false, coolingBadgeText: "", coolingBadgeTone: "calm" };
+  }
+  const diff = b - a;
+  if (diff > 0) {
+    return {
+      showCoolingBadge: true,
+      coolingBadgeText: `${b} -> ${a} / 轻了 ${diff} 分`,
+      coolingBadgeTone: "calm",
+    };
+  }
+  if (diff === 0) {
+    return {
+      showCoolingBadge: true,
+      coolingBadgeText: `${b} -> ${a} / 保持平稳`,
+      coolingBadgeTone: "flat",
+    };
+  }
+  return {
+    showCoolingBadge: true,
+    coolingBadgeText: `${b} -> ${a} / 上升了 ${Math.abs(diff)} 分`,
+    coolingBadgeTone: "warm",
+  };
 }
 
 Page({
@@ -95,6 +134,10 @@ Page({
     afterSet: false,
     beforeText: UNSET_SCORE_TEXT,
     afterText: UNSET_SCORE_TEXT,
+    showCoolingBadge: false,
+    coolingBadgeText: "",
+    coolingBadgeTone: "calm",
+    notesOpen: false,
     helpfulnessOptions: [
       { label: "有帮助", value: "helpful" },
       { label: "一般", value: "neutral" },
@@ -155,14 +198,21 @@ Page({
     if (handoff.usedCache) {
       removeStorageSafe(CHECKIN_HANDOFF_KEY);
     }
+    const nextBeforeSet = Boolean(values.beforeSet);
+    const nextAfterSet = Boolean(values.afterSet);
+    const nextBefore = values.emotionBefore !== undefined ? values.emotionBefore : this.data.emotionBefore;
+    const nextAfter = values.emotionAfter !== undefined ? values.emotionAfter : this.data.emotionAfter;
+    const hasNotes = Boolean(String(values.reflection || "").trim() || String(values.skipReason || "").trim());
     this.setData({
       cardId,
       diaryId,
       cardTitle,
       sourceRecommendationId: selectedCard && selectedCard.id === cardId ? selectedCard.sourceRecommendationId || "" : "",
       ...values,
-      beforeText: scoreText(values.beforeSet, values.emotionBefore),
-      afterText: scoreText(values.afterSet, values.emotionAfter),
+      beforeText: scoreText(nextBeforeSet, nextBefore),
+      afterText: scoreText(nextAfterSet, nextAfter),
+      ...buildCoolingFeedback(nextBeforeSet, nextAfterSet, nextBefore, nextAfter),
+      notesOpen: hasNotes,
       saveStatus: prefilledFromTask
         ? "已自动带入刚才填写的感受与情绪强度"
         : (restored ? restored.saveStatus : "尚未填写"),
@@ -191,14 +241,33 @@ Page({
     this.draftController.schedule(this.data, (status) => this.setData(status));
   },
 
+  toggleNotes() {
+    vibrateLight();
+    this.setData({ notesOpen: !this.data.notesOpen });
+  },
+
   onEmotionBeforeChange(event) {
     const value = Number(event.detail.value);
-    this.setData({ emotionBefore: value, beforeSet: true, beforeText: scoreText(true, value), successMessage: "", errorMessage: "" }, () => this.scheduleDraftSave());
+    this.setData({
+      emotionBefore: value,
+      beforeSet: true,
+      beforeText: scoreText(true, value),
+      ...buildCoolingFeedback(true, this.data.afterSet, value, this.data.emotionAfter),
+      successMessage: "",
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
   },
 
   onEmotionAfterChange(event) {
     const value = Number(event.detail.value);
-    this.setData({ emotionAfter: value, afterSet: true, afterText: scoreText(true, value), successMessage: "", errorMessage: "" }, () => this.scheduleDraftSave());
+    this.setData({
+      emotionAfter: value,
+      afterSet: true,
+      afterText: scoreText(true, value),
+      ...buildCoolingFeedback(this.data.beforeSet, true, this.data.emotionBefore, value),
+      successMessage: "",
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
   },
 
   onReflectionInput(event) {
@@ -206,6 +275,7 @@ Page({
   },
 
   chooseHelpfulness(event) {
+    vibrateLight();
     this.setData({
       helpfulnessRating: event.currentTarget.dataset.value || "",
       successMessage: "",
@@ -248,6 +318,7 @@ Page({
 
       if (this.draftController) this.draftController.clear();
       if (this._consentDisposed) return;
+      vibrateLight();
       this.setData({
         successMessage: "已记录这次尝试。可以先观察这次练习对自己回应方式的帮助。",
         submitted: true,

@@ -1,4 +1,4 @@
-/* 注册（Figma 645:846）：衬线标题“创建账号”；账号信息；身份两段切换；协议未勾选时“注册”不可用。 */
+/* 注册页：密码显隐切换、确认密码框、实时点亮校验条与单角色自动收起分段控件。 */
 page {
   background: var(--p3-paper);
 }
@@ -6,7 +6,7 @@ page {
 .register-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 44rpx;
   box-sizing: border-box;
   min-height: 100vh;
   padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
@@ -19,4 +19,86 @@ page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
+}
+
+.register-pwd-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.register-pwd-input {
+  padding-right: 120rpx;
+}
+
+.register-pwd-toggle {
+  position: absolute;
+  right: 8rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 20rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  z-index: 2;
+}
+
+.register-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.register-rule {
+  padding: 6rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-neutral-soft);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.register-rule--ok {
+  background: var(--p3-soft);
+  border-color: var(--p3-celadon-line);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.register-role-note {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
+.register-role-note__badge {
+  flex: 0 0 auto;
+  padding: 2rpx 14rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
+.register-role-note__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
 }

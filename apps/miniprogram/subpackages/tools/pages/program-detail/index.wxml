@@ -11,8 +11,8 @@
       <text class="p3-notice__body">{{program.boundary_notice}}</text>
     </view>
     <view class="pd-meta">
-      <text class="p3-meta">{{program.previewLabel}}{{program.sessionCountText ? '，' + program.sessionCountText : ''}}</text>
-      <text wx:if="{{progressText}}" class="pd-accent">{{progressText}}</text>
+      <text class="p3-meta pd-nums">{{program.previewLabel}}{{program.sessionCountText ? '，' + program.sessionCountText : ''}}</text>
+      <text wx:if="{{progressText}}" class="pd-accent pd-nums">{{progressText}}</text>
       <text wx:if="{{program.constructText}}" class="pd-accent" aria-label="练习主题：{{program.constructText}}">{{program.constructText}}</text>
     </view>
   </view>
@@ -21,59 +21,79 @@
     <text class="p3-notice__body">研究者只读预览：当前草案尚未完成三方审核，填写、保存和提交均已关闭。</text>
   </view>
 
-  <view class="pd-card">
-    <p3-stage-header level="1" title="参与前先了解" />
-    <text wx:if="{{program.doseText}}" class="pd-body">{{program.doseText}}</text>
-    <text class="pd-body pd-body--muted">每节先读一段说明和示例，再按提示写几句话，最后回答几个小问题。写多写少都可以，没有对错。</text>
-    <view wx:if="{{program.inclusion_criteria.length}}" class="pd-list">
-      <text class="p3-meta">适合参加的基本条件</text>
-      <text wx:for="{{program.inclusion_criteria}}" wx:key="*this" class="pd-list__item">• {{item}}</text>
+  <!-- 参与前先了解：第 2 节起或开始任一小节后自动折为单行，同时求助资源始终一键可达 -->
+  <view class="pd-fold-card">
+    <view class="pd-fold-top">
+      <button class="pd-fold-trigger" aria-expanded="{{prefaceOpen}}" bindtap="togglePreface">
+        <view class="pd-fold-trigger__copy">
+          <text class="p3-item-title">参与前说明与边界</text>
+          <text class="p3-meta">{{prefaceOpen ? '点击收起纳入与排除说明' : '适合条件、停止边界 / 点击查看'}}</text>
+        </view>
+        <view class="pd-chevron {{prefaceOpen ? 'pd-chevron--open' : ''}}" aria-hidden="true">
+          <p3-icon name="chevron-down" size="20" tone="muted" />
+        </view>
+      </button>
+      <button class="pd-help-pill" bindtap="openHelpResources">求助资源</button>
     </view>
-    <view wx:if="{{program.exclusion_criteria.length}}" class="pd-list">
-      <text class="p3-meta">这些情况先不要继续</text>
-      <text wx:for="{{program.exclusion_criteria}}" wx:key="*this" class="pd-list__item">• {{item}}</text>
-    </view>
-    <view class="p3-notice p3-notice--warm">
-      <text class="p3-notice__body">{{program.safety_note || program.safety_gate}}</text>
-    </view>
-    <text wx:if="{{program.neutral_alternative}}" class="p3-meta">可选替代：{{program.neutral_alternative}}</text>
-    <button class="p3-btn p3-btn--quiet pd-help" bindtap="openHelpResources">需要帮助时，查看求助资源</button>
-  </view>
 
-  <view wx:if="{{showResearchInfo}}" class="pd-card">
-    <view class="pd-titles">
-      <text class="p3-item-title">研究信息</text>
-      <text class="p3-meta">仅研究人员可见。</text>
-    </view>
-    <text class="pd-body">方案 {{program.protocol_version}}（{{program.reviewText}}）</text>
-    <text class="pd-body pd-body--muted">{{program.completion_definition}}</text>
-    <text wx:if="{{program.safety_note}}" class="pd-body pd-body--muted">安全门槛：{{program.safety_gate}}</text>
-    <text wx:if="{{program.interpretation_boundary}}" class="pd-body pd-body--muted">{{program.interpretation_boundary}}</text>
-    <text wx:if="{{program.clinical_boundary}}" class="pd-body pd-body--muted">{{program.clinical_boundary}}</text>
-  </view>
-
-  <view wx:if="{{showResearchInfo && program.measurementPlan}}" class="pd-card">
-    <view class="pd-card__head">
-      <view class="pd-titles">
-        <text class="p3-item-title">项目记录节奏</text>
-        <text class="p3-meta">用于安排开始前、练习中和完成后的阶段记录。</text>
+    <view wx:if="{{prefaceOpen}}" class="pd-fold-body">
+      <text wx:if="{{program.doseText}}" class="pd-body">{{program.doseText}}</text>
+      <text class="pd-body pd-body--muted">每节先读一段说明和示例，再按提示写几句话，最后回答几个小问题。写多写少都可以，没有对错。</text>
+      <view wx:if="{{program.inclusion_criteria.length}}" class="pd-list">
+        <text class="p3-meta">适合参加的基本条件</text>
+        <text wx:for="{{program.inclusion_criteria}}" wx:key="*this" class="pd-list__item">• {{item}}</text>
       </view>
-      <status-pill label="{{program.measurementPlan.statusLabel}}" tone="success" />
+      <view wx:if="{{program.exclusion_criteria.length}}" class="pd-list">
+        <text class="p3-meta">这些情况先不要继续</text>
+        <text wx:for="{{program.exclusion_criteria}}" wx:key="*this" class="pd-list__item">• {{item}}</text>
+      </view>
+      <view class="p3-notice p3-notice--warm">
+        <text class="p3-notice__body">{{program.safety_note || program.safety_gate}}</text>
+      </view>
+      <text wx:if="{{program.neutral_alternative}}" class="p3-meta">可选替代：{{program.neutral_alternative}}</text>
+      <button class="p3-btn p3-btn--quiet pd-help" bindtap="openHelpResources">需要帮助时，查看求助资源</button>
     </view>
-    <view class="pd-points" role="list">
-      <p3-timeline-item
-        wx:for="{{program.measurementPlan.measurement_points}}"
-        wx:key="key"
-        role="listitem"
-        state="upcoming"
-        kicker="第 {{index + 1}} 次"
-        title="{{item.label}}"
-        body="{{item.description}}"
-        show-line="{{index < program.measurementPlan.measurement_points.length - 1}}"
-      />
+  </view>
+
+  <!-- 合并研究者元数据 + 记录节奏为 1 张可折叠「研究者方案卡」 -->
+  <view wx:if="{{showResearchInfo}}" class="pd-fold-card">
+    <button class="pd-fold-trigger pd-fold-trigger--full" aria-expanded="{{researchCardOpen}}" bindtap="toggleResearchCard">
+      <view class="pd-fold-trigger__copy">
+        <view class="pd-research-head">
+          <text class="p3-item-title">研究者方案卡</text>
+          <status-pill wx:if="{{program.measurementPlan}}" label="{{program.measurementPlan.statusLabel}}" tone="success" />
+        </view>
+        <text class="p3-meta">方案 {{program.protocol_version}}（{{program.reviewText}}）/ 仅研究人员可见</text>
+      </view>
+      <view class="pd-chevron {{researchCardOpen ? 'pd-chevron--open' : ''}}" aria-hidden="true">
+        <p3-icon name="chevron-down" size="20" tone="muted" />
+      </view>
+    </button>
+
+    <view wx:if="{{researchCardOpen}}" class="pd-fold-body">
+      <text class="pd-body pd-body--muted">{{program.completion_definition}}</text>
+      <text wx:if="{{program.safety_note}}" class="pd-body pd-body--muted">安全门槛：{{program.safety_gate}}</text>
+      <text wx:if="{{program.interpretation_boundary}}" class="pd-body pd-body--muted">{{program.interpretation_boundary}}</text>
+      <text wx:if="{{program.clinical_boundary}}" class="pd-body pd-body--muted">{{program.clinical_boundary}}</text>
+      <block wx:if="{{program.measurementPlan}}">
+        <view class="pd-divider"></view>
+        <text class="p3-item-title">项目记录节奏</text>
+        <view class="pd-points" role="list">
+          <p3-timeline-item
+            wx:for="{{program.measurementPlan.measurement_points}}"
+            wx:key="key"
+            role="listitem"
+            state="upcoming"
+            kicker="第 {{index + 1}} 次"
+            title="{{item.label}}"
+            body="{{item.description}}"
+            show-line="{{index < program.measurementPlan.measurement_points.length - 1}}"
+          />
+        </view>
+        <text wx:if="{{program.measurementPlan.outcomeText}}" class="pd-accent">主要关注：{{program.measurementPlan.outcomeText}}</text>
+        <text class="p3-meta">{{program.measurementPlan.boundary_notice}}</text>
+      </block>
     </view>
-    <text wx:if="{{program.measurementPlan.outcomeText}}" class="pd-accent">主要关注：{{program.measurementPlan.outcomeText}}</text>
-    <text class="p3-meta">{{program.measurementPlan.boundary_notice}}</text>
   </view>
 
   <view class="p3-segment p3-segment--paper" role="tablist" aria-label="选择小节">
@@ -93,21 +113,34 @@
     <view class="pd-session-head">
       <text class="p3-item-title">{{selectedSession.title}}</text>
       <text class="pd-body pd-body--muted">{{selectedSession.objective}}</text>
-      <text class="pd-accent">预计 {{selectedSession.duration_minutes}} 分钟</text>
+      <text class="pd-accent pd-nums">预计 {{selectedSession.duration_minutes}} 分钟</text>
     </view>
     <text wx:if="{{selectedSession.intro}}" class="pd-body">{{selectedSession.intro}}</text>
 
     <view wx:if="{{!previewMode}}" class="pd-slider">
-      <text class="pd-slider__label">开始前，现在的不适程度：{{distressBefore}} / 10</text>
+      <text class="pd-slider__label pd-nums">开始前，现在的不适程度：{{distressBefore}} / 10</text>
       <p3-intensity-slider value="{{distressBefore}}" aria-label="开始前的不适程度" bind:change="onDistressBeforeChange" />
       <text class="p3-meta">0 表示一点也不难受，10 表示非常难受。</text>
     </view>
 
+    <!-- Things 3 可勾选轻弹步骤清单（去除 01/02 机械编号） -->
     <view class="pd-block">
-      <p3-section-header title="练习步骤" />
-      <view wx:for="{{selectedSession.steps}}" wx:key="*this" class="pd-step">
-        <text class="pd-step__index" aria-hidden="true">{{index < 9 ? '0' + (index + 1) : index + 1}}</text>
-        <text class="pd-step__text">{{item}}</text>
+      <p3-section-header title="练习步骤" subtitle="做完一步可以轻点打勾" />
+      <view class="pd-checklist">
+        <button
+          wx:for="{{selectedSession.steps}}"
+          wx:key="*this"
+          class="pd-check-row {{stepCheckedMap[index] ? 'pd-check-row--done' : ''}}"
+          role="checkbox"
+          aria-checked="{{!!stepCheckedMap[index]}}"
+          data-index="{{index}}"
+          bindtap="toggleStepCheck"
+        >
+          <view class="pd-check-circle {{stepCheckedMap[index] ? 'pd-check-circle--done' : ''}}" aria-hidden="true">
+            <image wx:if="{{stepCheckedMap[index]}}" class="pd-check-tick" src="/assets/icons/p3/tick-14-white.svg" />
+          </view>
+          <text class="pd-step__text {{stepCheckedMap[index] ? 'pd-step__text--done' : ''}}">{{item}}</text>
+        </button>
       </view>
     </view>
 
@@ -125,9 +158,9 @@
       </view>
       <view wx:if="{{!previewMode}}" class="p3-field">
         <text class="p3-field__label">我的书写</text>
-        <textarea class="draft-input" maxlength="2000" aria-label="本节书写内容，草稿只保存在本机" placeholder-class="p3-field__placeholder" value="{{draftText}}" placeholder="可以先写在这里。保存草稿只留在本机；点击正式提交后才会上传。" bindinput="onDraftInput" />
+        <textarea class="draft-input" maxlength="2000" aria-label="本节书写内容，草稿只保存在本机" placeholder-class="p3-field__placeholder" value="{{draftText}}" placeholder="可以先写在这里。输入会自动暂存在本机；点击正式提交后才会上传。" bindinput="onDraftInput" />
+        <text class="p3-field__hint" aria-live="polite">{{draftSaveText}}</text>
       </view>
-      <button wx:if="{{!previewMode}}" class="p3-btn p3-btn--secondary" bindtap="saveDraft">保存本机草稿</button>
     </view>
 
     <view class="pd-block">
@@ -151,10 +184,19 @@
 
     <text wx:if="{{selectedSession.closing}}" class="pd-closing">{{selectedSession.closing}}</text>
 
-    <view class="pd-notes">
-      <text>{{selectedSession.disclaimer}}</text>
-      <text>完成标准：{{selectedSession.completion_criteria}}</text>
-      <text>停止提示：{{selectedSession.stop_rule}}</text>
+    <!-- 折起夹在反思与提交之间的本节说明与停止提示 -->
+    <view class="pd-notes-fold">
+      <button class="pd-notes-fold__head" aria-expanded="{{notesOpen}}" bindtap="toggleNotes">
+        <text class="pd-notes-fold__title">本节说明与停止提示</text>
+        <view class="pd-chevron {{notesOpen ? 'pd-chevron--open' : ''}}" aria-hidden="true">
+          <p3-icon name="chevron-down" size="20" tone="muted" />
+        </view>
+      </button>
+      <view wx:if="{{notesOpen}}" class="pd-notes">
+        <text>{{selectedSession.disclaimer}}</text>
+        <text>完成标准：{{selectedSession.completion_criteria}}</text>
+        <text>停止提示：{{selectedSession.stop_rule}}</text>
+      </view>
     </view>
 
     <view wx:if="{{!previewMode}}" class="submit-block">
@@ -173,28 +215,48 @@
         </view>
         <textarea wx:if="{{participationStatus !== 'completed'}}" class="p3-field__input p3-field__input--auto" auto-height maxlength="300" aria-label="跳过或暂停的原因，可不填" placeholder-class="p3-field__placeholder" value="{{statusNote}}" placeholder="想说明一下原因吗？可以不填。" bindinput="onStatusNoteInput" />
       </view>
+
       <view class="pd-slider">
-        <text class="pd-slider__label">写完后，现在的不适程度：{{distressAfter}} / 10</text>
+        <text class="pd-slider__label pd-nums">写完后，现在的不适程度：{{distressAfter}} / 10</text>
         <p3-intensity-slider value="{{distressAfter}}" aria-label="写完后的不适程度" bind:change="onDistressAfterChange" />
       </view>
+
       <view wx:if="{{distressNotice}}" class="p3-notice p3-notice--warm" role="alert">
         <text class="p3-notice__body">{{distressNotice}}</text>
         <button class="p3-btn p3-btn--secondary pd-notice-action" bindtap="openHelpResources">查看求助资源</button>
       </view>
-      <checkbox-group class="p3-agreement" bindchange="onAdverseResponseChange">
-        <label class="p3-agreement__box {{adverseResponse ? 'p3-agreement__box--checked' : ''}}">
-          <checkbox class="p3-agreement__native" value="yes" checked="{{adverseResponse}}" aria-label="这次练习出现了明显不适或负面体验，需要后续关注" />
-          <image wx:if="{{adverseResponse}}" class="p3-agreement__tick" src="/assets/icons/p3/tick-14-white.svg" aria-hidden="true" />
-        </label>
-        <text class="p3-agreement__text" bindtap="flipAdverseResponse">这次练习出现了明显不适或负面体验，需要后续关注。</text>
-      </checkbox-group>
-      <checkbox-group class="p3-agreement" bindchange="onAnalysisConsentChange">
-        <label class="p3-agreement__box {{analysisConsent ? 'p3-agreement__box--checked' : ''}}">
-          <checkbox class="p3-agreement__native" value="yes" checked="{{analysisConsent}}" aria-label="允许将本次内容用于脱敏聚合分析，不默认展示原文" />
-          <image wx:if="{{analysisConsent}}" class="p3-agreement__tick" src="/assets/icons/p3/tick-14-white.svg" aria-hidden="true" />
-        </label>
-        <text class="p3-agreement__text" bindtap="flipAnalysisConsent">允许将本次内容用于脱敏聚合分析，不默认展示原文。</text>
-      </checkbox-group>
+
+      <!-- [P0 防误触] 独立暖色警戒开关区：联动练后不适滑条，与下方研究同意复选框物理隔离 -->
+      <view class="pd-adverse-box {{adverseResponse || distressAfter >= 7 ? 'pd-adverse-box--alert' : ''}}" role="region" aria-label="明显不适或负面体验上报">
+        <view class="pd-adverse-box__row">
+          <view class="pd-adverse-box__copy">
+            <text class="pd-adverse-box__kicker">安全体验上报（仅出现明显不适时开启）</text>
+            <text class="pd-adverse-box__desc">本次练习若引发明显不适或负面体验，打开此处便于后续人工关注。</text>
+          </view>
+          <switch
+            class="pd-adverse-switch"
+            checked="{{adverseResponse}}"
+            aria-label="上报本次练习出现明显不适或负面体验"
+            bindchange="onAdverseSwitchChange"
+          />
+        </view>
+        <view wx:if="{{adverseResponse}}" class="pd-adverse-box__follow">
+          <text class="pd-adverse-box__note">已标记需要后续关注。此刻可以先停下休息，如需立即帮助请查看求助资源。</text>
+          <button class="pd-help-pill" bindtap="openHelpResources">立即查看求助资源</button>
+        </view>
+      </view>
+
+      <!-- 独立研究数据同意区（与上方安全上报物理隔离） -->
+      <view class="pd-consent-box">
+        <checkbox-group class="p3-agreement pd-consent-box__row" bindchange="onAnalysisConsentChange">
+          <label class="p3-agreement__box {{analysisConsent ? 'p3-agreement__box--checked' : ''}}">
+            <checkbox class="p3-agreement__native" value="yes" checked="{{analysisConsent}}" aria-label="允许将本次内容用于脱敏聚合分析，不默认展示原文" />
+            <image wx:if="{{analysisConsent}}" class="p3-agreement__tick" src="/assets/icons/p3/tick-14-white.svg" aria-hidden="true" />
+          </label>
+          <text class="p3-agreement__text" bindtap="flipAnalysisConsent">允许将本次内容用于脱敏聚合分析，不默认展示原文（可选，不影响正常提交）。</text>
+        </checkbox-group>
+      </view>
+
       <view wx:if="{{safetyMessage}}" class="p3-notice p3-notice--warm" role="alert">
         <text class="p3-notice__body">{{safetyMessage}}</text>
         <button class="p3-btn p3-btn--secondary pd-notice-action" bindtap="openHelpResources">查看求助资源</button>
@@ -212,22 +274,31 @@
     </view>
     <view wx:for="{{submittedEntries}}" wx:key="id" class="pd-history">
       <view class="pd-history__copy">
-        <text class="pd-history__title">{{item.sessionText}}｜{{item.createdAtText}}</text>
+        <text class="pd-history__title pd-nums">{{item.sessionText}}｜{{item.createdAtText}}</text>
         <text class="p3-meta pd-history__text">{{item.reflection || '已完成本节填写'}}</text>
       </view>
       <text class="pd-history__status {{item.participation_status === 'completed' || !item.participation_status ? 'pd-history__status--done' : ''}}">{{item.statusText}}</text>
     </view>
   </view>
 
-  <view wx:if="{{program.evidence.length}}" class="pd-card">
-    <view class="pd-titles">
-      <text class="p3-item-title">练习依据</text>
+  <!-- 底部循证依据默认折叠 -->
+  <view wx:if="{{program.evidence.length}}" class="pd-fold-card">
+    <button class="pd-fold-trigger pd-fold-trigger--full" aria-expanded="{{evidenceOpen}}" bindtap="toggleEvidence">
+      <view class="pd-fold-trigger__copy">
+        <text class="p3-item-title">查看循证依据（{{program.evidence.length}} 篇）</text>
+        <text class="p3-meta">了解练习方式参考的研究文献与使用边界</text>
+      </view>
+      <view class="pd-chevron {{evidenceOpen ? 'pd-chevron--open' : ''}}" aria-hidden="true">
+        <p3-icon name="chevron-down" size="20" tone="muted" />
+      </view>
+    </button>
+    <view wx:if="{{evidenceOpen}}" class="pd-fold-body">
       <text class="p3-meta">这些练习参考了下面的研究和文件。它们说明这种练习方式有依据，不代表对每个人都有效，也不能代替专业帮助。</text>
-    </view>
-    <view wx:for="{{program.evidence}}" wx:key="citation" class="pd-evidence">
-      <text class="pd-evidence__practice">{{item.practice}}</text>
-      <text class="pd-evidence__finding">{{item.finding}}</text>
-      <text class="pd-evidence__citation" user-select="true">{{item.citation}}</text>
+      <view wx:for="{{program.evidence}}" wx:key="citation" class="pd-evidence">
+        <text class="pd-evidence__practice">{{item.practice}}</text>
+        <text class="pd-evidence__finding">{{item.finding}}</text>
+        <text class="pd-evidence__citation" user-select="true">{{item.citation}}</text>
+      </view>
     </view>
   </view>
 </view>

@@ -67,18 +67,18 @@ function switchTabSafe(url) {
 }
 
 const RECORD_ENTRIES = [
-  { title: "本周复盘与模式图谱", subtitle: "回看近期节奏与 3/7 次个人养育压力模式图谱", url: "/pages/weekly-report/index", private: true },
-  { title: "情绪温度计记录", subtitle: "10 秒免打字回看每日紧绷分走势", url: "/pages/thermometer/index", private: true },
-  { title: "情绪日记记录", subtitle: "翻看已保存的情绪与事件记录", url: "/pages/diary-history/index", private: true },
-  { title: "练习记录", subtitle: "查看已完成的放松与稳态练习", url: "/subpackages/tools/pages/training-history/index", private: true },
-  { title: "测评记录", subtitle: "查看全部支持性自评记录", url: "/subpackages/tools/pages/assessment-history/index", private: true },
-  { title: "我的成长档案", subtitle: "分别查看记录、温度计与测评线索", url: "/subpackages/tools/pages/growth-dashboard/index", private: true },
-  { title: "消息通知", subtitle: "查看系统提醒与历史通知", url: "/subpackages/tools/pages/messages/index", private: true },
+  { title: "本周复盘与模式图谱", subtitle: "回看近期节奏与 3/7 次个人养育压力模式图谱", url: "/pages/weekly-report/index", icon: "compass", private: true },
+  { title: "情绪温度计记录", subtitle: "10 秒免打字回看每日紧绷分走势", url: "/pages/thermometer/index", icon: "chart", private: true },
+  { title: "情绪日记记录", subtitle: "翻看已保存的情绪与事件记录", url: "/pages/diary-history/index", icon: "pen", private: true },
+  { title: "练习记录", subtitle: "查看已完成的放松与稳态练习", url: "/subpackages/tools/pages/training-history/index", icon: "leaf", private: true },
+  { title: "测评记录", subtitle: "查看全部支持性自评记录", url: "/subpackages/tools/pages/assessment-history/index", icon: "book", private: true },
+  { title: "我的成长档案", subtitle: "分别查看记录、温度计与测评线索", url: "/subpackages/tools/pages/growth-dashboard/index", icon: "clock", private: true },
+  { title: "消息通知", subtitle: "查看系统提醒与历史通知", url: "/subpackages/tools/pages/messages/index", icon: "bell", isMessages: true, private: true },
 ];
 
 const SAFETY_ENTRIES = [
   { title: "紧急安全指引", subtitle: "出现安全风险时优先联系现实帮助", url: "/pages/emergency-guide/index" },
-  { title: "官方热线与专业资源", subtitle: "可随时拨打的免费公开热线与机构说明", url: "/pages/emergency-resources/index" },
+  { title: "官方热线与专业资源", subtitle: "可随时拨打的公开求助热线与机构说明", url: "/pages/emergency-resources/index" },
 ];
 
 const SETTINGS_ENTRIES = [
@@ -179,6 +179,7 @@ Page({
     selfDelete: null,
     selfDeleteBusy: false,
     logoutBusy: false,
+    unreadMessagesCount: 0,
     profileSheetVisible: false,
     profileSheetUserId: "",
   },
@@ -201,6 +202,7 @@ Page({
         user: DEFAULT_USER,
         loggedIn: false,
         logoutBusy: false,
+        unreadMessagesCount: 0,
       });
     }
     this.loadProfile();
@@ -224,13 +226,15 @@ Page({
     const storedUser = getAuthUser();
     const loggedIn = isLoggedIn();
     const canClaim = loggedIn && storedUser && ["parent", "student", "user"].includes(storedUser.role);
-    const [claimPreview, identityStatus, reportPreview, selfDeleteRaw] = await Promise.all([
+    const [claimPreview, identityStatus, reportPreview, selfDeleteRaw, msgSummary] = await Promise.all([
       canClaim ? api.getDataClaimPreview().catch(() => null) : Promise.resolve(null),
       canClaim ? api.getIdentityStatus().catch(() => null) : Promise.resolve(null),
       loggedIn ? api.getDeepReportPreview().catch(() => null) : Promise.resolve(null),
       loggedIn ? api.getPrivacySelfDeleteStatus().catch(() => null) : Promise.resolve(null),
+      loggedIn && typeof api.listMessages === "function" ? api.listMessages({ page: 1, page_size: 1 }).catch(() => null) : Promise.resolve(null),
     ]);
     const selfDelete = loggedIn ? formatSelfDeleteStatus(selfDeleteRaw) : null;
+    const unreadMessagesCount = loggedIn && msgSummary ? Math.max(0, Number(msgSummary.unread_count) || 0) : 0;
     if (!isCurrent()) return;
     const dismissedClaimId = readStorageSafe("safehome_dismissed_data_claim_id", "");
     const dataClaim = claimPreview && claimPreview.available && claimPreview.claim_id !== dismissedClaimId
@@ -242,14 +246,19 @@ Page({
       const totalCount = reportPreview && typeof reportPreview.record_count === "number"
         ? reportPreview.record_count
         : Number((stats && (stats.total_records || stats.diary_count || stats.weekly_record_count)) || 0);
+      const activeDays = Number((stats && (stats.companion_days || stats.active_days || stats.days_count)) || 0);
       const patternProgress = buildPatternProgress(totalCount);
+      const metaParts = [];
+      if (activeDays > 0) metaParts.push(`已陪伴 ${activeDays} 天`);
+      metaParts.push(`累计留存 ${patternProgress.recordCount} 次记录`);
       this.setData({
         stats,
         patternProgress,
         loggedIn,
+        unreadMessagesCount,
         user: {
           ...localDisplayIdentity(storedUser, DEFAULT_USER.nickname),
-          metaText: loggedIn ? `已累计留存 ${patternProgress.recordCount} 次记录` : "登录后保存记录并同步模式图谱",
+          metaText: loggedIn ? metaParts.join(" / ") : "登录后保存记录并同步模式图谱",
           growthLevel: patternProgress.stageLabel,
         },
         dataClaim,
@@ -263,6 +272,7 @@ Page({
       this.setData({
         loggedIn,
         patternProgress,
+        unreadMessagesCount,
         user: {
           ...this.data.user,
           ...localDisplayIdentity(storedUser, DEFAULT_USER.nickname),

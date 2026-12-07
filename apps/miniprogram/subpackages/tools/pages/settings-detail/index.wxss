@@ -158,10 +158,89 @@
 .sd-paper {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-group);
+  gap: 10rpx;
+  padding: 24rpx 28rpx;
+  border-radius: 20rpx;
   background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.sd-bind-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.sd-bind-code-digits {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-family: monospace;
+  font-size: 40rpx;
+  line-height: 52rpx;
+  font-weight: 600;
+  letter-spacing: 3rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-copy-btn {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-soft);
+  border: 1rpx solid var(--p3-celadon-line);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.sd-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-emergency-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-warm-soft);
+  border: 1rpx solid var(--p3-warm-line);
+  text-align: left;
+}
+
+.sd-emergency-card__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.sd-emergency-card__title {
+  color: var(--p3-warm-ink);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.sd-emergency-card__desc {
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.88;
 }
 
 /* 决定与申请列表：纸白分组，行间细线 */

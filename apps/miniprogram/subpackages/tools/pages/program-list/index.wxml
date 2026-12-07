@@ -8,28 +8,35 @@
   <view class="hall-section" aria-label="家长旗舰专题">
     <p3-section-header title="家长首推：4 周自助陪伴专题" />
     <view class="p3-card hall-flagship">
-      <text class="hall-flagship__kicker">适合高投入易自责家长的 4 周专题</text>
-      <text class="hall-flagship__title" role="heading" aria-level="2">《松动完美》4 周自助陪伴专题</text>
-      <text class="hall-flagship__desc">给总觉得自己没做好、容易事后反复自责的父母：不追求满分，每周松开一格紧绷。</text>
+      <view class="hall-flagship__cover">
+        <image class="hall-flagship__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
+        <text class="hall-flagship__kicker">适合高投入易自责家长的 4 周专题</text>
+        <text class="hall-flagship__title" role="heading" aria-level="2">《松动完美》4 周自助陪伴专题</text>
+        <text class="hall-flagship__desc">给总觉得自己没做好、容易事后反复自责的父母：不追求满分，每周松开一格紧绷。</text>
+      </view>
 
       <view class="hall-weeks" role="list" aria-label="四周练习节奏">
-        <view
+        <button
           wx:for="{{flagshipWeeks}}"
           wx:key="num"
           class="hall-week {{index > 0 ? 'hall-week--divided' : ''}}"
           role="listitem"
+          data-workshop="{{item.workshop}}"
+          aria-label="进入第 {{index + 1}} 周微练：{{item.title}}"
+          bindtap="openFlagshipWeek"
         >
           <text class="hall-week__num" aria-hidden="true">{{item.num}}</text>
           <view class="hall-week__copy">
             <text class="hall-week__title">第 {{index + 1}} 周：{{item.title}}</text>
             <text class="hall-week__note">{{item.note}}</text>
           </view>
-        </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
       </view>
 
       <view class="hall-flagship__actions">
-        <button class="p3-btn p3-btn--primary" bindtap="openPerfectionismTopic">进入《松动完美》专题</button>
-        <button class="p3-btn p3-btn--secondary" bindtap="openPerfectionismWorkshop">打开松动完美互动工坊</button>
+        <button class="p3-btn p3-btn--primary" bindtap="openPerfectionismTopic">先读导读与自查</button>
+        <button class="p3-btn p3-btn--secondary" bindtap="openPerfectionismWorkshop">直接进 4 套互动微练</button>
       </view>
     </view>
   </view>
@@ -59,11 +66,14 @@
         class="hall-row {{index > 0 ? 'hall-row--divided' : ''}}"
         role="listitem"
         data-url="{{item.url}}"
-        aria-label="进入{{item.title}}，{{item.fitFor}}，{{item.duration}}"
+        aria-label="进入{{item.title}}，学生专轨，{{item.fitFor}}，{{item.duration}}"
         bindtap="openDirection"
       >
         <view class="hall-row__copy">
-          <text class="hall-row__title">{{item.title}}</text>
+          <view class="hall-row__head">
+            <text class="hall-row__title">{{item.title}}</text>
+            <text class="hall-row__badge">学生专轨</text>
+          </view>
           <text class="hall-row__fit">{{item.fitFor}}</text>
           <text class="hall-row__meta">{{item.duration}}</text>
         </view>

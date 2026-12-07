@@ -7,8 +7,29 @@ const api = createSafeHomeApi();
 const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
 const AGREEMENT_REQUIRED = "请先阅读并勾选同意《用户服务协议》和《隐私政策》。";
 
-// getPhoneNumber returns no code when the account has not enabled the capability or the
-// privacy guide does not declare phone numbers; say which, so the owner knows what to fix.
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
+function evaluatePasswordChecks(newPwd, confirmPwd) {
+  const pwd = String(newPwd || "");
+  const conf = String(confirmPwd || "");
+  let classes = 0;
+  if (/[a-z]/.test(pwd)) classes += 1;
+  if (/[A-Z]/.test(pwd)) classes += 1;
+  if (/\d/.test(pwd)) classes += 1;
+  if (/[^A-Za-z0-9]/.test(pwd)) classes += 1;
+  return {
+    pwdLenOk: pwd.length >= 12,
+    pwdClassesOk: classes >= 3,
+    pwdMatchOk: pwd.length > 0 && pwd === conf,
+  };
+}
+
 function phoneAuthFailureMessage(detail) {
   const errMsg = String(detail.errMsg || "");
   const errno = Number(detail.errno);
@@ -103,8 +124,6 @@ function navigateAfterParticipantGate(user, redirectUrl, page) {
     })
     .catch(() => {
       if (page && page._disposed) return;
-      // For a student account, fail toward the protection flow. The page can
-      // show a retry state without exposing protected functions.
       redirectToSafe(PROTECTION_URL);
     });
 }
@@ -113,6 +132,8 @@ Page({
   data: {
     username: "",
     password: "",
+    showPassword: false,
+    passwordFormOpen: false,
     redirectUrl: "",
     agreed: false,
     loading: false,
@@ -128,6 +149,12 @@ Page({
     currentPassword: "",
     newPassword: "",
     confirmPassword: "",
+    showCurrentPassword: false,
+    showNewPassword: false,
+    showConfirmPassword: false,
+    pwdLenOk: false,
+    pwdClassesOk: false,
+    pwdMatchOk: false,
     profileSheetVisible: false,
     profileSheetUserId: "",
   },
@@ -156,11 +183,29 @@ Page({
         } else if (!phoneAvailable) {
           capabilityMessage = "手机号快捷登录尚未完成云端配置，可使用微信或账号密码登录。";
         }
-        this.setData({ capabilityMessage, wechatAvailable, phoneAvailable, wechatMode: capabilities.wechat_login.mode || "" });
+        this.setData({
+          capabilityMessage,
+          wechatAvailable,
+          phoneAvailable,
+          passwordFormOpen: !wechatAvailable ? true : this.data.passwordFormOpen,
+          wechatMode: capabilities.wechat_login.mode || "",
+        });
       })
       .catch(() => {
-        // Older deployments may not expose capability probing yet; login buttons remain usable.
+        // 兼容旧部署：保留快捷与账密入口
       });
+  },
+
+  togglePasswordForm() {
+    vibrateLight();
+    this.setData({ passwordFormOpen: !this.data.passwordFormOpen });
+  },
+
+  togglePasswordVisibility(event) {
+    const field = String((event.currentTarget.dataset && event.currentTarget.dataset.field) || "showPassword");
+    if (!["showPassword", "showCurrentPassword", "showNewPassword", "showConfirmPassword"].includes(field)) return;
+    vibrateLight();
+    this.setData({ [field]: !this.data[field] });
   },
 
   onAgreementChange(event) {
@@ -230,13 +275,15 @@ Page({
         mustChangePassword: true,
         currentPassword: this.data.password,
         password: "",
+        newPassword: "",
+        confirmPassword: "",
+        ...evaluatePasswordChecks("", ""),
         status: "idle",
         message: "首次登录，请先设置新密码。完成后才可继续。",
       });
       return;
     }
     wx.showToast({ title: toastTitle, icon: "success" });
-    // 快捷登录后问一次要不要用微信头像和昵称；学生账号先走参与者保护流程，不在这里问。
     const user = result.user || {};
     const userId = user.id ? String(user.id) : "";
     if (offerWechatProfile && user.role !== "student" && shouldOfferLocalProfile(userId)) {
@@ -261,11 +308,19 @@ Page({
   },
 
   onNewPasswordInput(event) {
-    this.setData({ newPassword: event.detail.value });
+    const val = event.detail.value;
+    this.setData({
+      newPassword: val,
+      ...evaluatePasswordChecks(val, this.data.confirmPassword),
+    });
   },
 
   onConfirmPasswordInput(event) {
-    this.setData({ confirmPassword: event.detail.value });
+    const val = event.detail.value;
+    this.setData({
+      confirmPassword: val,
+      ...evaluatePasswordChecks(this.data.newPassword, val),
+    });
   },
 
   submitPasswordChange() {

@@ -1,19 +1,33 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="390" height="190" viewBox="0 0 390 190" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="Art/TabHero &#231;&#171;&#185;&#230;&#158;&#151;&#239;&#188;&#136;&#230;&#160;&#135;&#231;&#173;&#190;&#233;&#161;&#181;&#233;&#161;&#182;&#233;&#131;&#168;&#239;&#188;&#137;" clip-path="url(#clip0_0_240)">
-<path id="Vector" d="M390 0H0V190H390V0Z" fill="#EDF4F1"/>
-<path id="Vector_2" d="M150 150C210 132 270 138 330 146C352 149 372 146 390 142V190H150V150Z" fill="#DDEBE6"/>
-<path id="Vector_3" d="M0 166C90 154 170 160 250 168C320 175 360 166 390 164V190H0V166Z" fill="#F6F4EF"/>
-<path id="Vector_4" d="M352 -6L347 158" stroke="#A3C8BE" stroke-width="5.5" stroke-linecap="round"/>
-<path id="Vector_5" d="M372 6L369 150" stroke="#BAD6CE" stroke-width="4" stroke-linecap="round"/>
-<path id="Vector_6" d="M326 18L324 152" stroke="#C9DFD8" stroke-width="3.5" stroke-linecap="round"/>
-<path id="Vector_7" d="M343 46H354M341 100H352M367 70H375" stroke="#86B5A9" stroke-width="2.5" stroke-linecap="round"/>
-<path id="Vector_8" d="M347 48C331 40 312 40 298 50C314 58 333 58 347 48Z" fill="#B4D3CA"/>
-<path id="Vector_9" d="M351 48C357 34 368 26 382 24C376 38 365 46 351 48Z" fill="#C5DDD6"/>
-<path id="Vector_10" d="M345 102C333 96 318 98 308 108C321 112 335 110 345 102Z" fill="#A2C7BC"/>
-</g>
 <defs>
-<clipPath id="clip0_0_240">
-<rect width="390" height="190" fill="white"/>
-</clipPath>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="190" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#E7F1ED"/>
+<stop offset="0.65" stop-color="#F1F4EE"/>
+<stop offset="1" stop-color="#F6F4EF"/>
+</linearGradient>
+<linearGradient id="hill1" x1="180" y1="78" x2="390" y2="178" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#CFE2DC" stop-opacity="0.58"/>
+<stop offset="1" stop-color="#E6EFEA" stop-opacity="0.16"/>
+</linearGradient>
+<linearGradient id="hill2" x1="0" y1="118" x2="260" y2="188" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#DCEAE5" stop-opacity="0.52"/>
+<stop offset="1" stop-color="#F6F4EF" stop-opacity="0.08"/>
+</linearGradient>
+<clipPath id="clipHero"><rect width="390" height="190" fill="#fff"/></clipPath>
 </defs>
+<g clip-path="url(#clipHero)">
+<rect width="390" height="190" fill="url(#sky)"/>
+<circle cx="312" cy="54" r="46" fill="#F8EFE0" fill-opacity="0.55"/>
+<path d="M132 146C188 112 246 102 308 118C342 126 368 116 390 106V190H132V146Z" fill="url(#hill1)"/>
+<path d="M0 144C76 122 148 134 228 152C298 168 352 156 390 146V190H0V144Z" fill="url(#hill2)"/>
+<path d="M0 168C94 156 184 164 268 172C328 178 364 170 390 166V190H0V168Z" fill="#F6F4EF"/>
+<path d="M352 -4C350 48 349 102 346 158" stroke="#99C2B7" stroke-opacity="0.72" stroke-width="4.5" stroke-linecap="round"/>
+<path d="M372 10C371 58 370 106 368 152" stroke="#B6D4CB" stroke-opacity="0.68" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M326 24C325 68 324 110 323 154" stroke="#C4DDD5" stroke-opacity="0.62" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M343 48H354M341 98H351M367 70H375" stroke="#7EAEA2" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
+<path d="M348 48C331 39 312 40 296 51C313 59 333 58 348 48Z" fill="#AACBC1" fill-opacity="0.75"/>
+<path d="M351 47C358 33 369 25 384 22C377 37 366 45 351 47Z" fill="#BFD9D1" fill-opacity="0.7"/>
+<path d="M346 100C332 93 317 95 306 106C319 111 335 109 346 100Z" fill="#9AC0B5" fill-opacity="0.7"/>
+<path d="M324 72C312 65 299 67 289 76C301 81 314 80 324 72Z" fill="#BED8D0" fill-opacity="0.65"/>
+</g>
 </svg>

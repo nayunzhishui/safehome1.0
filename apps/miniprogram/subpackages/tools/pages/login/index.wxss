@@ -1,4 +1,4 @@
-/* 登录（Figma 645:753）与首次改密码（645:808）：品牌区、协议勾选、快捷登录、账号密码；不重复“登录”大标题。 */
+/* 登录与首次强制改密：青瓷水彩徽标融底、1 步展开账密登录、全部密码框显隐切换与实时校验点亮条。 */
 page {
   background: var(--p3-paper);
 }
@@ -6,10 +6,10 @@ page {
 .login-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 40rpx;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
+  padding: 24rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
   background: var(--p3-paper);
   overflow-x: hidden;
 }
@@ -18,21 +18,23 @@ page {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--p3-tight);
+  gap: 12rpx;
+  padding-top: 8rpx;
 }
 
 .login-brand__art {
-  width: 128rpx;
-  height: 128rpx;
+  width: 168rpx;
+  height: 168rpx;
+  mix-blend-mode: multiply;
 }
 
 .login-brand__name {
   color: var(--p3-ink);
   font-family: var(--p3-font-serif);
-  font-size: 60rpx;
-  line-height: 80rpx;
+  font-size: 56rpx;
+  line-height: 74rpx;
   font-weight: 500;
-  letter-spacing: 2rpx;
+  letter-spacing: 3rpx;
 }
 
 .login-brand__tagline {
@@ -56,7 +58,8 @@ page {
 }
 
 .login-actions,
-.login-form {
+.login-form,
+.login-pwd-fold {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
@@ -70,18 +73,85 @@ page {
   line-height: 40rpx;
 }
 
-.login-divider {
+/* 1 步展开账密登录折条 */
+.login-pwd-fold__toggle {
   display: flex;
   align-items: center;
-  gap: var(--p3-stack);
+  justify-content: center;
+  gap: 10rpx;
+  width: 100%;
+  min-height: 88rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx solid var(--p3-hairline);
   color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  white-space: nowrap;
 }
 
-.login-divider__line {
-  flex: 1 0 0;
-  height: 2rpx;
-  background: var(--p3-hairline);
+.login-pwd-fold__label {
+  font-size: 28rpx;
+  line-height: 42rpx;
+  color: var(--p3-ink);
+}
+
+.login-pwd-fold__chevron {
+  display: flex;
+  transition: transform 0.2s ease;
+}
+
+.login-pwd-fold__chevron--open {
+  transform: rotate(180deg);
+}
+
+/* 密码输入 + 显隐切换 */
+.login-pwd-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.login-pwd-input {
+  padding-right: 120rpx;
+}
+
+.login-pwd-toggle {
+  position: absolute;
+  right: 8rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 20rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  z-index: 2;
+}
+
+/* 首次改密实时校验点亮条 */
+.login-pwd-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.login-pwd-rule {
+  padding: 6rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-neutral-soft);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.login-pwd-rule--ok {
+  background: var(--p3-soft);
+  border-color: var(--p3-celadon-line);
+  color: var(--p3-primary);
+  font-weight: 500;
 }

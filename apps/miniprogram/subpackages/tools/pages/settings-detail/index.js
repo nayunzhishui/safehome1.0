@@ -334,6 +334,12 @@ function formatSelfDeleteStatus(raw) {
   };
 }
 
+function formatBindCodeSegments(code) {
+  const digits = String(code || "").replace(/\D/g, "");
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)} ${digits.slice(5, 10)}`;
+}
+
 function navigateSafe(url) {
   if (!url || typeof wx.navigateTo !== "function") return;
   wx.navigateTo({
@@ -368,6 +374,7 @@ Page({
     guardianChildren: [],
     bindCodeInput: "",
     generatedBindCode: "",
+    generatedBindCodeFormatted: "",
     generatedBindExpiresAt: "",
   },
 
@@ -406,6 +413,7 @@ Page({
         protectionStatus: null,
         guardianChildren: [],
         generatedBindCode: "",
+        generatedBindCodeFormatted: "",
         bindCodeInput: "",
       });
     }
@@ -550,8 +558,10 @@ Page({
     createFamilyBindCode("家长")
       .then((result) => {
         if (!isStillValid()) return;
+        const code = result.bind_code || "";
         this.setData({
-          generatedBindCode: result.bind_code || "",
+          generatedBindCode: code,
+          generatedBindCodeFormatted: formatBindCodeSegments(code),
           generatedBindExpiresAt: result.expires_at || "",
         });
       })
@@ -850,6 +860,29 @@ Page({
 
   goProtectionLogin() {
     navigateSafe("/subpackages/tools/pages/login/index?redirect=%2Fsubpackages%2Ftools%2Fpages%2Fsettings-detail%2Findex%3Ftype%3Dprotection");
+  },
+
+  copyBindCode() {
+    const code = String(this.data.generatedBindCode || "").trim();
+    if (!code) return;
+    try {
+      if (typeof wx.vibrateShort === "function") wx.vibrateShort({ type: "light" });
+    } catch (error) {}
+    if (typeof wx.setClipboardData === "function") {
+      wx.setClipboardData({
+        data: code,
+        success: () => {
+          wx.showToast({ title: "已复制 10 位绑定码", icon: "success" });
+        },
+        fail: () => {
+          wx.showToast({ title: "复制失败，请手动记录", icon: "none" });
+        },
+      });
+    }
+  },
+
+  openEmergencyGuide() {
+    navigateSafe("/pages/emergency-guide/index");
   },
 
   goBack() {

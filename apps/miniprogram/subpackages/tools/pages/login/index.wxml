@@ -8,16 +8,31 @@
     <view class="login-form">
       <view class="p3-field">
         <text class="p3-field__label">临时密码</text>
-        <input class="p3-field__input" value="{{currentPassword}}" aria-label="临时密码" placeholder-class="p3-field__placeholder" password placeholder="请输入临时密码" bindinput="onCurrentPasswordInput" />
+        <view class="login-pwd-wrap">
+          <input class="p3-field__input login-pwd-input" value="{{currentPassword}}" aria-label="临时密码" placeholder-class="p3-field__placeholder" password="{{!showCurrentPassword}}" placeholder="请输入临时密码" bindinput="onCurrentPasswordInput" />
+          <button class="login-pwd-toggle" data-field="showCurrentPassword" aria-label="{{showCurrentPassword ? '隐藏临时密码' : '显示临时密码'}}" bindtap="togglePasswordVisibility">{{showCurrentPassword ? '隐藏' : '显示'}}</button>
+        </view>
       </view>
       <view class="p3-field">
         <text class="p3-field__label">新密码</text>
-        <input class="p3-field__input" value="{{newPassword}}" aria-label="新密码，至少12位并包含三类字符" placeholder-class="p3-field__placeholder" password placeholder="请输入新密码" bindinput="onNewPasswordInput" />
-        <text class="p3-field__hint">至少 12 位，含大小写字母、数字或符号中的三类</text>
+        <view class="login-pwd-wrap">
+          <input class="p3-field__input login-pwd-input" value="{{newPassword}}" aria-label="新密码，至少12位并包含三类字符" placeholder-class="p3-field__placeholder" password="{{!showNewPassword}}" placeholder="请输入新密码" bindinput="onNewPasswordInput" />
+          <button class="login-pwd-toggle" data-field="showNewPassword" aria-label="{{showNewPassword ? '隐藏新密码' : '显示新密码'}}" bindtap="togglePasswordVisibility">{{showNewPassword ? '隐藏' : '显示'}}</button>
+        </view>
       </view>
       <view class="p3-field">
         <text class="p3-field__label">再次输入新密码</text>
-        <input class="p3-field__input" value="{{confirmPassword}}" aria-label="再次输入新密码" placeholder-class="p3-field__placeholder" password placeholder="请再次输入新密码" bindinput="onConfirmPasswordInput" />
+        <view class="login-pwd-wrap">
+          <input class="p3-field__input login-pwd-input" value="{{confirmPassword}}" aria-label="再次输入新密码" placeholder-class="p3-field__placeholder" password="{{!showConfirmPassword}}" placeholder="请再次输入新密码" bindinput="onConfirmPasswordInput" />
+          <button class="login-pwd-toggle" data-field="showConfirmPassword" aria-label="{{showConfirmPassword ? '隐藏确认密码' : '显示确认密码'}}" bindtap="togglePasswordVisibility">{{showConfirmPassword ? '隐藏' : '显示'}}</button>
+        </view>
+      </view>
+
+      <!-- 实时点亮的密码规则校验条 -->
+      <view class="login-pwd-rules" aria-live="polite">
+        <text class="login-pwd-rule {{pwdLenOk ? 'login-pwd-rule--ok' : ''}}">{{pwdLenOk ? '✓ ' : ''}}满 12 位</text>
+        <text class="login-pwd-rule {{pwdClassesOk ? 'login-pwd-rule--ok' : ''}}">{{pwdClassesOk ? '✓ ' : ''}}含三类字符</text>
+        <text class="login-pwd-rule {{pwdMatchOk ? 'login-pwd-rule--ok' : ''}}">{{pwdMatchOk ? '✓ ' : ''}}两次一致</text>
       </view>
     </view>
 
@@ -29,7 +44,7 @@
 
   <block wx:else>
     <view class="login-brand">
-      <image class="login-brand__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
+      <image class="login-brand__art" src="../../assets/brand-emblem.svg" mode="aspectFit" aria-hidden="true" />
       <text class="login-brand__name">心安处</text>
       <text class="login-brand__tagline">记录、反馈与练习，陪你慢慢来</text>
     </view>
@@ -56,23 +71,36 @@
       <text wx:if="{{capabilityMessage}}" class="login-note" aria-live="polite">{{capabilityMessage}}</text>
     </view>
 
-    <view class="login-divider" aria-hidden="true">
-      <view class="login-divider__line"></view>
-      <text>或使用账号密码</text>
-      <view class="login-divider__line"></view>
-    </view>
+    <!-- 微信可用时默认折叠账号密码表单，1 步可展开；微信不可用时自动展开 -->
+    <view class="login-pwd-fold">
+      <button
+        wx:if="{{wechatAvailable}}"
+        class="login-pwd-fold__toggle"
+        aria-expanded="{{passwordFormOpen}}"
+        bindtap="togglePasswordForm"
+      >
+        <text class="login-pwd-fold__label">{{passwordFormOpen ? '收起账号密码登录' : '使用账号密码登录'}}</text>
+        <view class="login-pwd-fold__chevron {{passwordFormOpen ? 'login-pwd-fold__chevron--open' : ''}}" aria-hidden="true">
+          <p3-icon name="chevron-down" size="20" tone="muted" />
+        </view>
+      </button>
 
-    <view class="login-form" aria-label="账号密码登录">
-      <view class="p3-field">
-        <text class="p3-field__label">用户名</text>
-        <input class="p3-field__input" value="{{username}}" aria-label="用户名" placeholder-class="p3-field__placeholder" placeholder="请输入用户名" bindinput="onUsernameInput" />
+      <view wx:if="{{passwordFormOpen || !wechatAvailable}}" class="login-form" aria-label="账号密码登录">
+        <view class="p3-field">
+          <text class="p3-field__label">用户名</text>
+          <input class="p3-field__input" value="{{username}}" aria-label="用户名" placeholder-class="p3-field__placeholder" placeholder="请输入用户名" bindinput="onUsernameInput" />
+        </view>
+        <view class="p3-field">
+          <text class="p3-field__label">密码</text>
+          <view class="login-pwd-wrap">
+            <input class="p3-field__input login-pwd-input" value="{{password}}" aria-label="密码" placeholder-class="p3-field__placeholder" password="{{!showPassword}}" placeholder="请输入密码" bindinput="onPasswordInput" />
+            <button class="login-pwd-toggle" data-field="showPassword" aria-label="{{showPassword ? '隐藏密码' : '显示密码'}}" bindtap="togglePasswordVisibility">{{showPassword ? '隐藏' : '显示'}}</button>
+          </view>
+        </view>
+        <text wx:if="{{message}}" class="p3-form-message p3-form-message--{{status}}" aria-live="polite">{{message}}</text>
+        <button class="p3-btn {{wechatAvailable ? 'p3-btn--secondary' : 'p3-btn--primary'}} primary-action" loading="{{loading}}" disabled="{{loading || wechatLoading || phoneLoading}}" bindtap="submitLogin">登录</button>
       </view>
-      <view class="p3-field">
-        <text class="p3-field__label">密码</text>
-        <input class="p3-field__input" value="{{password}}" aria-label="密码" placeholder-class="p3-field__placeholder" password placeholder="请输入密码" bindinput="onPasswordInput" />
-      </view>
-      <text wx:if="{{message}}" class="p3-form-message p3-form-message--{{status}}" aria-live="polite">{{message}}</text>
-      <button class="p3-btn {{wechatAvailable ? 'p3-btn--secondary' : 'p3-btn--primary'}} primary-action" loading="{{loading}}" disabled="{{loading || wechatLoading || phoneLoading}}" bindtap="submitLogin">登录</button>
+      <text wx:if="{{wechatAvailable && !passwordFormOpen && message}}" class="p3-form-message p3-form-message--{{status}}" aria-live="polite">{{message}}</text>
       <button class="p3-btn p3-btn--quiet" bindtap="goRegister">注册新账号</button>
     </view>
   </block>

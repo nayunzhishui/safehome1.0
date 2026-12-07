@@ -1,7 +1,13 @@
 <view class="deep-report">
-  <view class="deep-report__preface">
-    <text class="deep-report__notice">这是你近期的记录回看与模式整理，用来帮自己看清规律，不构成医学判断或疗效证明，也不能代替线下就医。</text>
-    <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况，查看安全指引</button>
+  <!-- 高风险或安全承接态：页顶置顶现实支持，严禁任何装饰 -->
+  <view
+    wx:if="{{(reportView && reportView.showSupportFirst) || (preview && preview.show_support_first) || commerceSuppressed}}"
+    class="deep-report__section deep-report__section--support"
+    role="alert"
+  >
+    <view class="deep-report__h deep-report__h--risk">先照顾好眼前的安全与稳定</view>
+    <view class="deep-report__body">{{(reportView && reportView.supportMessage) || '近期记录里有需要优先照顾自己的信号。先联系身边可信的人或官方求助渠道，找规律可以以后再看。'}}</view>
+    <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
   </view>
 
   <!-- 永不清零 3/7 次解锁进度卡 -->
@@ -20,13 +26,7 @@
   <block wx:if="{{reportView}}">
     <view class="deep-report__meta-row">
       <text wx:if="{{reportView.windowText}}" class="deep-report__window">回看时段：{{reportView.windowText}}</text>
-      <text wx:if="{{reportView.permanentlyReadable}}" class="deep-report__perm">已购快照，永久可读</text>
-    </view>
-
-    <view wx:if="{{reportView.showSupportFirst}}" class="deep-report__section deep-report__section--support" role="alert">
-      <view class="deep-report__h deep-report__h--risk">先照顾好眼前的安全与稳定</view>
-      <view class="deep-report__body">{{reportView.supportMessage}}</view>
-      <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
+      <text wx:if="{{reportView.permanentlyReadable}}" class="deep-report__perm">已存快照，永久可读</text>
     </view>
 
     <!-- 4 模块结构化《个人养育压力模式图谱》（Swiss Editorial 排版，零编号堆砌与内部码） -->
@@ -81,6 +81,7 @@
             <text class="deep-report__row-meta">{{item.dropText}}</text>
           </view>
           <view wx:for="{{reportView.patternMap.alreadyDoingWell}}" wx:key="*this" class="deep-report__strength">
+            <text class="deep-report__strength-kicker">你已经做到的保护力量</text>
             <text class="deep-report__body">{{item}}</text>
           </view>
         </view>
@@ -126,7 +127,10 @@
       </view>
       <view wx:for="{{reportView.ownWordGroups}}" wx:key="scene" class="deep-report__quote-group">
         <text class="deep-report__quote-scene">{{item.scene}}</text>
-        <text wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="deep-report__quote">“{{line}}”</text>
+        <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="deep-report__quote">
+          <text class="deep-report__quote-mark" aria-hidden="true">“</text>
+          <text class="deep-report__quote-text">{{line}}</text>
+        </view>
       </view>
     </view>
 
@@ -137,12 +141,6 @@
   </block>
 
   <block wx:elif="{{preview}}">
-    <view wx:if="{{preview.show_support_first || commerceSuppressed}}" class="deep-report__section deep-report__section--support" role="alert">
-      <view class="deep-report__h deep-report__h--risk">先照顾好自己</view>
-      <view class="deep-report__body">近期记录里有需要优先照顾自己的信号。先联系身边可信的人或官方求助渠道，找规律可以以后再看。</view>
-      <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
-    </view>
-
     <view wx:if="{{!preview.eligible}}" class="deep-report__section">
       <view class="deep-report__sheet deep-report__sheet--pad">
         <view class="deep-report__h">记录还在慢慢积累</view>
@@ -171,10 +169,10 @@
     </block>
   </block>
 
-  <!-- 已购历史图谱快照列表（永久可读，不因权益结束消失） -->
-  <view wx:if="{{historySnapshots.length}}" class="deep-report__section" aria-label="已购历史图谱快照">
+  <!-- 历史图谱快照列表（永久可读，不因权益结束消失） -->
+  <view wx:if="{{historySnapshots.length}}" class="deep-report__section" aria-label="历史图谱快照">
     <view class="deep-report__head">
-      <text class="deep-report__h">已购历史图谱快照（永久可读）</text>
+      <text class="deep-report__h">历史图谱快照（永久可读）</text>
     </view>
     <view class="deep-report__sheet">
       <button
@@ -191,6 +189,15 @@
         <text class="deep-report__snap-action">查看</text>
       </button>
     </view>
+  </view>
+
+  <!-- 常规低风险态：免责声明与安全指引沉底，避免顶部红色条打断阅读 -->
+  <view
+    wx:if="{{!((reportView && reportView.showSupportFirst) || (preview && preview.show_support_first) || commerceSuppressed)}}"
+    class="deep-report__preface"
+  >
+    <text class="deep-report__notice">这是你近期的记录回看与模式整理，用来帮自己看清规律，不构成医学判断或疗效证明，也不能代替线下就医。</text>
+    <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况，查看安全指引 ›</button>
   </view>
 
   <canvas type="2d" id="deepReportShareCanvas" class="deep-report__canvas" style="width:640px;height:{{shareCanvasHeight}}px;" aria-hidden="true"></canvas>

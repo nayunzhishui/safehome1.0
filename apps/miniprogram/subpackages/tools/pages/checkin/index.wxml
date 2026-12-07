@@ -7,18 +7,25 @@
   <view class="checkin-card">
     <text class="checkin-card__kicker">本次练习</text>
     <text class="checkin-card__title">{{cardTitle}}</text>
-    <text class="checkin-card__body">记录这次尝试和练习前后的感受变化即可。</text>
+    <text class="checkin-card__body">10 秒滑一下前后强度即可，不需要每次写长篇复盘。</text>
   </view>
 
   <view class="checkin-section">
     <view class="checkin-slider">
-      <text class="checkin-slider__label">练习前情绪强度 {{beforeText}}</text>
+      <text class="checkin-slider__label checkin-nums">练习前情绪强度 {{beforeText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionBefore}}" unset="{{!beforeSet}}" aria-label="练习前情绪强度" bind:change="onEmotionBeforeChange" />
     </view>
     <view class="checkin-slider">
-      <text class="checkin-slider__label">练习后情绪强度 {{afterText}}</text>
+      <text class="checkin-slider__label checkin-nums">练习后情绪强度 {{afterText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionAfter}}" unset="{{!afterSet}}" aria-label="练习后情绪强度" bind:change="onEmotionAfterChange" />
     </view>
+
+    <!-- 实时降温徽章（无 middot，等宽数字） -->
+    <view wx:if="{{showCoolingBadge}}" class="checkin-cooling checkin-cooling--{{coolingBadgeTone}}" role="status" aria-live="polite">
+      <view class="checkin-cooling__dot" aria-hidden="true"></view>
+      <text class="checkin-cooling__text">{{coolingBadgeText}}</text>
+    </view>
+
     <view wx:if="{{afterSet && emotionAfter >= 8}}" class="p3-notice p3-notice--warm" role="status">
       <text class="p3-notice__title">此刻紧绷程度偏高，先停一停</text>
       <text class="p3-notice__body">不用勉强继续写完，先放下手机缓一口气；如果需要现实支持，可以随时查看官方求助资源。</text>
@@ -40,17 +47,28 @@
     </view>
   </view>
 
-  <view class="p3-field">
-    <text class="p3-field__label">需要暂停的原因（可选）</text>
-    <input class="p3-field__input" aria-label="暂停原因，可选" placeholder-class="p3-field__placeholder" value="{{skipReason}}" placeholder="例如：今天太累，先暂停一下。" bindinput="onSkipReasonInput" />
-  </view>
+  <!-- 按需展开「补充一句复盘 / 记下暂停原因（可选）」，回归 10 秒轻打卡体验 -->
+  <view class="checkin-notes-fold">
+    <button class="checkin-notes-fold__head" aria-expanded="{{notesOpen}}" bindtap="toggleNotes">
+      <view class="checkin-notes-fold__copy">
+        <text class="checkin-notes-fold__title">补充一句复盘 / 记下暂停原因（可选）</text>
+        <text class="checkin-notes-fold__hint">{{reflection || skipReason ? '已填写内容，点击可折叠或修改' : '不填也能直接保存这次练习'}}</text>
+      </view>
+      <view class="checkin-notes-fold__chevron {{notesOpen ? 'checkin-notes-fold__chevron--open' : ''}}" aria-hidden="true">
+        <p3-icon name="chevron-down" size="20" tone="muted" />
+      </view>
+    </button>
 
-  <view class="checkin-section">
-    <text class="checkin-label">练习复盘</text>
-    <text class="checkin-prompts">{{reflectionPromptsText}}</text>
-    <view class="p3-field">
-      <text class="p3-field__label">写几句就好</text>
-      <textarea class="p3-field__input p3-field__input--multi" aria-label="练习复盘" placeholder-class="p3-field__placeholder" value="{{reflection}}" placeholder="例如：这次我先停了一下，说话慢了一点。下次想先从少说一句开始。" bindinput="onReflectionInput" />
+    <view wx:if="{{notesOpen}}" class="checkin-notes-fold__body">
+      <view class="p3-field">
+        <text class="p3-field__label">练习复盘（可选）</text>
+        <text class="checkin-prompts">{{reflectionPromptsText}}</text>
+        <textarea class="p3-field__input p3-field__input--multi" aria-label="练习复盘" placeholder-class="p3-field__placeholder" value="{{reflection}}" placeholder="例如：这次我先停了一下，说话慢了一点。下次想先从少说一句开始。" bindinput="onReflectionInput" />
+      </view>
+      <view class="p3-field">
+        <text class="p3-field__label">如果中途暂停了，记下原因（可选）</text>
+        <input class="p3-field__input" aria-label="暂停原因，可选" placeholder-class="p3-field__placeholder" value="{{skipReason}}" placeholder="例如：今天太累，先暂停一下。" bindinput="onSkipReasonInput" />
+      </view>
     </view>
   </view>
 

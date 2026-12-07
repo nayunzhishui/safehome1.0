@@ -3,10 +3,15 @@
     <view wx:if="{{hero.offset > 0}}" class="profile-hero__sky" style="height: {{hero.offset}}px;" aria-hidden="true"></view>
     <image class="profile-hero__art" src="/assets/art/tab-hero.svg" style="top: {{hero.offset}}px;" aria-hidden="true" />
     <view class="profile-hero__user" style="top: {{hero.top}}px;">
-      <button wx:if="{{loggedIn}}" class="profile-hero__avatar" aria-label="设置头像和昵称" bindtap="openProfileSheet">
-        <image wx:if="{{user.avatarPath}}" class="profile-hero__avatar-image" src="{{user.avatarPath}}" mode="aspectFill" aria-hidden="true" />
-        <p3-icon wx:else name="person" size="30" tone="primary" />
-      </button>
+      <view wx:if="{{loggedIn}}" class="profile-hero__avatar-wrap">
+        <button class="profile-hero__avatar" aria-label="设置头像和昵称" bindtap="openProfileSheet">
+          <image wx:if="{{user.avatarPath}}" class="profile-hero__avatar-image" src="{{user.avatarPath}}" mode="aspectFill" aria-hidden="true" />
+          <p3-icon wx:else name="person" size="30" tone="primary" />
+        </button>
+        <view class="profile-hero__edit-badge" aria-hidden="true">
+          <p3-icon name="pen" size="20" tone="primary" />
+        </view>
+      </view>
       <view wx:else class="profile-hero__avatar" aria-hidden="true">
         <p3-icon name="person" size="30" tone="primary" />
       </view>
@@ -18,69 +23,19 @@
   </view>
 
   <view class="profile-content">
-    <view class="p3-card profile-pattern" aria-label="个人养育压力模式图谱进度">
-      <view class="profile-pattern__head">
-        <text class="profile-pattern__title">个人养育压力模式图谱</text>
-        <status-pill label="{{patternProgress.stageLabel}}" tone="info" />
+    <!-- 仅当账号正处于 7 天注销冷静期中时，顶置撤销提醒条；常规 7 天注销收口至「隐私说明与账号注销」页 -->
+    <view wx:if="{{loggedIn && selfDelete && selfDelete.coolingOff}}" class="profile-cooling-alert" role="alert" aria-label="账号注销冷静期提醒">
+      <view class="profile-cooling-alert__head">
+        <p3-icon name="alert" size="20" tone="warm" />
+        <text class="profile-cooling-alert__title">账号正处于 7 天注销冷静期</text>
       </view>
-      <text class="profile-pattern__summary">{{patternProgress.summaryText}}</text>
-      <view class="profile-pattern__track" aria-hidden="true">
-        <view class="profile-pattern__fill" style="width: {{patternProgress.percent}}%;"></view>
-      </view>
-      <button class="p3-btn p3-btn--secondary" bindtap="openPatternMap">查看图谱与本周复盘</button>
-    </view>
-
-    <view wx:if="{{!loggedIn}}" class="p3-card profile-account" aria-label="登录">
-      <text class="profile-account__title">登录后保存你的记录</text>
-      <text class="profile-account__body">记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
-      <view class="profile-account__actions">
-        <button class="p3-btn p3-btn--primary" bindtap="goLogin">去登录</button>
-        <button class="p3-btn p3-btn--secondary" bindtap="goRegister">注册账号</button>
-      </view>
-    </view>
-    <view wx:else class="p3-card profile-account" aria-label="登录方式">
-      <text class="profile-account__title">{{identityStatus ? '登录方式' : '账号已连接'}}</text>
-      <text wx:if="{{!identityStatus}}" class="profile-account__body">你的记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
-      <block wx:else>
-        <text class="profile-account__note">只显示连接状态，不显示身份值</text>
-        <view class="profile-identity">
-          <view class="profile-identity__row">
-            <text class="profile-identity__label">微信登录</text>
-            <text class="profile-identity__state">{{identityStatus.identities.wechat.state === 'unbound' ? '未连接' : '已连接'}}</text>
-            <button wx:if="{{identityStatus.identities.wechat.can_unbind}}" class="profile-identity__action" data-identity="wechat" bindtap="requestIdentityUnbind" disabled="{{identityBusy}}">撤销</button>
-          </view>
-          <view class="profile-identity__divider"></view>
-          <view class="profile-identity__row">
-            <text class="profile-identity__label">手机号登录</text>
-            <text class="profile-identity__state">{{identityStatus.identities.phone.state === 'unbound' ? '未连接' : '已连接'}}</text>
-            <button wx:if="{{identityStatus.identities.phone.can_unbind}}" class="profile-identity__action" data-identity="phone" bindtap="requestIdentityUnbind" disabled="{{identityBusy}}">撤销</button>
-          </view>
-        </view>
-        <text class="profile-account__boundary">撤销登录方式会退出所有设备，但不会删除你的记录。</text>
-      </block>
-      <button class="p3-btn p3-btn--secondary profile-account__logout" bindtap="doLogout" loading="{{logoutBusy}}" disabled="{{logoutBusy}}">退出登录</button>
-
-      <!-- 2C 7 天冷静期自助注销（冷静期内可随时撤销） -->
-      <view class="profile-self-delete" role="region" aria-label="账号自助注销与7天冷静期">
-        <block wx:if="{{selfDelete && selfDelete.coolingOff}}">
-          <text class="profile-self-delete__title">账号注销冷静期中</text>
-          <text class="profile-self-delete__desc">计划生效日期：{{selfDelete.scheduledDate || '7 天后'}}。冷静期内可随时撤销申请，全部记录将完整保留。</text>
-          <button
-            class="p3-btn p3-btn--secondary profile-self-delete__btn"
-            loading="{{selfDeleteBusy}}"
-            disabled="{{selfDeleteBusy}}"
-            bindtap="cancelSelfDelete"
-          >撤销注销申请</button>
-        </block>
-        <block wx:else>
-          <text class="profile-self-delete__desc">如需彻底注销账号与个人数据，可自助提交申请，享有 7 天冷静期且随时可撤。</text>
-          <button
-            class="profile-self-delete__link"
-            disabled="{{selfDeleteBusy}}"
-            bindtap="requestSelfDelete"
-          >自助申请注销账号（7 天冷静期）</button>
-        </block>
-      </view>
+      <text class="profile-cooling-alert__desc">计划生效日期：{{selfDelete.scheduledDate || '7 天后'}}。冷静期内随时可撤销申请，全部历史记录将完整保留。</text>
+      <button
+        class="p3-btn p3-btn--secondary profile-cooling-alert__btn"
+        loading="{{selfDeleteBusy}}"
+        disabled="{{selfDeleteBusy}}"
+        bindtap="cancelSelfDelete"
+      >撤销注销申请</button>
     </view>
 
     <view wx:if="{{dataClaim}}" class="p3-card profile-claim" aria-label="找回本机试用记录">
@@ -97,6 +52,28 @@
       </view>
     </view>
 
+    <view wx:if="{{!loggedIn}}" class="p3-card profile-account" aria-label="登录">
+      <text class="profile-account__title">登录后保存你的记录</text>
+      <text class="profile-account__body">记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
+      <view class="profile-account__actions">
+        <button class="p3-btn p3-btn--primary" bindtap="goLogin">去登录</button>
+        <button class="p3-btn p3-btn--secondary" bindtap="goRegister">注册账号</button>
+      </view>
+    </view>
+
+    <view class="p3-card profile-pattern" aria-label="个人养育压力模式图谱进度">
+      <view class="profile-pattern__head">
+        <text class="profile-pattern__title">个人养育压力模式图谱</text>
+        <status-pill label="{{patternProgress.stageLabel}}" tone="info" />
+      </view>
+      <text class="profile-pattern__summary">{{patternProgress.summaryText}}</text>
+      <view class="profile-pattern__track" aria-hidden="true">
+        <view class="profile-pattern__fill" style="width: {{patternProgress.percent}}%;"></view>
+      </view>
+      <button class="p3-btn p3-btn--secondary" bindtap="openPatternMap">查看图谱与本周复盘</button>
+    </view>
+
+    <!-- 我的记录与档案（提至模式图谱紧下方） / 紧急现实帮助 / 设置与说明 -->
     <view wx:for="{{entryGroups}}" wx:for-item="group" wx:key="key" class="profile-section">
       <p3-section-header title="{{group.title}}" subtitle="{{group.subtitle}}" />
       <view class="p3-group {{group.tone === 'warm' ? 'p3-group--warm' : ''}}">
@@ -111,9 +88,16 @@
         >
           <view class="profile-list-row {{group.tone === 'warm' ? 'profile-list-row--warm' : ''}}">
             <view class="profile-list-row__main">
+              <view wx:if="{{item.icon}}" class="profile-list-row__icon" aria-hidden="true">
+                <p3-icon name="{{item.icon}}" size="20" tone="primary" />
+              </view>
               <view class="profile-list-row__text">
                 <text class="profile-list-row__title">{{item.title}}</text>
                 <text wx:if="{{group.showSubtitles && item.subtitle}}" class="profile-list-row__subtitle">{{item.subtitle}}</text>
+              </view>
+              <view wx:if="{{item.isMessages && unreadMessagesCount > 0}}" class="profile-unread-badge" aria-label="{{unreadMessagesCount}} 条未读消息">
+                <view class="profile-unread-badge__dot" aria-hidden="true"></view>
+                <text class="profile-unread-badge__num">{{unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}}</text>
               </view>
               <view class="profile-list-row__chevron" aria-hidden="true">
                 <p3-icon name="chevron-right" size="18" tone="{{group.tone === 'warm' ? 'warm' : 'muted'}}" />
@@ -122,6 +106,33 @@
             <view wx:if="{{index < group.entries.length - 1}}" class="profile-list-row__divider"></view>
           </view>
         </button>
+      </view>
+    </view>
+
+    <!-- 孤立沉底的账号管理区：登录方式与退出登录（避免阻挡档案日常入口） -->
+    <view wx:if="{{loggedIn}}" class="profile-section" aria-label="账号管理">
+      <p3-section-header title="账号管理" subtitle="管理登录方式或安全退出当前设备" />
+      <view class="p3-card profile-account">
+        <text class="profile-account__subhead">{{identityStatus ? '已连接的登录方式' : '账号已连接'}}</text>
+        <text wx:if="{{!identityStatus}}" class="profile-account__body">你的记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
+        <block wx:else>
+          <text class="profile-account__note">只显示连接状态，不显示身份值</text>
+          <view class="profile-identity">
+            <view class="profile-identity__row">
+              <text class="profile-identity__label">微信登录</text>
+              <text class="profile-identity__state">{{identityStatus.identities.wechat.state === 'unbound' ? '未连接' : '已连接'}}</text>
+              <button wx:if="{{identityStatus.identities.wechat.can_unbind}}" class="profile-identity__action" data-identity="wechat" bindtap="requestIdentityUnbind" disabled="{{identityBusy}}">撤销</button>
+            </view>
+            <view class="profile-identity__divider"></view>
+            <view class="profile-identity__row">
+              <text class="profile-identity__label">手机号登录</text>
+              <text class="profile-identity__state">{{identityStatus.identities.phone.state === 'unbound' ? '未连接' : '已连接'}}</text>
+              <button wx:if="{{identityStatus.identities.phone.can_unbind}}" class="profile-identity__action" data-identity="phone" bindtap="requestIdentityUnbind" disabled="{{identityBusy}}">撤销</button>
+            </view>
+          </view>
+          <text class="profile-account__boundary">撤销登录方式会退出所有设备，但不会删除你的记录；如需注销账号请前往上方「隐私说明与账号注销」。</text>
+        </block>
+        <button class="p3-btn p3-btn--secondary profile-account__logout" bindtap="doLogout" loading="{{logoutBusy}}" disabled="{{logoutBusy}}">退出登录</button>
       </view>
     </view>
   </view>

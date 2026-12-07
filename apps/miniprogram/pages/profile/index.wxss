@@ -1,4 +1,4 @@
-/* 我的（Figma 643:932）：竹林 hero + 头像与衬线昵称；登录卡（未登录时唯一实心按钮）；四个 GroupRow 分组；研究者登录。 */
+/* Tab 3「档案」：青瓷水彩山水竹影头饰、可编辑头像微标、44rpx 衬线昵称、我的记录与档案置前（7 枚青瓷微图标 + 未读角标）、账号管理沉底。 */
 page {
   background: var(--p3-paper);
 }
@@ -29,6 +29,7 @@ page {
   left: 0;
   width: 100%;
   height: 190px;
+  mix-blend-mode: multiply;
 }
 
 .profile-hero__user {
@@ -36,8 +37,15 @@ page {
   left: 48rpx;
   right: 48rpx;
   display: flex;
-  align-items: flex-start;
-  gap: 32rpx;
+  align-items: center;
+  gap: 30rpx;
+}
+
+.profile-hero__avatar-wrap {
+  position: relative;
+  width: 128rpx;
+  height: 128rpx;
+  flex: 0 0 auto;
 }
 
 .profile-hero__avatar {
@@ -48,11 +56,11 @@ page {
   height: 128rpx;
   flex: 0 0 auto;
   border-radius: 50%;
-  border: 2rpx solid var(--p3-hairline);
+  border: 2rpx solid var(--p3-celadon-line);
   background: var(--p3-surface);
+  box-shadow: var(--p3-shadow-soft);
 }
 
-/* 登录后头像可点，用来设置微信头像和昵称；图片裁成圆形铺满。 */
 button.profile-hero__avatar {
   min-height: 128rpx;
   padding: 0;
@@ -64,6 +72,22 @@ button.profile-hero__avatar {
   height: 100%;
 }
 
+.profile-hero__edit-badge {
+  position: absolute;
+  right: -4rpx;
+  bottom: -4rpx;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-celadon-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--p3-shadow-soft);
+  pointer-events: none;
+}
+
 .profile-hero__copy {
   flex: 1 0 0;
   min-width: 0;
@@ -72,15 +96,14 @@ button.profile-hero__avatar {
   align-items: flex-start;
 }
 
-/* 昵称可能是用户自己填的，用系统衬线，避免一行里混用子集字体。 */
+/* 昵称采用 44rpx 衬线体 */
 .profile-hero__name {
   display: block;
   max-width: 100%;
-  margin-top: 4rpx;
   color: var(--p3-ink);
   font-family: var(--p3-font-serif-open);
-  font-size: 48rpx;
-  line-height: 64rpx;
+  font-size: 44rpx;
+  line-height: 58rpx;
   font-weight: 500;
   letter-spacing: 1rpx;
   white-space: nowrap;
@@ -94,20 +117,65 @@ button.profile-hero__avatar {
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .profile-content {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
-  padding: 16rpx var(--p3-page-x) 56rpx;
+  gap: 44rpx;
+  padding: 16rpx var(--p3-page-x) 64rpx;
+}
+
+/* 7 天注销冷静期顶置提醒条（仅冷静期中出现） */
+.profile-cooling-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-warm-soft);
+  border: 1rpx solid var(--p3-warm-line);
+}
+
+.profile-cooling-alert__head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.profile-cooling-alert__title {
+  color: var(--p3-warm-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.profile-cooling-alert__desc {
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 42rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-cooling-alert__btn {
+  min-height: 88rpx;
+  background: var(--p3-surface);
 }
 
 .profile-account__title {
   display: block;
   color: var(--p3-ink);
-  font-size: 40rpx;
-  line-height: 56rpx;
+  font-size: 36rpx;
+  line-height: 50rpx;
+  font-weight: 500;
+}
+
+.profile-account__subhead {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
   font-weight: 500;
 }
 
@@ -143,9 +211,10 @@ button.profile-hero__avatar {
 .profile-identity {
   display: flex;
   flex-direction: column;
-  padding: 0 28rpx;
-  border-radius: 32rpx;
+  padding: 0 24rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .profile-identity__row {
@@ -183,7 +252,7 @@ button.profile-hero__avatar {
 }
 
 .profile-identity__divider {
-  height: 2rpx;
+  height: 1rpx;
   background: var(--p3-hairline);
 }
 
@@ -195,11 +264,12 @@ button.profile-hero__avatar {
 
 .profile-claim__module {
   padding: 4rpx 20rpx;
-  border-radius: 10rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-mist);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .profile-section {
@@ -230,8 +300,8 @@ button.profile-hero__avatar {
 
 .profile-pattern__title {
   color: var(--p3-ink);
-  font-size: 34rpx;
-  line-height: 48rpx;
+  font-size: 32rpx;
+  line-height: 46rpx;
   font-weight: 500;
 }
 
@@ -239,59 +309,21 @@ button.profile-hero__avatar {
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .profile-pattern__track {
   width: 100%;
   height: 14rpx;
-  border-radius: 8rpx;
-  background: var(--p3-hairline);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-paper-warm);
   overflow: hidden;
 }
 
 .profile-pattern__fill {
   height: 100%;
-  border-radius: 8rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
-}
-
-.profile-self-delete {
-  margin-top: 16rpx;
-  padding-top: 20rpx;
-  border-top: 2rpx solid var(--p3-hairline);
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.profile-self-delete__title {
-  color: var(--p3-warm-ink);
-  font-size: 28rpx;
-  line-height: 42rpx;
-  font-weight: 500;
-}
-
-.profile-self-delete__desc {
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 40rpx;
-}
-
-.profile-self-delete__btn {
-  min-height: 88rpx;
-}
-
-.profile-self-delete__link {
-  align-self: flex-start;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--p3-risk-ink);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  display: inline-flex;
-  align-items: center;
 }
 
 .profile-list-row {
@@ -303,8 +335,20 @@ button.profile-hero__avatar {
 .profile-list-row__main {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 20rpx;
   padding: 24rpx 0;
+}
+
+.profile-list-row__icon {
+  flex: 0 0 auto;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .profile-list-row__text {
@@ -318,8 +362,8 @@ button.profile-hero__avatar {
 .profile-list-row__title {
   display: block;
   color: var(--p3-ink);
-  font-size: 32rpx;
-  line-height: 46rpx;
+  font-size: 30rpx;
+  line-height: 44rpx;
   font-weight: 500;
 }
 
@@ -335,14 +379,40 @@ button.profile-hero__avatar {
   color: var(--p3-warm-ink);
 }
 
+.profile-unread-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-soft);
+  border: 1rpx solid var(--p3-celadon-line);
+}
+
+.profile-unread-badge__dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+}
+
+.profile-unread-badge__num {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 34rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .profile-list-row__chevron {
   display: flex;
   flex: 0 0 auto;
-  opacity: 0.6;
+  opacity: 0.65;
 }
 
 .profile-list-row__divider {
-  height: 2rpx;
+  height: 1rpx;
   background: var(--p3-hairline);
 }
 

@@ -5,6 +5,14 @@ const safetyState = require("../../../../utils/safetyState");
 
 const api = createSafeHomeApi();
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
 function safeDecode(raw) {
   if (!raw) return "";
   try {
@@ -26,17 +34,13 @@ function readStorageSafe(key, fallback = "") {
 function writeStorageSafe(key, value) {
   try {
     wx.setStorageSync(key, value);
-  } catch (error) {
-    // 忽略本机存储限额异常
-  }
+  } catch (error) {}
 }
 
 function removeStorageSafe(key) {
   try {
     wx.removeStorageSync(key);
-  } catch (error) {
-    // 忽略本机存储清理异常
-  }
+  } catch (error) {}
 }
 
 const RESEARCH_ROLES = ["researcher", "supervisor", "admin"];
@@ -77,9 +81,9 @@ function completedSessionNos(entries) {
     .map((item) => Number(item.session_no)))];
 }
 
-// Rough, non-clinical cue to pause: a high rating after writing, or a clear rise from the start.
 function distressNoticeText(before, after) {
   if (after >= 8) return "现在的不适程度比较高。可以先停在这里，不用继续写；如果需要，请联系身边可信任的人，或查看求助资源。";
+  if (after >= 7) return "写完后仍有些紧绷。请放慢呼吸，随时可以暂停并查看求助资源。";
   if (after - before >= 3) return "写完后比开始时更难受了。可以先停一停，做点让自己放松的事；如果需要，请联系身边可信任的人，或查看求助资源。";
   return "";
 }
@@ -92,7 +96,6 @@ function minutesText(sessions) {
   return low === high ? `${low}` : `${low}–${high}`;
 }
 
-// 已提交记录按“10月8日”显示（Figma 666:2991）；解析失败时退回原始日期。
 function shortDateText(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ""));
   if (!match) return String(value || "").slice(0, 10);
@@ -125,7 +128,15 @@ function formatProgram(program) {
 
 Page({
   isDraftOwner() { return !!this._draftOwner && String((readStorageSafe("auth_user", null) || {}).id || "") === this._draftOwner; },
-  onUnload() { this._consentDisposed = true; finishServiceConsent(this, false); },
+  onUnload() {
+    this._consentDisposed = true;
+    if (this._draftTimer) {
+      clearTimeout(this._draftTimer);
+      this._draftTimer = null;
+    }
+    this.flushDraftSilently();
+    finishServiceConsent(this, false);
+  },
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
   returnToPrivacyHome() {
     wx.switchTab({
@@ -145,7 +156,13 @@ Page({
     program: null,
     sessions: [],
     selectedSession: null,
+    prefaceOpen: true,
+    researchCardOpen: false,
+    notesOpen: false,
+    evidenceOpen: false,
+    stepCheckedMap: {},
     draftText: "",
+    draftSaveText: "草稿将自动保存在本机，点击正式提交后才会上传",
     reflectionAnswers: {},
     submittedEntries: [],
     completedNos: [],
@@ -168,18 +185,27 @@ Page({
 
   onLoad(query = {}) {
     this._entryOptions = query;
+    this._userToggledPreface = false;
     if (query.preview === "1") { this.setData({ serviceReady: true }); return this.loadAfterConsent(query); }
     return beginServiceEntry(this, api, "program", query, "/subpackages/tools/pages/program-detail/index");
   },
   onShow() {
     this._hidden = false;
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ submittedEntries: [], completedNos: [], progressText: "", draftText: "", reflectionAnswers: {}, participationStatus: "completed", statusNote: "", analysisConsent: false, distressBefore: 5, distressAfter: 5, distressNotice: "", adverseResponse: false, successMessage: "", safetyMessage: "", serviceReady: false, submitting: false });
+      this.setData({
+        submittedEntries: [], completedNos: [], progressText: "", draftText: "", reflectionAnswers: {},
+        stepCheckedMap: {}, participationStatus: "completed", statusNote: "", analysisConsent: false,
+        distressBefore: 5, distressAfter: 5, distressNotice: "", adverseResponse: false,
+        successMessage: "", safetyMessage: "", serviceReady: false, submitting: false,
+      });
       return this.onLoad(this._entryOptions || {});
     }
     if (this.data.loading && this.data.programId) this.loadProgram(this.data.programId);
   },
-  onHide() { this._hidden = true; },
+  onHide() {
+    this._hidden = true;
+    this.flushDraftSilently();
+  },
 
   loadAfterConsent(query) {
     this._draftOwner = String((readStorageSafe("auth_user", null) || {}).id || "");
@@ -211,11 +237,18 @@ Page({
           (item) => Number(item.session_no) === Number(this.data.requestedSessionNo),
         ) || rawSessions[0] || null;
         const sessions = markActiveSessions(rawSessions, selectedSession, this.data.completedNos);
+        const shouldFoldPreface = Boolean(
+          (selectedSession && Number(selectedSession.session_no) >= 2)
+          || this.data.completedNos.length > 0
+          || this.data.previewMode,
+        );
         this.setData(
           {
             program,
             sessions,
             selectedSession,
+            prefaceOpen: this._userToggledPreface ? this.data.prefaceOpen : !shouldFoldPreface,
+            stepCheckedMap: {},
             loading: false,
           },
           () => {
@@ -238,15 +271,47 @@ Page({
     this.loadProgram(this.data.programId);
   },
 
+  togglePreface() {
+    vibrateLight();
+    this._userToggledPreface = true;
+    this.setData({ prefaceOpen: !this.data.prefaceOpen });
+  },
+
+  toggleResearchCard() {
+    vibrateLight();
+    this.setData({ researchCardOpen: !this.data.researchCardOpen });
+  },
+
+  toggleNotes() {
+    vibrateLight();
+    this.setData({ notesOpen: !this.data.notesOpen });
+  },
+
+  toggleEvidence() {
+    vibrateLight();
+    this.setData({ evidenceOpen: !this.data.evidenceOpen });
+  },
+
+  toggleStepCheck(event) {
+    const idx = Number(event.currentTarget.dataset.index);
+    if (!Number.isFinite(idx)) return;
+    vibrateLight();
+    const current = Boolean(this.data.stepCheckedMap && this.data.stepCheckedMap[idx]);
+    this.setData({ [`stepCheckedMap.${idx}`]: !current });
+  },
+
   selectSession(event) {
     const sessionNo = Number(event.currentTarget.dataset.sessionNo);
     const selectedSession = (this.data.sessions || []).find((item) => Number(item.session_no) === sessionNo);
-    if (!selectedSession) {
-      return;
-    }
+    if (!selectedSession) return;
+    vibrateLight();
+    this.flushDraftSilently();
+    const shouldFoldPreface = Number(selectedSession.session_no) >= 2 || this.data.completedNos.length > 0;
     this.setData({
       selectedSession,
       sessions: markActiveSessions(this.data.sessions, selectedSession, this.data.completedNos),
+      prefaceOpen: this._userToggledPreface ? this.data.prefaceOpen : !shouldFoldPreface,
+      stepCheckedMap: {},
       draftText: "",
       reflectionAnswers: {},
       participationStatus: "completed",
@@ -278,22 +343,55 @@ Page({
   loadDraft() {
     if (this.data.previewMode || !this.isDraftOwner()) return;
     const session = this.data.selectedSession;
-    if (!this.data.programId || !session) {
-      return;
-    }
+    if (!this.data.programId || !session) return;
     const stored = readStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner), "");
     if (stored && typeof stored === "object") {
+      const hasAny = Boolean(String(stored.draftText || "").trim() || Object.values(stored.reflectionAnswers || {}).some((v) => String(v || "").trim()));
       this.setData({
         draftText: stored.draftText || "",
         reflectionAnswers: stored.reflectionAnswers || {},
+        draftSaveText: hasAny ? "已恢复本机草稿，输入时会自动保存" : "草稿将自动保存在本机，点击正式提交后才会上传",
       });
       return;
     }
-    this.setData({ draftText: stored || "", reflectionAnswers: {} });
+    this.setData({
+      draftText: stored || "",
+      reflectionAnswers: {},
+      draftSaveText: stored ? "已恢复本机草稿，输入时会自动保存" : "草稿将自动保存在本机，点击正式提交后才会上传",
+    });
+  },
+
+  flushDraftSilently() {
+    if (this.data.previewMode || !this.isDraftOwner()) return;
+    const session = this.data.selectedSession;
+    if (!this.data.programId || !session) return;
+    const hasContent = Boolean(
+      String(this.data.draftText || "").trim()
+      || Object.values(this.data.reflectionAnswers || {}).some((v) => String(v || "").trim()),
+    );
+    if (!hasContent) return;
+    writeStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner), {
+      draftText: this.data.draftText || "",
+      reflectionAnswers: this.data.reflectionAnswers || {},
+    });
+  },
+
+  scheduleDraftAutoSave() {
+    if (this.data.previewMode || !this.isDraftOwner()) return;
+    if (this._draftTimer) clearTimeout(this._draftTimer);
+    this.setData({ draftSaveText: "草稿自动暂存中..." });
+    this._draftTimer = setTimeout(() => {
+      this._draftTimer = null;
+      if (this._consentDisposed) return;
+      this.flushDraftSilently();
+      this.setData({ draftSaveText: "已自动保存在本机（仅你可见）" });
+    }, 500);
   },
 
   onDraftInput(event) {
-    this.setData({ draftText: event.detail.value, successMessage: "", errorMessage: "" });
+    this.setData({ draftText: event.detail.value, successMessage: "", errorMessage: "" }, () => {
+      this.scheduleDraftAutoSave();
+    });
   },
 
   onReflectionInput(event) {
@@ -302,6 +400,8 @@ Page({
       [`reflectionAnswers.${index}`]: event.detail.value,
       successMessage: "",
       errorMessage: "",
+    }, () => {
+      this.scheduleDraftAutoSave();
     });
   },
 
@@ -314,6 +414,7 @@ Page({
   },
 
   pickParticipation(event) {
+    vibrateLight();
     this.onParticipationChange({ detail: { value: event.currentTarget.dataset.value } });
   },
 
@@ -331,29 +432,29 @@ Page({
     this.setData({ distressAfter, distressNotice: distressNoticeText(this.data.distressBefore, distressAfter) });
   },
 
+  onAdverseSwitchChange(event) {
+    vibrateLight();
+    this.setData({ adverseResponse: Boolean(event && event.detail && event.detail.value) });
+  },
+
   onAdverseResponseChange(event) {
     this.setData({ adverseResponse: !!event.detail.value.length });
   },
 
-  // 点勾选框旁的文字也能切换，和登录页协议勾选一致。
   flipAdverseResponse() {
+    vibrateLight();
     this.setData({ adverseResponse: !this.data.adverseResponse });
   },
 
   flipAnalysisConsent() {
+    vibrateLight();
     this.setData({ analysisConsent: !this.data.analysisConsent });
   },
 
   saveDraft() {
     if (this.data.previewMode || !this.isDraftOwner()) return;
-    const session = this.data.selectedSession;
-    if (!this.data.programId || !session) {
-      return;
-    }
-    writeStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner), {
-      draftText: this.data.draftText || "",
-      reflectionAnswers: this.data.reflectionAnswers || {},
-    });
+    this.flushDraftSilently();
+    this.setData({ draftSaveText: "已保存在本机（仅你可见）" });
     wx.showToast({ title: "已保存在本机", icon: "success" });
   },
 
@@ -368,6 +469,11 @@ Page({
       const items = payload.items || [];
       const completedNos = completedSessionNos(items);
       const total = (this.data.sessions || []).length;
+      const shouldFoldPreface = Boolean(
+        items.length > 0
+        || completedNos.length > 0
+        || (this.data.selectedSession && Number(this.data.selectedSession.session_no) >= 2),
+      );
       this.setData({
         submittedEntries: items.map((item) => ({
           ...item,
@@ -376,6 +482,7 @@ Page({
           statusText: PARTICIPATION_TEXT[item.participation_status] || "已提交",
         })),
         completedNos,
+        prefaceOpen: this._userToggledPreface ? this.data.prefaceOpen : !shouldFoldPreface,
         sessions: markActiveSessions(this.data.sessions, this.data.selectedSession, completedNos),
         progressText: completedNos.length && total ? `已完成 ${completedNos.length} / ${total} 节` : "",
       });
@@ -437,6 +544,7 @@ Page({
       if (this.isDraftOwner()) removeStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner));
       this.setData({
         draftText: "",
+        draftSaveText: "已提交，本机草稿已清除",
         reflectionAnswers: {},
         participationStatus: "completed",
         statusNote: "",

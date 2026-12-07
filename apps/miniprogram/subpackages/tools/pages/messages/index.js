@@ -4,6 +4,16 @@ const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils
 
 const api = createSafeHomeApi();
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {
+    // 忽略不支持震动的环境
+  }
+}
+
 function navigateSafe(url) {
   if (!url || typeof wx.navigateTo !== "function") return;
   wx.navigateTo({
@@ -16,6 +26,17 @@ function navigateSafe(url) {
   });
 }
 
+function isMessageUnread(item) {
+  return Boolean(item && (item.is_unread || item.status === "unread"));
+}
+
+function filterMessages(messages = [], filter = "all") {
+  if (filter === "unread") {
+    return messages.filter((item) => isMessageUnread(item));
+  }
+  return messages;
+}
+
 Page({
   data: {
     loading: true,
@@ -23,7 +44,10 @@ Page({
     errorDiagnostic: null,
     needsLogin: false,
     messages: [],
+    visibleMessages: [],
+    activeFilter: "all",
     unreadCount: 0,
+    markingAllRead: false,
   },
 
   onLoad() {
@@ -38,7 +62,16 @@ Page({
   onShow() {
     this._disposed = false;
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ messages: [], unreadCount: 0, errorMessage: "", errorDiagnostic: null, needsLogin: false });
+      this.setData({
+        messages: [],
+        visibleMessages: [],
+        activeFilter: "all",
+        unreadCount: 0,
+        markingAllRead: false,
+        errorMessage: "",
+        errorDiagnostic: null,
+        needsLogin: false,
+      });
     }
     this.loadMessages();
   },
@@ -54,10 +87,15 @@ Page({
       // the gateway. `page_size` is the canonical equivalent and avoids 502.
       const result = await api.listMessages({ page: 1, page_size: 50 });
       if (!isCurrent()) return;
+      const messages = result.items || [];
+      const unreadCount = typeof result.unread_count === "number"
+        ? result.unread_count
+        : messages.filter(isMessageUnread).length;
       this.setData({
         loading: false,
-        messages: result.items || [],
-        unreadCount: result.unread_count || 0,
+        messages,
+        visibleMessages: filterMessages(messages, this.data.activeFilter),
+        unreadCount,
       });
     } catch (error) {
       if (!isCurrent()) return;
@@ -73,6 +111,43 @@ Page({
         errorDiagnostic: buildErrorDiagnostic(error),
         needsLogin,
       });
+    }
+  },
+
+  switchFilter(event) {
+    const filter = String((event.currentTarget.dataset && event.currentTarget.dataset.filter) || "all");
+    if (filter === this.data.activeFilter || (filter !== "all" && filter !== "unread")) return;
+    vibrateLight();
+    this.setData({
+      activeFilter: filter,
+      visibleMessages: filterMessages(this.data.messages, filter),
+    });
+  },
+
+  async markAllRead() {
+    if (this.data.markingAllRead || this.data.unreadCount <= 0 || this._disposed) return;
+    const session = captureAuthSession();
+    vibrateLight();
+    this.setData({ markingAllRead: true });
+    try {
+      await api.markAllMessagesRead();
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      const updated = (this.data.messages || []).map((item) => ({
+        ...item,
+        is_unread: false,
+        status: item.status === "unread" ? "read" : item.status,
+      }));
+      this.setData({
+        markingAllRead: false,
+        messages: updated,
+        visibleMessages: filterMessages(updated, this.data.activeFilter),
+        unreadCount: 0,
+      });
+      wx.showToast({ title: "已全部标为已读", icon: "success" });
+    } catch (error) {
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      this.setData({ markingAllRead: false });
+      wx.showToast({ title: (error && error.message) || "操作未完成，请稍后再试", icon: "none" });
     }
   },
 

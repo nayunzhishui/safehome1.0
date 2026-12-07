@@ -3,6 +3,7 @@
   "usingComponents": {
     "service-consent": "/components/service-consent/index",
     "page-state": "/components/page-state/index",
+    "p3-icon": "/components/p3-icon/index",
     "p3-intensity-slider": "/components/p3-intensity-slider/index",
     "before-after-badge": "/components/before-after-badge/index"
   }

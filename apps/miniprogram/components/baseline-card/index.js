@@ -1,13 +1,49 @@
-// B3 个人基线：参照物是她自己，不和别人比。见 docs/11_商业化开发/开发框架.md 第 5 节。
+// B3 个人基线：带 0-10 手账标尺轨、个人常见区间色带与中位点，只与自己对照。
+function clampPercent(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  return Math.max(0, Math.min(100, Math.round(num * 10)));
+}
+
+function fmtScore(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return "-";
+  return Number.isInteger(num) ? String(num) : String(Math.round(num * 10) / 10);
+}
+
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
     baseline: { type: Object, value: null }, // GET /api/insights/baseline 的返回
   },
-  data: { waitingText: "" },
+  data: {
+    waitingText: "",
+    medianText: "-",
+    q1Text: "-",
+    q3Text: "-",
+    bandLeft: 0,
+    bandWidth: 0,
+    medianLeft: 50,
+  },
   observers: {
     baseline(value) {
-      if (!value || value.available) {
+      if (!value) {
         this.setData({ waitingText: "" });
+        return;
+      }
+      if (value.available) {
+        const q1Pct = clampPercent(value.q1);
+        const q3Pct = Math.max(q1Pct, clampPercent(value.q3));
+        const medPct = clampPercent(value.median);
+        this.setData({
+          waitingText: "",
+          medianText: fmtScore(value.median),
+          q1Text: fmtScore(value.q1),
+          q3Text: fmtScore(value.q3),
+          bandLeft: q1Pct,
+          bandWidth: Math.max(6, q3Pct - q1Pct),
+          medianLeft: Math.max(2, Math.min(98, medPct)),
+        });
         return;
       }
       const needRecords = Math.max(0, Number(value.need_records) || 0);

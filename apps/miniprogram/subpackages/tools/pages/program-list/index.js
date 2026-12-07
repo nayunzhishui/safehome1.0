@@ -28,10 +28,10 @@ function navigateSafe(url, { fallbackRedirect = false } = {}) {
 }
 
 const FLAGSHIP_WEEKS = [
-  { num: "01", title: "看见耳边裁判", note: "把一次具体疏漏与“我不够好”的自我攻击拆开" },
-  { num: "02", title: "拓宽价值篮子", note: "把自我价值从作业与考分里慢慢松开几格" },
-  { num: "03", title: "留白微实验", note: "挑一件低后果小事，允许自己留一点小瑕疵" },
-  { num: "04", title: "温和修复关系", note: "用三句话真诚修复替代深夜反复自责反刍" },
+  { num: "01", workshop: "referee", title: "看见耳边裁判", note: "把一次具体疏漏与“我不够好”的自我攻击拆开" },
+  { num: "02", workshop: "pie", title: "拓宽价值篮子", note: "把自我价值从作业与考分里慢慢松开几格" },
+  { num: "03", workshop: "experiment", title: "留白微实验", note: "挑一件低后果小事，允许自己留一点小瑕疵" },
+  { num: "04", workshop: "up", title: "温和修复关系", note: "用三句话真诚修复替代深夜反复自责反刍" },
 ];
 
 const STUDENT_PROGRAMS = [
@@ -96,6 +96,11 @@ Page({
 
   openPerfectionismWorkshop() {
     navigateSafe("/pages/training-card/index?mode=perfectionism");
+  },
+
+  openFlagshipWeek(event) {
+    const workshop = String((event.currentTarget.dataset && event.currentTarget.dataset.workshop) || "referee");
+    navigateSafe(`/pages/training-card/index?mode=perfectionism&workshop=${encodeURIComponent(workshop)}`);
   },
 
   toggleStudentSection() {

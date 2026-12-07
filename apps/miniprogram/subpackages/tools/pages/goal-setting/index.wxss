@@ -1,4 +1,4 @@
-/* 本周小目标（Figma 648:1186）：四步竹节编号；选择块；SMART 一句话目标；保存后进入记录。 */
+/* 本周小目标：干净手账序号 + 发丝线分步（彻底清除粗竖条 .goal-step__joint）、Gollwitzer「如果—那么」自动拼句卡与 SMART 一句话目标。 */
 page {
   background: var(--p3-paper);
 }
@@ -6,7 +6,7 @@ page {
 .goal-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 40rpx;
   box-sizing: border-box;
   min-height: 100vh;
   padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
@@ -18,7 +18,7 @@ page {
   display: block;
   color: var(--p3-muted);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 50rpx;
 }
 
 .goal-step {
@@ -28,18 +28,25 @@ page {
   min-width: 0;
 }
 
-.goal-step__head {
-  display: flex;
-  align-items: center;
-  gap: var(--p3-stack);
+.goal-step--divided {
+  padding-top: 32rpx;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
-.goal-step__joint {
-  width: 16rpx;
-  height: 36rpx;
+.goal-step__head {
+  display: flex;
+  align-items: baseline;
+  gap: 16rpx;
+}
+
+.goal-step__idx {
   flex: 0 0 auto;
-  border-radius: 999rpx;
-  background: var(--p3-primary);
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .goal-step__title {
@@ -47,7 +54,7 @@ page {
   min-width: 0;
   color: var(--p3-ink);
   font-size: 32rpx;
-  line-height: 48rpx;
+  line-height: 46rpx;
   font-weight: 500;
 }
 
@@ -55,6 +62,65 @@ page {
   display: flex;
   flex-wrap: wrap;
   gap: var(--p3-tight);
+}
+
+/* Gollwitzer「如果—那么」自动拼句卡 */
+.goal-ifthen-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding: 26rpx 28rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-celadon-wash);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
+.goal-ifthen-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.goal-ifthen-card__kicker {
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.goal-ifthen-card__hint {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.goal-ifthen-card__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96rpx;
+  padding: 18rpx 22rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-celadon-line);
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.goal-ifthen-card__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-primary);
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  font-weight: 500;
 }
 
 .goal-save {

@@ -3,44 +3,74 @@
   <page-state wx:elif="{{errorMessage}}" kind="error" title="成长线索暂时没有读取成功" description="{{errorMessage}}" action-label="重新读取" action-aria-label="重新读取成长线索" bind:action="loadGrowth" />
 
   <block wx:elif="{{growth}}">
-    <view class="growth-tiles" role="tablist" aria-label="成长线索分类">
+    <!-- 规范细线 2 列分段器，释放首屏给趋势与基线 -->
+    <view class="growth-seg" role="tablist" aria-label="成长线索分类">
       <button
         wx:for="{{sectionTabs}}"
         wx:key="key"
-        class="growth-tile {{item.active ? 'growth-tile--active' : ''}}"
+        class="growth-seg__item {{item.active ? 'growth-seg__item--active' : ''}}"
         role="tab"
         aria-selected="{{item.active}}"
         aria-label="查看{{item.label}}，当前{{item.count}}{{item.key === 'assessments' ? '组量表' : '条线索'}}"
         data-key="{{item.key}}"
         bindtap="selectSection"
       >
-        <view class="growth-tile__head">
-          <text class="growth-tile__label">{{item.label}}</text>
-          <text class="growth-tile__count">{{item.count}}</text>
-        </view>
-        <text class="growth-tile__hint">{{item.hint}}</text>
+        <text class="growth-seg__label">{{item.label}}</text>
+        <text class="growth-seg__count">{{item.count}}</text>
       </button>
     </view>
 
     <block wx:if="{{activeSection === 'activity'}}">
-      <view class="p3-card growth-next" aria-label="现在可以做什么">
-        <text class="growth-next__kicker">现在可以做什么</text>
-        <text class="growth-next__text">{{growth.summary.next_step}}</text>
-        <button class="p3-btn p3-btn--primary" bindtap="startDiary">记录一件小事</button>
-        <button class="p3-btn p3-btn--quiet" bindtap="openTraining">查看练习</button>
-      </view>
-
+      <!-- 首屏置顶：情绪温度走势（7/30 天丝带 + 可展开明细）与个人基线尺 -->
       <view class="growth-section">
-        <p3-section-header title="情绪温度" subtitle="按时间回看情绪温度" />
+        <view class="growth-section__head growth-section__head--center">
+          <p3-section-header class="growth-section__header" title="情绪温度走势" subtitle="按时间回看情绪起伏与个人基线" />
+          <view class="growth-range-pills" role="tablist" aria-label="温度周期切换">
+            <button
+              class="growth-range-pill {{activeTrendRange === '7d' ? 'growth-range-pill--active' : ''}}"
+              data-range="7d"
+              bindtap="switchTrendRange"
+            >7 天</button>
+            <button
+              class="growth-range-pill {{activeTrendRange === '30d' ? 'growth-range-pill--active' : ''}}"
+              data-range="30d"
+              bindtap="switchTrendRange"
+            >30 天</button>
+          </view>
+        </view>
+
         <baseline-card wx:if="{{baseline}}" baseline="{{baseline}}" />
-        <view wx:if="{{thermometer.length}}" class="p3-group">
-          <view wx:for="{{thermometer}}" wx:key="id" class="growth-bar-row {{index < thermometer.length - 1 ? 'growth-bar-row--divided' : ''}}">
-            <view class="growth-bar-row__head">
-              <text class="growth-bar-row__date">{{item.dateText}}</text>
-              <text class="growth-bar-row__value">{{item.emotion_label || "一次温度记录"}} {{item.intensity_level}}</text>
-            </view>
-            <view class="growth-bar" aria-hidden="true">
-              <view class="growth-bar__fill" style="width: {{item.width}}; background: var(--p3-intensity-{{item.level}});"></view>
+
+        <view wx:if="{{trendPoints.length || thermometer.length}}" class="growth-trend-sheet">
+          <view wx:if="{{trendPoints.length}}" class="growth-trend-canvas-wrap">
+            <canvas
+              type="2d"
+              id="growthTrendCanvas"
+              class="growth-trend-canvas"
+              aria-label="情绪温度变化丝带"
+              bindtap="onTrendCanvasTap"
+            ></canvas>
+          </view>
+
+          <view wx:if="{{selectedPoint}}" class="growth-point-readout">
+            <text class="growth-point-readout__date">{{selectedPoint.fullLabel}}</text>
+            <text class="growth-point-readout__val">{{selectedPoint.displayLevel}}{{selectedPoint.emotion ? ' / ' + selectedPoint.emotion : ''}}</text>
+          </view>
+
+          <button wx:if="{{thermometer.length}}" class="growth-expand-btn" bindtap="toggleThermoDetails">
+            <text>{{showThermoDetails ? '收起近期温度明细' : '展开近期温度明细（' + thermometer.length + ' 条）'}}</text>
+            <p3-icon name="chevron-down" size="20" tone="muted" />
+          </button>
+
+          <view wx:if="{{showThermoDetails && thermometer.length}}" class="growth-detail-list">
+            <view wx:for="{{thermometer}}" wx:key="id" class="growth-bar-row {{index < thermometer.length - 1 ? 'growth-bar-row--divided' : ''}}">
+              <view class="growth-bar-row__head">
+                <text class="growth-bar-row__date">{{item.dateText}}</text>
+                <text class="growth-bar-row__value">{{item.emotion_label || '温度记录'}} {{item.intensity_level}} / 10</text>
+              </view>
+              <view class="growth-bar" aria-hidden="true">
+                <view class="growth-bar__fill" style="width: {{item.width}}; background: var(--p3-intensity-{{item.level}});"></view>
+              </view>
             </view>
           </view>
         </view>
@@ -55,34 +85,53 @@
         <block wx:if="{{emotionInsights.available}}">
           <view class="p3-group growth-insights">
             <text class="growth-insights__summary">{{emotionInsights.affect.summary_text}}</text>
-            <view wx:for="{{emotionInsights.affectItems}}" wx:key="label" class="growth-bar-row">
-              <view class="growth-bar-row__head">
-                <text class="growth-bar-row__date">{{item.label}}</text>
-                <text class="growth-bar-row__value">{{item.summary}}</text>
-              </view>
-              <view class="growth-bar" aria-hidden="true">
-                <view class="growth-bar__fill growth-bar__fill--primary" style="width: {{item.width}};"></view>
+            <view class="growth-insights__bars">
+              <view wx:for="{{emotionInsights.affectItems}}" wx:key="label" class="growth-bar-row">
+                <view class="growth-bar-row__head">
+                  <text class="growth-bar-row__date">{{item.label}}</text>
+                  <text class="growth-bar-row__value">{{item.summary}}</text>
+                </view>
+                <view class="growth-bar" aria-hidden="true">
+                  <view class="growth-bar__fill growth-bar__fill--primary" style="width: {{item.width}};"></view>
+                </view>
               </view>
             </view>
-            <text class="growth-insights__label">常一起出现的场景和情绪</text>
-            <text wx:for="{{emotionInsights.interactionEdges}}" wx:key="key" class="growth-insights__line">{{item.summary}}</text>
-            <text wx:if="{{!emotionInsights.interactionEdges.length}}" class="growth-insights__line">暂时没有重复至少 2 次的组合。</text>
-            <block wx:if="{{emotionInsights.trendText}}">
+
+            <view class="growth-insights__block">
+              <text class="growth-insights__label">常一起出现的场景和情绪</text>
+              <text wx:for="{{emotionInsights.interactionEdges}}" wx:key="key" class="growth-insights__line">{{item.summary}}</text>
+              <text wx:if="{{!emotionInsights.interactionEdges.length}}" class="growth-insights__line growth-insights__line--muted">暂时没有重复至少 2 次的组合。</text>
+            </view>
+
+            <view wx:if="{{emotionInsights.trendText}}" class="growth-insights__block">
               <text class="growth-insights__label">强度前后对比</text>
               <text class="growth-insights__line">{{emotionInsights.trendText}}</text>
-            </block>
-            <block wx:if="{{emotionInsights.parentChildSummary}}">
+            </view>
+
+            <view wx:if="{{emotionInsights.parentChildSummary}}" class="growth-insights__block">
               <text class="growth-insights__label">你的情绪与孩子的情绪</text>
               <text class="growth-insights__line">{{emotionInsights.parentChildSummary}}</text>
-            </block>
+            </view>
           </view>
           <text class="p3-footnote">{{emotionInsights.boundary_notice}}</text>
         </block>
         <page-state wx:else kind="empty" title="{{emotionInsights.statusText}}" description="{{emotionInsights.reason}}" action-label="{{emotionInsights.actionLabel}}" bind:action="onEmotionInsightsAction" />
       </view>
 
+      <!-- 轻条化「现在可以做什么」，不抢首屏焦点 -->
+      <view class="growth-next-strip" aria-label="现在可以做什么">
+        <view class="growth-next-strip__copy">
+          <text class="growth-next-strip__kicker">现在可以做的一小步</text>
+          <text class="growth-next-strip__text">{{growth.summary.next_step}}</text>
+        </view>
+        <view class="growth-next-strip__actions">
+          <button class="growth-next-strip__primary" bindtap="startDiary">记一件小事</button>
+          <button class="growth-next-strip__secondary" bindtap="openTraining">去练习</button>
+        </view>
+      </view>
+
       <view class="growth-section">
-        <p3-section-header title="记录与练习时间线" subtitle="按时间回看情绪与练习记录" />
+        <p3-section-header title="记录与练习时间线" subtitle="点选任一条可回看详细内容" />
         <view wx:if="{{activityTimeline.length}}" class="growth-timeline">
           <p3-timeline-item
             wx:for="{{activityTimeline}}"
@@ -92,6 +141,12 @@
             title="{{item.title}}"
             body="{{item.summary}}"
             show-line="{{index < activityTimeline.length - 1}}"
+            clickable="{{item.clickable}}"
+            item-id="{{item.id}}"
+            data-type="{{item.type}}"
+            data-id="{{item.id}}"
+            data-card-id="{{item.cardId}}"
+            bind:select="onTimelineSelect"
           />
         </view>
         <page-state wx:else kind="empty" title="还没有记录或练习" description="可以先留下一件具体小事，形成第一条时间线。" action-label="开始记录" bind:action="startDiary" />
@@ -100,14 +155,29 @@
 
     <block wx:else>
       <view class="growth-section">
-        <p3-section-header title="支持性测评" subtitle="按量表分项查看历次记录" />
+        <p3-section-header title="支持性测评" subtitle="点击任一记录可打开带纵向曲线的完整报告" />
         <block wx:if="{{assessmentGroups.length}}">
           <view wx:for="{{assessmentGroups}}" wx:key="worksheet_id" class="p3-group growth-assessment">
             <text class="growth-assessment__title">{{item.title}}</text>
-            <view wx:for="{{item.items}}" wx:for-item="score" wx:for-index="scoreIndex" wx:key="id" class="growth-assessment__row">
-              <text class="growth-assessment__date">{{score.dateText}}</text>
-              <text wx:if="{{score.hasValue}}" class="growth-assessment__value">记录值 {{score.value}}</text>
-            </view>
+            <button
+              wx:for="{{item.items}}"
+              wx:for-item="score"
+              wx:for-index="scoreIndex"
+              wx:key="id"
+              class="growth-assessment__row {{scoreIndex < item.items.length - 1 ? 'growth-assessment__row--divided' : ''}}"
+              data-id="{{score.id}}"
+              data-worksheet-id="{{item.worksheet_id}}"
+              bindtap="openAssessmentDetail"
+            >
+              <view class="growth-assessment__left">
+                <text class="growth-assessment__date">{{score.dateText}}</text>
+                <text wx:if="{{score.deltaText}}" class="growth-assessment__delta growth-assessment__delta--{{score.deltaTone}}">{{score.deltaText}}</text>
+              </view>
+              <view class="growth-assessment__right">
+                <text wx:if="{{score.hasValue}}" class="growth-assessment__value">记录值 {{score.valueText}}</text>
+                <p3-icon name="chevron-right" size="18" tone="muted" />
+              </view>
+            </button>
           </view>
         </block>
         <page-state wx:else kind="empty" title="还没有支持性测评" description="完成一次测评后，这里会按量表分别保留结果。" action-label="去测一测" bind:action="openAssessment" />

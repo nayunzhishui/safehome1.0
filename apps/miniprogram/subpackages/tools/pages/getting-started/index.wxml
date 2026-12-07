@@ -1,8 +1,10 @@
 <view class="getting-page" role="main" aria-label="三步开始">
-  <view class="getting-intro">
+  <view class="getting-hero">
+    <image class="getting-hero__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
+    <text class="getting-hero__kicker">心安处新手导读</text>
     <text class="p3-serif-title" role="heading" aria-level="1">从一件具体小事开始</text>
-    <text class="intro-text">把一次亲子冲突写成一个小片段，看看反馈里的线索，再挑一个今天能做的小动作。</text>
-    <text class="intro-text">也可以先“测一测”了解自己，大约 5 分钟；没时间写的话，回到首页「此刻」点一个画面、滑一下紧绷分，就会给你今天唯一一个 3 分钟小动作。</text>
+    <text class="intro-text">把一次紧绷瞬间写成小片段，看看反馈里的线索，再挑一个今天能做的 3 分钟小动作。</text>
+    <text class="intro-text">没时间打字时，在首页「此刻」选一个画面、滑一下紧绷分，就能直接开始。</text>
   </view>
 
   <view class="getting-section">
@@ -11,7 +13,7 @@
       <p3-timeline-item
         wx:for="{{exerciseSteps}}"
         wx:key="kicker"
-        state="current"
+        state="{{index === 0 ? 'current' : 'upcoming'}}"
         kicker="{{item.kicker}}"
         title="{{item.title}}"
         body="{{item.text}}"
@@ -25,15 +27,21 @@
     <text wx:for="{{eventReasons}}" wx:key="*this" class="p3-notice__body">{{item}}</text>
   </view>
 
-  <view class="getting-section">
-    <p3-section-header title="情绪反射弧的七个位置" subtitle="第二步就在这里找一个位置" />
-    <view class="getting-arc" role="list" aria-label="情绪反射弧七个位置">
-      <view wx:for="{{arcNodes}}" wx:key="label" class="getting-arc__row" role="listitem">
-        <view class="getting-arc__rail" aria-hidden="true">
-          <view class="getting-arc__joint" style="opacity: {{item.opacity}};"></view>
-        </view>
-        <text class="getting-arc__index">0{{index + 1}}</text>
-        <text class="getting-arc__label">{{item.label}}</text>
+  <!-- 默认折叠的「情绪反射弧七个位置」，展开呈紧凑流向胶囊，把底部行动钮提近 -->
+  <view class="getting-arc-card">
+    <button class="getting-arc-card__head" aria-expanded="{{arcOpen}}" bindtap="toggleArc">
+      <view class="getting-arc-card__copy">
+        <text class="p3-item-title">了解情绪反射弧的 7 个位置</text>
+        <text class="p3-meta">第二步就在这里挑 1 个松动点</text>
+      </view>
+      <view class="getting-arc-card__chevron {{arcOpen ? 'getting-arc-card__chevron--open' : ''}}" aria-hidden="true">
+        <p3-icon name="chevron-down" size="20" tone="muted" />
+      </view>
+    </button>
+    <view wx:if="{{arcOpen}}" class="getting-arc-flow" role="list" aria-label="情绪反射弧七个位置">
+      <view wx:for="{{arcNodes}}" wx:key="num" class="getting-arc-pill" role="listitem">
+        <text class="getting-arc-pill__num">{{item.num}}</text>
+        <text class="getting-arc-pill__label">{{item.short}}</text>
       </view>
     </view>
   </view>
@@ -43,6 +51,7 @@
     <text wx:for="{{boundaries}}" wx:key="*this" class="p3-notice__body">{{item}}</text>
   </view>
 
+  <!-- 严格保留冒烟测试锁死类名 before-start-copy 与 before-start-link -->
   <view class="getting-section" aria-label="开始前的说明与保护入口">
     <view class="getting-section__head">
       <p3-section-header title="开始前，先了解" />
@@ -64,10 +73,13 @@
     </view>
   </view>
 
+  <!-- 唯一全宽主钮 + 并排 2 列轻次钮 -->
   <view class="getting-actions">
     <button class="p3-btn p3-btn--primary" bindtap="startDiary">记录一次</button>
-    <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">先测一测</button>
-    <button class="p3-btn p3-btn--secondary" bindtap="openTraining">去练习</button>
+    <view class="getting-actions__sub">
+      <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">先测一测</button>
+      <button class="p3-btn p3-btn--secondary" bindtap="openTraining">去练习</button>
+    </view>
   </view>
 
   <view class="getting-help" aria-label="需要帮助时">

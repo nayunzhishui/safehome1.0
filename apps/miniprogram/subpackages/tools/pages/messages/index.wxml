@@ -9,17 +9,51 @@
     </view>
   </block>
 
-  <view wx:elif="{{messages.length}}" class="messages-list">
-    <message-row
-      wx:for="{{messages}}"
-      wx:key="id"
-      message="{{item}}"
-      show-divider="{{index < messages.length - 1}}"
-      bind:open="openMessage"
-    />
-  </view>
+  <block wx:else>
+    <view wx:if="{{messages.length}}" class="messages-toolbar">
+      <view class="messages-filter" role="tablist" aria-label="消息筛选">
+        <button
+          class="messages-filter__pill {{activeFilter === 'all' ? 'messages-filter__pill--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeFilter === 'all'}}"
+          data-filter="all"
+          bindtap="switchFilter"
+        >全部</button>
+        <button
+          class="messages-filter__pill {{activeFilter === 'unread' ? 'messages-filter__pill--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeFilter === 'unread'}}"
+          data-filter="unread"
+          bindtap="switchFilter"
+        >未读{{unreadCount > 0 ? ' ' + unreadCount : ''}}</button>
+      </view>
+      <button
+        wx:if="{{unreadCount > 0}}"
+        class="messages-read-all"
+        disabled="{{markingAllRead}}"
+        bindtap="markAllRead"
+      >{{markingAllRead ? '处理中...' : '全部标为已读'}}</button>
+    </view>
 
-  <page-state wx:else kind="empty" title="暂时没有新消息" />
+    <view wx:if="{{visibleMessages.length}}" class="messages-list">
+      <message-row
+        wx:for="{{visibleMessages}}"
+        wx:key="id"
+        message="{{item}}"
+        show-divider="{{index < visibleMessages.length - 1}}"
+        bind:open="openMessage"
+      />
+    </view>
+
+    <view wx:else class="messages-empty">
+      <image class="messages-empty__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
+      <page-state
+        kind="empty"
+        title="{{activeFilter === 'unread' && messages.length ? '目前没有未读消息' : '暂时没有新消息'}}"
+        description="{{activeFilter === 'unread' && messages.length ? '所有提醒都已看过，可以切回「全部」翻阅历史信笺。' : '阶段补充说明、周报提醒和量表邀请会静静保存在这里。'}}"
+      />
+    </view>
+  </block>
 
   <text class="p3-footnote messages-foot">消息用于补充说明和支持提醒，不替代紧急帮助。</text>
 </view>
