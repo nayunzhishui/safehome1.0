@@ -2,7 +2,8 @@
 // 方案 B 统一全量构建入口（默认 `vite build` → dist/；`vite build --mode internal-admin` → dist-admin/）。
 // 完整挂载首页、全部 9 个家长工作台与安全支持页（含 7 个恢复精修页）、5 秒分诊与图谱样张、隐私/登录、测评以及 28 个内部后台与科研工作台页面。
 // 新入口只经由 services/domainApi 分域 facade 调用旧 client，不直接依赖 services/safehomeApi。
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { AdminCommandPalette, type CommandPaletteItem } from "../components/admin/AdminCommandPalette";
 import { ErrorBoundary, lazyWithRetry as lazy } from "../components/ErrorBoundary";
 import { PageSkeleton, SiteBrand, SiteFooter, SiteHeader, UiIcon, type SiteStaffLink } from "../components/WebUi";
 import { navigate, usePathname } from "../router";
@@ -15,7 +16,7 @@ import {
   saveAuthSession,
   type AuthUser,
 } from "../services/authState";
-import { participantApi } from "../services/domainApi";
+import { participantApi, researchApi } from "../services/domainApi";
 import { displayActorRole } from "../utils/displayLabels";
 import { isUnauthorized, type AppMode, type EntryProps } from "./entryTypes";
 import "../styles/companion.css";
@@ -291,6 +292,13 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   const [authUser, setAuthUser] = useState<AuthUser | null>(initialAuthUser);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [pendingCounts, setPendingCounts] = useState<Record<string, number>>({});
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
+    内容: true,
+    "研究/导出": true,
+    系统状态: true,
+  });
   const path = usePathname();
   const cleanPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
 
@@ -314,9 +322,80 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   const matchedAdminLink = findAdminLink(cleanPath);
   const shouldBlockAdminPath = isKnownAdminPath && matchedAdminLink && !canAccessPath(matchedAdminLink, authUser, showcaseEnabled);
 
+  const isStaffUser = Boolean(authUser?.role && ["admin", "researcher", "supervisor"].includes(authUser.role));
+
   useEffect(() => {
     document.title = resolveDocumentTitle(cleanPath, matchedAdminLink);
   }, [cleanPath, matchedAdminLink]);
+
+  useEffect(() => {
+    if (!isKnownAdminPath || !isStaffUser) return;
+    let active = true;
+    researchApi
+      .getResearchOperations()
+      .then((ops) => {
+        if (!active || !ops?.backlog) return;
+        setPendingCounts({
+          "/supervision": Number(ops.backlog.supervision || 0),
+          "/reviews": Number(ops.backlog.risk_review || 0),
+          "/privacy-requests": Number(ops.backlog.privacy_requests || 0),
+          "/feedback": Number(ops.backlog.stage_feedback || 0),
+        });
+      })
+      .catch(() => {
+        // Lightweight sidebar badge sync must never interrupt workspace rendering.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isKnownAdminPath, isStaffUser, cleanPath]);
+
+  useEffect(() => {
+    if (!isKnownAdminPath) return;
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCmdPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, [isKnownAdminPath]);
+
+  const navGroups = useMemo(
+    () => groupedVisibleLinks(authUser, showcaseEnabled),
+    [authUser, showcaseEnabled],
+  );
+
+  const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const items: CommandPaletteItem[] = [];
+    navGroups.forEach((group) => {
+      group.links.forEach((link) => {
+        const badgeCount = pendingCounts[link.href];
+        items.push({
+          href: link.href,
+          label: link.label,
+          group: group.label,
+          icon: navigationIcon(link.href),
+          badgeCount,
+          badgeTone: link.href === "/feedback" ? "teal" : "alert",
+        });
+      });
+    });
+    items.push({
+      href: "/",
+      label: "网站首页",
+      group: "公开入口",
+      icon: "home",
+      keywords: "首页 home 家长端",
+    });
+    return items;
+  }, [navGroups, pendingCounts]);
+
+  const shortcutLabel =
+    typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || "")
+      ? "⌘K"
+      : "Ctrl+K";
 
   async function handleLogout() {
     if (!authUser || logoutBusy) return;
@@ -423,6 +502,29 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
         >
           <SiteBrand href="/dashboard" workspace />
           <button
+            type="button"
+            className="adminQuickSearchBtn"
+            onClick={() => setCmdPaletteOpen(true)}
+            aria-label="打开工作台页面快搜"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <span>快速跳转页面</span>
+            <kbd>{shortcutLabel}</kbd>
+          </button>
+          <button
             className="adminNavToggle"
             type="button"
             aria-expanded={mobileNavOpen}
@@ -433,52 +535,101 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
             <span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span>
           </button>
           <nav className={`adminNav ${mobileNavOpen ? "isOpen" : ""}`} id="admin-function-nav" aria-label="后台功能导航">
-            {groupedVisibleLinks(authUser, showcaseEnabled).map((workspace) => {
+            {navGroups.map((workspace) => {
               const foldedSet = new Set(workspace.foldedPaths || []);
               const primaryLinks = workspace.links.filter((link) => !foldedSet.has(link.href));
               const foldedLinks = workspace.links.filter((link) => foldedSet.has(link.href));
               const foldedActive = foldedLinks.some((link) => link.match(cleanPath));
+              const groupHasActive = workspace.links.some((link) => link.match(cleanPath));
+              const isExpanded = groupHasActive || !collapsedGroups[workspace.label];
+              const groupPendingSum = workspace.links.reduce(
+                (sum, link) => sum + (pendingCounts[link.href] || 0),
+                0,
+              );
               return (
                 <section className="adminNavGroup" aria-label={workspace.label} key={workspace.label}>
-                  <strong className="adminNavGroupLabel">{workspace.label}</strong>
-                  {primaryLinks.map((link) => (
-                    <a className={link.match(cleanPath) ? "active" : ""} aria-current={link.match(cleanPath) ? "page" : undefined} href={link.href} key={link.href}>
-                      <UiIcon name={navigationIcon(link.href)} size={18} />
-                      {link.label}
-                    </a>
-                  ))}
-                  {foldedLinks.length ? (
-                    <details className="adminNavFold" open={foldedActive} key={`${workspace.label}-${foldedActive ? "open" : "closed"}`}>
-                      <summary className="adminNavFoldSummary">
-                        <span>{workspace.foldedLabel || "更多工程工具"}</span>
-                        <span className="adminNavFoldCount">{foldedLinks.length}</span>
-                      </summary>
-                      <div className="adminNavFoldList">
-                        {foldedLinks.map((link) => (
-                          <a className={link.match(cleanPath) ? "active" : ""} aria-current={link.match(cleanPath) ? "page" : undefined} href={link.href} key={link.href}>
+                  <button
+                    type="button"
+                    className="adminNavGroupToggle"
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setCollapsedGroups((current) => ({
+                        ...current,
+                        [workspace.label]: isExpanded,
+                      }))
+                    }
+                  >
+                    <span>{workspace.label}</span>
+                    <span className="adminNavGroupMeta">
+                      {!isExpanded && groupPendingSum > 0 ? (
+                        <span className="adminNavBadge adminNavBadge--alert">{groupPendingSum}</span>
+                      ) : !isExpanded ? (
+                        <span className="adminNavBadge adminNavBadge--muted">{workspace.links.length}</span>
+                      ) : null}
+                      <span className="adminNavGroupChevron" aria-hidden="true">▸</span>
+                    </span>
+                  </button>
+                  {isExpanded ? (
+                    <>
+                      {primaryLinks.map((link) => {
+                        const badgeVal = pendingCounts[link.href];
+                        const showBadge = typeof badgeVal === "number" && (badgeVal > 0 || ["/supervision", "/reviews", "/privacy-requests"].includes(link.href));
+                        const badgeClass =
+                          badgeVal > 0
+                            ? link.href === "/feedback"
+                              ? "adminNavBadge adminNavBadge--teal"
+                              : "adminNavBadge adminNavBadge--alert"
+                            : "adminNavBadge adminNavBadge--muted";
+                        return (
+                          <a
+                            className={link.match(cleanPath) ? "active" : ""}
+                            aria-current={link.match(cleanPath) ? "page" : undefined}
+                            href={link.href}
+                            key={link.href}
+                          >
                             <UiIcon name={navigationIcon(link.href)} size={16} />
-                            {link.label}
+                            <span className="adminNavLabel">{link.label}</span>
+                            {showBadge ? <span className={badgeClass}>{badgeVal}</span> : null}
                           </a>
-                        ))}
-                      </div>
-                    </details>
+                        );
+                      })}
+                      {foldedLinks.length ? (
+                        <details className="adminNavFold" open={foldedActive} key={`${workspace.label}-${foldedActive ? "open" : "closed"}`}>
+                          <summary className="adminNavFoldSummary">
+                            <span>{workspace.foldedLabel || "更多工程工具"}</span>
+                            <span className="adminNavFoldCount wbTabular">{foldedLinks.length}</span>
+                          </summary>
+                          <div className="adminNavFoldList">
+                            {foldedLinks.map((link) => (
+                              <a className={link.match(cleanPath) ? "active" : ""} aria-current={link.match(cleanPath) ? "page" : undefined} href={link.href} key={link.href}>
+                                <UiIcon name={navigationIcon(link.href)} size={15} />
+                                <span className="adminNavLabel">{link.label}</span>
+                              </a>
+                            ))}
+                          </div>
+                        </details>
+                      ) : null}
+                    </>
                   ) : null}
                 </section>
               );
             })}
-            <a href="/">
-              <UiIcon name="home" size={18} />
-              网站首页
+            <a className="adminNavHomeLink" href="/">
+              <UiIcon name="home" size={16} />
+              <span className="adminNavLabel">网站首页</span>
             </a>
           </nav>
-          <section className="adminPrinciple" aria-label="工作台范围">
-            <strong>研究者与管理工作台</strong>
-            <span>仅限授权研究、督导与管理人员登录使用</span>
-          </section>
+          <p className="adminPrinciple" aria-label="工作台范围">
+            授权研究与督导工作台
+          </p>
         </aside>
         <section className="adminMain">
           <header className="adminTopbar">
-            <div className="workspaceBreadcrumb"><span>工作台</span><span aria-hidden="true">/</span><strong>{matchedAdminLink?.label || "工作台"}</strong></div>
+            <div className="workspaceBreadcrumb">
+              <span className="workspaceBreadcrumbRoot">工作台</span>
+              <span className="workspaceBreadcrumbSep" aria-hidden="true">/</span>
+              <strong>{matchedAdminLink?.label || "工作台"}</strong>
+            </div>
             <div className="workspaceAccount">
               <span className="workspaceRole">{authUser ? displayActorRole(authUser.role) : "未登录"}</span>
               {authUser ? (
@@ -491,6 +642,12 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
           <div className="webPageContent" data-route={path}>{suspendedPageContent}</div>
         </section>
       </main>
+      <AdminCommandPalette
+        open={cmdPaletteOpen}
+        items={commandPaletteItems}
+        currentPath={cleanPath}
+        onClose={() => setCmdPaletteOpen(false)}
+      />
     </>
   );
 }

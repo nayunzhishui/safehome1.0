@@ -542,7 +542,7 @@ export class SafeHomeApiClient {
     });
   }
 
-  listDiaries(params: { user_id?: string; limit?: number; scope?: "all" | "self"; date?: string } = {}): Promise<ListResponse<EmotionDiary>> {
+  listDiaries(params: { user_id?: string; id?: string; limit?: number; scope?: "all" | "self"; date?: string } = {}): Promise<ListResponse<EmotionDiary>> {
     const query = params.scope === "all" ? params : this.withDefaultUserParam(params);
     return this.requestData<ListResponse<EmotionDiary>>(this.withQuery(API_ENDPOINTS.diaries, query));
   }
@@ -981,7 +981,7 @@ export class SafeHomeApiClient {
     });
   }
 
-  listFeedbackResults(params: { risk_level?: string; limit?: number } = {}): Promise<{
+  listFeedbackResults(params: { risk_level?: string; limit?: number } = {}): Promise<{ counts?: { total: number; high_risk: number; medium_risk: number; low_risk: number; uncomfortable_count?: number; fit_count?: number; evaluated_count?: number };
     items: Array<{
       id: string;
       anonymous_id: string;
@@ -1002,7 +1002,7 @@ export class SafeHomeApiClient {
     return this.requestData(this.withQuery("/api/feedback", params));
   }
 
-  listSupervisionRequests(params: { status?: string; risk_level?: string; limit?: number } = {}): Promise<{
+  listSupervisionRequests(params: { status?: string; risk_level?: string; limit?: number } = {}): Promise<{ counts?: { total: number; pending: number; claimed: number; replied: number; closed: number; high_priority: number };
     items: Array<SupervisionRequest & { participant_nickname?: string | null; contact_masked?: string | null; priority?: string | null; due_at?: string | null; acknowledged_at?: string | null; resolved_at?: string | null; resolution_code?: string | null; source_title?: string | null }>;
     total: number;
   }> {

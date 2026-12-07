@@ -1705,6 +1705,10 @@ export interface RiskReviewRecord {
   reviewer_id?: string | null;
   review_note?: string | null;
   reviewed_at?: ISODateTime | null;
+  priority?: string | null;
+  due_at?: ISODateTime | null;
+  safety_route?: string | null;
+  source_excerpt?: string | null;
   created_at: ISODateTime;
   updated_at: ISODateTime;
 }
@@ -3345,6 +3349,8 @@ export interface ListResponse<T> {
   page?: number;
   page_size?: number;
   total?: number;
+  count?: number;
+  counts?: Record<string, number>;
   has_more?: boolean;
 }
 
