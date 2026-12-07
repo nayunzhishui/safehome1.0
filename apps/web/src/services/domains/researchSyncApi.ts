@@ -260,7 +260,10 @@ export const RESEARCH_TEXT_SOURCES: readonly ResearchTextSourceOption[] = [
   { id: "assessment_answers", label: "量表里的文字作答", description: "量表内开放式非选项题目的自由填写内容" },
 ];
 
-export type ResearchExportFormat = "csv" | "json";
+export type ResearchExportFormat = "csv_bom" | "csv" | "tsv" | "json" | "codebook";
+export type ResearchMissingValue = "blank" | "NA" | "-99";
+export type ResearchExportAudience = "all" | "parent" | "student" | "adult";
+export type ResearchExportLimit = number | "all";
 
 export interface ResearchExportParams {
   type: ResearchWideExportType | string;
@@ -268,13 +271,18 @@ export interface ResearchExportParams {
   worksheet_ids?: string[];
   source?: ResearchTextSourceKey;
   user_id?: string;
+  module_type?: string;
   date_from?: string;
   date_to?: string;
-  limit?: number;
+  limit?: ResearchExportLimit;
   confirm_high_risk?: boolean;
   confirm_raw_text?: boolean;
   confirm_text_export?: boolean;
   format?: ResearchExportFormat;
+  missing_value?: ResearchMissingValue;
+  audience?: ResearchExportAudience;
+  study_batch?: string;
+  research_ethics_purpose?: string;
 }
 
 export interface ResearchExportResult {
@@ -284,6 +292,8 @@ export interface ResearchExportResult {
   rowCount: number;
   format: ResearchExportFormat;
   requestUrl: string;
+  rows?: Array<Record<string, unknown>>;
+  codebookCount?: number;
 }
 
 export type StaffAccountRole = "parent" | "researcher" | "supervisor" | "admin";
@@ -401,12 +411,32 @@ export function buildResearchExportUrl(params: ResearchExportParams): string {
   const query = new URLSearchParams();
   query.set("type", params.type);
 
-  if (typeof params.limit === "number" && Number.isFinite(params.limit) && params.limit > 0) {
+  if (params.limit === "all") {
+    query.set("limit", "all");
+  } else if (typeof params.limit === "number" && Number.isFinite(params.limit) && params.limit > 0) {
     const clamped = Math.min(5000, Math.max(1, Math.floor(params.limit)));
     query.set("limit", String(clamped));
   }
+  if (params.format) {
+    query.set("format", params.format);
+  }
+  if (params.missing_value) {
+    query.set("missing_value", params.missing_value);
+  }
+  if (params.audience && params.audience !== "all") {
+    query.set("audience", params.audience);
+  }
+  if (params.study_batch?.trim()) {
+    query.set("study_batch", params.study_batch.trim());
+  }
+  if (params.research_ethics_purpose?.trim()) {
+    query.set("research_ethics_purpose", params.research_ethics_purpose.trim().slice(0, 300));
+  }
   if (params.user_id?.trim()) {
     query.set("user_id", params.user_id.trim());
+  }
+  if (params.module_type?.trim()) {
+    query.set("module_type", params.module_type.trim());
   }
   if (params.date_from?.trim()) {
     query.set("date_from", params.date_from.trim());
@@ -436,8 +466,8 @@ export function buildResearchExportUrl(params: ResearchExportParams): string {
   return buildApiUrl(`/api/admin/export?${query.toString()}`);
 }
 
-export function parseCsvMatrix(csvText: string): string[][] {
-  const normalized = csvText.replace(/^\uFEFF/, "");
+export function parseDelimitedMatrix(text: string, delimiter: "," | "\t" = ","): string[][] {
+  const normalized = text.replace(/^\uFEFF/, "");
   if (!normalized.trim()) return [];
 
   const rows: string[][] = [];
@@ -454,7 +484,7 @@ export function parseCsvMatrix(csvText: string): string[][] {
       index += 1;
     } else if (char === '"') {
       inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
+    } else if (char === delimiter && !inQuotes) {
       row.push(cell);
       cell = "";
     } else if ((char === "\n" || char === "\r") && !inQuotes) {
@@ -482,27 +512,12 @@ export function parseCsvMatrix(csvText: string): string[][] {
   return rows;
 }
 
-function csvToJsonText(csvText: string): { jsonText: string; rowCount: number } {
-  const matrix = parseCsvMatrix(csvText);
-  if (matrix.length === 0 || (matrix.length === 1 && matrix[0][0] === "empty")) {
-    return { jsonText: "[]", rowCount: 0 };
-  }
-  const [headers, ...dataRows] = matrix;
-  const records: Array<Record<string, string>> = dataRows.map((cells) => {
-    const record: Record<string, string> = {};
-    headers.forEach((header, idx) => {
-      record[header || `col_${idx + 1}`] = cells[idx] ?? "";
-    });
-    return record;
-  });
-  return {
-    jsonText: JSON.stringify(records, null, 2),
-    rowCount: records.length,
-  };
+export function parseCsvMatrix(csvText: string): string[][] {
+  return parseDelimitedMatrix(csvText, ",");
 }
 
-function countCsvDataRows(csvText: string): number {
-  const matrix = parseCsvMatrix(csvText);
+function countDelimitedDataRows(text: string, delimiter: "," | "\t"): number {
+  const matrix = parseDelimitedMatrix(text, delimiter);
   if (matrix.length === 0 || (matrix.length === 1 && matrix[0][0] === "empty")) {
     return 0;
   }
@@ -526,11 +541,11 @@ function parseFilenameFromDisposition(disposition: string | null, fallbackName: 
 export async function fetchResearchExport(
   params: ResearchExportParams,
 ): Promise<ResearchExportResult> {
-  const requestUrl = buildResearchExportUrl(params);
-  const format: ResearchExportFormat = params.format === "json" ? "json" : "csv";
+  const format: ResearchExportFormat = params.format || "csv_bom";
+  const requestUrl = buildResearchExportUrl({ ...params, format });
   const token = getToken();
   const headers: Record<string, string> = {
-    Accept: "text/csv, application/json",
+    Accept: "text/csv, text/tab-separated-values, application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
@@ -550,8 +565,9 @@ export async function fetchResearchExport(
 
   const requestId = response.headers.get("X-Request-ID") || "";
   const contentType = response.headers.get("Content-Type") || "";
+  const expectsJson = format === "json" || format === "codebook";
 
-  if (!response.ok || contentType.includes("application/json")) {
+  if (!response.ok || (contentType.includes("application/json") && !expectsJson)) {
     const rawText = await response.text();
     let parsed: ApiResponse<unknown> | null = null;
     if (rawText) {
@@ -583,32 +599,65 @@ export async function fetchResearchExport(
     );
   }
 
-  const rawCsv = await response.text();
+  const rawText = await response.text();
+  const fallbackExt = expectsJson ? "json" : format === "tsv" ? "tsv" : "csv";
   const baseFilename = parseFilenameFromDisposition(
     response.headers.get("Content-Disposition"),
-    `safehome_${params.type}.csv`,
+    `safehome_${params.type}.${fallbackExt}`,
   );
 
-  if (format === "json") {
-    const { jsonText, rowCount } = csvToJsonText(rawCsv);
-    const jsonFilename = baseFilename.replace(/\.csv$/i, "") + ".json";
+  if (expectsJson) {
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+    if (parsed && parsed.ok === false) {
+      const errObj = parsed.error as { code?: string; message?: string; details?: unknown } | undefined;
+      throw new DomainApiError(
+        errObj?.message || "研究数据导出失败，请检查参数后重试。",
+        errObj?.code || "export_error",
+        response.status,
+        String(parsed.request_id || requestId),
+        errObj?.details,
+      );
+    }
+    const rows = Array.isArray(parsed?.rows) ? (parsed.rows as Array<Record<string, unknown>>) : [];
+    const codebook = Array.isArray(parsed?.codebook) ? parsed.codebook : undefined;
+    const prettyJson = parsed ? JSON.stringify(parsed, null, 2) : rawText;
+    const rowCount = typeof parsed?.count === "number" ? parsed.count : rows.length;
     return {
-      blob: new Blob([jsonText], { type: "application/json; charset=utf-8" }),
-      filename: jsonFilename,
-      text: jsonText,
+      blob: new Blob([prettyJson], { type: "application/json; charset=utf-8" }),
+      filename: baseFilename.endsWith(".json") ? baseFilename : `${baseFilename.replace(/\.(csv|tsv)$/i, "")}.json`,
+      text: prettyJson,
       rowCount,
-      format: "json",
+      format,
+      requestUrl,
+      rows,
+      codebookCount: codebook?.length,
+    };
+  }
+
+  if (format === "tsv") {
+    const tsvWithBom = rawText.startsWith("\uFEFF") ? rawText : `\uFEFF${rawText}`;
+    return {
+      blob: new Blob([tsvWithBom], { type: "text/tab-separated-values; charset=utf-8" }),
+      filename: baseFilename.endsWith(".tsv") ? baseFilename : `${baseFilename.replace(/\.csv$/i, "")}.tsv`,
+      text: rawText.replace(/^\uFEFF/, ""),
+      rowCount: countDelimitedDataRows(rawText, "\t"),
+      format: "tsv",
       requestUrl,
     };
   }
 
-  const csvWithBom = rawCsv.startsWith("\uFEFF") ? rawCsv : `\uFEFF${rawCsv}`;
+  const csvPayload = format === "csv_bom" ? (rawText.startsWith("\uFEFF") ? rawText : `\uFEFF${rawText}`) : rawText.replace(/^\uFEFF/, "");
   return {
-    blob: new Blob([csvWithBom], { type: "text/csv; charset=utf-8" }),
+    blob: new Blob([csvPayload], { type: "text/csv; charset=utf-8" }),
     filename: baseFilename,
-    text: rawCsv.replace(/^\uFEFF/, ""),
-    rowCount: countCsvDataRows(rawCsv),
-    format: "csv",
+    text: rawText.replace(/^\uFEFF/, ""),
+    rowCount: countDelimitedDataRows(rawText, ","),
+    format,
     requestUrl,
   };
 }

@@ -2866,3 +2866,825 @@ a.rdStatusCardTitle:hover {
     grid-template-columns: 24px minmax(0, 1fr);
   }
 }
+
+/* ============================================================================
+ * P7-15: Offline Benchmark, Methodology & Data Export Precision Workbenches
+ * ============================================================================ */
+
+:is(.benchmarkWorkbench, .methodologyWorkbench, .exportPage) :is(.metricCard strong, td, th, .wbPill, .wbTabular) {
+  font-variant-numeric: tabular-nums;
+}
+
+.wbBenchMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+[data-web-ui] button.wbKpiClickable {
+  width: 100%;
+  height: auto;
+  min-height: 98px;
+  padding: 15px 18px;
+  border: 1px solid #dfe5dc;
+  border-radius: 12px;
+  background: #ffffff;
+  color: inherit;
+  text-align: left;
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 4px;
+  cursor: pointer;
+  white-space: normal;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+[data-web-ui] button.wbKpiClickable::after {
+  display: none;
+}
+
+[data-web-ui] button.wbKpiClickable:hover {
+  border-color: #93b5a4;
+  background: #f8fbf9;
+}
+
+[data-web-ui] button.wbKpiClickable span:first-child {
+  font-size: 13px;
+  font-weight: 600;
+  color: #5b6a63;
+}
+
+[data-web-ui] button.wbKpiClickable strong {
+  font-size: 28px;
+  line-height: 1.15;
+  color: #1b362d;
+}
+
+.wbBenchStack {
+  display: grid;
+  gap: 16px;
+}
+
+.wbBenchPane {
+  min-height: 0;
+}
+
+.wbPaneSubHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.wbActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-web-ui] .wbAutoBtn {
+  width: auto !important;
+  flex: 0 0 auto;
+  justify-self: start;
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+[data-web-ui] .wbCompactBtn {
+  width: auto !important;
+  min-height: 30px !important;
+  height: auto;
+  padding: 4px 10px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap;
+}
+
+.wbInlineFormRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.wbInlineGrow {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.wbInlineSearchForm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wbBenchCardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wbBenchCardGrid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wbBenchSubCard {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fafcfa;
+  border: 1px solid #dfe7e1;
+}
+
+.wbBenchSubCardTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+}
+
+.wbBenchSubCardTop h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1c352d;
+}
+
+.wbBenchTwoCol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.wbBenchKpiStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wbMethodEvidenceRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wbBenchKpiCell {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f6f9f7;
+  border: 1px solid #e1eae4;
+}
+
+.wbBenchKpiCell span {
+  font-size: 12px;
+  color: #5f6f68;
+}
+
+.wbBenchKpiCell strong {
+  font-size: 16px;
+  color: #1c352d;
+  line-height: 1.3;
+}
+
+.wbEmptyPane--compact {
+  padding: 20px 18px;
+}
+
+.wbEvidenceForm {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.wbTableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2eae5;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.wbTableScroll table caption {
+  text-align: left;
+  padding: 10px 12px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #364941;
+  background: #f8faf8;
+  border-bottom: 1px solid #e7ede9;
+}
+
+.wbNumCol {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.wbNoWrap {
+  white-space: nowrap;
+}
+
+.wbNetworkControlBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #f7faf8;
+  border: 1px solid #e1eae4;
+}
+
+.wbNetworkRateField {
+  flex: 0 0 140px;
+}
+
+.wbLatestRunCard {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: #f8fbf9;
+  border: 1px solid #d6e3dc;
+}
+
+.wbBenchMetric2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wbBenchMetricTile {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #dfe8e2;
+}
+
+.wbBenchMetricLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5b6b64;
+}
+
+.wbBenchMetricVal {
+  font-size: 20px;
+  line-height: 1.25;
+  color: #1b362d;
+}
+
+.wbRunHistoryList {
+  display: grid;
+  gap: 10px;
+}
+
+/* Admin-19 Tab 5: Blind Annotation & Adjudication */
+.wbBlindProgressWrap {
+  display: grid;
+  gap: 6px;
+}
+
+.wbBlindProgressTrack {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e9efeb;
+  overflow: hidden;
+}
+
+.wbBlindProgressFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2b6b56;
+  transition: width 0.2s ease;
+}
+
+.wbBlindProgressMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  font-size: 12.5px;
+  color: #56665f;
+}
+
+.wbBlindSplit {
+  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+}
+
+.wbBlindListPane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 580px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.wbBlindEditorPane {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: #f9fbfa;
+  border: 1px solid #e1eae4;
+}
+
+.wbBlindLabelFieldset {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #dde6e0;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.wbBlindLabelFieldset legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #364941;
+}
+
+.wbBlindLabelGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.wbBlindLabelChip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid #dde6e0;
+  background: #fafcfa;
+  font-size: 13px;
+  color: #21352e;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.wbBlindLabelChip:hover {
+  border-color: #9cb9aa;
+  background: #f1f7f3;
+}
+
+.wbBlindLabelChip.isChecked {
+  border-color: #245f4c;
+  background: #e9f4ee;
+  color: #194a3b;
+  font-weight: 600;
+}
+
+.wbKbdHint {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid #d2dcd5;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #607069;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.wbInlineCheckRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #2c4039;
+  cursor: pointer;
+}
+
+.wbInlineCheckRow input[type="checkbox"] {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+/* Admin-20: Methodology Workbench */
+.wbMethodSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.wbDetailStack {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.wbCheckList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.wbCheckListRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e4ece6;
+  font-size: 13px;
+  color: #22352e;
+}
+
+.wbQuestionListClean {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.wbQuestionItem {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f8faf8;
+  border: 1px solid #e4ece6;
+}
+
+.wbQuestionItemBody {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #1f332c;
+}
+
+.wbStandardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wbStandardCard {
+  display: grid;
+  align-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #fafcfa;
+  border: 1px solid #dfe7e1;
+}
+
+.wbStandardCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.wbStandardCardFoot a {
+  color: #245f4c;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.wbStandardCardFoot a:hover {
+  text-decoration: underline;
+}
+
+.wbScaleNoticeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #f4f8f5;
+  border: 1px solid #d7e4dc;
+}
+
+.wbScalePillBlock {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  color: #22352e;
+}
+
+.wbScaleArrow {
+  font-size: 16px;
+  color: #4f7c6b;
+  font-weight: 600;
+}
+
+.wbMeasureTableScroll {
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid #dde6e0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.wbStickyTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f4f8f5 !important;
+  box-shadow: inset 0 -1px 0 #dce5df;
+}
+
+.wbBlockerGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wbBlockerCard {
+  display: grid;
+  align-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fafcfa;
+  border: 1px solid #dfe7e1;
+}
+
+.wbBlockerIndex {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #e7f2ec;
+  color: #1f5544;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wbBlockerGuide {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #465750;
+}
+
+.wbPlainList {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #364941;
+}
+
+/* Admin-21: Research Data Export Workbench */
+.wbExportSplit {
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  align-items: start;
+}
+
+.wbExportParamPane,
+.wbExportPreviewPane {
+  min-height: 0;
+}
+
+.wbScalePickerBox {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f7faf8;
+  border: 1px solid #dce5df;
+}
+
+.wbScalePickerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #1f332c;
+}
+
+.wbScalePickerTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wbScaleSearch {
+  flex: 1 1 220px;
+}
+
+.wbScaleSearch input {
+  width: 100%;
+}
+
+.wbScaleScrollGrid {
+  max-height: 260px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding-right: 4px;
+}
+
+.wbScaleItemRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid #e1eae4;
+  background: #ffffff;
+  font-size: 12.5px;
+  color: #21352e;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.wbScaleItemRow:hover {
+  border-color: #9cb9aa;
+  background: #f2f8f4;
+}
+
+.wbScaleItemRow.isChecked {
+  border-color: #245f4c;
+  background: #eaf4ef;
+}
+
+.wbScaleItemTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wbScaleItemCount {
+  font-size: 11.5px;
+  color: #5f6f68;
+  white-space: nowrap;
+}
+
+.wbFieldError {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #9a2c24;
+}
+
+.wbFormField input[aria-invalid="true"] {
+  border-color: #cf6e65;
+  background: #fff9f8;
+}
+
+.wbPreviewTableWrap {
+  max-width: 100%;
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid #dde6e0;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.wbPreviewTable :is(th, td) {
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.wbPreviewCellText {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.wbRedactedBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fdf4e4;
+  border: 1px solid #e9cfa0;
+  color: #8a5415;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.wbJsonPre {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f5f8f6;
+  border: 1px solid #dde6e0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #243831;
+}
+
+.wbSummaryCardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wbSummaryModuleCard {
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: #fafcfa;
+  border: 1px solid #dfe7e1;
+}
+
+.wbSummaryModuleFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e7ede9;
+  font-size: 12px;
+}
+
+.wbPurposeCell {
+  max-width: 300px;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.wbPagerBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #e7ede9;
+}
+
+@media (max-width: 1100px) {
+  .wbBenchCardGrid--3,
+  .wbBlockerGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wbMethodSplit,
+  .wbExportSplit,
+  .wbBlindSplit {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .wbBenchMetrics,
+  .wbBenchKpiStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wbBenchCardGrid,
+  .wbBenchCardGrid--3,
+  .wbBenchTwoCol,
+  .wbBenchMetric2x2,
+  .wbMethodEvidenceRow,
+  .wbStandardGrid,
+  .wbBlockerGrid,
+  .wbScaleScrollGrid,
+  .wbSummaryCardGrid,
+  .wbBlindLabelGrid {
+    grid-template-columns: 1fr;
+  }
+}

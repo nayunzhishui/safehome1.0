@@ -229,12 +229,19 @@ export interface ExportAuditRecord {
   raw_text_included: boolean;
   contains_high_risk: boolean;
   created_at: string;
+  research_ethics_purpose?: string;
+  format?: string;
+  date_from?: string | null;
+  date_to?: string | null;
 }
 
 export interface RecentExportsSummary {
   total_count: number;
   latest_at: string | null;
   items: ExportAuditRecord[];
+  limit?: number;
+  offset?: number;
+  has_more?: boolean;
 }
 
 export interface ContentHealthSummary {

@@ -831,8 +831,11 @@ export class SafeHomeApiClient {
     return this.requestData(API_ENDPOINTS.researchOperations);
   }
 
-  getExportHistory(limit = 10): Promise<NonNullable<ResearchOperationsSnapshot["recent_exports"]>> {
-    return this.requestData(this.withQuery("/api/admin/export-history", { limit }));
+  getExportHistory(
+    params: number | { limit?: number; offset?: number; type?: string; q?: string } = 10,
+  ): Promise<NonNullable<ResearchOperationsSnapshot["recent_exports"]>> {
+    const query = typeof params === "number" ? { limit: params } : params;
+    return this.requestData(this.withQuery("/api/admin/export-history", query));
   }
 
   getContentHealth(): Promise<NonNullable<ResearchOperationsSnapshot["content_health"]>> {
@@ -1096,6 +1099,12 @@ export class SafeHomeApiClient {
     date_from?: string;
     date_to?: string;
     confirm_high_risk?: boolean;
+    research_ethics_purpose?: string;
+    format?: string;
+    missing_value?: string;
+    audience?: string;
+    study_batch?: string;
+    limit?: number | "all";
   }): Promise<Blob> {
     const authToken = getToken();
     const response = await fetch(
@@ -1107,6 +1116,12 @@ export class SafeHomeApiClient {
           date_from: params.date_from,
           date_to: params.date_to,
           confirm_high_risk: params.confirm_high_risk ? "true" : undefined,
+          research_ethics_purpose: params.research_ethics_purpose?.trim() || undefined,
+          format: params.format,
+          missing_value: params.missing_value,
+          audience: params.audience,
+          study_batch: params.study_batch?.trim() || undefined,
+          limit: params.limit !== undefined ? String(params.limit) : undefined,
         }),
       ),
       {
