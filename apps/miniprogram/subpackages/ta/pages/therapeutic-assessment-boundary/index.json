@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "开始前先对齐约定",
+  "usingComponents": {
+    "therapeutic-flow-step": "../../components/therapeutic-flow-step/index"
+  }
+}

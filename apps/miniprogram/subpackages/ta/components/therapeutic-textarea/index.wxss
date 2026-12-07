@@ -1,0 +1,58 @@
+/* 多行输入：自带轻态草稿提示与等宽字数计数。 */
+:host {
+  display: block;
+  width: 100%;
+}
+
+.therapeutic-textarea-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  width: 100%;
+}
+
+.therapeutic-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 256rpx;
+  padding: 24rpx 28rpx;
+  border-radius: 28rpx;
+  background: var(--p3-surface);
+  box-shadow: inset 0 0 0 2rpx var(--p3-control);
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.therapeutic-textarea--error {
+  box-shadow: inset 0 0 0 3rpx var(--p3-risk-ink);
+}
+
+.therapeutic-placeholder {
+  color: var(--p3-muted);
+  opacity: 1;
+}
+
+.therapeutic-textarea__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 0 6rpx;
+}
+
+.therapeutic-textarea__draft {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.therapeutic-textarea__count {
+  flex: 0 0 auto;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
+}

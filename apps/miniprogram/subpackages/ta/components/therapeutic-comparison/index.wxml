@@ -1,0 +1,40 @@
+<view class="therapeutic-comparison" aria-label="原话与讨论焦点对照">
+  <view
+    class="spine-note {{editable ? 'spine-note--interactive' : ''}}"
+    data-step="issue"
+    bindtap="handleEdit"
+    role="{{editable ? 'button' : 'region'}}"
+    aria-label="{{editable ? '你的原话，点按回到我的议题修改' : '你的原话'}}"
+  >
+    <view class="spine-note__spine" aria-hidden="true">
+      <view class="spine-note__joint"></view>
+      <view class="spine-note__line"></view>
+    </view>
+    <view class="spine-note__copy">
+      <view class="spine-note__head">
+        <text class="spine-note__label">你的原话</text>
+        <text wx:if="{{editable}}" class="spine-note__edit">去修改 ›</text>
+      </view>
+      <text class="spine-note__body">{{originalText || '尚未填写'}}</text>
+    </view>
+  </view>
+  <view
+    class="spine-note spine-note--muted {{editable ? 'spine-note--interactive' : ''}}"
+    data-step="issue"
+    bindtap="handleEdit"
+    role="{{editable ? 'button' : 'region'}}"
+    aria-label="{{editable ? '准备讨论的焦点，点按修改' : '准备讨论的焦点'}}"
+  >
+    <view class="spine-note__spine" aria-hidden="true">
+      <view class="spine-note__joint"></view>
+      <view class="spine-note__line"></view>
+    </view>
+    <view class="spine-note__copy">
+      <view class="spine-note__head">
+        <text class="spine-note__label">准备讨论的焦点</text>
+        <text wx:if="{{editable}}" class="spine-note__edit">可微调 ›</text>
+      </view>
+      <text class="spine-note__body">{{systemText || '将保留你的原话作为本次讨论焦点'}}</text>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,45 @@
+<therapeutic-flow-step ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title}}" description="{{description}}" prompt="{{prompt}}" placeholder="{{placeholder}}" mode="{{mode}}" value="{{value}}" selected="{{selected}}" options="{{options}}" original-text="{{originalText}}" system-text="{{systemText}}" next-label="{{nextLabel}}" save-status="{{saveStatus}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind}}" state-title="{{stateTitle}}" state-description="{{stateDescription}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack">
+  <!-- 默认折叠单行写法示例条，给首屏输入框留出充分空间 -->
+  <view slot="guide" class="ta-example-strip">
+    <button class="ta-example-strip__toggle" aria-expanded="{{exampleOpen}}" bindtap="toggleExample">
+      <text class="ta-example-strip__label">{{exampleOpen ? '收起写法示例 ▴' : '看看写法示例 ▾'}}</text>
+    </button>
+    <view wx:if="{{exampleOpen}}" class="ta-example-strip__body">
+      <view wx:if="{{eventGuide.vagueExample}}" class="ta-example-strip__item">
+        <text class="ta-example-strip__tag">偏笼统</text>
+        <text class="ta-example-strip__text ta-example-strip__text--muted">{{eventGuide.vagueExample}}</text>
+      </view>
+      <view wx:if="{{eventGuide.goodExample}}" class="ta-example-strip__item ta-example-strip__item--good">
+        <text class="ta-example-strip__tag ta-example-strip__tag--good">具体一点</text>
+        <text class="ta-example-strip__text">{{eventGuide.goodExample}}</text>
+      </view>
+      <button class="ta-example-strip__starter" bindtap="useExampleStarter">用“最近一次卡住是在…”开头</button>
+    </view>
+  </view>
+  <instant-feedback-card
+    slot="feedback"
+    wx:if="{{instantFeedbackMode}}"
+    mode="{{instantFeedbackMode}}"
+    crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+    safety-guidance="{{crisisGuidance}}"
+    crisis-title="{{crisisGuidance.title}}"
+    crisis-message="{{crisisGuidance.message}}"
+    crisis-steps="{{crisisGuidance.steps}}"
+    crisis-hotlines="{{crisisGuidance.hotlines}}"
+    quality-title="{{qualityCheck.title}}"
+    quality-message="{{qualityCheck.message}}"
+    refine-label="{{qualityCheck.refineLabel}}"
+    submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
+    quote="{{instantFeedback.quote}}"
+    mirror="{{instantFeedback.mirror}}"
+    effort="{{instantFeedback.effort}}"
+    micro-step="{{instantFeedback.microStep}}"
+    primary-action-label="保存并进入下一步"
+    primary-button-style="secondary"
+    secondary-action-label="再改改刚才的话"
+    bind:refine="onQualityRefine"
+    bind:submitanyway="onQualitySubmitAnyway"
+    bind:primaryaction="confirmAndContinue"
+    bind:secondaryaction="onQualityRefine"
+  />
+</therapeutic-flow-step>

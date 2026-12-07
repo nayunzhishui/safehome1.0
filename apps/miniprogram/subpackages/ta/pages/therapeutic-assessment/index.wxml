@@ -1,0 +1,251 @@
+<view class="p3-page ta-page" role="main" aria-label="支持性评估">
+  <!-- 顶部双分段：自助整理 | 真人协作 -->
+  <view class="ta-mode-bar" role="tablist" aria-label="切换整理方式">
+    <button
+      class="ta-mode-bar__tab {{activeMode === 'self' ? 'ta-mode-bar__tab--active' : ''}}"
+      role="tab"
+      aria-selected="{{activeMode === 'self'}}"
+      data-mode="self"
+      bindtap="switchMode"
+    >自助整理</button>
+    <button
+      class="ta-mode-bar__tab {{activeMode === 'human' ? 'ta-mode-bar__tab--active' : ''}}"
+      role="tab"
+      aria-selected="{{activeMode === 'human'}}"
+      data-mode="human"
+      bindtap="switchMode"
+    >真人协作</button>
+  </view>
+
+  <view wx:if="{{notice}}" class="p3-notice" role="status"><text class="p3-notice__body">{{notice}}</text></view>
+  <view wx:if="{{errorMessage}}" class="p3-notice p3-notice--risk" role="alert"><text class="p3-notice__body">{{errorMessage}}</text></view>
+
+  <!-- ==================== 分段 1：自助整理 ==================== -->
+  <block wx:if="{{activeMode === 'self'}}">
+    <companion-guide-strip
+      explainer-id="{{guideStrip.explainerId}}"
+      video-url="{{guideStrip.videoUrl}}"
+      title="{{guideStrip.title}}"
+      duration-label="{{guideStrip.durationLabel}}"
+      steps="{{guideStrip.steps}}"
+      writing-prompt="{{guideStrip.writingPrompt}}"
+      vague-example="{{guideStrip.vagueExample}}"
+      good-example="{{guideStrip.goodExample}}"
+      dismiss-label="{{guideStrip.dismissLabel}}"
+    />
+
+    <view class="p3-card ta-self" aria-label="自助整理">
+      <p3-stage-header level="1" title="给自己写一封回看信" subtitle="把反复耗神的问题放进纸面，结合一两份问卷慢慢理清，再挑一件低压力的小事试试。" />
+
+      <view wx:if="{{!reviews.length && !reviewsLoading}}" class="ta-path" aria-label="自助整理的三个部分">
+        <view class="ta-path__item">
+          <text class="ta-path__index">1</text>
+          <text class="ta-path__text">写下问题、猜测和一次具体经历</text>
+        </view>
+        <view class="ta-path__item">
+          <text class="ta-path__index">2</text>
+          <text class="ta-path__text">选做相关问卷，顺手记下像与不像</text>
+        </view>
+        <view class="ta-path__item">
+          <text class="ta-path__index">3</text>
+          <text class="ta-path__text">读完回看信，挑一件小实验试一试</text>
+        </view>
+      </view>
+
+      <view wx:if="{{activeReview}}" class="ta-current-review">
+        <text class="ta-current-review__kicker">{{activeReview.kickerText}}</text>
+        <text class="p3-quote p3-quote--open">{{activeReview.question}}</text>
+      </view>
+
+      <button class="p3-btn p3-btn--primary" bindtap="onSelfPrimary">{{selfPrimaryLabel}}</button>
+      <button wx:if="{{activeReview}}" class="p3-btn p3-btn--quiet" bindtap="startNewReview">开始新的一次整理</button>
+    </view>
+
+    <!-- 2 分钟九宫格自查轻量入口 -->
+    <view class="ta-quick-entry">
+      <button class="ta-quick-entry__btn" bindtap="openSelfCheckGrid" aria-label="打开 2 分钟九宫格自查，圈出最近最耗神的 1 到 2 个时刻">
+        <view class="ta-quick-entry__icon" aria-hidden="true">
+          <p3-icon name="compass" size="20" tone="primary" />
+        </view>
+        <view class="ta-quick-entry__copy">
+          <text class="ta-quick-entry__title">2 分钟九宫格自查</text>
+          <text class="p3-meta">只圈不打分，挑出最近最耗神的 1 到 2 个瞬间</text>
+        </view>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </button>
+    </view>
+
+    <view wx:if="{{reviews.length}}" class="ta-section">
+      <p3-section-header title="我的整理记录" />
+      <view class="p3-group" role="list">
+        <button
+          wx:for="{{reviews}}"
+          wx:key="id"
+          class="ta-row-button"
+          role="listitem"
+          aria-label="{{item.question}}，{{item.statusText}}"
+          data-index="{{index}}"
+          bindtap="openReview"
+          bindlongpress="manageReview"
+        >
+          <p3-group-row icon="pen" title="{{item.question}}" subtitle="{{item.rowSubtitle}}" show-divider="{{index < reviews.length - 1}}" />
+        </button>
+      </view>
+      <text class="p3-footnote">这些记录只有你自己可见。长按任意一条可以删除。</text>
+    </view>
+  </block>
+
+  <!-- ==================== 分段 2：真人协作 ==================== -->
+  <block wx:else>
+    <view class="ta-human" aria-label="真人协作">
+      <p3-stage-header level="1" title="和真人一起慢慢梳理" subtitle="{{humanReviewOpen ? '由工作人员陪你核对记录、商量下一小步。每一步都可以暂停、补充不同感受或随时撤回。' : '真人协作需要先排好值守人员与回复时间才会开放。开放前，你在自助整理里写下的内容只有你自己可见。'}}" />
+      <status-pill wx:if="{{!humanReviewOpen}}" label="暂未开放" tone="neutral" />
+      <block wx:else>
+        <text class="p3-meta">温和真人核对，不贴标签，随时可暂停或撤回</text>
+        <button class="p3-btn p3-btn--primary" bindtap="onHumanPrimary">{{activeCase ? (activeCase.latestFeedback ? '去核对收到的反馈' : '继续这次协作') : '按步骤开始协作'}}</button>
+        <button wx:if="{{activeCase}}" class="p3-btn p3-btn--quiet" bindtap="startParticipantFlow">新起一个议题</button>
+      </block>
+    </view>
+
+    <page-state wx:if="{{loading}}" kind="loading" title="正在读取协作记录" />
+    <view wx:elif="{{activeCase}}" class="ta-case">
+      <view class="ta-case__head">
+        <view class="ta-case__titles">
+          <text class="p3-item-title">最近一次协作</text>
+          <text class="p3-meta">随时可以修改、暂停或撤回</text>
+        </view>
+        <status-pill label="{{activeCase.workflowLabel}}" tone="success" />
+      </view>
+
+      <view class="ta-question-box">
+        <text class="ta-note-card__kicker">你写下的问题</text>
+        <text class="p3-quote p3-quote--open">{{activeCase.assessment_question}}</text>
+        <text wx:if="{{activeCase.working_question && activeCase.working_question !== activeCase.assessment_question}}" class="p3-meta">共同讨论的焦点：{{activeCase.working_question}}</text>
+      </view>
+
+      <view class="ta-ref-bar">
+        <button class="ta-chip-btn" data-action="generate_candidates" bindtap="updateQuestionAction" disabled="{{saving}}">换两种问法参考</button>
+        <button class="ta-chip-btn" data-action="none_fit" bindtap="updateQuestionAction" disabled="{{saving}}">都不太贴近</button>
+      </view>
+      <view wx:if="{{activeCase.question_candidates && activeCase.question_candidates.length}}" class="ta-candidates">
+        <text wx:for="{{activeCase.question_candidates}}" wx:key="id" class="ta-candidate">{{item.text}}</text>
+      </view>
+
+      <!-- 手账信笺卡：零 border-left -->
+      <view wx:if="{{activeCase.latestFeedback}}" class="ta-note-card ta-note-card--celadon">
+        <view class="ta-note-card__head">
+          <view class="ta-note-card__dot" aria-hidden="true"></view>
+          <text class="ta-note-card__kicker">真人复核后的反馈</text>
+        </view>
+        <text class="ta-note-card__body">{{activeCase.latestFeedback.participant_content}}</text>
+        <text wx:if="{{activeCase.latestFeedback.uncertainty}}" class="p3-meta">还待一起确认：{{activeCase.latestFeedback.uncertainty}}</text>
+        <text wx:if="{{activeCase.latestFeedback.next_step}}" class="p3-meta">可以商量的下一步：{{activeCase.latestFeedback.next_step}}</text>
+      </view>
+      <view wx:else class="ta-note-card">
+        <text class="p3-meta">工作人员复核完成后，反馈会直接出现在这里，不用反复刷新。</text>
+      </view>
+
+      <view class="ta-note-card">
+        <view class="ta-note-card__head">
+          <view class="ta-note-card__dot ta-note-card__dot--muted" aria-hidden="true"></view>
+          <text class="ta-note-card__kicker">目前已整理出的线索</text>
+        </view>
+        <view wx:if="{{evidenceSummary && evidenceSummary.item_count}}" class="ta-evidence__summary">
+          <text class="ta-note-card__body">{{evidenceSummary.summary_text}}</text>
+          <text wx:if="{{evidenceSummary.next_check_text}}" class="p3-meta">下一步一起核对：{{evidenceSummary.next_check_text}}</text>
+        </view>
+        <view wx:if="{{evidenceItems.length}}" class="ta-candidates">
+          <text wx:for="{{evidenceItems}}" wx:key="id" class="ta-evidence__line">{{item.content}}</text>
+        </view>
+        <text wx:else class="p3-meta">工作人员还在慢慢整理，复核好后会发到这里给你看。</text>
+      </view>
+
+      <!-- 收拢后的二级轻操作条 + 独立防误触撤回 -->
+      <view class="ta-case-actions" role="group" aria-label="对本次协作的调整">
+        <button class="ta-chip-btn" bindtap="disagree">和我的体验不同</button>
+        <button class="ta-chip-btn" data-action="pause" bindtap="updateQuestionAction" disabled="{{saving}}">暂时停一下</button>
+        <button class="ta-chip-btn" bindtap="openQualityRecord">提出更正或意见</button>
+      </view>
+      <button class="ta-withdraw-btn" disabled="{{saving}}" bindtap="withdraw">撤回本次协作</button>
+    </view>
+
+    <view wx:if="{{activeCase && activeCase.latestFeedback}}" class="ta-card-panel">
+      <p3-section-header title="顺手记下一小步" subtitle="收到反馈后，只挑一件低负担的小事试试。" />
+      <textarea class="p3-field__input ta-short-input" aria-label="愿意尝试的小行动" placeholder-class="p3-field__placeholder" maxlength="500" value="{{actionText}}" bindinput="onActionInput" placeholder="写下低压力、随时可停下的一小步"></textarea>
+      <button class="p3-btn p3-btn--secondary" loading="{{saving}}" disabled="{{saving}}" bindtap="chooseAction">记录下一小步</button>
+    </view>
+
+    <view wx:if="{{humanReviewOpen}}" class="ta-card-panel">
+      <button class="ta-policy__toggle" aria-expanded="{{newQuestionOpen}}" bindtap="toggleNewQuestion">
+        <text class="p3-item-title ta-policy__title">直接写一个想共同理解的问题</text>
+        <text class="ta-policy__action">{{newQuestionOpen ? '收起' : '展开'}}</text>
+      </button>
+      <block wx:if="{{newQuestionOpen}}">
+        <text class="p3-meta">描述一件具体情境或感受，不急着分对错。</text>
+        <textarea class="p3-field__input p3-field__input--multi" aria-label="想共同理解的问题" placeholder-class="p3-field__placeholder" maxlength="1000" value="{{question}}" bindinput="onQuestionInput" placeholder="例如：最近一次催作业时，什么让我既想靠近又忍不住着急？"></textarea>
+        <text class="p3-field__label">本次愿意共享给工作人员</text>
+        <checkbox-group class="ta-scope-list" bindchange="onScopeChange">
+          <label class="ta-scope"><checkbox value="question" checked="{{shareQuestion}}" color="#23666e" /><text>上面写下的问题</text></label>
+          <label class="ta-scope"><checkbox value="recent_record" checked="{{shareRecentRecord}}" color="#23666e" /><text>最近一次相关记录</text></label>
+        </checkbox-group>
+        <button class="p3-btn p3-btn--secondary" loading="{{saving}}" disabled="{{saving}}" bindtap="createCase">提交协作问题</button>
+        <text class="p3-footnote">提交后仍可随时调整共享范围、补充不同感受或撤回。</text>
+      </block>
+    </view>
+
+    <instant-feedback-card
+      wx:if="{{instantFeedbackMode}}"
+      mode="{{instantFeedbackMode}}"
+      crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+      safety-guidance="{{crisisGuidance}}"
+      crisis-title="{{crisisGuidance.title}}"
+      crisis-message="{{crisisGuidance.message}}"
+      crisis-steps="{{crisisGuidance.steps}}"
+      crisis-hotlines="{{crisisGuidance.hotlines}}"
+      quality-title="{{qualityCheck.title}}"
+      quality-message="{{qualityCheck.message}}"
+      refine-label="{{qualityCheck.refineLabel}}"
+      submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
+      quote="{{instantFeedback.quote}}"
+      mirror="{{instantFeedback.mirror}}"
+      effort="{{instantFeedback.effort}}"
+      micro-step="{{instantFeedback.microStep}}"
+      primary-action-label="知道了，收起回应"
+      primary-button-style="secondary"
+      bind:refine="onQualityRefine"
+      bind:submitanyway="onQualitySubmitAnyway"
+      bind:primaryaction="dismissInstantFeedback"
+    />
+
+    <view wx:if="{{humanReviewOpen || activeCase}}" class="ta-policy" aria-label="开始前的小约定">
+      <button class="ta-policy__toggle" aria-expanded="{{policyOpen}}" bindtap="togglePolicy">
+        <text class="p3-item-title ta-policy__title">开始前的小约定与隐私说明</text>
+        <text class="ta-policy__action">{{policyOpen ? '收起' : '展开'}}</text>
+      </button>
+
+      <block wx:if="{{policyOpen}}">
+        <view wx:if="{{adultLaunchScope}}" class="ta-policy__row">
+          <text class="ta-policy__name">当前适用范围</text>
+          <text class="ta-policy__copy">目前仅面向自愿参加、单人资料、非紧急议题的成年人，提供真人温和协作。</text>
+          <button wx:if="{{activeCase && (!launchScreening || launchScreening.decision === 'screening_required')}}" class="p3-btn p3-btn--secondary" loading="{{saving}}" disabled="{{saving}}" bindtap="confirmAdultLaunchScope">我已了解并符合上述范围</button>
+          <status-pill wx:elif="{{launchScreening}}" label="已确认适用范围" tone="success" />
+        </view>
+
+        <view wx:if="{{childPolicy}}" class="ta-policy__row">
+          <text class="ta-policy__name">未成年人与家庭成员说明</text>
+          <text class="ta-policy__copy">当前仅支持成年人个人整理。涉及未成年人或多人共同参与的功能暂未开放，你的个人内容不会被默认分享给他人。</text>
+        </view>
+
+        <view class="ta-policy__row">
+          <text class="ta-policy__name">共享由你逐条掌控</text>
+          <text class="ta-policy__copy">每一条记录都由你决定仅自己看还是给指定工作人员看。授权可以随时修改、暂停或撤回。</text>
+        </view>
+      </block>
+    </view>
+  </block>
+
+  <view class="ta-footer">
+    <text class="p3-footnote">这里的内容用于自我了解和温和整理，不构成医学诊断或心理治疗，也不能代替现场危机救助。</text>
+    <button class="ta-footer__link" bindtap="openEmergencyGuide">遇到紧急情况？查看紧急安全指引 ›</button>
+  </view>
+</view>

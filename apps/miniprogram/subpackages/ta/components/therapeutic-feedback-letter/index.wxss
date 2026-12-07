@@ -1,0 +1,95 @@
+/* 反馈信：层级小字 + 信件标题 + 正文，保留精致青瓷竹节脊线，底补轻复制按钮。 */
+:host {
+  display: block;
+  width: 100%;
+}
+
+.letter-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  padding: 28rpx 28rpx 20rpx;
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.spine-note {
+  display: flex;
+  align-items: stretch;
+  gap: var(--p3-tight);
+}
+
+.spine-note__spine {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  padding-top: 14rpx;
+}
+
+.spine-note__joint {
+  width: 20rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: var(--p3-primary);
+}
+
+.spine-note__line {
+  flex: 1 0 0;
+  width: 4rpx;
+  background: var(--p3-primary);
+  opacity: 0.35;
+}
+
+.spine-note__copy {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.spine-note__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.spine-note__title {
+  color: var(--p3-ink);
+  font-size: 32rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.spine-note__body {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  overflow-wrap: anywhere;
+}
+
+.letter-shell__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+}
+
+.letter-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 76rpx;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-celadon-line);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}

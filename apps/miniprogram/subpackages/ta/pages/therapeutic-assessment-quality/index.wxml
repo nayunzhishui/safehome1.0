@@ -1,0 +1,280 @@
+<view class="p3-page quality-page" role="main" aria-label="{{isReviewRole ? '评估质量监督' : '提出不同理解或更正'}}">
+  <page-state wx:if="{{!loading && !errorMessage && !isReviewRole && !cases.length && !incidents.length}}" kind="empty" title="当前还没有关联的协作记录" description="发起过真人协作后，随时可以在这里提出不同理解、更正或撤回。" />
+
+  <!-- P0 角色隔离：队列运行态仅对内部审核角色（researcher / supervisor / admin）可见 -->
+  <view wx:if="{{isReviewRole && runtime}}" class="p3-notice {{runtime.paused ? 'p3-notice--warm' : ''}}" role="status">
+    <text class="p3-notice__title">{{runtime.paused ? '新协作记录已自动暂停受理' : '质量抽检队列运行正常'}}</text>
+    <text class="p3-notice__body quality-tabular">待处理 {{runtime.pending_count}} 项 / 已超时 {{runtime.overdue_count}} 项（规则 {{runtime.policy_version}}）</text>
+  </view>
+
+  <page-state wx:if="{{errorMessage}}" kind="error" title="暂时没有处理成功" description="{{errorMessage}}" action-label="重新读取" bind:action="loadData" />
+  <view wx:if="{{notice}}" class="p3-notice" role="status"><text class="p3-notice__body">{{notice}}</text></view>
+  <page-state wx:if="{{loading}}" kind="loading" title="正在读取记录" description="只加载当前账号权限范围内的内容。" />
+
+  <!-- P0 角色隔离：生产上线门禁严格限定仅 isReviewRole 可见，且 5 项均支持点击展开缺失明细 -->
+  <view wx:if="{{isReviewRole && productionGate}}" class="quality-card" aria-label="生产上线门禁就绪检查">
+    <view class="quality-card__head">
+      <view class="quality-card__titles">
+        <text class="p3-meta">生产上线门禁</text>
+        <text class="p3-item-title">{{productionGate.status === 'blocked' ? '尚有待补门禁材料' : '等待负责人最终签批'}}</text>
+      </view>
+      <status-pill label="{{productionGate.policy_version}}" tone="neutral" />
+    </view>
+
+    <view class="gate-progress">
+      <view class="gate-progress__meta quality-tabular">
+        <text>已就绪 {{gatePassedCount}} / {{productionGateChecks.length}} 项（{{gatePercent}}%）</text>
+        <text>待补充 {{gateTotalMissing}} 项</text>
+      </view>
+      <view class="gate-progress__track" aria-hidden="true">
+        <view class="gate-progress__fill" style="width: {{gatePercent}}%;"></view>
+      </view>
+    </view>
+
+    <view class="gate-list" role="list">
+      <view wx:for="{{productionGateChecks}}" wx:key="key" class="gate-block {{index < productionGateChecks.length - 1 ? 'gate-block--divided' : ''}}" role="listitem">
+        <button
+          class="gate-row"
+          data-key="{{item.key}}"
+          aria-expanded="{{expandedGateKey === item.key}}"
+          aria-label="{{item.label}}，{{item.passed ? '已就绪' : '尚缺 ' + item.missingCount + ' 项待补材料'}}，点按{{expandedGateKey === item.key ? '收起' : '展开'}}明细"
+          bindtap="toggleGateDetail"
+        >
+          <p3-icon name="{{item.passed ? 'check' : 'alert'}}" size="24" tone="{{item.passed ? 'primary' : 'warm'}}" />
+          <text class="gate-row__label">{{item.label}}</text>
+          <text class="gate-row__status quality-tabular {{item.passed ? '' : 'gate-row__status--missing'}}">{{item.passed ? '已就绪' : '待补 ' + item.missingCount + ' 项'}}</text>
+          <text class="gate-row__cue">{{expandedGateKey === item.key ? '收起' : '明细'}}</text>
+        </button>
+
+        <view wx:if="{{expandedGateKey === item.key}}" class="gate-drawer">
+          <view wx:if="{{item.passed}}" class="gate-drawer__ok">
+            <text class="p3-meta">该门禁全部必需材料已核验通过（已登记 {{item.verifiedCount}} 项生产证据）。</text>
+          </view>
+          <view wx:else class="gate-drawer__list">
+            <view wx:for="{{item.missingItems}}" wx:for-item="miss" wx:key="key" class="gate-missing-item">
+              <text class="gate-missing-item__title">{{miss.title}}</text>
+              <text class="gate-missing-item__guide">{{miss.guide}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+    <text wx:if="{{productionGate.boundary_notice}}" class="p3-meta">{{productionGate.boundary_notice}}</text>
+  </view>
+
+  <!-- ==================== 参与者视角：温和的更正与意见提交（零门禁/零后台指标） ==================== -->
+  <view wx:if="{{!loading && cases.length && !isReviewRole}}" class="quality-card">
+    <p3-stage-header level="1" title="提出不同理解或更正" subtitle="如果反馈里有哪句和你的真实体验不像，或希望补充、更正、撤回，可以在这里告诉我们。" />
+    <view class="p3-field">
+      <text class="p3-field__label">对应的协作记录</text>
+      <picker mode="selector" range="{{cases}}" range-key="displayQuestion" value="{{selectedCaseIndex}}" bindchange="onCaseChange">
+        <view class="quality-select" role="button" aria-label="选择协作记录">
+          <text class="quality-select__value">{{cases[selectedCaseIndex].displayQuestion}}</text>
+          <p3-icon name="chevron-down" size="24" tone="muted" />
+        </view>
+      </picker>
+    </view>
+    <view class="p3-field">
+      <text class="p3-field__label">想说明的情况</text>
+      <picker mode="selector" range="{{incidentCategoryOptions}}" value="{{incidentCategoryIndex}}" bindchange="onIncidentCategory">
+        <view class="quality-select" role="button" aria-label="选择想说明的情况">
+          <text class="quality-select__value">{{incidentCategoryOptions[incidentCategoryIndex]}}</text>
+          <p3-icon name="chevron-down" size="24" tone="muted" />
+        </view>
+      </picker>
+    </view>
+    <view class="p3-field">
+      <label for="incident-description" class="p3-field__label">具体哪里不像，或发生了什么</label>
+      <textarea id="incident-description" placeholder-class="p3-field__placeholder" class="p3-field__input p3-field__input--multi" value="{{incidentDescription}}" data-key="incidentDescription" aria-label="具体哪里不像或发生了什么" bindinput="onFieldInput" maxlength="4000" placeholder="只写你愿意补充的部分"></textarea>
+      <text class="p3-field__hint quality-tabular">{{incidentDescription.length || 0}} / 4000</text>
+    </view>
+    <view class="p3-field">
+      <label for="incident-resolution" class="p3-field__label">你希望怎样处理</label>
+      <textarea id="incident-resolution" placeholder-class="p3-field__placeholder" class="p3-field__input p3-field__input--auto" auto-height value="{{requestedResolution}}" data-key="requestedResolution" aria-label="希望怎样处理" bindinput="onFieldInput" maxlength="1000" placeholder="例如：把我的不同感受补记下来、修改表述，或撤回那版反馈"></textarea>
+    </view>
+    <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="submitIncident">提交更正或意见</button>
+    <text class="quality-consequence">你写下的原话和不同理解都会完整保留，不会被覆盖。</text>
+  </view>
+
+  <view wx:if="{{!loading && incidents.length && !isReviewRole}}" class="quality-section">
+    <p3-section-header title="你提交的处理进度" />
+    <view class="p3-group">
+      <button
+        wx:for="{{incidents}}"
+        wx:key="id"
+        class="quality-row"
+        data-id="{{item.id}}"
+        aria-label="{{item.description}}，{{item.statusText}}，查看处理详情"
+        bindtap="openIncident"
+      >
+        <p3-group-row
+          icon="{{item.status === 'resolved' ? 'message' : 'clock'}}"
+          title="{{item.description}}"
+          subtitle="{{item.rowSubtitle}}"
+          show-divider="{{index < incidents.length - 1}}"
+        />
+      </button>
+    </view>
+  </view>
+
+  <!-- ==================== 督导/管理员视角：六维质量抽检 ==================== -->
+  <view wx:if="{{isReviewRole && !canSuperviseQuality && !loading}}" class="quality-card">
+    <text class="p3-item-title">当前角色为研究员只读视图</text>
+    <text class="p3-meta">六维质量抽检认领、异议影响分析与独立结案仅限督导或管理员账号操作。</text>
+  </view>
+
+  <view wx:if="{{canSuperviseQuality && !loading}}" class="quality-card">
+    <view class="quality-card__head">
+      <text class="p3-item-title quality-card__titles">六维度抽检复核</text>
+      <status-pill label="{{reviews.length}} 项" tone="success" />
+    </view>
+    <page-state wx:if="{{!reviews.length}}" kind="empty" title="当前授权范围内没有抽检任务" />
+    <scroll-view wx:else scroll-x class="item-tabs" enhanced show-scrollbar="{{false}}">
+      <view class="item-tabs__row">
+        <button wx:for="{{reviews}}" wx:key="id" class="item-tab {{selectedReview.id === item.id ? 'item-tab--active' : ''}}" data-id="{{item.id}}" aria-pressed="{{selectedReview.id === item.id}}" bindtap="selectReview">
+          <text class="item-tab__title">{{item.statusText}}</text>
+          <text class="item-tab__meta quality-tabular">{{item.metaText}}</text>
+        </button>
+      </view>
+    </scroll-view>
+
+    <view wx:if="{{selectedReview}}" class="quality-detail">
+      <view class="quality-detail__summary">
+        <text class="p3-item-title">{{selectedReview.assessment_question || '协作记录'}}</text>
+        <text class="p3-meta">抽检原因：{{selectedReview.sampleReasonText}}</text>
+        <text class="p3-meta quality-tabular">截止时间：{{selectedReview.dueAtText}}</text>
+      </view>
+      <button wx:if="{{selectedReview.status === 'pending'}}" class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="claimReview">认领这项复核</button>
+      <block wx:if="{{selectedReview.status === 'in_review'}}">
+        <view class="dimension-list">
+          <view wx:for="{{reviewDimensions}}" wx:key="key" class="dimension-item {{index < reviewDimensions.length - 1 ? 'dimension-item--divided' : ''}}">
+            <picker mode="selector" range="{{statusOptions}}" value="{{item.statusIndex}}" data-index="{{index}}" bindchange="onDimensionStatus">
+              <view class="dimension-item__row" role="button" aria-label="{{item.label}}：{{item.statusLabel}}">
+                <text class="dimension-item__label">{{item.label}}</text>
+                <text class="dimension-item__status dimension-item__status--{{item.status}}">{{item.statusLabel}}</text>
+                <p3-icon name="chevron-down" size="24" tone="muted" />
+              </view>
+            </picker>
+            <block wx:if="{{item.status === 'concern'}}">
+              <view class="p3-field">
+                <text class="p3-field__label">需要修复的位置</text>
+                <input placeholder-class="p3-field__placeholder" class="p3-field__input" value="{{item.note}}" data-index="{{index}}" data-key="note" aria-label="{{item.label}}：需要修复的位置" bindinput="onDimensionInput" placeholder="说明具体需要修订的位置" />
+              </view>
+              <view class="p3-field">
+                <text class="p3-field__label">可追溯依据</text>
+                <input placeholder-class="p3-field__placeholder" class="p3-field__input" value="{{item.evidenceRef}}" data-index="{{index}}" data-key="evidenceRef" aria-label="{{item.label}}：可追溯依据" bindinput="onDimensionInput" placeholder="填写可核查依据编号或原文线索" />
+              </view>
+            </block>
+          </view>
+        </view>
+        <view class="p3-field">
+          <label for="remediation-summary" class="p3-field__label">修复说明（存在需修复项时必填）</label>
+          <textarea id="remediation-summary" placeholder-class="p3-field__placeholder" class="p3-field__input p3-field__input--multi" value="{{remediationSummary}}" data-key="remediationSummary" aria-label="修复说明" bindinput="onFieldInput" placeholder="写清修订要求与复核依据"></textarea>
+        </view>
+        <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="completeReview">提交质量结论</button>
+      </block>
+    </view>
+  </view>
+
+  <!-- ==================== 督导/管理员视角：异议影响分析（真实可控定级）与独立结案 ==================== -->
+  <view wx:if="{{canSuperviseQuality && !loading}}" class="quality-card">
+    <view class="quality-card__head">
+      <text class="p3-item-title quality-card__titles">影响分析与独立结案</text>
+      <status-pill label="{{incidents.length}} 项" tone="success" />
+    </view>
+    <page-state wx:if="{{!incidents.length}}" kind="empty" title="当前授权范围内没有质量事件" />
+    <scroll-view wx:else scroll-x class="item-tabs" enhanced show-scrollbar="{{false}}">
+      <view class="item-tabs__row">
+        <button wx:for="{{incidents}}" wx:key="id" class="item-tab {{selectedIncident.id === item.id ? 'item-tab--active' : ''}}" data-id="{{item.id}}" aria-pressed="{{selectedIncident.id === item.id}}" bindtap="selectIncident">
+          <text class="item-tab__title">{{item.statusText}}</text>
+          <text class="item-tab__meta">{{item.categoryText}}</text>
+        </button>
+      </view>
+    </scroll-view>
+    <view wx:if="{{selectedIncident}}" class="quality-detail">
+      <view class="quality-detail__summary">
+        <text class="p3-item-title">{{selectedIncident.description}}</text>
+        <text class="p3-meta">参与者诉求：{{selectedIncident.requested_resolution}}</text>
+      </view>
+
+      <!-- P0 修复：真实严重度 / 影响范围 / 预计影响人数控件 -->
+      <block wx:if="{{selectedIncident.status === 'reported'}}">
+        <view class="p3-field">
+          <text class="p3-field__label">影响严重度</text>
+          <view class="quality-pill-group" role="radiogroup" aria-label="选择影响严重度">
+            <button
+              wx:for="{{severityOptions}}"
+              wx:key="*this"
+              class="quality-pill {{impactSeverityIndex === index ? 'quality-pill--active' : ''}} {{index === 3 && impactSeverityIndex === 3 ? 'quality-pill--risk' : ''}}"
+              role="radio"
+              aria-checked="{{impactSeverityIndex === index}}"
+              data-index="{{index}}"
+              bindtap="onImpactSeverityChange"
+            >{{item}}</button>
+          </view>
+        </view>
+
+        <view class="p3-field">
+          <text class="p3-field__label">影响范围</text>
+          <view class="quality-pill-group" role="radiogroup" aria-label="选择影响范围">
+            <button
+              wx:for="{{scopeOptions}}"
+              wx:key="*this"
+              class="quality-pill {{impactScopeIndex === index ? 'quality-pill--active' : ''}}"
+              role="radio"
+              aria-checked="{{impactScopeIndex === index}}"
+              data-index="{{index}}"
+              bindtap="onImpactScopeChange"
+            >{{item}}</button>
+          </view>
+        </view>
+
+        <view class="p3-field">
+          <label for="impact-count" class="p3-field__label">预计影响人数（整数，至少 1 人）</label>
+          <input
+            id="impact-count"
+            type="number"
+            class="p3-field__input quality-tabular"
+            value="{{impactParticipantCount}}"
+            data-key="impactParticipantCount"
+            aria-label="预计影响人数"
+            placeholder="请输入大于等于 1 的整数"
+            placeholder-class="p3-field__placeholder"
+            bindinput="onFieldInput"
+          />
+        </view>
+
+        <view class="p3-field">
+          <label for="impact-summary" class="p3-field__label">立即措施与影响摘要</label>
+          <textarea id="impact-summary" placeholder-class="p3-field__placeholder" class="p3-field__input p3-field__input--multi" value="{{impactSummary}}" data-key="impactSummary" aria-label="立即措施与影响摘要" bindinput="onFieldInput" placeholder="写下已采取的即时处理措施和核查依据"></textarea>
+        </view>
+        <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="analyzeIncident">保存影响分析</button>
+      </block>
+
+      <block wx:if="{{selectedIncident.status === 'independent_review'}}">
+        <view class="p3-field">
+          <text class="p3-field__label">独立结案处理动作</text>
+          <picker mode="selector" range="{{resolutionActionOptions}}" value="{{resolutionActionIndex}}" bindchange="onResolutionAction">
+            <view class="quality-select" role="button" aria-label="选择处理动作">
+              <text class="quality-select__value">{{resolutionActionOptions[resolutionActionIndex]}}</text>
+              <p3-icon name="chevron-down" size="24" tone="muted" />
+            </view>
+          </picker>
+        </view>
+        <view class="p3-field">
+          <label for="resolution-summary" class="p3-field__label">发给参与者的处理说明</label>
+          <textarea id="resolution-summary" placeholder-class="p3-field__placeholder" class="p3-field__input p3-field__input--multi" value="{{resolutionSummary}}" data-key="resolutionSummary" aria-label="发给参与者的处理说明" bindinput="onFieldInput" placeholder="用参与者易懂、温和的语言写明处理结论"></textarea>
+        </view>
+        <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="resolveIncident">独立结案并通知参与者</button>
+      </block>
+
+      <view wx:if="{{selectedIncident.status === 'resolved'}}" class="p3-notice">
+        <text class="p3-notice__title">已完成独立结案</text>
+        <text class="p3-notice__body">{{selectedIncident.resolution_summary}}</text>
+        <text class="p3-notice__body">站内说明状态：{{selectedIncident.notificationStatusText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <text wx:if="{{isReviewRole}}" class="p3-footnote">临时展示权限不能替代正式任务授权；同一人不可同时起草与最终复核。</text>
+</view>

@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "2 分钟自查",
+  "usingComponents": {
+    "instant-feedback-card": "/components/instant-feedback-card/index",
+    "p3-icon": "/components/p3-icon/index",
+    "therapeutic-flow-step": "../../components/therapeutic-flow-step/index"
+  }
+}

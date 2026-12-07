@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "提交前最后核对",
+  "usingComponents": {
+    "therapeutic-flow-step": "../../components/therapeutic-flow-step/index"
+  }
+}

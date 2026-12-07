@@ -1,0 +1,161 @@
+/* 支持与求助资源：DK-09 官方危机热线置顶（零水彩装饰、零 border-left、等宽号码）。 */
+.res-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding-top: 16rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.res-crisis {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  padding: 32rpx;
+  border-radius: var(--p3-radius-card);
+  border: 2rpx solid var(--p3-risk-line);
+  background: var(--p3-risk-soft);
+}
+
+.res-crisis__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.res-crisis__titles {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.res-crisis__kicker {
+  color: var(--p3-risk-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.res-crisis__title {
+  color: var(--p3-ink);
+  font-size: 36rpx;
+  line-height: 50rpx;
+  font-weight: 600;
+}
+
+.res-crisis__desc {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.res-hotline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.res-hotline-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding: 24rpx;
+  border-radius: var(--p3-radius-tile);
+  border: 1rpx solid var(--p3-risk-line);
+  background: var(--p3-surface);
+}
+
+.res-hotline-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.res-hotline-card__copy {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 6rpx;
+  min-width: 0;
+}
+
+.res-hotline-card__name {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.res-hotline-card__summary {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.res-hotline-card__num {
+  flex: 0 0 auto;
+  color: var(--p3-risk-ink);
+  font-size: 36rpx;
+  line-height: 48rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.res-hotline-card__actions {
+  display: flex;
+  gap: 14rpx;
+}
+
+.res-dial-btn {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 84rpx;
+  padding: 0 20rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-risk-ink);
+  color: var(--p3-on-primary);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.res-copy-btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 84rpx;
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
+}
+
+.res-more-link {
+  align-self: flex-start;
+  width: auto;
+  min-height: 80rpx;
+  padding: 10rpx 0;
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  text-align: left;
+}
+
+.res-standalone-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}

@@ -1,0 +1,79 @@
+<view class="p3-page res-page" role="main" aria-label="支持与求助资源">
+  <!-- DK-09 安全红线：顶部直接置顶 4 条官方危机热线一键直拨与复制，零水彩装饰 -->
+  <view class="res-crisis" role="region" aria-label="官方紧急求助热线">
+    <view class="res-crisis__head">
+      <p3-icon name="alert" size="24" tone="risk" />
+      <view class="res-crisis__titles">
+        <text class="res-crisis__kicker">随时可以寻求现实支持</text>
+        <text class="res-crisis__title" role="heading" aria-level="1">官方紧急求助热线</text>
+      </view>
+    </view>
+    <text class="res-crisis__desc">如正处于情绪崩溃、冲突升级或人身安全威胁，请立刻停下当前记录，直接拨打下方官方求助热线或联系身边可信赖的人。</text>
+
+    <view class="res-hotline-list" role="list">
+      <view wx:for="{{hotlines}}" wx:key="number" class="res-hotline-card" role="listitem">
+        <view class="res-hotline-card__top">
+          <view class="res-hotline-card__copy">
+            <text class="res-hotline-card__name">{{item.name}}</text>
+            <text wx:if="{{item.summary}}" class="res-hotline-card__summary">{{item.summary}}</text>
+          </view>
+          <text class="res-hotline-card__num">{{item.number}}</text>
+        </view>
+        <view class="res-hotline-card__actions">
+          <button
+            class="res-dial-btn"
+            data-number="{{item.dial}}"
+            aria-label="拨打{{item.name}}，号码{{item.number}}"
+            bindtap="dialOfficialHotline"
+          >直接拨打 {{item.number}}</button>
+          <button
+            class="res-copy-btn"
+            data-number="{{item.number}}"
+            aria-label="复制号码{{item.number}}"
+            bindtap="copyOfficialHotline"
+          >复制号码</button>
+        </view>
+      </view>
+    </view>
+
+    <button class="p3-btn p3-btn--risk" bindtap="openEmergencyGuide">打开紧急安全指引（60 秒安全步骤）</button>
+    <button class="res-more-link" bindtap="openEmergencyResources">查看线下门诊与更多专业资源说明 ›</button>
+  </view>
+
+  <!-- 在 TA 协作流程中：承接第 4 步例外与日常支持资源记录 -->
+  <therapeutic-flow-step
+    wx:if="{{!standaloneMode}}"
+    embedded="{{true}}"
+    ui2="{{true}}"
+    step-number="{{stepNumber}}"
+    step-total="{{stepTotal}}"
+    title="{{title}}"
+    description="{{description}}"
+    prompt="{{prompt}}"
+    placeholder="{{placeholder}}"
+    mode="{{mode}}"
+    value="{{value}}"
+    selected="{{selected}}"
+    options="{{options}}"
+    original-text="{{originalText}}"
+    system-text="{{systemText}}"
+    next-label="{{nextLabel}}"
+    save-status="{{saveStatus}}"
+    loading="{{loading}}"
+    saving="{{saving}}"
+    offline="{{offline}}"
+    state-kind="{{stateKind}}"
+    state-title="{{stateTitle}}"
+    state-description="{{stateDescription}}"
+    can-continue="{{canContinue}}"
+    bindvaluechange="onValueChange"
+    bindoptionchange="onOptionChange"
+    bindcontinue="onContinue"
+    bindretry="onRetry"
+    bindback="onBack"
+  />
+
+  <view wx:else class="res-standalone-foot">
+    <button class="p3-btn p3-btn--secondary" bindtap="backToTaHub">返回支持性评估</button>
+  </view>
+</view>

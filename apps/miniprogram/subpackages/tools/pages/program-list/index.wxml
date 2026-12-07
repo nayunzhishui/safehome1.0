@@ -35,8 +35,9 @@
       </view>
 
       <view class="hall-flagship__actions">
-        <button class="p3-btn p3-btn--primary" bindtap="openPerfectionismTopic">先读导读与自查</button>
+        <button class="p3-btn p3-btn--primary" bindtap="openPerfectionismSelfCheck">先做 2 分钟九宫格自查</button>
         <button class="p3-btn p3-btn--secondary" bindtap="openPerfectionismWorkshop">直接进 4 套互动微练</button>
+        <button class="p3-link hall-boundary__link" bindtap="openPerfectionismTopic">查看《松动完美》专题导读与知识卡 ›</button>
       </view>
     </view>
   </view>

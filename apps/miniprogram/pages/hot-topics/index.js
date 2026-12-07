@@ -1303,7 +1303,7 @@ Page({
   },
 
   startPerfectionismSelfCheck() {
-    navigateSafe("/pages/assessment/index");
+    navigateSafe("/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check");
   },
 
   goHome() {

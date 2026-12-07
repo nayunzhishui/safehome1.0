@@ -270,7 +270,7 @@
         <text class="p3-footnote">列表中仅展示队列类型、优先级与等待时长，不暴露参与者自由文本原文；点按单条进入独立处置视图。</text>
       </view>
 
-      <!-- 同分包业务页面快捷联动（基于 p3-icon，零旧几何图标；P7-22 TA 扩展入口预留于项目与评估区） -->
+      <!-- 业务页面快捷联动（包含 TA 协作评估与质量监督闭环入口） -->
       <view class="rd-section" aria-label="常用支持页面直达">
         <text class="p3-item-title">常用支持入口</text>
         <view class="rd-group">
@@ -284,13 +284,33 @@
             </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
-          <button class="rd-quick-row" bindtap="openSupportAssistantPage" aria-label="打开支持性整理页">
+          <button class="rd-quick-row rd-row-divided" bindtap="openSupportAssistantPage" aria-label="打开支持性整理页">
             <view class="rd-quick-row__icon" aria-hidden="true">
               <p3-icon name="compass" size="20" tone="primary" />
             </view>
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">支持性整理页</text>
               <text class="p3-meta">核对受控整理门禁、使用约定与真人转介出口</text>
+            </view>
+            <p3-icon name="chevron-right" size="18" tone="muted" />
+          </button>
+          <button class="rd-quick-row rd-row-divided" bindtap="openTherapeuticAssessmentHub" aria-label="打开协作式评估与自助整理入口">
+            <view class="rd-quick-row__icon" aria-hidden="true">
+              <p3-icon name="book" size="20" tone="primary" />
+            </view>
+            <view class="rd-quick-row__copy">
+              <text class="rd-quick-row__title">协作式评估与自助整理</text>
+              <text class="p3-meta">进入支持性评估双分段入口、自助复盘与个案协作</text>
+            </view>
+            <p3-icon name="chevron-right" size="18" tone="muted" />
+          </button>
+          <button class="rd-quick-row" bindtap="openAssessmentQualityExtension" aria-label="打开评估质量监督与上线门禁">
+            <view class="rd-quick-row__icon" aria-hidden="true">
+              <p3-icon name="shield" size="20" tone="primary" />
+            </view>
+            <view class="rd-quick-row__copy">
+              <text class="rd-quick-row__title">评估质量监督与上线门禁</text>
+              <text class="p3-meta">开展六维抽检、异议影响定级与生产上线门禁核查</text>
             </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
@@ -769,8 +789,11 @@
             <button class="p3-btn p3-btn--primary" loading="{{assessmentSaving}}" disabled="{{assessmentSaving || !assessmentAuthorization.authorized}}" bindtap="saveAssessmentDraft">保存工作台草稿</button>
           </block>
         </block>
-        <!-- P7-22 独立 TA 质量分包接入预留槽 -->
-        <button class="p3-btn p3-btn--secondary" bindtap="openAssessmentQualityExtension">查看评估质量抽检说明</button>
+        <!-- TA 协作评估与质量监督分包直达入口 -->
+        <view class="rd-pair">
+          <button class="p3-btn p3-btn--secondary" bindtap="openTherapeuticAssessmentHub">打开 TA 协作入口</button>
+          <button class="p3-btn p3-btn--secondary" bindtap="openAssessmentQualityExtension">评估质量与门禁</button>
+        </view>
         <text class="p3-footnote">协作式评估工作台不生成诊断结论或疗效评分。</text>
       </view>
     </block>

@@ -1,0 +1,337 @@
+/* 评估质量监督与更正：角色严格隔离，5 项门禁可展开，影响分析真实定级，零 border-left。 */
+.quality-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding-top: 16rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.quality-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.quality-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-card);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+}
+
+.quality-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+}
+
+.quality-card__titles {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+/* 生产门禁就绪度条与可展开明细 */
+.gate-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.gate-progress__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.gate-progress__track {
+  width: 100%;
+  height: 12rpx;
+  border-radius: 999rpx;
+  background: var(--p3-paper-warm);
+  overflow: hidden;
+}
+
+.gate-progress__fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: var(--p3-primary);
+}
+
+.gate-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.gate-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.gate-block--divided {
+  border-bottom: 1rpx solid var(--p3-hairline);
+}
+
+.gate-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 20rpx 0;
+  text-align: left;
+}
+
+.gate-row__label {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 48rpx;
+}
+
+.gate-row__status {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
+}
+
+.gate-row__status--missing {
+  color: var(--p3-warm-ink);
+}
+
+.gate-row__cue {
+  flex: 0 0 auto;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
+}
+
+.gate-drawer {
+  margin-bottom: 20rpx;
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-tile);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.gate-drawer__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.gate-missing-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.gate-missing-item__title {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.gate-missing-item__guide {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+/* 选择器与定级胶囊 */
+.quality-select {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  box-sizing: border-box;
+  min-height: 96rpx;
+  padding: 22rpx 28rpx;
+  border-radius: 28rpx;
+  background: var(--p3-surface);
+  box-shadow: inset 0 0 0 2rpx var(--p3-control);
+}
+
+.quality-select__value {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.quality-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.quality-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 76rpx;
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
+}
+
+.quality-pill--active {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.quality-pill--risk {
+  border-color: var(--p3-risk-ink);
+  background: var(--p3-risk-soft);
+  color: var(--p3-risk-ink);
+}
+
+.quality-consequence {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  text-align: center;
+}
+
+/* 复核条目横滑 */
+.item-tabs {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.item-tabs__row {
+  display: inline-flex;
+  gap: var(--p3-tight);
+}
+
+.item-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4rpx;
+  width: auto;
+  white-space: nowrap;
+  min-height: 88rpx;
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-tile);
+  background: var(--p3-paper);
+  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+  text-align: left;
+}
+
+.item-tab--active {
+  background: var(--p3-soft);
+  box-shadow: inset 0 0 0 2rpx var(--p3-primary);
+}
+
+.item-tab__title {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.item-tab--active .item-tab__title {
+  color: var(--p3-primary);
+}
+
+.item-tab__meta {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.quality-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.quality-detail__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.dimension-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-paper);
+}
+
+.dimension-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+  padding: 24rpx 0;
+}
+
+.dimension-item--divided {
+  border-bottom: 1rpx solid var(--p3-hairline);
+}
+
+.dimension-item__row {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  min-height: 52rpx;
+}
+
+.dimension-item__label {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.dimension-item__status {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.dimension-item__status--concern {
+  color: var(--p3-warm-ink);
+}
+
+.dimension-item__status--not_applicable {
+  color: var(--p3-muted);
+}
+
+.quality-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.quality-row {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  text-align: left;
+}

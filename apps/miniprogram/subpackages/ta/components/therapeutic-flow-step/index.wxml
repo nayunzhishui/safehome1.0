@@ -1,0 +1,196 @@
+<view class="{{embedded ? 'taf-embedded' : 'p3-page taf-page'}}" role="{{embedded ? 'region' : 'main'}}" aria-label="{{title}}">
+  <view class="taf-progress" aria-label="第 {{stepNumber}} 步，共 {{stepTotal}} 步">
+    <text class="taf-progress__text">第 {{stepNumber}} 步 / 共 {{stepTotal}} 步</text>
+    <view class="taf-progress__joints" aria-hidden="true">
+      <view wx:for="{{joints}}" wx:key="index" class="taf-progress__joint taf-progress__joint--{{item}}"></view>
+    </view>
+  </view>
+
+  <text class="p3-serif-title taf-title" role="heading" aria-level="{{embedded ? 2 : 1}}">{{title}}</text>
+
+  <slot name="guide"></slot>
+
+  <page-state
+    wx:if="{{loading}}"
+    kind="loading"
+    title="正在读取"
+  />
+  <page-state
+    wx:elif="{{stateKind}}"
+    kind="{{stateKind === 'withdrawn' || stateKind === 'expired' ? 'error' : stateKind}}"
+    title="{{stateTitle}}"
+    description="{{stateDescription}}"
+    action-label="{{stateKind === 'error' || stateKind === 'offline' ? '重新读取' : ''}}"
+    action-aria-label="重新读取本步骤"
+    bindaction="handleRetry"
+  />
+
+  <view wx:if="{{offline}}" class="p3-notice p3-notice--warm" role="status" aria-live="polite">
+    <text class="p3-notice__body">当前处于离线状态。内容会先保存在本机，联网后可再次同步。</text>
+  </view>
+
+  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired'}}" class="taf-card">
+    <text wx:if="{{description}}" class="taf-description">{{description}}</text>
+
+    <view wx:if="{{mode === 'text'}}" class="p3-field">
+      <text wx:if="{{prompt}}" class="p3-field__label">{{prompt}}</text>
+      <therapeutic-textarea
+        maxlength="4000"
+        value="{{value}}"
+        save-status="{{saveStatus}}"
+        aria-label="{{prompt || title}}"
+        placeholder="{{placeholder}}"
+        bind:input="handleInput"
+      />
+    </view>
+    <text wx:elif="{{prompt}}" class="p3-item-title">{{prompt}}</text>
+
+    <view wx:if="{{notice}}" class="p3-notice">
+      <text class="p3-notice__body">{{notice}}</text>
+    </view>
+
+    <therapeutic-feedback-letter
+      wx:if="{{mode === 'feedback' && feedbackContent}}"
+      layer-label="{{feedbackLayerLabel}}"
+      title="{{feedbackTitle}}"
+      content="{{feedbackContent}}"
+      allow-copy="{{true}}"
+    />
+
+    <view wx:if="{{mode === 'choice' || mode === 'feedback'}}" class="taf-options" role="radiogroup" aria-label="{{prompt || title}}">
+      <therapeutic-choice-option
+        wx:for="{{options}}"
+        wx:key="value"
+        value="{{item.value}}"
+        label="{{item.label}}"
+        description="{{item.description}}"
+        selected="{{selected === item.value}}"
+        bind:change="handleOption"
+      />
+    </view>
+
+    <view wx:if="{{mode === 'feedback' && (selected === 'not_like' || selected === 'partly_like')}}" class="p3-field">
+      <text class="p3-field__label">{{selected === 'partly_like' ? '补充哪句像、哪句不太像（选填）' : '写下和你的体验不一致的地方'}}</text>
+      <therapeutic-textarea
+        maxlength="4000"
+        value="{{value}}"
+        save-status="{{saveStatus}}"
+        aria-label="{{selected === 'partly_like' ? '补充哪句像、哪句不太像' : '写下不一致的地方'}}"
+        placeholder="{{selected === 'partly_like' ? '例如：前面说到我担心孩子的部分挺贴近，但后面这句和我的实际感受不太一样。' : '写下哪些地方和你的真实感受不太一致，工作人员会在下一版认真核对。'}}"
+        bind:input="handleInput"
+      />
+    </view>
+
+    <view wx:if="{{mode === 'action'}}" class="taf-action-form">
+      <view class="taf-action-section">
+        <p3-section-header title="想做什么" />
+        <view class="p3-field">
+          <text class="p3-field__label">我愿意尝试的一小步</text>
+          <therapeutic-textarea
+            maxlength="500"
+            value="{{value}}"
+            save-status="{{saveStatus}}"
+            aria-label="我愿意尝试的一小步"
+            placeholder="例如：今晚提醒作业前先呼气 6 秒再开口。"
+            bind:input="handleInput"
+          />
+        </view>
+        <view class="p3-field">
+          <text class="p3-field__label">我为什么想试试</text>
+          <therapeutic-compact-textarea maxlength="500" value="{{actionPlan.purposeText}}" field="purposeText" aria-label="行动目的" placeholder="写下你想试的原因，不用证明效果。" bind:input="handleActionInput" />
+        </view>
+      </view>
+      <view class="taf-action-section taf-action-section--divided">
+        <p3-section-header title="怎样安排" />
+        <view class="taf-action-stack">
+          <view class="p3-field">
+            <text class="p3-field__label">计划日期（可不填）</text>
+            <picker mode="date" value="{{actionPlan.plannedDate}}" data-field="plannedDate" aria-label="选择计划日期" bindchange="handleActionInput">
+              <view class="taf-select">
+                <text class="taf-select__value {{plannedDateText ? '' : 'taf-select__value--empty'}}">{{plannedDateText || '选择打算开始的日期'}}</text>
+                <p3-icon class="taf-select__icon" name="calendar" size="24" tone="field" />
+              </view>
+            </picker>
+          </view>
+          <view class="p3-field">
+            <text class="p3-field__label">提醒方式</text>
+            <picker mode="selector" range="{{reminderOptions}}" value="{{actionPlan.reminderMode === 'in_app' ? 1 : actionPlan.reminderMode === 'wechat_subscription' ? 2 : 0}}" bindchange="handleReminderMode">
+              <view class="taf-select" role="button" aria-label="选择提醒方式">
+                <text class="taf-select__value">{{actionPlan.reminderMode === 'in_app' ? '仅站内提醒' : actionPlan.reminderMode === 'wechat_subscription' ? '微信订阅提醒' : '不提醒'}}</text>
+                <p3-icon class="taf-select__icon" name="chevron-down" size="24" tone="muted" />
+              </view>
+            </picker>
+          </view>
+        </view>
+      </view>
+      <view class="taf-action-section taf-action-section--divided">
+        <p3-section-header title="何时停下" />
+        <view class="p3-field">
+          <text class="p3-field__label">什么情况下先停下来</text>
+          <therapeutic-compact-textarea maxlength="300" value="{{actionPlan.stopCondition}}" field="stopCondition" aria-label="停止条件" placeholder="例如：太累、孩子明显抵触或情绪上来时先停一停。" bind:input="handleActionInput" />
+          <view class="taf-preset-row" role="group" aria-label="快捷填入停止条件">
+            <button
+              wx:for="{{stopConditionPresets}}"
+              wx:key="id"
+              class="taf-preset-pill {{actionPlan.stopCondition === item.text ? 'taf-preset-pill--active' : ''}}"
+              data-text="{{item.text}}"
+              bindtap="handleStopPresetTap"
+            >{{item.label}}</button>
+          </view>
+        </view>
+        <view class="p3-field">
+          <text class="p3-field__label">如果没做到，我会怎么记录</text>
+          <therapeutic-compact-textarea maxlength="800" value="{{actionPlan.setbackPlan}}" field="setbackPlan" aria-label="未完成时的记录方式" placeholder="只记录发生了什么，不责备自己。" bind:input="handleActionInput" />
+        </view>
+      </view>
+      <button class="taf-confirmation" role="checkbox" aria-checked="{{actionPlan.confirmed}}" bindtap="handleActionConfirmation">
+        <view class="taf-confirmation__box {{actionPlan.confirmed ? 'taf-confirmation__box--checked' : ''}}" aria-hidden="true">
+          <image wx:if="{{actionPlan.confirmed}}" class="taf-confirmation__tick" src="/assets/icons/p3/tick-14-white.svg" />
+        </view>
+        <text class="taf-confirmation__text">这是我自愿选择的行动，我知道可以修改、停止或不做。</text>
+      </button>
+    </view>
+
+    <block wx:if="{{mode === 'summary'}}">
+      <therapeutic-comparison
+        editable="{{true}}"
+        original-text="{{originalText}}"
+        system-text="{{systemText}}"
+        bind:edit="handleEditStep"
+      />
+      <button wx:if="{{summaryScopeText}}" class="taf-summary-scope" data-step="sharing" bindtap="handleEditStep" aria-label="{{summaryScopeText}}，点按调整共享范围">
+        <text class="taf-summary-scope__text">{{summaryScopeText}}</text>
+        <text class="taf-summary-scope__action">调整 ›</text>
+      </button>
+      <view class="taf-summary-jumps" role="group" aria-label="直接回改任意步骤">
+        <text class="p3-meta">有哪一步想再改改，直接点下面回去修改：</text>
+        <view class="taf-preset-row">
+          <button
+            wx:for="{{summaryEditSteps}}"
+            wx:key="step"
+            class="taf-preset-pill"
+            data-step="{{item.step}}"
+            bindtap="handleEditStep"
+          >{{item.label}}</button>
+        </view>
+      </view>
+    </block>
+
+    <text wx:if="{{saveStatus && mode !== 'text' && !(mode === 'feedback' && (selected === 'not_like' || selected === 'partly_like')) && mode !== 'action'}}" class="taf-status" aria-live="polite">{{saveStatus}}</text>
+  </view>
+
+  <slot name="feedback"></slot>
+
+  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired'}}" class="taf-actions">
+    <button class="p3-btn p3-btn--secondary taf-actions__back" aria-label="返回上一步" bindtap="handleBack">上一步</button>
+    <button
+      class="p3-btn p3-btn--primary taf-actions__next"
+      loading="{{saving}}"
+      disabled="{{saving || !canContinue}}"
+      aria-label="{{nextLabel}}"
+      bindtap="handleContinue"
+    >{{nextLabel}}</button>
+  </view>
+
+  <text wx:if="{{stepNumber === 1}}" class="p3-footnote">你可以随时暂停、修改或撤回。这里提供自我了解与协作线索，不替代医学诊断、治疗或紧急帮助。</text>
+</view>

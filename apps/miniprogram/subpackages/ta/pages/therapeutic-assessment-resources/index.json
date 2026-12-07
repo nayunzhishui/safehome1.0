@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "支持与求助资源",
+  "usingComponents": {
+    "p3-icon": "/components/p3-icon/index",
+    "therapeutic-flow-step": "../../components/therapeutic-flow-step/index"
+  }
+}

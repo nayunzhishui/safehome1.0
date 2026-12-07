@@ -1,0 +1,14 @@
+{
+  "component": true,
+  "styleIsolation": "apply-shared",
+  "usingComponents": {
+    "page-state": "/components/page-state/index",
+    "therapeutic-choice-option": "../therapeutic-choice-option/index",
+    "therapeutic-textarea": "../therapeutic-textarea/index",
+    "therapeutic-comparison": "../therapeutic-comparison/index",
+    "therapeutic-feedback-letter": "../therapeutic-feedback-letter/index",
+    "therapeutic-compact-textarea": "../therapeutic-compact-textarea/index",
+    "p3-section-header": "/components/p3-section-header/index",
+    "p3-icon": "/components/p3-icon/index"
+  }
+}

@@ -829,9 +829,15 @@ Page({
     wx.navigateTo({ url: "/subpackages/staff/pages/support-assistant/index" });
   },
 
-  // P7-22 独立 TA 质量分包接入扩展点（待 P7-22 注册 subpackages/ta 后直连）
+  openTherapeuticAssessmentHub() {
+    wx.navigateTo({ url: "/subpackages/ta/pages/therapeutic-assessment/index?tab=human" });
+  },
+
   openAssessmentQualityExtension() {
-    wx.showToast({ title: "独立评估质量工作台将在后续分包中开放直达", icon: "none" });
+    const caseId = this.data.assessmentCaseId || "";
+    wx.navigateTo({
+      url: `/subpackages/ta/pages/therapeutic-assessment-quality/index${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ""}`,
+    });
   },
 
   async switchProjectView(event) {

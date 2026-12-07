@@ -1,0 +1,86 @@
+/* 默认折叠单行写法示例条（零 border-left，26rpx 起步） */
+.ta-example-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.ta-example-strip__toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  width: auto;
+  min-height: 76rpx;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.ta-example-strip__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.ta-example-strip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-group);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+}
+
+.ta-example-strip__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 16rpx 20rpx;
+  border-radius: var(--p3-radius-tile);
+  background: var(--p3-paper);
+}
+
+.ta-example-strip__item--good {
+  background: var(--p3-celadon-tint);
+}
+
+.ta-example-strip__tag {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.ta-example-strip__tag--good {
+  color: var(--p3-primary);
+}
+
+.ta-example-strip__text {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.ta-example-strip__text--muted {
+  color: var(--p3-muted);
+}
+
+.ta-example-strip__starter {
+  align-self: flex-start;
+  width: auto;
+  min-height: 76rpx;
+  padding: 0 24rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-celadon-line);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}

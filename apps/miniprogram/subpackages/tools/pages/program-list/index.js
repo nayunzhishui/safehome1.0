@@ -94,6 +94,10 @@ Page({
     navigateSafe("/pages/hot-topics/index?tab=topic");
   },
 
+  openPerfectionismSelfCheck() {
+    navigateSafe("/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check");
+  },
+
   openPerfectionismWorkshop() {
     navigateSafe("/pages/training-card/index?mode=perfectionism");
   },

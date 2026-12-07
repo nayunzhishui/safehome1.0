@@ -1,0 +1,174 @@
+/* 回看信：一张纸白信笺，保留 L3 温和折叠与非危机态竹叶尾饰，零 border-left。 */
+.sl-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding-top: 16rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.sl-risk-action {
+  margin-top: var(--p3-tight);
+}
+
+.sl-paper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-card);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+}
+
+.sl-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.sl-opening {
+  color: var(--p3-muted);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.sl-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.sl-section--safety {
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-group);
+  border: 1rpx solid var(--p3-risk-line);
+  background: var(--p3-risk-soft);
+}
+
+.sl-disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  width: 100%;
+  min-height: 88rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-group);
+  background: var(--p3-paper);
+  text-align: left;
+}
+
+.sl-disclosure__copy {
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.sl-disclosure__chevron {
+  display: flex;
+  flex: 0 0 auto;
+  transition: transform 160ms ease;
+}
+
+.sl-disclosure__chevron--open {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-disclosure__chevron {
+    transition: none;
+  }
+}
+
+.sl-intro {
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.sl-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.sl-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.sl-quote__mark {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif);
+  font-size: 48rpx;
+  line-height: 64rpx;
+  font-weight: 500;
+}
+
+.sl-quote__text {
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.sl-item__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.sl-item__text {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.sl-note-toggle {
+  align-self: flex-start;
+  width: auto;
+  min-height: 76rpx;
+  padding: 12rpx 0;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  text-align: left;
+}
+
+.sl-closing {
+  color: var(--p3-primary);
+}
+
+/* 非危机态极淡雅手账竹叶尾饰 */
+.sl-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20rpx;
+  padding-top: 8rpx;
+  opacity: 0.52;
+}
+
+.sl-ornament__line {
+  width: 88rpx;
+  height: 2rpx;
+  background: var(--p3-celadon-line);
+}
+
+.sl-ornament__leaf {
+  width: 34rpx;
+  height: 34rpx;
+}
+
+.sl-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.sl-save-status {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  text-align: center;
+}

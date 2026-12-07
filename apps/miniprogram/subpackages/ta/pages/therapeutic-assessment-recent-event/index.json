@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "最近一次经历",
+  "usingComponents": {
+    "instant-feedback-card": "/components/instant-feedback-card/index",
+    "therapeutic-flow-step": "../../components/therapeutic-flow-step/index"
+  }
+}

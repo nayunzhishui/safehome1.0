@@ -1,0 +1,93 @@
+/* 竹节脊线对照：原话青瓷脊线，讨论焦点柔和细脊线，支持点按回改。 */
+:host {
+  display: block;
+  width: 100%;
+}
+
+.therapeutic-comparison {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.spine-note {
+  display: flex;
+  align-items: stretch;
+  gap: var(--p3-tight);
+  padding: 16rpx 20rpx;
+  border-radius: var(--p3-radius-tile);
+  background: var(--p3-paper);
+}
+
+.spine-note--interactive {
+  min-height: 88rpx;
+}
+
+.spine-note__spine {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  padding-top: 14rpx;
+}
+
+.spine-note__joint {
+  width: 20rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: var(--p3-primary);
+}
+
+.spine-note__line {
+  flex: 1 0 0;
+  width: 4rpx;
+  background: var(--p3-primary);
+  opacity: 0.35;
+}
+
+.spine-note--muted .spine-note__joint,
+.spine-note--muted .spine-note__line {
+  background: var(--p3-control);
+  opacity: 0.45;
+}
+
+.spine-note__copy {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.spine-note__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.spine-note__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.spine-note--muted .spine-note__label {
+  color: var(--p3-muted);
+}
+
+.spine-note__edit {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
+}
+
+.spine-note__body {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  overflow-wrap: anywhere;
+}

@@ -46,6 +46,25 @@
         "pages/supervision/index",
         "pages/support-assistant/index"
       ]
+    },
+    {
+      "root": "subpackages/ta",
+      "name": "ta",
+      "pages": [
+        "pages/therapeutic-assessment/index",
+        "pages/therapeutic-assessment-quality/index",
+        "pages/therapeutic-assessment-boundary/index",
+        "pages/therapeutic-assessment-issue/index",
+        "pages/therapeutic-assessment-recent-event/index",
+        "pages/therapeutic-assessment-sharing/index",
+        "pages/therapeutic-assessment-summary/index",
+        "pages/therapeutic-assessment-feedback-check/index",
+        "pages/therapeutic-assessment-action-review/index",
+        "pages/therapeutic-assessment-action-followup/index",
+        "pages/therapeutic-assessment-resources/index",
+        "pages/supportive-review-step/index",
+        "pages/supportive-review-letter/index"
+      ]
     }
   ],
   "window": {
