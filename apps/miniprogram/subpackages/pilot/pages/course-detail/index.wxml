@@ -1,0 +1,167 @@
+<view class="p3-page course-detail-page" role="main" aria-label="课程详情">
+  <page-state wx:if="{{loading}}" kind="loading" title="正在读取课程内容" />
+
+  <page-state wx:elif="{{errorMessage}}" kind="error" title="课程内容暂时没有读取成功" description="{{errorMessage}}" action-label="重新加载" bind:action="retryLoadCourse" />
+
+  <block wx:elif="{{course}}">
+    <view class="course-head">
+      <view class="course-head__text">
+        <text class="p3-serif-title" role="heading" aria-level="1">{{course.title}}</text>
+        <text class="p3-meta course-num">{{course.metaText}}</text>
+      </view>
+      <image class="course-head__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
+    </view>
+
+    <view class="course-section">
+      <p3-section-header title="这节课会练什么" />
+      <view class="course-panel course-panel--soft">
+        <text wx:if="{{course.core_concept}}" class="p3-quote">{{course.core_concept}}</text>
+        <text wx:for="{{course.learning_objectives}}" wx:key="*this" class="course-panel__line course-num">{{index + 1}}. {{item}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{course.sections.length}}" class="course-section">
+      <p3-section-header title="课程小节" />
+      <view class="course-spine">
+        <view wx:for="{{course.sections}}" wx:key="sectionNo" class="course-spine__item">
+          <view class="course-spine__rail" aria-hidden="true">
+            <view class="course-spine__joint {{index === 0 ? 'course-spine__joint--current' : 'course-spine__joint--upcoming'}}"></view>
+            <view wx:if="{{index < course.sections.length - 1}}" class="course-spine__line"></view>
+          </view>
+
+          <view class="course-spine__main {{index === course.sections.length - 1 ? 'course-spine__main--last' : ''}}">
+            <text class="course-spine__kicker course-num {{index === 0 ? 'course-spine__kicker--current' : ''}}">第 {{item.sectionNo}} 节 / {{item.videoDurationText}}</text>
+            <text class="p3-item-title">{{item.cleanTitle}}</text>
+
+            <view class="course-video">
+              <channel-video
+                wx:if="{{item.hasChannelVideo}}"
+                class="course-video__player"
+                finder-user-name="{{item.video.finder_user_name}}"
+                feed-id="{{item.video.feed_id}}"
+              />
+              <video
+                wx:elif="{{item.hasCloudVideo}}"
+                class="course-video__player"
+                src="{{item.video.file_id}}"
+                controls
+                show-center-play-btn
+              />
+              <view wx:else class="course-video__note">
+                <view class="course-video__note-head">
+                  <text class="course-video__note-kicker">本节导读</text>
+                  <text class="course-video__note-duration course-num">{{item.videoDurationText}}</text>
+                </view>
+                <text class="course-video__note-title">{{item.videoTitle}}</text>
+                <text class="course-video__note-lead">{{item.guideLead}}</text>
+              </view>
+              <!-- 依法合规保留音视频 AI 辅助合成说明，收敛为 26rpx 淡灰轻尾注 -->
+              <text class="course-video__ai">{{item.aiNotice}}</text>
+            </view>
+
+            <text class="course-spine__body">{{item.body}}</text>
+
+            <view wx:if="{{item.keyPoints.length}}" class="course-points">
+              <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
+                <view class="course-point__dot" aria-hidden="true"></view>
+                <text class="course-point__text">{{pt}}</text>
+              </view>
+            </view>
+
+            <view wx:if="{{item.homePractice || item.practiceCardId}}" class="course-practice-note">
+              <text class="course-practice-note__label">回家练一次</text>
+              <text wx:if="{{item.homePractice}}" class="course-practice-note__text">{{item.homePractice}}</text>
+              <button
+                wx:if="{{item.practiceCardId}}"
+                class="p3-btn p3-btn--secondary course-practice-note__btn"
+                data-card-id="{{item.practiceCardId}}"
+                data-card-title="{{item.cleanTitle}}"
+                bindtap="openPracticeCard"
+              >去练本节配套微卡</button>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{course.common_misconceptions.length}}" class="course-section">
+      <p3-section-header title="常见误区" />
+      <view class="p3-group p3-group--course">
+        <block wx:for="{{course.common_misconceptions}}" wx:key="statement">
+          <view class="course-myth course-myth--divided">
+            <text class="course-myth__label course-myth__label--warm">容易误解</text>
+            <text class="course-myth__text">{{item.statement}}</text>
+          </view>
+          <view class="course-myth {{index < course.common_misconceptions.length - 1 ? 'course-myth--divided' : ''}}">
+            <text class="course-myth__label">可以这样理解</text>
+            <text class="course-myth__text">{{item.correction}}</text>
+          </view>
+        </block>
+      </view>
+    </view>
+
+    <view wx:if="{{course.worked_example || course.counter_example}}" class="course-section">
+      <view wx:if="{{course.worked_example}}" class="course-panel course-panel--soft">
+        <text class="course-panel__label">完整示例</text>
+        <text class="course-panel__line">{{course.worked_example}}</text>
+      </view>
+      <view wx:if="{{course.counter_example}}" class="course-panel course-panel--warm">
+        <text class="course-panel__label course-panel__label--warm">常见反例</text>
+        <text class="course-panel__line">{{course.counter_example}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{course.knowledgeChecks.length}}" class="course-section">
+      <p3-section-header title="理解检查" />
+      <view wx:for="{{course.knowledgeChecks}}" wx:key="id" wx:for-item="check" class="course-check">
+        <text class="p3-item-title">{{check.prompt}}</text>
+        <view class="course-check__options" role="radiogroup" aria-label="{{check.prompt}}">
+          <view
+            wx:for="{{check.options}}"
+            wx:key="value"
+            wx:for-item="option"
+            class="course-option {{check.selectedValue === option.value ? 'course-option--active' : ''}}"
+            role="radio"
+            aria-label="{{option.label}}"
+            aria-checked="{{check.selectedValue === option.value}}"
+            data-check-id="{{check.id}}"
+            data-value="{{option.value}}"
+            bindtap="chooseKnowledgeAnswer"
+          >
+            <image class="course-option__radio" src="{{check.selectedValue === option.value ? '/assets/icons/p3/radio-20-selected.svg' : '/assets/icons/p3/radio-20-default.svg'}}" aria-hidden="true" />
+            <text class="course-option__label">{{option.label}}</text>
+          </view>
+        </view>
+        <text wx:if="{{check.feedback}}" class="course-check__feedback" role="status" aria-live="polite">{{check.feedback}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{course.guided_practice.instruction || course.transfer_task}}" class="course-section">
+      <p3-section-header title="现在练一次" />
+      <text wx:if="{{course.guided_practice.instruction}}" class="p3-body">{{course.guided_practice.instruction}}</text>
+      <text wx:if="{{course.transfer_task}}" class="p3-body-compact">放到生活里试试：{{course.transfer_task}}</text>
+      <view wx:if="{{course.reflection_prompts.length}}" class="course-reflect">
+        <text class="p3-meta">练习后想一想</text>
+        <text wx:for="{{course.reflection_prompts}}" wx:key="*this" class="p3-body-compact course-num">{{index + 1}}. {{item}}</text>
+      </view>
+      <text wx:if="{{course.boosterText}}" class="p3-meta">{{course.boosterText}}</text>
+    </view>
+
+    <view wx:if="{{course.relationCount}}" class="p3-group">
+      <button class="course-row-button" aria-label="去练习页查看关联训练卡" bindtap="goTraining">
+        <p3-group-row icon="leaf" title="关联练习卡" subtitle="本课关联 {{course.relationCount}} 项练习，可到练习页查看" show-divider="{{false}}" />
+      </button>
+    </view>
+
+    <view class="course-progress">
+      <text class="p3-item-title">记录本次学习</text>
+      <text class="p3-body-compact">完成表示已经阅读并尝试理解检查，不代表掌握程度或心理状态改善。</text>
+      <text wx:if="{{progressMessage}}" class="course-check__feedback" role="status" aria-live="polite">{{progressMessage}}</text>
+      <button class="p3-btn p3-btn--primary" loading="{{savingProgress}}" disabled="{{savingProgress}}" bindtap="markCourseComplete">记录课程完成</button>
+    </view>
+
+    <next-step-card wx:if="{{nextSteps.length}}" items="{{nextSteps}}" />
+
+    <text wx:if="{{course.boundary_notice}}" class="p3-footnote">{{course.boundary_notice}}</text>
+  </block>
+</view>

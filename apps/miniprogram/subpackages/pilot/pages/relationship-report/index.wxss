@@ -1,0 +1,205 @@
+/* 阶段性报告（subpackages/pilot）：报告头与三段进度、核对卡、一张纸正文、Canvas 2D 长图导出。 */
+.report-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding-top: 16rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.report-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--p3-stack);
+}
+
+.report-head__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.report-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.report-gate {
+  gap: var(--p3-stack);
+}
+
+.report-gate__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.report-gate__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.report-steps {
+  display: flex;
+  gap: var(--p3-tight);
+}
+
+.report-step {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.report-step__bar {
+  height: 6rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-hairline);
+}
+
+.report-step__label {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
+}
+
+.report-step--complete .report-step__bar {
+  background: var(--p3-primary);
+}
+
+.report-step--complete .report-step__label {
+  color: var(--p3-primary);
+}
+
+.report-excerpt {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding-top: 8rpx;
+}
+
+.report-body {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  overflow-wrap: anywhere;
+}
+
+.report-body--muted {
+  color: var(--p3-muted);
+}
+
+.report-paper {
+  display: flex;
+  flex-direction: column;
+  padding: 8rpx var(--p3-card);
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+}
+
+.report-paper--padded {
+  padding: var(--p3-card);
+}
+
+.report-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+  padding: 36rpx 0;
+}
+
+.report-section + .report-section {
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.report-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 12rpx;
+}
+
+.report-bar__label {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.report-bar__name {
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.report-bar__track {
+  overflow: hidden;
+  height: 12rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-paper);
+}
+
+.report-bar__fill {
+  height: 100%;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+}
+
+.report-axis {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  white-space: nowrap;
+}
+
+.report-axis__near {
+  color: var(--p3-primary);
+}
+
+.report-axis__guard {
+  color: var(--p3-warm-ink);
+}
+
+.report-axis__line {
+  flex: 1 0 0;
+  min-width: 16rpx;
+  height: 2rpx;
+  background: var(--p3-hairline);
+}
+
+.report-hypothesis {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.report-hypothesis + .report-hypothesis {
+  padding-top: 24rpx;
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.report-export {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.report-export__help {
+  text-align: center;
+}
+
+.share-canvas {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  pointer-events: none;
+}

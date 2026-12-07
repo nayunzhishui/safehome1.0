@@ -1,0 +1,372 @@
+/* 课程详情（subpackages/pilot）：全量 >= 26rpx、淡灰 AI 合成尾注、三档圆角与未开售静默态。 */
+.course-detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding-top: 16rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.course-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.course-head {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-stack);
+}
+
+.course-head__text {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.course-head__art {
+  flex: 0 0 auto;
+  width: 144rpx;
+  height: 144rpx;
+  opacity: 0.72;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.course-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.course-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 32rpx 36rpx;
+  border-radius: var(--p3-radius-sheet);
+}
+
+.course-panel--soft {
+  background: var(--p3-soft);
+}
+
+.course-panel--warm {
+  background: var(--p3-warm-soft);
+}
+
+.course-panel__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.course-panel__label--warm {
+  color: var(--p3-warm-ink);
+}
+
+.course-panel__line {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.course-myth {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 28rpx 0;
+}
+
+.course-myth--divided {
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.course-myth__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.course-myth__label--warm {
+  color: var(--p3-warm-ink);
+}
+
+.course-myth__text {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.course-check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.course-check__options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.course-option {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-stack);
+  box-sizing: border-box;
+  min-height: 112rpx;
+  padding: 30rpx 34rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+}
+
+.course-option--active {
+  min-height: 114rpx;
+  padding: 31rpx 35rpx;
+  background: var(--p3-soft);
+  box-shadow: inset 0 0 0 3rpx var(--p3-primary);
+}
+
+.course-option__radio {
+  flex: 0 0 auto;
+  width: 40rpx;
+  height: 40rpx;
+}
+
+.course-option__label {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.course-check__feedback {
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.course-reflect {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.course-row-button {
+  display: block;
+  width: 100%;
+  min-height: 88rpx;
+  text-align: left;
+}
+
+.course-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 32rpx 36rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+}
+
+.course-spine {
+  display: flex;
+  flex-direction: column;
+}
+
+.course-spine__item {
+  display: flex;
+  align-items: stretch;
+  gap: 28rpx;
+}
+
+.course-spine__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  width: 32rpx;
+  flex: 0 0 auto;
+}
+
+.course-spine__joint {
+  width: 16rpx;
+  height: 36rpx;
+  flex: 0 0 auto;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+}
+
+.course-spine__joint--upcoming {
+  background: var(--p3-soft);
+  box-shadow: inset 0 0 0 2rpx var(--p3-primary);
+}
+
+.course-spine__line {
+  flex: 1 0 0;
+  width: 4rpx;
+  min-height: 24rpx;
+  background: var(--p3-primary);
+  opacity: 0.22;
+}
+
+.course-spine__main {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  padding-bottom: 48rpx;
+}
+
+.course-spine__main--last {
+  padding-bottom: 8rpx;
+}
+
+.course-spine__kicker {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.course-spine__kicker--current {
+  color: var(--p3-primary);
+}
+
+.course-spine__body {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  white-space: pre-line;
+}
+
+.course-video {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.course-video__player {
+  width: 100%;
+  height: 360rpx;
+  border-radius: var(--p3-radius-control);
+  border: 2rpx solid var(--p3-hairline);
+  overflow: hidden;
+  background: var(--p3-ink);
+}
+
+.course-video__note {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-control);
+  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+}
+
+.course-video__note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.course-video__note-kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.course-video__note-duration {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.course-video__note-title {
+  color: var(--p3-ink);
+  font-size: 32rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.course-video__note-lead {
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+/* 音视频 AI 辅助合成合规尾注：26rpx 淡灰轻注记，去刺眼机器腔 */
+.course-video__ai {
+  display: block;
+  padding: 0 4rpx;
+  color: var(--p3-muted);
+  opacity: 0.78;
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.course-points {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 4rpx;
+}
+
+.course-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.course-point__dot {
+  width: 8rpx;
+  height: 8rpx;
+  margin-top: 20rpx;
+  flex: 0 0 auto;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+}
+
+.course-point__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.course-practice-note {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 28rpx 32rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-soft);
+}
+
+.course-practice-note__label {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.course-practice-note__text {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.course-practice-note__btn {
+  margin-top: 4rpx;
+}

@@ -1681,15 +1681,17 @@ Page({
         const sourceWidth = Number(task.drawing_data.canvas_width) || width;
         const sourceHeight = Number(task.drawing_data.canvas_height) || height;
         ctx.scale((width * dpr) / sourceWidth, (height * dpr) / sourceHeight);
-        ctx.strokeStyle = "#23666e";
         ctx.lineWidth = 3;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        task.drawing_data.strokes.forEach((stroke) => {
-          if (!Array.isArray(stroke) || !stroke.length) return;
+        const strokeColors = Array.isArray(task.drawing_data.stroke_colors) ? task.drawing_data.stroke_colors : [];
+        task.drawing_data.strokes.forEach((stroke, index) => {
+          const points = Array.isArray(stroke) ? stroke : (stroke && Array.isArray(stroke.points) ? stroke.points : []);
+          if (!points.length) return;
+          ctx.strokeStyle = strokeColors[index] || (stroke && stroke.color) || "#23666E";
           ctx.beginPath();
-          ctx.moveTo(stroke[0].x, stroke[0].y);
-          stroke.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
+          ctx.moveTo(points[0].x, points[0].y);
+          points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
           ctx.stroke();
         });
       });
@@ -1767,15 +1769,36 @@ Page({
     }
   },
 
-  // P7-23 关系试点完整报告页分包扩展点（待 P7-23 注册 subpackages/pilot 后直连）
+  // P7-23 已接入 subpackages/pilot 独立分包，直连完整阶段性报告页
   openReportSummary() {
     const report = this.data.selected && this.data.selected.latestReport;
-    if (!report) return;
-    wx.showModal({
-      title: "初筛报告摘要",
-      content: `报告编号：${report.id}\n当前状态：${statusLabel(report.status)}\n\n完整版关系报告页将在 P7-23 独立试点分包接入后支持直达。`,
-      showCancel: false,
-      confirmText: "知道了",
+    if (!report || !report.id) return;
+    wx.navigateTo({
+      url: `/subpackages/pilot/pages/relationship-report/index?id=${encodeURIComponent(report.id)}`,
+      fail: () => wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" }),
+    });
+  },
+
+  openNarrativeDetail() {
+    const narrative = this.data.narrative;
+    if (!narrative || !narrative.id) return;
+    wx.navigateTo({
+      url: `/subpackages/pilot/pages/relationship-narrative/index?id=${encodeURIComponent(narrative.id)}`,
+      fail: () => wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" }),
+    });
+  },
+
+  openRelationshipPilotHub() {
+    wx.navigateTo({
+      url: "/subpackages/pilot/pages/relationship-pilot/index",
+      fail: () => wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" }),
+    });
+  },
+
+  openCourseHub() {
+    wx.navigateTo({
+      url: "/subpackages/pilot/pages/course/index",
+      fail: () => wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" }),
     });
   },
 

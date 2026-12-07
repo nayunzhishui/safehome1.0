@@ -1,0 +1,116 @@
+/* 主题音视频短课（subpackages/pilot）：米纸引言、焦点短课卡、主题横向切换、短课列表。 */
+.course-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding-top: 24rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.course-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.course-intro__desc {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}
+
+.course-focus__head {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-stack);
+}
+
+.course-focus__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.course-focus__kicker {
+  display: block;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.course-focus__title {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 38rpx;
+  line-height: 54rpx;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.course-focus__art {
+  width: 144rpx;
+  height: 144rpx;
+  flex: 0 0 auto;
+  opacity: 0.72;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.course-focus__scene {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.course-focus__meta {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.course-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.course-themes {
+  width: calc(100% + 2 * var(--p3-page-x));
+  margin: 0 calc(-1 * var(--p3-page-x));
+  white-space: nowrap;
+}
+
+.course-themes__list {
+  display: inline-flex;
+  gap: var(--p3-tight);
+  padding: 0 var(--p3-page-x);
+}
+
+.course-themes__chip {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.course-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8rpx 36rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+}
+
+.course-list__item {
+  display: block;
+  width: 100%;
+  min-height: 88rpx;
+  text-align: left;
+}

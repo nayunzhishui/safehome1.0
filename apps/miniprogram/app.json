@@ -65,6 +65,19 @@
         "pages/supportive-review-step/index",
         "pages/supportive-review-letter/index"
       ]
+    },
+    {
+      "root": "subpackages/pilot",
+      "name": "pilot",
+      "pages": [
+        "pages/relationship-pilot/index",
+        "pages/relationship-narrative/index",
+        "pages/relationship-growth/index",
+        "pages/relationship-task/index",
+        "pages/relationship-report/index",
+        "pages/course/index",
+        "pages/course-detail/index"
+      ]
     }
   ],
   "window": {

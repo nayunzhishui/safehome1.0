@@ -845,7 +845,7 @@
           <view class="rd-card">
             <text class="p3-item-title">阶段性报告与人工确认</text>
             <view wx:if="{{selected.latestReport}}" class="rd-chip-wrap">
-              <button class="p3-chip" bindtap="openReportSummary">查看报告摘要</button>
+              <button class="p3-chip" bindtap="openReportSummary">查看完整报告</button>
               <button wx:if="{{selected.latestReport.status === 'pending_review' || selected.latestReport.status === 'ready'}}" class="p3-chip" bindtap="confirmReport">人工确认</button>
               <button wx:if="{{selected.latestReport.status === 'confirmed' || selected.latestReport.status === 'updated'}}" class="p3-chip p3-chip--selected" bindtap="sendReport">发给参与者</button>
               <text wx:if="{{selected.latestReport.status === 'sent'}}" class="p3-meta">当前版本已送达参与者消息</text>
@@ -922,11 +922,24 @@
             <view wx:if="{{narrative}}" class="rd-module-card">
               <text class="p3-meta">手记状态：{{narrative.status}}</text>
               <text class="rd-detail-line">{{narrative.draft.boundary_notice}}</text>
-              <button wx:if="{{narrative.status !== 'confirmed'}}" class="p3-btn p3-btn--primary" bindtap="confirmNarrative">确认并交付参与者</button>
+              <view class="rd-pair">
+                <button class="p3-btn p3-btn--secondary" bindtap="openNarrativeDetail">查看手记页</button>
+                <button wx:if="{{narrative.status !== 'confirmed'}}" class="p3-btn p3-btn--primary" bindtap="confirmNarrative">确认并交付参与者</button>
+              </view>
             </view>
           </view>
         </block>
       </block>
+
+      <!-- 独立试点分包体验直达入口 -->
+      <view class="rd-card" aria-label="试点与课程分包体验入口">
+        <text class="p3-item-title">试点与短课体验页直达</text>
+        <text class="p3-meta">核对学生关系探索试点门禁与主题音视频短课呈现。</text>
+        <view class="rd-pair">
+          <button class="p3-btn p3-btn--secondary" bindtap="openRelationshipPilotHub">关系探索试点页</button>
+          <button class="p3-btn p3-btn--secondary" bindtap="openCourseHub">主题音视频短课</button>
+        </view>
+      </view>
     </block>
   </view>
 

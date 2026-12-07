@@ -1,0 +1,10 @@
+{
+  "navigationBarTitleText": "课程详情",
+  "usingComponents": {
+    "page-state": "/components/page-state/index",
+    "p3-group-row": "/components/p3-group-row/index",
+    "p3-section-header": "/components/p3-section-header/index",
+    "status-pill": "/components/status-pill/index",
+    "next-step-card": "/components/next-step-card/index"
+  }
+}

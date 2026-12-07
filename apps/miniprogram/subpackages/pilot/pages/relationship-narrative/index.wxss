@@ -1,0 +1,82 @@
+/* 关系探索手记（subpackages/pilot）：状态与起点画像、讨论问题、任务材料、阶段陪伴留言、下一步任务。 */
+.narrative-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding-top: 16rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.narrative-start,
+.narrative-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--p3-stack);
+}
+
+.narrative-section {
+  align-items: stretch;
+}
+
+.narrative-box {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--p3-tight);
+  padding: 28rpx 32rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+}
+
+.narrative-box--tight {
+  gap: 8rpx;
+}
+
+.narrative-box--gentle {
+  background: var(--p3-surface-wash);
+}
+
+.narrative-gate {
+  gap: var(--p3-stack);
+  padding: var(--p3-card);
+}
+
+.narrative-gate__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.narrative-gate__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.narrative-copy {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 52rpx;
+  overflow-wrap: anywhere;
+}
+
+.narrative-copy--muted {
+  color: var(--p3-muted);
+}
+
+.narrative-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.narrative-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+  padding: 36rpx;
+  border: 1rpx solid var(--p3-celadon-ring);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-soft);
+}

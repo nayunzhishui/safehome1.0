@@ -16,11 +16,11 @@ def _auditor():
 
 def test_miniprogram_pages_components_and_sensitive_ui_contracts():
     result = _auditor().audit()
-    assert result["pages"] >= 33
+    assert result["pages"] == 53
     assert result["main_pages"] == 16
-    assert result["subpackage_pages"] >= 17
+    assert result["subpackage_pages"] == 37
     assert result["tab_count"] == 3
-    assert result["canvas_count"] >= 5
+    assert result["canvas_count"] >= 8
     assert result["ok"] is True, result["issues"]
 
     manifest = json.loads((ROOT / "apps/miniprogram/app.json").read_text(encoding="utf-8"))

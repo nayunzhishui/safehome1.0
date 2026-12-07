@@ -36,8 +36,17 @@ const FLAGSHIP_WEEKS = [
 
 const STUDENT_PROGRAMS = [
   {
+    id: "relationship_pilot_campus",
+    title: "关系探索试点（仅学生试点账号开放）",
+    badge: "学生试点",
+    fitFor: "面向受邀高校与青年学生账号：起点测评、互动绘画、变化曲线与阶段手记",
+    duration: "五阶段渐进探索，每一步均可随时暂停",
+    url: "/subpackages/pilot/pages/relationship-pilot/index",
+  },
+  {
     id: "self_compassion_exam_anxiety",
     title: "考试焦虑下的自我关怀书写",
+    badge: "学生专轨",
     fitFor: "面向备考紧张、担心考砸后陷入自我苛责的在校学生",
     duration: "共 3 节，每节 10–15 分钟",
     url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_exam_anxiety",
@@ -45,6 +54,7 @@ const STUDENT_PROGRAMS = [
   {
     id: "academic_pressure_sleep_health",
     title: "学业压力与睡眠健康促进",
+    badge: "学生专轨",
     fitFor: "面向学业节奏紧凑、睡前难放松的在校学生",
     duration: "共 3 节，每节 10–15 分钟",
     url: "/subpackages/tools/pages/program-detail/index?id=academic_pressure_sleep_health",
@@ -52,6 +62,7 @@ const STUDENT_PROGRAMS = [
   {
     id: "self_compassion_relationship_growth",
     title: "亲密关系中的自我成长书写",
+    badge: "学生专轨",
     fitFor: "面向高校及青年学生在亲密关系中的自我探索与边界练习",
     duration: "共 3 节，每节 10–15 分钟",
     url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_relationship_growth",
@@ -100,6 +111,10 @@ Page({
 
   openPerfectionismWorkshop() {
     navigateSafe("/pages/training-card/index?mode=perfectionism");
+  },
+
+  openCourses() {
+    navigateSafe("/subpackages/pilot/pages/course/index");
   },
 
   openFlagshipWeek(event) {

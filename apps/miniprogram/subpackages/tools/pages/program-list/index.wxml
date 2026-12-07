@@ -42,6 +42,29 @@
     </view>
   </view>
 
+  <!-- 主题音视频短课：严守未开售未定价静默锁，无价格或下单提示 -->
+  <view class="hall-section" aria-label="主题音视频短课">
+    <p3-section-header title="主题音视频短课" subtitle="每次一小节，配日常练习卡，随时可以暂停回看" />
+    <view class="p3-group hall-list" role="list" aria-label="主题短课入口">
+      <button
+        class="hall-row"
+        role="listitem"
+        aria-label="进入主题音视频短课，按主题慢读并搭配日常练习卡"
+        bindtap="openCourses"
+      >
+        <view class="hall-row__copy">
+          <view class="hall-row__head">
+            <text class="hall-row__title">主题音视频短课</text>
+            <text class="hall-row__badge">自助学习</text>
+          </view>
+          <text class="hall-row__fit">围绕情绪降温、温和沟通与边界修复，每节附配套练习微卡</text>
+          <text class="hall-row__meta">每节 3–5 分钟，按需自选小节，随时暂停</text>
+        </view>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </button>
+    </view>
+  </view>
+
   <!-- 校园/学生专项：仅 student 账号默认展开，普通家长默认折叠收起，避免误入 -->
   <view class="hall-section" aria-label="更多校园与学生专项">
     <button
@@ -73,7 +96,7 @@
         <view class="hall-row__copy">
           <view class="hall-row__head">
             <text class="hall-row__title">{{item.title}}</text>
-            <text class="hall-row__badge">学生专轨</text>
+            <text class="hall-row__badge">{{item.badge || '学生专轨'}}</text>
           </view>
           <text class="hall-row__fit">{{item.fitFor}}</text>
           <text class="hall-row__meta">{{item.duration}}</text>

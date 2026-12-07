@@ -6,6 +6,14 @@ const api = createSafeHomeApi();
 // 仅在小程序中存在可跳转落地页的来源类型展示底部入口按钮，避免死按钮。
 const SOURCE_BUTTON_LABELS = {
   assessment_worksheet: "去填写",
+  relationship_report: "查看阶段性报告",
+  relationship_narrative: "查看探索手记",
+};
+
+const SOURCE_ROUTES = {
+  assessment_worksheet: (id) => `/pages/assessment-detail/index?id=${encodeURIComponent(id)}`,
+  relationship_report: (id) => `/subpackages/pilot/pages/relationship-report/index?id=${encodeURIComponent(id)}`,
+  relationship_narrative: (id) => `/subpackages/pilot/pages/relationship-narrative/index?id=${encodeURIComponent(id)}`,
 };
 
 function safeDecode(raw) {
@@ -65,7 +73,7 @@ Page({
     try {
       const message = await api.getMessage(id);
       if (!isCurrent()) return;
-      const canOpenSource = message.source_type === "assessment_worksheet" && !!message.source_id && !message.is_withdrawn;
+      const canOpenSource = Boolean(SOURCE_ROUTES[message.source_type] && message.source_id && !message.is_withdrawn);
       this.setData({
         loading: false,
         message,
@@ -109,10 +117,10 @@ Page({
 
   openSource() {
     const message = this.data.message;
-    // 量表入口：直接打开测一测里的那份量表。
-    if (message && message.source_type === "assessment_worksheet" && message.source_id && !message.is_withdrawn) {
+    const routeBuilder = message && SOURCE_ROUTES[message.source_type];
+    if (routeBuilder && message.source_id && !message.is_withdrawn) {
       wx.navigateTo({
-        url: `/pages/assessment-detail/index?id=${encodeURIComponent(message.source_id)}`,
+        url: routeBuilder(message.source_id),
         fail: () => {
           if (typeof wx.showToast === "function") {
             wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
