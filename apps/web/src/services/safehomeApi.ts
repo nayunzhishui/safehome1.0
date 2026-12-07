@@ -1627,8 +1627,11 @@ export class SafeHomeApiClient {
     return this.requestData(`${API_ENDPOINTS.securityControls}/accounts/${encodeURIComponent(userId)}/status`, { method: "PATCH", body: input });
   }
 
-  resolveSecurityEvent(eventId: string): Promise<Record<string, unknown>> {
-    return this.requestData(`${API_ENDPOINTS.securityControls}/events/${encodeURIComponent(eventId)}/resolve`, { method: "POST" });
+  resolveSecurityEvent(eventId: string, note?: string): Promise<Record<string, unknown>> {
+    return this.requestData(`${API_ENDPOINTS.securityControls}/events/${encodeURIComponent(eventId)}/resolve`, {
+      method: "POST",
+      body: note && note.trim() ? { note: note.trim() } : undefined,
+    });
   }
 
   getReliabilityPublicStatus(): Promise<ReliabilityPublicStatus> {
@@ -1711,8 +1714,8 @@ export class SafeHomeApiClient {
     return this.requestData(`${API_ENDPOINTS.operationsGovernance}/packages/${encodeURIComponent(packageId)}/${action}`, { method: "POST", body: { reason_code: reasonCode } });
   }
 
-  rollbackOperationsRuntime(targetPackageId: string): Promise<Record<string, unknown>> {
-    return this.requestData(`${API_ENDPOINTS.operationsGovernance}/runtime/rollback`, { method: "POST", body: { target_package_id: targetPackageId, reason_code: "human_selected_verified_rollback" } });
+  rollbackOperationsRuntime(targetPackageId: string, reasonCode = "human_selected_verified_rollback"): Promise<Record<string, unknown>> {
+    return this.requestData(`${API_ENDPOINTS.operationsGovernance}/runtime/rollback`, { method: "POST", body: { target_package_id: targetPackageId, reason_code: reasonCode } });
   }
 
   createOperationsMonitorSnapshot(): Promise<OperationsMonitoringSnapshot> {

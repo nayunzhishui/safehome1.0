@@ -73,6 +73,12 @@ const WORK_ACTION_LABELS: Record<string, string> = {
 };
 
 const ACTOR_ROLE_LABELS: Record<string, string> = {
+  parent: "家长端",
+  student: "学生端",
+  adult: "成人参与者",
+  participant: "参与者",
+  user: "参与者",
+  public: "公开访问",
   researcher: "研究者",
   supervisor: "督导",
   admin: "管理员",
@@ -160,6 +166,15 @@ export function displayWorkAction(value?: string | null) {
 
 export function displayActorRole(value?: string | null) {
   return readableLabel(ACTOR_ROLE_LABELS, value, "处理人员");
+}
+
+export function formatRoleScope(roles?: readonly string[] | null): string[] {
+  if (!roles || !roles.length) return [];
+  const unique = new Set<string>();
+  for (const role of roles) {
+    unique.add(displayActorRole(role));
+  }
+  return Array.from(unique);
 }
 
 export function displayNotificationRetry(value?: string | null) {

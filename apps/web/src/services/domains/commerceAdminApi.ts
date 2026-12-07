@@ -47,6 +47,8 @@ export interface ListAdminOrdersParams {
 export interface ListAdminOrdersResult {
   enabled: boolean;
   items: CommerceOrder[];
+  counts?: Record<string, number>;
+  total?: number;
 }
 
 export interface RefundOrderResult {
@@ -117,7 +119,8 @@ function fallbackErrorMessage(status: number, defaultMessage: string): string {
 
 /**
  * 查询管理员订单列表。
- * 当后端 COMMERCE_ENABLED=0 返回 404 时，优雅返回 { enabled: false, items: [] }。
+ * 当后端 COMMERCE_ENABLED=0 返回 200 { enabled: false, orders: [], counts: {} } 或历史 404 时，
+ * 静默返回 { enabled: false, items: [], counts: {} }，消除浏览器控制台 404 红字。
  */
 export async function listAdminOrders(params: ListAdminOrdersParams = {}): Promise<ListAdminOrdersResult> {
   let response: Response;
@@ -134,10 +137,17 @@ export async function listAdminOrders(params: ListAdminOrdersParams = {}): Promi
   }
 
   if (response.status === 404) {
-    return { enabled: false, items: [] };
+    return { enabled: false, items: [], counts: {}, total: 0 };
   }
 
-  const payload = await parseJsonPayload<{ items?: CommerceOrder[] }>(response);
+  const payload = await parseJsonPayload<{
+    enabled?: boolean;
+    items?: CommerceOrder[];
+    orders?: CommerceOrder[];
+    counts?: Record<string, number>;
+    total?: number;
+    count?: number;
+  }>(response);
   const requestId = payload?.request_id || response.headers.get("X-Request-ID") || "";
 
   if (!response.ok || !payload || !payload.ok) {
@@ -150,9 +160,27 @@ export async function listAdminOrders(params: ListAdminOrdersParams = {}): Promi
     );
   }
 
+  const data = payload.data;
+  if (data && data.enabled === false) {
+    return {
+      enabled: false,
+      items: [],
+      counts: data.counts ?? {},
+      total: 0,
+    };
+  }
+
+  const items = Array.isArray(data?.items)
+    ? data.items
+    : Array.isArray(data?.orders)
+      ? data.orders
+      : [];
+
   return {
     enabled: true,
-    items: Array.isArray(payload.data?.items) ? payload.data.items : [],
+    items,
+    counts: data?.counts,
+    total: typeof data?.total === "number" ? data.total : typeof data?.count === "number" ? data.count : items.length,
   };
 }
 
