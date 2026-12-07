@@ -158,7 +158,8 @@ export interface ValuePieWorkshopProps {
   easeEdited?: boolean;
   onChangeNowSlices: React.Dispatch<React.SetStateAction<PieSlice[]>>;
   onChangeEaseSlices: React.Dispatch<React.SetStateAction<PieSlice[]>>;
-  onQuickSaveSnapshot?: () => void;
+  guideTrigger?: React.ReactNode;
+  guideDrawer?: React.ReactNode;
 }
 
 interface DragPullState {
@@ -188,7 +189,8 @@ export function ValuePieWorkshop({
   easeEdited = true,
   onChangeNowSlices,
   onChangeEaseSlices,
-  onQuickSaveSnapshot,
+  guideTrigger,
+  guideDrawer,
 }: ValuePieWorkshopProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [pulledSliceId, setPulledSliceId] = useState<string | null>("mother");
@@ -458,41 +460,46 @@ export function ValuePieWorkshop({
 
   return (
     <section className="cp-card cp-pie-card" aria-label="自我价值饼图工坊">
-      <div className="cp-row-between">
-        <div>
+      <div className="cp-ws-panel-head">
+        <div className="cp-ws-panel-title-wrap">
           <h3 className="cp-card-title">自我价值饼图</h3>
         </div>
-        <div className="cp-row" role="group" aria-label="切换现在与想松动状态">
-          <button
-            type="button"
-            className={`cp-pill${pieMode === "now" ? " is-active" : ""}`}
-            aria-pressed={pieMode === "now"}
-            onClick={() => {
-              onChangePieMode("now");
-              setSliceNotice("");
-              setMergeMode(false);
-              setMergeSelectedIds([]);
-            }}
-          >
-            现在的分配
-          </button>
-          <button
-            type="button"
-            className={`cp-pill${pieMode === "ease" ? " is-active" : ""}`}
-            aria-pressed={pieMode === "ease"}
-            onClick={() => {
-              onChangePieMode("ease");
-              setSliceNotice("");
-              setMergeMode(false);
-              setMergeSelectedIds([]);
-            }}
-          >
-            想松动一点
-          </button>
+        <div className="cp-ws-panel-head-actions">
+          <div className="cp-row cp-row-tight" role="group" aria-label="切换现在与想松动状态">
+            <button
+              type="button"
+              className={`cp-pill${pieMode === "now" ? " is-active" : ""}`}
+              aria-pressed={pieMode === "now"}
+              onClick={() => {
+                onChangePieMode("now");
+                setSliceNotice("");
+                setMergeMode(false);
+                setMergeSelectedIds([]);
+              }}
+            >
+              现在的分配
+            </button>
+            <button
+              type="button"
+              className={`cp-pill${pieMode === "ease" ? " is-active" : ""}`}
+              aria-pressed={pieMode === "ease"}
+              onClick={() => {
+                onChangePieMode("ease");
+                setSliceNotice("");
+                setMergeMode(false);
+                setMergeSelectedIds([]);
+              }}
+            >
+              想松动一点
+            </button>
+          </div>
+          {guideTrigger}
         </div>
       </div>
 
-      {/* 快捷现状模板与快照行 */}
+      {guideDrawer}
+
+      {/* 快捷现状模板行（已将重复快照按钮合并到右侧主保存区） */}
       <div className="cp-pie-summary-row" role="status" aria-live="polite">
         <div className="cp-row cp-pie-template-row" role="group" aria-label="套用快捷分配模板">
           <span className="cp-help">快捷起点</span>
@@ -507,15 +514,9 @@ export function ValuePieWorkshop({
             </button>
           ))}
         </div>
-        {onQuickSaveSnapshot && (
-          <button
-            type="button"
-            className="cp-btn cp-btn-ghost cp-btn-sm"
-            onClick={onQuickSaveSnapshot}
-          >
-            存本机快照
-          </button>
-        )}
+        <span className="cp-help cp-tabular">
+          {pieMode === "now" ? "正在查看现在的分配" : "正在微调想松动一点"}
+        </span>
       </div>
 
       <div className="cp-pie-stage">

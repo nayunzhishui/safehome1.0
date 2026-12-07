@@ -58,6 +58,8 @@ export interface CoolingCompassionWorkshopProps {
   onChangeSelfCommon: (value: string) => void;
   selfKind: string;
   onChangeSelfKind: (value: string) => void;
+  guideTrigger?: React.ReactNode;
+  guideDrawer?: React.ReactNode;
 }
 
 export function CoolingCompassionWorkshop({
@@ -75,6 +77,8 @@ export function CoolingCompassionWorkshop({
   onChangeSelfCommon,
   selfKind,
   onChangeSelfKind,
+  guideTrigger,
+  guideDrawer,
 }: CoolingCompassionWorkshopProps) {
   // 30s Breath countdown: 4s inhale expand / 6s exhale contract (10s per cycle x 3)
   const [breathRunning, setBreathRunning] = useState(false);
@@ -161,12 +165,20 @@ export function CoolingCompassionWorkshop({
   }
 
   return (
-    <section className="cp-card cp-stack" aria-label="先降温，再对自己说">
-      {/* STEP 1: Cool Down */}
-      <div>
-        <span className="cp-kicker">第一步：先给身体降一点温</span>
-        <h3 className="cp-card-title">情绪上头时不急着讲道理，先让身体慢下来</h3>
+    <section className="cp-card cp-stack cp-ws-flat-card" aria-label="先降温，再对自己说">
+      <div className="cp-ws-panel-head">
+        <div className="cp-ws-panel-title-wrap">
+          <h3 className="cp-card-title">先降温，再对自己说</h3>
+          <p className="cp-help">
+            情绪上头时不急着讲道理，先让身体慢下来，再把对好朋友的温和留给自己。
+          </p>
+        </div>
+        {guideTrigger ? (
+          <div className="cp-ws-panel-head-actions">{guideTrigger}</div>
+        ) : null}
       </div>
+
+      {guideDrawer}
 
       {/* Emotion Temperature Slider */}
       <div className="cp-field">
@@ -174,7 +186,7 @@ export function CoolingCompassionWorkshop({
           <label className="cp-label" htmlFor="up-temp">
             此刻情绪温度
           </label>
-          <strong style={{ color: "var(--cp-primary)" }}>{upTemp} / 10</strong>
+          <strong className="cp-referee-vol-readout cp-tabular">{upTemp} / 10</strong>
         </div>
         <input
           id="up-temp"
@@ -193,16 +205,16 @@ export function CoolingCompassionWorkshop({
         </div>
       </div>
 
-      {/* Automatic 1-Minute Grounding Pause Card when Temp >= 8 */}
+      {/* Automatic 1-Minute Grounding Pause Card when Temp >= 8 (Zero illustrations, high-stress safe) */}
       {upTemp >= 8 && (
-        <div className="cp-banner cp-banner-warn" role="status" aria-live="polite">
+        <div className="cp-exp-boundary-note" role="status" aria-live="polite">
           <div className="cp-row-between">
             <strong>1 分钟着陆暂停卡（此刻 {upTemp} / 10）</strong>
-            <span className="cp-help" style={{ color: "var(--cp-warm-ink)", fontWeight: 600 }}>
+            <span className="cp-help cp-tabular cp-cool-ground-timer">
               {groundLeft > 0 ? `剩余 ${groundLeft} 秒` : "已完成 1 分钟着陆"}
             </span>
           </div>
-          <p style={{ margin: 0, fontSize: "var(--cp-text-meta)", lineHeight: 1.65 }}>
+          <p className="cp-experiment-boundary-copy">
             此刻先不必写字或分析对错。把双脚踩实地面，看看房间里 3 样安静的物件，跟着下面计时停住 1 分钟。
           </p>
           <div className="cp-row">
@@ -227,8 +239,8 @@ export function CoolingCompassionWorkshop({
         </div>
       )}
 
-      {/* Interactive Minimalist Vector Human Silhouette for Body Tension Spots */}
-      <div className="cp-field">
+      {/* Interactive Minimalist Vector Human Silhouette for Body Tension Spots (Flat hairline section) */}
+      <div className="cp-field cp-cool-body-section">
         <span className="cp-label">点出身体此刻最紧绷的位置（可直接在轮廓上点选）</span>
         <div className="cp-body-map-wrap">
           <svg
@@ -322,13 +334,11 @@ export function CoolingCompassionWorkshop({
       <div className="cp-breath-stage">
         <div className={`cp-breath-ring ${breathPhase.cls}`} aria-live="polite">
           <div>
-            <div style={{ fontSize: "var(--cp-text-h3)", lineHeight: 1.1 }}>{breathLeft}s</div>
-            <div style={{ fontSize: "var(--cp-text-kicker)", fontWeight: 500, marginTop: 2 }}>
-              {breathPhase.label}
-            </div>
+            <div className="cp-cool-breath-sec cp-tabular">{breathLeft}s</div>
+            <div className="cp-cool-breath-label">{breathPhase.label}</div>
           </div>
         </div>
-        <div className="cp-stack-sm" style={{ flex: 1 }}>
+        <div className="cp-stack-sm cp-cool-breath-copy">
           <strong>30 秒呼吸引导（{breathPhase.sub}）</strong>
           <p className="cp-help">
             吸气 4 秒让圆环轻轻胀开，呼气 6 秒让圆环舒缓收拢，肩膀顺着呼气松下来。
@@ -360,18 +370,19 @@ export function CoolingCompassionWorkshop({
         </div>
       </div>
 
-      {/* STEP 2: Card Flip (Friend Comfort -> Self-Compassion Trilogy) */}
+      {/* MSC 3-Step Self-Compassion Flip Card (Friend Perspective -> 3-Sentence Self-Compassion) */}
       <div className="cp-stack-sm">
         <div className="cp-row-between">
-          <span className="cp-kicker" style={{ marginBottom: 0 }}>
-            第二步：翻看背面，把安慰朋友的话留给自己
-          </span>
+          <div className="cp-stack-xs">
+            <strong className="cp-cool-msc-heading">自我关怀三步练习</strong>
+            <span className="cp-help">先对好朋友说一句温和安慰，再翻到背面写成送给自己的三句话</span>
+          </div>
           <button
             type="button"
             className="cp-btn cp-btn-ghost cp-btn-sm"
             onClick={() => (flippedToSelf ? onFlipToSelf(false) : handleTriggerFlipToSelf())}
           >
-            {flippedToSelf ? "翻回正面（好朋友视角）" : "翻看背面（写给自己）"}
+            {flippedToSelf ? "翻回好朋友视角" : "翻到自我关怀三步"}
           </button>
         </div>
 
@@ -404,15 +415,14 @@ export function CoolingCompassionWorkshop({
               <textarea
                 id="friend-comfort"
                 disabled={flippedToSelf}
-                className="cp-textarea"
-                style={{ minHeight: 82 }}
+                className="cp-textarea cp-cool-textarea"
                 value={friendText}
                 onChange={(e) => onChangeFriendText(e.target.value)}
                 placeholder="写一句你会对好朋友说的安慰话"
               />
 
               <div className="cp-row-between">
-                <span className="cp-help">写好后点右侧按钮，翻看背面把这句话送给自己</span>
+                <span className="cp-help">写好后点右侧按钮，把这句话带入正念自我关怀三步</span>
                 <button
                   type="button"
                   className="cp-btn cp-btn-secondary cp-btn-sm"
@@ -424,11 +434,11 @@ export function CoolingCompassionWorkshop({
               </div>
             </div>
 
-            {/* BACK FACE: Self-Compassion Gentle Trilogy */}
+            {/* BACK FACE: MSC 3-Step Self-Compassion Trilogy */}
             <div className="cp-flip-face cp-flip-face--back" aria-hidden={!flippedToSelf}>
               <div className="cp-row-between">
-                <strong style={{ fontSize: "var(--cp-text-body)", color: "var(--cp-primary)" }}>
-                  送给自己的温柔三部曲
+                <strong className="cp-cool-msc-back-title">
+                  正念自我关怀三步（保存后自动同步记录）
                 </strong>
                 <button
                   type="button"
@@ -440,9 +450,10 @@ export function CoolingCompassionWorkshop({
                 </button>
               </div>
 
-              <div className="cp-field">
-                <label className="cp-label" htmlFor="up-card-notice">
-                  1. 看见此刻的难受
+              <div className="cp-cool-msc-step">
+                <label className="cp-label cp-cool-msc-label" htmlFor="up-card-notice">
+                  <span className="cp-cool-step-index cp-tabular">01</span>
+                  <span>正念觉察：如实看见此刻的难受</span>
                 </label>
                 <input
                   id="up-card-notice"
@@ -455,9 +466,10 @@ export function CoolingCompassionWorkshop({
                 />
               </div>
 
-              <div className="cp-field">
-                <label className="cp-label" htmlFor="up-card-common">
-                  2. 提醒自己不是只有我这样
+              <div className="cp-cool-msc-step">
+                <label className="cp-label cp-cool-msc-label" htmlFor="up-card-common">
+                  <span className="cp-cool-step-index cp-tabular">02</span>
+                  <span>共通人性：提醒自己不是只有我这样</span>
                 </label>
                 <input
                   id="up-card-common"
@@ -469,15 +481,15 @@ export function CoolingCompassionWorkshop({
                 />
               </div>
 
-              <div className="cp-field">
-                <label className="cp-label" htmlFor="up-card-kind">
-                  3. 把安慰朋友的话留给自己
+              <div className="cp-cool-msc-step">
+                <label className="cp-label cp-cool-msc-label" htmlFor="up-card-kind">
+                  <span className="cp-cool-step-index cp-tabular">03</span>
+                  <span>自我善待：把安慰朋友的话稳稳留给自己</span>
                 </label>
                 <textarea
                   id="up-card-kind"
                   disabled={!flippedToSelf}
-                  className="cp-textarea"
-                  style={{ minHeight: 74 }}
+                  className="cp-textarea cp-cool-textarea-sm"
                   value={selfKind}
                   onChange={(e) => onChangeSelfKind(e.target.value)}
                   placeholder="按你自己的语气再顺一句"

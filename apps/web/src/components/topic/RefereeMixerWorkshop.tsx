@@ -59,6 +59,8 @@ export interface RefereeMixerWorkshopProps {
   onChangeVolume: (value: number) => void;
   reply: string;
   onChangeReply: (value: string) => void;
+  guideTrigger?: React.ReactNode;
+  guideDrawer?: React.ReactNode;
 }
 
 const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
@@ -75,6 +77,8 @@ export function RefereeMixerWorkshop({
   onChangeVolume,
   reply,
   onChangeReply,
+  guideTrigger,
+  guideDrawer,
 }: RefereeMixerWorkshopProps) {
   const [externalized, setExternalized] = useState(false);
   const [draggingCard, setDraggingCard] = useState(false);
@@ -165,41 +169,51 @@ export function RefereeMixerWorkshop({
   }
 
   return (
-    <section className="cp-card cp-stack" aria-label="内在裁判调音台">
-      <div className="cp-row-between">
-        <h3 className="cp-card-title">内在裁判调音台</h3>
+    <section className="cp-card cp-stack cp-ws-flat-card" aria-label="内在裁判调音台">
+      <div className="cp-ws-panel-head">
+        <div className="cp-ws-panel-title-wrap">
+          <h3 className="cp-card-title">内在裁判调音台</h3>
+          <p className="cp-help">
+            不必和脑子里的评判声争辩对错，把它当成屋角背景广播，放远一点再调小音量。
+          </p>
+        </div>
 
-        <div className="cp-row cp-row-tight">
-          <div
-            className={`cp-wave-bars${speech.isPlaying && !speech.isPaused ? " is-playing" : ""}`}
-            aria-hidden="true"
-          >
-            {waveHeights.map((h, i) => (
-              <span
-                key={i}
-                className="cp-wave-bar"
-                style={{ height: `${h}px`, opacity: speech.isPlaying ? 0.95 : 0.42 }}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            className="cp-btn cp-btn-secondary cp-btn-sm"
-            onClick={handleSpeakGuided}
-          >
-            {speech.isPlaying && speech.activeClipId === "referee-guided"
-              ? speech.isPaused
-                ? "继续朗读"
-                : "暂停朗读"
-              : "语音引导"}
-          </button>
-          {speech.isPlaying && (
-            <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={speech.stop}>
-              停止
+        <div className="cp-ws-panel-head-actions">
+          <div className="cp-row cp-row-tight">
+            <div
+              className={`cp-wave-bars${speech.isPlaying && !speech.isPaused ? " is-playing" : ""}`}
+              aria-hidden="true"
+            >
+              {waveHeights.map((h, i) => (
+                <span
+                  key={i}
+                  className="cp-wave-bar"
+                  style={{ height: `${h}px`, opacity: speech.isPlaying ? 0.95 : 0.42 }}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              className="cp-btn cp-btn-secondary cp-btn-sm"
+              onClick={handleSpeakGuided}
+            >
+              {speech.isPlaying && speech.activeClipId === "referee-guided"
+                ? speech.isPaused
+                  ? "继续朗读"
+                  : "暂停朗读"
+                : "语音引导"}
             </button>
-          )}
+            {speech.isPlaying && (
+              <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={speech.stop}>
+                停止
+              </button>
+            )}
+          </div>
+          {guideTrigger}
         </div>
       </div>
+
+      {guideDrawer}
 
       {speech.isPlaying && (
         <div className="cp-card-soft cp-stack-sm cp-speech-caption" aria-live="polite">
@@ -401,7 +415,10 @@ export function RefereeMixerWorkshop({
                 aria-pressed={active}
                 onClick={() => onChangeReply(item.text)}
               >
-                <strong>{item.title}</strong>
+                <div className="cp-row-between">
+                  <strong>{item.title}</strong>
+                  {active ? <span className="cp-ws-picked-tag">已选用</span> : null}
+                </div>
                 <span>{item.text}</span>
               </button>
             );

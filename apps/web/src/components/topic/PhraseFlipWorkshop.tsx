@@ -1,18 +1,44 @@
-// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 import React, { useMemo, useState } from "react";
 import type { PhraseSwapItem } from "../../services/domains/contentLibraryApi";
+import { normalizePhraseSceneLabel, normalizePhraseText } from "./perfectionismCloudSync";
 import { useGentleSpeech } from "./voiceSpeech";
 
-const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
-
 function stripOuterQuotes(raw?: string | null): string {
-  return String(raw || "").trim().replace(OUTER_QUOTES_RE, "").trim();
+  return normalizePhraseText(raw);
 }
 
 function formatQuotedPhrase(raw?: string | null): string {
   const clean = stripOuterQuotes(raw);
   return clean ? `“${clean}”` : "";
 }
+
+const LEGACY_SCENE_MAP: Record<string, string> = {
+  妈妈耗竭: "养育耗竭",
+  手机冲突: "手机使用",
+  出门催促: "出门准备",
+  睡前拉扯: "睡前冲突",
+  顶嘴关门: "亲子沟通",
+  日常摩擦: "亲子沟通",
+};
+
+export function normalizeUnifiedPhraseScene(raw?: string | null): string {
+  const base = normalizePhraseSceneLabel(raw);
+  return LEGACY_SCENE_MAP[base] || base;
+}
+
+export const UNIFIED_PHRASE_SCENES = [
+  "作业拖延",
+  "睡前冲突",
+  "手机使用",
+  "出门准备",
+  "亲子沟通",
+  "养育耗竭",
+  "考试出分",
+  "周日返校",
+  "伴侣温差",
+  "专业求助",
+] as const;
 
 const FALLBACK_SWAPS: PhraseSwapItem[] = [
   {
@@ -24,49 +50,40 @@ const FALLBACK_SWAPS: PhraseSwapItem[] = [
   },
   {
     id: "fallback-2",
-    scene: "手机冲突",
+    scene: "手机使用",
     raw_phrase: "整天就知道玩手机，把眼睛玩瞎算了！",
     child_reaction: "大人根本不懂我的放松方式，我要藏起来玩。",
     better_phrase: "我知道这局正到紧要处，我们约定再过五分钟收起来，到点我提醒你。",
   },
   {
     id: "fallback-3",
-    scene: "出门催促",
+    scene: "出门准备",
     raw_phrase: "都几点了还在磨蹭，迟到了别哭！",
     child_reaction: "一慌脑子更乱，鞋带都系不好了。",
     better_phrase: "离出门还有五分钟，先穿鞋还是先背书包，你选一个先来。",
   },
   {
     id: "fallback-4",
-    scene: "顶嘴关门",
+    scene: "亲子沟通",
     raw_phrase: "你这是跟谁说话呢？翅膀硬了是不是！",
     child_reaction: "说了也没人听我，不如直接把门关上。",
     better_phrase: "听出来你现在也很委屈，我先不催，等你气顺一点我们再聊。",
   },
   {
     id: "fallback-5",
-    scene: "睡前拉扯",
+    scene: "睡前冲突",
     raw_phrase: "天天晚上拖到这时候，明早起不来别喊我！",
     child_reaction: "一上床就要被说教，更不想关灯。",
     better_phrase: "时间确实不早了，剩下的明天再弄，今晚先躺下聊两句再关灯。",
   },
   {
     id: "fallback-6",
-    scene: "日常摩擦",
-    raw_phrase: "说过多少遍了还是记不住，怎么这么不省心！",
-    child_reaction: "原来我怎么都做不对，干脆躲远点。",
-    better_phrase: "这件事刚才让我有点急了，我们先停一停，一起看看怎么收尾。",
+    scene: "养育耗竭",
+    raw_phrase: "什么都要我操心，我今天实在撑不住了！",
+    child_reaction: "是不是因为我太麻烦，大人才这么累？",
+    better_phrase: "我今天确实累过头了，先去屋里歇十分钟，待会儿精力缓过来再陪你。",
   },
 ];
-
-const CUSTOM_SCENES = [
-  "作业拖延",
-  "手机冲突",
-  "出门催促",
-  "顶嘴关门",
-  "睡前拉扯",
-  "日常摩擦",
-] as const;
 
 const CUSTOM_REPLY_PRESETS: Record<string, readonly { title: string; text: string }[]> = {
   作业拖延: [
@@ -83,49 +100,7 @@ const CUSTOM_REPLY_PRESETS: Record<string, readonly { title: string; text: strin
       text: "坐了一天确实累了，先喝口水歇五分钟，闹钟一响我们再接着写。",
     },
   ],
-  手机冲突: [
-    {
-      title: "留出收尾缓冲",
-      text: "我知道这局还没打完，再给五分钟收个尾，到点把手机放回客厅充电。",
-    },
-    {
-      title: "承认放松再守约定",
-      text: "玩一会儿放松很正常，刚才我们约好半小时，现在时间到了，按约定收起来吧。",
-    },
-    {
-      title: "用下一步接住切换",
-      text: "放下手机这一下确实舍不得，收好之后咱们一起切点水果聊两句。",
-    },
-  ],
-  出门催促: [
-    {
-      title: "用具体时间替代催促",
-      text: "离出门还有五分钟，先把外套穿上，书包我放在玄关等你。",
-    },
-    {
-      title: "给二选一稳住节奏",
-      text: "时间有点紧，你想先穿鞋还是先装水杯？选好一个马上动。",
-    },
-    {
-      title: "降低音量稳住气氛",
-      text: "我也怕迟到，所以刚才声音大了点。别慌，我们一步一步来还来得及。",
-    },
-  ],
-  顶嘴关门: [
-    {
-      title: "先退半步不硬碰硬",
-      text: "听出来你现在心里也很憋屈，我们俩这会儿都在气头上，先各自缓十分钟再说。",
-    },
-    {
-      title: "留住能对话的门缝",
-      text: "我先把刚才急躁的语气收回来。你什么时候想说了，我在客厅等你。",
-    },
-    {
-      title: "肯定情绪不丢底线",
-      text: "你可以生气，也完全可以表达不同意；等你气顺一点，我们好好把这件事说清楚。",
-    },
-  ],
-  睡前拉扯: [
+  睡前冲突: [
     {
       title: "给明天留余地",
       text: "今天已经够累了，没弄完的留到明天，今晚先上床把身体歇过来。",
@@ -139,69 +114,165 @@ const CUSTOM_REPLY_PRESETS: Record<string, readonly { title: string; text: strin
       text: "刚才催太急了，睡前不翻旧账，明天早上我们再清爽开始。",
     },
   ],
-  日常摩擦: [
+  手机使用: [
     {
-      title: "先停三秒承认急了",
-      text: "刚才是我太着急，话冲了点。先停一下，我们平心静气看看怎么解决。",
+      title: "留出收尾缓冲",
+      text: "我知道这局还没打完，再给五分钟收个尾，到点把手机放回客厅充电。",
     },
     {
-      title: "把人跟事分开",
-      text: "这件事确实需要改，但不代表你不好，我们一起想个下回更顺手的办法。",
+      title: "承认放松再守约定",
+      text: "玩一会儿放松很正常，刚才我们约好半小时，现在时间到了，按约定收起来吧。",
     },
     {
-      title: "说出自己的真实担心",
-      text: "我声音变大不是要否定你，是我心里有点担心，咱们慢慢商量好不好。",
+      title: "用下一步接住切换",
+      text: "放下手机这一下确实舍不得，收好之后咱们一起切点水果聊两句。",
+    },
+  ],
+  出门准备: [
+    {
+      title: "用具体时间替代催促",
+      text: "离出门还有五分钟，先把外套穿上，书包我放在玄关等你。",
+    },
+    {
+      title: "给二选一稳住节奏",
+      text: "时间有点紧，你想先穿鞋还是先装水杯？选好一个马上动。",
+    },
+    {
+      title: "降低音量稳住气氛",
+      text: "我也怕迟到，所以刚才声音大了点。别慌，我们一步一步来还来得及。",
+    },
+  ],
+  亲子沟通: [
+    {
+      title: "先退半步不硬碰硬",
+      text: "听出来你现在心里也很憋屈，我们俩这会儿都在气头上，先各自缓十分钟再说。",
+    },
+    {
+      title: "留住能对话的门缝",
+      text: "我先把刚才急躁的语气收回来。你什么时候想说了，我在客厅等你。",
+    },
+    {
+      title: "肯定情绪不丢底线",
+      text: "你可以生气，也完全可以表达不同意；等你气顺一点，我们好好把这件事说清楚。",
+    },
+  ],
+  养育耗竭: [
+    {
+      title: "如实说出自己电量见底",
+      text: "我今天确实累得快绷不住了，不是嫌你烦；先让我安静缓十分钟，再接着聊。",
+    },
+    {
+      title: "允许今晚先做到七分",
+      text: "今晚晚饭和家务先简单收一下，把力气留给彼此的睡眠和喘息。",
+    },
+    {
+      title: "把疲惫和孩子分开",
+      text: "刚才语气重是因为我今天太紧绷了，先停一下喝口温水，我们慢慢来。",
+    },
+  ],
+  考试出分: [
+    {
+      title: "先顾人再看分",
+      text: "这阵子你也熬了不少夜，看到这个分心里肯定不好受；今晚先吃饭歇着，错题明晚再一起看。",
+    },
+    {
+      title: "把一次成绩放回过程里",
+      text: "这张卷子只是帮我们看出哪块卡壳，不代表你这段时间白努力了。",
+    },
+    {
+      title: "定下短时间复盘",
+      text: "明天挑你最有把握的三道错题，咱们只看十五分钟，看懂一道就算收获。",
+    },
+  ],
+  周日返校: [
+    {
+      title: "接住返校前的发沉",
+      text: "周末快结束了心里有点发沉很正常，咱们先把明天要带的东西放好，剩下的慢慢来。",
+    },
+    {
+      title: "留一段轻松收尾",
+      text: "书包理好之后，今晚留二十分钟做一件让你放松的小事再睡。",
+    },
+    {
+      title: "少讲大道理多陪在身边",
+      text: "明天去学校如果觉得哪节课紧绷，放学回来随时跟我吐槽。",
+    },
+  ],
+  伴侣温差: [
+    {
+      title: "讲具体分工不翻旧账",
+      text: "今晚盯作业我有点撑不住了，能不能请你接手睡前洗漱这半小时，让我先喘口气？",
+    },
+    {
+      title: "避开孩子当面争执",
+      text: "关于规矩咱们俩想法有点不一样，等孩子睡了咱们花十分钟对齐一下。",
+    },
+    {
+      title: "先说需要再给空间",
+      text: "我并不是怪你不管，是今天两头压过来太累了，想请你今晚先搭把手。",
+    },
+  ],
+  专业求助: [
+    {
+      title: "温和提出找外援",
+      text: "最近咱们俩都觉得挺吃力的，找个懂青少年的专业老师聊聊，不是谁有毛病，是想一起省点力。",
+    },
+    {
+      title: "不贴标签只讲支持",
+      text: "你扛着这些不舒服已经很久了，咱们一起找专业的人帮着出出主意好不好？",
+    },
+    {
+      title: "给孩子保留选择感",
+      text: "如果你还没准备好一起去，我可以先替你去问问专业建议，回来再商量。",
     },
   ],
 };
 
-const CUSTOM_SWAPS_STORAGE_KEY = "safehome:customPhraseSwaps";
-
-function loadCustomSwaps(): PhraseSwapItem[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(CUSTOM_SWAPS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item) => item && typeof item.raw_phrase === "string" && typeof item.better_phrase === "string")
-      .slice(0, 30);
-  } catch {
-    return [];
-  }
-}
-
-function persistCustomSwaps(items: PhraseSwapItem[]) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(CUSTOM_SWAPS_STORAGE_KEY, JSON.stringify(items.slice(0, 30)));
-  } catch {
-    // Ignore localStorage quota errors
-  }
-}
-
 export interface PhraseFlipWorkshopProps {
   allSwaps: PhraseSwapItem[];
+  customSwaps: PhraseSwapItem[];
+  onAddCustomSwap: (item: PhraseSwapItem) => void;
+  onDeleteCustomSwap: (id: string) => void;
   tonightPhrases: string[];
   onSaveTonightPhrase: (phrase: string) => void;
   onRemoveTonightPhrase?: (phrase: string) => void;
+  guideTrigger?: React.ReactNode;
+  guideDrawer?: React.ReactNode;
 }
 
 export function PhraseFlipWorkshop({
   allSwaps,
+  customSwaps,
+  onAddCustomSwap,
+  onDeleteCustomSwap,
   tonightPhrases,
   onSaveTonightPhrase,
-  onRemoveTonightPhrase,
+  guideTrigger,
+  guideDrawer,
 }: PhraseFlipWorkshopProps) {
-  const curatedSwaps = allSwaps.length > 0 ? allSwaps : FALLBACK_SWAPS;
-  const [customSwaps, setCustomSwaps] = useState<PhraseSwapItem[]>(() => loadCustomSwaps());
+  const curatedSwaps = useMemo<PhraseSwapItem[]>(() => {
+    const source = allSwaps.length > 0 ? allSwaps : FALLBACK_SWAPS;
+    return source.map((item) => ({
+      ...item,
+      scene: normalizeUnifiedPhraseScene(item.scene),
+    }));
+  }, [allSwaps]);
+
+  const normalizedCustomSwaps = useMemo<PhraseSwapItem[]>(
+    () =>
+      customSwaps.map((item) => ({
+        ...item,
+        scene: normalizeUnifiedPhraseScene(item.scene),
+      })),
+    [customSwaps],
+  );
+
   const [swapScene, setSwapScene] = useState<string>("全部");
   const [swapIndex, setSwapIndex] = useState<number>(0);
   const [swapFlipped, setSwapFlipped] = useState<boolean>(false);
 
-  // Custom flip-card composer state
-  const [draftScene, setDraftScene] = useState<string>("作业拖延");
+  // Custom flip-card composer state (uses the EXACT same unified scene names as top filter!)
+  const [draftScene, setDraftScene] = useState<string>(UNIFIED_PHRASE_SCENES[0]);
   const [draftRaw, setDraftRaw] = useState<string>("");
   const [draftBetter, setDraftBetter] = useState<string>(CUSTOM_REPLY_PRESETS["作业拖延"][0].text);
   const [composerHint, setComposerHint] = useState<string>("");
@@ -209,24 +280,35 @@ export function PhraseFlipWorkshop({
   const speech = useGentleSpeech();
 
   const combinedSwaps = useMemo(
-    () => [...customSwaps, ...curatedSwaps],
-    [customSwaps, curatedSwaps],
+    () => [...normalizedCustomSwaps, ...curatedSwaps],
+    [normalizedCustomSwaps, curatedSwaps],
   );
+
+  const unifiedScenes = useMemo(() => {
+    const discovered: string[] = [];
+    for (const s of UNIFIED_PHRASE_SCENES) {
+      if (combinedSwaps.some((item) => item.scene === s)) discovered.push(s);
+    }
+    for (const item of combinedSwaps) {
+      if (item.scene && !discovered.includes(item.scene)) discovered.push(item.scene);
+    }
+    return discovered.length > 0 ? discovered : [...UNIFIED_PHRASE_SCENES];
+  }, [combinedSwaps]);
 
   const swapScenes = useMemo(() => {
     const list = ["全部"];
-    if (customSwaps.length > 0) list.push("我写的");
-    curatedSwaps.forEach((s) => {
-      if (s.scene && !list.includes(s.scene)) list.push(s.scene);
-    });
+    if (normalizedCustomSwaps.length > 0) list.push("我写的");
+    for (const s of unifiedScenes) {
+      if (!list.includes(s)) list.push(s);
+    }
     return list;
-  }, [curatedSwaps, customSwaps.length]);
+  }, [unifiedScenes, normalizedCustomSwaps.length]);
 
   const filteredSwaps = useMemo(() => {
     if (swapScene === "全部") return combinedSwaps;
-    if (swapScene === "我写的") return customSwaps;
+    if (swapScene === "我写的") return normalizedCustomSwaps;
     return combinedSwaps.filter((s) => s.scene === swapScene);
-  }, [combinedSwaps, customSwaps, swapScene]);
+  }, [combinedSwaps, normalizedCustomSwaps, swapScene]);
 
   const safeIndex = filteredSwaps.length ? swapIndex % filteredSwaps.length : 0;
   const currentSwap = filteredSwaps[safeIndex] || null;
@@ -238,7 +320,7 @@ export function PhraseFlipWorkshop({
   );
 
   const replyCandidates = useMemo(() => {
-    const base = [...(CUSTOM_REPLY_PRESETS[draftScene] || CUSTOM_REPLY_PRESETS["日常摩擦"])];
+    const base = [...(CUSTOM_REPLY_PRESETS[draftScene] || CUSTOM_REPLY_PRESETS["亲子沟通"])];
     const matched = curatedSwaps.find((item) => item.scene === draftScene && item.better_phrase);
     if (matched) {
       const cleanText = stripOuterQuotes(matched.better_phrase);
@@ -251,7 +333,7 @@ export function PhraseFlipWorkshop({
 
   function handleSelectDraftScene(scene: string) {
     setDraftScene(scene);
-    const first = (CUSTOM_REPLY_PRESETS[scene] || CUSTOM_REPLY_PRESETS["日常摩擦"])[0];
+    const first = (CUSTOM_REPLY_PRESETS[scene] || CUSTOM_REPLY_PRESETS["亲子沟通"])[0];
     if (first) setDraftBetter(first.text);
     setComposerHint("");
   }
@@ -269,29 +351,25 @@ export function PhraseFlipWorkshop({
     }
     const newItem: PhraseSwapItem = {
       id: `custom-${Date.now()}`,
-      scene: draftScene,
+      scene: normalizeUnifiedPhraseScene(draftScene),
       raw_phrase: cleanRaw,
       child_reaction: "你为自己定制的气话换法翻卡，可随时翻面回看或收藏。",
       better_phrase: cleanBetter,
     };
-    const nextCustom = [newItem, ...customSwaps].slice(0, 30);
-    setCustomSwaps(nextCustom);
-    persistCustomSwaps(nextCustom);
+    onAddCustomSwap(newItem);
     speech.stop();
     setSwapScene("我写的");
     setSwapIndex(0);
     setSwapFlipped(true);
     setDraftRaw("");
-    setComposerHint("已生成专属翻卡并切到上方翻开背面。");
+    setComposerHint("已生成专属翻卡并同步保存，已切到上方翻开背面。");
   }
 
   function handleDeleteCustomCard(id: string) {
-    const nextCustom = customSwaps.filter((item) => item.id !== id);
-    setCustomSwaps(nextCustom);
-    persistCustomSwaps(nextCustom);
+    onDeleteCustomSwap(id);
     speech.stop();
     setSwapFlipped(false);
-    if (nextCustom.length === 0 && swapScene === "我写的") {
+    if (normalizedCustomSwaps.length <= 1 && swapScene === "我写的") {
       setSwapScene("全部");
     }
     setSwapIndex(0);
@@ -332,21 +410,26 @@ export function PhraseFlipWorkshop({
   }
 
   return (
-    <section className="cp-card cp-stack" aria-label="气话换法翻卡">
-      <div className="cp-row-between">
-        <div>
+    <section className="cp-card cp-stack cp-ws-flat-card" aria-label="气话换法翻卡">
+      <div className="cp-ws-panel-head">
+        <div className="cp-ws-panel-title-wrap">
           <h3 className="cp-card-title">
             {combinedSwaps.length > 0 ? `气话换法翻卡（共 ${combinedSwaps.length} 组）` : "气话换法翻卡"}
           </h3>
         </div>
-        {filteredSwaps.length > 0 && (
-          <span className="cp-help cp-phrase-counter">
-            {safeIndex + 1} / {filteredSwaps.length}
-          </span>
-        )}
+        <div className="cp-ws-panel-head-actions">
+          {filteredSwaps.length > 0 && (
+            <span className="cp-help cp-phrase-counter cp-tabular">
+              {safeIndex + 1} / {filteredSwaps.length}
+            </span>
+          )}
+          {guideTrigger}
+        </div>
       </div>
 
-      {/* Scene Filter Bar */}
+      {guideDrawer}
+
+      {/* Unified Scene Filter Bar */}
       <div className="cp-pills cp-phrase-scene-pills" role="group" aria-label="按场景筛选气话换法">
         {swapScenes.map((scene) => (
           <button
@@ -361,7 +444,7 @@ export function PhraseFlipWorkshop({
               setSwapFlipped(false);
             }}
           >
-            {scene === "我写的" ? `我写的（${customSwaps.length}）` : scene}
+            {scene === "我写的" ? `我写的（${normalizedCustomSwaps.length}）` : scene}
           </button>
         ))}
       </div>
@@ -478,7 +561,7 @@ export function PhraseFlipWorkshop({
 
           {/* Caption fallback progress bar when playing */}
           {speech.isPlaying && (
-            <div className="cp-card-soft cp-stack-sm cp-speech-caption" aria-live="polite">
+            <div className="cp-speech-caption cp-stack-sm" aria-live="polite">
               <div className="cp-row-between">
                 <span className="cp-help cp-speech-status">
                   {speech.mode === "speech" ? "正在温和朗读" : "静音字幕陪伴"}
@@ -517,7 +600,8 @@ export function PhraseFlipWorkshop({
             </div>
             <button
               type="button"
-              className="cp-btn cp-btn-secondary cp-btn-sm"
+              className={`cp-btn cp-btn-sm ${isSavedTonight ? "cp-btn-tonal" : "cp-btn-secondary"}`}
+              aria-pressed={isSavedTonight}
               onClick={() => {
                 if (currentBetterClean) onSaveTonightPhrase(currentBetterClean);
               }}
@@ -530,15 +614,15 @@ export function PhraseFlipWorkshop({
         <p className="cp-help">正在读取气话换法库…</p>
       )}
 
-      {/* Custom Phrase Flip Card Composer */}
+      {/* Custom Phrase Flip Card Composer (Unified scene labels, flat hairline style, cloud synced) */}
       <div className="cp-section-divider cp-phrase-composer" aria-label="自定义气话翻卡">
         <div className="cp-row-between">
           <h4 className="cp-phrase-composer-title">写一张我自己的气话翻卡</h4>
-          <span className="cp-help">以上为精选示例，也可以填入你家的常见原话</span>
+          <span className="cp-help">自建翻卡会自动同步到你的清单</span>
         </div>
 
         <div className="cp-pills cp-phrase-scene-pills" role="group" aria-label="选择自定义翻卡场景">
-          {CUSTOM_SCENES.map((scene) => (
+          {unifiedScenes.map((scene) => (
             <button
               key={scene}
               type="button"
@@ -584,7 +668,10 @@ export function PhraseFlipWorkshop({
                     setComposerHint("");
                   }}
                 >
-                  <strong>{cand.title}</strong>
+                  <div className="cp-row-between">
+                    <strong>{cand.title}</strong>
+                    {selected ? <span className="cp-ws-picked-tag">已选用</span> : null}
+                  </div>
                   <span>{cand.text}</span>
                 </button>
               );
@@ -620,31 +707,6 @@ export function PhraseFlipWorkshop({
           ) : null}
         </div>
       </div>
-
-      {/* Saved Tonight Phrases */}
-      {tonightPhrases.length > 0 && (
-        <div className="cp-section-divider cp-stack-sm">
-          <span className="cp-label">已收藏，今晚想试的一句</span>
-          <div className="cp-hairline-list">
-            {tonightPhrases.slice(0, 4).map((phrase) => (
-              <div key={phrase} className="cp-hairline-row cp-hairline-row--static">
-                <span className="cp-phrase-saved-text">
-                  {formatQuotedPhrase(phrase)}
-                </span>
-                {onRemoveTonightPhrase && (
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-ghost cp-btn-sm"
-                    onClick={() => onRemoveTonightPhrase(phrase)}
-                  >
-                    移出
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </section>
   );
 }

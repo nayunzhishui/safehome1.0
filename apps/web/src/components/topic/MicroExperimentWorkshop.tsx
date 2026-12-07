@@ -45,6 +45,9 @@ export interface MicroExperimentWorkshopProps {
   onChangeActualScale: (value: number | null) => void;
   worryText: string;
   actualText: string;
+  recentCustomLabels?: string[];
+  guideTrigger?: React.ReactNode;
+  guideDrawer?: React.ReactNode;
 }
 
 export function MicroExperimentWorkshop({
@@ -58,6 +61,9 @@ export function MicroExperimentWorkshop({
   onChangeActualScale,
   worryText,
   actualText,
+  recentCustomLabels = [],
+  guideTrigger,
+  guideDrawer,
 }: MicroExperimentWorkshopProps) {
   const isCustom = expId === "custom";
   const activePreset = SAFE_EXPERIMENTS.find((item) => item.id === expId);
@@ -65,23 +71,40 @@ export function MicroExperimentWorkshop({
     ? customExpLabel.trim() || "我自定义的低后果小事"
     : activePreset?.label || SAFE_EXPERIMENTS[0].label;
 
+  const scaleGap = actualScale !== null ? worryScale - actualScale : null;
+  const gapSummary =
+    scaleGap === null
+      ? `事前担心 ${worryScale} / 10，做完后标出实际分值即可对照落差`
+      : scaleGap > 0
+        ? `实际比最坏预期轻松了 ${scaleGap} 分（担心 ${worryScale} → 实际 ${actualScale}）`
+        : scaleGap === 0
+          ? `实际与事前担心持平（均在 ${actualScale} / 10）`
+          : `这次比想象更费力（担心 ${worryScale} → 实际 ${actualScale}），先照顾好自己`;
+
   return (
-    <section className="cp-card cp-stack" aria-label="微瑕小实验对照尺">
-      <div className="cp-stack-xs">
-        <h3 className="cp-card-title">挑一件低后果小事，或自己写一件</h3>
-        <p className="cp-help">
-          只选留一点小瑕疵也不伤安全与承诺的小事，安静对照「事前担心」与「事后实际」。
-        </p>
+    <section className="cp-card cp-stack cp-ws-flat-card" aria-label="微瑕小实验对照尺">
+      <div className="cp-ws-panel-head">
+        <div className="cp-ws-panel-title-wrap">
+          <h3 className="cp-card-title">微瑕实验对照尺</h3>
+          <p className="cp-help">
+            只选留一点小瑕疵也不伤安全与承诺的小事，安静对照「预期最坏」与「实际发生」之间的真实落差。
+          </p>
+        </div>
+        {guideTrigger ? (
+          <div className="cp-ws-panel-head-actions">{guideTrigger}</div>
+        ) : null}
       </div>
 
-      {/* Custom Low-Consequence Experiment Input (First-class user creation) */}
-      <div className={`cp-exp-custom-box${isCustom ? " is-active" : ""}`}>
+      {guideDrawer}
+
+      {/* Custom Low-Consequence Experiment Input (Flat hairline section, no nested border frame) */}
+      <div className={`cp-exp-custom-section${isCustom ? " is-active" : ""}`}>
         <div className="cp-row-between">
           <label className="cp-label" htmlFor="custom-exp-input">
-            自己写一件今晚想试的小事
+            自己写一件今晚想试的小事（保存后自动同步记录）
           </label>
           {isCustom ? (
-            <span className="cp-help cp-referee-vol-sweet">当前使用自填小事</span>
+            <span className="cp-ws-picked-tag">当前自填</span>
           ) : null}
         </div>
         <div className="cp-row cp-row-tight">
@@ -114,9 +137,26 @@ export function MicroExperimentWorkshop({
             </button>
           ) : null}
         </div>
+        {recentCustomLabels.length > 0 ? (
+          <div className="cp-pills cp-exp-custom-history" role="group" aria-label="曾经自填的小实验">
+            {recentCustomLabels.slice(0, 4).map((label) => (
+              <button
+                key={label}
+                type="button"
+                className={`cp-pill${isCustom && customExpLabel.trim() === label ? " is-active" : ""}`}
+                onClick={() => {
+                  onChangeCustomExpLabel(label);
+                  onSelectExperiment("custom", worryText);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
-      {/* 6 Parenting & Daily Reference Examples (2-column compact grid, hairline style) */}
+      {/* 6 Parenting & Daily Reference Examples (Flat hairline 2-col grid, zero border-left) */}
       <div className="cp-stack-xs">
         <span className="cp-help">或者从这 6 件日常参考里直接挑一件</span>
         <div className="cp-exp-preset-grid" role="group" aria-label="安全低后果参考清单">
@@ -130,7 +170,10 @@ export function MicroExperimentWorkshop({
                 className={`cp-exp-preset-item${active ? " is-active" : ""}`}
                 onClick={() => onSelectExperiment(item.id, item.defaultWorry)}
               >
-                <strong>{item.label}</strong>
+                <div className="cp-row-between">
+                  <strong>{item.label}</strong>
+                  {active ? <span className="cp-ws-picked-tag">已选用</span> : null}
+                </div>
                 <span>担心：{item.defaultWorry}</span>
               </button>
             );
@@ -138,8 +181,8 @@ export function MicroExperimentWorkshop({
         </div>
       </div>
 
-      {/* Safety Boundary Red-Line */}
-      <div className="cp-banner cp-banner-warn" role="note" aria-label="安全边界红线提示">
+      {/* Safety Boundary Red-Line (Flat tinted notice, no double box or left rail) */}
+      <div className="cp-exp-boundary-note" role="note" aria-label="安全边界红线提示">
         <strong>安全边界：这些不拿来做微瑕实验</strong>
         <p className="cp-experiment-boundary-copy">
           孩子的安全、按时接送、医疗与基本照护、答应孩子的重要约定以及重要考试，一律不在实验范围内。
@@ -147,12 +190,12 @@ export function MicroExperimentWorkshop({
       </div>
 
       {/* Pre-Experiment Worry Scale (0-10) */}
-      <div className="cp-field">
+      <div className="cp-field cp-exp-scale-section">
         <div className="cp-row-between">
           <label className="cp-label" htmlFor="worry-scale">
             事前：有多担心会出事（0–10）
           </label>
-          <span className="cp-help cp-experiment-scale-val">
+          <span className="cp-help cp-experiment-scale-val cp-tabular">
             担心 {worryScale} / 10
           </span>
         </div>
@@ -180,7 +223,7 @@ export function MicroExperimentWorkshop({
             事后：实际有多糟（0–10，做完或回想后拖动）
           </label>
           <div className="cp-row cp-row-tight">
-            <span className="cp-help cp-experiment-actual-val">
+            <span className="cp-help cp-experiment-actual-val cp-tabular">
               {actualScale === null ? "尚未标记" : `实际 ${actualScale} / 10`}
             </span>
             {actualScale === null ? (
@@ -235,31 +278,66 @@ export function MicroExperimentWorkshop({
         </div>
       </div>
 
-      {/* Minimalist Two-Line Comparison */}
-      <div className="cp-compare-rows" aria-label="担心与实际极简两行对照">
+      {/* Behavioral Experiment Highlight: Expected Worst vs Actual Gap */}
+      <div className="cp-exp-gap-panel" aria-label="预期最坏与实际发生落差对照">
         <div className="cp-row-between">
-          <span className="cp-help cp-compare-title">
-            当前对照：{currentExpTitle}
-          </span>
-          <span className="cp-help cp-compare-delta">
-            {actualScale !== null
-              ? `担心 ${worryScale} → 实际 ${actualScale}`
-              : `担心 ${worryScale} → 实际待体验`}
+          <strong className="cp-compare-title">
+            预期最坏 vs 实际发生落差（{currentExpTitle}）
+          </strong>
+          <span
+            className={`cp-exp-gap-badge cp-tabular${
+              scaleGap !== null && scaleGap > 0 ? " is-relief" : ""
+            }`}
+          >
+            {scaleGap !== null && scaleGap > 0
+              ? `比预期轻 ${scaleGap} 分`
+              : actualScale !== null
+                ? `担心 ${worryScale} → 实际 ${actualScale}`
+                : `担心 ${worryScale} → 待体验`}
           </span>
         </div>
-        <div className="cp-compare-row">
-          <span className="cp-help">担心会发生</span>
-          <span className="cp-compare-value">
-            {worryText.trim() || "在右侧写下一句此刻最担心的预测"}
-          </span>
+
+        <p className="cp-help cp-tabular">{gapSummary}</p>
+
+        {/* Visual Dual-Meter Gap Bar */}
+        <div className="cp-exp-gap-bars" aria-hidden="true">
+          <div className="cp-exp-gap-meter">
+            <span className="cp-exp-gap-meter-label">预期最坏</span>
+            <div className="cp-exp-gap-track">
+              <div
+                className="cp-exp-gap-fill is-worry"
+                style={{ width: `${Math.max(4, worryScale * 10)}%` }}
+              />
+            </div>
+            <span className="cp-exp-gap-meter-num cp-tabular">{worryScale}</span>
+          </div>
+          <div className="cp-exp-gap-meter">
+            <span className="cp-exp-gap-meter-label is-actual">实际发生</span>
+            <div className="cp-exp-gap-track">
+              <div
+                className={`cp-exp-gap-fill is-actual${actualScale === null ? " is-unset" : ""}`}
+                style={{ width: `${actualScale === null ? 0 : Math.max(4, actualScale * 10)}%` }}
+              />
+            </div>
+            <span className="cp-exp-gap-meter-num cp-tabular">
+              {actualScale === null ? "—" : actualScale}
+            </span>
+          </div>
         </div>
-        <div className="cp-compare-row">
-          <span className="cp-help cp-compare-label-actual">
-            实际发生了
-          </span>
-          <span className="cp-compare-value">
-            {actualText.trim() || "试做完回来补写这一行即可"}
-          </span>
+
+        <div className="cp-exp-gap-grid">
+          <div className="cp-exp-gap-col is-worry">
+            <span className="cp-exp-gap-col-label">事前担心的最坏结果</span>
+            <p className="cp-compare-value">
+              {worryText.trim() || "在右侧写下一句此刻最担心的预测"}
+            </p>
+          </div>
+          <div className="cp-exp-gap-col is-actual">
+            <span className="cp-exp-gap-col-label is-actual">事后实际发生了</span>
+            <p className="cp-compare-value">
+              {actualText.trim() || "试做完回来补写这一行，看看落差有多大"}
+            </p>
+          </div>
         </div>
       </div>
     </section>

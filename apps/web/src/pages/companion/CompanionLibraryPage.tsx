@@ -1,9 +1,13 @@
-// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-// 科普精读页（W5-01 · DEF-11 / DEF-13）：单栏 max-width: 680px 静态科普 SEO 精读体验。
-// 100% --cp-* CSS 变量，零原始色值，零渐变，零图表库依赖；按 7 个高频育儿场景白话短名提供单行筛选，
-// 不向家长露出任何内部量表或卡片编码；研究文献依据默认折叠在阅读区底部；零死链。
+// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+// 科普精读与内容库页（Web-04）：青瓷米纸编辑部画册 + 单栏静心精读 + 气话换法 + 陪伴故事。
+// 100% --cp-* CSS 变量，零原始色值，零 border-left 装饰竖线，与松动完美工坊共享云同步收藏闭环。
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CompanionShell } from "../../components/CompanionShell";
+import {
+  normalizePhraseSceneLabel,
+  normalizePhraseText,
+  useLibraryCollectionSync,
+} from "../../components/topic/perfectionismCloudSync";
 import { AppLink, navigate, useLocationState } from "../../router";
 import { sanitizeParentCopy } from "../../utils/parentCopySanitizer";
 import {
@@ -44,6 +48,11 @@ interface SceneClusterOption {
   keywords: readonly string[];
 }
 
+interface LinkedTrainingCard {
+  cardId: string;
+  title: string;
+}
+
 const ALLOWED_TABS: readonly LibraryTab[] = ["cards", "stories", "phrases"];
 const INITIAL_VISIBLE_CARDS = 16;
 const CARDS_PAGE_STEP = 16;
@@ -52,7 +61,7 @@ const SWAPS_PAGE_STEP = 12;
 const INITIAL_VISIBLE_PHRASES = 12;
 const PHRASES_PAGE_STEP = 20;
 
-// 7 个高频育儿场景簇白话短名（与小程序「此刻」「练习」「知识卡」同口径，不向家长露出内部编码）
+// 7 个高频育儿场景簇白话短名（与小程序同口径，不向家长露出内部编码）
 const SCENE_CLUSTERS: readonly SceneClusterOption[] = [
   { key: "all", label: "全部", scenes: [], keywords: [] },
   {
@@ -88,7 +97,7 @@ const SCENE_CLUSTERS: readonly SceneClusterOption[] = [
   {
     key: "load",
     label: "分工带娃两头压",
-    scenes: ["伴侣温差", "妈妈耗竭"],
+    scenes: ["伴侣温差", "养育耗竭", "妈妈耗竭"],
     keywords: ["分工", "伴侣", "长辈", "家务", "两头", "职场", "过载", "耗竭"],
   },
   {
@@ -103,10 +112,8 @@ function sanitizeDisplayText(raw?: string | null): string {
   return sanitizeParentCopy(raw);
 }
 
-const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
-
 function stripOuterQuotes(raw?: string | null): string {
-  return sanitizeDisplayText(raw).trim().replace(OUTER_QUOTES_RE, "").trim();
+  return normalizePhraseText(sanitizeDisplayText(raw));
 }
 
 function formatQuotedPhrase(raw?: string | null): string {
@@ -176,6 +183,13 @@ function resolveSafe2CRoute(contentId?: string | null): string | null {
     return route;
   }
   return null;
+}
+
+function extractTrainingCardId(rawId?: string | null): string {
+  const clean = String(rawId || "").trim();
+  if (!clean) return "";
+  if (clean.startsWith("card:")) return clean.slice(5).trim();
+  return "";
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -258,6 +272,14 @@ function LibraryChevron() {
 export function CompanionLibraryPage() {
   const location = useLocationState();
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const {
+    tonightPhrases,
+    savedCardIds,
+    readCardIds,
+    toggleTonightPhrase,
+    toggleSavedCard,
+    toggleReadCard,
+  } = useLibraryCollectionSync();
 
   const initialTab = useMemo<LibraryTab>(() => {
     const raw = params.get("tab") as LibraryTab | null;
@@ -272,6 +294,7 @@ export function CompanionLibraryPage() {
     resolveInitialCluster(params.get("cluster"), params.get("scene")),
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [onlySavedCards, setOnlySavedCards] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [boundaryNotice, setBoundaryNotice] = useState("");
@@ -282,6 +305,7 @@ export function CompanionLibraryPage() {
   const [posterManifest, setPosterManifest] = useState<PosterManifestResponse | null>(null);
   const [posterEdition, setPosterEdition] = useState<PosterEdition>("watercolor");
   const [failedPosterKeys, setFailedPosterKeys] = useState<Record<string, boolean>>({});
+  const [posterDownloadState, setPosterDownloadState] = useState<string>("");
 
   // Single-column active reader items
   const [selectedCardId, setSelectedCardId] = useState<string>(() => {
@@ -292,6 +316,7 @@ export function CompanionLibraryPage() {
   const [visibleSwapCount, setVisibleSwapCount] = useState(INITIAL_VISIBLE_SWAPS);
   const [visiblePhraseCount, setVisiblePhraseCount] = useState(INITIAL_VISIBLE_PHRASES);
   const [cardNextSteps, setCardNextSteps] = useState<ContentNextStepItem[]>([]);
+  const [storyTrainingSteps, setStoryTrainingSteps] = useState<ContentNextStepItem[]>([]);
   const [selectedStoryId, setSelectedStoryId] = useState<string>(() => {
     const id = params.get("id") || "";
     return id.startsWith("s") ? id : "";
@@ -306,11 +331,15 @@ export function CompanionLibraryPage() {
   const [voiceDisclosure, setVoiceDisclosure] = useState("");
   const [copiedId, setCopiedId] = useState<string>("");
   const copyTimerRef = useRef<number | null>(null);
+  const posterTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null && typeof window !== "undefined") {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (posterTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(posterTimerRef.current);
       }
     };
   }, []);
@@ -429,7 +458,7 @@ export function CompanionLibraryPage() {
         id: item.id,
         clusterKey,
         clusterLabel: clusterLabelForKey(clusterKey),
-        scene: sanitizeDisplayText(item.scene) || clusterLabelForKey(clusterKey),
+        scene: normalizePhraseSceneLabel(sanitizeDisplayText(item.scene)) || clusterLabelForKey(clusterKey),
         category: rawCat && rawCat !== "知识卡" ? rawCat : "常见疑问",
         title: sanitizeDisplayText(item.title),
         body: sanitizeDisplayText(item.body),
@@ -454,7 +483,7 @@ export function CompanionLibraryPage() {
         id: item.id,
         clusterKey,
         clusterLabel: clusterLabelForKey(clusterKey),
-        scene: sanitizeDisplayText(item.tag || item.scene) || clusterLabelForKey(clusterKey),
+        scene: normalizePhraseSceneLabel(sanitizeDisplayText(item.tag || item.scene)) || clusterLabelForKey(clusterKey),
         title: sanitizeDisplayText(item.title),
         readTime: sanitizeDisplayText(item.read_time) || "约 4 分钟",
         sourceLabel: resolveSourceLabel(item),
@@ -485,7 +514,7 @@ export function CompanionLibraryPage() {
     } else if (activeTab === "stories" && selectedStory) {
       document.title = `${selectedStory.title}｜陪伴故事｜心安处`;
     } else {
-      document.title = "科普精读｜心安处";
+      document.title = "内容库｜心安处";
     }
   }, [activeTab, selectedCard, selectedStory]);
 
@@ -511,6 +540,53 @@ export function CompanionLibraryPage() {
       active = false;
     };
   }, [selectedCard]);
+
+  // Load linked training cards for active story
+  useEffect(() => {
+    if (!selectedStory) {
+      setStoryTrainingSteps([]);
+      return;
+    }
+    let active = true;
+    getNextStep(`story:${selectedStory.id}`)
+      .then((res) => {
+        if (!active) return;
+        const items = Array.isArray(res.next) ? res.next : [];
+        setStoryTrainingSteps(
+          items.filter((step) => step.type === "card" || String(step.id || "").startsWith("card:")),
+        );
+      })
+      .catch(() => {
+        if (active) setStoryTrainingSteps([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedStory]);
+
+  const storyLinkedTrainingCards = useMemo<LinkedTrainingCard[]>(() => {
+    if (!selectedStory) return [];
+    const seen = new Set<string>();
+    const list: LinkedTrainingCard[] = [];
+    const primaryCardId = extractTrainingCardId(selectedStory.nextId);
+    if (primaryCardId) {
+      seen.add(primaryCardId);
+      list.push({
+        cardId: primaryCardId,
+        title: selectedStory.nextTitle || "配套亲子轻练习卡",
+      });
+    }
+    for (const step of storyTrainingSteps) {
+      const cardId = extractTrainingCardId(step.id);
+      if (!cardId || seen.has(cardId)) continue;
+      seen.add(cardId);
+      list.push({
+        cardId,
+        title: sanitizeDisplayText(step.title) || "配套亲子轻练习卡",
+      });
+    }
+    return list.slice(0, 3);
+  }, [selectedStory, storyTrainingSteps]);
 
   const posterLookup = useMemo(() => {
     const map = new Map<string, Partial<Record<PosterEdition, string>>>();
@@ -541,6 +617,7 @@ export function CompanionLibraryPage() {
   const filteredCards = useMemo(() => {
     const kw = searchQuery.trim().toLowerCase();
     return cards.filter((item) => {
+      if (onlySavedCards && !savedCardIds.includes(item.id)) return false;
       if (activeCluster !== "all" && item.clusterKey !== activeCluster) return false;
       if (!kw) return true;
       return (
@@ -551,13 +628,13 @@ export function CompanionLibraryPage() {
         item.scene.toLowerCase().includes(kw)
       );
     });
-  }, [cards, activeCluster, searchQuery]);
+  }, [cards, activeCluster, searchQuery, onlySavedCards, savedCardIds]);
 
   useEffect(() => {
     setVisibleCardCount(INITIAL_VISIBLE_CARDS);
     setVisibleSwapCount(INITIAL_VISIBLE_SWAPS);
     setVisiblePhraseCount(INITIAL_VISIBLE_PHRASES);
-  }, [activeCluster, searchQuery, activeTab]);
+  }, [activeCluster, searchQuery, activeTab, onlySavedCards]);
 
   const visibleCards = useMemo(
     () => filteredCards.slice(0, visibleCardCount),
@@ -624,7 +701,7 @@ export function CompanionLibraryPage() {
   const visibleSwaps = filteredSwaps.slice(0, visibleSwapCount);
   const visiblePhrases = filteredPhrases.slice(0, visiblePhraseCount);
   const remainingSwapCount = Math.max(0, filteredSwaps.length - visibleSwaps.length);
-  const remainingPhraseCount = Math.max(0, filteredPhrases.length - visiblePhrases.length);
+  const remainingPhraseCount = Math.max(0, filteredPhrases.length - visiblePhraseCount);
 
   const activeSceneGuide = useMemo(() => {
     if (activeCluster === "all") return null;
@@ -636,6 +713,11 @@ export function CompanionLibraryPage() {
       null
     );
   }, [phraseScenes, activeCluster]);
+
+  const tonightSet = useMemo(
+    () => new Set(tonightPhrases.map((p) => normalizePhraseText(p))),
+    [tonightPhrases],
+  );
 
   const handleCopy = useCallback(async (id: string, text: string) => {
     const ok = await copyTextToClipboard(text);
@@ -651,6 +733,43 @@ export function CompanionLibraryPage() {
         }, 2000);
       }
     }
+  }, []);
+
+  const handleDownloadPoster = useCallback(async (posterUrl: string, cardTitle: string, edition: PosterEdition) => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const safeTitle = cardTitle.replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 32) || "心安处知识卡";
+    const editionLabel = edition === "watercolor" ? "手账水彩版" : "青瓷书页版";
+    const filename = `${safeTitle}-${editionLabel}.jpg`;
+    setPosterDownloadState("正在准备海报图…");
+    try {
+      const response = await fetch(posterUrl);
+      if (!response.ok) throw new Error("download_failed");
+      const blob = await response.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1500);
+      setPosterDownloadState("已开始保存海报图");
+    } catch {
+      const anchor = document.createElement("a");
+      anchor.href = posterUrl;
+      anchor.download = filename;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setPosterDownloadState("已在新窗口打开海报图，可右键或长按保存");
+    }
+    if (posterTimerRef.current !== null) window.clearTimeout(posterTimerRef.current);
+    posterTimerRef.current = window.setTimeout(() => {
+      setPosterDownloadState("");
+      posterTimerRef.current = null;
+    }, 2800);
   }, []);
 
   const handleTabChange = (tab: LibraryTab) => {
@@ -670,12 +789,14 @@ export function CompanionLibraryPage() {
   const openCardReader = (card: DecoratedCard) => {
     setActiveTab("cards");
     setSelectedCardId(card.id);
+    setPosterDownloadState("");
     updateUrlQuery({ tab: "cards", card: card.id });
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const closeCardReader = () => {
     setSelectedCardId("");
+    setPosterDownloadState("");
     updateUrlQuery({ tab: "cards", card: "" });
   };
 
@@ -692,88 +813,89 @@ export function CompanionLibraryPage() {
   };
 
   return (
-    <CompanionShell
-      title="内容库"
-      headerActions={
-        <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/companion/topic">
-          去松动完美工坊
-        </AppLink>
-      }
-    >
+    <CompanionShell title="内容库">
       <div className={`cp-lib-column${!isImmersiveReader ? " cp-lib-column--catalog" : ""}`}>
-        {/* 顶部分类切换 + 7 簇单行横滑筛选（进入单篇精读态时自动收起，让正文直接落进首屏黄金区） */}
+        {/* 顶部分类下划线页签 + 同行右置搜索 + 7 簇单行横滑筛选 */}
         {!isImmersiveReader ? (
-        <section className="cp-lib-panel" aria-label="科普精读筛选">
-          <div className="cp-lib-tabs" role="tablist" aria-label="阅读分区">
-            <button
-              type="button"
-              className={`cp-lib-tab${activeTab === "cards" ? " is-active" : ""}`}
-              role="tab"
-              aria-selected={activeTab === "cards"}
-              onClick={() => handleTabChange("cards")}
-            >
-              <span>家长知识卡</span>
-              {!loading && !errorMessage ? <span className="cp-lib-count">{cards.length}</span> : null}
-            </button>
-            <button
-              type="button"
-              className={`cp-lib-tab${activeTab === "stories" ? " is-active" : ""}`}
-              role="tab"
-              aria-selected={activeTab === "stories"}
-              onClick={() => handleTabChange("stories")}
-            >
-              <span>陪伴故事</span>
-              {!loading && !errorMessage ? <span className="cp-lib-count">{stories.length}</span> : null}
-            </button>
-            <button
-              type="button"
-              className={`cp-lib-tab${activeTab === "phrases" ? " is-active" : ""}`}
-              role="tab"
-              aria-selected={activeTab === "phrases"}
-              onClick={() => handleTabChange("phrases")}
-            >
-              <span>说法与气话换法</span>
-              {!loading && !errorMessage ? <span className="cp-lib-count">{allSwaps.length + allPhrases.length}</span> : null}
-            </button>
-          </div>
-
-          <div className="cp-lib-cluster-strip" role="group" aria-label="按 7 个高频育儿场景筛选">
-            {SCENE_CLUSTERS.map((cluster) => {
-              const isSelected = activeCluster === cluster.key;
-              return (
+          <section className="cp-lib-panel" aria-label="科普精读筛选">
+            <div className="cp-lib-topbar-row">
+              <div className="cp-lib-tabs" role="tablist" aria-label="阅读分区">
                 <button
-                  key={cluster.key}
                   type="button"
-                  className={`cp-lib-cluster-btn${isSelected ? " is-active" : ""}`}
-                  aria-pressed={isSelected}
-                  onClick={() => handleClusterSelect(cluster.key)}
+                  className={`cp-lib-tab${activeTab === "cards" ? " is-active" : ""}`}
+                  role="tab"
+                  aria-selected={activeTab === "cards"}
+                  onClick={() => handleTabChange("cards")}
                 >
-                  {cluster.label}
+                  <span>家长知识卡</span>
+                  {!loading && !errorMessage ? (
+                    <span className="cp-lib-count cp-tabular">{cards.length}</span>
+                  ) : null}
                 </button>
-              );
-            })}
-          </div>
+                <button
+                  type="button"
+                  className={`cp-lib-tab${activeTab === "stories" ? " is-active" : ""}`}
+                  role="tab"
+                  aria-selected={activeTab === "stories"}
+                  onClick={() => handleTabChange("stories")}
+                >
+                  <span>陪伴故事</span>
+                  {!loading && !errorMessage ? (
+                    <span className="cp-lib-count cp-tabular">{stories.length}</span>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  className={`cp-lib-tab${activeTab === "phrases" ? " is-active" : ""}`}
+                  role="tab"
+                  aria-selected={activeTab === "phrases"}
+                  onClick={() => handleTabChange("phrases")}
+                >
+                  <span>说法与气话换法</span>
+                  {!loading && !errorMessage ? (
+                    <span className="cp-lib-count cp-tabular">{allSwaps.length + allPhrases.length}</span>
+                  ) : null}
+                </button>
+              </div>
 
-          <div className="cp-lib-search-row">
-            <input
-              type="search"
-              className="cp-lib-search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="搜一个眼下的词，比如：催作业、发火后悔、睡前、手机…"
-              aria-label="在科普精读中搜索"
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                className="cp-btn cp-btn-ghost cp-btn-sm"
-                onClick={() => setSearchQuery("")}
-              >
-                清空
-              </button>
-            ) : null}
-          </div>
-        </section>
+              <div className="cp-lib-search-row">
+                <input
+                  type="search"
+                  className="cp-lib-search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="搜一个眼下的词：催作业、发火、睡前…"
+                  aria-label="在内容库中搜索"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost cp-btn-sm cp-lib-search-clear"
+                    onClick={() => setSearchQuery("")}
+                  >
+                    清空
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="cp-lib-cluster-strip" role="group" aria-label="按高频育儿场景筛选">
+              {SCENE_CLUSTERS.map((cluster) => {
+                const isSelected = activeCluster === cluster.key;
+                return (
+                  <button
+                    key={cluster.key}
+                    type="button"
+                    className={`cp-lib-cluster-btn${isSelected ? " is-active" : ""}`}
+                    aria-pressed={isSelected}
+                    onClick={() => handleClusterSelect(cluster.key)}
+                  >
+                    {cluster.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         ) : null}
 
         {errorMessage ? (
@@ -815,21 +937,39 @@ export function CompanionLibraryPage() {
           </section>
         ) : null}
 
-        {/* ==================== 分区一：家长知识卡（单栏列表 / 单栏精读正文） ==================== */}
+        {/* ==================== 分区一：家长知识卡（画册目录 / 单栏精读正文） ==================== */}
         {!loading && !errorMessage && activeTab === "cards" && selectedCard ? (
           <article className="cp-lib-article" aria-labelledby="cp-lib-card-title">
             <div className="cp-lib-article-nav">
               <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeCardReader}>
                 ← 返回知识卡列表
               </button>
-              <span className="cp-lib-badge">{selectedCard.clusterLabel}</span>
+              <div className="cp-lib-article-actions">
+                <span className="cp-lib-badge">{selectedCard.clusterLabel}</span>
+                <button
+                  type="button"
+                  className={`cp-btn cp-btn-sm ${
+                    savedCardIds.includes(selectedCard.id) ? "cp-btn-tonal" : "cp-btn-outline"
+                  }`}
+                  aria-pressed={savedCardIds.includes(selectedCard.id)}
+                  onClick={() => toggleSavedCard(selectedCard.id)}
+                >
+                  {savedCardIds.includes(selectedCard.id) ? "已收藏" : "收藏"}
+                </button>
+                <button
+                  type="button"
+                  className={`cp-btn cp-btn-sm ${
+                    readCardIds.includes(selectedCard.id) ? "cp-btn-tonal" : "cp-btn-outline"
+                  }`}
+                  aria-pressed={readCardIds.includes(selectedCard.id)}
+                  onClick={() => toggleReadCard(selectedCard.id)}
+                >
+                  {readCardIds.includes(selectedCard.id) ? "已读" : "标记已读"}
+                </button>
+              </div>
             </div>
 
             <header className="cp-lib-article-head">
-              <div className="cp-lib-meta-row">
-                <span className="cp-lib-meta-tag">{selectedCard.category}</span>
-                <span className="cp-lib-meta-text">{selectedCard.sourceLabel}</span>
-              </div>
               <h2 id="cp-lib-card-title" className="cp-lib-article-title">
                 {selectedCard.title}
               </h2>
@@ -876,10 +1016,10 @@ export function CompanionLibraryPage() {
               </section>
             ) : null}
 
-            {/* 可选折叠：双风格视觉笔记海报预览（未配置海报清单或加载失败时直接展示温和文字兜底，绝不露出碎图） */}
-            <details className="cp-lib-details">
+            {/* 可选折叠：双风格视觉笔记海报预览 + 一键保存当前海报图 */}
+            <details className="cp-lib-details" open>
               <summary className="cp-lib-details-summary">
-                查看这张知识卡的图文海报版
+                查看并保存这张知识卡的图文海报版
                 <LibraryChevron />
               </summary>
               <div className="cp-lib-details-body">
@@ -887,27 +1027,47 @@ export function CompanionLibraryPage() {
                   const posterUrl = resolvePosterUrl(selectedCard.id, posterEdition);
                   const posterKey = `${posterEdition}:${selectedCard.id}`;
                   const hasAnyEdition = Boolean(posterLookup.get(selectedCard.id));
+                  const canShowPoster = Boolean(posterUrl && !failedPosterKeys[posterKey]);
                   return (
                     <>
-                      {hasAnyEdition ? (
-                        <div className="cp-lib-edition-row" role="group" aria-label="切换海报风格">
+                      <div className="cp-lib-poster-toolbar">
+                        {hasAnyEdition ? (
+                          <div className="cp-lib-edition-row" role="group" aria-label="切换海报风格">
+                            <button
+                              type="button"
+                              className={`cp-lib-cluster-btn${posterEdition === "watercolor" ? " is-active" : ""}`}
+                              onClick={() => setPosterEdition("watercolor")}
+                            >
+                              手账水彩版
+                            </button>
+                            <button
+                              type="button"
+                              className={`cp-lib-cluster-btn${posterEdition === "celadon" ? " is-active" : ""}`}
+                              onClick={() => setPosterEdition("celadon")}
+                            >
+                              青瓷书页版
+                            </button>
+                          </div>
+                        ) : null}
+
+                        {canShowPoster && posterUrl ? (
                           <button
                             type="button"
-                            className={`cp-lib-cluster-btn${posterEdition === "watercolor" ? " is-active" : ""}`}
-                            onClick={() => setPosterEdition("watercolor")}
+                            className="cp-btn cp-btn-secondary cp-btn-sm"
+                            onClick={() => void handleDownloadPoster(posterUrl, selectedCard.title, posterEdition)}
                           >
-                            手账水彩版
+                            保存当前海报图
                           </button>
-                          <button
-                            type="button"
-                            className={`cp-lib-cluster-btn${posterEdition === "celadon" ? " is-active" : ""}`}
-                            onClick={() => setPosterEdition("celadon")}
-                          >
-                            青瓷书页版
-                          </button>
-                        </div>
+                        ) : null}
+                      </div>
+
+                      {posterDownloadState ? (
+                        <p className="cp-help" role="status" aria-live="polite">
+                          {posterDownloadState}
+                        </p>
                       ) : null}
-                      {posterUrl && !failedPosterKeys[posterKey] ? (
+
+                      {canShowPoster && posterUrl ? (
                         <img
                           className="cp-lib-poster-img"
                           src={posterUrl}
@@ -987,7 +1147,17 @@ export function CompanionLibraryPage() {
                 <h2>
                   {activeCluster === "all" ? "家长知识卡画册" : clusterLabelForKey(activeCluster)}
                 </h2>
-                <span className="cp-lib-muted">共 {filteredCards.length} 篇</span>
+                <span className="cp-lib-muted cp-tabular">共 {filteredCards.length} 篇</span>
+                {savedCardIds.length > 0 ? (
+                  <button
+                    type="button"
+                    className={`cp-lib-saved-toggle${onlySavedCards ? " is-active" : ""}`}
+                    aria-pressed={onlySavedCards}
+                    onClick={() => setOnlySavedCards((prev) => !prev)}
+                  >
+                    {onlySavedCards ? "查看全部" : `已收藏 ${savedCardIds.length}`}
+                  </button>
+                ) : null}
               </div>
               <div className="cp-lib-edition-switch" role="group" aria-label="切换知识卡画册版本">
                 <button
@@ -1020,6 +1190,8 @@ export function CompanionLibraryPage() {
                     const posterUrl = resolvePosterUrl(card.id, posterEdition);
                     const posterKey = `${posterEdition}:${card.id}`;
                     const showPoster = Boolean(posterUrl && !failedPosterKeys[posterKey]);
+                    const isSaved = savedCardIds.includes(card.id);
+                    const isRead = readCardIds.includes(card.id);
                     return (
                       <article key={card.id} className="cp-lib-poster-card">
                         <button
@@ -1028,6 +1200,16 @@ export function CompanionLibraryPage() {
                           onClick={() => openCardReader(card)}
                         >
                           <div className="cp-lib-poster-thumb">
+                            {(isSaved || isRead) ? (
+                              <div className="cp-lib-poster-badges" aria-label="阅读与收藏标记">
+                                {isSaved ? (
+                                  <span className="cp-lib-poster-badge cp-lib-poster-badge--saved">已收藏</span>
+                                ) : null}
+                                {isRead ? (
+                                  <span className="cp-lib-poster-badge cp-lib-poster-badge--read">已读</span>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {showPoster && posterUrl ? (
                               <img
                                 src={posterUrl}
@@ -1061,7 +1243,7 @@ export function CompanionLibraryPage() {
                 </div>
                 {remainingCardCount > 0 ? (
                   <div className="cp-lib-more">
-                    <p className="cp-lib-muted">
+                    <p className="cp-lib-muted cp-tabular">
                       已展示 {visibleCards.length} / {filteredCards.length} 篇
                     </p>
                     <button
@@ -1078,7 +1260,7 @@ export function CompanionLibraryPage() {
           </section>
         ) : null}
 
-        {/* ==================== 分区二：陪伴故事（无边框编辑部杂志流 / 单栏精读） ==================== */}
+        {/* ==================== 分区二：陪伴故事（暖调米纸杂志流 / 单栏精读 + 关联训练卡直达） ==================== */}
         {!loading && !errorMessage && activeTab === "stories" && selectedStory ? (
           <article className="cp-lib-article" aria-labelledby="cp-lib-story-title">
             <div className="cp-lib-article-nav">
@@ -1097,7 +1279,6 @@ export function CompanionLibraryPage() {
 
             <header className="cp-lib-article-head">
               <div className="cp-lib-meta-row">
-                <span className="cp-lib-meta-tag">{selectedStory.sourceLabel}</span>
                 <span className="cp-lib-meta-text">{selectedStory.readTime}</span>
               </div>
               <h2 id="cp-lib-story-title" className="cp-lib-article-title">
@@ -1134,6 +1315,37 @@ export function CompanionLibraryPage() {
               </section>
             ) : null}
 
+            {/* 关联训练卡直达 */}
+            <section className="cp-lib-section cp-lib-story-cards" aria-label="关联训练卡直达">
+              <div className="cp-lib-section-head">
+                <h3>关联训练卡直达</h3>
+                <AppLink className="cp-text-link" to="/companion/training">
+                  查看全部练习卡
+                </AppLink>
+              </div>
+              {storyLinkedTrainingCards.length > 0 ? (
+                <div className="cp-lib-story-card-list">
+                  {storyLinkedTrainingCards.map((item) => (
+                    <AppLink
+                      key={item.cardId}
+                      to={`/companion/training?card_id=${encodeURIComponent(item.cardId)}`}
+                      className="cp-lib-story-card-link"
+                    >
+                      <strong>{item.title}</strong>
+                      <span aria-hidden="true">去练这张卡 →</span>
+                    </AppLink>
+                  ))}
+                </div>
+              ) : (
+                <div className="cp-lib-story-card-list">
+                  <AppLink to="/companion/training" className="cp-lib-story-card-link">
+                    <strong>进入练习卡库，挑一张 1 分钟轻练习</strong>
+                    <span aria-hidden="true">去练习 →</span>
+                  </AppLink>
+                </div>
+              )}
+            </section>
+
             <footer className="cp-lib-article-foot">
               <button
                 type="button"
@@ -1157,8 +1369,10 @@ export function CompanionLibraryPage() {
         {!loading && !errorMessage && activeTab === "stories" && !selectedStory ? (
           <section className="cp-lib-list" aria-label="陪伴故事杂志列表">
             <div className="cp-lib-list-head">
-              <h2>{activeCluster === "all" ? "全部陪伴故事" : `${clusterLabelForKey(activeCluster)}陪伴故事`}</h2>
-              <span className="cp-lib-muted">共 {filteredStories.length} 篇</span>
+              <div className="cp-lib-head-title-group">
+                <h2>{activeCluster === "all" ? "全部陪伴故事" : `${clusterLabelForKey(activeCluster)}陪伴故事`}</h2>
+                <span className="cp-lib-muted cp-tabular">共 {filteredStories.length} 篇</span>
+              </div>
             </div>
 
             {filteredStories.length === 0 ? (
@@ -1183,7 +1397,9 @@ export function CompanionLibraryPage() {
                       </div>
                       <div className="cp-lib-story-copy">
                         <div className="cp-lib-story-meta">
-                          <span className="cp-lib-badge">{story.clusterLabel}</span>
+                          {activeCluster === "all" ? (
+                            <span className="cp-lib-badge">{story.clusterLabel}</span>
+                          ) : null}
                           <span className="cp-lib-meta-text">{story.readTime}</span>
                         </div>
                         <h3 className="cp-lib-story-title">{story.title}</h3>
@@ -1197,12 +1413,14 @@ export function CompanionLibraryPage() {
           </section>
         ) : null}
 
-        {/* ==================== 分区三：温和说法与气话换法（强对比对照卡 + 语录墙） ==================== */}
+        {/* ==================== 分区三：温和说法与气话换法（高亮右侧「稳住重说」+ 一键收藏到今晚试一句） ==================== */}
         {!loading && !errorMessage && activeTab === "phrases" ? (
           <section className="cp-lib-list" aria-label="温和说法与气话换法">
             {activeSceneGuide?.action_tip ? (
               <div className="cp-lib-scene-tip">
-                <strong>{sanitizeDisplayText(activeSceneGuide.heading || activeSceneGuide.scene)}，先稳住这一步</strong>
+                <strong>
+                  {normalizePhraseSceneLabel(sanitizeDisplayText(activeSceneGuide.heading || activeSceneGuide.scene))}，先稳住这一步
+                </strong>
                 <p>{sanitizeDisplayText(activeSceneGuide.action_tip)}</p>
               </div>
             ) : null}
@@ -1210,7 +1428,7 @@ export function CompanionLibraryPage() {
             <div className="cp-lib-list-head">
               <div className="cp-lib-head-title-group">
                 <h2>气话换法对照</h2>
-                <span className="cp-lib-muted">共 {filteredSwaps.length} 组</span>
+                <span className="cp-lib-muted cp-tabular">共 {filteredSwaps.length} 组</span>
               </div>
               <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/companion/topic?workshop=phrases">
                 去工坊练翻卡
@@ -1228,21 +1446,35 @@ export function CompanionLibraryPage() {
                   const betterClean = stripOuterQuotes(swap.better_phrase);
                   const betterDisplay = formatQuotedPhrase(swap.better_phrase);
                   const copyKey = `swap-${swap.id}`;
+                  const isCollected = Boolean(betterClean && tonightSet.has(betterClean));
+                  const sceneBadge =
+                    activeCluster === "all"
+                      ? normalizePhraseSceneLabel(
+                          sanitizeDisplayText(swap.scene) ||
+                            clusterLabelForKey(matchClusterKey(swap.scene, swap.raw_phrase, swap.better_phrase)),
+                        )
+                      : "";
                   return (
                     <article key={swap.id} className="cp-lib-contrast-card">
-                      <div className="cp-lib-contrast-top">
-                        <span className="cp-lib-badge">
-                          {activeCluster === "all"
-                            ? clusterLabelForKey(matchClusterKey(swap.scene, swap.raw_phrase, swap.better_phrase))
-                            : sanitizeDisplayText(swap.scene) || "日常场景"}
-                        </span>
-                        <button
-                          type="button"
-                          className="cp-lib-quote-copy cp-lib-contrast-copy"
-                          onClick={() => void handleCopy(copyKey, betterClean)}
-                        >
-                          {copiedId === copyKey ? "已复制换法 ✓" : "复制换法"}
-                        </button>
+                      <div className={`cp-lib-contrast-top${!sceneBadge ? " is-actions-only" : ""}`}>
+                        {sceneBadge ? <span className="cp-lib-badge">{sceneBadge}</span> : null}
+                        <div className="cp-lib-contrast-actions">
+                          <button
+                            type="button"
+                            className={`cp-lib-save-btn${isCollected ? " is-saved" : ""}`}
+                            aria-pressed={isCollected}
+                            onClick={() => toggleTonightPhrase(betterClean)}
+                          >
+                            {isCollected ? "已收藏到今晚" : "收藏到今晚试一句"}
+                          </button>
+                          <button
+                            type="button"
+                            className="cp-lib-quote-copy cp-lib-contrast-copy"
+                            onClick={() => void handleCopy(copyKey, betterClean)}
+                          >
+                            {copiedId === copyKey ? "已复制换法" : "复制换法"}
+                          </button>
+                        </div>
                       </div>
                       <div className="cp-lib-contrast-grid">
                         <div className="cp-lib-contrast-raw">
@@ -1263,7 +1495,7 @@ export function CompanionLibraryPage() {
 
             {remainingSwapCount > 0 ? (
               <div className="cp-lib-more">
-                <p className="cp-lib-muted">已展示 {visibleSwaps.length} / {filteredSwaps.length} 组</p>
+                <p className="cp-lib-muted cp-tabular">已展示 {visibleSwaps.length} / {filteredSwaps.length} 组</p>
                 <button
                   type="button"
                   className="cp-btn cp-btn-secondary"
@@ -1275,8 +1507,10 @@ export function CompanionLibraryPage() {
             ) : null}
 
             <div className="cp-lib-list-head">
-              <h2>可直接照着说的温和说法</h2>
-              <span className="cp-lib-muted">共 {filteredPhrases.length} 句</span>
+              <div className="cp-lib-head-title-group">
+                <h2>可直接照着说的温和说法</h2>
+                <span className="cp-lib-muted cp-tabular">共 {filteredPhrases.length} 句</span>
+              </div>
             </div>
 
             {filteredPhrases.length === 0 ? (
@@ -1289,22 +1523,40 @@ export function CompanionLibraryPage() {
                   const phraseClean = stripOuterQuotes(phrase.text);
                   const phraseDisplay = formatQuotedPhrase(phrase.text);
                   const copyKey = `phrase-${phrase.id}`;
+                  const isCollected = Boolean(phraseClean && tonightSet.has(phraseClean));
                   return (
                     <article key={phrase.id} className="cp-lib-quote-item">
-                      <div className="cp-lib-story-meta">
-                        <span className="cp-lib-badge">
-                          {clusterLabelForKey(matchClusterKey(phrase.scene, phrase.text, phrase.group))}
-                        </span>
-                        {phrase.group ? <span className="cp-lib-meta-text">{sanitizeDisplayText(phrase.group)}</span> : null}
-                      </div>
+                      {(activeCluster === "all" || phrase.group) ? (
+                        <div className="cp-lib-story-meta">
+                          {activeCluster === "all" ? (
+                            <span className="cp-lib-badge">
+                              {normalizePhraseSceneLabel(
+                                sanitizeDisplayText(phrase.scene) ||
+                                  clusterLabelForKey(matchClusterKey(phrase.scene, phrase.text, phrase.group)),
+                              )}
+                            </span>
+                          ) : null}
+                          {phrase.group ? <span className="cp-lib-meta-text">{sanitizeDisplayText(phrase.group)}</span> : null}
+                        </div>
+                      ) : null}
                       <p className="cp-lib-quote-text">{phraseDisplay}</p>
-                      <button
-                        type="button"
-                        className="cp-lib-quote-copy"
-                        onClick={() => void handleCopy(copyKey, phraseClean)}
-                      >
-                        {copiedId === copyKey ? "已复制 ✓" : "复制这句"}
-                      </button>
+                      <div className="cp-lib-contrast-actions">
+                        <button
+                          type="button"
+                          className={`cp-lib-save-btn${isCollected ? " is-saved" : ""}`}
+                          aria-pressed={isCollected}
+                          onClick={() => toggleTonightPhrase(phraseClean)}
+                        >
+                          {isCollected ? "已收藏到今晚" : "收藏到今晚试一句"}
+                        </button>
+                        <button
+                          type="button"
+                          className="cp-lib-quote-copy"
+                          onClick={() => void handleCopy(copyKey, phraseClean)}
+                        >
+                          {copiedId === copyKey ? "已复制" : "复制这句"}
+                        </button>
+                      </div>
                     </article>
                   );
                 })}
@@ -1313,7 +1565,7 @@ export function CompanionLibraryPage() {
 
             {remainingPhraseCount > 0 ? (
               <div className="cp-lib-more">
-                <p className="cp-lib-muted">已展示 {visiblePhrases.length} / {filteredPhrases.length} 句</p>
+                <p className="cp-lib-muted cp-tabular">已展示 {visiblePhrases.length} / {filteredPhrases.length} 句</p>
                 <button
                   type="button"
                   className="cp-btn cp-btn-secondary"
@@ -1327,7 +1579,7 @@ export function CompanionLibraryPage() {
             {filteredVoices.length > 0 ? (
               <details className="cp-lib-details">
                 <summary className="cp-lib-details-summary">
-                  同行家长原声（{filteredVoices.length} 条，去识别化整理）
+                  同行家长原声（{filteredVoices.length} 条，已隐去个人信息）
                   <LibraryChevron />
                 </summary>
                 <div className="cp-lib-details-body">
@@ -1362,8 +1614,8 @@ export function CompanionLibraryPage() {
           </section>
         ) : null}
 
-        {boundaryNotice ? (
-          <p className="cp-lib-boundary">{boundaryNotice}</p>
+        {!isImmersiveReader && boundaryNotice ? (
+          <p className="cp-boundary-note">{boundaryNotice}</p>
         ) : null}
       </div>
     </CompanionShell>

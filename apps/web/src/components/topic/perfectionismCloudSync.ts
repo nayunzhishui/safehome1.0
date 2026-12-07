@@ -1,10 +1,12 @@
-// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-// 松动完美工坊 Web ↔ 小程序云同步（BE-16 · W5-01）。与小程序 utils/perfectionismFlow.js 同一五键契约：
-// value_weights / judge_scales / imperfection_list / repair_records / self_check_grid。
-// 已登录：进页拉云端并与本机合并；之后编辑停稳 1.5 秒写回，带 expected_version 乐观锁，遇 409 取最新快照合并后重试一次。
-// 未登录：只用本机记录，页面如实提示“登录后可与小程序同步本工坊记录”。
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+// 松动完美 5 工坊与内容库收藏统一云同步层（GET/POST /api/perfectionism/state）。
+// 兼容基础五键 + P7-02 扩展键：desired_value_weights / pie_snapshots / custom_swaps /
+// tonight_phrases / referee_rewrites / cool_down_notes / saved_knowledge_card_ids /
+// read_knowledge_card_ids / weekly_plan_anchors。
+// 每次保存仅局部覆写当前页面管理的字段并完整保留其它字段；遇 409 版本冲突自动拉最新快照重合并重试。
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getAuthSessionRevision, getToken, getUser, subscribeAuthSession } from "../../services/authState";
+import type { PhraseSwapItem } from "../../services/domains/contentLibraryApi";
 import { DomainApiError } from "../../services/domains/httpClient";
 import {
   getPerfectionismState,
@@ -12,23 +14,69 @@ import {
   type PerfectionismCloudState,
   type PerfectionismSnapshot,
 } from "../../services/domains/parentCompanionApi";
-import { INITIAL_NOW_SLICES, PIE_SLICE_PALETTE, rebalanceSlices, type PieSlice } from "./ValuePieWorkshop";
 import { SAFE_EXPERIMENTS } from "./MicroExperimentWorkshop";
+import { INITIAL_NOW_SLICES, PIE_SLICE_PALETTE, rebalanceSlices, type PieSlice, type PieSnapshot } from "./ValuePieWorkshop";
 
 const CLOUD_META_KEY = "safehome:perfectionism:sync:";
-const SYNC_DEBOUNCE_MS = 1500;
-const LIST_LIMIT = 20;
+const SYNC_DEBOUNCE_MS = 1200;
+const WORKSHOP_LIST_LIMIT = 30;
+const PHRASE_LIST_LIMIT = 60;
+const CARD_ID_LIMIT = 200;
+const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
+const SYNC_BROADCAST_EVENT = "safehome:perfectionism-state-updated";
 
 export type CloudSyncStatus = "guest" | "loading" | "synced" | "saving" | "offline";
 
+export interface ExperimentRecord {
+  id: string;
+  source?: string;
+  exp_id: string;
+  label: string;
+  worry: string;
+  actual: string;
+  worry_scale: number;
+  actual_scale: number | null;
+  note?: string;
+  savedAt: string;
+}
+
+export interface RefereeRewriteRecord {
+  id: string;
+  quote: string;
+  volume: number;
+  reply: string;
+  note?: string;
+  savedAt: string;
+}
+
+export interface CoolDownNoteRecord {
+  id: string;
+  temp: number;
+  body_parts: string[];
+  friend_text: string;
+  self_notice: string;
+  self_common: string;
+  self_kind: string;
+  note?: string;
+  savedAt: string;
+}
+
 export interface WorkshopLocalState {
   nowSlices: PieSlice[];
+  easeSlices: PieSlice[];
+  easeEdited: boolean;
+  pieSnapshots: PieSnapshot[];
   refereeVolume: number;
+  refereeRewrites: RefereeRewriteRecord[];
   worryScale: number;
   actualScale: number | null;
   expId: string;
   worryText: string;
   actualText: string;
+  experimentRecords: ExperimentRecord[];
+  upTemp: number;
+  coolDownNotes: CoolDownNoteRecord[];
+  customSwaps: PhraseSwapItem[];
   tonightPhrases: string[];
 }
 
@@ -41,12 +89,131 @@ interface CloudMeta {
   state: PerfectionismCloudState | null;
 }
 
+export function normalizePhraseText(raw?: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.trim().replace(OUTER_QUOTES_RE, "").trim();
+}
+
+export function normalizePhraseSceneLabel(raw?: string | null): string {
+  const clean = String(raw || "").trim();
+  if (!clean) return "亲子沟通";
+  if (clean === "妈妈耗竭") return "养育耗竭";
+  return clean.replace(/妈妈耗竭/g, "养育耗竭");
+}
+
 function emptyState(): PerfectionismCloudState {
-  return { value_weights: {}, judge_scales: {}, imperfection_list: [], repair_records: [], self_check_grid: {} };
+  return {
+    value_weights: {},
+    judge_scales: {},
+    imperfection_list: [],
+    repair_records: [],
+    self_check_grid: {},
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, Math.round(Number(value) || 0)));
+  const num = Number(value);
+  if (!Number.isFinite(num)) return min;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
+
+function sanitizeNumberMap(raw: unknown, max: number): Record<string, number> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = key.trim();
+    if (!cleanKey || typeof val === "boolean") continue;
+    const num = Number(val);
+    if (!Number.isFinite(num)) continue;
+    out[cleanKey] = clamp(num, 0, max);
+  }
+  return out;
+}
+
+function sanitizeSelfCheckGrid(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, boolean> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (/^[1-9]$/.test(key) && typeof val === "boolean") {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function sanitizeStringIds(raw: unknown, limit = CARD_ID_LIMIT): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim();
+    if (!clean || clean.length > 120 || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function sanitizeRecordList(raw: unknown, limit = WORKSHOP_LIST_LIMIT): Array<Record<string, unknown> | string> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<Record<string, unknown> | string> = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      if (item.trim()) out.push(item.trim());
+    } else if (item && typeof item === "object" && !Array.isArray(item)) {
+      out.push(item as Record<string, unknown>);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function sanitizeObjectList(raw: unknown, limit = WORKSHOP_LIST_LIMIT): Array<Record<string, unknown>> {
+  return sanitizeRecordList(raw, limit).filter(
+    (item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+  );
+}
+
+/** 严格按照后端 perfectionism.py ALLOWED_STATE_KEYS 清洗对象，保证不会发送非法键或超界值。 */
+export function sanitizeCloudState(raw: PerfectionismCloudState | null | undefined): PerfectionismCloudState {
+  const src = raw || emptyState();
+  const clean: PerfectionismCloudState = {
+    value_weights: sanitizeNumberMap(src.value_weights, 100),
+    judge_scales: sanitizeNumberMap(src.judge_scales, 10),
+    imperfection_list: sanitizeRecordList(src.imperfection_list, WORKSHOP_LIST_LIMIT),
+    repair_records: sanitizeRecordList(src.repair_records, WORKSHOP_LIST_LIMIT),
+    self_check_grid: sanitizeSelfCheckGrid(src.self_check_grid),
+  };
+  if (src.desired_value_weights !== undefined) {
+    clean.desired_value_weights = sanitizeNumberMap(src.desired_value_weights, 100);
+  }
+  if (src.pie_snapshots !== undefined) {
+    clean.pie_snapshots = sanitizeObjectList(src.pie_snapshots, WORKSHOP_LIST_LIMIT);
+  }
+  if (src.custom_swaps !== undefined) {
+    clean.custom_swaps = sanitizeObjectList(src.custom_swaps, WORKSHOP_LIST_LIMIT);
+  }
+  if (src.tonight_phrases !== undefined) {
+    clean.tonight_phrases = sanitizeRecordList(src.tonight_phrases, PHRASE_LIST_LIMIT);
+  }
+  if (src.referee_rewrites !== undefined) {
+    clean.referee_rewrites = sanitizeObjectList(src.referee_rewrites, WORKSHOP_LIST_LIMIT);
+  }
+  if (src.cool_down_notes !== undefined) {
+    clean.cool_down_notes = sanitizeObjectList(src.cool_down_notes, WORKSHOP_LIST_LIMIT);
+  }
+  if (src.saved_knowledge_card_ids !== undefined) {
+    clean.saved_knowledge_card_ids = sanitizeStringIds(src.saved_knowledge_card_ids, CARD_ID_LIMIT);
+  }
+  if (src.read_knowledge_card_ids !== undefined) {
+    clean.read_knowledge_card_ids = sanitizeStringIds(src.read_knowledge_card_ids, CARD_ID_LIMIT);
+  }
+  if (src.weekly_plan_anchors !== undefined && typeof src.weekly_plan_anchors === "object" && src.weekly_plan_anchors !== null) {
+    clean.weekly_plan_anchors = src.weekly_plan_anchors;
+  }
+  return clean;
 }
 
 function metaKey(ownerUserId: string): string {
@@ -59,117 +226,454 @@ function isCurrentOwner(ownerUserId: string, revision: number): boolean {
 
 function readMeta(ownerUserId: string): CloudMeta {
   const empty: CloudMeta = { owner_user_id: ownerUserId, version: 0, dirty: false, state: null };
+  if (typeof window === "undefined") return empty;
   try {
     const raw = window.localStorage.getItem(metaKey(ownerUserId));
     const parsed = raw ? (JSON.parse(raw) as Partial<CloudMeta>) : {};
     if (parsed.owner_user_id !== ownerUserId) return empty;
-    return { owner_user_id: ownerUserId, version: Math.max(0, Number(parsed.version) || 0), dirty: Boolean(parsed.dirty), state: parsed.state || null };
+    return {
+      owner_user_id: ownerUserId,
+      version: Math.max(0, Number(parsed.version) || 0),
+      dirty: Boolean(parsed.dirty),
+      state: parsed.state ? sanitizeCloudState(parsed.state) : null,
+    };
   } catch {
     return empty;
   }
 }
 
-function writeMeta(meta: CloudMeta): void {
+function writeMeta(meta: CloudMeta, broadcast = true): void {
+  if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(metaKey(meta.owner_user_id), JSON.stringify(meta));
+    if (broadcast) {
+      window.dispatchEvent(new CustomEvent(SYNC_BROADCAST_EVENT, { detail: { owner_user_id: meta.owner_user_id } }));
+    }
   } catch {
-    // 本机存储失败不影响工坊使用。
+    // 本机存储失败不影响工坊与内容库使用。
   }
 }
 
 function itemKey(item: unknown): string {
-  return typeof item === "string" ? item : JSON.stringify(item);
+  if (typeof item === "string") return `s:${normalizePhraseText(item)}`;
+  if (item && typeof item === "object" && "id" in item && typeof (item as { id?: unknown }).id === "string") {
+    const id = (item as { id: string }).id.trim();
+    if (id) return `id:${id}`;
+  }
+  return `j:${JSON.stringify(item)}`;
 }
 
-function mergeList<T>(primary: T[] = [], secondary: T[] = []): T[] {
+function mergeList<T>(primary: T[] = [], secondary: T[] = [], limit = WORKSHOP_LIST_LIMIT): T[] {
   const seen = new Set<string>();
   const out: T[] = [];
-  [...primary, ...secondary].forEach((item) => {
+  for (const item of [...primary, ...secondary]) {
     const key = itemKey(item);
     if (!seen.has(key)) {
       seen.add(key);
       out.push(item);
+      if (out.length >= limit) break;
     }
-  });
-  return out.slice(0, LIST_LIMIT);
+  }
+  return out;
 }
 
-/** 与小程序 mergeCloudAndLocalState 同口径：本机有饼图权重则以本机为准，量尺与勾选按键合并，列表去重合并。 */
+function mergeStringIds(primary: string[] = [], secondary: string[] = []): string[] {
+  return sanitizeStringIds([...primary, ...secondary], CARD_ID_LIMIT);
+}
+
+/** 合并云端与本机完整状态（保留全部扩展键与周计划锚点）。 */
 export function mergeCloudAndLocal(cloud: PerfectionismCloudState, local: PerfectionismCloudState): PerfectionismCloudState {
-  const hasLocalWeights = Object.keys(local.value_weights || {}).length > 0;
-  return {
-    value_weights: hasLocalWeights ? local.value_weights : cloud.value_weights || {},
-    judge_scales: { ...(cloud.judge_scales || {}), ...(local.judge_scales || {}) },
-    imperfection_list: mergeList(local.imperfection_list, cloud.imperfection_list),
-    repair_records: mergeList(local.repair_records, cloud.repair_records),
-    self_check_grid: { ...(cloud.self_check_grid || {}), ...(local.self_check_grid || {}) },
+  const c = sanitizeCloudState(cloud);
+  const l = sanitizeCloudState(local);
+  const hasLocalWeights = Object.keys(l.value_weights).length > 0;
+  const hasLocalDesired = Boolean(l.desired_value_weights && Object.keys(l.desired_value_weights).length > 0);
+  const merged: PerfectionismCloudState = {
+    value_weights: hasLocalWeights ? l.value_weights : c.value_weights,
+    judge_scales: { ...c.judge_scales, ...l.judge_scales },
+    imperfection_list: mergeList(l.imperfection_list, c.imperfection_list, WORKSHOP_LIST_LIMIT),
+    repair_records: mergeList(l.repair_records, c.repair_records, WORKSHOP_LIST_LIMIT),
+    self_check_grid: { ...c.self_check_grid, ...l.self_check_grid },
   };
+  if (hasLocalDesired || (c.desired_value_weights && Object.keys(c.desired_value_weights).length > 0)) {
+    merged.desired_value_weights = hasLocalDesired ? l.desired_value_weights : c.desired_value_weights;
+  }
+  if (l.pie_snapshots || c.pie_snapshots) {
+    merged.pie_snapshots = mergeList(l.pie_snapshots || [], c.pie_snapshots || [], WORKSHOP_LIST_LIMIT);
+  }
+  if (l.custom_swaps || c.custom_swaps) {
+    merged.custom_swaps = mergeList(l.custom_swaps || [], c.custom_swaps || [], WORKSHOP_LIST_LIMIT);
+  }
+  if (l.tonight_phrases || c.tonight_phrases) {
+    merged.tonight_phrases = mergeList(l.tonight_phrases || [], c.tonight_phrases || [], PHRASE_LIST_LIMIT);
+  }
+  if (l.referee_rewrites || c.referee_rewrites) {
+    merged.referee_rewrites = mergeList(l.referee_rewrites || [], c.referee_rewrites || [], WORKSHOP_LIST_LIMIT);
+  }
+  if (l.cool_down_notes || c.cool_down_notes) {
+    merged.cool_down_notes = mergeList(l.cool_down_notes || [], c.cool_down_notes || [], WORKSHOP_LIST_LIMIT);
+  }
+  if (l.saved_knowledge_card_ids || c.saved_knowledge_card_ids) {
+    merged.saved_knowledge_card_ids = mergeStringIds(l.saved_knowledge_card_ids || [], c.saved_knowledge_card_ids || []);
+  }
+  if (l.read_knowledge_card_ids || c.read_knowledge_card_ids) {
+    merged.read_knowledge_card_ids = mergeStringIds(l.read_knowledge_card_ids || [], c.read_knowledge_card_ids || []);
+  }
+  if (l.weekly_plan_anchors !== undefined || c.weekly_plan_anchors !== undefined) {
+    merged.weekly_plan_anchors = l.weekly_plan_anchors !== undefined ? l.weekly_plan_anchors : c.weekly_plan_anchors;
+  }
+  return sanitizeCloudState(merged);
+}
+
+function extractTonightPhrases(state: PerfectionismCloudState): string[] {
+  const fromDedicated: string[] = [];
+  for (const item of state.tonight_phrases || []) {
+    if (typeof item === "string") {
+      const clean = normalizePhraseText(item);
+      if (clean) fromDedicated.push(clean);
+    } else if (item && typeof item === "object") {
+      const text = normalizePhraseText((item as Record<string, unknown>).text || (item as Record<string, unknown>).phrase);
+      if (text) fromDedicated.push(text);
+    }
+  }
+  // 兼容旧版保存在 repair_records 里的字符串句
+  const fromLegacy = (state.repair_records || [])
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => normalizePhraseText(item))
+    .filter(Boolean);
+  const source = state.tonight_phrases !== undefined ? fromDedicated : mergeList(fromDedicated, fromLegacy, PHRASE_LIST_LIMIT);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of source) {
+    if (!seen.has(s)) {
+      seen.add(s);
+      out.push(s);
+    }
+  }
+  return out.slice(0, PHRASE_LIST_LIMIT);
+}
+
+function parsePieSnapshots(raw: Array<Record<string, unknown>> | undefined): PieSnapshot[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PieSnapshot[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const summary = String(item.summary || "").trim();
+    if (!summary) continue;
+    out.push({
+      id: String(item.id || `snap-${i}`),
+      savedAt: String(item.savedAt || item.saved_at || "").trim() || "刚刚",
+      modeLabel: String(item.modeLabel || item.mode_label || "现在的分配"),
+      summary,
+      note: String(item.note || "").trim(),
+    });
+  }
+  return out.slice(0, WORKSHOP_LIST_LIMIT);
+}
+
+function parseExperimentRecords(raw: Array<Record<string, unknown> | string> | undefined): ExperimentRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ExperimentRecord[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (typeof item === "string") {
+      const text = item.trim();
+      if (!text) continue;
+      out.push({
+        id: `exp-str-${i}`,
+        exp_id: "custom",
+        label: text.slice(0, 50),
+        worry: "",
+        actual: "",
+        worry_scale: 5,
+        actual_scale: null,
+        savedAt: "",
+      });
+      continue;
+    }
+    if (!item || typeof item !== "object") continue;
+    const expId = String(item.exp_id || "custom");
+    const preset = SAFE_EXPERIMENTS.find((e) => e.id === expId);
+    const label = String(item.label || preset?.label || "低后果小实验").trim();
+    const worry = String(item.worry || "").trim();
+    const actual = String(item.actual || "").trim();
+    if (!label && !worry && !actual) continue;
+    const rawActualScale = item.actual_scale;
+    const actualScale =
+      rawActualScale === null || rawActualScale === undefined || rawActualScale === ""
+        ? null
+        : clamp(Number(rawActualScale), 0, 10);
+    out.push({
+      id: String(item.id || `exp-${i}-${expId}`),
+      source: typeof item.source === "string" ? item.source : "web",
+      exp_id: expId,
+      label,
+      worry,
+      actual,
+      worry_scale: clamp(Number(item.worry_scale ?? 7), 0, 10),
+      actual_scale: actualScale,
+      note: typeof item.note === "string" ? item.note : "",
+      savedAt: String(item.savedAt || item.saved_at || "").trim(),
+    });
+  }
+  return out.slice(0, WORKSHOP_LIST_LIMIT);
+}
+
+function parseRefereeRewrites(raw: Array<Record<string, unknown>> | undefined): RefereeRewriteRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RefereeRewriteRecord[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const quote = String(item.quote || "").trim();
+    const reply = String(item.reply || "").trim();
+    if (!quote && !reply) continue;
+    out.push({
+      id: String(item.id || `ref-${i}`),
+      quote,
+      volume: clamp(Number(item.volume ?? 4), 0, 10),
+      reply,
+      note: typeof item.note === "string" ? item.note : "",
+      savedAt: String(item.savedAt || item.saved_at || "").trim(),
+    });
+  }
+  return out.slice(0, WORKSHOP_LIST_LIMIT);
+}
+
+function parseCoolDownNotes(raw: Array<Record<string, unknown>> | undefined): CoolDownNoteRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CoolDownNoteRecord[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const selfNotice = String(item.self_notice || "").trim();
+    const selfCommon = String(item.self_common || "").trim();
+    const selfKind = String(item.self_kind || "").trim();
+    const note = String(item.note || "").trim();
+    if (!selfNotice && !selfKind && !note) continue;
+    out.push({
+      id: String(item.id || `cool-${i}`),
+      temp: clamp(Number(item.temp ?? 6), 0, 10),
+      body_parts: Array.isArray(item.body_parts)
+        ? item.body_parts.filter((p): p is string => typeof p === "string")
+        : [],
+      friend_text: String(item.friend_text || "").trim(),
+      self_notice: selfNotice,
+      self_common: selfCommon,
+      self_kind: selfKind,
+      note,
+      savedAt: String(item.savedAt || item.saved_at || "").trim(),
+    });
+  }
+  return out.slice(0, WORKSHOP_LIST_LIMIT);
+}
+
+function parseCustomSwaps(raw: Array<Record<string, unknown>> | undefined): PhraseSwapItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PhraseSwapItem[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const rawPhrase = normalizePhraseText(item.raw_phrase);
+    const betterPhrase = normalizePhraseText(item.better_phrase);
+    if (!rawPhrase || !betterPhrase) continue;
+    out.push({
+      id: String(item.id || `custom-${i}`),
+      scene: normalizePhraseSceneLabel(String(item.scene || "亲子沟通")),
+      raw_phrase: rawPhrase,
+      child_reaction:
+        typeof item.child_reaction === "string" && item.child_reaction.trim()
+          ? item.child_reaction.trim()
+          : "你为自己定制的气话换法翻卡，可随时翻面回看或收藏。",
+      better_phrase: betterPhrase,
+    });
+  }
+  return out.slice(0, WORKSHOP_LIST_LIMIT);
+}
+
+function weightsToSlices(weights: Record<string, number> | undefined, currentSlices: PieSlice[], prefix: string): PieSlice[] | null {
+  const entries = Object.entries(weights || {}).filter(([label, pct]) => label.trim() && Number(pct) > 0);
+  if (!entries.length) return null;
+  const slices = entries.map(([label, pct], index) => {
+    const existing = currentSlices.find((slice) => slice.label === label);
+    return {
+      id: existing ? existing.id : `${prefix}-${index}-${label}`,
+      label,
+      pct: Number(pct),
+      color: existing ? existing.color : PIE_SLICE_PALETTE[index % PIE_SLICE_PALETTE.length],
+    };
+  });
+  return rebalanceSlices(slices);
+}
+
+function slicesToWeights(slices: PieSlice[]): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const slice of slices) {
+    const key = slice.label.trim();
+    if (key) map[key] = clamp(slice.pct, 0, 100);
+  }
+  return map;
 }
 
 export function buildCloudState(local: WorkshopLocalState, base: PerfectionismCloudState | null): PerfectionismCloudState {
-  const prev = base || emptyState();
-  const valueWeights: Record<string, number> = {};
-  local.nowSlices.forEach((slice) => {
-    const key = slice.label.trim();
-    if (key) valueWeights[key] = clamp(slice.pct, 0, 100);
-  });
-  const judgeScales: Record<string, number> = { ...prev.judge_scales, volume: clamp(local.refereeVolume, 0, 10), worry_before: clamp(local.worryScale, 0, 10) };
-  if (local.actualScale !== null) judgeScales.worry_after = clamp(local.actualScale, 0, 10);
-  const experiment =
-    local.actualText.trim() ? [{ source: "web", exp_id: local.expId, worry: local.worryText.trim().slice(0, 80), actual: local.actualText.trim().slice(0, 80) }] : [];
-  const keptRecords = (prev.repair_records || []).filter((item) => typeof item !== "string");
-  return {
+  const prev = sanitizeCloudState(base);
+  const valueWeights = slicesToWeights(local.nowSlices);
+  const desiredWeights = local.easeEdited ? slicesToWeights(local.easeSlices) : prev.desired_value_weights;
+
+  const judgeScales: Record<string, number> = {
+    ...prev.judge_scales,
+    volume: clamp(local.refereeVolume, 0, 10),
+    worry_before: clamp(local.worryScale, 0, 10),
+    cooling_temp: clamp(local.upTemp, 0, 10),
+  };
+  if (local.actualScale !== null) {
+    judgeScales.worry_after = clamp(local.actualScale, 0, 10);
+  } else {
+    delete judgeScales.worry_after;
+  }
+
+  const normalizedPhrases = local.tonightPhrases
+    .map((p) => normalizePhraseText(p))
+    .filter(Boolean)
+    .slice(0, PHRASE_LIST_LIMIT);
+
+  const keptRepairObjects = (prev.repair_records || []).filter((item) => typeof item !== "string");
+  const coolRepairSummaries = local.coolDownNotes.slice(0, 10).map((note) => ({
+    id: note.id,
+    source: "web_cooling",
+    temp: note.temp,
+    self_kind: note.self_kind.slice(0, 120),
+    savedAt: note.savedAt,
+  }));
+
+  const next: PerfectionismCloudState = {
+    ...prev,
     value_weights: valueWeights,
     judge_scales: judgeScales,
-    imperfection_list: mergeList<Record<string, unknown> | string>(experiment, prev.imperfection_list),
-    repair_records: mergeList<Record<string, unknown> | string>(local.tonightPhrases, keptRecords),
-    self_check_grid: { ...(prev.self_check_grid || {}) },
+    imperfection_list: local.experimentRecords.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
+      id: rec.id,
+      source: rec.source || "web",
+      exp_id: rec.exp_id,
+      label: rec.label.slice(0, 60),
+      worry: rec.worry.slice(0, 120),
+      actual: rec.actual.slice(0, 120),
+      worry_scale: clamp(rec.worry_scale, 0, 10),
+      actual_scale: rec.actual_scale === null ? null : clamp(rec.actual_scale, 0, 10),
+      note: (rec.note || "").slice(0, 120),
+      savedAt: rec.savedAt,
+    })),
+    repair_records: mergeList<Record<string, unknown> | string>(coolRepairSummaries, keptRepairObjects, WORKSHOP_LIST_LIMIT),
+    self_check_grid: { ...prev.self_check_grid },
+    pie_snapshots: local.pieSnapshots.slice(0, WORKSHOP_LIST_LIMIT).map((snap) => ({
+      id: snap.id,
+      savedAt: snap.savedAt,
+      modeLabel: snap.modeLabel,
+      summary: snap.summary.slice(0, 160),
+      note: snap.note.slice(0, 140),
+    })),
+    custom_swaps: local.customSwaps.slice(0, WORKSHOP_LIST_LIMIT).map((swap) => ({
+      id: swap.id,
+      scene: normalizePhraseSceneLabel(swap.scene),
+      raw_phrase: normalizePhraseText(swap.raw_phrase).slice(0, 120),
+      child_reaction: String(swap.child_reaction || "").slice(0, 120),
+      better_phrase: normalizePhraseText(swap.better_phrase).slice(0, 160),
+    })),
+    tonight_phrases: normalizedPhrases,
+    referee_rewrites: local.refereeRewrites.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
+      id: rec.id,
+      quote: rec.quote.slice(0, 120),
+      volume: clamp(rec.volume, 0, 10),
+      reply: rec.reply.slice(0, 160),
+      note: (rec.note || "").slice(0, 120),
+      savedAt: rec.savedAt,
+    })),
+    cool_down_notes: local.coolDownNotes.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
+      id: rec.id,
+      temp: clamp(rec.temp, 0, 10),
+      body_parts: rec.body_parts.slice(0, 8),
+      friend_text: rec.friend_text.slice(0, 140),
+      self_notice: rec.self_notice.slice(0, 140),
+      self_common: rec.self_common.slice(0, 140),
+      self_kind: rec.self_kind.slice(0, 160),
+      note: (rec.note || "").slice(0, 120),
+      savedAt: rec.savedAt,
+    })),
   };
+
+  if (desiredWeights && Object.keys(desiredWeights).length > 0) {
+    next.desired_value_weights = desiredWeights;
+  }
+
+  return sanitizeCloudState(next);
 }
 
-export function patchFromCloud(state: PerfectionismCloudState, currentSlices: PieSlice[], localPhrases: string[]): WorkshopCloudPatch {
+export function patchFromCloud(state: PerfectionismCloudState, currentSlices: PieSlice[]): WorkshopCloudPatch {
+  const clean = sanitizeCloudState(state);
   const patch: WorkshopCloudPatch = {};
-  const weights = Object.entries(state.value_weights || {}).filter(([label, pct]) => label.trim() && Number(pct) > 0);
-  if (weights.length) {
-    const slices = weights.map(([label, pct], index) => {
-      const existing = currentSlices.find((slice) => slice.label === label);
-      return {
-        id: existing ? existing.id : `cloud-${index}-${label}`,
-        label,
-        pct: Number(pct),
-        color: existing ? existing.color : PIE_SLICE_PALETTE[index % PIE_SLICE_PALETTE.length],
-      };
-    });
-    patch.nowSlices = rebalanceSlices(slices);
+  const nowParsed = weightsToSlices(clean.value_weights, currentSlices, "cloud-now");
+  if (nowParsed) patch.nowSlices = nowParsed;
+  const easeParsed = weightsToSlices(clean.desired_value_weights, nowParsed || currentSlices, "cloud-ease");
+  if (easeParsed) {
+    patch.easeSlices = easeParsed;
+    patch.easeEdited = true;
   }
-  const scales = state.judge_scales || {};
+  const scales = clean.judge_scales || {};
   if (typeof scales.volume === "number") patch.refereeVolume = clamp(scales.volume, 0, 10);
   if (typeof scales.worry_before === "number") patch.worryScale = clamp(scales.worry_before, 0, 10);
   if (typeof scales.worry_after === "number") patch.actualScale = clamp(scales.worry_after, 0, 10);
-  const cloudPhrases = (state.repair_records || []).filter((item): item is string => typeof item === "string");
-  if (cloudPhrases.length) patch.tonightPhrases = mergeList(localPhrases, cloudPhrases).slice(0, 8);
+  if (typeof scales.cooling_temp === "number") patch.upTemp = clamp(scales.cooling_temp, 0, 10);
+
+  if (clean.pie_snapshots !== undefined) {
+    patch.pieSnapshots = parsePieSnapshots(clean.pie_snapshots);
+  }
+  if (clean.imperfection_list.length > 0) {
+    patch.experimentRecords = parseExperimentRecords(clean.imperfection_list);
+  }
+  if (clean.referee_rewrites !== undefined) {
+    patch.refereeRewrites = parseRefereeRewrites(clean.referee_rewrites);
+  }
+  if (clean.cool_down_notes !== undefined) {
+    patch.coolDownNotes = parseCoolDownNotes(clean.cool_down_notes);
+  }
+  if (clean.custom_swaps !== undefined) {
+    patch.customSwaps = parseCustomSwaps(clean.custom_swaps);
+  }
+  const phrases = extractTonightPhrases(clean);
+  if (clean.tonight_phrases !== undefined || phrases.length > 0) {
+    patch.tonightPhrases = phrases;
+  }
   return patch;
 }
 
-async function pushWithRetry(state: PerfectionismCloudState, version: number, ownerUserId: string, revision: number): Promise<PerfectionismSnapshot> {
+async function pushPatchWithRetry(
+  buildNext: (base: PerfectionismCloudState) => PerfectionismCloudState,
+  base: PerfectionismCloudState | null,
+  version: number,
+  ownerUserId: string,
+  revision: number,
+): Promise<PerfectionismSnapshot> {
   if (!ownerUserId || !isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
+  const candidate = sanitizeCloudState(buildNext(sanitizeCloudState(base)));
   try {
-    return await savePerfectionismState(state, version);
+    return await savePerfectionismState(candidate, version);
   } catch (error) {
     if (!(error instanceof DomainApiError) || error.status !== 409) throw error;
     if (!isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
     const details = error.details as PerfectionismSnapshot | undefined;
     const latest = details && details.state ? details : await getPerfectionismState();
     if (!isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
-    const merged = mergeCloudAndLocal(latest.state, state);
-    return savePerfectionismState(merged, latest.version);
+    const reapplied = sanitizeCloudState(buildNext(sanitizeCloudState(latest.state)));
+    return savePerfectionismState(reapplied, latest.version);
   }
 }
 
 /**
- * 工坊云同步 hook。local 为当前工坊状态；applyPatch 用于把云端/合并结果写回页面状态。
+ * 工坊 5 合 1 云同步 hook（CompanionTopicPage 使用）。
  */
-export function usePerfectionismCloudSync(local: WorkshopLocalState, applyPatch: (patch: WorkshopCloudPatch) => void): CloudSyncStatus {
+export function usePerfectionismCloudSync(
+  local: WorkshopLocalState,
+  applyPatch: (patch: WorkshopCloudPatch) => void,
+): CloudSyncStatus {
   const revision = useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
   const user = getUser();
   const userId = getToken() && user ? user.id : "";
@@ -188,13 +692,29 @@ export function usePerfectionismCloudSync(local: WorkshopLocalState, applyPatch:
     const meta = readMeta(userId);
     versionRef.current = meta.version;
     baseRef.current = meta.state;
+    const resetSlices = INITIAL_NOW_SLICES.map((slice) => ({ ...slice }));
     const reset: WorkshopLocalState = {
-      nowSlices: INITIAL_NOW_SLICES.map((slice) => ({ ...slice })),
-      refereeVolume: 4, worryScale: 7, actualScale: null,
-      expId: SAFE_EXPERIMENTS[0].id, worryText: SAFE_EXPERIMENTS[0].defaultWorry,
-      actualText: "", tonightPhrases: [],
+      nowSlices: resetSlices,
+      easeSlices: resetSlices.map((slice) => ({ ...slice })),
+      easeEdited: false,
+      pieSnapshots: [],
+      refereeVolume: 4,
+      refereeRewrites: [],
+      worryScale: 7,
+      actualScale: null,
+      expId: SAFE_EXPERIMENTS[0].id,
+      worryText: SAFE_EXPERIMENTS[0].defaultWorry,
+      actualText: "",
+      experimentRecords: [],
+      upTemp: 6,
+      coolDownNotes: [],
+      customSwaps: [],
+      tonightPhrases: [],
     };
-    applyPatch({ ...reset, ...patchFromCloud(meta.state || emptyState(), reset.nowSlices, []) });
+    if (meta.state) {
+      applyPatch({ ...reset, ...patchFromCloud(meta.state, resetSlices) });
+    }
+
     let active = true;
     const isActive = () => active && isCurrentOwner(userId, revision);
     const cancel = () => {
@@ -204,29 +724,39 @@ export function usePerfectionismCloudSync(local: WorkshopLocalState, applyPatch:
       timerRef.current = null;
     };
     const unsubscribe = subscribeAuthSession(cancel);
+
     if (!userId) {
       hydratedRef.current = true;
       setStatus("guest");
-      return () => { cancel(); unsubscribe(); };
+      return () => {
+        cancel();
+        unsubscribe();
+      };
     }
+
     setStatus("loading");
     getPerfectionismState()
       .then(async (remote) => {
         if (!isActive()) return;
         versionRef.current = remote.version;
-        baseRef.current = remote.state;
+        baseRef.current = sanitizeCloudState(remote.state);
         if (meta.dirty && meta.state) {
-          const merged = mergeCloudAndLocal(remote.state, meta.state);
-          const saved = await pushWithRetry(merged, remote.version, meta.owner_user_id, revision);
+          const saved = await pushPatchWithRetry(
+            (latest) => mergeCloudAndLocal(latest, meta.state!),
+            remote.state,
+            remote.version,
+            meta.owner_user_id,
+            revision,
+          );
           if (!isActive()) return;
           versionRef.current = saved.version;
-          baseRef.current = saved.state;
-          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: saved.state });
+          baseRef.current = sanitizeCloudState(saved.state);
+          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: baseRef.current }, false);
         } else {
-          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: remote.state });
+          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: baseRef.current }, false);
         }
         skipNextPushRef.current = true;
-        applyPatch({ ...reset, ...patchFromCloud(baseRef.current || emptyState(), reset.nowSlices, []) });
+        applyPatch({ ...reset, ...patchFromCloud(baseRef.current || emptyState(), resetSlices) });
         hydratedRef.current = true;
         setStatus("synced");
       })
@@ -237,21 +767,26 @@ export function usePerfectionismCloudSync(local: WorkshopLocalState, applyPatch:
         hydratedRef.current = true;
         setStatus("offline");
       });
+
     return () => {
       cancel();
       unsubscribe();
     };
-    // applyPatch 由页面稳定提供；只在账号变化时重新拉取。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, revision]);
 
   const fingerprint = JSON.stringify([
     local.nowSlices.map((s) => [s.label, s.pct]),
+    local.easeEdited ? local.easeSlices.map((s) => [s.label, s.pct]) : null,
+    local.pieSnapshots,
     local.refereeVolume,
+    local.refereeRewrites,
     local.worryScale,
     local.actualScale,
-    local.expId,
-    local.actualText,
+    local.experimentRecords,
+    local.upTemp,
+    local.coolDownNotes,
+    local.customSwaps,
     local.tonightPhrases,
   ]);
 
@@ -261,26 +796,285 @@ export function usePerfectionismCloudSync(local: WorkshopLocalState, applyPatch:
       skipNextPushRef.current = false;
       return;
     }
-    const next = buildCloudState(localRef.current, baseRef.current);
+    const latestMeta = readMeta(userId);
+    const currentBase = latestMeta.state || baseRef.current;
+    const next = buildCloudState(localRef.current, currentBase);
+    baseRef.current = next;
     writeMeta({ owner_user_id: userId, version: versionRef.current, dirty: true, state: next });
     if (!userId) return;
+
+    const snapshotLocal = localRef.current;
     const timer = window.setTimeout(() => {
       timerRef.current = null;
       if (!isCurrentOwner(userId, revision)) return;
       setStatus("saving");
-      pushWithRetry(next, versionRef.current, userId, revision)
+      pushPatchWithRetry(
+        (latest) => buildCloudState(snapshotLocal, latest),
+        baseRef.current,
+        versionRef.current,
+        userId,
+        revision,
+      )
         .then((saved) => {
           if (!isCurrentOwner(userId, revision)) return;
           versionRef.current = saved.version;
-          baseRef.current = saved.state;
-          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: saved.state });
+          baseRef.current = sanitizeCloudState(saved.state);
+          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: baseRef.current }, false);
           setStatus("synced");
         })
-        .catch(() => { if (isCurrentOwner(userId, revision)) setStatus("offline"); });
+        .catch(() => {
+          if (isCurrentOwner(userId, revision)) setStatus("offline");
+        });
     }, SYNC_DEBOUNCE_MS);
     timerRef.current = timer;
     return () => window.clearTimeout(timer);
   }, [fingerprint, userId, revision, status === "loading"]);
 
   return status;
+}
+
+export interface LibraryCollectionSyncResult {
+  tonightPhrases: string[];
+  savedCardIds: string[];
+  readCardIds: string[];
+  syncStatus: CloudSyncStatus;
+  toggleTonightPhrase: (phrase: string) => boolean;
+  toggleSavedCard: (cardId: string) => boolean;
+  toggleReadCard: (cardId: string) => boolean;
+  markCardRead: (cardId: string) => void;
+}
+
+/**
+ * 内容库收藏闭环 hook（CompanionLibraryPage 使用）：
+ * 与松动完美工坊共享同一 `/api/perfectionism/state` 与本机缓存，修改收藏/已读/今晚试一句绝不覆盖工坊记录。
+ */
+export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
+  const revision = useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
+  const user = getUser();
+  const userId = getToken() && user ? user.id : "";
+
+  const [tonightPhrases, setTonightPhrases] = useState<string[]>(() => {
+    const meta = readMeta(userId);
+    return meta.state ? extractTonightPhrases(meta.state) : [];
+  });
+  const [savedCardIds, setSavedCardIds] = useState<string[]>(() => {
+    const meta = readMeta(userId);
+    return sanitizeStringIds(meta.state?.saved_knowledge_card_ids);
+  });
+  const [readCardIds, setReadCardIds] = useState<string[]>(() => {
+    const meta = readMeta(userId);
+    return sanitizeStringIds(meta.state?.read_knowledge_card_ids);
+  });
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(userId ? "loading" : "guest");
+
+  const baseRef = useRef<PerfectionismCloudState | null>(readMeta(userId).state);
+  const versionRef = useRef<number>(readMeta(userId).version);
+  const timerRef = useRef<number | null>(null);
+  const latestListsRef = useRef({ tonightPhrases, savedCardIds, readCardIds });
+  latestListsRef.current = { tonightPhrases, savedCardIds, readCardIds };
+  const pendingRef = useRef<{
+    tonightPhrases: string[];
+    savedCardIds: string[];
+    readCardIds: string[];
+  } | null>(null);
+
+  const hydrateFromState = useCallback((state: PerfectionismCloudState | null) => {
+    const clean = sanitizeCloudState(state);
+    baseRef.current = clean;
+    const nextTonight = extractTonightPhrases(clean);
+    const nextSaved = sanitizeStringIds(clean.saved_knowledge_card_ids);
+    const nextRead = sanitizeStringIds(clean.read_knowledge_card_ids);
+    latestListsRef.current = { tonightPhrases: nextTonight, savedCardIds: nextSaved, readCardIds: nextRead };
+    setTonightPhrases(nextTonight);
+    setSavedCardIds(nextSaved);
+    setReadCardIds(nextRead);
+  }, []);
+
+  useEffect(() => {
+    const meta = readMeta(userId);
+    versionRef.current = meta.version;
+    hydrateFromState(meta.state);
+
+    let active = true;
+    const isActive = () => active && isCurrentOwner(userId, revision);
+    const cancel = () => {
+      active = false;
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+    const unsubscribe = subscribeAuthSession(cancel);
+
+    if (!userId) {
+      setSyncStatus("guest");
+      return () => {
+        cancel();
+        unsubscribe();
+      };
+    }
+
+    setSyncStatus("loading");
+    getPerfectionismState()
+      .then(async (remote) => {
+        if (!isActive()) return;
+        versionRef.current = remote.version;
+        const remoteClean = sanitizeCloudState(remote.state);
+        if (meta.dirty && meta.state) {
+          const saved = await pushPatchWithRetry(
+            (latest) => mergeCloudAndLocal(latest, meta.state!),
+            remoteClean,
+            remote.version,
+            userId,
+            revision,
+          );
+          if (!isActive()) return;
+          versionRef.current = saved.version;
+          const cleanSaved = sanitizeCloudState(saved.state);
+          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
+          hydrateFromState(cleanSaved);
+        } else {
+          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: remoteClean }, false);
+          hydrateFromState(remoteClean);
+        }
+        setSyncStatus("synced");
+      })
+      .catch(() => {
+        if (!isActive()) return;
+        setSyncStatus("offline");
+      });
+
+    return () => {
+      cancel();
+      unsubscribe();
+    };
+  }, [userId, revision, hydrateFromState]);
+
+  const scheduleCommit = useCallback(
+    (nextTonight: string[], nextSaved: string[], nextRead: string[]) => {
+      const latestMeta = readMeta(userId);
+      const currentBase = sanitizeCloudState(latestMeta.state || baseRef.current);
+      const patched: PerfectionismCloudState = sanitizeCloudState({
+        ...currentBase,
+        tonight_phrases: nextTonight.slice(0, PHRASE_LIST_LIMIT),
+        saved_knowledge_card_ids: sanitizeStringIds(nextSaved, CARD_ID_LIMIT),
+        read_knowledge_card_ids: sanitizeStringIds(nextRead, CARD_ID_LIMIT),
+      });
+      baseRef.current = patched;
+      writeMeta({ owner_user_id: userId, version: versionRef.current, dirty: true, state: patched });
+
+      if (!userId) return;
+      pendingRef.current = {
+        tonightPhrases: nextTonight,
+        savedCardIds: nextSaved,
+        readCardIds: nextRead,
+      };
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        const payload = pendingRef.current;
+        if (!payload || !isCurrentOwner(userId, revision)) return;
+        setSyncStatus("saving");
+        pushPatchWithRetry(
+          (latest) => ({
+            ...latest,
+            tonight_phrases: payload.tonightPhrases.slice(0, PHRASE_LIST_LIMIT),
+            saved_knowledge_card_ids: sanitizeStringIds(payload.savedCardIds, CARD_ID_LIMIT),
+            read_knowledge_card_ids: sanitizeStringIds(payload.readCardIds, CARD_ID_LIMIT),
+          }),
+          baseRef.current,
+          versionRef.current,
+          userId,
+          revision,
+        )
+          .then((saved) => {
+            if (!isCurrentOwner(userId, revision)) return;
+            versionRef.current = saved.version;
+            const cleanSaved = sanitizeCloudState(saved.state);
+            baseRef.current = cleanSaved;
+            writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
+            setSyncStatus("synced");
+          })
+          .catch(() => {
+            if (isCurrentOwner(userId, revision)) setSyncStatus("offline");
+          });
+      }, 600);
+    },
+    [userId, revision],
+  );
+
+  const toggleTonightPhrase = useCallback(
+    (phrase: string): boolean => {
+      const clean = normalizePhraseText(phrase);
+      if (!clean) return false;
+      const cur = latestListsRef.current;
+      const exists = cur.tonightPhrases.some((p) => normalizePhraseText(p) === clean);
+      const next = exists
+        ? cur.tonightPhrases.filter((p) => normalizePhraseText(p) !== clean)
+        : [clean, ...cur.tonightPhrases].slice(0, PHRASE_LIST_LIMIT);
+      latestListsRef.current = { ...cur, tonightPhrases: next };
+      setTonightPhrases(next);
+      scheduleCommit(next, cur.savedCardIds, cur.readCardIds);
+      return !exists;
+    },
+    [scheduleCommit],
+  );
+
+  const toggleSavedCard = useCallback(
+    (cardId: string): boolean => {
+      const clean = cardId.trim();
+      if (!clean) return false;
+      const cur = latestListsRef.current;
+      const exists = cur.savedCardIds.includes(clean);
+      const next = exists
+        ? cur.savedCardIds.filter((id) => id !== clean)
+        : [clean, ...cur.savedCardIds].slice(0, CARD_ID_LIMIT);
+      latestListsRef.current = { ...cur, savedCardIds: next };
+      setSavedCardIds(next);
+      scheduleCommit(cur.tonightPhrases, next, cur.readCardIds);
+      return !exists;
+    },
+    [scheduleCommit],
+  );
+
+  const toggleReadCard = useCallback(
+    (cardId: string): boolean => {
+      const clean = cardId.trim();
+      if (!clean) return false;
+      const cur = latestListsRef.current;
+      const exists = cur.readCardIds.includes(clean);
+      const next = exists
+        ? cur.readCardIds.filter((id) => id !== clean)
+        : [clean, ...cur.readCardIds].slice(0, CARD_ID_LIMIT);
+      latestListsRef.current = { ...cur, readCardIds: next };
+      setReadCardIds(next);
+      scheduleCommit(cur.tonightPhrases, cur.savedCardIds, next);
+      return !exists;
+    },
+    [scheduleCommit],
+  );
+
+  const markCardRead = useCallback(
+    (cardId: string) => {
+      const clean = cardId.trim();
+      const cur = latestListsRef.current;
+      if (!clean || cur.readCardIds.includes(clean)) return;
+      const next = [clean, ...cur.readCardIds].slice(0, CARD_ID_LIMIT);
+      latestListsRef.current = { ...cur, readCardIds: next };
+      setReadCardIds(next);
+      scheduleCommit(cur.tonightPhrases, cur.savedCardIds, next);
+    },
+    [scheduleCommit],
+  );
+
+  return {
+    tonightPhrases,
+    savedCardIds,
+    readCardIds,
+    syncStatus,
+    toggleTonightPhrase,
+    toggleSavedCard,
+    toggleReadCard,
+    markCardRead,
+  };
 }

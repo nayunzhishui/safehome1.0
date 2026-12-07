@@ -1017,8 +1017,9 @@ export function isHighRiskTriggered(payload?: {
 }
 
 /* ==========================================================================
-   松动完美工坊云同步（BE-16 · GET/POST /api/perfectionism/state）
-   与小程序 utils/perfectionismFlow.js 同一五键契约，version 乐观锁，409 时返回最新快照供合并重试。
+   松动完美工坊与内容库云同步（BE-16 / P7-02 · GET/POST /api/perfectionism/state）
+   与小程序 utils/perfectionismFlow.js 同一基础五键 + 扩展工坊与内容库收藏契约，
+   version 乐观锁，409 时返回最新快照供合并重试。
    ========================================================================== */
 
 export interface PerfectionismCloudState {
@@ -1027,6 +1028,15 @@ export interface PerfectionismCloudState {
   imperfection_list: Array<Record<string, unknown> | string>;
   repair_records: Array<Record<string, unknown> | string>;
   self_check_grid: Record<string, boolean>;
+  desired_value_weights?: Record<string, number>;
+  pie_snapshots?: Array<Record<string, unknown>>;
+  custom_swaps?: Array<Record<string, unknown>>;
+  tonight_phrases?: Array<Record<string, unknown> | string>;
+  referee_rewrites?: Array<Record<string, unknown>>;
+  cool_down_notes?: Array<Record<string, unknown>>;
+  saved_knowledge_card_ids?: string[];
+  read_knowledge_card_ids?: string[];
+  weekly_plan_anchors?: Record<string, unknown> | Array<unknown>;
 }
 
 export interface PerfectionismSnapshot {
