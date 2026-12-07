@@ -1,4 +1,4 @@
-<view class="weekly-page" role="main" aria-label="本周复盘">
+<view class="weekly-page {{uiThemeClass}}" role="main" aria-label="本周复盘">
   <view class="weekly-tabs" role="tablist" aria-label="复盘周期切换">
     <button
       class="weekly-tab {{activeTab === 'weekly' ? 'weekly-tab--active' : ''}}"
@@ -43,9 +43,14 @@
     <page-state wx:elif="{{errorMessage}}" kind="error" title="周报暂时没有加载成功" description="{{errorMessage}}" action-label="重新加载" bind:action="refreshReport" />
 
     <block wx:else>
+      <view class="journal-folio-bar">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">本周观察手账</text>
+      </view>
+
       <view class="weekly-range">
         <image
-          wx:if="{{!isHighRisk}}"
+          wx:if="{{!isHighRisk && !isMinimalTheme}}"
           class="weekly-range__art"
           src="/assets/art/bamboo-slips.svg"
           mode="aspectFit"
@@ -84,9 +89,14 @@
 
       <view wx:if="{{progressSummary}}" class="weekly-section">
         <p3-section-header title="近 7 天阶段反馈" subtitle="整理近 7 天的记录、测评与练习" />
-        <view class="weekly-progress">
-          <status-pill class="weekly-progress__pill" label="{{progressSummary.statusText}}" tone="{{progressSummary.status === 'low_confidence' ? 'neutral' : 'success'}}" />
-          <text class="weekly-progress__summary">{{progressSummary.summaryText}}</text>
+        <view class="journal-action-plate weekly-progress">
+          <view class="weekly-progress__top">
+            <view class="weekly-progress__copy">
+              <status-pill class="weekly-progress__pill" label="{{progressSummary.statusText}}" tone="{{progressSummary.status === 'low_confidence' ? 'neutral' : 'success'}}" />
+              <text class="weekly-progress__summary">{{progressSummary.summaryText}}</text>
+            </view>
+            <journal-stamp wx:if="{{!isHighRisk}}" text="周复盘" size="sm" tone="celadon" />
+          </view>
           <view class="weekly-progress__next-row">
             <text class="weekly-progress__next">下一步：{{progressSummary.nextAction}}</text>
             <button wx:if="{{!isHighRisk}}" class="weekly-progress__cta" bindtap="openNextPractice">去试一步 ›</button>
@@ -184,6 +194,8 @@
             wx:for="{{practicePairs}}"
             wx:key="key"
             class="weekly-pair {{index < practicePairs.length - 1 ? 'weekly-row--divided' : ''}}"
+            role="button"
+            aria-label="查看练习卡 {{item.title}}"
             data-card-id="{{item.cardId}}"
             bindtap="openPracticeCard"
           >
@@ -230,12 +242,13 @@
       <next-step-card wx:if="{{!isHighRisk && nextSteps.length}}" items="{{nextSteps}}" />
 
       <text wx:if="{{emptyNotesText}}" class="p3-footnote">{{emptyNotesText}}</text>
-      <text class="p3-footnote">这份复盘只用于自己回看，不是诊断或评价。</text>
 
       <view class="weekly-actions">
         <button class="p3-btn p3-btn--secondary" bindtap="refreshReport">刷新复盘</button>
         <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
       </view>
+
+      <text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>
     </block>
   </block>
 

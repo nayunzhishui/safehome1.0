@@ -1,13 +1,17 @@
-<view wx:if="{{!serviceReady}}" class="detail-page" role="main" aria-label="功能知情说明">
+<view wx:if="{{!serviceReady}}" class="detail-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
   <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
   <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
 </view>
 <block wx:if="{{serviceReady}}">
-<view class="detail-page" role="main" aria-label="支持性测评填写">
+<view class="detail-page {{uiThemeClass}}" role="main" aria-label="支持性测评填写">
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取测一测内容" />
 
   <block wx:elif="{{worksheet}}">
     <view class="detail-head">
+      <view class="journal-folio-bar">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">支持性测评</text>
+      </view>
       <text class="p3-serif-title detail-title" role="heading" aria-level="1">{{worksheet.display_title}}</text>
       <view class="detail-progress-text">
         <text class="detail-progress-text__count">已答 {{answeredCount}} / {{worksheet.questions.length}} 题</text>
@@ -43,7 +47,7 @@
     </view>
 
     <block wx:for="{{worksheet.questions}}" wx:key="id" wx:for-index="qi">
-      <view wx:if="{{viewMode === 'all' || qi === currentIndex}}" id="q-{{qi}}" class="detail-question {{viewMode === 'focus' ? 'focus-card' : ''}} {{missingMap[qi] ? 'detail-question--missing' : ''}}">
+      <view wx:if="{{viewMode === 'all' || qi === currentIndex}}" id="q-{{qi}}" class="journal-slip detail-question {{viewMode === 'focus' ? 'focus-card' : ''}} {{missingMap[qi] ? 'detail-question--missing' : ''}}">
         <view wx:if="{{viewMode === 'focus'}}" class="focus-card__meta">
           <text class="detail-question__num">{{qi + 1}}</text>
           <text class="focus-card__step">第 {{qi + 1}} / {{worksheet.questions.length}} 题{{item.required ? '' : '（选填）'}}</text>
@@ -53,13 +57,15 @@
           <text class="detail-question__prompt">{{item.prompt}}<text wx:if="{{!item.required}}" class="detail-question__optional">（选填）</text></text>
         </view>
         <text wx:if="{{viewMode === 'focus'}}" class="detail-question__prompt focus-card__prompt">{{item.prompt}}</text>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
 
         <view wx:if="{{item.type === 'scale'}}" class="option-row {{item.options.length === 9 ? 'option-row--nine' : ''}}" role="radiogroup" aria-label="第 {{qi + 1}} 题">
           <view
             wx:for="{{item.options}}"
             wx:for-item="opt"
+            wx:for-index="optIdx"
             wx:key="value"
-            class="option-button {{item.answerValue === opt.value ? 'option-button--active' : ''}}"
+            class="option-button {{item.answerValue === opt.value ? 'option-button--active' : ''}} {{item.options.length !== 9 && optIdx > 0 ? 'option-button--divided' : ''}}"
             data-index="{{qi}}"
             data-value="{{opt.value}}"
             data-score="{{opt.score}}"
@@ -96,10 +102,10 @@
       </view>
       <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢；草稿仍在本机，请不要重复点击。</text>
       <button wx:if="{{viewMode === 'all' || remainingCount === 0}}" class="p3-btn p3-btn--primary" bindtap="submitWorksheet" disabled="{{submitting}}">{{submitting ? '保存中...' : (worksheet.isStudentProfile ? '生成阶段性画像' : '保存观察记录')}}</button>
-      <text wx:if="{{worksheet.boundary_notice}}" class="p3-footnote">{{worksheet.boundary_notice}}</text>
+      <text class="journal-colophon">心安处  家庭情绪陪伴手账（{{worksheet.boundary_notice || '仅用于支持性自我观察，不替代专业诊疗'}}）</text>
     </view>
 
-    <view wx:if="{{indexSheetOpen}}" class="p3-sheet-mask" catchtap="closeIndexSheet">
+    <view wx:if="{{indexSheetOpen}}" class="p3-sheet-mask" role="button" aria-label="关闭题号索引卡" catchtap="closeIndexSheet">
       <view class="p3-sheet" catchtap="noop" role="dialog" aria-label="题号索引卡">
         <view class="p3-sheet__handle" aria-hidden="true"></view>
         <view class="p3-sheet__head">

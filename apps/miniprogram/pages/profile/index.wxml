@@ -1,26 +1,34 @@
-<view class="profile-page" role="main" aria-label="档案">
+<view class="profile-page {{uiThemeClass}}" role="main" aria-label="档案">
   <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
-  <view class="profile-hero" style="height: {{hero.height}}px;">
-    <view wx:if="{{hero.offset > 0}}" class="profile-hero__sky" style="height: {{hero.offset}}px;" aria-hidden="true"></view>
-    <image class="profile-hero__art" src="/assets/art/tab-hero.svg" style="top: {{hero.offset}}px;" aria-hidden="true" />
-    <view class="profile-hero__user" style="top: {{hero.top}}px;">
-      <view wx:if="{{loggedIn}}" class="profile-hero__avatar-wrap">
-        <button class="profile-hero__avatar" aria-label="设置头像和昵称" bindtap="openProfileSheet">
-          <image wx:if="{{user.avatarPath}}" class="profile-hero__avatar-image" src="{{user.avatarPath}}" mode="aspectFill" aria-hidden="true" />
-          <p3-icon wx:else name="person" size="30" tone="primary" />
-        </button>
-        <view class="profile-hero__edit-badge" aria-hidden="true">
-          <p3-icon name="pen" size="20" tone="primary" />
+  <view class="profile-hero {{isMinimalTheme ? 'profile-hero--minimal' : 'profile-hero--journal'}}" style="{{isMinimalTheme ? 'height: ' + hero.height + 'px;' : 'padding-top: ' + hero.top + 'px;'}}">
+    <view wx:if="{{isMinimalTheme && hero.offset > 0}}" class="profile-hero__sky" style="height: {{hero.offset}}px;" aria-hidden="true"></view>
+    <image wx:if="{{isMinimalTheme}}" class="profile-hero__art" src="/assets/art/tab-hero.svg" style="top: {{hero.offset}}px;" aria-hidden="true" />
+    <image wx:if="{{!isMinimalTheme}}" class="profile-hero__botanical" src="/assets/art/journal-botanical-corner.svg" style="top: {{hero.botanicalTop}}px;" mode="aspectFit" aria-hidden="true" />
+    <view class="profile-hero__inner" style="{{isMinimalTheme ? 'top: ' + hero.top + 'px;' : ''}}">
+      <view wx:if="{{!isMinimalTheme}}" class="journal-folio-bar profile-hero__folio">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">家庭情绪档案</text>
+      </view>
+      <view class="profile-hero__user">
+        <view wx:if="{{loggedIn}}" class="profile-hero__avatar-wrap">
+          <button class="profile-hero__avatar" aria-label="设置头像和昵称" bindtap="openProfileSheet">
+            <image wx:if="{{user.avatarPath}}" class="profile-hero__avatar-image" src="{{user.avatarPath}}" mode="aspectFill" aria-hidden="true" />
+            <p3-icon wx:else name="person" size="30" tone="primary" />
+          </button>
+          <view class="profile-hero__edit-badge" aria-hidden="true">
+            <p3-icon name="pen" size="20" tone="primary" />
+          </view>
+        </view>
+        <view wx:else class="profile-hero__avatar" aria-hidden="true">
+          <p3-icon name="person" size="30" tone="primary" />
+        </view>
+        <view class="profile-hero__copy">
+          <text class="profile-hero__name" role="heading" aria-level="1">{{user.nickname}}</text>
+          <text class="profile-hero__meta">{{user.metaText}}</text>
         </view>
       </view>
-      <view wx:else class="profile-hero__avatar" aria-hidden="true">
-        <p3-icon name="person" size="30" tone="primary" />
-      </view>
-      <view class="profile-hero__copy">
-        <text class="profile-hero__name" role="heading" aria-level="1">{{user.nickname}}</text>
-        <text class="profile-hero__meta">{{user.metaText}}</text>
-      </view>
     </view>
+    <view wx:if="{{!isMinimalTheme}}" class="profile-hero__rule" aria-hidden="true"></view>
   </view>
 
   <view class="profile-content">
@@ -39,7 +47,7 @@
       >撤销注销申请</button>
     </view>
 
-    <view wx:if="{{dataClaim}}" class="p3-card profile-claim" aria-label="找回本机试用记录">
+    <view wx:if="{{dataClaim}}" class="journal-slip profile-claim" aria-label="找回本机试用记录">
       <status-pill label="可找回" tone="success" />
       <text class="profile-account__title">把本机试用记录放进当前账号</text>
       <text class="profile-account__body">找到 {{dataClaim.total_records}} 条本机试用记录。确认后，测评、日记和练习记录会归到当前账号；暂不处理也不会删除。</text>
@@ -53,7 +61,7 @@
       </view>
     </view>
 
-    <view wx:if="{{!loggedIn}}" class="p3-card profile-account" aria-label="登录">
+    <view wx:if="{{!loggedIn}}" class="journal-slip profile-account" aria-label="登录">
       <text class="profile-account__title">登录后保存你的记录</text>
       <text class="profile-account__body">记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
       <view class="profile-account__actions">
@@ -62,56 +70,81 @@
       </view>
     </view>
 
-    <view class="p3-card profile-pattern" aria-label="个人养育压力模式图谱进度">
+    <view class="journal-action-plate profile-pattern" aria-label="个人养育压力模式图谱进度">
       <view class="profile-pattern__head">
         <text class="profile-pattern__title">个人养育压力模式图谱</text>
         <status-pill label="{{patternProgress.stageLabel}}" tone="info" />
       </view>
       <text class="profile-pattern__summary">{{patternProgress.summaryText}}</text>
+      <view class="profile-pattern__divider" aria-hidden="true"></view>
       <view class="profile-pattern__track" aria-hidden="true">
         <view class="profile-pattern__fill" style="width: {{patternProgress.percent}}%;"></view>
       </view>
-      <button class="p3-btn p3-btn--secondary" bindtap="openPatternMap">查看图谱与本周复盘</button>
+      <button class="p3-btn p3-btn--secondary profile-pattern__cta" bindtap="openPatternMap">查看图谱与本周复盘</button>
     </view>
 
-    <!-- 我的记录与档案（提至模式图谱紧下方） / 紧急现实帮助 / 设置与说明 -->
-    <view wx:for="{{entryGroups}}" wx:for-item="group" wx:key="key" class="profile-section">
-      <p3-section-header title="{{group.title}}" subtitle="{{group.subtitle || ''}}" />
-      <view class="p3-group {{group.tone === 'warm' ? 'p3-group--warm' : ''}}">
-        <button
-          wx:for="{{group.entries}}"
-          wx:key="title"
-          class="profile-row"
-          aria-label="{{item.title}}{{item.subtitle ? '，' + item.subtitle : ''}}"
-          data-group="{{group.key}}"
-          data-index="{{index}}"
-          bindtap="openEntry"
-        >
-          <view class="profile-list-row {{group.tone === 'warm' ? 'profile-list-row--warm' : ''}}">
-            <view class="profile-list-row__main">
-              <view wx:if="{{item.icon}}" class="profile-list-row__icon" aria-hidden="true">
-                <p3-icon name="{{item.icon}}" size="20" tone="primary" />
-              </view>
-              <view class="profile-list-row__text">
-                <text class="profile-list-row__title">{{item.title}}</text>
-                <text wx:if="{{group.showSubtitles && item.subtitle}}" class="profile-list-row__subtitle">{{item.subtitle}}</text>
-              </view>
-              <view wx:if="{{item.isMessages && unreadMessagesCount > 0}}" class="profile-unread-badge" aria-label="{{unreadMessagesCount}} 条未读消息">
-                <view class="profile-unread-badge__dot" aria-hidden="true"></view>
-                <text class="profile-unread-badge__num">{{unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}}</text>
-              </view>
-              <view class="profile-list-row__chevron" aria-hidden="true">
-                <p3-icon name="chevron-right" size="18" tone="{{group.tone === 'warm' ? 'warm' : 'muted'}}" />
-              </view>
-            </view>
-            <view wx:if="{{index < group.entries.length - 1}}" class="profile-list-row__divider"></view>
+    <!-- 我的记录与档案 / 支持与陪伴 / 紧急现实帮助 / 界面风格 / 设置与说明 -->
+    <block wx:for="{{entryGroups}}" wx:for-item="group" wx:key="key">
+      <view wx:if="{{group.key === 'settingsEntries'}}" class="profile-section" aria-label="界面风格">
+        <p3-section-header title="界面风格" subtitle="随时切换两版界面，功能完全一致" />
+        <view class="journal-slip profile-theme-card">
+          <view class="profile-theme-switch" role="radiogroup" aria-label="界面风格切换">
+            <button
+              class="profile-theme-pill {{!isMinimalTheme ? 'profile-theme-pill--active' : ''}}"
+              role="radio"
+              aria-checked="{{!isMinimalTheme}}"
+              data-theme="journal"
+              bindtap="onSelectUiTheme"
+            >博物馆手账风</button>
+            <button
+              class="profile-theme-pill {{isMinimalTheme ? 'profile-theme-pill--active' : ''}}"
+              role="radio"
+              aria-checked="{{isMinimalTheme}}"
+              data-theme="minimal"
+              bindtap="onSelectUiTheme"
+            >简洁清雅版</button>
           </view>
-        </button>
+        </view>
       </view>
-    </view>
+
+      <view class="profile-section">
+        <p3-section-header title="{{group.title}}" subtitle="{{group.subtitle || ''}}" />
+        <view class="p3-group profile-group {{group.tone === 'warm' ? 'p3-group--warm' : ''}}">
+          <button
+            wx:for="{{group.entries}}"
+            wx:key="title"
+            class="profile-row"
+            aria-label="{{item.title}}{{item.subtitle ? '，' + item.subtitle : ''}}"
+            data-group="{{group.key}}"
+            data-index="{{index}}"
+            bindtap="openEntry"
+          >
+            <view class="profile-list-row {{group.tone === 'warm' ? 'profile-list-row--warm' : ''}}">
+              <view class="profile-list-row__main">
+                <view wx:if="{{item.icon}}" class="profile-list-row__icon" aria-hidden="true">
+                  <p3-icon name="{{item.icon}}" size="20" tone="primary" />
+                </view>
+                <view class="profile-list-row__text">
+                  <text class="profile-list-row__title">{{item.title}}</text>
+                  <text wx:if="{{group.showSubtitles && item.subtitle}}" class="profile-list-row__subtitle">{{item.subtitle}}</text>
+                </view>
+                <view wx:if="{{item.isMessages && unreadMessagesCount > 0}}" class="profile-unread-badge" aria-label="{{unreadMessagesCount}} 条未读消息">
+                  <view class="profile-unread-badge__dot" aria-hidden="true"></view>
+                  <text class="profile-unread-badge__num">{{unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}}</text>
+                </view>
+                <view class="profile-list-row__chevron" aria-hidden="true">
+                  <p3-icon name="chevron-right" size="18" tone="{{group.tone === 'warm' ? 'warm' : 'muted'}}" />
+                </view>
+              </view>
+              <view wx:if="{{index < group.entries.length - 1}}" class="profile-list-row__divider"></view>
+            </view>
+          </button>
+        </view>
+      </view>
+    </block>
 
     <view wx:if="{{isStaff}}" class="profile-section" aria-label="研究者与督导工作台">
-      <view class="p3-group">
+      <view class="p3-group profile-group">
         <button class="profile-row" aria-label="打开研究者与督导工作台" bindtap="openStaffWorkbench">
           <view class="profile-list-row">
             <view class="profile-list-row__main">
@@ -127,7 +160,7 @@
     <!-- 孤立沉底的账号管理区：登录方式与退出登录（避免阻挡档案日常入口） -->
     <view wx:if="{{loggedIn}}" class="profile-section" aria-label="账号管理">
       <p3-section-header title="账号管理" subtitle="管理登录方式或安全退出当前设备" />
-      <view class="p3-card profile-account">
+      <view class="journal-slip profile-account">
         <text class="profile-account__subhead">{{identityStatus ? '已连接的登录方式' : '账号已连接'}}</text>
         <text wx:if="{{!identityStatus}}" class="profile-account__body">你的记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>
         <block wx:else>
@@ -150,6 +183,8 @@
         <button class="p3-btn p3-btn--secondary profile-account__logout" bindtap="doLogout" loading="{{logoutBusy}}" disabled="{{logoutBusy}}">退出登录</button>
       </view>
     </view>
+
+    <text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
   </view>
 
   <wechat-profile-sheet visible="{{profileSheetVisible}}" user-id="{{profileSheetUserId}}" context="edit" bind:done="onProfileSheetDone" />

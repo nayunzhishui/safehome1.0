@@ -2,6 +2,7 @@ const { createSafeHomeApi } = require("../../services/api");
 const { formatTime } = require("../../utils/chart");
 const { buildTrendPoints, drawThermometerRibbon } = require("../../utils/thermometer-curve");
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -34,6 +35,7 @@ const todayKey = () => {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     date: todayKey(), intensityLevel: 5, intensityPercent: 50, intensityTone: "mid", semanticLabel: LABELS[5],
     quickEmotions: QUICK, showDetails: false, detailsTouched: false,
     valenceLevel: 5, arousalLevel: 5, controlLevel: 5, emotionLabel: "", briefText: "",
@@ -46,6 +48,7 @@ Page({
   },
   onLoad(options = {}) {
     this._disposed = false;
+    this.setData({ uiThemeClass: getUiThemeClass() });
     const init = Number(options.intensity);
     const start = init >= 1 && init <= 10 ? init : this.data.intensityLevel;
     if (!requireLogin({
@@ -56,6 +59,7 @@ Page({
     this.syncIntensityVisual(start);
     this.loadTrend();
   },
+  onShow() { this.setData({ uiThemeClass: getUiThemeClass() }); },
   onReady() { this.drawTrendCanvas(); },
   onUnload() { this._disposed = true; this._dayLoadId = (this._dayLoadId || 0) + 1; },
   loadAnchors() {

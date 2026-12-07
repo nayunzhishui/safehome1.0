@@ -1,14 +1,18 @@
-<view class="result-page" role="main" aria-label="支持性测评结果">
+<view class="result-page {{uiThemeClass}}" role="main" aria-label="支持性测评结果">
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取结果" />
 
   <block wx:elif="{{result}}">
-    <view class="result-hero {{highRisk ? 'result-hero--plain' : ''}}">
+    <view class="{{highRisk ? 'result-hero result-hero--plain' : 'journal-action-plate result-hero'}}">
+      <view class="journal-folio-bar result-hero__folio">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">测评观察回执</text>
+      </view>
       <view class="result-hero__top">
         <view class="result-hero__title-col">
           <text class="p3-serif-title result-title" role="heading" aria-level="1">{{result.worksheet_title}}</text>
           <text wx:if="{{resultMetaText}}" class="result-meta">{{resultMetaText}}</text>
         </view>
-        <image wx:if="{{!highRisk}}" class="result-hero__stamp" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
+        <journal-stamp wx:if="{{!highRisk}}" text="已记录" size="sm" tone="celadon" />
       </view>
       <view wx:if="{{!highRisk && coreObservation}}" class="result-hero__obs">
         <text class="result-hero__obs-label">一句话核心观察</text>
@@ -156,6 +160,9 @@
           wx:for="{{scaleVisualization.composites}}"
           wx:key="key"
           class="dimension-row dimension-row--composite {{index < scaleVisualization.composites.length - 1 ? 'dimension-row--divided' : ''}}"
+          role="button"
+          aria-label="展开或收起 {{item.label}} 维度说明"
+          aria-expanded="{{expandedDimMap[item.key] ? true : false}}"
           data-key="{{item.key}}"
           bindtap="toggleDimension"
         >
@@ -198,6 +205,7 @@
           wx:key="key"
           class="dimension-row {{index < scaleVisualization.dimensions.length - 1 ? 'dimension-row--divided' : ''}}"
           role="button"
+          aria-label="展开或收起 {{item.label}} 维度说明"
           aria-expanded="{{expandedDimMap[item.key] ? true : false}}"
           data-key="{{item.key}}"
           bindtap="toggleDimension"
@@ -270,7 +278,7 @@
       </view>
     </view>
 
-    <view wx:if="{{trainingRecommendation}}" class="p3-card result-recommend" aria-label="推荐训练卡">
+    <view wx:if="{{trainingRecommendation}}" class="journal-slip result-recommend" aria-label="推荐训练卡">
       <text class="result-recommend__kicker">推荐训练卡（点任意一张即可直接练习）</text>
       <text wx:if="{{trainingRecommendation.todaySuggestion}}" class="result-recommend__today">{{trainingRecommendation.todaySuggestion}}</text>
       <view class="result-recommend__cards">
@@ -300,6 +308,7 @@
         <view class="p3-boundary__rule" aria-hidden="true"></view>
         <text class="result-footer__text">{{unifiedBoundaryText}}</text>
       </view>
+      <text class="journal-colophon">心安处  家庭情绪陪伴手账（阶段性自我观察回执，不替代专业诊疗）</text>
     </view>
   </block>
 

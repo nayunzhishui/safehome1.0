@@ -1,10 +1,19 @@
-<view wx:if="{{!serviceReady}}" class="diary-page" role="main" aria-label="功能知情说明">
+<view wx:if="{{!serviceReady}}" class="diary-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
   <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
   <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
 </view>
 <block wx:if="{{serviceReady}}">
-<view class="diary-page" role="main" aria-label="记一件事">
-  <view class="p3-segment" role="tablist" aria-label="记录方式">
+<view class="diary-page {{uiThemeClass}}" role="main" aria-label="记一件事">
+  <view class="journal-folio-bar diary-folio">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">情绪手账 | {{dateAnchorText}}</text>
+    <button class="diary-folio__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">
+      <p3-icon name="pen" size="20" tone="primary" />
+      <text>写法小例</text>
+    </button>
+  </view>
+
+  <view class="p3-segment diary-segment" role="tablist" aria-label="记录方式">
     <button
       class="p3-segment__item {{entryMode === 'free' ? 'p3-segment__item--active' : ''}}"
       role="tab"
@@ -21,86 +30,79 @@
     >按六步拆开</button>
   </view>
 
-  <view class="diary-masthead">
-    <view class="diary-masthead__date">
-      <p3-icon name="leaf" size="20" tone="primary" />
-      <text class="diary-masthead__text">{{dateAnchorText}}</text>
-    </view>
-    <button class="diary-masthead__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">
-      <p3-icon name="pen" size="20" tone="primary" />
-      <text>写法小例</text>
-    </button>
-  </view>
-
   <!-- 模式二：按六步拆开 -->
   <block wx:if="{{entryMode === 'six_step'}}">
-    <view class="diary-six-thermo">
-      <text class="p3-item-title">此刻有多着急</text>
-      <view class="diary-slider">
-        <text class="diary-slider__label">{{parentIntensitySet ? parentIntensity + ' / 10' : '拖动滑条选强度'}}</text>
-        <p3-intensity-slider min="0" max="10" value="{{parentIntensity}}" aria-label="此刻有多着急" bind:change="onParentIntensityChange" />
+    <view class="journal-slip diary-slip">
+      <view class="diary-six-thermo">
+        <text class="p3-item-title diary-slip__title">此刻有多着急</text>
+        <view class="diary-slider">
+          <text class="diary-slider__label">{{parentIntensitySet ? parentIntensity + ' / 10' : '拖动滑条选强度'}}</text>
+          <p3-intensity-slider min="0" max="10" value="{{parentIntensity}}" aria-label="此刻有多着急" bind:change="onParentIntensityChange" />
+        </view>
+        <text class="p3-meta">到 8 分时，会先给你一张稳一稳的卡。</text>
+        <view wx:if="{{parentIntensitySet && parentIntensity >= 8}}" class="p3-notice p3-notice--warm">
+          <text class="p3-notice__title">此刻情绪已经偏高</text>
+          <text class="p3-notice__body">先不急着分析，可以先稳一稳呼吸再回来写。</text>
+          <button class="p3-btn p3-btn--quiet diary-six-calm-link" bindtap="openQuickCalmSupport">先去稳一稳</button>
+        </view>
       </view>
-      <text class="p3-meta">到 8 分时，会先给你一张稳一稳的卡。</text>
-      <view wx:if="{{parentIntensitySet && parentIntensity >= 8}}" class="p3-notice p3-notice--warm">
-        <text class="p3-notice__title">此刻情绪已经偏高</text>
-        <text class="p3-notice__body">先不急着分析，可以先稳一稳呼吸再回来写。</text>
-        <button class="p3-btn p3-btn--quiet diary-six-calm-link" bindtap="openQuickCalmSupport">先去稳一稳</button>
-      </view>
-    </view>
-
-    <view class="p3-field">
-      <text class="p3-field__label">发生了什么</text>
-      <textarea
-        class="diary-letter-input"
-        aria-label="发生了什么"
-        placeholder-class="p3-field__placeholder"
-        value="{{eventDescription}}"
-        placeholder="例如：晚饭后八点多，语文练笔还差最后一段，孩子趴在书桌前一直转笔发呆。"
-        bindinput="onTextInput"
-        data-key="eventDescription"
-      />
-      <text class="diary-privacy-hint">请不要填写姓名、学校、电话等可识别身份的信息。</text>
-    </view>
-
-    <view class="p3-field">
-      <text class="p3-field__label">当时脑子里冒出的那句话</text>
-      <input
-        class="diary-line-input"
-        aria-label="当时脑子里冒出的那句话"
-        placeholder-class="p3-field__placeholder"
-        value="{{automaticThought}}"
-        placeholder="例如：我都说到这份上了，他怎么还这样。"
-        bindinput="onTextInput"
-        data-key="automaticThought"
-      />
-    </view>
-
-    <view class="diary-six-body">
-      <text class="p3-item-title">身体有什么感觉</text>
-      <view class="diary-chips" role="group" aria-label="身体有什么感觉">
-        <button
-          wx:for="{{sixStepBodyChips}}"
-          wx:key="word"
-          class="p3-chip {{item.selected ? 'p3-chip--selected' : ''}}"
-          role="checkbox"
-          aria-checked="{{item.selected}}"
-          data-word="{{item.word}}"
-          bindtap="toggleBody"
-        >{{item.word}}</button>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+      <view class="p3-field">
+        <text class="p3-field__label">发生了什么</text>
+        <textarea
+          class="diary-letter-input journal-ruled-surface"
+          aria-label="发生了什么"
+          placeholder-class="p3-field__placeholder"
+          value="{{eventDescription}}"
+          placeholder="例如：晚饭后八点多，语文练笔还差最后一段，孩子趴在书桌前一直转笔发呆。"
+          bindinput="onTextInput"
+          data-key="eventDescription"
+        />
+        <text class="diary-privacy-hint">请不要填写姓名、学校、电话等可识别身份的信息。</text>
       </view>
     </view>
 
-    <view class="p3-field">
-      <text class="p3-field__label">你接下来做了什么</text>
-      <input
-        class="diary-line-input"
-        aria-label="你接下来做了什么"
-        placeholder-class="p3-field__placeholder"
-        value="{{behavior}}"
-        placeholder="例如：嗓门一下子提高，催了两遍。"
-        bindinput="onTextInput"
-        data-key="behavior"
-      />
+    <view class="journal-slip diary-slip">
+      <view class="p3-field">
+        <text class="p3-field__label">当时脑子里冒出的那句话</text>
+        <input
+          class="diary-line-input"
+          aria-label="当时脑子里冒出的那句话"
+          placeholder-class="p3-field__placeholder"
+          value="{{automaticThought}}"
+          placeholder="例如：我都说到这份上了，他怎么还这样。"
+          bindinput="onTextInput"
+          data-key="automaticThought"
+        />
+      </view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+      <view class="diary-six-body">
+        <text class="p3-item-title diary-slip__title">身体有什么感觉</text>
+        <view class="diary-chips" role="group" aria-label="身体有什么感觉">
+          <button
+            wx:for="{{sixStepBodyChips}}"
+            wx:key="word"
+            class="p3-chip {{item.selected ? 'p3-chip--selected' : ''}}"
+            role="checkbox"
+            aria-checked="{{item.selected}}"
+            data-word="{{item.word}}"
+            bindtap="toggleBody"
+          >{{item.word}}</button>
+        </view>
+      </view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+      <view class="p3-field">
+        <text class="p3-field__label">你接下来做了什么</text>
+        <input
+          class="diary-line-input"
+          aria-label="你接下来做了什么"
+          placeholder-class="p3-field__placeholder"
+          value="{{behavior}}"
+          placeholder="例如：嗓门一下子提高，催了两遍。"
+          bindinput="onTextInput"
+          data-key="behavior"
+        />
+      </view>
     </view>
 
     <view class="diary-six-more">
@@ -137,7 +139,7 @@
   <block wx:else>
     <status-pill wx:if="{{goalId}}" class="diary-goal" label="已关联本周小目标" tone="success" />
 
-    <view class="diary-section">
+    <view class="journal-slip diary-section">
       <p3-section-header title="发生了什么" />
       <view class="diary-chips" role="radiogroup" aria-label="场景">
         <button
@@ -158,14 +160,15 @@
       <view wx:if="{{showCustomScene || customScene}}" class="p3-field">
         <input class="diary-line-input" aria-label="其他场景" placeholder-class="p3-field__placeholder" value="{{customScene}}" placeholder="写一个刚才的场景，例如：兴趣班接送" bindinput="onTextInput" data-key="customScene" />
       </view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <view class="p3-field">
         <text class="p3-field__label">具体经过</text>
-        <textarea class="diary-letter-input" aria-label="具体经过" placeholder-class="p3-field__placeholder" value="{{eventDescription}}" placeholder="写一个具体片段就可以，比如刚才说了哪句话、看见了什么画面。" bindinput="onTextInput" data-key="eventDescription" />
+        <textarea class="diary-letter-input journal-ruled-surface" aria-label="具体经过" placeholder-class="p3-field__placeholder" value="{{eventDescription}}" placeholder="写一个具体片段就可以，比如刚才说了哪句话、看见了什么画面。" bindinput="onTextInput" data-key="eventDescription" />
         <text class="diary-privacy-hint">记录仅自己可见，请不要填写姓名、学校、电话等可识别身份的信息。</text>
       </view>
     </view>
 
-    <view class="diary-section">
+    <view class="journal-slip diary-section">
       <p3-section-header title="我当时的情绪" subtitle="最多选 {{maxSelected}} 个，先选的算主要情绪" />
       <view class="diary-chips" role="group" aria-label="高频情绪词">
         <button
@@ -234,6 +237,7 @@
         </view>
       </view>
 
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <view class="diary-slider">
         <text class="diary-slider__label">{{parentEmotions.length ? '“' + parentEmotions[0].word + '”有多强' : '主要情绪有多强'}}：{{parentIntensitySet ? parentIntensity + ' / 10' : '拖动或点一下'}}</text>
         <p3-intensity-slider min="0" max="10" value="{{parentIntensity}}" aria-label="我的主要情绪强度" bind:change="onParentIntensityChange" />
@@ -389,7 +393,9 @@
     bind:secondaryaction="resetForAnotherDiary"
   />
 
-  <view wx:if="{{guideDrawerOpen}}" class="p3-sheet-mask" catchtap="closeGuideDrawer">
+  <text class="journal-colophon">心安处  家庭情绪陪伴手账（记录仅自己可见，不替代专业诊疗）</text>
+
+  <view wx:if="{{guideDrawerOpen}}" class="p3-sheet-mask" role="button" aria-label="关闭写法小例" catchtap="closeGuideDrawer">
     <view class="p3-sheet p3-sheet--paper" catchtap="noop" role="dialog" aria-label="写法小例">
       <view class="p3-sheet__handle" aria-hidden="true"></view>
       <view class="p3-sheet__head">

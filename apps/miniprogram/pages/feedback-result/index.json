@@ -2,6 +2,7 @@
   "navigationBarTitleText": "本次反馈",
   "usingComponents": {
     "feedback-rating": "/components/feedback-rating/index",
+    "journal-stamp": "/components/journal-stamp/index",
     "page-state": "/components/page-state/index",
     "p3-section-header": "/components/p3-section-header/index",
     "p3-group-row": "/components/p3-group-row/index"

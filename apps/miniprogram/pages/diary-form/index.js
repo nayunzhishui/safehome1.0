@@ -5,6 +5,7 @@ const { createResilientForm } = require("../../utils/resilientForm");
 const emotionEntry = require("../../utils/emotion-entry");
 const { saveLatestThought } = require("../../utils/perfectionismFlow");
 const { getPageGuide, evaluateWritingAndBuildFeedback, buildLocalSafetyGuidance } = require("../../utils/companionGuides");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -37,6 +38,7 @@ Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
   returnToPrivacyHome() { switchTabSafe("/pages/home/index"); },
   data: {
+    uiThemeClass: getUiThemeClass(),
     serviceReady: false, entryMode: "free", dateAnchorText: todayAnchor(), guideDrawerOpen: false,
     showCustomScene: false, showFullParentVocab: false, showChildSection: false, showBodySection: false,
     sixStepBodyChips: decSixBody([]), sceneOptions, categoryLabels: emotionEntry.customCategoryLabels(),
@@ -51,7 +53,11 @@ Page({
     showMoreFields: false, errorMessage: "", saveStatus: "尚未填写", draftRestored: false, slowSubmitting: false,
     guideStrip: getPageGuide("diary_free"), instantFeedbackMode: "", crisisGuidance: {}, qualityCheck: {}, instantFeedback: {}, submittedDiaryId: "",
   },
-  onLoad(options = {}) { return beginServiceEntry(this, api, "diary", options, "/pages/diary-form/index"); },
+  onLoad(options = {}) {
+    this.setData({ uiThemeClass: getUiThemeClass() });
+    return beginServiceEntry(this, api, "diary", options, "/pages/diary-form/index");
+  },
+  onShow() { this.setData({ uiThemeClass: getUiThemeClass() }); },
   loadAfterConsent(options = {}) {
     const goalId = options && options.goal_id ? safeDecode(options.goal_id) : "";
     const pi = options && options.intensity !== undefined ? Number(options.intensity) : NaN;

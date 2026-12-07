@@ -2,6 +2,7 @@
   "navigationBarTitleText": "测一测结果",
   "usingComponents": {
     "companion-guide-strip": "/components/companion-guide-strip/index",
+    "journal-stamp": "/components/journal-stamp/index",
     "page-state": "/components/page-state/index",
     "status-pill": "/components/status-pill/index",
     "p3-icon": "/components/p3-icon/index",

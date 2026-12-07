@@ -2,6 +2,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { getAuthUser, isLoggedIn, logout, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { navMetrics, FIGMA_NAV_BOTTOM } = require("../../utils/nav-metrics");
+const { getUiTheme, getUiThemeClass, setUiTheme, THEME_JOURNAL, THEME_MINIMAL } = require("../../utils/uiTheme");
 const { localDisplayIdentity } = require("../../utils/wechatProfile");
 
 const api = createSafeHomeApi();
@@ -114,6 +115,7 @@ function heroLayout() {
   return {
     offset: Math.max(0, Math.round(nav.offset)),
     top: Math.round(nav.navBottom + 8),
+    botanicalTop: Math.max(0, Math.round(nav.navBottom - 10)),
     height: Math.round(nav.navBottom + 196 - FIGMA_NAV_BOTTOM),
   };
 }
@@ -173,7 +175,10 @@ const DEFAULT_USER = {
 
 Page({
   data: {
-    hero: { offset: 0, top: 96, height: 196 },
+    uiTheme: getUiTheme(),
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+    hero: { offset: 0, top: 96, botanicalTop: 80, height: 196 },
     statusBarHeight: 44,
     scrolled: false,
     user: DEFAULT_USER,
@@ -197,7 +202,11 @@ Page({
   onLoad() {
     this._consentDisposed = false;
     const nav = navMetrics();
+    const uiTheme = getUiTheme();
     this.setData({
+      uiTheme,
+      uiThemeClass: getUiThemeClass(uiTheme),
+      isMinimalTheme: uiTheme === THEME_MINIMAL,
       hero: heroLayout(),
       statusBarHeight: Math.round(nav.statusBar),
     });
@@ -212,6 +221,12 @@ Page({
 
   onShow() {
     this._hidden = false;
+    const uiTheme = getUiTheme();
+    this.setData({
+      uiTheme,
+      uiThemeClass: getUiThemeClass(uiTheme),
+      isMinimalTheme: uiTheme === THEME_MINIMAL,
+    });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({
         stats: null,
@@ -307,6 +322,25 @@ Page({
         dataClaim,
         identityStatus,
         selfDelete,
+      });
+    }
+  },
+
+  onSelectUiTheme(event) {
+    const requested = event && event.currentTarget && event.currentTarget.dataset
+      ? event.currentTarget.dataset.theme
+      : THEME_JOURNAL;
+    const resolved = setUiTheme(requested);
+    const isMinimalTheme = resolved === THEME_MINIMAL;
+    this.setData({
+      uiTheme: resolved,
+      uiThemeClass: getUiThemeClass(resolved),
+      isMinimalTheme,
+    });
+    if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+      wx.showToast({
+        title: isMinimalTheme ? "已切换为简洁清雅版" : "已切换为博物馆手账风",
+        icon: "none",
       });
     }
   },

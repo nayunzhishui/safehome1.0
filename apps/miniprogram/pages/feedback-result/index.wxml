@@ -1,4 +1,4 @@
-<view class="feedback-page" role="main" aria-label="支持性反馈">
+<view class="feedback-page {{uiThemeClass}}" role="main" aria-label="支持性反馈">
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理这次回信" />
 
   <page-state wx:elif="{{errorMessage}}" kind="error" title="反馈暂时没有生成" description="{{errorMessage}}" action-label="{{missingDiaryId ? '去记录一次事件' : '重新生成'}}" bind:action="handleFeedbackStateAction" />
@@ -13,18 +13,26 @@
       </view>
     </view>
 
-    <view class="feedback-letter {{isHighRisk ? 'feedback-letter--plain' : ''}}">
+    <view class="journal-slip feedback-letter {{isHighRisk ? 'feedback-letter--plain' : ''}}">
+      <image wx:if="{{!isHighRisk && !isMinimalTheme}}" class="feedback-letter__teacup" src="/assets/art/journal-teacup-steam.svg" mode="aspectFit" aria-hidden="true" />
+      <view class="journal-folio-bar {{!isHighRisk && !isMinimalTheme ? 'feedback-letter__folio--art' : ''}}">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">写后回信</text>
+      </view>
+
       <view wx:if="{{!isHighRisk && emotionBadgeText}}" class="feedback-letter__badge-row">
         <text class="feedback-letter__badge">{{emotionBadgeText}}</text>
       </view>
 
       <view class="feedback-letter__head">
-        <image wx:if="{{!isHighRisk}}" class="feedback-letter__art" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
         <view class="feedback-letter__title-wrap">
-          <text class="feedback-letter__kicker">写后回信</text>
           <text class="feedback-letter__title" role="heading" aria-level="1">先接住这次感受</text>
+          <text wx:if="{{!isHighRisk}}" class="feedback-letter__kicker">慢慢读完，不必急着给今天下结论</text>
         </view>
+        <journal-stamp wx:if="{{!isHighRisk}}" text="已接住" size="sm" tone="celadon" />
       </view>
+
+      <view class="journal-slip__divider" aria-hidden="true"></view>
 
       <text class="feedback-letter__body">{{feedback.supportive_feedback}}</text>
 
@@ -32,9 +40,13 @@
 
       <view wx:if="{{!isHighRisk && nextSayText}}" class="feedback-quote-card">
         <view class="feedback-quote-card__head">
-          <text class="feedback-quote-card__label">下次可以这样说</text>
+          <view class="feedback-quote-card__badge-group">
+            <text class="journal-pill journal-pill--celadon">换说</text>
+            <text class="feedback-quote-card__label">下次可以这样说</text>
+          </view>
           <button class="feedback-quote-card__copy" aria-label="复制这句话" bindtap="copyNextSay">复制这句话</button>
         </view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="feedback-quote-card__text">“{{nextSayText}}”</text>
       </view>
     </view>
@@ -43,7 +55,7 @@
 
     <view wx:if="{{!isHighRisk}}" class="feedback-section">
       <p3-section-header title="互动线索" />
-      <view class="p3-group">
+      <view class="p3-group feedback-group">
         <view wx:for="{{patternCards}}" wx:key="title" class="feedback-clue {{index < patternCards.length - 1 ? 'feedback-clue--divided' : ''}}">
           <text class="feedback-clue__title">{{item.title}}</text>
           <text class="feedback-clue__text">{{item.text}}</text>
@@ -52,20 +64,20 @@
     </view>
 
     <block wx:if="{{canShowTraining}}">
-      <view wx:if="{{trainingRecommendation}}" class="p3-card feedback-today" aria-label="今天先做哪一步">
+      <view wx:if="{{trainingRecommendation}}" class="journal-action-plate feedback-today" aria-label="今天先做哪一步">
         <text class="feedback-today__kicker">今天先做的主练习</text>
         <text class="feedback-today__title">{{recommendedTrainings[0].title || "一个轻量练习"}}</text>
         <text class="feedback-today__body">{{trainingRecommendation.today_suggestion}}</text>
         <text wx:if="{{trainingRecommendation.reason}}" class="feedback-today__reason">推荐理由：{{trainingRecommendation.reason}}</text>
         <button class="p3-btn p3-btn--primary" bindtap="openTrainingCard">开始这个练习</button>
       </view>
-      <view wx:else class="p3-card feedback-today" aria-label="今天先做哪一步">
+      <view wx:else class="journal-slip feedback-today" aria-label="今天先做哪一步">
         <text class="feedback-today__kicker">今天先做</text>
         <text class="feedback-today__body">这次记录暂时没有匹配到具体训练卡，可以先暂停几秒，再说出一个最明显的感受。</text>
       </view>
     </block>
 
-    <view wx:if="{{!isHighRisk}}" class="p3-group" aria-label="也可以选择">
+    <view wx:if="{{!isHighRisk}}" class="p3-group feedback-group" aria-label="也可以选择">
       <button
         wx:for="{{alternativeTrainings}}"
         wx:key="cardId"
@@ -84,6 +96,6 @@
       </button>
     </view>
 
-    <text class="p3-footnote">本次记录与回信已自动保存在「情绪记录」中，可用于日常观察，不替代专业心理评估或诊断。</text>
+    <text class="journal-colophon">心安处  家庭情绪陪伴手账（本次记录与回信已保存在「情绪记录」，不替代专业诊疗）</text>
   </block>
 </view>

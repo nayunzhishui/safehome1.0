@@ -1,5 +1,6 @@
 const { captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { createSafeHomeApi } = require("../../services/api");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -23,6 +24,7 @@ const badgeOf = (ov, hi) => (hi || !ov ? "" : [
 Page({
   onShow() {
     this._hidden = false;
+    this.setData({ uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({ feedback: null, trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "", riskSupportText: "", labelsText: "", nextAction: null, feedbackEvaluation: "", feedbackEvaluationSaving: false, isHighRisk: false, canShowTraining: false });
       this.loadFeedback(this.data.diaryId);
@@ -31,6 +33,7 @@ Page({
   onHide() { this._hidden = true; },
   onUnload() { this._consentDisposed = true; this._hidden = true; },
   data: {
+    uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     diaryId: "", loading: true, errorMessage: "", feedback: null, isHighRisk: false, canShowTraining: true, missingDiaryId: false,
     nextAction: null, labelsText: "", patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "",
     trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], riskSupportText: "", feedbackEvaluation: "", feedbackEvaluationSaving: false,
@@ -38,7 +41,7 @@ Page({
   onLoad(options = {}) {
     this._consentDisposed = false;
     const diaryId = safeDecode((options && options.diary_id) || "");
-    this.setData({ diaryId });
+    this.setData({ diaryId, uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL });
     this.loadFeedback(diaryId);
   },
   async loadFeedback(diaryId) {

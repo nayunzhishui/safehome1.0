@@ -1,4 +1,4 @@
-<view class="p3-page resources-page" role="main" aria-label="紧急帮助说明">
+<view class="p3-page p3-crisis-pure resources-page" role="main" aria-label="紧急帮助说明">
   <view class="resources-head">
     <text class="resources-title" role="heading" aria-level="1">先把人连接上</text>
     <text class="resources-intro" role="note">心安处不判断你是否处于危机，也没有人工值班。紧急时，请直接拨打下面的官方电话，或找能真实到场的人。</text>

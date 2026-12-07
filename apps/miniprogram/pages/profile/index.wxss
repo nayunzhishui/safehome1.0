@@ -1,18 +1,27 @@
-/* Tab 3「档案」：青瓷水彩山水竹影头饰、可编辑头像微标、44rpx 衬线昵称、我的记录与档案置前（7 枚青瓷微图标 + 未读角标）、账号管理沉底。 */
+/* Tab 3「档案」（博物学手账水彩风 V2，兼容简洁清雅版）：单层压花角饰与眉栏、青瓷标本模式图谱卡、双主题实时切换、账号管理沉底。 */
 page {
-  background: var(--p3-paper);
+  background-color: var(--p3-journal-paper);
 }
 
 .profile-page {
   min-height: 100vh;
   padding-bottom: env(safe-area-inset-bottom);
-  background: var(--p3-paper);
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
 .profile-hero {
   position: relative;
   overflow: hidden;
+  box-sizing: border-box;
+  padding: 0 var(--p3-page-x) 28rpx;
+  background: transparent;
+}
+
+.profile-hero--minimal {
+  padding: 0;
   background: var(--p3-paper);
 }
 
@@ -29,16 +38,52 @@ page {
   left: 0;
   width: 100%;
   height: 190px;
-  mix-blend-mode: multiply;
+  opacity: 0.88;
+  pointer-events: none;
 }
 
-.profile-hero__user {
+.profile-hero__botanical {
+  position: absolute;
+  right: -10rpx;
+  width: 256rpx;
+  height: 192rpx;
+  opacity: var(--p3-journal-art-opacity, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.profile-hero__inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.profile-hero--minimal .profile-hero__inner {
   position: absolute;
   left: 48rpx;
   right: 48rpx;
+}
+
+.profile-hero__folio {
+  padding-bottom: 12rpx;
+}
+
+.profile-hero__rule {
+  position: absolute;
+  left: var(--p3-page-x);
+  right: var(--p3-page-x);
+  bottom: 0;
+  height: 1rpx;
+  background: var(--p3-journal-rule);
+  pointer-events: none;
+}
+
+.profile-hero__user {
   display: flex;
   align-items: center;
-  gap: 30rpx;
+  gap: 28rpx;
 }
 
 .profile-hero__avatar-wrap {
@@ -286,9 +331,11 @@ button.profile-hero__avatar {
 }
 
 .profile-pattern {
-  display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 16rpx;
+  padding: 28rpx 30rpx;
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .profile-pattern__head {
@@ -300,23 +347,31 @@ button.profile-hero__avatar {
 
 .profile-pattern__title {
   color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 46rpx;
   font-weight: 500;
 }
 
 .profile-pattern__summary {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   font-variant-numeric: tabular-nums;
 }
 
+.profile-pattern__divider {
+  width: 100%;
+  height: 0;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-celadon-border);
+}
+
 .profile-pattern__track {
   width: 100%;
-  height: 14rpx;
+  height: 12rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-paper-warm);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   overflow: hidden;
 }
 
@@ -324,6 +379,57 @@ button.profile-hero__avatar {
   height: 100%;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
+}
+
+.profile-pattern__cta {
+  background: var(--p3-journal-sheet);
+}
+
+.profile-theme-card {
+  padding: 16rpx;
+  gap: 0;
+}
+
+.profile-theme-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12rpx;
+}
+
+.profile-theme-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
+  color: var(--p3-journal-ink-soft);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.profile-theme-pill--active {
+  border: 2rpx solid var(--p3-primary);
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.profile-group {
+  background: var(--p3-journal-sheet);
+  border-color: var(--p3-journal-rule);
+}
+
+.profile-group.p3-group--warm {
+  background: var(--p3-warm-soft);
+  border-color: var(--p3-warm-line);
 }
 
 .profile-list-row {
@@ -344,8 +450,8 @@ button.profile-hero__avatar {
   width: 64rpx;
   height: 64rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -412,10 +518,10 @@ button.profile-hero__avatar {
 }
 
 .profile-list-row__divider {
-  height: 1rpx;
-  background: var(--p3-hairline);
+  height: 0;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .profile-list-row--warm .profile-list-row__divider {
-  background: var(--p3-warm-line);
+  border-top-color: var(--p3-warm-line);
 }

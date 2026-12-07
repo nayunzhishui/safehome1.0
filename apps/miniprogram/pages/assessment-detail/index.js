@@ -3,6 +3,7 @@ const { beginServiceEntry, finishServiceConsent } = require("../../utils/service
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { createResilientForm } = require("../../utils/resilientForm");
 const { fetchScaleExplainer } = require("../../utils/companionGuides");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -53,12 +54,16 @@ Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
   returnToPrivacyHome() { switchTabSafe("/pages/home/index"); },
   data: {
+    uiThemeClass: getUiThemeClass(),
     serviceReady: false, worksheetId: "", worksheet: null, viewMode: "focus", currentIndex: 0,
     introExpanded: false, indexSheetOpen: false, missingMap: {}, firstMissingIndex: -1, progressPercent: 0,
     loading: true, submitting: false, errorMessage: "", needsLogin: false, saveStatus: "尚未填写",
     draftRestored: false, slowSubmitting: false, answeredCount: 0, remainingCount: 0, guideStrip: null,
   },
-  onLoad(options = {}) { return beginServiceEntry(this, api, "assessment", options, "/pages/assessment-detail/index"); },
+  onLoad(options = {}) {
+    this.setData({ uiThemeClass: getUiThemeClass() });
+    return beginServiceEntry(this, api, "assessment", options, "/pages/assessment-detail/index");
+  },
   loadAfterConsent(options) {
     const worksheetId = safeDecode((options && options.id) || "");
     if (!requireLogin({ redirectUrl: `/pages/assessment-detail/index?id=${encodeURIComponent(worksheetId)}`, message: "请先登录后再填写测评。" })) {
@@ -76,6 +81,7 @@ Page({
   },
   onShow() {
     this._hidden = false;
+    this.setData({ uiThemeClass: getUiThemeClass() });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.pendingDraft = null;
       this.draftController = null;

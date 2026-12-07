@@ -1,5 +1,10 @@
-<view class="thermo-page" role="main" aria-label="情绪温度计">
-  <view class="p3-card thermo-now">
+<view class="thermo-page {{uiThemeClass}}" role="main" aria-label="情绪温度计">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">情绪温度观测 | {{date}}</text>
+  </view>
+
+  <view class="journal-slip thermo-now">
     <view class="thermo-now__head">
       <view class="thermo-now__label-col">
         <text class="thermo-now__title">现在的强度</text>
@@ -25,6 +30,8 @@
       saving="{{savingAnchors}}"
       bind:save="saveAnchors"
     />
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
 
     <view class="thermo-quick-emotions">
       <text class="thermo-quick-emotions__label">此刻更像哪种感受（点选即可）</text>
@@ -118,23 +125,29 @@
     <page-state wx:if="{{loading}}" kind="loading" title="正在读取情绪温度记录" />
     <page-state wx:elif="{{errorMessage}}" kind="error" title="暂时没能完成" description="{{errorMessage}}" action-label="重试读取" bind:action="loadTrend" />
     <view wx:elif="{{trendPoints.length}}" class="thermo-curve-card">
-      <canvas
-        type="2d"
-        id="thermoTrendCanvas"
-        class="thermo-curve__canvas"
-        aria-label="{{rangeTitle}}，共 {{trendPoints.length}} 个观察点，详细记录见下方列表"
-        bindtap="onCanvasTap"
-      ></canvas>
-      <view wx:if="{{selectedPoint}}" class="thermo-selected" aria-live="polite">
-        <view class="thermo-selected__head">
-          <text class="thermo-selected__title">{{selectedPoint.fullLabel}}</text>
-          <text class="thermo-selected__score">{{selectedPoint.displayLevel}}</text>
+      <view class="thermo-curve-card__head">
+        <text class="thermo-curve-card__title">{{rangeTitle}}</text>
+        <text class="thermo-curve-card__meta">共 {{trendPoints.length}} 个观察点</text>
+      </view>
+      <view class="thermo-curve-card__body">
+        <canvas
+          type="2d"
+          id="thermoTrendCanvas"
+          class="thermo-curve__canvas"
+          aria-label="{{rangeTitle}}，共 {{trendPoints.length}} 个观察点，详细记录见下方列表"
+          bindtap="onCanvasTap"
+        ></canvas>
+        <view wx:if="{{selectedPoint}}" class="thermo-selected" aria-live="polite">
+          <view class="thermo-selected__head">
+            <text class="thermo-selected__title">{{selectedPoint.fullLabel}}</text>
+            <text class="thermo-selected__score">{{selectedPoint.displayLevel}}</text>
+          </view>
+          <view wx:if="{{selectedPoint.emotion || selectedPoint.rangeMeta}}" class="thermo-selected__tags">
+            <text wx:if="{{selectedPoint.emotion}}" class="thermo-selected__pill">{{selectedPoint.emotion}}</text>
+            <text wx:if="{{selectedPoint.rangeMeta}}" class="thermo-selected__meta">{{selectedPoint.rangeMeta}}</text>
+          </view>
+          <text class="thermo-selected__body">{{selectedPoint.brief || '这次没有写备注。'}}</text>
         </view>
-        <view wx:if="{{selectedPoint.emotion || selectedPoint.rangeMeta}}" class="thermo-selected__tags">
-          <text wx:if="{{selectedPoint.emotion}}" class="thermo-selected__pill">{{selectedPoint.emotion}}</text>
-          <text wx:if="{{selectedPoint.rangeMeta}}" class="thermo-selected__meta">{{selectedPoint.rangeMeta}}</text>
-        </view>
-        <text class="thermo-selected__body">{{selectedPoint.brief || '这次没有写备注。'}}</text>
       </view>
     </view>
     <page-state wx:else kind="empty" title="{{rangeEmptyHint}}" description="先记录一次，就能看到平滑的情绪温度丝带。" />
@@ -142,11 +155,13 @@
 
   <view wx:if="{{recentRecords.length}}" class="thermo-section">
     <p3-section-header title="{{activeRange === 'today' ? '今天的记录' : '区间内的记录'}}" />
-    <view class="p3-group">
+    <view class="p3-group thermo-group">
       <view
         wx:for="{{recentRecords}}"
         wx:key="id"
         class="thermo-record {{index < recentRecords.length - 1 ? 'thermo-record--divided' : ''}}"
+        role="button"
+        aria-label="查看 {{item.timeLabel}} 强度 {{item.intensity_level}} 分记录"
         data-index="{{index}}"
         bindtap="selectRecordRow"
       >
@@ -163,5 +178,5 @@
     </view>
   </view>
 
-  <text class="p3-footnote">{{boundaryNotice}}</text>
+  <text class="journal-colophon">心安处  家庭情绪陪伴手账（{{boundaryNotice}}）</text>
 </view>

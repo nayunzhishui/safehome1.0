@@ -1,4 +1,4 @@
-<view class="p3-page emergency-page" role="main" aria-label="紧急安全指引">
+<view class="p3-page p3-crisis-pure emergency-page" role="main" aria-label="紧急安全指引">
   <view class="emergency-tabs" role="radiogroup" aria-label="现在更接近哪种情况">
     <button
       wx:for="{{tabs}}"

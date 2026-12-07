@@ -3,6 +3,7 @@ const { createSafeHomeApi } = require("../../services/api");
 const { buildDimensionVisualization } = require("../../utils/assessment-dimension-visualization");
 const { buildEmotionInsightsView } = require("../../utils/emotion-insights-view");
 const { fetchScaleExplainer } = require("../../utils/companionGuides");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -257,6 +258,7 @@ function cacheRec(rec) {
 Page({
   onShow() {
     this._hidden = false;
+    this.setData({ uiThemeClass: getUiThemeClass() });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({ result: null, worksheet: null, profileSummary: null, profilePosition: null, exploratoryAnalysis: null, scaleDimensions: [], scaleVisualization: null, historyCompare: null, expandedDimMap: {}, coreObservation: "", unifiedBoundaryText: "", trainingRecommendation: null, riskSummary: null, highRisk: false, nextSteps: [], sourceNotice: null, totalScoreText: "", recommendedCardsText: "", guideStrip: null });
       this.loadResult();
@@ -265,6 +267,7 @@ Page({
   onHide() { this._hidden = true; },
   onUnload() { this._consentDisposed = true; this._hidden = true; },
   data: {
+    uiThemeClass: getUiThemeClass(),
     resultId: "", worksheetId: "", effectiveWorksheetId: "", result: null, worksheet: null, loading: true, errorMessage: "",
     resultMetaText: "", coreObservation: "", unifiedBoundaryText: "", totalScoreText: "", recommendedCardsText: "",
     profileSummary: null, sourceNotice: null, trainingRecommendation: null, scaleDimensions: [], scaleVisualization: null,
@@ -272,7 +275,11 @@ Page({
   },
   onLoad(options = {}) {
     this._consentDisposed = false;
-    this.setData({ resultId: safeDecode((options && options.id) || ""), worksheetId: safeDecode((options && options.worksheet_id) || "") });
+    this.setData({
+      uiThemeClass: getUiThemeClass(),
+      resultId: safeDecode((options && options.id) || ""),
+      worksheetId: safeDecode((options && options.worksheet_id) || ""),
+    });
     this.loadResult();
   },
   onReady() { this.drawProfilePositionCharts(); this.drawScaleDimensionChart(); this.drawHistoryTrendChart(); },

@@ -2,6 +2,7 @@ const { createSafeHomeApi } = require("../../services/api");
 const { requireLogin, getAuthUser, isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { getPlatform } = require("../../utils/commerce");
 const { buildTrendPoints, drawThermometerRibbon } = require("../../utils/thermometer-curve");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -146,6 +147,8 @@ function formatProgressSummary(summary) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     activeTab: "weekly", // weekly | deep
     loading: true,
     errorMessage: "",
@@ -193,6 +196,7 @@ Page({
 
   onLoad(options = {}) {
     this._disposed = false;
+    this.setData({ uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL });
     this._session = captureAuthSession();
     readSavedSnapshots();
     const rawTab = String((options && options.tab) || "").trim().toLowerCase();
@@ -220,6 +224,7 @@ Page({
   },
 
   onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL });
     if (this._session && isCurrentAuthSession(this._session)) return;
     this._session = captureAuthSession();
     this.setData({

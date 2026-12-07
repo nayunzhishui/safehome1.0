@@ -1,4 +1,9 @@
-<view class="history-page" role="main" aria-label="情绪记录">
+<view class="history-page {{uiThemeClass}}" role="main" aria-label="情绪记录">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">过往手记</text>
+  </view>
+
   <page-state
     wx:if="{{loading}}"
     kind="loading"
@@ -116,9 +121,9 @@
     bind:action="startDiary"
   />
 
-  <text class="p3-footnote">这里只展示已经保存的记录，用于支持性观察，不替代专业诊断。</text>
+  <text class="journal-colophon">心安处  家庭情绪陪伴手账（仅用于支持性自我观察，不替代专业诊断）</text>
 
-  <view wx:if="{{editingRecord}}" class="p3-sheet-mask" catchtap="closeEditSheet">
+  <view wx:if="{{editingRecord}}" class="p3-sheet-mask" role="button" aria-label="关闭编辑抽屉" catchtap="closeEditSheet">
     <view class="p3-sheet" catchtap="noop" role="dialog" aria-label="编辑情绪记录">
       <view class="p3-sheet__handle" aria-hidden="true"></view>
       <view class="p3-sheet__head">

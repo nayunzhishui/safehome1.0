@@ -1,11 +1,16 @@
-<view class="assessment-page" role="main" aria-label="测一测">
-  <view class="assessment-hero">
-    <view class="assessment-hero__copy">
-      <text class="assessment-hero__kicker">支持性自我观察</text>
-      <text class="assessment-hero__title" role="heading" aria-level="1">测一测此刻的状态</text>
-      <text class="assessment-hero__sub">按日常主题分组，不做诊断标签，只帮你看见当下位置。</text>
+<view class="assessment-page {{uiThemeClass}}" role="main" aria-label="测一测">
+  <view class="journal-slip assessment-hero">
+    <view class="journal-folio-bar">
+      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+      <text class="journal-folio-bar__text">支持性自我观察</text>
     </view>
-    <image class="assessment-hero__stamp" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
+    <view class="assessment-hero__main">
+      <view class="assessment-hero__copy">
+        <text class="assessment-hero__title" role="heading" aria-level="1">测一测此刻的状态</text>
+        <text class="assessment-hero__sub">按日常主题分组，不做诊断标签，只帮你看见当下位置。</text>
+      </view>
+      <image wx:if="{{!isMinimalTheme}}" class="assessment-hero__stamp" src="/assets/art/journal-specimen-frame.svg" mode="aspectFit" aria-hidden="true" />
+    </view>
   </view>
 
   <view class="assessment-filters">
@@ -75,9 +80,10 @@
           data-enabled="{{item.is_enabled_for_user}}"
           bindtap="openAssessmentEntry"
         >
-          <text class="starter-card__tag">{{item.topic_label}}</text>
+          <text class="journal-pill journal-pill--celadon starter-card__tag">{{item.topic_label}}</text>
           <text class="starter-card__title">{{item.display_title}}</text>
           <text class="starter-card__scene">{{item.row_scene}}</text>
+          <view class="journal-slip__divider" aria-hidden="true"></view>
           <text class="starter-card__meta">{{item.question_count}} 题 / 约 {{item.estimated_minutes}} 分钟</text>
         </button>
       </view>
@@ -128,5 +134,5 @@
     </view>
   </block>
 
-  <text wx:if="{{boundaryNotice}}" class="p3-footnote">{{boundaryNotice}}</text>
+  <text class="journal-colophon">心安处  家庭情绪陪伴手账（{{boundaryNotice || '仅用于支持性自我观察，不替代专业诊疗'}}）</text>
 </view>

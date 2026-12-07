@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "本周复盘",
   "usingComponents": {
+    "journal-stamp": "/components/journal-stamp/index",
     "page-state": "/components/page-state/index",
     "status-pill": "/components/status-pill/index",
     "p3-section-header": "/components/p3-section-header/index",

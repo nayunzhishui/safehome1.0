@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { assessmentScene } = require("../../utils/assessment-scenes");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 
@@ -248,6 +249,8 @@ function formatRecentResult(item) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     loading: true,
     errorMessage: "",
     boundaryNotice: "",
@@ -273,11 +276,20 @@ Page({
     const requestedAudience = String(options.audience_class || "");
     const activeAudience = AUDIENCE_TABS.some((item) => item.key === requestedAudience) ? requestedAudience : this.data.activeAudience;
     const searchKeyword = safeDecode(options.query || "");
-    this.setData({ activeAudience, searchKeyword });
+    this.setData({
+      uiThemeClass: getUiThemeClass(),
+      isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+      activeAudience,
+      searchKeyword,
+    });
     this.loadAssessments();
   },
 
   onShow() {
+    this.setData({
+      uiThemeClass: getUiThemeClass(),
+      isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+    });
     if (!isLoggedIn() || (this._recentSession && !isCurrentAuthSession(this._recentSession))) {
       this.setData({ recentResults: [] });
     }

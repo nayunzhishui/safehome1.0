@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { displayEmotions } = require("../../utils/emotion-entry");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
@@ -50,6 +51,7 @@ const summarize = (records, active) => {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     loading: true, records: [], visibleRecords: [], monthCount: 0, monthAvgText: "-",
     sceneFilters: ["全部"], activeScene: "全部", errorMessage: "", errorTitle: "", errorKind: "error",
     editingRecord: null, editScene: "", editDescription: "", editIntensity: 5,
@@ -57,12 +59,14 @@ Page({
     editError: "", savingEdit: false,
   },
   onLoad() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
     if (!requireLogin({ redirectUrl: "/pages/diary-history/index", message: "请先登录后再查看情绪记录。" })) return this.setData({ loading: false });
     this._authorized = true;
     this.loadRecords();
   },
   onShow() {
     this._hidden = false;
+    this.setData({ uiThemeClass: getUiThemeClass() });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) { this.setData({ records: [], visibleRecords: [], loading: false }); return this.onLoad(); }
     if (this._authorized && (this._loadedOnce || (this.data.loading && this._readSession))) this.loadRecords();
   },

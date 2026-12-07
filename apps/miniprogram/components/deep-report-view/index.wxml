@@ -10,8 +10,16 @@
     <button class="p3-btn deep-report__cta deep-report__cta--risk" bindtap="onOpenSupport">查看现实支持与求助资源</button>
   </view>
 
+  <view
+    wx:if="{{!((reportView && reportView.showSupportFirst) || (preview && preview.show_support_first) || commerceSuppressed)}}"
+    class="journal-folio-bar"
+  >
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">个人养育压力模式图谱</text>
+  </view>
+
   <!-- 永不清零 3/7 次解锁进度卡 -->
-  <view wx:if="{{previewProgress}}" class="deep-report__progress" aria-label="个人养育压力模式图谱解锁进度">
+  <view wx:if="{{previewProgress}}" class="journal-action-plate deep-report__progress" aria-label="个人养育压力模式图谱解锁进度">
     <view class="deep-report__progress-head">
       <text class="deep-report__progress-title">个人养育压力模式图谱</text>
       <text class="deep-report__stage-tag">{{previewProgress.stageBadge}}</text>
@@ -20,6 +28,7 @@
       <view class="deep-report__progress-fill" style="width: {{previewProgress.percent}}%;"></view>
       <view class="deep-report__progress-mark"></view>
     </view>
+    <view class="deep-report__progress-divider" aria-hidden="true"></view>
     <text class="deep-report__progress-text">{{previewProgress.headline}}</text>
   </view>
 
@@ -198,6 +207,7 @@
   >
     <text class="deep-report__notice">这是你近期的记录回看与模式整理，用来帮自己看清规律，不构成医学判断或疗效证明，也不能代替线下就医。</text>
     <button class="deep-report__support" bindtap="onOpenSupport">遇到紧急情况，查看安全指引 ›</button>
+    <text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
   </view>
 
   <canvas type="2d" id="deepReportShareCanvas" class="deep-report__canvas" style="width:640px;height:{{shareCanvasHeight}}px;" aria-hidden="true"></canvas>
