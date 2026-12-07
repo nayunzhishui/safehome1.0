@@ -15,8 +15,14 @@
     </block>
 
     <block wx:else>
-      <view class="qc__kicker">当下短练习{{cards[index].duration_minutes ? '（约 ' + cards[index].duration_minutes + ' 分钟）' : ''}}</view>
-      <view class="qc__title">{{cards[index].title}}</view>
+      <view class="journal-folio-bar qc__folio">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">当下短练习{{cards[index].duration_minutes ? ' | 约 ' + cards[index].duration_minutes + ' 分钟' : ''}}</text>
+      </view>
+      <view class="qc__header">
+        <text class="qc__title" role="heading" aria-level="2">{{cards[index].title}}</text>
+        <journal-stamp text="{{cards[index].duration_minutes ? cards[index].duration_minutes + '分钟' : '3分钟'}}" size="sm" tone="celadon" />
+      </view>
 
       <block wx:if="{{phase === 'before'}}">
         <view class="qc__ask">先看看现在心里大概在几分，点一下就开始。0 分是平静，10 分是快压不住火。</view>
@@ -68,9 +74,11 @@
         </view>
         <view wx:if="{{cards[index].example}}" class="qc__example">
           <view class="qc__example-head">
+            <text class="journal-pill journal-pill--celadon">换说</text>
             <text class="qc__example-label">嘴边可以这样说</text>
             <button class="qc__copy-btn" bindtap="onCopyExample">复制这句话</button>
           </view>
+          <view class="journal-slip__divider" aria-hidden="true"></view>
           <text class="qc__example-text">“{{cards[index].example}}”</text>
         </view>
         <view wx:if="{{cards[index].stopRule}}" class="qc__stop">{{cards[index].stopRule}}</view>

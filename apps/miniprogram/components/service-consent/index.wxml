@@ -1,5 +1,10 @@
 <view wx:if="{{notice}}" class="consent-shade" catchtouchmove="stop">
   <view class="consent-dialog" role="dialog" aria-modal="true" aria-label="{{notice.title}}">
+    <view class="journal-folio-bar consent-folio" aria-hidden="true">
+      <view class="journal-folio-bar__dash"></view>
+      <text class="journal-folio-bar__text">知情说明 | 安心使用</text>
+    </view>
+
     <view class="consent-head">
       <view class="consent-seal" aria-hidden="true">
         <p3-icon name="shield" size="20" tone="primary" />
@@ -18,7 +23,7 @@
             <text class="consent-point__desc">仅用于保存记录、复盘与支持性练习参考，不作医学诊断或危机值班。</text>
           </view>
         </view>
-        <view class="consent-point" role="listitem">
+        <view class="consent-point consent-point--divided" role="listitem">
           <view class="consent-point__icon" aria-hidden="true">
             <p3-icon name="lock" size="20" tone="primary" />
           </view>
@@ -27,7 +32,7 @@
             <text class="consent-point__desc">仅与你本人登录账号关联，请勿填写他人真实姓名或联系方式。</text>
           </view>
         </view>
-        <view class="consent-point" role="listitem">
+        <view class="consent-point consent-point--divided" role="listitem">
           <view class="consent-point__icon" aria-hidden="true">
             <p3-icon name="slash" size="20" tone="primary" />
           </view>
@@ -53,6 +58,8 @@
 
       <button class="p3-link consent-link" bindtap="privacy">查看隐私与授权管理 ›</button>
     </scroll-view>
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
 
     <checkbox-group class="p3-agreement consent-agreement" bindchange="check">
       <label class="p3-agreement__box {{checked ? 'p3-agreement__box--checked' : ''}}">

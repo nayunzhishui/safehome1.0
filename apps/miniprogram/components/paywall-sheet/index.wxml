@@ -4,9 +4,10 @@
     <scroll-view scroll-y class="paywall__scroll">
       <view class="paywall__body">
         <view class="paywall__header">
-          <view class="paywall__seal">
+          <view class="journal-folio-bar paywall__folio">
+            <view class="journal-folio-bar__dash" aria-hidden="true"></view>
             <p3-icon name="leaf" size="20" tone="primary" />
-            <text class="paywall__seal-text">示例样张</text>
+            <text class="journal-folio-bar__text">示例样张 | 透明说明</text>
           </view>
           <text class="paywall__title" role="heading" aria-level="2">个人养育压力模式图谱</text>
           <text class="paywall__subtitle">以下为示例样张，真实图谱由你本人的记录整理而成，已购快照永久可读。</text>
@@ -66,11 +67,13 @@
 
         <view class="paywall__fit">
           <view class="paywall__fit-block">
-            <text class="paywall__fit-title">适合谁</text>
+            <text class="journal-pill journal-pill--celadon paywall__fit-pill">适合谁</text>
+            <view class="journal-slip__divider" aria-hidden="true"></view>
             <text class="paywall__fit-text">想看清反复消耗自己的亲子触发点、复盘哪些降温微动作最管用、并慢慢松动自我苛责的家长。</text>
           </view>
           <view class="paywall__fit-block paywall__fit-block--boundary">
-            <text class="paywall__fit-title">不适合谁</text>
+            <text class="journal-pill journal-pill--clay paywall__fit-pill">不适合谁</text>
+            <view class="journal-slip__divider" aria-hidden="true"></view>
             <text class="paywall__fit-text">如正处于急性危机、需要临床诊断或持续失眠低落，请优先使用官方求助渠道（12356、120、110、12338）与医院精神心理科门诊，不必购买。</text>
           </view>
         </view>

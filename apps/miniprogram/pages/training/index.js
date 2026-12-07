@@ -8,6 +8,7 @@ const DEFAULT_VISIBLE_MICRO_CARDS = 4;
 const { createSafeHomeApi } = require("../../services/api");
 const { getAuthUser, isLoggedIn } = require("../../utils/authGuard");
 const { navMetrics } = require("../../utils/nav-metrics");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const { groupTrainingLibrary } = require("../../utils/training-library");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
@@ -121,6 +122,12 @@ function recommendationMeta(card) {
   return minutes > 0 ? `约 ${minutes} 分钟，今天只做第一步` : "今天只做第一步";
 }
 
+function recommendationStampText(card, isFallback) {
+  const minutes = card && Number(card.duration_minutes);
+  if (minutes > 0) return `约${minutes}分钟`;
+  return isFallback ? "轻起步" : "约3分钟";
+}
+
 function reasonRows(recommendation, hasPlan) {
   const rows = [];
   if (recommendation.reason) rows.push({ label: "推荐理由", text: recommendation.reason });
@@ -171,6 +178,7 @@ function buildFallbackRecommendation(cards) {
     cards: pickedCards,
     primaryCard,
     metaText: recommendationMeta(primaryCard),
+    stampText: recommendationStampText(primaryCard, true),
     reasonRows: [{ label: "为什么先推这一张", text: reason }],
     cardIdsText: uniqueIds.join(","),
     sourceLabel,
@@ -189,6 +197,7 @@ function planDays(days, completed) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     statusBarHeight: 44,
     scrolled: false,
     latestRecommendation: null,
@@ -209,7 +218,10 @@ Page({
 
   onLoad() {
     this._disposed = false;
-    this.setData({ statusBarHeight: Math.round(navMetrics().statusBar) });
+    this.setData({
+      uiThemeClass: getUiThemeClass(),
+      statusBarHeight: Math.round(navMetrics().statusBar),
+    });
   },
 
   onPageScroll(event) {
@@ -290,6 +302,7 @@ Page({
 
   async onShow() {
     this._disposed = false;
+    this.setData({ uiThemeClass: getUiThemeClass() });
     await this.loadAvailableCards();
   },
 
@@ -350,7 +363,15 @@ Page({
       const primaryCard = cards[0] || null;
       this.setData({
         latestRecommendation: recommendation
-          ? { ...recommendation, cardIds, cards, primaryCard, metaText: recommendationMeta(primaryCard), cardIdsText: cardIds.slice(0, 3).join(",") }
+          ? {
+              ...recommendation,
+              cardIds,
+              cards,
+              primaryCard,
+              metaText: recommendationMeta(primaryCard),
+              stampText: recommendationStampText(primaryCard, recommendation.isFallback),
+              cardIdsText: cardIds.slice(0, 3).join(","),
+            }
           : null,
         threeDayPlan: lightPlan ? { ...lightPlan, days: planDays(lightPlan.days, completed) } : null,
       });
@@ -390,6 +411,7 @@ Page({
         cards: recommendation.cards.slice(0, 3),
         primaryCard,
         metaText: recommendationMeta(primaryCard),
+        stampText: recommendationStampText(primaryCard, false),
         reasonRows: reasonRows(recommendation, hasPlan),
         cardIdsText: recommendation.cardIds.slice(0, 3).join(","),
         sourceLabel: recommendation.sourceTitle || "最近推荐",

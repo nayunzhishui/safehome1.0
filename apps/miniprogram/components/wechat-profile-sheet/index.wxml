@@ -2,6 +2,10 @@
   <view class="wechat-profile-mask" bindtap="dismiss" aria-hidden="true"></view>
   <view class="wechat-profile-dialog" role="dialog" aria-modal="true" aria-label="{{context === 'edit' ? '修改头像和昵称' : '使用微信头像和昵称'}}">
     <view class="wechat-profile-handle" aria-hidden="true"></view>
+    <view class="journal-folio-bar wechat-profile-folio" aria-hidden="true">
+      <view class="journal-folio-bar__dash"></view>
+      <text class="journal-folio-bar__text">档案名片</text>
+    </view>
     <text class="wechat-profile-title" role="heading" aria-level="2">{{context === 'edit' ? '修改头像和昵称' : '用微信头像和昵称吗？'}}</text>
     <text class="wechat-profile-body">点头像可选微信头像或相册图片，点昵称框可选微信昵称。昵称会随账号同步，头像仅保存在本机相册缓存。</text>
     <form bindsubmit="submit">
@@ -16,6 +20,7 @@
           </view>
         </button>
         <text class="wechat-profile-avatar__hint" aria-hidden="true">{{avatarPreview ? '点头像可重新更换' : '点头像选择图片'}}</text>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <view class="p3-field">
           <text class="p3-field__label">昵称</text>
           <input class="p3-field__input" type="nickname" name="nickname" value="{{nickname}}" maxlength="{{maxLength}}" aria-label="昵称，可以直接选微信昵称" placeholder="点这里选微信昵称" placeholder-class="p3-field__placeholder" cursor-spacing="160" bindnicknamereview="onNicknameReview" />

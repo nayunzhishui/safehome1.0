@@ -1,11 +1,17 @@
-<view class="home-page" role="main" aria-label="此刻">
+<view class="home-page {{uiThemeClass}}" role="main" aria-label="此刻">
   <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
-  <view class="home-head" style="padding-top: {{heroTop}}px;">
-    <image class="home-head__art" src="/assets/art/home-hero.svg" mode="aspectFill" aria-hidden="true" />
+  <view class="home-head {{isMinimalTheme ? 'home-head--minimal' : 'home-head--journal'}}" style="padding-top: {{heroTop}}px;">
+    <image wx:if="{{isMinimalTheme}}" class="home-head__art" src="/assets/art/home-hero.svg" mode="aspectFill" aria-hidden="true" />
+    <image wx:if="{{!isMinimalTheme}}" class="home-head__botanical" src="/assets/art/journal-botanical-corner.svg" style="top: {{heroBotanicalTop}}px;" mode="aspectFit" aria-hidden="true" />
     <view class="home-head__inner">
+      <view wx:if="{{!isMinimalTheme}}" class="journal-folio-bar home-folio">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">此刻手账 | {{dateText}}</text>
+      </view>
       <text class="p3-greeting" role="heading" aria-level="1">{{greeting}}</text>
-      <text class="home-date">{{dateText}} 此刻</text>
+      <text wx:if="{{isMinimalTheme}}" class="home-date">{{dateText}} 此刻</text>
     </view>
+    <view wx:if="{{!isMinimalTheme}}" class="home-head__rule" aria-hidden="true"></view>
   </view>
 
   <view class="home-content">
@@ -14,8 +20,9 @@
       <button class="p3-btn p3-btn--secondary home-recovery__btn" disabled="{{recoveryBusy}}" bindtap="onResumeNormal">我现在稳住多了，回到日常轻练习</button>
     </view>
 
-    <view wx:if="{{privacyNoticeVisible}}" class="home-privacy" aria-label="首次隐私说明">
+    <view wx:if="{{privacyNoticeVisible}}" class="journal-slip home-privacy" aria-label="首次隐私说明">
       <text class="home-privacy__copy">不登录也能先练 3 分钟小动作；登录后记录仅用于个人复盘与图谱，随时可在「档案」导出或注销。</text>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <view class="home-privacy__actions">
         <button class="p3-link home-privacy__link" bindtap="openPrivacyNotice">查看隐私说明</button>
         <button class="home-privacy__ok" bindtap="acknowledgePrivacyNotice">知道了</button>
@@ -40,7 +47,10 @@
 
     <view wx:if="{{!(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第一步，选一个画面">
       <view class="home-step__head">
-        <text class="home-step__kicker">第 1 步</text>
+        <view class="home-step__folio">
+          <view class="home-step__dash" aria-hidden="true"></view>
+          <text class="home-step__kicker">第 1 步</text>
+        </view>
         <button wx:if="{{flow === 'card' && card}}" class="home-step__collapse" bindtap="collapseTriage">收起</button>
       </view>
       <text class="home-step__title" role="heading" aria-level="2">{{step1Title}}</text>
@@ -65,13 +75,17 @@
     </view>
 
     <view wx:if="{{flow !== 'pick' && !(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第二步，滑一下紧绷分">
-      <text class="home-step__kicker">第 2 步</text>
+      <view class="home-step__folio">
+        <view class="home-step__dash" aria-hidden="true"></view>
+        <text class="home-step__kicker">第 2 步</text>
+      </view>
       <text class="home-step__title" role="heading" aria-level="2">{{step2Title}}</text>
-      <view class="home-temp">
+      <view class="journal-slip home-temp">
         <view class="home-temp__head">
           <text wx:if="{{tempSet}}" class="home-temp__score">{{tempValue}}</text>
           <text class="home-temp__value">{{tempSet ? '分，松手就出今天的小动作' : '拖动滑条或点下方刻度，松手即出小动作'}}</text>
         </view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <p3-intensity-slider min="0" max="10" value="{{tempValue}}" unset="{{!tempSet}}" aria-label="此刻紧绷分，0 很平稳，10 快顶不住" bind:change="onTempChange" bind:commit="onTempCommit" />
         <view class="home-temp__scale" aria-hidden="true">
           <text>0 很平稳</text>
@@ -123,7 +137,7 @@
           bindtap="openDailyTool"
         >
           <view class="home-tool__inner">
-            <view class="home-tool__icon" aria-hidden="true">
+            <view class="home-tool__icon home-tool__icon--{{item.tone || 'celadon'}}" aria-hidden="true">
               <p3-icon name="{{item.icon}}" size="20" tone="primary" />
             </view>
             <view class="home-tool__copy">
@@ -146,6 +160,7 @@
         <button class="home-footer__link" bindtap="openEmergencyResources">求助资源</button>
       </view>
       <text class="home-footer__note">{{disclaimer}}心安处不提供人工值班，遇到危险请点“紧急求助”拨打官方热线。</text>
+      <text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
     </view>
   </view>
 </view>

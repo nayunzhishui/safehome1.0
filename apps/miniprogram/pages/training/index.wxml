@@ -1,13 +1,13 @@
-<view class="training-page" role="main" aria-label="练习">
+<view class="training-page {{uiThemeClass}}" role="main" aria-label="练习">
   <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
   <p3-tab-hero title="练习" subtitle="按眼下场景挑一张，每天一小步" />
 
   <view class="training-content">
-    <!-- 顶部 2×2 常驻轻工具入口瓷砖（个人计划 / 专项陪伴 / 测一测 / 记一件事） -->
+    <!-- 顶部 2x2 常驻轻工具入口瓷砖（个人计划 / 专项陪伴 / 测一测 / 记一件事） -->
     <view class="training-tools" role="navigation" aria-label="练习工具入口">
       <button class="training-tool-tile" bindtap="openPersonalizedPlan">
         <view class="training-tool-tile__inner">
-          <view class="training-tool-tile__icon" aria-hidden="true">
+          <view class="training-tool-tile__icon training-tool-tile__icon--clay" aria-hidden="true">
             <p3-icon name="calendar" size="20" tone="ink" />
           </view>
           <view class="training-tool-tile__copy">
@@ -43,7 +43,7 @@
       </button>
       <button class="training-tool-tile" bindtap="openDiaryForm">
         <view class="training-tool-tile__inner">
-          <view class="training-tool-tile__icon" aria-hidden="true">
+          <view class="training-tool-tile__icon training-tool-tile__icon--clay" aria-hidden="true">
             <p3-icon name="pen" size="20" tone="primary" />
           </view>
           <view class="training-tool-tile__copy">
@@ -55,15 +55,21 @@
       </button>
     </view>
 
-    <!-- 首屏第一视觉位：今天推荐 / 今日为你留了一张（柔青微底，未测评也能智能推一张） -->
-    <view wx:if="{{latestRecommendation && latestRecommendation.primaryCard}}" class="p3-card training-today" aria-label="今天推荐">
-      <view class="training-today__head">
+    <!-- 首屏第一视觉位：K-01 青瓷水彩行动卡板 + 右侧双环印章 -->
+    <view wx:if="{{latestRecommendation && latestRecommendation.primaryCard}}" class="journal-action-plate training-today" aria-label="今天推荐">
+      <view class="training-today__folio">
+        <view class="training-today__folio-dash" aria-hidden="true"></view>
         <text class="training-today__kicker">{{latestRecommendation.isFallback ? '今日为你留了一张' : '今天推荐'}} | {{latestRecommendation.sourceLabel}}</text>
-        <status-pill class="training-today__pill" label="{{latestRecommendation.isFallback ? '轻起步' : '优先'}}" tone="success" />
       </view>
-      <text class="training-today__title">{{latestRecommendation.primaryCard.title}}</text>
-      <text wx:if="{{latestRecommendation.primaryCard.purpose}}" class="training-today__body">{{latestRecommendation.primaryCard.purpose}}</text>
-      <text wx:if="{{latestRecommendation.primaryCard.recentlyCompleted}}" class="training-today__body">近期练过，需要巩固时可以再练。</text>
+      <view class="training-today__hero">
+        <view class="training-today__copy">
+          <text class="training-today__title">{{latestRecommendation.primaryCard.title}}</text>
+          <text wx:if="{{latestRecommendation.primaryCard.purpose}}" class="training-today__body">{{latestRecommendation.primaryCard.purpose}}</text>
+          <text wx:if="{{latestRecommendation.primaryCard.recentlyCompleted}}" class="training-today__body">近期练过，需要巩固时可以再练。</text>
+        </view>
+        <journal-stamp text="{{latestRecommendation.stampText || '轻起步'}}" size="sm" tone="celadon" />
+      </view>
+      <view class="training-today__divider" aria-hidden="true"></view>
       <view class="training-today__meta">
         <text class="training-today__meta-text">{{latestRecommendation.metaText}}</text>
         <button wx:if="{{latestRecommendation.reasonRows.length}}" class="training-today__why" aria-expanded="{{recommendationReasonOpen}}" bindtap="toggleRecommendationReason">{{recommendationReasonOpen ? '收起理由' : '为什么推荐'}}</button>
@@ -102,31 +108,43 @@
       <p3-section-header title="专题工坊与知识画册" subtitle="保留用心，按自己节奏慢慢松动" />
       <view class="training-feature-grid">
         <button class="training-feature-card training-feature-card--warm" bindtap="openPerfectionismWorkshop">
-          <image class="training-feature-card__art" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
-          <text class="training-feature-card__tag training-feature-card__tag--warm">交互工坊</text>
+          <image class="training-feature-card__art training-feature-card__art--lamp" src="/assets/art/journal-desk-lamp.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="journal-pill journal-pill--clay training-feature-card__tag">交互工坊</text>
           <text class="training-feature-card__title">松动完美工坊</text>
           <text class="training-feature-card__desc">裁判调音 / 饼图 / 实验 / 降温</text>
         </button>
         <button class="training-feature-card training-feature-card--celadon" bindtap="openHotTopicsCards">
-          <image class="training-feature-card__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
-          <text class="training-feature-card__tag">手账画册</text>
+          <image class="training-feature-card__art training-feature-card__art--specimen" src="/assets/art/journal-specimen-frame.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="journal-pill journal-pill--celadon training-feature-card__tag">手账画册</text>
           <text class="training-feature-card__title">家长知识卡画册</text>
           <text class="training-feature-card__desc">64 篇疑问与双版海报</text>
         </button>
       </view>
 
-      <!-- 单源直达入口卡：跳入 hot-topics 说法翻卡页，不再在练习页重复铺 250 句 -->
+      <!-- 单源直达入口卡：跳入 hot-topics 说法翻卡页，内含 K-01 少说/换说双徽章速览 -->
       <button class="training-phrase-entry" bindtap="openPhraseFlipLibrary">
         <view class="training-phrase-entry__inner">
-          <view class="training-phrase-entry__icon" aria-hidden="true">
-            <p3-icon name="message" size="20" tone="primary" />
+          <view class="training-phrase-entry__top">
+            <view class="training-phrase-entry__icon" aria-hidden="true">
+              <p3-icon name="message" size="20" tone="primary" />
+            </view>
+            <view class="training-phrase-entry__copy">
+              <text class="training-phrase-entry__title">说法速查与急话换法</text>
+              <text class="training-phrase-entry__desc">嘴边不知怎么开口时，直接翻 3D 换法卡或自建气话卡</text>
+            </view>
           </view>
-          <view class="training-phrase-entry__copy">
-            <text class="training-phrase-entry__title">说法速查与急话换法</text>
-            <text class="training-phrase-entry__desc">嘴边不知怎么开口时，直接翻 3D 换法卡或自建气话卡</text>
+          <view class="journal-slip__divider" aria-hidden="true"></view>
+          <view class="training-phrase-entry__foot">
+            <view class="training-phrase-entry__pills" aria-hidden="true">
+              <text class="journal-pill journal-pill--clay">少说</text>
+              <text class="training-phrase-entry__arrow">→</text>
+              <text class="journal-pill journal-pill--celadon">换说</text>
+            </view>
+            <view class="training-phrase-entry__cta-wrap">
+              <text class="training-phrase-entry__cta">去翻卡</text>
+              <p3-icon name="chevron-right" size="18" tone="muted" />
+            </view>
           </view>
-          <text class="training-phrase-entry__cta">去翻卡</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
         </view>
       </button>
     </view>
@@ -164,7 +182,7 @@
         </view>
       </scroll-view>
 
-      <view wx:if="{{!cardsLoading && !cardsError && visibleCards.length}}" class="p3-group training-card-list" role="list">
+      <view wx:if="{{!cardsLoading && !cardsError && visibleCards.length}}" class="training-card-list" role="list">
         <button
           wx:for="{{visibleCards}}"
           wx:key="id"
@@ -227,6 +245,9 @@
       </block>
     </view>
 
-    <text class="p3-footnote training-footnote">练习建议只用于家庭日常自我观察与自助练习，不替代医学诊断或心理治疗。</text>
+    <view class="training-footer">
+      <text class="p3-footnote training-footnote">练习建议只用于家庭日常自我观察与自助练习，不替代医学诊断或心理治疗。</text>
+      <text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
+    </view>
   </view>
 </view>

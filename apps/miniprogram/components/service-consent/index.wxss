@@ -1,4 +1,4 @@
-/* 功能知情说明（温润米纸弹层）：衬线标题 + 青瓷盾章 + 3 条扫读要点 + 可展开完整说明。 */
+/* 功能知情说明（博物学手账米纸弹层）：眉栏细线 + 宋体标题 + 青瓷盾章 + 虚线分隔三要点 + 可展开完整说明。 */
 .consent-shade {
   position: fixed;
   inset: 0;
@@ -14,40 +14,44 @@
 .consent-dialog {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 18rpx;
   box-sizing: border-box;
   width: 100%;
   max-width: 678rpx;
   max-height: 90vh;
-  padding: 36rpx 36rpx 28rpx;
-  border: 1rpx solid var(--p3-hairline);
+  padding: 32rpx 34rpx 28rpx;
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-card-wash);
+  background: var(--p3-journal-sheet);
   box-shadow: var(--p3-shadow-float);
   color: var(--p3-ink);
+}
+
+.consent-folio {
+  padding-bottom: 12rpx;
 }
 
 .consent-head {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14rpx;
+  gap: 12rpx;
 }
 
 .consent-seal {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 76rpx;
-  height: 76rpx;
+  width: 72rpx;
+  height: 72rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-celadon-wash);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .consent-title {
   display: block;
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 38rpx;
   line-height: 54rpx;
   font-weight: 500;
@@ -57,23 +61,27 @@
 
 .consent-scroll {
   min-height: 0;
-  max-height: 46vh;
+  max-height: 44vh;
 }
 
 .consent-points {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-  padding: 22rpx 24rpx;
+  padding: 8rpx 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface-wash);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .consent-point {
   display: flex;
   align-items: flex-start;
   gap: 16rpx;
+  padding: 18rpx 0;
+}
+
+.consent-point--divided {
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .consent-point__icon {
@@ -85,7 +93,8 @@
   height: 52rpx;
   margin-top: 2rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-celadon-tint);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .consent-point__copy {
@@ -99,6 +108,7 @@
 .consent-point__label {
   display: block;
   color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
   font-size: 28rpx;
   line-height: 40rpx;
   font-weight: 500;
@@ -106,7 +116,7 @@
 
 .consent-point__desc {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
@@ -114,8 +124,8 @@
 .consent-detail-box {
   margin-top: 16rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   overflow: hidden;
 }
 
@@ -152,7 +162,7 @@
 
 .consent-content {
   padding: 0 24rpx 22rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .consent-content__text {
@@ -166,7 +176,7 @@
 .consent-boundary {
   display: block;
   margin-top: 14rpx;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
@@ -176,7 +186,7 @@
 }
 
 .consent-agreement {
-  padding: 8rpx 0;
+  padding: 4rpx 0;
 }
 
 .consent-actions {

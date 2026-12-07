@@ -1,11 +1,12 @@
 // Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-// 「此刻」首页（W4-03 · DEF-02/03/20/24/25/26）：5 秒 2 步免打字分诊 → 今日唯一 1 张 3 分钟微动作卡。
+// 「此刻」首页（W4-03 / DEF-02/03/20/24/25/26）：5 秒 2 步免打字分诊 → 今日唯一 1 张 3 分钟微动作卡。
 // 首屏只发 1 个请求 GET /api/home/bootstrap（匿名也返回 200）；簇列表先用同源离线兜底包渲染，杜绝白屏。
 // 高紧绷（8–10）或风控要求确认时，先走「1 句安全确认卡」，再推 60 秒躯体落地卡；整页不挂任何付费元件。
 const { createSafeHomeApi } = require("../../services/api");
 const { captureAuthSession, getAuthUser, isCurrentAuthSession, isLoggedIn } = require("../../utils/authGuard");
 const { buildGreeting } = require("../../utils/greeting");
 const { navMetrics } = require("../../utils/nav-metrics");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../utils/uiTheme");
 const rules = require("../../utils/generatedRiskRules");
 const triageBundle = require("../../utils/generatedTriageClusters");
 const safetyState = require("../../utils/safetyState");
@@ -41,10 +42,10 @@ const CLUSTER_ICONS = {
   "CL-07": "leaf",
 };
 const DAILY_TOOLS = [
-  { id: "assessment", title: "测一测", subtitle: "入门自评与解读", icon: "book", url: "/pages/assessment/index" },
-  { id: "thermometer", title: "情绪温度计", subtitle: "记分与走势曲线", icon: "chart", url: "/pages/thermometer/index" },
-  { id: "diary", title: "记一件事", subtitle: "写下小事获回信", icon: "pen", url: "/pages/diary-form/index" },
-  { id: "weekly", title: "本周复盘", subtitle: "模式图谱与复盘", icon: "compass", url: "/pages/weekly-report/index" },
+  { id: "assessment", title: "测一测", subtitle: "入门自评与解读", icon: "book", tone: "celadon", url: "/pages/assessment/index" },
+  { id: "thermometer", title: "情绪温度计", subtitle: "记分与走势曲线", icon: "chart", tone: "clay", url: "/pages/thermometer/index" },
+  { id: "diary", title: "记一件事", subtitle: "写下小事获回信", icon: "pen", tone: "clay", url: "/pages/diary-form/index" },
+  { id: "weekly", title: "本周复盘", subtitle: "模式图谱与复盘", icon: "compass", tone: "celadon", url: "/pages/weekly-report/index" },
 ];
 const STEP_1_TITLE = "先点一个最贴近眼下的画面（只选 1 个）";
 const STEP_2_TITLE = "这会儿胸口或太阳穴有多紧绷？";
@@ -186,7 +187,10 @@ function cardView(options) {
 Page({
   data: {
     ...buildGreeting(new Date()),
-    heroTop: 100,
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+    heroTop: 94,
+    heroBotanicalTop: 78,
     statusBarHeight: 44,
     scrolled: false,
     dailyTools: DAILY_TOOLS,
@@ -228,7 +232,10 @@ Page({
     this._triageRecordedHigh = false;
     const nav = navMetrics();
     this.setData({
-      heroTop: Math.round(nav.navBottom + 12),
+      uiThemeClass: getUiThemeClass(),
+      isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+      heroTop: Math.round(nav.navBottom + 6),
+      heroBotanicalTop: Math.max(0, Math.round(nav.navBottom - 10)),
       statusBarHeight: Math.round(nav.statusBar),
     });
   },
@@ -272,6 +279,8 @@ Page({
     if (reminderDue) writeStorage(scopedKey(REMINDER_KEY), { enabled: false, shown_at: now });
     this.setData({
       ...buildGreeting(new Date()),
+      uiThemeClass: getUiThemeClass(),
+      isMinimalTheme: getUiTheme() === THEME_MINIMAL,
       loggedIn,
       privacyNoticeVisible: readStorage(PRIVACY_NOTICE_KEY, "") !== PRIVACY_NOTICE_VERSION,
       reminderNoticeVisible: reminderDue || this.data.reminderNoticeVisible,

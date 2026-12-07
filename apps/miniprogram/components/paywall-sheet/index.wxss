@@ -1,6 +1,7 @@
+/* 进阶陪伴透明说明与样张抽屉（博物学手账米纸版）：保持未定价/未开售安全锁完全不变，零裸色、零渐变、零 border-left。 */
 .paywall {
   padding: 20rpx 36rpx calc(40rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  background: var(--p3-journal-paper);
   box-shadow: var(--p3-shadow-float);
   display: flex;
   flex-direction: column;
@@ -11,7 +12,7 @@
   width: 72rpx;
   height: 8rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-hairline);
+  background: var(--p3-journal-rule);
   margin: 0 auto 4rpx;
 }
 
@@ -29,51 +30,15 @@
 .paywall__header {
   display: flex;
   flex-direction: column;
-  gap: 10rpx;
+  gap: 12rpx;
 }
 
-.paywall__header-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-}
-
-.paywall__kicker {
-  font-size: 26rpx;
-  line-height: 40rpx;
-  color: var(--p3-primary);
-}
-
-.paywall__sample-tag {
-  padding: 4rpx 14rpx;
-  border-radius: 10rpx;
-  background: var(--p3-soft);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 36rpx;
-}
-
-.paywall__seal {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 8rpx;
-  padding: 6rpx 18rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-celadon-wash);
-  border: 1rpx solid var(--p3-celadon-ring);
-}
-
-.paywall__seal-text {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 36rpx;
-  font-weight: 500;
+.paywall__folio {
+  padding-bottom: 12rpx;
 }
 
 .paywall__title {
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 40rpx;
   line-height: 56rpx;
   font-weight: var(--p3-fw-medium);
@@ -83,39 +48,18 @@
 .paywall__subtitle {
   font-size: 28rpx;
   line-height: 46rpx;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .paywall__preview {
   padding: 30rpx 28rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-card-wash);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   box-shadow: var(--p3-shadow-soft);
   display: flex;
   flex-direction: column;
   gap: 22rpx;
-}
-
-.paywall__preview-head {
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-  padding-bottom: 16rpx;
-  border-bottom: 1rpx solid var(--p3-hairline);
-}
-
-.paywall__preview-title {
-  font-size: 30rpx;
-  line-height: 44rpx;
-  font-weight: 500;
-  color: var(--p3-ink);
-}
-
-.paywall__preview-caption {
-  font-size: 26rpx;
-  line-height: 38rpx;
-  color: var(--p3-muted);
 }
 
 .paywall__module {
@@ -123,7 +67,7 @@
   flex-direction: column;
   gap: 14rpx;
   padding-bottom: 20rpx;
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .paywall__module--last {
@@ -137,21 +81,12 @@
   gap: 12rpx;
 }
 
-.paywall__module-num {
-  font-family: var(--p3-font-serif-open);
-  font-size: 28rpx;
-  line-height: 42rpx;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--p3-primary);
-  flex-shrink: 0;
-}
-
 .paywall__module-title {
-  font-size: 26rpx;
-  line-height: 38rpx;
-  letter-spacing: 2rpx;
-  font-weight: 600;
+  font-family: var(--p3-journal-serif);
+  font-size: 28rpx;
+  line-height: 40rpx;
+  letter-spacing: 1.5rpx;
+  font-weight: 500;
   color: var(--p3-primary);
 }
 
@@ -166,7 +101,7 @@
   align-items: flex-start;
   gap: 16rpx;
   padding: 16rpx 0;
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
   background: transparent;
 }
 
@@ -193,7 +128,7 @@
 .paywall__slot-note {
   font-size: 26rpx;
   line-height: 38rpx;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .paywall__bars {
@@ -222,10 +157,10 @@
 }
 
 .paywall__bar-val {
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 40rpx;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--p3-ink);
 }
@@ -267,7 +202,7 @@
   justify-content: space-between;
   gap: 12rpx;
   padding: 16rpx 0;
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
   background: transparent;
 }
 
@@ -284,7 +219,7 @@
 }
 
 .paywall__card-delta {
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 28rpx;
   line-height: 38rpx;
   font-weight: 500;
@@ -310,41 +245,40 @@
 
 .paywall__fit-block {
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 12rpx;
 }
 
 .paywall__fit-block--boundary {
-  background: var(--p3-warm-soft);
-  border-color: var(--p3-warm-line);
+  background: var(--p3-warm-paper);
+  border-color: var(--p3-journal-clay-border);
 }
 
-.paywall__fit-title {
-  font-size: 28rpx;
-  line-height: 40rpx;
-  font-weight: 500;
-  color: var(--p3-ink);
+.paywall__fit-pill {
+  align-self: flex-start;
 }
 
 .paywall__fit-text {
   font-size: 26rpx;
   line-height: 42rpx;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .paywall__fit-block--boundary .paywall__fit-text {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
 }
 
 .paywall__sku {
   padding: 26rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
   display: flex;
   flex-direction: column;
   gap: 14rpx;
@@ -358,6 +292,7 @@
 }
 
 .paywall__name {
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 44rpx;
   font-weight: 500;
@@ -365,16 +300,17 @@
 }
 
 .paywall__price {
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 36rpx;
   line-height: 44rpx;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--p3-primary);
 }
 
 .paywall__includes {
   font-size: 26rpx;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   line-height: 42rpx;
 }
 
@@ -385,11 +321,11 @@
 
 .paywall__note {
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   font-size: 28rpx;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   line-height: 44rpx;
 }
 
@@ -403,13 +339,14 @@
 }
 
 .paywall__boundary {
-  padding-top: 4rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--p3-journal-rule);
 }
 
 .paywall__footnote {
   display: block;
   font-size: 26rpx;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   line-height: 40rpx;
 }
 

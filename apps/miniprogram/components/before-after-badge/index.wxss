@@ -1,13 +1,47 @@
-/* 练前练后降温微徽章：无左竖线、柔和青瓷圆角微底、等宽数字。 */
+/* 练前练后降温手账便笺徽章：青瓷微底 + 眉栏短破折号 + 虚线分隔 + 宋体等宽数字，无左竖线、零裸色。 */
 .ba-badge {
   display: flex;
-  align-items: center;
-  gap: 14rpx;
+  flex-direction: column;
+  gap: 12rpx;
   margin: 12rpx 0;
   padding: 20rpx 26rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-wash);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+}
+
+.ba-badge__head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.ba-badge__dash {
+  flex: 0 0 auto;
+  width: 20rpx;
+  height: 2rpx;
+  border-radius: 2rpx;
+  background: var(--p3-primary);
+}
+
+.ba-badge__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
+}
+
+.ba-badge__divider {
+  width: 100%;
+  height: 0;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-celadon-border);
+}
+
+.ba-badge__row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
 }
 
 .ba-badge__dot {
@@ -19,9 +53,10 @@
 }
 
 .ba-badge__text {
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-variant-numeric: tabular-nums;
   color: var(--p3-ink);
   font-size: 30rpx;
   line-height: 44rpx;
+  font-weight: 500;
 }

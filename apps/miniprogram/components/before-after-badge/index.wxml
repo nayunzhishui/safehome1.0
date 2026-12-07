@@ -1,4 +1,11 @@
 <view wx:if="{{text}}" class="ba-badge" role="status">
-  <view class="ba-badge__dot" aria-hidden="true"></view>
-  <text class="ba-badge__text">{{text}}</text>
+  <view class="ba-badge__head" aria-hidden="true">
+    <view class="ba-badge__dash"></view>
+    <text class="ba-badge__kicker">降温记录</text>
+  </view>
+  <view class="ba-badge__divider" aria-hidden="true"></view>
+  <view class="ba-badge__row">
+    <view class="ba-badge__dot" aria-hidden="true"></view>
+    <text class="ba-badge__text">{{text}}</text>
+  </view>
 </view>

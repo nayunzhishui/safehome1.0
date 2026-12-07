@@ -1,17 +1,15 @@
-// TabHero（Figma 642:448）：训练、课程、我的三个标签页顶部。自定义导航，竹林插画随胶囊位置下移。
+// TabHero：练习与专题页顶部卷首。博物学手账风仅展示单层压花枝叶角饰与栏目眉线；简洁清雅版回退青瓷竹林底图。
 const { navMetrics, FIGMA_NAV_BOTTOM } = require("../../utils/nav-metrics");
+const { getUiTheme, subscribeUiTheme, THEME_MINIMAL } = require("../../utils/uiTheme");
 
-// Figma 中标题距导航底 8px、副标题距导航底 54px，整块高 186px（导航底 88）。
-const TITLE_GAP = 8;
-const SUBTITLE_GAP = 54;
 const HERO_HEIGHT = 186;
 
 function layout() {
   const nav = navMetrics();
   return {
     offset: Math.max(0, Math.round(nav.offset)),
-    titleTop: Math.round(nav.navBottom + TITLE_GAP),
-    subtitleTop: Math.round(nav.navBottom + SUBTITLE_GAP),
+    padTop: Math.round(nav.navBottom + 6),
+    botanicalTop: Math.max(0, Math.round(nav.navBottom - 10)),
     height: Math.round(nav.navBottom + HERO_HEIGHT - FIGMA_NAV_BOTTOM),
   };
 }
@@ -21,13 +19,39 @@ Component({
   properties: {
     title: { type: String, value: "" },
     subtitle: { type: String, value: "" },
+    folio: { type: String, value: "家庭情绪陪伴手账" },
   },
   data: {
-    hero: { offset: 0, titleTop: 96, subtitleTop: 142, height: HERO_HEIGHT },
+    hero: { offset: 0, padTop: 94, botanicalTop: 78, height: HERO_HEIGHT },
+    isMinimal: false,
   },
   lifetimes: {
     attached() {
-      this.setData({ hero: layout() });
+      this._syncTheme = (theme) => {
+        const minimal = (theme || getUiTheme()) === THEME_MINIMAL;
+        if (minimal !== this.data.isMinimal) {
+          this.setData({ isMinimal: minimal });
+        }
+      };
+      this.setData({
+        hero: layout(),
+        isMinimal: getUiTheme() === THEME_MINIMAL,
+      });
+      this._unsubscribeTheme = subscribeUiTheme(this._syncTheme);
+    },
+    detached() {
+      if (this._unsubscribeTheme) {
+        this._unsubscribeTheme();
+        this._unsubscribeTheme = null;
+      }
+    },
+  },
+  pageLifetimes: {
+    show() {
+      const minimal = getUiTheme() === THEME_MINIMAL;
+      if (minimal !== this.data.isMinimal) {
+        this.setData({ isMinimal: minimal });
+      }
     },
   },
 });
