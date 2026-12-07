@@ -436,7 +436,7 @@ export function ExperienceGovernanceWorkbench() {
             </section>
           </div>
 
-          <section className="wbPane wbBenchPane" aria-label="双端 65 页体验覆盖清单">
+          <section className="wbPane wbBenchPane" aria-label="双端页面体验覆盖清单">
             <div className="wbPaneHeader">
               <div>
                 <h2>双端页面覆盖清单</h2>
