@@ -199,6 +199,6 @@
       </view>
     </block>
 
-    <text class="journal-colophon">{{growth.boundary_notice}}</text>
+    <text class="p3-footnote">{{growth.boundary_notice}}</text>
   </block>
 </view>

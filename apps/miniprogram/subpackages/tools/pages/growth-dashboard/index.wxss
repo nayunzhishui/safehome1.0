@@ -468,3 +468,14 @@
   line-height: 40rpx;
   font-variant-numeric: tabular-nums;
 }
+
+.growth-page.theme-journal .p3-footnote {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 24rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--p3-journal-rule);
+  color: var(--p3-journal-ink-soft);
+  text-align: center;
+  letter-spacing: 0.6rpx;
+}
