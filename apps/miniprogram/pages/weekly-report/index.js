@@ -195,14 +195,15 @@ Page({
     this._disposed = false;
     this._session = captureAuthSession();
     readSavedSnapshots();
+    const rawTab = String((options && options.tab) || "").trim().toLowerCase();
+    const startTab = rawTab === "deep" || rawTab === "pattern" || rawTab === "map" ? "deep" : "weekly";
     if (!requireLogin({
-      redirectUrl: "/pages/weekly-report/index",
+      redirectUrl: startTab === "deep" ? "/pages/weekly-report/index?tab=pattern" : "/pages/weekly-report/index",
       message: "请先登录后再查看周度复盘与模式图谱。",
     })) {
       this.setData({ loading: false });
       return;
     }
-    const startTab = options && options.tab === "deep" ? "deep" : "weekly";
     this.setData({ activeTab: startTab, historySnapshots: readSavedSnapshots() });
     this.loadReport();
     if (startTab === "deep") {
@@ -231,7 +232,7 @@ Page({
       deepReport: null, deepPreview: null, historySnapshots: readSavedSnapshots(),
       generatingDeep: false, deepLoading: false, paywallShow: false, paywallSkus: [],
     });
-    if (!requireLogin({ redirectUrl: "/pages/weekly-report/index" })) return;
+    if (!requireLogin({ redirectUrl: this.data.activeTab === "deep" ? "/pages/weekly-report/index?tab=pattern" : "/pages/weekly-report/index" })) return;
     this.loadReport();
     if (this.data.activeTab === "deep") this.loadDeepTab();
   },

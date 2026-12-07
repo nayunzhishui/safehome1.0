@@ -237,28 +237,28 @@
 
 .pp-practice-header__title-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
-  flex-wrap: wrap;
+  gap: 12rpx;
 }
 
 .pp-practice-header__title {
-  flex: 1 1 360rpx;
+  flex: 1 0 0;
   min-width: 0;
   font-size: var(--p3-text-title);
   line-height: var(--p3-lh-title);
+  letter-spacing: 0;
 }
 
 .pp-stage-capsule {
   display: inline-flex;
   align-items: center;
-  gap: 8rpx;
+  gap: 4rpx;
   flex: 0 0 auto;
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 22rpx;
+  padding: 0 16rpx;
   border: 1rpx solid var(--p3-celadon-ring);
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-celadon-tint);

@@ -24,7 +24,10 @@
       bindtap="dialPrimary"
     >拨打 {{primary.number}}</button>
     <view class="emergency-cta__subrow">
-      <text class="emergency-cta__meta">{{primary.name}}（{{primary.hours}}）</text>
+      <view class="emergency-cta__meta">
+        <text class="emergency-cta__name">{{primary.name}}</text>
+        <text wx:if="{{primary.hours}}" class="emergency-cta__hours">{{primary.hours}}</text>
+      </view>
       <button class="emergency-cta__copy" aria-label="复制号码 {{primary.number}}" bindtap="copyPrimary">复制号码</button>
     </view>
   </view>

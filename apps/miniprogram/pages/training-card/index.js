@@ -252,7 +252,7 @@ Page({
     guideStripExpanded: false,
     currentGuide: WORKSHOP_GUIDES.referee,
     currentGuideVideoUrl: "",
-    guidedTitle: "给耳边的“育儿裁判”调小音量",
+    guidedTitle: "内在裁判调音台",
     guidedDuration: 3,
 
     // 1. 内在裁判调音台（含真实刻度盘指针）
@@ -400,6 +400,7 @@ Page({
       friendComfortText: stageProfile.friendComfort,
       activeWorkshop: workshop,
       currentGuide: WORKSHOP_GUIDES[workshop] || WORKSHOP_GUIDES.referee,
+      guidedTitle: "内在裁判调音台",
       refereeThought: initialThought,
       pieSnapshots: loadPieSnapshots(),
       recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()),
@@ -649,10 +650,11 @@ Page({
       const fallbackCards = selectedCards.length ? selectedCards : (pendingGate.allowed ? [] : allCards.slice(0, 3));
       const cards = fallbackCards.map((card, index) => this.formatCard(card, index, this.data.librarySource ? "library" : cardIds.length ? "assessment_rule" : "tag_match"));
       const firstCard = cards[0] || null;
+      const isPendingFirstCard = Boolean(firstCard && isPendingClinicalCard(firstCard));
       const containsPendingCard = cards.some((card) => isPendingClinicalCard(card));
       const shouldUseGuided = pendingGate.allowed && (
         this.data.perfectionismGuidedMode
-        || (firstCard && isPendingClinicalCard(firstCard))
+        || isPendingFirstCard
       );
       const showBanner = pendingGate.allowed && pendingGate.showPreviewBanner && (shouldUseGuided || containsPendingCard);
       const pendingBlocked = !pendingGate.allowed && (this.data.pendingReviewBlocked || hadBlockedCardInResult);
@@ -665,8 +667,8 @@ Page({
         pendingPreviewBannerText: showBanner ? pendingGate.previewBannerText : "",
         pendingReviewBlocked: pendingBlocked,
         pendingReviewBlockedNotice: pendingBlocked ? "该专项练习审校中，敬请期待。" : "",
-        guidedTitle: (firstCard && (firstCard.user_facing_title || firstCard.title)) || this.data.guidedTitle,
-        guidedDuration: (firstCard && firstCard.duration_minutes) || 3,
+        guidedTitle: shouldUseGuided ? "内在裁判调音台" : ((firstCard && (firstCard.user_facing_title || firstCard.title)) || this.data.guidedTitle),
+        guidedDuration: (isPendingFirstCard && firstCard.duration_minutes) || this.data.guidedDuration || 3,
         loading: false,
       }, () => {
         if (this._disposed || loadId !== this._cardsLoadId) return;

@@ -19,14 +19,14 @@
         <text wx:if="{{cloudSyncNote}}" class="pp-sync-note">{{cloudSyncNote}}</text>
       </view>
       <view class="pp-practice-header__title-row">
-        <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
+        <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? (guidedTitle || '内在裁判调音台') : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
         <button
           class="pp-stage-capsule"
           aria-expanded="{{stageDrawerOpen}}"
           aria-label="切换孩子学段，当前为{{activeStageProfile.shortLabel}}"
           bindtap="openStageDrawer"
         >
-          <text class="pp-stage-capsule__text">当前学段：{{activeStageProfile.shortLabel}}</text>
+          <text class="pp-stage-capsule__text">学段：{{activeStageProfile.shortLabel}}</text>
           <p3-icon name="chevron-down" size="20" tone="muted" />
         </button>
       </view>

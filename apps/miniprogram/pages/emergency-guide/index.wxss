@@ -7,9 +7,11 @@
 .emergency-band__body { display: block; font-size: 30rpx; line-height: 50rpx; color: var(--p3-risk-ink); }
 .emergency-cta { display: flex; flex-direction: column; gap: 18rpx; }
 .emergency-cta__btn { height: 112rpx; min-height: 112rpx; font-size: 36rpx; font-variant-numeric: tabular-nums; }
-.emergency-cta__subrow { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 0 8rpx; }
-.emergency-cta__meta { flex: 1 0 0; min-width: 0; font-size: 26rpx; line-height: 40rpx; color: var(--p3-muted); }
-.emergency-cta__copy { flex: 0 0 auto; width: auto; min-height: 88rpx; padding: 0 24rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-pill); background: var(--p3-surface); border: 1rpx solid var(--p3-hairline); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-weight: 500; }
+.emergency-cta__subrow { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 0 4rpx; }
+.emergency-cta__meta { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
+.emergency-cta__name { display: block; font-size: 28rpx; line-height: 40rpx; font-weight: 500; color: var(--p3-ink); }
+.emergency-cta__hours { display: block; font-size: 26rpx; line-height: 38rpx; color: var(--p3-muted); font-variant-numeric: tabular-nums; }
+.emergency-cta__copy { flex: 0 0 auto; width: auto; min-height: 88rpx; padding: 0 24rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-pill); background: var(--p3-surface); border: 1rpx solid var(--p3-hairline); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-weight: 500; white-space: nowrap; }
 .emergency-section { display: flex; flex-direction: column; gap: 20rpx; }
 .emergency-steps { display: flex; flex-direction: column; }
 .emergency-breath-shell { border-radius: var(--p3-radius-control); background: var(--p3-surface); border: 1rpx solid var(--p3-hairline); }

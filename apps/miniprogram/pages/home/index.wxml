@@ -134,7 +134,7 @@
         </button>
       </view>
       <view class="home-explore">
-        <text class="home-explore__text">想逛专题工坊、家长知识卡或急话换法？</text>
+        <text class="home-explore__text">逛专题工坊、知识卡或急话翻卡</text>
         <button class="home-explore__btn" bindtap="openTrainingTab">去「练习」页</button>
       </view>
     </view>

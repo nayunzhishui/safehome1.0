@@ -12,15 +12,21 @@ const fmtDT = (v) => {
   const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
   return m ? { ym: `${m[1]}-${m[2]}`, dayNum: m[3], monthText: `${Number(m[2])}月`, timeText: m[4] && m[5] ? `${m[4]}:${m[5]}` : "" } : { ym: "", dayNum: "--", monthText: "待补充", timeText: "" };
 };
+const FALLBACK_SCENE = "日常片段";
+const sanitizeScene = (raw) => {
+  const clean = String(raw || "").trim();
+  return !clean || /^[\d\s]+$/.test(clean) ? FALLBACK_SCENE : clean;
+};
 const fmtRec = (it) => {
   const ts = it.event_time || it.created_at || "";
   const dt = fmtDT(ts);
   const lv = normInt(it.parent_emotion_intensity);
   const em = [it.parent_emotion ? `我：${displayEmotions(it.parent_emotion)}` : "", it.child_emotion ? `孩子：${displayEmotions(it.child_emotion)}` : ""].filter(Boolean).join(" / ") || "情绪待补充";
+  const sceneText = sanitizeScene(it.scene);
   return {
     id: it.id || `${ts}-${it.scene || "r"}`, rawScene: it.scene || "", rawDescription: it.event_description || "",
     rawParentEmotion: it.parent_emotion || "", rawIntensity: lv !== null ? lv : 5, ...dt,
-    sceneText: it.scene || "未填写场景", descriptionText: it.event_description || it.raw_text || "这次记录暂未填写事件描述。",
+    sceneText, descriptionText: it.event_description || it.raw_text || "这次记录暂未填写事件描述。",
     emotionText: em, intensityText: lv !== null ? `${lv} / 10` : "待补充",
     intensityMarks: Array.from({ length: 10 }, (_, i) => ({ key: i, level: i + 1, active: lv !== null && i < lv })),
   };
@@ -100,7 +106,7 @@ Page({
     const f = this.data.records.find((r) => r.id === String((e.currentTarget.dataset && e.currentTarget.dataset.id) || ""));
     if (!f) return;
     this.setData({
-      editingRecord: f, editScene: f.rawScene || f.sceneText, editDescription: f.rawDescription || f.descriptionText,
+      editingRecord: f, editScene: sanitizeScene(f.rawScene), editDescription: f.rawDescription || f.descriptionText,
       editIntensity: f.rawIntensity, editEmotion: "", editEmotionDisplay: displayEmotions(f.rawParentEmotion) || "未填写",
       editEmotionChanged: false, editError: "", savingEdit: false,
     });
