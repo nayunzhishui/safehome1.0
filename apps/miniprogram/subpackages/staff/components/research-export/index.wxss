@@ -1,0 +1,75 @@
+/* 脱敏数据导出：含必填伦理与研究用途说明、等宽上限数字与青瓷米纸控件 */
+:host {
+  display: block;
+}
+
+.research-export,
+.research-export__head,
+.research-export__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.research-export {
+  gap: var(--p3-stack);
+}
+
+.research-export__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--p3-tight);
+}
+
+.research-export__num-chip {
+  font-variant-numeric: tabular-nums;
+}
+
+.research-export__picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+  min-height: 88rpx;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-hairline);
+}
+
+.research-export__picker-text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.research-export__purpose {
+  padding: 28rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.research-export__purpose-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.research-export__required {
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-pill);
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
+.research-export__message {
+  color: var(--p3-primary);
+  font-variant-numeric: tabular-nums;
+}

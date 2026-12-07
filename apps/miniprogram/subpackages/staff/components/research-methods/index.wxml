@@ -1,0 +1,65 @@
+<view class="rm-card" aria-label="研究方法登记与结构自检">
+  <view class="rm-card__head">
+    <view class="rm-card__titles">
+      <text class="rm-card__kicker">研究方法</text>
+      <text class="p3-item-title">方法登记与结构自检</text>
+    </view>
+    <text wx:if="{{config}}" class="rm-card__pill">{{config.statusText}}</text>
+  </view>
+
+  <text wx:if="{{error}}" class="p3-form-message p3-form-message--error" role="alert">{{error}}</text>
+
+  <block wx:elif="{{config}}">
+    <view class="rm-kpi-row">
+      <view class="rm-kpi-cell">
+        <text class="rm-kpi-cell__label">登记版本</text>
+        <text class="rm-kpi-cell__value rm-kpi-cell__value--mono">{{config.registry_version || '未同步'}}</text>
+      </view>
+      <view class="rm-kpi-cell">
+        <text class="rm-kpi-cell__label">已登记量表</text>
+        <text class="rm-kpi-cell__value">{{config.measure_count || 0}}</text>
+      </view>
+      <view class="rm-kpi-cell">
+        <text class="rm-kpi-cell__label">待签字阻断</text>
+        <text class="rm-kpi-cell__value {{config.unresolved_blocker_count ? 'rm-kpi-cell__value--warn' : ''}}">{{config.unresolved_blocker_count || 0}}</text>
+      </view>
+    </view>
+
+    <text class="p3-meta">冻结前未读取任何真实结局数据，确认性主分析保持安全锁定。</text>
+
+    <view class="rm-actions">
+      <button wx:if="{{owner}}" class="p3-chip" bindtap="sync" disabled="{{!!busy}}">{{busy === 'sync' ? '正在同步…' : '同步登记版本'}}</button>
+      <button class="p3-chip p3-chip--selected" bindtap="runChecks" disabled="{{!!busy || !versionId}}">{{busy === 'checks' ? '正在自检…' : '运行结构自检'}}</button>
+    </view>
+
+    <text wx:if="{{!versionId}}" class="p3-meta">尚未同步登记版本，请先由总管理点击“同步登记版本”。</text>
+
+    <view wx:if="{{result}}" class="rm-result">
+      <view class="rm-result__head">
+        <text class="rm-result__summary">{{result.passedText}}</text>
+        <text class="rm-card__pill">{{result.statusText}}</text>
+      </view>
+
+      <view wx:if="{{result.failed.length}}" class="rm-list">
+        <text class="p3-section-label">未通过的结构校验</text>
+        <view wx:for="{{result.failed}}" wx:key="code" class="rm-item rm-item--fail">
+          <text class="rm-item__title">{{item.label}}</text>
+          <text class="rm-item__code">{{item.code}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{result.blockers.length}}" class="rm-list">
+        <text class="p3-section-label">待人工签字确认项（{{result.blockers.length}} 项）</text>
+        <view wx:for="{{result.blockers}}" wx:key="code" class="rm-item">
+          <view class="rm-item__head">
+            <text class="rm-item__title">{{item.title}}</text>
+            <text class="rm-item__owner">{{item.owner}}</text>
+          </view>
+          <text wx:if="{{item.guidance}}" class="p3-meta">{{item.guidance}}</text>
+        </view>
+      </view>
+    </view>
+
+    <text class="p3-footnote">结构自检仅核验注册表与量尺口径完整性，不自动授予正式签字或冻结。</text>
+  </block>
+</view>

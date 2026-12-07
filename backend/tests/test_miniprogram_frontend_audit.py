@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 
 
@@ -15,12 +16,20 @@ def _auditor():
 
 def test_miniprogram_pages_components_and_sensitive_ui_contracts():
     result = _auditor().audit()
-    assert result["pages"] == 30
+    assert result["pages"] >= 33
     assert result["main_pages"] == 16
-    assert result["subpackage_pages"] == 14
+    assert result["subpackage_pages"] >= 17
     assert result["tab_count"] == 3
     assert result["canvas_count"] >= 5
     assert result["ok"] is True, result["issues"]
+
+    manifest = json.loads((ROOT / "apps/miniprogram/app.json").read_text(encoding="utf-8"))
+    all_routes = list(manifest.get("pages") or []) + [
+        f"{pkg['root'].strip('/')}/{page}"
+        for pkg in manifest.get("subpackages") or []
+        for page in pkg.get("pages") or []
+    ]
+    assert not any("/debug/" in f"/{r}/" or "/integration-test/" in f"/{r}/" for r in all_routes)
 
 
 def test_p601_copy_cleanup_preserves_safety_actions_and_heading_semantics():

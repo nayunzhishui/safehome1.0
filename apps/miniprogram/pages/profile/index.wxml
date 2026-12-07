@@ -109,6 +109,20 @@
       </view>
     </view>
 
+    <view wx:if="{{isStaff}}" class="profile-section" aria-label="研究者与督导工作台">
+      <view class="p3-group">
+        <button class="profile-row" aria-label="打开研究者与督导工作台" bindtap="openStaffWorkbench">
+          <view class="profile-list-row">
+            <view class="profile-list-row__main">
+              <view class="profile-list-row__icon" aria-hidden="true"><p3-icon name="shield" size="20" tone="primary" /></view>
+              <view class="profile-list-row__text"><text class="profile-list-row__title">研究者与督导工作台</text></view>
+              <view class="profile-list-row__chevron" aria-hidden="true"><p3-icon name="chevron-right" size="18" tone="muted" /></view>
+            </view>
+          </view>
+        </button>
+      </view>
+    </view>
+
     <!-- 孤立沉底的账号管理区：登录方式与退出登录（避免阻挡档案日常入口） -->
     <view wx:if="{{loggedIn}}" class="profile-section" aria-label="账号管理">
       <p3-section-header title="账号管理" subtitle="管理登录方式或安全退出当前设备" />

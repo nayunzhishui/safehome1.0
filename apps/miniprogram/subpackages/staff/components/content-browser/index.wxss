@@ -1,0 +1,155 @@
+/* 已审核内容台账：青瓷米纸高精度只读视图，支持搜索、语义状态胶囊与等宽编号 */
+:host {
+  display: block;
+}
+
+.content-browser,
+.content-browser__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.content-browser {
+  gap: var(--p3-stack);
+}
+
+.content-browser__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.content-browser__total {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.content-browser__search {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  min-height: 88rpx;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-pill);
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-hairline);
+}
+
+.content-browser__input {
+  flex: 1 0 0;
+  min-width: 0;
+  height: 76rpx;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+}
+
+.content-browser__clear {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 8rpx;
+  display: inline-flex;
+  align-items: center;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+}
+
+.content-browser__chips-wrap {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.content-browser__chips {
+  display: inline-flex;
+  gap: var(--p3-tight);
+}
+
+.content-browser__list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 32rpx;
+}
+
+.content-browser__empty {
+  padding: 36rpx 32rpx;
+}
+
+.content-browser__row {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding: 28rpx 0;
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.content-browser__row:last-child {
+  border-bottom: none;
+}
+
+.content-browser__row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.content-browser__title {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.content-browser__pill {
+  flex: 0 0 auto;
+  padding: 4rpx 18rpx;
+  border-radius: var(--p3-radius-pill);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.content-browser__pill--published {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+}
+
+.content-browser__pill--pending {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+}
+
+.content-browser__pill--draft {
+  background: var(--p3-neutral-soft);
+  color: var(--p3-muted);
+}
+
+.content-browser__meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.content-browser__code {
+  color: var(--p3-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 26rpx;
+  line-height: 38rpx;
+  word-break: break-all;
+}
+
+.content-browser__ver,
+.content-browser__safety {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
+}

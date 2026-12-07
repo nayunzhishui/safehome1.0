@@ -1,0 +1,142 @@
+/* 账号资格管理：青瓷米纸高精度列表，含等宽尾号与角色语义胶囊 */
+:host {
+  display: block;
+}
+
+.staff-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.staff-accounts__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.staff-accounts__search {
+  display: flex;
+  align-items: center;
+  gap: var(--p3-tight);
+  min-height: 88rpx;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-pill);
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-hairline);
+}
+
+.staff-accounts__input {
+  flex: 1 0 0;
+  min-width: 0;
+  height: 76rpx;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+}
+
+.staff-accounts__filters,
+.staff-accounts__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--p3-tight);
+}
+
+.staff-accounts__list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 32rpx;
+}
+
+.staff-accounts__empty {
+  padding: 36rpx 32rpx;
+}
+
+.staff-accounts__row {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding: 28rpx 0;
+  border-bottom: 2rpx solid var(--p3-hairline);
+}
+
+.staff-accounts__row:last-child {
+  border-bottom: none;
+}
+
+.staff-accounts__row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.staff-accounts__name {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.staff-accounts__role-pill {
+  flex: 0 0 auto;
+  padding: 4rpx 18rpx;
+  border-radius: var(--p3-radius-pill);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.staff-accounts__role-pill--staff {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+}
+
+.staff-accounts__role-pill--admin {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+}
+
+.staff-accounts__role-pill--neutral {
+  background: var(--p3-neutral-soft);
+  color: var(--p3-muted);
+}
+
+.staff-accounts__meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.staff-accounts__code {
+  color: var(--p3-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.staff-accounts__date {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-accounts__actions {
+  margin-top: 8rpx;
+}
+
+.staff-accounts__chip--danger {
+  color: var(--p3-risk-ink);
+  box-shadow: inset 0 0 0 2rpx var(--p3-risk-line);
+  background: var(--p3-risk-soft);
+}
+
+.staff-accounts__error {
+  color: var(--p3-risk-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}

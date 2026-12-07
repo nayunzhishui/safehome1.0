@@ -36,11 +36,15 @@ def check(root, max_main_bytes=1468006, max_main_pages=16):
             reject("tools_subpackage_required", "app.json")
         if len(manifest.get("tabBar", {}).get("list", [])) != 3:
             reject("three_tabs_required", "app.json")
-        if len(main_pages) > max_main_pages:
-            reject("main_page_count", "app.json", actual=len(main_pages), maximum=max_main_pages)
-        if len(routes) != 30 or len(set(routes)) != 30:
-            reject("thirty_page_whitelist", "app.json", actual=len(routes))
+        if len(main_pages) != max_main_pages:
+            reject("main_page_count", "app.json", actual=len(main_pages), expected=max_main_pages)
+        if len(routes) != len(set(routes)):
+            reject("duplicate_route", "app.json", actual=len(routes), unique=len(set(routes)))
+        if len(routes) < 30:
+            reject("minimum_page_whitelist", "app.json", actual=len(routes), minimum=30)
         for route in routes:
+            if re.search(r"(?:^|/)(?:debug|integration-test)(?:/|$)", route):
+                reject("forbidden_dev_route", route)
             if not (root / f"{route}.js").is_file() or not (root / f"{route}.wxml").is_file():
                 reject("registered_page_missing", route)
         for tab in manifest.get("tabBar", {}).get("list", []):

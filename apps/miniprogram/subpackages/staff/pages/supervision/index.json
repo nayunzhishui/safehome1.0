@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "人工支持",
+  "usingComponents": {
+    "page-state": "/components/page-state/index",
+    "p3-icon": "/components/p3-icon/index"
+  }
+}

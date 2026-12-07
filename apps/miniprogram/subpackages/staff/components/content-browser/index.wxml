@@ -1,0 +1,62 @@
+<view class="content-browser" aria-label="已审核内容只读台账">
+  <view class="content-browser__head">
+    <view class="content-browser__title-row">
+      <text class="p3-item-title">已审核内容台账</text>
+      <text class="content-browser__total">{{filteredTotal}} 项</text>
+    </view>
+    <text class="p3-meta">只读核验训练卡、量表与反馈规则的当前版本和临床审校状态；内容修订由专业审校流程统一处理。</text>
+  </view>
+
+  <view class="content-browser__search">
+    <p3-icon name="search" size="24" tone="muted" />
+    <input
+      class="content-browser__input"
+      value="{{keyword}}"
+      bindinput="onKeywordInput"
+      placeholder="按中文标题、编号或关键词检索"
+      placeholder-class="p3-field__placeholder"
+      confirm-type="search"
+      aria-label="检索已审核内容"
+    />
+    <button wx:if="{{keyword}}" class="content-browser__clear" bindtap="clearKeyword" aria-label="清空检索词">清空</button>
+  </view>
+
+  <text wx:if="{{error}}" class="p3-form-message p3-form-message--error" role="alert">{{error}}</text>
+
+  <scroll-view wx:if="{{types.length}}" scroll-x enhanced show-scrollbar="{{false}}" class="content-browser__chips-wrap" aria-label="按内容分类筛选">
+    <view class="content-browser__chips">
+      <button
+        wx:for="{{types}}"
+        wx:key="id"
+        class="p3-chip {{type === item.id ? 'p3-chip--selected' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="pickType"
+      >{{item.label}}</button>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{loading}}" class="p3-group content-browser__empty">
+    <text class="p3-meta">正在读取已审核内容台账…</text>
+  </view>
+
+  <view wx:elif="{{shown.length}}" class="p3-group content-browser__list">
+    <view wx:for="{{shown}}" wx:key="key" class="content-browser__row">
+      <view class="content-browser__row-head">
+        <text class="content-browser__title">{{item.displayTitle}}</text>
+        <text class="content-browser__pill content-browser__pill--{{item.statusTone}}">{{item.statusLabel}}</text>
+      </view>
+      <view class="content-browser__meta-row">
+        <text class="content-browser__code">{{item.itemId}}</text>
+        <text wx:if="{{item.versionText}}" class="content-browser__ver">{{item.versionText}}</text>
+        <text wx:if="{{item.safetyLabel}}" class="content-browser__safety">{{item.safetyLabel}}</text>
+      </view>
+      <text wx:if="{{item.summary}}" class="p3-meta">{{item.summary}}</text>
+    </view>
+  </view>
+
+  <view wx:elif="{{!error}}" class="p3-group content-browser__empty">
+    <text class="p3-meta">{{keyword ? '未找到匹配的内容条目，可换一个关键词或切换分类。' : '这一分类暂时没有登记条目。'}}</text>
+  </view>
+
+  <button wx:if="{{shown.length < items.length}}" class="p3-btn p3-btn--secondary" bindtap="showMore">继续查看 20 项（剩余 {{items.length - shown.length}} 项）</button>
+</view>

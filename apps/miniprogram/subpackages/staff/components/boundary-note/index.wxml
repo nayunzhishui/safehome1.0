@@ -1,0 +1,23 @@
+<view class="boundary-card">
+  <view class="p3-boundary">
+    <view class="p3-boundary__rule" aria-hidden="true"></view>
+    <text class="p3-boundary__title">使用前的小约定</text>
+    <text class="p3-meta">{{text}}</text>
+  </view>
+  <block wx:if="{{!consented}}">
+    <button
+      class="p3-btn p3-btn--primary"
+      hover-class="button-pressed"
+      aria-label="我已了解使用约定并开始整理"
+      disabled="{{sending}}"
+      loading="{{sending}}"
+      bindtap="confirm"
+    >{{sending ? '正在记录选择' : '我已了解，开始把眼前的事理一理'}}</button>
+    <navigator wx:if="{{!sending}}" class="p3-btn p3-btn--quiet consent-defer" open-type="navigateBack" delta="1">先不整理，返回上一页</navigator>
+    <text wx:if="{{error}}" class="p3-form-message p3-form-message--error" role="alert">{{error}}</text>
+  </block>
+  <view wx:else class="consent-status" role="status">
+    <p3-icon name="check" size="18" tone="primary" />
+    <text>已了解约定，现在可以写下眼前最卡住你的事</text>
+  </view>
+</view>

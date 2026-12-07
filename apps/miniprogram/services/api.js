@@ -557,6 +557,7 @@ function createSafeHomeApi(options = {}) {
   }
 
   const client = {
+    request,
     getDebugConfig() {
       return {
         cloudEnvId,

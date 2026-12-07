@@ -1,0 +1,167 @@
+/* 研究方法与测量登记卡：UIproduct3 青瓷米纸卡片 + 上标签下数字 KPI + 全中文阻断项映射 */
+:host {
+  display: block;
+}
+
+.rm-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.rm-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.rm-card__titles {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.rm-card__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.rm-card__pill {
+  flex: 0 0 auto;
+  padding: 4rpx 18rpx;
+  border-radius: var(--p3-radius-pill);
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.rm-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--p3-tight);
+}
+
+.rm-kpi-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 20rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.rm-kpi-cell__label {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
+.rm-kpi-cell__value {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif);
+  font-size: 36rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-kpi-cell__value--mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 28rpx;
+  line-height: 48rpx;
+  word-break: break-all;
+}
+
+.rm-kpi-cell__value--warn {
+  color: var(--p3-warm-ink);
+}
+
+.rm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--p3-tight);
+}
+
+.rm-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+  padding-top: var(--p3-tight);
+  border-top: 2rpx solid var(--p3-hairline);
+}
+
+.rm-result__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.rm-result__summary {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.rm-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.rm-item--fail {
+  background: var(--p3-risk-soft);
+  border-color: var(--p3-risk-line);
+}
+
+.rm-item__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.rm-item__title {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.rm-item__owner {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.rm-item__code {
+  color: var(--p3-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 26rpx;
+  line-height: 36rpx;
+}

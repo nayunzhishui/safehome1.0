@@ -1,0 +1,163 @@
+<view class="privacy-review" aria-label="隐私删除与脱敏申请审核">
+  <view class="privacy-review__head">
+    <text class="p3-item-title">隐私删除申请</text>
+    <text class="p3-meta">受理参与者在“档案 - 隐私说明与账号注销”中提交的删除申请。需依次完成受理、影响预览、审批、试运行与核验确认。</text>
+  </view>
+
+  <block wx:if="{{!detail}}">
+    <view class="privacy-review__chips" role="tablist" aria-label="按申请状态筛选">
+      <button
+        wx:for="{{filters}}"
+        wx:key="id"
+        class="p3-chip {{status === item.id ? 'p3-chip--selected' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="pickFilter"
+      >{{item.label}}</button>
+    </view>
+
+    <text wx:if="{{error}}" class="privacy-review__error" role="alert">{{error}}</text>
+
+    <view wx:if="{{items.length}}" class="p3-group privacy-review__list">
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="privacy-review__row"
+        data-id="{{item.id}}"
+        bindtap="openRequest"
+        role="button"
+        aria-label="查看申请单号尾号 {{item.requestShortId}} 的删除申请"
+      >
+        <view class="privacy-review__row-head">
+          <text class="privacy-review__title">账号尾号 {{item.shortId}}</text>
+          <text class="privacy-review__pill privacy-review__pill--{{item.statusTone}}">{{item.statusText}}</text>
+        </view>
+        <view class="privacy-review__meta-row">
+          <text class="privacy-review__code">单号 {{item.requestShortId}}</text>
+          <text class="privacy-review__time">提交于 {{item.createdText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:elif="{{!loading && !error}}" class="p3-group privacy-review__empty">
+      <text class="p3-meta">当前状态下没有待处理的删除申请。</text>
+    </view>
+
+    <button
+      wx:if="{{items.length < total}}"
+      class="p3-btn p3-btn--secondary"
+      bindtap="loadMore"
+      loading="{{loading}}"
+      disabled="{{loading}}"
+    >再看 20 条申请</button>
+  </block>
+
+  <view wx:else class="privacy-review__detail-wrap">
+    <view class="privacy-review__sticky-bar">
+      <button class="privacy-review__back" bindtap="closeDetail" aria-label="返回删除申请列表">← 返回删除申请列表</button>
+      <text class="privacy-review__pill privacy-review__pill--{{detail.statusTone}}">{{detail.statusText}}</text>
+    </view>
+
+    <view class="p3-group privacy-review__detail">
+      <view class="privacy-review__row">
+        <text class="privacy-review__title">申请单详情</text>
+        <text class="privacy-review__code">申请单号：{{detail.request.id}}</text>
+        <text class="privacy-review__code">目标账号：{{detail.request.user_id}}</text>
+        <text class="privacy-review__time">提交时间：{{detail.createdText}}</text>
+        <text class="p3-meta">本人填写原因：{{detail.request.reason || '未填写'}}</text>
+        <text wx:if="{{detail.scopeText}}" class="p3-meta">受理范围：{{detail.scopeText}}</text>
+        <text wx:if="{{detail.approvalCount}}" class="p3-meta">当前审批人数：{{detail.approvalCount}} 人</text>
+      </view>
+
+      <view wx:if="{{detail.trail.length}}" class="privacy-review__section">
+        <text class="p3-section-label">处理记录</text>
+        <text wx:for="{{detail.trail}}" wx:key="*this" class="p3-meta">{{item}}</text>
+      </view>
+
+      <view wx:if="{{detail.executionRows.length}}" class="privacy-review__section">
+        <text class="p3-section-label">执行留痕</text>
+        <text wx:for="{{detail.executionRows}}" wx:key="*this" class="p3-meta">{{item}}</text>
+      </view>
+
+      <view wx:if="{{detail.request.status === 'pending'}}" class="privacy-review__section">
+        <text class="p3-section-label">选择处理范围（默认全选）</text>
+        <view class="privacy-review__chips">
+          <button
+            wx:for="{{scopes}}"
+            wx:key="key"
+            class="p3-chip {{item.selected ? 'p3-chip--selected' : ''}}"
+            data-key="{{item.key}}"
+            bindtap="toggleScope"
+          >{{item.label}}</button>
+        </view>
+      </view>
+
+      <view wx:if="{{detail.request.status === 'pending' || detail.request.status === 'processing'}}" class="privacy-review__section">
+        <text class="p3-section-label">流转说明</text>
+        <textarea
+          class="p3-field__input p3-field__input--multi"
+          value="{{note}}"
+          bindinput="onNoteInput"
+          maxlength="1000"
+          placeholder="退回或放回待受理时请填写原因；常规受理可留空"
+          placeholder-class="p3-field__placeholder"
+          aria-label="流转处理备注"
+        ></textarea>
+        <view class="privacy-review__chips">
+          <button wx:if="{{detail.request.status === 'pending'}}" class="p3-chip p3-chip--selected" data-action="start_processing" bindtap="transition" disabled="{{!!busy}}">受理申请</button>
+          <button wx:if="{{detail.request.status === 'processing'}}" class="p3-chip" data-action="return_to_pending" bindtap="transition" disabled="{{!!busy}}">放回待受理</button>
+          <button class="p3-chip" data-action="reject" bindtap="transition" disabled="{{!!busy}}">退回申请</button>
+        </view>
+      </view>
+
+      <view wx:if="{{detail.request.status === 'processing'}}" class="privacy-review__section">
+        <text class="p3-section-label">影响评估与审批</text>
+        <button
+          class="p3-btn p3-btn--secondary"
+          bindtap="loadPreview"
+          loading="{{busy === 'preview'}}"
+          disabled="{{!!busy}}"
+        >预览影响数据条数</button>
+
+        <block wx:if="{{preview}}">
+          <view class="privacy-review__preview-box">
+            <text wx:for="{{preview.rows}}" wx:key="*this" class="privacy-review__preview-row">{{item}}</text>
+            <text class="privacy-review__preview-total">合计影响 {{preview.total_affected}} 条记录。{{preview.irreversible_notice}}</text>
+          </view>
+
+          <view class="privacy-review__chips">
+            <button class="p3-chip p3-chip--selected" bindtap="approve" disabled="{{!!busy}}">记录审批通过</button>
+            <button class="p3-chip" data-mode="dry_run" bindtap="execute" disabled="{{!!busy}}">安全试运行（不删库）</button>
+          </view>
+
+          <!-- P0 高危防呆区：与审批/试运行完全物理隔离，暖红警戒按钮 + 单号/账号尾号二次输入核对 -->
+          <view class="privacy-review__danger-zone" role="region" aria-label="不可逆正式删除确认区">
+            <view class="privacy-review__danger-head">
+              <p3-icon name="alert" size="24" tone="risk" />
+              <text class="privacy-review__danger-title">高危不可逆操作：正式执行删除 / 脱敏</text>
+            </view>
+            <text class="privacy-review__danger-desc">正式执行将不可逆清除或脱敏上述 {{preview.total_affected}} 条记录。请输入申请单号后 6 位（{{detail.requestShortId}}）或账号尾号（{{detail.accountShortId}}）解锁执行按钮。</text>
+            <input
+              class="p3-field__input privacy-review__confirm-input"
+              value="{{confirmCode}}"
+              bindinput="onConfirmCodeInput"
+              maxlength="32"
+              placeholder="请输入 {{detail.accountShortId}} 或 {{detail.requestShortId}}"
+              placeholder-class="p3-field__placeholder"
+              aria-label="输入申请单号后6位或账号尾号完成二次确认"
+            />
+            <button
+              class="p3-btn p3-btn--risk"
+              data-mode="execute"
+              bindtap="execute"
+              loading="{{busy === 'execute'}}"
+              disabled="{{!!busy || !confirmMatched}}"
+            >正式执行删除 / 脱敏（不可撤销）</button>
+          </view>
+        </block>
+
+        <text wx:if="{{resultText}}" class="privacy-review__result" role="status">{{resultText}}</text>
+        <text class="p3-meta">正式删除需满足数据保存期限核验与双人审批规范（其中包含总管理），且受服务端执行开关保护。</text>
+      </view>
+    </view>
+  </view>
+</view>

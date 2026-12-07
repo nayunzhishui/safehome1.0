@@ -1,0 +1,202 @@
+/* 隐私删除申请审核：吸顶返回条 + 高危暖红二次核对防呆区 */
+:host {
+  display: block;
+}
+
+.privacy-review,
+.privacy-review__head,
+.privacy-review__section,
+.privacy-review__detail,
+.privacy-review__detail-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.privacy-review {
+  gap: var(--p3-stack);
+}
+
+.privacy-review__sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+  padding: 12rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.privacy-review__back {
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 8rpx;
+  display: inline-flex;
+  align-items: center;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  font-weight: 500;
+}
+
+.privacy-review__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--p3-tight);
+}
+
+.privacy-review__list,
+.privacy-review__detail {
+  padding: 0 32rpx;
+}
+
+.privacy-review__empty {
+  padding: 36rpx 32rpx;
+}
+
+.privacy-review__detail {
+  padding-bottom: 32rpx;
+}
+
+.privacy-review__row {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 28rpx 0;
+  border-bottom: 2rpx solid var(--p3-hairline);
+  word-break: break-all;
+}
+
+.privacy-review__list .privacy-review__row:last-child {
+  border-bottom: none;
+}
+
+.privacy-review__row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.privacy-review__title {
+  color: var(--p3-ink);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+}
+
+.privacy-review__meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.privacy-review__code {
+  color: var(--p3-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 26rpx;
+  line-height: 38rpx;
+  word-break: break-all;
+}
+
+.privacy-review__time {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.privacy-review__pill {
+  flex: 0 0 auto;
+  padding: 4rpx 18rpx;
+  border-radius: var(--p3-radius-pill);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.privacy-review__pill--warn {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+}
+
+.privacy-review__pill--teal {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+}
+
+.privacy-review__pill--neutral {
+  background: var(--p3-neutral-soft);
+  color: var(--p3-muted);
+}
+
+.privacy-review__preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.privacy-review__preview-row {
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.privacy-review__preview-total {
+  margin-top: 4rpx;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.privacy-review__danger-zone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+  margin-top: 12rpx;
+  padding: 28rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-risk-soft);
+  border: 2rpx solid var(--p3-risk-line);
+}
+
+.privacy-review__danger-head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.privacy-review__danger-title {
+  color: var(--p3-risk-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.privacy-review__danger-desc {
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 42rpx;
+}
+
+.privacy-review__confirm-input {
+  border-color: var(--p3-risk-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.privacy-review__error,
+.privacy-review__result {
+  color: var(--p3-risk-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}

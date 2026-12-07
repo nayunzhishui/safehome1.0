@@ -1,0 +1,39 @@
+<view class="composer">
+  <view class="p3-field">
+    <view class="composer__label-row">
+      <text class="p3-field__label">把眼前的事写下来</text>
+      <text class="composer__count">{{value.length}}/1000</text>
+    </view>
+    <textarea
+      class="p3-field__input p3-field__input--multi"
+      aria-label="写下眼前的困扰或想法，最多一千字"
+      value="{{value}}"
+      maxlength="1000"
+      placeholder="例如：写作业又僵住了，我想先知道第一步怎么缓和气氛。"
+      placeholder-class="p3-field__placeholder"
+      bindinput="onInput"
+      disabled="{{sending}}"
+    />
+  </view>
+
+  <view wx:if="{{highRiskDetected}}" class="p3-notice p3-notice--risk composer__risk" role="alert">
+    <view class="composer__risk-head">
+      <p3-icon name="alert" size="24" tone="risk" />
+      <text class="p3-notice__title">此刻先把人身安全放在第一位</text>
+    </view>
+    <text class="p3-notice__body">文字中出现了高风险安全线索。这里不提供实时危机干预，请优先联系身边可信赖的成年人，或直接拨打 12356 / 120 / 110 / 12338。</text>
+    <button class="p3-btn p3-btn--risk" bindtap="openEmergencyGuide">打开紧急安全指引（12356 / 120 / 110 / 12338）</button>
+  </view>
+
+  <text wx:if="{{guidance && !error && !highRiskDetected}}" class="p3-meta">{{guidance}}</text>
+  <text wx:if="{{error}}" class="p3-form-message p3-form-message--error" role="alert">{{error}}</text>
+
+  <button
+    class="p3-btn p3-btn--primary"
+    hover-class="button-pressed"
+    aria-label="帮我理出第一步"
+    disabled="{{sending || disabled}}"
+    loading="{{sending}}"
+    bindtap="onSubmit"
+  >{{sending ? '正在为你理一理' : '帮我理出第一步'}}</button>
+</view>

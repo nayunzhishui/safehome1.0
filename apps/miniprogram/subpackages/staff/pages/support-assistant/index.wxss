@@ -1,0 +1,102 @@
+/* 把眼前的事理一理（支持性问答）：温和手账风、未同意前收拢提问区、快捷胶囊 + 真人老师轻出口 */
+.assistant-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-section);
+  padding-top: 20rpx;
+  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.assistant-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.assistant-head__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.assistant-head__summary {
+  color: var(--p3-muted);
+  font-size: 30rpx;
+  line-height: 50rpx;
+}
+
+.assistant-closed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+.assistant-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
+.assistant-prompts__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--p3-tight);
+}
+
+.assistant-prompts__chip {
+  white-space: normal;
+  text-align: left;
+  padding: 18rpx 28rpx;
+}
+
+.assistant-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.assistant-human-exit {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 112rpx;
+  padding: 26rpx 28rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  text-align: left;
+}
+
+.assistant-human-exit__icon {
+  flex: 0 0 auto;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.assistant-human-exit__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.assistant-human-exit__title {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}

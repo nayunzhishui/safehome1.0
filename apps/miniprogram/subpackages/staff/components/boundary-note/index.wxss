@@ -1,0 +1,32 @@
+/* 使用前的小约定：米纸卡片 + 青瓷细线 + 温和确认态 */
+:host {
+  display: block;
+}
+
+.boundary-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.consent-defer {
+  height: auto;
+  min-height: var(--safe-touch, 88rpx);
+}
+
+.consent-status {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.button-pressed {
+  opacity: 0.92;
+}

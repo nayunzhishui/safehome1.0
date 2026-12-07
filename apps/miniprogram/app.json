@@ -37,6 +37,15 @@
         "pages/assessment-history/index",
         "pages/checkin/index"
       ]
+    },
+    {
+      "root": "subpackages/staff",
+      "name": "staff",
+      "pages": [
+        "pages/researcher-dashboard/index",
+        "pages/supervision/index",
+        "pages/support-assistant/index"
+      ]
     }
   ],
   "window": {

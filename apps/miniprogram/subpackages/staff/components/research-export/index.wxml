@@ -1,0 +1,111 @@
+<view class="research-export" aria-label="脱敏研究数据导出">
+  <view class="research-export__head">
+    <text class="p3-item-title">脱敏数据导出</text>
+    <text class="p3-meta">生成脱敏 CSV 表格后可转发到微信文件传输助手在电脑端分析。每次导出均记录用途并写入审计日志，发出后本机临时文件将自动清理。</text>
+  </view>
+
+  <block wx:for="{{groups}}" wx:for-item="group" wx:key="title">
+    <text class="p3-section-label">{{group.title}}</text>
+    <view class="research-export__chips">
+      <button
+        wx:for="{{group.types}}"
+        wx:key="id"
+        class="p3-chip {{type === item.id ? 'p3-chip--selected' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="pickType"
+      >{{item.label}}</button>
+    </view>
+  </block>
+
+  <text wx:if="{{typeInfo.hint}}" class="p3-meta">{{typeInfo.hint}}</text>
+
+  <picker
+    wx:if="{{typeInfo.scales === 'one' || typeInfo.scales === 'optional'}}"
+    mode="selector"
+    range="{{scaleLabels}}"
+    value="{{scaleIndex}}"
+    bindchange="pickScale"
+    aria-label="选择要导出的量表"
+  >
+    <view class="research-export__picker">
+      <text class="research-export__picker-text">{{scaleIndex ? scaleLabels[scaleIndex] : (typeInfo.scales === 'one' ? '请选择一份量表' : '全部量表')}}</text>
+      <p3-icon name="chevron-down" size="24" tone="muted" />
+    </view>
+  </picker>
+
+  <view wx:if="{{typeInfo.scales === 'multi'}}" class="research-export__chips" aria-label="选择要并排导出的量表">
+    <button
+      wx:for="{{scaleOptions}}"
+      wx:key="id"
+      class="p3-chip {{item.checked ? 'p3-chip--selected' : ''}}"
+      data-index="{{index}}"
+      bindtap="toggleScale"
+    >{{item.title}}</button>
+  </view>
+
+  <picker
+    wx:if="{{typeInfo.sources}}"
+    mode="selector"
+    range="{{sourceLabels}}"
+    value="{{sourceIndex}}"
+    bindchange="pickSource"
+    aria-label="选择脱敏文本来源"
+  >
+    <view class="research-export__picker">
+      <text class="research-export__picker-text">{{sourceLabels[sourceIndex]}}</text>
+      <p3-icon name="chevron-down" size="24" tone="muted" />
+    </view>
+  </picker>
+
+  <view class="research-export__block">
+    <text class="p3-section-label">单次导出上限</text>
+    <view class="research-export__chips">
+      <button
+        wx:for="{{limits}}"
+        wx:key="*this"
+        class="p3-chip research-export__num-chip {{limit === item ? 'p3-chip--selected' : ''}}"
+        data-limit="{{item}}"
+        bindtap="pickLimit"
+      >{{item}} {{typeInfo.unit || '行'}}</button>
+    </view>
+  </view>
+
+  <!-- 对齐 Web Admin-21 与 P7-03：必填伦理与研究用途说明 -->
+  <view class="p3-field research-export__purpose">
+    <view class="research-export__purpose-head">
+      <text class="p3-field__label">伦理与研究用途说明</text>
+      <text class="research-export__required">必填</text>
+    </view>
+    <view class="research-export__chips" aria-label="常用研究用途快速填入">
+      <button
+        wx:for="{{purposeTemplates}}"
+        wx:key="*this"
+        class="p3-chip {{ethicsPurpose === item ? 'p3-chip--selected' : ''}}"
+        data-text="{{item}}"
+        bindtap="pickPurposeTemplate"
+      >{{item}}</button>
+    </view>
+    <textarea
+      class="p3-field__input p3-field__input--auto"
+      auto-height
+      maxlength="300"
+      value="{{ethicsPurpose}}"
+      bindinput="onPurposeInput"
+      placeholder="请填写本次脱敏导出的研究用途与伦理范围（同步写入后台审计日志）"
+      placeholder-class="p3-field__placeholder"
+      aria-label="伦理与研究用途说明，必填"
+    />
+    <text wx:if="{{purposeError}}" class="p3-form-message p3-form-message--error" role="alert">{{purposeError}}</text>
+  </view>
+
+  <button
+    class="p3-btn p3-btn--primary"
+    bindtap="generate"
+    loading="{{busy}}"
+    disabled="{{busy}}"
+  >生成脱敏表格</button>
+
+  <button wx:if="{{file}}" class="p3-btn p3-btn--secondary" bindtap="share">转发到微信</button>
+
+  <text wx:if="{{message}}" class="p3-meta research-export__message" role="status">{{message}}</text>
+</view>

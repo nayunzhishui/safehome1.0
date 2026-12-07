@@ -1,0 +1,151 @@
+// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+const { createStaffApi } = require("../../services/staffApi");
+const { isLoggedIn } = require("../../../../utils/authGuard");
+
+const api = createStaffApi();
+
+const QUICK_PROMPTS = [
+  "写作业又僵住了怎么收场",
+  "忍不住发火后怎么修复",
+  "今晚怎么稳住自己的焦虑",
+];
+
+Page({
+  data: {
+    loading: true,
+    sending: false,
+    enabled: false,
+    consented: false,
+    sessionId: "",
+    question: "",
+    messages: [],
+    error: "",
+    focus: "support",
+    quickPrompts: QUICK_PROMPTS,
+    eyebrow: "温柔整理小空间",
+    title: "把眼前的事理一理",
+    subtitle: "结合已审核的养育练习与科普资料，帮你先找到一件能落地的温和第一步。",
+    boundary: "这里的整理仅基于已审核的日常减压与亲子沟通资料，帮助理清思路，不能替代面诊评估、心理咨询或紧急安全帮助。",
+  },
+
+  onLoad(options = {}) {
+    const focus = options.focus === "rag" ? "rag" : "support";
+    const isRag = focus === "rag";
+    this.setData({
+      focus,
+      eyebrow: isRag ? "已审核资料速查" : "温柔整理小空间",
+      title: isRag ? "从已审核资料里找思路" : "把眼前的事理一理",
+      subtitle: isRag
+        ? "先翻阅项目已审核的练习与科普卡片，再为你整理带出处的温和第一步。"
+        : "结合已审核的养育练习与科普资料，帮你先找到一件能落地的温和第一步。",
+    });
+    wx.setNavigationBarTitle({ title: isRag ? "资料整理助手" : "把眼前的事理一理" });
+    if (!isLoggedIn()) {
+      const redirect = encodeURIComponent(`/subpackages/staff/pages/support-assistant/index?focus=${focus}`);
+      wx.redirectTo({
+        url: `/subpackages/tools/pages/login/index?redirect=${redirect}`,
+      });
+      return;
+    }
+    this.loadStatus();
+  },
+
+  async loadStatus() {
+    this.setData({ loading: true, error: "" });
+    try {
+      const config = await api.getAiQaConfig();
+      const participant = config.participant_use_case_policy || {};
+      const capability = config.capability || {};
+      const simulated = capability.response_origin === "synthetic_simulation";
+      this.setData({
+        loading: false,
+        enabled: Boolean(config.participant_enabled),
+        eyebrow: simulated ? "体验整理演示" : this.data.eyebrow,
+        subtitle: simulated
+          ? "当前处于受控体验模式，仅结合本地已审核练习资料为你梳理参考步骤。"
+          : this.data.subtitle,
+        boundary: participant.boundary_notice || this.data.boundary,
+      });
+    } catch (error) {
+      this.setData({
+        loading: false,
+        error: error.message || "支持性整理状态暂时未能读取，请稍后重试。",
+      });
+    }
+  },
+
+  async enableConsent() {
+    if (this.data.sending) return;
+    this.setData({ sending: true, error: "" });
+    try {
+      await api.createConsent({
+        consent_type: "ai_assistance",
+        consent_version: "2026.07-consent-v2",
+        agreed: true,
+      });
+      this.setData({ consented: true });
+      wx.showToast({ title: "已了解约定", icon: "success" });
+    } catch (error) {
+      this.setData({ error: error.message || "本次选择暂时未能保存，请稍后重试。" });
+    } finally {
+      this.setData({ sending: false });
+    }
+  },
+
+  pickQuickPrompt(event) {
+    const prompt = String(event.currentTarget.dataset.prompt || "").trim();
+    if (!prompt || this.data.sending) return;
+    this.setData({ question: prompt, error: "" });
+  },
+
+  onQuestionInput(event) {
+    this.setData({ question: String((event.detail && event.detail.value) || "").slice(0, 1000) });
+  },
+
+  async ensureSession() {
+    if (this.data.sessionId) return this.data.sessionId;
+    const session = await api.createAiQaSession({
+      use_case_id: "participant_support_navigation",
+    });
+    this.setData({ sessionId: session.id });
+    return session.id;
+  },
+
+  async sendQuestion() {
+    const question = this.data.question.trim();
+    if (!question || this.data.sending) return;
+    if (!this.data.consented) {
+      this.setData({ error: "请先了解上方使用小约定后再开始整理。" });
+      return;
+    }
+    this.setData({ sending: true, error: "" });
+    try {
+      const sessionId = await this.ensureSession();
+      const result = await api.sendAiQaMessage(sessionId, { text: question });
+      const answer = result.message || {};
+      this.setData({
+        question: "",
+        messages: [
+          ...this.data.messages,
+          { id: `q-${Date.now()}`, role: "user", content: question },
+          {
+            id: answer.id || `a-${Date.now()}`,
+            role: "assistant",
+            content: answer.content || "手头已审核的资料里暂时没有刚好贴合这一句的建议，也可以点下方找真人支持老师聊聊。",
+            citations: answer.citations || [],
+          },
+        ],
+      });
+    } catch (error) {
+      this.setData({
+        error: error.message || "刚才没能发出去，请稍后再试一次。",
+      });
+    } finally {
+      this.setData({ sending: false });
+    }
+  },
+
+  openSupervision() {
+    wx.navigateTo({ url: "/subpackages/staff/pages/supervision/index" });
+  },
+});

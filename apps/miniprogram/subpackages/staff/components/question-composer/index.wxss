@@ -1,0 +1,42 @@
+/* 提问卡：纸白细线容器 + 1000 字等宽计数 + 高危即时安全提示 */
+:host {
+  display: block;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.composer__label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--p3-tight);
+}
+
+.composer__count {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.composer__risk {
+  gap: var(--p3-tight);
+}
+
+.composer__risk-head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.button-pressed {
+  opacity: 0.92;
+}

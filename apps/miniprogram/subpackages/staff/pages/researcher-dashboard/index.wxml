@@ -1,0 +1,1018 @@
+<!-- 单份量表答卷明细模板：参与者档案中的“支持性测评”复用 -->
+<template name="assessment-answers">
+  <view class="rd-answer-list">
+    <text wx:if="{{totalText}}" class="rd-line-lead">{{totalText}}</text>
+    <text wx:if="{{summary}}" class="rd-detail-line">{{summary}}</text>
+    <text wx:for="{{dimensionRows}}" wx:key="*this" class="rd-detail-line">{{item}}</text>
+    <view wx:for="{{answerRows}}" wx:key="key" class="rd-answer-row">
+      <text class="p3-meta">{{item.indexText}} {{item.prompt}}</text>
+      <text class="rd-detail-line">{{item.answer}}</text>
+    </view>
+  </view>
+</template>
+
+<view class="p3-page rd-page" role="main" aria-label="研究者与督导工作台">
+  <view class="rd-head">
+    <view class="rd-sync-row" bindtap="refreshActiveWorkspace" role="button" aria-label="刷新当前工作区">
+      <view class="rd-sync-copy">
+        <text class="rd-sync-label">最近同步</text>
+        <text class="rd-sync-time">{{lastSyncText}}</text>
+      </view>
+      <text class="rd-link">重新同步</text>
+    </view>
+    <text wx:if="{{capabilityScope}}" class="rd-scope">{{roleText || '研究人员'}}（权限范围：{{scopeText || '分配给我的参与者'}}）</text>
+    <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="rd-scroll-tabs" aria-label="研究者工作区导航">
+      <view class="rd-chip-row">
+        <button
+          wx:for="{{workspaces}}"
+          wx:key="id"
+          class="p3-chip {{activeWorkspace === item.id ? 'p3-chip--selected' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="switchWorkspace"
+          aria-label="{{item.label}}{{item.badge ? '，' + item.badge + ' 项待处理' : ''}}"
+        >{{item.label}}<text wx:if="{{item.badge}}" class="rd-tab-badge">{{item.badge}}</text></button>
+      </view>
+    </scroll-view>
+  </view>
+
+  <view wx:if="{{offline}}" class="p3-notice p3-notice--warm" role="status">
+    <text class="p3-notice__title">当前处于离线状态</text>
+    <text class="p3-notice__body">已读取的数据会继续保留，恢复网络后下拉刷新或点击“重新同步”。</text>
+  </view>
+
+  <view wx:if="{{developmentFullAccess}}" class="p3-notice p3-notice--warm" role="note">
+    <text class="p3-notice__title">开发体验权限已开启</text>
+    <text class="p3-notice__body">仅用于内部联调演示，正式发布环境必须关闭，所有操作均记录原始账号审计日志。</text>
+  </view>
+
+  <view wx:if="{{loading && !operations}}" class="rd-card rd-empty">
+    <text class="p3-item-title">正在同步工作台数据…</text>
+    <text class="p3-meta">正在拉取待办队列与运行摘要。</text>
+  </view>
+
+  <view wx:elif="{{errorMessage}}" class="rd-card">
+    <text class="p3-item-title">工作台暂时未能读取</text>
+    <text class="p3-form-message p3-form-message--error">{{errorMessage}}</text>
+    <text class="rd-mono">请求编号：{{errorDiagnostic.requestId || '未返回'}}</text>
+    <view class="rd-pair">
+      <button class="p3-btn p3-btn--primary" bindtap="loadWorkbench">重新同步</button>
+      <button class="p3-btn p3-btn--secondary" data-scope="workbench" bindtap="copyDiagnostic">复制诊断信息</button>
+    </view>
+  </view>
+
+  <view wx:if="{{partialFailures.length}}" class="p3-notice p3-notice--warm" role="status">
+    <text class="p3-notice__title">部分摘要模块暂未同步</text>
+    <text class="p3-notice__body">其他工作区仍可正常使用。失败模块：<text wx:for="{{partialFailures}}" wx:key="id">{{item.label}}{{index < partialFailures.length - 1 ? '、' : ''}}</text></text>
+    <button class="rd-link" bindtap="loadWorkbench">重试未完成同步</button>
+  </view>
+
+  <!-- ==================== 工作区 1：待办队列（列表 / 独立分屏处置） ==================== -->
+  <view wx:if="{{activeWorkspace === 'pending' && !errorMessage}}" class="rd-workspace">
+    <!-- 分屏 A：待办处置详情（独立视图 + 吸顶返回条） -->
+    <block wx:if="{{workItemLoading || workItem || workItemError}}">
+      <view class="rd-sticky-bar">
+        <button class="rd-back-btn" bindtap="closeWorkItem" aria-label="返回待办列表">← 返回待办列表</button>
+        <text wx:if="{{workItem}}" class="rd-pill rd-pill--{{workItem.priorityTone}}">{{workItem.statusText}}</text>
+      </view>
+
+      <view class="rd-card">
+        <text class="p3-item-title">{{workItem ? workItem.queueLabel : '待办处置详情'}}</text>
+        <text wx:if="{{workItemLoading}}" class="p3-meta">正在读取待办详情…</text>
+        <text wx:if="{{workItemError}}" class="p3-form-message p3-form-message--error" role="alert">{{workItemError}}</text>
+
+        <block wx:if="{{workItem}}">
+          <view class="rd-detail-lines">
+            <text class="rd-detail-line">当前状态：{{workItem.statusText}}（{{workItem.priorityText}}）</text>
+            <text class="rd-detail-line rd-detail-line--muted {{workItem.overdue ? 'rd-detail-line--overdue' : ''}}">负责人：{{workItem.assigneeText}} / 截止：{{workItem.dueText}}</text>
+            <text wx:if="{{workItem.id}}" class="rd-mono">工单编号：{{workItem.id}}</text>
+          </view>
+
+          <view class="rd-chip-wrap">
+            <button wx:if="{{workItem.canClaim}}" class="p3-chip p3-chip--selected" data-action="claim" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">领取待办</button>
+            <block wx:if="{{workItem.canWork}}">
+              <button class="p3-chip" data-action="start_processing" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">开始处理</button>
+              <button class="p3-chip" data-action="wait" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">等待补充</button>
+              <button class="p3-chip" data-action="renew" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">延长时限</button>
+              <button class="p3-chip" data-action="return" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">放回队列</button>
+            </block>
+            <button wx:if="{{workItem.canClose}}" class="p3-chip" data-action="close" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">关闭工单</button>
+            <button wx:if="{{workItem.canReopen}}" class="p3-chip" data-action="reopen" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">重新打开</button>
+            <block wx:if="{{workItem.isNotification}}">
+              <button class="p3-chip" data-action="retry_notification" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">重新发送</button>
+              <button wx:if="{{workItem.canRecover}}" class="p3-chip" data-action="recover_notification" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">恢复消息</button>
+            </block>
+          </view>
+
+          <!-- 人工支持工单直接处置卡 -->
+          <view wx:if="{{supervisionCase}}" class="rd-subblock">
+            <text class="rd-label">人工支持请求原文与回复</text>
+            <text class="p3-meta">状态：{{supervisionCase.statusText}} / 提交于 {{supervisionCase.createdText}}</text>
+            <text wx:if="{{supervisionCase.source_title}}" class="p3-meta">关联记录：{{supervisionCase.source_title}}</text>
+            <text class="rd-detail-line">{{supervisionCase.message}}</text>
+            <text wx:if="{{supervisionCase.contact}}" class="p3-meta">联系方式：{{supervisionCase.contact}}</text>
+            <text wx:if="{{supervisionCase.risk_hint}}" class="p3-meta">补充留意：{{supervisionCase.risk_hint}}</text>
+            <block wx:if="{{supervisionCase.open}}">
+              <textarea
+                class="p3-field__input p3-field__input--multi"
+                value="{{supervisionReply}}"
+                bindinput="onSupervisionReplyInput"
+                maxlength="2000"
+                placeholder="写下给参与者的温和补充建议（将同步到人工支持页与站内消息）"
+                placeholder-class="p3-field__placeholder"
+              />
+              <view class="rd-chip-wrap">
+                <button class="p3-chip" data-action="acknowledge" bindtap="runSupervisionAction" disabled="{{!!supervisionBusy}}">确认接单</button>
+                <button class="p3-chip p3-chip--selected" data-action="reply" bindtap="runSupervisionAction" disabled="{{!!supervisionBusy}}">发送回复</button>
+                <button class="p3-chip" data-action="resolve" bindtap="runSupervisionAction" disabled="{{!!supervisionBusy}}">标记已结束</button>
+              </view>
+            </block>
+          </view>
+
+          <view class="p3-field">
+            <text class="p3-field__label">内部处理说明</text>
+            <textarea
+              class="p3-field__input p3-field__input--multi"
+              value="{{workItemNote}}"
+              data-key="workItemNote"
+              bindinput="onWorkItemInput"
+              maxlength="2000"
+              placeholder="仅记录必要的处理结论与跟进要点，不复制参与者敏感原文。"
+              placeholder-class="p3-field__placeholder"
+            />
+          </view>
+
+          <view wx:if="{{workItem.canWork || workItem.canClose}}" class="p3-field">
+            <text class="p3-field__label">结案处理结果</text>
+            <picker mode="selector" range="{{resolutionLabels}}" value="{{workItemResolutionIndex}}" data-key="workItemResolutionIndex" bindchange="onWorkItemPicker">
+              <view class="rd-select" role="button" aria-label="处理结果：{{resolutionLabels[workItemResolutionIndex]}}">
+                <text class="rd-select__value">{{resolutionLabels[workItemResolutionIndex]}}</text>
+                <p3-icon name="chevron-down" size="24" tone="muted" />
+              </view>
+            </picker>
+          </view>
+
+          <view class="rd-pair">
+            <button class="p3-btn p3-btn--secondary" data-action="add_note" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">保存说明</button>
+            <button wx:if="{{workItem.canWork}}" class="p3-btn p3-btn--primary" data-action="complete" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">标记完成</button>
+          </view>
+
+          <!-- 风险复核专属结论区 -->
+          <view wx:if="{{workItem.isRiskReview}}" class="rd-subblock">
+            <text class="rd-label">风险复核结论</text>
+            <text wx:if="{{!workItem.privileged}}" class="p3-meta">风险复核结论仅限督导或管理员提交。</text>
+            <block wx:else>
+              <picker mode="selector" range="{{riskReviewLabels}}" value="{{riskReviewIndex}}" data-key="riskReviewIndex" bindchange="onWorkItemPicker">
+                <view class="rd-select" role="button" aria-label="复核结论：{{riskReviewLabels[riskReviewIndex]}}">
+                  <text class="rd-select__value">{{riskReviewLabels[riskReviewIndex]}}</text>
+                  <p3-icon name="chevron-down" size="24" tone="muted" />
+                </view>
+              </picker>
+              <input
+                class="p3-field__input"
+                value="{{riskReviewAction}}"
+                data-key="riskReviewAction"
+                bindinput="onWorkItemInput"
+                maxlength="200"
+                placeholder="已采取的现实协助或转介动作（可选）"
+                placeholder-class="p3-field__placeholder"
+              />
+              <button class="p3-btn p3-btn--primary" bindtap="submitRiskReview" disabled="{{workItemBusy}}">提交风险复核结论</button>
+            </block>
+          </view>
+
+          <!-- 发送参与者消息区 -->
+          <view wx:if="{{workItem.canMessage}}" class="rd-subblock">
+            <text class="rd-label">发送参与者站内消息</text>
+            <input
+              class="p3-field__input"
+              value="{{workItemMessageTitle}}"
+              data-key="workItemMessageTitle"
+              bindinput="onWorkItemInput"
+              maxlength="60"
+              placeholder="消息标题（60 字以内）"
+              placeholder-class="p3-field__placeholder"
+            />
+            <textarea
+              class="p3-field__input p3-field__input--multi"
+              value="{{workItemMessageBody}}"
+              data-key="workItemMessageBody"
+              bindinput="onWorkItemInput"
+              maxlength="2000"
+              placeholder="消息正文（2000 字以内）"
+              placeholder-class="p3-field__placeholder"
+            />
+            <button class="p3-btn p3-btn--secondary" data-action="send_participant_message" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">发送到参与者消息中心</button>
+          </view>
+
+          <view class="rd-subblock">
+            <text class="rd-label">处理轨迹</text>
+            <text wx:for="{{workItem.trail}}" wx:key="*this" class="p3-meta">{{item}}</text>
+            <text wx:if="{{!workItem.trail.length}}" class="p3-meta">尚无处理记录。</text>
+          </view>
+          <text wx:if="{{workItem.boundaryNotice}}" class="p3-footnote">{{workItem.boundaryNotice}}</text>
+        </block>
+      </view>
+    </block>
+
+    <!-- 分屏 B：待办列表总览 -->
+    <block wx:else>
+      <!-- 严格上标签、下等宽数字 KPI -->
+      <view class="rd-kpi-grid" aria-label="待办概况">
+        <view class="rd-kpi-cell">
+          <text class="rd-kpi-label">待办总量</text>
+          <text class="rd-kpi-value">{{pendingTotal}}</text>
+        </view>
+        <view class="rd-kpi-cell">
+          <text class="rd-kpi-label">优先处理</text>
+          <text class="rd-kpi-value {{urgentCount ? 'rd-kpi-value--urgent' : ''}}">{{urgentCount}}</text>
+        </view>
+        <view class="rd-kpi-cell">
+          <text class="rd-kpi-label">消息失败</text>
+          <text class="rd-kpi-value">{{operations.notification_deliveries.failed || 0}}</text>
+        </view>
+      </view>
+
+      <view class="rd-section">
+        <view class="rd-section__head">
+          <text class="p3-item-title">现在需要留意</text>
+          <button class="rd-link" bindtap="loadWorkbench" aria-label="刷新待办队列">刷新</button>
+        </view>
+
+        <view wx:if="{{!pendingVisibleItems.length}}" class="rd-group rd-empty">
+          <text class="p3-item-title">当前没有待处理工单</text>
+          <text class="p3-meta">可稍后再来查看，或切换到“参与者”与“项目与评估”查看进展。</text>
+        </view>
+
+        <view wx:else class="rd-group">
+          <view
+            wx:for="{{pendingVisibleItems}}"
+            wx:key="workItemId"
+            class="rd-queue-row {{index < pendingVisibleItems.length - 1 ? 'rd-row-divided' : ''}}"
+            data-id="{{item.workItemId}}"
+            data-label="{{item.queueLabel}}"
+            bindtap="openWorkItem"
+            role="button"
+            aria-label="打开{{item.queueLabel}}待办，{{item.priorityText}}，已等待{{item.waitText}}"
+          >
+            <view class="rd-priority-dot rd-priority-dot--{{item.priority}}"></view>
+            <view class="rd-queue-main">
+              <text class="rd-queue-title">{{item.queueLabel}}</text>
+              <view class="rd-queue-meta-row">
+                <text>已等待 {{item.waitText}}</text>
+                <text wx:if="{{item.dueText}}" class="{{item.overdue ? 'rd-queue-due--overdue' : ''}}">{{item.dueText}}</text>
+              </view>
+            </view>
+            <text class="rd-pill rd-pill--{{item.priority}}">{{item.priorityText}}</text>
+          </view>
+        </view>
+
+        <button wx:if="{{pendingHasMore}}" class="p3-btn p3-btn--quiet" bindtap="showMorePending">继续查看剩余待办</button>
+        <text class="p3-footnote">列表中仅展示队列类型、优先级与等待时长，不暴露参与者自由文本原文；点按单条进入独立处置视图。</text>
+      </view>
+
+      <!-- 同分包业务页面快捷联动（基于 p3-icon，零旧几何图标；P7-22 TA 扩展入口预留于项目与评估区） -->
+      <view class="rd-section" aria-label="常用支持页面直达">
+        <text class="p3-item-title">常用支持入口</text>
+        <view class="rd-group">
+          <button class="rd-quick-row rd-row-divided" bindtap="openSupervisionPage" aria-label="打开人工支持申请页">
+            <view class="rd-quick-row__icon" aria-hidden="true">
+              <p3-icon name="message" size="20" tone="primary" />
+            </view>
+            <view class="rd-quick-row__copy">
+              <text class="rd-quick-row__title">人工支持申请页</text>
+              <text class="p3-meta">查看参与者端人工支持边界与表单体验</text>
+            </view>
+            <p3-icon name="chevron-right" size="18" tone="muted" />
+          </button>
+          <button class="rd-quick-row" bindtap="openSupportAssistantPage" aria-label="打开支持性整理页">
+            <view class="rd-quick-row__icon" aria-hidden="true">
+              <p3-icon name="compass" size="20" tone="primary" />
+            </view>
+            <view class="rd-quick-row__copy">
+              <text class="rd-quick-row__title">支持性整理页</text>
+              <text class="p3-meta">核对受控整理门禁、使用约定与真人转介出口</text>
+            </view>
+            <p3-icon name="chevron-right" size="18" tone="muted" />
+          </button>
+        </view>
+      </view>
+
+      <block wx:if="{{assessmentQueueRuntime || publicationCandidateSummary || assessmentLifecycleSummary}}">
+        <button class="rd-toggle-btn" bindtap="toggleEngineering" aria-label="{{showEngineering ? '收起运行状态检查' : '展开运行状态检查'}}">
+          {{showEngineering ? '收起运行状态（技术检查）' : '展开运行状态（技术检查）'}}
+        </button>
+        <view wx:if="{{showEngineering}}" class="rd-group" aria-label="队列运行状态">
+          <view wx:if="{{assessmentQueueRuntime}}" class="rd-status-row {{assessmentQueueRuntime.paused ? 'rd-status-row--paused' : 'rd-status-row--ok'}}">
+            <text class="p3-meta">评估人工队列</text>
+            <text class="rd-status-title">{{assessmentQueueRuntime.paused ? '已暂停领取' : '值班与队列正常'}}</text>
+            <text class="p3-meta">待处理 {{assessmentQueueRuntime.pending_count}} / 超时 {{assessmentQueueRuntime.overdue_count}} / 待值班紧急项 {{assessmentQueueRuntime.unattended_urgent_count}} / 班次 {{assessmentDutyShifts.length}}</text>
+          </view>
+          <view wx:if="{{publicationCandidateSummary}}" class="rd-status-row">
+            <text class="p3-meta">对外发布前核对</text>
+            <text class="rd-status-title">消息与反馈发布门禁</text>
+            <text class="p3-meta">待发布 {{publicationCandidateSummary.approved}} / 已发布 {{publicationCandidateSummary.published}} / 已拦截 {{publicationCandidateSummary.blocked}}</text>
+          </view>
+          <view wx:if="{{assessmentLifecycleSummary}}" class="rd-status-row">
+            <text class="p3-meta">评估反馈流程</text>
+            <text class="rd-status-title">{{assessmentLifecycleSummary.enabled ? '流程记录正常' : '模块未启用'}}</text>
+            <text class="p3-meta">协作个案 {{assessmentLifecycleSummary.process_quality.case_count || 0}} / 送达回执 {{assessmentLifecycleSummary.process_quality.delivery_receipt_count || 0}} / 未结事件 {{assessmentLifecycleSummary.harm_incidents.open || 0}}</text>
+          </view>
+        </view>
+      </block>
+    </block>
+  </view>
+
+  <!-- ==================== 工作区 2：参与者档案（列表 / 独立分屏档案） ==================== -->
+  <view wx:if="{{activeWorkspace === 'participants'}}" class="rd-workspace">
+    <!-- 分屏 A：参与者独立档案视图 + 吸顶返回条 + 复制脱敏编号 -->
+    <block wx:if="{{participantDossier}}">
+      <view class="rd-sticky-bar">
+        <button class="rd-back-btn" bindtap="closeParticipantDossier" aria-label="返回参与者列表">← 返回参与者列表</button>
+        <button class="rd-link" bindtap="copyParticipantId" aria-label="复制参与者脱敏编号">复制脱敏编号</button>
+      </view>
+
+      <view class="rd-card">
+        <view class="rd-dossier-head">
+          <text class="p3-item-title">{{participantDossier.participant.nickname || '匿名参与者'}}</text>
+          <text class="rd-mono">脱敏编号：{{participantDossier.participant.anonymous_id || participantDossier.participant.user_id}}</text>
+          <text class="p3-meta">角色：{{participantDossier.participant.role || '参与者'}} / 活动条目 {{participantDossier.summary ? participantDossier.summary.total_records : 0}} 条</text>
+        </view>
+
+        <view class="rd-chip-wrap" aria-label="参与者快捷操作">
+          <button wx:if="{{canInvite}}" class="p3-chip {{dossierComposer === 'invite' ? 'p3-chip--selected' : ''}}" data-composer="invite" bindtap="toggleDossierComposer">发送量表</button>
+          <button wx:if="{{dossierPilot}}" class="p3-chip {{dossierComposer === 'message' ? 'p3-chip--selected' : ''}}" data-composer="message" bindtap="toggleDossierComposer">发站内消息</button>
+          <button wx:if="{{dossierPilot}}" class="p3-chip {{dossierComposer === 'note' ? 'p3-chip--selected' : ''}}" data-composer="note" bindtap="toggleDossierComposer">写研究备注</button>
+        </view>
+
+        <!-- 发送量表抽屉面板 -->
+        <view wx:if="{{dossierComposer === 'invite'}}" class="rd-subblock">
+          <text class="rd-label">向参与者发送支持性量表邀请</text>
+          <picker mode="selector" range="{{inviteLabels}}" value="{{inviteIndex}}" bindchange="onInviteScaleChange" aria-label="选择要发送的量表">
+            <view class="rd-select">
+              <text class="rd-select__value">{{inviteLabels[inviteIndex] || '请选择量表'}}</text>
+              <p3-icon name="chevron-down" size="24" tone="muted" />
+            </view>
+          </picker>
+          <button class="p3-btn p3-btn--primary" bindtap="sendAssessmentInvitation" loading="{{dossierBusy === 'invite'}}" disabled="{{!!dossierBusy}}">确认发送邀请</button>
+          <view wx:if="{{dossierInvitations.length}}" class="rd-detail-lines">
+            <text class="p3-meta">已发出的量表邀请</text>
+            <text wx:for="{{dossierInvitations}}" wx:key="id" class="p3-meta">{{item.worksheet_title || item.worksheet_id}}（{{item.stateText}} / {{item.timeText}}）</text>
+          </view>
+        </view>
+
+        <!-- 发消息面板 -->
+        <view wx:if="{{dossierComposer === 'message' && dossierPilot}}" class="rd-subblock">
+          <text class="rd-label">发送参与者站内消息</text>
+          <input class="p3-field__input" value="{{dossierMessageTitle}}" data-key="dossierMessageTitle" bindinput="onDossierInput" maxlength="60" placeholder="消息标题" placeholder-class="p3-field__placeholder" />
+          <textarea class="p3-field__input p3-field__input--multi" value="{{dossierMessageBody}}" data-key="dossierMessageBody" bindinput="onDossierInput" maxlength="2000" placeholder="输入发给参与者的消息正文" placeholder-class="p3-field__placeholder" />
+          <button class="p3-btn p3-btn--primary" bindtap="sendDossierMessage" loading="{{dossierBusy === 'message'}}" disabled="{{!!dossierBusy}}">发送消息</button>
+        </view>
+
+        <!-- 研究者备注面板 -->
+        <view wx:if="{{dossierComposer === 'note' && dossierPilot}}" class="rd-subblock">
+          <text class="rd-label">内部研究备注（不对参与者展示）</text>
+          <textarea class="p3-field__input p3-field__input--multi" value="{{dossierNote}}" data-key="dossierNote" bindinput="onDossierInput" maxlength="1000" placeholder="记录待核对线索或访谈要点" placeholder-class="p3-field__placeholder" />
+          <button class="p3-btn p3-btn--secondary" bindtap="saveDossierNote" loading="{{dossierBusy === 'note'}}" disabled="{{!!dossierBusy}}">保存内部备注</button>
+          <view wx:if="{{dossierNotes.length}}" class="rd-detail-lines">
+            <text wx:for="{{dossierNotes}}" wx:key="id" class="p3-meta">{{item.createdText}}：{{item.note}}</text>
+          </view>
+        </view>
+
+        <!-- 档案模块分段切换 -->
+        <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="rd-scroll-tabs" aria-label="切换参与者档案模块">
+          <view class="rd-chip-row">
+            <button
+              wx:for="{{participantDossier.modules}}"
+              wx:key="key"
+              class="p3-chip {{participantModule && participantModule.module === item.key ? 'p3-chip--selected' : ''}}"
+              data-key="{{item.key}}"
+              data-page="1"
+              bindtap="loadParticipantModule"
+            >{{item.label}} ({{item.count}})</button>
+          </view>
+        </scroll-view>
+
+        <text wx:if="{{participantModuleLoading}}" class="p3-meta">正在读取该类记录…</text>
+
+        <view wx:elif="{{participantModule}}" class="rd-section">
+          <text class="rd-label">{{participantModule.module_label}}</text>
+          <text wx:if="{{!participantModule.items.length}}" class="p3-meta">这一类暂时还没有记录。</text>
+
+          <view wx:for="{{participantModule.items}}" wx:for-item="record" wx:key="id" class="rd-module-card">
+            <view wx:if="{{record.timeline}}" class="rd-timeline-row" data-key="{{record.module}}" data-page="1" bindtap="loadParticipantModule" role="button" aria-label="查看{{record.module_label}}">
+              <text class="rd-line-lead">{{record.module_label}}</text>
+              <text class="p3-meta">{{record.timeText}}（点按查看该模块详情）</text>
+            </view>
+
+            <view wx:elif="{{record.exploratoryAnalysis}}" class="rd-detail-lines">
+              <view class="rd-section__head">
+                <text class="rd-line-lead">{{record.statusText}}</text>
+                <text class="p3-meta">{{record.record_count}} 条结构化记录</text>
+              </view>
+              <text wx:if="{{record.reason}}" class="rd-detail-line">{{record.reason}}</text>
+              <block wx:if="{{record.availability === 'available'}}">
+                <text class="rd-label">情感特征线索</text>
+                <text wx:if="{{record.affectSummary}}" class="rd-detail-line">{{record.affectSummary}}</text>
+                <text wx:for="{{record.affectRows}}" wx:key="*this" class="p3-meta">{{item}}</text>
+                <text wx:if="{{record.trendSummary}}" class="rd-detail-line">{{record.trendSummary}}</text>
+                <text class="rd-label">场景与情绪关联</text>
+                <text wx:if="{{record.networkSummary}}" class="rd-detail-line">{{record.networkSummary}}</text>
+                <text wx:for="{{record.networkRows}}" wx:key="*this" class="p3-meta">{{item}}</text>
+                <block wx:if="{{record.parentChildSummary}}">
+                  <text class="rd-label">家长与孩子情绪组合</text>
+                  <text class="rd-detail-line">{{record.parentChildSummary}}</text>
+                  <text wx:for="{{record.parentChildRows}}" wx:key="*this" class="p3-meta">{{item}}</text>
+                </block>
+              </block>
+              <text class="p3-footnote">{{record.boundary_notice}}</text>
+            </view>
+
+            <block wx:elif="{{record.assessmentResult}}">
+              <view class="rd-timeline-row" data-id="{{record.id}}" bindtap="toggleAssessmentResult" role="button" aria-label="展开或收起量表答卷">
+                <text wx:for="{{record.displayLines}}" wx:for-item="line" wx:key="*this" class="{{index === 0 ? 'rd-line-lead' : 'p3-meta'}}">{{line}}</text>
+                <text class="rd-link">{{assessmentDetail && assessmentDetail.id === record.id ? '收起答卷' : '展开逐题答卷'}}</text>
+              </view>
+              <block wx:if="{{assessmentDetail && assessmentDetail.id === record.id}}">
+                <template is="assessment-answers" data="{{...assessmentDetail}}" />
+              </block>
+            </block>
+
+            <block wx:else>
+              <text wx:for="{{record.displayLines}}" wx:for-item="line" wx:key="*this" class="{{index === 0 ? 'rd-line-lead' : 'p3-meta'}}">{{line}}</text>
+            </block>
+          </view>
+
+          <button wx:if="{{participantModule.has_more}}" class="p3-btn p3-btn--quiet" data-key="{{participantModule.module}}" data-page="{{participantModule.page + 1}}" bindtap="loadParticipantModule">加载下一页</button>
+          <text wx:if="{{participantModule.boundary_notice}}" class="p3-footnote">{{participantModule.boundary_notice}}</text>
+        </view>
+
+        <text wx:if="{{participantDossier.boundary_notice}}" class="p3-footnote">{{participantDossier.boundary_notice}}</text>
+      </view>
+    </block>
+
+    <!-- 分屏 B：参与者检索与列表 -->
+    <block wx:else>
+      <view class="rd-card">
+        <view class="rd-section__titles">
+          <text class="rd-kicker">{{scopeText || '分配给我的参与者'}}</text>
+          <text class="p3-item-title">查找参与者</text>
+        </view>
+        <view class="rd-search-box">
+          <p3-icon name="search" size="24" tone="muted" />
+          <input
+            class="rd-search-input"
+            value="{{participantQuery}}"
+            bindinput="onParticipantQueryInput"
+            placeholder="输入匿名编号、昵称或用户 ID"
+            placeholder-class="p3-field__placeholder"
+            confirm-type="search"
+            aria-label="搜索参与者"
+          />
+        </view>
+        <picker mode="selector" range="{{scaleFilterLabels}}" value="{{scaleFilterIndex}}" bindchange="onScaleFilterChange" aria-label="按量表筛选参与者">
+          <view class="rd-select">
+            <text class="rd-select__value">{{scaleFilterIndex ? '已完成《' + scaleFilterLabels[scaleFilterIndex] + '》' : '按量表筛选：全部量表'}}</text>
+            <p3-icon name="chevron-down" size="24" tone="muted" />
+          </view>
+        </picker>
+        <text class="p3-meta">列表仅展示脱敏活动计数，点按单人进入独立档案视图。</text>
+      </view>
+
+      <view wx:if="{{participantError}}" class="rd-card">
+        <text class="p3-form-message p3-form-message--error">{{participantError}}</text>
+        <view class="rd-pair">
+          <button class="p3-btn p3-btn--primary" bindtap="retryParticipants">重新加载</button>
+          <button class="p3-btn p3-btn--secondary" data-scope="participants" bindtap="copyDiagnostic">复制诊断信息</button>
+        </view>
+      </view>
+
+      <view wx:elif="{{participantLoading && !participantItems.length}}" class="rd-group rd-empty">
+        <text class="p3-meta">正在读取参与者列表…</text>
+      </view>
+
+      <view wx:elif="{{participantItems.length}}" class="rd-group">
+        <view
+          wx:for="{{participantItems}}"
+          wx:key="user_id"
+          class="rd-participant-row {{index < participantItems.length - 1 ? 'rd-row-divided' : ''}}"
+          data-id="{{item.user_id}}"
+          bindtap="selectParticipantDossier"
+          role="button"
+          aria-label="打开{{item.displayName}}的独立档案"
+        >
+          <view class="rd-avatar" aria-hidden="true">{{item.displayInitial}}</view>
+          <view class="rd-participant-copy">
+            <view class="rd-participant-head">
+              <text class="rd-participant-name">{{item.displayName}}</text>
+              <text class="rd-pill rd-pill--teal">活动 {{item.activityCount}}</text>
+            </view>
+            <text class="rd-mono">脱敏编号 {{item.anonymousId}}</text>
+            <text class="p3-meta">测评 {{item.assessment_count || 0}} 份 / 情绪记录 {{item.diary_count || 0}} 条 / 练习打卡 {{item.checkin_count || 0}} 次</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
+      </view>
+
+      <view wx:else class="rd-group rd-empty">
+        <text class="p3-meta">当前条件下没有匹配的参与者。</text>
+      </view>
+
+      <button wx:if="{{participantHasMore}}" class="p3-btn p3-btn--secondary" bindtap="loadMoreParticipants" loading="{{participantLoading}}">加载更多参与者</button>
+    </block>
+  </view>
+
+  <!-- ==================== 工作区 3：群体分析、研究方法与已审核台账 ==================== -->
+  <view wx:if="{{activeWorkspace === 'analysis'}}" class="rd-workspace">
+    <view class="rd-card">
+      <view class="rd-section__head">
+        <view class="rd-section__titles">
+          <text class="rd-kicker">脱敏聚合（仅含同意研究授权的成人）</text>
+          <text class="p3-item-title">群体情绪与共现网络</text>
+        </view>
+        <button class="rd-link" bindtap="refreshGroupInsights" aria-label="刷新群体分析">刷新</button>
+      </view>
+
+      <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="rd-scroll-tabs" aria-label="选择统计时间窗口">
+        <view class="rd-chip-row">
+          <button
+            wx:for="{{groupWindowOptions}}"
+            wx:key="days"
+            class="p3-chip {{groupWindow === item.days ? 'p3-chip--selected' : ''}}"
+            data-days="{{item.days}}"
+            bindtap="selectGroupWindow"
+          >{{item.label}}</button>
+        </view>
+      </scroll-view>
+
+      <text wx:if="{{groupInsightsLoading && !groupInsights}}" class="p3-meta">正在汇总群体脱敏记录…</text>
+
+      <view wx:elif="{{groupInsightsError}}" class="rd-subblock">
+        <text class="p3-form-message p3-form-message--error">{{groupInsightsError}}</text>
+        <button class="p3-btn p3-btn--secondary" bindtap="refreshGroupInsights">重新加载</button>
+      </view>
+
+      <block wx:elif="{{groupInsights}}">
+        <view wx:if="{{!groupInsights.available}}" class="rd-empty">
+          <text class="p3-item-title">{{groupInsights.windowText}}人数尚未达到最小隐私门槛</text>
+          <text class="p3-meta">{{groupInsights.reason}}</text>
+        </view>
+        <block wx:else>
+          <text class="rd-detail-line">{{groupInsights.summaryText}}</text>
+          <view class="rd-kpi-grid">
+            <view wx:for="{{groupInsights.headline}}" wx:key="key" class="rd-kpi-cell rd-kpi-cell--paper">
+              <text class="rd-kpi-label">{{item.label}}</text>
+              <text class="rd-kpi-value">{{item.value}}<text class="rd-kpi-unit">{{item.unit}}</text></text>
+            </view>
+          </view>
+          <text wx:if="{{groupInsights.excludedText}}" class="p3-meta">{{groupInsights.excludedText}}</text>
+
+          <view class="rd-subblock">
+            <text class="rd-label">情绪分布</text>
+            <view wx:for="{{groupInsights.emotionBars}}" wx:key="key" class="rd-bar-row">
+              <view class="rd-bar-head">
+                <text class="rd-bar-label">{{item.label}}</text>
+                <text class="rd-bar-val">{{item.valueText}}</text>
+              </view>
+              <view class="rd-bar-track"><view class="rd-bar-fill" style="width: {{item.width}};"></view></view>
+            </view>
+          </view>
+
+          <view class="rd-subblock">
+            <text class="rd-label">常见场景</text>
+            <view wx:for="{{groupInsights.sceneBars}}" wx:key="key" class="rd-bar-row">
+              <view class="rd-bar-head">
+                <text class="rd-bar-label">{{item.label}}</text>
+                <text class="rd-bar-val">{{item.valueText}}</text>
+              </view>
+              <view class="rd-bar-track"><view class="rd-bar-fill rd-bar-fill--scene" style="width: {{item.width}};"></view></view>
+            </view>
+            <text wx:if="{{groupInsights.hiddenText}}" class="p3-footnote">{{groupInsights.hiddenText}}</text>
+          </view>
+
+          <view class="rd-subblock">
+            <text class="rd-label">强度分布</text>
+            <view wx:for="{{groupInsights.intensityBands}}" wx:key="key" class="rd-bar-row">
+              <view class="rd-bar-head">
+                <text class="rd-bar-label">{{item.label}}</text>
+                <text class="rd-bar-val">{{item.valueText}}</text>
+              </view>
+              <view class="rd-bar-track"><view class="rd-bar-fill rd-bar-fill--{{item.key}}" style="width: {{item.width}};"></view></view>
+            </view>
+          </view>
+
+          <view class="rd-subblock">
+            <text class="rd-label">情绪共现网络指标</text>
+            <view class="rd-kpi-grid rd-kpi-grid--two">
+              <view wx:for="{{groupInsights.networkMetrics}}" wx:key="key" class="rd-kpi-cell rd-kpi-cell--paper">
+                <text class="rd-kpi-label">{{item.label}}</text>
+                <text class="rd-kpi-value">{{item.value}}</text>
+                <text class="p3-meta">{{item.hint}}</text>
+              </view>
+            </view>
+            <text wx:if="{{groupInsights.centralText}}" class="rd-detail-line">中心情绪：{{groupInsights.centralText}}</text>
+            <text wx:for="{{groupInsights.strongestRows}}" wx:key="key" class="p3-meta">{{item.text}}</text>
+          </view>
+        </block>
+
+        <text class="p3-footnote">{{groupInsights.consentRule}}</text>
+        <text class="p3-footnote">{{groupInsights.thresholdText}}</text>
+        <text class="p3-footnote">{{groupInsights.windowText}} / {{groupInsights.scopeText}} / 生成于 {{groupInsights.generatedText}}</text>
+      </block>
+    </view>
+
+    <!-- 方法登记与自检（已与 Web Admin-20 对齐全中文阻断项映射） -->
+    <research-methods owner="{{isOwner}}" />
+
+    <!-- 已审核内容只读台账（严限研究者工作台可见） -->
+    <view class="rd-card">
+      <content-browser />
+    </view>
+
+    <!-- 已审核资料检索与可折叠工程自检 -->
+    <view class="rd-card">
+      <view class="rd-section__head">
+        <view class="rd-section__titles">
+          <text class="rd-kicker">资料检索</text>
+          <text class="p3-item-title">已审核知识检索</text>
+        </view>
+        <button class="rd-link" bindtap="loadAnalysisJobs">刷新</button>
+      </view>
+      <text class="p3-meta">当前生效资料 {{knowledgeDocumentCount}} 篇</text>
+      <view class="rd-search-box">
+        <p3-icon name="search" size="24" tone="muted" />
+        <input
+          class="rd-search-input"
+          value="{{knowledgeQuery}}"
+          bindinput="onKnowledgeQueryInput"
+          placeholder="检索已审核科普与训练卡来源"
+          placeholder-class="p3-field__placeholder"
+          confirm-type="search"
+          aria-label="检索已审核资料"
+        />
+      </view>
+      <view class="rd-pair">
+        <picker mode="selector" range="{{knowledgeMethodOptions}}" bindchange="onKnowledgeMethodChange">
+          <view class="rd-select">
+            <text class="rd-select__value">{{knowledgeMethodText}}</text>
+            <p3-icon name="chevron-down" size="24" tone="muted" />
+          </view>
+        </picker>
+        <button class="p3-btn p3-btn--primary" bindtap="searchKnowledge" loading="{{knowledgeLoading}}" disabled="{{knowledgeLoading}}">检索来源</button>
+      </view>
+      <text wx:if="{{knowledgeError}}" class="p3-form-message p3-form-message--error">{{knowledgeError}}</text>
+      <view wx:if="{{knowledgeResult}}" class="rd-subblock">
+        <text class="rd-label">{{knowledgeResult.evidenceStatusText}}</text>
+        <view wx:for="{{knowledgeResult.citations}}" wx:key="version_id" class="rd-module-card">
+          <text class="rd-line-lead">{{item.title}}</text>
+          <text class="p3-meta">{{item.statusText}} / {{item.scoreText}} / {{item.validityText}}</text>
+          <text class="p3-meta">适用范围：{{item.audiencesText}}</text>
+        </view>
+      </view>
+
+      <button class="rd-toggle-btn" bindtap="toggleEngineering">
+        {{showEngineering ? '收起工程合成检查' : '展开工程合成检查（仅合成验收样本）'}}
+      </button>
+      <view wx:if="{{showEngineering}}" class="rd-subblock">
+        <text class="p3-meta">以下为工程验证用合成样本结果，不代表真实参与者结局。</text>
+        <text wx:if="{{analysisError}}" class="p3-form-message p3-form-message--error">{{analysisError}}</text>
+        <view wx:for="{{analysisJobs}}" wx:key="id" class="rd-module-card">
+          <view class="rd-section__head">
+            <text class="rd-line-lead">{{item.analysisLabel}}</text>
+            <text class="rd-pill">{{item.statusLabel}}</text>
+          </view>
+          <text class="p3-meta">版本 {{item.analysis_version}} / {{item.createdText}}</text>
+          <text wx:if="{{item.suppressed}}" class="p3-meta">小样本保护已触发，未展示图形。</text>
+        </view>
+        <text wx:if="{{!analysisJobs.length && !analysisError}}" class="p3-meta">当前没有在线分析任务记录。</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== 工作区 4：项目与评估（关系试点 / 协作式评估证据 TA） ==================== -->
+  <view wx:if="{{activeWorkspace === 'projects'}}" class="rd-workspace">
+    <view class="rd-chip-wrap" role="tablist" aria-label="项目与评估子切换">
+      <button class="p3-chip {{projectView === 'pilots' ? 'p3-chip--selected' : ''}}" data-view="pilots" bindtap="switchProjectView">关系探索试点</button>
+      <button class="p3-chip {{projectView === 'assessment' ? 'p3-chip--selected' : ''}}" data-view="assessment" bindtap="switchProjectView">协作式评估证据 (TA)</button>
+    </view>
+
+    <!-- 子视图 1：协作式评估证据 (TA) -->
+    <block wx:if="{{projectView === 'assessment'}}">
+      <view class="rd-card">
+        <view class="rd-section__head">
+          <text class="p3-item-title">协作式评估证据工作台</text>
+          <button class="rd-link" bindtap="loadAssessmentCases">刷新</button>
+        </view>
+        <text wx:if="{{assessmentLoading && !assessmentWorkbench}}" class="p3-meta">正在读取评估个案…</text>
+        <text wx:elif="{{assessmentError}}" class="p3-form-message p3-form-message--error">{{assessmentError}}</text>
+        <text wx:elif="{{!assessmentCases.length}}" class="p3-meta">当前授权范围内还没有协作式评估个案。</text>
+        <block wx:else>
+          <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="rd-scroll-tabs">
+            <view class="rd-chip-row">
+              <button
+                wx:for="{{assessmentCases}}"
+                wx:key="id"
+                class="p3-chip {{assessmentCaseId === item.id ? 'p3-chip--selected' : ''}}"
+                data-id="{{item.id}}"
+                bindtap="selectAssessmentCase"
+              >{{item.displayQuestion}}</button>
+            </view>
+          </scroll-view>
+
+          <block wx:if="{{assessmentWorkbench}}">
+            <view class="p3-notice {{assessmentAuthorization.authorized ? '' : 'p3-notice--warm'}}">
+              <text class="p3-notice__title">{{assessmentAuthorization.authorized ? '当前个案已获得正式写入授权' : '当前仅可只读浏览（未获写入授权）'}}</text>
+              <text class="p3-notice__body">{{assessmentAuthorization.reason || '正式写入须遵循任务授权与人工复核流程。'}}</text>
+            </view>
+
+            <view wx:if="{{assessmentWorkbench.evidence_summary}}" class="rd-module-card">
+              <text class="rd-label">议题全量证据摘要</text>
+              <text class="rd-detail-line">{{assessmentWorkbench.evidence_summary.summary_text}}</text>
+              <text class="p3-meta">观察 O：{{assessmentWorkbench.evidence_summary.kind_counts.O}} / 模式 P：{{assessmentWorkbench.evidence_summary.kind_counts.P}} / 假设 H：{{assessmentWorkbench.evidence_summary.kind_counts.H}} / 未知 U：{{assessmentWorkbench.evidence_summary.kind_counts.U}}</text>
+              <text class="p3-footnote">{{assessmentWorkbench.evidence_summary.boundary_notice}}</text>
+            </view>
+
+            <view class="rd-pair">
+              <picker mode="selector" range="{{['全部类型','观察 O','模式 P','人工假设 H','未知 U']}}" bindchange="onAssessmentFilter" data-key="kind">
+                <view class="rd-select">
+                  <text class="rd-select__value">类型：{{assessmentFilters.kind || '全部'}}</text>
+                  <p3-icon name="chevron-down" size="24" tone="muted" />
+                </view>
+              </picker>
+              <picker mode="selector" range="{{['全部范围','参与者','研究团队','督导']}}" bindchange="onAssessmentFilter" data-key="visibility">
+                <view class="rd-select">
+                  <text class="rd-select__value">权限：{{assessmentFilters.visibility || '全部'}}</text>
+                  <p3-icon name="chevron-down" size="24" tone="muted" />
+                </view>
+              </picker>
+            </view>
+
+            <view wx:for="{{assessmentWorkbench.evidence_items}}" wx:key="id" class="rd-module-card">
+              <view class="rd-section__head">
+                <text class="rd-line-lead">{{item.kind}}（{{item.kindLabel}}）</text>
+                <text class="rd-pill">{{item.reviewStatusText}}</text>
+              </view>
+              <text class="rd-detail-line">{{item.content}}</text>
+              <text wx:if="{{item.source_ref}}" class="p3-meta">来源：{{item.source_ref}}</text>
+              <text wx:if="{{item.observedText}}" class="p3-meta">时间：{{item.observedText}}</text>
+              <text class="p3-meta">可见范围：{{item.visibilityText}}</text>
+              <text wx:if="{{item.method_limitations}}" class="p3-footnote">方法限制：{{item.method_limitations}}</text>
+            </view>
+
+            <view class="p3-field">
+              <text class="p3-field__label">内部工作备注（仅研究团队可见）</text>
+              <textarea class="p3-field__input p3-field__input--multi" value="{{assessmentInternalNotes}}" data-key="assessmentInternalNotes" bindinput="onAssessmentDraftInput" maxlength="12000" />
+            </view>
+            <view class="p3-field">
+              <text class="p3-field__label">参与者可见反馈草稿</text>
+              <textarea class="p3-field__input p3-field__input--multi" value="{{assessmentParticipantDraft}}" data-key="assessmentParticipantDraft" bindinput="onAssessmentDraftInput" maxlength="6000" />
+            </view>
+            <button class="p3-btn p3-btn--primary" loading="{{assessmentSaving}}" disabled="{{assessmentSaving || !assessmentAuthorization.authorized}}" bindtap="saveAssessmentDraft">保存工作台草稿</button>
+          </block>
+        </block>
+        <!-- P7-22 独立 TA 质量分包接入预留槽 -->
+        <button class="p3-btn p3-btn--secondary" bindtap="openAssessmentQualityExtension">查看评估质量抽检说明</button>
+        <text class="p3-footnote">协作式评估工作台不生成诊断结论或疗效评分。</text>
+      </view>
+    </block>
+
+    <!-- 子视图 2：关系探索试点 -->
+    <block wx:else>
+      <view wx:if="{{pilotLoading && !items.length}}" class="rd-group rd-empty">
+        <text class="p3-meta">正在读取关系试点档案…</text>
+      </view>
+      <view wx:elif="{{pilotError}}" class="rd-card">
+        <text class="p3-form-message p3-form-message--error">{{pilotError}}</text>
+        <view class="rd-pair">
+          <button class="p3-btn p3-btn--primary" bindtap="loadDashboard">重新加载</button>
+          <button class="p3-btn p3-btn--secondary" data-scope="pilot" bindtap="copyDiagnostic">复制诊断信息</button>
+        </view>
+      </view>
+      <view wx:elif="{{!items.length}}" class="rd-group rd-empty">
+        <text class="p3-item-title">当前没有关系试点参与者</text>
+        <text class="p3-meta">尚未有人报名关系试点，或暂未分配到你的队列。</text>
+      </view>
+      <block wx:else>
+        <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="rd-scroll-tabs">
+          <view class="rd-chip-row">
+            <button
+              wx:for="{{items}}"
+              wx:key="id"
+              class="p3-chip {{selected && selected.id === item.id ? 'p3-chip--selected' : ''}}"
+              data-id="{{item.id}}"
+              bindtap="selectEnrollment"
+            >{{item.nickname || '匿名参与者'}}（{{item.scopeStatus === 'claimable' ? '可领取' : item.reviewStatusText}}）</button>
+          </view>
+        </scroll-view>
+
+        <block wx:if="{{selected}}">
+          <view class="rd-card">
+            <text class="p3-item-title">试点参与者档案</text>
+            <text class="rd-detail-line">参与者：{{selected.nickname || '匿名参与者'}}</text>
+            <text class="rd-mono">编号：{{selected.user_id}}</text>
+            <text class="p3-meta">参与状态：{{selected.statusText}} / 复核进度：{{selected.reviewStatusText}}</text>
+            <text wx:if="{{selected.profile}}" class="rd-detail-line">阶段画像：{{selected.profile.profile_name}}</text>
+            <text wx:if="{{selected.profile}}" class="p3-meta">{{selected.profile.profile_description}}</text>
+          </view>
+
+          <view wx:if="{{selected.profile && selected.profile.suggested_assessment_questions.length}}" class="rd-card">
+            <text class="p3-item-title">建议共同核对的问题</text>
+            <text wx:for="{{selected.profile.suggested_assessment_questions}}" wx:key="*this" class="rd-detail-line">{{index + 1}}. {{item}}</text>
+          </view>
+
+          <view class="rd-card">
+            <text class="p3-item-title">阶段性报告与人工确认</text>
+            <view wx:if="{{selected.latestReport}}" class="rd-chip-wrap">
+              <button class="p3-chip" bindtap="openReportSummary">查看报告摘要</button>
+              <button wx:if="{{selected.latestReport.status === 'pending_review' || selected.latestReport.status === 'ready'}}" class="p3-chip" bindtap="confirmReport">人工确认</button>
+              <button wx:if="{{selected.latestReport.status === 'confirmed' || selected.latestReport.status === 'updated'}}" class="p3-chip p3-chip--selected" bindtap="sendReport">发给参与者</button>
+              <text wx:if="{{selected.latestReport.status === 'sent'}}" class="p3-meta">当前版本已送达参与者消息</text>
+            </view>
+            <button wx:else class="p3-btn p3-btn--primary" bindtap="createReport">生成初筛报告</button>
+          </view>
+
+          <view class="rd-card">
+            <text class="p3-item-title">阶段性研究者反馈</text>
+            <text class="p3-meta">按“观察 - 依据 - 下一小步 - 待讨论问题”填写，预览确认后送达参与者消息中心。</text>
+            <view class="p3-field">
+              <text class="p3-field__label">近期可观察到的变化（必填）</text>
+              <textarea class="p3-field__input p3-field__input--multi" maxlength="600" value="{{stageFeedbackForm.observation}}" data-key="observation" bindinput="onStageFeedbackInput" placeholder="描述具体可观察的变化，不做人格或关系定性结论" placeholder-class="p3-field__placeholder" />
+            </view>
+            <view class="p3-field">
+              <text class="p3-field__label">可供共同核对的依据</text>
+              <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="600" value="{{stageFeedbackForm.evidence}}" data-key="evidence" bindinput="onStageFeedbackInput" placeholder="引用练习完成记录或原话线索" placeholder-class="p3-field__placeholder" />
+            </view>
+            <view class="p3-field">
+              <text class="p3-field__label">可以先尝试的一小步（必填）</text>
+              <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="600" value="{{stageFeedbackForm.nextStep}}" data-key="nextStep" bindinput="onStageFeedbackInput" placeholder="给出低负担、可暂停的小行动建议" placeholder-class="p3-field__placeholder" />
+            </view>
+            <view class="p3-field">
+              <text class="p3-field__label">留待继续讨论的问题</text>
+              <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="400" value="{{stageFeedbackForm.openQuestion}}" data-key="openQuestion" bindinput="onStageFeedbackInput" placeholder="邀请参与者补充自己的看法" placeholder-class="p3-field__placeholder" />
+            </view>
+
+            <view class="rd-delivery-rail" aria-label="阶段性反馈交付进度">
+              <view class="rd-delivery-step rd-delivery-step--active"><text>1 草稿</text></view>
+              <view class="rd-delivery-line"></view>
+              <view class="rd-delivery-step {{stageFeedbackDelivery ? 'rd-delivery-step--active' : ''}}"><text>2 预览</text></view>
+              <view class="rd-delivery-line"></view>
+              <view class="rd-delivery-step {{stageFeedbackDelivery.status === 'confirmed' || stageFeedbackDelivery.status === 'sent' ? 'rd-delivery-step--active' : ''}}"><text>3 确认</text></view>
+              <view class="rd-delivery-line"></view>
+              <view class="rd-delivery-step {{stageFeedbackDelivery.status === 'sent' ? 'rd-delivery-step--active' : ''}}"><text>4 送达</text></view>
+            </view>
+
+            <view wx:if="{{stageFeedbackDelivery}}" class="rd-module-card">
+              <text class="rd-line-lead">{{stageFeedbackDelivery.preview.title}}（第 {{stageFeedbackDelivery.active_version.version_no}} 版）</text>
+              <text class="rd-detail-line">{{stageFeedbackDelivery.preview.body}}</text>
+            </view>
+            <button wx:if="{{!stageFeedbackDelivery || stageFeedbackDelivery.status === 'draft' || stageFeedbackDelivery.status === 'previewed'}}" class="p3-btn p3-btn--secondary" loading="{{sendingFeedback}}" disabled="{{sendingFeedback}}" bindtap="previewStageFeedback">生成并核对预览</button>
+            <button wx:if="{{stageFeedbackDelivery.status === 'previewed'}}" class="p3-btn p3-btn--secondary" loading="{{sendingFeedback}}" disabled="{{sendingFeedback}}" data-kind="stage" data-action="confirm" bindtap="runDeliveryStep">确认该版本</button>
+            <button wx:if="{{stageFeedbackDelivery.status === 'confirmed'}}" class="p3-btn p3-btn--primary" loading="{{sendingFeedback}}" disabled="{{sendingFeedback}}" data-kind="stage" data-action="send" bindtap="runDeliveryStep">发送到参与者消息</button>
+            <text wx:if="{{stageFeedbackDelivery.status === 'sent'}}" class="p3-meta">已送达（{{stageFeedbackDelivery.sentText}}，第 {{stageFeedbackDelivery.active_version.version_no}} 版）</text>
+          </view>
+
+          <view class="rd-card">
+            <text class="p3-item-title">线上任务材料（{{selected.tasks.length}}）</text>
+            <view wx:for="{{selected.tasks}}" wx:key="id" class="rd-module-card">
+              <text class="rd-line-lead">{{item.typeText}}（{{item.reviewStatusText}}）</text>
+              <text wx:if="{{item.narration}}" class="rd-detail-line">画外音：{{item.narration}}</text>
+              <text wx:for="{{item.answerRows}}" wx:for-item="answer" wx:key="context" class="p3-meta">{{answer.context}}：{{answer.answer}}</text>
+            </view>
+            <!-- 升级为 Canvas 2D（零 legacy canvas-id） -->
+            <canvas
+              wx:if="{{selected.drawingTask}}"
+              type="2d"
+              id="researchDrawingCanvas"
+              class="rd-material-canvas"
+              aria-label="用户授权提交的关系绘画预览，材料仅用于人工复核"
+            ></canvas>
+            <text class="p3-footnote">绘画仅作为叙事沟通材料，不做自动象征或潜意识解释。</text>
+          </view>
+
+          <view class="rd-card">
+            <text class="p3-item-title">内部备注与反馈手记</text>
+            <text wx:for="{{selected.research_notes}}" wx:key="id" class="p3-meta">{{item.note}}</text>
+            <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="1000" value="{{note}}" bindinput="onNoteInput" placeholder="记录待核对问题或访谈线索，不覆盖参与者原始记录" placeholder-class="p3-field__placeholder" />
+            <view class="rd-pair">
+              <button class="p3-btn p3-btn--secondary" bindtap="saveNote">保存内部备注</button>
+              <button class="p3-btn p3-btn--secondary" bindtap="draftNarrative">生成手记草稿</button>
+            </view>
+            <view wx:if="{{narrative}}" class="rd-module-card">
+              <text class="p3-meta">手记状态：{{narrative.status}}</text>
+              <text class="rd-detail-line">{{narrative.draft.boundary_notice}}</text>
+              <button wx:if="{{narrative.status !== 'confirmed'}}" class="p3-btn p3-btn--primary" bindtap="confirmNarrative">确认并交付参与者</button>
+            </view>
+          </view>
+        </block>
+      </block>
+    </block>
+  </view>
+
+  <!-- ==================== 工作区 5：管理区（P0 防误触：4 枚二级分段隔离） ==================== -->
+  <view wx:if="{{activeWorkspace === 'manage'}}" class="rd-workspace">
+    <view class="rd-manage-seg" role="tablist" aria-label="管理子模块切换">
+      <button
+        wx:for="{{manageTabs}}"
+        wx:key="id"
+        class="rd-manage-seg__btn {{activeManageTab === item.id ? 'rd-manage-seg__btn--active' : ''}}"
+        data-tab="{{item.id}}"
+        bindtap="switchManageTab"
+        role="tab"
+        aria-selected="{{activeManageTab === item.id}}"
+      >{{item.label}}</button>
+    </view>
+
+    <!-- 二级分段 1：账号资格 -->
+    <block wx:if="{{activeManageTab === 'accounts'}}">
+      <staff-accounts wx:if="{{isOwner}}" />
+      <view wx:else class="rd-card rd-empty">
+        <text class="p3-item-title">仅总管理可调整账号资格</text>
+        <text class="p3-meta">当前账号角色为督导，可切换到“隐私删除”处理删除申请。</text>
+      </view>
+    </block>
+
+    <!-- 二级分段 2：隐私删除 -->
+    <block wx:if="{{activeManageTab === 'privacy'}}">
+      <privacy-review />
+    </block>
+
+    <!-- 二级分段 3：数据导出 -->
+    <block wx:if="{{activeManageTab === 'export'}}">
+      <research-export wx:if="{{isOwner}}" />
+      <view wx:else class="rd-card rd-empty">
+        <text class="p3-item-title">仅总管理可执行脱敏数据导出</text>
+        <text class="p3-meta">数据导出需由具名总管理账号填写伦理与研究用途说明后留痕执行。</text>
+      </view>
+    </block>
+
+    <!-- 二级分段 4：订单台账（严守 COMMERCE_ENABLED=0 静默保护态硬锁） -->
+    <block wx:if="{{activeManageTab === 'orders'}}">
+      <view wx:if="{{!isOwner}}" class="rd-card rd-empty">
+        <text class="p3-item-title">仅总管理可查阅方案订单台账</text>
+        <text class="p3-meta">当前账号无订单台账访问权限。</text>
+      </view>
+      <view wx:else class="rd-card" aria-label="方案订单台账">
+        <view class="rd-section__head">
+          <view class="rd-section__titles">
+            <text class="rd-kicker">方案订单台账</text>
+            <text class="p3-item-title">付费服务状态与台账</text>
+          </view>
+          <button class="rd-link" bindtap="loadAdminOrders" disabled="{{adminOrdersLoading}}">刷新</button>
+        </view>
+
+        <view wx:if="{{adminOrdersLoading}}" class="rd-empty">
+          <text class="p3-meta">正在读取方案订单台账状态…</text>
+        </view>
+
+        <block wx:elif="{{commerceDisabled}}">
+          <view class="p3-notice" role="status">
+            <text class="p3-notice__title">当前环境处于付费服务静默保护状态</text>
+            <text class="p3-notice__body">服务端保持 COMMERCE_ENABLED = 0 静默保护（接口 200 正常返回、零报错），体验与试点阶段全量未定价、未开放下单与扣款，所有退款及建单开关保持安全锁闭。</text>
+          </view>
+          <view class="rd-kpi-grid rd-kpi-grid--two">
+            <view class="rd-kpi-cell rd-kpi-cell--paper">
+              <text class="rd-kpi-label">用户端下单入口</text>
+              <text class="rd-line-lead">已关闭（禁售锁生效）</text>
+            </view>
+            <view class="rd-kpi-cell rd-kpi-cell--paper">
+              <text class="rd-kpi-label">方案定价状态</text>
+              <text class="rd-line-lead">未定价（全量禁售）</text>
+            </view>
+          </view>
+        </block>
+
+        <view wx:elif="{{adminOrdersError}}" class="rd-empty">
+          <text class="p3-form-message p3-form-message--error">{{adminOrdersError}}</text>
+        </view>
+
+        <view wx:elif="{{adminOrders.length}}" class="rd-group">
+          <view
+            wx:for="{{adminOrders}}"
+            wx:key="id"
+            class="rd-order-row {{index < adminOrders.length - 1 ? 'rd-row-divided' : ''}}"
+          >
+            <view class="rd-priority-dot {{item.canRefund ? '' : 'rd-priority-dot--muted'}}"></view>
+            <view class="rd-order-info">
+              <view class="rd-order-top">
+                <text class="rd-order-title">{{item.skuLabel}}</text>
+                <text class="rd-order-amount">{{item.amountText}}</text>
+              </view>
+              <text class="p3-meta">{{item.statusLabel}} / {{item.createdText}}</text>
+              <text class="rd-mono">单号 {{item.displayOrderNo}}</text>
+            </view>
+            <button
+              wx:if="{{item.canRefund}}"
+              class="rd-link rd-order-refund"
+              data-id="{{item.id}}"
+              disabled="{{refundingOrderId === item.id}}"
+              bindtap="refundAdminOrder"
+            >{{refundingOrderId === item.id ? '处理中…' : '办理退款'}}</button>
+          </view>
+        </view>
+
+        <view wx:else class="rd-empty">
+          <text class="p3-meta">近期暂无方案订单记录。</text>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

@@ -169,6 +169,7 @@ Page({
     hero: { offset: 0, top: 96, height: 196 },
     user: DEFAULT_USER,
     loggedIn: false,
+    isStaff: false,
     entryGroups: ENTRY_GROUPS,
     stats: null,
     patternProgress: buildPatternProgress(0),
@@ -201,6 +202,7 @@ Page({
         selfDeleteBusy: false,
         user: DEFAULT_USER,
         loggedIn: false,
+        isStaff: false,
         logoutBusy: false,
         unreadMessagesCount: 0,
       });
@@ -225,6 +227,7 @@ Page({
     const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._profileRequestId && isCurrentAuthSession(session);
     const storedUser = getAuthUser();
     const loggedIn = isLoggedIn();
+    const isStaff = loggedIn && !!storedUser && ["researcher", "supervisor", "admin"].includes(storedUser.role);
     const canClaim = loggedIn && storedUser && ["parent", "student", "user"].includes(storedUser.role);
     const [claimPreview, identityStatus, reportPreview, selfDeleteRaw, msgSummary] = await Promise.all([
       canClaim ? api.getDataClaimPreview().catch(() => null) : Promise.resolve(null),
@@ -255,6 +258,7 @@ Page({
         stats,
         patternProgress,
         loggedIn,
+        isStaff,
         unreadMessagesCount,
         user: {
           ...localDisplayIdentity(storedUser, DEFAULT_USER.nickname),
@@ -271,6 +275,7 @@ Page({
       const patternProgress = buildPatternProgress(totalCount);
       this.setData({
         loggedIn,
+        isStaff,
         patternProgress,
         unreadMessagesCount,
         user: {
@@ -295,6 +300,8 @@ Page({
     }
     navigateSafe("/pages/weekly-report/index?tab=deep");
   },
+
+  openStaffWorkbench() { if (this.data.isStaff) navigateSafe("/subpackages/staff/pages/researcher-dashboard/index"); },
 
   requestSelfDelete() {
     if (!this.data.loggedIn || this.data.selfDeleteBusy || this._consentDisposed) return;

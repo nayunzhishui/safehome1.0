@@ -1,0 +1,92 @@
+<view class="p3-page assistant-page" role="main" aria-label="把眼前的事理一理">
+  <view class="assistant-head">
+    <text class="assistant-head__kicker">{{eyebrow}}</text>
+    <text class="p3-serif-title" role="heading" aria-level="1">{{title}}</text>
+    <text class="assistant-head__summary">{{subtitle}}</text>
+  </view>
+
+  <page-state
+    wx:if="{{loading}}"
+    kind="loading"
+    title="正在准备整理空间"
+  />
+
+  <page-state
+    wx:elif="{{error && !enabled}}"
+    kind="error"
+    title="暂时未能打开支持性整理"
+    description="{{error}}"
+    action-label="重新读取"
+    action-aria-label="重新读取支持性整理状态"
+    bind:action="loadStatus"
+  />
+
+  <view wx:elif="{{!enabled}}" class="assistant-closed">
+    <page-state
+      kind="empty"
+      title="支持性整理暂未开放"
+      description="你依然可以继续使用情绪记录、日常轻练习，或写信给项目支持老师。"
+    />
+    <button class="assistant-human-exit" bindtap="openSupervision" aria-label="想请真人支持老师看看">
+      <view class="assistant-human-exit__icon" aria-hidden="true">
+        <p3-icon name="message" size="20" tone="primary" />
+      </view>
+      <view class="assistant-human-exit__copy">
+        <text class="assistant-human-exit__title">想请真人支持老师看看</text>
+        <text class="p3-meta">写下卡住你的片段，由支持老师为你补充建议</text>
+      </view>
+      <p3-icon name="chevron-right" size="18" tone="muted" />
+    </button>
+  </view>
+
+  <block wx:else>
+    <boundary-note
+      text="{{boundary}}"
+      consented="{{consented}}"
+      sending="{{sending}}"
+      error="{{error}}"
+      bind:confirm="enableConsent"
+    />
+
+    <!-- 未勾选同意前不露出灰置输入框；同意后再优雅展开快捷问题与提问区 -->
+    <block wx:if="{{consented}}">
+      <view wx:if="{{!messages.length}}" class="assistant-prompts" aria-label="常见困扰快捷填入">
+        <text class="p3-section-label">也可以直接点一句常见困扰开始</text>
+        <view class="assistant-prompts__chips">
+          <button
+            wx:for="{{quickPrompts}}"
+            wx:key="*this"
+            class="p3-chip assistant-prompts__chip"
+            data-prompt="{{item}}"
+            bindtap="pickQuickPrompt"
+          >{{item}}</button>
+        </view>
+      </view>
+
+      <view wx:if="{{messages.length}}" class="assistant-conversation" aria-live="polite">
+        <conversation-entry wx:for="{{messages}}" wx:key="id" message="{{item}}" />
+      </view>
+
+      <question-composer
+        value="{{question}}"
+        sending="{{sending}}"
+        disabled="{{!question || !consented}}"
+        guidance="{{!question ? '写下一件具体的小困扰，或轻点上方胶囊填入。' : ''}}"
+        error="{{error && consented ? error : ''}}"
+        bind:input="onQuestionInput"
+        bind:submit="sendQuestion"
+      />
+    </block>
+
+    <button class="assistant-human-exit" bindtap="openSupervision" aria-label="想请真人支持老师看看">
+      <view class="assistant-human-exit__icon" aria-hidden="true">
+        <p3-icon name="message" size="20" tone="primary" />
+      </view>
+      <view class="assistant-human-exit__copy">
+        <text class="assistant-human-exit__title">想请真人支持老师看看</text>
+        <text class="p3-meta">如果更希望由项目支持老师一起看具体记录，可随时转入人工支持</text>
+      </view>
+      <p3-icon name="chevron-right" size="18" tone="muted" />
+    </button>
+  </block>
+</view>
