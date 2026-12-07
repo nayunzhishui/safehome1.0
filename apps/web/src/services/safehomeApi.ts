@@ -39,6 +39,7 @@ import type {
   ContentGovernanceDiff,
   ContentGovernanceDraftInput,
   ContentGovernanceInventoryItem,
+  ContentGovernanceInventoryResponse,
   ContentGovernanceVersion,
   ContentReplayCase,
   ContentReplayResult,
@@ -1137,8 +1138,13 @@ export class SafeHomeApiClient {
     return { ...input, user_id: userId ?? this.currentDefaultUserId() };
   }
 
-  getContentGovernanceInventory(): Promise<{ items: ContentGovernanceInventoryItem[]; missing_sources: string[]; import_policy: string }> {
-    return this.requestData(API_ENDPOINTS.contentGovernanceInventory);
+  getContentGovernanceInventory(params: {
+    content_type?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<ContentGovernanceInventoryResponse> {
+    return this.requestData(this.withQuery(API_ENDPOINTS.contentGovernanceInventory, params));
   }
 
   registerContentGovernanceInventory(): Promise<{ created: number; skipped: number; auto_approved: false }> {

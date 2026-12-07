@@ -1618,6 +1618,558 @@ a.rdStatusCardTitle:hover {
   font-size: 12.5px;
 }
 
+/* ============================================================================
+ * Content Governance 5-Page Workbench Extensions (P7-13)
+ * ============================================================================ */
+
+[data-web-ui] button.wbMetricButton {
+  width: 100%;
+  height: auto;
+  min-height: 112px;
+  padding: 18px 20px;
+  border: 1px solid #dfe5dc;
+  border-radius: 12px;
+  background: #ffffff;
+  color: inherit;
+  text-align: left;
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 8px;
+  cursor: pointer;
+  white-space: normal;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-web-ui] button.wbMetricButton::after {
+  display: none;
+}
+
+[data-web-ui] button.wbMetricButton:hover {
+  border-color: #93b5a4;
+  background: #fafcfa;
+}
+
+[data-web-ui] button.wbMetricButton.isActive {
+  border-color: #2f6d57;
+  background: #edf5f0;
+  box-shadow: inset 0 0 0 1px #2f6d57;
+}
+
+[data-web-ui] button.wbMetricButton span:first-child {
+  color: #5c6b64;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-web-ui] button.wbMetricButton strong {
+  color: #1b362d;
+  font-size: 30px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.wbPaneStickyTop80 {
+  position: sticky;
+  top: 80px;
+  align-self: start;
+}
+
+.wbFilterChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-web-ui] button.wbFilterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  height: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #d5e0d9;
+  background: #f8faf8;
+  color: #465750;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+[data-web-ui] button.wbFilterChip:hover {
+  border-color: #9cb9aa;
+  color: #1f4f40;
+}
+
+[data-web-ui] button.wbFilterChip.isActive {
+  background: #245f4c;
+  border-color: #245f4c;
+  color: #ffffff;
+}
+
+[data-web-ui] button.wbFilterChip .wbTabular {
+  opacity: 0.85;
+  font-size: 11.5px;
+}
+
+.wbSubheaderMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 12.5px;
+  color: #5b6b64;
+}
+
+.wbDetailKvList {
+  display: grid;
+  gap: 0;
+}
+
+.wbDetailKvRow {
+  display: grid;
+  grid-template-columns: 158px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf1ee;
+  align-items: start;
+}
+
+.wbDetailKvRow:last-child {
+  border-bottom: 0;
+}
+
+.wbDetailKvLabel {
+  color: #5d6c66;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.wbDetailKvValue {
+  color: #1f332c;
+  font-size: 14px;
+  line-height: 1.65;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.wbMonoList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.wbMonoList li {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #f5f8f6;
+  border: 1px solid #e2eae5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #2a4239;
+  overflow-wrap: anywhere;
+}
+
+.wbPhraseCompare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wbPhraseCard {
+  padding: 14px 16px;
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.wbPhraseCard--hot {
+  background: #fdf6ea;
+  border: 1px solid #e7cfa3;
+}
+
+.wbPhraseCard--calm {
+  background: #eef6f2;
+  border: 1px solid #c3ddd0;
+}
+
+.wbPhraseCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.wbPhraseCard--hot .wbPhraseCardHeader {
+  color: #824d10;
+}
+
+.wbPhraseCard--calm .wbPhraseCardHeader {
+  color: #1e5543;
+}
+
+.wbPhraseCardBody {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #1f322b;
+}
+
+.wbSafetySurface {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fdf2f0;
+  border: 1px solid #edc6bf;
+  display: grid;
+  gap: 8px;
+}
+
+.wbSafetySurface h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #932a22;
+}
+
+.wbSafetySurface ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #4f2522;
+}
+
+.wbStepList {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #21362f;
+}
+
+.wbRuleLinkPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #edf5f1;
+  border: 1px solid #c6dcd0;
+  color: #1e5443;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.wbRuleLinkPill:hover {
+  background: #dfece5;
+  border-color: #8fb4a2;
+}
+
+.wbLinkActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-web-ui] button.wbDangerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #d99b94;
+  background: #b63b32;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-web-ui] button.wbDangerBtn:hover:not(:disabled) {
+  background: #9c2f27;
+}
+
+[data-web-ui] button.wbDangerOutlineBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #e3b8b2;
+  background: #fdf4f3;
+  color: #962b23;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-web-ui] button.wbDangerOutlineBtn:hover:not(:disabled) {
+  background: #fae6e3;
+  border-color: #cf8a81;
+}
+
+[data-web-ui] button.wbDangerOutlineBtn:disabled,
+[data-web-ui] button.wbDangerBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wbEmptyPane {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 36px 24px;
+  border-radius: 10px;
+  background: #f8faf8;
+  border: 1px dashed #d3dfd7;
+  color: #55665f;
+  gap: 10px;
+  align-content: center;
+}
+
+.wbEmptyPane p {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+/* Training Card Multi-Select Chip Picker (Admin-13 P0 Fix) */
+.wbChipPicker {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8faf8;
+  border: 1px solid #dce5df;
+}
+
+.wbChipSelectedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wbChipTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: #e6f2ec;
+  border: 1px solid #bfd8cb;
+  color: #1d5140;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.wbChipTagRemove {
+  border: 0;
+  background: transparent;
+  color: #3a6354;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.wbChipTagRemove:hover {
+  color: #9a2c24;
+}
+
+.wbChipOptions {
+  max-height: 220px;
+  overflow-y: auto;
+  display: grid;
+  gap: 4px;
+  padding-right: 2px;
+}
+
+[data-web-ui] button.wbChipOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #e3eae5;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #21352e;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-web-ui] button.wbChipOption:hover {
+  border-color: #a6c3b4;
+  background: #f3f8f5;
+}
+
+[data-web-ui] button.wbChipOption[aria-pressed="true"] {
+  border-color: #2d6a55;
+  background: #eaf4ef;
+  color: #194a3b;
+  font-weight: 600;
+}
+
+/* Worksheet Question Preview Cards (Admin-13 Tab 2) */
+.wbQuestionList {
+  display: grid;
+  gap: 10px;
+  max-height: 540px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.wbQuestionCard {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #fafcfa;
+  border: 1px solid #e2eae5;
+  display: grid;
+  gap: 8px;
+}
+
+.wbQuestionCardTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wbQuestionPrompt {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1f332c;
+}
+
+/* Replay Results Panel (Admin-11 Box 5) */
+.wbReplayPanel {
+  background: #ffffff;
+  border: 1px solid #dfe5dc;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.wbReplayCases {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wbReplayCase {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #f8faf8;
+  border: 1px solid #dfe7e2;
+  display: grid;
+  gap: 8px;
+}
+
+.wbReplayCase--fail {
+  background: #fdf2f0;
+  border-color: #ebc2bc;
+}
+
+/* Read-only Rule Hit Simulator (Admin-15) */
+.wbSimulatorGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.wbSimulatorResult {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #dce6e0;
+  display: grid;
+  gap: 10px;
+}
+
+.wbValidationList {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #822b23;
+}
+
+.wbEditorGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.wbFormField {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #465750;
+}
+
+.wbFormField :is(input, select, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid #ccd6cf;
+  background: #ffffff;
+  color: #1f332c;
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+.wbFormField textarea {
+  min-height: 82px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.wbFormField input:disabled {
+  background: #f2f5f3;
+  color: #607069;
+}
+
 @media (max-width: 960px) {
   .wbSplitLayout {
     grid-template-columns: 1fr;
@@ -1627,8 +2179,25 @@ a.rdStatusCardTitle:hover {
     min-height: 0;
   }
 
-  .wbPaneSticky {
+  .wbPaneSticky,
+  .wbPaneStickyTop80 {
     position: static;
+  }
+
+  .wbPhraseCompare,
+  .wbReplayCases,
+  .wbSimulatorGrid,
+  .wbEditorGrid2 {
+    grid-template-columns: 1fr;
+  }
+
+  .wbDetailKvRow {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .wbDetailKvLabel {
+    white-space: normal;
   }
 }
 

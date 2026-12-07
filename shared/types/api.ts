@@ -2520,6 +2520,9 @@ export interface AssessmentWorksheet {
   instructions: string;
   sections: AssessmentSection[];
   questions: AssessmentQuestion[];
+  dimensions?: Array<Record<string, unknown>> | Record<string, unknown>;
+  dimension_score_method?: string;
+  total_score_method?: string;
   scoring: string;
   recommended_card_ids: ID[];
   source_version: string;
@@ -2750,10 +2753,23 @@ export interface ContentGovernanceVersion {
 export interface ContentGovernanceInventoryItem {
   content_type: string;
   item_id: ID;
+  title?: string;
   source_file: string;
   source_version: string;
   active_hash: string;
   governed_version?: { id: ID; version: string; status: string; payload_hash: string } | null;
+  source_metadata?: Record<string, unknown>;
+}
+
+export interface ContentGovernanceInventoryResponse {
+  items: ContentGovernanceInventoryItem[];
+  total?: number;
+  counts_by_type?: Record<string, number>;
+  limit?: number | null;
+  offset?: number;
+  missing_sources: string[];
+  manifest_version?: string | null;
+  import_policy: string;
 }
 
 export interface ContentGovernanceDraftInput {
