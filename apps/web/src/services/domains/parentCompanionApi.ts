@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-11-24 | Tool created by Antigravity
 import { getUser } from "../authState";
-import { createIdempotencyKey, requestDomainJson } from "./httpClient";
+import { createIdempotencyKey, DomainApiError, requestDomainJson } from "./httpClient";
 
 /* ==========================================================================
    Types: Quick Cards (B1)
@@ -217,6 +217,19 @@ export interface CreateDiaryPayload {
   client_submission_id?: string;
 }
 
+export interface UpdateDiaryPayload {
+  scene?: string;
+  event_description?: string;
+  parent_emotion?: string;
+  parent_emotion_intensity?: number;
+  child_emotion?: string;
+  child_emotion_intensity?: number;
+  automatic_thought?: string;
+  body_sensation?: string;
+  behavior?: string;
+  raw_text?: string;
+}
+
 export interface DiaryRecord {
   id: string;
   user_id: string;
@@ -232,6 +245,7 @@ export interface DiaryRecord {
   raw_text?: string | null;
   event_time?: string | null;
   created_at: string;
+  updated_at?: string | null;
   risk_level?: string;
   safe_response?: string;
 }
@@ -357,6 +371,28 @@ export interface SupervisionRecord {
   boundary_notice?: string;
   risk?: FeedbackRiskInfo;
   created_at: string;
+}
+
+export interface MySupervisionRequestItem {
+  id: string;
+  message: string;
+  source_type?: string | null;
+  source_id?: string | null;
+  source_title?: string | null;
+  status: string;
+  created_at: string;
+  reply_text?: string | null;
+  replied_at?: string | null;
+  resolution_reason?: string | null;
+}
+
+export interface MySupervisionListResult {
+  channelOpen: boolean;
+  staffPreview?: boolean;
+  items: MySupervisionRequestItem[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface AssessmentResultSummary {
@@ -642,9 +678,26 @@ export function createDiary(payload: CreateDiaryPayload): Promise<DiaryRecord> {
   });
 }
 
-export function listDiaries(params: { date?: string; limit?: number } = {}): Promise<{ items: DiaryRecord[] }> {
+export function listDiaries(
+  params: { date?: string; scene?: string; limit?: number; offset?: number } = {},
+): Promise<{ items: DiaryRecord[]; total?: number }> {
   const query = buildQuery(params);
-  return requestDomainJson<{ items: DiaryRecord[] }>(`/api/diaries${query}`);
+  return requestDomainJson<{ items: DiaryRecord[]; total?: number }>(`/api/diaries${query}`);
+}
+
+export function updateDiary(id: string, payload: UpdateDiaryPayload): Promise<DiaryRecord> {
+  return requestDomainJson<DiaryRecord>(`/api/diaries/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: payload,
+    fallbackMessage: "记录修改暂时没能保存，请稍后再试。",
+  });
+}
+
+export function deleteDiary(id: string): Promise<{ id: string; deleted: boolean }> {
+  return requestDomainJson<{ id: string; deleted: boolean }>(`/api/diaries/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    fallbackMessage: "记录删除暂时没能完成，请稍后再试。",
+  });
 }
 
 export function generateFeedback(payload: { diary_id: string }): Promise<FeedbackResult> {
@@ -715,6 +768,42 @@ export function createSupervisionRequest(payload: CreateSupervisionPayload): Pro
     body: { ...payload, client_submission_id: key },
     idempotencyKey: key,
   });
+}
+
+export async function listMySupervisionRequests(
+  params: { limit?: number; offset?: number } = {},
+): Promise<MySupervisionListResult> {
+  const limit = params.limit ?? 50;
+  const offset = params.offset ?? 0;
+  const query = buildQuery({ limit, offset });
+  try {
+    const data = await requestDomainJson<{
+      items?: MySupervisionRequestItem[];
+      total?: number;
+      limit?: number;
+      offset?: number;
+    }>(`/api/supervision/mine${query}`, {
+      fallbackMessage: "督导留言列表暂时没读取到，请稍后重试。",
+    });
+    const items = Array.isArray(data.items) ? data.items : [];
+    return {
+      channelOpen: true,
+      items,
+      total: typeof data.total === "number" ? data.total : items.length,
+      limit: typeof data.limit === "number" ? data.limit : limit,
+      offset: typeof data.offset === "number" ? data.offset : offset,
+    };
+  } catch (err: unknown) {
+    if (err instanceof DomainApiError) {
+      if (err.status === 404 || err.code === "supervision_preconditions_unmet") {
+        return { channelOpen: false, items: [], total: 0, limit, offset };
+      }
+      if (err.status === 403) {
+        return { channelOpen: true, staffPreview: true, items: [], total: 0, limit, offset };
+      }
+    }
+    throw err;
+  }
 }
 
 export function listAssessmentResults(
@@ -881,6 +970,28 @@ export function displayStoredEmotion(stored?: string | null): string {
     .map((token) => token.trim().replace(/（[^（）]+）$/, ""))
     .filter(Boolean)
     .join("、");
+}
+
+export function parseStoredEmotions(stored?: string | null): SelectedEmotionItem[] {
+  const items: SelectedEmotionItem[] = [];
+  const seen = new Set<string>();
+  for (const raw of String(stored || "").split("、")) {
+    const token = raw.trim();
+    if (!token) continue;
+    const match = token.match(/^([^（）]+)（([^（）]+)）$/);
+    if (match) {
+      const word = match[1].trim();
+      const label = match[2].trim();
+      if (word && !seen.has(word)) {
+        seen.add(word);
+        items.push({ word, custom: true, label });
+      }
+    } else if (!seen.has(token)) {
+      seen.add(token);
+      items.push({ word: token, custom: false });
+    }
+  }
+  return items.slice(0, EMOTION_MAX_SELECTED);
 }
 
 /* ==========================================================================

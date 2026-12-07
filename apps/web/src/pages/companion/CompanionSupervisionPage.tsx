@@ -1,6 +1,6 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// 心安处人工督导补充（/companion/supervision）：恢复 11.25 原版督导申请页，
-// 按阶段三标准加固登录态同步、异步竞态守卫、提交防重与高危熔断，并对默认 public_2c 渠道 404/403 友好降级。
+// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+// 心安处人工督导补充（/companion/supervision）：提前探测通道状态 + 左右双栏支持台 +
+// 紧凑可折叠关联记录选择器（精确日期时间与 15 字摘要）+ 我的督导留言与老师回复流（对接 GET /api/supervision/mine）。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink, useLocationState } from "../../router";
 import { useResilientDraft } from "../../hooks/useResilientDraft";
@@ -16,6 +16,8 @@ import {
   isHighRiskTriggered,
   listAssessmentResults,
   listDiaries,
+  listMySupervisionRequests,
+  type MySupervisionRequestItem,
   type SupervisionRecord,
 } from "../../services/domains/parentCompanionApi";
 import { CompanionShell } from "../../components/CompanionShell";
@@ -23,8 +25,10 @@ import { CompanionShell } from "../../components/CompanionShell";
 interface ContextOption {
   type: "" | "diary" | "assessment";
   id: string;
-  title: string;
-  meta: string;
+  dateTime: string;
+  categoryLabel: string;
+  sceneOrTitle: string;
+  excerpt: string;
   sourceTitle: string;
 }
 
@@ -35,6 +39,10 @@ interface SupervisionDraft {
   contact: string;
   riskHint: string;
 }
+
+type ChannelProbeStatus = "probing" | "open" | "closed";
+
+const MAX_MESSAGE_CHARS = 5000;
 
 const INITIAL_DRAFT: SupervisionDraft = {
   sourceType: "",
@@ -47,17 +55,61 @@ const INITIAL_DRAFT: SupervisionDraft = {
 const DEFAULT_OPTION: ContextOption = {
   type: "",
   id: "",
-  title: "不关联具体记录",
-  meta: "单独提交一条人工支持请求",
+  dateTime: "",
+  categoryLabel: "不关联记录",
+  sceneOrTitle: "不关联具体记录",
+  excerpt: "直接写下想请老师帮忙看的片段",
   sourceTitle: "",
 };
 
-const CHANNEL_UNAVAILABLE_COPY =
-  "当前站点暂未开放人工督导通道，你仍可继续使用情绪日记、练习卡与松动完美工坊。如遇紧急风险，请直接进入紧急求助联系 12356 / 120 / 110 / 12338。";
+function formatDateTime(iso?: string | null): string {
+  const raw = String(iso || "").trim();
+  const full = raw.match(/^\d{4}-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (full) {
+    return `${full[1]}-${full[2]} ${full[3]}:${full[4]}`;
+  }
+  const dayOnly = raw.match(/^\d{4}-(\d{2})-(\d{2})/);
+  if (dayOnly) {
+    return `${dayOnly[1]}-${dayOnly[2]}`;
+  }
+  return "近期";
+}
 
-function formatDayLabel(iso?: string): string {
-  const matched = String(iso || "").match(/^\d{4}-(\d{2})-(\d{2})/);
-  return matched ? `${Number(matched[1])}月${Number(matched[2])}日` : "最近";
+function buildSummaryExcerpt(raw?: string | null, limit = 15): string {
+  const clean = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const chars = Array.from(clean);
+  if (chars.length <= limit) return clean;
+  return `${chars.slice(0, limit).join("")}…`;
+}
+
+function sanitizeSourceTitle(raw?: string | null): string {
+  return String(raw || "")
+    .replace(/\s*\u00b7\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getStatusMeta(status?: string | null): {
+  label: string;
+  tone: "pending" | "progress" | "replied" | "closed";
+} {
+  const key = String(status || "").trim().toLowerCase();
+  if (key === "replied") return { label: "老师已回复", tone: "replied" };
+  if (key === "acknowledged" || key === "in_review") return { label: "已受理", tone: "progress" };
+  if (key === "resolved" || key === "closed" || key === "transferred") {
+    return { label: "已结案", tone: "closed" };
+  }
+  return { label: "待查看", tone: "pending" };
+}
+
+function formatResolutionReason(code?: string | null): string {
+  const clean = String(code || "").trim().toLowerCase();
+  if (!clean) return "本次留言已结案";
+  if (clean === "support_completed") return "本次人工支持已完成";
+  if (clean === "referred_offline") return "已建议结合线下专业资源跟进";
+  if (clean === "user_withdrawn") return "留言已撤销";
+  return "本次留言已结案";
 }
 
 function isSupervisionChannelUnavailable(err: unknown): boolean {
@@ -82,6 +134,8 @@ export function CompanionSupervisionPage() {
   const location = useLocationState();
   const user = getUser();
   const userId = user?.id || "";
+  const userRole = String(user?.role || "").toLowerCase();
+  const isParticipantRole = userRole === "parent" || userRole === "student";
 
   const preselectedDiaryId = useMemo(() => {
     const sp = new URLSearchParams(location.search);
@@ -92,14 +146,23 @@ export function CompanionSupervisionPage() {
   const [sourceOptions, setSourceOptions] = useState<ContextOption[]>([DEFAULT_OPTION]);
   const [loadingSources, setLoadingSources] = useState(false);
   const [sourceError, setSourceError] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const [channelStatus, setChannelStatus] = useState<ChannelProbeStatus>("probing");
+  const [staffPreview, setStaffPreview] = useState(false);
+  const [myRequests, setMyRequests] = useState<MySupervisionRequestItem[]>([]);
+  const [myRequestsLoading, setMyRequestsLoading] = useState(false);
+  const [myRequestsError, setMyRequestsError] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [messageError, setMessageError] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const [channelUnavailable, setChannelUnavailable] = useState(false);
   const [submittedRecord, setSubmittedRecord] = useState<SupervisionRecord | null>(null);
 
   const mountedRef = useRef(true);
   const sourcesReqSeqRef = useRef(0);
+  const mineReqSeqRef = useRef(0);
+  const messageTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -120,17 +183,73 @@ export function CompanionSupervisionPage() {
   useEffect(() => {
     setSubmittedRecord(null);
     setSubmitError("");
-    setChannelUnavailable(false);
+    setMessageError("");
     setSourceError("");
+    setMyRequestsError("");
+    setStaffPreview(false);
+    setPickerOpen(false);
     if (!userId) {
+      setChannelStatus("probing");
+      setMyRequests([]);
       setSourceOptions([DEFAULT_OPTION]);
       setForm(INITIAL_DRAFT);
     }
-  }, [userId]);
+  }, [userId, isParticipantRole]);
+
+  // Proactive channel availability probe + user supervision request history (GET /api/supervision/mine)
+  const loadMyRequests = useCallback((isInitialProbe = false) => {
+    const seq = ++mineReqSeqRef.current;
+    if (!userId) {
+      setMyRequests([]);
+      setMyRequestsLoading(false);
+      setMyRequestsError("");
+      setChannelStatus("probing");
+      return;
+    }
+    if (!isParticipantRole) {
+      setMyRequests([]);
+      setMyRequestsLoading(false);
+      setMyRequestsError("");
+      setStaffPreview(true);
+      setChannelStatus("open");
+      return;
+    }
+    if (isInitialProbe) {
+      setChannelStatus("probing");
+    }
+    setMyRequestsLoading(true);
+    setMyRequestsError("");
+
+    listMySupervisionRequests({ limit: 50, offset: 0 })
+      .then((res) => {
+        if (!mountedRef.current || seq !== mineReqSeqRef.current) return;
+        if (!res.channelOpen) {
+          setChannelStatus("closed");
+          setStaffPreview(false);
+          setMyRequests([]);
+        } else {
+          setChannelStatus("open");
+          setStaffPreview(Boolean(res.staffPreview));
+          setMyRequests(res.items || []);
+        }
+        setMyRequestsLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!mountedRef.current || seq !== mineReqSeqRef.current) return;
+        // Network or transient error keeps the workspace open with a retry prompt on the right stream.
+        setChannelStatus("open");
+        setMyRequestsLoading(false);
+        setMyRequestsError(err instanceof Error ? err.message : "督导留言列表暂时没读取到，请稍后重试。");
+      });
+  }, [userId, isParticipantRole]);
+
+  useEffect(() => {
+    loadMyRequests(true);
+  }, [loadMyRequests]);
 
   const loadSources = useCallback(() => {
     const seq = ++sourcesReqSeqRef.current;
-    if (!userId) {
+    if (!userId || channelStatus !== "open") {
       setSourceOptions([DEFAULT_OPTION]);
       setLoadingSources(false);
       setSourceError("");
@@ -141,7 +260,7 @@ export function CompanionSupervisionPage() {
 
     let failedCount = 0;
     Promise.all([
-      listDiaries({ limit: 8 }).catch(() => {
+      listDiaries({ limit: 12 }).catch(() => {
         failedCount += 1;
         return { items: [] };
       }),
@@ -151,20 +270,34 @@ export function CompanionSupervisionPage() {
       }),
     ]).then(([diariesRes, assessRes]) => {
       if (!mountedRef.current || seq !== sourcesReqSeqRef.current) return;
-      const diaryOpts: ContextOption[] = (diariesRes.items || []).map((d) => ({
-        type: "diary",
-        id: d.id,
-        title: `${formatDayLabel(d.created_at)} 的情绪日记`,
-        meta: `${d.scene || "亲子互动"}（${displayStoredEmotion(d.parent_emotion)}）`,
-        sourceTitle: `情绪日记：${d.scene || d.parent_emotion || "具体事件"}`,
-      }));
-      const assessOpts: ContextOption[] = (assessRes.items || []).map((a) => ({
-        type: "assessment",
-        id: a.id,
-        title: `${formatDayLabel(a.created_at)} 的测评结果`,
-        meta: a.worksheet_title || "支持性测评",
-        sourceTitle: `支持性测评：${a.worksheet_title || "支持性测评"}`,
-      }));
+      const diaryOpts: ContextOption[] = (diariesRes.items || []).map((d) => {
+        const dt = formatDateTime(d.created_at);
+        const scene = d.scene || "亲子互动";
+        const emotion = displayStoredEmotion(d.parent_emotion);
+        const summary = buildSummaryExcerpt(d.event_description, 15);
+        return {
+          type: "diary",
+          id: d.id,
+          dateTime: dt,
+          categoryLabel: "日记",
+          sceneOrTitle: emotion ? `${scene}（${emotion}）` : scene,
+          excerpt: summary || "已记录这次亲子互动经过",
+          sourceTitle: `情绪日记 ${dt} ${scene}`,
+        };
+      });
+      const assessOpts: ContextOption[] = (assessRes.items || []).map((a) => {
+        const dt = formatDateTime(a.created_at);
+        const title = a.worksheet_title || "支持性测评";
+        return {
+          type: "assessment",
+          id: a.id,
+          dateTime: dt,
+          categoryLabel: "测评",
+          sceneOrTitle: title,
+          excerpt: buildSummaryExcerpt(`${title} 支持性测评记录`, 15),
+          sourceTitle: `支持性测评 ${dt} ${title}`,
+        };
+      });
       setSourceOptions([DEFAULT_OPTION, ...diaryOpts, ...assessOpts]);
 
       if (preselectedDiaryId && diaryOpts.some((item) => item.id === preselectedDiaryId)) {
@@ -173,11 +306,11 @@ export function CompanionSupervisionPage() {
         );
       }
       if (failedCount === 2) {
-        setSourceError("关联记录暂未读取，你仍可直接提交支持请求。");
+        setSourceError("关联记录暂未读取，你仍可直接提交督导留言。");
       }
       setLoadingSources(false);
     });
-  }, [userId, preselectedDiaryId]);
+  }, [userId, channelStatus, preselectedDiaryId]);
 
   useEffect(() => {
     loadSources();
@@ -194,15 +327,16 @@ export function CompanionSupervisionPage() {
     e.preventDefault();
     const message = form.message.trim();
     if (!message) {
-      setSubmitError("请先写下你想请督导老师查看和回应的内容。");
+      setMessageError("请先写下想请督导老师帮忙看的一小段经历，再提交留言。");
+      messageTextareaRef.current?.focus();
       return;
     }
     if (submitting) return;
 
     draft.flush(form);
     setSubmitting(true);
+    setMessageError("");
     setSubmitError("");
-    setChannelUnavailable(false);
     setSubmittedRecord(null);
 
     try {
@@ -220,10 +354,13 @@ export function CompanionSupervisionPage() {
       draft.clear();
       setSubmittedRecord(res);
       setForm(INITIAL_DRAFT);
+      setPickerOpen(false);
+      // Auto-refresh right-hand "我的督导留言与老师回复" stream immediately on submit
+      loadMyRequests(false);
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       if (isSupervisionChannelUnavailable(err)) {
-        setChannelUnavailable(true);
+        setChannelStatus("closed");
       } else {
         setSubmitError(
           err instanceof Error ? err.message : "提交暂时没能成功，内容仍在草稿里，请稍后再试。",
@@ -238,6 +375,11 @@ export function CompanionSupervisionPage() {
     isHighRiskTriggered(submittedRecord) || submittedRecord?.risk_level === "high",
   );
 
+  // Prevent dual-red overlap: hide top turnaround strip when channel is closed OR high-risk receipt triggers
+  const showTopTurnaroundStrip = channelStatus === "open" && !highRiskResult;
+  const showSavedDraftHint =
+    draft.saveStatus.startsWith("草稿已") || draft.saveStatus.startsWith("本机空间不足");
+
   return (
     <CompanionShell
       title="人工督导与支持申请"
@@ -246,30 +388,91 @@ export function CompanionSupervisionPage() {
       authPromptTitle="登录后提交人工督导请求"
       authPromptDescription="人工督导回复会安全发送到你的账号内。如遇到紧急安全情况，无需登录即可直接打开紧急求助页面。"
     >
-      {/* Non-emergency boundary banner */}
-      <section className="cp-banner cp-banner-warn" aria-label="服务边界提醒">
-        <div className="cp-row-between">
-          <div>
-            <strong>温馨提示：这里不是实时聊天，也不是紧急危机救助通道</strong>
-            <p className="cp-copy-soft cp-meta-offset">
-              团队工作人员会在 5 个工作日内查看并补充温和建议。如果此刻存在即时人身安全风险，请不要在这里等待。
-            </p>
-          </div>
-          <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
-            紧急求助（12356 / 120 / 110 / 12338）
+      {/* Gentle single-line turnaround notice strip (hidden on channel-closed or high-risk receipt to prevent dual-red overlap) */}
+      {showTopTurnaroundStrip ? (
+        <div className="cp-sup-notice-strip" role="note" aria-label="服务周期提示">
+          <span className="cp-sup-notice-copy">
+            这里不是实时聊天，团队老师会在 5 个工作日内查看并温和回复；如遇紧急人身安全风险，请直接
+          </span>
+          <AppLink to="/emergency" className="cp-sup-notice-link">
+            打开紧急求助（12356 / 120 / 110 / 12338）
           </AppLink>
         </div>
-      </section>
+      ) : null}
 
-      {/* Channel unavailable graceful fallback (public_2c 404 / contracted_2b preconditions 403) */}
-      {channelUnavailable ? (
-        <section className="cp-banner cp-banner-info" role="status" aria-live="polite">
-          <strong>当前暂未开放人工督导通道</strong>
-          <p className="cp-copy-soft">{CHANNEL_UNAVAILABLE_COPY}</p>
-          <div className="cp-row">
-            <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
-              打开紧急求助
+      {/* Proactive probing indicator */}
+      {channelStatus === "probing" ? (
+        <section className="cp-card cp-stack-sm" aria-live="polite">
+          <p className="cp-help cp-copy-flush">正在确认人工督导通道状态与你的留言记录…</p>
+        </section>
+      ) : null}
+
+      {/* Proactive channel-closed notice up front (zero dead form, zero dual-red stacking) */}
+      {channelStatus === "closed" ? (
+        <section className="cp-card cp-sup-closed-card cp-stack" role="status" aria-live="polite">
+          <div className="cp-stack-sm">
+            <h2 className="cp-card-title">当前公开站点暂未开放人工督导留言通道</h2>
+            <p className="cp-copy-soft cp-copy-flush">
+              为了确保每一条求助都能由值班老师按时跟进，公开体验环境暂未接入人工值班队列，无需在这里重复填写长留言。你依然可以随时使用以下自助陪伴工具，遇到现实安全风险请直接联系官方热线。
+            </p>
+          </div>
+          <div className="cp-sup-alt-links">
+            <AppLink to="/companion/diary" className="cp-btn cp-btn-primary cp-btn-sm">
+              去记一件事
             </AppLink>
+            <AppLink to="/companion/training" className="cp-btn cp-btn-outline cp-btn-sm">
+              练习与短课
+            </AppLink>
+            <AppLink to="/companion/topic" className="cp-btn cp-btn-outline cp-btn-sm">
+              松动完美工坊
+            </AppLink>
+            <AppLink to="/companion" className="cp-btn cp-btn-ghost cp-btn-sm">
+              回到今日工作台
+            </AppLink>
+          </div>
+          <div className="cp-sup-closed-safety">
+            <span className="cp-help">如遇紧急人身安全风险，请立即联系现实中的可靠支持：</span>
+            <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
+              打开紧急求助（12356 / 120 / 110 / 12338）
+            </AppLink>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Post-submit High Risk Safety Receipt (single red alarm — top notice strip is hidden above) */}
+      {channelStatus === "open" && submittedRecord && highRiskResult ? (
+        <section className="cp-banner-safety" role="alert" aria-live="assertive">
+          <h3>你的留言已优先标记，同时请先联系现实中的安全支持</h3>
+          <p>
+            {submittedRecord.risk?.safe_response ||
+              "你在留言中提到了需要优先关注安全的线索。请先联系身边可信赖的人、专业医疗机构或拨打官方援助热线，不要独自硬撑。"}
+          </p>
+          <div className="cp-row">
+            <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-diary-crisis-btn">
+              立即打开紧急求助（12356 / 120 / 110 / 12338）
+            </AppLink>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Post-submit Calm Receipt (zero kicker eyebrow) */}
+      {channelStatus === "open" && submittedRecord && !highRiskResult ? (
+        <section className="cp-card cp-card-tint cp-stack-sm" role="status" aria-live="polite">
+          <div className="cp-row-between">
+            <h2 className="cp-card-title">留言已收到，老师会在 5 个工作日内查看并回复</h2>
+            <button
+              type="button"
+              className="cp-btn cp-btn-ghost cp-btn-sm"
+              onClick={() => setSubmittedRecord(null)}
+            >
+              收起提示
+            </button>
+          </div>
+          <p className="cp-copy-soft cp-copy-flush">
+            {submittedRecord.sla_notice ||
+              "你可以在右侧「我的督导留言与老师回复」里随时查看处理进度。如存在现实危险，请不要等待，优先联系现实中的可靠支持。"}
+          </p>
+          <div className="cp-row">
             <AppLink to="/companion" className="cp-btn cp-btn-outline cp-btn-sm">
               回到今日工作台
             </AppLink>
@@ -277,146 +480,314 @@ export function CompanionSupervisionPage() {
         </section>
       ) : null}
 
-      {/* Post-submit High Risk Banner or Calm Receipt */}
-      {submittedRecord && highRiskResult ? (
-        <section className="cp-banner-safety" role="alert">
-          <h3>你的留言已优先标记，同时请先联系现实中的安全支持</h3>
-          <p>
-            {submittedRecord.risk?.safe_response ||
-              "你在留言中提到了需要优先关注安全的线索。请先联系身边可信赖的人、专业医疗机构或拨打官方援助热线，不要独自硬撑。"}
-          </p>
-          <div className="cp-row">
-            <AppLink to="/emergency" className="cp-btn cp-btn-danger">
-              打开紧急求助（12356 / 120 / 110 / 12338）
-            </AppLink>
-          </div>
-        </section>
-      ) : null}
-
-      {submittedRecord && !highRiskResult ? (
-        <section className="cp-card cp-card-tint cp-stack-sm" role="status">
-          <span className="cp-kicker">已收到你的申请</span>
-          <h2 className="cp-card-title">已提交，工作人员会在 5 个工作日内查看并回复</h2>
-          <p className="cp-copy-soft">
-            {submittedRecord.sla_notice ||
-              "紧急情况请不要在这里等待；如存在现实危险，请优先联系可信任的人、专业机构或当地紧急服务。"}
-          </p>
-          <div className="cp-row">
-            <AppLink to="/companion" className="cp-btn cp-btn-primary cp-btn-sm">
-              回到今日工作台
-            </AppLink>
-          </div>
-        </section>
-      ) : null}
-
-      <form className="cp-card cp-stack" onSubmit={handleSubmit}>
-        <div className="cp-row-between">
-          <div>
-            <h2 className="cp-card-title">填写人工督导申请</h2>
-            <p className="cp-card-subtitle">可选附带一条最近的日记或测评上下文，帮助老师更准确理解处境。</p>
-          </div>
-          <span className="cp-badge">{draft.saveStatus}</span>
-        </div>
-
-        {/* Context Attachment Selection */}
-        <div className="cp-field">
-          <span className="cp-label">1. 选择一条要附带的记录上下文（可选）</span>
-          {loadingSources ? (
-            <p className="cp-help" aria-live="polite">
-              正在读取最近的日记与测评记录…
-            </p>
-          ) : (
-            <div className="cp-grid-2">
-              {sourceOptions.map((opt) => {
-                const isSelected =
-                  opt.type === selectedOption.type && opt.id === selectedOption.id;
-                return (
-                  <button
-                    key={`${opt.type}-${opt.id || "none"}`}
-                    type="button"
-                    className={`cp-quick-card-btn${isSelected ? " is-active" : ""}`}
-                    aria-pressed={isSelected}
-                    onClick={() =>
-                      setForm((prev) => ({ ...prev, sourceType: opt.type, sourceId: opt.id }))
-                    }
-                  >
-                    <div className="cp-row-between">
-                      <strong>{opt.title}</strong>
-                      {isSelected ? <span className="cp-badge cp-badge-green">已选</span> : null}
-                    </div>
-                    <span>{opt.meta}</span>
-                  </button>
-                );
-              })}
+      {/* Balanced Split Support Desk (~59% Composer + ~41% My Requests & Teacher Replies) */}
+      {channelStatus === "open" ? (
+        <div className="cp-sup-desk">
+          {/* Left: Calm Message Composer */}
+          <form className="cp-card cp-stack" onSubmit={handleSubmit} noValidate>
+            <div className="cp-row-between">
+              <div>
+                <h2 className="cp-card-title">写给督导老师的留言</h2>
+                <p className="cp-card-subtitle">
+                  把让你卡住的那一小段互动写出来，可选附带一条日记或测评作为上下文。
+                </p>
+              </div>
+              {showSavedDraftHint ? (
+                <span className="cp-help cp-tabular-nums">{draft.saveStatus}</span>
+              ) : null}
             </div>
-          )}
-          {sourceError ? (
-            <div className="cp-row">
-              <span className="cp-help">{sourceError}</span>
-              <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={loadSources}>
-                重新读取
+
+            {draft.restored ? (
+              <div className="cp-banner cp-banner-info" role="status">
+                已为你恢复上次未提交的本机草稿，可以接着写。
+              </div>
+            ) : null}
+
+            {/* Compact Collapsible Context Record Picker */}
+            <div className="cp-field">
+              <span className="cp-label">附带一条参考记录（可选）</span>
+              <div className="cp-sup-picker-shell">
+                <div className="cp-sup-picker-summary">
+                  <div className="cp-sup-picker-selected">
+                    {selectedOption.id ? (
+                      <>
+                        <div className="cp-sup-picker-selected-top">
+                          <span className="cp-sup-kind-tag">{selectedOption.categoryLabel}</span>
+                          <span className="cp-help cp-tabular-nums">{selectedOption.dateTime}</span>
+                          <strong>{selectedOption.sceneOrTitle}</strong>
+                        </div>
+                        <span className="cp-sup-picker-excerpt">{selectedOption.excerpt}</span>
+                      </>
+                    ) : (
+                      <span className="cp-help">
+                        {loadingSources
+                          ? "正在读取最近的日记与测评…"
+                          : "暂未附带记录（可从最近日记或测评中选一条）"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="cp-sup-picker-controls">
+                    {selectedOption.id ? (
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-ghost cp-btn-sm"
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, sourceType: "", sourceId: "" }))
+                        }
+                      >
+                        清除
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-outline cp-btn-sm"
+                      aria-expanded={pickerOpen}
+                      disabled={loadingSources}
+                      onClick={() => setPickerOpen((prev) => !prev)}
+                    >
+                      {pickerOpen ? "收起列表" : selectedOption.id ? "更换记录" : "选择记录"}
+                    </button>
+                  </div>
+                </div>
+
+                {pickerOpen ? (
+                  <div className="cp-sup-picker-list" role="listbox" aria-label="选择附带的参考记录">
+                    {sourceOptions.map((opt) => {
+                      const isSelected =
+                        opt.type === selectedOption.type && opt.id === selectedOption.id;
+                      return (
+                        <button
+                          key={`${opt.type}-${opt.id || "none"}`}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          className={`cp-sup-picker-option${isSelected ? " is-selected" : ""}`}
+                          onClick={() => {
+                            setForm((prev) => ({
+                              ...prev,
+                              sourceType: opt.type,
+                              sourceId: opt.id,
+                            }));
+                            setPickerOpen(false);
+                          }}
+                        >
+                          <div className="cp-sup-picker-opt-head">
+                            <span className="cp-sup-picker-opt-main">
+                              {opt.dateTime ? (
+                                <span className="cp-sup-picker-time cp-tabular-nums">
+                                  {opt.dateTime}
+                                </span>
+                              ) : null}
+                              <span className="cp-sup-kind-tag">{opt.categoryLabel}</span>
+                              <strong>{opt.sceneOrTitle}</strong>
+                            </span>
+                            {isSelected ? <span className="cp-grw-tag">已选</span> : null}
+                          </div>
+                          <span className="cp-sup-picker-excerpt">{opt.excerpt}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+
+              {sourceError ? (
+                <div className="cp-row">
+                  <span className="cp-help">{sourceError}</span>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost cp-btn-sm"
+                    onClick={loadSources}
+                  >
+                    重新读取
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Main Message with Inline Required Validation & Gentle Char Count */}
+            <div className="cp-field">
+              <label className="cp-label" htmlFor="sup-message">
+                想请督导老师帮你看看什么
+              </label>
+              <textarea
+                ref={messageTextareaRef}
+                id="sup-message"
+                className={`cp-textarea cp-sup-textarea${messageError ? " is-invalid" : ""}`}
+                maxLength={MAX_MESSAGE_CHARS}
+                aria-invalid={Boolean(messageError)}
+                aria-describedby={messageError ? "sup-message-error" : "sup-message-count"}
+                value={form.message}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setForm((prev) => ({ ...prev, message: val }));
+                  if (messageError && val.trim()) setMessageError("");
+                }}
+                placeholder="可以写下让你最困扰的片段、试过什么方法、或希望老师重点帮你看哪一步。"
+              />
+              <div className="cp-sup-textarea-meta">
+                {messageError ? (
+                  <span id="sup-message-error" className="cp-sup-inline-error" role="alert">
+                    {messageError}
+                  </span>
+                ) : (
+                  <span className="cp-help">不需要写得很完整，几句真实的片段就足够。</span>
+                )}
+                <span id="sup-message-count" className="cp-help cp-tabular-nums cp-meta-nowrap">
+                  {form.message.length} / {MAX_MESSAGE_CHARS} 字
+                </span>
+              </div>
+            </div>
+
+            {/* Optional Contact & Warm Everyday Context Prompt */}
+            <div className="cp-grid-2">
+              <div className="cp-field">
+                <label className="cp-label" htmlFor="sup-contact">
+                  联系方式（可选，仅必要回访可见）
+                </label>
+                <input
+                  id="sup-contact"
+                  type="text"
+                  maxLength={256}
+                  className="cp-input"
+                  value={form.contact}
+                  onChange={(e) => setForm((prev) => ({ ...prev, contact: e.target.value }))}
+                  placeholder="手机号、微信号或邮箱（可留空）"
+                />
+              </div>
+              <div className="cp-field">
+                <label className="cp-label" htmlFor="sup-risk-hint">
+                  最近还有哪些消耗精力的事（可选）
+                </label>
+                <input
+                  id="sup-risk-hint"
+                  type="text"
+                  maxLength={1000}
+                  className="cp-input"
+                  value={form.riskHint}
+                  onChange={(e) => setForm((prev) => ({ ...prev, riskHint: e.target.value }))}
+                  placeholder="例如：近期睡眠很少、工作与带娃压力叠加等"
+                />
+              </div>
+            </div>
+
+            {submitError ? (
+              <div className="cp-banner cp-banner-warn" role="alert">
+                {submitError}
+              </div>
+            ) : null}
+
+            <div className="cp-row-between">
+              <span className="cp-help">联系方式仅用于必要回访，并受严格隐私保护。</span>
+              <button type="submit" className="cp-btn cp-btn-primary" disabled={submitting}>
+                {submitting ? "正在提交…" : "提交给督导老师"}
               </button>
             </div>
-          ) : null}
-        </div>
+          </form>
 
-        {/* Main Message */}
-        <div className="cp-field">
-          <label className="cp-label" htmlFor="sup-message">
-            2. 你想请督导老师帮你看看什么？（必填）
-          </label>
-          <textarea
-            id="sup-message"
-            className="cp-textarea"
-            value={form.message}
-            onChange={(e) => setForm((prev) => ({ ...prev, message: e.target.value }))}
-            placeholder="可以写下让你最困扰的片段、试过什么方法、或希望老师重点帮你看哪一步。"
-          />
-        </div>
+          {/* Right: My Supervision Requests & Teacher Replies Stream */}
+          <aside className="cp-card cp-stack-sm" aria-labelledby="sup-mine-heading">
+            <div className="cp-row-between">
+              <div className="cp-row cp-row-tight">
+                <h2 id="sup-mine-heading" className="cp-card-title">
+                  我的督导留言与老师回复
+                </h2>
+                {!staffPreview && myRequests.length > 0 ? (
+                  <span className="cp-help cp-tabular-nums">{myRequests.length} 条</span>
+                ) : null}
+              </div>
+              {!staffPreview ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost cp-btn-sm"
+                  disabled={myRequestsLoading}
+                  onClick={() => loadMyRequests(false)}
+                >
+                  {myRequestsLoading ? "刷新中…" : "刷新"}
+                </button>
+              ) : null}
+            </div>
 
-        {/* Optional Contact */}
-        <div className="cp-grid-2">
-          <div className="cp-field">
-            <label className="cp-label" htmlFor="sup-contact">
-              3. 联系方式（可选，仅督导必要回访可见）
-            </label>
-            <input
-              id="sup-contact"
-              type="text"
-              className="cp-input"
-              value={form.contact}
-              onChange={(e) => setForm((prev) => ({ ...prev, contact: e.target.value }))}
-              placeholder="手机号、微信号或邮箱（可留空）"
-            />
-          </div>
-          <div className="cp-field">
-            <label className="cp-label" htmlFor="sup-risk-hint">
-              4. 需要特别留意的线索（可选）
-            </label>
-            <input
-              id="sup-risk-hint"
-              type="text"
-              className="cp-input"
-              value={form.riskHint}
-              onChange={(e) => setForm((prev) => ({ ...prev, riskHint: e.target.value }))}
-              placeholder="例如：近期睡眠很少、情绪反复波动等"
-            />
-          </div>
-        </div>
+            {staffPreview ? (
+              <p className="cp-help">
+                当前为团队成员预览视图。使用家长或学生本人账号登录后，可在这里查看自己提交过的督导留言进度与老师回复。
+              </p>
+            ) : myRequestsLoading && myRequests.length === 0 ? (
+              <p className="cp-help" aria-live="polite">
+                正在读取你的督导留言与回复…
+              </p>
+            ) : myRequestsError ? (
+              <div className="cp-banner cp-banner-warn" role="alert">
+                <p className="cp-copy-flush">{myRequestsError}</p>
+                <div>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary cp-btn-sm"
+                    onClick={() => loadMyRequests(false)}
+                  >
+                    重试读取
+                  </button>
+                </div>
+              </div>
+            ) : myRequests.length === 0 ? (
+              <div className="cp-sup-empty-stream">
+                <p className="cp-help cp-copy-flush">
+                  你还没有提交过人工督导留言。提交后，处理进度（待查看、已受理、老师已回复）和老师的温和建议都会直接呈现在这里。
+                </p>
+              </div>
+            ) : (
+              <div className="cp-sup-stream">
+                {myRequests.map((item) => {
+                  const statusMeta = getStatusMeta(item.status);
+                  const linkedTitle = sanitizeSourceTitle(item.source_title);
+                  const hasReply = Boolean(String(item.reply_text || "").trim());
+                  return (
+                    <article key={item.id} className="cp-sup-stream-item">
+                      <div className="cp-row-between">
+                        <span className={`cp-sup-status cp-sup-status--${statusMeta.tone}`}>
+                          {statusMeta.label}
+                        </span>
+                        <span className="cp-help cp-tabular-nums">
+                          {formatDateTime(item.created_at)}
+                        </span>
+                      </div>
 
-        {submitError ? (
-          <div className="cp-banner cp-banner-warn" role="alert">
-            {submitError}
-          </div>
-        ) : null}
+                      {linkedTitle ? (
+                        <span className="cp-sup-linked-note">关联记录：{linkedTitle}</span>
+                      ) : null}
 
-        <div className="cp-row-between">
-          <span className="cp-help">联系方式仅用于必要回访，并受严格隐私保护。</span>
-          <button type="submit" className="cp-btn cp-btn-primary" disabled={submitting}>
-            {submitting ? "正在提交…" : "提交人工督导申请"}
-          </button>
+                      <p className="cp-sup-stream-msg">{item.message}</p>
+
+                      {hasReply ? (
+                        <div className="cp-sup-reply-letter">
+                          <div className="cp-row-between">
+                            <span className="cp-sup-reply-label">老师的回复</span>
+                            {item.replied_at ? (
+                              <span className="cp-help cp-tabular-nums">
+                                {formatDateTime(item.replied_at)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="cp-sup-reply-text">{item.reply_text}</p>
+                        </div>
+                      ) : statusMeta.tone === "closed" ? (
+                        <p className="cp-help cp-copy-flush">
+                          {formatResolutionReason(item.resolution_reason)}
+                        </p>
+                      ) : (
+                        <p className="cp-help cp-copy-flush">
+                          老师查看后会把温和建议直接回复在这里。
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
         </div>
-      </form>
+      ) : null}
     </CompanionShell>
   );
 }
