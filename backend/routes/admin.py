@@ -4,6 +4,8 @@ import csv
 import json
 from datetime import date, timedelta
 from io import StringIO
+from time import perf_counter
+from uuid import uuid4
 
 from flask import Blueprint, Response, current_app, request
 
@@ -52,6 +54,7 @@ ASSESSMENT_DETAIL_EXPORT_TYPES = {"assessment_items", "assessment_wide", "assess
 TEXT_EXPORT_TYPE = "texts"
 DEFAULT_EXPORT_LIMIT = 1000
 MAX_EXPORT_LIMIT = 5000
+ALL_EXPORT_LIMIT = 50000
 CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 WORKSHEET_WRITABLE_FIELDS = {
@@ -220,6 +223,8 @@ def _requested_enabled_true(payload: dict) -> bool:
 def _parse_export_limit(value: str | None) -> tuple[int | None, tuple | None]:
     if value in (None, ""):
         return DEFAULT_EXPORT_LIMIT, None
+    if value == "all":
+        return ALL_EXPORT_LIMIT, None
     try:
         limit = int(value)
     except (TypeError, ValueError):
@@ -794,23 +799,29 @@ def content_sync_plan():
     return ok(plan_content_sync())
 
 
-def query_recent_export_history(conn, limit: int = 10) -> dict:
+def query_recent_export_history(conn, limit: int = 10, offset: int = 0, export_type: str = "", q: str = "") -> dict:
     """Return redacted export audit history without participant identifiers or raw text."""
-    safe_limit = max(1, min(int(limit or 10), 50))
-    total_row = conn.execute(
-        "SELECT COUNT(*) AS count FROM audit_logs WHERE target_type = 'export'"
-    ).fetchone()
+    safe_limit = max(1, min(int(limit or 10), 100))
+    offset = max(0, int(offset))
+    clauses = ["a.target_type = 'export'"]
+    params = []
+    if export_type:
+        clauses.append("a.target_id = ?")
+        params.append(export_type)
+    if q:
+        clauses.append("(a.target_id LIKE ? OR u.nickname LIKE ? OR a.metadata_json LIKE ?)")
+        params.extend([f"%{q}%"] * 3)
+    source = "FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id WHERE " + " AND ".join(clauses)
+    total_row = conn.execute(f"SELECT COUNT(*) AS count {source}", params).fetchone()
     rows = conn.execute(
-        """
+        f"""
         SELECT a.id, a.action, a.target_id, a.metadata_json, a.created_at,
                u.nickname AS actor_nickname, u.role AS actor_role
-        FROM audit_logs a
-        LEFT JOIN users u ON u.id = a.actor_id
-        WHERE a.target_type = 'export'
+        {source}
         ORDER BY a.created_at DESC, a.sequence_no DESC
-        LIMIT ?
+        LIMIT ? OFFSET ?
         """,
-        (safe_limit,),
+        [*params, safe_limit, offset],
     ).fetchall()
     items = []
     for row in rows:
@@ -831,12 +842,19 @@ def query_recent_export_history(conn, limit: int = 10) -> dict:
                 "raw_text_included": bool(meta.get("raw_text_included")),
                 "contains_high_risk": bool(meta.get("contains_high_risk")),
                 "created_at": str(row["created_at"] or ""),
+                "research_ethics_purpose": str(meta.get("research_ethics_purpose") or ""),
+                "format": meta.get("format") or "csv_bom",
+                "date_from": meta.get("date_from"),
+                "date_to": meta.get("date_to"),
             }
         )
     return {
         "total_count": int(total_row["count"]) if total_row else 0,
         "latest_at": items[0]["created_at"] if items else None,
         "items": items,
+        "limit": safe_limit,
+        "offset": offset,
+        "has_more": offset + len(items) < int(total_row["count"]),
     }
 
 
@@ -869,11 +887,18 @@ def list_export_history():
         require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
-    limit = parse_int(request.args.get("limit"), 10) or 10
-    if limit < 1 or limit > 50:
-        return fail("validation_error", "limit 需为 1 至 50。", status=400)
+    try:
+        limit = int(request.args.get("limit", "10"))
+        offset = int(request.args.get("offset", "0"))
+    except ValueError:
+        return fail("validation_error", "limit 和 offset 必须为整数。", status=400)
+    if not 1 <= limit <= 100 or offset < 0:
+        return fail("validation_error", "limit 需为 1 至 100，offset 不得小于 0。", status=400)
     with get_connection() as conn:
-        return ok(query_recent_export_history(conn, limit=limit))
+        return ok(query_recent_export_history(
+            conn, limit=limit, offset=offset,
+            export_type=request.args.get("type", "").strip(), q=request.args.get("q", "").strip(),
+        ))
 
 
 @bp.get("/content-health")
@@ -883,6 +908,151 @@ def get_admin_content_health():
     except AuthError as exc:
         return auth_error_response(exc)
     return ok(build_content_health_summary())
+
+
+def _smoke_step(steps: list, step_id: str, label: str, check) -> bool:
+    started = perf_counter()
+    try:
+        passed, summary = check()
+        status = "passed" if passed else "failed"
+    except Exception:
+        current_app.logger.exception("integration_smoke_step_failed: %s", step_id)
+        status, summary = "failed", "检查未完成，请管理员查看服务日志。"
+    steps.append({"id": step_id, "label": label, "status": status,
+                  "duration_ms": round((perf_counter() - started) * 1000, 2), "summary": summary})
+    return status == "passed"
+
+
+def _smoke_database_read():
+    with get_connection() as conn:
+        conn.execute("SELECT COUNT(*) AS count FROM emotion_diaries").fetchone()
+        conn.execute("SELECT COUNT(*) AS count FROM feedback_results").fetchone()
+    return True, "日记与反馈表可读取，未读取参与者正文。"
+
+
+def _smoke_content_health():
+    health = build_content_health_summary()
+    return health["ok"], f"缺失内容 {health['missing_count']} 项，异常模型 {health['invalid_model_count']} 项。"
+
+
+def _smoke_cards_ready():
+    from services.card_service import recommend_cards
+
+    cards = recommend_cards(limit=3)
+    return bool(cards), f"当前发布规则下可推荐训练卡 {len(cards)} 张。"
+
+
+def _smoke_risk_dry_run():
+    from services.risk_service import check_text_risk
+
+    result = check_text_risk("今天先暂停片刻，记录当下感受。", source="integration_smoke")
+    return result["risk_level"] == "low", "已用固定合成文本运行风险规则，未保存记录。"
+
+
+@bp.get("/integration-smoke/probe")
+def integration_smoke_probe():
+    try:
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    steps = []
+    _smoke_step(steps, "auth_and_channel", "身份与部署通道", lambda: (
+        True, f"已验证 {actor['role']} 身份；部署通道 {current_app.config.get('DEPLOYMENT_CHANNEL')}。",
+    ))
+    _smoke_step(steps, "database_read", "数据库只读检查", _smoke_database_read)
+    _smoke_step(steps, "content_catalog_health", "内容目录健康", _smoke_content_health)
+    _smoke_step(steps, "card_recommendation_ready", "训练卡推荐就绪", _smoke_cards_ready)
+    _smoke_step(steps, "risk_engine_dry_run", "风险规则合成检查", _smoke_risk_dry_run)
+    return ok({"ok": all(step["status"] == "passed" for step in steps),
+               "mode": "read_only_probe", "db_delta": 0, "steps": steps, "checked_at": now_iso()})
+
+
+def _run_controlled_smoke(actor: dict) -> dict:
+    from services.card_service import recommend_cards
+    from services.feedback_service import generate_feedback
+    from services.risk_service import check_text_risk
+
+    # No HTTP calls or independently committed writers: every synthetic row belongs
+    # to this connection's transaction, including any trigger-created risk review.
+    diary_id, feedback_id = f"smoke-d-{uuid4().hex}", f"smoke-f-{uuid4().hex}"
+    steps = []
+    payload = {"scene": "合成联调", "event_description": "今天先暂停片刻，记录当下感受。",
+               "parent_emotion": "平静", "parent_emotion_intensity": 2}
+    with get_connection() as conn:
+        before = _smoke_row_counts(conn)
+        feedback = {}
+
+        def create_diary():
+            timestamp = now_iso()
+            conn.execute(
+                """INSERT INTO emotion_diaries
+                (id, user_id, scene, event_description, parent_emotion, parent_emotion_intensity, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (diary_id, actor["id"], payload["scene"], payload["event_description"],
+                 payload["parent_emotion"], payload["parent_emotion_intensity"], timestamp, timestamp),
+            )
+            return True, "合成日记已写入未提交事务。"
+
+        def create_feedback():
+            row = conn.execute("SELECT scene, event_description, parent_emotion, parent_emotion_intensity FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
+            source = dict(row)
+            risk = check_text_risk(source["event_description"], source="integration_smoke")
+            if not risk["allow_auto_feedback"] or not risk["allow_recommended_training_cards"]:
+                return False, "风险规则阻止自动反馈或训练建议。"
+            feedback.update(generate_feedback(source))
+            if feedback.get("risk_level") == "high":
+                return False, "反馈规则要求人工复核，已停止自动建议。"
+            conn.execute(
+                """INSERT INTO feedback_results
+                (id, user_id, diary_id, tags_json, trigger_summary, pattern_summary,
+                 supportive_feedback, alternative_response, recommended_card_ids_json, risk_level, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (feedback_id, actor["id"], diary_id, json_dumps(feedback["tags"]),
+                 feedback.get("trigger_summary"), feedback.get("pattern_summary"), feedback["supportive_feedback"],
+                 feedback.get("alternative_response"), json_dumps(feedback["recommended_card_ids"]),
+                 feedback["risk_level"], now_iso()),
+            )
+            return True, "已生成支持性反馈并写入同一未提交事务。"
+
+        def recommend():
+            row = conn.execute("SELECT tags_json FROM feedback_results WHERE id = ?", (feedback_id,)).fetchone()
+            cards = recommend_cards(json_loads(row["tags_json"], []), limit=3)
+            return bool(cards), f"根据合成反馈推荐训练卡 {len(cards)} 张。"
+
+        try:
+            proceed = True
+            for step_id, label, check in (
+                ("create_synthetic_diary", "创建合成日记", create_diary),
+                ("generate_feedback", "生成支持性反馈", create_feedback),
+                ("recommend_cards", "推荐训练卡", recommend),
+            ):
+                if proceed:
+                    proceed = _smoke_step(steps, step_id, label, check)
+                else:
+                    steps.append({"id": step_id, "label": label, "status": "skipped",
+                                  "duration_ms": 0, "summary": "前一步失败，未执行。"})
+        finally:
+            # Rollback also removes dependent risk_review_records, even on exceptions.
+            conn.rollback()
+        after = _smoke_row_counts(conn)
+    delta = {table: after[table] - count for table, count in before.items()}
+    return {"ok": all(step["status"] == "passed" for step in steps),
+            "mode": "controlled_write_rollback", "cleaned_up": True,
+            "db_delta": delta, "steps": steps, "checked_at": now_iso()}
+
+
+def _smoke_row_counts(conn) -> dict:
+    return {table: conn.execute(f"SELECT COUNT(*) AS count FROM {table}").fetchone()["count"]
+            for table in ("emotion_diaries", "feedback_results")}
+
+
+@bp.post("/integration-smoke/run")
+def integration_smoke_run():
+    try:
+        actor = require_role("admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    return ok(_run_controlled_smoke(actor))
 
 
 @bp.post("/content-sync/apply")
@@ -1020,6 +1190,15 @@ def _parent_long_rows(rows) -> list[dict]:
     return export_rows
 
 
+def _append_audience_filter(where_clauses: list[str], params: list, audience: str) -> None:
+    if audience == "all":
+        return
+    roles = ["parent", "adult"] if audience == "adult" else [audience]
+    placeholders = ", ".join("?" for _ in roles)
+    where_clauses.append(f"user_id IN (SELECT id FROM users WHERE role IN ({placeholders}))")
+    params.extend(roles)
+
+
 @bp.get("/export")
 def export_csv():
     export_type = request.args.get("type", "diaries")
@@ -1037,6 +1216,17 @@ def export_csv():
     if date_error:
         return date_error
 
+    export_format = request.args.get("format", "csv_bom")
+    missing_value = request.args.get("missing_value", "blank")
+    audience = request.args.get("audience", "all")
+    study_batch = request.args.get("study_batch", "").strip()
+    purpose = (request.args.get("research_ethics_purpose") or request.args.get("purpose") or "").strip()[:300]
+    if export_format not in {"csv_bom", "csv", "tsv", "json", "codebook"}:
+        return fail("invalid_export_format", "不支持的导出格式。", status=400)
+    if missing_value not in {"blank", "NA", "-99"}:
+        return fail("invalid_missing_value", "不支持的缺失值标记。", status=400)
+    if audience not in {"parent", "student", "adult", "all"}:
+        return fail("invalid_export_audience", "不支持的导出人群。", status=400)
     user_id = request.args.get("user_id")
     module_type = request.args.get("module_type")
     confirmed_high_risk_export = parse_bool(request.args.get("confirm_high_risk"), False)
@@ -1068,6 +1258,7 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
@@ -1101,6 +1292,7 @@ def export_csv():
                 ]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
@@ -1130,6 +1322,7 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
@@ -1149,6 +1342,7 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
@@ -1168,10 +1362,14 @@ def export_csv():
                 where_clauses = ["export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
                     params.append(user_id)
+                if study_batch:
+                    where_clauses.append("study_batch = ?")
+                    params.append(study_batch)
                 rows, row_count_before_limit = _fetch_limited_rows(
                     conn,
                     f"""
@@ -1187,7 +1385,11 @@ def export_csv():
                 where_clauses = ["research_consent = 1", "export_allowed = 1"]
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
+                if study_batch:
+                    where_clauses.append("study_batch = ?")
+                    params.append(study_batch)
                 rows, row_count_before_limit = _fetch_limited_rows(
                     conn,
                     f"""
@@ -1206,6 +1408,7 @@ def export_csv():
                 where_clauses = []
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
@@ -1247,6 +1450,7 @@ def export_csv():
                 where_clauses = []
                 params = []
                 _append_research_consent_filter(conn, where_clauses, params)
+                _append_audience_filter(where_clauses, params, audience)
                 _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id:
                     where_clauses.append("user_id = ?")
@@ -1288,6 +1492,7 @@ def export_csv():
                 params = []
                 if table != "training_cards":
                     _append_research_consent_filter(conn, where_clauses, params, "user_id")
+                    _append_audience_filter(where_clauses, params, audience)
                     _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
                 if user_id and table != "training_cards":
                     where_clauses.append("user_id = ?")
@@ -1326,6 +1531,7 @@ def export_csv():
                 if transform:
                     rows = transform(rows)
 
+            codebook = _codebook_rows() if export_format == "codebook" else None
             write_audit_log(
                 conn,
                 action=f"export_{export_type}",
@@ -1334,6 +1540,11 @@ def export_csv():
                 target_id=export_type,
                 metadata={
                     "type": export_type,
+                    "research_ethics_purpose": purpose,
+                    "format": export_format,
+                    "missing_value": missing_value,
+                    "audience": audience,
+                    "study_batch": study_batch or None,
                     "user_id_filter": user_id,
                     "date_from": date_from,
                     "date_to": date_to,
@@ -1354,23 +1565,35 @@ def export_csv():
     except ContentLoadError as exc:
         return fail("content_load_error", str(exc), status=500)
 
-    output = StringIO()
-    if rows:
-        first_row = rows[0]
-        writer = csv.DictWriter(output, fieldnames=first_row.keys())
-        writer.writeheader()
-        writer.writerows(
-            [{key: _csv_safe_cell(value) for key, value in dict(row).items()} for row in rows]
-        )
+    rows = [dict(row) for row in rows]
+    if missing_value != "blank":
+        rows = [{key: missing_value if value is None or value == "" else value
+                 for key, value in row.items()} for row in rows]
+    if export_format in {"json", "codebook"}:
+        payload = {"export_type": export_type, "count": len(rows), "rows": rows}
+        if export_format == "codebook":
+            payload["codebook"] = codebook
+        content = json.dumps(payload, ensure_ascii=False)
+        extension, mimetype = "json", "application/json"
     else:
-        output.write("empty\n")
-
-    csv_text = "\ufeff" + output.getvalue()
+        output = StringIO()
+        if rows:
+            writer = csv.DictWriter(output, fieldnames=rows[0].keys(),
+                                    delimiter="\t" if export_format == "tsv" else ",")
+            writer.writeheader()
+            writer.writerows([
+                {key: (-99 if missing_value == "-99" and value == "-99" else _csv_safe_cell(value))
+                 for key, value in dict(row).items()} for row in rows
+            ])
+        else:
+            output.write("empty\n")
+        content = ("\ufeff" if export_format != "csv" else "") + output.getvalue()
+        extension = "tsv" if export_format == "tsv" else "csv"
+        mimetype = "text/tab-separated-values" if export_format == "tsv" else "text/csv"
     return Response(
-        csv_text,
-        mimetype="text/csv; charset=utf-8",
+        content, content_type=f"{mimetype}; charset=utf-8",
         headers={
-            "Content-Disposition": f"attachment; filename=safehome_{export_type}.csv",
+            "Content-Disposition": f"attachment; filename=safehome_{export_type}.{extension}",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
         },

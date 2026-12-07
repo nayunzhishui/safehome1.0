@@ -200,7 +200,15 @@ def content_inventory():
     _current_actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _governance_response(list_inventory)
+    try:
+        limit = int(request.args["limit"]) if "limit" in request.args else None
+        offset = int(request.args.get("offset", "0"))
+    except ValueError:
+        return fail("validation_error", "limit 和 offset 必须为整数", status=400)
+    return _governance_response(lambda: list_inventory(
+        content_type=request.args.get("content_type", "").strip(),
+        q=request.args.get("q", ""), limit=limit, offset=offset,
+    ))
 
 
 @bp.get("/active/<content_type>/<item_id>")

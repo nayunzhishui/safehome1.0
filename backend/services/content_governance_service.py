@@ -105,7 +105,24 @@ def _load_active_item(content_type: str, item_id: str):
     return item, path
 
 
-def list_inventory() -> dict:
+def _inventory_title(entry, filename: str) -> str:
+    if isinstance(entry, dict):
+        for field in ("display_title", "title", "name", "label", "display_name", "theme", "rule_id"):
+            value = entry.get(field)
+            if isinstance(value, str) and value.strip():
+                title = value.strip()
+                return title if any("\u4e00" <= char <= "\u9fff" for char in title) else f"内容：{title}"
+    elif isinstance(entry, str):
+        for line in entry.splitlines():
+            if line.startswith("# "):
+                return line[2:].strip()
+    return f"内容文件：{filename}"
+
+
+def list_inventory(content_type: str = "", q: str = "", limit: int | None = None, offset: int = 0) -> dict:
+    if (limit is not None and limit < 1) or offset < 0:
+        raise GovernanceError("validation_error", "limit 必须大于 0，offset 不得小于 0")
+    selected_type = content_type
     manifest_path = current_app.config["CONTENT_DIR"] / "content_governance_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {"sources": []}
     manifest_by_file = {item.get("filename"): item for item in manifest.get("sources", [])}
@@ -132,13 +149,24 @@ def list_inventory() -> dict:
                 items.append({
                     "content_type": content_type,
                     "item_id": item_id,
+                    "title": _inventory_title(entry, filename),
                     "source_file": filename,
                     "source_version": str(source_version),
                     "active_hash": _hash(entry),
                     "governed_version": dict(row) if row else None,
                     "source_metadata": manifest_by_file.get(filename, {}),
                 })
-    return {"items": items, "missing_sources": sorted(set(missing_sources)), "manifest_version": manifest.get("version"), "import_policy": "register_only_never_auto_approve"}
+    counts_by_type = {}
+    for item in items:
+        counts_by_type[item["content_type"]] = counts_by_type.get(item["content_type"], 0) + 1
+    query = q.strip().casefold()
+    items = [item for item in items
+             if (not selected_type or item["content_type"] == selected_type)
+             and (not query or query in item["item_id"].casefold() or query in item["title"].casefold())]
+    total = len(items)
+    items = items[offset:] if limit is None else items[offset:offset + limit]
+    return {"items": items, "total": total, "counts_by_type": counts_by_type,
+            "limit": limit, "offset": offset, "missing_sources": sorted(set(missing_sources)), "manifest_version": manifest.get("version"), "import_policy": "register_only_never_auto_approve"}
 
 
 def register_inventory(actor: dict) -> dict:
