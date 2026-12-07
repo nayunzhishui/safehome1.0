@@ -34,12 +34,9 @@ SCENE_INFERENCE_KEYWORDS = tuple((str(scene), tuple(words)) for scene, words in 
 PERFECTIONISM_KEYWORD_RULES = tuple((str(rule.get("rule_id") or ""), str(rule.get("cell_id") or ""), tuple(rule.get("keywords") or [])) for rule in _default_lexicon_value("perfectionism_keyword_rules", []) if isinstance(rule, dict))
 GENTLE_FOLLOWUP_BY_SCENE = _default_lexicon_value("gentle_followup_by_scene", {})
 DEFAULT_GENTLE_FOLLOWUP = str(_default_lexicon_value("default_gentle_followup", ""))
-def ai_adapter_enabled() -> bool:
-    return False
-def _ai_result(payload: dict) -> None:
-    return None
-def _strip_punctuation_and_space(text: str) -> str:
-    return re.sub(r"[\s，。！？、；：“”\"'‘’（）()【】\[\]《》…—\-~!?.,;:/\\|]+", "", str(text or ""))
+def ai_adapter_enabled() -> bool: return False
+def _ai_result(payload: dict) -> None: return None
+def _strip_punctuation_and_space(text: str) -> str: return re.sub(r"[\s，。！？、；：“”\"'‘’（）()【】\[\]《》…—\-~!?.,;:/\\|]+", "", str(text or ""))
 def _extract_writing_excerpt(text: str, max_len: int = 24) -> str:
     compact = re.sub(r"\s+", " ", str(text or "")).strip()
     if len(compact) <= max_len: return compact
@@ -298,21 +295,24 @@ def evaluate_writing_feedback(
         primary_rule, matched_rule_id, matched_rule_source = {}, "writing_general_support", FEEDBACK_RULES_FILE
     phrase_support = _match_phrase_support(scene, loader)
     excerpt = _extract_writing_excerpt(text)
+    scene_empathy = str((lexicon.get("scene_empathy_by_scene") or {}).get(scene) or "")
+    emo_note = next((str(v) for k, v in (lexicon.get("emotion_empathy_by_emotion") or {}).items() if k and (k in text or k in str(payload.get("emotion") or context_dict.get("emotion") or ""))), "")
     if quality_check["needs_gentle_followup"]:
         mirror = f"记下了“{excerpt}”。哪怕只有短短几字，把堵在心里的感受落到纸上，紧绷感就已经松开了一角。{mood_note}".strip()
     elif mood_score is not None and mood_score >= 8:
-        mirror = f"“{excerpt}”——「{scene}」这一幕来得又急又猛，换作谁卡在当场都很难保持平稳。{mood_note}".strip()
+        mirror = f"“{excerpt}”——「{scene}」这一幕来得又急又猛，{scene_empathy or '换作谁卡在当场都很难保持平稳。'}{mood_note}".strip()
     else:
-        mirror = f"“{excerpt}”——在「{scene}」里反复拉扯确实很耗心力，把这一幕写清比硬扛着往前冲稳得多。{mood_note}".strip()
+        mirror = f"“{excerpt}”——{scene_empathy or f'在「{scene}」里反复拉扯确实很耗心力。'}{emo_note}{mood_note}".strip()
     primary_reason = str(primary_rule.get("reason") or "").strip()
     explanation = str(feedback_rules[0].get("explanation") or "").strip() if feedback_rules else ""
-    fallback_pattern = str((lexicon.get("scene_pattern_by_scene") or {}).get(scene) or "").strip() if matched_rule_id.startswith("diary_scene_fallback_") else ""
+    scene_pattern = str((lexicon.get("scene_mechanism_by_scene") or lexicon.get("scene_pattern_by_scene") or {}).get(scene) or "").strip()
+    fallback_pattern = scene_pattern if matched_rule_id.startswith("diary_scene_fallback_") else ""
     if pp_cell_note: pattern = pp_cell_note
     elif fallback_pattern or primary_reason: pattern = fallback_pattern or primary_reason
     elif explanation: pattern = explanation
-    else: pattern = "累意和担心叠在一起时，人很容易下意识提高语速、想立刻把事情拉回正轨，反而让双方都绷得更紧。"
+    else: pattern = scene_pattern or "累意和担心叠在一起时，人很容易下意识提高语速、想立刻把事情拉回正轨，反而让双方都绷得更紧。"
     suggestion = str(primary_rule.get("today_suggestion") or "").strip()
-    alternative = str(feedback_rules[0].get("alternative_response") or "").strip() if feedback_rules else ""
+    alternative = str((feedback_rules[0].get("alternative_response") if feedback_rules else "") or (lexicon.get("scene_alternative_by_scene") or {}).get(scene) or "").strip()
     step_parts = [suggestion or alternative or "今晚先不做大改动，挑一个 3 分钟内能完成的小停顿，先把自己的呼吸放慢。"]
     if phrase_support:
         step_parts.append(phrase_support["action_tip"] if phrase_support.get("action_tip") else f"顺口可以借用一句：“{phrase_support['text']}”")

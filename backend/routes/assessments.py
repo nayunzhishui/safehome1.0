@@ -19,6 +19,7 @@ from services.idempotency_service import public_idempotent_resource
 from services.psychological_content_governance_service import production_worksheet_allowed
 from services.temporary_content_access import temporary_content_open, boundary_with_temporary_notice
 from services.participant_exploratory_analysis_service import build_participant_exploratory_analysis
+from services.progress_summary_service import assessments_comparable
 
 bp = Blueprint("assessments", __name__, url_prefix="/api")
 
@@ -383,6 +384,95 @@ def create_assessment_result():
     return ok(result, status=200 if result.get("idempotency_replayed") else 201)
 
 
+def _build_worksheet_history(conn, user_id: str, worksheet_id: str, *, limit: int = 20) -> dict:
+    safe_limit = max(1, min(int(limit or 20), 50))
+    rows = conn.execute(
+        """
+        SELECT id, user_id, worksheet_id, worksheet_title, category,
+               scores_json, total_score, worksheet_version, scoring_version,
+               raw_scale_json, result_summary, created_at
+        FROM assessment_results
+        WHERE user_id = ? AND worksheet_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+        """,
+        (user_id, worksheet_id, safe_limit),
+    ).fetchall()
+    raw_rows = list(reversed(rows_to_dicts(rows)))
+    points = []
+    comparable_count = 0
+    latest_delta = None
+    prev_raw = None
+    for row in raw_rows:
+        scores = json_loads(row.get("scores_json"), {})
+        if not isinstance(scores, dict):
+            scores = {}
+        dims = scores.get("dimensions") or []
+        dim_map = {
+            str(d.get("key") or d.get("label") or ""): d
+            for d in dims
+            if isinstance(d, dict) and (d.get("key") or d.get("label"))
+        }
+        comparable = False
+        total_delta = None
+        dimension_deltas = {}
+        if prev_raw is not None:
+            comparable = assessments_comparable(row, prev_raw)
+            if comparable:
+                comparable_count += 1
+                curr_total = row.get("total_score")
+                prev_total = prev_raw.get("total_score")
+                if isinstance(curr_total, (int, float)) and isinstance(prev_total, (int, float)):
+                    total_delta = round(float(curr_total) - float(prev_total), 2)
+                prev_scores = json_loads(prev_raw.get("scores_json"), {})
+                prev_dims = {
+                    str(d.get("key") or d.get("label") or ""): d
+                    for d in (prev_scores.get("dimensions") or [])
+                    if isinstance(d, dict) and (d.get("key") or d.get("label"))
+                }
+                for key, dim in dim_map.items():
+                    prev_dim = prev_dims.get(key)
+                    if prev_dim and isinstance(dim.get("score"), (int, float)) and isinstance(prev_dim.get("score"), (int, float)):
+                        dimension_deltas[key] = round(float(dim["score"]) - float(prev_dim["score"]), 2)
+        point = {
+            "id": row["id"],
+            "created_at": row.get("created_at") or "",
+            "total_score": row.get("total_score"),
+            "dimensions": dims,
+            "worksheet_version": row.get("worksheet_version"),
+            "scoring_version": row.get("scoring_version"),
+            "comparable_to_previous": comparable,
+            "total_delta": total_delta,
+            "dimension_deltas": dimension_deltas,
+        }
+        points.append(point)
+        if comparable and (total_delta is not None or dimension_deltas):
+            latest_delta = {"total_delta": total_delta, "dimension_deltas": dimension_deltas}
+        prev_raw = row
+    return {
+        "worksheet_id": worksheet_id,
+        "count": len(points),
+        "comparable_pairs": comparable_count,
+        "points": points,
+        "latest_delta": latest_delta,
+    }
+
+
+@bp.get("/assessment-results/history")
+def get_assessment_results_history():
+    try:
+        user_id = resolve_actor_user_id(request.args.get("user_id"))
+    except AuthError as exc:
+        return auth_error_response(exc)
+    worksheet_id = str(request.args.get("worksheet_id") or "").strip()
+    if not worksheet_id:
+        return fail("validation_error", "请指定 worksheet_id。", status=400)
+    limit = max(1, min(parse_int(request.args.get("limit"), 20) or 20, 50))
+    with get_connection() as conn:
+        history = _build_worksheet_history(conn, user_id, worksheet_id, limit=limit)
+    return ok(history)
+
+
 @bp.get("/assessment-results")
 def list_assessment_results():
     try:
@@ -395,7 +485,10 @@ def list_assessment_results():
         page_size = parse_int(request.args.get("limit"), 50)
     page_size = max(1, min(page_size or 50, 100))
     offset = (page - 1) * page_size
+    worksheet_filter = str(request.args.get("worksheet_id") or "").strip()
     worksheet_ids = _known_worksheet_ids()
+    if worksheet_filter:
+        worksheet_ids = [wid for wid in worksheet_ids if wid == worksheet_filter]
     if not worksheet_ids:
         return ok({"items": [], "page": page, "page_size": page_size, "total": 0, "has_more": False})
     placeholders = ", ".join("?" for _ in worksheet_ids)
@@ -442,9 +535,10 @@ def get_assessment_result(result_id: str):
             "SELECT * FROM assessment_results WHERE id = ? AND user_id = ?",
             (result_id, user_id),
         ).fetchone()
-    if row is None:
-        return fail("not_found", "没有找到对应的测一测结果", status=404)
-    payload = _expand_result_row(row_to_dict(row), include_replay=True)
+        if row is None:
+            return fail("not_found", "没有找到对应的测一测结果", status=404)
+        payload = _expand_result_row(row_to_dict(row), include_replay=True)
+        payload["history"] = _build_worksheet_history(conn, user_id, str(payload.get("worksheet_id") or ""))
     worksheet = _find_worksheet(payload.get("worksheet_id"), include_disabled=True, include_unapproved=True)
     if worksheet:
         payload["worksheet_title"] = worksheet.get("display_title") or worksheet.get("source_title")

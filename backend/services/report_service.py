@@ -319,7 +319,12 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
     thermometers = rows_to_dicts(thermometer_rows)
     therapeutic_actions = rows_to_dicts(action_rows)
 
-    scene_counts = Counter(item.get("scene") for item in diaries if item.get("scene"))
+    scene_counts = Counter(
+        scene
+        for item in diaries
+        if (scene := str(item.get("scene") or "").strip())
+        and not all(ch.isdigit() or ch in " ._-/" for ch in scene)
+    )
     emotion_counts = load_emotion_vocabulary().count_words(item.get("parent_emotion") for item in diaries)
     profile_counts = Counter(item.get("profile_name") for item in profiles if item.get("profile_name"))
     pattern_counts = Counter()

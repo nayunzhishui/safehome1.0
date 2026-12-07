@@ -269,6 +269,48 @@ def create_emotion_thermometer_record():
     return ok(record, status=201)
 
 
+RANGE_DAYS = {"today": 1, "7d": 7, "30d": 30}
+
+
+def thermometer_range_items(conn, user_id: str, end_day: str, days: int) -> tuple[str, list[dict], list[dict]]:
+    start, end = _date_bounds(end_day, previous_days=max(0, days - 1))
+    end_local = date.fromisoformat(end_day)
+    start_local = end_local - timedelta(days=max(0, days - 1))
+    start_key = start_local.isoformat()
+    rows = conn.execute(
+        "SELECT id, user_id, intensity_level, valence_level, arousal_level, control_level, emotion_label, brief_text, created_at, updated_at FROM emotion_thermometer WHERE user_id = ? AND created_at >= ? AND created_at <= ? ORDER BY created_at ASC",
+        (user_id, start, end),
+    ).fetchall()
+    items = [
+        item
+        for item in rows_to_dicts(rows)
+        if start_key <= _local_day_key(str(item["created_at"])) <= end_day
+    ]
+    items.sort(key=lambda item: _local_datetime(item["created_at"]))
+    grouped: dict[str, list[dict]] = {}
+    for item in items:
+        grouped.setdefault(_local_day_key(str(item["created_at"])), []).append(item)
+    daily_series = []
+    for day_key in sorted(grouped):
+        day_rows = grouped[day_key]
+        levels = [int(row["intensity_level"]) for row in day_rows]
+        latest = day_rows[-1]
+        daily_series.append(
+            {
+                "date": day_key,
+                "count": len(levels),
+                "min": min(levels),
+                "max": max(levels),
+                "avg": round(sum(levels) / len(levels), 2),
+                "latest_level": int(latest["intensity_level"]),
+                "latest_emotion": str(latest.get("emotion_label") or ""),
+                "latest_note": str(latest.get("brief_text") or ""),
+                "latest_at": str(latest.get("created_at") or ""),
+            }
+        )
+    return start_key, items, daily_series
+
+
 @bp.get("/day")
 def get_emotion_thermometer_day():
     try:
@@ -283,13 +325,65 @@ def get_emotion_thermometer_day():
         _date_bounds(day)
     except ValueError:
         return fail("invalid_date", "date 必须是有效日期", status=400)
+    range_param = str(request.args.get("range") or "").strip().lower()
+    if range_param and range_param not in RANGE_DAYS:
+        return fail("invalid_range", "range 仅支持 today、7d 或 30d", status=400)
     with get_connection() as conn:
+        if range_param and range_param != "today":
+            start_day, items, daily_series = thermometer_range_items(conn, user_id, day, RANGE_DAYS[range_param])
+            return ok(
+                {
+                    "user_id": user_id,
+                    "date": day,
+                    "range": range_param,
+                    "start_date": start_day,
+                    "end_date": day,
+                    "items": items,
+                    "daily_series": daily_series,
+                    "summary": _summary(items),
+                    "boundary_notice": "情绪温度计只用于自我观察和练习提示，不构成诊断或筛查。",
+                }
+            )
         items = thermometer_day_items(conn, user_id, day)
     return ok(
         {
             "user_id": user_id,
             "date": day,
             "items": items,
+            "summary": _summary(items),
+            "boundary_notice": "情绪温度计只用于自我观察和练习提示，不构成诊断或筛查。",
+        }
+    )
+
+
+@bp.get("/trend")
+def get_emotion_thermometer_trend():
+    try:
+        user_id = resolve_actor_user_id(request.args.get("user_id"))
+    except AuthError as exc:
+        return auth_error_response(exc)
+
+    range_param = str(request.args.get("range") or "7d").strip().lower()
+    if range_param not in RANGE_DAYS:
+        return fail("invalid_range", "range 仅支持 today、7d 或 30d", status=400)
+    day = request.args.get("date") or _today_key()
+    if not DATE_RE.match(day):
+        return fail("invalid_date", "date 必须使用 YYYY-MM-DD 格式", status=400)
+    try:
+        _date_bounds(day)
+    except ValueError:
+        return fail("invalid_date", "date 必须是有效日期", status=400)
+    with get_connection() as conn:
+        start_day, items, daily_series = thermometer_range_items(conn, user_id, day, RANGE_DAYS[range_param])
+    return ok(
+        {
+            "user_id": user_id,
+            "range": range_param,
+            "date": day,
+            "start_date": start_day,
+            "end_date": day,
+            "items": items,
+            "daily_series": daily_series,
             "summary": _summary(items),
             "boundary_notice": "情绪温度计只用于自我观察和练习提示，不构成诊断或筛查。",
         }

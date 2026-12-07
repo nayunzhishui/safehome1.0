@@ -536,6 +536,13 @@ def _cards(conn=None) -> dict[str, dict]:
     }
 
 
+def _sanitize_scene_label(raw_scene, fallback: str = "日常养育") -> str:
+    text = str(raw_scene or "").strip()
+    if not text or re.fullmatch(r"[\d\s._\-/]+", text):
+        return fallback
+    return text
+
+
 def _build_effective_records(
     diaries: list[dict],
     thermometers: list[dict],
@@ -564,7 +571,7 @@ def _build_effective_records(
         if dedup_key in seen_keys:
             continue
         seen_keys.add(dedup_key)
-        scene = str(item.get("scene") or "日常养育")
+        scene = _sanitize_scene_label(item.get("scene"), "日常养育")
         emotion_text = str(item.get("parent_emotion") or "")
         raw_text = str(item.get("raw_text") or item.get("event_description") or "").strip()
         intensity = item.get("parent_emotion_intensity")
@@ -708,7 +715,7 @@ def _scene_cards(checkins: list[dict], diaries_by_id: dict[str, dict], cards: di
             after = row.get("emotion_after")
         if before is None or after is None:
             continue
-        key = (str(diary.get("scene") or "其他"), str(row.get("card_id")))
+        key = (_sanitize_scene_label(diary.get("scene"), "日常养育"), str(row.get("card_id")))
         buckets.setdefault(key, []).append(int(before) - int(after))
     items = []
     for (scene, card_id), drops in buckets.items():
@@ -825,7 +832,7 @@ def _own_words(diaries: list[dict]) -> dict:
         text = str(item.get("raw_text") or item.get("event_description") or "").strip()
         if not text:
             continue
-        by_scene.setdefault(str(item.get("scene") or "其他"), []).append(text)
+        by_scene.setdefault(_sanitize_scene_label(item.get("scene"), "日常养育"), []).append(text)
     return {"available": bool(by_scene), "by_scene": by_scene}
 
 
@@ -1167,6 +1174,14 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
         "deepened_threshold": DEEPENED_THRESHOLD,
         "unlock_stage": stage,
         "sections_available": sections_available,
+        "section_labels": {
+            "scene_time": "什么时间、哪件事容易拉紧",
+            "pattern_map": "个人压力模式图谱",
+            "scene_words": "这些场景里常出现的感受",
+            "scene_cards": "哪些练习对你更顺手",
+            "worksheet_compare": "前后测评对比",
+            "vs_previous": "与上一个 30 天对照",
+        },
         "entitled": entitled,
         "commerce_enabled": commerce_enabled,
         "commerce_suppression": suppression,

@@ -194,7 +194,12 @@ def _checkin_summary(rows: list[dict]) -> dict:
 
 
 def _diary_summary(rows: list[dict]) -> dict:
-    scenes = Counter(item.get("scene") for item in rows if item.get("scene"))
+    scenes = Counter(
+        scene
+        for item in rows
+        if (scene := str(item.get("scene") or "").strip())
+        and not all(ch.isdigit() or ch in " ._-/" for ch in scene)
+    )
     emotions = load_emotion_vocabulary().count_words(item.get("parent_emotion") for item in rows)
     return {
         "count": len(rows),

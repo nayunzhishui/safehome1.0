@@ -64,7 +64,33 @@ def _trigger_summary(payload: dict, overview: dict) -> str:
     return f"刚才在「{scene}」里，最先涌上来的感受是「{emotion}」。"
 
 
-def _pattern_summary(payload: dict, labels: list[str]) -> str:
+def _lexicon() -> dict:
+    try:
+        payload = load_content_json("writing_feedback_lexicon.json")
+        return payload if isinstance(payload, dict) else {}
+    except (FileNotFoundError, OSError, ValueError):
+        return {}
+
+
+def _infer_scene(raw_scene: str, text: str, lexicon: dict) -> str:
+    scene = str(raw_scene or "").strip()
+    if scene and scene not in {"其他", "这次互动"}:
+        return scene
+    for candidate, words in (lexicon.get("scene_inference_keywords") or {}).items():
+        if any(word and word in text for word in words):
+            return str(candidate)
+    return scene or "其他"
+
+
+def _match_emotion_note(emotion_text: str, lexicon: dict) -> str:
+    notes = lexicon.get("emotion_empathy_by_emotion") or {}
+    for key, note in notes.items():
+        if key and key in emotion_text:
+            return str(note)
+    return ""
+
+
+def _pattern_summary(payload: dict, labels: list[str], overview: dict, lexicon: dict, text: str) -> str:
     behavior = str(payload.get("behavior") or "").strip()
     thought = str(payload.get("automatic_thought") or "").strip()
     if behavior and thought:
@@ -76,7 +102,22 @@ def _pattern_summary(payload: dict, labels: list[str]) -> str:
     visible_labels = [label for label in labels if label != "一般情绪记录"]
     if visible_labels:
         return "这一幕里比较明显的线索是：" + "、".join(visible_labels) + "。"
-    return "先把经过和感受记清楚已经够了，下次如果顺手，也可以顺带补一句当时脑海里冒出的念头。"
+    scene = _infer_scene(overview.get("scene") or "", text, lexicon)
+    scene_mechanisms = lexicon.get("scene_mechanism_by_scene") or lexicon.get("scene_pattern_by_scene") or {}
+    return str(scene_mechanisms.get(scene) or scene_mechanisms.get("其他") or "琐事和疲惫叠在一起时，压力很容易让人下意识加快语速、想立刻把局面拉回正轨。")
+
+
+def _contextual_support_copy(overview: dict, lexicon: dict, text: str) -> tuple[str, str]:
+    scene = _infer_scene(overview.get("scene") or "", text, lexicon)
+    empathy_map = lexicon.get("scene_empathy_by_scene") or {}
+    alt_map = lexicon.get("scene_alternative_by_scene") or {}
+    scene_empathy = str(empathy_map.get(scene) or empathy_map.get("其他") or "把这一刻如实记下来，已经帮自己把紧绷稍微松开了一角。")
+    emotion_note = _match_emotion_note(str(overview.get("primary_emotion") or ""), lexicon)
+    intensity = overview.get("intensity_level")
+    high_note = "此刻情绪强度已经很高，先照顾呼吸和停顿，比当场把道理讲完更重要。" if isinstance(intensity, int) and intensity >= 8 else ""
+    supportive = "".join(part for part in (scene_empathy, emotion_note, high_note) if part)
+    alternative = str(alt_map.get(scene) or alt_map.get("其他") or "下次可以先稳住语气说一句：“刚才我们俩都有点急了，先停 3 秒喘口气，把眼下最小的一步找出来。”")
+    return supportive, alternative
 
 
 def generate_feedback(payload: dict) -> dict:
@@ -87,7 +128,9 @@ def generate_feedback(payload: dict) -> dict:
     """
 
     rules_payload = load_content_json("feedback_rules.json")
+    lexicon = _lexicon()
     text = _combine_text(payload)
+    overview = _emotion_overview(payload)
     matched_rules = []
 
     for rule in rules_payload.get("rules", []):
@@ -95,14 +138,16 @@ def generate_feedback(payload: dict) -> dict:
         if any(keyword and keyword in text for keyword in keywords):
             matched_rules.append(rule)
 
-    if not matched_rules:
+    used_general_fallback = not matched_rules
+    if used_general_fallback:
+        contextual_support, contextual_alt = _contextual_support_copy(overview, lexicon, text)
         matched_rules = [
             {
                 "id": "general_support",
                 "label": "一般情绪记录",
-                "explanation": "把具体经过写出来，能帮自己把“当时的情绪”和“眼前的事实”稍微拉开一点距离。",
-                "supportive_feedback": "这一幕已经记下来了。眼下不必立刻给出完美答案，先照顾好自己的感受，再选一个最省力的小动作就好。",
-                "alternative_response": "下次可以先稳住语气说一句：“刚才我们俩都有点急了，先停一停，咱们把第一步找出来。”",
+                "explanation": _pattern_summary(payload, [], overview, lexicon, text),
+                "supportive_feedback": contextual_support,
+                "alternative_response": contextual_alt,
                 "recommended_card_ids": ["emotion_naming", "three_second_pause"],
                 "risk_level": "low",
             }
@@ -125,15 +170,20 @@ def generate_feedback(payload: dict) -> dict:
     if not recommended_ids:
         recommended_ids = get_card_ids(recommend_cards(tags))
     recommended_ids = recommended_ids[:3]
-    overview = _emotion_overview(payload)
+
+    supportive_text = matched_rules[0]["supportive_feedback"]
+    if not used_general_fallback:
+        emotion_note = _match_emotion_note(str(overview.get("primary_emotion") or ""), lexicon)
+        if emotion_note and emotion_note not in supportive_text:
+            supportive_text = f"{supportive_text}{emotion_note}"
 
     return {
         "tags": tags,
         "labels": labels,
         "emotion_overview": overview,
         "trigger_summary": _trigger_summary(payload, overview),
-        "pattern_summary": _pattern_summary(payload, labels),
-        "supportive_feedback": matched_rules[0]["supportive_feedback"],
+        "pattern_summary": _pattern_summary(payload, labels, overview, lexicon, text),
+        "supportive_feedback": supportive_text,
         "alternative_response": matched_rules[0].get("alternative_response", ""),
         "recommended_card_ids": recommended_ids,
         "risk_level": _highest_risk([rule.get("risk_level", "low") for rule in matched_rules]),

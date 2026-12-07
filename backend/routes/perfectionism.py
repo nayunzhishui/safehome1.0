@@ -20,25 +20,38 @@ def initial_state():
     return {"value_weights": {}, "judge_scales": {}, "imperfection_list": [], "repair_records": [], "self_check_grid": {}}
 
 
+OPTIONAL_WEIGHT_KEYS = {"desired_value_weights"}
+OPTIONAL_LIST_KEYS = {"pie_snapshots", "custom_swaps", "tonight_phrases", "referee_rewrites", "cool_down_notes"}
+OPTIONAL_STRING_LIST_KEYS = {"saved_knowledge_card_ids", "read_knowledge_card_ids"}
+OPTIONAL_STRUCT_KEYS = {"weekly_plan_anchors"}
+ALLOWED_STATE_KEYS = set(initial_state()) | OPTIONAL_WEIGHT_KEYS | OPTIONAL_LIST_KEYS | OPTIONAL_STRING_LIST_KEYS | OPTIONAL_STRUCT_KEYS
+
+
 def _snapshot(conn, user_id):
     row = conn.execute("SELECT state_json, version FROM perfectionism_states WHERE user_id = ?", (user_id,)).fetchone()
     return {"state": json.loads(row["state_json"]), "version": int(row["version"])} if row else {"state": initial_state(), "version": 0}
 
 
 def _valid_state(state):
-    if not isinstance(state, dict) or set(state) - set(initial_state()):
+    if not isinstance(state, dict) or set(state) - ALLOWED_STATE_KEYS:
         return False
     for field, value in state.items():
-        if field in {"value_weights", "judge_scales"}:
-            maximum = 100 if field == "value_weights" else 10
+        if field in {"value_weights", "desired_value_weights", "judge_scales"}:
+            maximum = 100 if field != "judge_scales" else 10
             if not isinstance(value, dict) or any(
                 not key or isinstance(level, bool) or not isinstance(level, (int, float))
                 or not math.isfinite(level) or not 0 <= level <= maximum
                 for key, level in value.items()
             ):
                 return False
-        elif field in {"imperfection_list", "repair_records"}:
-            if not isinstance(value, list) or any(not isinstance(item, (dict, str)) for item in value):
+        elif field in {"imperfection_list", "repair_records", *OPTIONAL_LIST_KEYS}:
+            if not isinstance(value, list) or len(value) > 200 or any(not isinstance(item, (dict, str)) for item in value):
+                return False
+        elif field in OPTIONAL_STRING_LIST_KEYS:
+            if not isinstance(value, list) or len(value) > 200 or any(not isinstance(item, str) or not item.strip() or len(item) > 120 for item in value):
+                return False
+        elif field in OPTIONAL_STRUCT_KEYS:
+            if not isinstance(value, (dict, list)):
                 return False
         elif not isinstance(value, dict) or len(value) > 9 or any(
             key not in {str(index) for index in range(1, 10)} or not isinstance(checked, bool)
