@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "练习",
   "usingComponents": {
+    "journal-stamp": "/components/journal-stamp/index",
     "page-state": "/components/page-state/index",
     "service-consent": "/components/service-consent/index",
     "p3-intensity-slider": "/components/p3-intensity-slider/index",

@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { pathFor } = require("../../utils/contentRoute");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
 const {
   FEATURED_CARDS_FALLBACK,
@@ -132,16 +133,16 @@ const CLUSTER_KEYWORDS = {
 };
 
 const CLUSTER_COVER_STYLE = {
-  "CL-01": { tone: "celadon", art: "/assets/art/bamboo-slips.svg" },
-  "CL-02": { tone: "apricot", art: "/assets/art/empty-sprout.svg" },
-  "CL-03": { tone: "mist", art: "/assets/art/bamboo-slips.svg" },
-  "CL-04": { tone: "sage", art: "/assets/art/empty-sprout.svg" },
-  "CL-05": { tone: "apricot", art: "/assets/art/bamboo-slips.svg" },
-  "CL-06": { tone: "mist", art: "/assets/art/empty-sprout.svg" },
-  "CL-07": { tone: "celadon", art: "/assets/art/empty-sprout.svg" },
+  "CL-01": { tone: "celadon", art: "/assets/art/journal-desk-lamp.svg" },
+  "CL-02": { tone: "apricot", art: "/assets/art/journal-botanical-corner.svg" },
+  "CL-03": { tone: "mist", art: "/assets/art/journal-teacup-steam.svg" },
+  "CL-04": { tone: "sage", art: "/assets/art/journal-specimen-frame.svg" },
+  "CL-05": { tone: "apricot", art: "/assets/art/journal-specimen-frame.svg" },
+  "CL-06": { tone: "mist", art: "/assets/art/journal-teacup-steam.svg" },
+  "CL-07": { tone: "celadon", art: "/assets/art/journal-botanical-corner.svg" },
 };
 
-const INTERNAL_CODE_RE = /\b(?:PBA|SCS|PRFQ|RSCA|HPLP|ERQ|DERS|GAD|PHQ|PSS|SA-\d+|K-\d{2,3}|E-\d{2,3}|CL-0[1-7]|LF-[A-E]|SC-\d+|L[0-3])\b[：:\s·-]*/g;
+const INTERNAL_CODE_RE = /\b(?:PBA|SCS|PRFQ|RSCA|HPLP|ERQ|DERS|GAD|PHQ|PSS|SA-\d+|K-\d{2,3}|E-\d{2,3}|CL-0[1-7]|LF-[A-E]|SC-\d+|L[0-3])\b[：:\s\u00b7-]*/g;
 
 function sanitizeDisplayText(raw = "") {
   return String(raw || "").replace(INTERNAL_CODE_RE, "").replace(/\s{2,}/g, " ").trim();
@@ -178,6 +179,10 @@ function resolveSourceLabel(item = {}) {
   return SOURCE_LABELS[item.source_type] || "研究文献整理";
 }
 
+function stripOuterQuotes(raw = "") {
+  return String(raw || "").trim().replace(/^[“「『"']+|[”」』"']+$/g, "").trim();
+}
+
 function extractReplyQuote(guide = "") {
   const text = String(guide || "").trim();
   if (!text) return "";
@@ -188,13 +193,56 @@ function extractReplyQuote(guide = "") {
   return text;
 }
 
+function extractTriggerNote(guide = "", replyQuote = "") {
+  const text = String(guide || "").trim();
+  if (!text) return "";
+  const firstLine = text.split(/\r?\n/)[0].trim();
+  const lead = firstLine.split(/[,，]?[\s]*(?:顺手接一句|温和接一句|平和接一句|可以稳住语气接一句|可以平实地接一句|可以直接承认|接一句)/)[0].trim();
+  const clean = sanitizeDisplayText(lead.replace(/[：:]+$/, ""));
+  if (!clean || clean === sanitizeDisplayText(replyQuote)) return "";
+  return clean.length > 56 ? `${clean.slice(0, 55)}…` : clean;
+}
+
+function attachCardComparisons(cards = [], swaps = []) {
+  const swapList = Array.isArray(swaps) ? swaps.filter((item) => item && item.scene && item.raw_phrase) : [];
+  if (!swapList.length) return cards;
+  const sceneBuckets = {};
+  swapList.forEach((swap) => {
+    if (!sceneBuckets[swap.scene]) sceneBuckets[swap.scene] = [];
+    sceneBuckets[swap.scene].push(swap);
+  });
+  const sceneCursor = {};
+  return cards.map((card) => {
+    const bucket = sceneBuckets[card.scene];
+    if (!bucket || !bucket.length) return card;
+    const nextCardId = String(card.next_id || "").replace(/^card:/, "");
+    const direct = nextCardId
+      ? bucket.find((item) => Array.isArray(item.card_ids) && item.card_ids.includes(nextCardId))
+      : null;
+    const ordinal = sceneCursor[card.scene] || 0;
+    sceneCursor[card.scene] = ordinal + 1;
+    const picked = direct || bucket[ordinal % bucket.length];
+    if (!picked) return card;
+    const lessSay = sanitizeDisplayText(stripOuterQuotes(picked.raw_phrase));
+    const sayInstead = card.replyQuoteClean || sanitizeDisplayText(stripOuterQuotes(picked.better_phrase));
+    return {
+      ...card,
+      lessSay,
+      replyQuoteClean: sayInstead,
+    };
+  });
+}
+
 function decorateCard(item = {}) {
   const rawCategory = item.category || "常见疑问";
   const categoryDisplay = sanitizeDisplayText(rawCategory === "知识卡" ? "常见疑问" : rawCategory) || "常见疑问";
   const deep = item.deep_read && typeof item.deep_read === "object" ? item.deep_read : {};
   const evidencePlain = sanitizeDisplayText(deep.evidence_plain || "");
   const replyQuote = sanitizeDisplayText(extractReplyQuote(deep.child_response_guide || ""));
+  const replyQuoteClean = stripOuterQuotes(replyQuote);
+  const triggerNote = extractTriggerNote(deep.child_response_guide || "", replyQuote);
   const tonightStep = sanitizeDisplayText(deep.tonight_micro_step || "");
+  const handNote = sanitizeDisplayText(item.hand_note || "");
   const authorityText = sanitizeDisplayText(item.authority_source || "");
   const clusterId = resolveCardClusterId(item);
   const cover = CLUSTER_COVER_STYLE[clusterId] || CLUSTER_COVER_STYLE["CL-01"];
@@ -210,6 +258,10 @@ function decorateCard(item = {}) {
     coreBody: sanitizeDisplayText(item.body || ""),
     evidencePlain,
     replyQuote,
+    replyQuoteClean,
+    lessSay: "",
+    triggerNote,
+    handNote,
     tonightStep,
     authorityText,
     sourceLabel: resolveSourceLabel(item),
@@ -270,6 +322,7 @@ function computeReaderNavState(visibleCards, selectedCard, savedMap) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     loading: true,
     errorMessage: "",
     boundaryNotice: "",
@@ -367,6 +420,7 @@ Page({
     const savedIds = loadSavedKnowledgeCardIds();
     const readIds = loadReadKnowledgeCardIds();
     this.setData({
+      uiThemeClass: getUiThemeClass(),
       activeTab: tab || (requestedId ? "stories" : "topic"),
       requestedId,
       savedCardIds: savedIds,
@@ -392,6 +446,7 @@ Page({
     );
     const readerNav = computeReaderNavState(visibleCards, this.data.selectedCard, savedMap);
     this.setData({
+      uiThemeClass: getUiThemeClass(),
       customWorkshopOpen: false,
       customRawPhrase: "",
       customBetterPhrase: "",
@@ -548,7 +603,11 @@ Page({
       const topicVideo = topicVideoUrl
         ? { playable: true, videoUrl: topicVideoUrl }
         : { playable: false, videoUrl: "" };
-      const cards = ((payload && payload.knowledge_cards) || []).map(decorateCard);
+      const allSwaps = (phrasePayload && Array.isArray(phrasePayload.swaps) ? phrasePayload.swaps : []);
+      const cards = attachCardComparisons(
+        ((payload && payload.knowledge_cards) || []).map(decorateCard),
+        allSwaps,
+      );
       const stories = ((payload && payload.stories) || []).map(decorateStory);
       const storyTags = uniqueTags(stories, "tag");
 
@@ -587,7 +646,6 @@ Page({
         if (s && typeof s === "object" && s.scene) phraseSceneMeta[s.scene] = s;
       });
       const allPhrases = (phrasePayload && Array.isArray(phrasePayload.phrases) ? phrasePayload.phrases : []);
-      const allSwaps = (phrasePayload && Array.isArray(phrasePayload.swaps) ? phrasePayload.swaps : []);
       const allVoices = (phrasePayload && Array.isArray(phrasePayload.parent_voices) ? phrasePayload.parent_voices : []);
       const firstPhraseScene = phraseScenes[0] || "";
 

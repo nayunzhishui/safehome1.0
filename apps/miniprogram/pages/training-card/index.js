@@ -2,6 +2,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { joinRules, firstSentence, sanitizeTheorySource } = require("../../utils/card-text");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const {
   CHILD_STAGE_OPTIONS,
   getChildStageProfile,
@@ -219,6 +220,7 @@ const initialStageProfile = getChildStageProfile("all");
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     loading: true,
     errorMessage: "",
     errorDetail: "",
@@ -377,6 +379,7 @@ Page({
     const initialThought = isDefaultSeedThought ? stageProfile.refereeThought : savedThought;
 
     this.setData({
+      uiThemeClass: getUiThemeClass(),
       tags,
       tagsText: pendingBlocked
         ? "该专项练习审校中，已为你优先展示已审校的常规小练习。"
@@ -418,7 +421,10 @@ Page({
   },
 
   onShow() {
-    this.setData({ recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()) });
+    this.setData({
+      uiThemeClass: getUiThemeClass(),
+      recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()),
+    });
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
     if (this.data.perfectionismGuidedMode && isLoggedIn()) {
       this.syncPerfectionismFromCloud();
@@ -700,6 +706,7 @@ Page({
       typeLabel: this.getTypeLabel(card.type),
       tagsText: (card.tags || []).filter(isUserFacingTag).slice(0, 3).join("、"),
       durationText: card.duration_minutes ? `${card.duration_minutes} 分钟` : "1 次小练习",
+      stampText: card.duration_minutes ? `约${card.duration_minutes}分钟` : "轻起步",
       scenarioText,
       metaText: `${durationShort}，${scenarioText}`,
       altMetaText: `${recommendationSource === "library" ? "可选" : "备选"}，${durationShort}`,

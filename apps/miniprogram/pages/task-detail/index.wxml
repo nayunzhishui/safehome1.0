@@ -1,122 +1,75 @@
-<view wx:if="{{!task}}" class="p3-page task-page task-page--state">
+<view wx:if="{{!task}}" class="p3-page task-page task-page--state {{uiThemeClass}}">
   <page-state kind="{{loading ? 'loading' : 'error'}}" title="{{loading ? '正在读取可用练习' : '暂时无法打开这张训练卡'}}" description="{{errorMessage}}" action-label="{{loading ? '' : '重新读取'}}" bind:action="loadTask" />
   <button class="p3-btn p3-btn--quiet" bindtap="goBack">返回选择练习</button>
 </view>
-<view wx:else class="p3-page task-page" role="main" aria-label="训练任务详情">
-  <!-- 顶部概览卡：外卡 28rpx / 内块 16rpx 同心圆角 -->
-  <view class="p3-card task-overview">
-    <view class="task-overview__head">
-      <text class="p3-action-title task-overview__title" role="heading" aria-level="1">{{task.title}}</text>
-      <text wx:if="{{task.subtitle}}" class="p3-body-compact">{{task.subtitle}}</text>
+<view wx:else class="p3-page task-page {{uiThemeClass}}" role="main" aria-label="训练任务详情">
+  <view class="journal-slip task-overview">
+    <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">陪伴练习 | {{task.duration}}</text></view>
+    <view class="task-overview__hero">
+      <view class="task-overview__head">
+        <text class="p3-action-title task-overview__title" role="heading" aria-level="1">{{task.title}}</text>
+        <text wx:if="{{task.subtitle}}" class="task-overview__subtitle">{{task.subtitle}}</text>
+      </view>
+      <journal-stamp text="{{completedStepCount === task.steps.length && task.steps.length ? '已完成' : (task.stampDuration || task.duration)}}" size="sm" tone="celadon" />
     </view>
-
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="task-facts">
-      <view class="task-fact">
-        <text class="p3-meta">适用情境</text>
-        <text class="p3-item-title">{{task.scenario}}</text>
-      </view>
-      <view class="task-fact">
-        <text class="p3-meta">预计用时</text>
-        <text class="p3-item-title task-fact__num">{{task.duration}}</text>
-      </view>
+      <view class="task-fact"><text class="p3-meta">适用情境</text><text class="p3-item-title task-fact__value">{{task.scenario}}</text></view>
+      <view class="task-fact"><text class="p3-meta">预计用时</text><text class="p3-item-title task-fact__num">{{task.duration}}</text></view>
     </view>
     <text wx:if="{{task.ageBandsText}}" class="p3-meta">适用学段：{{task.ageBandsText}}</text>
-
-    <view wx:if="{{task.goal}}" class="task-goal">
-      <text class="task-goal__label">今天只做这一小步</text>
-      <text class="task-goal__text">{{task.goal}}</text>
+    <view wx:if="{{task.goal}}" class="journal-action-plate task-goal">
+      <view class="journal-action-plate__copy"><text class="task-goal__label">今天只做这一小步</text><text class="task-goal__text">{{task.goal}}</text></view>
     </view>
-
-    <!-- 15 秒应急锚点 + 交互式 15 秒呼吸倒计时（零 border-left，同心 16rpx 暖杏底卡） -->
     <view wx:if="{{task.anchor15s}}" class="task-anchor">
       <view class="task-anchor__head">
-        <text class="task-anchor__label">来不及看全文？先做这 15 秒</text>
+        <view class="task-anchor__title-wrap"><text class="journal-pill journal-pill--clay">15 秒稳住</text><text class="task-anchor__label">来不及看全文？先做这 15 秒</text></view>
         <text class="task-anchor__timer-num">{{anchorLeft}}s</text>
       </view>
       <text class="task-anchor__text">{{task.anchor15s}}</text>
       <view class="task-anchor__bar">
-        <view class="task-anchor__phase">
-          <view class="task-anchor__pulse {{anchorRunning ? 'task-anchor__pulse--active' : ''}}" aria-hidden="true"></view>
-          <text class="task-anchor__phase-text">{{anchorPhaseText}}</text>
-        </view>
+        <view class="task-anchor__phase"><view class="task-anchor__pulse {{anchorRunning ? 'task-anchor__pulse--active' : ''}}" aria-hidden="true"></view><text class="task-anchor__phase-text">{{anchorPhaseText}}</text></view>
         <view class="task-anchor__controls">
-          <button
-            class="task-anchor__btn {{anchorRunning ? 'task-anchor__btn--running' : ''}}"
-            aria-label="{{anchorRunning ? '暂停 15 秒呼吸倒计时' : '开始 15 秒呼吸倒计时'}}"
-            bindtap="toggleAnchorCountdown"
-          >{{anchorRunning ? '暂停' : (anchorLeft === 0 ? '再来 15 秒' : '15 秒呼吸倒计时')}}</button>
-          <button
-            wx:if="{{anchorLeft < 15 && !anchorRunning}}"
-            class="task-anchor__reset"
-            bindtap="resetAnchorCountdown"
-          >重置</button>
+          <button class="task-anchor__btn {{anchorRunning ? 'task-anchor__btn--running' : ''}}" aria-label="{{anchorRunning ? '暂停 15 秒呼吸倒计时' : '开始 15 秒呼吸倒计时'}}" bindtap="toggleAnchorCountdown">{{anchorRunning ? '暂停' : (anchorLeft === 0 ? '再来 15 秒' : '15 秒呼吸倒计时')}}</button>
+          <button wx:if="{{anchorLeft < 15 && !anchorRunning}}" class="task-anchor__reset" bindtap="resetAnchorCountdown">重置</button>
         </view>
       </view>
     </view>
   </view>
-
-  <!-- 次级使用时机说明 -->
-  <view wx:if="{{task.ifThen}}" class="task-ifthen-card">
-    <text class="task-ifthen-card__label">什么时候用它</text>
-    <text class="p3-body-compact">{{task.ifThen}}</text>
-  </view>
-
-  <!-- 练习步骤：Things 3 质感可勾选轻弹清单 -->
+  <view wx:if="{{task.ifThen}}" class="journal-slip task-ifthen-card"><text class="task-ifthen-card__label">什么时候用它</text><text class="task-ifthen-card__body">{{task.ifThen}}</text></view>
   <view class="task-section">
     <p3-section-header title="练习步骤" subtitle="已完成 {{completedStepCount}} / {{task.steps.length}} 步" />
     <view class="task-checklist" role="list">
-      <button
-        wx:for="{{task.steps}}"
-        wx:key="*this"
-        class="task-check-row {{stepCheckedMap[index] ? 'task-check-row--done' : ''}}"
-        role="listitem"
-        aria-pressed="{{stepCheckedMap[index] ? true : false}}"
-        data-index="{{index}}"
-        bindtap="toggleStepChecked"
-      >
-        <view class="task-check-row__circle {{stepCheckedMap[index] ? 'task-check-row__circle--done' : ''}}" aria-hidden="true">
-          <image wx:if="{{stepCheckedMap[index]}}" class="task-check-row__tick" src="/assets/icons/p3/tick-14-white.svg" mode="aspectFit" />
-        </view>
+      <button wx:for="{{task.steps}}" wx:key="*this" class="task-check-row {{stepCheckedMap[index] ? 'task-check-row--done' : ''}}" role="listitem" aria-pressed="{{stepCheckedMap[index] ? true : false}}" data-index="{{index}}" bindtap="toggleStepChecked">
+        <view class="task-check-row__circle {{stepCheckedMap[index] ? 'task-check-row__circle--done' : ''}}" aria-hidden="true"><image wx:if="{{stepCheckedMap[index]}}" class="task-check-row__tick" src="/assets/icons/p3/tick-14-white.svg" mode="aspectFit" /></view>
         <text class="task-check-row__text {{stepCheckedMap[index] ? 'task-check-row__text--done' : ''}}">{{item}}</text>
       </button>
     </view>
   </view>
-
-  <!-- 分色话术引文卡 + 一键复制（止损暖纸 / 协商柔青 / 退路柔灰，彻底清零 border-left） -->
   <view wx:if="{{task.hotPhrase || task.calmPhrase || task.scripts.length || task.planB}}" class="task-section">
     <p3-section-header title="可以直接这样说" subtitle="点右上角复制，拿来就能说" />
-
-    <view wx:if="{{task.hotPhrase}}" class="task-speech task-speech--hot">
-      <view class="task-speech__head">
-        <text class="task-speech__label task-speech__label--hot">火气上来时（止损短句）</text>
-        <button class="task-speech__copy" data-text="{{task.hotPhrase}}" bindtap="copyPhrase">复制</button>
+    <view wx:if="{{task.hotPhrase || task.calmPhrase}}" class="journal-slip task-compare-slip">
+      <view wx:if="{{task.hotPhrase}}" class="task-speech-row">
+        <view class="task-speech__head"><view class="task-speech__badge-group"><text class="journal-pill journal-pill--clay">高热止损</text><text class="task-speech__label task-speech__label--hot">火气上来时先说</text></view><button class="task-speech__copy" data-text="{{task.hotPhrase}}" bindtap="copyPhrase">复制</button></view>
+        <text class="p3-quote task-speech__quote">“{{task.hotPhrase}}”</text>
       </view>
-      <text class="p3-quote">“{{task.hotPhrase}}”</text>
-    </view>
-
-    <view wx:if="{{task.calmPhrase}}" class="task-speech task-speech--calm">
-      <view class="task-speech__head">
-        <text class="task-speech__label task-speech__label--calm">缓下来后再谈（协商句）</text>
-        <button class="task-speech__copy" data-text="{{task.calmPhrase}}" bindtap="copyPhrase">复制</button>
+      <view wx:if="{{task.hotPhrase && task.calmPhrase}}" class="journal-slip__divider" aria-hidden="true"></view>
+      <view wx:if="{{task.calmPhrase}}" class="task-speech-row">
+        <view class="task-speech__head"><view class="task-speech__badge-group"><text class="journal-pill journal-pill--celadon">温和换说</text><text class="task-speech__label task-speech__label--calm">缓下来后再协商</text></view><button class="task-speech__copy" data-text="{{task.calmPhrase}}" bindtap="copyPhrase">复制</button></view>
+        <text class="p3-quote task-speech__quote">“{{task.calmPhrase}}”</text>
       </view>
-      <text class="p3-quote">“{{task.calmPhrase}}”</text>
     </view>
-
-    <block wx:if="{{!task.hotPhrase && !task.calmPhrase && task.scripts.length}}">
-      <view wx:for="{{task.scripts}}" wx:key="*this" class="task-speech task-speech--calm">
-        <view class="task-speech__head">
-          <text class="task-speech__label task-speech__label--calm">参考说法</text>
-          <button class="task-speech__copy" data-text="{{item}}" bindtap="copyPhrase">复制</button>
+    <view wx:elif="{{task.scripts.length}}" class="journal-slip task-compare-slip">
+      <block wx:for="{{task.scripts}}" wx:key="*this">
+        <view wx:if="{{index > 0}}" class="journal-slip__divider" aria-hidden="true"></view>
+        <view class="task-speech-row">
+          <view class="task-speech__head"><view class="task-speech__badge-group"><text class="journal-pill journal-pill--celadon">温和换说</text><text class="task-speech__label task-speech__label--calm">参考说法</text></view><button class="task-speech__copy" data-text="{{item}}" bindtap="copyPhrase">复制</button></view>
+          <text class="p3-quote task-speech__quote">“{{item}}”</text>
         </view>
-        <text class="p3-quote">“{{item}}”</text>
-      </view>
-    </block>
-
-    <view wx:if="{{task.planB}}" class="task-speech task-speech--planb">
-      <view class="task-speech__head">
-        <text class="task-speech__label task-speech__label--planb">如果孩子顶嘴、冷脸或不配合（退路）</text>
-        <button class="task-speech__copy" data-text="{{task.planB}}" bindtap="copyPhrase">复制</button>
-      </view>
+      </block>
+    </view>
+    <view wx:if="{{task.planB}}" class="journal-slip task-speech task-speech--planb">
+      <view class="task-speech__head"><view class="task-speech__badge-group"><text class="journal-pill journal-pill--clay">遇阻退路</text><text class="task-speech__label task-speech__label--planb">孩子顶嘴或冷脸时</text></view><button class="task-speech__copy" data-text="{{task.planB}}" bindtap="copyPhrase">复制</button></view>
       <text class="task-speech__planb-body">{{task.planB}}</text>
     </view>
   </view>
@@ -124,7 +77,7 @@
   <!-- 练习后记录（自动携带今日感受 + 情绪强度进入打卡页，彻底打通 P0 闭环） -->
   <view class="task-section">
     <p3-section-header title="练习后记录" subtitle="写完点下方按钮，自动带入打卡页" />
-    <view class="p3-card task-record-card">
+    <view class="journal-slip task-record-card">
       <block wx:if="{{serviceReady}}">
         <view class="p3-field">
           <label for="task-reflection" class="p3-field__label">今日感受</label>
@@ -169,6 +122,7 @@
 
   <view class="task-actions">
     <button class="p3-btn p3-btn--primary" bindtap="finishPractice">{{reflection || emotionTouched ? '带着当前感受去填写打卡' : '去填写打卡'}}</button>
+    <text class="journal-colophon">心安处  家庭情绪陪伴手账（{{task.boundaryNotice}}）</text>
   </view>
 </view>
 <service-consent notice="{{serviceConsent}}" bind:decision="onServiceConsent" />

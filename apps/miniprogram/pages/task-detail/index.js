@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../services/api");
 const { ensureServiceConsent, finishServiceConsent } = require("../../utils/serviceConsent");
 const { joinRules, sanitizeTheorySource } = require("../../utils/card-text");
+const { getUiThemeClass } = require("../../utils/uiTheme");
 const api = createSafeHomeApi();
 
 const CHECKIN_HANDOFF_KEY = "safehome:taskDetailCheckinHandoff";
@@ -59,6 +60,7 @@ const TASK_CARD_IDS = {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     task: null,
     loading: true,
     errorMessage: "",
@@ -84,13 +86,17 @@ Page({
   onLoad(options = {}) {
     this._consentDisposed = false;
     this._cardId = safeDecode(options.card_id || "") || TASK_CARD_IDS[safeDecode(options.id || "")] || "";
-    this.setData({ diaryId: safeDecode(options.diary_id || "") });
+    this.setData({
+      uiThemeClass: getUiThemeClass(),
+      diaryId: safeDecode(options.diary_id || ""),
+    });
   },
 
   onShow() {
     this._hidden = false;
     this._userId = (readStorageSafe("auth_user", null) || {}).id;
     this._token = readStorageSafe("auth_token", "");
+    this.setData({ uiThemeClass: getUiThemeClass() });
     return this.loadTask();
   },
 
@@ -120,6 +126,7 @@ Page({
           subtitle: card.purpose || card.subtitle || "",
           scenario: card.suitable_scene || (card.suitable_for || [])[0] || "请按个人情况选择",
           duration: card.duration_minutes ? `${card.duration_minutes} 分钟` : "按个人节奏",
+          stampDuration: card.duration_minutes ? `约${card.duration_minutes}分钟` : "轻起步",
           ageBandsText: Array.isArray(card.age_bands) ? card.age_bands.join("、") : "",
           goal: card.today_goal || steps[0] || "",
           anchor15s: card.anchor_15s || "",

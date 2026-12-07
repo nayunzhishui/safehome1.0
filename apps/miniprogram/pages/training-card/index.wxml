@@ -1,71 +1,33 @@
-<view class="p3-page training-card-page" role="main" aria-label="小练习">
-  <!-- 开发版 / 体验版：待临床审校内容顶部常驻横幅 -->
+<view class="p3-page training-card-page {{uiThemeClass}}" role="main" aria-label="小练习">
   <view wx:if="{{showPendingPreviewBanner}}" class="pp-preview-banner" role="status" aria-live="polite">
     <text class="pp-preview-banner__text">{{pendingPreviewBannerText}}</text>
   </view>
-
-  <!-- 正式版拦截提示：回退到已审校常规练习卡时给予温和说明 -->
   <view wx:if="{{pendingReviewBlocked && primaryCard && !perfectionismGuidedMode}}" class="p3-notice p3-notice--warm" role="status">
     <text class="p3-notice__title">{{pendingReviewBlockedNotice || '该专项练习审校中，敬请期待'}}</text>
     <text class="p3-notice__body">以下为你展示已审校开放的常规小练习，按自己舒服的节奏挑选即可。</text>
   </view>
-
-  <!-- 松动完美四套可切换交互微练（青瓷米纸 / 零 border-left / 3 档圆角） -->
   <block wx:if="{{perfectionismGuidedMode}}">
-    <!-- 页头：单行轻胶囊收折 400px 学段面板，首屏立省 300rpx+ -->
     <view class="pp-practice-header">
-      <view class="pp-practice-header__top">
-        <text class="pp-practice-header__kicker">松动完美 | {{cohortLabel}}（约 {{guidedDuration}} 分钟）</text>
+      <view class="journal-folio-bar pp-practice-header__folio">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text pp-practice-header__kicker">松动完美 | {{cohortLabel}}（约 {{guidedDuration}} 分钟）</text>
         <text wx:if="{{cloudSyncNote}}" class="pp-sync-note">{{cloudSyncNote}}</text>
       </view>
       <view class="pp-practice-header__title-row">
         <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? (guidedTitle || '内在裁判调音台') : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
-        <button
-          class="pp-stage-capsule"
-          aria-expanded="{{stageDrawerOpen}}"
-          aria-label="切换孩子学段，当前为{{activeStageProfile.shortLabel}}"
-          bindtap="openStageDrawer"
-        >
+        <button class="pp-stage-capsule" aria-expanded="{{stageDrawerOpen}}" aria-label="切换孩子学段，当前为{{activeStageProfile.shortLabel}}" bindtap="openStageDrawer">
           <text class="pp-stage-capsule__text">学段：{{activeStageProfile.shortLabel}}</text>
           <p3-icon name="chevron-down" size="20" tone="muted" />
         </button>
       </view>
     </view>
-
-    <!-- 工坊切换前置第一视觉位：精简短标（裁判 / 饼图 / 实验 / 降温） -->
     <view class="pp-nav-block">
-      <view class="p3-segment" role="tablist" aria-label="选择松动完美微练">
-        <button
-          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'referee' ? 'pp-seg-btn--active' : ''}}"
-          role="tab"
-          aria-selected="{{activeWorkshop === 'referee'}}"
-          data-workshop="referee"
-          bindtap="switchWorkshop"
-        >裁判</button>
-        <button
-          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'pie' ? 'pp-seg-btn--active' : ''}}"
-          role="tab"
-          aria-selected="{{activeWorkshop === 'pie'}}"
-          data-workshop="pie"
-          bindtap="switchWorkshop"
-        >饼图</button>
-        <button
-          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'experiment' ? 'pp-seg-btn--active' : ''}}"
-          role="tab"
-          aria-selected="{{activeWorkshop === 'experiment'}}"
-          data-workshop="experiment"
-          bindtap="switchWorkshop"
-        >实验</button>
-        <button
-          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'up' ? 'pp-seg-btn--active' : ''}}"
-          role="tab"
-          aria-selected="{{activeWorkshop === 'up'}}"
-          data-workshop="up"
-          bindtap="switchWorkshop"
-        >降温</button>
+      <view class="p3-segment pp-segment" role="tablist" aria-label="选择松动完美微练">
+        <button class="p3-segment__item pp-seg-btn {{activeWorkshop === 'referee' ? 'pp-seg-btn--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'referee'}}" data-workshop="referee" bindtap="switchWorkshop">裁判</button>
+        <button class="p3-segment__item pp-seg-btn {{activeWorkshop === 'pie' ? 'pp-seg-btn--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'pie'}}" data-workshop="pie" bindtap="switchWorkshop">饼图</button>
+        <button class="p3-segment__item pp-seg-btn {{activeWorkshop === 'experiment' ? 'pp-seg-btn--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'experiment'}}" data-workshop="experiment" bindtap="switchWorkshop">实验</button>
+        <button class="p3-segment__item pp-seg-btn {{activeWorkshop === 'up' ? 'pp-seg-btn--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'up'}}" data-workshop="up" bindtap="switchWorkshop">降温</button>
       </view>
-
-      <!-- 5 工具互通轻条：直达气话换法翻卡与冷脸修复 -->
       <button class="pp-tool-bridge" bindtap="openPhraseFlipTool">
         <view class="pp-tool-bridge__left">
           <p3-icon name="message" size="20" tone="primary" />
@@ -98,12 +60,12 @@
 
     <!-- 微练 1：内在裁判调音台 -->
     <block wx:if="{{activeWorkshop === 'referee'}}">
-      <view class="pp-practice-steps">
+      <view class="journal-slip pp-practice-steps">
         <view class="pp-practice-step">
           <safety-action-row marker="1" title="听见并外化它" text="把脑子里责备自己的原话放到身旁的“内在裁判”区，不用急着反驳它。" show-divider="{{false}}" />
           <view class="pp-letter-quote {{thoughtExternalized ? 'pp-letter-quote--externalized' : ''}}">
             <view class="pp-letter-quote__head">
-              <text class="p3-meta">{{thoughtExternalized ? '已移入“内在裁判”区' : '刚才冒出来的话'}}</text>
+              <text class="journal-pill {{thoughtExternalized ? 'journal-pill--celadon' : 'journal-pill--clay'}}">{{thoughtExternalized ? '已外化' : '内在裁判'}}</text>
               <view class="pp-letter-quote__tools">
                 <button class="pp-letter-quote__edit" bindtap="applyStageThoughtExample">代入例句</button>
                 <button class="pp-letter-quote__edit" bindtap="toggleRefereeSpeech">{{refereeSpeaking ? '停止朗读' : '温和听一遍'}}</button>
@@ -128,6 +90,7 @@
               <text class="pp-caption-strip__label">放慢语气跟听</text>
               <text class="pp-caption-strip__text">{{refereeSubtitle}}</text>
             </view>
+            <view wx:if="{{thoughtExternalized}}" class="journal-slip__divider" aria-hidden="true"></view>
             <text wx:if="{{thoughtExternalized}}" class="p3-meta">这句话此刻被安放在“内在裁判”收音机里，它只是压力发出的警报声，不等于你本人。</text>
           </view>
           <button
@@ -177,7 +140,10 @@
             <p3-intensity-slider min="0" max="10" value="{{refereeVolume}}" show-ticks="{{false}}" aria-label="把育儿裁判的音量调小" bind:change="onRefereeVolumeChange" />
           </view>
           <view class="pp-reframe-note">
-            <text class="pp-reframe-note__label">换一句对自己说</text>
+            <view class="pp-reframe-note__head">
+              <text class="journal-pill journal-pill--celadon">换说</text>
+              <text class="pp-reframe-note__label">换一句对自己说</text>
+            </view>
             <text class="pp-reframe-note__text">{{refereeKindReply}}</text>
           </view>
         </view>
@@ -223,7 +189,7 @@
 
     <!-- 微练 2：自我价值饼图 -->
     <block wx:elif="{{activeWorkshop === 'pie'}}">
-      <view class="p3-segment" role="tablist" aria-label="切换现在的分配与想松动一点">
+      <view class="p3-segment pp-segment" role="tablist" aria-label="切换现在的分配与想松动一点">
         <button
           class="p3-segment__item pp-seg-btn {{pieMode === 'now' ? 'pp-seg-btn--active' : ''}}"
           role="tab"
@@ -240,7 +206,7 @@
         >想松动一点</button>
       </view>
 
-      <view class="p3-card pp-pie-card">
+      <view class="journal-slip pp-pie-card">
         <view class="pp-pie-stage">
           <canvas
             type="2d"
@@ -407,7 +373,7 @@
 
     <!-- 微练 3：微瑕小实验 -->
     <block wx:elif="{{activeWorkshop === 'experiment'}}">
-      <view id="safe-experiment-form" class="pp-practice-steps">
+      <view id="safe-experiment-form" class="journal-slip pp-practice-steps">
         <safety-action-row marker="1" title="选一件安全低后果小事" text="不触碰安全和基本照护，只选一件小瑕疵来观察。" show-divider="{{false}}" />
         <view class="pp-options" role="radiogroup" aria-label="安全微瑕实验清单">
           <button
@@ -493,18 +459,19 @@
             placeholder="实际发生……（试做完回来补这一行也可以）"
             bindinput="onActualTextInput"
           />
-          <view class="p3-card pp-compare-card" role="region" aria-label="担心与实际两行纯文字对照">
+          <view class="journal-slip pp-compare-card" role="region" aria-label="担心与实际两行纯文字对照">
             <view class="pp-compare-head">
               <text class="p3-meta">对照预览</text>
               <text class="pp-delta-pill {{afterWorrySet ? 'pp-delta-pill--done' : 'pp-delta-pill--pending'}}">{{worryScore}} -> {{afterWorrySet ? afterWorryScore : '待回填'}}</text>
             </view>
             <view class="pp-compare-row">
-              <text class="p3-meta">担心会发生</text>
-              <text class="p3-body">{{worryText || '尚未填写'}}</text>
+              <text class="journal-pill journal-pill--clay">担心发生</text>
+              <text class="p3-body pp-compare-row__body">{{worryText || '尚未填写'}}</text>
             </view>
-            <view class="pp-compare-row pp-compare-row--divided">
-              <text class="pp-reframe-note__label">实际发生</text>
-              <text class="p3-body">{{actualText || '做完回来补这一行即可'}}</text>
+            <view class="journal-slip__divider" aria-hidden="true"></view>
+            <view class="pp-compare-row">
+              <text class="journal-pill journal-pill--celadon">实际发生</text>
+              <text class="p3-body pp-compare-row__body">{{actualText || '做完回来补这一行即可'}}</text>
             </view>
           </view>
         </view>
@@ -534,7 +501,7 @@
 
     <!-- 微练 4：先降温再写 -->
     <block wx:else>
-      <view class="pp-practice-steps">
+      <view class="journal-slip pp-practice-steps">
         <view class="pp-practice-step">
           <safety-action-row marker="1" title="先给身体降一点温" text="情绪上头时先照顾呼吸和身体，不急着分析对错。" show-divider="{{false}}" />
           <view class="pp-volume">
@@ -571,7 +538,7 @@
           </view>
 
           <!-- 非着陆暂停时展示 30 秒呼吸引导，彻底消除双计时器冲突 -->
-          <view wx:if="{{!groundingActive}}" class="p3-card pp-breath-card">
+          <view wx:if="{{!groundingActive}}" class="journal-action-plate pp-breath-card">
             <view class="pp-breath-head">
               <view class="pp-breath-ring {{breathPhaseKind === 'inhale' ? 'pp-breath-ring--inhale' : breathPhaseKind === 'exhale' ? 'pp-breath-ring--exhale' : ''}}" aria-hidden="true">
                 <text class="p3-serif-number">{{breathLeft}}s</text>
@@ -674,23 +641,16 @@
       bind:select="submitTrainingFeedback"
     />
 
-    <!-- 学段选择与情境例句底部抽屉 -->
-    <view wx:if="{{stageDrawerOpen}}" class="pp-stage-drawer-mask" catchtap="closeStageDrawer">
+    <text class="journal-colophon">心安处  家庭情绪陪伴手账（日常自助练习，不替代专业评估）</text>
+
+    <view wx:if="{{stageDrawerOpen}}" class="pp-stage-drawer-mask" role="button" aria-label="关闭学段选择" catchtap="closeStageDrawer">
       <view class="pp-stage-drawer" catchtap="noop" role="dialog" aria-label="选择孩子学段与代入例句">
         <view class="pp-stage-drawer__head">
           <text class="p3-item-title">选择孩子所处学段</text>
           <button class="pp-letter-quote__edit" bindtap="closeStageDrawer">完成</button>
         </view>
         <view class="pp-stage-bar" role="tablist" aria-label="选择孩子所处学段">
-          <button
-            wx:for="{{childStageOptions}}"
-            wx:key="id"
-            class="pp-stage-pill {{activeChildStage === item.id ? 'pp-stage-pill--active' : ''}}"
-            role="tab"
-            aria-selected="{{activeChildStage === item.id}}"
-            data-stage="{{item.id}}"
-            bindtap="selectChildStage"
-          >{{item.shortLabel}}</button>
+          <button wx:for="{{childStageOptions}}" wx:key="id" class="pp-stage-pill {{activeChildStage === item.id ? 'pp-stage-pill--active' : ''}}" role="tab" aria-selected="{{activeChildStage === item.id}}" data-stage="{{item.id}}" bindtap="selectChildStage">{{item.shortLabel}}</button>
         </view>
         <view class="pp-stage-context">
           <text class="pp-stage-context__tag">{{activeStageProfile.label}}常见绷紧瞬间</text>
@@ -699,11 +659,7 @@
             <text class="pp-stage-context__reframe-label">换一句松动说法</text>
             <text class="pp-stage-context__reframe-text">{{activeStageProfile.gentleReframe}}</text>
           </view>
-          <button
-            wx:if="{{activeWorkshop === 'referee'}}"
-            class="p3-btn p3-btn--secondary"
-            bindtap="applyStageThoughtAndClose"
-          >代入这句话到裁判区</button>
+          <button wx:if="{{activeWorkshop === 'referee'}}" class="p3-btn p3-btn--secondary" bindtap="applyStageThoughtAndClose">代入这句话到裁判区</button>
         </view>
       </view>
     </view>
@@ -715,33 +671,43 @@
 
   <block wx:elif="{{primaryCard}}">
     <view wx:if="{{tagsText}}" class="card-basis">
-      <text class="card-basis__label">{{librarySource ? '来自训练库' : '这次推荐依据'}}</text>
+      <view class="journal-folio-bar">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">{{librarySource ? '来自训练库' : '这次推荐依据'}}</text>
+      </view>
       <text class="card-basis__text">{{tagsText}}</text>
     </view>
 
-    <view class="p3-card card-main">
-      <view class="card-main__head">
-        <text class="p3-action-title card-main__title" role="heading" aria-level="1">{{primaryCard.title}}</text>
+    <view class="journal-action-plate card-main">
+      <view class="card-main__folio">
+        <view class="card-main__folio-dash" aria-hidden="true"></view>
+        <text class="card-main__folio-text">{{primaryCard.typeLabel}} | {{primaryCard.scenarioText}}</text>
         <status-pill wx:if="{{!librarySource}}" label="优先" tone="success" />
       </view>
-      <text wx:if="{{primaryCard.purpose}}" class="p3-body-compact">{{primaryCard.purpose}}</text>
-      <text class="p3-meta">{{primaryCard.metaText}}</text>
-
+      <view class="card-main__hero">
+        <view class="card-main__copy">
+          <text class="p3-action-title card-main__title" role="heading" aria-level="1">{{primaryCard.title}}</text>
+          <text wx:if="{{primaryCard.purpose}}" class="card-main__purpose">{{primaryCard.purpose}}</text>
+          <text class="card-main__meta">{{primaryCard.metaText}}</text>
+        </view>
+        <journal-stamp text="{{primaryCard.stampText || '约3分钟'}}" size="sm" tone="celadon" />
+      </view>
+      <view class="card-main__divider" aria-hidden="true"></view>
       <view class="card-goal">
         <text class="card-goal__label">今天只做这一小步</text>
         <text class="card-goal__text">{{primaryCard.todayGoal}}</text>
       </view>
-
       <view wx:if="{{primaryCard.anchor15s}}" class="card-anchor">
-        <text class="card-anchor__label">来不及看全文？先做这 15 秒</text>
+        <view class="card-anchor__head">
+          <text class="journal-pill journal-pill--clay">15 秒稳住</text>
+          <text class="card-anchor__label">来不及看全文？先做这 15 秒</text>
+        </view>
         <text class="card-anchor__text">{{primaryCard.anchor15s}}</text>
       </view>
-
       <view wx:if="{{primaryCard.ifThen}}" class="card-ifthen">
-        <text class="p3-meta">什么时候用它</text>
-        <text class="p3-body-compact">{{primaryCard.ifThen}}</text>
+        <text class="card-ifthen__label">什么时候用它</text>
+        <text class="card-ifthen__text">{{primaryCard.ifThen}}</text>
       </view>
-
       <view class="card-details">
         <button class="card-details__toggle" aria-expanded="{{expandedCardId === primaryCard.id}}" data-id="{{primaryCard.id}}" bindtap="toggleCardDetails">
           <text class="card-details__title">说法、退路与科学依据</text>
@@ -752,59 +718,46 @@
           <view class="card-details__row"><text class="card-details__label">节奏</text><text class="card-details__value">{{primaryCard.doseText}}</text></view>
           <view class="card-details__row"><text class="card-details__label">完成</text><text class="card-details__value">{{primaryCard.completionText}}</text></view>
           <view wx:if="{{primaryCard.hotPhrase}}" class="card-say card-say--hot">
-            <text class="card-say__label card-say__label--hot">火气上来时（止损短句）</text>
+            <view class="card-say__head">
+              <text class="journal-pill journal-pill--clay">止损短句</text>
+              <text class="card-say__label card-say__label--hot">火气上来时</text>
+            </view>
             <text class="p3-quote">“{{primaryCard.hotPhrase}}”</text>
           </view>
           <view wx:if="{{primaryCard.calmPhrase}}" class="card-say">
-            <text class="card-say__label">缓下来后再谈（协商句）</text>
+            <view class="card-say__head">
+              <text class="journal-pill journal-pill--celadon">温和协商</text>
+              <text class="card-say__label">缓下来后再谈</text>
+            </view>
             <text class="p3-quote">“{{primaryCard.calmPhrase}}”</text>
           </view>
           <view wx:elif="{{primaryCard.examplePhrase}}" class="card-say">
-            <text class="card-say__label">可以直接这样说</text>
+            <view class="card-say__head">
+              <text class="journal-pill journal-pill--celadon">示例说法</text>
+              <text class="card-say__label">可以直接这样说</text>
+            </view>
             <text class="p3-quote">“{{primaryCard.examplePhrase}}”</text>
           </view>
-          <view wx:if="{{primaryCard.planB}}" class="card-details__row">
-            <text class="card-details__label">退路</text>
-            <text class="card-details__value">{{primaryCard.planB}}</text>
-          </view>
-          <view wx:if="{{primaryCard.theorySource}}" class="card-details__row">
-            <text class="card-details__label">依据</text>
-            <text class="card-details__value">{{primaryCard.theorySource}}</text>
-          </view>
+          <view wx:if="{{primaryCard.planB}}" class="card-details__row"><text class="card-details__label">退路</text><text class="card-details__value">{{primaryCard.planB}}</text></view>
+          <view wx:if="{{primaryCard.theorySource}}" class="card-details__row"><text class="card-details__label">依据</text><text class="card-details__value">{{primaryCard.theorySource}}</text></view>
           <view wx:if="{{primaryCard.stopText}}" class="p3-notice p3-notice--warm">
             <text class="p3-notice__title">什么时候先停下来</text>
             <text class="p3-notice__body">{{primaryCard.stopText}}</text>
           </view>
         </block>
       </view>
-
       <button class="p3-btn p3-btn--primary" data-id="{{primaryCard.id}}" data-title="{{primaryCard.title}}" bindtap="choosePractice">开始这张练习</button>
-      <feedback-rating
-        value="{{primaryCard.feedbackEvaluation}}"
-        disabled="{{feedbackEvaluationSaving}}"
-        prompt="{{librarySource ? '这张练习适合你吗？' : '这张建议适合你吗？'}}"
-        compact="{{true}}"
-        data-id="{{primaryCard.id}}"
-        bind:select="submitTrainingFeedback"
-      />
+      <feedback-rating value="{{primaryCard.feedbackEvaluation}}" disabled="{{feedbackEvaluationSaving}}" prompt="{{librarySource ? '这张练习适合你吗？' : '这张建议适合你吗？'}}" compact="{{true}}" data-id="{{primaryCard.id}}" bind:select="submitTrainingFeedback" />
     </view>
-
     <view wx:if="{{alternativeCards.length}}" class="card-section">
       <p3-section-header title="{{librarySource ? '同一类还有' : '也可以改练'}}" />
-      <view class="p3-group p3-group--course">
-        <button
-          wx:for="{{alternativeCards}}"
-          wx:key="id"
-          class="card-alt"
-          data-id="{{item.id}}"
-          data-title="{{item.title}}"
-          aria-label="改练：{{item.title}}"
-          bindtap="choosePractice"
-        >
+      <view class="journal-slip card-alt-slip">
+        <button wx:for="{{alternativeCards}}" wx:key="id" class="card-alt" data-id="{{item.id}}" data-title="{{item.title}}" aria-label="改练：{{item.title}}" bindtap="choosePractice">
           <p3-course-row title="{{item.title}}" scene="{{item.altScene}}" meta="{{item.altMetaText}}" show-divider="{{index < alternativeCards.length - 1}}" />
         </button>
       </view>
     </view>
+    <text class="journal-colophon">心安处  家庭情绪陪伴手账（{{primaryCard.boundaryNotice}}）</text>
   </block>
 
   <page-state

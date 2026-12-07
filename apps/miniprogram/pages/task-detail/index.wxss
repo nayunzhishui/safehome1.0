@@ -1,9 +1,8 @@
-/* 练卡详情主舞台：外卡 28rpx / 内块 16rpx 同心圆角、零 border-left、Things 3 可勾选清单、三色话术卡 + 复制。
-   严守零裸色、零渐变字面量、最小 26rpx、最高字重 600、触区 >= 88rpx。 */
+/* 练卡详情主舞台（手账水彩 V2）：零 border-left、零裸色、零渐变、最小 26rpx、最高字重 600。 */
 .task-page {
   display: flex;
   flex-direction: column;
-  gap: 44rpx;
+  gap: 40rpx;
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
@@ -13,18 +12,36 @@
 }
 
 .task-overview {
-  gap: var(--p3-stack);
-  border-radius: var(--p3-radius-sheet);
+  gap: 22rpx;
+  padding: 30rpx 30rpx 28rpx;
+}
+
+.task-overview__hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18rpx;
 }
 
 .task-overview__head {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8rpx;
 }
 
 .task-overview__title {
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
+  font-size: 38rpx;
+  line-height: 52rpx;
+}
+
+.task-overview__subtitle {
+  display: block;
+  color: var(--p3-journal-ink-soft);
+  font-size: 28rpx;
+  line-height: 44rpx;
 }
 
 .task-facts {
@@ -41,19 +58,18 @@
   min-width: 0;
 }
 
+.task-fact__value {
+  font-family: var(--p3-journal-serif);
+}
+
 .task-fact__num {
   font-variant-numeric: tabular-nums;
 }
 
-/* 同心内块：外卡 28rpx / 内块 16rpx */
+/* 今天只做这一小步：K-01 青瓷水彩行动卡板（外 28rpx / 内 16rpx 同心圆角） */
 .task-goal {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  padding: 24rpx 28rpx;
+  padding: 24rpx 26rpx;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-celadon-ring);
-  background: var(--p3-celadon-tint);
 }
 
 .task-goal__label {
@@ -65,19 +81,19 @@
 
 .task-goal__text {
   color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 48rpx;
   font-weight: 500;
 }
 
-/* 15 秒应急锚点（零 border-left，同心 16rpx 暖杏微底 + 交互呼吸倒计时） */
 .task-anchor {
   display: flex;
   flex-direction: column;
   gap: 14rpx;
-  padding: 24rpx 28rpx;
+  padding: 24rpx 26rpx;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-warm-line);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-warm-line);
   background: var(--p3-warm-paper);
 }
 
@@ -88,18 +104,28 @@
   gap: 12rpx;
 }
 
+.task-anchor__title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
 .task-anchor__label {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
 }
 
 .task-anchor__timer-num {
-  color: var(--p3-warm-ink);
-  font-family: var(--p3-font-serif-open);
-  font-size: 32rpx;
-  line-height: 40rpx;
+  flex: 0 0 auto;
+  color: var(--p3-journal-clay-ink);
+  font-family: var(--p3-journal-serif);
+  font-size: 34rpx;
+  line-height: 42rpx;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -115,7 +141,7 @@
   flex-direction: column;
   gap: 12rpx;
   padding-top: 12rpx;
-  border-top: 1rpx solid var(--p3-warm-line);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-warm-line);
 }
 
 .task-anchor__phase {
@@ -139,7 +165,7 @@
 }
 
 .task-anchor__phase-text {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
 }
@@ -160,7 +186,7 @@
   padding: 0 28rpx;
   border: 2rpx solid var(--p3-primary);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -181,19 +207,14 @@
   margin: 0;
   padding: 0 20rpx;
   background: transparent;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
 .task-ifthen-card {
-  display: flex;
-  flex-direction: column;
   gap: 8rpx;
   padding: 24rpx 28rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
 }
 
 .task-ifthen-card__label {
@@ -203,13 +224,20 @@
   font-weight: 500;
 }
 
+.task-ifthen-card__body {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
 .task-section {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
 }
 
-/* Things 3 风格可勾选轻弹清单 */
+/* Things 3 风格可勾选轻弹清单（暖米纸卡片 + 青瓷完成态） */
 .task-checklist {
   display: flex;
   flex-direction: column;
@@ -225,16 +253,16 @@
   min-height: 100rpx;
   margin: 0;
   padding: 24rpx 26rpx;
-  border: 1rpx solid var(--p3-hairline);
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   text-align: left;
   transition: background-color 0.14s ease-out, border-color 0.14s ease-out;
 }
 
 .task-check-row--done {
-  border-color: var(--p3-celadon-ring);
-  background: var(--p3-celadon-tint);
+  border-color: var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
 }
 
 .task-check-row__circle {
@@ -248,7 +276,7 @@
   margin-top: 4rpx;
   border: 3rpx solid var(--p3-control);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   transition: transform 0.12s ease-out, background-color 0.12s ease-out, border-color 0.12s ease-out;
 }
 
@@ -273,33 +301,30 @@
 }
 
 .task-check-row__text--done {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   text-decoration: line-through;
 }
 
-/* 三色话术引文卡（暖米纸止损 / 柔青协商 / 柔灰退路，零 border-left） */
-.task-speech {
+/* K-01 双色徽章话术对照便笺 + 退路卡（零 border-left） */
+.task-compare-slip {
+  gap: 20rpx;
+  padding: 26rpx 28rpx;
+}
+
+.task-speech-row {
   display: flex;
   flex-direction: column;
   gap: 10rpx;
-  padding: 22rpx 26rpx 26rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-hairline);
 }
 
-.task-speech--hot {
-  background: var(--p3-warm-paper);
-  border-color: var(--p3-warm-line);
-}
-
-.task-speech--calm {
-  background: var(--p3-celadon-tint);
-  border-color: var(--p3-celadon-ring);
+.task-speech {
+  gap: 10rpx;
+  padding: 24rpx 28rpx;
 }
 
 .task-speech--planb {
-  background: var(--p3-neutral-soft);
-  border-color: var(--p3-neutral-line);
+  background: var(--p3-warm-paper);
+  border-color: var(--p3-journal-clay-border);
 }
 
 .task-speech__head {
@@ -309,16 +334,23 @@
   gap: 12rpx;
 }
 
-.task-speech__label {
-  flex: 1 0 0;
+.task-speech__badge-group {
+  flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.task-speech__label {
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
 }
 
 .task-speech__label--hot {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
 }
 
 .task-speech__label--calm {
@@ -326,7 +358,11 @@
 }
 
 .task-speech__label--planb {
-  color: var(--p3-ink);
+  color: var(--p3-journal-clay-ink);
+}
+
+.task-speech__quote {
+  font-family: var(--p3-journal-serif);
 }
 
 .task-speech__copy {
@@ -337,10 +373,10 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 20rpx;
+  padding: 0 22rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;
@@ -355,14 +391,14 @@
 
 .task-record-card {
   gap: var(--p3-stack);
-  border-radius: var(--p3-radius-sheet);
+  padding: 28rpx 30rpx;
 }
 
 .task-theory {
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
   padding-top: 12rpx;
 }
 
@@ -380,7 +416,7 @@
 }
 
 .task-theory__title {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 40rpx;
 }
@@ -413,7 +449,7 @@
 .task-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: 16rpx;
 }
 
 @media (prefers-reduced-motion: reduce) {

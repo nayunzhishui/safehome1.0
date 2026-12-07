@@ -11,8 +11,8 @@
   justify-content: center;
   flex: 0 0 auto;
   box-sizing: border-box;
-  width: 112rpx;
-  height: 112rpx;
+  width: 124rpx;
+  height: 124rpx;
   border-radius: var(--p3-radius-capsule);
   border: 2rpx solid var(--p3-journal-stamp-ring);
   background: var(--p3-journal-stamp-bg);
@@ -22,8 +22,8 @@
 }
 
 .journal-stamp--sm {
-  width: 92rpx;
-  height: 92rpx;
+  width: 110rpx;
+  height: 110rpx;
 }
 
 .journal-stamp--celadon {
@@ -46,10 +46,10 @@
 
 .journal-stamp__inner-ring {
   position: absolute;
-  top: 6rpx;
-  right: 6rpx;
-  bottom: 6rpx;
-  left: 6rpx;
+  top: 8rpx;
+  right: 8rpx;
+  bottom: 8rpx;
+  left: 8rpx;
   border-radius: var(--p3-radius-capsule);
   border: 1rpx var(--p3-journal-dash-style, dashed) currentColor;
   opacity: 0.62;
@@ -57,10 +57,10 @@
 }
 
 .journal-stamp--sm .journal-stamp__inner-ring {
-  top: 5rpx;
-  right: 5rpx;
-  bottom: 5rpx;
-  left: 5rpx;
+  top: 6rpx;
+  right: 6rpx;
+  bottom: 6rpx;
+  left: 6rpx;
 }
 
 .journal-stamp__content {
@@ -71,7 +71,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 0 4rpx;
+  padding: 0 8rpx;
 }
 
 .journal-stamp__text {
@@ -80,9 +80,13 @@
   font-size: 26rpx;
   line-height: 30rpx;
   font-weight: 500;
-  letter-spacing: 0.5rpx;
+  letter-spacing: 0.4rpx;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.journal-stamp--sm .journal-stamp__text {
+  letter-spacing: 0;
 }
 
 .journal-stamp__subtext {

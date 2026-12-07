@@ -7,7 +7,7 @@ Component({
     text: { type: String, value: "" },
     subtext: { type: String, value: "" },
     tone: { type: String, value: "celadon" }, // "celadon" | "clay" | "amber"
-    size: { type: String, value: "md" }, // "md" (112rpx) | "sm" (92rpx)
+    size: { type: String, value: "md" }, // "md" (124rpx) | "sm" (110rpx)
     ariaLabel: { type: String, value: "" },
   },
 });

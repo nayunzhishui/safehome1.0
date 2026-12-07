@@ -1,315 +1,136 @@
-<view class="p3-page hot-topics-page" role="main" aria-label="松动完美专题、常见疑问、陪伴故事与说法速查">
+<view class="p3-page hot-topics-page {{uiThemeClass}}" role="main" aria-label="松动完美专题、常见疑问、陪伴故事与说法速查">
   <view class="topic-tabs" role="tablist" aria-label="内容分类">
-    <button
-      class="topic-tab {{activeTab === 'topic' ? 'topic-tab--active' : ''}}"
-      role="tab"
-      aria-selected="{{activeTab === 'topic'}}"
-      data-tab="topic"
-      bindtap="switchTab"
-    >
-      <text class="topic-tab__label">松动完美</text>
-      <view wx:if="{{activeTab === 'topic'}}" class="topic-tab__bar" aria-hidden="true"></view>
-    </button>
-    <button
-      class="topic-tab {{activeTab === 'cards' ? 'topic-tab--active' : ''}}"
-      role="tab"
-      aria-selected="{{activeTab === 'cards'}}"
-      data-tab="cards"
-      bindtap="switchTab"
-    >
-      <text class="topic-tab__label">常见疑问</text>
-      <view wx:if="{{activeTab === 'cards'}}" class="topic-tab__bar" aria-hidden="true"></view>
-    </button>
-    <button
-      class="topic-tab {{activeTab === 'stories' ? 'topic-tab--active' : ''}}"
-      role="tab"
-      aria-selected="{{activeTab === 'stories'}}"
-      data-tab="stories"
-      bindtap="switchTab"
-    >
-      <text class="topic-tab__label">陪伴故事</text>
-      <view wx:if="{{activeTab === 'stories'}}" class="topic-tab__bar" aria-hidden="true"></view>
-    </button>
-    <button
-      wx:if="{{phraseLoaded}}"
-      class="topic-tab {{activeTab === 'phrases' ? 'topic-tab--active' : ''}}"
-      role="tab"
-      aria-selected="{{activeTab === 'phrases'}}"
-      data-tab="phrases"
-      bindtap="switchTab"
-    >
-      <text class="topic-tab__label">说法速查</text>
-      <view wx:if="{{activeTab === 'phrases'}}" class="topic-tab__bar" aria-hidden="true"></view>
-    </button>
+    <button class="topic-tab {{activeTab === 'topic' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'topic'}}" data-tab="topic" bindtap="switchTab"><text class="topic-tab__label">松动完美</text><view wx:if="{{activeTab === 'topic'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
+    <button class="topic-tab {{activeTab === 'cards' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'cards'}}" data-tab="cards" bindtap="switchTab"><text class="topic-tab__label">常见疑问</text><view wx:if="{{activeTab === 'cards'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
+    <button class="topic-tab {{activeTab === 'stories' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'stories'}}" data-tab="stories" bindtap="switchTab"><text class="topic-tab__label">陪伴故事</text><view wx:if="{{activeTab === 'stories'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
+    <button wx:if="{{phraseLoaded}}" class="topic-tab {{activeTab === 'phrases' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'phrases'}}" data-tab="phrases" bindtap="switchTab"><text class="topic-tab__label">说法速查</text><view wx:if="{{activeTab === 'phrases'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
   </view>
-
-  <!-- 分栏零：养育完美主义专题入口 -->
   <block wx:if="{{activeTab === 'topic'}}">
     <view class="pp-header">
-      <text class="p3-meta">养育完美主义专题</text>
-      <text class="p3-greeting" role="heading" aria-level="1">保留用心，松动完美</text>
-      <text class="p3-body p3-text-muted">高标准本身没有错。真正让人累的，是把“我是不是好家长”押在每一件小事上。</text>
+      <image class="pp-header__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
+      <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">养育完美主义专题</text></view>
+      <view class="pp-header__title-wrap"><text class="p3-greeting pp-header__title" role="heading" aria-level="1">保留用心，松动完美</text></view>
+      <text class="p3-body pp-header__desc">高标准本身没有错。真正让人累的，是把“我是不是好家长”押在每一件小事上。</text>
     </view>
-
     <view class="pp-section">
       <p3-section-header title="核心导读" />
-      <video
-        wx:if="{{topicVideo.playable && topicVideo.videoUrl}}"
-        class="pp-real-video"
-        src="{{topicVideo.videoUrl}}"
-        controls
-        show-center-play-btn
-        aria-label="松动完美导读短片"
-      ></video>
-      <view wx:else class="p3-card pp-brief-card" role="region" aria-label="高标准与价值绑死的区别">
-        <text class="p3-item-title">高标准和“价值绑死”，差在哪？</text>
+      <video wx:if="{{topicVideo.playable && topicVideo.videoUrl}}" class="pp-real-video" src="{{topicVideo.videoUrl}}" controls show-center-play-btn aria-label="松动完美导读短片"></video>
+      <view wx:else class="journal-slip pp-brief-card" role="region" aria-label="高标准与价值绑死的区别">
+        <view class="pp-brief-card__head"><text class="journal-pill journal-pill--celadon">导读</text><text class="pp-brief-card__title">高标准和“价值绑死”，差在哪？</text></view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="pp-brief-card__body">1. 想把孩子照顾好是珍贵的用心，不必否定高标准本身。\n2. 让人耗竭的，是把一次小岔子和“我不是好父母”直接划等号。\n3. 松动的第一步不是降低用心，而是先看见耳边那个苛责的声音。</text>
       </view>
     </view>
-
     <view class="pp-section">
-      <p3-section-header title="三张知识卡" />
-      <view class="pp-list">
-        <block wx:for="{{topicFeaturedCards}}" wx:key="id">
-          <button
-            class="pp-list-row"
-            data-id="{{item.id}}"
-            aria-label="{{item.title}}，{{item.subtitle}}"
-            bindtap="openTopicCard"
-          >
-            <view class="pp-list-row__main">
-              <p3-icon name="book" size="24" tone="muted" />
-              <view class="pp-list-row__copy">
-                <text class="p3-item-title">{{item.title}}</text>
-                <text class="p3-body-compact">{{item.subtitle}}</text>
+      <p3-section-header title="三张知识卡" subtitle="挑最贴近眼下的一篇翻开" />
+      <view class="journal-slip pp-list-slip">
+        <view class="pp-list">
+          <block wx:for="{{topicFeaturedCards}}" wx:key="id">
+            <button class="pp-list-row" data-id="{{item.id}}" aria-label="{{item.title}}，{{item.subtitle}}" bindtap="openTopicCard">
+              <view class="pp-list-row__main">
+                <view class="pp-list-row__badge" aria-hidden="true"><p3-icon name="book" size="20" tone="primary" /></view>
+                <view class="pp-list-row__copy"><text class="pp-list-row__title">{{item.title}}</text><text class="pp-list-row__sub">{{item.subtitle}}</text></view>
+                <p3-icon name="chevron-right" size="18" tone="muted" />
               </view>
-              <p3-icon name="chevron-right" size="18" tone="muted" />
-            </view>
-            <view wx:if="{{index < topicFeaturedCards.length - 1}}" class="pp-list-row__divider" aria-hidden="true"></view>
-          </button>
-        </block>
+              <view wx:if="{{index < topicFeaturedCards.length - 1}}" class="journal-slip__divider" aria-hidden="true"></view>
+            </button>
+          </block>
+        </view>
       </view>
       <button class="p3-btn p3-btn--quiet" bindtap="openAllTopicCards">查看全部 {{topicCardCount}} 张</button>
     </view>
-
-    <view class="p3-card pp-action-card">
-      <text class="p3-meta">接下来可以做</text>
-      <text class="p3-action-title">圈出最近最耗你的 1–2 个时刻</text>
-      <text class="p3-body p3-text-muted">只圈不打分，约 2 分钟，帮你找到从哪里开始练。</text>
+    <view class="journal-action-plate pp-action-card">
+      <view class="pp-action-card__hero">
+        <view class="journal-action-plate__copy">
+          <text class="pp-action-card__kicker">接下来可以做</text>
+          <text class="pp-action-card__title">圈出最近最耗你的 1–2 个时刻</text>
+          <text class="pp-action-card__body">只圈不打分，约 2 分钟，帮你找到从哪里开始练。</text>
+        </view>
+        <journal-stamp text="约2分钟" size="sm" tone="celadon" />
+      </view>
+      <view class="pp-action-card__divider" aria-hidden="true"></view>
       <button class="p3-btn p3-btn--primary" bindtap="startPerfectionismSelfCheck">开始自查</button>
     </view>
-
-    <view class="p3-boundary">
-      <view class="p3-boundary__rule" aria-hidden="true"></view>
-      <text class="p3-meta">本专题用于自我了解，不能替代专业评估。</text>
-    </view>
+    <text class="journal-colophon">心安处  家庭情绪陪伴手账（本专题用于自我了解，不替代专业评估）</text>
   </block>
-
   <page-state wx:elif="{{loading}}" kind="loading" title="正在读取内容库" />
-
-  <page-state
-    wx:elif="{{errorMessage}}"
-    kind="error"
-    title="内容库暂时没有加载成功"
-    description="{{errorMessage}}"
-    action-label="重新加载"
-    bind:action="loadLibrary"
-  />
-
-  <!-- 分栏一：64 张知识卡（关键词搜索 + 2 列轻量水彩封面画册 + 独立精读 + 收藏/连读 + 页底折叠研究依据） -->
+  <page-state wx:elif="{{errorMessage}}" kind="error" title="内容库暂时没有加载成功" description="{{errorMessage}}" action-label="重新加载" bind:action="loadLibrary" />
   <block wx:elif="{{activeTab === 'cards'}}">
     <block wx:if="{{cardReaderOpen && selectedCard}}">
       <view class="reader-topbar">
         <button class="reader-back-btn" bindtap="closeCardReader">返回画册列表</button>
-        <button
-          class="reader-save-btn {{currentCardSaved ? 'reader-save-btn--saved' : ''}}"
-          aria-pressed="{{currentCardSaved}}"
-          bindtap="toggleSaveCurrentCard"
-        >
-          <p3-icon wx:if="{{currentCardSaved}}" name="check" size="18" tone="primary" />
-          <text>{{currentCardSaved ? '已收藏' : '收藏本卡'}}</text>
-        </button>
+        <button class="reader-save-btn {{currentCardSaved ? 'reader-save-btn--saved' : ''}}" aria-pressed="{{currentCardSaved}}" bindtap="toggleSaveCurrentCard"><p3-icon wx:if="{{currentCardSaved}}" name="check" size="18" tone="primary" /><text>{{currentCardSaved ? '已收藏' : '收藏本卡'}}</text></button>
       </view>
-
-      <view class="p3-card topic-breakdown reader-card">
-        <view class="sheet-head">
-          <view class="reader-meta-row">
-            <text class="reader-scene-tag">{{selectedCard.scene}}</text>
-            <text class="reader-progress-text">{{currentCardPositionText}}</text>
-          </view>
-          <text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedCard.title}}</text>
-        </view>
-
-        <!-- 双版本手账海报画廊 -->
+      <view class="journal-slip topic-breakdown reader-card">
+        <view class="journal-folio-bar reader-folio"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">{{selectedCard.scene}} | {{selectedCard.categoryDisplay}}</text><text class="reader-progress-text">{{currentCardPositionText}}</text></view>
+        <view class="reader-title-block"><text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedCard.title}}</text></view>
         <view wx:if="{{activePosterUrl}}" class="poster-gallery">
           <view class="poster-segment" role="tablist" aria-label="图片样式切换">
-            <button
-              class="poster-segment__btn {{posterEdition === 'watercolor' ? 'poster-segment__btn--active' : ''}}"
-              role="tab"
-              aria-selected="{{posterEdition === 'watercolor'}}"
-              data-edition="watercolor"
-              bindtap="switchPosterEdition"
-            >水彩版</button>
-            <button
-              class="poster-segment__btn {{posterEdition === 'celadon' ? 'poster-segment__btn--active' : ''}}"
-              role="tab"
-              aria-selected="{{posterEdition === 'celadon'}}"
-              data-edition="celadon"
-              bindtap="switchPosterEdition"
-            >书页版</button>
+            <button class="poster-segment__btn {{posterEdition === 'watercolor' ? 'poster-segment__btn--active' : ''}}" role="tab" aria-selected="{{posterEdition === 'watercolor'}}" data-edition="watercolor" bindtap="switchPosterEdition">水彩版</button>
+            <button class="poster-segment__btn {{posterEdition === 'celadon' ? 'poster-segment__btn--active' : ''}}" role="tab" aria-selected="{{posterEdition === 'celadon'}}" data-edition="celadon" bindtap="switchPosterEdition">书页版</button>
           </view>
-
           <view wx:if="{{!posterLoadError}}" class="poster-stage" role="button" aria-label="放大查看知识卡图片" bindtap="previewKnowledgePosters">
-            <image
-              class="poster-stage__img"
-              src="{{activePosterUrl}}"
-              mode="widthFix"
-              show-menu-by-longpress="{{true}}"
-              lazy-load="{{true}}"
-              binderror="onPosterImageError"
-            />
+            <image class="poster-stage__img" src="{{activePosterUrl}}" mode="widthFix" show-menu-by-longpress="{{true}}" lazy-load="{{true}}" binderror="onPosterImageError" />
           </view>
-          <view wx:else class="poster-fallback">
-            <text class="poster-fallback__title">图片暂时没有加载出来</text>
-            <text class="poster-fallback__hint">下面的文字可以照常阅读，也可以生成一张图片保存。</text>
-          </view>
-
+          <view wx:else class="poster-fallback"><text class="poster-fallback__title">图片暂时没有加载出来</text><text class="poster-fallback__hint">下面的文字可以照常阅读，也可以生成一张图片保存。</text></view>
           <view class="poster-actions">
-            <button
-              wx:if="{{!posterLoadError}}"
-              class="poster-act-pill poster-act-pill--quiet"
-              bindtap="previewKnowledgePosters"
-            >放大查看</button>
-            <button
-              class="poster-act-pill poster-act-pill--celadon"
-              disabled="{{exportingCard}}"
-              bindtap="saveActivePoster"
-            >{{exportingCard ? '正在保存…' : '保存到相册'}}</button>
+            <button wx:if="{{!posterLoadError}}" class="poster-act-pill poster-act-pill--quiet" bindtap="previewKnowledgePosters">放大查看</button>
+            <button class="poster-act-pill poster-act-pill--celadon" disabled="{{exportingCard}}" bindtap="saveActivePoster">{{exportingCard ? '正在保存…' : '保存到相册'}}</button>
           </view>
         </view>
-
         <text class="reader-body">{{selectedCard.coreBody}}</text>
-
-        <view wx:if="{{selectedCard.replyQuote}}" class="sheet-celadon-block">
-          <text class="sheet-label">遇冷脸或顶嘴时，顺手接一句</text>
-          <text class="sheet-celadon-block__quote">{{selectedCard.replyQuote}}</text>
+        <view wx:if="{{selectedCard.lessSay || selectedCard.triggerNote || selectedCard.replyQuoteClean || selectedCard.replyQuote || selectedCard.handNote}}" class="journal-slip reader-compare-slip">
+          <view wx:if="{{selectedCard.lessSay}}" class="reader-compare__row"><text class="journal-pill journal-pill--clay">少说</text><text class="reader-compare__text reader-compare__text--muted">{{selectedCard.lessSay}}</text></view>
+          <view wx:elif="{{selectedCard.triggerNote}}" class="reader-compare__row"><text class="journal-pill journal-pill--clay">遇阻</text><text class="reader-compare__text reader-compare__text--muted">{{selectedCard.triggerNote}}</text></view>
+          <view wx:if="{{selectedCard.replyQuoteClean || selectedCard.replyQuote}}" class="reader-compare__row"><text class="journal-pill journal-pill--celadon">换说</text><text class="reader-compare__text reader-compare__text--strong">{{selectedCard.replyQuoteClean || selectedCard.replyQuote}}</text></view>
+          <view wx:if="{{selectedCard.handNote && (selectedCard.lessSay || selectedCard.triggerNote || selectedCard.replyQuoteClean || selectedCard.replyQuote)}}" class="journal-slip__divider" aria-hidden="true"></view>
+          <view wx:if="{{selectedCard.handNote}}" class="reader-compare__note"><text class="reader-compare__note-label">手账备忘</text><text class="reader-compare__note-text">{{selectedCard.handNote}}</text></view>
         </view>
-
-        <view wx:if="{{selectedCard.tonightStep}}" class="sheet-apricot-block">
-          <text class="sheet-label sheet-label--warm">今晚一分钟试做</text>
-          <text class="reader-body">{{selectedCard.tonightStep}}</text>
+        <view wx:if="{{selectedCard.tonightStep || selectedCard.next_title}}" class="journal-action-plate reader-action-plate">
+          <view class="journal-action-plate__copy">
+            <text class="reader-action-plate__title">{{selectedCard.next_title ? '下一步小练习 “' + selectedCard.next_title + '”' : '今晚一分钟试做'}}</text>
+            <text class="reader-action-plate__body">{{selectedCard.tonightStep || '先挑一个最轻的动作，给自己和孩子留三秒缓冲。'}}</text>
+          </view>
+          <journal-stamp text="约1分钟" size="sm" tone="celadon" />
         </view>
-
         <view class="sheet-cta">
-          <button
-            wx:if="{{selectedCard.next_id}}"
-            class="p3-btn p3-btn--primary"
-            data-next-id="{{selectedCard.next_id}}"
-            bindtap="openNextStepTarget"
-          >试试对应练习{{selectedCard.next_title ? '：' + selectedCard.next_title : ''}}</button>
-          <button
-            wx:if="{{!activePosterUrl || posterLoadError}}"
-            class="sheet-text-link"
-            disabled="{{exportingCard}}"
-            bindtap="exportKnowledgeCard"
-          >{{exportingCard ? '正在生成图片…' : '生成图片保存'}}</button>
+          <button wx:if="{{selectedCard.next_id}}" class="p3-btn p3-btn--primary" data-next-id="{{selectedCard.next_id}}" bindtap="openNextStepTarget">试试对应练习{{selectedCard.next_title ? '：' + selectedCard.next_title : ''}}</button>
+          <button wx:if="{{!activePosterUrl || posterLoadError}}" class="sheet-text-link" disabled="{{exportingCard}}" bindtap="exportKnowledgeCard">{{exportingCard ? '正在生成图片…' : '生成图片保存'}}</button>
         </view>
-
-        <!-- 文献依据默认折叠在精读页最底部 -->
         <view wx:if="{{selectedCard.evidencePlain || selectedCard.authorityText}}" class="reader-evidence">
-          <button
-            class="reader-evidence__toggle"
-            aria-expanded="{{evidenceExpanded}}"
-            bindtap="toggleEvidenceExpanded"
-          >
-            <text class="reader-evidence__title">研究依据与文献来源</text>
-            <text class="reader-evidence__state">{{evidenceExpanded ? '收起' : '展开查看'}}</text>
-          </button>
+          <button class="reader-evidence__toggle" aria-expanded="{{evidenceExpanded}}" bindtap="toggleEvidenceExpanded"><text class="reader-evidence__title">研究依据与文献来源</text><text class="reader-evidence__state">{{evidenceExpanded ? '收起' : '展开查看'}}</text></button>
           <view wx:if="{{evidenceExpanded}}" class="reader-evidence__body">
             <text wx:if="{{selectedCard.evidencePlain}}" class="sheet-muted-body">{{selectedCard.evidencePlain}}</text>
             <text wx:if="{{selectedCard.authorityText}}" class="sheet-ref">参考来源：{{selectedCard.authorityText}}</text>
           </view>
         </view>
+        <text class="journal-colophon reader-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
       </view>
-
-      <!-- 上一篇 / 下一篇连读导航 -->
       <view wx:if="{{visibleCards.length > 1}}" class="reader-nav" role="navigation" aria-label="知识卡连读切换">
-        <button
-          class="reader-nav__btn {{!hasPrevCard ? 'reader-nav__btn--disabled' : ''}}"
-          disabled="{{!hasPrevCard}}"
-          bindtap="openPrevCard"
-        >
-          <text class="reader-nav__kicker">上一篇</text>
-          <text class="reader-nav__title">{{prevCardTitle || '已是第一篇'}}</text>
-        </button>
-        <button
-          class="reader-nav__btn reader-nav__btn--next {{!hasNextCard ? 'reader-nav__btn--disabled' : ''}}"
-          disabled="{{!hasNextCard}}"
-          bindtap="openNextCard"
-        >
-          <text class="reader-nav__kicker">下一篇</text>
-          <text class="reader-nav__title">{{nextCardTitle || '已是最后一篇'}}</text>
-        </button>
+        <button class="reader-nav__btn {{!hasPrevCard ? 'reader-nav__btn--disabled' : ''}}" disabled="{{!hasPrevCard}}" bindtap="openPrevCard"><text class="reader-nav__kicker">上一篇</text><text class="reader-nav__title">{{prevCardTitle || '已是第一篇'}}</text></button>
+        <button class="reader-nav__btn reader-nav__btn--next {{!hasNextCard ? 'reader-nav__btn--disabled' : ''}}" disabled="{{!hasNextCard}}" bindtap="openNextCard"><text class="reader-nav__kicker">下一篇</text><text class="reader-nav__title">{{nextCardTitle || '已是最后一篇'}}</text></button>
       </view>
     </block>
-
     <block wx:else>
       <view class="cards-search-bar">
         <view class="cards-search">
           <p3-icon name="search" size="20" tone="muted" />
-          <input
-            class="cards-search__input"
-            type="text"
-            confirm-type="search"
-            aria-label="搜索家长知识卡关键词"
-            placeholder-class="p3-field__placeholder"
-            value="{{cardSearchQuery}}"
-            placeholder="搜关键词，如磨蹭、顶嘴、手机、发火"
-            bindinput="onCardSearchInput"
-          />
+          <input class="cards-search__input" type="text" confirm-type="search" aria-label="搜索家长知识卡关键词" placeholder-class="p3-field__placeholder" value="{{cardSearchQuery}}" placeholder="搜关键词，如磨蹭、顶嘴、手机、发火" bindinput="onCardSearchInput" />
           <button wx:if="{{cardSearchQuery}}" class="cards-search__clear" bindtap="clearCardSearch">清除</button>
         </view>
       </view>
-
       <scroll-view class="topic-tags" scroll-x enable-flex enhanced show-scrollbar="{{false}}" aria-label="按常见画面筛选知识卡">
         <view class="topic-tags__row" role="tablist">
-          <button
-            wx:for="{{clusterTabs}}"
-            wx:key="id"
-            class="topic-cluster-tab {{activeClusterId === item.id && !savedCardsOnly ? 'topic-cluster-tab--active' : ''}}"
-            role="tab"
-            aria-selected="{{activeClusterId === item.id && !savedCardsOnly}}"
-            data-cluster-id="{{item.id}}"
-            bindtap="selectClusterFilter"
-          >{{item.label}}</button>
-          <button
-            wx:if="{{savedCardIds.length > 0}}"
-            class="topic-cluster-tab {{savedCardsOnly ? 'topic-cluster-tab--active' : ''}}"
-            role="tab"
-            aria-selected="{{savedCardsOnly}}"
-            bindtap="toggleSavedCardsOnly"
-          >已收藏（{{savedCardIds.length}}）</button>
+          <button wx:for="{{clusterTabs}}" wx:key="id" class="topic-cluster-tab {{activeClusterId === item.id && !savedCardsOnly ? 'topic-cluster-tab--active' : ''}}" role="tab" aria-selected="{{activeClusterId === item.id && !savedCardsOnly}}" data-cluster-id="{{item.id}}" bindtap="selectClusterFilter">{{item.label}}</button>
+          <button wx:if="{{savedCardIds.length > 0}}" class="topic-cluster-tab {{savedCardsOnly ? 'topic-cluster-tab--active' : ''}}" role="tab" aria-selected="{{savedCardsOnly}}" bindtap="toggleSavedCardsOnly">已收藏（{{savedCardIds.length}}）</button>
         </view>
       </scroll-view>
-
       <view wx:if="{{visibleCards.length}}" class="topic-section">
         <p3-section-header title="家长知识卡画册" subtitle="共 {{visibleCards.length}} 篇{{readCardIds.length ? ' / 已读 ' + readCardIds.length + ' 篇' : ''}}" />
         <view class="cards-gallery" role="list">
-          <button
-            wx:for="{{visibleCards}}"
-            wx:key="id"
-            class="gallery-card"
-            role="listitem"
-            data-id="{{item.id}}"
-            bindtap="selectCard"
-          >
+          <button wx:for="{{visibleCards}}" wx:key="id" class="gallery-card" role="listitem" data-id="{{item.id}}" bindtap="selectCard">
             <view class="gallery-card__cover gallery-card__cover--{{item.coverTone}}">
-              <image
-                class="gallery-card__art"
-                src="{{item.coverArt}}"
-                mode="aspectFit"
-                aria-hidden="true"
-              />
+              <image class="gallery-card__art" src="{{item.coverArt}}" mode="aspectFit" aria-hidden="true" />
               <view class="gallery-card__top">
                 <text class="gallery-card__scene">{{item.scene}}</text>
                 <text wx:if="{{savedCardMap[item.id]}}" class="gallery-card__mark gallery-card__mark--saved">已藏</text>
@@ -318,10 +139,7 @@
             </view>
             <view class="gallery-card__body">
               <text class="gallery-card__title">{{item.title}}</text>
-              <view class="gallery-card__foot">
-                <text class="gallery-card__meta">{{item.categoryDisplay}}</text>
-                <p3-icon name="chevron-right" size="18" tone="muted" />
-              </view>
+              <view class="gallery-card__foot"><text class="gallery-card__meta">{{item.categoryDisplay}}</text><p3-icon name="chevron-right" size="18" tone="muted" /></view>
             </view>
           </button>
         </view>
@@ -330,182 +148,93 @@
     </block>
   </block>
 
-  <!-- 分栏二：陪伴故事 -->
   <block wx:elif="{{activeTab === 'stories'}}">
     <scroll-view class="topic-tags" scroll-x enhanced show-scrollbar="{{false}}" aria-label="故事主题">
       <view class="topic-tags__row">
-        <button
-          wx:for="{{storyTags}}"
-          wx:key="*this"
-          class="p3-chip {{activeStoryTag === item ? 'p3-chip--selected' : ''}}"
-          data-tag="{{item}}"
-          aria-pressed="{{activeStoryTag === item}}"
-          bindtap="selectTag"
-        >{{item}}</button>
+        <button wx:for="{{storyTags}}" wx:key="*this" class="p3-chip {{activeStoryTag === item ? 'p3-chip--selected' : ''}}" data-tag="{{item}}" aria-pressed="{{activeStoryTag === item}}" bindtap="selectTag">{{item}}</button>
       </view>
     </scroll-view>
-
     <view wx:if="{{visibleStories.length}}" class="topic-section">
       <p3-section-header title="陪伴故事" subtitle="共 {{visibleStories.length}} 篇" />
-      <view class="p3-group p3-group--course">
-        <button
-          wx:for="{{visibleStories}}"
-          wx:key="id"
-          class="topic-row {{selectedStory && selectedStory.id === item.id ? 'topic-row--active' : ''}}"
-          data-id="{{item.id}}"
-          aria-pressed="{{selectedStory && selectedStory.id === item.id}}"
-          bindtap="selectStory"
-        >
+      <view class="journal-slip story-archive-slip">
+        <button wx:for="{{visibleStories}}" wx:key="id" class="topic-row {{selectedStory && selectedStory.id === item.id ? 'topic-row--active' : ''}}" data-id="{{item.id}}" aria-pressed="{{selectedStory && selectedStory.id === item.id}}" bindtap="selectStory">
           <view wx:if="{{selectedStory && selectedStory.id === item.id}}" class="topic-current">
-            <text class="p3-item-title">{{item.title}}</text>
-            <text class="topic-current__meta">{{item.tag}}｜{{item.readTime}}｜{{item.sourceLabel}}</text>
-            <text class="p3-body-compact">{{item.summary}}</text>
+            <view class="topic-current__head"><text class="journal-pill journal-pill--celadon">当前精读</text><text class="topic-current__meta">{{item.tag}} | {{item.readTime}}</text></view>
+            <text class="topic-current__title">{{item.title}}</text>
+            <view class="journal-slip__divider" aria-hidden="true"></view>
+            <text class="topic-current__summary">{{item.summary}}</text>
           </view>
-          <p3-course-row
-            wx:else
-            title="{{item.title}}"
-            scene="{{item.scene}}"
-            meta="{{item.tag}}｜{{item.readTime}}"
-            show-divider="{{index < visibleStories.length - 1 && (!selectedStory || visibleStories[index + 1].id !== selectedStory.id)}}"
-          />
+          <p3-course-row wx:else title="{{item.title}}" scene="{{item.scene}}" meta="{{item.tag}}｜{{item.readTime}}" show-divider="{{index < visibleStories.length - 1 && (!selectedStory || visibleStories[index + 1].id !== selectedStory.id)}}" />
         </button>
       </view>
     </view>
-
-    <view wx:if="{{selectedStory}}" class="p3-card topic-breakdown">
-      <view class="sheet-head">
-        <text class="sheet-scene">{{selectedStory.tag}}｜{{selectedStory.readTime}}｜{{selectedStory.sourceLabel}}</text>
-        <text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedStory.title}}</text>
+    <view wx:if="{{selectedStory}}" class="journal-slip topic-breakdown">
+      <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">{{selectedStory.tag}} | {{selectedStory.readTime}} | {{selectedStory.sourceLabel}}</text></view>
+      <view class="reader-title-block"><text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedStory.title}}</text></view>
+      <view wx:if="{{selectedStory.situation}}" class="sheet-plain-block"><text class="sheet-sub-label">当时发生了什么</text><text class="sheet-body">{{selectedStory.situation}}</text></view>
+      <view wx:if="{{selectedStory.usualResponse || selectedStory.supportiveResponse}}" class="journal-slip reader-compare-slip">
+        <view wx:if="{{selectedStory.usualResponse}}" class="reader-compare__row"><text class="journal-pill journal-pill--clay">常见回应</text><text class="reader-compare__text reader-compare__text--muted">{{selectedStory.usualResponse}}</text></view>
+        <view wx:if="{{selectedStory.usualResponse && selectedStory.supportiveResponse}}" class="journal-slip__divider" aria-hidden="true"></view>
+        <view wx:if="{{selectedStory.supportiveResponse}}" class="reader-compare__row"><text class="journal-pill journal-pill--celadon">换种说法</text><text class="reader-compare__text reader-compare__text--strong">{{selectedStory.supportiveResponse}}</text></view>
       </view>
-
-      <view wx:if="{{selectedStory.situation}}" class="sheet-plain-block">
-        <text class="sheet-sub-label">当时发生了什么</text>
-        <text class="sheet-body">{{selectedStory.situation}}</text>
-      </view>
-
-      <view wx:if="{{selectedStory.usualResponse}}" class="sheet-section">
-        <text class="sheet-label sheet-label--warm">常见回应</text>
-        <text class="sheet-muted-body">{{selectedStory.usualResponse}}</text>
-      </view>
-
-      <view wx:if="{{selectedStory.supportiveResponse}}" class="sheet-whisper">
-        <text class="sheet-label">可以换一种说法</text>
-        <text class="sheet-whisper__quote">{{selectedStory.supportiveResponse}}</text>
-      </view>
-
-      <view wx:if="{{selectedStory.insight}}" class="sheet-section">
-        <text class="sheet-label">之后的变化</text>
-        <text class="sheet-body">{{selectedStory.insight}}</text>
-      </view>
-
-      <button
-        wx:if="{{selectedStory.next_id}}"
-        class="p3-btn p3-btn--primary"
-        data-next-id="{{selectedStory.next_id}}"
-        bindtap="openNextStepTarget"
-      >查看关联练习{{selectedStory.next_title ? '：' + selectedStory.next_title : ''}}</button>
+      <view wx:if="{{selectedStory.insight}}" class="journal-action-plate story-insight-plate"><view class="journal-action-plate__copy"><text class="reader-action-plate__title">之后的变化</text><text class="reader-action-plate__body">{{selectedStory.insight}}</text></view></view>
+      <button wx:if="{{selectedStory.next_id}}" class="p3-btn p3-btn--primary" data-next-id="{{selectedStory.next_id}}" bindtap="openNextStepTarget">查看关联练习{{selectedStory.next_title ? '：' + selectedStory.next_title : ''}}</button>
     </view>
     <page-state wx:else kind="empty" title="暂无陪伴故事" description="内容发布后会显示在这里。" />
-
     <next-step-card wx:if="{{nextSteps.length}}" items="{{nextSteps}}" />
   </block>
-
-  <!-- 分栏三：说法速查与急话换法翻卡 -->
   <block wx:else>
     <scroll-view class="topic-tags" scroll-x enhanced show-scrollbar="{{false}}" aria-label="说法场景筛选">
       <view class="topic-tags__row">
-        <button
-          wx:for="{{phraseScenes}}"
-          wx:key="*this"
-          class="p3-chip {{activePhraseScene === item ? 'p3-chip--selected' : ''}}"
-          data-tag="{{item}}"
-          aria-pressed="{{activePhraseScene === item}}"
-          bindtap="selectTag"
-        >{{item}}</button>
+        <button wx:for="{{phraseScenes}}" wx:key="*this" class="p3-chip {{activePhraseScene === item ? 'p3-chip--selected' : ''}}" data-tag="{{item}}" aria-pressed="{{activePhraseScene === item}}" bindtap="selectTag">{{item}}</button>
       </view>
     </scroll-view>
-
-    <!-- 场景书眉导语 + 开口前定调轻笺 -->
     <view class="phrase-epigraph">
-      <view class="phrase-epigraph__head">
-        <text class="phrase-epigraph__title" role="heading" aria-level="2">{{activePhraseScene}}说法速查</text>
-        <text class="phrase-epigraph__count">共 {{scenePhraseTotal}} 句温和说法</text>
-      </view>
-      <view wx:if="{{currentSceneMeta && currentSceneMeta.action_tip}}" class="phrase-tip-card">
-        <text class="phrase-tip-card__kicker">开口前先定调</text>
+      <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">说法速查 | {{activePhraseScene}}</text><text class="phrase-epigraph__count">共 {{scenePhraseTotal}} 句</text></view>
+      <view class="phrase-epigraph__head"><text class="phrase-epigraph__title" role="heading" aria-level="2">{{activePhraseScene}}说法速查</text></view>
+      <view wx:if="{{currentSceneMeta && currentSceneMeta.action_tip}}" class="journal-slip phrase-tip-card">
+        <view class="phrase-tip-card__head"><text class="journal-pill journal-pill--celadon">开口前定调</text></view>
         <text class="phrase-tip-card__body">{{currentSceneMeta.action_tip}}</text>
       </view>
     </view>
-
-    <!-- 卡 1：急话换法翻卡（正面急躁脱口版 / 点卡片翻转至稳住重说版） -->
-    <view wx:if="{{currentSwap}}" class="p3-card phrase-card">
+    <view wx:if="{{currentSwap}}" class="journal-slip phrase-card">
       <view class="sheet-row-head">
-        <view class="phrase-card__title-row">
-          <text class="phrase-card__title">急话换法</text>
-          <text class="sheet-pill sheet-pill--celadon">{{currentSwap.isCustom ? '我的翻卡' : '示例'}}</text>
-        </view>
+        <view class="phrase-card__title-row"><text class="phrase-card__title">急话换法</text><text class="sheet-pill sheet-pill--celadon">{{currentSwap.isCustom ? '我的翻卡' : '示例'}}</text></view>
         <text class="sheet-counter">{{swapIndexDisplay}} / {{swapTotalDisplay}}</text>
       </view>
-
-      <button
-        class="swap-flip-box {{swapFlipped ? 'swap-flip-box--back' : ''}} {{swapFlipping ? 'swap-flip-box--flipping' : ''}}"
-        aria-pressed="{{swapFlipped}}"
-        aria-label="{{swapFlipped ? '已翻转至稳住说法，点此翻回原话' : '平时容易冲出口的话，点此翻看稳住说法'}}"
-        bindtap="toggleSwapFlip"
-      >
+      <button class="swap-flip-box {{swapFlipped ? 'swap-flip-box--back' : ''}} {{swapFlipping ? 'swap-flip-box--flipping' : ''}}" aria-pressed="{{swapFlipped}}" aria-label="{{swapFlipped ? '已翻转至稳住说法，点此翻回原话' : '平时容易冲出口的话，点此翻看稳住说法'}}" bindtap="toggleSwapFlip">
         <block wx:if="{{!swapFlipped}}">
           <view class="swap-raw-box">
-            <text class="swap-tag swap-tag--raw">冲口而出的急话</text>
+            <view class="swap-badge-row"><text class="journal-pill journal-pill--clay">少说</text><text class="swap-tag swap-tag--raw">冲口而出的急话</text></view>
             <text class="swap-raw">{{currentSwap.raw_phrase}}</text>
           </view>
-          <view class="swap-pause" aria-hidden="true">
-            <view class="swap-pause__line"></view>
-            <text class="swap-pause__label">停三秒，点这里看换法</text>
-            <view class="swap-pause__line"></view>
-          </view>
+          <view class="swap-pause" aria-hidden="true"><view class="swap-pause__line"></view><text class="swap-pause__label">停三秒，点这里看换法</text><view class="swap-pause__line"></view></view>
         </block>
         <block wx:else>
-          <view class="swap-good-box">
-            <text class="swap-tag swap-tag--good">可以换成的这一句</text>
-            <text class="swap-good">{{currentSwap.better_phrase}}</text>
-            <text wx:if="{{currentSwap.child_reaction}}" class="p3-meta">孩子常听到的感受：{{currentSwap.child_reaction}}</text>
+          <view class="swap-good-head">
+            <view class="swap-good-box">
+              <view class="swap-badge-row"><text class="journal-pill journal-pill--celadon">换说</text><text class="swap-tag swap-tag--good">可以换成的这一句</text></view>
+              <text class="swap-good">{{currentSwap.better_phrase}}</text>
+            </view>
+            <journal-stamp text="试一句" size="sm" tone="celadon" />
           </view>
-          <view class="swap-pause" aria-hidden="true">
-            <view class="swap-pause__line"></view>
-            <text class="swap-pause__label">点这里翻回正面</text>
-            <view class="swap-pause__line"></view>
-          </view>
+          <view wx:if="{{currentSwap.child_reaction}}" class="journal-slip__divider" aria-hidden="true"></view>
+          <text wx:if="{{currentSwap.child_reaction}}" class="swap-reaction">孩子常听到的感受：{{currentSwap.child_reaction}}</text>
+          <view class="swap-pause" aria-hidden="true"><view class="swap-pause__line swap-pause__line--celadon"></view><text class="swap-pause__label">点这里翻回正面</text><view class="swap-pause__line swap-pause__line--celadon"></view></view>
         </block>
       </button>
-
-      <view wx:if="{{swapSpeaking && swapSubtitle}}" class="swap-caption" role="status" aria-live="polite">
-        <text class="swap-caption__label">{{currentSwap.audio_url ? '音频与字幕跟读' : '逐句字幕跟读'}}</text>
-        <text class="swap-caption__text">{{swapSubtitle}}</text>
-      </view>
-
-      <!-- 底栏拆为主操作行 + 辅助轻行 + 发丝线置底「对应练习」 -->
+      <view wx:if="{{swapSpeaking && swapSubtitle}}" class="swap-caption" role="status" aria-live="polite"><text class="swap-caption__label">{{currentSwap.audio_url ? '音频与字幕跟读' : '逐句字幕跟读'}}</text><text class="swap-caption__text">{{swapSubtitle}}</text></view>
       <view class="swap-foot">
         <view class="swap-foot-primary">
           <button wx:if="{{sceneSwaps.length > 1}}" class="phrase-pill-btn swap-foot-primary__btn" bindtap="nextSwap">换一组说法</button>
-          <button
-            class="phrase-pill-btn swap-foot-primary__btn {{currentSwapSaved ? 'phrase-pill-btn--saved' : ''}}"
-            aria-pressed="{{currentSwapSaved}}"
-            bindtap="saveCurrentSwapTonight"
-          >{{currentSwapSaved ? '已收藏今晚试' : '收藏今晚试一句'}}</button>
+          <button class="phrase-pill-btn swap-foot-primary__btn {{currentSwapSaved ? 'phrase-pill-btn--saved' : ''}}" aria-pressed="{{currentSwapSaved}}" bindtap="saveCurrentSwapTonight">{{currentSwapSaved ? '已收藏今晚试' : '收藏今晚试一句'}}</button>
         </view>
         <view class="swap-foot-secondary">
           <button class="sheet-inline-link" bindtap="toggleSwapReadAlong">{{swapSpeaking ? '停止跟读' : (currentSwap.audio_url ? '听音跟读' : '字幕跟读')}}</button>
           <button wx:if="{{currentSwap.isCustom}}" class="custom-swap-delete" bindtap="deleteCurrentCustomSwap">删除这张自建卡</button>
         </view>
         <view wx:if="{{currentSwap.card_ids && currentSwap.card_ids.length}}" class="swap-foot-practice">
-          <button
-            class="swap-foot-practice__btn"
-            data-card-id="{{currentSwap.card_ids[0]}}"
-            bindtap="openCardById"
-          >
-            <text>对应练习</text>
-            <p3-icon name="chevron-right" size="18" tone="muted" />
-          </button>
+          <button class="swap-foot-practice__btn" data-card-id="{{currentSwap.card_ids[0]}}" bindtap="openCardById"><text>对应练习</text><p3-icon name="chevron-right" size="18" tone="muted" /></button>
         </view>
       </view>
     </view>
@@ -532,99 +261,38 @@
     </view>
 
     <!-- 卡 2：孩子顶嘴或冷脸时，顺手接住 -->
-    <view wx:if="{{currentSceneMeta && currentSceneMeta.reply_guides && currentSceneMeta.reply_guides.length}}" class="p3-card phrase-card">
-      <view class="phrase-card__head-stack">
-        <text class="phrase-card__title">孩子顶嘴或冷脸时，顺手接住</text>
-        <text class="phrase-card__sub">先接住情绪，不顺着火药继续顶</text>
-      </view>
+    <view wx:if="{{currentSceneMeta && currentSceneMeta.reply_guides && currentSceneMeta.reply_guides.length}}" class="journal-slip phrase-card">
+      <view class="phrase-card__head-stack"><text class="phrase-card__title">孩子顶嘴或冷脸时，顺手接住</text><text class="phrase-card__sub">先接住情绪，不顺着火药继续顶</text></view>
       <view class="reply-list">
-        <view
-          wx:for="{{currentSceneMeta.reply_guides}}"
-          wx:key="trigger"
-          class="reply-unit"
-        >
+        <view wx:for="{{currentSceneMeta.reply_guides}}" wx:key="trigger" class="reply-unit">
           <text class="reply-unit__trigger">{{item.trigger}}</text>
-          <view class="reply-unit__pad">
-            <text class="reply-unit__reply">{{item.reply}}</text>
-          </view>
+          <view class="reply-unit__pad"><text class="reply-unit__reply">{{item.reply}}</text></view>
         </view>
       </view>
     </view>
-
-    <!-- 卡 3：顺口温和说法 -->
-    <view wx:if="{{visibleScenePhrases.length}}" class="p3-card phrase-card">
-      <view class="sheet-row-head">
-        <text class="phrase-card__title">顺口温和说法</text>
-        <text class="sheet-counter">可点右侧复制</text>
-      </view>
-
+    <view wx:if="{{visibleScenePhrases.length}}" class="journal-slip phrase-card">
+      <view class="sheet-row-head"><text class="phrase-card__title">顺口温和说法</text><text class="sheet-counter">可点右侧复制</text></view>
       <view wx:if="{{phraseGroups.length > 2}}" class="phrase-group-chips">
-        <button
-          wx:for="{{phraseGroups}}"
-          wx:key="*this"
-          class="phrase-group-chip {{activePhraseGroup === item ? 'phrase-group-chip--active' : ''}}"
-          data-group="{{item}}"
-          aria-pressed="{{activePhraseGroup === item}}"
-          bindtap="selectPhraseGroup"
-        >{{item}}</button>
+        <button wx:for="{{phraseGroups}}" wx:key="*this" class="phrase-group-chip {{activePhraseGroup === item ? 'phrase-group-chip--active' : ''}}" data-group="{{item}}" aria-pressed="{{activePhraseGroup === item}}" bindtap="selectPhraseGroup">{{item}}</button>
       </view>
-
       <view class="phrase-list">
-        <view
-          wx:for="{{visibleScenePhrases}}"
-          wx:key="id"
-          class="phrase-item {{index > 0 ? 'phrase-item--divided' : ''}}"
-        >
-          <view class="phrase-item__top">
-            <text class="phrase-item__group">{{item.group}}</text>
-            <button
-              class="phrase-copy-btn"
-              data-text="{{item.text}}"
-              bindtap="copyPhrase"
-            >复制</button>
-          </view>
+        <view wx:for="{{visibleScenePhrases}}" wx:key="id" class="phrase-item {{index > 0 ? 'phrase-item--divided' : ''}}">
+          <view class="phrase-item__top"><text class="phrase-item__group">{{item.group}}</text><button class="phrase-copy-btn" data-text="{{item.text}}" bindtap="copyPhrase">复制</button></view>
           <text class="phrase-item__text">{{item.text}}</text>
         </view>
       </view>
-
-      <button
-        wx:if="{{hiddenPhraseCount > 0 || showAllScenePhrases}}"
-        class="phrase-expand-btn"
-        bindtap="toggleExpandPhrases"
-      >{{showAllScenePhrases ? '收起部分说法' : '展开其余 ' + hiddenPhraseCount + ' 句温和说法'}}</button>
+      <button wx:if="{{hiddenPhraseCount > 0 || showAllScenePhrases}}" class="phrase-expand-btn" bindtap="toggleExpandPhrases">{{showAllScenePhrases ? '收起部分说法' : '展开其余 ' + hiddenPhraseCount + ' 句温和说法'}}</button>
     </view>
-
-    <!-- 其他家长的心里话 -->
-    <view wx:if="{{currentVoice}}" class="voice-parchment-card">
-      <view class="sheet-row-head">
-        <text class="voice-parchment-card__title">其他家长的心里话</text>
-        <text class="voice-parchment-card__pill">{{currentVoice.source_label}}</text>
-      </view>
-
+    <view wx:if="{{currentVoice}}" class="journal-slip voice-parchment-card">
+      <view class="sheet-row-head"><text class="voice-parchment-card__title">其他家长的心里话</text><text class="voice-parchment-card__pill">{{currentVoice.source_label}}</text></view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <text class="voice-parchment-card__quote">{{currentVoice.quote}}</text>
-
       <view class="phrase-card__foot">
         <button wx:if="{{sceneVoices.length > 1}}" class="voice-pill-btn" bindtap="nextVoice">再听一条（{{voiceIndex + 1}}/{{sceneVoices.length}}）</button>
-        <button
-          wx:if="{{currentVoice.card_ids && currentVoice.card_ids.length}}"
-          class="voice-inline-link"
-          data-card-id="{{currentVoice.card_ids[0]}}"
-          bindtap="openCardById"
-        >
-          <text>对应练习</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </button>
+        <button wx:if="{{currentVoice.card_ids && currentVoice.card_ids.length}}" class="voice-inline-link" data-card-id="{{currentVoice.card_ids[0]}}" bindtap="openCardById"><text>对应练习</text><p3-icon name="chevron-right" size="18" tone="muted" /></button>
       </view>
     </view>
   </block>
-
-  <text wx:if="{{activeTab !== 'topic'}}" class="p3-footnote hot-topics-footnote">{{(activeTab === 'phrases' && phraseBoundary) || boundaryNotice || '这些内容只用于自我观察和陪伴练习，不替代医学诊断或心理治疗。'}}</text>
-
-  <canvas
-    type="2d"
-    id="knowledgeCardShareCanvas"
-    class="topic-share-canvas"
-    style="width:640px;height:{{shareCanvasHeight}}px;"
-    aria-hidden="true"
-  ></canvas>
+  <text wx:if="{{activeTab !== 'topic' && !(activeTab === 'cards' && cardReaderOpen)}}" class="journal-colophon hot-topics-footnote">{{(activeTab === 'phrases' && phraseBoundary) || boundaryNotice || '这些内容只用于自我观察和陪伴练习，不替代医学诊断或心理治疗。'}}</text>
+  <canvas type="2d" id="knowledgeCardShareCanvas" class="topic-share-canvas" style="width:640px;height:{{shareCanvasHeight}}px;" aria-hidden="true"></canvas>
 </view>
