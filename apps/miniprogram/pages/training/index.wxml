@@ -1,28 +1,57 @@
 <view class="training-page" role="main" aria-label="练习">
+  <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
   <p3-tab-hero title="练习" subtitle="按眼下场景挑一张，每天一小步" />
 
   <view class="training-content">
-    <!-- 顶部轻工具入口瓷砖（替代伪分段开关） -->
+    <!-- 顶部 2×2 常驻轻工具入口瓷砖（个人计划 / 专项陪伴 / 测一测 / 记一件事） -->
     <view class="training-tools" role="navigation" aria-label="练习工具入口">
       <button class="training-tool-tile" bindtap="openPersonalizedPlan">
-        <view class="training-tool-tile__icon">
-          <p3-icon name="calendar" size="20" tone="ink" />
+        <view class="training-tool-tile__inner">
+          <view class="training-tool-tile__icon" aria-hidden="true">
+            <p3-icon name="calendar" size="20" tone="ink" />
+          </view>
+          <view class="training-tool-tile__copy">
+            <text class="training-tool-tile__title">个人计划</text>
+            <text class="training-tool-tile__sub">按周排节奏</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
         </view>
-        <view class="training-tool-tile__copy">
-          <text class="training-tool-tile__title">个人计划</text>
-          <text class="training-tool-tile__sub">按周排开轻节奏</text>
-        </view>
-        <p3-icon name="chevron-right" size="18" tone="muted" />
       </button>
       <button class="training-tool-tile" bindtap="openProgramList">
-        <view class="training-tool-tile__icon training-tool-tile__icon--celadon">
-          <p3-icon name="compass" size="20" tone="primary" />
+        <view class="training-tool-tile__inner">
+          <view class="training-tool-tile__icon training-tool-tile__icon--celadon" aria-hidden="true">
+            <p3-icon name="compass" size="20" tone="primary" />
+          </view>
+          <view class="training-tool-tile__copy">
+            <text class="training-tool-tile__title">专项陪伴</text>
+            <text class="training-tool-tile__sub">主题小步走</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
         </view>
-        <view class="training-tool-tile__copy">
-          <text class="training-tool-tile__title">专项陪伴</text>
-          <text class="training-tool-tile__sub">系统主题小步走</text>
+      </button>
+      <button class="training-tool-tile" bindtap="openAssessment">
+        <view class="training-tool-tile__inner">
+          <view class="training-tool-tile__icon training-tool-tile__icon--celadon" aria-hidden="true">
+            <p3-icon name="book" size="20" tone="primary" />
+          </view>
+          <view class="training-tool-tile__copy">
+            <text class="training-tool-tile__title">测一测</text>
+            <text class="training-tool-tile__sub">入门自评</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
         </view>
-        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </button>
+      <button class="training-tool-tile" bindtap="openDiaryForm">
+        <view class="training-tool-tile__inner">
+          <view class="training-tool-tile__icon" aria-hidden="true">
+            <p3-icon name="pen" size="20" tone="primary" />
+          </view>
+          <view class="training-tool-tile__copy">
+            <text class="training-tool-tile__title">记一件事</text>
+            <text class="training-tool-tile__sub">写下获回信</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
       </button>
     </view>
 
@@ -82,21 +111,23 @@
           <image class="training-feature-card__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
           <text class="training-feature-card__tag">手账画册</text>
           <text class="training-feature-card__title">家长知识卡画册</text>
-          <text class="training-feature-card__desc">64 篇常见疑问与双版海报</text>
+          <text class="training-feature-card__desc">64 篇疑问与双版海报</text>
         </button>
       </view>
 
       <!-- 单源直达入口卡：跳入 hot-topics 说法翻卡页，不再在练习页重复铺 250 句 -->
       <button class="training-phrase-entry" bindtap="openPhraseFlipLibrary">
-        <view class="training-phrase-entry__icon">
-          <p3-icon name="message" size="20" tone="primary" />
+        <view class="training-phrase-entry__inner">
+          <view class="training-phrase-entry__icon" aria-hidden="true">
+            <p3-icon name="message" size="20" tone="primary" />
+          </view>
+          <view class="training-phrase-entry__copy">
+            <text class="training-phrase-entry__title">说法速查与急话换法</text>
+            <text class="training-phrase-entry__desc">嘴边不知怎么开口时，直接翻 3D 换法卡或自建气话卡</text>
+          </view>
+          <text class="training-phrase-entry__cta">去翻卡</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
         </view>
-        <view class="training-phrase-entry__copy">
-          <text class="training-phrase-entry__title">说法速查与急话换法</text>
-          <text class="training-phrase-entry__desc">嘴边不知怎么开口时，直接翻 3D 换法卡或自建气话卡</text>
-        </view>
-        <text class="training-phrase-entry__cta">去翻卡</text>
-        <p3-icon name="chevron-right" size="18" tone="muted" />
       </button>
     </view>
 

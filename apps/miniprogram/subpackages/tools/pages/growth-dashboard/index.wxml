@@ -128,6 +128,7 @@
           <button class="growth-next-strip__primary" bindtap="startDiary">记一件小事</button>
           <button class="growth-next-strip__secondary" bindtap="openTraining">去练习</button>
         </view>
+        <button class="growth-next-strip__goal" bindtap="openGoalSetting">设定陪伴目标</button>
       </view>
 
       <view class="growth-section">

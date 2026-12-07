@@ -76,6 +76,9 @@
       >
         <p3-group-row icon="leaf" title="{{item.title}}" subtitle="{{item.rowSubtitle}}" />
       </button>
+      <button class="feedback-row" aria-label="想请老师再看看？去人工支持留言" bindtap="openSupervision">
+        <p3-group-row icon="message" title="想请老师再看看？去人工支持留言" subtitle="可附上本次记录，查看老师回复进度" />
+      </button>
       <button class="feedback-row" aria-label="担心撑不住时，查看紧急求助安全指引" bindtap="openEmergencyGuide">
         <p3-group-row icon="phone" icon-tone="warm" title="担心撑不住时" subtitle="查看紧急求助安全指引，按情况一键拨打官方热线" show-divider="{{false}}" />
       </button>

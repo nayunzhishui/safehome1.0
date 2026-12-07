@@ -7,6 +7,7 @@ const DEFAULT_VISIBLE_MICRO_CARDS = 4;
 
 const { createSafeHomeApi } = require("../../services/api");
 const { getAuthUser, isLoggedIn } = require("../../utils/authGuard");
+const { navMetrics } = require("../../utils/nav-metrics");
 const { groupTrainingLibrary } = require("../../utils/training-library");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
@@ -188,6 +189,8 @@ function planDays(days, completed) {
 
 Page({
   data: {
+    statusBarHeight: 44,
+    scrolled: false,
     latestRecommendation: null,
     recommendationReasonOpen: false,
     threeDayPlan: null,
@@ -206,6 +209,14 @@ Page({
 
   onLoad() {
     this._disposed = false;
+    this.setData({ statusBarHeight: Math.round(navMetrics().statusBar) });
+  },
+
+  onPageScroll(event) {
+    const next = Boolean(event && Number(event.scrollTop) > 12);
+    if (next !== this.data.scrolled) {
+      this.setData({ scrolled: next });
+    }
   },
 
   applyMicroCardFilter(clusterId, query, expanded) {
@@ -433,6 +444,10 @@ Page({
 
   openAssessment() {
     navigateSafe("/pages/assessment/index");
+  },
+
+  openDiaryForm() {
+    navigateSafe("/pages/diary-form/index");
   },
 
   openPerfectionismWorkshop() {

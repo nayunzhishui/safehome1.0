@@ -1,4 +1,5 @@
 <view class="profile-page" role="main" aria-label="档案">
+  <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
   <view class="profile-hero" style="height: {{hero.height}}px;">
     <view wx:if="{{hero.offset > 0}}" class="profile-hero__sky" style="height: {{hero.offset}}px;" aria-hidden="true"></view>
     <image class="profile-hero__art" src="/assets/art/tab-hero.svg" style="top: {{hero.offset}}px;" aria-hidden="true" />
@@ -75,7 +76,7 @@
 
     <!-- 我的记录与档案（提至模式图谱紧下方） / 紧急现实帮助 / 设置与说明 -->
     <view wx:for="{{entryGroups}}" wx:for-item="group" wx:key="key" class="profile-section">
-      <p3-section-header title="{{group.title}}" subtitle="{{group.subtitle}}" />
+      <p3-section-header title="{{group.title}}" subtitle="{{group.subtitle || ''}}" />
       <view class="p3-group {{group.tone === 'warm' ? 'p3-group--warm' : ''}}">
         <button
           wx:for="{{group.entries}}"

@@ -83,6 +83,7 @@
           bindtap="openSingleCard"
         >开始这张练习</button>
       </view>
+      <button class="p3-btn p3-btn--secondary" bindtap="openGoalSetting">设定或调整陪伴目标</button>
     </view>
 
     <view wx:if="{{!commerceSuppressed}}" class="plan-review-section">
@@ -204,6 +205,8 @@
         </view>
       </view>
     </view>
+
+    <button class="p3-btn p3-btn--secondary" bindtap="openGoalSetting">设定或调整陪伴目标</button>
 
     <!-- 3. 专属推荐方案（未测评置顶「去测一测」引导卡；已练卡片补等宽「已练 N 次」徽章） -->
     <page-state wx:if="{{loading}}" kind="loading" title="正在读取训练方案" />

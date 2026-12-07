@@ -72,8 +72,14 @@ const RECORD_ENTRIES = [
   { title: "情绪日记记录", subtitle: "翻看已保存的情绪与事件记录", url: "/pages/diary-history/index", icon: "pen", private: true },
   { title: "练习记录", subtitle: "查看已完成的放松与稳态练习", url: "/subpackages/tools/pages/training-history/index", icon: "leaf", private: true },
   { title: "测评记录", subtitle: "查看全部支持性自评记录", url: "/subpackages/tools/pages/assessment-history/index", icon: "book", private: true },
+  { title: "陪伴目标", subtitle: "设定阶段轻目标与情境提醒", url: "/subpackages/tools/pages/goal-setting/index", icon: "check", private: true },
   { title: "我的成长档案", subtitle: "分别查看记录、温度计与测评线索", url: "/subpackages/tools/pages/growth-dashboard/index", icon: "clock", private: true },
   { title: "消息通知", subtitle: "查看系统提醒与历史通知", url: "/subpackages/tools/pages/messages/index", icon: "bell", isMessages: true, private: true },
+];
+
+const SUPPORT_ENTRIES = [
+  { title: "人工支持", subtitle: "给老师留言补充，查看回复进度", url: "/subpackages/staff/pages/supervision/index", icon: "message", private: true },
+  { title: "把眼前的事理一理", subtitle: "基于已审核资料整理温和第一步", url: "/subpackages/staff/pages/support-assistant/index", icon: "info", private: true },
 ];
 
 const SAFETY_ENTRIES = [
@@ -90,7 +96,8 @@ const SETTINGS_ENTRIES = [
 ];
 
 const ENTRY_GROUPS = [
-  { key: "recordEntries", title: "我的记录与档案", entries: RECORD_ENTRIES, showSubtitles: true },
+  { key: "recordEntries", title: "我的记录与档案", subtitle: "", entries: RECORD_ENTRIES, showSubtitles: true },
+  { key: "supportEntries", title: "支持与陪伴", subtitle: "自助练习之外，可给老师留言或整理眼前的事", entries: SUPPORT_ENTRIES, showSubtitles: true },
   {
     key: "safetyEntries",
     title: "紧急时先找现实帮助",
@@ -99,7 +106,7 @@ const ENTRY_GROUPS = [
     tone: "warm",
     showSubtitles: true,
   },
-  { key: "settingsEntries", title: "设置与说明", entries: SETTINGS_ENTRIES, showSubtitles: false },
+  { key: "settingsEntries", title: "设置与说明", subtitle: "", entries: SETTINGS_ENTRIES, showSubtitles: false },
 ];
 
 function heroLayout() {
@@ -167,6 +174,8 @@ const DEFAULT_USER = {
 Page({
   data: {
     hero: { offset: 0, top: 96, height: 196 },
+    statusBarHeight: 44,
+    scrolled: false,
     user: DEFAULT_USER,
     loggedIn: false,
     isStaff: false,
@@ -187,7 +196,18 @@ Page({
 
   onLoad() {
     this._consentDisposed = false;
-    this.setData({ hero: heroLayout() });
+    const nav = navMetrics();
+    this.setData({
+      hero: heroLayout(),
+      statusBarHeight: Math.round(nav.statusBar),
+    });
+  },
+
+  onPageScroll(event) {
+    const next = Boolean(event && Number(event.scrollTop) > 12);
+    if (next !== this.data.scrolled) {
+      this.setData({ scrolled: next });
+    }
   },
 
   onShow() {

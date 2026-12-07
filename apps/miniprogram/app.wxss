@@ -51,6 +51,7 @@ page {
   --experience-font-title: 44rpx;
 
   --p3-paper: var(--experience-canvas);
+  --p3-bg: var(--p3-paper);
   --p3-surface: var(--experience-surface);
   --p3-hairline: var(--experience-line);
   --p3-ink: var(--experience-ink);
@@ -1143,4 +1144,15 @@ input {
   align-items: center;
   color: var(--p3-muted);
   font-size: 28rpx;
+}
+
+/* 自定义导航页滚动顶栏遮罩：仅在 scrollTop > 12 时挂载，避免内容穿过状态栏 */
+.p3-status-scrim {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 20;
+  background: var(--p3-bg);
+  pointer-events: none;
 }

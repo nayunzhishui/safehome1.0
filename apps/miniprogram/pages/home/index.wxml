@@ -1,4 +1,5 @@
 <view class="home-page" role="main" aria-label="此刻">
+  <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
   <view class="home-head" style="padding-top: {{heroTop}}px;">
     <image class="home-head__art" src="/assets/art/home-hero.svg" mode="aspectFill" aria-hidden="true" />
     <view class="home-head__inner">
@@ -110,11 +111,35 @@
       bind:action="retryHomeData"
     />
 
-    <view class="home-footer">
+    <view class="home-tools" role="navigation" aria-label="日常小工具">
+      <p3-section-header title="日常小工具" subtitle="随时直达，按自己的节奏记一笔或看走势" />
+      <view class="home-tools__grid">
+        <button
+          wx:for="{{dailyTools}}"
+          wx:key="id"
+          class="home-tool"
+          aria-label="{{item.title}}，{{item.subtitle}}"
+          data-url="{{item.url}}"
+          bindtap="openDailyTool"
+        >
+          <view class="home-tool__inner">
+            <view class="home-tool__icon" aria-hidden="true">
+              <p3-icon name="{{item.icon}}" size="20" tone="primary" />
+            </view>
+            <view class="home-tool__copy">
+              <text class="home-tool__title">{{item.title}}</text>
+              <text class="home-tool__sub">{{item.subtitle}}</text>
+            </view>
+          </view>
+        </button>
+      </view>
       <view class="home-explore">
-        <text class="home-explore__text">想细记情绪、翻气话卡或松动完美？</text>
+        <text class="home-explore__text">想逛专题工坊、家长知识卡或急话换法？</text>
         <button class="home-explore__btn" bindtap="openTrainingTab">去「练习」页</button>
       </view>
+    </view>
+
+    <view class="home-footer">
       <view class="home-footer__links">
         <button class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>
         <text class="home-footer__dot" aria-hidden="true">|</text>

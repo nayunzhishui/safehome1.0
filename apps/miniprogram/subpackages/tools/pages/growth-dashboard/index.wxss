@@ -353,6 +353,22 @@ page {
   justify-content: center;
 }
 
+.growth-next-strip__goal {
+  width: 100%;
+  min-height: 88rpx;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-celadon-line);
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .growth-timeline {
   display: flex;
   flex-direction: column;

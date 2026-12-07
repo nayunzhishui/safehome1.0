@@ -852,6 +852,10 @@ Page({
     navigateSafe("/pages/assessment/index");
   },
 
+  openGoalSetting() {
+    navigateSafe("/subpackages/tools/pages/goal-setting/index");
+  },
+
   openCard(event) {
     const ids = event.currentTarget.dataset.cardIds || "";
     if (!ids) {

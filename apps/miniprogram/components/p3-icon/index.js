@@ -29,17 +29,31 @@ function round(value) {
   return Math.round(value * 1000) / 1000;
 }
 
-function boxFor(name) {
+function boxFor(name, size) {
   const geometry = GEOMETRY[name];
   if (!geometry) return "";
   const [[top, right, bottom, left], [padY, padX]] = geometry;
   const width = 100 - left - right;
   const height = 100 - top - bottom;
+  const l = left - (padX * width) / 100;
+  const t = top - (padY * height) / 100;
+  const w = width * (1 + (2 * padX) / 100);
+  const h = height * (1 + (2 * padY) / 100);
+  const numSize = Number(size);
+  if (Number.isFinite(numSize) && numSize > 0) {
+    const scale = (numSize * 2) / 100;
+    return [
+      `left:${round(l * scale)}rpx`,
+      `top:${round(t * scale)}rpx`,
+      `width:${round(w * scale)}rpx`,
+      `height:${round(h * scale)}rpx`,
+    ].join(";");
+  }
   return [
-    `left:${round(left - (padX * width) / 100)}%`,
-    `top:${round(top - (padY * height) / 100)}%`,
-    `width:${round(width * (1 + (2 * padX) / 100))}%`,
-    `height:${round(height * (1 + (2 * padY) / 100))}%`,
+    `left:${round(l)}%`,
+    `top:${round(t)}%`,
+    `width:${round(w)}%`,
+    `height:${round(h)}%`,
   ].join(";");
 }
 
@@ -49,17 +63,24 @@ Component({
     size: { type: Number, value: 24 },
     tone: { type: String, value: "ink" },
   },
-  data: { src: "", box: "" },
+  data: { src: "", box: "", boxSize: 48 },
   lifetimes: {
     attached() { this.refresh(); },
   },
   observers: {
-    "name, size, tone"() { this.refresh(); },
+    "name, size, tone"(name, size, tone) { this.refresh(name, size, tone); },
   },
   methods: {
-    refresh() {
-      const { name, size, tone } = this.data;
-      this.setData({ src: name ? `/assets/icons/p3/${name}-${size}-${tone}.svg` : "", box: boxFor(name) });
+    refresh(nameArg, sizeArg, toneArg) {
+      const name = nameArg !== undefined ? nameArg : this.data.name;
+      const rawSize = sizeArg !== undefined ? sizeArg : this.data.size;
+      const tone = toneArg !== undefined ? toneArg : this.data.tone;
+      const numSize = Number(rawSize) || 24;
+      this.setData({
+        src: name ? `/assets/icons/p3/${name}-${numSize}-${tone}.svg` : "",
+        boxSize: numSize * 2,
+        box: boxFor(name, numSize),
+      });
     },
   },
 });

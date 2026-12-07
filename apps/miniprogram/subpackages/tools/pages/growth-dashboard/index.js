@@ -433,6 +433,10 @@ Page({
     navigateSafe("/pages/assessment/index");
   },
 
+  openGoalSetting() {
+    navigateSafe("/subpackages/tools/pages/goal-setting/index");
+  },
+
   openMessages() {
     navigateSafe("/subpackages/tools/pages/messages/index");
   },

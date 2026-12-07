@@ -106,7 +106,7 @@
     </view>
 
     <view wx:for="{{categories}}" wx:key="key" id="section-{{item.key}}" class="assessment-section">
-      <p3-section-header title="{{item.title}}" subtitle="{{item.subtitle}}" />
+      <p3-section-header title="{{item.title}}" subtitle="{{item.subtitle || ''}}" />
       <view wx:if="{{!item.items.length && item.emptyText}}" class="p3-notice empty-section-card">
         <text class="p3-notice__body">{{item.emptyText}}</text>
       </view>

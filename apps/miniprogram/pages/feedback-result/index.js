@@ -154,5 +154,9 @@ Page({
     const ids = Array.isArray(rule.recommended_card_ids) ? rule.recommended_card_ids.join(",") : "";
     nav(`/pages/training-card/index?tags=${encodeURIComponent(tags.join(","))}&card_ids=${encodeURIComponent(ids)}&diary_id=${encodeURIComponent(this.data.diaryId)}`);
   },
+  openSupervision() {
+    const id = String(this.data.diaryId || "");
+    nav(`/subpackages/staff/pages/supervision/index${id ? `?diary_id=${encodeURIComponent(id)}` : ""}`);
+  },
   openEmergencyGuide() { nav("/pages/emergency-guide/index", true); },
 });

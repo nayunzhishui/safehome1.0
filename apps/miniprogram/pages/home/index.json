@@ -5,6 +5,7 @@
     "micro-action-card": "/components/micro-action-card/index",
     "p3-icon": "/components/p3-icon/index",
     "p3-intensity-slider": "/components/p3-intensity-slider/index",
+    "p3-section-header": "/components/p3-section-header/index",
     "page-state": "/components/page-state/index",
     "safety-confirm-card": "/components/safety-confirm-card/index"
   }

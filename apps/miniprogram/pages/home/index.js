@@ -40,6 +40,12 @@ const CLUSTER_ICONS = {
   "CL-06": "compass",
   "CL-07": "leaf",
 };
+const DAILY_TOOLS = [
+  { id: "assessment", title: "测一测", subtitle: "入门自评与解读", icon: "book", url: "/pages/assessment/index" },
+  { id: "thermometer", title: "情绪温度计", subtitle: "记分与走势曲线", icon: "chart", url: "/pages/thermometer/index" },
+  { id: "diary", title: "记一件事", subtitle: "写下小事获回信", icon: "pen", url: "/pages/diary-form/index" },
+  { id: "weekly", title: "本周复盘", subtitle: "模式图谱与复盘", icon: "compass", url: "/pages/weekly-report/index" },
+];
 const STEP_1_TITLE = "先点一个最贴近眼下的画面（只选 1 个）";
 const STEP_2_TITLE = "这会儿胸口或太阳穴有多紧绷？";
 const DEFAULT_NORMALIZE = "这一刻不好受，先照顾好你自己。";
@@ -181,6 +187,9 @@ Page({
   data: {
     ...buildGreeting(new Date()),
     heroTop: 100,
+    statusBarHeight: 44,
+    scrolled: false,
+    dailyTools: DAILY_TOOLS,
     prompts: triageBundle.prompts,
     step1Title: STEP_1_TITLE,
     step2Title: STEP_2_TITLE,
@@ -218,7 +227,17 @@ Page({
     this._triageRecorded = false;
     this._triageRecordedHigh = false;
     const nav = navMetrics();
-    this.setData({ heroTop: Math.round(nav.navBottom + 12) });
+    this.setData({
+      heroTop: Math.round(nav.navBottom + 12),
+      statusBarHeight: Math.round(nav.statusBar),
+    });
+  },
+
+  onPageScroll(event) {
+    const next = Boolean(event && Number(event.scrollTop) > 12);
+    if (next !== this.data.scrolled) {
+      this.setData({ scrolled: next });
+    }
   },
 
   onShow() {
@@ -761,6 +780,11 @@ Page({
 
   openWeeklyReport() {
     navigateSafe("/pages/weekly-report/index");
+  },
+
+  openDailyTool(event) {
+    const url = event.currentTarget.dataset.url;
+    if (url) navigateSafe(url);
   },
 
   openTrainingTab() {

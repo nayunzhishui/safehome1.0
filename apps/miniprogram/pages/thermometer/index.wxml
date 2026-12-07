@@ -98,7 +98,7 @@
       <p3-section-header
         class="thermo-section__header"
         title="{{rangeTitle}}"
-        subtitle="{{summary.count ? '共 ' + summary.count + ' 次，平均 ' + (summary.avg || '-') : rangeEmptyHint}}"
+        subtitle="{{summary.count ? '共 ' + summary.count + ' 次，平均 ' + (summary.avg || '-') : (rangeEmptyHint || '')}}"
       />
       <button class="p3-link" bindtap="loadTrend">刷新</button>
     </view>
