@@ -1,7 +1,7 @@
-// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
-// 移动端 ≤430px 脱敏模式图谱样张与微信 JSAPI 收银骨架页（路由 /h5/checkout · W5-02 · DEF-14 / DEF-18）。
-// 参考 Apple iOS Health / Oura Insight Report 视觉语言：纯 CSS 结构化 4 模块样张、100% --cp-* 变量、
-// 0 原始色值、0 渐变、0 内部码；高危熔断立即隐藏购买区；未定价/未开售展示诚实内测态；严格零 mock 演示解锁按钮。
+// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+// 脱敏模式图谱样张与微信 JSAPI 收银骨架页（路由 /h5/checkout）：
+// 响应式桌面 720px 编辑部版式 + 移动端自适应；纯 CSS 结构化 4 模块样张、100% --cp-* 变量、
+// 0 原始色值、0 渐变、0 内部码；高危熔断立即隐藏购买区；COMMERCE_ENABLED=0 严禁露出扣款或 mock 解锁按钮。
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
@@ -265,9 +265,9 @@ export function H5CheckoutPage() {
               target_id: orderId,
               status: "completed",
             });
-            setPayNotice("已完成开启，请返回微信小程序「心安处」档案页查看你的永久快照。");
+            setPayNotice("已完成开启，网页与小程序互通，可在个人档案页随时查看你的永久快照。");
           } else if (msg.includes("cancel")) {
-            setPayNotice("已取消本次操作，日常分诊与急救卡仍可免费使用。");
+            setPayNotice("已取消本次操作，日常分诊与急救卡仍可随时使用。");
           } else {
             setPayError("微信支付未能完成，请稍后重试；重复点击不会重复扣款。");
           }
@@ -323,10 +323,10 @@ export function H5CheckoutPage() {
             </section>
           ) : null}
 
-          {/* 样张页眉（Swiss Editorial 极简标题，无多余副标题堆砌） */}
+          {/* 样张页眉 */}
           <section className="h5-head">
             <h1 className="h5-title">个人养育压力模式图谱</h1>
-            <p className="h5-sub">近 14 天示例样张，小程序累计 3 次点亮初版、7 次生成深化版。</p>
+            <p className="h5-sub">近 14 天示例样张，网页与小程序互通累计 3 次点亮初版、7 次生成深化版。</p>
           </section>
 
           {/* ==================== Swiss Editorial / Oura Monograph 脱敏样张 ==================== */}
@@ -426,119 +426,111 @@ export function H5CheckoutPage() {
             </section>
           </article>
 
-          {/* 透明边界：适合谁 / 不适合谁（零倒计时、零限时焦虑） */}
-          <section className="h5-card h5-fit-card" aria-labelledby="h5-fit-title">
+          {/* 自然使用指南 + 安全边界 + 单行静默开放状态（COMMERCE_ENABLED=0 锁定态无购买扣款入口） */}
+          <section className="h5-card h5-guide-card" aria-labelledby="h5-fit-title">
             <h2 id="h5-fit-title" className="h5-fit-title">
-              适合谁，与不必购买的情况
+              这份图谱怎么帮你
             </h2>
-            <div className="h5-fit-group">
-              <span className="h5-fit-label">适合你，如果</span>
-              <p>
-                你已经用过几次 3 分钟微动作，希望在积累 3–7 次后，把零散的疲惫整理成一份能反复回看的长期模式图谱。
-              </p>
-            </div>
+            <p className="h5-guide-lead">
+              做过几次 3 分钟微动作后，网页与小程序互通累计 3 次即可点亮初版图谱、累计 7 次生成深化版，帮你看清哪些时段最耗神、哪几招最容易稳住局面。
+            </p>
             <div className="h5-fit-group h5-fit-group--boundary">
-              <span className="h5-fit-label h5-fit-label--risk">不必购买，如果</span>
+              <span className="h5-fit-label h5-fit-label--risk">如果你此刻正面临紧急情况</span>
               <p>
-                此刻正处于急性情绪危机、出现自伤或家庭暴力风险，或需要医院精神心理科的临床诊断与药物治疗——这些情况请直接前往正规医院门诊，或直接打开{" "}
+                若处于急性情绪危机、出现自伤或家庭暴力风险，或需要正规医院精神心理科的临床诊断与药物治疗，请优先前往正规医院门诊，或直接打开{" "}
                 <AppLink className="lp-inline-link" to="/emergency">
                   紧急求助（12356 / 120 / 110 / 全国妇联妇女维权公益服务热线 12338）
                 </AppLink>
                 。
               </p>
             </div>
+            {!isSuppressed && !skusLoading && purchasableSkus.length === 0 ? (
+              <p className="h5-availability-line">
+                当前开放状态：5 秒分诊、60 秒降温、科普精读与松动完美工坊均可直接使用；深度图谱暂未开放付费，本页不会产生任何扣款。
+              </p>
+            ) : null}
           </section>
 
-          {/* 在售 SKU / 诚实内测态（非熔断时展示） */}
-          {!isSuppressed ? (
-            skusLoading ? (
-              <section className="h5-card" aria-live="polite">
-                <p className="h5-meta-muted">正在确认当前开放方案，请稍候…</p>
-              </section>
-            ) : purchasableSkus.length > 0 && selectedSku ? (
-              <section className="h5-card h5-sku-card" aria-label="可选陪伴方案">
-                <span className="h5-kicker">透明单次方案，已购快照永久可读</span>
-                <div className="h5-sku-list">
-                  {purchasableSkus.map((sku) => {
-                    const key = sku.sku_id || sku.id || sku.name;
-                    const active = key === (selectedSku.sku_id || selectedSku.id);
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        className={`h5-sku-option${active ? " is-active" : ""}`}
-                        aria-pressed={active}
-                        onClick={() => setSelectedSkuId(key)}
-                      >
-                        <div className="h5-sku-info">
-                          <strong>{sku.name}</strong>
-                          {sku.description ? <span>{sku.description}</span> : null}
-                        </div>
-                        <span className="h5-sku-price">
-                          {typeof sku.price_fen === "number" ? formatYuan(sku.price_fen) : ""}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {!authUser ? (
-                  <p className="h5-meta-muted">
-                    确认前需先通过微信或账号登录，以便将已购图谱永久绑定到你的个人档案。
-                  </p>
-                ) : null}
-                {payNotice ? (
-                  <p className="h5-status-note" role="status">
-                    {payNotice}
-                  </p>
-                ) : null}
-                {payError ? (
-                  <p className="h5-error-note" role="alert">
-                    {payError}
-                  </p>
-                ) : null}
-              </section>
-            ) : (
-              <section className="h5-card h5-beta-card" aria-label="当前开放说明">
-                <span className="h5-kicker">使用说明</span>
-                <h2>日常轻练习与降温工具均已开放使用</h2>
-                <p>
-                  进阶模式图谱与专题工具包的正式定价仍在审校中，目前尚未开启收费，本页不会产生任何扣款。现在可以直接使用 5 秒分诊、60 秒躯体降温、科普精读与松动完美工坊。
+          {/* 仅当后台明确开启在售且未处于安全熔断时展示可选陪伴方案 */}
+          {!isSuppressed && skusLoading ? (
+            <p className="h5-availability-loading" aria-live="polite">
+              正在确认当前开放方案，请稍候…
+            </p>
+          ) : !isSuppressed && purchasableSkus.length > 0 && selectedSku ? (
+            <section className="h5-card h5-sku-card" aria-label="可选陪伴方案">
+              <span className="h5-kicker">透明单次方案，已购快照永久可读</span>
+              <div className="h5-sku-list">
+                {purchasableSkus.map((sku) => {
+                  const key = sku.sku_id || sku.id || sku.name;
+                  const active = key === (selectedSku.sku_id || selectedSku.id);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`h5-sku-option${active ? " is-active" : ""}`}
+                      aria-pressed={active}
+                      onClick={() => setSelectedSkuId(key)}
+                    >
+                      <div className="h5-sku-info">
+                        <strong>{sku.name}</strong>
+                        {sku.description ? <span>{sku.description}</span> : null}
+                      </div>
+                      <span className="h5-sku-price">
+                        {typeof sku.price_fen === "number" ? formatYuan(sku.price_fen) : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {!authUser ? (
+                <p className="h5-meta-muted">
+                  确认前需先通过微信或账号登录，以便将已购图谱永久绑定到你的个人档案。
                 </p>
-              </section>
-            )
+              ) : null}
+              {payNotice ? (
+                <p className="h5-status-note" role="status">
+                  {payNotice}
+                </p>
+              ) : null}
+              {payError ? (
+                <p className="h5-error-note" role="alert">
+                  {payError}
+                </p>
+              ) : null}
+            </section>
           ) : null}
+
+          {/* 桌面端自然落于正文下方，移动端吸底固定并留足安全底距 */}
+          <div className="h5-sticky-bar" role="region" aria-label="底部主操作">
+            <div className="h5-sticky-inner">
+              {isSuppressed ? (
+                <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
+                  打开官方求助热线
+                </AppLink>
+              ) : purchasableSkus.length > 0 && selectedSku ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary h5-full-btn"
+                  disabled={payBusy}
+                  onClick={() => void handleStartPayment()}
+                >
+                  {payBusy
+                    ? "正在安全创建订单…"
+                    : authUser
+                      ? `确认并开启陪伴（${typeof selectedSku.price_fen === "number" ? formatYuan(selectedSku.price_fen) : ""}）`
+                      : "登录后确认并开启陪伴"}
+                </button>
+              ) : (
+                <AppLink className="cp-btn cp-btn-primary h5-full-btn" to="/h5/triage">
+                  开始 5 秒快速分诊
+                </AppLink>
+              )}
+            </div>
+          </div>
 
           <p className="h5-disclaimer">{NON_MEDICAL_DISCLAIMER}</p>
         </main>
       </div>
-
-      {/* 底部吸底操作栏（1px 顶线 + 安全区留白 + 唯一主按钮） */}
-      <footer className="h5-sticky-bar" aria-label="底部主操作">
-        <div className="h5-sticky-inner">
-          {isSuppressed ? (
-            <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
-              打开官方求助热线
-            </AppLink>
-          ) : purchasableSkus.length > 0 && selectedSku ? (
-            <button
-              type="button"
-              className="cp-btn cp-btn-primary h5-full-btn"
-              disabled={payBusy}
-              onClick={() => void handleStartPayment()}
-            >
-              {payBusy
-                ? "正在安全创建订单…"
-                : authUser
-                  ? `确认并开启陪伴（${typeof selectedSku.price_fen === "number" ? formatYuan(selectedSku.price_fen) : ""}）`
-                  : "登录后确认并开启陪伴"}
-            </button>
-          ) : (
-            <AppLink className="cp-btn cp-btn-primary h5-full-btn" to="/h5/triage">
-              开始 5 秒快速分诊
-            </AppLink>
-          )}
-        </div>
-      </footer>
     </div>
   );
 }

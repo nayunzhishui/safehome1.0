@@ -636,6 +636,7 @@ export function createEmotionThermometer(payload: {
   control_level?: number;
   emotion_label?: string;
   brief_text?: string;
+  scene_cluster?: string;
 }): Promise<EmotionThermometerRecord> {
   return requestDomainJson<EmotionThermometerRecord>("/api/emotion-thermometer", {
     method: "POST",
