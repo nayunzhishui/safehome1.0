@@ -1,13 +1,23 @@
-import { useState } from "react";
-import { AuthIntro } from "../components/WebUi";
+import { useState, useSyncExternalStore } from "react";
+import { AuthIntro, PasswordInput } from "../components/WebUi";
 import { AppLink, navigate, useLocationState } from "../router";
 
-import { saveAuthSession } from "../services/authState";
+import {
+  clearAuthSession,
+  clearPendingLogoutForUser,
+  getAuthSessionRevision,
+  getStoredAuthToken,
+  getStoredAuthUser,
+  markPendingLogout,
+  saveAuthSession,
+  subscribeAuthSession,
+} from "../services/authState";
 import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHomeApi } from "../services/domains/publicAccountApi";
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
 import type { DataClaimPreview } from "../../../../shared/types/api";
 
 const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
+const STAFF_ROLES = new Set(["admin", "researcher", "supervisor"]);
 
 function resolveSafeNextParam(search?: string): string | null {
   const qs = search !== undefined ? search : typeof window !== "undefined" ? window.location.search : "";
@@ -21,7 +31,8 @@ function resolveSafeNextParam(search?: string): string | null {
 function destinationForRole(role: string, search?: string): string {
   const explicitNext = resolveSafeNextParam(search);
   if (explicitNext) return explicitNext;
-  return role === "student" && IS_INTERNAL_ADMIN ? "/student" : "/companion/topic";
+  if (STAFF_ROLES.has(role)) return "/dashboard";
+  return role === "student" && IS_INTERNAL_ADMIN ? "/student" : "/companion";
 }
 
 const INTERNAL_ROLES = [
@@ -30,33 +41,76 @@ const INTERNAL_ROLES = [
 ];
 
 export function RegisterPage() {
+  useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
   const { search } = useLocationState();
   const safeNext = resolveSafeNextParam(search);
   const loginHref = safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : "/login";
+  const registerHref = safeNext ? `/register?next=${encodeURIComponent(safeNext)}` : "/register";
+  const currentUser = getStoredAuthToken() ? getStoredAuthUser() : null;
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState("parent");
   const [nickname, setNickname] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string; confirmPassword?: string }>({});
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [switchBusy, setSwitchBusy] = useState(false);
   const [claimPreview, setClaimPreview] = useState<DataClaimPreview | null>(null);
-  const [destination, setDestination] = useState("/");
+  const [destination, setDestination] = useState("/companion");
+
+  const showAlreadyLoggedIn = Boolean(currentUser && !claimPreview);
+  const currentDisplayName = currentUser?.nickname || currentUser?.username || "当前账号";
+  const isCurrentStaff = Boolean(currentUser && STAFF_ROLES.has(currentUser.role));
+  const currentEntryHref = currentUser ? destinationForRole(currentUser.role, search) : "/companion";
+  const currentEntryLabel = isCurrentStaff ? "进入研究者工作台" : "进入今日工作台";
+
+  const passwordLengthOk = password.length >= 8;
+  const passwordMatchOk = confirmPassword.length > 0 && password === confirmPassword;
+  const passwordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
+
+  async function handleSwitchAccount() {
+    if (!currentUser || switchBusy) return;
+    setSwitchBusy(true);
+    try {
+      await safeHomeApi.logout();
+      clearPendingLogoutForUser(currentUser.id);
+    } catch {
+      markPendingLogout(currentUser);
+    } finally {
+      clearAuthSession();
+      setSwitchBusy(false);
+      setStatus("idle");
+      setMessage("");
+      setFieldErrors({});
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (status === "loading") return;
+    const nextErrors: { username?: string; password?: string; confirmPassword?: string } = {};
     if (username.trim().length < 3) {
-      setStatus("error");
-      setMessage("用户名至少需要 3 个字符");
-      return;
+      nextErrors.username = "用户名至少需要 3 个字符";
     }
     if (password.length < 8) {
+      nextErrors.password = "密码至少需要 8 个字符";
+    }
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = "请再次输入密码以确认";
+    } else if (password !== confirmPassword) {
+      nextErrors.confirmPassword = "两次输入的密码不一致";
+    }
+    if (nextErrors.username || nextErrors.password || nextErrors.confirmPassword) {
+      setFieldErrors(nextErrors);
       setStatus("error");
-      setMessage("密码至少需要 8 个字符");
+      setMessage(nextErrors.username || nextErrors.password || nextErrors.confirmPassword || "请检查填写信息");
       return;
     }
+    setFieldErrors({});
     setStatus("loading");
-    setMessage("正在注册...");
+    setMessage("正在注册…");
     try {
       const data = await safeHomeApi.register({
         username: username.trim(),
@@ -85,7 +139,7 @@ export function RegisterPage() {
     if (status === "loading") return;
     if (!claimPreview?.claim_id) return;
     setStatus("loading");
-    setMessage("正在合并本机试用记录...");
+    setMessage("正在合并本机试用记录…");
     try {
       const result = await safeHomeApi.claimAnonymousData(claimPreview.claim_id, claimPreview.version);
       setMessage(`已合并 ${result.total_records} 条记录。`);
@@ -99,17 +153,47 @@ export function RegisterPage() {
   return (
     <section className="dashboardShell authPage" aria-label="注册">
       <AuthIntro registering />
-      <div className="dashboardHeader">
+      <div className="dashboardHeader authFormHeader">
+        <nav className="authModeSwitch" aria-label="登录与注册切换">
+          <AppLink to={loginHref} className="authModeTab">
+            登录
+          </AppLink>
+          <AppLink to={registerHref} className="authModeTab is-active" aria-current="page">
+            注册
+          </AppLink>
+        </nav>
         <div>
-          <p className="eyebrow">心安处</p>
           <h1>注册</h1>
         </div>
         <p className="subtitle">
-          注册后可在网页端与微信小程序间同步你的练习记录。暂不想注册，也可以直接回首页免登录体验。
+          注册后可在网页与小程序间互通你的练习记录。暂不想注册，也可以直接{" "}
+          <AppLink className="authInlineLink" to="/h5/triage">免登录体验 5 秒分诊</AppLink>
+          {" "}或{" "}
+          <AppLink className="authInlineLink" to="/">回到首页</AppLink>
+          。
         </p>
       </div>
 
-      {claimPreview ? (
+      {showAlreadyLoggedIn ? (
+        <div className="authLoggedInCard" role="region" aria-label="当前已登录账号">
+          <p className="authLoggedInLabel">当前已登录</p>
+          <p className="authLoggedInName">{currentDisplayName}</p>
+          <p className="subtitle">你已有在线账号，可直接进入使用，或退出后再注册新账号。</p>
+          <div className="authLoggedInActions">
+            <AppLink to={currentEntryHref} className="primaryButton authSubmit">
+              {currentEntryLabel}
+            </AppLink>
+            <button
+              type="button"
+              className="secondaryButton authSwitchBtn"
+              disabled={switchBusy}
+              onClick={() => { void handleSwitchAccount(); }}
+            >
+              {switchBusy ? "正在退出…" : "切换其他账号"}
+            </button>
+          </div>
+        </div>
+      ) : claimPreview ? (
         <DataClaimPrompt
           preview={claimPreview}
           status={status}
@@ -118,38 +202,97 @@ export function RegisterPage() {
           onSkip={() => navigate(destination)}
         />
       ) : (
-        <form className="authForm" onSubmit={(e) => { void handleSubmit(e); }}>
-          <label className="tokenField">
-            用户名
-            <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="至少 3 个字符" autoComplete="username" />
-          </label>
-          <label className="tokenField">
-            密码
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="至少 8 个字符" autoComplete="new-password" />
-          </label>
+        <form className="authForm" onSubmit={(e) => { void handleSubmit(e); }} noValidate>
+          <div className="tokenField">
+            <label htmlFor="register-username">用户名</label>
+            <input
+              id="register-username"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (fieldErrors.username) setFieldErrors((prev) => ({ ...prev, username: undefined }));
+              }}
+              placeholder="至少 3 个字符"
+              autoComplete="username"
+              aria-invalid={Boolean(fieldErrors.username)}
+            />
+            {fieldErrors.username ? <span className="authFieldError" role="alert">{fieldErrors.username}</span> : null}
+          </div>
+          <div className="tokenField">
+            <label htmlFor="register-password">密码</label>
+            <PasswordInput
+              id="register-password"
+              value={password}
+              onChange={(nextValue) => {
+                setPassword(nextValue);
+                if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
+              }}
+              placeholder="至少 8 个字符"
+              autoComplete="new-password"
+              disabled={status === "loading"}
+              ariaDescribedBy="register-password-checklist"
+            />
+            {fieldErrors.password ? <span className="authFieldError" role="alert">{fieldErrors.password}</span> : null}
+          </div>
+          <div className="tokenField">
+            <label htmlFor="register-confirm-password">确认密码</label>
+            <PasswordInput
+              id="register-confirm-password"
+              value={confirmPassword}
+              onChange={(nextValue) => {
+                setConfirmPassword(nextValue);
+                if (fieldErrors.confirmPassword) setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+              }}
+              placeholder="请再次输入密码"
+              autoComplete="new-password"
+              disabled={status === "loading"}
+              ariaDescribedBy="register-password-checklist"
+            />
+            {fieldErrors.confirmPassword ? <span className="authFieldError" role="alert">{fieldErrors.confirmPassword}</span> : null}
+            <ul id="register-password-checklist" className="authChecklist" aria-live="polite">
+              <li className={passwordLengthOk ? "is-met" : ""}>
+                <span className="authCheckDot" aria-hidden="true">{passwordLengthOk ? "✓" : "○"}</span>
+                <span>密码长度至少 8 个字符</span>
+              </li>
+              <li className={passwordMatchOk ? "is-met" : passwordMismatch ? "is-warn" : ""}>
+                <span className="authCheckDot" aria-hidden="true">{passwordMatchOk ? "✓" : passwordMismatch ? "!" : "○"}</span>
+                <span>{passwordMismatch ? "两次输入的密码不一致" : "两次输入的密码一致"}</span>
+              </li>
+            </ul>
+          </div>
           {IS_INTERNAL_ADMIN ? (
             <>
-              <label className="tokenField">
-                角色
-                <select value={role} onChange={(e) => setRole(e.target.value)}>
+              <div className="tokenField">
+                <label htmlFor="register-role">角色</label>
+                <select id="register-role" value={role} onChange={(e) => setRole(e.target.value)}>
                   {INTERNAL_ROLES.map((r) => (
                     <option key={r.value} value={r.value}>{r.label}</option>
                   ))}
                 </select>
-              </label>
+              </div>
               <p className="subtitle authHint">
                 研究者、督导和管理员账号由项目负责人单独开通。
               </p>
             </>
           ) : null}
-          <label className="tokenField">
-            昵称（可选）
-            <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="选填，方便在页面上称呼你" />
-          </label>
-          {message ? <div className={`status compact ${status}`} role={status === "error" ? "alert" : "status"} aria-live="polite">{message}</div> : null}
+          <div className="tokenField">
+            <label htmlFor="register-nickname">昵称（可选）</label>
+            <input
+              id="register-nickname"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              placeholder="选填，方便在页面上称呼你"
+            />
+          </div>
+          {message && !fieldErrors.username && !fieldErrors.password && !fieldErrors.confirmPassword ? (
+            <div className={`status compact ${status}`} role={status === "error" ? "alert" : "status"} aria-live="polite">{message}</div>
+          ) : null}
           <button className="primaryButton authSubmit" type="submit" disabled={status === "loading"}>
-            注册
+            {status === "loading" ? "注册中…" : "注册"}
           </button>
+          <p className="authPrivacyNote">
+            不强制采集手机号或真实姓名，练习记录归你本人管理，可随时在隐私中心导出或自助注销。
+          </p>
         </form>
       )}
 

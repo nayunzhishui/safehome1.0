@@ -115,7 +115,7 @@
 }
 
 /* Researcher Workbench Overview & Shared Editorial Polish (P5-15+) */
-[data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) {
+[data-web-ui] :is(.dashboardShell:not(.authPage), .adminPage) :is(.dashboardHeader, .dashboardHero) {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -125,9 +125,24 @@
   padding: 8px 0 18px;
 }
 
-[data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) > div:first-child {
+[data-web-ui] :is(.dashboardShell:not(.authPage), .adminPage) :is(.dashboardHeader, .dashboardHero) > div:first-child {
   flex: 1 1 420px;
+  min-width: 0;
   text-align: left;
+}
+
+@media (max-width: 900px) {
+  [data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  [data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) > div:first-child {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 [data-web-ui] :is(.dashboardShell, .adminPage) :is(.dashboardHeader, .dashboardHero) h1 {

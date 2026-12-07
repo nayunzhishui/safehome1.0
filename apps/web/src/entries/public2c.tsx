@@ -46,7 +46,6 @@ function resolveRoute(path: string): PublicRoute {
 function PublicGuidePage() {
   return (
     <section className="publicGuide" aria-labelledby="public-guide-title">
-      <span className="cp-kicker">这里没有你要找的页面</span>
       <h1 id="public-guide-title">换个入口继续，也完全可以</h1>
       <p>
         这个地址在公开网站上不提供。你可以先体验 5 秒免登录分诊、松动完美工坊或科普精读，遇到危险请直接打开紧急求助。

@@ -1,4 +1,4 @@
-import { PageHeader, SiteHeader } from "../components/WebUi";
+import { PageHeader } from "../components/WebUi";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import { safeHomeApi as api } from "../services/safehomeApi";
@@ -109,43 +109,87 @@ function LikertQuestion({
   );
 }
 
+interface FlatScaleItem {
+  scale: ScaleDefinition;
+  scaleIndex: number;
+  item: ScaleItem;
+  itemIndex: number;
+  globalIndex: number;
+}
+
+function flattenScaleItems(scales: ScaleDefinition[]): FlatScaleItem[] {
+  const flat: FlatScaleItem[] = [];
+  scales.forEach((scale, scaleIndex) => {
+    scale.items.forEach((item, itemIndex) => {
+      flat.push({ scale, scaleIndex, item, itemIndex, globalIndex: flat.length });
+    });
+  });
+  return flat;
+}
+
 function ScaleFields({
   scales,
   answers,
   onChange,
   viewMode,
-  activeScaleIndex,
+  activeScaleIndex = 0,
+  activeItemIndex = 0,
 }: {
   scales: ScaleDefinition[];
   answers: Record<string, string>;
   onChange: (itemCode: string, value: string) => void;
   viewMode: ViewMode;
   activeScaleIndex?: number;
+  activeItemIndex?: number;
 }) {
-  const visibleScales = viewMode === "single" && activeScaleIndex !== undefined ? scales.slice(activeScaleIndex, activeScaleIndex + 1) : scales;
+  if (viewMode === "single") {
+    const flatItems = flattenScaleItems(scales);
+    const current = flatItems[clamp(activeItemIndex, 0, Math.max(0, flatItems.length - 1))];
+    if (!current) return null;
+    const scaleAnswered = current.scale.items.filter((item) => answers[item.item_code]).length;
+    return (
+      <div className="detailStack">
+        <section className="guidanceBox scale-block" key={`${current.scale.scale_code}-${current.item.item_code}`}>
+          <div className="scale-heading">
+            <p className="eyebrow">{current.scale.scale_code}</p>
+            <h3>{current.scale.short_name || current.scale.name}</h3>
+            <p>{current.scale.score_direction}</p>
+            <span className="countBadge">
+              第 {current.globalIndex + 1} / {flatItems.length} 题（本板块已完成 {scaleAnswered} / {current.scale.items.length} 题）
+            </span>
+          </div>
+          <LikertQuestion
+            item={current.item}
+            value={answers[current.item.item_code] || ""}
+            onChange={(value) => onChange(current.item.item_code, value)}
+          />
+        </section>
+      </div>
+    );
+  }
+
+  const safeIndex = clamp(activeScaleIndex, 0, Math.max(0, scales.length - 1));
+  const scale = scales[safeIndex];
+  if (!scale) return null;
+  const answered = scale.items.filter((item) => answers[item.item_code]).length;
   return (
     <div className="detailStack">
-      {visibleScales.map((scale) => {
-        const answered = scale.items.filter((item) => answers[item.item_code]).length;
-        return (
-          <section className="guidanceBox scale-block" key={scale.scale_code}>
-            <div className="scale-heading">
-              <p className="eyebrow">{scale.scale_code}</p>
-              <h3>{scale.short_name || scale.name}</h3>
-              <p>{scale.score_direction}</p>
-              <span className="countBadge">本板块 {answered} / {scale.items.length} 题</span>
-            </div>
-            {scale.items.map((item) => (
-              <LikertQuestion
-                item={item}
-                key={item.item_code}
-                value={answers[item.item_code] || ""}
-                onChange={(value) => onChange(item.item_code, value)}
-              />
-            ))}
-          </section>
-        );
-      })}
+      <section className="guidanceBox scale-block" key={scale.scale_code}>
+        <div className="scale-heading">
+          <p className="eyebrow">{scale.scale_code}</p>
+          <h3>{scale.short_name || scale.name}</h3>
+          <p>{scale.score_direction}</p>
+          <span className="countBadge">本板块 {answered} / {scale.items.length} 题</span>
+        </div>
+        {scale.items.map((item) => (
+          <LikertQuestion
+            item={item}
+            key={item.item_code}
+            value={answers[item.item_code] || ""}
+            onChange={(value) => onChange(item.item_code, value)}
+          />
+        ))}
+      </section>
     </div>
   );
 }
@@ -281,6 +325,7 @@ function SandplayBoard({
   const [items, setItems] = useState<Array<{ id: string; type: string; label?: string; x: number; y: number }>>([]);
   const [reflection, setReflection] = useState("");
   const [summary, setSummary] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
   const symbolLookup = useMemo(() => Object.fromEntries(symbols.map((symbol) => [symbol.type, symbol])), [symbols]);
 
   function boardPoint(event: MouseEvent<HTMLDivElement>) {
@@ -332,6 +377,11 @@ function SandplayBoard({
           ))}
         </div>
         <div className="sandplay-board" role="application" aria-label="意象沙盘板" onClick={addSymbol}>
+          {items.length === 0 ? (
+            <span className="sandplay-guide-hint">
+              先在上方选择一个象征物，再点击画布任意位置放置（最多 12 个）
+            </span>
+          ) : null}
           {items.map((item) => {
             const meta = symbolLookup[item.type];
             return (
@@ -343,6 +393,7 @@ function SandplayBoard({
                 title={meta?.label || item.type}
                 onClick={(event) => {
                   event.stopPropagation();
+                  setConfirmClear(false);
                   setItems((current) => current.filter((currentItem) => currentItem.id !== item.id));
                 }}
               >
@@ -352,7 +403,33 @@ function SandplayBoard({
           })}
         </div>
         <div className="sandplay-actions">
-          <button className="secondaryButton" type="button" onClick={() => setItems([])}>清空沙盘</button>
+          {confirmClear ? (
+            <>
+              <button
+                className="secondaryButton sandplay-confirm-clear"
+                type="button"
+                onClick={() => {
+                  setItems([]);
+                  setConfirmClear(false);
+                  setSummary("");
+                }}
+              >
+                确认清空沙盘
+              </button>
+              <button className="secondaryButton" type="button" onClick={() => setConfirmClear(false)}>
+                取消
+              </button>
+            </>
+          ) : (
+            <button
+              className="secondaryButton"
+              type="button"
+              disabled={items.length === 0}
+              onClick={() => setConfirmClear(true)}
+            >
+              清空沙盘
+            </button>
+          )}
           <span className="muted">选择象征物后点击沙盘放置；点击已放置象征物可移除。</span>
         </div>
       </div>
@@ -371,13 +448,11 @@ function SandplayBoard({
 export function AboutStudyPage() {
   return (
     <div className="landingPage publicEntryPage">
-      <SiteHeader />
       <section className="landingHero">
         <div className="heroText">
-          <p className="eyebrow">Study Boundary</p>
           <h1>研究说明与使用边界</h1>
           <p className="heroCopy">
-            安心家把旧 ReadFeedback 的学生画像、家长测评和后台导出整合为一个支持性研究平台。所有报告只用于自我理解、练习推荐和研究资料整理，不构成诊断。
+            心安处将学生阶段性压力反应画像、家长支持性测评与研究资料整理整合为统一的轻支持平台。所有报告仅用于自我理解、日常练习推荐与研究记录，不构成医学或心理诊断。
           </p>
           <div className="heroActions">
             <a className="primaryButton landingPrimary" href="/student/assessment">进入学生测评</a>
@@ -385,13 +460,13 @@ export function AboutStudyPage() {
           </div>
         </div>
       </section>
-      <section className="landingSection ethicsSection">
-        <div className="ethicsList">
-          <div className="ethicsItem">自由文本只作为辅助线索，不作为诊断依据。</div>
-          <div className="ethicsItem">聚类画像是阶段性支持参考，不代表固定特征。</div>
-          <div className="ethicsItem">高风险表达需要优先联系现实中的可信成年人或专业支持资源。</div>
-          <div className="ethicsItem">研究导出应默认匿名化、脱敏，并保留审计记录。</div>
-        </div>
+      <section className="landingSection ethicsSection" aria-label="伦理与数据边界">
+        <ul className="ethicsList">
+          <li className="ethicsItem">自由文本只作为辅助线索，不作为诊断依据。</li>
+          <li className="ethicsItem">聚类画像是阶段性支持参考，不代表固定特征。</li>
+          <li className="ethicsItem">高风险表达需要优先联系现实中的可信成年人或专业支持资源。</li>
+          <li className="ethicsItem">研究导出默认匿名化、脱敏，并保留审计记录。</li>
+        </ul>
       </section>
     </div>
   );
@@ -400,10 +475,8 @@ export function AboutStudyPage() {
 export function StudentEntryPage() {
   return (
     <div className="landingPage publicEntryPage">
-      <SiteHeader />
       <section className="landingHero">
         <div className="heroText">
-          <p className="eyebrow">Student Profile</p>
           <h1>学生阶段性压力反应画像</h1>
           <p className="heroCopy">
             通过考试压力、不确定性耐受、自我支持和情绪调节灵活性四类线索，生成非诊断的阶段性支持画像，并推荐一个小练习。
@@ -425,7 +498,7 @@ export function StudentAssessmentPage() {
   const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
   const [participantCode, setParticipantCode] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
-  const [researchConsent, setResearchConsent] = useState(true);
+  const [researchConsent, setResearchConsent] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("block");
   const [step, setStep] = useState(0);
   const [status, setStatus] = useState<LoadState>("loading");
@@ -440,7 +513,7 @@ export function StudentAssessmentPage() {
       setTextAnswers(saved.textAnswers || {});
       setParticipantCode(saved.participantCode || "");
       setConsentAccepted(Boolean(saved.consentAccepted));
-      setResearchConsent(saved.researchConsent !== false);
+      setResearchConsent(Boolean(saved.researchConsent));
       setViewMode(saved.viewMode || "block");
       setStep(Number(saved.step || 0));
     },
@@ -501,12 +574,45 @@ export function StudentAssessmentPage() {
     }
   }
 
-  const totalSteps = payload ? payload.scales.length + 2 : 1;
-  const totalItems = payload ? totalScaleItems(payload.scales) : 0;
-  const answeredItems = payload ? answeredScaleItems(payload.scales, answers) : 0;
-  const activeScaleIndex = clamp(step - 1, 0, Math.max(0, (payload?.scales.length || 1) - 1));
-  const isIntroStep = step === 0;
-  const isSubmitStep = payload ? step === totalSteps - 1 : false;
+  const scales = payload?.scales || [];
+  const flatItems = useMemo(() => flattenScaleItems(scales), [scales]);
+  const totalSteps = payload ? (viewMode === "single" ? flatItems.length + 2 : scales.length + 2) : 1;
+  const safeStep = clamp(step, 0, Math.max(0, totalSteps - 1));
+  const totalItems = payload ? totalScaleItems(scales) : 0;
+  const answeredItems = payload ? answeredScaleItems(scales, answers) : 0;
+  const activeScaleIndex = clamp(safeStep - 1, 0, Math.max(0, scales.length - 1));
+  const activeItemIndex = clamp(safeStep - 1, 0, Math.max(0, flatItems.length - 1));
+  const isIntroStep = safeStep === 0;
+  const isSubmitStep = payload ? safeStep === totalSteps - 1 : false;
+
+  function switchViewMode(nextMode: ViewMode) {
+    if (nextMode === viewMode) return;
+    if (!payload || safeStep === 0) {
+      setViewMode(nextMode);
+      return;
+    }
+    const nextTotal = nextMode === "single" ? flatItems.length + 2 : scales.length + 2;
+    if (isSubmitStep) {
+      setViewMode(nextMode);
+      setStep(nextTotal - 1);
+      return;
+    }
+    if (nextMode === "single") {
+      const targetScaleIdx = clamp(safeStep - 1, 0, Math.max(0, scales.length - 1));
+      const firstUnanswered = flatItems.find(
+        (entry) => entry.scaleIndex === targetScaleIdx && !answers[entry.item.item_code],
+      );
+      const firstInScale = flatItems.find((entry) => entry.scaleIndex === targetScaleIdx);
+      const targetGlobal = (firstUnanswered || firstInScale)?.globalIndex ?? 0;
+      setViewMode(nextMode);
+      setStep(targetGlobal + 1);
+      return;
+    }
+    const currentItem = flatItems[activeItemIndex];
+    const targetScaleIdx = currentItem ? currentItem.scaleIndex : 0;
+    setViewMode(nextMode);
+    setStep(targetScaleIdx + 1);
+  }
 
   function goNext() {
     if (!payload) return;
@@ -517,14 +623,13 @@ export function StudentAssessmentPage() {
     }
     setStatus("ready");
     setMessage(payload.boundary_notice);
-    setStep((current) => clamp(current + 1, 0, totalSteps - 1));
+    setStep(clamp(safeStep + 1, 0, totalSteps - 1));
   }
 
   return (
     <section className="dashboardShell assessmentPage">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">Student Assessment</p>
           <h1>学生阶段性画像测评</h1>
           <p className="summary">请按最近两周的真实体验填写。结果用于支持性反馈，不构成诊断。</p>
         </div>
@@ -534,10 +639,10 @@ export function StudentAssessmentPage() {
       {payload ? (
         <>
           <div className="view-toggle" aria-label="测评显示方式">
-            <button className={`view-toggle-button ${viewMode === "block" ? "active" : ""}`} type="button" onClick={() => setViewMode("block")}>板块模式</button>
-            <button className={`view-toggle-button ${viewMode === "single" ? "active" : ""}`} type="button" onClick={() => setViewMode("single")}>一题一屏</button>
+            <button className={`view-toggle-button ${viewMode === "block" ? "active" : ""}`} type="button" onClick={() => switchViewMode("block")}>板块模式</button>
+            <button className={`view-toggle-button ${viewMode === "single" ? "active" : ""}`} type="button" onClick={() => switchViewMode("single")}>一题一屏</button>
           </div>
-          <ProgressHeader current={step} total={totalSteps} answered={answeredItems} totalAnswers={totalItems} />
+          <ProgressHeader current={safeStep} total={totalSteps} answered={answeredItems} totalAnswers={totalItems} />
 
           {isIntroStep ? (
             <section className="guidanceBox consent-panel">
@@ -565,10 +670,11 @@ export function StudentAssessmentPage() {
 
           {!isIntroStep && !isSubmitStep ? (
             <ScaleFields
-              activeScaleIndex={viewMode === "single" ? activeScaleIndex : undefined}
+              activeItemIndex={activeItemIndex}
+              activeScaleIndex={activeScaleIndex}
               answers={answers}
               onChange={(code, value) => setAnswers((current) => ({ ...current, [code]: value }))}
-              scales={payload.scales}
+              scales={scales}
               viewMode={viewMode}
             />
           ) : null}
@@ -578,7 +684,7 @@ export function StudentAssessmentPage() {
               <h2>准备提交</h2>
               <p>请确认四个量表板块均已完成。提交后会生成非诊断的阶段性画像报告。</p>
               <div className="review-counts">
-                {payload.scales.map((scale) => (
+                {scales.map((scale) => (
                   <span key={scale.scale_code}>{scale.short_name} {scale.items.filter((item) => answers[item.item_code]).length} / {scale.items.length} 题</span>
                 ))}
               </div>
@@ -598,7 +704,7 @@ export function StudentAssessmentPage() {
           ) : null}
 
           <div className="form-footer flow-footer">
-            <button className="secondaryButton" disabled={step === 0 || status === "saving"} type="button" onClick={() => setStep((current) => clamp(current - 1, 0, totalSteps - 1))}>上一步</button>
+            <button className="secondaryButton" disabled={safeStep === 0 || status === "saving"} type="button" onClick={() => setStep(clamp(safeStep - 1, 0, totalSteps - 1))}>上一步</button>
             {!isSubmitStep ? (
               <button className="primaryButton" type="button" onClick={goNext}>下一步</button>
             ) : (
@@ -622,6 +728,8 @@ export function StudentReportPage() {
   const [status, setStatus] = useState<LoadState>("loading");
   const [message, setMessage] = useState("正在读取学生画像报告...");
   const [followupText, setFollowupText] = useState("");
+  const [fit, setFit] = useState("部分像我");
+  const [taskDone, setTaskDone] = useState("部分完成");
   const [stateScore, setStateScore] = useState("3");
 
   useEffect(() => {
@@ -645,8 +753,8 @@ export function StudentReportPage() {
     try {
       await api.createProfileFollowup(id, {
         round_no: 1,
-        fit: "待人工查看",
-        task_done: "学生端提交",
+        fit,
+        task_done: taskDone,
         state_score: asNumber(stateScore),
         text: followupText,
       });
@@ -674,7 +782,6 @@ export function StudentReportPage() {
     <section className="dashboardShell reportPage">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">Student Report</p>
           <h1>{record?.profile_name || "学生画像报告"}</h1>
           <p className="summary">{record?.report?.summary || "正在读取报告内容。"}</p>
         </div>
@@ -755,31 +862,35 @@ export function StudentReportPage() {
             <div className="followup-form">
               <label className="tokenField">
                 画像吻合度
-                <select defaultValue="部分像我">
-                  <option>像我</option>
-                  <option>部分像我</option>
-                  <option>不像我</option>
+                <select value={fit} onChange={(event) => setFit(event.target.value)}>
+                  <option value="像我">像我</option>
+                  <option value="部分像我">部分像我</option>
+                  <option value="不像我">不像我</option>
                 </select>
               </label>
               <label className="tokenField">
                 任务完成情况
-                <select defaultValue="部分完成">
-                  <option>已完成</option>
-                  <option>部分完成</option>
-                  <option>未完成</option>
+                <select value={taskDone} onChange={(event) => setTaskDone(event.target.value)}>
+                  <option value="已完成">已完成</option>
+                  <option value="部分完成">部分完成</option>
+                  <option value="未完成">未完成</option>
                 </select>
               </label>
               <label className="tokenField">
                 当前考试压力 1-5
                 <select value={stateScore} onChange={(event) => setStateScore(event.target.value)}>
-                  {[1, 2, 3, 4, 5].map((value) => <option value={value} key={value}>{value}</option>)}
+                  {[1, 2, 3, 4, 5].map((value) => <option value={String(value)} key={value}>{value}</option>)}
                 </select>
               </label>
               <label className="tokenField wide">
                 这一轮的变化或困难
                 <textarea value={followupText} maxLength={600} onChange={(event) => setFollowupText(event.target.value)} />
               </label>
-              <button className="primaryButton" type="button" onClick={saveFollowup}>保存这一轮</button>
+              <div className="followup-actions">
+                <button className="primaryButton" type="button" disabled={status === "saving"} onClick={saveFollowup}>
+                  {status === "saving" ? "保存中…" : "保存这一轮"}
+                </button>
+              </div>
             </div>
           </section>
 
@@ -915,12 +1026,44 @@ export function ParentAssessmentPage() {
   }
 
   const scales = payload?.scales.scales || [];
-  const totalSteps = scales.length + 2;
+  const flatItems = useMemo(() => flattenScaleItems(scales), [scales]);
+  const totalSteps = payload ? (viewMode === "single" ? flatItems.length + 2 : scales.length + 2) : 1;
+  const safeStep = clamp(step, 0, Math.max(0, totalSteps - 1));
   const totalItems = totalScaleItems(scales);
   const answeredItems = answeredScaleItems(scales, answers);
-  const activeScaleIndex = clamp(step - 1, 0, Math.max(0, scales.length - 1));
-  const isIntroStep = step === 0;
-  const isSubmitStep = step === totalSteps - 1;
+  const activeScaleIndex = clamp(safeStep - 1, 0, Math.max(0, scales.length - 1));
+  const activeItemIndex = clamp(safeStep - 1, 0, Math.max(0, flatItems.length - 1));
+  const isIntroStep = safeStep === 0;
+  const isSubmitStep = payload ? safeStep === totalSteps - 1 : false;
+
+  function switchViewMode(nextMode: ViewMode) {
+    if (nextMode === viewMode) return;
+    if (!payload || safeStep === 0) {
+      setViewMode(nextMode);
+      return;
+    }
+    const nextTotal = nextMode === "single" ? flatItems.length + 2 : scales.length + 2;
+    if (isSubmitStep) {
+      setViewMode(nextMode);
+      setStep(nextTotal - 1);
+      return;
+    }
+    if (nextMode === "single") {
+      const targetScaleIdx = clamp(safeStep - 1, 0, Math.max(0, scales.length - 1));
+      const firstUnanswered = flatItems.find(
+        (entry) => entry.scaleIndex === targetScaleIdx && !answers[entry.item.item_code],
+      );
+      const firstInScale = flatItems.find((entry) => entry.scaleIndex === targetScaleIdx);
+      const targetGlobal = (firstUnanswered || firstInScale)?.globalIndex ?? 0;
+      setViewMode(nextMode);
+      setStep(targetGlobal + 1);
+      return;
+    }
+    const currentItem = flatItems[activeItemIndex];
+    const targetScaleIdx = currentItem ? currentItem.scaleIndex : 0;
+    setViewMode(nextMode);
+    setStep(targetScaleIdx + 1);
+  }
 
   function goNext() {
     if (isIntroStep && !consentAccepted) {
@@ -930,14 +1073,13 @@ export function ParentAssessmentPage() {
     }
     setStatus("ready");
     setMessage(payload?.boundary_notice || "");
-    setStep((current) => clamp(current + 1, 0, totalSteps - 1));
+    setStep(clamp(safeStep + 1, 0, totalSteps - 1));
   }
 
   return (
     <section className="dashboardShell assessmentPage">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">Parent Assessment</p>
           <h1>家长双量表测评</h1>
           <p className="summary">用于观察自我关怀和不确定性耐受，生成支持性反馈报告。</p>
         </div>
@@ -947,10 +1089,10 @@ export function ParentAssessmentPage() {
       {payload ? (
         <>
           <div className="view-toggle" aria-label="测评显示方式">
-            <button className={`view-toggle-button ${viewMode === "block" ? "active" : ""}`} type="button" onClick={() => setViewMode("block")}>板块模式</button>
-            <button className={`view-toggle-button ${viewMode === "single" ? "active" : ""}`} type="button" onClick={() => setViewMode("single")}>一题一屏</button>
+            <button className={`view-toggle-button ${viewMode === "block" ? "active" : ""}`} type="button" onClick={() => switchViewMode("block")}>板块模式</button>
+            <button className={`view-toggle-button ${viewMode === "single" ? "active" : ""}`} type="button" onClick={() => switchViewMode("single")}>一题一屏</button>
           </div>
-          <ProgressHeader current={step} total={totalSteps} answered={answeredItems} totalAnswers={totalItems} />
+          <ProgressHeader current={safeStep} total={totalSteps} answered={answeredItems} totalAnswers={totalItems} />
 
           {isIntroStep ? (
             <section className="guidanceBox consent-panel">
@@ -988,7 +1130,8 @@ export function ParentAssessmentPage() {
 
           {!isIntroStep && !isSubmitStep ? (
             <ScaleFields
-              activeScaleIndex={viewMode === "single" ? activeScaleIndex : undefined}
+              activeItemIndex={activeItemIndex}
+              activeScaleIndex={activeScaleIndex}
               answers={answers}
               onChange={(code, value) => setAnswers((current) => ({ ...current, [code]: value }))}
               scales={scales}
@@ -1023,7 +1166,7 @@ export function ParentAssessmentPage() {
           ) : null}
 
           <div className="form-footer flow-footer">
-            <button className="secondaryButton" disabled={step === 0 || status === "saving"} type="button" onClick={() => setStep((current) => clamp(current - 1, 0, totalSteps - 1))}>上一步</button>
+            <button className="secondaryButton" disabled={safeStep === 0 || status === "saving"} type="button" onClick={() => setStep(clamp(safeStep - 1, 0, totalSteps - 1))}>上一步</button>
             {!isSubmitStep ? (
               <button className="primaryButton" type="button" onClick={goNext}>下一步</button>
             ) : (
@@ -1087,7 +1230,6 @@ export function ParentReportPage() {
     <section className="dashboardShell reportPage">
       <PageHeader className="dashboardHeader">
         <div>
-          <p className="eyebrow">Parent Report</p>
           <h1>{record?.report.role || "家长支持性反馈报告"}</h1>
           <p className="summary">{record?.report.summary || "正在读取报告内容。"}</p>
         </div>
@@ -1160,7 +1302,7 @@ export function ParentReportPage() {
                   <div className="dimension-list">
                     {Object.entries(scale.dimensions || {}).map(([dimension, score]) => (
                       <div className="dimension-score-row" key={dimension}>
-                        <div>
+                        <div className="dimension-score-head">
                           <span>{dimension}</span>
                           <strong>{Number(score.mean || 0).toFixed(2)}</strong>
                         </div>

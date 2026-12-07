@@ -89,9 +89,20 @@ export function RelationshipAssessmentPage() {
 
   if (!user || user.role !== "student") {
     return (
-      <section className="dashboardShell">
-        <PageHeader className="dashboardHeader"><div><p className="eyebrow">Relationship Pilot</p><h1>大学生关系探索测评</h1><p className="summary">当前只向已授权的学生试点账号开放。</p></div></PageHeader>
-        <a className="primaryButton" href="/login">使用学生账号登录</a>
+      <section className="dashboardShell assessmentPage relAssessmentGate" aria-label="大学生关系探索测评">
+        <PageHeader className="dashboardHeader">
+          <div>
+            <h1>大学生关系探索测评</h1>
+            <p className="summary">当前仅向已授权的学生试点账号开放。</p>
+          </div>
+        </PageHeader>
+        <div className="guidanceBox relGateCard">
+          <p>请使用学生试点账号登录后开始填写；三份关系探索量表分别计分，不生成诊断或关系能力排名。</p>
+          <div className="relGateActions">
+            <a className="primaryButton relGateBtn" href="/login?next=%2Frelationship-assessment">使用学生账号登录</a>
+            <a className="secondaryButton relGateBtn" href="/student">返回学生入口</a>
+          </div>
+        </div>
       </section>
     );
   }
@@ -99,7 +110,10 @@ export function RelationshipAssessmentPage() {
   return (
     <section className="dashboardShell assessmentPage" aria-label="大学生关系探索测评">
       <PageHeader className="dashboardHeader">
-        <div><p className="eyebrow">Relationship Pilot</p><h1>大学生关系探索测评</h1><p className="summary">三份量表分别计分和建模，不生成诊断、人格标签或关系能力排名。</p></div>
+        <div>
+          <h1>大学生关系探索测评</h1>
+          <p className="summary">三份量表分别计分和建模，不生成诊断、人格标签或关系能力排名。</p>
+        </div>
       </PageHeader>
       <div className="status">{message}</div>
       <label className="tokenField">选择量表

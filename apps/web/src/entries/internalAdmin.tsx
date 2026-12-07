@@ -282,7 +282,7 @@ function resolveDocumentTitle(path: string, matchedAdminLink?: AdminLink): strin
   if (clean === "/assessment" || clean.startsWith("/assessment/report/")) return "支持性测评｜心安处";
   if (clean === "/student" || clean.startsWith("/student/")) return "学生支持性画像｜心安处";
   if (clean === "/about-study") return "研究参与说明｜心安处";
-  if (clean === "/relationship-assessment") return "亲子关系评估｜心安处";
+  if (clean === "/relationship-assessment") return "大学生关系探索测评｜心安处";
   if (matchedAdminLink) return `${matchedAdminLink.label}｜心安处`;
   return "心安处｜家庭情绪稳态与亲子轻练习";
 }
@@ -398,15 +398,7 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
       <>
         <a className="skipLink" href="#main-content">跳到主要内容</a>
         <div className="page landingMode" data-web-ui>
-          {!isStudentEntryPath && !isAboutStudyPath ? <SiteHeader staffLink={STAFF_LINK} /> : null}
-          {authUser && path !== "/login" && path !== "/register" ? (
-            <div className="publicSessionBar">
-              <span>当前已登录</span>
-              <button className="secondaryButton" type="button" disabled={logoutBusy} onClick={() => { void handleLogout(); }}>
-                {logoutBusy ? "正在退出…" : "退出登录"}
-              </button>
-            </div>
-          ) : null}
+          <SiteHeader staffLink={STAFF_LINK} />
           <main className="webPageContent" id="main-content" data-route={path}>{suspendedPageContent}</main>
           <SiteFooter staffLink={STAFF_LINK} />
         </div>

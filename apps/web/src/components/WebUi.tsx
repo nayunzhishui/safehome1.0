@@ -297,6 +297,71 @@ export function PageSkeleton({ label = "正在加载页面内容…" }: { label?
   );
 }
 
+export interface PasswordInputProps {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  autoComplete?: string;
+  disabled?: boolean;
+  maxLength?: number;
+  className?: string;
+  ariaDescribedBy?: string;
+}
+
+export function PasswordInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+  disabled = false,
+  maxLength,
+  className = "",
+  ariaDescribedBy,
+}: PasswordInputProps) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="passwordInputWrap">
+      <input
+        id={id}
+        type={visible ? "text" : "password"}
+        className={`passwordInputField${className ? ` ${className}` : ""}`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        disabled={disabled}
+        maxLength={maxLength}
+        aria-describedby={ariaDescribedBy}
+      />
+      <button
+        type="button"
+        className="passwordToggleBtn"
+        aria-label={visible ? "隐藏密码" : "显示密码"}
+        aria-pressed={visible}
+        disabled={disabled}
+        onClick={() => setVisible((current) => !current)}
+      >
+        {visible ? (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94" />
+            <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-3.17 4.49" />
+            <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+            <path d="M1 1l22 22" />
+          </svg>
+        ) : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        )}
+      </button>
+    </div>
+  );
+}
+
 export function AuthIntro({ registering = false }: { registering?: boolean }) {
   return (
     <aside className="authIntro">
@@ -323,7 +388,9 @@ export function AuthIntro({ registering = false }: { registering?: boolean }) {
         <br />
         再试一个温和、做得到的回应。
       </p>
-      <span className="authIntroBoundary">家庭情绪稳态与亲子轻练习，不作心理诊断</span>
+      <figure className="authIntroArt" aria-hidden="true">
+        <img src="/media/home/hero-tea.jpg" alt="" loading="lazy" />
+      </figure>
     </aside>
   );
 }

@@ -8950,14 +8950,14 @@ h2.cp-card-title {
 
 .siteHeaderInner {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 12px 32px;
+  padding: 12px 28px;
   min-height: 68px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
 }
 
 .siteBrand {
@@ -8992,8 +8992,9 @@ h2.cp-card-title {
 .siteDesktopNav {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+  gap: 2px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .siteDesktopNav .siteNavLink,
@@ -9001,7 +9002,7 @@ h2.cp-card-title {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: 10px;
   border: 1px solid transparent;
   font-size: 14px;
@@ -9009,6 +9010,7 @@ h2.cp-card-title {
   color: var(--cp-muted);
   text-decoration: none;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -9121,7 +9123,7 @@ h2.cp-card-title {
   display: none;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1040px) {
   .siteHeaderInner {
     padding: 10px 20px;
   }
@@ -9293,19 +9295,23 @@ h2.cp-card-title {
 }
 
 /* ---------- 2C 隐私中心（.cp-privacy-*） ---------- */
+.cp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 .cp-privacy-column {
   width: 100%;
   max-width: 720px;
   min-width: 0;
   margin: 0 auto;
   display: grid;
-  gap: 24px;
+  gap: 20px;
 }
 
 .cp-privacy-section {
   display: grid;
-  gap: 18px;
-  padding: 28px;
+  gap: 16px;
+  padding: 26px 28px;
   min-width: 0;
 }
 
@@ -9313,7 +9319,7 @@ h2.cp-card-title {
   max-width: 100%;
   white-space: normal;
   text-align: center;
-  padding: 10px 20px;
+  padding: 10px 18px;
   line-height: 1.45;
 }
 
@@ -9332,9 +9338,8 @@ h2.cp-card-title {
 .cp-privacy-list li {
   padding: 14px 0;
   border-top: 1px solid var(--cp-line);
-  font-size: 16px;
-  line-height: 1.75;
-  color: var(--cp-ink-soft);
+  display: grid;
+  gap: 4px;
 }
 
 .cp-privacy-list li:first-child {
@@ -9342,25 +9347,37 @@ h2.cp-card-title {
   padding-top: 0;
 }
 
+.cp-privacy-list li:last-child {
+  padding-bottom: 0;
+}
+
 .cp-privacy-list li strong {
+  font-size: 15.5px;
   font-weight: var(--cp-fw-semibold);
   color: var(--cp-ink);
 }
 
+.cp-privacy-list li p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--cp-muted);
+}
+
 .cp-privacy-copy {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.75;
   color: var(--cp-ink-soft);
 }
 
 .cp-privacy-cooling {
   padding: 20px 22px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--cp-warm-bg);
   border: 1px solid var(--cp-warm-line);
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 
 .cp-privacy-confirm-box {
@@ -9372,9 +9389,30 @@ h2.cp-card-title {
   gap: 14px;
 }
 
-.cp-privacy-check {
+.cp-privacy-account-row {
+  align-items: center;
+}
+
+.cp-privacy-password-form {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-paper);
+}
+
+.cp-privacy-password-form .passwordInputField {
+  border: 1px solid var(--cp-border-strong);
+  border-radius: 10px;
+  background: var(--cp-surface-pure);
+  font-size: 15px;
+}
+
+.cp-privacy-check {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
   min-height: 44px;
@@ -9386,24 +9424,56 @@ h2.cp-card-title {
   font-size: 14px;
   line-height: 1.65;
   color: var(--cp-ink);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cp-privacy-check.is-checked {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-soft);
 }
 
 .cp-privacy-check input {
+  position: absolute;
+  opacity: 0;
   width: 20px;
   height: 20px;
-  margin: 2px 0 0;
-  accent-color: var(--cp-primary);
+  margin: 0;
+  cursor: pointer;
+}
+
+.cp-privacy-check-box {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 6px;
+  border: 1.5px solid var(--cp-control);
+  background: var(--cp-surface-pure);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cp-on-primary);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cp-privacy-check.is-checked .cp-privacy-check-box {
+  background: var(--cp-primary);
+  border-color: var(--cp-primary);
+}
+
+.cp-privacy-check input:focus-visible + .cp-privacy-check-box {
+  outline: 3px solid var(--cp-primary);
+  outline-offset: 2px;
 }
 
 .cp-privacy-textarea {
-  min-height: 88px;
-  font-size: 16px;
+  min-height: 84px;
+  font-size: 15px;
 }
 
 .cp-privacy-subblock {
   display: grid;
   gap: 14px;
-  padding-top: 18px;
+  padding-top: 16px;
   border-top: 1px solid var(--cp-line);
 }
 
@@ -9414,29 +9484,146 @@ h2.cp-card-title {
 
 .cp-privacy-subtitle,
 .cp-privacy-identity-label {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: var(--cp-fw-semibold);
   color: var(--cp-ink);
 }
 
-.cp-privacy-identity-item {
+.cp-privacy-identity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
+}
+
+.cp-privacy-identity-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-privacy-identity-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.cp-privacy-identity-row:last-child {
+  padding-bottom: 0;
+}
+
+.cp-privacy-identity-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.cp-privacy-identity-title {
+  display: flex;
+  align-items: center;
   gap: 10px;
-  padding: 16px 18px;
-  border-radius: 14px;
-  border: 1px solid var(--cp-line);
-  background: var(--cp-paper);
+  flex-wrap: wrap;
+}
+
+.cp-privacy-identity-action {
+  flex-shrink: 0;
 }
 
 .cp-privacy-identity-state {
-  font-size: var(--cp-text-meta);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--cp-paper);
+  border: 1px solid var(--cp-line);
+  font-size: 12.5px;
   font-weight: var(--cp-fw-medium);
   color: var(--cp-muted);
   white-space: nowrap;
 }
 
 .cp-privacy-identity-state.is-connected {
+  background: var(--cp-soft);
+  border-color: var(--cp-teal-line);
   color: var(--cp-primary);
+}
+
+.cp-privacy-danger-zone {
+  background: var(--cp-surface);
+  border-color: var(--cp-line);
+}
+
+.cp-privacy-danger-head {
+  align-items: center;
+}
+
+.cp-privacy-danger-toggle {
+  flex-shrink: 0;
+}
+
+.cp-privacy-danger-body {
+  padding-top: 16px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-privacy-danger-submit {
+  background: var(--cp-danger-ink);
+  border-color: var(--cp-danger-ink);
+  color: #ffffff;
+}
+
+.cp-privacy-danger-submit:hover:not(:disabled) {
+  background: #8f352f;
+  border-color: #8f352f;
+}
+
+.cp-privacy-danger-submit:disabled {
+  opacity: 1;
+  background: #f3efe8;
+  border-color: #d6cfc4;
+  color: #7c8580;
+  cursor: not-allowed;
+}
+
+.cp-privacy-boundary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 14px 4px 4px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-privacy-boundary-text {
+  margin: 0;
+  flex: 1 1 380px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--cp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-privacy-boundary-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-danger-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cp-privacy-boundary-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .cp-privacy-status {
@@ -9468,6 +9655,47 @@ h2.cp-card-title {
   color: var(--cp-muted);
 }
 
+/* ---------- 密码明文切换输入框（全站通用 44px 热区） ---------- */
+.passwordInputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.passwordInputField {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 48px 10px 12px;
+}
+
+.passwordToggleBtn {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cp-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.passwordToggleBtn:hover:not(:disabled) {
+  color: var(--cp-primary);
+  background: var(--cp-soft);
+}
+
 /* ---------- 2C 登录 / 注册 / 引导页青瓷米纸编辑部对齐 ---------- */
 .landingMode {
   background: var(--cp-paper);
@@ -9484,15 +9712,15 @@ h2.cp-card-title {
   flex: 1;
   width: 100%;
   max-width: 1120px;
-  padding: 40px 32px 64px;
+  padding: 36px 32px 60px;
 }
 
 [data-web-ui].landingMode .authPage {
   background: var(--cp-surface);
   border: 1px solid var(--cp-line);
   border-radius: 20px;
-  padding: 44px;
-  gap: 24px 48px;
+  padding: 40px 44px;
+  gap: 20px 48px;
   max-width: 980px;
 }
 
@@ -9504,12 +9732,182 @@ h2.cp-card-title {
   box-sizing: border-box;
 }
 
+[data-web-ui].landingMode .authPage .dashboardHeader,
+[data-web-ui].landingMode .authPage .authFormHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  justify-content: stretch;
+  gap: 10px;
+  padding: 0;
+  text-align: left;
+}
+
+[data-web-ui].landingMode .authPage .dashboardHeader > div {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+}
+
+.authModeSwitch {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--cp-paper);
+  border: 1px solid var(--cp-line);
+  width: fit-content;
+  min-width: 184px;
+  margin-bottom: 4px;
+}
+
+.authModeTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-muted);
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.authModeTab:hover {
+  color: var(--cp-ink);
+}
+
+.authModeTab.is-active {
+  background: var(--cp-surface-pure);
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-semibold);
+  box-shadow: 0 1px 2px rgba(23, 60, 67, 0.08);
+}
+
+.authInlineLink {
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-medium);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.authInlineLink:hover {
+  color: var(--cp-primary-deep);
+}
+
 [data-web-ui].landingMode .authPage .authForm {
   width: 100%;
   max-width: 420px;
   margin-left: auto;
   margin-right: auto;
   box-sizing: border-box;
+  gap: 16px;
+}
+
+[data-web-ui].landingMode .authPage .authForm .tokenField {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+[data-web-ui].landingMode .authPage .authForm .tokenField > label {
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-ink);
+}
+
+.authFieldError {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cp-danger-ink);
+}
+
+.authChecklist {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.authChecklist li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cp-muted);
+}
+
+.authChecklist li.is-met {
+  color: var(--cp-primary);
+}
+
+.authChecklist li.is-warn {
+  color: var(--cp-danger-ink);
+}
+
+.authCheckDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  font-size: 12px;
+  font-weight: var(--cp-fw-semibold);
+  flex-shrink: 0;
+}
+
+.authPrivacyNote {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--cp-muted);
+  text-align: center;
+}
+
+.authLoggedInCard {
+  display: grid;
+  gap: 12px;
+  padding: 22px 24px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-soft);
+}
+
+.authLoggedInLabel {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-medium);
+  letter-spacing: 0.04em;
+  color: var(--cp-primary);
+}
+
+.authLoggedInName {
+  margin: 0;
+  font-family: var(--cp-font-serif);
+  font-size: 22px;
+  font-weight: var(--cp-fw-semibold);
+  line-height: 1.35;
+  color: var(--cp-ink);
+}
+
+.authLoggedInActions {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+[data-web-ui].landingMode .authPage .authLoggedInActions a.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.authSwitchBtn {
+  width: 100%;
 }
 
 [data-web-ui].landingMode .authIntro {
@@ -9519,8 +9917,30 @@ h2.cp-card-title {
   border-radius: 0;
   padding: 4px 44px 4px 0;
   min-height: auto;
-  gap: 20px;
+  gap: 18px;
   color: var(--cp-ink);
+}
+
+.authIntroArt {
+  margin: auto 0 0;
+  padding-top: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+.authIntroArt img {
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+  mix-blend-mode: multiply;
+  opacity: 0.92;
+  -webkit-mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 56%, transparent 98%);
+  mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 56%, transparent 98%);
 }
 
 .authIntroKicker {
@@ -9549,11 +9969,6 @@ h2.cp-card-title {
   font-size: 16px;
   line-height: 1.75;
   color: var(--cp-ink-soft);
-}
-
-[data-web-ui].landingMode .authIntroBoundary {
-  font-size: 13px;
-  color: var(--cp-muted);
 }
 
 [data-web-ui].landingMode .authPage .eyebrow {
@@ -9605,6 +10020,10 @@ h2.cp-card-title {
   color: var(--cp-ink);
   font-size: 16px;
   min-height: 44px;
+}
+
+[data-web-ui].landingMode .authPage .passwordInputField {
+  padding-right: 48px;
 }
 
 [data-web-ui].landingMode .authPage input:focus,
@@ -9766,23 +10185,50 @@ h2.cp-card-title {
 }
 
 @media (max-width: 820px) {
+  [data-web-ui].landingMode .authPage {
+    gap: 14px;
+    padding: 22px 20px;
+  }
+
   [data-web-ui].landingMode .authIntro {
-    display: flex;
+    display: block;
     grid-column: 1;
     grid-row: auto;
     min-height: 0;
-    gap: 12px;
-    padding: 0 0 20px;
+    padding: 0 0 12px;
     border-right: 0;
     border-bottom: 1px solid var(--cp-line);
   }
 
-  [data-web-ui].landingMode .authIntro h2 {
-    font-size: 22px;
+  [data-web-ui].landingMode .authIntroKicker,
+  [data-web-ui].landingMode .authIntro p,
+  [data-web-ui].landingMode .authIntroArt {
+    display: none;
   }
 
-  [data-web-ui].landingMode .authIntroBoundary {
-    margin-top: 4px;
+  [data-web-ui].landingMode .authIntro h2 {
+    font-family: var(--cp-font-sans);
+    font-size: 14px;
+    font-weight: var(--cp-fw-medium);
+    line-height: 1.5;
+    color: var(--cp-muted);
+  }
+
+  [data-web-ui].landingMode .authIntro h2 br {
+    display: none;
+  }
+
+  [data-web-ui].landingMode .authPage .dashboardHeader,
+  [data-web-ui].landingMode .authPage .authFormHeader {
+    gap: 8px;
+  }
+
+  [data-web-ui].landingMode .authPage h1 {
+    font-size: 24px;
+  }
+
+  [data-web-ui].landingMode .authPage .authForm {
+    gap: 14px;
   }
 
   [data-web-ui].landingMode .authPage > :not(.authIntro),
@@ -9798,15 +10244,20 @@ h2.cp-card-title {
   }
 
   .siteFooter {
-    padding: 28px 20px 36px;
+    padding: 24px 18px 32px;
   }
 
   [data-web-ui].landingMode:not(.homeMode) .webPageContent {
-    padding: 24px 16px 48px;
+    padding: 16px 14px 32px;
   }
 
   [data-web-ui].landingMode .authPage {
-    padding: 24px 20px;
+    padding: 20px 18px;
+    gap: 12px;
+  }
+
+  .authModeSwitch {
+    width: 100%;
   }
 }
 
