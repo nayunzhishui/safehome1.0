@@ -587,37 +587,64 @@ Page({
 
   loadCommerceState() {
     if (this._disposed) return;
+    if (safetyState.isCommerceSuppressed()) {
+      this.setData({
+        commerceSuppressed: true,
+        commerceAvailable: false,
+        paywallSkus: [],
+        hasFourWeekEntitlement: false,
+        paywallShow: false,
+      });
+      return;
+    }
     const session = captureAuthSession();
     const reqId = this._commerceReqId = (this._commerceReqId || 0) + 1;
-    Promise.all([
-      api.getCommerceSkus().catch(() => null),
-      api.getMyEntitlements().catch(() => null),
-    ]).then(([skuPayload, entPayload]) => {
+    const capsPromise = typeof api.getAuthCapabilities === "function"
+      ? api.getAuthCapabilities().catch(() => null)
+      : Promise.resolve(null);
+    capsPromise.then((caps) => {
       if (this._disposed || reqId !== this._commerceReqId || !isCurrentAuthSession(session)) return;
-      if (skuPayload && skuPayload.commerce_suppression && skuPayload.commerce_suppression.suppressed) {
-        safetyState.applyRiskAssessment({ commerce_suppression: skuPayload.commerce_suppression });
-      }
-      if (safetyState.isCommerceSuppressed()) {
+      if (!caps || caps.commerce_enabled !== true) {
         this.setData({
-          commerceSuppressed: true,
+          commerceSuppressed: safetyState.isCommerceSuppressed(),
           commerceAvailable: false,
           paywallSkus: [],
+          hasFourWeekEntitlement: false,
           paywallShow: false,
         });
         return;
       }
-      const skus = (skuPayload && skuPayload.enabled && Array.isArray(skuPayload.items)) ? skuPayload.items : [];
-      const planSkus = skus.filter((sku) => Array.isArray(sku.entitlements)
-        && sku.entitlements.some((ent) => ent.type === "four_week_plan"));
-      const entitlements = (entPayload && Array.isArray(entPayload.items)) ? entPayload.items : [];
-      const hasFourWeekEntitlement = entitlements.some(
-        (item) => item && item.entitlement_type === "four_week_plan" && item.status === "active",
-      );
-      this.setData({
-        commerceSuppressed: false,
-        commerceAvailable: planSkus.length > 0,
-        paywallSkus: planSkus,
-        hasFourWeekEntitlement,
+      Promise.all([
+        api.getCommerceSkus().catch(() => null),
+        api.getMyEntitlements().catch(() => null),
+      ]).then(([skuPayload, entPayload]) => {
+        if (this._disposed || reqId !== this._commerceReqId || !isCurrentAuthSession(session)) return;
+        if (skuPayload && skuPayload.commerce_suppression && skuPayload.commerce_suppression.suppressed) {
+          safetyState.applyRiskAssessment({ commerce_suppression: skuPayload.commerce_suppression });
+        }
+        if (safetyState.isCommerceSuppressed()) {
+          this.setData({
+            commerceSuppressed: true,
+            commerceAvailable: false,
+            paywallSkus: [],
+            hasFourWeekEntitlement: false,
+            paywallShow: false,
+          });
+          return;
+        }
+        const skus = (skuPayload && skuPayload.enabled && Array.isArray(skuPayload.items)) ? skuPayload.items : [];
+        const planSkus = skus.filter((sku) => Array.isArray(sku.entitlements)
+          && sku.entitlements.some((ent) => ent.type === "four_week_plan"));
+        const entitlements = (entPayload && Array.isArray(entPayload.items)) ? entPayload.items : [];
+        const hasFourWeekEntitlement = entitlements.some(
+          (item) => item && item.entitlement_type === "four_week_plan" && item.status === "active",
+        );
+        this.setData({
+          commerceSuppressed: false,
+          commerceAvailable: planSkus.length > 0,
+          paywallSkus: planSkus,
+          hasFourWeekEntitlement,
+        });
       });
     });
   },

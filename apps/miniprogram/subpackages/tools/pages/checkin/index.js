@@ -161,14 +161,19 @@ Page({
   loadAfterConsent(options) {
     const cardId = safeDecode((options && options.card_id) || "");
     const diaryId = safeDecode((options && options.diary_id) || "");
-    const cardTitle = safeDecode((options && options.card_title) || "这张训练卡") || "这张训练卡";
+    const explicitCardTitle = safeDecode((options && options.card_title) || "").trim();
+    const hasExplicitTitle = Boolean(explicitCardTitle && explicitCardTitle !== "这张训练卡");
     const handoff = parseHandoffPayload(cardId, options);
     const selectedCard = readStorageSafe("safehome:selectedTrainingCard", null);
+    const selectedCardTitle = selectedCard && selectedCard.id === cardId
+      ? String(selectedCard.user_facing_title || selectedCard.title || "").trim()
+      : "";
+    const cardTitle = hasExplicitTitle ? explicitCardTitle : (selectedCardTitle || "这张训练卡");
     const redirectParts = [
       `card_id=${encodeURIComponent(cardId)}`,
       `diary_id=${encodeURIComponent(diaryId)}`,
-      `card_title=${encodeURIComponent(cardTitle)}`,
     ];
+    if (hasExplicitTitle) redirectParts.push(`card_title=${encodeURIComponent(explicitCardTitle)}`);
     if (handoff.feeling) redirectParts.push(`feeling=${encodeURIComponent(handoff.feeling.slice(0, 240))}`);
     if (handoff.hasIntensity) redirectParts.push(`before_intensity=${encodeURIComponent(String(handoff.beforeIntensity))}`);
     if (!requireLogin({
@@ -221,12 +226,36 @@ Page({
       if (prefilledFromTask && this.draftController) {
         this.draftController.flush(this.data);
       }
+      if (!hasExplicitTitle && cardId) {
+        this.resolveCardTitle(cardId);
+      }
     });
+  },
+
+  resolveCardTitle(cardId) {
+    if (!cardId || this._consentDisposed || typeof api.listCards !== "function") return;
+    const reqId = this._cardTitleReqId = (this._cardTitleReqId || 0) + 1;
+    api.listCards()
+      .then((res) => {
+        if (this._consentDisposed || reqId !== this._cardTitleReqId) return;
+        const items = Array.isArray(res && res.items)
+          ? res.items
+          : Array.isArray(res)
+            ? res
+            : [];
+        const card = items.find((item) => item && String(item.id || "") === cardId);
+        const resolvedTitle = card ? String(card.user_facing_title || card.title || "").trim() : "";
+        if (resolvedTitle && this.data.cardId === cardId) {
+          this.setData({ cardTitle: resolvedTitle });
+        }
+      })
+      .catch(() => {});
   },
 
   onHide() { if (this.draftController && !this.data.submitting && !this.data.submitted) this.setData(this.draftController.flush(this.data)); },
   onUnload() {
     this._consentDisposed = true;
+    this._cardTitleReqId = (this._cardTitleReqId || 0) + 1;
     if (this.slowTimer) {
       clearTimeout(this.slowTimer);
       this.slowTimer = null;

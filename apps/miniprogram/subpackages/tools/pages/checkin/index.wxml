@@ -76,7 +76,7 @@
     <before-after-badge wx:if="{{submitted && beforeSet && afterSet}}" before="{{emotionBefore}}" after="{{emotionAfter}}" />
     <text wx:if="{{successMessage}}" class="p3-form-message p3-form-message--success" role="status">{{successMessage}}</text>
     <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
-    <text class="checkin-save__status" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
+    <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="checkin-save__status" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
     <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢；草稿仍在本机，请不要重复点击。</text>
     <button class="p3-btn p3-btn--primary" bindtap="submitCheckin" disabled="{{submitting || submitted}}">{{submitted ? '已记录' : (submitting ? '保存中...' : '记录这次尝试')}}</button>
     <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>

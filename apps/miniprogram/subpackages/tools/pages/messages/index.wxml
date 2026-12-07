@@ -46,7 +46,6 @@
     </view>
 
     <view wx:else class="messages-empty">
-      <image class="messages-empty__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
       <page-state
         kind="empty"
         title="{{activeFilter === 'unread' && messages.length ? '目前没有未读消息' : '暂时没有新消息'}}"

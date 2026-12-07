@@ -1,4 +1,4 @@
-/* 消息中心：顶栏「全部 / 未读」切换 + 全部标为已读 + 空态轻竹笺氛围。 */
+/* 消息中心：顶栏「全部 / 未读」切换 + 全部标为已读 + 空态留白。 */
 .messages-page {
   display: flex;
   flex-direction: column;
@@ -77,13 +77,6 @@
   align-items: center;
   gap: 8rpx;
   padding-top: 24rpx;
-}
-
-.messages-empty__art {
-  width: 140rpx;
-  height: 120rpx;
-  opacity: 0.42;
-  mix-blend-mode: multiply;
 }
 
 .messages-diagnostic {

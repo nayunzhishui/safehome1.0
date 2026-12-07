@@ -615,6 +615,7 @@ def auth_capabilities():
                 ),
             },
             "student_entry_enabled": bool(current_app.config.get("STUDENT_ENTRY_ENABLED", True)),
+            "commerce_enabled": bool(current_app.config.get("COMMERCE_ENABLED", False)),
             "privacy_notice": "能力检查不返回 openid、手机号、令牌或密钥。",
         }
     )

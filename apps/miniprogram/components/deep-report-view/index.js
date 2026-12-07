@@ -30,7 +30,7 @@ const FACTOR_PLAIN_LABELS = {
   "LF-E": "冲突冷战与修复空间",
 };
 
-const INTERNAL_CODE_RE = /\b(?:LF-[A-E]|CL-0[1-7]|PBA|SCS|PRFQ|RSCA|HPLP|SA-\d+|K-\d{2,3}|E-\d{2,3}|L[0-3])\b[：:\s·-]*/g;
+const INTERNAL_CODE_RE = /\b(?:LF-[A-E]|CL-0[1-7]|PBA|SCS|PRFQ|RSCA|HPLP|SA-\d+|K-\d{2,3}|E-\d{2,3}|L[0-3])\b[：:\s\u00b7-]*/g;
 
 function cleanText(raw = "") {
   return String(raw || "").replace(INTERNAL_CODE_RE, "").replace(/\s{2,}/g, " ").trim();
@@ -112,17 +112,22 @@ function buildPreviewProgress(preview) {
   if (!preview || typeof preview !== "object") return null;
   const count = Math.max(0, Number(preview.record_count) || 0);
   const initial = Number(preview.initial_threshold || preview.threshold) || 3;
-  const deep = Number(preview.deepened_threshold) || 7;
-  const stage = preview.unlock_stage || (count >= deep ? "deepened" : count >= initial ? "initial" : "locked");
+  const deep = Math.max(initial, Number(preview.deepened_threshold) || 7);
+  const rawStage = String(preview.unlock_stage || "");
+  const stage = (count >= deep || rawStage === "deepened")
+    ? "deepened"
+    : (count >= initial || rawStage === "initial" || rawStage === "initial_preview")
+      ? "initial_preview"
+      : "locked";
   const percent = Math.min(100, Math.round((count / deep) * 100));
   let headline = `已累计 ${count} 次有效记录（永不清零），再记 ${Math.max(0, initial - count)} 次即可点亮初版模式图谱。`;
   let stageBadge = `${count}/${initial} 次点亮初版`;
-  if (stage === "initial") {
+  if (stage === "deepened") {
+    headline = `已累计 ${count} 次有效记录（永不清零），深化版《个人养育压力模式图谱》已就绪。`;
+    stageBadge = "深化版已就绪";
+  } else if (stage === "initial_preview") {
     headline = `已累计 ${count} 次有效记录（永不清零），初版图谱已点亮；再记 ${Math.max(0, deep - count)} 次升级深化版。`;
     stageBadge = "初版已点亮";
-  } else if (stage === "deepened") {
-    headline = `已累计 ${count} 次有效记录（永不清零），深化版《个人养育压力模式图谱》已就绪。`;
-    stageBadge = "深化版就绪";
   }
   return { count, initial, deep, stage, percent, headline, stageBadge };
 }
