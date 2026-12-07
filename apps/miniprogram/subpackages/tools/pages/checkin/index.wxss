@@ -1,16 +1,14 @@
-/* 记录练习尝试：10 秒轻打卡 + 实时降温徽章（tabular-nums）+ 按需展开复盘/暂停原因 + 高紧绷安全停顿提示。 */
-page {
-  background: var(--p3-paper);
-}
-
+/* 练习打卡回执：博物学青瓷行动卡板 + 已打卡双环印章 + 暖米纸虚线滑块便笺 + 陶土/青瓷实时降温徽章。 */
 .checkin-page {
   display: flex;
   flex-direction: column;
-  gap: 40rpx;
+  gap: 32rpx;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  padding: 20rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
@@ -19,41 +17,33 @@ page {
 }
 
 .checkin-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-  padding: 32rpx 36rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-celadon-wash);
-  border: 1rpx solid var(--p3-celadon-ring);
+  padding: 28rpx 30rpx;
 }
 
 .checkin-card__kicker {
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
   font-weight: 500;
 }
 
 .checkin-card__title {
   color: var(--p3-ink);
   font-family: var(--p3-font-serif-open);
-  font-size: 38rpx;
-  line-height: 52rpx;
+  font-size: 36rpx;
+  line-height: 50rpx;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 
 .checkin-card__body {
-  color: var(--p3-muted);
-  font-size: 28rpx;
-  line-height: 44rpx;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
 }
 
 .checkin-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-stack);
+  gap: 22rpx;
   min-width: 0;
 }
 
@@ -67,6 +57,7 @@ page {
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
+  font-weight: 500;
 }
 
 /* 实时降温徽章 */
@@ -77,18 +68,18 @@ page {
   gap: 12rpx;
   padding: 14rpx 24rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-celadon-ring);
-  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
 }
 
 .checkin-cooling--flat {
-  border-color: var(--p3-neutral-line);
-  background: var(--p3-neutral-soft);
+  border-color: var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
 }
 
 .checkin-cooling--warm {
-  border-color: var(--p3-warm-line);
-  background: var(--p3-warm-soft);
+  border-color: var(--p3-journal-clay-border);
+  background: var(--p3-journal-clay-bg);
 }
 
 .checkin-cooling__dot {
@@ -103,7 +94,7 @@ page {
 }
 
 .checkin-cooling--warm .checkin-cooling__dot {
-  background: var(--p3-warm-ink);
+  background: var(--p3-journal-clay-ink);
 }
 
 .checkin-cooling__text {
@@ -116,12 +107,13 @@ page {
 }
 
 .checkin-cooling--warm .checkin-cooling__text {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
 }
 
 .checkin-label {
   display: block;
   color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
   font-size: 32rpx;
   line-height: 46rpx;
   font-weight: 500;
@@ -135,11 +127,8 @@ page {
 
 /* 按需展开复盘/暂停原因 */
 .checkin-notes-fold {
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  gap: 0;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -170,7 +159,7 @@ page {
 }
 
 .checkin-notes-fold__hint {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
 }
@@ -190,12 +179,12 @@ page {
   flex-direction: column;
   gap: var(--p3-stack);
   padding: 20rpx 28rpx 28rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .checkin-prompts {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
@@ -208,7 +197,7 @@ page {
 
 .checkin-save__status {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }

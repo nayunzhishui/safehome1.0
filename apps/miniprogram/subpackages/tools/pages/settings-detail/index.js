@@ -9,6 +9,7 @@ const {
   updateChildAssent,
   updateGuardianConsent,
 } = require("../../../../services/minorSafeguardsApi");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 
@@ -354,6 +355,8 @@ function navigateSafe(url) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     notice: NOTICE_MAP.boundary,
     ...noticeView(NOTICE_MAP.boundary),
     noticeType: "boundary",
@@ -387,6 +390,7 @@ Page({
 
   onLoad(options = {}) {
     this._consentDisposed = false;
+    this.syncUiTheme();
     const type = options.type || "boundary";
     const notice = NOTICE_MAP[type] || NOTICE_MAP.boundary;
     this.setData({
@@ -402,6 +406,7 @@ Page({
 
   onShow() {
     this._hidden = false;
+    this.syncUiTheme();
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({
         isLoggedIn: false,
@@ -427,6 +432,14 @@ Page({
 
   onHide() { this._hidden = true; },
   onUnload() { this._consentDisposed = true; this._hidden = true; },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
+  },
 
   async loadProtectionStatus() {
     const session = captureAuthSession();

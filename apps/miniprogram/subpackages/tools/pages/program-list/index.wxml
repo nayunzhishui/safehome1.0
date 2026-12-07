@@ -1,4 +1,9 @@
-<view class="p3-page program-list-page" role="main" aria-label="专项陪伴">
+<view class="p3-page program-list-page {{uiThemeClass}}" role="main" aria-label="专项陪伴">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">专项陪伴手账</text>
+  </view>
+
   <view class="hall-intro">
     <text class="p3-serif-title" role="heading" aria-level="1">专项陪伴</text>
     <text class="hall-intro__desc">针对反复让你内耗的老问题，按每周一小步慢慢松动。每次 3–5 分钟，随时可以暂停。</text>
@@ -7,11 +12,16 @@
   <!-- 家长 2C 首推旗舰专题：《松动完美》4 周自助陪伴专题 -->
   <view class="hall-section" aria-label="家长旗舰专题">
     <p3-section-header title="家长首推：4 周自助陪伴专题" />
-    <view class="p3-card hall-flagship">
+    <view class="journal-slip hall-flagship">
       <view class="hall-flagship__cover">
-        <image class="hall-flagship__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
-        <text class="hall-flagship__kicker">适合高投入易自责家长的 4 周专题</text>
-        <text class="hall-flagship__title" role="heading" aria-level="2">《松动完美》4 周自助陪伴专题</text>
+        <image wx:if="{{!isMinimalTheme}}" class="hall-flagship__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
+        <view class="hall-flagship__top">
+          <view class="hall-flagship__copy">
+            <text class="hall-flagship__kicker">适合高投入易自责家长的 4 周专题</text>
+            <text class="hall-flagship__title" role="heading" aria-level="2">《松动完美》4 周自助陪伴专题</text>
+          </view>
+          <journal-stamp text="4周专题" size="sm" tone="celadon" />
+        </view>
         <text class="hall-flagship__desc">给总觉得自己没做好、容易事后反复自责的父母：不追求满分，每周松开一格紧绷。</text>
       </view>
 
@@ -45,7 +55,7 @@
   <!-- 主题音视频短课：严守未开售未定价静默锁，无价格或下单提示 -->
   <view class="hall-section" aria-label="主题音视频短课">
     <p3-section-header title="主题音视频短课" subtitle="每次一小节，配日常练习卡，随时可以暂停回看" />
-    <view class="p3-group hall-list" role="list" aria-label="主题短课入口">
+    <view class="journal-slip hall-list" role="list" aria-label="主题短课入口">
       <button
         class="hall-row"
         role="listitem"
@@ -55,7 +65,7 @@
         <view class="hall-row__copy">
           <view class="hall-row__head">
             <text class="hall-row__title">主题音视频短课</text>
-            <text class="hall-row__badge">自助学习</text>
+            <text class="journal-pill journal-pill--celadon">自助学习</text>
           </view>
           <text class="hall-row__fit">围绕情绪降温、温和沟通与边界修复，每节附配套练习微卡</text>
           <text class="hall-row__meta">每节 3–5 分钟，按需自选小节，随时暂停</text>
@@ -69,7 +79,7 @@
   <view class="hall-section" aria-label="更多校园与学生专项">
     <button
       wx:if="{{!isStudent}}"
-      class="hall-fold"
+      class="journal-slip hall-fold"
       aria-expanded="{{studentSectionOpen}}"
       bindtap="toggleStudentSection"
     >
@@ -83,7 +93,7 @@
     </button>
     <p3-section-header wx:else title="校园 / 学生自助专项" subtitle="面向在校学生的自我关怀与学业减压书写" />
 
-    <view wx:if="{{isStudent || studentSectionOpen}}" class="p3-group hall-list" role="list" aria-label="校园与学生专项列表">
+    <view wx:if="{{isStudent || studentSectionOpen}}" class="journal-slip hall-list" role="list" aria-label="校园与学生专项列表">
       <button
         wx:for="{{studentPrograms}}"
         wx:key="id"
@@ -96,7 +106,7 @@
         <view class="hall-row__copy">
           <view class="hall-row__head">
             <text class="hall-row__title">{{item.title}}</text>
-            <text class="hall-row__badge">{{item.badge || '学生专轨'}}</text>
+            <text class="journal-pill journal-pill--celadon">{{item.badge || '学生专轨'}}</text>
           </view>
           <text class="hall-row__fit">{{item.fitFor}}</text>
           <text class="hall-row__meta">{{item.duration}}</text>
@@ -106,9 +116,13 @@
     </view>
   </view>
 
-  <view class="p3-boundary" aria-label="使用边界">
-    <view class="p3-boundary__rule" aria-hidden="true"></view>
-    <text class="hall-boundary">{{boundaryNotice}}</text>
-    <button class="p3-link hall-boundary__link" bindtap="openEmergencyGuide">遇到危险，查看紧急安全指引</button>
+  <view class="journal-slip hall-boundary-slip" aria-label="使用边界">
+    <view class="p3-boundary">
+      <view class="p3-boundary__rule" aria-hidden="true"></view>
+      <text class="hall-boundary">{{boundaryNotice}}</text>
+      <button class="p3-link hall-boundary__link" bindtap="openEmergencyGuide">遇到危险，查看紧急安全指引</button>
+    </view>
   </view>
+
+  <text class="journal-colophon">心安处专项手账 / 按每周一小步慢慢松动，随时可以暂停</text>
 </view>

@@ -1,6 +1,11 @@
-<view class="getting-page" role="main" aria-label="三步开始">
+<view class="getting-page {{uiThemeClass}}" role="main" aria-label="三步开始">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">心安处手账导读</text>
+  </view>
+
   <view class="getting-hero">
-    <image class="getting-hero__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
+    <image wx:if="{{!isMinimalTheme}}" class="getting-hero__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
     <text class="getting-hero__kicker">心安处新手导读</text>
     <text class="p3-serif-title" role="heading" aria-level="1">从一件具体小事开始</text>
     <text class="intro-text">把一次紧绷瞬间写成小片段，看看反馈里的线索，再挑一个今天能做的 3 分钟小动作。</text>
@@ -9,26 +14,29 @@
 
   <view class="getting-section">
     <p3-section-header title="三步练习" />
-    <view class="getting-timeline">
-      <p3-timeline-item
-        wx:for="{{exerciseSteps}}"
-        wx:key="kicker"
-        state="{{index === 0 ? 'current' : 'upcoming'}}"
-        kicker="{{item.kicker}}"
-        title="{{item.title}}"
-        body="{{item.text}}"
-        show-line="{{index < exerciseSteps.length - 1}}"
-      />
+    <view class="journal-slip getting-steps-slip">
+      <view class="getting-timeline">
+        <p3-timeline-item
+          wx:for="{{exerciseSteps}}"
+          wx:key="kicker"
+          state="{{index === 0 ? 'current' : 'upcoming'}}"
+          kicker="{{item.kicker}}"
+          title="{{item.title}}"
+          body="{{item.text}}"
+          show-line="{{index < exerciseSteps.length - 1}}"
+        />
+      </view>
     </view>
   </view>
 
-  <view class="p3-notice" aria-label="为什么写具体的小事">
-    <text class="p3-notice__title">为什么写具体的小事</text>
-    <text wx:for="{{eventReasons}}" wx:key="*this" class="p3-notice__body">{{item}}</text>
+  <view class="journal-slip getting-note-slip" aria-label="为什么写具体的小事">
+    <text class="getting-note-slip__title">为什么写具体的小事</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
+    <text wx:for="{{eventReasons}}" wx:key="*this" class="getting-note-slip__body">{{item}}</text>
   </view>
 
   <!-- 默认折叠的「情绪反射弧七个位置」，展开呈紧凑流向胶囊，把底部行动钮提近 -->
-  <view class="getting-arc-card">
+  <view class="journal-slip getting-arc-card">
     <button class="getting-arc-card__head" aria-expanded="{{arcOpen}}" bindtap="toggleArc">
       <view class="getting-arc-card__copy">
         <text class="p3-item-title">了解情绪反射弧的 7 个位置</text>
@@ -46,9 +54,10 @@
     </view>
   </view>
 
-  <view class="p3-notice" aria-label="使用边界">
-    <text class="p3-notice__title">使用边界</text>
-    <text wx:for="{{boundaries}}" wx:key="*this" class="p3-notice__body">{{item}}</text>
+  <view class="journal-slip getting-note-slip" aria-label="使用边界">
+    <text class="getting-note-slip__title">使用边界</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
+    <text wx:for="{{boundaries}}" wx:key="*this" class="getting-note-slip__body">{{item}}</text>
   </view>
 
   <!-- 严格保留冒烟测试锁死类名 before-start-copy 与 before-start-link -->
@@ -57,7 +66,7 @@
       <p3-section-header title="开始前，先了解" />
       <text class="getting-section__subtitle before-start-copy">查看说明不会自动记录同意；具体用途仍需单独选择</text>
     </view>
-    <view class="p3-group">
+    <view class="journal-slip getting-links-slip">
       <navigator class="getting-row before-start-link" url="/subpackages/tools/pages/settings-detail/index?type=consent">
         <text class="getting-row__title">知情与边界</text>
         <p3-icon name="chevron-right" size="18" tone="muted" />
@@ -95,4 +104,6 @@
       </navigator>
     </view>
   </view>
+
+  <text class="journal-colophon">心安处手账导读 / 每次一小步，按自己的节奏来</text>
 </view>

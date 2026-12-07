@@ -1,77 +1,95 @@
-<view wx:if="{{!serviceReady}}" class="goal-page" role="main" aria-label="功能知情说明">
+<view wx:if="{{!serviceReady}}" class="goal-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">本周小目标</text>
+  </view>
   <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
   <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
 </view>
 <block wx:if="{{serviceReady}}">
-<view class="goal-page" role="main" aria-label="目标设定">
+<view class="goal-page {{uiThemeClass}}" role="main" aria-label="目标设定">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">本周小目标</text>
+  </view>
+
   <text class="goal-intro">一周只练一个小改变，越具体越容易做到。</text>
 
-  <view class="goal-step">
-    <view class="goal-step__head">
-      <text class="goal-step__idx" aria-hidden="true">01</text>
-      <text class="goal-step__title" role="heading" aria-level="2">高频亲子冲突场景</text>
+  <view class="journal-slip goal-ledger">
+    <view class="goal-step">
+      <view class="goal-step__head">
+        <text class="goal-step__idx" aria-hidden="true">01</text>
+        <text class="goal-step__title" role="heading" aria-level="2">高频亲子冲突场景</text>
+      </view>
+      <view class="goal-chips" role="radiogroup" aria-label="高频亲子冲突场景">
+        <button
+          wx:for="{{sceneOptions}}"
+          wx:key="*this"
+          class="p3-chip {{selectedScene === item ? 'p3-chip--selected' : ''}}"
+          data-value="{{item}}"
+          bindtap="selectScene"
+          aria-pressed="{{selectedScene === item}}"
+        >{{item}}</button>
+      </view>
+      <view class="p3-field">
+        <label for="custom-scene" class="p3-field__label">其他场景（可不填，填写后优先使用）</label>
+        <input id="custom-scene" class="p3-field__input" aria-label="其他场景" placeholder-class="p3-field__placeholder" value="{{customScene}}" placeholder="其他场景，可不填" bindinput="onTextInput" data-key="customScene" />
+      </view>
     </view>
-    <view class="goal-chips" role="radiogroup" aria-label="高频亲子冲突场景">
-      <button
-        wx:for="{{sceneOptions}}"
-        wx:key="*this"
-        class="p3-chip {{selectedScene === item ? 'p3-chip--selected' : ''}}"
-        data-value="{{item}}"
-        bindtap="selectScene"
-        aria-pressed="{{selectedScene === item}}"
-      >{{item}}</button>
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
+
+    <view class="goal-step">
+      <view class="goal-step__head">
+        <text class="goal-step__idx" aria-hidden="true">02</text>
+        <text class="goal-step__title" role="heading" aria-level="2">希望减少的旧反应</text>
+      </view>
+      <view class="goal-chips" role="radiogroup" aria-label="希望减少的旧反应">
+        <button
+          wx:for="{{oldReactionOptions}}"
+          wx:key="*this"
+          class="p3-chip {{oldReaction === item ? 'p3-chip--selected' : ''}}"
+          data-value="{{item}}"
+          bindtap="selectOldReaction"
+          aria-pressed="{{oldReaction === item}}"
+        >{{item}}</button>
+      </view>
     </view>
-    <view class="p3-field">
-      <label for="custom-scene" class="p3-field__label">其他场景（可不填，填写后优先使用）</label>
-      <input id="custom-scene" class="p3-field__input" aria-label="其他场景" placeholder-class="p3-field__placeholder" value="{{customScene}}" placeholder="其他场景，可不填" bindinput="onTextInput" data-key="customScene" />
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
+
+    <view class="goal-step">
+      <view class="goal-step__head">
+        <text class="goal-step__idx" aria-hidden="true">03</text>
+        <text class="goal-step__title" role="heading" aria-level="2">希望练习的新反应</text>
+      </view>
+      <view class="goal-chips" role="radiogroup" aria-label="希望练习的新反应">
+        <button
+          wx:for="{{newReactionOptions}}"
+          wx:key="*this"
+          class="p3-chip {{newReaction === item ? 'p3-chip--selected' : ''}}"
+          data-value="{{item}}"
+          bindtap="selectNewReaction"
+          aria-pressed="{{newReaction === item}}"
+        >{{item}}</button>
+      </view>
     </view>
   </view>
 
-  <view class="goal-step goal-step--divided">
-    <view class="goal-step__head">
-      <text class="goal-step__idx" aria-hidden="true">02</text>
-      <text class="goal-step__title" role="heading" aria-level="2">希望减少的旧反应</text>
-    </view>
-    <view class="goal-chips" role="radiogroup" aria-label="希望减少的旧反应">
-      <button
-        wx:for="{{oldReactionOptions}}"
-        wx:key="*this"
-        class="p3-chip {{oldReaction === item ? 'p3-chip--selected' : ''}}"
-        data-value="{{item}}"
-        bindtap="selectOldReaction"
-        aria-pressed="{{oldReaction === item}}"
-      >{{item}}</button>
-    </view>
-  </view>
-
-  <view class="goal-step goal-step--divided">
-    <view class="goal-step__head">
-      <text class="goal-step__idx" aria-hidden="true">03</text>
-      <text class="goal-step__title" role="heading" aria-level="2">希望练习的新反应</text>
-    </view>
-    <view class="goal-chips" role="radiogroup" aria-label="希望练习的新反应">
-      <button
-        wx:for="{{newReactionOptions}}"
-        wx:key="*this"
-        class="p3-chip {{newReaction === item ? 'p3-chip--selected' : ''}}"
-        data-value="{{item}}"
-        bindtap="selectNewReaction"
-        aria-pressed="{{newReaction === item}}"
-      >{{item}}</button>
-    </view>
-  </view>
-
-  <view class="goal-step goal-step--divided">
+  <view class="journal-slip goal-step">
     <view class="goal-step__head">
       <text class="goal-step__idx" aria-hidden="true">04</text>
       <text class="goal-step__title" role="heading" aria-level="2">本周 SMART 小目标</text>
     </view>
 
-    <!-- Gollwitzer「如果—那么」自动拼句卡 -->
-    <view class="goal-ifthen-card" aria-label="如果那么执行意图拼句卡">
-      <view class="goal-ifthen-card__head">
-        <text class="goal-ifthen-card__kicker">「如果—那么」执行意图草稿</text>
-        <text class="goal-ifthen-card__hint">随上方选项实时生成，可直接微调</text>
+    <!-- 青瓷行动卡板：Gollwitzer「如果—那么」实时执行意图拼句卡 -->
+    <view class="journal-action-plate goal-ifthen-card" aria-label="如果那么执行意图拼句卡">
+      <view class="goal-ifthen-card__top">
+        <view class="journal-action-plate__copy">
+          <text class="goal-ifthen-card__kicker">「如果—那么」执行意图草稿</text>
+          <text class="goal-ifthen-card__hint">随上方选项实时生成，可直接微调</text>
+        </view>
+        <journal-stamp text="小目标" size="sm" tone="celadon" />
       </view>
       <textarea
         class="goal-ifthen-card__input"
@@ -83,6 +101,8 @@
       />
       <button class="goal-ifthen-card__btn" bindtap="applyIfThenToSmartGoal">一键填入下方目标框</button>
     </view>
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
 
     <view class="p3-field">
       <text class="p3-field__label">用一句话写下这周的目标</text>
@@ -105,5 +125,7 @@
     <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢；草稿仍在本机，请不要重复点击。</text>
     <button class="p3-btn p3-btn--primary" bindtap="submitGoal" disabled="{{submitting}}">{{submitting ? '保存中...' : '保存目标并开始记录'}}</button>
   </view>
+
+  <text class="journal-colophon">本周小目标手账 / 一周只练一个小改变，越具体越容易做到</text>
 </view>
 </block>

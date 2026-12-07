@@ -1,9 +1,9 @@
-/* 专项陪伴（W4-03）：米纸引言 + 单层细线方向列表 + 边界脚注。正文 30rpx，最小 26rpx，可点区域 ≥ 88rpx。 */
+/* 专项陪伴手账：青瓷水彩《松动完美》专题封面 + 4周专题双环印章 + 暖米纸 Week 01–04 虚线便笺列表。 */
 .program-list-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
-  padding-top: 24rpx;
+  gap: 36rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
@@ -15,7 +15,7 @@
 
 .hall-intro__desc {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 30rpx;
   line-height: 52rpx;
 }
@@ -36,29 +36,45 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10rpx;
-  padding: 32rpx 36rpx 26rpx;
-  background: var(--p3-celadon-cover);
-  border-bottom: 1rpx solid var(--p3-celadon-ring);
+  gap: 14rpx;
+  padding: 30rpx 32rpx 26rpx;
+  background: var(--p3-journal-celadon-card);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-celadon-border);
   overflow: hidden;
 }
 
 .hall-flagship__art {
   position: absolute;
-  right: -12rpx;
-  top: -8rpx;
-  width: 152rpx;
-  height: 132rpx;
-  opacity: 0.36;
+  right: -14rpx;
+  top: -12rpx;
+  width: 164rpx;
+  height: 144rpx;
+  opacity: 0.24;
   mix-blend-mode: multiply;
   pointer-events: none;
+}
+
+.hall-flagship__top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18rpx;
+}
+
+.hall-flagship__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
 }
 
 .hall-flagship__kicker {
   display: block;
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
   font-weight: 500;
 }
 
@@ -72,8 +88,9 @@
 }
 
 .hall-flagship__desc {
+  position: relative;
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
 }
@@ -84,8 +101,8 @@
   margin: 0 28rpx;
   padding: 4rpx 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .hall-week {
@@ -99,7 +116,7 @@
 }
 
 .hall-week--divided {
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .hall-week__num {
@@ -130,7 +147,7 @@
 
 .hall-week__note {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
@@ -142,18 +159,18 @@
   padding: 0 28rpx;
 }
 
+.hall-list {
+  gap: 0;
+  padding: 6rpx 30rpx;
+}
+
 .hall-fold {
-  display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 20rpx;
-  box-sizing: border-box;
-  width: 100%;
   min-height: 88rpx;
   padding: 24rpx 28rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-surface);
   text-align: left;
 }
 
@@ -175,7 +192,7 @@
 
 .hall-fold__hint {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   white-space: normal;
@@ -206,7 +223,7 @@
 }
 
 .hall-row--divided {
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .hall-row__copy {
@@ -235,18 +252,6 @@
   white-space: normal;
 }
 
-.hall-row__badge {
-  flex: 0 0 auto;
-  padding: 2rpx 14rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 36rpx;
-  white-space: nowrap;
-}
-
 .hall-row__fit {
   display: block;
   color: var(--p3-ink);
@@ -257,14 +262,18 @@
 
 .hall-row__meta {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
+.hall-boundary-slip {
+  padding: 24rpx 28rpx;
+}
+
 .hall-boundary {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 44rpx;
 }

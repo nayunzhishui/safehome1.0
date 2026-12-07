@@ -1,34 +1,39 @@
-/* 消息详情：正常信笺包裹 28rpx 微暖纸白信笺卡与页尾青瓷章印，撤回态零装饰；严格保留 safe-outline-button return-action。 */
+/* 信笺详情：博物学手账横格虚线信笺卡与青瓷橡皮印章，撤回态零装饰；严格保留 safe-outline-button return-action。 */
 .detail-page {
   display: flex;
   flex-direction: column;
-  gap: 44rpx;
-  padding-top: 16rpx;
+  gap: 32rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
 .detail-letter {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   gap: var(--p3-stack);
+  overflow: hidden;
 }
 
 .detail-letter--sheet {
   padding: 36rpx 32rpx 30rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-letter-wash);
-  border: 1rpx solid var(--p3-hairline);
-  box-shadow: var(--p3-shadow-soft);
 }
 
 .detail-letter--withdrawn {
   padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+}
+
+.detail-letter__art {
+  position: absolute;
+  right: -12rpx;
+  top: -12rpx;
+  width: 156rpx;
+  height: 140rpx;
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+  pointer-events: none;
 }
 
 .detail-head {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12rpx;
@@ -50,34 +55,36 @@
 }
 
 .detail-body {
+  position: relative;
   display: block;
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 54rpx;
+  line-height: 56rpx;
   overflow-wrap: anywhere;
 }
 
 .detail-seal {
   display: flex;
-  justify-content: flex-end;
-  padding-top: 12rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding-top: 4rpx;
 }
 
-.detail-seal__text {
-  padding: 4rpx 16rpx;
-  border-radius: 8rpx;
-  border: 1rpx solid var(--p3-celadon-line);
-  color: var(--p3-primary);
-  font-family: var(--p3-font-serif-open);
+.detail-seal__note {
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
-  line-height: 36rpx;
-  letter-spacing: 3rpx;
-  opacity: 0.72;
+  line-height: 40rpx;
+  letter-spacing: 1rpx;
 }
 
 .detail-letter--withdrawn .detail-title,
 .detail-letter--withdrawn .detail-body {
   color: var(--p3-muted);
+}
+
+.detail-boundary-slip {
+  padding: 24rpx 28rpx;
 }
 
 /* 测试要求保留 safe-outline-button return-action 类名；外观按 P3 Secondary 覆盖 */

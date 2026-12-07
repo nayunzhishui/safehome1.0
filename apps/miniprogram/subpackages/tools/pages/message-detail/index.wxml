@@ -1,19 +1,27 @@
-<view class="p3-page detail-page" role="main" aria-label="消息详情">
+<view class="p3-page detail-page {{uiThemeClass}}" role="main" aria-label="消息详情">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">信笺详情</text>
+  </view>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在打开消息" description="内容只会在你的账号中显示。" />
   <page-state wx:elif="{{errorMessage}}" kind="error" title="消息暂时没有打开" description="{{errorMessage}}" action-label="{{id ? '重新打开' : '返回消息列表'}}" bind:action="handleStateAction" />
   <block wx:else>
-    <view class="detail-letter {{message.is_withdrawn ? 'detail-letter--withdrawn' : 'detail-letter--sheet'}}">
+    <view class="journal-slip detail-letter {{message.is_withdrawn ? 'detail-letter--withdrawn' : 'journal-ruled-surface detail-letter--sheet'}}">
+      <image wx:if="{{!message.is_withdrawn && !isMinimalTheme}}" class="detail-letter__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
       <view class="detail-head">
         <text class="detail-kicker">{{message.message_type === 'supervision_feedback' ? '人工补充反馈' : message.message_type === 'assessment_invitation' ? '填写邀请' : '消息提醒'}}</text>
         <text class="p3-serif-title p3-serif-title--open detail-title" role="heading" aria-level="1">{{message.title}}</text>
         <text class="p3-meta detail-meta">{{message.message_type === 'assessment_invitation' ? '来源：心安处｜' : message.sender_role ? '来源：补充说明｜' : ''}}{{messageTime}}{{message.delivery_version ? '，第 ' + message.delivery_version + ' 版' : ''}}</text>
       </view>
-      <view class="p3-divider" aria-hidden="true"></view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <text wx:if="{{message.is_withdrawn}}" class="detail-body">这条内容已撤回，请忽略此前版本。</text>
       <block wx:else>
         <text wx:for="{{bodyParagraphs}}" wx:key="*this" class="detail-body">{{item}}</text>
-        <view class="detail-seal" aria-hidden="true">
-          <text class="detail-seal__text">心安手笺</text>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
+        <view class="detail-seal">
+          <text class="detail-seal__note">心安处陪伴来信</text>
+          <journal-stamp text="心安手笺" size="sm" tone="celadon" />
         </view>
       </block>
     </view>
@@ -22,12 +30,16 @@
 
     <feedback-rating wx:if="{{canEvaluate}}" editorial="{{true}}" value="{{feedbackEvaluation}}" disabled="{{feedbackEvaluationSaving}}" prompt="这条反馈与你的实际情况相符吗？" bind:select="submitFeedbackEvaluation" />
 
-    <view class="p3-boundary">
-      <view class="p3-boundary__rule" aria-hidden="true"></view>
-      <text class="p3-boundary__title">使用边界</text>
-      <text class="p3-meta">这里的内容适合补充理解一条记录，不适合处理紧急安全风险。如正在经历自伤、自杀、暴力、失控或其他安全风险，请先找现实支持。</text>
+    <view class="journal-slip detail-boundary-slip">
+      <view class="p3-boundary">
+        <view class="p3-boundary__rule" aria-hidden="true"></view>
+        <text class="p3-boundary__title">使用边界</text>
+        <text class="p3-meta">这里的内容适合补充理解一条记录，不适合处理紧急安全风险。如正在经历自伤、自杀、暴力、失控或其他安全风险，请先找现实支持。</text>
+      </view>
     </view>
 
     <button class="safe-outline-button return-action" bindtap="goMessages">返回消息列表</button>
   </block>
+
+  <text class="journal-colophon">心安处陪伴来信 / 内容仅保存在你的个人账号中</text>
 </view>

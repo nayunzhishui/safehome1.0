@@ -1,12 +1,22 @@
-<view wx:if="{{!serviceReady}}" class="p3-page pd-page" role="main" aria-label="功能知情说明">
+<view wx:if="{{!serviceReady}}" class="p3-page pd-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">项目手账详情</text>
+  </view>
   <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
   <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
 </view>
 <block wx:if="{{serviceReady}}">
-<view wx:if="{{program}}" class="p3-page pd-page" role="main" aria-label="项目详情">
-  <view class="pd-head">
+<view wx:if="{{program}}" class="p3-page pd-page {{uiThemeClass}}" role="main" aria-label="项目详情">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">项目手账详情</text>
+  </view>
+
+  <view class="journal-slip pd-head">
     <text class="p3-serif-title" role="heading" aria-level="1">{{program.title}}</text>
     <text wx:if="{{program.summary}}" class="pd-body pd-body--muted">{{program.summary}}</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="p3-notice" role="note">
       <text class="p3-notice__body">{{program.boundary_notice}}</text>
     </view>
@@ -22,7 +32,7 @@
   </view>
 
   <!-- 参与前先了解：第 2 节起或开始任一小节后自动折为单行，同时求助资源始终一键可达 -->
-  <view class="pd-fold-card">
+  <view class="journal-slip pd-fold-card">
     <view class="pd-fold-top">
       <button class="pd-fold-trigger" aria-expanded="{{prefaceOpen}}" bindtap="togglePreface">
         <view class="pd-fold-trigger__copy">
@@ -56,7 +66,7 @@
   </view>
 
   <!-- 合并研究者元数据 + 记录节奏为 1 张可折叠「研究者方案卡」 -->
-  <view wx:if="{{showResearchInfo}}" class="pd-fold-card">
+  <view wx:if="{{showResearchInfo}}" class="journal-slip pd-fold-card">
     <button class="pd-fold-trigger pd-fold-trigger--full" aria-expanded="{{researchCardOpen}}" bindtap="toggleResearchCard">
       <view class="pd-fold-trigger__copy">
         <view class="pd-research-head">
@@ -109,7 +119,7 @@
     >第 {{item.session_no}} 节<text wx:if="{{item.isDone}}" class="pd-session-done"> ✓</text></button>
   </view>
 
-  <view wx:if="{{selectedSession}}" class="pd-card">
+  <view wx:if="{{selectedSession}}" class="journal-slip pd-card">
     <view class="pd-session-head">
       <text class="p3-item-title">{{selectedSession.title}}</text>
       <text class="pd-body pd-body--muted">{{selectedSession.objective}}</text>
@@ -267,7 +277,7 @@
     </view>
   </view>
 
-  <view wx:if="{{!previewMode && submittedEntries.length}}" class="pd-card">
+  <view wx:if="{{!previewMode && submittedEntries.length}}" class="journal-slip pd-card">
     <view class="pd-titles">
       <text class="p3-item-title">我已提交的项目记录</text>
       <text class="p3-meta">提交内容仅保留在你的个人记录中，随时可回看。</text>
@@ -282,7 +292,7 @@
   </view>
 
   <!-- 底部循证依据默认折叠 -->
-  <view wx:if="{{program.evidence.length}}" class="pd-fold-card">
+  <view wx:if="{{program.evidence.length}}" class="journal-slip pd-fold-card">
     <button class="pd-fold-trigger pd-fold-trigger--full" aria-expanded="{{evidenceOpen}}" bindtap="toggleEvidence">
       <view class="pd-fold-trigger__copy">
         <text class="p3-item-title">查看循证依据（{{program.evidence.length}} 篇）</text>
@@ -301,9 +311,15 @@
       </view>
     </view>
   </view>
+
+  <text class="journal-colophon">项目手账详情 / 本机自动暂存草稿，随时可停下休息</text>
 </view>
 
-<view wx:else class="p3-page pd-page" role="main" aria-label="项目详情">
+<view wx:else class="p3-page pd-page {{uiThemeClass}}" role="main" aria-label="项目详情">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">项目手账详情</text>
+  </view>
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取项目内容" />
   <page-state wx:elif="{{errorMessage}}" kind="error" title="暂时没能读取" description="{{errorMessage}}" action-label="重试" bind:action="retryLoad" />
   <page-state wx:else kind="empty" title="没有找到对应项目内容" />

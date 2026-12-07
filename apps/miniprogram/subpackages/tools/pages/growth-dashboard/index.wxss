@@ -1,16 +1,14 @@
-/* 我的成长仪表盘：细线分段器、首屏 7/30 天情绪丝带与个人基线尺、高对比度情绪线索分层、细轨可点击时间线与可点击测评变化行。 */
-page {
-  background: var(--p3-paper);
-}
-
+/* 我的成长手账：博物学观测图板、暖米纸 Canvas 2D 温度丝带卡、虚线基线与时间线便笺、陶土/青瓷测评变化徽章。 */
 .growth-page {
   display: flex;
   flex-direction: column;
-  gap: 44rpx;
+  gap: 34rpx;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  padding: 20rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
@@ -21,8 +19,8 @@ page {
   gap: 8rpx;
   padding: 8rpx;
   border-radius: 24rpx;
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .growth-seg__item {
@@ -99,8 +97,8 @@ page {
   gap: 6rpx;
   padding: 6rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .growth-range-pill {
@@ -124,14 +122,15 @@ page {
   font-weight: 500;
 }
 
+.growth-baseline-slip {
+  padding: 12rpx 16rpx;
+  border-style: var(--p3-journal-dash-style);
+  border-color: var(--p3-journal-dash);
+}
+
 .growth-trend-sheet {
-  display: flex;
-  flex-direction: column;
   gap: 16rpx;
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
 }
 
 .growth-trend-canvas-wrap {
@@ -152,7 +151,8 @@ page {
   gap: 16rpx;
   padding: 14rpx 20rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .growth-point-readout__date {
@@ -177,7 +177,7 @@ page {
   width: 100%;
   min-height: 88rpx;
   padding: 8rpx 0;
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;
@@ -187,7 +187,7 @@ page {
 .growth-detail-list {
   display: flex;
   flex-direction: column;
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .growth-bar-row {
@@ -198,7 +198,7 @@ page {
 }
 
 .growth-bar-row--divided {
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .growth-bar-row__head {
@@ -265,7 +265,7 @@ page {
   flex-direction: column;
   gap: 8rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .growth-insights__label {
@@ -293,10 +293,10 @@ page {
   display: flex;
   flex-direction: column;
   gap: 18rpx;
-  padding: 24rpx 28rpx;
+  padding: 26rpx 28rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .growth-next-strip__copy {
@@ -369,19 +369,29 @@ page {
   justify-content: center;
 }
 
+.growth-timeline-slip {
+  padding: 24rpx 28rpx;
+}
+
+.growth-state-slip {
+  padding: 36rpx 28rpx;
+}
+
 .growth-timeline {
   display: flex;
   flex-direction: column;
 }
 
 .growth-assessment {
-  padding: 24rpx 32rpx;
+  gap: 0;
+  padding: 26rpx 32rpx 16rpx;
 }
 
 .growth-assessment__title {
   display: block;
-  padding-bottom: 12rpx;
+  padding-bottom: 14rpx;
   color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
   font-size: 32rpx;
   line-height: 46rpx;
   font-weight: 500;
@@ -399,7 +409,7 @@ page {
 }
 
 .growth-assessment__row--divided {
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .growth-assessment__left {
@@ -427,19 +437,22 @@ page {
 }
 
 .growth-assessment__delta--up {
-  background: var(--p3-warm-soft);
-  color: var(--p3-warm-ink);
+  background: var(--p3-journal-clay-bg);
+  border: 1rpx solid var(--p3-journal-clay-border);
+  color: var(--p3-journal-clay-ink);
 }
 
 .growth-assessment__delta--down {
-  background: var(--p3-celadon-tint);
+  background: var(--p3-soft);
+  border: 1rpx solid var(--p3-celadon-line);
   color: var(--p3-primary);
 }
 
 .growth-assessment__delta--flat,
 .growth-assessment__delta--first {
-  background: var(--p3-neutral-soft);
-  color: var(--p3-muted);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
+  color: var(--p3-journal-ink-soft);
 }
 
 .growth-assessment__right {

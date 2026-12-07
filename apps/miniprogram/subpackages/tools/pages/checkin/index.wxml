@@ -1,20 +1,35 @@
-<view wx:if="{{!serviceReady}}" class="checkin-page" role="main" aria-label="功能知情说明">
+<view wx:if="{{!serviceReady}}" class="checkin-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">练习打卡回执</text>
+  </view>
   <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
   <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
 </view>
 <block wx:if="{{serviceReady}}">
-<view class="checkin-page" role="main" aria-label="记录练习尝试">
-  <view class="checkin-card">
-    <text class="checkin-card__kicker">本次练习</text>
-    <text class="checkin-card__title">{{cardTitle}}</text>
-    <text class="checkin-card__body">10 秒滑一下前后强度即可，不需要每次写长篇复盘。</text>
+<view class="checkin-page {{uiThemeClass}}" role="main" aria-label="记录练习尝试">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">练习打卡回执</text>
   </view>
 
-  <view class="checkin-section">
+  <view class="journal-action-plate checkin-card">
+    <view class="journal-action-plate__copy">
+      <text class="checkin-card__kicker">本次练习</text>
+      <text class="checkin-card__title">{{cardTitle}}</text>
+      <text class="checkin-card__body">10 秒滑一下前后强度即可，不需要每次写长篇复盘。</text>
+    </view>
+    <journal-stamp text="已打卡" size="sm" tone="celadon" />
+  </view>
+
+  <view class="journal-slip checkin-section">
     <view class="checkin-slider">
       <text class="checkin-slider__label checkin-nums">练习前情绪强度 {{beforeText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionBefore}}" unset="{{!beforeSet}}" aria-label="练习前情绪强度" bind:change="onEmotionBeforeChange" />
     </view>
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
+
     <view class="checkin-slider">
       <text class="checkin-slider__label checkin-nums">练习后情绪强度 {{afterText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionAfter}}" unset="{{!afterSet}}" aria-label="练习后情绪强度" bind:change="onEmotionAfterChange" />
@@ -33,8 +48,9 @@
     </view>
   </view>
 
-  <view class="checkin-section">
+  <view class="journal-slip checkin-section">
     <text class="checkin-label">这次练习对你有帮助吗？</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="checkin-chips" role="radiogroup" aria-label="这次练习对你有帮助吗">
       <button
         wx:for="{{helpfulnessOptions}}"
@@ -48,7 +64,7 @@
   </view>
 
   <!-- 按需展开「补充一句复盘 / 记下暂停原因（可选）」，回归 10 秒轻打卡体验 -->
-  <view class="checkin-notes-fold">
+  <view class="journal-slip checkin-notes-fold">
     <button class="checkin-notes-fold__head" aria-expanded="{{notesOpen}}" bindtap="toggleNotes">
       <view class="checkin-notes-fold__copy">
         <text class="checkin-notes-fold__title">补充一句复盘 / 记下暂停原因（可选）</text>
@@ -81,5 +97,7 @@
     <button class="p3-btn p3-btn--primary" bindtap="submitCheckin" disabled="{{submitting || submitted}}">{{submitted ? '已记录' : (submitting ? '保存中...' : '记录这次尝试')}}</button>
     <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
   </view>
+
+  <text class="journal-colophon">练习打卡回执 / 记下一次微小松动，便是一次真实练习</text>
 </view>
 </block>

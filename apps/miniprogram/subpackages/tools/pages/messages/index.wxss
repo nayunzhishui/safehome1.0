@@ -1,9 +1,9 @@
-/* 消息中心：顶栏「全部 / 未读」切换 + 全部标为已读 + 空态留白。 */
+/* 陪伴来信：博物学手账信笺列表、暖米纸筛选托盘 + 全部标为已读 + 单株芽苗空态卡。 */
 .messages-page {
   display: flex;
   flex-direction: column;
-  gap: 32rpx;
-  padding-top: 16rpx;
+  gap: 28rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
@@ -20,8 +20,8 @@
   gap: 8rpx;
   padding: 6rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .messages-filter__pill {
@@ -63,28 +63,20 @@
 }
 
 .messages-list {
-  display: flex;
-  flex-direction: column;
-  padding: 0 32rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  gap: 0;
+  padding: 4rpx 32rpx;
 }
 
 .messages-empty {
-  display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 8rpx;
-  padding-top: 24rpx;
+  padding: 36rpx 28rpx;
 }
 
 .messages-diagnostic {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
+  gap: 10rpx;
 }
 
 .messages-foot {
-  text-align: center;
+  margin-top: 12rpx;
 }

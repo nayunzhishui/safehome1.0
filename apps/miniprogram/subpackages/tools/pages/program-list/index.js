@@ -3,6 +3,7 @@
 // 高校/青年学生专项默认仅对 student 角色或主动展开“更多校园/学生专项”后可见，
 // 杜绝 35–45 岁家长误入恋爱/学生页，同时严格保留 A2 学生自助支持能力。
 const { getAuthUser } = require("../../../../utils/authGuard");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 function navigateSafe(url, { fallbackRedirect = false } = {}) {
   if (!url || typeof wx.navigateTo !== "function") return;
@@ -71,6 +72,8 @@ const STUDENT_PROGRAMS = [
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     flagshipWeeks: FLAGSHIP_WEEKS,
     studentPrograms: STUDENT_PROGRAMS,
     isStudent: false,
@@ -79,11 +82,21 @@ Page({
   },
 
   onLoad() {
+    this.syncUiTheme();
     this.syncRoleVisibility();
   },
 
   onShow() {
+    this.syncUiTheme();
     this.syncRoleVisibility();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   syncRoleVisibility() {

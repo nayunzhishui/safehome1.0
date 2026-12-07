@@ -1,29 +1,44 @@
-/* 测评历史记录：顶部横滑量表筛选胶囊（保留英文国际缩写）、tabular-nums 总数与直达带纵向对比的报告页。 */
-page {
-  background: var(--p3-paper);
-}
-
+/* 测评档案：博物学暖米纸账簿、横滑量表筛选胶囊（保留英文国际缩写）、tabular-nums 总数、虚线时间线记录卡与青瓷/陶土微徽章。 */
 .history-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  padding: 20rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
+.history-state-slip {
+  padding: 36rpx 28rpx;
+}
+
 .history-top {
-  display: flex;
-  flex-direction: column;
   gap: 18rpx;
+}
+
+.history-kpi {
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+}
+
+.history-kpi__num {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 56rpx;
+  line-height: 68rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .history-total,
 .history-end {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   font-variant-numeric: tabular-nums;
@@ -47,8 +62,8 @@ page {
   min-height: 88rpx;
   padding: 0 24rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 36rpx;
@@ -66,20 +81,51 @@ page {
   font-weight: 500;
 }
 
-.history-group {
+.history-cards {
   display: flex;
   flex-direction: column;
-  padding: 8rpx 32rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  gap: 20rpx;
 }
 
-.history-row {
-  display: block;
-  width: 100%;
-  min-height: 88rpx;
+.history-row-card {
+  gap: 14rpx;
   text-align: left;
+  white-space: normal;
+}
+
+.history-row-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.history-row-card__time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-row-card__title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.history-row-card__summary {
+  white-space: normal;
+  color: var(--p3-journal-ink-soft);
+}
+
+.history-row-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.history-row-card__cta {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
 }
 
 .history-more {

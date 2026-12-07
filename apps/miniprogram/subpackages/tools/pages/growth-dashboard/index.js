@@ -2,6 +2,7 @@ const { createSafeHomeApi } = require("../../../../services/api");
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildEmotionInsightsView } = require("../../../../utils/emotion-insights-view");
 const { buildTrendPoints, drawThermometerRibbon } = require("../../../../utils/thermometer-curve");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 
@@ -134,6 +135,8 @@ function buildFallbackTrendPoints(thermometer = [], range = "7d") {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     loading: true,
     errorMessage: "",
     growth: null,
@@ -153,6 +156,7 @@ Page({
 
   onLoad(options = {}) {
     this._disposed = false;
+    this.syncUiTheme();
     this._readSession = captureAuthSession();
     this._checkinCardMap = {};
     this._timelineIndex = {};
@@ -170,6 +174,7 @@ Page({
   },
 
   onShow() {
+    this.syncUiTheme();
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this._readSession = captureAuthSession();
       this.setData({
@@ -197,6 +202,14 @@ Page({
   onUnload() {
     this._disposed = true;
     this._growthReqId = (this._growthReqId || 0) + 1;
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   async loadGrowth() {

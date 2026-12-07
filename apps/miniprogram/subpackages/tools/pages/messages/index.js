@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils/errorDiagnostics");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 
@@ -39,6 +40,8 @@ function filterMessages(messages = [], filter = "all") {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     loading: true,
     errorMessage: "",
     errorDiagnostic: null,
@@ -52,6 +55,15 @@ Page({
 
   onLoad() {
     this._disposed = false;
+    this.syncUiTheme();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   onUnload() {
@@ -61,6 +73,7 @@ Page({
 
   onShow() {
     this._disposed = false;
+    this.syncUiTheme();
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({
         messages: [],

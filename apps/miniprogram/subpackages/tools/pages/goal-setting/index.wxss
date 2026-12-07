@@ -1,36 +1,33 @@
-/* 本周小目标：干净手账序号 + 发丝线分步（彻底清除粗竖条 .goal-step__joint）、Gollwitzer「如果—那么」自动拼句卡与 SMART 一句话目标。 */
-page {
-  background: var(--p3-paper);
-}
-
+/* 本周小目标：博物学暖米纸目标账簿（01–04 序号 + 虚线分隔）、青瓷行动卡板 Gollwitzer「如果—那么」实时拼句卡与 SMART 一句话目标。 */
 .goal-page {
   display: flex;
   flex-direction: column;
-  gap: 40rpx;
+  gap: 32rpx;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  padding: 20rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
 .goal-intro {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 30rpx;
   line-height: 50rpx;
+}
+
+.goal-ledger {
+  gap: 26rpx;
 }
 
 .goal-step {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: 22rpx;
   min-width: 0;
-}
-
-.goal-step--divided {
-  padding-top: 32rpx;
-  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .goal-step__head {
@@ -53,6 +50,7 @@ page {
   flex: 1 0 0;
   min-width: 0;
   color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
   font-size: 32rpx;
   line-height: 46rpx;
   font-weight: 500;
@@ -64,21 +62,19 @@ page {
   gap: var(--p3-tight);
 }
 
-/* Gollwitzer「如果—那么」自动拼句卡 */
+/* 青瓷行动卡板：Gollwitzer「如果—那么」自动拼句卡 */
 .goal-ifthen-card {
-  display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 16rpx;
-  padding: 26rpx 28rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-celadon-wash);
-  border: 1rpx solid var(--p3-celadon-ring);
+  padding: 24rpx 26rpx;
 }
 
-.goal-ifthen-card__head {
+.goal-ifthen-card__top {
   display: flex;
-  flex-direction: column;
-  gap: 4rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
 }
 
 .goal-ifthen-card__kicker {
@@ -89,7 +85,7 @@ page {
 }
 
 .goal-ifthen-card__hint {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
 }
@@ -100,8 +96,8 @@ page {
   min-height: 96rpx;
   padding: 18rpx 22rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-celadon-line);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   color: var(--p3-ink);
   font-family: var(--p3-font-serif-open);
   font-size: 28rpx;
@@ -116,7 +112,7 @@ page {
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   border: 1rpx solid var(--p3-primary);
   color: var(--p3-primary);
   font-size: 28rpx;
@@ -131,7 +127,7 @@ page {
 
 .goal-save__status {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }

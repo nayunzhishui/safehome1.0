@@ -1,4 +1,6 @@
 // 三步开始：只做导航说明，不读写存储、不提交同意记录；情绪反射弧默认折叠以缩短页面纵深。
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+
 const ARC_LABELS = [
   { num: "01", short: "诱因 / 应激源" },
   { num: "02", short: "身心反应" },
@@ -11,6 +13,8 @@ const ARC_LABELS = [
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     arcOpen: false,
     arcNodes: ARC_LABELS,
     eventReasons: [
@@ -40,6 +44,22 @@ Page({
       "高风险情况请优先联系身边可信赖的人、当地紧急服务（110、120）或 12356 心理援助热线。",
       "每次只完成一个小步骤，也算是在练习陪伴能力。",
     ],
+  },
+
+  onLoad() {
+    this.syncUiTheme();
+  },
+
+  onShow() {
+    this.syncUiTheme();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   toggleArc() {

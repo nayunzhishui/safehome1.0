@@ -1,16 +1,14 @@
-/* 三步开始：植物水彩轻题头、细轨小圆点时间线、默认折叠紧凑流向胶囊情绪反射弧、唯一主钮 + 2 列轻次钮；严格保留 before-start-copy/link。 */
-page {
-  background: var(--p3-paper);
-}
-
+/* 三步开始：博物学手账导读眉栏、青瓷水彩题头、暖米纸便笺步骤卡与虚线分隔、默认折叠紧凑情绪反射弧；严格保留 before-start-copy/link。 */
 .getting-page {
   display: flex;
   flex-direction: column;
-  gap: 40rpx;
+  gap: 34rpx;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  padding: 20rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
@@ -21,8 +19,8 @@ page {
   gap: 12rpx;
   padding: 30rpx 32rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-celadon-wash);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   overflow: hidden;
 }
 
@@ -58,18 +56,39 @@ page {
   min-width: 0;
 }
 
+.getting-steps-slip {
+  padding: 28rpx 30rpx;
+}
+
 .getting-timeline {
   display: flex;
   flex-direction: column;
 }
 
+.getting-note-slip {
+  gap: 14rpx;
+}
+
+.getting-note-slip__title {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+}
+
+.getting-note-slip__body {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
 /* 可折叠紧凑流向胶囊情绪反射弧 */
 .getting-arc-card {
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  gap: 0;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -107,8 +126,8 @@ page {
   flex-wrap: wrap;
   gap: 12rpx;
   padding: 20rpx 28rpx 28rpx;
-  border-top: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface-wash);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  background: var(--p3-journal-paper);
 }
 
 .getting-arc-pill {
@@ -117,8 +136,8 @@ page {
   gap: 10rpx;
   padding: 10rpx 18rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .getting-arc-pill__num {
@@ -144,9 +163,14 @@ page {
 
 .getting-section__subtitle {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
+}
+
+.getting-links-slip {
+  gap: 0;
+  padding: 4rpx 30rpx;
 }
 
 .getting-row {
@@ -159,7 +183,7 @@ page {
 }
 
 .getting-row--divided {
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .getting-row__title {
@@ -191,7 +215,7 @@ page {
 }
 
 .getting-help__title {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }

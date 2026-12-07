@@ -1,20 +1,37 @@
-/* 登录与首次强制改密：青瓷水彩徽标融底、1 步展开账密登录、全部密码框显隐切换与实时校验点亮条。 */
-page {
-  background: var(--p3-paper);
-}
-
+/* 登录与首次强制改密：博物学手账欢迎扉页、暖米纸便笺表单卡、水彩叶影融底、1 步展开账密登录、全部密码框显隐切换与实时校验点亮条。 */
 .login-page {
   display: flex;
   flex-direction: column;
-  gap: 40rpx;
+  gap: 32rpx;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 24rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  padding: 20rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
+.login-folio-card {
+  position: relative;
+  gap: 24rpx;
+  padding: 32rpx 30rpx;
+  overflow: hidden;
+}
+
+.login-folio-art {
+  position: absolute;
+  right: -12rpx;
+  top: -12rpx;
+  width: 172rpx;
+  height: 152rpx;
+  opacity: 0.28;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
 .login-brand {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -23,8 +40,8 @@ page {
 }
 
 .login-brand__art {
-  width: 168rpx;
-  height: 168rpx;
+  width: 160rpx;
+  height: 160rpx;
   mix-blend-mode: multiply;
 }
 
@@ -38,13 +55,14 @@ page {
 }
 
 .login-brand__tagline {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   text-align: center;
 }
 
 .login-intro {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
@@ -58,17 +76,21 @@ page {
 }
 
 .login-actions,
-.login-form,
-.login-pwd-fold {
+.login-form {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
 }
 
+.login-pwd-fold {
+  gap: 20rpx;
+  padding: 20rpx 30rpx 26rpx;
+}
+
 .login-note {
   display: block;
   min-width: 0;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
@@ -77,18 +99,17 @@ page {
 .login-pwd-fold__toggle {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 10rpx;
   width: 100%;
   min-height: 88rpx;
-  border-top: 1rpx solid var(--p3-hairline);
-  border-bottom: 1rpx solid var(--p3-hairline);
   color: var(--p3-muted);
 }
 
 .login-pwd-fold__label {
   font-size: 28rpx;
   line-height: 42rpx;
+  font-weight: 500;
   color: var(--p3-ink);
 }
 
@@ -141,8 +162,8 @@ page {
 .login-pwd-rule {
   padding: 6rpx 18rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-neutral-soft);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 36rpx;

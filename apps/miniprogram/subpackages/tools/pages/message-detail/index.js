@@ -1,5 +1,6 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 
@@ -36,6 +37,8 @@ function messageTimeText(value) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     id: "",
     loading: true,
     errorMessage: "",
@@ -51,9 +54,22 @@ Page({
 
   onLoad(options = {}) {
     this._disposed = false;
+    this.syncUiTheme();
     const id = safeDecode(options && options.id);
     this.setData({ id });
     this.loadMessage(id);
+  },
+
+  onShow() {
+    this.syncUiTheme();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   onUnload() {

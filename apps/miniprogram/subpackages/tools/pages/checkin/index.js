@@ -2,6 +2,7 @@ const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const { requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 const CHECKIN_HANDOFF_KEY = "safehome:taskDetailCheckinHandoff";
@@ -123,6 +124,8 @@ Page({
     });
   },
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     serviceReady: false,
     cardId: "",
     diaryId: "",
@@ -157,7 +160,20 @@ Page({
     submitted: false,
   },
 
-  onLoad(options = {}) { return beginServiceEntry(this, api, "checkin", options, "/subpackages/tools/pages/checkin/index"); },
+  onLoad(options = {}) {
+    this.syncUiTheme();
+    return beginServiceEntry(this, api, "checkin", options, "/subpackages/tools/pages/checkin/index");
+  },
+  onShow() {
+    this.syncUiTheme();
+  },
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
+  },
   loadAfterConsent(options) {
     const cardId = safeDecode((options && options.card_id) || "");
     const diaryId = safeDecode((options && options.diary_id) || "");

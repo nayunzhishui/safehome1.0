@@ -2,6 +2,7 @@ const { createSafeHomeApi } = require("../../../../services/api");
 const { getMinorSafeguardStatus } = require("../../../../services/minorSafeguardsApi");
 const { getCloudConfig } = require("../../../../services/cloudConfig");
 const { shouldOfferLocalProfile } = require("../../../../utils/wechatProfile");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
@@ -130,6 +131,8 @@ function navigateAfterParticipantGate(user, redirectUrl, page) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     username: "",
     password: "",
     showPassword: false,
@@ -161,8 +164,21 @@ Page({
 
   onLoad(options = {}) {
     this._disposed = false;
+    this.syncUiTheme();
     this.setData({ redirectUrl: normalizeRedirect(options.redirect) });
     this.loadAuthCapabilities();
+  },
+
+  onShow() {
+    this.syncUiTheme();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   onUnload() {

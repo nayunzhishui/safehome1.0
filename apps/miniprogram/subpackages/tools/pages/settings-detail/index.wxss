@@ -1,28 +1,24 @@
-/* 设置与说明（Figma 672:3306 知情与边界 / 672:3363 隐私说明 / 672:3502 参与者保护）：宋体标题、圆点条目章节，长文后半折叠；隐私与保护的操作区沿用纸白卡与分组。 */
+/* 隐私与说明：博物学政策手账扉页、暖米纸便笺章节卡与虚线分隔，严格保留 safe-outline-button return-action。 */
 .sd-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
-  padding-top: 16rpx;
+  gap: 32rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
 .sd-head {
-  display: flex;
-  flex-direction: column;
   gap: 12rpx;
 }
 
 .sd-subtitle {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 30rpx;
   line-height: 52rpx;
 }
 
 .sd-sections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-section);
+  gap: 28rpx;
 }
 
 .sd-section {
@@ -31,14 +27,19 @@
   gap: var(--p3-tight);
 }
 
-/* 长文后半折叠（Figma 672:3412）：每章一行标题 + 下拉箭头，章与章之间一条细线 */
+.sd-section--divided {
+  padding-top: 24rpx;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+/* 长文后半折叠：每章一行标题 + 下拉箭头，章与章之间一条手账虚线 */
 .sd-folds {
   display: flex;
   flex-direction: column;
 }
 
 .sd-fold-section {
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .sd-fold {
@@ -111,12 +112,8 @@
 }
 
 .sd-card {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
-  padding: var(--p3-card);
-  border-radius: var(--p3-radius-card);
-  background: var(--p3-surface);
+  padding: 32rpx;
 }
 
 .sd-card__head {
@@ -161,8 +158,8 @@
   gap: 10rpx;
   padding: 24rpx 28rpx;
   border-radius: 20rpx;
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .sd-bind-code-row {
@@ -243,13 +240,10 @@
   opacity: 0.88;
 }
 
-/* 决定与申请列表：纸白分组，行间细线 */
+/* 决定与申请列表：暖米纸分组，行间虚线 */
 .sd-list {
-  display: flex;
-  flex-direction: column;
-  padding: 0 32rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-surface);
+  gap: 0;
+  padding: 4rpx 32rpx;
 }
 
 .sd-row {
@@ -260,7 +254,7 @@
 }
 
 .sd-row--divided {
-  border-bottom: 2rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .sd-row__text {
@@ -303,4 +297,9 @@
 
 .sd-proof {
   overflow-wrap: anywhere;
+}
+
+/* 测试要求保留 safe-outline-button return-action 类名；外观保持 P3 Secondary 胶囊 */
+.return-action {
+  border: 0;
 }

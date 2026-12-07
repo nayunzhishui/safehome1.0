@@ -1,12 +1,17 @@
-<view class="p3-page sd-page" role="main" aria-label="设置详情">
-  <view class="sd-head">
+<view class="p3-page sd-page {{uiThemeClass}}" role="main" aria-label="设置详情">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">隐私与说明</text>
+  </view>
+
+  <view class="journal-slip sd-head">
     <text class="p3-serif-title" role="heading" aria-level="1">{{notice.title}}</text>
     <text wx:if="{{notice.version}}" class="p3-meta">版本 {{notice.version}}</text>
     <text wx:if="{{notice.subtitle}}" class="sd-subtitle">{{notice.subtitle}}</text>
   </view>
 
-  <view class="sd-sections">
-    <view wx:for="{{openSections}}" wx:key="title" wx:for-item="section" class="sd-section">
+  <view class="journal-slip sd-sections">
+    <view wx:for="{{openSections}}" wx:key="title" wx:for-item="section" class="sd-section {{index > 0 ? 'sd-section--divided' : ''}}">
       <text class="p3-item-title" role="heading" aria-level="2">{{section.title}}</text>
       <view wx:for="{{section.items}}" wx:key="text" wx:for-item="line" class="sd-item">
         <view class="sd-item__dot" aria-hidden="true"></view>
@@ -51,12 +56,12 @@
     />
 
     <block wx:else>
-      <view wx:if="{{protectionError}}" class="sd-card">
+      <view wx:if="{{protectionError}}" class="journal-slip sd-card">
         <text class="p3-form-message p3-form-message--error">{{protectionError}}</text>
         <button class="p3-btn p3-btn--secondary" bindtap="loadProtectionStatus">重新读取</button>
       </view>
 
-      <view wx:if="{{protectionRole === 'student' && protectionStatus}}" class="sd-card">
+      <view wx:if="{{protectionRole === 'student' && protectionStatus}}" class="journal-slip sd-card">
         <view class="sd-card__head">
           <text class="p3-item-title">学生保护状态</text>
           <text class="sd-status {{protectionStatus.status === 'active' || protectionStatus.status === 'age_verified' ? 'sd-status--done' : ''}}">{{protectionStatus.statusLabel}}</text>
@@ -105,7 +110,7 @@
         <text wx:if="{{protectionStatus.status === 'age_verified'}}" class="sd-card__text">年龄范围已确认，本账号不需要监护人同意流程。</text>
       </view>
 
-      <view wx:if="{{protectionRole === 'parent'}}" class="sd-card">
+      <view wx:if="{{protectionRole === 'parent'}}" class="journal-slip sd-card">
         <text class="p3-item-title">家长绑定与监护人确认</text>
         <text class="sd-card__text">先生成绑定码给学生。学生完成绑定后，如果其年龄为未满14周岁，你可以在下方单独同意或撤回受保护的数据处理。</text>
         <button class="p3-btn p3-btn--primary" disabled="{{protectionBusy}}" bindtap="createGuardianBindCode">生成10位绑定码</button>
@@ -152,7 +157,7 @@
         <text wx:if="{{!guardianChildren.length}}" class="p3-meta">当前还没有已绑定学生。可先生成绑定码。</text>
       </view>
 
-      <view wx:if="{{protectionRole && protectionRole !== 'student' && protectionRole !== 'parent'}}" class="sd-card">
+      <view wx:if="{{protectionRole && protectionRole !== 'student' && protectionRole !== 'parent'}}" class="journal-slip sd-card">
         <text class="sd-card__text">当前账号类型无需进行参与者年龄确认。</text>
       </view>
     </block>
@@ -161,7 +166,7 @@
   <block wx:if="{{noticeType === 'privacy'}}">
     <view wx:if="{{isLoggedIn && !privacyNeedsLogin && !privacyLoading}}" class="sd-block">
       <p3-section-header title="7 天冷静期自助注销" />
-      <view class="sd-card">
+      <view class="journal-slip sd-card">
         <view class="sd-card__head">
           <text class="p3-item-title">自助注销账号</text>
           <text class="sd-status {{selfDelete.active ? '' : 'sd-status--done'}}">{{selfDelete.active ? '冷静期中' : '正常使用中'}}</text>
@@ -190,7 +195,7 @@
         bind:action="handlePrivacyStateAction"
       />
 
-      <view wx:elif="{{privacyRequests.length}}" class="sd-list">
+      <view wx:elif="{{privacyRequests.length}}" class="journal-slip sd-list">
         <view wx:for="{{privacyRequests}}" wx:key="id" class="sd-request {{index < privacyRequests.length - 1 ? 'sd-row--divided' : ''}}">
           <view class="sd-card__head">
             <text class="p3-item-title">删除申请</text>
@@ -239,5 +244,7 @@
     <p3-icon name="chevron-right" size="18" tone="warm" />
   </button>
 
-  <button class="p3-btn p3-btn--secondary" bindtap="goBack">返回</button>
+  <button class="p3-btn p3-btn--secondary safe-outline-button return-action" bindtap="goBack">返回</button>
+
+  <text class="journal-colophon">心安处透明与保护说明 / 你的每一项选择都可随时查阅与调整</text>
 </view>

@@ -1,4 +1,9 @@
-<view class="p3-page plan-page" role="main" aria-label="这两周的复盘与练习节奏">
+<view class="p3-page plan-page {{uiThemeClass}}" role="main" aria-label="这两周的复盘与练习节奏">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">{{viewTab === 'review' ? '这两周手账' : '4 周陪伴节奏'}}</text>
+  </view>
+
   <view class="p3-segment" role="tablist" aria-label="视图切换">
     <button
       class="p3-segment__item {{viewTab === 'review' ? 'p3-segment__item--active' : ''}}"
@@ -20,12 +25,12 @@
   <block wx:if="{{viewTab === 'review'}}">
     <view class="plan-review-header">
       <text class="p3-meta plan-nums">{{twoWeekRange}}</text>
-      <text class="p3-page-title" role="heading" aria-level="1">这两周的复盘</text>
+      <text class="p3-serif-title" role="heading" aria-level="1">这两周的复盘</text>
     </view>
 
     <view class="plan-review-section">
       <p3-section-header title="你试过的" subtitle="点选任一条可回到对应练习回顾" />
-      <view wx:if="{{practiceLogs.length}}" class="plan-review-timeline">
+      <view wx:if="{{practiceLogs.length}}" class="journal-slip plan-review-timeline">
         <p3-timeline-item
           wx:for="{{practiceLogs}}"
           wx:key="id"
@@ -40,11 +45,13 @@
           bind:select="openPracticeLog"
         />
       </view>
-      <view wx:else class="plan-empty-journal">
+      <view wx:else class="journal-slip plan-empty-journal">
+        <image wx:if="{{!isMinimalTheme}}" class="plan-empty-journal__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
         <view class="plan-empty-journal__head">
           <p3-icon name="leaf" size="20" tone="primary" />
           <text class="plan-empty-journal__kicker">留白的手账页</text>
         </view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="plan-empty-journal__text">这两周还没有记下练过的卡片。不用赶进度，从下面挑一张 3 分钟就能做的小动作开始就好。</text>
       </view>
     </view>
@@ -52,11 +59,12 @@
     <!-- 仅当用户写过真实念头或有记录时展示；零记录时隐藏避免示例句冒充本人写的话 -->
     <view wx:if="{{showQuoteBlock}}" class="plan-review-section">
       <p3-section-header title="{{isExampleQuote ? '常见高标准内心独白' : '最常冒出来的一句'}}" />
-      <view class="plan-quote-card">
+      <view class="journal-slip plan-quote-card">
         <view class="plan-quote-card__head">
           <text class="p3-meta">{{recurringQuote.label}}</text>
-          <text wx:if="{{!commerceSuppressed}}" class="plan-seal" aria-hidden="true">手账留痕</text>
+          <text wx:if="{{!commerceSuppressed}}" class="journal-pill journal-pill--celadon" aria-hidden="true">手账留痕</text>
         </view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <view class="plan-quote__row">
           <text class="plan-quote__mark" aria-hidden="true">“</text>
           <text class="plan-quote__text">{{recurringQuote.text}}</text>
@@ -64,19 +72,19 @@
       </view>
     </view>
 
-    <!-- 合并「下一步可以试」卡片行与下方重复实心主钮为单张行动手账卡 -->
+    <!-- 签名青瓷行动卡板 + 轻起步双环印章 -->
     <view class="plan-review-section">
       <p3-section-header title="下一步可以试" />
-      <view class="plan-next-card">
-        <view class="plan-next-card__head">
-          <view class="plan-next-card__icon" aria-hidden="true">
-            <p3-icon name="pen" size="20" tone="primary" />
-          </view>
-          <view class="plan-next-card__copy">
+      <view class="journal-slip plan-next-card">
+        <view class="journal-action-plate plan-next-plate">
+          <view class="journal-action-plate__copy">
+            <text class="plan-next-plate__kicker">下一步可以试</text>
             <text class="p3-item-title">{{nextRecommendedCard.title}}</text>
             <text class="p3-body-compact">{{nextRecommendedCard.subtitle}}</text>
           </view>
+          <journal-stamp text="轻起步" size="sm" tone="celadon" />
         </view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <button
           class="p3-btn p3-btn--primary"
           data-card-id="{{nextRecommendedCard.id}}"
@@ -89,7 +97,7 @@
     <view wx:if="{{!commerceSuppressed}}" class="plan-review-section">
       <p3-section-header title="想系统地练" />
       <button
-        class="plan-list-row"
+        class="journal-slip plan-list-row"
         aria-label="了解四周自助方案，12 张练习卡，配一份前后对照，价格确定后开放"
         bindtap="openPaywall"
       >
@@ -102,24 +110,28 @@
         <p3-icon name="chevron-right" size="18" tone="muted" />
       </button>
     </view>
+
+    <text class="journal-colophon">{{boundaryNotice}}</text>
   </block>
 
   <!-- 视图二：首屏置顶「今日是否该练 + 4 周可视化轨道 + 专属推荐方案」，8 项节奏设置与微信提醒收进可折叠轻折栏 -->
   <block wx:else>
     <!-- 1. 今日是否该练状态卡 -->
-    <view class="plan-today-banner" aria-label="今日练习状态">
-      <view class="plan-today-banner__head">
-        <text class="plan-today-banner__title">{{assignment.is_due_today ? '今天可以练一小步' : (assignment.cadence_label || '按自己的节奏来')}}</text>
-        <status-pill label="{{assignment.agreement_status === 'researcher_confirmed' ? '已确认节奏' : rhythmSummaryText}}" tone="info" />
+    <view class="journal-action-plate plan-today-banner" aria-label="今日练习状态">
+      <view class="journal-action-plate__copy plan-today-banner__body">
+        <view class="plan-today-banner__head">
+          <text class="plan-today-banner__title">{{assignment.is_due_today ? '今天可以练一小步' : (assignment.cadence_label || '按自己的节奏来')}}</text>
+          <status-pill label="{{assignment.agreement_status === 'researcher_confirmed' ? '已确认节奏' : rhythmSummaryText}}" tone="info" />
+        </view>
+        <text class="plan-today-banner__text">{{assignment.due_reason || '每次 3 分钟就够，练完记一下前后感受变化即可。'}}</text>
       </view>
-      <text class="plan-today-banner__text">{{assignment.due_reason || '每次 3 分钟就够，练完记一下前后感受变化即可。'}}</text>
     </view>
 
     <!-- 2. 4 周可视化轨道（Week 1-4 + 本周 1-3 卡槽 + 执行意图锚，读写 weekly_plan_anchors） -->
-    <view class="p3-card plan-track" aria-label="四周陪伴轨道与本周卡槽">
+    <view class="journal-slip plan-track" aria-label="四周陪伴轨道与本周卡槽">
       <view class="plan-track__head">
         <text class="p3-item-title">4 周陪伴轨道</text>
-        <text wx:if="{{anchorsSyncLabel}}" class="plan-sync-tag">{{anchorsSyncLabel}}</text>
+        <text wx:if="{{anchorsSyncLabel}}" class="journal-pill journal-pill--celadon">{{anchorsSyncLabel}}</text>
       </view>
 
       <view class="plan-weeks-rail" role="radiogroup" aria-label="选择当前所在周次">
@@ -136,6 +148,8 @@
           <text class="plan-week-node__theme">{{item.theme}}</text>
         </button>
       </view>
+
+      <view class="journal-slip__divider" aria-hidden="true"></view>
 
       <view class="plan-slots-head">
         <text class="p3-meta">本周 1–3 微练卡槽（{{planAnchors.selectedCardIds.length}} / 3）</text>
@@ -169,7 +183,7 @@
         </view>
       </view>
 
-      <!-- 执行意图锚（If-Then） -->
+      <!-- 执行意图锚（If-Then）虚线便笺条 -->
       <view class="plan-anchors">
         <view class="plan-slots-head">
           <text class="p3-meta">本周执行意图锚（如果—那么）</text>
@@ -182,7 +196,9 @@
             <button class="plan-anchor-row__del" data-id="{{item.id}}" bindtap="removeIfThenAnchor">移除</button>
           </view>
         </view>
-        <text wx:else class="p3-meta">提前写一句「如果遇到某场景，我就先做某个微动作」，高压当下更容易想起来。</text>
+        <view wx:else class="plan-anchor-empty">
+          <text class="p3-meta">提前写一句「如果遇到某场景，我就先做某个微动作」，高压当下更容易想起来。</text>
+        </view>
 
         <view wx:if="{{anchorFormOpen}}" class="plan-anchor-form">
           <input
@@ -213,7 +229,7 @@
     <page-state wx:elif="{{errorMessage}}" kind="error" title="暂时没能读取训练方案" description="{{errorMessage}}" action-label="重试" bind:action="loadPlan" />
 
     <block wx:else>
-      <view wx:if="{{plan && !plan.has_assessment}}" class="plan-empty">
+      <view wx:if="{{plan && !plan.has_assessment}}" class="journal-slip plan-empty">
         <text class="p3-item-title">{{(plan.next_action && plan.next_action.title) || '先做一次支持性自评'}}</text>
         <text class="p3-body-compact">{{(plan.next_action && plan.next_action.description) || '完成一次 3 分钟自评后，这里会按你的当前压力点生成专属微练卡。'}}</text>
         <button class="p3-btn p3-btn--primary" bindtap="openAssessment">去测一测</button>
@@ -221,12 +237,12 @@
 
       <view wx:for="{{planItems}}" wx:key="source_result_id" class="plan-item">
         <view class="plan-item__source">
-          <text class="plan-item__source-tag">{{item.sourceLabel}}</text>
+          <text class="journal-pill journal-pill--celadon">{{item.sourceLabel}}</text>
           <text class="p3-meta plan-item__worksheet">{{item.source_worksheet.title}}</text>
         </view>
         <text wx:if="{{item.cluster_name}}" class="p3-item-title">{{item.cluster_name}}</text>
         <text class="plan-item__reason">{{item.reason}}</text>
-        <view class="p3-group p3-group--course">
+        <view class="journal-slip plan-cards-slip">
           <button
             wx:for="{{item.cards}}"
             wx:for-item="card"
@@ -253,14 +269,14 @@
         <text wx:if="{{item.boundary_notice}}" class="p3-footnote">{{item.boundary_notice}}</text>
       </view>
 
-      <view wx:if="{{plan && plan.has_assessment && !planItems.length}}" class="plan-empty">
+      <view wx:if="{{plan && plan.has_assessment && !planItems.length}}" class="journal-slip plan-empty">
         <text class="p3-item-title">{{plan.assignment && !plan.assignment.is_due_today ? '今天不用赶进度' : '暂未匹配到训练卡'}}</text>
         <text class="p3-body-compact">{{plan.assignment && !plan.assignment.is_due_today ? plan.assignment.due_reason : '可以先从通用训练里选择一张最容易完成的卡。'}}</text>
       </view>
     </block>
 
     <!-- 4. 可折叠「调整练习节奏与微信提醒」轻折栏 -->
-    <view class="plan-fold-card">
+    <view class="journal-slip plan-fold-card">
       <button class="plan-fold-head" aria-expanded="{{rhythmSettingsOpen}}" bindtap="toggleRhythmSettings">
         <view class="plan-fold-head__copy">
           <text class="p3-item-title">调整练习节奏与微信提醒</text>
@@ -363,12 +379,12 @@
       </view>
     </view>
 
-    <view wx:if="{{!commerceSuppressed && commerceAvailable && !hasFourWeekEntitlement}}" class="plan-unlock-note">
+    <view wx:if="{{!commerceSuppressed && commerceAvailable && !hasFourWeekEntitlement}}" class="journal-slip plan-unlock-note">
       <text class="p3-body-compact">如需更完整的四周陪伴安排、近 30 天阶段回看与全部课程小节，可以按需了解。</text>
       <button class="p3-btn p3-btn--secondary" bindtap="openPaywall">了解四周陪伴方案</button>
     </view>
 
-    <text class="p3-footnote">{{boundaryNotice}}</text>
+    <text class="journal-colophon">{{boundaryNotice}}</text>
   </block>
 
   <paywall-sheet

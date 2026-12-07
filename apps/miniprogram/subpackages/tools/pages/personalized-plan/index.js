@@ -8,6 +8,7 @@ const {
   loadPracticeLogs,
   resolveRecurringQuote,
 } = require("../../../../utils/perfectionismFlow");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 const ANCHORS_LOCAL_PREFIX = "safehome:weeklyPlanAnchors:user:";
@@ -213,6 +214,8 @@ function buildQuoteState(logs = []) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     viewTab: "review", // review | rhythm
     twoWeekRange: formatTwoWeekRange(new Date()),
     practiceLogs: [],
@@ -273,6 +276,7 @@ Page({
 
   onLoad(options = {}) {
     this._disposed = false;
+    this.syncUiTheme();
     this._cloudState = null;
     this._cloudVersion = 0;
     this._cardTitleMap = {};
@@ -308,6 +312,7 @@ Page({
   },
 
   onShow() {
+    this.syncUiTheme();
     const suppressed = safetyState.isCommerceSuppressed();
     const logs = loadPracticeLogs();
     const quoteState = buildQuoteState(logs);
@@ -369,6 +374,14 @@ Page({
     this.loadWeeklyPlanAnchors();
     this.loadNotificationConfig();
     this.loadCommerceState();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   switchViewTab(event) {

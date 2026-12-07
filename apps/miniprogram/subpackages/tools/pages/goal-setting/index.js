@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const { createResilientForm } = require("../../../../utils/resilientForm");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 
@@ -37,6 +38,8 @@ Page({
     });
   },
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     serviceReady: false,
     sceneOptions,
     oldReactionOptions,
@@ -55,7 +58,20 @@ Page({
     slowSubmitting: false,
   },
 
-  onLoad(options = {}) { return beginServiceEntry(this, api, "goal", options, "/subpackages/tools/pages/goal-setting/index"); },
+  onLoad(options = {}) {
+    this.syncUiTheme();
+    return beginServiceEntry(this, api, "goal", options, "/subpackages/tools/pages/goal-setting/index");
+  },
+  onShow() {
+    this.syncUiTheme();
+  },
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
+  },
   loadAfterConsent() {
     this.draftController = createResilientForm({
       storageKey: "safehome:resilientDraft:goal",

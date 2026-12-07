@@ -1,9 +1,9 @@
-/* 练习记录：状态轻筛选（全部/已完成/暂停）、按月发丝线分隔、tabular-nums 计数与柔和青瓷降温微徽章。 */
+/* 练习手记档案：博物学暖米纸账簿、状态轻筛选（全部/已完成/暂停）、按月虚线分隔、tabular-nums 计数与陶土/青瓷变化微徽章。 */
 .history-page {
   display: flex;
   flex-direction: column;
-  gap: 36rpx;
-  padding-top: 16rpx;
+  gap: 32rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
@@ -12,8 +12,6 @@
 }
 
 .history-head {
-  display: flex;
-  flex-direction: column;
   gap: 20rpx;
 }
 
@@ -22,6 +20,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
+}
+
+.history-empty-slip {
+  padding: 36rpx 28rpx;
 }
 
 .history-total {
@@ -55,8 +57,8 @@
   min-height: 88rpx;
   padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 36rpx;
@@ -77,13 +79,13 @@
 .history-months {
   display: flex;
   flex-direction: column;
-  gap: 36rpx;
+  gap: 34rpx;
 }
 
 .history-month {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 18rpx;
 }
 
 .history-month__head {
@@ -94,7 +96,7 @@
 
 .history-month__label {
   flex: 0 0 auto;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
@@ -103,8 +105,8 @@
 
 .history-month__line {
   flex: 1 0 0;
-  height: 1rpx;
-  background: var(--p3-hairline);
+  height: 0;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .history-list {
@@ -114,13 +116,7 @@
 }
 
 .history-record {
-  display: flex;
-  flex-direction: column;
   gap: 14rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
 }
 
 .history-record__head {
@@ -129,29 +125,13 @@
   gap: var(--p3-tight);
 }
 
-.history-record__status {
-  flex: 0 0 auto;
-  padding: 2rpx 14rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-celadon-tint);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 36rpx;
-  font-weight: 500;
-}
-
-.history-record__status--paused {
-  background: var(--p3-warm-soft);
-  color: var(--p3-warm-ink);
-}
-
 .history-record__time {
   flex: 1 0 0;
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
 
-/* 柔和青瓷降温微徽章 */
+/* 陶土/青瓷变化微徽章 */
 .history-cooling {
   display: inline-flex;
   align-items: center;
@@ -160,18 +140,18 @@
   gap: 10rpx;
   padding: 10rpx 20rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .history-cooling--flat {
-  background: var(--p3-neutral-soft);
-  border-color: var(--p3-neutral-line);
+  background: var(--p3-journal-paper);
+  border-color: var(--p3-journal-rule);
 }
 
 .history-cooling--warm {
-  background: var(--p3-warm-soft);
-  border-color: var(--p3-warm-line);
+  background: var(--p3-journal-clay-bg);
+  border-color: var(--p3-journal-clay-border);
 }
 
 .history-cooling__dot {
@@ -186,7 +166,7 @@
 }
 
 .history-cooling--warm .history-cooling__dot {
-  background: var(--p3-warm-ink);
+  background: var(--p3-journal-clay-ink);
 }
 
 .history-cooling__text {
@@ -199,17 +179,17 @@
 }
 
 .history-cooling--warm .history-cooling__text {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
 }
 
 .history-cooling__help {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
 }
 
 .history-record__quote {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .history-record__repeat {
@@ -223,5 +203,6 @@
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
   text-align: left;
 }

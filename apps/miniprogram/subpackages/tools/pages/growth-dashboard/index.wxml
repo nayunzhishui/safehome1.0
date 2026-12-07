@@ -1,4 +1,9 @@
-<view class="growth-page" role="main" aria-label="我的成长">
+<view class="growth-page {{uiThemeClass}}" role="main" aria-label="我的成长">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">我的成长手账</text>
+  </view>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理已保存的线索" />
   <page-state wx:elif="{{errorMessage}}" kind="error" title="成长线索暂时没有读取成功" description="{{errorMessage}}" action-label="重新读取" action-aria-label="重新读取成长线索" bind:action="loadGrowth" />
 
@@ -39,9 +44,11 @@
           </view>
         </view>
 
-        <baseline-card wx:if="{{baseline}}" baseline="{{baseline}}" />
+        <view wx:if="{{baseline}}" class="journal-slip growth-baseline-slip">
+          <baseline-card baseline="{{baseline}}" />
+        </view>
 
-        <view wx:if="{{trendPoints.length || thermometer.length}}" class="growth-trend-sheet">
+        <view wx:if="{{trendPoints.length || thermometer.length}}" class="journal-slip growth-trend-sheet">
           <view wx:if="{{trendPoints.length}}" class="growth-trend-canvas-wrap">
             <canvas
               type="2d"
@@ -83,7 +90,7 @@
           <status-pill class="growth-section__pill" label="{{emotionInsights.statusText}}" tone="info" aria-label="近期情绪线索：{{emotionInsights.statusText}}" />
         </view>
         <block wx:if="{{emotionInsights.available}}">
-          <view class="p3-group growth-insights">
+          <view class="journal-slip growth-insights">
             <text class="growth-insights__summary">{{emotionInsights.affect.summary_text}}</text>
             <view class="growth-insights__bars">
               <view wx:for="{{emotionInsights.affectItems}}" wx:key="label" class="growth-bar-row">
@@ -133,24 +140,28 @@
 
       <view class="growth-section">
         <p3-section-header title="记录与练习时间线" subtitle="点选任一条可回看详细内容" />
-        <view wx:if="{{activityTimeline.length}}" class="growth-timeline">
-          <p3-timeline-item
-            wx:for="{{activityTimeline}}"
-            wx:key="id"
-            state="{{index === 0 ? 'current' : 'upcoming'}}"
-            kicker="{{item.kicker}}"
-            title="{{item.title}}"
-            body="{{item.summary}}"
-            show-line="{{index < activityTimeline.length - 1}}"
-            clickable="{{item.clickable}}"
-            item-id="{{item.id}}"
-            data-type="{{item.type}}"
-            data-id="{{item.id}}"
-            data-card-id="{{item.cardId}}"
-            bind:select="onTimelineSelect"
-          />
+        <view wx:if="{{activityTimeline.length}}" class="journal-slip growth-timeline-slip">
+          <view class="growth-timeline">
+            <p3-timeline-item
+              wx:for="{{activityTimeline}}"
+              wx:key="id"
+              state="{{index === 0 ? 'current' : 'upcoming'}}"
+              kicker="{{item.kicker}}"
+              title="{{item.title}}"
+              body="{{item.summary}}"
+              show-line="{{index < activityTimeline.length - 1}}"
+              clickable="{{item.clickable}}"
+              item-id="{{item.id}}"
+              data-type="{{item.type}}"
+              data-id="{{item.id}}"
+              data-card-id="{{item.cardId}}"
+              bind:select="onTimelineSelect"
+            />
+          </view>
         </view>
-        <page-state wx:else kind="empty" title="还没有记录或练习" description="可以先留下一件具体小事，形成第一条时间线。" action-label="开始记录" bind:action="startDiary" />
+        <view wx:else class="journal-slip growth-state-slip">
+          <page-state kind="empty" title="还没有记录或练习" description="可以先留下一件具体小事，形成第一条时间线。" action-label="开始记录" bind:action="startDiary" />
+        </view>
       </view>
     </block>
 
@@ -158,8 +169,9 @@
       <view class="growth-section">
         <p3-section-header title="支持性测评" subtitle="点击任一记录可打开带纵向曲线的完整报告" />
         <block wx:if="{{assessmentGroups.length}}">
-          <view wx:for="{{assessmentGroups}}" wx:key="worksheet_id" class="p3-group growth-assessment">
+          <view wx:for="{{assessmentGroups}}" wx:key="worksheet_id" class="journal-slip growth-assessment">
             <text class="growth-assessment__title">{{item.title}}</text>
+            <view class="journal-slip__divider" aria-hidden="true"></view>
             <button
               wx:for="{{item.items}}"
               wx:for-item="score"
@@ -181,10 +193,12 @@
             </button>
           </view>
         </block>
-        <page-state wx:else kind="empty" title="还没有支持性测评" description="完成一次测评后，这里会按量表分别保留结果。" action-label="去测一测" bind:action="openAssessment" />
+        <view wx:else class="journal-slip growth-state-slip">
+          <page-state kind="empty" title="还没有支持性测评" description="完成一次测评后，这里会按量表分别保留结果。" action-label="去测一测" bind:action="openAssessment" />
+        </view>
       </view>
     </block>
 
-    <text class="p3-footnote">{{growth.boundary_notice}}</text>
+    <text class="journal-colophon">{{growth.boundary_notice}}</text>
   </block>
 </view>

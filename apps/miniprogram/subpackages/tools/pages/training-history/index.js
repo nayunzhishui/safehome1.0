@@ -1,6 +1,7 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils/errorDiagnostics");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 const PAGE_SIZE = 50;
@@ -99,6 +100,7 @@ function groupByMonth(items = [], filter = "all") {
 Page({
   onShow() {
     this._hidden = false;
+    this.syncUiTheme();
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({ items: [], monthGroups: [], filteredCount: 0, activeFilter: "all", total: 0, hasMore: false, errorMessage: "", errorDiagnostic: null });
       this.loadPage(1);
@@ -114,6 +116,8 @@ Page({
   },
 
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     loading: true,
     loadingMore: false,
     errorMessage: "",
@@ -132,6 +136,7 @@ Page({
   onLoad() {
     this._consentDisposed = false;
     this._hidden = false;
+    this.syncUiTheme();
     if (!requireLogin({
       redirectUrl: "/subpackages/tools/pages/training-history/index",
       message: "请先登录后再查看训练记录。",
@@ -140,6 +145,14 @@ Page({
       return;
     }
     this.loadPage(1);
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   async loadPage(page) {

@@ -1,5 +1,6 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { getMinorSafeguardStatus } = require("../../../../services/minorSafeguardsApi");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
@@ -105,6 +106,8 @@ function buildChecks(username, password, confirmPassword) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     username: "",
     password: "",
     confirmPassword: "",
@@ -129,6 +132,7 @@ Page({
 
   onLoad(options = {}) {
     this._disposed = false;
+    this.syncUiTheme();
     this.setData({ redirectUrl: normalizeRedirect(options.redirect) });
     api.getAuthCapabilities()
       .then((caps) => {
@@ -142,6 +146,18 @@ Page({
         }
       })
       .catch(() => {});
+  },
+
+  onShow() {
+    this.syncUiTheme();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   onUnload() {

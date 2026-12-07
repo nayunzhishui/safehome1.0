@@ -2,6 +2,7 @@ const { captureAuthSession, getAuthUser, isCurrentAuthSession } = require("../..
 const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const safetyState = require("../../../../utils/safetyState");
+const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
 
@@ -149,6 +150,8 @@ Page({
     });
   },
   data: {
+    uiThemeClass: getUiThemeClass(),
+    isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     serviceReady: false,
     programId: "",
     requestedSessionNo: null,
@@ -184,6 +187,7 @@ Page({
   },
 
   onLoad(query = {}) {
+    this.syncUiTheme();
     this._entryOptions = query;
     this._userToggledPreface = false;
     if (query.preview === "1") { this.setData({ serviceReady: true }); return this.loadAfterConsent(query); }
@@ -191,6 +195,7 @@ Page({
   },
   onShow() {
     this._hidden = false;
+    this.syncUiTheme();
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({
         submittedEntries: [], completedNos: [], progressText: "", draftText: "", reflectionAnswers: {},
@@ -205,6 +210,14 @@ Page({
   onHide() {
     this._hidden = true;
     this.flushDraftSilently();
+  },
+
+  syncUiTheme() {
+    const uiThemeClass = getUiThemeClass();
+    const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
+    if (this.data.uiThemeClass !== uiThemeClass || this.data.isMinimalTheme !== isMinimalTheme) {
+      this.setData({ uiThemeClass, isMinimalTheme });
+    }
   },
 
   loadAfterConsent(query) {
