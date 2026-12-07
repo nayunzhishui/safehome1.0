@@ -10,7 +10,7 @@
 .paywall__handle {
   width: 72rpx;
   height: 8rpx;
-  border-radius: 8rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-hairline);
   margin: 0 auto 4rpx;
 }
@@ -54,9 +54,28 @@
   line-height: 36rpx;
 }
 
+.paywall__seal {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8rpx;
+  padding: 6rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-wash);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
+.paywall__seal-text {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
 .paywall__title {
-  font-size: var(--p3-text-h2);
-  line-height: var(--p3-lh-heading);
+  font-family: var(--p3-font-serif-open);
+  font-size: 40rpx;
+  line-height: 56rpx;
   font-weight: var(--p3-fw-medium);
   color: var(--p3-ink);
 }
@@ -68,10 +87,11 @@
 }
 
 .paywall__preview {
-  padding: 28rpx;
-  border-radius: 24rpx;
-  background: var(--p3-surface);
+  padding: 30rpx 28rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-card-wash);
   border: 1rpx solid var(--p3-hairline);
+  box-shadow: var(--p3-shadow-soft);
   display: flex;
   flex-direction: column;
   gap: 22rpx;
@@ -166,6 +186,7 @@
   font-size: 30rpx;
   line-height: 42rpx;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--p3-ink);
 }
 
@@ -210,15 +231,15 @@
 }
 
 .paywall__bar-track {
-  height: 6rpx;
-  border-radius: 6rpx;
-  background: var(--p3-hairline);
+  height: 12rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-mist);
   overflow: hidden;
 }
 
 .paywall__bar-fill {
   height: 100%;
-  border-radius: 6rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
 }
 
@@ -288,8 +309,8 @@
 }
 
 .paywall__fit-block {
-  padding: 22rpx 24rpx;
-  border-radius: 20rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
   border: 1rpx solid var(--p3-hairline);
   display: flex;
@@ -321,7 +342,7 @@
 
 .paywall__sku {
   padding: 26rpx 28rpx;
-  border-radius: 24rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
   border: 1rpx solid var(--p3-hairline);
   display: flex;
@@ -364,7 +385,7 @@
 
 .paywall__note {
   padding: 24rpx 28rpx;
-  border-radius: 20rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
   border: 1rpx solid var(--p3-hairline);
   font-size: 28rpx;
@@ -374,7 +395,7 @@
 
 .paywall__error {
   padding: 18rpx 24rpx;
-  border-radius: 16rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-risk-soft);
   font-size: 26rpx;
   color: var(--p3-risk-ink);

@@ -1,4 +1,16 @@
 // Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+function extractStarter(prompt, goodExample) {
+  const source = String(prompt || "").trim();
+  const quoted = source.match(/[“「]([^”」]{4,40})[”」]/);
+  if (quoted && quoted[1]) return quoted[1].replace(/[…\.。]+$/, "");
+  const example = String(goodExample || "").trim();
+  if (example) {
+    const firstClause = example.split(/[，。！？；\n]/)[0] || example;
+    return firstClause.slice(0, 24);
+  }
+  return source.slice(0, 24);
+}
+
 Component({
   options: {
     styleIsolation: "apply-shared",
@@ -42,6 +54,32 @@ Component({
     },
     onVideoError() {
       this.setData({ videoFailed: true });
+    },
+    onUseStarter() {
+      const text = extractStarter(this.properties.writingPrompt, this.properties.goodExample);
+      if (!text) return;
+      try {
+        if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+          wx.vibrateShort({ type: "light" });
+        }
+      } catch (error) {}
+      this.triggerEvent("usestarter", {
+        text,
+        goodExample: this.properties.goodExample,
+        writingPrompt: this.properties.writingPrompt,
+        explainerId: this.properties.explainerId,
+      });
+      if (typeof wx !== "undefined" && typeof wx.setClipboardData === "function") {
+        wx.setClipboardData({
+          data: text,
+          success: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "已复制开头，贴到输入框就能接着写", icon: "none" });
+            }
+          },
+        });
+      }
+      this.setData({ expanded: false });
     },
     onDismiss() {
       this.setData({ expanded: false });

@@ -11,7 +11,15 @@ const TOTAL_SECONDS = BREATH_ROUNDS * ROUND_SECONDS;
 
 function breathView(elapsed, running) {
   if (elapsed >= TOTAL_SECONDS) {
-    return { phase: "done", label: "60 秒完成了，感觉一下肩膀是不是松了一点", round: BREATH_ROUNDS, remaining: 0, running: false };
+    return {
+      phase: "done",
+      label: "60 秒完成了，感觉一下肩膀是不是松了一点",
+      cue: "完成",
+      stepLeft: "0",
+      round: BREATH_ROUNDS,
+      remaining: 0,
+      running: false,
+    };
   }
   const round = Math.floor(elapsed / ROUND_SECONDS) + 1;
   const inRound = elapsed % ROUND_SECONDS;
@@ -19,14 +27,24 @@ function breathView(elapsed, running) {
   const left = inhale ? INHALE_SECONDS - inRound : ROUND_SECONDS - inRound;
   return {
     phase: inhale ? "inhale" : "exhale",
-    label: inhale ? `慢慢吸气 ${left}` : `长长呼气 ${left}`,
+    label: inhale ? `慢慢吸气 ${left} 秒` : `长长呼气 ${left} 秒`,
+    cue: inhale ? "慢吸" : "长呼",
+    stepLeft: String(left),
     round,
     remaining: TOTAL_SECONDS - elapsed,
     running,
   };
 }
 
-const IDLE_BREATH = { phase: "idle", label: "吸气 4 秒，呼气 6 秒，一共 6 轮", round: 0, remaining: TOTAL_SECONDS, running: false };
+const IDLE_BREATH = {
+  phase: "idle",
+  label: "吸气 4 秒，呼气 6 秒，一共 6 轮",
+  cue: "呼吸",
+  stepLeft: "60",
+  round: 0,
+  remaining: TOTAL_SECONDS,
+  running: false,
+};
 
 Component({
   options: { styleIsolation: "apply-shared" },
@@ -88,7 +106,7 @@ Component({
     pauseBreath() {
       if (!this.timer) return;
       this.stopBreath();
-      this.setData({ breath: { ...breathView(this.elapsed || 0, false), label: "已暂停，准备好再继续" } });
+      this.setData({ breath: { ...breathView(this.elapsed || 0, false), phase: "paused", cue: "暂停", label: "已暂停，准备好再继续" } });
     },
     resetBreath() {
       this.stopBreath();

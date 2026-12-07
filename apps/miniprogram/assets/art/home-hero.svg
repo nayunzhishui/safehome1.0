@@ -1,21 +1,34 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="390" height="290" viewBox="0 0 390 290" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="Art/HomeHero &#233;&#157;&#146;&#231;&#147;&#183;&#229;&#177;&#177;&#230;&#176;&#180;&#228;&#184;&#142;&#231;&#171;&#185;" clip-path="url(#clip0_0_271)">
-<path id="Vector" d="M390 0H0V290H390V0Z" fill="#EDF4F1"/>
-<path id="Vector_2" d="M290 138C308.778 138 324 122.778 324 104C324 85.2223 308.778 70 290 70C271.222 70 256 85.2223 256 104C256 122.778 271.222 138 290 138Z" fill="#F4E2CF"/>
-<path id="Vector_3" d="M0 186C60 160 122 168 182 182C242 196 304 166 390 176V290H0V186Z" fill="#DDEBE6"/>
-<path id="Vector_4" d="M0 218C70 198 138 206 204 220C266 234 326 210 390 216V290H0V218Z" fill="#CFE2DB"/>
-<path id="Vector_5" d="M0 252C82 236 162 242 232 252C302 262 352 248 390 252V290H0V252Z" fill="#F6F4EF"/>
-<path id="Vector_6" d="M358 -6L352 226" stroke="#A3C8BE" stroke-width="6" stroke-linecap="round"/>
-<path id="Vector_7" d="M378 10L374 212" stroke="#BAD6CE" stroke-width="4" stroke-linecap="round"/>
-<path id="Vector_8" d="M349 52H361M347 108H359M345 164H357" stroke="#86B5A9" stroke-width="2.5" stroke-linecap="round"/>
-<path id="Vector_9" d="M352 54C334 44 312 44 296 54C314 64 336 64 352 54Z" fill="#B4D3CA"/>
-<path id="Vector_10" d="M350 110C336 102 318 104 306 116C322 120 338 118 350 110Z" fill="#A2C7BC"/>
-<path id="Vector_11" d="M356 54C362 38 374 30 388 28C382 42 370 52 356 54Z" fill="#C5DDD6"/>
-<path id="Vector_12" d="M348 166C336 160 322 162 312 172C326 176 338 174 348 166Z" fill="#B4D3CA"/>
-</g>
-<defs>
-<clipPath id="clip0_0_271">
-<rect width="390" height="290" fill="white"/>
-</clipPath>
-</defs>
+<svg preserveAspectRatio="xMaxYMid slice" viewBox="0 0 390 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x1="195" y1="0" x2="195" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5F1EC"/>
+      <stop offset="58%" stop-color="#EFF5F1"/>
+      <stop offset="100%" stop-color="#F6F4EF"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(284 74) rotate(90) scale(56)">
+      <stop offset="0%" stop-color="#F6E2C8" stop-opacity="0.88"/>
+      <stop offset="62%" stop-color="#F6E6D1" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#F6F4EF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="m1" x1="195" y1="118" x2="195" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CFE3DC" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#F6F4EF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="m2" x1="195" y1="146" x2="195" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BFD9D0" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#F6F4EF" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+  <rect width="390" height="220" fill="url(#sky)"/>
+  <circle cx="284" cy="74" r="56" fill="url(#sun)"/>
+  <path d="M0 154C64 128 134 134 202 148C268 162 324 128 390 136V220H0V154Z" fill="url(#m1)"/>
+  <path d="M0 178C78 158 148 166 216 178C280 190 336 164 390 170V220H0V178Z" fill="url(#m2)"/>
+  <path d="M0 196C92 184 182 192 264 198C320 202 360 194 390 196V220H0V196Z" fill="#F6F4EF"/>
+  <path d="M352 -4C350 64 348 128 345 192" stroke="#8FB8AC" stroke-width="3.2" stroke-linecap="round" opacity="0.72"/>
+  <path d="M372 14C370 72 368 126 366 184" stroke="#B0CFC6" stroke-width="2.2" stroke-linecap="round" opacity="0.68"/>
+  <path d="M346 48H356M344 102H354M342 154H352" stroke="#6F9F93" stroke-width="1.8" stroke-linecap="round" opacity="0.65"/>
+  <path d="M348 50C330 40 308 42 292 53C310 60 332 59 348 50Z" fill="#A6C9BF" opacity="0.78"/>
+  <path d="M347 104C332 96 314 99 302 110C318 114 334 112 347 104Z" fill="#95BEB2" opacity="0.72"/>
+  <path d="M353 50C360 36 372 28 386 27C379 40 367 48 353 50Z" fill="#BCD7CF" opacity="0.76"/>
+  <path d="M344 156C332 150 318 152 308 162C322 165 334 163 344 156Z" fill="#AED0C6" opacity="0.66"/>
 </svg>

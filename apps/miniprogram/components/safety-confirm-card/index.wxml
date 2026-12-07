@@ -16,8 +16,14 @@
       >{{item.label}}</button>
     </view>
 
-    <text class="confirm-sheet__meta" aria-live="polite">{{remaining}} 秒内未选择，会先按“需要稳住”保护你，不会当作没事。</text>
-    <button class="confirm-sheet__footer" aria-label="拨打 {{footerNumber}}" bindtap="onDialFooter">紧急时可直接拨打 {{footerNumber}}</button>
-    <button class="confirm-sheet__close" bindtap="onDismiss">先关闭</button>
+    <text class="confirm-sheet__meta" aria-live="polite">如果不方便点选也没关系，稍后会自动按“需要稳住”保护你，不会当作没事。</text>
+
+    <view class="confirm-sheet__bottom">
+      <button class="confirm-sheet__footer" aria-label="拨打 {{footerNumber}}" bindtap="onDialFooter">
+        <p3-icon name="phone" size="20" tone="warm" />
+        <text class="confirm-sheet__footer-text">紧急时可直接拨打 {{footerNumber}}</text>
+      </button>
+      <button class="confirm-sheet__close" bindtap="onDismiss">先关闭</button>
+    </view>
   </view>
 </view>

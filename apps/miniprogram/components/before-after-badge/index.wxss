@@ -1,10 +1,26 @@
+/* 练前练后降温微徽章：无左竖线、柔和青瓷圆角微底、等宽数字。 */
 .ba-badge {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
   margin: 12rpx 0;
-  padding: 22rpx 28rpx;
-  border-radius: 24rpx;
-  background: var(--p3-soft);
-  border-left: 6rpx solid var(--p3-primary);
+  padding: 20rpx 26rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-wash);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
+.ba-badge__dot {
+  flex: 0 0 auto;
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+}
+
+.ba-badge__text {
   font-family: var(--p3-font-serif-open);
+  font-variant-numeric: tabular-nums;
   color: var(--p3-ink);
   font-size: 30rpx;
   line-height: 44rpx;

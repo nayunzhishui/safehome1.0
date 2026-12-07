@@ -1,58 +1,160 @@
-/* IntensitySlider（Figma 646:973）：轨道高 7、圆角 4、米白底细线；液柱高 8；圆点直径 22、2px 青瓷描边、无投影。 */
+/* IntensitySlider：柔暖色阶轨 + 快捷刻度点按 + 拖拽大号衬线浮显；严守零裸色、零渐变字面量、最小 26rpx。 */
 :host {
   display: block;
   width: 100%;
 }
 
+.p3-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  width: 100%;
+}
+
 .p3-slider {
   position: relative;
-  height: 48rpx;
+  height: 56rpx;
+}
+
+.p3-slider__bubble {
+  position: absolute;
+  top: -72rpx;
+  z-index: 4;
+  min-width: 72rpx;
+  height: 60rpx;
+  padding: 0 18rpx;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+  box-shadow: var(--p3-shadow-float);
+  pointer-events: none;
+}
+
+.p3-slider__bubble-num {
+  color: var(--p3-on-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 36rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .p3-slider__track {
   position: absolute;
   left: 0;
   right: 0;
-  top: 17rpx;
-  height: 14rpx;
-  border-radius: 8rpx;
+  top: 20rpx;
+  height: 16rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-mist);
-  border: 2rpx solid var(--p3-hairline);
+  border: 1rpx solid var(--p3-hairline);
   box-sizing: border-box;
+  overflow: hidden;
+}
+
+.p3-slider__spectrum {
+  position: absolute;
+  inset: 0;
+  background: var(--p3-intensity-gradient);
+  opacity: 0.42;
 }
 
 .p3-slider__fill {
   position: absolute;
   left: 0;
-  top: -1rpx;
-  height: 16rpx;
-  border-radius: 8rpx;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-intensity-gradient);
 }
 
 .p3-slider__knob {
   position: absolute;
-  top: 2rpx;
+  top: 4rpx;
+  z-index: 2;
   box-sizing: border-box;
-  width: 44rpx;
-  height: 44rpx;
-  margin-left: -22rpx;
+  width: 48rpx;
+  height: 48rpx;
+  margin-left: -24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 4rpx solid var(--p3-primary);
-  border-radius: 50%;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-surface);
+  box-shadow: var(--p3-shadow-knob);
   pointer-events: none;
 }
 
 .p3-slider__knob--unset {
-  opacity: 0.35;
+  border-color: var(--p3-control);
+  opacity: 0.92;
 }
 
-/* 原生 slider 去掉默认外边距，与可见轨道等宽，透明但仍可拖动和读屏。 */
+.p3-slider__knob-core {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+}
+
+.p3-slider__knob--unset .p3-slider__knob-core {
+  background: var(--p3-control);
+}
+
 .p3-slider__native {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
   bottom: 0;
+  z-index: 3;
   margin: 0;
   opacity: 0;
+}
+
+.p3-slider__ticks {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10rpx;
+}
+
+.p3-slider__tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--p3-radius-control);
+  background: transparent;
+}
+
+.p3-slider__tick-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64rpx;
+  height: 52rpx;
+  padding: 0 12rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface-wash);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-muted);
+  font-family: var(--p3-font-serif-open);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.p3-slider__tick--on .p3-slider__tick-num {
+  background: var(--p3-soft);
+  border-color: var(--p3-primary);
+  color: var(--p3-primary);
 }

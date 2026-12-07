@@ -63,6 +63,13 @@ page {
   --p3-risk-soft: #fbedea;
   --p3-risk-ink: var(--experience-danger);
   --p3-warm-ink: var(--experience-warning);
+  --p3-paper-warm: #f2ece1;
+  --p3-surface-wash: #fbf9f4;
+  --p3-celadon-tint: #eef5f2;
+  --p3-celadon-ring: #cde0da;
+  --p3-celadon-line: #b9d3cc;
+  --p3-warm-paper: #faf4ea;
+  --p3-shade-mask: rgba(23, 60, 67, 0.44);
   --p3-mist: #edf4f1;
   --p3-warm-line: #dcc7a8;
   --p3-intensity-1: #a5cec3;
@@ -75,18 +82,30 @@ page {
   --p3-intensity-8: #ecc1a8;
   --p3-intensity-9: #ecb8a3;
   --p3-intensity-10: #eaae9e;
+  --p3-intensity-gradient: linear-gradient(90deg, var(--p3-intensity-1) 0%, var(--p3-intensity-3) 26%, var(--p3-intensity-5) 50%, var(--p3-intensity-7) 74%, var(--p3-intensity-10) 100%);
+  --p3-hero-wash: linear-gradient(180deg, #e8f2ee 0%, #f1f4ef 54%, #f6f4ef 100%);
+  --p3-card-wash: linear-gradient(180deg, #fffdf9 0%, #faf7f0 100%);
+  --p3-celadon-wash: linear-gradient(180deg, #f2f8f5 0%, #e4f1ec 100%);
+  --p3-warm-sheet-wash: linear-gradient(180deg, #faeedf 0%, #f6e6d1 100%);
+  --p3-breath-halo: radial-gradient(circle, rgba(35, 102, 110, 0.16) 0%, rgba(226, 240, 237, 0.54) 60%, rgba(237, 244, 241, 0) 100%);
   --p3-page-x: 40rpx;
   --p3-section: 56rpx;
   --p3-card: 40rpx;
   --p3-stack: 24rpx;
   --p3-tight: 16rpx;
   --p3-row-y: 26rpx;
-  --p3-radius-card: 48rpx;
-  --p3-radius-tile: 44rpx;
-  --p3-radius-group: 40rpx;
-  --p3-radius-pill: 52rpx;
+  --p3-radius-control: 16rpx;
+  --p3-radius-sheet: 28rpx;
+  --p3-radius-capsule: 999rpx;
+  --p3-radius-card: var(--p3-radius-sheet);
+  --p3-radius-tile: var(--p3-radius-control);
+  --p3-radius-group: var(--p3-radius-sheet);
+  --p3-radius-pill: var(--p3-radius-capsule);
   --p3-button: 104rpx;
-  --p3-shadow-float: 0 20rpx 56rpx rgba(23, 61, 66, 0.07);
+  --p3-shadow-soft: 0 6rpx 24rpx rgba(23, 60, 67, 0.05);
+  --p3-shadow-card: 0 10rpx 30rpx rgba(23, 60, 67, 0.06);
+  --p3-shadow-knob: 0 4rpx 14rpx rgba(23, 60, 67, 0.14);
+  --p3-shadow-float: 0 20rpx 56rpx rgba(23, 61, 66, 0.09);
   --p3-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   /* 衬线子集只覆盖固定文字；用户自己写的内容用 --p3-font-serif-open，避免一行混用两种字形。 */
   --p3-font-serif: "SafeSerif", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
@@ -144,13 +163,13 @@ page {
   --safe-warning: var(--p3-warm-ink);
   --safe-danger: var(--p3-risk-ink);
   --safe-info: var(--p3-primary);
-  --safe-shadow-card: none;
+  --safe-shadow-card: var(--p3-shadow-soft);
   --safe-shadow-float: var(--p3-shadow-float);
   --safe-radius-xs: 8rpx;
-  --safe-radius-sm: 16rpx;
-  --safe-radius-md: 40rpx;
-  --safe-radius-lg: 48rpx;
-  --safe-radius-pill: var(--p3-radius-pill);
+  --safe-radius-sm: var(--p3-radius-control);
+  --safe-radius-md: var(--p3-radius-sheet);
+  --safe-radius-lg: var(--p3-radius-sheet);
+  --safe-radius-pill: var(--p3-radius-capsule);
   --safe-page-x: 40rpx;
   --safe-section-gap: 56rpx;
   --safe-card-pad: 40rpx;
@@ -604,6 +623,7 @@ input {
   font-weight: 500;
   font-size: 48rpx;
   line-height: 64rpx;
+  font-variant-numeric: tabular-nums;
   color: var(--p3-ink);
 }
 
@@ -690,10 +710,10 @@ input {
   box-sizing: border-box;
   width: 100%;
   padding: var(--p3-card);
-  border-radius: var(--p3-radius-card);
-  background: var(--p3-surface);
-  /* UIproduct3 提案第 3 条：普通内容去阴影，行动卡改为 1rpx 细线；阴影只留给浮层 */
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-card-wash);
   border: 1rpx solid var(--p3-hairline);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .p3-group {
@@ -702,8 +722,10 @@ input {
   box-sizing: border-box;
   width: 100%;
   padding: 4rpx 32rpx;
-  border-radius: var(--p3-radius-group);
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .p3-group--warm {
@@ -736,6 +758,7 @@ input {
 .p3-btn--primary {
   background: var(--p3-primary);
   color: var(--p3-on-primary);
+  box-shadow: 0 8rpx 20rpx rgba(35, 102, 110, 0.16);
 }
 
 .p3-btn--secondary {
@@ -852,7 +875,7 @@ input {
 .p3-btn--quiet {
   height: 88rpx;
   min-height: 88rpx;
-  border-radius: 28rpx;
+  border-radius: var(--p3-radius-control);
   background: transparent;
   color: var(--p3-primary);
 }
@@ -886,7 +909,7 @@ input {
   height: 96rpx;
   padding: 0 28rpx;
   border: 2rpx solid var(--p3-control);
-  border-radius: 28rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
   color: var(--p3-ink);
   font-size: 30rpx;
@@ -1004,19 +1027,22 @@ input {
   gap: 8rpx;
   box-sizing: border-box;
   width: 100%;
-  padding: 28rpx 32rpx;
-  border-radius: 32rpx;
-  background: var(--p3-soft);
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
   color: var(--p3-ink);
 }
 
 .p3-notice--warm {
   background: var(--p3-warm-soft);
+  border-color: var(--p3-warm-line);
   color: var(--p3-warm-ink);
 }
 
 .p3-notice--risk {
   background: var(--p3-risk-soft);
+  border-color: var(--p3-warm-line);
   color: var(--p3-risk-ink);
 }
 

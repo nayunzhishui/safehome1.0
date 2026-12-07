@@ -33,9 +33,9 @@
       <text class="cgs-fallback-copy">短片暂未加载时，先看下面三点同样清楚，不用等待缓冲。</text>
     </view>
 
-    <view wx:if="{{steps.length}}" class="cgs-steps">
-      <view wx:for="{{steps}}" wx:key="*this" class="cgs-step-row">
-        <text class="cgs-step-index" aria-hidden="true">{{index < 9 ? '0' + (index + 1) : index + 1}}</text>
+    <view wx:if="{{steps.length}}" class="cgs-steps" role="list">
+      <view wx:for="{{steps}}" wx:key="*this" class="cgs-step-row" role="listitem">
+        <view class="cgs-step-dot" aria-hidden="true"></view>
         <text class="cgs-step-text">{{item}}</text>
       </view>
     </view>
@@ -46,12 +46,15 @@
     </view>
 
     <view wx:if="{{vagueExample || goodExample}}" class="cgs-examples">
-      <view wx:if="{{vagueExample}}" class="cgs-example-row">
+      <view wx:if="{{vagueExample}}" class="cgs-example-card cgs-example-card--vague">
         <text class="cgs-example-tag">偏笼统</text>
         <text class="cgs-example-vague">{{vagueExample}}</text>
       </view>
-      <view wx:if="{{goodExample}}" class="cgs-example-row {{vagueExample ? 'cgs-example-row--divided' : ''}}">
-        <text class="cgs-example-tag cgs-example-tag--good">具体一点</text>
+      <view wx:if="{{goodExample}}" class="cgs-example-card cgs-example-card--good">
+        <view class="cgs-example-head">
+          <text class="cgs-example-tag cgs-example-tag--good">具体一点</text>
+          <button class="cgs-try-btn" bindtap="onUseStarter">照这个开头试一句</button>
+        </view>
         <text class="cgs-example-good">{{goodExample}}</text>
       </view>
     </view>

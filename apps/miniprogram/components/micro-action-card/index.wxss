@@ -1,18 +1,34 @@
-/* 今日唯一微动作卡（W4-03）：纸白卡 + 细线分格，不套卡；圆角 24rpx；正文 30rpx / 行高 1.73；最小 26rpx；
-   字重最高 500；可点区域 ≥ 88rpx；无渐变、无投影、无硬编码色值。 */
+/* 今日微动作双卡体系：主稳住卡 + 做完轻记录卡；统一 3 档圆角、青瓷呼吸圆环、零裸色、零渐变字面量、最小 26rpx。 */
 :host {
   display: block;
 }
 
-.micro {
+.micro-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  width: 100%;
+}
+
+.micro,
+.micro-after-card {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
-  padding: 8rpx var(--p3-card) 16rpx;
-  border: 2rpx solid var(--p3-hairline);
-  border-radius: 24rpx;
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-card-wash);
+  box-shadow: var(--p3-shadow-card);
+}
+
+.micro {
+  padding: 8rpx 32rpx 12rpx;
+}
+
+.micro-after-card {
+  gap: 18rpx;
+  padding: 32rpx;
 }
 
 .micro-help {
@@ -24,7 +40,8 @@
   min-height: 88rpx;
   margin: 24rpx 0 0;
   padding: 0 24rpx;
-  border-radius: 16rpx;
+  border: 1rpx solid var(--p3-warm-line);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-warm-soft);
   color: var(--p3-warm-ink);
   text-align: left;
@@ -41,23 +58,33 @@
 .micro-head {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
-  padding: 32rpx 0 24rpx;
+  gap: 12rpx;
+  padding: 28rpx 0 24rpx;
+}
+
+.micro-kicker-row {
+  display: flex;
+  align-items: center;
 }
 
 .micro-kicker {
-  display: block;
+  display: inline-block;
+  padding: 6rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 36rpx;
+  font-weight: 500;
 }
 
 .micro-title {
   display: block;
   color: var(--p3-ink);
   font-family: var(--p3-font-serif-open);
-  font-size: 40rpx;
-  line-height: 56rpx;
+  font-size: 42rpx;
+  line-height: 58rpx;
   font-weight: 500;
 }
 
@@ -65,15 +92,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
-  padding: 28rpx 0;
-  border-top: 2rpx solid var(--p3-hairline);
+  padding: 26rpx 0;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .micro-label {
   display: block;
   color: var(--p3-muted);
-  font-size: 28rpx;
-  line-height: 44rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
+  letter-spacing: 1rpx;
 }
 
 .micro-normalize {
@@ -81,14 +109,14 @@
   color: var(--p3-ink);
   font-family: var(--p3-font-serif-text);
   font-size: 34rpx;
-  line-height: 56rpx;
+  line-height: 54rpx;
 }
 
 .micro-why {
   display: block;
   color: var(--p3-muted);
   font-size: 28rpx;
-  line-height: 48rpx;
+  line-height: 46rpx;
 }
 
 .micro-breath {
@@ -96,35 +124,121 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4rpx;
-  min-height: 152rpx;
-  border-radius: 16rpx;
-  background: var(--p3-mist);
-  transition: background-color 0.6s ease;
+  gap: 12rpx;
+  padding: 28rpx 20rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
+  border: 1rpx solid var(--p3-celadon-ring);
 }
 
-.micro-breath--inhale {
-  background: var(--p3-soft);
+.micro-breath__stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 216rpx;
+  height: 216rpx;
 }
 
-.micro-breath--exhale,
-.micro-breath--done {
-  background: var(--p3-mist);
+.micro-breath__halo {
+  position: absolute;
+  width: 216rpx;
+  height: 216rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-breath-halo);
+  transform: scale(0.86);
+  opacity: 0.72;
+  transition: transform 0.6s ease, opacity 0.6s ease;
+}
+
+.micro-breath__ring {
+  position: absolute;
+  width: 164rpx;
+  height: 164rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-wash);
+  border: 2rpx solid var(--p3-celadon-line);
+  transform: scale(0.92);
+  transition: transform 0.6s ease;
+}
+
+.micro-breath__core {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 118rpx;
+  height: 118rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  border: 2rpx solid var(--p3-primary);
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.micro-breath--inhale .micro-breath__halo {
+  transform: scale(1.12);
+  opacity: 1;
+  transition: transform 3.8s ease-in-out, opacity 3.8s ease-in-out;
+}
+
+.micro-breath--inhale .micro-breath__ring {
+  transform: scale(1.1);
+  transition: transform 3.8s ease-in-out;
+}
+
+.micro-breath--exhale .micro-breath__halo {
+  transform: scale(0.76);
+  opacity: 0.48;
+  transition: transform 5.6s ease-in-out, opacity 5.6s ease-in-out;
+}
+
+.micro-breath--exhale .micro-breath__ring {
+  transform: scale(0.82);
+  transition: transform 5.6s ease-in-out;
+}
+
+.micro-breath--done .micro-breath__halo {
+  transform: scale(1);
+  opacity: 0.85;
+}
+
+.micro-breath--done .micro-breath__ring {
+  transform: scale(1);
+}
+
+.micro-breath__cue {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
+.micro-breath__sec {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .micro-breath__label {
   color: var(--p3-ink);
-  font-size: 34rpx;
-  line-height: 52rpx;
+  font-size: 30rpx;
+  line-height: 46rpx;
   font-weight: 500;
   text-align: center;
-  padding: 0 24rpx;
+  padding: 0 16rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .micro-breath__meta {
   color: var(--p3-muted);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .micro-row {
@@ -146,7 +260,7 @@
 .micro-steps {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 16rpx;
 }
 
 .micro-step {
@@ -155,14 +269,14 @@
   gap: 20rpx;
 }
 
-.micro-step__num {
-  flex: 0 0 48rpx;
-  color: var(--p3-primary);
-  font-family: var(--p3-font-serif-text);
-  font-size: 30rpx;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 52rpx;
+.micro-step__dot {
+  flex: 0 0 auto;
+  width: 14rpx;
+  height: 14rpx;
+  margin-top: 20rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+  box-shadow: 0 0 0 6rpx var(--p3-soft);
 }
 
 .micro-step__text {
@@ -174,11 +288,15 @@
 }
 
 .micro-cold {
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-warm-paper);
+  border: 1rpx solid var(--p3-warm-line);
+}
+
+.micro-cold__text {
   display: block;
-  padding: 16rpx 20rpx;
-  border-radius: 16rpx;
-  background: var(--p3-paper);
-  color: var(--p3-muted);
+  color: var(--p3-warm-ink);
   font-size: 28rpx;
   line-height: 46rpx;
 }
@@ -196,15 +314,15 @@
 .micro-peer {
   flex-direction: row;
   align-items: center;
-  gap: 24rpx;
+  gap: 20rpx;
 }
 
 .micro-peer__text {
   flex: 1 0 0;
   min-width: 0;
   color: var(--p3-ink);
-  font-size: 30rpx;
-  line-height: 52rpx;
+  font-size: 28rpx;
+  line-height: 46rpx;
 }
 
 .micro-peer__btn {
@@ -213,16 +331,17 @@
   justify-content: center;
   gap: 8rpx;
   flex: 0 0 auto;
-  min-width: 168rpx;
+  min-width: 164rpx;
   min-height: 88rpx;
   margin: 0;
   padding: 0 24rpx;
   border: 2rpx solid var(--p3-control);
-  border-radius: 16rpx;
-  background: transparent;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
   color: var(--p3-primary);
   font-size: 28rpx;
   line-height: 44rpx;
+  font-weight: 500;
 }
 
 .micro-peer__btn--on {
@@ -237,11 +356,21 @@
   gap: 16rpx;
 }
 
-.micro-after__value {
-  color: var(--p3-primary);
-  font-size: 30rpx;
+.micro-after__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
   line-height: 48rpx;
   font-weight: 500;
+}
+
+.micro-after__value {
+  color: var(--p3-primary);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .micro-scale {
@@ -249,34 +378,39 @@
   justify-content: space-between;
   color: var(--p3-muted);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .micro-after__msg {
   display: block;
+  padding: 16rpx 20rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-celadon-tint);
   color: var(--p3-ink);
   font-size: 28rpx;
-  line-height: 46rpx;
+  line-height: 44rpx;
 }
 
 .micro-progress {
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding-top: 8rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .micro-progress__track {
   position: relative;
   height: 14rpx;
-  border-radius: 8rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-mist);
   overflow: hidden;
 }
 
 .micro-progress__fill {
   height: 100%;
-  border-radius: 8rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
 }
 
@@ -296,7 +430,13 @@
   display: block;
   color: var(--p3-ink);
   font-size: 28rpx;
-  line-height: 46rpx;
+  line-height: 44rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.micro-remind-wrap {
+  padding-top: 8rpx;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .micro-remind {
@@ -321,7 +461,7 @@
   width: 44rpx;
   height: 44rpx;
   border: 3rpx solid var(--p3-control);
-  border-radius: 10rpx;
+  border-radius: 12rpx;
   background: var(--p3-surface);
 }
 
@@ -339,7 +479,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .micro-breath {
+  .micro-breath__halo,
+  .micro-breath__ring {
     transition: none;
+    transform: none;
   }
 }

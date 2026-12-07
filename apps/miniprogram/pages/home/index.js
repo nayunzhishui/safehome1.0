@@ -23,7 +23,7 @@ const HOUR_MS = 3600 * 1000;
 
 // 第 1 格：每簇一句不评判的正常化共鸣（≤25 字）。
 const NORMALIZE = {
-  "CL-01": "催到这一步还在坚持，说明你很在意他。",
+  "CL-01": "催到这一步还在坚持，说明你很在意孩子。",
   "CL-02": "早上兵荒马乱很正常，你已经在尽力了。",
   "CL-03": "睡前的拉扯最磨人，累了也很正常。",
   "CL-04": "被顶回来会难受，这不代表你做错了。",
@@ -31,6 +31,17 @@ const NORMALIZE = {
   "CL-06": "两头压着喘不过气，不是你不够好。",
   "CL-07": "这一刻火气顶上来，说明你已经扛了很久。",
 };
+const CLUSTER_ICONS = {
+  "CL-01": "book",
+  "CL-02": "clock",
+  "CL-03": "lock",
+  "CL-04": "message",
+  "CL-05": "bell",
+  "CL-06": "compass",
+  "CL-07": "leaf",
+};
+const STEP_1_TITLE = "先点一个最贴近眼下的画面（只选 1 个）";
+const STEP_2_TITLE = "这会儿胸口或太阳穴有多紧绷？";
 const DEFAULT_NORMALIZE = "这一刻不好受，先照顾好你自己。";
 const COLD_LINE = "如果孩子没回应、摆冷脸：先退半步，留一句“等你缓一缓我们再聊”就够了。";
 // 卡片正文取不到（离线或未过审）时的通用三步，只含安全的躯体降温动作。
@@ -112,7 +123,12 @@ function validClusters(raw) {
 }
 
 function clusterOptions(clusters, selectedId) {
-  return clusters.map((item) => ({ id: item.cluster_id, label: item.button_label, selected: item.cluster_id === selectedId }));
+  return clusters.map((item) => ({
+    id: item.cluster_id,
+    label: item.button_label,
+    icon: CLUSTER_ICONS[item.cluster_id] || "leaf",
+    selected: item.cluster_id === selectedId,
+  }));
 }
 
 function peerText(peerCounts, cluster) {
@@ -166,12 +182,16 @@ Page({
     ...buildGreeting(new Date()),
     heroTop: 100,
     prompts: triageBundle.prompts,
+    step1Title: STEP_1_TITLE,
+    step2Title: STEP_2_TITLE,
     privacyNoticeVisible: true,
     recoveryVisible: false,
     recoveryBusy: false,
     reminderNoticeVisible: false,
     clusters: clusterOptions(triageBundle.scene_clusters, ""),
     selectedClusterId: "",
+    selectedClusterLabel: "",
+    triageCollapsed: false,
     tempValue: 0,
     tempSet: false,
     flow: "pick", // pick → temp → card（grounding 时同一张卡带紧急求助行）
@@ -369,8 +389,11 @@ Page({
       this._recordTimer = null;
     }
     this._cardToken += 1;
+    const picked = (this._clusters || []).find((item) => item.cluster_id === id);
     this.setData({
       selectedClusterId: id,
+      selectedClusterLabel: (picked && picked.button_label) || "",
+      triageCollapsed: false,
       clusters: clusterOptions(this._clusters, id),
       flow: "temp",
       tempSet: false,
@@ -380,6 +403,16 @@ Page({
       afterSet: false,
       afterMessage: "",
     });
+  },
+
+  expandTriage() {
+    this.setData({ triageCollapsed: false });
+  },
+
+  collapseTriage() {
+    if (this.data.flow === "card" && this.data.card) {
+      this.setData({ triageCollapsed: true });
+    }
   },
 
   // ---------- Step 2：滑紧绷分 ----------
@@ -533,6 +566,8 @@ Page({
     const resonated = Boolean(resonance && resonance[cluster.cluster_id] === todayKey());
     this.setData({
       flow: "card",
+      triageCollapsed: true,
+      selectedClusterLabel: cluster.button_label || this.data.selectedClusterLabel,
       grounding,
       peer: { text: peerText(this._bootstrap && this._bootstrap.peer_counts, cluster), resonated, busy: false },
       ...(preserveAfter ? {} : { afterValue: this.data.tempValue, afterSet: false, afterMessage: "" }),
@@ -726,5 +761,11 @@ Page({
 
   openWeeklyReport() {
     navigateSafe("/pages/weekly-report/index");
+  },
+
+  openTrainingTab() {
+    if (typeof wx !== "undefined" && typeof wx.switchTab === "function") {
+      wx.switchTab({ url: "/pages/training/index" });
+    }
   },
 });

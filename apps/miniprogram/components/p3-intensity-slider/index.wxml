@@ -1,17 +1,38 @@
-<view class="p3-slider">
-  <view class="p3-slider__track" aria-hidden="true">
-    <view wx:if="{{!unset && level > 0 && percent > 0}}" class="p3-slider__fill" style="width: {{percent}}%; background: var(--p3-intensity-{{level}});"></view>
+<view class="p3-slider-wrap">
+  <view class="p3-slider">
+    <view wx:if="{{dragging}}" class="p3-slider__bubble" style="left: {{bubblePercent}}%;" aria-hidden="true">
+      <text class="p3-slider__bubble-num">{{displayValue}}</text>
+    </view>
+    <view class="p3-slider__track" aria-hidden="true">
+      <view class="p3-slider__spectrum"></view>
+      <view wx:if="{{!unset && percent > 0}}" class="p3-slider__fill" style="width: {{percent}}%;"></view>
+    </view>
+    <view class="p3-slider__knob {{unset ? 'p3-slider__knob--unset' : ''}}" style="left: {{percent}}%;" aria-hidden="true">
+      <view class="p3-slider__knob-core"></view>
+    </view>
+    <slider
+      class="p3-slider__native"
+      min="{{min}}"
+      max="{{max}}"
+      step="1"
+      value="{{value}}"
+      block-size="28"
+      aria-label="{{ariaLabel}}"
+      bindchanging="onChanging"
+      bindchange="onCommit"
+    />
   </view>
-  <view class="p3-slider__knob {{unset ? 'p3-slider__knob--unset' : ''}}" style="left: {{percent}}%;" aria-hidden="true"></view>
-  <slider
-    class="p3-slider__native"
-    min="{{min}}"
-    max="{{max}}"
-    step="1"
-    value="{{value}}"
-    block-size="28"
-    aria-label="{{ariaLabel}}"
-    bindchanging="onChanging"
-    bindchange="onCommit"
-  />
+  <view wx:if="{{showTicks && ticks.length}}" class="p3-slider__ticks" role="group" aria-label="快捷分值刻度">
+    <button
+      wx:for="{{ticks}}"
+      wx:key="*this"
+      class="p3-slider__tick {{!unset && displayValue === item ? 'p3-slider__tick--on' : ''}}"
+      data-value="{{item}}"
+      aria-label="{{item}} 分"
+      aria-pressed="{{!unset && displayValue === item}}"
+      bindtap="onTapTick"
+    >
+      <text class="p3-slider__tick-num">{{item}}</text>
+    </button>
+  </view>
 </view>

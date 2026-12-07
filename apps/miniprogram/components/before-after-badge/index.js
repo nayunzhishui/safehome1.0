@@ -1,5 +1,6 @@
-// B3 练习前后分数：“练之前 7 分，练完 5 分”。分数没降也照实显示。见 docs/11_商业化开发/开发框架.md 第 5 节。
+// B3 练习前后分数：“练之前 7 分，练完 5 分”。分数没降也照实显示。
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
     before: { type: Number, value: -1 },
     after: { type: Number, value: -1 },

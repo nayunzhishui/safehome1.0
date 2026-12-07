@@ -4,7 +4,11 @@
     <scroll-view scroll-y class="paywall__scroll">
       <view class="paywall__body">
         <view class="paywall__header">
-          <text class="paywall__title">个人养育压力模式图谱</text>
+          <view class="paywall__seal">
+            <p3-icon name="leaf" size="20" tone="primary" />
+            <text class="paywall__seal-text">示例样张</text>
+          </view>
+          <text class="paywall__title" role="heading" aria-level="2">个人养育压力模式图谱</text>
           <text class="paywall__subtitle">以下为示例样张，真实图谱由你本人的记录整理而成，已购快照永久可读。</text>
         </view>
 

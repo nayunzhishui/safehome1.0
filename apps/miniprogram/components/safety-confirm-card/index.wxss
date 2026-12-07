@@ -1,5 +1,4 @@
-/* 1 句安全确认卡（W2-04 · UIproduct3 P3 危机承接规范）：底部浮层，暖杏底 + 深暖褐字，克制不铺红。
-   正文 30rpx / 行高 1.73，最小 28rpx；所有可点区域 ≥ 88rpx；阴影只用于本浮层；无渐变、无硬编码色值。 */
+/* 1 句安全确认卡（危机承接规范）：暖杏底部浮层、克制无插画、零裸色、零渐变字面量、最小 26rpx、触区 >= 88rpx。 */
 :host {
   display: block;
 }
@@ -22,20 +21,19 @@
   top: 0;
   right: 0;
   bottom: 0;
-  background: var(--p3-ink);
-  opacity: 0.32;
+  background: var(--p3-shade-mask);
 }
 
 .confirm-sheet {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: 20rpx;
   box-sizing: border-box;
   width: 100%;
-  padding: 24rpx var(--p3-page-x) calc(40rpx + env(safe-area-inset-bottom));
-  border-radius: var(--p3-radius-card) var(--p3-radius-card) 0 0;
-  background: var(--p3-warm-soft);
+  padding: 20rpx var(--p3-page-x) calc(36rpx + env(safe-area-inset-bottom));
+  border-radius: var(--p3-radius-sheet) var(--p3-radius-sheet) 0 0;
+  background: var(--p3-warm-sheet-wash);
   color: var(--p3-warm-ink);
   box-shadow: var(--p3-shadow-float);
 }
@@ -44,7 +42,7 @@
   width: 72rpx;
   height: 8rpx;
   margin: 0 auto 8rpx;
-  border-radius: 4rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-warm-line);
 }
 
@@ -52,7 +50,7 @@
   display: block;
   font-family: var(--p3-font-serif-open);
   font-size: 40rpx;
-  line-height: 60rpx;
+  line-height: 58rpx;
   font-weight: 500;
   color: var(--p3-warm-ink);
 }
@@ -60,51 +58,76 @@
 .confirm-sheet__question {
   display: block;
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 50rpx;
   color: var(--p3-warm-ink);
 }
 
 .confirm-sheet__actions {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
+  gap: 16rpx;
   padding-top: 8rpx;
 }
 
 .confirm-sheet__secondary {
-  background: transparent;
-  border: 2rpx solid var(--p3-warm-ink);
+  background: var(--p3-warm-paper);
+  border: 2rpx solid var(--p3-warm-line);
   color: var(--p3-warm-ink);
   white-space: normal;
 }
 
 .confirm-sheet__meta {
   display: block;
-  font-size: 28rpx;
-  line-height: 48rpx;
+  font-size: 26rpx;
+  line-height: 44rpx;
   color: var(--p3-warm-ink);
+  opacity: 0.88;
 }
 
-.confirm-sheet__footer,
-.confirm-sheet__close {
+.confirm-sheet__bottom {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 0 24rpx;
-  background: transparent;
-  font-size: 30rpx;
-  line-height: 48rpx;
-  font-weight: 500;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12rpx;
+  padding-top: 8rpx;
 }
 
 .confirm-sheet__footer {
-  color: var(--p3-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 92rpx;
+  margin: 0;
+  padding: 0 28rpx;
+  border: 2rpx solid var(--p3-warm-line);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+  color: var(--p3-warm-ink);
+  font-size: 30rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+}
+
+.confirm-sheet__footer-text {
+  font-variant-numeric: tabular-nums;
 }
 
 .confirm-sheet__close {
-  color: var(--p3-warm-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  box-sizing: border-box;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 36rpx;
+  background: transparent;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 400;
 }

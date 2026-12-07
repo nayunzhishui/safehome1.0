@@ -1,12 +1,60 @@
 <view wx:if="{{notice}}" class="consent-shade" catchtouchmove="stop">
   <view class="consent-dialog" role="dialog" aria-modal="true" aria-label="{{notice.title}}">
-    <text class="consent-title">{{notice.title}}</text>
-    <scroll-view scroll-y class="consent-content">
-      <text>{{notice.text}}</text>
-      <text class="consent-boundary">{{notice.boundary}}</text>
+    <view class="consent-head">
+      <view class="consent-seal" aria-hidden="true">
+        <p3-icon name="shield" size="20" tone="primary" />
+      </view>
+      <text class="consent-title" role="heading" aria-level="2">{{notice.title}}</text>
+    </view>
+
+    <scroll-view scroll-y class="consent-scroll">
+      <view class="consent-points" role="list" aria-label="三项核心知情要点">
+        <view class="consent-point" role="listitem">
+          <view class="consent-point__icon" aria-hidden="true">
+            <p3-icon name="book" size="20" tone="primary" />
+          </view>
+          <view class="consent-point__copy">
+            <text class="consent-point__label">怎么用</text>
+            <text class="consent-point__desc">仅用于保存记录、复盘与支持性练习参考，不作医学诊断或危机值班。</text>
+          </view>
+        </view>
+        <view class="consent-point" role="listitem">
+          <view class="consent-point__icon" aria-hidden="true">
+            <p3-icon name="lock" size="20" tone="primary" />
+          </view>
+          <view class="consent-point__copy">
+            <text class="consent-point__label">谁可见</text>
+            <text class="consent-point__desc">仅与你本人登录账号关联，请勿填写他人真实姓名或联系方式。</text>
+          </view>
+        </view>
+        <view class="consent-point" role="listitem">
+          <view class="consent-point__icon" aria-hidden="true">
+            <p3-icon name="slash" size="20" tone="primary" />
+          </view>
+          <view class="consent-point__copy">
+            <text class="consent-point__label">随时可撤</text>
+            <text class="consent-point__desc">随时可在「档案 / 隐私说明」中导出、删除或撤回本项授权。</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="consent-detail-box">
+        <button class="consent-detail-toggle" aria-expanded="{{fullExpanded}}" bindtap="toggleFull">
+          <text class="consent-detail-toggle__text">{{fullExpanded ? '收起完整说明' : '展开查看完整说明'}}</text>
+          <view class="consent-detail-toggle__icon {{fullExpanded ? 'consent-detail-toggle__icon--open' : ''}}" aria-hidden="true">
+            <p3-icon name="chevron-down" size="20" tone="muted" />
+          </view>
+        </button>
+        <view wx:if="{{fullExpanded}}" class="consent-content">
+          <text class="consent-content__text">{{notice.text}}</text>
+          <text wx:if="{{notice.boundary}}" class="consent-boundary">{{notice.boundary}}</text>
+        </view>
+      </view>
+
       <button class="p3-link consent-link" bindtap="privacy">查看隐私与授权管理 ›</button>
     </scroll-view>
-    <checkbox-group class="p3-agreement" bindchange="check">
+
+    <checkbox-group class="p3-agreement consent-agreement" bindchange="check">
       <label class="p3-agreement__box {{checked ? 'p3-agreement__box--checked' : ''}}">
         <checkbox class="p3-agreement__native" value="agree" checked="{{checked}}" aria-label="我已阅读并同意本次功能的数据处理说明" />
         <image wx:if="{{checked}}" class="p3-agreement__tick" src="/assets/icons/p3/tick-14-white.svg" aria-hidden="true" />
@@ -15,6 +63,7 @@
         <text bindtap="toggle">我已阅读并同意本次功能的数据处理说明</text>
       </view>
     </checkbox-group>
+
     <view class="consent-actions">
       <button class="p3-btn p3-btn--primary" bindtap="agree" disabled="{{!checked}}">我已知晓，同意并继续</button>
       <button class="p3-btn p3-btn--quiet" bindtap="refuse">暂不同意，不提交</button>

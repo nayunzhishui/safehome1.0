@@ -1,1 +1,4 @@
-<view wx:if="{{text}}" class="ba-badge">{{text}}</view>
+<view wx:if="{{text}}" class="ba-badge" role="status">
+  <view class="ba-badge__dot" aria-hidden="true"></view>
+  <text class="ba-badge__text">{{text}}</text>
+</view>

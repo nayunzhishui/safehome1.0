@@ -1,5 +1,20 @@
-// IntensitySlider（Figma 646:973）：米白细轨 + 当前强度色实色液柱（无渐变） + 青瓷描边圆点。
-// 透明的原生 slider 盖在轨道上，负责拖动、步进与读屏；视觉全部由 view 绘制。
+// IntensitySlider：柔暖色阶轨 + 快捷刻度点按 + 拖拽实时浮显 + 轻触觉反馈。
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
+function buildTicks(min, max) {
+  if (min === 0 && max === 10) return [0, 3, 5, 8, 10];
+  if (min === 1 && max === 10) return [1, 3, 5, 8, 10];
+  const span = max - min;
+  if (span <= 0) return [min];
+  return [min, Math.round(min + span * 0.25), Math.round(min + span * 0.5), Math.round(min + span * 0.75), max];
+}
+
 Component({
   options: { styleIsolation: "apply-shared" },
   properties: {
@@ -7,31 +22,63 @@ Component({
     min: { type: Number, value: 0 },
     max: { type: Number, value: 10 },
     ariaLabel: { type: String, value: "" },
-    // 还没选分数时为 true：不画液柱，圆点变淡，提示用户自己拖一下。
     unset: { type: Boolean, value: false },
+    showTicks: { type: Boolean, value: true },
   },
-  data: { percent: 0, level: 0 },
+  data: {
+    percent: 0,
+    bubblePercent: 10,
+    level: 0,
+    displayValue: 0,
+    dragging: false,
+    ticks: [0, 3, 5, 8, 10],
+  },
   lifetimes: {
-    attached() { this.refresh(); },
+    attached() {
+      this._lastVibrated = null;
+      this.refresh();
+    },
   },
   observers: {
-    "value, min, max"() { this.refresh(); },
+    "value, min, max"() {
+      this.refresh();
+    },
   },
   methods: {
-    refresh() {
+    refresh(overrideValue) {
       const { min, max } = this.data;
       const span = Math.max(1, max - min);
-      const value = Math.max(min, Math.min(max, Math.round(Number(this.data.value) || 0)));
-      // 液柱颜色用 0–10 的强度色；1–10 量尺同样对应 intensity/1…10。
+      const raw = overrideValue !== undefined ? overrideValue : this.data.value;
+      const value = Math.max(min, Math.min(max, Math.round(Number(raw) || 0)));
+      const percent = ((value - min) / span) * 100;
+      const bubblePercent = Math.max(10, Math.min(90, percent));
       const level = Math.max(0, Math.min(10, Math.round(value)));
-      this.setData({ percent: ((value - min) / span) * 100, level });
+      this.setData({ percent, bubblePercent, level, displayValue: value, ticks: buildTicks(min, max) });
     },
     onChanging(event) {
-      this.triggerEvent("change", { value: Number(event.detail.value) });
+      const value = Math.max(this.data.min, Math.min(this.data.max, Math.round(Number(event.detail.value) || 0)));
+      if (this._lastVibrated !== value) {
+        this._lastVibrated = value;
+        vibrateLight();
+      }
+      this.setData({ dragging: true });
+      this.refresh(value);
+      this.triggerEvent("change", { value });
     },
-    // 松手时额外发 commit：需要“滑完才出结果”的页面（如首页分诊）只监听它。
     onCommit(event) {
-      const value = Number(event.detail.value);
+      const value = Math.max(this.data.min, Math.min(this.data.max, Math.round(Number(event.detail.value) || 0)));
+      this._lastVibrated = value;
+      this.setData({ dragging: false });
+      this.refresh(value);
+      this.triggerEvent("change", { value });
+      this.triggerEvent("commit", { value });
+    },
+    onTapTick(event) {
+      const value = Math.max(this.data.min, Math.min(this.data.max, Math.round(Number(event.currentTarget.dataset.value) || 0)));
+      this._lastVibrated = value;
+      vibrateLight();
+      this.setData({ dragging: false });
+      this.refresh(value);
       this.triggerEvent("change", { value });
       this.triggerEvent("commit", { value });
     },

@@ -20,16 +20,26 @@
 
       <block wx:if="{{phase === 'before'}}">
         <view class="qc__ask">先看看现在心里大概在几分，点一下就开始。0 分是平静，10 分是快压不住火。</view>
-        <view class="qc__scores" role="group" aria-label="练习前情绪分数">
+        <view class="qc__score-picker" role="group" aria-label="练习前情绪分数">
           <button
-            wx:for="{{scores}}"
-            wx:for-index="i"
-            wx:key="*this"
-            class="qc__score {{item >= 7 ? 'qc__score--warm' : (item <= 3 ? 'qc__score--calm' : '')}}"
-            data-score="{{item}}"
-            aria-label="{{item}} 分，开始练习"
+            class="qc__score-zero"
+            data-score="0"
+            aria-label="0 分，现在比较平静，开始练习"
             bindtap="onPickBefore"
-          >{{item}}</button>
+          >
+            <text class="qc__score-zero__num">0</text>
+            <text class="qc__score-zero__label">现在比较平静</text>
+          </button>
+          <view class="qc__scores-grid">
+            <button
+              wx:for="{{scoresGrid}}"
+              wx:key="*this"
+              class="qc__score {{item >= 7 ? 'qc__score--warm' : (item <= 3 ? 'qc__score--calm' : '')}}"
+              data-score="{{item}}"
+              aria-label="{{item}} 分，开始练习"
+              bindtap="onPickBefore"
+            >{{item}}</button>
+          </view>
         </view>
         <button class="p3-link qc__skip" bindtap="onStartWithoutScore">先不打分，直接开始</button>
       </block>
@@ -39,17 +49,28 @@
           <text wx:if="{{cards[index].ai_notice}}" class="qc__audio-tag">{{cards[index].ai_notice}}</text>
           <text class="qc__audio-tip">如未听到语音，可调高媒体音量或照着下面文字慢读。</text>
         </view>
-        <view class="qc__steps">
-          <view wx:for="{{cards[index].steps}}" wx:for-index="stepNo" wx:key="*this" class="qc__step">
-            <view class="qc__step-rail" aria-hidden="true">
-              <text class="qc__step-no">{{stepNo < 9 ? '0' + (stepNo + 1) : stepNo + 1}}</text>
-              <view wx:if="{{stepNo < cards[index].steps.length - 1}}" class="qc__step-line"></view>
+        <view class="qc__steps" role="list" aria-label="可勾选步骤清单">
+          <button
+            wx:for="{{cards[index].steps}}"
+            wx:for-index="stepNo"
+            wx:key="*this"
+            class="qc__check-item {{checkedSteps[stepNo] ? 'qc__check-item--done' : ''}}"
+            role="checkbox"
+            aria-checked="{{checkedSteps[stepNo] ? 'true' : 'false'}}"
+            data-index="{{stepNo}}"
+            bindtap="onToggleStep"
+          >
+            <view class="qc__check-circle {{checkedSteps[stepNo] ? 'qc__check-circle--done' : ''}}" aria-hidden="true">
+              <image wx:if="{{checkedSteps[stepNo]}}" class="qc__check-tick" src="/assets/icons/p3/tick-14-white.svg" />
             </view>
-            <text class="qc__step-text">{{item}}</text>
-          </view>
+            <text class="qc__step-text {{checkedSteps[stepNo] ? 'qc__step-text--done' : ''}}">{{item}}</text>
+          </button>
         </view>
         <view wx:if="{{cards[index].example}}" class="qc__example">
-          <text class="qc__example-label">嘴边可以这样说</text>
+          <view class="qc__example-head">
+            <text class="qc__example-label">嘴边可以这样说</text>
+            <button class="qc__copy-btn" bindtap="onCopyExample">复制这句话</button>
+          </view>
           <text class="qc__example-text">“{{cards[index].example}}”</text>
         </view>
         <view wx:if="{{cards[index].stopRule}}" class="qc__stop">{{cards[index].stopRule}}</view>
@@ -59,16 +80,26 @@
 
       <block wx:elif="{{phase === 'after'}}">
         <view class="qc__ask">做完这一小步，现在大概几分？</view>
-        <view class="qc__scores" role="group" aria-label="练习后情绪分数">
+        <view class="qc__score-picker" role="group" aria-label="练习后情绪分数">
           <button
-            wx:for="{{scores}}"
-            wx:for-index="i"
-            wx:key="*this"
-            class="qc__score {{item >= 7 ? 'qc__score--warm' : (item <= 3 ? 'qc__score--calm' : '')}}"
-            data-score="{{item}}"
-            aria-label="{{item}} 分"
+            class="qc__score-zero"
+            data-score="0"
+            aria-label="0 分，现在比较平静"
             bindtap="onPickAfter"
-          >{{item}}</button>
+          >
+            <text class="qc__score-zero__num">0</text>
+            <text class="qc__score-zero__label">现在比较平静</text>
+          </button>
+          <view class="qc__scores-grid">
+            <button
+              wx:for="{{scoresGrid}}"
+              wx:key="*this"
+              class="qc__score {{item >= 7 ? 'qc__score--warm' : (item <= 3 ? 'qc__score--calm' : '')}}"
+              data-score="{{item}}"
+              aria-label="{{item}} 分"
+              bindtap="onPickAfter"
+            >{{item}}</button>
+          </view>
         </view>
         <button class="p3-link qc__skip" bindtap="onFinishWithoutScore">跳过打分</button>
       </block>

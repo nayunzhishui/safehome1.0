@@ -1,4 +1,6 @@
 {
   "component": true,
-  "usingComponents": {}
+  "usingComponents": {
+    "p3-icon": "/components/p3-icon/index"
+  }
 }

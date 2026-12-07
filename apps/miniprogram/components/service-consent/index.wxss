@@ -1,4 +1,4 @@
-/* 功能知情说明（P3 弹层）：深青半透明遮罩；纸白卡片圆角 24；说明可滚动；勾选后主按钮可用。 */
+/* 功能知情说明（温润米纸弹层）：衬线标题 + 青瓷盾章 + 3 条扫读要点 + 可展开完整说明。 */
 .consent-shade {
   position: fixed;
   inset: 0;
@@ -7,57 +7,180 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: 40rpx;
-  background: rgba(23, 60, 67, 0.62);
+  padding: 36rpx;
+  background: var(--p3-shade-mask);
 }
 
 .consent-dialog {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-stack);
+  gap: 20rpx;
   box-sizing: border-box;
   width: 100%;
-  max-width: 670rpx;
+  max-width: 678rpx;
   max-height: 90vh;
-  padding: 48rpx 40rpx 32rpx;
-  border-radius: var(--p3-radius-card);
-  background: var(--p3-surface);
+  padding: 36rpx 36rpx 28rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-card-wash);
   box-shadow: var(--p3-shadow-float);
   color: var(--p3-ink);
 }
 
+.consent-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.consent-seal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-wash);
+  border: 1rpx solid var(--p3-celadon-ring);
+}
+
 .consent-title {
   display: block;
-  font-size: 40rpx;
-  line-height: 56rpx;
+  font-family: var(--p3-font-serif-open);
+  font-size: 38rpx;
+  line-height: 54rpx;
   font-weight: 500;
   text-align: center;
+  color: var(--p3-ink);
+}
+
+.consent-scroll {
+  min-height: 0;
+  max-height: 46vh;
+}
+
+.consent-points {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding: 22rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface-wash);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.consent-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.consent-point__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 52rpx;
+  height: 52rpx;
+  margin-top: 2rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-tint);
+}
+
+.consent-point__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.consent-point__label {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.consent-point__desc {
+  display: block;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.consent-detail-box {
+  margin-top: 16rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  overflow: hidden;
+}
+
+.consent-detail-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 24rpx;
+  background: transparent;
+  text-align: left;
+}
+
+.consent-detail-toggle__text {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.consent-detail-toggle__icon {
+  display: flex;
+  align-items: center;
+  transition: transform 0.2s ease;
+}
+
+.consent-detail-toggle__icon--open {
+  transform: rotate(180deg);
 }
 
 .consent-content {
-  min-height: 0;
-  max-height: 42vh;
-  font-size: 28rpx;
-  line-height: 44rpx;
+  padding: 0 24rpx 22rpx;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
-.consent-content text {
+.consent-content__text {
   display: block;
+  padding-top: 16rpx;
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 42rpx;
 }
 
 .consent-boundary {
-  margin-top: 24rpx;
+  display: block;
+  margin-top: 14rpx;
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
 .consent-link {
-  margin-top: 8rpx;
+  margin-top: 4rpx;
+}
+
+.consent-agreement {
+  padding: 8rpx 0;
 }
 
 .consent-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
+  gap: 12rpx;
 }
