@@ -45,7 +45,7 @@ Component({
     ui2: { type: Boolean, value: false },
     stepNumber: { type: Number, value: 1 },
     stepTotal: { type: Number, value: 8 },
-    eyebrow: { type: String, value: "协作式阶段性评估" },
+    eyebrow: { type: String, value: "协作评估手账" },
     title: { type: String, value: "" },
     description: { type: String, value: "" },
     prompt: { type: String, value: "" },

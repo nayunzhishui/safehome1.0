@@ -1,9 +1,9 @@
-/* 评估质量监督与更正：角色严格隔离，5 项门禁可展开，影响分析真实定级，零 border-left。 */
+/* 评估质量监督台账与更正：暖米纸台账质感，角色严格隔离，5 项门禁可展开，影响分析真实定级，零左竖线。 */
 .quality-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
-  padding-top: 16rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
@@ -20,7 +20,7 @@
 
 .quality-policy-tag {
   display: inline-block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   white-space: nowrap;
@@ -29,13 +29,8 @@
 }
 
 .quality-card {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
-  padding: var(--p3-card);
-  border-radius: var(--p3-radius-card);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  padding: 36rpx 34rpx;
 }
 
 .quality-card__head {
@@ -63,16 +58,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
 .gate-progress__track {
   width: 100%;
-  height: 12rpx;
+  height: 10rpx;
   border-radius: 999rpx;
-  background: var(--p3-paper-warm);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
   overflow: hidden;
 }
 
@@ -93,7 +89,7 @@
 }
 
 .gate-block--divided {
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .gate-row {
@@ -128,7 +124,7 @@
 
 .gate-row__cue {
   flex: 0 0 auto;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   white-space: nowrap;
@@ -137,9 +133,9 @@
 .gate-drawer {
   margin-bottom: 20rpx;
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .gate-drawer__list {
@@ -162,12 +158,12 @@
 }
 
 .gate-missing-item__guide {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
-/* 选择器与定级胶囊 */
+/* 选择器、手账横格输入区与定级胶囊 */
 .quality-select {
   display: flex;
   align-items: center;
@@ -175,9 +171,9 @@
   box-sizing: border-box;
   min-height: 96rpx;
   padding: 22rpx 28rpx;
-  border-radius: 28rpx;
-  background: var(--p3-surface);
-  box-shadow: inset 0 0 0 2rpx var(--p3-control);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .quality-select__value {
@@ -186,6 +182,26 @@
   color: var(--p3-ink);
   font-size: 30rpx;
   line-height: 52rpx;
+}
+
+.quality-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 22rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 56rpx;
+}
+
+.quality-textarea--multi {
+  height: 280rpx;
+}
+
+.quality-textarea--auto {
+  height: auto;
+  min-height: 104rpx;
 }
 
 .quality-pill-group {
@@ -202,8 +218,8 @@
   min-height: 76rpx;
   padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
   color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -211,8 +227,8 @@
 }
 
 .quality-pill--active {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  border-color: var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -224,10 +240,15 @@
 }
 
 .quality-consequence {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   text-align: center;
+}
+
+.quality-incidents-list {
+  padding: 4rpx 32rpx;
+  gap: 0;
 }
 
 /* 复核条目横滑 */
@@ -251,14 +272,14 @@
   white-space: nowrap;
   min-height: 88rpx;
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-paper);
-  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-paper);
+  box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule);
   text-align: left;
 }
 
 .item-tab--active {
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
   box-shadow: inset 0 0 0 2rpx var(--p3-primary);
 }
 
@@ -274,7 +295,7 @@
 }
 
 .item-tab__meta {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
@@ -295,8 +316,9 @@
   display: flex;
   flex-direction: column;
   padding: 0 28rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-paper);
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
 }
 
 .dimension-item {
@@ -307,7 +329,7 @@
 }
 
 .dimension-item--divided {
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .dimension-item__row {
@@ -337,7 +359,7 @@
 }
 
 .dimension-item__status--not_applicable {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .quality-section {

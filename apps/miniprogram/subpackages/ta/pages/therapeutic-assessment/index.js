@@ -2,6 +2,7 @@
 const { createTaApi } = require("../../services/taApi");
 const { FLOW_STEPS, STEP_TITLES, entryUrl, formatDay, statusText, stepUrl } = require("../../utils/supportiveReview");
 const { getPageGuide, evaluateWritingAndBuildFeedback } = require("../../../../utils/companionGuides");
+const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 
 const api = createTaApi();
 
@@ -83,17 +84,42 @@ Page({
     crisisGuidance: {},
     qualityCheck: {},
     instantFeedback: {},
+    uiThemeClass: getUiThemeClass(),
+  },
+
+  syncUiTheme() {
+    const nextThemeClass = getUiThemeClass();
+    if (nextThemeClass !== this.data.uiThemeClass) {
+      this.setData({ uiThemeClass: nextThemeClass });
+    }
+    if (!this._unsubscribeUiTheme) {
+      this._unsubscribeUiTheme = subscribeUiTheme(() => {
+        const updated = getUiThemeClass();
+        if (updated !== this.data.uiThemeClass) {
+          this.setData({ uiThemeClass: updated });
+        }
+      });
+    }
   },
 
   onLoad(options = {}) {
+    this.syncUiTheme();
     if (options.tab === "human" || options.mode === "human") {
       this.setData({ activeMode: "human" });
     }
   },
 
   onShow() {
+    this.syncUiTheme();
     this.loadReviews();
     this.loadCases();
+  },
+
+  onUnload() {
+    if (typeof this._unsubscribeUiTheme === "function") {
+      this._unsubscribeUiTheme();
+      this._unsubscribeUiTheme = null;
+    }
   },
 
   switchMode(event) {
@@ -167,7 +193,6 @@ Page({
       title: "删除这次整理？",
       content: "删除后无法恢复，回看信和小实验记录会一起删除。",
       confirmText: "删除",
-      confirmColor: "#8a2f2a",
       success: async (result) => {
         if (!result.confirm) return;
         try {
@@ -459,7 +484,6 @@ Page({
       title: "确认撤回本次协作？",
       content: "撤回后会立即停止本次真人协作，不再继续整理或发送新的反馈。确定要撤回吗？",
       confirmText: "确认撤回",
-      confirmColor: "#8a2f2a",
       cancelText: "再想想",
       success: async (result) => {
         if (!result.confirm) return;

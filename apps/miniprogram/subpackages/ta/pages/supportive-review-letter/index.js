@@ -3,6 +3,7 @@ const { createTaApi } = require("../../services/taApi");
 const { requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { backToHub, stepUrl } = require("../../utils/supportiveReview");
+const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 
 const api = createTaApi();
 const RESPONDABLE = { clue: true, prompt: true };
@@ -51,9 +52,26 @@ Page({
     risk: null,
     draftChecks: {},
     primaryLabel: "保存，选一个小实验",
+    uiThemeClass: getUiThemeClass(),
+  },
+
+  syncUiTheme() {
+    const nextThemeClass = getUiThemeClass();
+    if (nextThemeClass !== this.data.uiThemeClass) {
+      this.setData({ uiThemeClass: nextThemeClass });
+    }
+    if (!this._unsubscribeUiTheme) {
+      this._unsubscribeUiTheme = subscribeUiTheme(() => {
+        const updated = getUiThemeClass();
+        if (updated !== this.data.uiThemeClass) {
+          this.setData({ uiThemeClass: updated });
+        }
+      });
+    }
   },
 
   onLoad(options = {}) {
+    this.syncUiTheme();
     const reviewId = decodeURIComponent(options.id || "");
     this.setData({ reviewId });
     if (!requireLogin({ redirectUrl: stepUrl(reviewId, "letter"), message: "请先登录后再查看回看信。" })) {
@@ -69,12 +87,20 @@ Page({
     this.load();
   },
 
+  onShow() {
+    this.syncUiTheme();
+  },
+
   onHide() {
     this.flushDraft();
   },
 
   onUnload() {
     this.flushDraft();
+    if (typeof this._unsubscribeUiTheme === "function") {
+      this._unsubscribeUiTheme();
+      this._unsubscribeUiTheme = null;
+    }
   },
 
   flushDraft() {
@@ -117,7 +143,10 @@ Page({
     const item = this.data.sections[sectionIndex].items[itemIndex];
     const draftChecks = { ...this.data.draftChecks, [item.id]: { fit: item.fit, note: item.note } };
     this.setData({ draftChecks });
-    this.draftController.schedule(this.data, (status) => this.setData({ saveStatus: status.saveStatus }));
+    this.draftController.schedule(this.data, (status) => {
+      const next = status && status.saveStatus && status.saveStatus !== "尚未填写" ? status.saveStatus : "";
+      this.setData({ saveStatus: next });
+    });
   },
 
   onFit(event) {

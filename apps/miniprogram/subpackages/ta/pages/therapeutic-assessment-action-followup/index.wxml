@@ -1,22 +1,25 @@
-<view class="p3-page action-page" role="main" aria-label="行动回看">
+<view class="p3-page action-page {{uiThemeClass}}" role="main" aria-label="行动回看">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">协作评估手账 | 回看这次小行动</text>
+  </view>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取小行动" />
   <page-state wx:elif="{{error}}" kind="error" title="暂时没有读取成功" description="{{error || ''}}" action-label="重新读取" bindaction="load" />
 
-  <view wx:elif="{{action}}" class="action-card">
+  <view wx:elif="{{action}}" class="journal-slip action-card">
     <view class="action-plan">
-      <view class="action-spine">
-        <view class="action-spine__rail" aria-hidden="true"><view class="action-spine__joint"></view><view class="action-spine__line"></view></view>
-        <view class="action-spine__copy">
-          <text class="action-spine__label">原计划</text>
-          <text class="p3-item-title">{{action.action_text}}</text>
-          <text wx:if="{{action.purpose_text}}" class="action-spine__body">{{action.purpose_text}}</text>
-        </view>
-      </view>
+      <text class="journal-pill journal-pill--celadon action-plan__pill">原计划</text>
+      <text class="action-plan__title">{{action.action_text}}</text>
+      <text wx:if="{{action.purpose_text}}" class="action-plan__body">{{action.purpose_text}}</text>
+      <view wx:if="{{action.stop_conditions && action.stop_conditions.length}}" class="journal-slip__divider" aria-hidden="true"></view>
       <view wx:if="{{action.stop_conditions && action.stop_conditions.length}}" class="action-stops">
         <text class="p3-meta">停止条件</text>
         <text wx:for="{{action.stop_conditions}}" wx:key="*this" class="action-stops__item">{{index + 1}}. {{item}}</text>
       </view>
     </view>
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
 
     <view class="action-field">
       <text class="p3-field__label">这次的状态</text>
@@ -41,7 +44,7 @@
 
     <view class="p3-field">
       <label for="action-note" class="p3-field__label">这次发生了什么</label>
-      <textarea id="action-note" placeholder-class="p3-field__placeholder" class="p3-field__input p3-field__input--multi" maxlength="1000" value="{{note}}" aria-label="行动回看内容" placeholder="写下发生了什么、你注意到什么，或仍不确定什么。" bindinput="onNoteInput"></textarea>
+      <textarea id="action-note" placeholder-class="p3-field__placeholder" class="journal-ruled-surface action-textarea" maxlength="1000" value="{{note}}" aria-label="行动回看内容" placeholder="写下发生了什么、你注意到什么，或仍不确定什么。" bindinput="onNoteInput"></textarea>
       <text class="p3-field__hint action-count">{{note.length || 0}} / 1000</text>
     </view>
 
@@ -49,7 +52,7 @@
       <text wx:if="{{submitError}}" class="p3-form-message p3-form-message--error" role="alert">{{submitError}}</text>
       <button wx:if="{{action.training_card_id}}" class="p3-btn p3-btn--secondary" bindtap="openTrainingCard">打开关联练习卡</button>
       <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="submit">保存这次回看</button>
-      <text class="action-buttons__note">一次小尝试，只帮你看见什么方式更顺手。</text>
+      <text class="journal-colophon action-buttons__note">一次小尝试，只帮你看见什么方式更顺手。</text>
     </view>
   </view>
 </view>

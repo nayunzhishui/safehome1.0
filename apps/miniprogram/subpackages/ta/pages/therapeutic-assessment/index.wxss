@@ -1,9 +1,9 @@
-/* 支持性评估主入口：双分段（自助整理 | 真人协作），手账信笺卡片，零 border-left。 */
+/* 支持性评估主入口：博物学手账眉栏、双分段切换、青瓷水彩行动卡板与暖米色便笺，零左竖线。 */
 .ta-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
-  padding-top: 16rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
@@ -14,8 +14,8 @@
   gap: 8rpx;
   padding: 8rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-sheet);
 }
 
 .ta-mode-bar__tab {
@@ -24,7 +24,7 @@
   justify-content: center;
   min-height: 80rpx;
   border-radius: var(--p3-radius-capsule);
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
   font-weight: 500;
@@ -37,21 +37,49 @@
 
 .ta-self {
   gap: var(--p3-stack);
+  padding: 32rpx;
+}
+
+.ta-self__plate {
+  align-items: center;
+}
+
+.ta-self__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
+}
+
+.ta-self__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
+  font-size: 38rpx;
+  line-height: 52rpx;
+  font-weight: 500;
+}
+
+.ta-self__subtitle {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 42rpx;
 }
 
 .ta-path {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-soft);
+  gap: 16rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
 }
 
 .ta-path__item {
   display: flex;
   align-items: flex-start;
-  gap: var(--p3-stack);
+  gap: 20rpx;
 }
 
 .ta-path__index {
@@ -62,7 +90,8 @@
   width: 44rpx;
   height: 44rpx;
   border-radius: 999rpx;
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -80,24 +109,23 @@
 .ta-current-review {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-soft);
+  align-items: flex-start;
+  gap: 12rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-paper);
 }
 
-.ta-current-review__kicker {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  font-weight: 500;
+.ta-current-review__pill {
+  max-width: 100%;
+  white-space: normal;
 }
 
-/* 九宫格自查轻量入口 */
+/* 2 分钟九宫格自查暖米色便笺入口 */
 .ta-quick-entry {
-  border-radius: var(--p3-radius-sheet);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  padding: 0;
+  gap: 0;
 }
 
 .ta-quick-entry__btn {
@@ -106,7 +134,7 @@
   gap: 20rpx;
   width: 100%;
   min-height: 112rpx;
-  padding: 24rpx 28rpx;
+  padding: 26rpx 28rpx;
   text-align: left;
 }
 
@@ -118,7 +146,8 @@
   width: 72rpx;
   height: 72rpx;
   border-radius: 20rpx;
-  background: var(--p3-soft);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
 }
 
 .ta-quick-entry__copy {
@@ -126,20 +155,38 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: 6rpx;
+}
+
+.ta-quick-entry__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
 }
 
 .ta-quick-entry__title {
   color: var(--p3-ink);
-  font-size: 30rpx;
+  font-family: var(--p3-journal-serif);
+  font-size: 32rpx;
   line-height: 44rpx;
   font-weight: 500;
+}
+
+.ta-quick-entry__pill {
+  min-height: 40rpx;
+  padding: 2rpx 14rpx;
 }
 
 .ta-section {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
+}
+
+.ta-reviews-list {
+  padding: 4rpx 32rpx;
+  gap: 0;
 }
 
 .ta-row-button {
@@ -150,14 +197,16 @@
 }
 
 .ta-human {
+  align-items: flex-start;
+  gap: 20rpx;
+  padding: 32rpx;
+}
+
+.ta-human__head {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--p3-tight);
-  padding: 36rpx;
-  border-radius: var(--p3-radius-group);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  gap: 8rpx;
+  width: 100%;
 }
 
 .ta-human .p3-btn {
@@ -166,13 +215,8 @@
 
 .ta-case,
 .ta-card-panel {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
-  padding: var(--p3-card);
-  border-radius: var(--p3-radius-card);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  padding: 32rpx;
 }
 
 .ta-case__head {
@@ -192,10 +236,16 @@
 .ta-question-box {
   display: flex;
   flex-direction: column;
-  gap: 10rpx;
+  align-items: flex-start;
+  gap: 12rpx;
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-paper);
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
+}
+
+.ta-question-box__pill {
+  align-self: flex-start;
 }
 
 .ta-ref-bar,
@@ -213,8 +263,8 @@
   min-height: 76rpx;
   padding: 0 24rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
   color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -230,28 +280,28 @@
 .ta-candidate,
 .ta-evidence__line {
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
 }
 
-/* 温润手账信笺卡（彻底替换旧 border-left 粗竖条） */
+/* 温润手账信笺卡（彻底取消左竖条） */
 .ta-note-card {
   display: flex;
   flex-direction: column;
   gap: 12rpx;
   padding: 28rpx;
-  border-radius: var(--p3-radius-group);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
 }
 
 .ta-note-card--celadon {
-  border-color: var(--p3-celadon-ring);
-  background: var(--p3-celadon-tint);
+  border-color: var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
 }
 
 .ta-note-card__head {
@@ -306,9 +356,24 @@
   font-weight: 500;
 }
 
+.ta-ruled-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 22rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 56rpx;
+}
+
+.ta-ruled-input--multi {
+  height: 280rpx;
+}
+
 .ta-short-input {
   height: auto;
-  min-height: 96rpx;
+  min-height: 104rpx;
 }
 
 .ta-scope-list {
@@ -320,7 +385,7 @@
 .ta-scope {
   display: flex;
   align-items: center;
-  gap: var(--p3-tight);
+  gap: 18rpx;
   min-height: 88rpx;
   color: var(--p3-ink);
   font-size: 28rpx;
@@ -328,13 +393,8 @@
 }
 
 .ta-policy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-stack);
-  padding: 32rpx 36rpx;
-  border-radius: var(--p3-radius-group);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  gap: 20rpx;
+  padding: 28rpx 32rpx;
 }
 
 .ta-policy__toggle {
@@ -363,8 +423,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 10rpx;
-  padding-top: 24rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  padding-top: 22rpx;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .ta-policy__row .p3-btn {
@@ -379,7 +439,7 @@
 }
 
 .ta-policy__copy {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 46rpx;
 }
@@ -387,15 +447,20 @@
 .ta-footer {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
+  gap: 12rpx;
   padding-top: 8rpx;
+}
+
+.ta-footer__colophon {
+  margin-top: 8rpx;
+  text-align: left;
 }
 
 .ta-footer__link {
   align-self: flex-start;
   width: auto;
   min-height: 88rpx;
-  padding: 16rpx 0;
+  padding: 12rpx 0;
   color: var(--p3-risk-ink);
   font-size: 26rpx;
   line-height: 40rpx;

@@ -1,6 +1,7 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
 const { requireLogin } = require("../../../../utils/authGuard");
+const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 
 const api = createTaApi();
 
@@ -30,9 +31,26 @@ Page({
     saving: false,
     error: "",
     submitError: "",
+    uiThemeClass: getUiThemeClass(),
+  },
+
+  syncUiTheme() {
+    const nextThemeClass = getUiThemeClass();
+    if (nextThemeClass !== this.data.uiThemeClass) {
+      this.setData({ uiThemeClass: nextThemeClass });
+    }
+    if (!this._unsubscribeUiTheme) {
+      this._unsubscribeUiTheme = subscribeUiTheme(() => {
+        const updated = getUiThemeClass();
+        if (updated !== this.data.uiThemeClass) {
+          this.setData({ uiThemeClass: updated });
+        }
+      });
+    }
   },
 
   onLoad(options = {}) {
+    this.syncUiTheme();
     const caseId = decodeURIComponent(options.caseId || "");
     const actionId = decodeURIComponent(options.actionId || "");
     if (!requireLogin({
@@ -44,6 +62,17 @@ Page({
     }
     this.setData({ caseId, actionId });
     this.load();
+  },
+
+  onShow() {
+    this.syncUiTheme();
+  },
+
+  onUnload() {
+    if (typeof this._unsubscribeUiTheme === "function") {
+      this._unsubscribeUiTheme();
+      this._unsubscribeUiTheme = null;
+    }
   },
 
   async load() {

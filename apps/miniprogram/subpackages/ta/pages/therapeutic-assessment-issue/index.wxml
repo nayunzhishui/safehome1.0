@@ -1,130 +1,141 @@
-<view wx:if="{{selfCheckMode}}" class="p3-page self-check-page" role="main" aria-label="2 分钟九宫格自查">
-  <!-- 开发版 / 体验版：待临床审校内容顶部克制横幅 -->
-  <view wx:if="{{showPendingPreviewBanner}}" class="self-check-preview-banner" role="status" aria-live="polite">
-    <text class="self-check-preview-banner__text">{{pendingPreviewBannerText}}</text>
-  </view>
+<view class="{{uiThemeClass}}">
+  <view wx:if="{{selfCheckMode}}" class="p3-page self-check-page" role="main" aria-label="2 分钟九宫格自查">
+    <view class="journal-folio-bar">
+      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+      <text class="journal-folio-bar__text">养育完美主义手账 | 2 分钟自查</text>
+    </view>
 
-  <view class="self-check-header">
-    <text class="self-check-header__kicker">养育完美主义 2 分钟自查</text>
-    <text class="p3-serif-title self-check-header__title" role="heading" aria-level="1">{{gridMeta.openingTitle}}</text>
-    <text class="self-check-header__subtitle">{{gridMeta.focusPrompt || '不需要一次全改，先圈出此刻最耗神的 1 到 2 个格子。'}}</text>
-  </view>
+    <!-- 开发版 / 体验版：待临床审校内容顶部克制横幅 -->
+    <view wx:if="{{showPendingPreviewBanner}}" class="self-check-preview-banner" role="status" aria-live="polite">
+      <text class="self-check-preview-banner__text">{{pendingPreviewBannerText}}</text>
+    </view>
 
-  <!-- 顶部单行轻胶囊：收折学段选择与做法指引，让 3×3 九宫格直接落在首屏中央 -->
-  <view class="self-check-capsule-bar" role="region" aria-label="学段筛选与自查提示">
-    <button
-      class="self-check-capsule {{stagePickerOpen ? 'self-check-capsule--active' : ''}}"
-      aria-expanded="{{stagePickerOpen}}"
-      bindtap="toggleStagePicker"
-    >孩子学段：{{activeStageProfile.shortLabel}} {{stagePickerOpen ? '▴' : '▾'}}</button>
-    <button
-      class="self-check-capsule {{guideTipOpen ? 'self-check-capsule--active' : ''}}"
-      aria-expanded="{{guideTipOpen}}"
-      bindtap="toggleGuideTip"
-    >怎么选 {{guideTipOpen ? '▴' : '▾'}}</button>
-  </view>
+    <view class="self-check-header">
+      <text class="p3-serif-title p3-serif-title--open self-check-header__title" role="heading" aria-level="1">{{gridMeta.openingTitle}}</text>
+      <text class="self-check-header__subtitle">{{gridMeta.focusPrompt || '不需要一次全改，先圈出此刻最耗神的 1 到 2 个格子。'}}</text>
+    </view>
 
-  <!-- 展开态：学段轻切换 -->
-  <view wx:if="{{stagePickerOpen}}" class="self-check-drawer" role="region" aria-label="切换孩子所处学段参考">
-    <view class="self-check-stage__bar" role="tablist" aria-label="孩子学段">
+    <!-- 顶部单行轻胶囊：收折学段选择与做法指引，让 3×3 九宫格直接落在首屏中央 -->
+    <view class="self-check-capsule-bar" role="region" aria-label="学段筛选与自查提示">
       <button
-        wx:for="{{childStageOptions}}"
+        class="self-check-capsule {{stagePickerOpen ? 'self-check-capsule--active' : ''}}"
+        aria-expanded="{{stagePickerOpen}}"
+        bindtap="toggleStagePicker"
+      >孩子学段：{{activeStageProfile.shortLabel}} {{stagePickerOpen ? '▴' : '▾'}}</button>
+      <button
+        class="self-check-capsule {{guideTipOpen ? 'self-check-capsule--active' : ''}}"
+        aria-expanded="{{guideTipOpen}}"
+        bindtap="toggleGuideTip"
+      >怎么选 {{guideTipOpen ? '▴' : '▾'}}</button>
+    </view>
+
+    <!-- 展开态：学段轻切换 -->
+    <view wx:if="{{stagePickerOpen}}" class="journal-slip self-check-drawer" role="region" aria-label="切换孩子所处学段参考">
+      <view class="self-check-stage__bar" role="tablist" aria-label="孩子学段">
+        <button
+          wx:for="{{childStageOptions}}"
+          wx:key="id"
+          class="self-check-stage__pill {{activeChildStage === item.id ? 'self-check-stage__pill--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeChildStage === item.id}}"
+          data-stage="{{item.id}}"
+          bindtap="selectChildStage"
+        >{{item.shortLabel}}</button>
+      </view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+      <text class="self-check-stage__note">{{activeStageProfile.selfCheckFocusNote}}</text>
+    </view>
+
+    <!-- 展开态：30 秒做法提示 -->
+    <view wx:if="{{guideTipOpen}}" class="journal-slip self-check-drawer" role="region" aria-label="九宫格自查做法提示">
+      <text wx:for="{{selfCheckGuide.steps}}" wx:key="*this" class="self-check-tip-line">{{index + 1}}. {{item}}</text>
+    </view>
+
+    <!-- 首屏中央：3×3 九宫格自查 -->
+    <view class="self-check-grid" role="group" aria-label="最近容易消耗精力的育儿时刻">
+      <button
+        wx:for="{{selfCheckTiles}}"
         wx:key="id"
-        class="self-check-stage__pill {{activeChildStage === item.id ? 'self-check-stage__pill--active' : ''}}"
-        role="tab"
-        aria-selected="{{activeChildStage === item.id}}"
-        data-stage="{{item.id}}"
-        bindtap="selectChildStage"
-      >{{item.shortLabel}}</button>
+        class="self-check-tile {{item.selected ? 'self-check-tile--selected' : ''}}"
+        role="checkbox"
+        aria-checked="{{item.selected}}"
+        aria-label="{{item.title}}：{{item.prompt}}"
+        data-id="{{item.id}}"
+        bindtap="toggleSelfCheckTile"
+      >
+        <view wx:if="{{item.selected}}" class="self-check-tile__check" aria-hidden="true">
+          <p3-icon name="check" size="{{18}}" tone="primary" />
+        </view>
+        <text class="self-check-tile__label">{{item.title}}</text>
+      </button>
     </view>
-    <text class="self-check-stage__note">{{activeStageProfile.selfCheckFocusNote}}</text>
-  </view>
 
-  <!-- 展开态：30 秒做法提示 -->
-  <view wx:if="{{guideTipOpen}}" class="self-check-drawer" role="region" aria-label="九宫格自查做法提示">
-    <text wx:for="{{selfCheckGuide.steps}}" wx:key="*this" class="self-check-tip-line">{{index + 1}}. {{item}}</text>
-  </view>
-
-  <!-- 首屏中央：3×3 九宫格自查 -->
-  <view class="self-check-grid" role="group" aria-label="最近容易消耗精力的育儿时刻">
-    <button
-      wx:for="{{selfCheckTiles}}"
-      wx:key="id"
-      class="self-check-tile {{item.selected ? 'self-check-tile--selected' : ''}}"
-      role="checkbox"
-      aria-checked="{{item.selected}}"
-      aria-label="{{item.title}}：{{item.prompt}}"
-      data-id="{{item.id}}"
-      bindtap="toggleSelfCheckTile"
-    >
-      <view wx:if="{{item.selected}}" class="self-check-tile__check" aria-hidden="true">
-        <p3-icon name="check" size="{{18}}" tone="primary" />
+    <view wx:if="{{selectedSelfCheckTiles.length}}" class="self-check-notes" role="region" aria-label="已选画面说明">
+      <view wx:for="{{selectedSelfCheckTiles}}" wx:key="id" class="journal-slip self-check-note-card">
+        <text class="journal-pill journal-pill--celadon self-check-note-card__pill">{{item.title}}</text>
+        <text class="self-check-note-card__prompt">{{item.prompt}}</text>
+        <view wx:if="{{item.normalizedNote}}" class="journal-slip__divider" aria-hidden="true"></view>
+        <text wx:if="{{item.normalizedNote}}" class="self-check-note-card__hint">{{item.normalizedNote}}</text>
       </view>
-      <text class="self-check-tile__label">{{item.title}}</text>
-    </button>
+    </view>
+
+    <!-- 底部行动区：主按钮紧贴九宫格，再做一份问卷与先跳过收敛为底栏次链 -->
+    <view class="self-check-footer">
+      <text class="p3-meta self-check-footer__count" aria-live="polite">{{selectedSelfCheckCount > 0 ? '已圈出 ' + selectedSelfCheckCount + ' 个时刻' : '凭直觉选 1 到 2 个即可，也可以先跳过'}}</text>
+      <button class="p3-btn p3-btn--primary" bindtap="saveSelfCheckAndPractice">保存，看看从哪练起</button>
+      <view class="self-check-footer__links">
+        <button class="self-check-footer__link" bindtap="openAssessmentsFromSelfCheck" aria-label="再做一份约 5 分钟的日常自评问卷">想多了解一点？再做一份问卷 ›</button>
+        <button class="self-check-footer__link self-check-footer__link--muted" bindtap="skipSelfCheck">先跳过</button>
+      </view>
+    </view>
+
+    <text class="journal-colophon">只圈不打分，选出的格子仅保存在本机供你挑选练习方向。</text>
   </view>
 
-  <view wx:if="{{selectedSelfCheckTiles.length}}" class="self-check-notes" role="region" aria-label="已选画面说明">
-    <view wx:for="{{selectedSelfCheckTiles}}" wx:key="id" class="self-check-note-card">
-      <text class="self-check-note-card__title">{{item.title}}</text>
-      <text class="self-check-note-card__prompt">{{item.prompt}}</text>
-      <text wx:if="{{item.normalizedNote}}" class="self-check-note-card__hint">{{item.normalizedNote}}</text>
+  <therapeutic-flow-step wx:else ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title || ''}}" description="{{description || ''}}" prompt="{{prompt || ''}}" placeholder="{{placeholder || ''}}" mode="{{mode || 'text'}}" value="{{value || ''}}" selected="{{selected || ''}}" options="{{options || []}}" original-text="{{originalText || ''}}" system-text="{{systemText || ''}}" next-label="{{nextLabel || '保存并继续'}}" save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}" notice="{{prefillNotice || ''}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind || ''}}" state-title="{{stateTitle || ''}}" state-description="{{stateDescription || ''}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack">
+    <!-- 常规书写态：默认折叠单行写法示例 -->
+    <view slot="guide" class="ta-example-strip">
+      <button class="ta-example-strip__toggle" aria-expanded="{{exampleOpen}}" bindtap="toggleExample">
+        <text class="ta-example-strip__label">{{exampleOpen ? '收起写法示例 ▴' : '看看写法示例 ▾'}}</text>
+      </button>
+      <view wx:if="{{exampleOpen}}" class="journal-slip ta-example-strip__body">
+        <view wx:if="{{issueGuide.vagueExample}}" class="ta-example-strip__item">
+          <text class="journal-pill journal-pill--clay ta-example-strip__pill">偏笼统</text>
+          <text class="ta-example-strip__text ta-example-strip__text--muted">{{issueGuide.vagueExample}}</text>
+        </view>
+        <view wx:if="{{issueGuide.vagueExample && issueGuide.goodExample}}" class="journal-slip__divider" aria-hidden="true"></view>
+        <view wx:if="{{issueGuide.goodExample}}" class="ta-example-strip__item">
+          <text class="journal-pill journal-pill--celadon ta-example-strip__pill">具体一点</text>
+          <text class="ta-example-strip__text">{{issueGuide.goodExample}}</text>
+        </view>
+        <button class="ta-example-strip__starter" bindtap="useExampleStarter">用“我想弄清楚：”开头</button>
+      </view>
     </view>
-  </view>
-
-  <!-- 底部行动区：主按钮紧贴九宫格，再做一份问卷与先跳过收敛为底栏次链 -->
-  <view class="self-check-footer">
-    <text class="p3-meta self-check-footer__count" aria-live="polite">{{selectedSelfCheckCount > 0 ? '已圈出 ' + selectedSelfCheckCount + ' 个时刻' : '凭直觉选 1 到 2 个即可，也可以先跳过'}}</text>
-    <button class="p3-btn p3-btn--primary" bindtap="saveSelfCheckAndPractice">保存，看看从哪练起</button>
-    <view class="self-check-footer__links">
-      <button class="self-check-footer__link" bindtap="openAssessmentsFromSelfCheck" aria-label="再做一份约 5 分钟的日常自评问卷">想多了解一点？再做一份问卷 ›</button>
-      <button class="self-check-footer__link self-check-footer__link--muted" bindtap="skipSelfCheck">先跳过</button>
-    </view>
-  </view>
+    <instant-feedback-card
+      slot="feedback"
+      wx:if="{{instantFeedbackMode}}"
+      mode="{{instantFeedbackMode}}"
+      crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+      safety-guidance="{{crisisGuidance}}"
+      crisis-title="{{crisisGuidance.title || ''}}"
+      crisis-message="{{crisisGuidance.message || ''}}"
+      crisis-steps="{{crisisGuidance.steps || []}}"
+      crisis-hotlines="{{crisisGuidance.hotlines || []}}"
+      quality-title="{{qualityCheck.title || '愿意再多补一句具体小事吗？'}}"
+      quality-message="{{qualityCheck.message || ''}}"
+      refine-label="{{qualityCheck.refineLabel || '补一句'}}"
+      submit-anyway-label="{{qualityCheck.submitAnywayLabel || '先这样提交'}}"
+      quote="{{instantFeedback.quote || ''}}"
+      mirror="{{instantFeedback.mirror || ''}}"
+      effort="{{instantFeedback.effort || ''}}"
+      micro-step="{{instantFeedback.microStep || ''}}"
+      primary-action-label="保存并进入下一步"
+      primary-button-style="secondary"
+      secondary-action-label="再改改刚才的话"
+      bind:refine="onQualityRefine"
+      bind:submitanyway="onQualitySubmitAnyway"
+      bind:primaryaction="confirmAndContinue"
+      bind:secondaryaction="onQualityRefine"
+    />
+  </therapeutic-flow-step>
 </view>
-
-<therapeutic-flow-step wx:else ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title || ''}}" description="{{description || ''}}" prompt="{{prompt || ''}}" placeholder="{{placeholder || ''}}" mode="{{mode || 'text'}}" value="{{value || ''}}" selected="{{selected || ''}}" options="{{options || []}}" original-text="{{originalText || ''}}" system-text="{{systemText || ''}}" next-label="{{nextLabel || '保存并继续'}}" save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}" notice="{{prefillNotice || ''}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind || ''}}" state-title="{{stateTitle || ''}}" state-description="{{stateDescription || ''}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack">
-  <!-- 常规书写态：默认折叠单行写法示例 -->
-  <view slot="guide" class="ta-example-strip">
-    <button class="ta-example-strip__toggle" aria-expanded="{{exampleOpen}}" bindtap="toggleExample">
-      <text class="ta-example-strip__label">{{exampleOpen ? '收起写法示例 ▴' : '看看写法示例 ▾'}}</text>
-    </button>
-    <view wx:if="{{exampleOpen}}" class="ta-example-strip__body">
-      <view wx:if="{{issueGuide.vagueExample}}" class="ta-example-strip__item">
-        <text class="ta-example-strip__tag">偏笼统</text>
-        <text class="ta-example-strip__text ta-example-strip__text--muted">{{issueGuide.vagueExample}}</text>
-      </view>
-      <view wx:if="{{issueGuide.goodExample}}" class="ta-example-strip__item ta-example-strip__item--good">
-        <text class="ta-example-strip__tag ta-example-strip__tag--good">具体一点</text>
-        <text class="ta-example-strip__text">{{issueGuide.goodExample}}</text>
-      </view>
-      <button class="ta-example-strip__starter" bindtap="useExampleStarter">用“我想弄清楚：”开头</button>
-    </view>
-  </view>
-  <instant-feedback-card
-    slot="feedback"
-    wx:if="{{instantFeedbackMode}}"
-    mode="{{instantFeedbackMode}}"
-    crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
-    safety-guidance="{{crisisGuidance}}"
-    crisis-title="{{crisisGuidance.title || ''}}"
-    crisis-message="{{crisisGuidance.message || ''}}"
-    crisis-steps="{{crisisGuidance.steps || []}}"
-    crisis-hotlines="{{crisisGuidance.hotlines || []}}"
-    quality-title="{{qualityCheck.title || '愿意再多补一句具体小事吗？'}}"
-    quality-message="{{qualityCheck.message || ''}}"
-    refine-label="{{qualityCheck.refineLabel || '补一句'}}"
-    submit-anyway-label="{{qualityCheck.submitAnywayLabel || '先这样提交'}}"
-    quote="{{instantFeedback.quote || ''}}"
-    mirror="{{instantFeedback.mirror || ''}}"
-    effort="{{instantFeedback.effort || ''}}"
-    micro-step="{{instantFeedback.microStep || ''}}"
-    primary-action-label="保存并进入下一步"
-    primary-button-style="secondary"
-    secondary-action-label="再改改刚才的话"
-    bind:refine="onQualityRefine"
-    bind:submitanyway="onQualitySubmitAnyway"
-    bind:primaryaction="confirmAndContinue"
-    bind:secondaryaction="onQualityRefine"
-  />
-</therapeutic-flow-step>

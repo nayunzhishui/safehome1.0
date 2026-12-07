@@ -1,95 +1,90 @@
-/* 反馈信：层级小字 + 信件标题 + 正文，保留精致青瓷竹节脊线，底补轻复制按钮。 */
+/* 博物学手账协作回看信：眉栏 + 宋体信题与青瓷橡皮印章 + 虚线分隔 + 淡青横格信笺正文。 */
 :host {
   display: block;
   width: 100%;
 }
 
 .letter-shell {
-  display: flex;
-  flex-direction: column;
   gap: 20rpx;
-  padding: 28rpx 28rpx 20rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  padding: 28rpx 30rpx 24rpx;
 }
 
-.spine-note {
+.letter-shell__head {
   display: flex;
-  align-items: stretch;
-  gap: var(--p3-tight);
-}
-
-.spine-note__spine {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
   align-items: center;
-  gap: 6rpx;
-  padding-top: 14rpx;
+  justify-content: space-between;
+  gap: 20rpx;
 }
 
-.spine-note__joint {
-  width: 20rpx;
-  height: 6rpx;
-  border-radius: 3rpx;
-  background: var(--p3-primary);
-}
-
-.spine-note__line {
-  flex: 1 0 0;
-  width: 4rpx;
-  background: var(--p3-primary);
-  opacity: 0.35;
-}
-
-.spine-note__copy {
+.letter-shell__titles {
   display: flex;
-  flex: 1 0 0;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 8rpx;
+  align-items: flex-start;
+  gap: 10rpx;
   min-width: 0;
 }
 
-.spine-note__label {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
+.letter-shell__layer {
+  max-width: 100%;
+  white-space: normal;
 }
 
-.spine-note__title {
+.letter-shell__title {
   color: var(--p3-ink);
-  font-size: 32rpx;
+  font-family: var(--p3-journal-serif);
+  font-size: 34rpx;
   line-height: 48rpx;
   font-weight: 500;
 }
 
-.spine-note__body {
+.letter-shell__body-wrap {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 20rpx 22rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+}
+
+.letter-shell__body {
+  display: block;
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 56rpx;
   overflow-wrap: anywhere;
 }
 
 .letter-shell__foot {
   display: flex;
-  justify-content: flex-end;
-  padding-top: 12rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+.letter-shell__caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 38rpx;
 }
 
 .letter-copy-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   width: auto;
   min-height: 76rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-celadon-line);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
   font-weight: 500;
+  white-space: nowrap;
 }

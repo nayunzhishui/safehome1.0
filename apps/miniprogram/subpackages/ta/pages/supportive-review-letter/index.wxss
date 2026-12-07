@@ -1,9 +1,9 @@
-/* 回看信：一张纸白信笺，保留 L3 温和折叠与非危机态竹叶尾饰，零 border-left。 */
+/* 回看信：博物学手账暖米色横格信笺 + 青瓷回看印章 + L3 温和折叠 + 非危机态竹叶尾饰，零左竖线。 */
 .sl-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
-  padding-top: 16rpx;
+  gap: 32rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
@@ -12,25 +12,33 @@
 }
 
 .sl-paper {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-section);
-  padding: var(--p3-card);
-  border-radius: var(--p3-radius-card);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  gap: 32rpx;
+  padding: 36rpx 34rpx;
 }
 
 .sl-head {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.sl-head__copy {
+  display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--p3-tight);
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.sl-head__title {
+  font-family: var(--p3-journal-serif);
 }
 
 .sl-opening {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 56rpx;
 }
 
 .sl-section {
@@ -39,9 +47,14 @@
   gap: var(--p3-stack);
 }
 
+.sl-section--divided {
+  padding-top: 28rpx;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
 .sl-section--safety {
   padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-group);
+  border-radius: var(--p3-radius-control);
   border: 1rpx solid var(--p3-risk-line);
   background: var(--p3-risk-soft);
 }
@@ -53,8 +66,9 @@
   width: 100%;
   min-height: 88rpx;
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-paper);
+  border-radius: var(--p3-radius-control);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  background: var(--p3-journal-paper);
   text-align: left;
 }
 
@@ -80,15 +94,19 @@
 }
 
 .sl-intro {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
-  line-height: 44rpx;
+  line-height: 46rpx;
 }
 
 .sl-item {
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
+}
+
+.sl-item__pill {
+  align-self: flex-start;
 }
 
 .sl-quote {
@@ -100,7 +118,7 @@
 .sl-quote__mark {
   flex: 0 0 auto;
   color: var(--p3-primary);
-  font-family: var(--p3-font-serif);
+  font-family: var(--p3-journal-serif);
   font-size: 48rpx;
   line-height: 64rpx;
   font-weight: 500;
@@ -121,7 +139,19 @@
 .sl-item__text {
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 56rpx;
+}
+
+.sl-note-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 104rpx;
+  padding: 22rpx 26rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 56rpx;
 }
 
 .sl-note-toggle {
@@ -146,13 +176,13 @@
   justify-content: center;
   gap: 20rpx;
   padding-top: 8rpx;
-  opacity: 0.52;
+  opacity: 0.56;
 }
 
 .sl-ornament__line {
   width: 88rpx;
   height: 2rpx;
-  background: var(--p3-celadon-line);
+  background: var(--p3-journal-celadon-border);
 }
 
 .sl-ornament__leaf {
@@ -167,7 +197,7 @@
 }
 
 .sl-save-status {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   text-align: center;

@@ -1,5 +1,5 @@
-<view class="p3-page res-page" role="main" aria-label="支持与求助资源">
-  <!-- DK-09 安全红线：顶部直接置顶 4 条官方危机热线一键直拨与复制，零水彩装饰 -->
+<view class="p3-page p3-crisis-pure res-page {{uiThemeClass}}" role="main" aria-label="支持与求助资源">
+  <!-- DK-09 安全红线：顶部直接置顶 4 条官方危机热线一键直拨与复制，严格零水彩、零印章、零插画 -->
   <view class="res-crisis" role="region" aria-label="官方紧急求助热线">
     <view class="res-crisis__head">
       <p3-icon name="alert" size="{{24}}" tone="risk" />
@@ -73,7 +73,13 @@
     bindback="onBack"
   />
 
-  <view wx:else class="res-standalone-foot">
+  <view wx:else class="journal-slip res-standalone-slip" role="region" aria-label="日常安稳与支持说明">
+    <view class="journal-folio-bar">
+      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+      <text class="journal-folio-bar__text">日常安稳支持</text>
+    </view>
+    <text class="res-standalone-slip__body">在相对平稳的时候，也可以留意平时哪些人、哪些小事曾帮你慢下来；需要时随时可以回到支持性评估继续整理。</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <button class="p3-btn p3-btn--secondary" bindtap="backToTaHub">返回支持性评估</button>
   </view>
 </view>

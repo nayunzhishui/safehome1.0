@@ -1,4 +1,4 @@
-/* 支持与求助资源：DK-09 官方危机热线置顶（零水彩装饰、零 border-left、等宽号码）。 */
+/* 支持与求助资源：DK-09 官方危机热线置顶（零水彩、零印章、零插画、零左竖线、等宽号码）；下方非危机区为平实暖米纸便笺。 */
 .res-page {
   display: flex;
   flex-direction: column;
@@ -154,8 +154,13 @@
   text-align: left;
 }
 
-.res-standalone-foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-tight);
+.res-standalone-slip {
+  gap: 20rpx;
+  padding: 30rpx 32rpx;
+}
+
+.res-standalone-slip__body {
+  color: var(--p3-journal-ink-soft);
+  font-size: 28rpx;
+  line-height: 46rpx;
 }

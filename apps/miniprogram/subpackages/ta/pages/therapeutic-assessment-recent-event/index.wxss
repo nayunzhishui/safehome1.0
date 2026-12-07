@@ -1,4 +1,4 @@
-/* 默认折叠单行写法示例条（零 border-left，26rpx 起步） */
+/* 默认折叠单行写法示例条（K-01 暖陶土 / 柔青瓷对比便笺，零左竖线，26rpx 起步） */
 .ta-example-strip {
   display: flex;
   flex-direction: column;
@@ -13,8 +13,8 @@
   min-height: 76rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-sheet);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -28,57 +28,39 @@
 }
 
 .ta-example-strip__body {
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  gap: 18rpx;
+  padding: 26rpx 28rpx;
 }
 
 .ta-example-strip__item {
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
-  padding: 16rpx 20rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-paper);
+  align-items: flex-start;
+  gap: 10rpx;
 }
 
-.ta-example-strip__item--good {
-  background: var(--p3-celadon-tint);
-}
-
-.ta-example-strip__tag {
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
-.ta-example-strip__tag--good {
-  color: var(--p3-primary);
+.ta-example-strip__pill {
+  align-self: flex-start;
 }
 
 .ta-example-strip__text {
   color: var(--p3-ink);
   font-size: 28rpx;
-  line-height: 44rpx;
+  line-height: 46rpx;
 }
 
 .ta-example-strip__text--muted {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .ta-example-strip__starter {
   align-self: flex-start;
   width: auto;
   min-height: 76rpx;
-  padding: 0 24rpx;
+  padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-celadon-line);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

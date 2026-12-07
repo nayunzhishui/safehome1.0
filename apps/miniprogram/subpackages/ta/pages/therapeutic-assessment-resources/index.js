@@ -1,6 +1,7 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTherapeuticAssessmentStepPageConfig } = require("../../utils/therapeuticAssessmentParticipantFlow");
 const { OFFICIAL_HOTLINES_DK09, dialNumber, copyNumber } = require("../../../../utils/crisisContent");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const baseConfig = createTherapeuticAssessmentStepPageConfig("resources");
 
@@ -49,13 +50,18 @@ Page({
   },
 
   onLoad(options = {}) {
+    this.syncUiTheme();
     const caseId = decodeURIComponent(options.caseId || "");
     if (!caseId) {
-      this.setData({ standaloneMode: true, loading: false, caseId: "" });
+      this.setData({ standaloneMode: true, loading: false, caseId: "", uiThemeClass: getUiThemeClass() });
       return;
     }
-    this.setData({ standaloneMode: false });
+    this.setData({ standaloneMode: false, uiThemeClass: getUiThemeClass() });
     return baseConfig.onLoad.call(this, options);
+  },
+
+  onShow() {
+    this.syncUiTheme();
   },
 
   dialOfficialHotline(event) {

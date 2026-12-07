@@ -1,5 +1,5 @@
 <textarea
-  class="compact-textarea"
+  class="journal-ruled-surface compact-textarea"
   auto-height
   maxlength="{{maxlength}}"
   value="{{value}}"

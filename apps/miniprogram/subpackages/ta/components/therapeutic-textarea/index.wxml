@@ -1,6 +1,6 @@
 <view class="therapeutic-textarea-wrap">
   <textarea
-    class="therapeutic-textarea {{value ? 'therapeutic-textarea--filled' : ''}} {{error ? 'therapeutic-textarea--error' : ''}}"
+    class="journal-ruled-surface therapeutic-textarea {{value ? 'therapeutic-textarea--filled' : ''}} {{error ? 'therapeutic-textarea--error' : ''}}"
     maxlength="{{maxlength}}"
     value="{{value}}"
     disabled="{{disabled}}"

@@ -1,6 +1,7 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 
 const api = createTaApi();
 
@@ -223,12 +224,29 @@ Page({
     resolutionActionOptions: ["保留原记录并附注不同理解", "撤回原反馈"],
     resolutionActionValues: ["no_change", "withdraw"],
     resolutionSummary: "",
+    uiThemeClass: getUiThemeClass(),
   },
 
   _reviewDrafts: null,
   _incidentDrafts: null,
 
+  syncUiTheme() {
+    const nextThemeClass = getUiThemeClass();
+    if (nextThemeClass !== this.data.uiThemeClass) {
+      this.setData({ uiThemeClass: nextThemeClass });
+    }
+    if (!this._unsubscribeUiTheme) {
+      this._unsubscribeUiTheme = subscribeUiTheme(() => {
+        const updated = getUiThemeClass();
+        if (updated !== this.data.uiThemeClass) {
+          this.setData({ uiThemeClass: updated });
+        }
+      });
+    }
+  },
+
   async onLoad(options = {}) {
+    this.syncUiTheme();
     this._reviewDrafts = {};
     this._incidentDrafts = {};
     if (!requireLogin({ redirectUrl: "/subpackages/ta/pages/therapeutic-assessment-quality/index" })) return;
@@ -246,6 +264,17 @@ Page({
       selectedCaseId: decodeURIComponent(options.caseId || ""),
     });
     await this.loadData();
+  },
+
+  onShow() {
+    this.syncUiTheme();
+  },
+
+  onUnload() {
+    if (typeof this._unsubscribeUiTheme === "function") {
+      this._unsubscribeUiTheme();
+      this._unsubscribeUiTheme = null;
+    }
   },
 
   async onPullDownRefresh() {
@@ -690,7 +719,6 @@ Page({
         title: "确认撤回原反馈并通知参与者？",
         content: "撤回后原反馈将不再对参与者展示，并会发送站内说明，操作不可撤销。",
         confirmText: "确认撤回",
-        confirmColor: "#8a2f2a",
         success: (res) => {
           if (res.confirm) this.executeResolveIncident(item, action, summary);
         },

@@ -1,16 +1,25 @@
-<view class="letter-shell" role="article" aria-label="{{title || '反馈信'}}">
-  <view class="spine-note">
-    <view class="spine-note__spine" aria-hidden="true">
-      <view class="spine-note__joint"></view>
-      <view class="spine-note__line"></view>
-    </view>
-    <view class="spine-note__copy">
-      <text wx:if="{{layerLabel}}" class="spine-note__label">{{layerLabel}}</text>
-      <text wx:if="{{title}}" class="spine-note__title">{{title}}</text>
-      <text class="spine-note__body" user-select="{{true}}">{{content}}</text>
-    </view>
+<view class="journal-slip letter-shell" role="article" aria-label="{{title || '协作回看信'}}">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">协作回看信</text>
   </view>
+
+  <view class="letter-shell__head">
+    <view class="letter-shell__titles">
+      <text wx:if="{{layerLabel}}" class="journal-pill journal-pill--celadon letter-shell__layer">{{layerLabel}}</text>
+      <text wx:if="{{title}}" class="letter-shell__title">{{title}}</text>
+    </view>
+    <journal-stamp text="回看信" size="sm" tone="celadon" />
+  </view>
+
+  <view class="journal-slip__divider" aria-hidden="true"></view>
+
+  <view class="journal-ruled-surface letter-shell__body-wrap">
+    <text class="letter-shell__body" user-select="{{true}}">{{content}}</text>
+  </view>
+
   <view wx:if="{{allowCopy && content}}" class="letter-shell__foot">
-    <button class="letter-copy-btn" bindtap="copyLetter" aria-label="复制保存这封反馈信">复制保存反馈信</button>
+    <text class="letter-shell__caption">可随时核对、补充不同感受或复制留存</text>
+    <button class="letter-copy-btn" bindtap="copyLetter" aria-label="复制保存这封反馈信">复制保存</button>
   </view>
 </view>

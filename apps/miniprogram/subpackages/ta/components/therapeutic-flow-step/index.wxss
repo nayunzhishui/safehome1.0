@@ -1,4 +1,4 @@
-/* 真人支持性复核步骤：竹节进度 → 衬线标题 → 纸白步骤卡 → 上一步/继续 → 边界说明。 */
+/* 博物学手账协作步骤：眉栏与青瓷进度短杠 → 宋体标题 → 暖米色便笺步卡 → 上一步/继续 → 落款。 */
 :host {
   display: block;
 }
@@ -6,8 +6,8 @@
 .taf-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
-  padding-top: 16rpx;
+  gap: 36rpx;
+  padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
@@ -20,50 +20,49 @@
 .taf-progress {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
+  gap: 14rpx;
 }
 
-.taf-progress__text {
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 40rpx;
+.taf-folio-text {
   font-variant-numeric: tabular-nums;
 }
 
 .taf-progress__joints {
   display: flex;
-  gap: 8rpx;
+  gap: 10rpx;
 }
 
 .taf-progress__joint {
   flex: 1 0 0;
   min-width: 0;
-  height: 12rpx;
+  height: 8rpx;
   border-radius: 999rpx;
-  background: var(--p3-primary);
-  opacity: 0.14;
+  background: var(--p3-journal-rule);
+  opacity: 0.72;
 }
 
 .taf-progress__joint--done {
-  opacity: 0.55;
-}
-
-.taf-progress__joint--current {
+  background: var(--p3-journal-celadon-border);
   opacity: 1;
 }
 
+.taf-progress__joint--current {
+  background: var(--p3-primary);
+  opacity: 1;
+}
+
+.taf-title {
+  font-family: var(--p3-journal-serif);
+  color: var(--p3-ink);
+}
+
 .taf-card {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
-  padding: var(--p3-card);
-  border-radius: var(--p3-radius-card);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  padding: 36rpx 34rpx;
 }
 
 .taf-description {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 30rpx;
   line-height: 52rpx;
 }
@@ -75,12 +74,12 @@
 }
 
 .taf-status {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
-/* 小行动表单：375px 下舒展纵排，彻底避免日期与提醒方式挤折 */
+/* 小行动表单：375px 下舒展纵排，虚线分区，彻底避免日期与提醒方式挤折 */
 .taf-action-form {
   display: flex;
   flex-direction: column;
@@ -95,8 +94,8 @@
 }
 
 .taf-action-section--divided {
-  padding-top: 32rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  padding-top: 28rpx;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .taf-action-stack {
@@ -112,9 +111,9 @@
   box-sizing: border-box;
   min-height: 96rpx;
   padding: 22rpx 28rpx;
-  border-radius: 28rpx;
-  background: var(--p3-surface);
-  box-shadow: inset 0 0 0 2rpx var(--p3-control);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .taf-select__value {
@@ -127,7 +126,7 @@
 }
 
 .taf-select__value--empty {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .taf-select__icon {
@@ -150,8 +149,8 @@
   min-height: 76rpx;
   padding: 10rpx 24rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
   color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -159,8 +158,8 @@
 }
 
 .taf-preset-pill--active {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  border-color: var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -172,10 +171,10 @@
   gap: 16rpx;
   width: 100%;
   min-height: 88rpx;
-  padding: 18rpx 24rpx;
-  border-radius: var(--p3-radius-tile);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
   text-align: left;
 }
 
@@ -199,8 +198,8 @@
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  padding-top: 16rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  padding-top: 20rpx;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 /* 自愿确认 */
@@ -224,13 +223,13 @@
   height: 40rpx;
   margin-top: 2rpx;
   border-radius: 12rpx;
-  background: var(--p3-surface);
-  box-shadow: inset 0 0 0 3rpx var(--p3-control);
+  background: var(--p3-journal-paper);
+  box-shadow: inset 0 0 0 2rpx var(--p3-journal-celadon-border);
 }
 
 .taf-confirmation__box--checked {
   background: var(--p3-primary);
-  box-shadow: inset 0 0 0 3rpx var(--p3-primary);
+  box-shadow: inset 0 0 0 2rpx var(--p3-primary);
 }
 
 .taf-confirmation__tick {

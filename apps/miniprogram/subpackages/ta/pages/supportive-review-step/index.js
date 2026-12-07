@@ -2,6 +2,7 @@
 const { createTaApi } = require("../../services/taApi");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
+const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 const {
   FLOW_STEPS,
   STEP_TITLES,
@@ -101,9 +102,26 @@ Page({
     stepDone: false,
     canSkip: false,
     primaryLabel: "保存，下一步",
+    uiThemeClass: getUiThemeClass(),
+  },
+
+  syncUiTheme() {
+    const nextThemeClass = getUiThemeClass();
+    if (nextThemeClass !== this.data.uiThemeClass) {
+      this.setData({ uiThemeClass: nextThemeClass });
+    }
+    if (!this._unsubscribeUiTheme) {
+      this._unsubscribeUiTheme = subscribeUiTheme(() => {
+        const updated = getUiThemeClass();
+        if (updated !== this.data.uiThemeClass) {
+          this.setData({ uiThemeClass: updated });
+        }
+      });
+    }
   },
 
   onLoad(options = {}) {
+    this.syncUiTheme();
     const step = String(options.step || "question");
     const reviewId = decodeURIComponent(options.id || "");
     this.setData({
@@ -135,6 +153,7 @@ Page({
   },
 
   onShow() {
+    this.syncUiTheme();
     if (this.loadedOnce && this.data.step === "scales" && !this.data.loading) this.loadScales();
   },
 
@@ -144,6 +163,10 @@ Page({
 
   onUnload() {
     this.flushDraft();
+    if (typeof this._unsubscribeUiTheme === "function") {
+      this._unsubscribeUiTheme();
+      this._unsubscribeUiTheme = null;
+    }
   },
 
   flushDraft() {

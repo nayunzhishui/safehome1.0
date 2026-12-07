@@ -2,6 +2,7 @@
 const { createTaApi } = require("../services/taApi");
 const { getAuthUser, requireLogin } = require("../../../utils/authGuard");
 const { createResilientForm } = require("../../../utils/resilientForm");
+const { getUiThemeClass, subscribeUiTheme } = require("../../../utils/uiTheme");
 
 const api = createTaApi();
 
@@ -163,9 +164,26 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       prefillNotice: "",
       remoteVersion: 0,
       canContinue: true,
+      uiThemeClass: getUiThemeClass(),
+    },
+
+    syncUiTheme() {
+      const nextThemeClass = getUiThemeClass();
+      if (nextThemeClass !== this.data.uiThemeClass) {
+        this.setData({ uiThemeClass: nextThemeClass });
+      }
+      if (!this._unsubscribeUiTheme) {
+        this._unsubscribeUiTheme = subscribeUiTheme(() => {
+          const updated = getUiThemeClass();
+          if (updated !== this.data.uiThemeClass) {
+            this.setData({ uiThemeClass: updated });
+          }
+        });
+      }
     },
 
     onLoad(options = {}) {
+      this.syncUiTheme();
       const caseId = decodeURIComponent(options.caseId || "");
       if (!requireLogin({ redirectUrl: route(stepId, caseId), message: "请先登录后再继续本次协作。" })) {
         this.setData({ loading: false });
@@ -195,6 +213,10 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       this.loadStep();
     },
 
+    onShow() {
+      this.syncUiTheme();
+    },
+
     onHide() {
       this.flushLocal();
     },
@@ -202,6 +224,10 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
     onUnload() {
       this.flushLocal();
       if (this.networkListener && wx.offNetworkStatusChange) wx.offNetworkStatusChange(this.networkListener);
+      if (typeof this._unsubscribeUiTheme === "function") {
+        this._unsubscribeUiTheme();
+        this._unsubscribeUiTheme = null;
+      }
     },
 
     flushLocal() {

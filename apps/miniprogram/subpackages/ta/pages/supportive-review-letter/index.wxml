@@ -1,4 +1,9 @@
-<view class="p3-page sl-page" role="main" aria-label="回看信">
+<view class="p3-page {{isHighRisk || safetyOnly ? 'p3-crisis-pure' : ''}} sl-page {{uiThemeClass}}" role="main" aria-label="回看信">
+  <view class="journal-folio-bar">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">{{safetyOnly || isHighRisk ? '安全支持说明' : '给自己的回看信'}}</text>
+  </view>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理回看信" />
   <page-state
     wx:elif="{{loadError}}"
@@ -16,18 +21,23 @@
       <button class="p3-btn {{risk.level === 'high' ? 'p3-btn--risk' : 'p3-btn--secondary'}} sl-risk-action" bindtap="{{risk.level === 'high' ? 'openEmergencyGuide' : 'openEmergencyResources'}}">{{risk.level === 'high' ? '查看紧急安全指引' : '查看紧急求助资源'}}</button>
     </view>
 
-    <view class="sl-paper">
+    <view class="journal-slip sl-paper {{!isHighRisk && !safetyOnly ? 'journal-ruled-surface' : ''}}">
       <view class="sl-head">
-        <text class="p3-serif-title p3-serif-title--open" role="heading" aria-level="1">{{letter.title}}</text>
-        <text class="sl-opening">{{letter.opening}}</text>
+        <view class="sl-head__copy">
+          <text class="p3-serif-title p3-serif-title--open sl-head__title" role="heading" aria-level="1">{{letter.title}}</text>
+          <text class="sl-opening">{{letter.opening}}</text>
+        </view>
+        <journal-stamp wx:if="{{!isHighRisk && !safetyOnly}}" text="回看信" size="sm" tone="celadon" />
       </view>
+
+      <view class="journal-slip__divider" aria-hidden="true"></view>
 
       <view
         wx:for="{{sections}}"
         wx:for-item="section"
         wx:for-index="sectionIndex"
         wx:key="id"
-        class="sl-section {{section.id === 'safety' ? 'sl-section--safety' : ''}}"
+        class="sl-section {{section.id === 'safety' ? 'sl-section--safety' : ''}} {{sectionIndex > 0 ? 'sl-section--divided' : ''}}"
       >
         <button wx:if="{{section.collapsed}}" class="sl-disclosure" aria-expanded="{{anglesOpen}}" bindtap="toggleAngles">
           <view class="sl-disclosure__copy">
@@ -43,7 +53,7 @@
         <block wx:if="{{!section.collapsed || anglesOpen}}">
           <view wx:for="{{section.items}}" wx:for-item="item" wx:for-index="itemIndex" wx:key="id" class="sl-item">
             <block wx:if="{{item.kind === 'quote'}}">
-              <text class="p3-meta">{{item.label}}</text>
+              <text class="journal-pill journal-pill--clay sl-item__pill">{{item.label}}</text>
               <view class="sl-quote">
                 <text class="sl-quote__mark" aria-hidden="true">“</text>
                 <text class="p3-quote p3-quote--open sl-quote__text" user-select="{{true}}">{{item.text}}</text>
@@ -72,7 +82,7 @@
             <block wx:if="{{item.respondable}}">
               <textarea
                 wx:if="{{item.noteOpen}}"
-                class="p3-field__input p3-field__input--auto"
+                class="journal-ruled-surface sl-note-input"
                 auto-height
                 maxlength="300"
                 value="{{item.note}}"
@@ -89,7 +99,8 @@
         </block>
       </view>
 
-      <text wx:if="{{letter.closing && !safetyOnly}}" class="p3-quote sl-closing">{{letter.closing}}</text>
+      <view wx:if="{{letter.closing && !safetyOnly}}" class="journal-slip__divider" aria-hidden="true"></view>
+      <text wx:if="{{letter.closing && !safetyOnly}}" class="p3-quote p3-quote--open sl-closing">{{letter.closing}}</text>
 
       <!-- 非危机态信笺底部极淡雅手账竹叶尾饰（危机态严禁任何装饰） -->
       <view wx:if="{{!isHighRisk && !safetyOnly}}" class="sl-ornament" aria-hidden="true">
@@ -110,5 +121,7 @@
       <button class="p3-btn p3-btn--quiet" disabled="{{saving}}" bindtap="goHub">回到目录</button>
       <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="sl-save-status" role="status">{{saveStatus}}</text>
     </view>
+
+    <text wx:if="{{!isHighRisk && !safetyOnly}}" class="journal-colophon">这封回看信仅你自己可见，每一条线索都由你决定像不像自己。</text>
   </block>
 </view>

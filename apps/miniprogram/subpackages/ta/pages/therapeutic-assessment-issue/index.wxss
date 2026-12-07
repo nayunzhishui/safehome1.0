@@ -1,4 +1,4 @@
-/* 2 分钟九宫格自查 + 我的议题：单行轻胶囊收折，3×3 九宫格居中首屏，零 border-left。 */
+/* 2 分钟九宫格自查 + 我的议题：博物学手账纸面，单行轻胶囊收折，3×3 九宫格居中首屏，零左竖线。 */
 .self-check-page {
   display: flex;
   flex-direction: column;
@@ -32,25 +32,18 @@
 .self-check-header {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
-}
-
-.self-check-header__kicker {
-  display: block;
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  font-weight: 500;
+  gap: 10rpx;
 }
 
 .self-check-header__title {
+  font-family: var(--p3-journal-serif);
   font-size: 44rpx;
   line-height: 60rpx;
 }
 
 .self-check-header__subtitle {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 46rpx;
 }
@@ -71,8 +64,8 @@
   min-height: 72rpx;
   padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-sheet);
   color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -80,22 +73,15 @@
 }
 
 .self-check-capsule--active {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  border-color: var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
 }
 
 .self-check-drawer {
-  display: flex;
-  flex-direction: column;
-  gap: 14rpx;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 22rpx 26rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: 24rpx;
-  background: var(--p3-surface);
+  gap: 16rpx;
+  padding: 24rpx 26rpx;
 }
 
 .self-check-stage__bar {
@@ -114,18 +100,18 @@
   min-height: 72rpx;
   margin: 0;
   padding: 10rpx 8rpx;
-  border: 1rpx solid var(--p3-hairline);
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: 18rpx;
-  background: var(--p3-paper);
-  color: var(--p3-muted);
+  background: var(--p3-journal-paper);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   white-space: nowrap;
 }
 
 .self-check-stage__pill--active {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  border-color: var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -133,12 +119,12 @@
 .self-check-stage__note,
 .self-check-tip-line {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 42rpx;
 }
 
-/* 3×3 九宫格 */
+/* 3×3 九宫格暖米色纸卡 */
 .self-check-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -157,14 +143,14 @@
   margin: 0;
   padding: 22rpx 20rpx;
   border-radius: 26rpx;
-  background: var(--p3-surface);
-  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule);
   text-align: left;
 }
 
 .self-check-tile--selected {
-  background: var(--p3-soft);
-  box-shadow: inset 0 0 0 3rpx var(--p3-primary);
+  background: var(--p3-journal-celadon-card);
+  box-shadow: inset 0 0 0 2rpx var(--p3-primary);
 }
 
 .self-check-tile__check {
@@ -175,7 +161,7 @@
   height: 36rpx;
   border: 2rpx solid var(--p3-primary);
   border-radius: 8rpx;
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
 }
 
 .self-check-tile__label {
@@ -188,6 +174,11 @@
   word-break: break-word;
 }
 
+.self-check-tile--selected .self-check-tile__label {
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
 .self-check-notes {
   display: flex;
   flex-direction: column;
@@ -195,23 +186,12 @@
 }
 
 .self-check-note-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10rpx;
-  box-sizing: border-box;
-  width: 100%;
+  gap: 12rpx;
   padding: 26rpx 28rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: 26rpx;
-  background: var(--p3-surface);
 }
 
-.self-check-note-card__title {
-  display: block;
-  color: var(--p3-primary);
-  font-size: 28rpx;
-  line-height: 44rpx;
-  font-weight: 500;
+.self-check-note-card__pill {
+  align-self: flex-start;
 }
 
 .self-check-note-card__prompt {
@@ -223,7 +203,7 @@
 
 .self-check-note-card__hint {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 42rpx;
 }
@@ -260,10 +240,10 @@
 }
 
 .self-check-footer__link--muted {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
-/* 常规书写态单行折叠示例条 */
+/* 常规书写态单行折叠示例条（K-01 暖陶土 / 柔青瓷对比便笺） */
 .ta-example-strip {
   display: flex;
   flex-direction: column;
@@ -278,8 +258,8 @@
   min-height: 76rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-sheet);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -293,57 +273,39 @@
 }
 
 .ta-example-strip__body {
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  gap: 18rpx;
+  padding: 26rpx 28rpx;
 }
 
 .ta-example-strip__item {
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
-  padding: 16rpx 20rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-paper);
+  align-items: flex-start;
+  gap: 10rpx;
 }
 
-.ta-example-strip__item--good {
-  background: var(--p3-celadon-tint);
-}
-
-.ta-example-strip__tag {
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
-.ta-example-strip__tag--good {
-  color: var(--p3-primary);
+.ta-example-strip__pill {
+  align-self: flex-start;
 }
 
 .ta-example-strip__text {
   color: var(--p3-ink);
   font-size: 28rpx;
-  line-height: 44rpx;
+  line-height: 46rpx;
 }
 
 .ta-example-strip__text--muted {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
 }
 
 .ta-example-strip__starter {
   align-self: flex-start;
   width: auto;
   min-height: 76rpx;
-  padding: 0 24rpx;
+  padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-celadon-line);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

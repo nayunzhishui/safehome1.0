@@ -1,40 +1,31 @@
-<view class="therapeutic-comparison" aria-label="原话与讨论焦点对照">
+<view class="journal-slip tc-slip" aria-label="原话与讨论焦点对照">
   <view
-    class="spine-note {{editable ? 'spine-note--interactive' : ''}}"
+    class="tc-pane {{editable ? 'tc-pane--interactive' : ''}}"
     data-step="issue"
     bindtap="handleEdit"
     role="{{editable ? 'button' : 'region'}}"
     aria-label="{{editable ? '你的原话，点按回到我的议题修改' : '你的原话'}}"
   >
-    <view class="spine-note__spine" aria-hidden="true">
-      <view class="spine-note__joint"></view>
-      <view class="spine-note__line"></view>
+    <view class="tc-pane__head">
+      <text class="journal-pill journal-pill--clay">你的原话</text>
+      <text wx:if="{{editable}}" class="tc-pane__edit">去修改 ›</text>
     </view>
-    <view class="spine-note__copy">
-      <view class="spine-note__head">
-        <text class="spine-note__label">你的原话</text>
-        <text wx:if="{{editable}}" class="spine-note__edit">去修改 ›</text>
-      </view>
-      <text class="spine-note__body">{{originalText || '尚未填写'}}</text>
-    </view>
+    <text class="tc-pane__body">{{originalText || '待你写下原话'}}</text>
   </view>
+
+  <view class="journal-slip__divider" aria-hidden="true"></view>
+
   <view
-    class="spine-note spine-note--muted {{editable ? 'spine-note--interactive' : ''}}"
+    class="tc-pane {{editable ? 'tc-pane--interactive' : ''}}"
     data-step="issue"
     bindtap="handleEdit"
     role="{{editable ? 'button' : 'region'}}"
-    aria-label="{{editable ? '准备讨论的焦点，点按修改' : '准备讨论的焦点'}}"
+    aria-label="{{editable ? '讨论焦点，点按修改' : '讨论焦点'}}"
   >
-    <view class="spine-note__spine" aria-hidden="true">
-      <view class="spine-note__joint"></view>
-      <view class="spine-note__line"></view>
+    <view class="tc-pane__head">
+      <text class="journal-pill journal-pill--celadon">讨论焦点</text>
+      <text wx:if="{{editable}}" class="tc-pane__edit">可微调 ›</text>
     </view>
-    <view class="spine-note__copy">
-      <view class="spine-note__head">
-        <text class="spine-note__label">准备讨论的焦点</text>
-        <text wx:if="{{editable}}" class="spine-note__edit">可微调 ›</text>
-      </view>
-      <text class="spine-note__body">{{systemText || '将保留你的原话作为本次讨论焦点'}}</text>
-    </view>
+    <text class="tc-pane__body tc-pane__body--focus">{{systemText || '将保留你的原话作为本次讨论焦点'}}</text>
   </view>
 </view>

@@ -1,12 +1,15 @@
 <view class="{{embedded ? 'taf-embedded' : 'p3-page taf-page'}}" role="{{embedded ? 'region' : 'main'}}" aria-label="{{title}}">
-  <view class="taf-progress" aria-label="第 {{stepNumber}} 步，共 {{stepTotal}} 步">
-    <text class="taf-progress__text">第 {{stepNumber}} 步 / 共 {{stepTotal}} 步</text>
+  <view class="taf-progress" aria-label="{{eyebrow || '协作评估手账'}}，第 {{stepNumber}} 步，共 {{stepTotal}} 步">
+    <view class="journal-folio-bar">
+      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+      <text class="journal-folio-bar__text taf-folio-text">{{eyebrow || '协作评估手账'}} | 第 {{stepNumber}} 步 / 共 {{stepTotal}} 步</text>
+    </view>
     <view class="taf-progress__joints" aria-hidden="true">
       <view wx:for="{{joints}}" wx:key="index" class="taf-progress__joint taf-progress__joint--{{item}}"></view>
     </view>
   </view>
 
-  <text class="p3-serif-title taf-title" role="heading" aria-level="{{embedded ? 2 : 1}}">{{title}}</text>
+  <text class="p3-serif-title p3-serif-title--open taf-title" role="heading" aria-level="{{embedded ? 2 : 1}}">{{title}}</text>
 
   <slot name="guide"></slot>
 
@@ -29,8 +32,9 @@
     <text class="p3-notice__body">当前处于离线状态。内容会先保存在本机，联网后可再次同步。</text>
   </view>
 
-  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired'}}" class="taf-card">
+  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired'}}" class="journal-slip taf-card">
     <text wx:if="{{description}}" class="taf-description">{{description}}</text>
+    <view wx:if="{{description}}" class="journal-slip__divider" aria-hidden="true"></view>
 
     <view wx:if="{{mode === 'text'}}" class="p3-field">
       <text wx:if="{{prompt}}" class="p3-field__label">{{prompt}}</text>
@@ -192,5 +196,6 @@
     >{{nextLabel}}</button>
   </view>
 
-  <text wx:if="{{stepNumber === 1}}" class="p3-footnote">你可以随时暂停、修改或撤回。这里提供自我了解与协作线索，不替代医学诊断、治疗或紧急帮助。</text>
+  <text wx:if="{{stepNumber === 1 && !embedded}}" class="journal-colophon">你可以随时暂停、修改或撤回。本手账用于自我了解与温和协作，不替代医学诊断、治疗或紧急帮助。</text>
+  <text wx:elif="{{!embedded}}" class="journal-colophon">你的原话将完整保留，随时可以暂停、修改或撤回。</text>
 </view>

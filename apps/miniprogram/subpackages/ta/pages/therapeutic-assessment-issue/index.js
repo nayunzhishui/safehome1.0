@@ -66,6 +66,7 @@ Page({
   },
 
   onLoad(options = {}) {
+    this.syncUiTheme();
     const pendingGate = canShowPendingClinicalContent();
     const isGridEnabledInProd = SELF_CHECK_GRID_META.enabledForProduction === true;
 
