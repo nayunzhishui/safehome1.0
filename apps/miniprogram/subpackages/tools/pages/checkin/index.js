@@ -4,6 +4,8 @@ const { requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 
 const api = createSafeHomeApi();
+const CHECKIN_HANDOFF_KEY = "safehome:taskDetailCheckinHandoff";
+const HANDOFF_TTL_MS = 15 * 60 * 1000;
 
 function safeDecode(raw) {
   if (!raw) return "";
@@ -21,6 +23,43 @@ function readStorageSafe(key, fallback = null) {
   } catch (error) {
     return fallback;
   }
+}
+
+function removeStorageSafe(key) {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.removeStorageSync === "function") {
+      wx.removeStorageSync(key);
+    }
+  } catch (error) {}
+}
+
+function parseHandoffPayload(cardId, options = {}) {
+  const urlFeeling = safeDecode((options && (options.feeling || options.note)) || "").trim();
+  const rawUrlIntensity = options && options.before_intensity !== undefined && options.before_intensity !== ""
+    ? Number(safeDecode(options.before_intensity))
+    : null;
+  let cache = readStorageSafe(CHECKIN_HANDOFF_KEY, null);
+  const currentUserId = String((readStorageSafe("auth_user", null) || {}).id || "");
+  const cacheOwnerOk = !cache || !cache.user_id || cache.user_id === currentUserId;
+  const cacheValid = Boolean(
+    cache && typeof cache === "object"
+    && cacheOwnerOk
+    && cache.card_id === cardId
+    && Number.isFinite(Number(cache.created_at))
+    && Date.now() - Number(cache.created_at) <= HANDOFF_TTL_MS,
+  );
+  if (!cacheValid) cache = null;
+  const feeling = (cache && String(cache.feeling || cache.note || "").trim()) || urlFeeling;
+  const rawIntensity = cache && cache.has_intensity && cache.before_intensity !== null && cache.before_intensity !== undefined
+    ? Number(cache.before_intensity)
+    : rawUrlIntensity;
+  const hasIntensity = rawIntensity !== null && Number.isFinite(rawIntensity) && rawIntensity >= 0 && rawIntensity <= 10;
+  return {
+    usedCache: Boolean(cache),
+    feeling,
+    beforeIntensity: hasIntensity ? Math.round(rawIntensity) : null,
+    hasIntensity,
+  };
 }
 
 const REFLECTION_PROMPTS = ["这次做到哪一步？", "练习前后情绪有什么变化？", "下次想轻一点尝试什么？"];
@@ -80,9 +119,17 @@ Page({
     const cardId = safeDecode((options && options.card_id) || "");
     const diaryId = safeDecode((options && options.diary_id) || "");
     const cardTitle = safeDecode((options && options.card_title) || "这张训练卡") || "这张训练卡";
+    const handoff = parseHandoffPayload(cardId, options);
     const selectedCard = readStorageSafe("safehome:selectedTrainingCard", null);
+    const redirectParts = [
+      `card_id=${encodeURIComponent(cardId)}`,
+      `diary_id=${encodeURIComponent(diaryId)}`,
+      `card_title=${encodeURIComponent(cardTitle)}`,
+    ];
+    if (handoff.feeling) redirectParts.push(`feeling=${encodeURIComponent(handoff.feeling.slice(0, 240))}`);
+    if (handoff.hasIntensity) redirectParts.push(`before_intensity=${encodeURIComponent(String(handoff.beforeIntensity))}`);
     if (!requireLogin({
-      redirectUrl: `/subpackages/tools/pages/checkin/index?card_id=${encodeURIComponent(cardId)}&diary_id=${encodeURIComponent(diaryId)}&card_title=${encodeURIComponent(cardTitle)}`,
+      redirectUrl: `/subpackages/tools/pages/checkin/index?${redirectParts.join("&")}`,
       message: "请先登录后再记录练习。",
     })) {
       return;
@@ -94,7 +141,20 @@ Page({
       hasContent: (values) => Boolean(String(values.reflection || "").trim() || String(values.skipReason || "").trim() || values.helpfulnessRating || values.beforeSet || values.afterSet),
     });
     const restored = this.draftController.restore();
-    const values = restored ? restored.values : {};
+    const values = restored ? { ...restored.values } : {};
+    let prefilledFromTask = false;
+    if (handoff.feeling) {
+      values.reflection = handoff.feeling;
+      prefilledFromTask = true;
+    }
+    if (handoff.hasIntensity) {
+      values.emotionBefore = handoff.beforeIntensity;
+      values.beforeSet = true;
+      prefilledFromTask = true;
+    }
+    if (handoff.usedCache) {
+      removeStorageSafe(CHECKIN_HANDOFF_KEY);
+    }
     this.setData({
       cardId,
       diaryId,
@@ -103,8 +163,14 @@ Page({
       ...values,
       beforeText: scoreText(values.beforeSet, values.emotionBefore),
       afterText: scoreText(values.afterSet, values.emotionAfter),
-      saveStatus: restored ? restored.saveStatus : "尚未填写",
-      draftRestored: Boolean(restored),
+      saveStatus: prefilledFromTask
+        ? "已自动带入刚才填写的感受与情绪强度"
+        : (restored ? restored.saveStatus : "尚未填写"),
+      draftRestored: Boolean(restored && !prefilledFromTask),
+    }, () => {
+      if (prefilledFromTask && this.draftController) {
+        this.draftController.flush(this.data);
+      }
     });
   },
 

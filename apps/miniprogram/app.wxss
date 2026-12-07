@@ -88,6 +88,12 @@ page {
   --p3-celadon-wash: linear-gradient(180deg, #f2f8f5 0%, #e4f1ec 100%);
   --p3-warm-sheet-wash: linear-gradient(180deg, #faeedf 0%, #f6e6d1 100%);
   --p3-breath-halo: radial-gradient(circle, rgba(35, 102, 110, 0.16) 0%, rgba(226, 240, 237, 0.54) 60%, rgba(237, 244, 241, 0) 100%);
+  --p3-neutral-soft: #f2f1ed;
+  --p3-neutral-line: #dedad0;
+  --p3-apricot-wash: linear-gradient(155deg, #fdf6eb 0%, #f5e5cc 100%);
+  --p3-celadon-cover: linear-gradient(155deg, #edf6f3 0%, #d8ece6 100%);
+  --p3-sage-cover: linear-gradient(155deg, #f1f5ee 0%, #e0eadb 100%);
+  --p3-mist-cover: linear-gradient(155deg, #eef3f5 0%, #dde8ec 100%);
   --p3-page-x: 40rpx;
   --p3-section: 56rpx;
   --p3-card: 40rpx;

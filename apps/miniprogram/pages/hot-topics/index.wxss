@@ -1,17 +1,17 @@
-/* 常见疑问、陪伴故事与说法速查（青瓷米纸：行动卡内只用细线与留白分组，不再嵌套彩色底块；无阴影；按钮圆角沿用全局胶囊 token） */
+/* 常见疑问画册、陪伴故事与说法速查：严格零 border-left、零裸色、零渐变字面量、3 档圆角（16/28/999rpx）、最小 26rpx、最高字重 600。 */
 .hot-topics-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 40rpx;
   padding-top: 16rpx;
-  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(64rpx + env(safe-area-inset-bottom));
 }
 
 /* 顶部底线式分栏：松动完美 / 常见疑问 / 陪伴故事 / 说法速查 */
 .topic-tabs {
   display: flex;
   align-items: stretch;
-  gap: 32rpx;
+  gap: 28rpx;
   border-bottom: 2rpx solid var(--p3-hairline);
 }
 
@@ -45,11 +45,54 @@
   right: 0;
   bottom: -2rpx;
   height: 4rpx;
-  border-radius: 2rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
 }
 
-/* 场景横滑筛选（每屏唯一一行筛选标签，沿用 p3-chip） */
+/* 知识卡关键词搜索栏 */
+.cards-search-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.cards-search {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 0 24rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+}
+
+.cards-search__input {
+  flex: 1 0 0;
+  min-width: 0;
+  height: 84rpx;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 42rpx;
+}
+
+.cards-search__clear {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+/* 场景横滑筛选 */
 .topic-tags {
   width: auto;
   margin: 0 calc(-1 * var(--p3-page-x));
@@ -59,7 +102,7 @@
 .topic-tags__row {
   display: inline-flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
   padding: 0 var(--p3-page-x);
 }
 
@@ -67,6 +110,141 @@
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
+}
+
+/* 64 知识卡 2 列轻量水彩封面画册 */
+.cards-gallery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20rpx;
+}
+
+.gallery-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 296rpx;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  box-shadow: var(--p3-shadow-soft);
+  text-align: left;
+}
+
+.gallery-card__cover {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 112rpx;
+  padding: 18rpx 20rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  background: var(--p3-celadon-cover);
+}
+
+.gallery-card__cover--apricot {
+  background: var(--p3-apricot-wash);
+}
+
+.gallery-card__cover--sage {
+  background: var(--p3-sage-cover);
+}
+
+.gallery-card__cover--mist {
+  background: var(--p3-mist-cover);
+}
+
+.gallery-card__art {
+  position: absolute;
+  right: 8rpx;
+  bottom: -6rpx;
+  width: 84rpx;
+  height: 84rpx;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.gallery-card__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.gallery-card__scene {
+  display: inline-block;
+  max-width: 196rpx;
+  padding: 4rpx 14rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gallery-card__mark {
+  flex: 0 0 auto;
+  padding: 4rpx 12rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
+.gallery-card__mark--saved {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+  font-weight: 500;
+}
+
+.gallery-card__body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 20rpx 20rpx 22rpx;
+}
+
+.gallery-card__title {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gallery-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.gallery-card__meta {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topic-row {
@@ -81,7 +259,7 @@
   flex-direction: column;
   gap: 8rpx;
   padding: 28rpx;
-  border-radius: var(--p3-radius-group);
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-soft);
 }
 
@@ -91,7 +269,7 @@
   line-height: 40rpx;
 }
 
-/* 详情行动卡：标题 → 正文 → 细线分节 → 单一主按钮 */
+/* 详情行动卡 */
 .topic-breakdown {
   gap: 32rpx;
 }
@@ -102,6 +280,20 @@
   gap: 12rpx;
 }
 
+.reader-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.reader-progress-text {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-variant-numeric: tabular-nums;
+}
+
 .sheet-scene {
   color: var(--p3-muted);
   font-size: 26rpx;
@@ -110,12 +302,6 @@
 
 .topic-sheet__title {
   font-family: var(--p3-font-serif-open);
-}
-
-.sheet-core {
-  color: var(--p3-ink);
-  font-size: 30rpx;
-  line-height: 52rpx;
 }
 
 .sheet-section,
@@ -166,21 +352,13 @@
   white-space: pre-line;
 }
 
-/* 小状态标签：低圆角，不做胶囊 */
-.sheet-pills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12rpx;
-}
-
 .sheet-pill {
   display: inline-flex;
   align-items: center;
-  padding: 4rpx 14rpx;
-  border-radius: 10rpx;
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
 }
 
 .sheet-pill--celadon {
@@ -188,12 +366,6 @@
   color: var(--p3-primary);
 }
 
-.sheet-pill--apricot {
-  background: var(--p3-warm-soft);
-  color: var(--p3-warm-ink);
-}
-
-/* 可以直接说出口的话：衬线引语 */
 .sheet-celadon-block__quote,
 .sheet-whisper__quote {
   color: var(--p3-ink);
@@ -208,7 +380,6 @@
   line-height: 40rpx;
 }
 
-/* 单一主按钮 + 底部文字链接 */
 .sheet-cta {
   display: flex;
   flex-direction: column;
@@ -227,11 +398,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4rpx;
+  gap: 6rpx;
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 8rpx;
+  padding: 0 12rpx;
   background: transparent;
   color: var(--p3-primary);
   font-size: 28rpx;
@@ -251,7 +422,7 @@
   display: flex;
   gap: 8rpx;
   padding: 8rpx;
-  border-radius: var(--p3-radius-tile);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-paper);
   border: 2rpx solid var(--p3-hairline);
 }
@@ -265,7 +436,7 @@
   min-height: 88rpx;
   margin: 0;
   padding: 8rpx 16rpx;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-muted);
   font-size: 28rpx;
@@ -280,7 +451,7 @@
 
 .poster-stage {
   width: 100%;
-  border-radius: 24rpx;
+  border-radius: var(--p3-radius-control);
   overflow: hidden;
   background: var(--p3-paper);
   border: 2rpx solid var(--p3-hairline);
@@ -299,7 +470,7 @@
   align-items: center;
   gap: 8rpx;
   padding: 40rpx 28rpx;
-  border-radius: 24rpx;
+  border-radius: var(--p3-radius-control);
   border: 2rpx solid var(--p3-hairline);
   text-align: center;
 }
@@ -331,7 +502,7 @@
   min-height: 88rpx;
   margin: 0;
   padding: 0 20rpx;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   font-size: 28rpx;
   font-weight: 500;
@@ -348,11 +519,61 @@
   color: var(--p3-primary);
 }
 
+/* 精读页上一篇 / 下一篇连读 */
+.reader-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+}
+
+.reader-nav__btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 112rpx;
+  margin: 0;
+  padding: 20rpx 24rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+  text-align: left;
+}
+
+.reader-nav__btn--next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.reader-nav__btn--disabled {
+  opacity: 0.45;
+}
+
+.reader-nav__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
+.reader-nav__title {
+  width: 100%;
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 说法速查 */
 .phrase-epigraph {
   display: flex;
   flex-direction: column;
-  gap: 24rpx;
+  gap: 20rpx;
 }
 
 .phrase-epigraph__head {
@@ -364,19 +585,20 @@
 
 .phrase-epigraph__title {
   color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
   font-size: 40rpx;
   font-weight: 600;
-  line-height: 56rpx;
+  line-height: 54rpx;
 }
 
 .phrase-epigraph__count {
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
-/* 开口前定调：开放段落，不加底色 */
 .phrase-tip-card {
   display: flex;
   flex-direction: column;
@@ -436,10 +658,11 @@
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
-/* 急话换法翻卡：正面急躁原话 → 平滑 3D 翻转至背面稳住说法（无阴影无渐变，仅用细线和浅青态） */
+/* 急话换法翻卡：平滑 3D 翻转（外 28rpx / 内 16rpx 同心圆角） */
 .swap-flip-box {
   display: flex;
   flex-direction: column;
@@ -448,7 +671,7 @@
   width: 100%;
   min-height: 220rpx;
   padding: 28rpx;
-  border-radius: 28rpx;
+  border-radius: var(--p3-radius-control);
   border: 2rpx solid var(--p3-hairline);
   background: var(--p3-paper);
   text-align: left;
@@ -467,13 +690,15 @@
   opacity: 0.45;
 }
 
+/* 字幕跟读轻底块（彻底清除 border-left，改为柔青圆角块） */
 .swap-caption {
   display: flex;
   flex-direction: column;
   gap: 6rpx;
-  padding: 18rpx 22rpx;
-  border-left: 4rpx solid var(--p3-primary);
-  background: var(--p3-mist);
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
 }
 
 .swap-caption__label {
@@ -548,6 +773,51 @@
   line-height: 56rpx;
 }
 
+/* 翻卡底栏：主操作行 + 辅助轻行 + 发丝线置底对应练习 */
+.swap-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.swap-foot-primary {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.swap-foot-primary__btn {
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.swap-foot-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.swap-foot-practice {
+  padding-top: 8rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+}
+
+.swap-foot-practice__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 4rpx;
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
 .phrase-card__foot {
   display: flex;
   flex-wrap: wrap;
@@ -556,7 +826,6 @@
   gap: 16rpx;
 }
 
-/* 次级操作：描边胶囊按钮，圆角沿用全局 --p3-radius-pill */
 .phrase-pill-btn,
 .voice-pill-btn {
   display: inline-flex;
@@ -566,17 +835,23 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 32rpx;
+  padding: 0 24rpx;
   border: 2rpx solid var(--p3-control);
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-primary);
   font-size: 28rpx;
   font-weight: 500;
   line-height: 40rpx;
+  white-space: nowrap;
 }
 
-/* 孩子顶嘴或冷脸时：触发句 + 衬线回应，细线分隔 */
+.phrase-pill-btn--saved {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+}
+
+/* 自建气话翻卡工坊（修复输入框与候选句圆角为 16rpx --p3-radius-control） */
 .custom-swap-toggle {
   width: 100%;
   min-height: 88rpx;
@@ -607,7 +882,7 @@
   min-height: 112rpx;
   padding: 20rpx 24rpx;
   border: 2rpx solid var(--p3-control);
-  border-radius: var(--p3-radius-card);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
   color: var(--p3-ink);
   font-size: 30rpx;
@@ -629,7 +904,7 @@
 .custom-swap-suggestions {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 14rpx;
 }
 
 .custom-swap-suggestion {
@@ -639,7 +914,7 @@
   margin: 0;
   padding: 20rpx 24rpx;
   border: 2rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-card);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
   color: var(--p3-ink);
   font-size: 28rpx;
@@ -657,7 +932,7 @@
   min-height: 88rpx;
   margin: 0;
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
   color: var(--p3-surface);
   font-size: 30rpx;
@@ -665,13 +940,16 @@
 }
 
 .custom-swap-delete {
+  width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 12rpx 0;
+  padding: 0 8rpx;
+  display: inline-flex;
+  align-items: center;
   background: transparent;
   color: var(--p3-warm-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
 }
 
 .reply-list {
@@ -701,7 +979,6 @@
   line-height: 52rpx;
 }
 
-/* 顺口温和说法：分组用文字分段（不再做第二行胶囊） */
 .phrase-group-chips {
   display: flex;
   flex-wrap: wrap;
@@ -797,7 +1074,6 @@
   text-align: center;
 }
 
-/* 其他妈妈的心里话：开放分节 + 衬线引语（用户原话） */
 .voice-parchment-card {
   display: flex;
   flex-direction: column;
@@ -816,12 +1092,12 @@
 .voice-parchment-card__pill {
   display: inline-flex;
   align-items: center;
-  padding: 4rpx 14rpx;
-  border-radius: 10rpx;
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-warm-soft);
   color: var(--p3-warm-ink);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
 }
 
 .voice-parchment-card__quote {
@@ -843,7 +1119,7 @@
   pointer-events: none;
 }
 
-/* 养育完美主义专题入口（Figma 8vocq2yUvjQavYpaxGotPs · 717:15） */
+/* 养育完美主义专题入口 */
 .pp-header {
   display: flex;
   flex-direction: column;
@@ -859,7 +1135,7 @@
 .pp-real-video {
   width: 100%;
   height: 394rpx;
-  border-radius: 24rpx;
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-soft);
 }
 
@@ -885,7 +1161,7 @@
   min-height: 88rpx;
   margin: 0;
   padding: 0 24rpx;
-  border-radius: 12rpx;
+  border-radius: var(--p3-radius-control);
   border: 2rpx solid var(--p3-hairline);
   background: var(--p3-surface);
   color: var(--p3-muted);
@@ -904,15 +1180,18 @@
 .reader-topbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
 }
 
 .reader-back-btn {
   display: inline-flex;
   align-items: center;
+  width: auto;
   min-height: 88rpx;
   margin: 0;
   padding: 0 24rpx;
-  border-radius: 12rpx;
+  border-radius: var(--p3-radius-control);
   border: 1rpx solid var(--p3-hairline);
   background: var(--p3-surface);
   color: var(--p3-primary);
@@ -920,10 +1199,33 @@
   line-height: 42rpx;
 }
 
+.reader-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 2rpx solid var(--p3-control);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.reader-save-btn--saved {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+}
+
 .reader-scene-tag {
   align-self: flex-start;
-  padding: 4rpx 14rpx;
-  border-radius: 10rpx;
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-soft);
   color: var(--p3-primary);
   font-size: 26rpx;
@@ -978,7 +1280,7 @@
   flex-direction: column;
   gap: 12rpx;
   padding: 20rpx 22rpx;
-  border-radius: 16rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-paper);
   border: 1rpx solid var(--p3-hairline);
 }
@@ -1022,4 +1324,9 @@
 
 .pp-action-card {
   gap: var(--p3-stack);
+}
+
+.hot-topics-footnote {
+  text-align: center;
+  padding-top: 4rpx;
 }

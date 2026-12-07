@@ -2,153 +2,37 @@
   <p3-tab-hero title="练习" subtitle="按眼下场景挑一张，每天一小步" />
 
   <view class="training-content">
-    <view class="p3-segment" role="tablist" aria-label="练习栏目">
-      <view class="p3-segment__item p3-segment__item--active" role="tab" aria-selected="true">微卡练习</view>
-      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openPersonalizedPlan">个人计划</button>
-      <button class="p3-segment__item" role="tab" aria-selected="false" bindtap="openProgramList">专项陪伴</button>
-    </view>
-
-    <!-- 7 簇单行横向筛选微卡 -->
-    <view class="training-section" aria-label="按 7 个常见画面筛选微卡">
-      <p3-section-header title="按眼下画面挑一张" subtitle="单行滑选，只看你现在用得上的微卡" />
-      <scroll-view scroll-x enable-flex class="training-cluster-scroll" aria-label="七类家长场景筛选">
-        <view class="training-cluster-row" role="tablist">
-          <button
-            wx:for="{{clusterTabs}}"
-            wx:key="id"
-            class="training-cluster-tab {{selectedClusterId === item.id ? 'training-cluster-tab--active' : ''}}"
-            role="tab"
-            aria-selected="{{selectedClusterId === item.id}}"
-            data-id="{{item.id}}"
-            bindtap="selectCluster"
-          >{{item.label}}</button>
+    <!-- 顶部轻工具入口瓷砖（替代伪分段开关） -->
+    <view class="training-tools" role="navigation" aria-label="练习工具入口">
+      <button class="training-tool-tile" bindtap="openPersonalizedPlan">
+        <view class="training-tool-tile__icon">
+          <p3-icon name="calendar" size="20" tone="ink" />
         </view>
-      </scroll-view>
-
-      <page-state wx:if="{{cardsLoading}}" kind="loading" title="正在读取可用练习" />
-      <page-state wx:elif="{{cardsError}}" kind="error" title="可用练习未加载成功" description="{{cardsError}}" action-label="重新读取" bind:action="loadAvailableCards" />
-      <view wx:elif="{{filteredCards.length}}" class="p3-group training-card-list" role="list">
-        <button
-          wx:for="{{filteredCards}}"
-          wx:key="id"
-          class="training-card-row {{index > 0 ? 'training-card-row--divided' : ''}}"
-          role="listitem"
-          data-id="{{item.id}}"
-          data-title="{{item.title}}"
-          bindtap="openMicroCard"
-        >
-          <view class="training-card-row__copy">
-            <text class="training-card-row__title">{{item.title}}</text>
-            <text wx:if="{{item.purpose}}" class="training-card-row__desc">{{item.purpose}}</text>
-          </view>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </button>
-      </view>
-      <view wx:else class="training-empty-note">当前场景暂无匹配卡片，可切回“全部”或浏览下方专题。</view>
-    </view>
-
-    <!-- 250 句说法速查 / 急话换法（按需加载） -->
-    <view class="training-section" aria-label="说法速查与急话换法">
-      <button
-        class="training-library-toggle"
-        aria-expanded="{{phraseOpen}}"
-        bindtap="togglePhraseDrawer"
-      >
-        <view class="training-library-toggle__text">
-          <text class="training-library-toggle__title">说法速查与急话换法</text>
-          <text class="training-library-toggle__sub">嘴边不知怎么开口时，挑一句照着说或点击复制</text>
+        <view class="training-tool-tile__copy">
+          <text class="training-tool-tile__title">个人计划</text>
+          <text class="training-tool-tile__sub">按周排开轻节奏</text>
         </view>
-        <text class="training-library-toggle__state">{{phraseOpen ? '收起' : '打开速查'}}</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
       </button>
-
-      <view wx:if="{{phraseOpen}}" class="training-phrase-panel">
-        <view class="training-phrase-mode" role="tablist" aria-label="切换开口说法或急话换一句">
-          <button
-            class="training-phrase-mode__btn {{phraseTab === 'phrases' ? 'training-phrase-mode__btn--active' : ''}}"
-            role="tab"
-            aria-selected="{{phraseTab === 'phrases'}}"
-            data-tab="phrases"
-            bindtap="switchPhraseTab"
-          >开口说法{{phraseTotalCount ? '（' + phraseTotalCount + '）' : ''}}</button>
-          <button
-            class="training-phrase-mode__btn {{phraseTab === 'swaps' ? 'training-phrase-mode__btn--active' : ''}}"
-            role="tab"
-            aria-selected="{{phraseTab === 'swaps'}}"
-            data-tab="swaps"
-            bindtap="switchPhraseTab"
-          >急话换一句{{swapTotalCount ? '（' + swapTotalCount + '）' : ''}}</button>
+      <button class="training-tool-tile" bindtap="openProgramList">
+        <view class="training-tool-tile__icon training-tool-tile__icon--celadon">
+          <p3-icon name="compass" size="20" tone="primary" />
         </view>
-
-        <scroll-view scroll-x enable-flex class="training-cluster-scroll" aria-label="按场景筛选说法">
-          <view class="training-cluster-row">
-            <button
-              wx:for="{{phraseScenes}}"
-              wx:key="*this"
-              class="training-cluster-tab {{selectedPhraseScene === item ? 'training-cluster-tab--active' : ''}}"
-              data-scene="{{item}}"
-              bindtap="selectPhraseScene"
-            >{{item}}</button>
-          </view>
-        </scroll-view>
-
-        <page-state wx:if="{{phraseLoading}}" kind="loading" title="正在读取说法速查" />
-        <page-state wx:elif="{{phraseError}}" kind="error" title="说法速查读取失败" description="{{phraseError}}" action-label="重试" bind:action="retryPhraseLibrary" />
-
-        <view wx:elif="{{phraseTab === 'phrases'}}" class="training-phrase-list">
-          <block wx:if="{{phraseItems.length}}">
-            <view wx:for="{{phraseItems}}" wx:key="id" class="training-phrase-item">
-              <text class="training-phrase-item__scene">{{item.scene}}{{item.group ? '｜' + item.group : ''}}</text>
-              <text class="training-phrase-item__text">{{item.text}}</text>
-              <button class="training-phrase-copy" data-text="{{item.text}}" bindtap="copyPhrase">复制这句话</button>
-            </view>
-            <button wx:if="{{phraseRemainingCount > 0}}" class="training-phrase-more" bindtap="loadMorePhrases">展开更多（剩余 {{phraseRemainingCount}} 条）</button>
-          </block>
-          <view wx:else class="training-phrase-empty">当前场景下暂无开口说法，可切换“全部”或其他场景看看。</view>
+        <view class="training-tool-tile__copy">
+          <text class="training-tool-tile__title">专项陪伴</text>
+          <text class="training-tool-tile__sub">系统主题小步走</text>
         </view>
-
-        <view wx:else class="training-phrase-list">
-          <block wx:if="{{swapItems.length}}">
-            <view wx:for="{{swapItems}}" wx:key="id" class="training-phrase-item">
-              <text class="training-phrase-item__scene">{{item.scene}}</text>
-              <text class="training-phrase-item__raw">少说：{{item.raw_phrase}}</text>
-              <text class="training-phrase-item__text">换一句：{{item.better_phrase}}</text>
-              <text wx:if="{{item.reply_when_resisted}}" class="training-phrase-item__resist">若孩子冷脸：{{item.reply_when_resisted}}</text>
-              <button class="training-phrase-copy" data-text="{{item.better_phrase}}" bindtap="copyPhrase">复制换法</button>
-            </view>
-            <button wx:if="{{swapRemainingCount > 0}}" class="training-phrase-more" bindtap="loadMoreSwaps">展开更多（剩余 {{swapRemainingCount}} 条）</button>
-          </block>
-          <view wx:else class="training-phrase-empty">当前场景下暂无急话换一句，可切换“全部”或其他场景看看。</view>
-        </view>
-      </view>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </button>
     </view>
 
-    <!-- 家长 2C 专题与知识卡快捷入口 -->
-    <view class="training-section">
-      <p3-section-header title="专题与知识卡" subtitle="按自己节奏看懂反复消耗的原因" />
-      <view class="p3-group training-card-list">
-        <button class="training-card-row" bindtap="openPerfectionismWorkshop">
-          <view class="training-card-row__copy">
-            <text class="training-card-row__title">松动完美：家长自我苛责工坊</text>
-            <text class="training-card-row__desc">调小内在裁判、价值饼图、微瑕小实验与破裂修复</text>
-          </view>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </button>
-        <button class="training-card-row training-card-row--divided" bindtap="openHotTopics">
-          <view class="training-card-row__copy">
-            <text class="training-card-row__title">家长知识卡库</text>
-            <text class="training-card-row__desc">按 7 大日常画面精读短文，附可折叠文献来源</text>
-          </view>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </button>
-      </view>
-    </view>
-
+    <!-- 首屏第一视觉位：今天推荐 / 今日为你留了一张（柔青微底，未测评也能智能推一张） -->
     <view wx:if="{{latestRecommendation && latestRecommendation.primaryCard}}" class="p3-card training-today" aria-label="今天推荐">
-      <text class="training-today__kicker">今天推荐（{{latestRecommendation.sourceLabel}}）</text>
-      <view class="training-today__title-row">
-        <text class="training-today__title">{{latestRecommendation.primaryCard.title}}</text>
-        <status-pill class="training-today__pill" label="优先" tone="success" />
+      <view class="training-today__head">
+        <text class="training-today__kicker">{{latestRecommendation.isFallback ? '今日为你留了一张' : '今天推荐'}} | {{latestRecommendation.sourceLabel}}</text>
+        <status-pill class="training-today__pill" label="{{latestRecommendation.isFallback ? '轻起步' : '优先'}}" tone="success" />
       </view>
+      <text class="training-today__title">{{latestRecommendation.primaryCard.title}}</text>
       <text wx:if="{{latestRecommendation.primaryCard.purpose}}" class="training-today__body">{{latestRecommendation.primaryCard.purpose}}</text>
       <text wx:if="{{latestRecommendation.primaryCard.recentlyCompleted}}" class="training-today__body">近期练过，需要巩固时可以再练。</text>
       <view class="training-today__meta">
@@ -162,14 +46,12 @@
         </view>
       </view>
       <button class="p3-btn p3-btn--primary" bindtap="openLatestRecommendation">查看练习</button>
+      <button wx:if="{{latestRecommendation.isFallback}}" class="training-today__assess-link" bindtap="openAssessment">想更贴合眼下状态？去做一次测一测</button>
     </view>
-    <view wx:elif="{{!cardsLoading && !cardsError}}" class="p3-card training-today" aria-label="今天推荐">
-      <text class="training-today__kicker">今天推荐</text>
-      <text class="training-today__title">先做一次测一测</text>
-      <text class="training-today__body">做完测一测，这里会推荐一张最容易开始的练习卡；也可以直接在上方按画面挑一张。</text>
-      <button class="p3-btn p3-btn--secondary" bindtap="openAssessment">去测一测</button>
-    </view>
+    <page-state wx:elif="{{cardsLoading}}" kind="loading" title="正在为你挑选今天的练习" />
+    <page-state wx:elif="{{cardsError}}" kind="error" title="可用练习未加载成功" description="{{cardsError}}" action-label="重新读取" bind:action="loadAvailableCards" />
 
+    <!-- 首屏紧接：3 天轻量练习时间线 -->
     <view wx:if="{{threeDayPlan}}" class="training-section">
       <p3-section-header title="3 天轻量练习" subtitle="隔天练一次，不合适就换一张" />
       <view class="training-timeline">
@@ -186,6 +68,102 @@
       </view>
     </view>
 
+    <!-- 王牌专题双列手账封面卡 -->
+    <view class="training-section" aria-label="王牌专题与画册">
+      <p3-section-header title="专题工坊与知识画册" subtitle="保留用心，按自己节奏慢慢松动" />
+      <view class="training-feature-grid">
+        <button class="training-feature-card training-feature-card--warm" bindtap="openPerfectionismWorkshop">
+          <image class="training-feature-card__art" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="training-feature-card__tag training-feature-card__tag--warm">交互工坊</text>
+          <text class="training-feature-card__title">松动完美工坊</text>
+          <text class="training-feature-card__desc">裁判调音 / 饼图 / 实验 / 降温</text>
+        </button>
+        <button class="training-feature-card training-feature-card--celadon" bindtap="openHotTopicsCards">
+          <image class="training-feature-card__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="training-feature-card__tag">手账画册</text>
+          <text class="training-feature-card__title">家长知识卡画册</text>
+          <text class="training-feature-card__desc">64 篇常见疑问与双版海报</text>
+        </button>
+      </view>
+
+      <!-- 单源直达入口卡：跳入 hot-topics 说法翻卡页，不再在练习页重复铺 250 句 -->
+      <button class="training-phrase-entry" bindtap="openPhraseFlipLibrary">
+        <view class="training-phrase-entry__icon">
+          <p3-icon name="message" size="20" tone="primary" />
+        </view>
+        <view class="training-phrase-entry__copy">
+          <text class="training-phrase-entry__title">说法速查与急话换法</text>
+          <text class="training-phrase-entry__desc">嘴边不知怎么开口时，直接翻 3D 换法卡或自建气话卡</text>
+        </view>
+        <text class="training-phrase-entry__cta">去翻卡</text>
+        <p3-icon name="chevron-right" size="18" tone="muted" />
+      </button>
+    </view>
+
+    <!-- 微卡库：关键词搜索 + 7 画面筛选 + 默认展示前 4 张 -->
+    <view class="training-section" aria-label="按眼下画面挑一张微卡">
+      <p3-section-header title="按眼下画面挑一张" subtitle="搜索关键词或横向挑画面，默认展示前 4 张" />
+
+      <view class="training-search">
+        <p3-icon name="search" size="20" tone="muted" />
+        <input
+          class="training-search__input"
+          type="text"
+          confirm-type="search"
+          aria-label="搜索微卡关键词"
+          placeholder-class="p3-field__placeholder"
+          value="{{searchQuery}}"
+          placeholder="搜一搜微卡，如作业、停三秒、睡前"
+          bindinput="onSearchInput"
+        />
+        <button wx:if="{{searchQuery}}" class="training-search__clear" bindtap="clearSearch">清除</button>
+      </view>
+
+      <scroll-view scroll-x enable-flex enhanced show-scrollbar="{{false}}" class="training-cluster-scroll" aria-label="按日常画面筛选微卡">
+        <view class="training-cluster-row" role="tablist">
+          <button
+            wx:for="{{clusterTabs}}"
+            wx:key="id"
+            class="training-cluster-tab {{selectedClusterId === item.id ? 'training-cluster-tab--active' : ''}}"
+            role="tab"
+            aria-selected="{{selectedClusterId === item.id}}"
+            data-id="{{item.id}}"
+            bindtap="selectCluster"
+          >{{item.label}}</button>
+        </view>
+      </scroll-view>
+
+      <view wx:if="{{!cardsLoading && !cardsError && visibleCards.length}}" class="p3-group training-card-list" role="list">
+        <button
+          wx:for="{{visibleCards}}"
+          wx:key="id"
+          class="training-card-row {{index > 0 ? 'training-card-row--divided' : ''}}"
+          role="listitem"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          bindtap="openMicroCard"
+        >
+          <view class="training-card-row__badge">
+            <p3-icon name="leaf" size="20" tone="primary" />
+          </view>
+          <view class="training-card-row__copy">
+            <text class="training-card-row__title">{{item.title}}</text>
+            <text wx:if="{{item.purpose}}" class="training-card-row__desc">{{item.purpose}}</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
+      </view>
+      <view wx:elif="{{!cardsLoading && !cardsError}}" class="training-empty-note">当前条件暂无匹配微卡，可清除搜索词或切回“全部”看看。</view>
+
+      <button
+        wx:if="{{!cardsLoading && !cardsError && filteredTotalCount > 4}}"
+        class="training-expand-btn"
+        aria-expanded="{{microCardsExpanded}}"
+        bindtap="toggleExpandCards"
+      >{{microCardsExpanded ? '收起部分微卡' : '展开全部 ' + filteredTotalCount + ' 张微卡'}}</button>
+    </view>
+
+    <!-- 按阶段分类浏览 -->
     <view wx:if="{{libraryStages.length}}" class="training-section">
       <button
         class="training-library-toggle"
@@ -218,6 +196,6 @@
       </block>
     </view>
 
-    <text class="p3-footnote">练习建议只用于家庭日常自我观察与自助练习，不替代医学诊断或心理治疗。</text>
+    <text class="p3-footnote training-footnote">练习建议只用于家庭日常自我观察与自助练习，不替代医学诊断或心理治疗。</text>
   </view>
 </view>

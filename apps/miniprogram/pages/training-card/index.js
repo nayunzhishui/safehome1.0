@@ -37,6 +37,13 @@ const {
   saveExperimentLogActual,
   loadPieSnapshots,
   savePieSnapshot,
+  replacePieSnapshots,
+  loadRefereeRewrites,
+  saveRefereeRewrite,
+  replaceRefereeRewrites,
+  loadCoolDownNotes,
+  saveCoolDownNote,
+  replaceCoolDownNotes,
 } = require("../../utils/perfectionismFlow");
 const {
   fetchWorkshopVideoUrl,
@@ -45,6 +52,14 @@ const {
 } = require("../../utils/companionGuides");
 
 const api = createSafeHomeApi();
+
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
 
 function safeDecode(raw) {
   if (!raw) return "";
@@ -230,6 +245,7 @@ Page({
     childStageOptions: CHILD_STAGE_OPTIONS,
     activeChildStage: initialStageProfile.id,
     activeStageProfile: initialStageProfile,
+    stageDrawerOpen: false,
     userEditedRefereeThought: false,
     userEditedFriendComfort: false,
     activeWorkshop: "referee", // referee | pie | experiment | up
@@ -259,7 +275,10 @@ Page({
     pieMode: "now", // now | ease
     nowSlices: cloneSlices(initialNowBalance.normalized),
     easeSlices: cloneSlices(initialNowBalance.normalized),
+    easePreviewSlices: cloneSlices(initialNowBalance.normalized),
     easeEdited: false,
+    pieEditorOpen: false,
+    pieEditorTab: "split",
     activeSlices: initialNowBalance.normalized,
     pulledSliceId: "mother",
     pulledSliceSummary: initialNowBalance.pulledSummary,
@@ -463,21 +482,32 @@ Page({
   },
 
   buildCurrentCloudPayload() {
-    const activeSlices = this.data.pieMode === "ease" ? this.data.easeSlices : this.data.nowSlices;
     const logs = loadPracticeLogs().slice(0, 10);
+    const pieSnapshots = loadPieSnapshots();
+    const refereeRewrites = loadRefereeRewrites();
+    const coolDownNotes = loadCoolDownNotes();
+    const repairRecords = this.data.selfKindText
+      ? [{ kind_reply: this.data.selfKindText, temp: this.data.upTemp }]
+      : [];
     return buildCloudStatePayload({
-      slices: activeSlices,
+      slices: this.data.nowSlices,
+      desiredSlices: this.data.easeSlices,
+      easeEdited: this.data.easeEdited,
+      pieSnapshots,
+      refereeRewrites,
+      coolDownNotes,
       refereeVolume: this.data.refereeVolume,
       worryScore: this.data.worryScore,
       afterWorrySet: this.data.afterWorrySet,
       afterWorryScore: this.data.afterWorryScore,
+      coolingTemp: this.data.activeWorkshop === "up" || coolDownNotes.length ? this.data.upTemp : undefined,
       imperfectionList: logs.map((item) => ({
         ...(item.kind === "experiment" ? item : {}),
         title: item.title || "",
         body: item.body || "",
         date: item.dateLabel || "",
       })),
-      repairRecords: this.data.selfKindText ? [{ kind_reply: this.data.selfKindText, temp: this.data.upTemp }] : [],
+      repairRecords,
     });
   },
 
@@ -501,7 +531,41 @@ Page({
           color: PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
         })));
         patch.nowSlices = hydrated;
-        if (!this.data.easeEdited) patch.easeSlices = cloneSlices(hydrated);
+        if (!this.data.easeEdited) {
+          patch.easeSlices = cloneSlices(hydrated);
+          patch.easePreviewSlices = cloneSlices(hydrated);
+        }
+      }
+      const desired = remote.desired_value_weights && typeof remote.desired_value_weights === "object"
+        ? remote.desired_value_weights
+        : null;
+      const desiredKeys = desired ? Object.keys(desired).filter((k) => Number(desired[k]) > 0) : [];
+      if (desiredKeys.length >= 2) {
+        const hydratedEase = normalizePieSlices(desiredKeys.map((label, idx) => ({
+          id: `cloud-ease-${idx}`,
+          label,
+          weight: Number(desired[label]) || 10,
+          pct: Number(desired[label]) || 10,
+          color: PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
+        })));
+        patch.easeSlices = hydratedEase;
+        patch.easePreviewSlices = hydratedEase;
+        patch.easeEdited = true;
+      }
+      if (Array.isArray(remote.pie_snapshots) && remote.pie_snapshots.length) {
+        patch.pieSnapshots = replacePieSnapshots([...loadPieSnapshots(), ...remote.pie_snapshots]);
+      }
+      if (Array.isArray(remote.referee_rewrites) && remote.referee_rewrites.length) {
+        const rewrites = replaceRefereeRewrites([...loadRefereeRewrites(), ...remote.referee_rewrites]);
+        if (!this.data.userEditedRefereeThought && rewrites[0] && rewrites[0].quote) {
+          patch.refereeThought = rewrites[0].quote;
+        }
+      }
+      if (Array.isArray(remote.cool_down_notes) && remote.cool_down_notes.length) {
+        const notes = replaceCoolDownNotes([...loadCoolDownNotes(), ...remote.cool_down_notes]);
+        if (notes[0] && !this.data.selfKindText && notes[0].self_kind) {
+          patch.selfKindText = notes[0].self_kind;
+        }
       }
       if (remote.judge_scales && typeof remote.judge_scales.volume === "number") {
         const vol = Math.max(0, Math.min(10, Math.round(remote.judge_scales.volume)));
@@ -698,7 +762,26 @@ Page({
     this.loadCards(this.data.tags, this.data.cardIds);
   },
 
-  /* ---------- 孩子学段切换（全年龄段家庭典型情境与微瑕备选） ---------- */
+  /* ---------- 孩子学段抽屉与切换 ---------- */
+  noop() {},
+
+  openStageDrawer() {
+    this.setData({ stageDrawerOpen: true });
+  },
+
+  closeStageDrawer() {
+    this.setData({ stageDrawerOpen: false });
+  },
+
+  openPhraseFlipTool() {
+    navigateSafe("/pages/hot-topics/index?tab=phrases");
+  },
+
+  applyStageThoughtAndClose() {
+    this.applyStageThoughtExample();
+    this.setData({ stageDrawerOpen: false });
+  },
+
   selectChildStage(event) {
     const stageId = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.stage) || "all";
     const profile = saveChildStage(stageId);
@@ -773,6 +856,13 @@ Page({
   toggleThoughtEditor() {
     if (this.data.editingThought) {
       saveLatestThought(this.data.refereeThought);
+      saveRefereeRewrite({
+        quote: this.data.refereeThought,
+        volume: this.data.refereeVolume,
+        reply: this.data.refereeKindReply,
+        note: this.data.refereeNote,
+      });
+      this.schedulePerfectionismSync();
     }
     this.setData({ editingThought: !this.data.editingThought });
   },
@@ -823,6 +913,7 @@ Page({
 
   onRefereeVolumeChange(event) {
     const vol = Math.max(0, Math.min(10, Math.round(Number(event.detail.value) || 0)));
+    if (vol !== this.data.refereeVolume) vibrateLight();
     this.setData({
       refereeVolume: vol,
       refereeDialDeg: refereeVolumeToDeg(vol),
@@ -833,6 +924,7 @@ Page({
 
   setRefereeDialValue(event) {
     const vol = Math.max(0, Math.min(10, Math.round(Number(event.currentTarget.dataset.value) || 0)));
+    vibrateLight();
     this.setData({
       thoughtExternalized: true,
       refereeVolume: vol,
@@ -843,6 +935,7 @@ Page({
   },
 
   tuneRefereeToThree() {
+    vibrateLight();
     this.setData({
       thoughtExternalized: true,
       refereeVolume: 3,
@@ -896,6 +989,7 @@ Page({
     this.pieGeoms = computePieAngles(finalBal.normalized);
     this.setData({
       activeSlices: finalBal.normalized,
+      easePreviewSlices: easeBal.normalized,
       pulledSliceId: pulledId,
       pulledSliceSummary: finalBal.pulledSummary,
       pieNowSummary: nowBal.compactSummary,
@@ -904,6 +998,29 @@ Page({
         : "切换后将从当前分配开始微调",
     }, () => {
       this.ensurePieCanvas2D(() => this.drawPieCanvas());
+    });
+  },
+
+  togglePieEditor(event) {
+    const tab = event.currentTarget.dataset.tab === "merge" ? "merge" : "split";
+    const closing = this.data.pieEditorOpen && this.data.pieEditorTab === tab;
+    this.setData({
+      pieEditorOpen: !closing,
+      pieEditorTab: tab,
+      mergeMode: !closing && tab === "merge",
+      mergeSelectedIds: [],
+      mergeSelectedMap: {},
+      mergeCustomLabel: "",
+    });
+  },
+
+  closePieEditor() {
+    this.setData({
+      pieEditorOpen: false,
+      mergeMode: false,
+      mergeSelectedIds: [],
+      mergeSelectedMap: {},
+      mergeCustomLabel: "",
     });
   },
 
@@ -1006,7 +1123,12 @@ Page({
       const theta = Math.atan2(pt.y - this.pieDrag.center, pt.x - this.pieDrag.center);
       const isEase = this.data.pieMode === "ease";
       const key = isEase ? "easeSlices" : "nowSlices";
-      const nextSlices = dragPieBoundary(this.data[key] || this.data.activeSlices, this.pieDrag.boundaryIndex, theta, PIE_MIN_SLICE_PCT);
+      const prevSlices = this.data[key] || this.data.activeSlices || [];
+      const nextSlices = dragPieBoundary(prevSlices, this.pieDrag.boundaryIndex, theta, PIE_MIN_SLICE_PCT);
+      const leftIdx = this.pieDrag.boundaryIndex % Math.max(1, nextSlices.length);
+      const prevBucket = prevSlices[leftIdx] ? Math.floor(Number(prevSlices[leftIdx].pct) / 5) : -1;
+      const nextBucket = nextSlices[leftIdx] ? Math.floor(Number(nextSlices[leftIdx].pct) / 5) : -1;
+      if (prevBucket !== nextBucket) vibrateLight();
       this.pieDrag.moved = true;
       this.pieGeoms = computePieAngles(nextSlices);
       const patch = {
@@ -1014,7 +1136,12 @@ Page({
         activeSlices: nextSlices,
         pulledSliceId: "",
       };
-      if (isEase) patch.easeEdited = true;
+      if (isEase) {
+        patch.easeEdited = true;
+        patch.easePreviewSlices = nextSlices;
+      } else if (!this.data.easeEdited) {
+        patch.easePreviewSlices = nextSlices;
+      }
       this.setData(patch, () => {
         this.drawPieCanvas("", null, this.pieDrag ? this.pieDrag.boundaryIndex : -1);
       });
@@ -1121,6 +1248,7 @@ Page({
     const key = isEase ? "easeSlices" : "nowSlices";
     const current = (this.data[key] || []).find((item) => item.id === id);
     if (!current) return;
+    vibrateLight();
     const targetPct = Math.max(PIE_MIN_SLICE_PCT, Math.min(95, Number(current.pct) + delta));
     const nextSlices = updatePieSlicePercent(this.data[key] || [], id, targetPct);
     const patch = { [key]: nextSlices };
@@ -1136,6 +1264,10 @@ Page({
     const targetPct = Math.max(PIE_MIN_SLICE_PCT, Math.min(95, Math.round(Number(event.detail.value) || PIE_MIN_SLICE_PCT)));
     const isEase = this.data.pieMode === "ease";
     const key = isEase ? "easeSlices" : "nowSlices";
+    const prev = (this.data[key] || []).find((item) => item.id === id);
+    if (prev && Math.floor(Number(prev.pct) / 5) !== Math.floor(targetPct / 5)) {
+      vibrateLight();
+    }
     const nextSlices = updatePieSlicePercent(this.data[key] || [], id, targetPct);
     const patch = { [key]: nextSlices };
     if (isEase) patch.easeEdited = true;
@@ -1251,6 +1383,7 @@ Page({
     const patch = {
       [key]: result.slices,
       pulledSliceId: result.mergedId,
+      pieEditorOpen: false,
       mergeMode: false,
       mergeSelectedIds: [],
       mergeSelectedMap: {},
@@ -1341,7 +1474,11 @@ Page({
   onUpTempChange(event) {
     const val = Number(event.detail.value);
     const shouldGround = val >= 8;
-    if (!shouldGround) this.stopGroundingTimer();
+    if (shouldGround) {
+      this.stopBreathTimer();
+    } else {
+      this.stopGroundingTimer();
+    }
     this.setData({
       upTemp: val,
       groundingActive: shouldGround,
@@ -1514,6 +1651,12 @@ Page({
         behavior: chosen.label,
         saveLocal: () => {
           saveLatestThought(this.data.refereeThought);
+          saveRefereeRewrite({
+            quote: this.data.refereeThought,
+            volume: this.data.refereeVolume,
+            reply: this.data.refereeKindReply,
+            note: this.data.refereeNote,
+          });
           appendPracticeLog({
             title: chosen.label,
             body: `${chosen.worry} 音量从 ${this.data.refereeInitialVolume} 调到 ${this.data.refereeVolume}。`,
@@ -1594,6 +1737,32 @@ Page({
       };
     }
     const parts = (this.data.selectedBodyParts || []).join("、");
+    if (this.data.groundingActive) {
+      const groundingSummary = `情绪到 ${this.data.upTemp}/10${parts ? `（${parts}）` : ""}，先完成 1 分钟着陆降温。`;
+      return {
+        text: groundingSummary,
+        hasUserFreeText: false,
+        scene: stageScene,
+        intensity: this.data.upTemp,
+        thought: groundingSummary,
+        behavior: "先着陆降温 1 分钟",
+        saveLocal: () => {
+          saveCoolDownNote({
+            temp: this.data.upTemp,
+            body_parts: this.data.selectedBodyParts || [],
+            friend_text: "",
+            self_notice: groundingSummary,
+            self_common: "",
+            self_kind: "先照顾身体稳下来，再慢慢处理后面的事。",
+            note: "1 分钟着陆降温",
+          });
+          appendPracticeLog({
+            title: "先着陆降温 1 分钟",
+            body: groundingSummary,
+          });
+        },
+      };
+    }
     const text = [this.data.selfNoticeText, this.data.selfKindText, this.data.friendComfortText]
       .map((s) => String(s || "").trim())
       .filter(Boolean)
@@ -1606,6 +1775,14 @@ Page({
       thought: this.data.selfNoticeText,
       behavior: this.data.selfKindText || this.data.friendComfortText,
       saveLocal: () => {
+        saveCoolDownNote({
+          temp: this.data.upTemp,
+          body_parts: this.data.selectedBodyParts || [],
+          friend_text: this.data.friendComfortText,
+          self_notice: this.data.selfNoticeText,
+          self_common: this.data.selfCommonText,
+          self_kind: this.data.selfKindText || this.data.friendComfortText,
+        });
         appendPracticeLog({
           title: "先降温，再对自己说",
           body: `温度 ${this.data.upTemp}/10${parts ? `（${parts}）` : ""}。对自己说：${this.data.selfKindText || this.data.friendComfortText}`,

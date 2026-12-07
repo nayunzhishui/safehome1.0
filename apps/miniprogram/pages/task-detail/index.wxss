@@ -1,8 +1,9 @@
-/* 练习（Figma 655:1784）：概览卡 → 练习步骤（节号竖轨）→ 示例话术 → 练习后记录 → 说明 → 操作。 */
+/* 练卡详情主舞台：外卡 28rpx / 内块 16rpx 同心圆角、零 border-left、Things 3 可勾选清单、三色话术卡 + 复制。
+   严守零裸色、零渐变字面量、最小 26rpx、最高字重 600、触区 >= 88rpx。 */
 .task-page {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-section);
+  gap: 44rpx;
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
@@ -13,6 +14,17 @@
 
 .task-overview {
   gap: var(--p3-stack);
+  border-radius: var(--p3-radius-sheet);
+}
+
+.task-overview__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.task-overview__title {
+  font-family: var(--p3-font-serif-open);
 }
 
 .task-facts {
@@ -29,19 +41,26 @@
   min-width: 0;
 }
 
+.task-fact__num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 同心内块：外卡 28rpx / 内块 16rpx */
 .task-goal {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-soft);
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
 }
 
 .task-goal__label {
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
+  font-weight: 500;
 }
 
 .task-goal__text {
@@ -51,99 +70,22 @@
   font-weight: 500;
 }
 
-.task-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-stack);
-}
-
-/* 步骤：22px 节号（第一步实心青瓷，其余浅底）+ 2px 竖线（22% 青瓷）连到下一步 */
-.task-steps {
-  display: flex;
-  flex-direction: column;
-}
-
-.task-step {
-  display: flex;
-  align-items: stretch;
-  gap: var(--p3-stack);
-}
-
-.task-step--linked {
-  padding-bottom: 28rpx;
-}
-
-.task-step__rail {
-  display: flex;
-  flex: 0 0 48rpx;
-  flex-direction: column;
-  align-items: center;
-  gap: 8rpx;
-}
-
-.task-step__number {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 48rpx;
-  height: 44rpx;
-  border-radius: 14rpx;
-  background: var(--p3-soft);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 40rpx;
-}
-
-.task-step__number--first {
-  background: var(--p3-primary);
-  color: var(--p3-surface);
-}
-
-.task-step__line {
-  flex: 1 0 0;
-  width: 4rpx;
-  min-height: 0;
-  background: var(--p3-primary);
-  opacity: 0.22;
-}
-
-.task-step__text {
-  flex: 1 0 0;
-  min-width: 0;
-  color: var(--p3-ink);
-  font-size: 30rpx;
-  line-height: 52rpx;
-}
-
-.task-quote {
-  padding-left: 28rpx;
-  border-left: 4rpx solid var(--p3-primary);
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-}
-
-.task-quote--hot {
-  border-left-color: var(--p3-warm-ink);
-}
-
-.task-quote__label {
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 38rpx;
-}
-
+/* 15 秒应急锚点（零 border-left，同心 16rpx 暖杏微底 + 交互呼吸倒计时） */
 .task-anchor {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 14rpx;
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-paper);
-  border-left: 4rpx solid var(--p3-warm-ink);
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-warm-line);
+  background: var(--p3-warm-paper);
+}
+
+.task-anchor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
 }
 
 .task-anchor__label {
@@ -153,35 +95,267 @@
   font-weight: 500;
 }
 
+.task-anchor__timer-num {
+  color: var(--p3-warm-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .task-anchor__text {
   color: var(--p3-ink);
   font-size: 30rpx;
   line-height: 48rpx;
 }
 
-.task-ifthen {
+.task-anchor__bar {
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
-  padding-top: 16rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  gap: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid var(--p3-warm-line);
 }
 
-.task-planb {
+.task-anchor__phase {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.task-anchor__pulse {
+  width: 20rpx;
+  height: 20rpx;
+  flex: 0 0 auto;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-warm-line);
+  transition: transform 0.6s ease, background-color 0.4s ease;
+}
+
+.task-anchor__pulse--active {
+  background: var(--p3-primary);
+  transform: scale(1.22);
+}
+
+.task-anchor__phase-text {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.task-anchor__controls {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.task-anchor__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 28rpx;
+  border: 2rpx solid var(--p3-primary);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.task-anchor__btn--running {
+  background: var(--p3-primary);
+  color: var(--p3-on-primary);
+}
+
+.task-anchor__reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  background: transparent;
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.task-ifthen-card {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
-  border-left: 4rpx solid var(--p3-muted);
 }
 
-.task-planb__label {
-  color: var(--p3-ink);
+.task-ifthen-card__label {
+  color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
+}
+
+.task-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+}
+
+/* Things 3 风格可勾选轻弹清单 */
+.task-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.task-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100rpx;
+  margin: 0;
+  padding: 24rpx 26rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-surface);
+  text-align: left;
+  transition: background-color 0.14s ease-out, border-color 0.14s ease-out;
+}
+
+.task-check-row--done {
+  border-color: var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
+}
+
+.task-check-row__circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 44rpx;
+  height: 44rpx;
+  margin-top: 4rpx;
+  border: 3rpx solid var(--p3-control);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  transition: transform 0.12s ease-out, background-color 0.12s ease-out, border-color 0.12s ease-out;
+}
+
+.task-check-row__circle--done {
+  border-color: var(--p3-primary);
+  background: var(--p3-primary);
+  transform: scale(1.06);
+}
+
+.task-check-row__tick {
+  width: 26rpx;
+  height: 26rpx;
+}
+
+.task-check-row__text {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 50rpx;
+  white-space: normal;
+}
+
+.task-check-row__text--done {
+  color: var(--p3-muted);
+  text-decoration: line-through;
+}
+
+/* 三色话术引文卡（暖米纸止损 / 柔青协商 / 柔灰退路，零 border-left） */
+.task-speech {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding: 22rpx 26rpx 26rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.task-speech--hot {
+  background: var(--p3-warm-paper);
+  border-color: var(--p3-warm-line);
+}
+
+.task-speech--calm {
+  background: var(--p3-celadon-tint);
+  border-color: var(--p3-celadon-ring);
+}
+
+.task-speech--planb {
+  background: var(--p3-neutral-soft);
+  border-color: var(--p3-neutral-line);
+}
+
+.task-speech__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.task-speech__label {
+  flex: 1 0 0;
+  min-width: 0;
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.task-speech__label--hot {
+  color: var(--p3-warm-ink);
+}
+
+.task-speech__label--calm {
+  color: var(--p3-primary);
+}
+
+.task-speech__label--planb {
+  color: var(--p3-ink);
+}
+
+.task-speech__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.task-speech__planb-body {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+.task-record-card {
+  gap: var(--p3-stack);
+  border-radius: var(--p3-radius-sheet);
 }
 
 .task-theory {
@@ -215,6 +389,7 @@
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
 }
 
 .task-theory__body {
@@ -232,6 +407,7 @@
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .task-actions {
@@ -240,12 +416,10 @@
   gap: var(--p3-stack);
 }
 
-.task-actions__row {
-  display: flex;
-  gap: var(--p3-stack);
-}
-
-.task-actions__quiet {
-  flex: 1 0 0;
-  min-width: 0;
+@media (prefers-reduced-motion: reduce) {
+  .task-anchor__pulse,
+  .task-check-row,
+  .task-check-row__circle {
+    transition: none;
+  }
 }

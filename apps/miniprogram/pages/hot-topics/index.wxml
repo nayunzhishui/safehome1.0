@@ -43,7 +43,7 @@
     </button>
   </view>
 
-  <!-- 分栏零：养育完美主义专题入口（Figma 8vocq2yUvjQavYpaxGotPs · 717:15） -->
+  <!-- 分栏零：养育完美主义专题入口 -->
   <block wx:if="{{activeTab === 'topic'}}">
     <view class="pp-header">
       <text class="p3-meta">养育完美主义专题</text>
@@ -116,16 +116,27 @@
     bind:action="loadLibrary"
   />
 
-  <!-- 分栏一：64 张知识卡（7 簇单行筛选 + 独立单栏精读视图 + 页底折叠研究依据） -->
+  <!-- 分栏一：64 张知识卡（关键词搜索 + 2 列轻量水彩封面画册 + 独立精读 + 收藏/连读 + 页底折叠研究依据） -->
   <block wx:elif="{{activeTab === 'cards'}}">
     <block wx:if="{{cardReaderOpen && selectedCard}}">
       <view class="reader-topbar">
-        <button class="reader-back-btn" bindtap="closeCardReader">返回知识卡列表</button>
+        <button class="reader-back-btn" bindtap="closeCardReader">返回画册列表</button>
+        <button
+          class="reader-save-btn {{currentCardSaved ? 'reader-save-btn--saved' : ''}}"
+          aria-pressed="{{currentCardSaved}}"
+          bindtap="toggleSaveCurrentCard"
+        >
+          <p3-icon wx:if="{{currentCardSaved}}" name="check" size="18" tone="primary" />
+          <text>{{currentCardSaved ? '已收藏' : '收藏本卡'}}</text>
+        </button>
       </view>
 
       <view class="p3-card topic-breakdown reader-card">
         <view class="sheet-head">
-          <text class="reader-scene-tag">{{selectedCard.scene}}</text>
+          <view class="reader-meta-row">
+            <text class="reader-scene-tag">{{selectedCard.scene}}</text>
+            <text class="reader-progress-text">{{currentCardPositionText}}</text>
+          </view>
           <text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedCard.title}}</text>
         </view>
 
@@ -220,43 +231,102 @@
           </view>
         </view>
       </view>
+
+      <!-- 上一篇 / 下一篇连读导航 -->
+      <view wx:if="{{visibleCards.length > 1}}" class="reader-nav" role="navigation" aria-label="知识卡连读切换">
+        <button
+          class="reader-nav__btn {{!hasPrevCard ? 'reader-nav__btn--disabled' : ''}}"
+          disabled="{{!hasPrevCard}}"
+          bindtap="openPrevCard"
+        >
+          <text class="reader-nav__kicker">上一篇</text>
+          <text class="reader-nav__title">{{prevCardTitle || '已是第一篇'}}</text>
+        </button>
+        <button
+          class="reader-nav__btn reader-nav__btn--next {{!hasNextCard ? 'reader-nav__btn--disabled' : ''}}"
+          disabled="{{!hasNextCard}}"
+          bindtap="openNextCard"
+        >
+          <text class="reader-nav__kicker">下一篇</text>
+          <text class="reader-nav__title">{{nextCardTitle || '已是最后一篇'}}</text>
+        </button>
+      </view>
     </block>
 
     <block wx:else>
-      <scroll-view class="topic-tags" scroll-x enable-flex enhanced show-scrollbar="{{false}}" aria-label="按七大常见画面筛选知识卡">
+      <view class="cards-search-bar">
+        <view class="cards-search">
+          <p3-icon name="search" size="20" tone="muted" />
+          <input
+            class="cards-search__input"
+            type="text"
+            confirm-type="search"
+            aria-label="搜索家长知识卡关键词"
+            placeholder-class="p3-field__placeholder"
+            value="{{cardSearchQuery}}"
+            placeholder="搜关键词，如磨蹭、顶嘴、手机、发火"
+            bindinput="onCardSearchInput"
+          />
+          <button wx:if="{{cardSearchQuery}}" class="cards-search__clear" bindtap="clearCardSearch">清除</button>
+        </view>
+      </view>
+
+      <scroll-view class="topic-tags" scroll-x enable-flex enhanced show-scrollbar="{{false}}" aria-label="按常见画面筛选知识卡">
         <view class="topic-tags__row" role="tablist">
           <button
             wx:for="{{clusterTabs}}"
             wx:key="id"
-            class="topic-cluster-tab {{activeClusterId === item.id ? 'topic-cluster-tab--active' : ''}}"
+            class="topic-cluster-tab {{activeClusterId === item.id && !savedCardsOnly ? 'topic-cluster-tab--active' : ''}}"
             role="tab"
-            aria-selected="{{activeClusterId === item.id}}"
+            aria-selected="{{activeClusterId === item.id && !savedCardsOnly}}"
             data-cluster-id="{{item.id}}"
             bindtap="selectClusterFilter"
           >{{item.label}}</button>
+          <button
+            wx:if="{{savedCardIds.length > 0}}"
+            class="topic-cluster-tab {{savedCardsOnly ? 'topic-cluster-tab--active' : ''}}"
+            role="tab"
+            aria-selected="{{savedCardsOnly}}"
+            bindtap="toggleSavedCardsOnly"
+          >已收藏（{{savedCardIds.length}}）</button>
         </view>
       </scroll-view>
 
       <view wx:if="{{visibleCards.length}}" class="topic-section">
-        <p3-section-header title="家长知识卡" subtitle="共 {{visibleCards.length}} 篇" />
-        <view class="p3-group p3-group--course">
+        <p3-section-header title="家长知识卡画册" subtitle="共 {{visibleCards.length}} 篇{{readCardIds.length ? ' / 已读 ' + readCardIds.length + ' 篇' : ''}}" />
+        <view class="cards-gallery" role="list">
           <button
             wx:for="{{visibleCards}}"
             wx:key="id"
-            class="topic-row"
+            class="gallery-card"
+            role="listitem"
             data-id="{{item.id}}"
             bindtap="selectCard"
           >
-            <p3-course-row
-              title="{{item.title}}"
-              scene="{{item.scene}}"
-              meta="{{item.categoryDisplay}}"
-              show-divider="{{index < visibleCards.length - 1}}"
-            />
+            <view class="gallery-card__cover gallery-card__cover--{{item.coverTone}}">
+              <image
+                class="gallery-card__art"
+                src="{{item.coverArt}}"
+                mode="aspectFit"
+                aria-hidden="true"
+              />
+              <view class="gallery-card__top">
+                <text class="gallery-card__scene">{{item.scene}}</text>
+                <text wx:if="{{savedCardMap[item.id]}}" class="gallery-card__mark gallery-card__mark--saved">已藏</text>
+                <text wx:elif="{{readCardMap[item.id]}}" class="gallery-card__mark">已读</text>
+              </view>
+            </view>
+            <view class="gallery-card__body">
+              <text class="gallery-card__title">{{item.title}}</text>
+              <view class="gallery-card__foot">
+                <text class="gallery-card__meta">{{item.categoryDisplay}}</text>
+                <p3-icon name="chevron-right" size="18" tone="muted" />
+              </view>
+            </view>
           </button>
         </view>
       </view>
-      <page-state wx:else kind="empty" title="该画面下暂无知识卡" description="可切换到“全部”浏览全部家长知识卡。" />
+      <page-state wx:else kind="empty" title="没有找到匹配的知识卡" description="可以换个关键词，或切回“全部”浏览全部 64 篇家长知识卡。" />
     </block>
   </block>
 
@@ -340,7 +410,7 @@
     <next-step-card wx:if="{{nextSteps.length}}" items="{{nextSteps}}" />
   </block>
 
-  <!-- 分栏三：说法速查（青瓷米纸呼吸感重排 · 10 场景 186 句 · 48 组换法 · 60 条去识别化家长原声） -->
+  <!-- 分栏三：说法速查与急话换法翻卡 -->
   <block wx:else>
     <scroll-view class="topic-tags" scroll-x enhanced show-scrollbar="{{false}}" aria-label="说法场景筛选">
       <view class="topic-tags__row">
@@ -367,7 +437,7 @@
       </view>
     </view>
 
-    <!-- 卡 1：急话换法翻卡（正面急躁脱口版 · 点卡片翻转至稳住重说版） -->
+    <!-- 卡 1：急话换法翻卡（正面急躁脱口版 / 点卡片翻转至稳住重说版） -->
     <view wx:if="{{currentSwap}}" class="p3-card phrase-card">
       <view class="sheet-row-head">
         <view class="phrase-card__title-row">
@@ -413,20 +483,30 @@
         <text class="swap-caption__text">{{swapSubtitle}}</text>
       </view>
 
-      <view class="phrase-card__foot">
-        <button wx:if="{{sceneSwaps.length > 1}}" class="phrase-pill-btn" bindtap="nextSwap">换一组说法</button>
-        <button class="sheet-inline-link" bindtap="toggleSwapReadAlong">{{swapSpeaking ? '停止跟读' : (currentSwap.audio_url ? '听音跟读' : '字幕跟读')}}</button>
-        <button class="sheet-inline-link" bindtap="saveCurrentSwapTonight">{{currentSwapSaved ? '已收藏今晚试' : '收藏今晚试一句'}}</button>
-        <button
-          wx:if="{{currentSwap.card_ids && currentSwap.card_ids.length}}"
-          class="sheet-inline-link"
-          data-card-id="{{currentSwap.card_ids[0]}}"
-          bindtap="openCardById"
-        >
-          <text>对应练习</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
-        </button>
-        <button wx:if="{{currentSwap.isCustom}}" class="custom-swap-delete" bindtap="deleteCurrentCustomSwap">删除这张自建卡</button>
+      <!-- 底栏拆为主操作行 + 辅助轻行 + 发丝线置底「对应练习」 -->
+      <view class="swap-foot">
+        <view class="swap-foot-primary">
+          <button wx:if="{{sceneSwaps.length > 1}}" class="phrase-pill-btn swap-foot-primary__btn" bindtap="nextSwap">换一组说法</button>
+          <button
+            class="phrase-pill-btn swap-foot-primary__btn {{currentSwapSaved ? 'phrase-pill-btn--saved' : ''}}"
+            aria-pressed="{{currentSwapSaved}}"
+            bindtap="saveCurrentSwapTonight"
+          >{{currentSwapSaved ? '已收藏今晚试' : '收藏今晚试一句'}}</button>
+        </view>
+        <view class="swap-foot-secondary">
+          <button class="sheet-inline-link" bindtap="toggleSwapReadAlong">{{swapSpeaking ? '停止跟读' : (currentSwap.audio_url ? '听音跟读' : '字幕跟读')}}</button>
+          <button wx:if="{{currentSwap.isCustom}}" class="custom-swap-delete" bindtap="deleteCurrentCustomSwap">删除这张自建卡</button>
+        </view>
+        <view wx:if="{{currentSwap.card_ids && currentSwap.card_ids.length}}" class="swap-foot-practice">
+          <button
+            class="swap-foot-practice__btn"
+            data-card-id="{{currentSwap.card_ids[0]}}"
+            bindtap="openCardById"
+          >
+            <text>对应练习</text>
+            <p3-icon name="chevron-right" size="18" tone="muted" />
+          </button>
+        </view>
       </view>
     </view>
 
@@ -446,12 +526,12 @@
         </view>
         <label class="custom-swap-label" for="custom-better-phrase">想换成的温和说法</label>
         <textarea id="custom-better-phrase" class="custom-swap-input" value="{{customBetterPhrase}}" maxlength="120" auto-height="{{true}}" placeholder="写下你愿意试着说的那一句" bindinput="onCustomBetterPhraseInput" />
-        <text class="phrase-card__sub">只保存在当前账号的本机，最多保留最近 20 张。</text>
+        <text class="phrase-card__sub">已登录时自动保存并与网页互通，游客暂存本机，最多保留最近 20 张。</text>
         <button class="custom-swap-generate" bindtap="generateCustomSwap">生成我的翻卡</button>
       </view>
     </view>
 
-    <!-- 卡 2：孩子顶嘴或冷脸时，顺手接住（对话双层柔垫） -->
+    <!-- 卡 2：孩子顶嘴或冷脸时，顺手接住 -->
     <view wx:if="{{currentSceneMeta && currentSceneMeta.reply_guides && currentSceneMeta.reply_guides.length}}" class="p3-card phrase-card">
       <view class="phrase-card__head-stack">
         <text class="phrase-card__title">孩子顶嘴或冷脸时，顺手接住</text>
@@ -471,7 +551,7 @@
       </view>
     </view>
 
-    <!-- 卡 3：顺口温和说法（分组轻筛 + 点击复制 + 舒展折叠） -->
+    <!-- 卡 3：顺口温和说法 -->
     <view wx:if="{{visibleScenePhrases.length}}" class="p3-card phrase-card">
       <view class="sheet-row-head">
         <text class="phrase-card__title">顺口温和说法</text>
@@ -538,13 +618,7 @@
     </view>
   </block>
 
-  <block wx:if="{{activeTab !== 'topic'}}">
-    <view class="p3-notice">
-      <text class="p3-notice__body">{{(activeTab === 'phrases' && phraseBoundary) || boundaryNotice || '这些内容只用于自我观察和陪伴练习，不用于判断孩子、家长或家庭关系。如果出现紧急安全风险，请优先寻求现实支持和专业帮助。'}}</text>
-    </view>
-
-    <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
-  </block>
+  <text wx:if="{{activeTab !== 'topic'}}" class="p3-footnote hot-topics-footnote">{{(activeTab === 'phrases' && phraseBoundary) || boundaryNotice || '这些内容只用于自我观察和陪伴练习，不替代医学诊断或心理治疗。'}}</text>
 
   <canvas
     type="2d"

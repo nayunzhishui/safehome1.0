@@ -10,76 +10,72 @@
     <text class="p3-notice__body">以下为你展示已审校开放的常规小练习，按自己舒服的节奏挑选即可。</text>
   </view>
 
-  <!-- 松动完美四套可切换交互微练（青瓷米纸 · 细线描边 · 单实心主按钮） -->
+  <!-- 松动完美四套可切换交互微练（青瓷米纸 / 零 border-left / 3 档圆角） -->
   <block wx:if="{{perfectionismGuidedMode}}">
+    <!-- 页头：单行轻胶囊收折 400px 学段面板，首屏立省 300rpx+ -->
     <view class="pp-practice-header">
       <view class="pp-practice-header__top">
-        <text class="pp-practice-header__kicker">松动完美｜{{cohortLabel}}（约 {{guidedDuration}} 分钟）</text>
+        <text class="pp-practice-header__kicker">松动完美 | {{cohortLabel}}（约 {{guidedDuration}} 分钟）</text>
         <text wx:if="{{cloudSyncNote}}" class="pp-sync-note">{{cloudSyncNote}}</text>
       </view>
-      <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
-    </view>
-
-    <!-- 孩子学段轻量切换条（覆盖 0–18 岁全年龄段，实时切换典型情境与微瑕清单） -->
-    <view class="pp-stage-panel" role="region" aria-label="孩子学段切换与典型情境">
-      <view class="pp-stage-bar" role="tablist" aria-label="选择孩子所处学段">
+      <view class="pp-practice-header__title-row">
+        <text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? guidedTitle : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : '先降温，再对自己说'}}</text>
         <button
-          wx:for="{{childStageOptions}}"
-          wx:key="id"
-          class="pp-stage-pill {{activeChildStage === item.id ? 'pp-stage-pill--active' : ''}}"
-          role="tab"
-          aria-selected="{{activeChildStage === item.id}}"
-          data-stage="{{item.id}}"
-          bindtap="selectChildStage"
-        >{{item.shortLabel}}</button>
-      </view>
-      <view class="pp-stage-context">
-        <view class="pp-stage-context__head">
-          <text class="pp-stage-context__tag">{{activeStageProfile.label}}常见绷紧瞬间</text>
-          <button
-            wx:if="{{activeWorkshop === 'referee'}}"
-            class="pp-stage-context__apply"
-            bindtap="applyStageThoughtExample"
-          >代入裁判原话</button>
-        </view>
-        <text class="pp-stage-context__scene">{{activeStageProfile.triggerScene}}</text>
-        <view class="pp-stage-context__reframe">
-          <text class="pp-stage-context__reframe-label">换一句松动说法</text>
-          <text class="pp-stage-context__reframe-text">{{activeStageProfile.gentleReframe}}</text>
-        </view>
+          class="pp-stage-capsule"
+          aria-expanded="{{stageDrawerOpen}}"
+          aria-label="切换孩子学段，当前为{{activeStageProfile.shortLabel}}"
+          bindtap="openStageDrawer"
+        >
+          <text class="pp-stage-capsule__text">当前学段：{{activeStageProfile.shortLabel}}</text>
+          <p3-icon name="chevron-down" size="20" tone="muted" />
+        </button>
       </view>
     </view>
 
-    <!-- 四套微练分段切换 -->
-    <view class="p3-segment" role="tablist" aria-label="选择松动完美微练">
-      <button
-        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'referee' ? 'pp-seg-btn--active' : ''}}"
-        role="tab"
-        aria-selected="{{activeWorkshop === 'referee'}}"
-        data-workshop="referee"
-        bindtap="switchWorkshop"
-      >调小裁判</button>
-      <button
-        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'pie' ? 'pp-seg-btn--active' : ''}}"
-        role="tab"
-        aria-selected="{{activeWorkshop === 'pie'}}"
-        data-workshop="pie"
-        bindtap="switchWorkshop"
-      >价值饼图</button>
-      <button
-        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'experiment' ? 'pp-seg-btn--active' : ''}}"
-        role="tab"
-        aria-selected="{{activeWorkshop === 'experiment'}}"
-        data-workshop="experiment"
-        bindtap="switchWorkshop"
-      >微瑕实验</button>
-      <button
-        class="p3-segment__item pp-seg-btn {{activeWorkshop === 'up' ? 'pp-seg-btn--active' : ''}}"
-        role="tab"
-        aria-selected="{{activeWorkshop === 'up'}}"
-        data-workshop="up"
-        bindtap="switchWorkshop"
-      >先降温再写</button>
+    <!-- 工坊切换前置第一视觉位：精简短标（裁判 / 饼图 / 实验 / 降温） -->
+    <view class="pp-nav-block">
+      <view class="p3-segment" role="tablist" aria-label="选择松动完美微练">
+        <button
+          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'referee' ? 'pp-seg-btn--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeWorkshop === 'referee'}}"
+          data-workshop="referee"
+          bindtap="switchWorkshop"
+        >裁判</button>
+        <button
+          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'pie' ? 'pp-seg-btn--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeWorkshop === 'pie'}}"
+          data-workshop="pie"
+          bindtap="switchWorkshop"
+        >饼图</button>
+        <button
+          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'experiment' ? 'pp-seg-btn--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeWorkshop === 'experiment'}}"
+          data-workshop="experiment"
+          bindtap="switchWorkshop"
+        >实验</button>
+        <button
+          class="p3-segment__item pp-seg-btn {{activeWorkshop === 'up' ? 'pp-seg-btn--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeWorkshop === 'up'}}"
+          data-workshop="up"
+          bindtap="switchWorkshop"
+        >降温</button>
+      </view>
+
+      <!-- 5 工具互通轻条：直达气话换法翻卡与冷脸修复 -->
+      <button class="pp-tool-bridge" bindtap="openPhraseFlipTool">
+        <view class="pp-tool-bridge__left">
+          <p3-icon name="message" size="20" tone="primary" />
+          <text class="pp-tool-bridge__text">急话换法翻卡 / 冷脸修复</text>
+        </view>
+        <view class="pp-tool-bridge__right">
+          <text class="pp-tool-bridge__cta">去翻卡</text>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </view>
+      </button>
     </view>
 
     <button class="pp-guide-toggle pp-guide-strip-toggle" aria-expanded="{{guideStripExpanded}}" bindtap="toggleGuideStrip">
@@ -109,6 +105,7 @@
             <view class="pp-letter-quote__head">
               <text class="p3-meta">{{thoughtExternalized ? '已移入“内在裁判”区' : '刚才冒出来的话'}}</text>
               <view class="pp-letter-quote__tools">
+                <button class="pp-letter-quote__edit" bindtap="applyStageThoughtExample">代入例句</button>
                 <button class="pp-letter-quote__edit" bindtap="toggleRefereeSpeech">{{refereeSpeaking ? '停止朗读' : '温和听一遍'}}</button>
                 <button class="pp-letter-quote__edit" bindtap="toggleThoughtEditor">{{editingThought ? '完成' : '改写一句'}}</button>
               </view>
@@ -140,23 +137,30 @@
         </view>
 
         <view class="pp-practice-step pp-practice-step--spaced">
-          <safety-action-row marker="2" title="把音量拧小" text="把它当成一台收音机，从高音量慢慢拧到你听得下去的位置。" show-divider="{{false}}" />
+          <safety-action-row marker="2" title="把音量拧小" text="把它当成一台收音机，从震耳的高音量慢慢拧到听得下去的轻柔档位。" show-divider="{{false}}" />
           <view class="pp-volume">
             <view class="pp-volume__head">
               <text class="pp-volume__label">音量 {{refereeVolume * 10}}%（{{refereeVolume}} / 10）</text>
-              <button wx:if="{{refereeVolume > 3}}" class="pp-letter-quote__edit" bindtap="tuneRefereeToThree">调到 3 格</button>
+              <text class="pp-volume__pole">{{refereeVolume <= 3 ? '轻柔可听' : refereeVolume <= 6 ? '略有压迫' : '震耳刺耳'}}</text>
             </view>
             <view class="pp-dial" role="img" aria-label="裁判音量刻度盘，当前 {{refereeVolume}} 格，满格 10 格">
-              <view class="pp-dial__arc">
-                <view
-                  wx:for="{{refereeDialTicks}}"
-                  wx:key="value"
-                  class="pp-dial__tick {{item.major ? 'pp-dial__tick--major' : ''}} {{item.value <= refereeVolume ? 'pp-dial__tick--on' : ''}}"
-                  style="transform: rotate({{item.deg}}deg);"
-                ></view>
-                <view class="pp-dial__needle" style="transform: rotate({{refereeDialDeg}}deg);"></view>
-                <view class="pp-dial__hub">
-                  <text class="pp-dial__readout">{{refereeVolume * 10}}%</text>
+              <view class="pp-dial__stage">
+                <text class="pp-dial__scale-mid" aria-hidden="true">5</text>
+                <view class="pp-dial__arc">
+                  <view
+                    wx:for="{{refereeDialTicks}}"
+                    wx:key="value"
+                    class="pp-dial__tick {{item.major ? 'pp-dial__tick--major' : ''}} {{item.value <= refereeVolume ? 'pp-dial__tick--on' : ''}}"
+                    style="transform: rotate({{item.deg}}deg);"
+                  ></view>
+                  <view class="pp-dial__needle" style="transform: rotate({{refereeDialDeg}}deg);"></view>
+                  <view class="pp-dial__hub">
+                    <text class="pp-dial__readout">{{refereeVolume * 10}}%</text>
+                  </view>
+                </view>
+                <view class="pp-dial__poles" aria-hidden="true">
+                  <text class="pp-dial__pole-text">0 轻柔</text>
+                  <text class="pp-dial__pole-text">10 震耳</text>
                 </view>
               </view>
               <view class="pp-dial__notches" role="group" aria-label="快速选定裁判音量档位">
@@ -167,20 +171,14 @@
                   data-value="{{item}}"
                   aria-pressed="{{refereeVolume === item}}"
                   bindtap="setRefereeDialValue"
-                >{{item}} 格</button>
+                >{{item === 3 ? '3 格轻柔' : item + ' 格'}}</button>
               </view>
             </view>
-            <p3-intensity-slider min="0" max="10" value="{{refereeVolume}}" aria-label="把育儿裁判的音量调小" bind:change="onRefereeVolumeChange" />
+            <p3-intensity-slider min="0" max="10" value="{{refereeVolume}}" show-ticks="{{false}}" aria-label="把育儿裁判的音量调小" bind:change="onRefereeVolumeChange" />
           </view>
-          <view class="pp-spine">
-            <view class="pp-spine__rail" aria-hidden="true">
-              <view class="pp-spine__joint"></view>
-              <view class="pp-spine__line"></view>
-            </view>
-            <view class="pp-spine__copy">
-              <text class="pp-spine__label">换一句对自己说</text>
-              <text class="p3-body">{{refereeKindReply}}</text>
-            </view>
+          <view class="pp-reframe-note">
+            <text class="pp-reframe-note__label">换一句对自己说</text>
+            <text class="pp-reframe-note__text">{{refereeKindReply}}</text>
           </view>
         </view>
 
@@ -258,77 +256,89 @@
         <text class="p3-meta pp-pie-touch-hint">按住相邻扇区边界上的圆点拖动，可直接调整占比（总和恒为 100%）</text>
         <text wx:if="{{pulledSliceSummary}}" class="p3-body-compact">{{pulledSliceSummary}}</text>
 
-        <!-- 双态轻对照（无评分、无标准比例） -->
-        <view class="pp-pie-dual" role="region" aria-label="现在与想松动一点的双态对照">
+        <!-- 现在 vs 想松动 双态可视化迷你条形对比 -->
+        <view class="pp-pie-dual" role="region" aria-label="现在与想松动一点的双态对比">
           <view class="pp-pie-dual__row">
-            <text class="pp-pie-dual__tag">现在的分配</text>
+            <view class="pp-pie-dual__head">
+              <text class="pp-pie-dual__tag">现在的分配</text>
+            </view>
+            <view class="pp-pie-bar" aria-hidden="true">
+              <view
+                wx:for="{{nowSlices}}"
+                wx:key="id"
+                class="pp-pie-bar__seg"
+                style="width: {{item.pct}}%; background-color: {{item.color}};"
+              ></view>
+            </view>
             <text class="pp-pie-dual__text">{{pieNowSummary}}</text>
           </view>
           <view class="pp-pie-dual__row pp-pie-dual__row--divided">
-            <text class="pp-pie-dual__tag pp-pie-dual__tag--ease">想松动一点</text>
+            <view class="pp-pie-dual__head">
+              <text class="pp-pie-dual__tag pp-pie-dual__tag--ease">想松动一点</text>
+            </view>
+            <view class="pp-pie-bar" aria-hidden="true">
+              <view
+                wx:for="{{easePreviewSlices}}"
+                wx:key="id"
+                class="pp-pie-bar__seg"
+                style="width: {{item.pct}}%; background-color: {{item.color}};"
+              ></view>
+            </view>
             <text class="pp-pie-dual__text">{{pieEaseSummary}}</text>
           </view>
         </view>
 
-        <view class="pp-pie-list">
-          <view wx:for="{{activeSlices}}" wx:key="id" class="pp-pie-row">
-            <view class="pp-pie-row__head">
-              <text class="p3-item-title">{{item.label}} {{item.pct}}%</text>
-              <view class="pp-pie-row__tools">
-                <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="-5" aria-label="减少{{item.label}}百分之五" bindtap="stepPieSlicePercent">-5%</button>
-                <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="5" aria-label="增加{{item.label}}百分之五" bindtap="stepPieSlicePercent">+5%</button>
-                <button
-                  class="pp-letter-quote__edit"
-                  data-id="{{item.id}}"
-                  bindtap="togglePullPieSlice"
-                >{{pulledSliceId === item.id ? '放回' : '拉出'}}</button>
-              </view>
+        <!-- 编辑角色块（切开新一块 / 两块合并 收进可展开抽屉，压缩卡片长度） -->
+        <view class="pp-pie-editor-bar">
+          <button
+            class="pp-pie-editor-trigger {{pieEditorOpen && pieEditorTab === 'split' ? 'pp-pie-editor-trigger--on' : ''}}"
+            aria-expanded="{{pieEditorOpen && pieEditorTab === 'split'}}"
+            data-tab="split"
+            bindtap="togglePieEditor"
+          >+ 切开新一块</button>
+          <button
+            wx:if="{{activeSlices.length >= 2}}"
+            class="pp-pie-editor-trigger {{pieEditorOpen && pieEditorTab === 'merge' ? 'pp-pie-editor-trigger--on' : ''}}"
+            aria-expanded="{{pieEditorOpen && pieEditorTab === 'merge'}}"
+            data-tab="merge"
+            bindtap="togglePieEditor"
+          >合并两块</button>
+        </view>
+
+        <view wx:if="{{pieEditorOpen}}" class="pp-pie-editor-drawer">
+          <view wx:if="{{pieEditorTab === 'split'}}" class="pp-pie-add">
+            <view class="pp-pie-editor-head">
+              <text class="p3-meta">切开新一块（留回其他角色，总和保持 100%）</text>
+              <button class="pp-letter-quote__edit" bindtap="closePieEditor">收起</button>
             </view>
-            <p3-intensity-slider
-              min="5"
-              max="95"
-              value="{{item.pct}}"
-              aria-label="调整{{item.label}}占比百分比"
-              data-id="{{item.id}}"
-              bind:change="onPieSliceWeightChange"
-            />
+            <view class="pp-chip-wrap">
+              <button
+                wx:for="{{piePresetRoles}}"
+                wx:key="*this"
+                class="p3-chip"
+                data-role="{{item}}"
+                bindtap="addPieRoleSlice"
+              >+ {{item}}</button>
+            </view>
+            <view class="pp-pie-custom-row">
+              <input
+                class="p3-field__input pp-pie-custom-row__input"
+                aria-label="自定义一个新角色名称"
+                placeholder-class="p3-field__placeholder"
+                maxlength="12"
+                value="{{customRoleInput}}"
+                placeholder="或者自己写一个角色名"
+                bindinput="onCustomRoleInput"
+              />
+              <button class="p3-chip pp-pie-custom-row__btn" bindtap="addCustomPieRole">切开加入</button>
+            </view>
           </view>
-        </view>
 
-        <!-- 切开新一块 -->
-        <view class="pp-pie-add">
-          <text class="p3-meta">切开新一块（留回其他角色，总和保持 100%）</text>
-          <view class="pp-chip-wrap">
-            <button
-              wx:for="{{piePresetRoles}}"
-              wx:key="*this"
-              class="p3-chip"
-              data-role="{{item}}"
-              bindtap="addPieRoleSlice"
-            >+ {{item}}</button>
-          </view>
-          <view class="pp-pie-custom-row">
-            <input
-              class="p3-field__input pp-pie-custom-row__input"
-              aria-label="自定义一个新角色名称"
-              placeholder-class="p3-field__placeholder"
-              maxlength="12"
-              value="{{customRoleInput}}"
-              placeholder="或者自己写一个角色名"
-              bindinput="onCustomRoleInput"
-            />
-            <button class="p3-chip pp-pie-custom-row__btn" bindtap="addCustomPieRole">切开加入</button>
-          </view>
-        </view>
-
-        <!-- 两块合并（组合） -->
-        <view wx:if="{{activeSlices.length >= 2}}" class="pp-pie-merge">
-          <view class="pp-pie-merge__head">
-            <text class="p3-meta">两块合并（把相近的两块合为一块）</text>
-            <button class="pp-letter-quote__edit" bindtap="togglePieMergeMode">{{mergeMode ? '取消合并' : '合并两块'}}</button>
-          </view>
-          <block wx:if="{{mergeMode}}">
-            <text class="p3-body-compact">点选任意两块，给合并后的新块命名：</text>
+          <view wx:elif="{{activeSlices.length >= 2}}" class="pp-pie-merge">
+            <view class="pp-pie-editor-head">
+              <text class="p3-meta">点选任意两块合并为一块，可重新命名</text>
+              <button class="pp-letter-quote__edit" bindtap="closePieEditor">收起</button>
+            </view>
             <view class="pp-chip-wrap" role="group" aria-label="选择要合并的两块">
               <button
                 wx:for="{{activeSlices}}"
@@ -351,7 +361,36 @@
               />
               <button class="p3-btn p3-btn--secondary" bindtap="confirmMergePieSlices">合并为一块</button>
             </block>
-          </block>
+          </view>
+        </view>
+
+        <view class="pp-pie-list">
+          <view wx:for="{{activeSlices}}" wx:key="id" class="pp-pie-row">
+            <view class="pp-pie-row__head">
+              <view class="pp-pie-row__title">
+                <view class="pp-pie-row__dot" style="background-color: {{item.color}};" aria-hidden="true"></view>
+                <text class="p3-item-title pp-pie-row__name">{{item.label}} {{item.pct}}%</text>
+              </view>
+              <view class="pp-pie-row__tools">
+                <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="-5" aria-label="减少{{item.label}}百分之五" bindtap="stepPieSlicePercent">-5%</button>
+                <button class="pp-pie-step-btn" data-id="{{item.id}}" data-delta="5" aria-label="增加{{item.label}}百分之五" bindtap="stepPieSlicePercent">+5%</button>
+                <button
+                  class="pp-letter-quote__edit"
+                  data-id="{{item.id}}"
+                  bindtap="togglePullPieSlice"
+                >{{pulledSliceId === item.id ? '取消聚焦' : '聚焦查看'}}</button>
+              </view>
+            </view>
+            <p3-intensity-slider
+              min="5"
+              max="95"
+              value="{{item.pct}}"
+              show-ticks="{{false}}"
+              aria-label="调整{{item.label}}占比百分比"
+              data-id="{{item.id}}"
+              bind:change="onPieSliceWeightChange"
+            />
+          </view>
         </view>
 
         <textarea
@@ -360,7 +399,7 @@
           aria-label="写一句对这张饼图的观察"
           placeholder-class="p3-field__placeholder"
           value="{{pieNote}}"
-          placeholder="写一句你对这张饼图的观察，保存在本机"
+          placeholder="写一句你对这张饼图的观察，登录后自动云端保存"
           bindinput="onPieNoteInput"
         />
       </view>
@@ -417,7 +456,7 @@
             bindinput="onCustomSafeExpLabelInput"
           />
         </view>
-        <text wx:if="{{editingExperimentLogId}}" class="p3-body">正在补填已保存的实验，保存后更新原记录。</text>
+        <text wx:if="{{editingExperimentLogId}}" class="p3-body pp-editing-tip">正在回填已保存的实验，保存后会更新原记录。</text>
 
         <view class="pp-practice-step pp-practice-step--spaced">
           <safety-action-row marker="2" title="记下事前担心与事后感受" text="先如实记下此刻有多担心，做完后再回头补事后刻度。" show-divider="{{false}}" />
@@ -426,7 +465,10 @@
             <p3-intensity-slider min="0" max="10" value="{{worryScore}}" aria-label="事前有多担心会出事刻度" bind:change="onWorryScoreChange" />
           </view>
           <view class="pp-volume">
-            <text class="pp-volume__label">事后实际感受：{{afterWorrySet ? afterWorryScore + ' / 10' : '试做后可再拖动'}}</text>
+            <view class="pp-volume__head">
+              <text class="pp-volume__label">事后实际感受：{{afterWorrySet ? afterWorryScore + ' / 10' + (afterWorryScore === 0 ? '（平静）' : '') : '未填（试做后再拖动）'}}</text>
+              <text wx:if="{{!afterWorrySet}}" class="pp-unset-pill">待回填</text>
+            </view>
             <p3-intensity-slider min="0" max="10" value="{{afterWorryScore}}" unset="{{!afterWorrySet}}" aria-label="事后实际感受刻度" bind:change="onAfterWorryScoreChange" />
           </view>
         </view>
@@ -452,13 +494,16 @@
             bindinput="onActualTextInput"
           />
           <view class="p3-card pp-compare-card" role="region" aria-label="担心与实际两行纯文字对照">
-            <text class="p3-meta">担心 {{worryScore}} → 实际 {{afterWorrySet ? afterWorryScore : '待补'}}</text>
+            <view class="pp-compare-head">
+              <text class="p3-meta">对照预览</text>
+              <text class="pp-delta-pill {{afterWorrySet ? 'pp-delta-pill--done' : 'pp-delta-pill--pending'}}">{{worryScore}} -> {{afterWorrySet ? afterWorryScore : '待回填'}}</text>
+            </view>
             <view class="pp-compare-row">
               <text class="p3-meta">担心会发生</text>
               <text class="p3-body">{{worryText || '尚未填写'}}</text>
             </view>
             <view class="pp-compare-row pp-compare-row--divided">
-              <text class="pp-spine__label">实际发生</text>
+              <text class="pp-reframe-note__label">实际发生</text>
               <text class="p3-body">{{actualText || '做完回来补这一行即可'}}</text>
             </view>
           </view>
@@ -469,13 +514,20 @@
         <text class="p3-notice__title">安全红线提示</text>
         <text class="p3-notice__body">孩子的安全、按时接送、医疗与基本照护、答应过的约定与重要考试，不在微瑕实验范围内。</text>
       </view>
+
+      <!-- 规范手账卡：近期微瑕实验 + 前后分数变化胶囊 + 紧凑回填按钮 -->
       <view wx:if="{{recentExperimentLogs.length}}" class="pp-experiment-recent" role="region" aria-label="近期微瑕实验">
-        <text class="p3-body" role="heading" aria-level="2">近期微瑕实验</text>
+        <p3-section-header title="近期微瑕实验" subtitle="点回填补充做完后的真实感受" />
         <view wx:for="{{recentExperimentLogs}}" wx:key="id" class="pp-experiment-log">
-          <text class="p3-meta">{{item.dateLabel}}</text>
-          <text class="p3-body">{{item.title}}</text>
-          <text class="p3-body">{{item.body}}</text>
-          <button class="pp-experiment-refill" data-id="{{item.id}}" disabled="{{submittingFeedback}}" bindtap="editExperimentLogActual">回填事后感受</button>
+          <view class="pp-experiment-log__head">
+            <text class="p3-meta pp-experiment-log__date">{{item.dateLabel}}</text>
+            <text class="pp-delta-pill {{item.afterWorrySet ? 'pp-delta-pill--done' : 'pp-delta-pill--pending'}}">{{item.worryScore}} -> {{item.afterWorrySet ? item.afterWorryScore : '待回填'}}</text>
+          </view>
+          <text class="pp-experiment-log__title">{{item.title}}</text>
+          <text class="pp-experiment-log__body">{{item.body}}</text>
+          <view class="pp-experiment-log__foot">
+            <button class="pp-experiment-refill" data-id="{{item.id}}" disabled="{{submittingFeedback}}" bindtap="editExperimentLogActual">{{item.afterWorrySet ? '修改事后感受' : '回填事后感受'}}</button>
+          </view>
         </view>
       </view>
     </block>
@@ -490,7 +542,7 @@
             <p3-intensity-slider min="0" max="10" value="{{upTemp}}" aria-label="此刻情绪温度" bind:change="onUpTempChange" />
           </view>
 
-          <!-- 情绪温度 ≥8 分自动切出 1 分钟着陆暂停 -->
+          <!-- 情绪温度 >= 8 分自动切出 1 分钟着陆暂停，并收起下方 30 秒呼吸避免双计时器冲突 -->
           <view wx:if="{{groundingActive}}" class="p3-notice p3-notice--warm pp-grounding-card" role="region" aria-label="1 分钟着陆暂停">
             <view class="pp-grounding-head">
               <view class="pp-grounding-copy">
@@ -518,7 +570,8 @@
             >{{item}}</button>
           </view>
 
-          <view class="p3-card pp-breath-card">
+          <!-- 非着陆暂停时展示 30 秒呼吸引导，彻底消除双计时器冲突 -->
+          <view wx:if="{{!groundingActive}}" class="p3-card pp-breath-card">
             <view class="pp-breath-head">
               <view class="pp-breath-ring {{breathPhaseKind === 'inhale' ? 'pp-breath-ring--inhale' : breathPhaseKind === 'exhale' ? 'pp-breath-ring--exhale' : ''}}" aria-hidden="true">
                 <text class="p3-serif-number">{{breathLeft}}s</text>
@@ -579,10 +632,10 @@
       </view>
     </block>
 
-    <!-- 唯一实心主按钮 -->
+    <!-- 唯一实心主按钮（高压着陆时自适应为“记录本次先着陆降温”） -->
     <view wx:if="{{instantFeedbackMode !== 'crisis'}}" class="pp-practice-footer">
-      <text class="p3-meta pp-practice-footer__hint">保存后原地生成三段回应，可随时在复盘页回看</text>
-      <button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="completePerfectionismPractice">{{submittingFeedback ? '正在整理回应...' : '保存并看回应'}}</button>
+      <text class="p3-meta pp-practice-footer__hint">{{activeWorkshop === 'up' && groundingActive ? '此刻先照顾身体稳下来，也可以直接记下这次着陆降温' : '保存后原地生成温和回应，并同步保留以便随时回看'}}</text>
+      <button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="completePerfectionismPractice">{{submittingFeedback ? '正在保存...' : (activeWorkshop === 'up' && groundingActive ? '记录本次先着陆降温' : '保存并看回应')}}</button>
     </view>
 
     <!-- 统一写后温柔质检 / 危机引导 / 三段式即时回应组件 -->
@@ -620,6 +673,40 @@
       data-id="{{primaryCard.id}}"
       bind:select="submitTrainingFeedback"
     />
+
+    <!-- 学段选择与情境例句底部抽屉 -->
+    <view wx:if="{{stageDrawerOpen}}" class="pp-stage-drawer-mask" catchtap="closeStageDrawer">
+      <view class="pp-stage-drawer" catchtap="noop" role="dialog" aria-label="选择孩子学段与代入例句">
+        <view class="pp-stage-drawer__head">
+          <text class="p3-item-title">选择孩子所处学段</text>
+          <button class="pp-letter-quote__edit" bindtap="closeStageDrawer">完成</button>
+        </view>
+        <view class="pp-stage-bar" role="tablist" aria-label="选择孩子所处学段">
+          <button
+            wx:for="{{childStageOptions}}"
+            wx:key="id"
+            class="pp-stage-pill {{activeChildStage === item.id ? 'pp-stage-pill--active' : ''}}"
+            role="tab"
+            aria-selected="{{activeChildStage === item.id}}"
+            data-stage="{{item.id}}"
+            bindtap="selectChildStage"
+          >{{item.shortLabel}}</button>
+        </view>
+        <view class="pp-stage-context">
+          <text class="pp-stage-context__tag">{{activeStageProfile.label}}常见绷紧瞬间</text>
+          <text class="pp-stage-context__scene">{{activeStageProfile.triggerScene}}</text>
+          <view class="pp-stage-context__reframe">
+            <text class="pp-stage-context__reframe-label">换一句松动说法</text>
+            <text class="pp-stage-context__reframe-text">{{activeStageProfile.gentleReframe}}</text>
+          </view>
+          <button
+            wx:if="{{activeWorkshop === 'referee'}}"
+            class="p3-btn p3-btn--secondary"
+            bindtap="applyStageThoughtAndClose"
+          >代入这句话到裁判区</button>
+        </view>
+      </view>
+    </view>
   </block>
 
   <page-state wx:elif="{{loading}}" kind="loading" title="正在整理适合今天的小练习" description="每次只优先呈现一张卡。" />
@@ -665,7 +752,7 @@
           <view class="card-details__row"><text class="card-details__label">节奏</text><text class="card-details__value">{{primaryCard.doseText}}</text></view>
           <view class="card-details__row"><text class="card-details__label">完成</text><text class="card-details__value">{{primaryCard.completionText}}</text></view>
           <view wx:if="{{primaryCard.hotPhrase}}" class="card-say card-say--hot">
-            <text class="card-say__label">火气上来时（止损短句）</text>
+            <text class="card-say__label card-say__label--hot">火气上来时（止损短句）</text>
             <text class="p3-quote">“{{primaryCard.hotPhrase}}”</text>
           </view>
           <view wx:if="{{primaryCard.calmPhrase}}" class="card-say">

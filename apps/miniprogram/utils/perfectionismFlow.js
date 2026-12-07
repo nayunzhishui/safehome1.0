@@ -14,8 +14,12 @@ const STORAGE_KEYS = {
   practiceLogs: "safehome:perfectionismPracticeLogs",
   latestThought: "safehome:perfectionismLatestThought",
   pieSnapshots: "safehome:perfectionismPieSnapshots",
+  refereeRewrites: "safehome:perfectionismRefereeRewrites",
+  coolDownNotes: "safehome:perfectionismCoolDownNotes",
   tonightPhrases: "safehome:tonightPhrases",
   customSwapCards: "safehome:customSwapCards",
+  savedKnowledgeCardIds: "safehome:savedKnowledgeCardIds",
+  readKnowledgeCardIds: "safehome:readKnowledgeCardIds",
   childStage: "safehome:perfectionismChildStage",
   cloudVersion: "safehome:perfectionismCloudVersion",
   cloudDirty: "safehome:perfectionismCloudDirty",
@@ -729,17 +733,121 @@ function loadPieSnapshots() {
 }
 
 function savePieSnapshot(entry) {
-  const list = loadPieSnapshots().slice(0, 5);
+  const list = loadPieSnapshots().slice(0, 19);
+  const nowLabel = formatMonthDay(new Date());
   const item = {
     id: `pie-${Date.now()}`,
-    dateLabel: formatMonthDay(new Date()),
+    dateLabel: nowLabel,
+    savedAt: nowLabel,
     modeLabel: entry.modeLabel || "现在的分配",
-    summary: entry.summary || "",
-    note: entry.note || "",
+    summary: String(entry.summary || "").slice(0, 160),
+    note: String(entry.note || "").slice(0, 140),
   };
   list.unshift(item);
   writeScopedStorage(STORAGE_KEYS.pieSnapshots, list);
   return list;
+}
+
+function replacePieSnapshots(rawList) {
+  const items = (Array.isArray(rawList) ? rawList : [])
+    .filter((item) => item && typeof item === "object" && String(item.summary || "").trim())
+    .slice(0, 20)
+    .map((item, idx) => ({
+      id: String(item.id || `pie-cloud-${idx}`),
+      dateLabel: String(item.dateLabel || item.savedAt || item.saved_at || "近期"),
+      savedAt: String(item.savedAt || item.saved_at || item.dateLabel || "近期"),
+      modeLabel: String(item.modeLabel || item.mode_label || "现在的分配"),
+      summary: String(item.summary || "").trim().slice(0, 160),
+      note: String(item.note || "").trim().slice(0, 140),
+    }));
+  writeScopedStorage(STORAGE_KEYS.pieSnapshots, items);
+  return items;
+}
+
+function loadRefereeRewrites() {
+  const saved = readScopedStorage(STORAGE_KEYS.refereeRewrites, []);
+  return Array.isArray(saved) ? saved.slice(0, 20) : [];
+}
+
+function saveRefereeRewrite(entry = {}) {
+  const quote = String(entry.quote || "").trim().slice(0, 120);
+  const reply = String(entry.reply || "").trim().slice(0, 160);
+  if (!quote && !reply) return loadRefereeRewrites();
+  const item = {
+    id: entry.id || `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    quote,
+    volume: Math.max(0, Math.min(10, Math.round(Number(entry.volume ?? 4) || 0))),
+    reply,
+    note: String(entry.note || "").trim().slice(0, 120),
+    savedAt: entry.savedAt || formatMonthDay(new Date()),
+  };
+  const next = [item, ...loadRefereeRewrites().filter((row) => row && row.id !== item.id)].slice(0, 20);
+  writeScopedStorage(STORAGE_KEYS.refereeRewrites, next);
+  return next;
+}
+
+function replaceRefereeRewrites(rawList) {
+  const items = (Array.isArray(rawList) ? rawList : [])
+    .filter((item) => item && typeof item === "object" && (String(item.quote || "").trim() || String(item.reply || "").trim()))
+    .slice(0, 20)
+    .map((item, idx) => ({
+      id: String(item.id || `ref-cloud-${idx}`),
+      quote: String(item.quote || "").trim().slice(0, 120),
+      volume: Math.max(0, Math.min(10, Math.round(Number(item.volume ?? 4) || 0))),
+      reply: String(item.reply || "").trim().slice(0, 160),
+      note: String(item.note || "").trim().slice(0, 120),
+      savedAt: String(item.savedAt || item.saved_at || "近期"),
+    }));
+  writeScopedStorage(STORAGE_KEYS.refereeRewrites, items);
+  return items;
+}
+
+function loadCoolDownNotes() {
+  const saved = readScopedStorage(STORAGE_KEYS.coolDownNotes, []);
+  return Array.isArray(saved) ? saved.slice(0, 20) : [];
+}
+
+function saveCoolDownNote(entry = {}) {
+  const selfNotice = String(entry.self_notice || "").trim().slice(0, 140);
+  const selfCommon = String(entry.self_common || "").trim().slice(0, 140);
+  const selfKind = String(entry.self_kind || "").trim().slice(0, 160);
+  const note = String(entry.note || "").trim().slice(0, 120);
+  if (!selfNotice && !selfKind && !note) return loadCoolDownNotes();
+  const item = {
+    id: entry.id || `cool-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    temp: Math.max(0, Math.min(10, Math.round(Number(entry.temp ?? 6) || 0))),
+    body_parts: Array.isArray(entry.body_parts)
+      ? entry.body_parts.map((p) => String(p || "").trim()).filter(Boolean).slice(0, 8)
+      : [],
+    friend_text: String(entry.friend_text || "").trim().slice(0, 140),
+    self_notice: selfNotice,
+    self_common: selfCommon,
+    self_kind: selfKind,
+    note,
+    savedAt: entry.savedAt || formatMonthDay(new Date()),
+  };
+  const next = [item, ...loadCoolDownNotes().filter((row) => row && row.id !== item.id)].slice(0, 20);
+  writeScopedStorage(STORAGE_KEYS.coolDownNotes, next);
+  return next;
+}
+
+function replaceCoolDownNotes(rawList) {
+  const items = (Array.isArray(rawList) ? rawList : [])
+    .filter((item) => item && typeof item === "object" && (String(item.self_notice || "").trim() || String(item.self_kind || "").trim() || String(item.note || "").trim()))
+    .slice(0, 20)
+    .map((item, idx) => ({
+      id: String(item.id || `cool-cloud-${idx}`),
+      temp: Math.max(0, Math.min(10, Math.round(Number(item.temp ?? 6) || 0))),
+      body_parts: Array.isArray(item.body_parts) ? item.body_parts.filter((p) => typeof p === "string").slice(0, 8) : [],
+      friend_text: String(item.friend_text || "").trim().slice(0, 140),
+      self_notice: String(item.self_notice || "").trim().slice(0, 140),
+      self_common: String(item.self_common || "").trim().slice(0, 140),
+      self_kind: String(item.self_kind || "").trim().slice(0, 160),
+      note: String(item.note || "").trim().slice(0, 120),
+      savedAt: String(item.savedAt || item.saved_at || "近期"),
+    }));
+  writeScopedStorage(STORAGE_KEYS.coolDownNotes, items);
+  return items;
 }
 
 function loadTonightPhrases() {
@@ -751,9 +859,26 @@ function saveTonightPhrase(phrase) {
   const clean = String(phrase || "").trim();
   if (!clean) return loadTonightPhrases();
   const existing = loadTonightPhrases().filter((item) => item !== clean);
-  const next = [clean, ...existing].slice(0, 8);
+  const next = [clean, ...existing].slice(0, 20);
   writeScopedStorage(STORAGE_KEYS.tonightPhrases, next);
   return next;
+}
+
+function replaceTonightPhrases(rawList) {
+  const seen = new Set();
+  const next = [];
+  (Array.isArray(rawList) ? rawList : []).forEach((item) => {
+    const clean = typeof item === "string"
+      ? item.trim()
+      : String((item && (item.text || item.phrase)) || "").trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      next.push(clean);
+    }
+  });
+  const sliced = next.slice(0, 20);
+  writeScopedStorage(STORAGE_KEYS.tonightPhrases, sliced);
+  return sliced;
 }
 
 function loadCustomSwapCards() {
@@ -779,9 +904,89 @@ function saveCustomSwapCard(card = {}) {
   return next;
 }
 
+function replaceCustomSwapCards(rawList) {
+  const seen = new Set();
+  const next = [];
+  (Array.isArray(rawList) ? rawList : []).forEach((item, idx) => {
+    if (!item || typeof item !== "object") return;
+    const scene = String(item.scene || "").trim();
+    const rawPhrase = String(item.raw_phrase || "").trim().slice(0, 80);
+    const betterPhrase = String(item.better_phrase || "").trim().slice(0, 120);
+    if (!scene || !rawPhrase || !betterPhrase) return;
+    const id = String(item.id || `custom-swap-cloud-${idx}`).trim();
+    if (seen.has(id)) return;
+    seen.add(id);
+    next.push({
+      id,
+      scene,
+      raw_phrase: rawPhrase,
+      better_phrase: betterPhrase,
+      isCustom: true,
+      createdAt: String(item.createdAt || item.created_at || new Date().toISOString()),
+    });
+  });
+  const sliced = next.slice(0, 20);
+  writeScopedStorage(STORAGE_KEYS.customSwapCards, sliced);
+  return sliced;
+}
+
 function removeCustomSwapCard(id) {
   const next = loadCustomSwapCards().filter((item) => item.id !== id);
   writeScopedStorage(STORAGE_KEYS.customSwapCards, next);
+  return next;
+}
+
+function sanitizeCardIdList(rawList) {
+  const seen = new Set();
+  const out = [];
+  (Array.isArray(rawList) ? rawList : []).forEach((item) => {
+    const clean = typeof item === "string" ? item.trim() : "";
+    if (clean && clean.length <= 120 && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  });
+  return out.slice(0, 200);
+}
+
+function loadSavedKnowledgeCardIds() {
+  const saved = readScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, []);
+  return sanitizeCardIdList(saved);
+}
+
+function toggleSavedKnowledgeCardId(cardId) {
+  const clean = String(cardId || "").trim();
+  const current = loadSavedKnowledgeCardIds();
+  if (!clean) return { ids: current, saved: false };
+  const exists = current.includes(clean);
+  const next = exists ? current.filter((id) => id !== clean) : [clean, ...current].slice(0, 200);
+  writeScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, next);
+  return { ids: next, saved: !exists };
+}
+
+function replaceSavedKnowledgeCardIds(rawList) {
+  const next = sanitizeCardIdList(rawList);
+  writeScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, next);
+  return next;
+}
+
+function loadReadKnowledgeCardIds() {
+  const saved = readScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, []);
+  return sanitizeCardIdList(saved);
+}
+
+function markKnowledgeCardRead(cardId) {
+  const clean = String(cardId || "").trim();
+  const current = loadReadKnowledgeCardIds();
+  if (!clean || current.includes(clean)) return current;
+  const next = [clean, ...current].slice(0, 200);
+  writeScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, next);
+  return next;
+}
+
+function replaceReadKnowledgeCardIds(rawList) {
+  const next = sanitizeCardIdList(rawList);
+  writeScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, next);
   return next;
 }
 
@@ -1031,14 +1236,22 @@ function dragPieBoundary(slices, boundaryIndex, targetAngle, minPct = PIE_MIN_SL
   return next;
 }
 
-// 严格对齐后端 POST /api/perfectionism/state 五键契约。
-function buildCloudStatePayload(snapshot = {}) {
-  const valueWeights = {};
-  const slices = Array.isArray(snapshot.slices) ? normalizePieSlices(snapshot.slices) : [];
-  slices.forEach((item) => {
+function slicesToWeightMap(slices) {
+  const map = {};
+  const list = Array.isArray(slices) && slices.length ? normalizePieSlices(slices) : [];
+  list.forEach((item) => {
     const key = String(item.label || item.id || "").trim();
-    if (key) valueWeights[key] = Math.max(0, Math.min(100, Math.round(Number(item.pct) || 0)));
+    if (key) map[key] = Math.max(0, Math.min(100, Math.round(Number(item.pct) || 0)));
   });
+  return map;
+}
+
+// 严格对齐后端 POST /api/perfectionism/state 基础五键 + P7-02 九项扩展键契约（无数据时仅保留基础五键兼容旧单测）。
+function buildCloudStatePayload(snapshot = {}) {
+  const base = snapshot.baseCloudState && typeof snapshot.baseCloudState === "object"
+    ? snapshot.baseCloudState
+    : (loadCloudSyncMeta().state || null);
+  const valueWeights = slicesToWeightMap(snapshot.slices);
   const judgeScales = {};
   if (snapshot.refereeVolume !== undefined && snapshot.refereeVolume !== null) {
     judgeScales.volume = Math.max(0, Math.min(10, Math.round(Number(snapshot.refereeVolume) || 0)));
@@ -1049,6 +1262,9 @@ function buildCloudStatePayload(snapshot = {}) {
   if (snapshot.afterWorrySet && snapshot.afterWorryScore !== undefined) {
     judgeScales.worry_after = Math.max(0, Math.min(10, Math.round(Number(snapshot.afterWorryScore) || 0)));
   }
+  if (snapshot.coolingTemp !== undefined && snapshot.coolingTemp !== null) {
+    judgeScales.cooling_temp = Math.max(0, Math.min(10, Math.round(Number(snapshot.coolingTemp) || 0)));
+  }
   const grid = {};
   const selectedIds = Array.isArray(snapshot.selfCheckIds) ? snapshot.selfCheckIds : loadSelfCheckSelection();
   SELF_CHECK_TILES.forEach((tile, idx) => {
@@ -1056,40 +1272,152 @@ function buildCloudStatePayload(snapshot = {}) {
   });
   const imperfectionList = Array.isArray(snapshot.imperfectionList) ? snapshot.imperfectionList.slice(0, 20) : [];
   const repairRecords = Array.isArray(snapshot.repairRecords) ? snapshot.repairRecords.slice(0, 20) : [];
-  return {
+  const payload = {
     value_weights: valueWeights,
     judge_scales: judgeScales,
     imperfection_list: imperfectionList,
     repair_records: repairRecords,
     self_check_grid: grid,
   };
+
+  const desiredWeights = snapshot.desiredValueWeights && typeof snapshot.desiredValueWeights === "object"
+    ? snapshot.desiredValueWeights
+    : (snapshot.easeEdited && Array.isArray(snapshot.desiredSlices) ? slicesToWeightMap(snapshot.desiredSlices) : null);
+  if (desiredWeights && Object.keys(desiredWeights).length > 0) {
+    payload.desired_value_weights = desiredWeights;
+  } else if (base && base.desired_value_weights && Object.keys(base.desired_value_weights).length > 0) {
+    payload.desired_value_weights = base.desired_value_weights;
+  }
+
+  const pieSnapshots = Array.isArray(snapshot.pieSnapshots) ? snapshot.pieSnapshots.slice(0, 20) : null;
+  if (pieSnapshots && pieSnapshots.length > 0) {
+    payload.pie_snapshots = pieSnapshots;
+  } else if (base && Array.isArray(base.pie_snapshots) && base.pie_snapshots.length > 0) {
+    payload.pie_snapshots = base.pie_snapshots.slice(0, 20);
+  }
+
+  const customSwaps = Array.isArray(snapshot.customSwaps) ? snapshot.customSwaps.slice(0, 20) : null;
+  if (customSwaps && (customSwaps.length > 0 || snapshot.includeEmptyCustomSwaps)) {
+    payload.custom_swaps = customSwaps;
+  } else if (base && Array.isArray(base.custom_swaps) && base.custom_swaps.length > 0) {
+    payload.custom_swaps = base.custom_swaps.slice(0, 20);
+  }
+
+  const tonightPhrases = Array.isArray(snapshot.tonightPhrases) ? snapshot.tonightPhrases.slice(0, 30) : null;
+  if (tonightPhrases && (tonightPhrases.length > 0 || snapshot.includeEmptyTonightPhrases)) {
+    payload.tonight_phrases = tonightPhrases;
+  } else if (base && Array.isArray(base.tonight_phrases) && base.tonight_phrases.length > 0) {
+    payload.tonight_phrases = base.tonight_phrases.slice(0, 30);
+  }
+
+  const refereeRewrites = Array.isArray(snapshot.refereeRewrites) ? snapshot.refereeRewrites.slice(0, 20) : null;
+  if (refereeRewrites && refereeRewrites.length > 0) {
+    payload.referee_rewrites = refereeRewrites;
+  } else if (base && Array.isArray(base.referee_rewrites) && base.referee_rewrites.length > 0) {
+    payload.referee_rewrites = base.referee_rewrites.slice(0, 20);
+  }
+
+  const coolDownNotes = Array.isArray(snapshot.coolDownNotes) ? snapshot.coolDownNotes.slice(0, 20) : null;
+  if (coolDownNotes && coolDownNotes.length > 0) {
+    payload.cool_down_notes = coolDownNotes;
+  } else if (base && Array.isArray(base.cool_down_notes) && base.cool_down_notes.length > 0) {
+    payload.cool_down_notes = base.cool_down_notes.slice(0, 20);
+  }
+
+  const savedCardIds = Array.isArray(snapshot.savedKnowledgeCardIds) ? sanitizeCardIdList(snapshot.savedKnowledgeCardIds) : null;
+  if (savedCardIds && (savedCardIds.length > 0 || snapshot.includeEmptySavedCards)) {
+    payload.saved_knowledge_card_ids = savedCardIds;
+  } else if (base && Array.isArray(base.saved_knowledge_card_ids) && base.saved_knowledge_card_ids.length > 0) {
+    payload.saved_knowledge_card_ids = sanitizeCardIdList(base.saved_knowledge_card_ids);
+  }
+
+  const readCardIds = Array.isArray(snapshot.readKnowledgeCardIds) ? sanitizeCardIdList(snapshot.readKnowledgeCardIds) : null;
+  if (readCardIds && readCardIds.length > 0) {
+    payload.read_knowledge_card_ids = readCardIds;
+  } else if (base && Array.isArray(base.read_knowledge_card_ids) && base.read_knowledge_card_ids.length > 0) {
+    payload.read_knowledge_card_ids = sanitizeCardIdList(base.read_knowledge_card_ids);
+  }
+
+  if (base && base.weekly_plan_anchors !== undefined && typeof base.weekly_plan_anchors === "object" && base.weekly_plan_anchors !== null) {
+    payload.weekly_plan_anchors = base.weekly_plan_anchors;
+  }
+
+  return payload;
 }
 
-function mergeCloudAndLocalState(cloudState = {}, localState = {}) {
+function mergeCloudAndLocalState(cloudState = {}, localState = {}, overrideKeys = []) {
   const cloud = cloudState && typeof cloudState === "object" ? cloudState : {};
   const local = localState && typeof localState === "object" ? localState : {};
-  const mergeList = (a = [], b = []) => {
+  const overrides = new Set(Array.isArray(overrideKeys) ? overrideKeys : []);
+  const mergeList = (a = [], b = [], limit = 20) => {
     const seen = new Set();
     const out = [];
     [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].forEach((item) => {
-      const key = item && item.kind === "experiment" && item.id
-        ? item.id
-        : (typeof item === "string" ? item : JSON.stringify(item));
+      const key = item && typeof item === "object" && item.id
+        ? `id:${item.id}`
+        : (typeof item === "string" ? `s:${item.trim()}` : `j:${JSON.stringify(item)}`);
       if (!seen.has(key)) {
         seen.add(key);
         out.push(item);
       }
     });
-    return out.slice(0, 20);
+    return out.slice(0, limit);
   };
   const hasLocalWeights = local.value_weights && Object.keys(local.value_weights).length > 0;
-  return {
+  const merged = {
     value_weights: hasLocalWeights ? local.value_weights : (cloud.value_weights || {}),
     judge_scales: { ...(cloud.judge_scales || {}), ...(local.judge_scales || {}) },
-    imperfection_list: mergeList(cloud.imperfection_list, local.imperfection_list),
-    repair_records: mergeList(cloud.repair_records, local.repair_records),
+    imperfection_list: mergeList(cloud.imperfection_list, local.imperfection_list, 20),
+    repair_records: mergeList(cloud.repair_records, local.repair_records, 20),
     self_check_grid: { ...(cloud.self_check_grid || {}), ...(local.self_check_grid || {}) },
   };
+
+  const hasLocalDesired = local.desired_value_weights && Object.keys(local.desired_value_weights).length > 0;
+  if (hasLocalDesired || (cloud.desired_value_weights && Object.keys(cloud.desired_value_weights).length > 0)) {
+    merged.desired_value_weights = hasLocalDesired ? local.desired_value_weights : cloud.desired_value_weights;
+  }
+  if (local.pie_snapshots || cloud.pie_snapshots) {
+    merged.pie_snapshots = overrides.has("pie_snapshots")
+      ? (local.pie_snapshots || [])
+      : mergeList(cloud.pie_snapshots, local.pie_snapshots, 20);
+  }
+  if (local.custom_swaps !== undefined || cloud.custom_swaps !== undefined) {
+    merged.custom_swaps = overrides.has("custom_swaps")
+      ? (Array.isArray(local.custom_swaps) ? local.custom_swaps : [])
+      : mergeList(cloud.custom_swaps, local.custom_swaps, 20);
+  }
+  if (local.tonight_phrases !== undefined || cloud.tonight_phrases !== undefined) {
+    merged.tonight_phrases = overrides.has("tonight_phrases")
+      ? (Array.isArray(local.tonight_phrases) ? local.tonight_phrases : [])
+      : mergeList(cloud.tonight_phrases, local.tonight_phrases, 30);
+  }
+  if (local.referee_rewrites || cloud.referee_rewrites) {
+    merged.referee_rewrites = overrides.has("referee_rewrites")
+      ? (local.referee_rewrites || [])
+      : mergeList(cloud.referee_rewrites, local.referee_rewrites, 20);
+  }
+  if (local.cool_down_notes || cloud.cool_down_notes) {
+    merged.cool_down_notes = overrides.has("cool_down_notes")
+      ? (local.cool_down_notes || [])
+      : mergeList(cloud.cool_down_notes, local.cool_down_notes, 20);
+  }
+  if (local.saved_knowledge_card_ids !== undefined || cloud.saved_knowledge_card_ids !== undefined) {
+    merged.saved_knowledge_card_ids = overrides.has("saved_knowledge_card_ids")
+      ? sanitizeCardIdList(local.saved_knowledge_card_ids)
+      : sanitizeCardIdList([...(local.saved_knowledge_card_ids || []), ...(cloud.saved_knowledge_card_ids || [])]);
+  }
+  if (local.read_knowledge_card_ids !== undefined || cloud.read_knowledge_card_ids !== undefined) {
+    merged.read_knowledge_card_ids = sanitizeCardIdList([
+      ...(local.read_knowledge_card_ids || []),
+      ...(cloud.read_knowledge_card_ids || []),
+    ]);
+  }
+  if (local.weekly_plan_anchors !== undefined || cloud.weekly_plan_anchors !== undefined) {
+    merged.weekly_plan_anchors = local.weekly_plan_anchors !== undefined
+      ? local.weekly_plan_anchors
+      : cloud.weekly_plan_anchors;
+  }
+  return merged;
 }
 
 function loadCloudSyncMeta() {
@@ -1125,9 +1453,10 @@ async function pullPerfectionismCloudState(api) {
   return { state: remoteState, version: remoteVersion, synced: true };
 }
 
-async function pushPerfectionismCloudState(api, nextState) {
+async function pushPerfectionismCloudState(api, nextState, options = {}) {
   const session = safeCaptureAuthSession();
   const meta = loadCloudSyncMeta();
+  const overrideKeys = Array.isArray(options && options.overrideKeys) ? options.overrideKeys : [];
   saveCloudSyncMeta(meta.version, nextState, true);
   if (!api || typeof api.savePerfectionismState !== "function") {
     return { state: nextState, version: meta.version, synced: false };
@@ -1158,7 +1487,7 @@ async function pushPerfectionismCloudState(api, nextState) {
     }
     if (!latest) return { state: nextState, version: meta.version, synced: false, error };
     const latestVersion = Math.max(0, Number(latest.version) || 0);
-    const merged = mergeCloudAndLocalState(latest.state || {}, nextState);
+    const merged = mergeCloudAndLocalState(latest.state || {}, nextState, overrideKeys);
     try {
       const retried = await api.savePerfectionismState(merged, latestVersion);
       if (!safeIsCurrentAuthSession(session)) {
@@ -1176,6 +1505,23 @@ async function pushPerfectionismCloudState(api, nextState) {
       return { state: merged, version: latestVersion, synced: false, error: retryError };
     }
   }
+}
+
+async function patchPerfectionismCloudFields(api, partialFields = {}, overrideKeys = []) {
+  const meta = loadCloudSyncMeta();
+  const base = meta.state && typeof meta.state === "object"
+    ? meta.state
+    : { value_weights: {}, judge_scales: {}, imperfection_list: [], repair_records: [], self_check_grid: {} };
+  const nextState = {
+    value_weights: base.value_weights || {},
+    judge_scales: base.judge_scales || {},
+    imperfection_list: Array.isArray(base.imperfection_list) ? base.imperfection_list : [],
+    repair_records: Array.isArray(base.repair_records) ? base.repair_records : [],
+    self_check_grid: base.self_check_grid || {},
+    ...base,
+    ...partialFields,
+  };
+  return pushPerfectionismCloudState(api, nextState, { overrideKeys });
 }
 
 module.exports = {
@@ -1217,6 +1563,7 @@ module.exports = {
   loadCloudSyncMeta,
   pullPerfectionismCloudState,
   pushPerfectionismCloudState,
+  patchPerfectionismCloudFields,
   formatMonthDay,
   formatTwoWeekRange,
   loadSelfCheckSelection,
@@ -1231,9 +1578,24 @@ module.exports = {
   resolveRecurringQuote,
   loadPieSnapshots,
   savePieSnapshot,
+  replacePieSnapshots,
+  loadRefereeRewrites,
+  saveRefereeRewrite,
+  replaceRefereeRewrites,
+  loadCoolDownNotes,
+  saveCoolDownNote,
+  replaceCoolDownNotes,
   loadTonightPhrases,
   saveTonightPhrase,
+  replaceTonightPhrases,
   loadCustomSwapCards,
   saveCustomSwapCard,
+  replaceCustomSwapCards,
   removeCustomSwapCard,
+  loadSavedKnowledgeCardIds,
+  toggleSavedKnowledgeCardId,
+  replaceSavedKnowledgeCardIds,
+  loadReadKnowledgeCardIds,
+  markKnowledgeCardRead,
+  replaceReadKnowledgeCardIds,
 };

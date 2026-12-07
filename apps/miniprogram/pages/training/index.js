@@ -1,15 +1,16 @@
-// Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const LATEST_TRAINING_RECOMMENDATION_KEY = "safehome:latestTrainingRecommendation";
 const THREE_DAY_LIGHT_PLAN_KEY = "safehome:threeDayLightPlan";
+const HOME_MICRO_RECORDS_KEY = "safehome_home_micro_records";
+const PEER_RESONANCE_KEY = "safehome_peer_resonance";
+const DEFAULT_VISIBLE_MICRO_CARDS = 4;
+
 const { createSafeHomeApi } = require("../../services/api");
-const { getAuthUser } = require("../../utils/authGuard");
+const { getAuthUser, isLoggedIn } = require("../../utils/authGuard");
 const { groupTrainingLibrary } = require("../../utils/training-library");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
-
-const PHRASE_PAGE_SIZE = 24;
-const SWAP_PAGE_SIZE = 20;
 
 function readStorage(key, fallback = "") {
   try {
@@ -30,22 +31,6 @@ function navigateSafe(url) {
       }
     },
   });
-}
-
-function normalizePhraseScenes(rawScenes) {
-  const list = Array.isArray(rawScenes) ? rawScenes : [];
-  const seen = new Set(["全部"]);
-  const scenes = [];
-  list.forEach((item) => {
-    const name = typeof item === "string"
-      ? item.trim()
-      : String((item && item.scene) || "").trim();
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      scenes.push(name);
-    }
-  });
-  return scenes;
 }
 
 const CLUSTER_KEYWORDS = {
@@ -80,29 +65,54 @@ function collectClusterCardIds(clusterId) {
   return ids;
 }
 
-function filterCardsByCluster(cards, clusterId) {
+function filterCardsByClusterAndQuery(cards, clusterId, query = "") {
   const list = Array.isArray(cards) ? cards : [];
-  if (!clusterId || clusterId === "all") return list.slice(0, 8);
-  const directIds = collectClusterCardIds(clusterId);
-  const keywords = CLUSTER_KEYWORDS[clusterId] || [];
-  const matched = [];
-  const seen = new Set();
-  list.forEach((card) => {
-    if (!card || !card.id || seen.has(card.id)) return;
-    if (directIds.has(card.id)) {
-      seen.add(card.id);
-      matched.push(card);
-    }
+  let scoped = list;
+  if (clusterId && clusterId !== "all") {
+    const directIds = collectClusterCardIds(clusterId);
+    const keywords = CLUSTER_KEYWORDS[clusterId] || [];
+    const matched = [];
+    const seen = new Set();
+    list.forEach((card) => {
+      if (!card || !card.id || seen.has(card.id)) return;
+      if (directIds.has(card.id)) {
+        seen.add(card.id);
+        matched.push(card);
+      }
+    });
+    list.forEach((card) => {
+      if (!card || !card.id || seen.has(card.id)) return;
+      const hay = `${card.title || ""} ${card.purpose || ""} ${(card.tags || []).join(" ")} ${(card.scenarios || []).join(" ")}`;
+      if (keywords.some((kw) => hay.includes(kw))) {
+        seen.add(card.id);
+        matched.push(card);
+      }
+    });
+    scoped = matched;
+  }
+  const kw = String(query || "").trim().toLowerCase();
+  if (!kw) return scoped;
+  return scoped.filter((card) => {
+    if (!card) return false;
+    const hay = `${card.title || ""} ${card.purpose || ""} ${card.suitable_scene || ""} ${(card.tags || []).join(" ")} ${(card.scenarios || []).join(" ")}`.toLowerCase();
+    return hay.includes(kw);
   });
-  list.forEach((card) => {
-    if (!card || !card.id || seen.has(card.id)) return;
-    const hay = `${card.title || ""} ${card.purpose || ""} ${(card.tags || []).join(" ")} ${(card.scenarios || []).join(" ")}`;
-    if (keywords.some((kw) => hay.includes(kw))) {
-      seen.add(card.id);
-      matched.push(card);
-    }
-  });
-  return matched.slice(0, 8);
+}
+
+function detectRecentTriageCluster() {
+  const records = readStorage(HOME_MICRO_RECORDS_KEY, []);
+  if (Array.isArray(records) && records.length) {
+    const latest = records[records.length - 1];
+    if (latest && latest.cluster_id) return String(latest.cluster_id);
+  }
+  const user = isLoggedIn() ? getAuthUser() : null;
+  const resonanceKey = `${PEER_RESONANCE_KEY}:${user && user.id ? `user:${user.id}` : "guest"}`;
+  const resonanceMap = readStorage(resonanceKey, null);
+  if (resonanceMap && typeof resonanceMap === "object") {
+    const clusterIds = Object.keys(resonanceMap).filter((id) => /^CL-0[1-7]$/.test(id));
+    if (clusterIds.length) return clusterIds[clusterIds.length - 1];
+  }
+  return "";
 }
 
 function recommendationMeta(card) {
@@ -116,6 +126,54 @@ function reasonRows(recommendation, hasPlan) {
   if (recommendation.todaySuggestion && !hasPlan) rows.push({ label: "今天可以这样做", text: recommendation.todaySuggestion });
   if (recommendation.longTermSuggestion) rows.push({ label: "长期方向", text: recommendation.longTermSuggestion });
   return rows;
+}
+
+function buildFallbackRecommendation(cards) {
+  const list = Array.isArray(cards) ? cards : [];
+  if (!list.length) return null;
+  const available = new Map(list.map((card) => [card.id, card]));
+  const recentClusterId = detectRecentTriageCluster();
+  const clusters = Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : [];
+  const matchedCluster = recentClusterId
+    ? clusters.find((item) => item.cluster_id === recentClusterId)
+    : null;
+
+  let candidateIds = [];
+  let sourceLabel = "温和起步推荐";
+  let reason = "不用先完成测评，也可以先挑一张 3 分钟就能落地的小练习开始。";
+
+  if (matchedCluster && matchedCluster.routes_by_temperature) {
+    const mid = matchedCluster.routes_by_temperature["4_to_7_mid"] || {};
+    const low = matchedCluster.routes_by_temperature["0_to_3_low"] || {};
+    candidateIds = [mid.primary_card_id, low.primary_card_id, mid.backup_card_id, low.backup_card_id]
+      .filter((id) => id && available.has(id));
+    if (candidateIds.length) {
+      sourceLabel = `最近关注「${matchedCluster.button_label}」`;
+      reason = mid.why_this_card || low.why_this_card || reason;
+    }
+  }
+
+  if (!candidateIds.length) {
+    const starterOrder = ["three_second_pause", "exam_micro_start", "bedtime_15min_preview", "validation_before_advice"];
+    candidateIds = starterOrder.filter((id) => available.has(id));
+    if (!candidateIds.length) candidateIds = list.slice(0, 3).map((item) => item.id);
+  }
+
+  const uniqueIds = [...new Set(candidateIds)].slice(0, 3);
+  const pickedCards = uniqueIds.map((id) => available.get(id)).filter(Boolean);
+  const primaryCard = pickedCards[0] || null;
+  if (!primaryCard) return null;
+
+  return {
+    isFallback: true,
+    cardIds: uniqueIds,
+    cards: pickedCards,
+    primaryCard,
+    metaText: recommendationMeta(primaryCard),
+    reasonRows: [{ label: "为什么先推这一张", text: reason }],
+    cardIdsText: uniqueIds.join(","),
+    sourceLabel,
+  };
 }
 
 function planDays(days, completed) {
@@ -135,29 +193,31 @@ Page({
     threeDayPlan: null,
     clusterTabs: buildClusterTabs(),
     selectedClusterId: "all",
+    searchQuery: "",
     filteredCards: [],
+    visibleCards: [],
+    filteredTotalCount: 0,
+    microCardsExpanded: false,
     libraryStages: [],
     libraryExpanded: false,
     cardsLoading: true,
     cardsError: "",
-
-    // 250 句说法速查 / 急话换法（按需拉取，不塞主包）
-    phraseOpen: false,
-    phraseLoading: false,
-    phraseError: "",
-    phraseTab: "phrases", // phrases | swaps
-    phraseScenes: ["全部"],
-    selectedPhraseScene: "全部",
-    phraseItems: [],
-    swapItems: [],
-    phraseTotalCount: 0,
-    swapTotalCount: 0,
-    phraseRemainingCount: 0,
-    swapRemainingCount: 0,
   },
 
   onLoad() {
     this._disposed = false;
+  },
+
+  applyMicroCardFilter(clusterId, query, expanded) {
+    const matched = filterCardsByClusterAndQuery(this._availableCards || [], clusterId, query);
+    const isExpanded = Boolean(expanded);
+    const visible = isExpanded ? matched : matched.slice(0, DEFAULT_VISIBLE_MICRO_CARDS);
+    return {
+      filteredCards: matched,
+      visibleCards: visible,
+      filteredTotalCount: matched.length,
+      microCardsExpanded: isExpanded,
+    };
   },
 
   async loadAvailableCards() {
@@ -166,7 +226,16 @@ Page({
     this._availableCards = [];
     this._completedCardIds = new Set();
     if (this._disposed) return;
-    this.setData({ cardsLoading: true, cardsError: "", filteredCards: [], libraryStages: [], latestRecommendation: null, threeDayPlan: null });
+    this.setData({
+      cardsLoading: true,
+      cardsError: "",
+      filteredCards: [],
+      visibleCards: [],
+      filteredTotalCount: 0,
+      libraryStages: [],
+      latestRecommendation: null,
+      threeDayPlan: null,
+    });
     try {
       const result = await api.listCards();
       if (this._disposed || loadId !== this._cardsLoadId || token !== readStorage("auth_token", "")) return;
@@ -174,7 +243,7 @@ Page({
       this._availableCards = cards;
       this.setData({
         cardsLoading: false,
-        filteredCards: filterCardsByCluster(cards, this.data.selectedClusterId),
+        ...this.applyMicroCardFilter(this.data.selectedClusterId, this.data.searchQuery, this.data.microCardsExpanded),
         libraryStages: groupTrainingLibrary(cards),
       });
       this.loadLatestRecommendation();
@@ -191,14 +260,20 @@ Page({
     this._cardsLoadId = (this._cardsLoadId || 0) + 1;
     this._availableCards = [];
     if (!this._disposed) {
-      this.setData({ filteredCards: [], libraryStages: [], latestRecommendation: null, threeDayPlan: null });
+      this.setData({
+        filteredCards: [],
+        visibleCards: [],
+        filteredTotalCount: 0,
+        libraryStages: [],
+        latestRecommendation: null,
+        threeDayPlan: null,
+      });
     }
   },
 
   onUnload() {
     this._disposed = true;
     this._cardsLoadId = (this._cardsLoadId || 0) + 1;
-    this._phraseLoadId = (this._phraseLoadId || 0) + 1;
     this._availableCards = [];
   },
 
@@ -207,13 +282,33 @@ Page({
     await this.loadAvailableCards();
   },
 
+  onSearchInput(event) {
+    const query = String((event && event.detail && event.detail.value) || "");
+    this.setData({
+      searchQuery: query,
+      ...this.applyMicroCardFilter(this.data.selectedClusterId, query, false),
+    });
+  },
+
+  clearSearch() {
+    this.setData({
+      searchQuery: "",
+      ...this.applyMicroCardFilter(this.data.selectedClusterId, "", false),
+    });
+  },
+
   selectCluster(event) {
     const id = event.currentTarget.dataset.id || "all";
     if (id === this.data.selectedClusterId) return;
     this.setData({
       selectedClusterId: id,
-      filteredCards: filterCardsByCluster(this._availableCards || [], id),
+      ...this.applyMicroCardFilter(id, this.data.searchQuery, false),
     });
+  },
+
+  toggleExpandCards() {
+    const nextExpanded = !this.data.microCardsExpanded;
+    this.setData(this.applyMicroCardFilter(this.data.selectedClusterId, this.data.searchQuery, nextExpanded));
   },
 
   openMicroCard(event) {
@@ -221,112 +316,6 @@ Page({
     const title = event.currentTarget.dataset.title || "";
     if (!id) return;
     navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`);
-  },
-
-  async togglePhraseDrawer() {
-    const nextOpen = !this.data.phraseOpen;
-    this.setData({ phraseOpen: nextOpen });
-    if (nextOpen && !this._phrasesLoaded && !this.data.phraseLoading) {
-      await this.loadPhraseLibrary("");
-    }
-  },
-
-  retryPhraseLibrary() {
-    const currentScene = this.data.selectedPhraseScene;
-    this.loadPhraseLibrary(currentScene === "全部" ? "" : currentScene);
-  },
-
-  async loadPhraseLibrary(scene = "") {
-    const sceneName = typeof scene === "string" ? scene.trim() : "";
-    const loadId = this._phraseLoadId = (this._phraseLoadId || 0) + 1;
-    if (this._disposed) return;
-    this.setData({ phraseLoading: true, phraseError: "" });
-    try {
-      const res = await api.getPhraseLibrary(sceneName);
-      if (this._disposed || loadId !== this._phraseLoadId) return;
-      const extractedScenes = normalizePhraseScenes(res && res.scenes);
-      const shouldReplaceScenes = !sceneName || (Array.isArray(this.data.phraseScenes) && this.data.phraseScenes.length <= 1);
-      const scenes = shouldReplaceScenes && extractedScenes.length
-        ? ["全部", ...extractedScenes]
-        : this.data.phraseScenes;
-      const phrases = Array.isArray(res && res.phrases) ? res.phrases : [];
-      const swaps = Array.isArray(res && res.swaps) ? res.swaps : [];
-      this._allPhrases = phrases;
-      this._allSwaps = swaps;
-      this._phraseLimit = PHRASE_PAGE_SIZE;
-      this._swapLimit = SWAP_PAGE_SIZE;
-      const visiblePhrases = phrases.slice(0, this._phraseLimit);
-      const visibleSwaps = swaps.slice(0, this._swapLimit);
-      this._phrasesLoaded = true;
-      this.setData({
-        phraseLoading: false,
-        phraseScenes: scenes,
-        phraseItems: visiblePhrases,
-        swapItems: visibleSwaps,
-        phraseTotalCount: phrases.length,
-        swapTotalCount: swaps.length,
-        phraseRemainingCount: Math.max(0, phrases.length - visiblePhrases.length),
-        swapRemainingCount: Math.max(0, swaps.length - visibleSwaps.length),
-      });
-    } catch (error) {
-      if (this._disposed || loadId !== this._phraseLoadId) return;
-      this.setData({
-        phraseLoading: false,
-        phraseError: (error && error.message) || "说法速查暂时未能加载，请稍后重试。",
-      });
-    }
-  },
-
-  loadMorePhrases() {
-    const all = Array.isArray(this._allPhrases) ? this._allPhrases : [];
-    const nextLimit = (this._phraseLimit || PHRASE_PAGE_SIZE) + PHRASE_PAGE_SIZE;
-    this._phraseLimit = nextLimit;
-    const visible = all.slice(0, nextLimit);
-    this.setData({
-      phraseItems: visible,
-      phraseRemainingCount: Math.max(0, all.length - visible.length),
-    });
-  },
-
-  loadMoreSwaps() {
-    const all = Array.isArray(this._allSwaps) ? this._allSwaps : [];
-    const nextLimit = (this._swapLimit || SWAP_PAGE_SIZE) + SWAP_PAGE_SIZE;
-    this._swapLimit = nextLimit;
-    const visible = all.slice(0, nextLimit);
-    this.setData({
-      swapItems: visible,
-      swapRemainingCount: Math.max(0, all.length - visible.length),
-    });
-  },
-
-  switchPhraseTab(event) {
-    const tab = event.currentTarget.dataset.tab === "swaps" ? "swaps" : "phrases";
-    this.setData({ phraseTab: tab });
-  },
-
-  selectPhraseScene(event) {
-    const scene = event.currentTarget.dataset.scene || "全部";
-    if (scene === this.data.selectedPhraseScene) return;
-    this.setData({ selectedPhraseScene: scene });
-    this.loadPhraseLibrary(scene === "全部" ? "" : scene);
-  },
-
-  copyPhrase(event) {
-    const text = String(event.currentTarget.dataset.text || "").trim();
-    if (!text || typeof wx.setClipboardData !== "function") return;
-    wx.setClipboardData({
-      data: text,
-      success: () => {
-        if (typeof wx.showToast === "function") {
-          wx.showToast({ title: "已复制这句话", icon: "none" });
-        }
-      },
-      fail: () => {
-        if (typeof wx.showToast === "function") {
-          wx.showToast({ title: "复制失败，请长按手动复制", icon: "none" });
-        }
-      },
-    });
   },
 
   async filterCompletedRecommendations(user) {
@@ -361,13 +350,23 @@ Page({
 
   loadLatestRecommendation() {
     let recommendation = readStorage(LATEST_TRAINING_RECOMMENDATION_KEY, null);
+    const availableList = this._availableCards || [];
+    const available = new Map(availableList.map((card) => [card.id, card]));
     if (!recommendation || !Array.isArray(recommendation.cardIds) || !recommendation.cardIds.length) {
-      this.setData({ latestRecommendation: null });
+      this.setData({
+        recommendationReasonOpen: false,
+        latestRecommendation: buildFallbackRecommendation(availableList),
+      });
       return;
     }
-    const available = new Map((this._availableCards || []).map((card) => [card.id, card]));
     const cardIds = recommendation.cardIds.filter((id) => available.has(id));
-    if (!cardIds.length) { this.setData({ latestRecommendation: null }); return; }
+    if (!cardIds.length) {
+      this.setData({
+        recommendationReasonOpen: false,
+        latestRecommendation: buildFallbackRecommendation(availableList),
+      });
+      return;
+    }
     recommendation = { ...recommendation, cardIds, cards: cardIds.map((id) => available.get(id)) };
     const primaryCard = recommendation.cards[0] || null;
     const plan = readStorage(THREE_DAY_LIGHT_PLAN_KEY, null);
@@ -376,6 +375,7 @@ Page({
       recommendationReasonOpen: false,
       latestRecommendation: {
         ...recommendation,
+        isFallback: false,
         cards: recommendation.cards.slice(0, 3),
         primaryCard,
         metaText: recommendationMeta(primaryCard),
@@ -411,7 +411,7 @@ Page({
   openLatestRecommendation() {
     const recommendation = this.data.latestRecommendation;
     if (!recommendation || !recommendation.cardIdsText) {
-      wx.showToast({ title: "还没有最近推荐，可以先完成一次测一测或情绪日记。", icon: "none" });
+      wx.showToast({ title: "还没有可用推荐，可先在下方挑一张练习卡。", icon: "none" });
       return;
     }
     navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}`);
@@ -441,6 +441,14 @@ Page({
 
   openHotTopics() {
     navigateSafe("/pages/hot-topics/index");
+  },
+
+  openHotTopicsCards() {
+    navigateSafe("/pages/hot-topics/index?tab=cards");
+  },
+
+  openPhraseFlipLibrary() {
+    navigateSafe("/pages/hot-topics/index?tab=phrases");
   },
 
   openPersonalizedPlan() {

@@ -55,6 +55,11 @@
   overflow: hidden;
 }
 
+.p3-slider__track--unset {
+  background: var(--p3-surface-wash);
+  border: 2rpx dashed var(--p3-control);
+}
+
 .p3-slider__spectrum {
   position: absolute;
   inset: 0;
@@ -90,8 +95,10 @@
 }
 
 .p3-slider__knob--unset {
+  border-style: dashed;
   border-color: var(--p3-control);
-  opacity: 0.92;
+  background: var(--p3-surface-wash);
+  opacity: 0.94;
 }
 
 .p3-slider__knob-core {
@@ -102,7 +109,9 @@
 }
 
 .p3-slider__knob--unset .p3-slider__knob-core {
-  background: var(--p3-control);
+  background: transparent;
+  border: 2rpx solid var(--p3-control);
+  box-sizing: border-box;
 }
 
 .p3-slider__native {

@@ -1,11 +1,37 @@
 const { createSafeHomeApi } = require("../../services/api");
+const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { pathFor } = require("../../utils/contentRoute");
 const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
-const { FEATURED_CARDS_FALLBACK, loadTonightPhrases, saveTonightPhrase, loadCustomSwapCards, saveCustomSwapCard, removeCustomSwapCard } = require("../../utils/perfectionismFlow");
+const {
+  FEATURED_CARDS_FALLBACK,
+  loadTonightPhrases,
+  saveTonightPhrase,
+  replaceTonightPhrases,
+  loadCustomSwapCards,
+  saveCustomSwapCard,
+  replaceCustomSwapCards,
+  removeCustomSwapCard,
+  loadSavedKnowledgeCardIds,
+  toggleSavedKnowledgeCardId,
+  replaceSavedKnowledgeCardIds,
+  loadReadKnowledgeCardIds,
+  markKnowledgeCardRead,
+  replaceReadKnowledgeCardIds,
+  pullPerfectionismCloudState,
+  patchPerfectionismCloudFields,
+} = require("../../utils/perfectionismFlow");
 const { createGentleSpeaker } = require("../../utils/companionGuides");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
+
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
 
 function safeDecode(raw) {
   if (!raw) return "";
@@ -52,6 +78,14 @@ function previewImageSafe(options) {
   });
 }
 
+function buildIdMap(ids = []) {
+  const map = {};
+  (Array.isArray(ids) ? ids : []).forEach((id) => {
+    if (id) map[id] = true;
+  });
+  return map;
+}
+
 function resolvePlayableExplainerVideo(item) {
   if (!item || typeof item !== "object") return "";
   if (item.has_playable_video === false || item.playable === false) return "";
@@ -95,6 +129,16 @@ const CLUSTER_KEYWORDS = {
   "CL-05": ["班群", "通知", "比较", "面子", "公开", "羞耻", "评判"],
   "CL-06": ["分工", "伴侣", "长辈", "家务", "两头", "职场", "过载"],
   "CL-07": ["自责", "发火", "内疚", "完美", "苛责", "吼", "失控"],
+};
+
+const CLUSTER_COVER_STYLE = {
+  "CL-01": { tone: "celadon", art: "/assets/art/bamboo-slips.svg" },
+  "CL-02": { tone: "apricot", art: "/assets/art/empty-sprout.svg" },
+  "CL-03": { tone: "mist", art: "/assets/art/bamboo-slips.svg" },
+  "CL-04": { tone: "sage", art: "/assets/art/empty-sprout.svg" },
+  "CL-05": { tone: "apricot", art: "/assets/art/bamboo-slips.svg" },
+  "CL-06": { tone: "mist", art: "/assets/art/empty-sprout.svg" },
+  "CL-07": { tone: "celadon", art: "/assets/art/empty-sprout.svg" },
 };
 
 const INTERNAL_CODE_RE = /\b(?:PBA|SCS|PRFQ|RSCA|HPLP|ERQ|DERS|GAD|PHQ|PSS|SA-\d+|K-\d{2,3}|E-\d{2,3}|CL-0[1-7]|LF-[A-E]|SC-\d+|L[0-3])\b[：:\s·-]*/g;
@@ -152,9 +196,13 @@ function decorateCard(item = {}) {
   const replyQuote = sanitizeDisplayText(extractReplyQuote(deep.child_response_guide || ""));
   const tonightStep = sanitizeDisplayText(deep.tonight_micro_step || "");
   const authorityText = sanitizeDisplayText(item.authority_source || "");
+  const clusterId = resolveCardClusterId(item);
+  const cover = CLUSTER_COVER_STYLE[clusterId] || CLUSTER_COVER_STYLE["CL-01"];
   return {
     ...item,
-    clusterId: resolveCardClusterId(item),
+    clusterId,
+    coverTone: cover.tone,
+    coverArt: cover.art,
     scene: sanitizeDisplayText(item.scene || "日常陪伴") || "日常陪伴",
     title: sanitizeDisplayText(item.title || ""),
     category: rawCategory,
@@ -188,6 +236,38 @@ function uniqueTags(items, key) {
   return tags;
 }
 
+function filterKnowledgeCards(cards, clusterId, query, savedOnly, savedMap) {
+  const list = Array.isArray(cards) ? cards : [];
+  let scoped = list;
+  if (savedOnly) {
+    scoped = scoped.filter((item) => item && savedMap && savedMap[item.id]);
+  } else if (clusterId && clusterId !== "all") {
+    scoped = scoped.filter((item) => item && item.clusterId === clusterId);
+  }
+  const kw = String(query || "").trim().toLowerCase();
+  if (!kw) return scoped;
+  return scoped.filter((item) => {
+    if (!item) return false;
+    const hay = `${item.title || ""} ${item.scene || ""} ${item.categoryDisplay || ""} ${item.coreBody || ""} ${item.replyQuote || ""}`.toLowerCase();
+    return hay.includes(kw);
+  });
+}
+
+function computeReaderNavState(visibleCards, selectedCard, savedMap) {
+  const list = Array.isArray(visibleCards) ? visibleCards : [];
+  const idx = selectedCard ? list.findIndex((item) => item && item.id === selectedCard.id) : -1;
+  const prevCard = idx > 0 ? list[idx - 1] : null;
+  const nextCard = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
+  return {
+    currentCardSaved: Boolean(selectedCard && savedMap && savedMap[selectedCard.id]),
+    currentCardPositionText: idx >= 0 ? `第 ${idx + 1} / ${list.length} 篇` : "",
+    hasPrevCard: Boolean(prevCard),
+    hasNextCard: Boolean(nextCard),
+    prevCardTitle: prevCard ? prevCard.title : "",
+    nextCardTitle: nextCard ? nextCard.title : "",
+  };
+}
+
 Page({
   data: {
     loading: true,
@@ -195,18 +275,30 @@ Page({
     boundaryNotice: "",
     activeTab: "topic", // topic | cards | stories | phrases
     requestedId: "",
-    // 养育完美主义专题（仅后端 playable=true 且有真实 video_url 才渲染原生 video）
+    // 养育完美主义专题
     topicVideo: { playable: false, videoUrl: "" },
     topicFeaturedCards: FEATURED_CARDS_FALLBACK,
     topicCardCount: 12,
     topicSceneName: "养育完美主义",
-    // 64 张知识卡：7 簇单行筛选 + 独立精读视图 + 页底折叠文献依据
+    // 64 张知识卡画册 + 收藏 / 已读 / 搜索 / 连读
     cards: [],
     clusterTabs: buildClusterTabs(),
     activeClusterId: "all",
+    cardSearchQuery: "",
+    savedCardsOnly: false,
+    savedCardIds: [],
+    savedCardMap: {},
+    readCardIds: [],
+    readCardMap: {},
     visibleCards: [],
     selectedCard: null,
     cardReaderOpen: false,
+    currentCardSaved: false,
+    currentCardPositionText: "",
+    hasPrevCard: false,
+    hasNextCard: false,
+    prevCardTitle: "",
+    nextCardTitle: "",
     evidenceExpanded: false,
     posterEdition: "watercolor", // watercolor | celadon
     activePosterUrl: "",
@@ -218,7 +310,7 @@ Page({
     visibleStories: [],
     selectedStory: null,
     nextSteps: [],
-    // 说法速查（10 场景 / 186 句 / 48 换法 / 60 原声）
+    // 说法速查
     phraseLoaded: false,
     phraseBoundary: "",
     phraseScenes: [],
@@ -264,6 +356,7 @@ Page({
 
   swapSpeaker: null,
   swapFlipTimer: null,
+  cloudSyncTimer: null,
 
   onLoad(options = {}) {
     this._disposed = false;
@@ -271,19 +364,49 @@ Page({
     const allowedTabs = ["topic", "cards", "stories", "phrases"];
     const tab = allowedTabs.includes(options.tab) ? options.tab : "";
     const requestedId = safeDecode(options.id || "");
+    const savedIds = loadSavedKnowledgeCardIds();
+    const readIds = loadReadKnowledgeCardIds();
     this.setData({
       activeTab: tab || (requestedId ? "stories" : "topic"),
       requestedId,
+      savedCardIds: savedIds,
+      savedCardMap: buildIdMap(savedIds),
+      readCardIds: readIds,
+      readCardMap: buildIdMap(readIds),
     });
     this.loadLibrary();
   },
 
   onShow() {
-    this.setData({ customWorkshopOpen: false, customRawPhrase: "", customBetterPhrase: "" });
+    this.clearCloudSyncTimer();
+    const savedIds = loadSavedKnowledgeCardIds();
+    const readIds = loadReadKnowledgeCardIds();
+    const savedMap = buildIdMap(savedIds);
+    const readMap = buildIdMap(readIds);
+    const visibleCards = filterKnowledgeCards(
+      this.data.cards,
+      this.data.activeClusterId,
+      this.data.cardSearchQuery,
+      this.data.savedCardsOnly,
+      savedMap,
+    );
+    const readerNav = computeReaderNavState(visibleCards, this.data.selectedCard, savedMap);
+    this.setData({
+      customWorkshopOpen: false,
+      customRawPhrase: "",
+      customBetterPhrase: "",
+      savedCardIds: savedIds,
+      savedCardMap: savedMap,
+      readCardIds: readIds,
+      readCardMap: readMap,
+      ...(this.data.cards.length ? { visibleCards, ...readerNav } : {}),
+    });
     this.refreshSwapCards();
+    this.syncCollectionsFromCloud();
   },
 
   onHide() {
+    this.clearCloudSyncTimer();
     this.stopSwapMedia();
   },
 
@@ -291,7 +414,15 @@ Page({
     this._disposed = true;
     this._libraryLoadId = (this._libraryLoadId || 0) + 1;
     this._nextStepsLoadId = (this._nextStepsLoadId || 0) + 1;
+    this.clearCloudSyncTimer();
     this.stopSwapMedia();
+  },
+
+  clearCloudSyncTimer() {
+    if (this.cloudSyncTimer) {
+      clearTimeout(this.cloudSyncTimer);
+      this.cloudSyncTimer = null;
+    }
   },
 
   stopSwapMedia() {
@@ -309,6 +440,85 @@ Page({
         this.setData({ swapSpeaking: state.speaking, swapSubtitle: state.subtitle });
       });
     }
+  },
+
+  async syncCollectionsFromCloud() {
+    if (!isLoggedIn() || typeof api.getPerfectionismState !== "function" || this._cloudPulling || this._disposed) {
+      return;
+    }
+    const session = captureAuthSession();
+    this._cloudPulling = true;
+    try {
+      const result = await pullPerfectionismCloudState(api);
+      if (this._disposed || !isCurrentAuthSession(session) || !result || !result.state) return;
+      const remote = result.state;
+      let changed = false;
+      if (Array.isArray(remote.custom_swaps)) {
+        const localSwaps = loadCustomSwapCards();
+        const mergedMap = new Map();
+        [...localSwaps, ...remote.custom_swaps].forEach((item) => {
+          if (item && item.id && !mergedMap.has(item.id)) mergedMap.set(item.id, item);
+        });
+        replaceCustomSwapCards(Array.from(mergedMap.values()));
+        changed = true;
+      }
+      if (Array.isArray(remote.tonight_phrases)) {
+        const mergedPhrases = [...loadTonightPhrases(), ...remote.tonight_phrases];
+        replaceTonightPhrases(mergedPhrases);
+        changed = true;
+      }
+      let nextSaved = loadSavedKnowledgeCardIds();
+      if (Array.isArray(remote.saved_knowledge_card_ids)) {
+        nextSaved = replaceSavedKnowledgeCardIds([...nextSaved, ...remote.saved_knowledge_card_ids]);
+        changed = true;
+      }
+      let nextRead = loadReadKnowledgeCardIds();
+      if (Array.isArray(remote.read_knowledge_card_ids)) {
+        nextRead = replaceReadKnowledgeCardIds([...nextRead, ...remote.read_knowledge_card_ids]);
+        changed = true;
+      }
+      if (!changed || this._disposed || !isCurrentAuthSession(session)) return;
+      const savedMap = buildIdMap(nextSaved);
+      const readMap = buildIdMap(nextRead);
+      const visibleCards = filterKnowledgeCards(
+        this.data.cards,
+        this.data.activeClusterId,
+        this.data.cardSearchQuery,
+        this.data.savedCardsOnly,
+        savedMap,
+      );
+      this.setData({
+        savedCardIds: nextSaved,
+        savedCardMap: savedMap,
+        readCardIds: nextRead,
+        readCardMap: readMap,
+        ...(this.data.cards.length ? { visibleCards, ...computeReaderNavState(visibleCards, this.data.selectedCard, savedMap) } : {}),
+      });
+      this.refreshSwapCards();
+    } catch (error) {
+      // 网络离线时保留本机兜底，不干扰阅读与翻卡
+    } finally {
+      this._cloudPulling = false;
+    }
+  },
+
+  scheduleCollectionCloudSync(partialFields = {}, overrideKeys = []) {
+    if (!isLoggedIn() || typeof api.savePerfectionismState !== "function" || this._disposed) {
+      return;
+    }
+    this._pendingCloudPatch = { ...(this._pendingCloudPatch || {}), ...partialFields };
+    this._pendingOverrideKeys = [...new Set([...(this._pendingOverrideKeys || []), ...overrideKeys])];
+    this.clearCloudSyncTimer();
+    const session = captureAuthSession();
+    this.cloudSyncTimer = setTimeout(() => {
+      this.cloudSyncTimer = null;
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      const patch = this._pendingCloudPatch || {};
+      const overrides = this._pendingOverrideKeys || [];
+      this._pendingCloudPatch = null;
+      this._pendingOverrideKeys = [];
+      patchPerfectionismCloudFields(api, patch, overrides).catch(() => null);
+    }, 600);
   },
 
   async loadLibrary() {
@@ -351,15 +561,23 @@ Page({
       else if (matchedCard) activeTab = "cards";
       else if (!cards.length && stories.length && activeTab === "cards") activeTab = "stories";
 
+      const savedIds = loadSavedKnowledgeCardIds();
+      let readIds = loadReadKnowledgeCardIds();
+      if (matchedCard && matchedCard.id) {
+        readIds = markKnowledgeCardRead(matchedCard.id);
+      }
+      const savedMap = buildIdMap(savedIds);
+      const readMap = buildIdMap(readIds);
+
       const activeClusterId = matchedCard ? matchedCard.clusterId : "all";
-      const visibleCards = activeClusterId === "all" ? cards : cards.filter((item) => item.clusterId === activeClusterId);
+      const visibleCards = filterKnowledgeCards(cards, activeClusterId, "", false, savedMap);
       const selectedCard = matchedCard || visibleCards[0] || cards[0] || null;
+      const readerNav = computeReaderNavState(visibleCards, selectedCard, savedMap);
 
       const activeStoryTag = matchedStory ? matchedStory.tag : "全部";
       const visibleStories = activeStoryTag === "全部" ? stories : stories.filter((item) => item.tag === activeStoryTag);
       const selectedStory = matchedStory || visibleStories[0] || stories[0] || null;
 
-      // 整理说法库数据
       const rawScenes = (phrasePayload && Array.isArray(phrasePayload.scenes) ? phrasePayload.scenes : []);
       const phraseScenes = rawScenes
         .map((s) => (typeof s === "string" ? s.trim() : String((s && s.scene) || "").trim()))
@@ -397,9 +615,14 @@ Page({
         topicSceneName,
         cards,
         activeClusterId,
+        savedCardIds: savedIds,
+        savedCardMap: savedMap,
+        readCardIds: readIds,
+        readCardMap: readMap,
         visibleCards,
         selectedCard,
         cardReaderOpen: Boolean(matchedCard),
+        ...readerNav,
         evidenceExpanded: false,
         activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
         posterLoadError: false,
@@ -426,6 +649,7 @@ Page({
       } else {
         this.setData({ nextSteps: [] });
       }
+      this.syncCollectionsFromCloud();
     } catch (error) {
       if (this._disposed || loadId !== this._libraryLoadId) return;
       this.setData({
@@ -556,16 +780,18 @@ Page({
     }
     const scene = this.data.customPhraseScene || this.data.activePhraseScene;
     if (!this.data.phraseScenes.includes(scene)) return;
-    saveCustomSwapCard({ scene, raw_phrase: rawPhrase, better_phrase: betterPhrase });
+    const nextCustomSwaps = saveCustomSwapCard({ scene, raw_phrase: rawPhrase, better_phrase: betterPhrase });
     this.setData({ customRawPhrase: "", customBetterPhrase: "", customWorkshopOpen: false });
     this.applyPhraseScene(scene);
+    this.scheduleCollectionCloudSync({ custom_swaps: nextCustomSwaps }, ["custom_swaps"]);
   },
 
   deleteCurrentCustomSwap() {
     const swap = this.data.currentSwap;
     if (!swap || !swap.isCustom) return;
-    removeCustomSwapCard(swap.id);
+    const nextCustomSwaps = removeCustomSwapCard(swap.id);
     this.refreshSwapCards();
+    this.scheduleCollectionCloudSync({ custom_swaps: nextCustomSwaps }, ["custom_swaps"]);
   },
 
   selectPhraseGroup(event) {
@@ -594,6 +820,7 @@ Page({
   copyPhrase(event) {
     const text = String(event.currentTarget.dataset.text || "").trim();
     if (!text) return;
+    vibrateLight();
     if (typeof wx.setClipboardData === "function") {
       wx.setClipboardData({
         data: text,
@@ -691,21 +918,40 @@ Page({
     }
   },
 
-  selectClusterFilter(event) {
-    const clusterId = event.currentTarget.dataset.clusterId || "all";
-    const visibleCards = clusterId === "all"
-      ? this.data.cards
-      : this.data.cards.filter((item) => item.clusterId === clusterId);
+  applyCardListFilter(clusterId, query, savedOnly) {
+    const savedMap = this.data.savedCardMap || {};
+    const visibleCards = filterKnowledgeCards(this.data.cards, clusterId, query, savedOnly, savedMap);
     const nextCard = visibleCards[0] || null;
     this.setData({
       activeClusterId: clusterId,
+      cardSearchQuery: query,
+      savedCardsOnly: savedOnly,
       visibleCards,
       selectedCard: nextCard,
       cardReaderOpen: false,
+      ...computeReaderNavState(visibleCards, nextCard, savedMap),
       evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(nextCard, this.data.posterEdition),
       posterLoadError: false,
     });
+  },
+
+  onCardSearchInput(event) {
+    const query = String((event && event.detail && event.detail.value) || "");
+    this.applyCardListFilter(this.data.activeClusterId, query, this.data.savedCardsOnly);
+  },
+
+  clearCardSearch() {
+    this.applyCardListFilter(this.data.activeClusterId, "", this.data.savedCardsOnly);
+  },
+
+  selectClusterFilter(event) {
+    const clusterId = event.currentTarget.dataset.clusterId || "all";
+    this.applyCardListFilter(clusterId, this.data.cardSearchQuery, false);
+  },
+
+  toggleSavedCardsOnly() {
+    this.applyCardListFilter(this.data.activeClusterId, this.data.cardSearchQuery, !this.data.savedCardsOnly);
   },
 
   selectTag(event) {
@@ -727,6 +973,7 @@ Page({
   toggleSwapFlip() {
     if (this.data.swapFlipping || this._disposed) return;
     this.stopSwapMedia();
+    vibrateLight();
     const targetFlipped = !this.data.swapFlipped;
     this.setData({ swapFlipping: true });
     this.swapFlipTimer = setTimeout(() => {
@@ -782,11 +1029,13 @@ Page({
   saveCurrentSwapTonight() {
     const swap = this.data.currentSwap;
     if (!swap || !swap.better_phrase) return;
+    vibrateLight();
     const next = saveTonightPhrase(swap.better_phrase);
     this.setData({
       tonightPhrases: next,
       currentSwapSaved: true,
     });
+    this.scheduleCollectionCloudSync({ tonight_phrases: next }, ["tonight_phrases"]);
     wx.showToast({ title: "已收藏为今晚想试的一句", icon: "none" });
   },
 
@@ -814,19 +1063,65 @@ Page({
     this.setData({ voiceIndex: nextIdx, currentVoice: list[nextIdx] });
   },
 
-  selectCard(event) {
-    const id = event.currentTarget.dataset.id;
-    const selectedCard = this.data.cards.find((item) => item.id === id);
+  openReaderForCard(selectedCard) {
     if (!selectedCard) return;
+    const nextReadIds = markKnowledgeCardRead(selectedCard.id);
+    const readMap = buildIdMap(nextReadIds);
+    const nav = computeReaderNavState(this.data.visibleCards, selectedCard, this.data.savedCardMap);
     this.setData({
       selectedCard,
       cardReaderOpen: true,
+      readCardIds: nextReadIds,
+      readCardMap: readMap,
+      ...nav,
       evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
       posterLoadError: false,
     }, () => {
       if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ scrollTop: 0, duration: 220 });
     });
+    this.scheduleCollectionCloudSync({ read_knowledge_card_ids: nextReadIds });
+  },
+
+  selectCard(event) {
+    const id = event.currentTarget.dataset.id;
+    const selectedCard = this.data.cards.find((item) => item.id === id);
+    this.openReaderForCard(selectedCard);
+  },
+
+  toggleSaveCurrentCard() {
+    const card = this.data.selectedCard;
+    if (!card || !card.id) return;
+    vibrateLight();
+    const result = toggleSavedKnowledgeCardId(card.id);
+    const savedMap = buildIdMap(result.ids);
+    const visibleCards = this.data.savedCardsOnly
+      ? filterKnowledgeCards(this.data.cards, this.data.activeClusterId, this.data.cardSearchQuery, true, savedMap)
+      : this.data.visibleCards;
+    this.setData({
+      savedCardIds: result.ids,
+      savedCardMap: savedMap,
+      visibleCards,
+      ...computeReaderNavState(visibleCards, card, savedMap),
+    });
+    this.scheduleCollectionCloudSync({ saved_knowledge_card_ids: result.ids }, ["saved_knowledge_card_ids"]);
+    wx.showToast({ title: result.saved ? "已收藏这篇知识卡" : "已取消收藏", icon: "none" });
+  },
+
+  openPrevCard() {
+    const list = this.data.visibleCards || [];
+    const current = this.data.selectedCard;
+    if (!current) return;
+    const idx = list.findIndex((item) => item && item.id === current.id);
+    if (idx > 0) this.openReaderForCard(list[idx - 1]);
+  },
+
+  openNextCard() {
+    const list = this.data.visibleCards || [];
+    const current = this.data.selectedCard;
+    if (!current) return;
+    const idx = list.findIndex((item) => item && item.id === current.id);
+    if (idx >= 0 && idx < list.length - 1) this.openReaderForCard(list[idx + 1]);
   },
 
   closeCardReader() {
@@ -963,18 +1258,28 @@ Page({
     const matched = cards.find((item) => item.id === id) || cards[0] || null;
     const clusterId = (matched && matched.clusterId) || "all";
     const visibleCards = clusterId === "all" ? cards : cards.filter((item) => item.clusterId === clusterId);
+    const nextReadIds = matched && matched.id ? markKnowledgeCardRead(matched.id) : this.data.readCardIds;
+    const finalList = visibleCards.length ? visibleCards : cards;
     this.setData({
       activeTab: "cards",
       activeClusterId: clusterId,
-      visibleCards: visibleCards.length ? visibleCards : cards,
+      cardSearchQuery: "",
+      savedCardsOnly: false,
+      visibleCards: finalList,
       selectedCard: matched,
       cardReaderOpen: Boolean(matched),
+      readCardIds: nextReadIds,
+      readCardMap: buildIdMap(nextReadIds),
+      ...computeReaderNavState(finalList, matched, this.data.savedCardMap),
       evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(matched, this.data.posterEdition),
       posterLoadError: false,
     }, () => {
       if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ scrollTop: 0, duration: 220 });
     });
+    if (matched && matched.id) {
+      this.scheduleCollectionCloudSync({ read_knowledge_card_ids: nextReadIds });
+    }
   },
 
   openAllTopicCards() {
@@ -985,9 +1290,12 @@ Page({
     this.setData({
       activeTab: "cards",
       activeClusterId: visibleCards.length ? "CL-07" : "all",
+      cardSearchQuery: "",
+      savedCardsOnly: false,
       visibleCards: finalCards,
       selectedCard,
       cardReaderOpen: false,
+      ...computeReaderNavState(finalCards, selectedCard, this.data.savedCardMap),
       evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
       posterLoadError: false,

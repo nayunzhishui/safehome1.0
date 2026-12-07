@@ -1,8 +1,8 @@
-/* 训练卡与养育完美主义四套交互微练（UIproduct3 青瓷米纸 · 纸质手账留白 · 零违规） */
+/* 训练卡与松动完美四套交互微练：彻底清零 border-left、严格 3 档圆角（16/28/999rpx）、零裸色、零渐变字面量、最小 26rpx、最高字重 600。 */
 .training-card-page {
   display: flex;
   flex-direction: column;
-  gap: 36rpx;
+  gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
 }
@@ -15,7 +15,7 @@
   width: 100%;
   padding: 14rpx 24rpx;
   border: 1rpx solid var(--p3-warm-line);
-  border-radius: 20rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-warm-soft);
 }
 
@@ -34,7 +34,7 @@
   flex-direction: column;
   gap: 8rpx;
   padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-group);
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-soft);
 }
 
@@ -92,7 +92,7 @@
   align-items: center;
   gap: var(--p3-tight);
   width: 100%;
-  min-height: 0;
+  min-height: 88rpx;
   text-align: left;
 }
 
@@ -134,18 +134,62 @@
   line-height: 44rpx;
 }
 
+/* 常规卡片话术（清零 border-left，同心 16rpx 柔和底块） */
 .card-say {
   display: flex;
   flex-direction: column;
-  gap: var(--p3-tight);
-  padding-left: 28rpx;
-  border-left: 4rpx solid var(--p3-primary);
+  gap: 8rpx;
+  padding: 22rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
+}
+
+.card-say--hot {
+  border-color: var(--p3-warm-line);
+  background: var(--p3-warm-paper);
 }
 
 .card-say__label {
-  color: var(--p3-muted);
+  color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.card-say__label--hot {
+  color: var(--p3-warm-ink);
+}
+
+.card-anchor {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 22rpx 26rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-warm-line);
+  background: var(--p3-warm-paper);
+}
+
+.card-anchor__label {
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.card-anchor__text {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 48rpx;
+}
+
+.card-ifthen {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx solid var(--p3-hairline);
 }
 
 .card-section {
@@ -161,11 +205,19 @@
   text-align: left;
 }
 
-/* 养育完美主义交互微练 */
+/* 松动完美页头 + 收折学段轻胶囊 */
 .pp-practice-header {
   display: flex;
   flex-direction: column;
-  gap: 10rpx;
+  gap: 12rpx;
+}
+
+.pp-practice-header__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  flex-wrap: wrap;
 }
 
 .pp-practice-header__kicker {
@@ -177,21 +229,137 @@
   letter-spacing: 1rpx;
 }
 
+.pp-sync-note {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.pp-practice-header__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  flex-wrap: wrap;
+}
+
 .pp-practice-header__title {
+  flex: 1 1 360rpx;
+  min-width: 0;
   font-size: var(--p3-text-title);
   line-height: var(--p3-lh-title);
 }
 
-.pp-stage-panel {
+.pp-stage-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 22rpx;
+  border: 1rpx solid var(--p3-celadon-ring);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-celadon-tint);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pp-stage-capsule__text {
+  color: var(--p3-primary);
+}
+
+/* 顶部工坊切换 + 5 工具互通轻条 */
+.pp-nav-block {
   display: flex;
   flex-direction: column;
-  gap: 18rpx;
+  gap: 14rpx;
+}
+
+.pp-seg-btn {
+  font-size: 28rpx;
+  color: var(--p3-muted);
+  background: transparent;
+}
+
+.pp-seg-btn--active {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.pp-tool-bridge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
   box-sizing: border-box;
   width: 100%;
-  padding: 28rpx 30rpx;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 24rpx;
   border: 1rpx solid var(--p3-hairline);
-  border-radius: 32rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
+  text-align: left;
+}
+
+.pp-tool-bridge__left,
+.pp-tool-bridge__right {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.pp-tool-bridge__text {
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.pp-tool-bridge__cta {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+/* 学段底部抽屉 */
+.pp-stage-drawer-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--p3-shade-mask);
+}
+
+.pp-stage-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 22rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 32rpx var(--p3-page-x) calc(40rpx + env(safe-area-inset-bottom));
+  border-radius: var(--p3-radius-sheet) var(--p3-radius-sheet) 0 0;
+  background: var(--p3-surface);
+  box-shadow: var(--p3-shadow-float);
+}
+
+.pp-stage-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
 }
 
 .pp-stage-bar {
@@ -207,11 +375,11 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 72rpx;
+  min-height: 88rpx;
   margin: 0;
   padding: 12rpx 8rpx;
   border: 1rpx solid var(--p3-hairline);
-  border-radius: 20rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-paper);
   color: var(--p3-muted);
   font-size: 26rpx;
@@ -229,16 +397,9 @@
 .pp-stage-context {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 14rpx;
   padding-top: 16rpx;
   border-top: 1rpx solid var(--p3-hairline);
-}
-
-.pp-stage-context__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
 }
 
 .pp-stage-context__tag {
@@ -248,65 +409,37 @@
   font-weight: 500;
 }
 
-.pp-stage-context__apply {
-  display: inline-flex;
-  align-items: center;
-  width: auto;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 0 8rpx;
-  background: transparent;
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 .pp-stage-context__scene {
   display: block;
   color: var(--p3-ink);
-  font-size: 30rpx;
-  line-height: 52rpx;
+  font-size: 28rpx;
+  line-height: 46rpx;
 }
 
 .pp-stage-context__reframe {
   display: flex;
   flex-direction: column;
   gap: 6rpx;
-  padding: 4rpx 0 4rpx 20rpx;
-  border-left: 4rpx solid var(--p3-primary);
+  padding: 18rpx 22rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
 }
 
 .pp-stage-context__reframe-label {
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
   font-weight: 500;
 }
 
 .pp-stage-context__reframe-text {
   color: var(--p3-ink);
   font-size: 26rpx;
-  line-height: 44rpx;
+  line-height: 42rpx;
 }
 
-.pp-seg-btn {
-  font-size: 26rpx;
-  color: var(--p3-muted);
-  background: transparent;
-}
-
-.pp-seg-btn--active {
-  background: var(--p3-soft);
-  color: var(--p3-primary);
-  font-weight: 500;
-}
-
-.pp-guide-card {
-  gap: 20rpx;
-}
-
+/* 做法示例折叠条（严格保留 min-height >= 88rpx 契约） */
 .pp-guide-toggle {
   display: flex;
   align-items: center;
@@ -326,7 +459,7 @@
 }
 
 .pp-guide-strip-toggle {
-  padding: 16rpx 0;
+  padding: 8rpx 0;
   background: transparent;
 }
 
@@ -335,36 +468,6 @@
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
-}
-
-.pp-guide-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-  padding-top: 16rpx;
-  border-top: 2rpx solid var(--p3-hairline);
-}
-
-.pp-preline {
-  white-space: pre-line;
-}
-
-.pp-guide-example {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  padding-top: 14rpx;
-  border-top: 2rpx solid var(--p3-hairline);
-}
-
-.pp-guide-example__good {
-  color: var(--p3-ink);
-}
-
-.pp-guide-prompt {
-  color: var(--p3-primary);
-  font-size: 28rpx;
-  line-height: 44rpx;
   font-weight: 500;
 }
 
@@ -385,13 +488,14 @@
   border-top: 1rpx solid var(--p3-hairline);
 }
 
+/* 工作坊 1：外化引用卡与无竖线柔和信笺 */
 .pp-letter-quote {
   display: flex;
   flex-direction: column;
   gap: 14rpx;
-  padding: 28rpx 32rpx;
+  padding: 28rpx 30rpx;
   border: 1rpx solid var(--p3-hairline);
-  border-radius: 28rpx;
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
   transition: border-color 0.25s ease, background-color 0.25s ease;
 }
@@ -405,13 +509,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
+  flex-wrap: wrap;
+  gap: 8rpx 12rpx;
 }
 
 .pp-letter-quote__tools {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 12rpx;
   flex: 0 0 auto;
 }
 
@@ -419,8 +524,10 @@
   display: flex;
   flex-direction: column;
   gap: 6rpx;
-  padding: 8rpx 0 8rpx 20rpx;
-  border-left: 4rpx solid var(--p3-primary);
+  padding: 18rpx 22rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
 }
 
 .pp-caption-strip__label {
@@ -443,15 +550,24 @@
   gap: 16rpx;
 }
 
+.pp-volume__pole {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
 .pp-letter-quote__edit {
   display: inline-flex;
   align-items: center;
   width: auto;
   min-height: 88rpx;
+  margin: 0;
   padding: 0 8rpx;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
   background: transparent;
 }
 
@@ -490,50 +606,32 @@
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
+  font-variant-numeric: tabular-nums;
 }
 
-.pp-spine {
-  display: flex;
-  align-items: stretch;
-  gap: var(--p3-tight);
-}
-
-.pp-spine__rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6rpx;
-  padding-top: 14rpx;
-  flex: 0 0 auto;
-}
-
-.pp-spine__joint {
-  width: 20rpx;
-  height: 6rpx;
-  border-radius: 3rpx;
-  background: var(--p3-primary);
-}
-
-.pp-spine__line {
-  flex: 1 0 0;
-  width: 4rpx;
-  min-height: 2rpx;
-  background: var(--p3-primary);
-  opacity: 0.35;
-}
-
-.pp-spine__copy {
-  flex: 1 0 0;
-  min-width: 0;
+/* 柔青信笺引文卡（替换原 .pp-spine 圆点竖轨） */
+.pp-reframe-note {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
+  padding: 24rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
 }
 
-.pp-spine__label {
+.pp-reframe-note__label {
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.pp-reframe-note__text {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 30rpx;
+  line-height: 50rpx;
 }
 
 .pp-options {
@@ -549,9 +647,9 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 104rpx;
-  padding: 28rpx 32rpx;
+  padding: 26rpx 28rpx;
   border: 1rpx solid var(--p3-hairline);
-  border-radius: 28rpx;
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-surface);
   text-align: left;
 }
@@ -572,18 +670,162 @@
   min-width: 0;
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 50rpx;
 }
 
-/* 自我价值饼图 */
+/* 裁判真实刻度盘（带 0 / 5 / 10 与 轻柔 / 震耳 两极标识） */
+.pp-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx 20rpx 18rpx;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+}
+
+.pp-dial__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  width: 100%;
+}
+
+.pp-dial__scale-mid {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-dial__arc {
+  position: relative;
+  width: 240rpx;
+  height: 240rpx;
+  border-radius: 50%;
+  background: var(--p3-paper);
+  border: 2rpx solid var(--p3-hairline);
+}
+
+.pp-dial__tick {
+  position: absolute;
+  left: 50%;
+  top: 12rpx;
+  width: 4rpx;
+  height: 16rpx;
+  margin-left: -2rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-hairline);
+  transform-origin: 50% 108rpx;
+}
+
+.pp-dial__tick--major {
+  width: 6rpx;
+  height: 22rpx;
+  margin-left: -3rpx;
+}
+
+.pp-dial__tick--on {
+  background: var(--p3-primary);
+}
+
+.pp-dial__needle {
+  position: absolute;
+  left: 50%;
+  top: 38rpx;
+  width: 6rpx;
+  height: 82rpx;
+  margin-left: -3rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-primary);
+  transform-origin: 50% 82rpx;
+  transition: transform 0.2s ease;
+}
+
+.pp-dial__hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 96rpx;
+  height: 96rpx;
+  margin-left: -48rpx;
+  margin-top: -48rpx;
+  border-radius: 50%;
+  background: var(--p3-soft);
+  border: 2rpx solid var(--p3-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-dial__readout {
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--p3-primary);
+}
+
+.pp-dial__poles {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 340rpx;
+  max-width: 100%;
+}
+
+.pp-dial__pole-text {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-dial__notches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  width: 100%;
+}
+
+.pp-dial__notch {
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 6rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.pp-dial__notch--on {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+/* 工作坊 2：自我价值饼图 + 双态迷你条形对比 + 可收折角色编辑抽屉 */
 .pp-pie-card {
-  gap: 28rpx;
+  gap: 24rpx;
 }
 
 .pp-pie-stage {
   display: flex;
   justify-content: center;
-  padding: 8rpx 0;
+  padding: 4rpx 0;
 }
 
 .pp-pie-canvas {
@@ -598,21 +840,28 @@
 .pp-pie-dual {
   display: flex;
   flex-direction: column;
-  gap: 14rpx;
-  padding: 20rpx 0;
-  border-top: 1rpx solid var(--p3-hairline);
-  border-bottom: 1rpx solid var(--p3-hairline);
+  gap: 16rpx;
+  padding: 20rpx 22rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-paper);
+  border: 1rpx solid var(--p3-hairline);
 }
 
 .pp-pie-dual__row {
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: 8rpx;
 }
 
 .pp-pie-dual__row--divided {
-  padding-top: 14rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--p3-hairline);
+}
+
+.pp-pie-dual__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .pp-pie-dual__tag {
@@ -626,10 +875,67 @@
   font-weight: 500;
 }
 
+.pp-pie-bar {
+  display: flex;
+  width: 100%;
+  height: 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  overflow: hidden;
+  background: var(--p3-hairline);
+  gap: 2rpx;
+}
+
+.pp-pie-bar__seg {
+  height: 100%;
+}
+
 .pp-pie-dual__text {
   color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-pie-editor-bar {
+  display: flex;
+  gap: 14rpx;
+}
+
+.pp-pie-editor-trigger {
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid var(--p3-celadon-line);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-surface);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.pp-pie-editor-trigger--on {
+  border-color: var(--p3-primary);
+  background: var(--p3-soft);
+}
+
+.pp-pie-editor-drawer {
+  padding: 22rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-celadon-tint);
+}
+
+.pp-pie-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
 }
 
 .pp-pie-custom-row {
@@ -647,25 +953,17 @@
   flex: 0 0 auto;
 }
 
-.pp-pie-merge {
+.pp-pie-merge,
+.pp-pie-add {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-  padding-top: 20rpx;
-  border-top: 2rpx solid var(--p3-hairline);
-}
-
-.pp-pie-merge__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 16rpx;
 }
 
 .pp-pie-list {
   display: flex;
   flex-direction: column;
-  gap: 24rpx;
+  gap: 20rpx;
 }
 
 .pp-pie-row {
@@ -673,7 +971,7 @@
   flex-direction: column;
   gap: 10rpx;
   padding-top: 20rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
 .pp-pie-row:first-child {
@@ -685,27 +983,61 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
+  gap: 12rpx;
 }
 
-.pp-pie-add {
+.pp-pie-row__title {
+  flex: 1 0 0;
+  min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-  padding-top: 20rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  align-items: center;
+  gap: 12rpx;
+}
+
+.pp-pie-row__dot {
+  flex: 0 0 auto;
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: var(--p3-radius-capsule);
+}
+
+.pp-pie-row__name {
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-pie-row__tools {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+
+.pp-pie-step-btn {
+  min-width: 88rpx;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-paper);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pp-chip-wrap {
   display: flex;
   flex-wrap: wrap;
-  gap: 16rpx;
+  gap: 14rpx;
 }
 
-/* 微瑕实验两行对照 */
+/* 工作坊 3：微瑕实验规范手账卡 + 前后分数变化胶囊 */
 .pp-experiment-custom,
-.pp-experiment-recent,
-.pp-experiment-log {
+.pp-experiment-recent {
   display: flex;
   flex-direction: column;
   gap: 16rpx;
@@ -715,23 +1047,110 @@
   min-height: 88rpx;
 }
 
+.pp-editing-tip {
+  color: var(--p3-primary);
+}
+
+.pp-unset-pill {
+  flex: 0 0 auto;
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
+.pp-compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.pp-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-delta-pill--done {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+}
+
+.pp-delta-pill--pending {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+}
+
 .pp-experiment-log {
-  padding: 24rpx 0;
-  border-bottom: 2rpx solid var(--p3-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 24rpx 28rpx;
+  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-surface);
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.pp-experiment-log__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.pp-experiment-log__date {
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-experiment-log__title {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.pp-experiment-log__body {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 42rpx;
+}
+
+.pp-experiment-log__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4rpx;
 }
 
 .pp-experiment-refill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
   min-height: 88rpx;
-  padding: 16rpx 24rpx;
+  margin: 0;
+  padding: 0 28rpx;
+  border: 1rpx solid var(--p3-control);
+  border-radius: var(--p3-radius-capsule);
   color: var(--p3-primary);
-  background: transparent;
-  font-size: 28rpx;
-  line-height: 44rpx;
-  white-space: normal;
+  background: var(--p3-surface);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .pp-compare-card {
-  gap: 20rpx;
+  gap: 18rpx;
 }
 
 .pp-compare-row {
@@ -741,11 +1160,11 @@
 }
 
 .pp-compare-row--divided {
-  padding-top: 20rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  padding-top: 18rpx;
+  border-top: 1rpx solid var(--p3-hairline);
 }
 
-/* 1 分钟着陆暂停、30 秒呼吸引导与温柔三部曲 */
+/* 工作坊 4：1 分钟着陆暂停与 30 秒呼吸引导 */
 .pp-grounding-card {
   gap: 20rpx;
 }
@@ -834,32 +1253,10 @@
 @media (prefers-reduced-motion: reduce) {
   .pp-breath-ring,
   .pp-trilogy,
-  .pp-letter-quote {
+  .pp-letter-quote,
+  .pp-dial__needle {
     transition: none;
   }
-}
-
-/* 质检提示与三段式实时反馈 */
-.pp-prompt-actions {
-  display: flex;
-  align-items: center;
-  gap: 32rpx;
-  margin-top: 8rpx;
-}
-
-.pp-feedback-card {
-  gap: 20rpx;
-}
-
-.pp-feedback-part {
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-}
-
-.pp-feedback-part--divided {
-  padding-top: 18rpx;
-  border-top: 2rpx solid var(--p3-hairline);
 }
 
 .pp-practice-footer {
@@ -870,188 +1267,4 @@
 
 .pp-practice-footer__hint {
   text-align: center;
-}
-
-/* W4-04 裁判真实刻度盘、饼图边界调节按钮与云同步轻提示（100% --p3-* 变量） */
-.pp-practice-header__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-  flex-wrap: wrap;
-}
-
-.pp-sync-note {
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 38rpx;
-}
-
-.pp-dial {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20rpx;
-  padding: 20rpx 16rpx 12rpx;
-  border-radius: 20rpx;
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
-}
-
-.pp-dial__arc {
-  position: relative;
-  width: 240rpx;
-  height: 240rpx;
-  border-radius: 50%;
-  background: var(--p3-surface);
-  border: 2rpx solid var(--p3-hairline);
-}
-
-.pp-dial__tick {
-  position: absolute;
-  left: 50%;
-  top: 12rpx;
-  width: 4rpx;
-  height: 16rpx;
-  margin-left: -2rpx;
-  border-radius: 4rpx;
-  background: var(--p3-hairline);
-  transform-origin: 50% 108rpx;
-}
-
-.pp-dial__tick--major {
-  width: 6rpx;
-  height: 22rpx;
-  margin-left: -3rpx;
-}
-
-.pp-dial__tick--on {
-  background: var(--p3-primary);
-}
-
-.pp-dial__needle {
-  position: absolute;
-  left: 50%;
-  top: 38rpx;
-  width: 6rpx;
-  height: 82rpx;
-  margin-left: -3rpx;
-  border-radius: 4rpx;
-  background: var(--p3-primary);
-  transform-origin: 50% 82rpx;
-  transition: transform 0.2s ease;
-}
-
-.pp-dial__hub {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 96rpx;
-  height: 96rpx;
-  margin-left: -48rpx;
-  margin-top: -48rpx;
-  border-radius: 50%;
-  background: var(--p3-soft);
-  border: 2rpx solid var(--p3-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pp-dial__readout {
-  font-family: var(--p3-font-serif-open);
-  font-size: 28rpx;
-  line-height: 36rpx;
-  font-weight: 500;
-  color: var(--p3-primary);
-}
-
-.pp-dial__notches {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10rpx;
-  width: 100%;
-}
-
-.pp-dial__notch {
-  flex: 1 0 0;
-  min-width: 0;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 0 8rpx;
-  border-radius: 14rpx;
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pp-dial__notch--on {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
-  color: var(--p3-primary);
-  font-weight: 500;
-}
-
-.pp-pie-row__tools {
-  display: flex;
-  align-items: center;
-  gap: 10rpx;
-  flex-shrink: 0;
-}
-
-.pp-pie-step-btn {
-  min-width: 88rpx;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 0 14rpx;
-  border-radius: 14rpx;
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.card-anchor {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-paper);
-  border-left: 4rpx solid var(--p3-warm-ink);
-}
-
-.card-anchor__label {
-  color: var(--p3-warm-ink);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
-.card-anchor__text {
-  color: var(--p3-ink);
-  font-size: 30rpx;
-  line-height: 48rpx;
-}
-
-.card-ifthen {
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-  padding-top: 12rpx;
-  border-top: 2rpx solid var(--p3-hairline);
-}
-
-.card-say--hot {
-  border-left-color: var(--p3-warm-ink);
 }

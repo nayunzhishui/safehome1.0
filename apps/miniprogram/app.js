@@ -84,6 +84,7 @@ App({
     wx.removeStorageSync("auth_user");
     wx.removeStorageSync("safehome_dismissed_data_claim_id");
     wx.removeStorageSync("safehome:selectedTrainingCard");
+    wx.removeStorageSync("safehome:taskDetailCheckinHandoff");
     wx.removeStorageSync("safehome:latestTrainingRecommendation");
     wx.removeStorageSync("safehome:threeDayLightPlan");
     wx.removeStorageSync("safehome.quickCard.pending");
