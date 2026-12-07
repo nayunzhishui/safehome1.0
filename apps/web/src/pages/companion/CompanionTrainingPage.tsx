@@ -1,7 +1,8 @@
 // Author: Antigravity | Date: 2026-12-03 | Tool created by Antigravity
 // 心安处练习卡库与专注练卡工作台（/companion/training）：
-// P4-10 重构为「场景口袋卡目录 + 专注练卡主舞台（支持分步勾选、15 秒锚点、执行意图、温度分流话术、现实退路与折叠科学依据）+ 轻量化练后打卡」；
-// 100% 兼容 84 张既有卡片 ID 与打卡历史，全 --cp-* 令牌、0 中点、0 内联样式、>=44px 触控。
+// P7-06 精雕：零左侧竖线、右侧编辑手账主舞台 + 内置 15 秒呼吸引导计时器 + 互动步骤清单 +
+// 即时止损/温和协商一键复制对话卡 + 默认展开「如果孩子顶嘴或不配合」+ 单行停练安全横幅 +
+// 84 张目录底部渐隐与「已练 N 次 / 我练过的」打卡回显 + 390px 单行横滚阶段筛。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink, useLocationState } from "../../router";
 import { useResilientDraft } from "../../hooks/useResilientDraft";
@@ -15,6 +16,7 @@ import {
   createFeedbackLedgerEntry,
   groupTrainingCardsByStage,
   listCheckins,
+  listPendingGuestQuickCheckins,
   listTrainingCards,
   recommendTrainingCards,
   type CheckinHelpfulness,
@@ -32,6 +34,13 @@ import { sanitizeParentCopy } from "../../utils/parentCopySanitizer";
 
 const SCORES_0_TO_10 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const UNSET_SCORE_LABEL = "还没选，点选或拖动滑块";
+const ANCHOR_DURATION_SECONDS = 15;
+
+const STAGE_SHORT_LABELS: Record<number, string> = {
+  1: "稳住情绪",
+  2: "调整想法",
+  3: "修复关系",
+};
 
 interface CheckinDraftState {
   emotionBefore: number;
@@ -58,6 +67,12 @@ function formatCheckinScore(isSet: boolean, value: number): string {
   return `${value} / 10${value === 0 ? "（平静）" : ""}`;
 }
 
+function getBreathingCue(secondsLeft: number): string {
+  if (secondsLeft > 10) return "双脚轻踩实地面，慢慢吸气…";
+  if (secondsLeft > 5) return "把呼气拉长一点，肩颈跟着往下沉…";
+  return "稳住这最后几秒，不用急着开口…";
+}
+
 function copyPhraseText(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard && typeof window !== "undefined" && window.isSecureContext) {
     return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
@@ -76,6 +91,98 @@ function copyPhraseText(text: string): Promise<boolean> {
   } catch {
     return Promise.resolve(false);
   }
+}
+
+/** Ultra-subtle museum botanical corner line-art matching card stage (never shown in high-risk state). */
+function StageCornerEmblem({ stageLevel }: { stageLevel: number }) {
+  if (stageLevel === 2) {
+    return (
+      <svg
+        className="cp-trn-stage-emblem"
+        viewBox="0 0 120 120"
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle cx="76" cy="44" r="28" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 4" />
+        <path
+          d="M46 88C54 68 68 54 94 34"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M66 56C63 44 71 33 83 31C84 43 77 53 66 56Z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M55 72C66 71 76 64 81 54"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (stageLevel === 3) {
+    return (
+      <svg
+        className="cp-trn-stage-emblem"
+        viewBox="0 0 120 120"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M36 92C44 68 62 50 92 32"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+        <path
+          d="M54 96C62 76 76 60 98 48"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M58 60C52 49 58 37 69 34C72 45 67 55 58 60Z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M74 68C83 61 92 61 99 67C91 74 82 74 74 68Z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="cp-trn-stage-emblem"
+      viewBox="0 0 120 120"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M38 92C48 70 64 52 92 30"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+      <path
+        d="M56 64C48 54 50 40 60 33C68 42 66 55 56 64Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
+      <path
+        d="M72 48C82 44 92 48 97 56C87 60 77 57 72 48Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
+      <circle cx="84" cy="78" r="14" stroke="currentColor" strokeWidth="1.1" strokeOpacity="0.65" />
+    </svg>
+  );
 }
 
 export function CompanionTrainingPage() {
@@ -110,6 +217,7 @@ export function CompanionTrainingPage() {
 
   const [stageFilter, setStageFilter] = useState<number>(0);
   const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const [practicedOnly, setPracticedOnly] = useState<boolean>(false);
   const [keyword, setKeyword] = useState("");
   const [selectedCardId, setSelectedCardId] = useState<string>(
     queryParams.cardId || queryParams.cardIds[0] || "",
@@ -119,6 +227,10 @@ export function CompanionTrainingPage() {
   const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
   const [copiedKey, setCopiedKey] = useState<string>("");
   const [checkinOpen, setCheckinOpen] = useState<boolean>(false);
+
+  // Built-in 15s Breathing Countdown state
+  const [anchorStatus, setAnchorStatus] = useState<"idle" | "running" | "paused" | "done">("idle");
+  const [anchorLeft, setAnchorLeft] = useState<number>(ANCHOR_DURATION_SECONDS);
 
   const [checkinForm, setCheckinForm] = useState<CheckinDraftState>(INITIAL_CHECKIN);
   const [checkinSubmitting, setCheckinSubmitting] = useState(false);
@@ -145,6 +257,37 @@ export function CompanionTrainingPage() {
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  // 15-second breathing timer effect
+  useEffect(() => {
+    if (anchorStatus !== "running") return;
+    const timer = window.setInterval(() => {
+      setAnchorLeft((prev) => {
+        if (prev <= 1) {
+          setAnchorStatus("done");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [anchorStatus]);
+
+  const resetAnchorTimer = useCallback(() => {
+    setAnchorStatus("idle");
+    setAnchorLeft(ANCHOR_DURATION_SECONDS);
+  }, []);
+
+  const handleToggleAnchorTimer = () => {
+    if (anchorStatus === "running") {
+      setAnchorStatus("paused");
+      return;
+    }
+    if (anchorStatus === "done" || anchorLeft <= 0) {
+      setAnchorLeft(ANCHOR_DURATION_SECONDS);
+    }
+    setAnchorStatus("running");
+  };
 
   const cardIdsKey = queryParams.cardIds.join(",");
   const tagsKey = queryParams.tags.join(",");
@@ -220,7 +363,7 @@ export function CompanionTrainingPage() {
     }
     setCheckinsLoading(true);
     setCheckinsError("");
-    listCheckins({ limit: 12 })
+    listCheckins({ limit: 100 })
       .then((res) => {
         if (!mountedRef.current || seq !== checkinsReqSeqRef.current) return;
         setCheckins(res.items || []);
@@ -236,6 +379,31 @@ export function CompanionTrainingPage() {
   useEffect(() => {
     refreshCheckins();
   }, [refreshCheckins]);
+
+  // Count completed practice checkins per card (with graceful guest local fallback)
+  const practiceCountByCardId = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (userId) {
+      for (const rec of checkins) {
+        if (rec.card_id && rec.completed !== false) {
+          counts[rec.card_id] = (counts[rec.card_id] || 0) + 1;
+        }
+      }
+    } else {
+      const pending = listPendingGuestQuickCheckins();
+      for (const rec of pending) {
+        if (rec.card_id && rec.completed !== false) {
+          counts[rec.card_id] = (counts[rec.card_id] || 0) + 1;
+        }
+      }
+    }
+    return counts;
+  }, [userId, checkins]);
+
+  const practicedCardCount = useMemo(
+    () => Object.keys(practiceCountByCardId).length,
+    [practiceCountByCardId],
+  );
 
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const selectedCard = useMemo(
@@ -262,6 +430,7 @@ export function CompanionTrainingPage() {
     setCheckinError("");
     setCheckinFeedback(null);
     setPostPracticeHighTension(false);
+    resetAnchorTimer();
     if (scrollFocus && typeof window !== "undefined" && window.innerWidth <= 960) {
       window.requestAnimationFrame(() => {
         focusStageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -288,6 +457,18 @@ export function CompanionTrainingPage() {
 
   const stages = useMemo(() => groupTrainingCardsByStage(cards), [cards]);
 
+  const stageLevelByCardId = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of stages) {
+      for (const cat of s.categories) {
+        for (const c of cat.cards) {
+          map[c.id] = s.level;
+        }
+      }
+    }
+    return map;
+  }, [stages]);
+
   const filteredStages = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     return stages
@@ -299,6 +480,7 @@ export function CompanionTrainingPage() {
           .map((cat) => ({
             ...cat,
             cards: cat.cards.filter((c) => {
+              if (practicedOnly && !(practiceCountByCardId[c.id] > 0)) return false;
               if (!q) return true;
               const haystack = [
                 c.title,
@@ -320,7 +502,7 @@ export function CompanionTrainingPage() {
           .filter((cat) => cat.cards.length > 0),
       }))
       .filter((s) => s.categories.length > 0);
-  }, [stages, stageFilter, categoryFilter, keyword]);
+  }, [stages, stageFilter, categoryFilter, practicedOnly, practiceCountByCardId, keyword]);
 
   const visibleCount = useMemo(
     () =>
@@ -432,6 +614,14 @@ export function CompanionTrainingPage() {
   const hasTempSplitPhrases = Boolean(selectedCard?.hot_phrase || selectedCard?.calm_phrase);
   const fallbackPhrase = selectedCard?.example_phrase || selectedCard?.example || "";
   const totalSteps = selectedCard?.steps?.length || 0;
+  const stepProgressPct = totalSteps > 0 ? Math.round((checkedSteps.length / totalSteps) * 100) : 0;
+  const anchorProgressPct = Math.round(((ANCHOR_DURATION_SECONDS - anchorLeft) / ANCHOR_DURATION_SECONDS) * 100);
+  const selectedStageLevel = selectedCard ? stageLevelByCardId[selectedCard.id] || 1 : 1;
+  const selectedPracticeCount = selectedCard ? practiceCountByCardId[selectedCard.id] || 0 : 0;
+  const stopRulesList = selectedCard?.stop_rules?.length
+    ? selectedCard.stop_rules
+    : selectedCard?.not_suitable_for || [];
+  const recentCheckinsDisplay = useMemo(() => checkins.slice(0, 12), [checkins]);
 
   return (
     <CompanionShell title="练习卡库">
@@ -519,35 +709,53 @@ export function CompanionTrainingPage() {
             placeholder="搜一个眼下的场景或词，例如：作业、停顿、睡前、顶嘴、自责"
             aria-label="搜索训练卡"
           />
-          <span className="cp-help cp-meta-nowrap">当前匹配 {visibleCount} 张</span>
+          <span className="cp-help cp-meta-nowrap cp-tabular">当前匹配 {visibleCount} 张</span>
         </div>
 
-        <div className="cp-pills" role="group" aria-label="按阶段筛选">
-          <button
-            type="button"
-            className={`cp-pill${stageFilter === 0 ? " is-active" : ""}`}
-            aria-pressed={stageFilter === 0}
-            onClick={() => {
-              setStageFilter(0);
-              setCategoryFilter("");
-            }}
-          >
-            全部 3 个阶段
-          </button>
-          {stages.map((stage) => (
+        <div className="cp-trn-filter-bar">
+          <div className="cp-trn-stage-strip" role="group" aria-label="按阶段筛选">
             <button
-              key={stage.level}
               type="button"
-              className={`cp-pill${stageFilter === stage.level ? " is-active" : ""}`}
-              aria-pressed={stageFilter === stage.level}
+              className={`cp-pill cp-trn-stage-pill${stageFilter === 0 ? " is-active" : ""}`}
+              aria-pressed={stageFilter === 0}
               onClick={() => {
-                setStageFilter(stage.level);
+                setStageFilter(0);
                 setCategoryFilter("");
               }}
             >
-              {stage.title}
+              <span className="cp-trn-stage-label-full">全部 3 个阶段</span>
+              <span className="cp-trn-stage-label-short">全部</span>
             </button>
-          ))}
+            {stages.map((stage) => (
+              <button
+                key={stage.level}
+                type="button"
+                className={`cp-pill cp-trn-stage-pill${stageFilter === stage.level ? " is-active" : ""}`}
+                aria-pressed={stageFilter === stage.level}
+                onClick={() => {
+                  setStageFilter(stage.level);
+                  setCategoryFilter("");
+                }}
+              >
+                <span className="cp-trn-stage-label-full">{stage.title}</span>
+                <span className="cp-trn-stage-label-short">
+                  {STAGE_SHORT_LABELS[stage.level] || stage.title}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={`cp-pill cp-trn-practiced-pill${practicedOnly ? " is-active" : ""}`}
+            aria-pressed={practicedOnly}
+            onClick={() => setPracticedOnly((prev) => !prev)}
+          >
+            <span>我练过的</span>
+            {practicedCardCount > 0 ? (
+              <span className="cp-trn-practiced-badge cp-tabular">{practicedCardCount}</span>
+            ) : null}
+          </button>
         </div>
 
         {stageFilter !== 0 ? (
@@ -592,54 +800,81 @@ export function CompanionTrainingPage() {
         </div>
       ) : (
         <div className="cp-trn-studio">
-          {/* Left: Clean Hairline Pocket-Card Catalog */}
-          <aside className="cp-trn-catalog" aria-label="练习卡目录">
-            {filteredStages.length === 0 ? (
-              <div className="cp-trn-empty">
-                <p className="cp-help">没有找到匹配的训练卡，可以清空关键词再看看。</p>
-              </div>
-            ) : (
-              filteredStages.map((stage) => (
-                <section key={stage.level} className="cp-trn-stage-block">
-                  <header className="cp-trn-stage-head">
-                    <h2>{stage.title}</h2>
-                  </header>
+          {/* Left: Clean Hairline Pocket-Card Catalog with subtle bottom scroll fade mask */}
+          <div className="cp-trn-catalog-wrap">
+            <aside className="cp-trn-catalog" aria-label="练习卡目录">
+              {filteredStages.length === 0 ? (
+                <div className="cp-trn-empty">
+                  <p className="cp-help">
+                    {practicedOnly
+                      ? user
+                        ? "你还没有标记过已练卡片，先打开任意一张完成打卡，就会出现在这里。"
+                        : "登录后即可在这里按「我练过的」回看已打卡卡片。"
+                      : "没有找到匹配的训练卡，可以清空关键词再看看。"}
+                  </p>
+                  {practicedOnly ? (
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-outline cp-btn-sm"
+                      onClick={() => setPracticedOnly(false)}
+                    >
+                      查看全部 84 张练习卡
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                filteredStages.map((stage) => (
+                  <section key={stage.level} className="cp-trn-stage-block">
+                    <header className="cp-trn-stage-head">
+                      <h2>{stage.title}</h2>
+                    </header>
 
-                  {stage.categories.map((cat) => (
-                    <div key={cat.key} className="cp-trn-cat-block">
-                      <div className="cp-trn-cat-head">
-                        <strong className="cp-trn-cat-title">{cat.label}</strong>
-                        <span className="cp-help">{cat.cards.length} 张</span>
+                    {stage.categories.map((cat) => (
+                      <div key={cat.key} className="cp-trn-cat-block">
+                        <div className="cp-trn-cat-head">
+                          <strong className="cp-trn-cat-title">{cat.label}</strong>
+                          <span className="cp-help cp-tabular">{cat.cards.length} 张</span>
+                        </div>
+                        <div className="cp-trn-pocket-list">
+                          {cat.cards.map((card) => {
+                            const isSelected = selectedCard?.id === card.id;
+                            const practicedCount = practiceCountByCardId[card.id] || 0;
+                            return (
+                              <button
+                                key={card.id}
+                                type="button"
+                                className={`cp-trn-pocket${isSelected ? " is-active" : ""}`}
+                                aria-pressed={isSelected}
+                                onClick={() => handleSelectCard(card.id, true)}
+                              >
+                                <div className="cp-trn-pocket-top">
+                                  <strong>{card.user_facing_title || card.title}</strong>
+                                  <span className="cp-trn-pocket-right">
+                                    {practicedCount > 0 ? (
+                                      <span className="cp-trn-pocket-count cp-tabular">
+                                        已练 {practicedCount} 次
+                                      </span>
+                                    ) : null}
+                                    {card.duration_minutes ? (
+                                      <span className="cp-trn-pocket-time cp-tabular">
+                                        {card.duration_minutes} 分钟
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div className="cp-trn-pocket-list">
-                        {cat.cards.map((card) => {
-                          const isSelected = selectedCard?.id === card.id;
-                          return (
-                            <button
-                              key={card.id}
-                              type="button"
-                              className={`cp-trn-pocket${isSelected ? " is-active" : ""}`}
-                              aria-pressed={isSelected}
-                              onClick={() => handleSelectCard(card.id, true)}
-                            >
-                              <div className="cp-trn-pocket-top">
-                                <strong>{card.user_facing_title || card.title}</strong>
-                                {card.duration_minutes ? (
-                                  <span className="cp-trn-pocket-time">{card.duration_minutes} 分钟</span>
-                                ) : null}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </section>
-              ))
-            )}
-          </aside>
+                    ))}
+                  </section>
+                ))
+              )}
+            </aside>
+          </div>
 
-          {/* Right: Editorial Practice Ledger Focus Stage */}
+          {/* Right: Editorial Focused Journal Stage */}
           <article
             ref={focusStageRef}
             className="cp-trn-focus"
@@ -647,14 +882,21 @@ export function CompanionTrainingPage() {
           >
             {selectedCard ? (
               <div className="cp-trn-focus-sheet">
-                {/* 1. Editorial Masthead: single crisp title + minimal metadata + one lead line */}
+                {!highRiskCheckin ? <StageCornerEmblem stageLevel={selectedStageLevel} /> : null}
+
+                {/* 1. Editorial Masthead */}
                 <header className="cp-trn-focus-head">
                   <div className="cp-trn-focus-meta">
                     {selectedCard.suitable_scene ? (
-                      <span className="cp-trn-scene-label">{selectedCard.suitable_scene}</span>
+                      <span className="cp-trn-scene-pill">{selectedCard.suitable_scene}</span>
                     ) : null}
                     {selectedCard.duration_minutes ? (
-                      <span className="cp-help">约 {selectedCard.duration_minutes} 分钟</span>
+                      <span className="cp-help cp-tabular">约 {selectedCard.duration_minutes} 分钟</span>
+                    ) : null}
+                    {selectedPracticeCount > 0 ? (
+                      <span className="cp-trn-meta-practiced cp-tabular">
+                        你已练过 {selectedPracticeCount} 次
+                      </span>
                     ) : null}
                   </div>
                   <h2 id="selected-card-title" className="cp-trn-focus-title">
@@ -667,22 +909,72 @@ export function CompanionTrainingPage() {
                   ) : null}
                 </header>
 
-                {/* 2. Single Warm Anchor Callout (the ONLY tinted block on the page) */}
+                {/* 2. Warm Rice-Paper 15-Second Anchor with Built-in Breathing Countdown (ZERO border-left) */}
                 {selectedCard.anchor_15s ? (
-                  <div className="cp-trn-callout cp-trn-callout--anchor">
-                    <span className="cp-trn-callout-kicker">先做这 15 秒</span>
-                    <p>{selectedCard.anchor_15s}</p>
-                  </div>
+                  <section className="cp-trn-anchor-card" aria-label="先做这 15 秒">
+                    <div className="cp-trn-anchor-top">
+                      <span className="cp-trn-anchor-kicker">先做这 15 秒</span>
+                      <span className="cp-trn-anchor-clock cp-tabular" aria-live="polite">
+                        {anchorStatus === "done"
+                          ? "已完成 15 秒"
+                          : `${anchorLeft} 秒`}
+                      </span>
+                    </div>
+                    <p className="cp-trn-anchor-copy">{selectedCard.anchor_15s}</p>
+                    <div className="cp-trn-anchor-bar-track" aria-hidden="true">
+                      <div
+                        className="cp-trn-anchor-bar-fill"
+                        style={{ width: `${anchorProgressPct}%` }}
+                      />
+                    </div>
+                    <div className="cp-trn-anchor-controls">
+                      <button
+                        type="button"
+                        className={`cp-trn-timer-btn${anchorStatus === "running" ? " is-running" : ""}`}
+                        onClick={handleToggleAnchorTimer}
+                      >
+                        {anchorStatus === "running"
+                          ? "暂停计时"
+                          : anchorStatus === "paused"
+                            ? "继续呼吸"
+                            : anchorStatus === "done"
+                              ? "再来 15 秒"
+                              : "开始 15 秒呼吸"}
+                      </button>
+                      {anchorStatus !== "idle" ? (
+                        <button
+                          type="button"
+                          className="cp-trn-timer-reset"
+                          onClick={resetAnchorTimer}
+                        >
+                          重置
+                        </button>
+                      ) : null}
+                      <span className="cp-trn-anchor-hint">
+                        {anchorStatus === "running"
+                          ? getBreathingCue(anchorLeft)
+                          : anchorStatus === "done"
+                            ? "这 15 秒已经替自己留出了缓冲，可以接着看下面步骤。"
+                            : "点一下，跟着安静呼气 15 秒。"}
+                      </span>
+                    </div>
+                  </section>
                 ) : null}
 
-                {/* 3. Borderless Hairline Interactive Checklist (no 01-04 gray boxes) */}
+                {/* 3. Interactive Step Checklist with Micro-Progress Feedback */}
                 {selectedCard.steps && selectedCard.steps.length > 0 ? (
                   <section className="cp-trn-section" aria-label="分步练习清单">
                     <div className="cp-row-between">
                       <h3 className="cp-trn-section-title">练习步骤</h3>
-                      <span className="cp-help">
-                        已勾选 {checkedSteps.length} / {totalSteps}
+                      <span className="cp-trn-step-progress-text cp-tabular">
+                        已完成 {checkedSteps.length} / {totalSteps} 步
                       </span>
+                    </div>
+                    <div className="cp-trn-step-progress-track" aria-hidden="true">
+                      <div
+                        className="cp-trn-step-progress-fill"
+                        style={{ width: `${stepProgressPct}%` }}
+                      />
                     </div>
                     {selectedCard.if_then ? (
                       <p className="cp-trn-trigger-cue">{selectedCard.if_then}</p>
@@ -699,7 +991,7 @@ export function CompanionTrainingPage() {
                               onClick={() => handleToggleStep(i)}
                             >
                               <span className="cp-trn-step-mark" aria-hidden="true">
-                                {done ? "✓" : ""}
+                                {done ? "✓" : i + 1}
                               </span>
                               <span className="cp-trn-step-text">{step}</span>
                             </button>
@@ -707,39 +999,50 @@ export function CompanionTrainingPage() {
                         );
                       })}
                     </ol>
+                    {totalSteps > 0 && checkedSteps.length === totalSteps ? (
+                      <p className="cp-trn-steps-complete" role="status">
+                        这一轮步骤都走完啦，可以在下方顺手记下此刻的变化。
+                      </p>
+                    ) : null}
                   </section>
                 ) : null}
 
-                {/* 4. Quiet Two-Column Editorial Dialogue Split */}
+                {/* 4. High-Clarity Dialogue Cards: 即时止损 / 温和协商 with 1-Click Copy */}
                 {hasTempSplitPhrases ? (
-                  <section className="cp-trn-section" aria-label="按情绪温度分流说法">
+                  <section className="cp-trn-section" aria-label="参考说法：即时止损与温和协商">
                     <h3 className="cp-trn-section-title">参考说法</h3>
-                    <div className="cp-trn-phrase-split">
+                    <div className="cp-trn-dialogue-grid">
                       {selectedCard.hot_phrase ? (
-                        <div className="cp-trn-phrase-box cp-trn-phrase-box--hot">
-                          <div className="cp-row-between">
-                            <span className="cp-trn-phrase-label">火气上来时</span>
+                        <div className="cp-trn-dialogue-card cp-trn-dialogue-card--hot">
+                          <div className="cp-trn-dialogue-head">
+                            <div className="cp-trn-dialogue-title-group">
+                              <span className="cp-trn-dialogue-tag is-hot">即时止损</span>
+                              <span className="cp-trn-dialogue-sub">火气上来时</span>
+                            </div>
                             <button
                               type="button"
-                              className="cp-trn-copy-link"
+                              className={`cp-trn-copy-btn${copiedKey === "hot" ? " is-copied" : ""}`}
                               onClick={() => handleCopyPhrase("hot", selectedCard.hot_phrase || "")}
                             >
-                              {copiedKey === "hot" ? "已复制" : "复制"}
+                              {copiedKey === "hot" ? "✓ 已复制" : "复制"}
                             </button>
                           </div>
                           <p className="cp-trn-phrase-quote">“{selectedCard.hot_phrase}”</p>
                         </div>
                       ) : null}
                       {selectedCard.calm_phrase ? (
-                        <div className="cp-trn-phrase-box cp-trn-phrase-box--calm">
-                          <div className="cp-row-between">
-                            <span className="cp-trn-phrase-label">缓下来后再谈</span>
+                        <div className="cp-trn-dialogue-card cp-trn-dialogue-card--calm">
+                          <div className="cp-trn-dialogue-head">
+                            <div className="cp-trn-dialogue-title-group">
+                              <span className="cp-trn-dialogue-tag is-calm">温和协商</span>
+                              <span className="cp-trn-dialogue-sub">缓下来后再谈</span>
+                            </div>
                             <button
                               type="button"
-                              className="cp-trn-copy-link"
+                              className={`cp-trn-copy-btn${copiedKey === "calm" ? " is-copied" : ""}`}
                               onClick={() => handleCopyPhrase("calm", selectedCard.calm_phrase || "")}
                             >
-                              {copiedKey === "calm" ? "已复制" : "复制"}
+                              {copiedKey === "calm" ? "✓ 已复制" : "复制"}
                             </button>
                           </div>
                           <p className="cp-trn-phrase-quote">“{selectedCard.calm_phrase}”</p>
@@ -749,39 +1052,52 @@ export function CompanionTrainingPage() {
                   </section>
                 ) : fallbackPhrase ? (
                   <section className="cp-trn-section" aria-label="参考说法">
-                    <div className="cp-row-between">
-                      <h3 className="cp-trn-section-title">参考说法</h3>
-                      <button
-                        type="button"
-                        className="cp-trn-copy-link"
-                        onClick={() => handleCopyPhrase("single", fallbackPhrase)}
-                      >
-                        {copiedKey === "single" ? "已复制" : "复制"}
-                      </button>
+                    <h3 className="cp-trn-section-title">参考说法</h3>
+                    <div className="cp-trn-dialogue-card cp-trn-dialogue-card--calm">
+                      <div className="cp-trn-dialogue-head">
+                        <span className="cp-trn-dialogue-tag is-calm">温和表达</span>
+                        <button
+                          type="button"
+                          className={`cp-trn-copy-btn${copiedKey === "single" ? " is-copied" : ""}`}
+                          onClick={() => handleCopyPhrase("single", fallbackPhrase)}
+                        >
+                          {copiedKey === "single" ? "✓ 已复制" : "复制"}
+                        </button>
+                      </div>
+                      <blockquote className="cp-trn-single-quote">“{fallbackPhrase}”</blockquote>
                     </div>
-                    <blockquote className="cp-trn-single-quote">“{fallbackPhrase}”</blockquote>
                   </section>
                 ) : null}
 
-                {/* 5. Stop Rules (Always clearly visible, quiet hairline typography) */}
-                {(selectedCard.stop_rules && selectedCard.stop_rules.length > 0) ||
-                (selectedCard.not_suitable_for && selectedCard.not_suitable_for.length > 0) ? (
-                  <section className="cp-trn-section cp-trn-stop-section" aria-label="停练边界">
-                    <h3 className="cp-trn-section-title">先停下来的信号</h3>
-                    <ul className="cp-trn-stop-list">
-                      {(selectedCard.stop_rules || selectedCard.not_suitable_for || []).map((r, i) => (
-                        <li key={i}>{r}</li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-
-                {/* 6. Collapsible Plan B (when child refuses / talks back) */}
+                {/* 5. Promoted Practical Fallback: 「如果孩子顶嘴或不配合」 visible by default */}
                 {selectedCard.plan_b ? (
-                  <details className="cp-trn-details">
-                    <summary>如果孩子顶嘴或不配合</summary>
-                    <div className="cp-trn-details-body">
-                      <p>{selectedCard.plan_b}</p>
+                  <section className="cp-trn-planb-card" aria-label="如果孩子顶嘴或不配合">
+                    <h3 className="cp-trn-planb-title">如果孩子顶嘴或不配合</h3>
+                    <p className="cp-trn-planb-text">{selectedCard.plan_b}</p>
+                  </section>
+                ) : null}
+
+                {/* 6. Sleek Single-Row Safety Disclosure Banner (keeps DK-09 4 official hotlines accessible) */}
+                {stopRulesList.length > 0 ? (
+                  <details className="cp-trn-stop-banner">
+                    <summary className="cp-trn-stop-summary">
+                      <span className="cp-trn-stop-summary-text">
+                        <strong>先停下来的信号：</strong>
+                        情绪冲到 8 分以上或出现安全风险时立即停练，优先照顾安全。
+                      </span>
+                      <span className="cp-trn-stop-summary-toggle">查看边界</span>
+                    </summary>
+                    <div className="cp-trn-stop-body">
+                      <ul className="cp-trn-stop-list">
+                        {stopRulesList.map((r, i) => (
+                          <li key={i}>{r}</li>
+                        ))}
+                      </ul>
+                      <div className="cp-trn-stop-actions">
+                        <AppLink to="/emergency" className="cp-trn-stop-link">
+                          紧急求助热线（12356 / 120 / 110 / 12338）
+                        </AppLink>
+                      </div>
                     </div>
                   </details>
                 ) : null}
@@ -800,7 +1116,7 @@ export function CompanionTrainingPage() {
                   </details>
                 ) : null}
 
-                {/* 10. Lightweight On-Demand Post-Practice Check-in */}
+                {/* 8. Lightweight On-Demand Post-Practice Check-in */}
                 <section className="cp-trn-checkin-wrap" aria-label="练后轻打卡">
                   <div className="cp-row-between">
                     <button
@@ -845,7 +1161,7 @@ export function CompanionTrainingPage() {
                               <label className="cp-label" htmlFor="checkin-before-range">
                                 练习前紧绷分（0–10，可选）
                               </label>
-                              <span className="cp-help">
+                              <span className="cp-help cp-tabular">
                                 {formatCheckinScore(checkinForm.beforeSet, checkinForm.emotionBefore)}
                               </span>
                             </div>
@@ -870,7 +1186,7 @@ export function CompanionTrainingPage() {
                                 <button
                                   key={`b-${s}`}
                                   type="button"
-                                  className={`cp-score-btn${
+                                  className={`cp-score-btn cp-tabular${
                                     checkinForm.beforeSet && checkinForm.emotionBefore === s ? " is-active" : ""
                                   }`}
                                   aria-pressed={checkinForm.beforeSet && checkinForm.emotionBefore === s}
@@ -895,7 +1211,7 @@ export function CompanionTrainingPage() {
                               <label className="cp-label" htmlFor="checkin-after-range">
                                 练习后紧绷分（0–10，可选）
                               </label>
-                              <span className="cp-help">
+                              <span className="cp-help cp-tabular">
                                 {formatCheckinScore(checkinForm.afterSet, checkinForm.emotionAfter)}
                               </span>
                             </div>
@@ -920,7 +1236,7 @@ export function CompanionTrainingPage() {
                                 <button
                                   key={`a-${s}`}
                                   type="button"
-                                  className={`cp-score-btn${
+                                  className={`cp-score-btn cp-tabular${
                                     checkinForm.afterSet && checkinForm.emotionAfter === s ? " is-active" : ""
                                   }`}
                                   aria-pressed={checkinForm.afterSet && checkinForm.emotionAfter === s}
@@ -1065,17 +1381,17 @@ export function CompanionTrainingPage() {
                 </button>
               </div>
             </div>
-          ) : checkins.length === 0 ? (
+          ) : recentCheckinsDisplay.length === 0 ? (
             <p className="cp-help">还没有练习打卡记录，挑一张 1 分钟的卡片试完后记下第一笔。</p>
           ) : (
             <div className="cp-grid-2">
-              {checkins.map((item) => {
+              {recentCheckinsDisplay.map((item) => {
                 const matchedCard = cardById.get(item.card_id);
                 return (
                   <div key={item.id} className="cp-timeline-item">
                     <div>
-                      <strong>{matchedCard?.user_facing_title || matchedCard?.title || item.card_id}</strong>
-                      <p className="cp-help cp-meta-offset">
+                      <strong>{matchedCard?.user_facing_title || matchedCard?.title || "情绪稳态练习卡"}</strong>
+                      <p className="cp-help cp-meta-offset cp-tabular">
                         {item.emotion_before != null || item.emotion_after != null
                           ? `练前 ${item.emotion_before ?? "-"} → 练后 ${item.emotion_after ?? "-"}${item.emotion_after === 0 ? "（平静）" : ""}`
                           : "已完成一次练习"}
@@ -1084,7 +1400,7 @@ export function CompanionTrainingPage() {
                         <p className="cp-copy-soft cp-meta-offset">{item.reflection}</p>
                       ) : null}
                     </div>
-                    <span className="cp-help cp-meta-nowrap">
+                    <span className="cp-help cp-meta-nowrap cp-tabular">
                       {String(item.created_at || "").slice(5, 16).replace("T", " ")}
                     </span>
                   </div>

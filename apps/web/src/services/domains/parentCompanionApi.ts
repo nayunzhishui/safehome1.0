@@ -1057,3 +1057,61 @@ export function savePerfectionismState(state: PerfectionismCloudState, expectedV
     fallbackMessage: "工坊记录暂时没同步到云端，已先保存在本机。",
   });
 }
+
+/* ==========================================================================
+   支持性测评历次记录纵向对比（P7-02 / P7-06）
+   GET /api/assessment-results/history?worksheet_id=<id>&limit=20
+   ========================================================================== */
+
+export interface AssessmentHistoryDimensionPoint {
+  dimension?: string;
+  key?: string;
+  label?: string;
+  name?: string;
+  score?: number;
+  mean?: number;
+  average?: number;
+  sum?: number;
+  min?: number;
+  max?: number;
+  band_label?: string;
+}
+
+export interface AssessmentHistoryPoint {
+  id: string;
+  created_at: string;
+  total_score?: number | null;
+  dimensions: AssessmentHistoryDimensionPoint[];
+  worksheet_version?: string | null;
+  scoring_version?: string | null;
+  comparable_to_previous: boolean;
+  total_delta?: number | null;
+  dimension_deltas: Record<string, number>;
+}
+
+export interface AssessmentHistoryResponse {
+  worksheet_id: string;
+  count: number;
+  comparable_pairs: number;
+  points: AssessmentHistoryPoint[];
+  latest_delta?: {
+    total_delta?: number | null;
+    dimension_deltas?: Record<string, number>;
+  } | null;
+}
+
+export function getAssessmentResultHistory(
+  worksheetId: string,
+  limit = 20,
+): Promise<AssessmentHistoryResponse> {
+  const query = buildQuery({ worksheet_id: worksheetId, limit });
+  return requestDomainJson<AssessmentHistoryResponse>(`/api/assessment-results/history${query}`, {
+    fallbackOn404: {
+      worksheet_id: worksheetId,
+      count: 0,
+      comparable_pairs: 0,
+      points: [],
+      latest_delta: null,
+    },
+  });
+}

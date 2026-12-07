@@ -1,9 +1,9 @@
 // Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// Web 统一「支持性测评中心」（P4-06）：
+// Web 统一「支持性测评中心」（P4-06 / P7-06）：
 // 与小程序全量 33 份分类量表齐平（全部 / 家长育儿 / 成人自我照顾 / 学生自助），
-// 支持主题分组检索、专注作答、草稿续答、未满 14 周岁监护知情确认、维度可视化报告与推荐练习卡闭环。
+// 支持 3 份家长入门自评引导、下划线受众页签与搜索同行、主题快跳、专注居中作答、
+// 题号快跳、草稿续答、未满 14 周岁监护知情确认、维度可视化报告、同量表历次纵向对比与推荐练习卡闭环。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { motion } from "motion/react";
 import { CompanionShell } from "../components/CompanionShell";
 import { AppLink, navigate, useLocationState } from "../router";
 import {
@@ -23,7 +23,13 @@ import {
   type AssessmentSummaryItem,
   type AssessmentWorksheetDetail,
 } from "../services/domains/assessmentCenterApi";
-import { listTrainingCards, type TrainingCardItem } from "../services/domains/parentCompanionApi";
+import {
+  getAssessmentResultHistory,
+  listTrainingCards,
+  type AssessmentHistoryPoint,
+  type AssessmentHistoryResponse,
+  type TrainingCardItem,
+} from "../services/domains/parentCompanionApi";
 
 type AudienceFilter = "all" | "parent" | "adult" | "student";
 
@@ -43,17 +49,173 @@ const AUDIENCE_LABELS: Record<string, string> = {
 interface ThemeGroup {
   key: string;
   label: string;
+  shortLabel: string;
   description: string;
 }
 
 const THEME_GROUPS: readonly ThemeGroup[] = [
-  { key: "parenting", label: "养育压力与亲子反思", description: "梳理带娃消耗、反思习惯与沟通余地" },
-  { key: "compassion", label: "自我关怀与正念减压", description: "观察对自己的苛责倾向、觉察与接纳空间" },
-  { key: "emotion", label: "情绪调节与状态自查", description: "了解近期情绪波动、压力与身心负荷" },
-  { key: "resilience", label: "心理韧性与社会支持", description: "盘点抗压弹性、生活满意度与身边资源" },
-  { key: "student_growth", label: "学业投入与青春期成长", description: "帮助学生看清学习动力、弹性与归因习惯" },
-  { key: "relationship", label: "人际沟通与关系探索", description: "理解关系里的期待、担心与主动表达" },
-  { key: "lifestyle", label: "性格特征与生活方式", description: "认识个人风格与日常身心照料节奏" },
+  { key: "parenting", label: "养育压力与亲子反思", shortLabel: "养育与反思", description: "梳理带娃消耗、反思习惯与沟通余地" },
+  { key: "compassion", label: "自我关怀与正念减压", shortLabel: "自我关怀", description: "观察对自己的苛责倾向、觉察与接纳空间" },
+  { key: "emotion", label: "情绪调节与状态自查", shortLabel: "情绪与状态", description: "了解近期情绪波动、压力与身心负荷" },
+  { key: "resilience", label: "心理韧性与社会支持", shortLabel: "心理韧性", description: "盘点抗压弹性、生活满意度与身边资源" },
+  { key: "student_growth", label: "学业投入与青春期成长", shortLabel: "学业与成长", description: "帮助学生看清学习动力、弹性与归因习惯" },
+  { key: "relationship", label: "人际沟通与关系探索", shortLabel: "人际关系", description: "理解关系里的期待、担心与主动表达" },
+  { key: "lifestyle", label: "性格特征与生活方式", shortLabel: "性格与生活", description: "认识个人风格与日常身心照料节奏" },
+];
+
+interface ScaleGuideMeta {
+  /** Only displayed as a supplemental badge if the worksheet title does not already contain it. */
+  abbr?: string;
+  purpose: string;
+}
+
+const SCALE_GUIDE_MAP: Record<string, ScaleGuideMeta> = {
+  parental_burnout_pba: {
+    abbr: "PBA",
+    purpose: "看看最近带娃精力消耗到哪一格，定位最需要喘口气的地方。",
+  },
+  parent_reflective_functioning_prfq: {
+    abbr: "PRFQ",
+    purpose: "观察你在日常亲子冲突里理解孩子心事的把握与留白空间。",
+  },
+  rfq8_reflective_functioning: {
+    abbr: "RFQ-8",
+    purpose: "2 分钟快速了解自己在情绪上来时读懂自己与他人的习惯。",
+  },
+  acceptance_action_aaq2: {
+    abbr: "AAQ-II",
+    purpose: "看看卡在难受念头里时，自己有多容易被情绪牵着走。",
+  },
+  mindful_attention_awareness_maas: {
+    abbr: "MAAS",
+    purpose: "觉察日常忙碌里有多少时刻在自动挡运行，或能稳稳回到当下。",
+  },
+  fmi_12_mindfulness: {
+    abbr: "FMI-12",
+    purpose: "回看最近一周不带苛责地留意当下呼吸与感受的程度。",
+  },
+  self_compassion_scs_cn: {
+    abbr: "SCS-26",
+    purpose: "了解自己犯错或累垮时，是习惯苛责自己还是能温和扶自己一把。",
+  },
+  emotion_regulation_erq: {
+    abbr: "ERQ",
+    purpose: "看清自己平时更常用换角度想，还是靠硬憋来应对情绪波动。",
+  },
+  gad7_anxiety: {
+    abbr: "GAD-7",
+    purpose: "梳理过去两周紧张担忧、坐立不安等感受出现的频率。",
+  },
+  phq9_cesd10_depression: {
+    abbr: "PHQ-9",
+    purpose: "梳理过去两周提不起劲、睡眠胃口变化与低落感受的频率。",
+  },
+  ghq12_general_health: {
+    abbr: "GHQ-12",
+    purpose: "快速盘点近两三周睡眠、精力与日常应对压力的整体状态。",
+  },
+  epq_emotional_stability_24: {
+    abbr: "EPQ",
+    purpose: "观察自己平时情绪起伏快慢与受外界波及时的敏感程度。",
+  },
+  cd_risc10_brief_resilience: {
+    abbr: "CD-RISC-10",
+    purpose: "看看遇到突发变故或挫折时，自己稳住节奏和回弹的能力。",
+  },
+  perceived_social_support_psss: {
+    abbr: "PSSS",
+    purpose: "盘点身边家人、朋友与熟人里，实际能搭把手和倾诉的资源。",
+  },
+  swls_life_satisfaction: {
+    abbr: "SWLS",
+    purpose: "用 5 道短题快速给近期整体生活满意度留一张基线快照。",
+  },
+  regulatory_focus_general_18: {
+    purpose: "了解自己平时更看重争取进步，还是更优先避免出错和损失。",
+  },
+  hplp_c_health_promoting_lifestyle: {
+    abbr: "HPLP-IIR",
+    purpose: "全面盘点作息运动、饮食照料与减压习惯等日常健康节奏。",
+  },
+  big_five_bfi_60: {
+    abbr: "BFI-2",
+    purpose: "从外向、宜人、尽责、情绪敏感与开放五个角度认识个人风格。",
+  },
+  big_five_tipi_10: {
+    abbr: "TIPI",
+    purpose: "2 分钟简版快速勾勒自己在五大日常风格维度上的大致倾向。",
+  },
+  student_profile_v1: {
+    purpose: "综合了解学生近期的学习压力、身边支持资源与自我调节习惯。",
+  },
+  emotional_resilience_11: {
+    purpose: "观察在遇到不顺心或受挫后，平复心情和继续向前的速度。",
+  },
+  study_engagement_uwes_s_17: {
+    abbr: "UWES-S",
+    purpose: "了解学习时的精力投入、专注程度与找到成就感的频率。",
+  },
+  rsca_adolescent_resilience: {
+    abbr: "RSCA",
+    purpose: "从目标专注、情绪控制与家庭支持几个角度盘点抗压资源。",
+  },
+  academic_buoyancy_4: {
+    purpose: "用 4 道短题看看面对平时测验失利或作业卡壳时的日常回弹力。",
+  },
+  afq_y8_avoidance_fusion: {
+    abbr: "AFQ-Y8",
+    purpose: "观察有多容易被担忧想法缠住，或用逃避来躲开难受感。",
+  },
+  cfi2_cognitive_flexibility: {
+    abbr: "CFS",
+    purpose: "了解遇到难题或僵局时，想出替代角度与灵活变通的空间。",
+  },
+  attribution_style_student_36: {
+    purpose: "通过 12 个日常情境，了解平时习惯把好坏结果归因到哪里。",
+  },
+  emotional_intelligence_eis_33: {
+    abbr: "EIS",
+    purpose: "看看自己平时察觉、表达并借情绪线索照顾自己的熟练度。",
+  },
+  who5_wellbeing: {
+    abbr: "WHO-5",
+    purpose: "用 5 道简短题目记录过去两周的精神劲、舒心度与日常活力。",
+  },
+  cognitive_curiosity_student: {
+    abbr: "ECS-C",
+    purpose: "了解对新鲜问题保持好奇、愿意主动探索未知的程度。",
+  },
+  regulatory_focus_relationship_18: {
+    purpose: "观察在关系里更倾向主动靠近争取温暖，还是小心防备受伤。",
+  },
+  micro_ysq_relationship_18: {
+    purpose: "梳理关系里常冒出的担心与期待，找到更省力的表达线索。",
+  },
+  relationship_initiation_intention_action: {
+    purpose: "看看想主动靠近或开口表达时，想法、意愿与行动之间的落差。",
+  },
+};
+
+const STARTER_PARENT_SCALES: ReadonlyArray<{
+  id: string;
+  tag: string;
+  fallbackPurpose: string;
+}> = [
+  {
+    id: "rfq8_reflective_functioning",
+    tag: "2 分钟快测",
+    fallbackPurpose: "快速看看冲突瞬间，自己多容易读懂孩子和自己的心事。",
+  },
+  {
+    id: "parental_burnout_pba",
+    tag: "带娃消耗体检",
+    fallbackPurpose: "看清最近带娃精力消耗到哪一格，找准最需要喘口气的地方。",
+  },
+  {
+    id: "parent_reflective_functioning_prfq",
+    tag: "亲子理解习惯",
+    fallbackPurpose: "观察自己平时猜孩子心思的把握程度，以及是否留出修正空间。",
+  },
 ];
 
 function resolveThemeKey(item: AssessmentSummaryItem): string {
@@ -86,12 +248,51 @@ function estimateMinutes(questionCount: number): string {
 }
 
 function cleanWorksheetTitle(item: AssessmentSummaryItem): string {
-  return (item.display_title || item.source_title || item.id).trim();
+  return (item.display_title || item.source_title || "支持性自评量表").trim();
+}
+
+function getSupplementalAbbr(item: AssessmentSummaryItem, title: string): string {
+  const abbr = SCALE_GUIDE_MAP[item.id]?.abbr || "";
+  if (!abbr) return "";
+  const normalizedTitle = title.toUpperCase();
+  const normalizedAbbr = abbr.toUpperCase();
+  if (normalizedTitle.includes(normalizedAbbr)) return "";
+  // Also skip if base prefix like "SCS" or "FMI" is already shown in the title
+  const baseToken = normalizedAbbr.split("-")[0];
+  if (baseToken.length >= 3 && normalizedTitle.includes(baseToken)) return "";
+  return abbr;
+}
+
+function getScalePurpose(item: AssessmentSummaryItem): string {
+  const mapped = SCALE_GUIDE_MAP[item.id]?.purpose;
+  if (mapped) return mapped;
+  const raw = String(item.instructions || "").trim();
+  if (!raw) return "结合近期真实经历逐题作答，用于自我观察与练习参考。";
+  const firstSentence = raw.split(/[。！？]/)[0]?.trim();
+  if (firstSentence && firstSentence.length <= 44) return `${firstSentence}。`;
+  return `${raw.slice(0, 38)}…`;
 }
 
 function formatDate(iso?: string | null): string {
   if (!iso) return "";
   return String(iso).slice(0, 16).replace("T", " ");
+}
+
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return "";
+  return String(iso).slice(5, 10);
+}
+
+function formatSignedDelta(delta: number): string {
+  const rounded = Number.isInteger(delta) ? String(delta) : delta.toFixed(2).replace(/\.?0+$/, "");
+  if (delta > 0) return `+${rounded}`;
+  if (delta < 0) return rounded;
+  return "0（持平）";
+}
+
+function formatNumericValue(val?: number | null): string {
+  if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+  return Number.isInteger(val) ? String(val) : val.toFixed(2).replace(/\.?0+$/, "");
 }
 
 function draftKey(userId: string, worksheetId: string): string {
@@ -188,6 +389,7 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
   const [error, setError] = useState("");
   const [audience, setAudience] = useState<AudienceFilter>("all");
   const [keyword, setKeyword] = useState("");
+  const [activeTopicKey, setActiveTopicKey] = useState<string>("");
   const [recentResults, setRecentResults] = useState<AssessmentResultDetail[]>([]);
   const [resultsLoading, setResultsLoading] = useState(false);
 
@@ -256,8 +458,11 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
     return items.filter((item) => {
       if (audience !== "all" && item.audience_class !== audience) return false;
       if (!q) return true;
+      const meta = SCALE_GUIDE_MAP[item.id];
       const haystack = [
         cleanWorksheetTitle(item),
+        meta?.abbr || "",
+        meta?.purpose || "",
         item.category || "",
         AUDIENCE_LABELS[item.audience_class || ""] || "",
         (item.search_keywords || []).join(" "),
@@ -282,6 +487,27 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
     }));
   }, [filteredItems]);
 
+  const itemById = useMemo(() => {
+    const map = new Map<string, AssessmentSummaryItem>();
+    items.forEach((it) => map.set(it.id, it));
+    return map;
+  }, [items]);
+
+  const starterCards = useMemo(() => {
+    return STARTER_PARENT_SCALES.map((entry) => {
+      const matched = itemById.get(entry.id);
+      if (!matched) return null;
+      const title = cleanWorksheetTitle(matched);
+      return {
+        item: matched,
+        title,
+        abbr: getSupplementalAbbr(matched, title),
+        tag: entry.tag,
+        purpose: SCALE_GUIDE_MAP[matched.id]?.purpose || entry.fallbackPurpose,
+      };
+    }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  }, [itemById]);
+
   const titleMap = useMemo(() => {
     const map: Record<string, string> = {};
     items.forEach((it) => {
@@ -290,69 +516,138 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
     return map;
   }, [items]);
 
+  const showStarterStrip =
+    !loading &&
+    !error &&
+    !keyword.trim() &&
+    (audience === "all" || audience === "parent") &&
+    starterCards.length > 0;
+
+  const handleTopicJump = (topicKey: string) => {
+    setActiveTopicKey(topicKey);
+    if (typeof document === "undefined") return;
+    const el = document.getElementById(`ac-group-section-${topicKey}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
   return (
     <CompanionShell
       title="支持性测评中心"
-      subtitle="涵盖家长育儿、成人自我照顾与学生自助，共 33 份分类自评，在线作答即时查看维度解读与练习建议。"
+      subtitle="33 份分类支持性自评，在线作答并即时查看维度解读。"
     >
       <div className="ac-page">
-        {/* 顶部筛选与检索区 */}
+        {/* 顶部下划线受众页签 + 搜索框同行 + 下方主题快跳与专题入口 */}
         <section className="ac-toolbar" aria-label="测评分类筛选">
-          <div className="ac-aud-tabs" role="tablist" aria-label="按适用人群切换">
-            {AUDIENCE_TABS.map((tab) => {
-              const active = audience === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`ac-aud-tab${active ? " is-active" : ""}`}
-                  onClick={() => setAudience(tab.key)}
-                >
-                  {active ? (
-                    <motion.span
-                      layoutId="ac-aud-pill"
-                      className="ac-aud-pill"
-                      transition={{ type: "spring", stiffness: 320, damping: 30 }}
-                    />
-                  ) : null}
-                  <span className="ac-aud-tab-text">
-                    {tab.label}
-                    <span className="ac-aud-count">{audienceCounts[tab.key]}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <div className="ac-toolbar-primary">
+            <div className="ac-aud-tabs" role="tablist" aria-label="按适用人群切换">
+              {AUDIENCE_TABS.map((tab) => {
+                const active = audience === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`ac-aud-tab${active ? " is-active" : ""}`}
+                    onClick={() => {
+                      setAudience(tab.key);
+                      setActiveTopicKey("");
+                    }}
+                  >
+                    <span className="ac-aud-tab-text">
+                      {tab.label}
+                      <span className="ac-aud-count">{audienceCounts[tab.key]}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="ac-search-row">
             <label className="ac-search-box">
-              <span className="cp-sr-only">搜索量表名称或主题</span>
+              <span className="cp-sr-only">搜索量表名称、缩写或关注主题</span>
               <input
                 type="search"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜量表名或关注主题，例如：倦怠、自我关怀、反思、焦虑、学习投入…"
+                placeholder="搜量表名、缩写或主题，如 PBA、RFQ-8、倦怠、焦虑…"
               />
             </label>
+          </div>
+
+          <div className="ac-toolbar-secondary">
+            {groupedSections.length > 1 ? (
+              <div className="ac-topic-chips" role="navigation" aria-label="按主题快跳">
+                {groupedSections.map((group) => (
+                  <button
+                    key={group.key}
+                    type="button"
+                    className={`ac-topic-chip${activeTopicKey === group.key ? " is-active" : ""}`}
+                    onClick={() => handleTopicJump(group.key)}
+                  >
+                    <span>{group.shortLabel}</span>
+                    <span className="ac-topic-chip-count">{group.items.length}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="cp-help ac-toolbar-match-count">
+                当前显示 {filteredItems.length} 份量表
+              </span>
+            )}
+
             <div className="ac-special-links">
-              <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/assessment/comprehensive">
+              <AppLink className="ac-special-link" to="/assessment/comprehensive">
                 综合家长问卷
               </AppLink>
-              <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/relationship-assessment">
+              <AppLink className="ac-special-link" to="/relationship-assessment">
                 亲子关系评估
               </AppLink>
             </div>
           </div>
         </section>
 
+        {/* 3 份家长最常测入门自评（降低 33 份选择负担） */}
+        {showStarterStrip ? (
+          <section className="ac-starter" aria-labelledby="ac-starter-heading">
+            <div className="ac-starter-head">
+              <div>
+                <h2 id="ac-starter-heading">3 份家长最常测入门自评</h2>
+                <p className="cp-help">不确定先测哪份？先挑 1 份最贴近眼下状态的自评开始。</p>
+              </div>
+            </div>
+            <div className="ac-starter-grid">
+              {starterCards.map(({ item, title, abbr, tag, purpose }) => (
+                <AppLink
+                  key={item.id}
+                  to={`/assessment/play/${encodeURIComponent(item.id)}`}
+                  className="ac-starter-card"
+                >
+                  <div className="ac-starter-card-top">
+                    <span className="ac-starter-badge">{tag}</span>
+                    <span className="ac-starter-duration">
+                      {item.question_count} 题 {estimateMinutes(item.question_count)}
+                    </span>
+                  </div>
+                  <div className="ac-starter-title-row">
+                    <strong className="ac-starter-title">{title}</strong>
+                    {abbr ? <span className="ac-abbr-badge">{abbr}</span> : null}
+                  </div>
+                  <p className="ac-starter-purpose">{purpose}</p>
+                  <span className="ac-starter-cta">开始自评 →</span>
+                </AppLink>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         {/* 最近测评记录（已登录且有记录时展示） */}
         {userId && (resultsLoading || recentResults.length > 0) ? (
           <section className="ac-recent" aria-label="我的近期自评记录">
             <div className="ac-section-head">
               <h2>近期自评记录</h2>
-              <span className="cp-help">共 {recentResults.length} 条</span>
+              <span className="cp-help cp-tabular">共 {recentResults.length} 条</span>
             </div>
             {resultsLoading ? (
               <p className="cp-help">正在读取你的近期记录…</p>
@@ -365,8 +660,8 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
                     className="ac-recent-row"
                   >
                     <div className="ac-recent-main">
-                      <strong>{rec.worksheet_title || titleMap[rec.worksheet_id] || rec.worksheet_id}</strong>
-                      <span>{formatDate(rec.created_at)}</span>
+                      <strong>{rec.worksheet_title || titleMap[rec.worksheet_id] || "支持性自评记录"}</strong>
+                      <span className="cp-tabular">{formatDate(rec.created_at)}</span>
                     </div>
                     <span className="ac-row-action">查看报告</span>
                   </AppLink>
@@ -376,7 +671,7 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
           </section>
         ) : null}
 
-        {/* 主体量表目录 */}
+        {/* 主体量表目录（7 主题分类 + 每份 1 句白话用途 + 完整保留英文缩写） */}
         {loading ? (
           <section className="ac-state-box" aria-live="polite">
             <p>正在加载全部支持性测评量表…</p>
@@ -397,6 +692,7 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
               onClick={() => {
                 setKeyword("");
                 setAudience("all");
+                setActiveTopicKey("");
               }}
             >
               清空筛选
@@ -405,7 +701,12 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
         ) : (
           <div className="ac-groups">
             {groupedSections.map((group) => (
-              <section key={group.key} className="ac-group" aria-labelledby={`ac-group-${group.key}`}>
+              <section
+                key={group.key}
+                id={`ac-group-section-${group.key}`}
+                className="ac-group"
+                aria-labelledby={`ac-group-${group.key}`}
+              >
                 <div className="ac-group-head">
                   <div>
                     <h2 id={`ac-group-${group.key}`}>{group.label}</h2>
@@ -417,6 +718,9 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
                 <div className="ac-list">
                   {group.items.map((item) => {
                     const isSensitive = Boolean(item.sensitive_category && item.sensitive_category !== "none");
+                    const title = cleanWorksheetTitle(item);
+                    const supplementalAbbr = getSupplementalAbbr(item, title);
+                    const purpose = getScalePurpose(item);
                     return (
                       <AppLink
                         key={item.id}
@@ -425,15 +729,19 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
                       >
                         <div className="ac-item-info">
                           <div className="ac-item-title-line">
-                            <strong className="ac-item-title">{cleanWorksheetTitle(item)}</strong>
+                            <strong className="ac-item-title">{title}</strong>
+                            {supplementalAbbr ? (
+                              <span className="ac-abbr-badge">{supplementalAbbr}</span>
+                            ) : null}
                             {isSensitive ? (
                               <span className="ac-tag-soft">含情绪状态核查</span>
                             ) : null}
                           </div>
+                          <p className="ac-item-purpose">{purpose}</p>
                           <div className="ac-item-meta">
                             <span>{AUDIENCE_LABELS[item.audience_class || ""] || item.category || "自助自评"}</span>
-                            <span>{item.question_count} 题</span>
-                            <span>{estimateMinutes(item.question_count)}</span>
+                            <span className="cp-tabular">{item.question_count} 题</span>
+                            <span className="cp-tabular">{estimateMinutes(item.question_count)}</span>
                           </div>
                         </div>
                         <span className="ac-item-cta">开始自评</span>
@@ -492,7 +800,6 @@ function AssessmentPlayView({
         setWorksheet(detail);
         const restored = readDraft(key);
         setAnswers(restored);
-        // Jump to first unanswered question if draft exists
         const firstEmpty = (detail.questions || []).findIndex(
           (q) => !String(restored[q.id] || "").trim(),
         );
@@ -541,11 +848,21 @@ function AssessmentPlayView({
     }
   }
 
+  function handleJumpToQuestion(idx: number) {
+    setCurrentIdx(idx);
+    if (viewMode === "all" && typeof document !== "undefined") {
+      const target = document.getElementById(`ac-all-q-${idx}`);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  }
+
   async function handleSubmit() {
     if (!worksheet || submitting) return;
     if (missingRequired.length > 0) {
       const firstMissingIdx = questions.findIndex((q) => q.id === missingRequired[0].id);
-      if (firstMissingIdx >= 0) setCurrentIdx(firstMissingIdx);
+      if (firstMissingIdx >= 0) handleJumpToQuestion(firstMissingIdx);
       setSubmitError(`还有 ${missingRequired.length} 道必答题未填写，已定位到下一道待答题。`);
       return;
     }
@@ -587,10 +904,12 @@ function AssessmentPlayView({
   }
 
   const currentQuestion = questions[currentIdx];
+  const playTitle = worksheet ? cleanWorksheetTitle(worksheet) : "支持性测评";
+  const playAbbr = worksheet ? getSupplementalAbbr(worksheet, playTitle) : "";
 
   return (
     <CompanionShell
-      title={worksheet ? cleanWorksheetTitle(worksheet) : "支持性测评"}
+      title={playAbbr ? `${playTitle}（${playAbbr}）` : playTitle}
       subtitle={
         worksheet
           ? `${AUDIENCE_LABELS[worksheet.audience_class || ""] || "自助自评"}，共 ${totalCount} 题，${estimateMinutes(totalCount)}`
@@ -616,14 +935,20 @@ function AssessmentPlayView({
           </section>
         ) : (
           <>
-            {/* 顶部指导语与进度控制 */}
-            <section className="ac-play-header">
+            {/* 合并后的单一平静顶部指导语、进度条、模式切换与长量表题号快跳区 */}
+            <section className="ac-play-header" aria-label="作答指导与进度控制">
               {worksheet.instructions ? (
                 <p className="ac-play-instructions">{worksheet.instructions}</p>
               ) : null}
 
               <div className="ac-progress-row">
-                <div className="ac-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct}>
+                <div
+                  className="ac-progress-track"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progressPct}
+                >
                   <div className="ac-progress-fill" style={{ width: `${progressPct}%` }} />
                 </div>
                 <span className="ac-progress-meta">
@@ -632,6 +957,7 @@ function AssessmentPlayView({
                 <div className="ac-mode-switch" role="group" aria-label="切换作答模式">
                   <button
                     type="button"
+                    aria-pressed={viewMode === "focus"}
                     className={`ac-mode-btn${viewMode === "focus" ? " is-active" : ""}`}
                     onClick={() => setViewMode("focus")}
                   >
@@ -639,6 +965,7 @@ function AssessmentPlayView({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={viewMode === "all"}
                     className={`ac-mode-btn${viewMode === "all" ? " is-active" : ""}`}
                     onClick={() => setViewMode("all")}
                   >
@@ -646,6 +973,40 @@ function AssessmentPlayView({
                   </button>
                 </div>
               </div>
+
+              {totalCount >= 10 ? (
+                <div className="ac-q-jump-wrap" aria-label="题目快捷跳转">
+                  <div className="ac-q-jump-head">
+                    <span className="ac-q-jump-label">题号快跳</span>
+                    <span className="ac-q-jump-legend">
+                      <span className="ac-q-dot is-current" aria-hidden="true" />
+                      当前
+                      <span className="ac-q-dot is-done" aria-hidden="true" />
+                      已答
+                      <span className="ac-q-dot" aria-hidden="true" />
+                      待答
+                    </span>
+                  </div>
+                  <div className="ac-q-jump-strip">
+                    {questions.map((q, idx) => {
+                      const isAnswered = String(answers[q.id] || "").trim() !== "";
+                      const isCurrent = viewMode === "focus" && currentIdx === idx;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          className={`ac-q-jump-btn${isCurrent ? " is-current" : isAnswered ? " is-answered" : ""}`}
+                          aria-label={`第 ${idx + 1} 题，${isAnswered ? "已答" : "未答"}`}
+                          aria-current={isCurrent ? "step" : undefined}
+                          onClick={() => handleJumpToQuestion(idx)}
+                        >
+                          {idx + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </section>
 
             {/* 学生自助未满 14 周岁监护同意守卫 */}
@@ -667,11 +1028,11 @@ function AssessmentPlayView({
               </section>
             ) : null}
 
-            {/* 题目主体 */}
+            {/* 题目主体（完整保留原始计分选项文案） */}
             {viewMode === "focus" && currentQuestion ? (
               <section className="ac-focus-card" aria-label={`第 ${currentIdx + 1} 题`}>
                 <div className="ac-q-meta">
-                  <span>第 {currentIdx + 1} 题 / 共 {totalCount} 题</span>
+                  <span className="cp-tabular">第 {currentIdx + 1} 题 / 共 {totalCount} 题</span>
                   {currentQuestion.required === false ? <span>选填</span> : null}
                 </div>
                 <h2 className="ac-q-prompt">{currentQuestion.prompt}</h2>
@@ -718,9 +1079,9 @@ function AssessmentPlayView({
             ) : (
               <div className="ac-all-list">
                 {questions.map((q, idx) => (
-                  <section key={q.id} className="ac-q-block">
+                  <section key={q.id} id={`ac-all-q-${idx}`} className="ac-q-block">
                     <div className="ac-q-meta">
-                      <span>第 {idx + 1} 题</span>
+                      <span className="cp-tabular">第 {idx + 1} 题</span>
                       {q.required === false ? <span>选填</span> : null}
                     </div>
                     <h3 className="ac-q-prompt-sm">{q.prompt}</h3>
@@ -828,6 +1189,263 @@ function QuestionInput({
   );
 }
 
+function AssessmentHistorySection({
+  history,
+  loading,
+  currentResultId,
+  dimensionLabelMap,
+}: {
+  history: AssessmentHistoryResponse | null;
+  loading: boolean;
+  currentResultId: string;
+  dimensionLabelMap: Record<string, string>;
+}) {
+  const points = history?.points || [];
+  const count = history?.count ?? points.length;
+
+  const chartPoints = useMemo(() => {
+    const scored = points
+      .map((pt, idx) => ({
+        point: pt,
+        idx,
+        value: typeof pt.total_score === "number" && Number.isFinite(pt.total_score) ? pt.total_score : null,
+      }))
+      .filter((entry): entry is { point: AssessmentHistoryPoint; idx: number; value: number } => entry.value !== null);
+    if (scored.length < 2) return null;
+
+    const values = scored.map((s) => s.value);
+    const minVal = Math.min(...values);
+    const maxVal = Math.max(...values);
+    const pad = maxVal === minVal ? Math.max(1, Math.abs(maxVal) * 0.15) : (maxVal - minVal) * 0.18;
+    const yMin = minVal - pad;
+    const yMax = maxVal + pad;
+
+    const width = 560;
+    const height = 168;
+    const padX = 36;
+    const padTop = 26;
+    const padBottom = 30;
+    const plotW = width - padX * 2;
+    const plotH = height - padTop - padBottom;
+
+    const coords = scored.map((entry, i) => {
+      const x = scored.length === 1 ? padX + plotW / 2 : padX + (i / (scored.length - 1)) * plotW;
+      const ratio = yMax > yMin ? (entry.value - yMin) / (yMax - yMin) : 0.5;
+      const y = padTop + plotH - ratio * plotH;
+      return { ...entry, x, y };
+    });
+
+    return { width, height, padX, padTop, padBottom, coords };
+  }, [points]);
+
+  const activePoint = useMemo(
+    () => points.find((pt) => pt.id === currentResultId) || points[points.length - 1] || null,
+    [points, currentResultId],
+  );
+
+  const activeDimDeltas = useMemo(() => {
+    if (!activePoint || !activePoint.comparable_to_previous || !activePoint.dimension_deltas) return [];
+    return Object.entries(activePoint.dimension_deltas).map(([key, delta]) => {
+      const ptDim = (activePoint.dimensions || []).find((d) => d.key === key || d.dimension === key || d.label === key);
+      const label =
+        dimensionLabelMap[key] ||
+        ptDim?.label ||
+        ptDim?.name ||
+        (/^[\x00-\x7F]+$/.test(key) ? "子维度" : key);
+      return { key, label, delta };
+    });
+  }, [activePoint, dimensionLabelMap]);
+
+  const tableRows = useMemo(() => {
+    return points
+      .map((pt, chronologicalIndex) => ({ pt, chronologicalIndex }))
+      .reverse();
+  }, [points]);
+
+  return (
+    <section className="ac-result-section" aria-label="同量表历次记录纵向对比">
+      <div className="ac-history-head">
+        <h2>与历次对比</h2>
+        {!loading && count >= 2 ? (
+          <div className="ac-history-badges">
+            <span className="ac-history-chip cp-tabular">共 {count} 次记录</span>
+            <span className="ac-history-chip cp-tabular">可比对间隔 {history?.comparable_pairs ?? 0} 组</span>
+            {activePoint && activePoint.comparable_to_previous && typeof activePoint.total_delta === "number" ? (
+              <span className="ac-history-chip is-delta cp-tabular">
+                较上次总分 {formatSignedDelta(activePoint.total_delta)}
+              </span>
+            ) : activePoint && points.indexOf(activePoint) > 0 && !activePoint.comparable_to_previous ? (
+              <span className="ac-history-chip is-version-note">版本变更，开启新基线</span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {loading ? (
+        <p className="cp-help">正在加载这份量表的历次记录…</p>
+      ) : count <= 1 ? (
+        <div className="ac-history-baseline">
+          <p className="ac-history-baseline-title">已保存为当前基线（第 1 次记录）</p>
+          <p className="cp-help">
+            间隔 2 至 4 周后再次完成同一量表，这里会自动绘制总分变化趋势并展示各维度较上次的对照数据。
+          </p>
+        </div>
+      ) : (
+        <div className="ac-history-body">
+          {chartPoints ? (
+            <div className="ac-history-chart-wrap">
+              <svg
+                className="ac-history-svg"
+                viewBox={`0 0 ${chartPoints.width} ${chartPoints.height}`}
+                role="img"
+                aria-label={`最近 ${chartPoints.coords.length} 次自评总分变化折线图`}
+              >
+                <line
+                  x1={chartPoints.padX}
+                  y1={chartPoints.padTop}
+                  x2={chartPoints.width - chartPoints.padX}
+                  y2={chartPoints.padTop}
+                  className="ac-chart-grid"
+                />
+                <line
+                  x1={chartPoints.padX}
+                  y1={chartPoints.height - chartPoints.padBottom}
+                  x2={chartPoints.width - chartPoints.padX}
+                  y2={chartPoints.height - chartPoints.padBottom}
+                  className="ac-chart-grid"
+                />
+                {chartPoints.coords.map((curr, i) => {
+                  if (i === 0) return null;
+                  const prev = chartPoints.coords[i - 1];
+                  const comparable = curr.point.comparable_to_previous;
+                  return (
+                    <line
+                      key={`seg-${curr.point.id}`}
+                      x1={prev.x}
+                      y1={prev.y}
+                      x2={curr.x}
+                      y2={curr.y}
+                      className={comparable ? "ac-chart-line" : "ac-chart-line is-break"}
+                    />
+                  );
+                })}
+                {chartPoints.coords.map((pt) => {
+                  const isCurrent = pt.point.id === currentResultId;
+                  return (
+                    <g key={pt.point.id}>
+                      {isCurrent ? (
+                        <circle cx={pt.x} cy={pt.y} r={9} className="ac-chart-halo" />
+                      ) : null}
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={isCurrent ? 5 : 4}
+                        className={isCurrent ? "ac-chart-dot is-current" : "ac-chart-dot"}
+                      />
+                      <text
+                        x={pt.x}
+                        y={pt.y - 11}
+                        textAnchor="middle"
+                        className="ac-chart-val"
+                      >
+                        {formatNumericValue(pt.value)}
+                      </text>
+                      <text
+                        x={pt.x}
+                        y={chartPoints.height - 9}
+                        textAnchor="middle"
+                        className="ac-chart-date"
+                      >
+                        {formatShortDate(pt.point.created_at)}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+              {points.some((pt, i) => i > 0 && !pt.comparable_to_previous) ? (
+                <p className="cp-help ac-chart-footnote">
+                  虚线区段表示量表题项或计分版本有调整，不跨版本直接做加减比较。
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {activeDimDeltas.length > 0 ? (
+            <div className="ac-history-dim-deltas" aria-label="本次各维度较上次变化">
+              <span className="ac-history-subhead">各维度较上次变化</span>
+              <div className="ac-history-delta-grid">
+                {activeDimDeltas.map((entry) => (
+                  <div key={entry.key} className="ac-history-delta-pill">
+                    <span className="ac-history-delta-name">{entry.label}</span>
+                    <strong className="ac-history-delta-num cp-tabular">
+                      {formatSignedDelta(entry.delta)}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="ac-history-table-wrap">
+            <table className="ac-history-table">
+              <thead>
+                <tr>
+                  <th scope="col">记录时间</th>
+                  <th scope="col">总分</th>
+                  <th scope="col">较上次变化</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tableRows.map(({ pt, chronologicalIndex }) => {
+                  const isCurrent = pt.id === currentResultId;
+                  const isBaseline = chronologicalIndex === 0;
+                  return (
+                    <tr key={pt.id} className={isCurrent ? "is-current" : undefined}>
+                      <td className="cp-tabular">
+                        <span>{formatDate(pt.created_at)}</span>
+                        {isCurrent ? <span className="ac-history-current-tag">当前</span> : null}
+                      </td>
+                      <td className="cp-tabular ac-history-score-cell">
+                        {formatNumericValue(pt.total_score)}
+                      </td>
+                      <td className="cp-tabular">
+                        {isBaseline ? (
+                          <span className="ac-history-muted">首次基线</span>
+                        ) : !pt.comparable_to_previous ? (
+                          <span className="ac-history-version-tag">版本变更，不跨版比较</span>
+                        ) : typeof pt.total_delta === "number" ? (
+                          <span className="ac-history-delta-inline">
+                            {formatSignedDelta(pt.total_delta)}
+                          </span>
+                        ) : (
+                          <span className="ac-history-muted">已记录</span>
+                        )}
+                      </td>
+                      <td>
+                        {isCurrent ? (
+                          <span className="ac-history-muted">正在查看</span>
+                        ) : (
+                          <AppLink
+                            to={`/assessment/results/${encodeURIComponent(pt.id)}`}
+                            className="ac-history-link"
+                          >
+                            查看该次
+                          </AppLink>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AssessmentResultView({
   resultId,
   userId,
@@ -836,6 +1454,8 @@ function AssessmentResultView({
   userId: string;
 }) {
   const [result, setResult] = useState<AssessmentResultDetail | null>(null);
+  const [history, setHistory] = useState<AssessmentHistoryResponse | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [cardsMap, setCardsMap] = useState<Record<string, TrainingCardItem>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -843,11 +1463,13 @@ function AssessmentResultView({
   useEffect(() => {
     if (!userId) {
       setLoading(false);
+      setHistory(null);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setError("");
+    setHistory(null);
     Promise.all([
       getMyAssessmentResult(resultId),
       listTrainingCards().catch(() => ({ items: [] as TrainingCardItem[] })),
@@ -855,12 +1477,32 @@ function AssessmentResultView({
       .then(([res, cardsRes]) => {
         if (cancelled) return;
         setResult(res);
+        const embeddedHistory = (res as AssessmentResultDetail & { history?: AssessmentHistoryResponse }).history;
+        if (embeddedHistory) {
+          setHistory(embeddedHistory);
+        }
         const map: Record<string, TrainingCardItem> = {};
         (cardsRes.items || []).forEach((c) => {
           map[c.id] = c;
         });
         setCardsMap(map);
         setLoading(false);
+
+        if (res.worksheet_id) {
+          setHistoryLoading(!embeddedHistory);
+          getAssessmentResultHistory(res.worksheet_id, 20)
+            .then((histRes) => {
+              if (!cancelled) {
+                setHistory(histRes);
+                setHistoryLoading(false);
+              }
+            })
+            .catch(() => {
+              if (!cancelled) {
+                setHistoryLoading(false);
+              }
+            });
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -880,6 +1522,26 @@ function AssessmentResultView({
   );
   const recommendedCardIds =
     risk?.allow_recommended_training_cards === false ? [] : result?.recommended_card_ids || [];
+
+  const dimensionLabelMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    dimensions.forEach((dim) => {
+      const label = dim.label || dim.name || "";
+      if (label) {
+        if (dim.key) map[dim.key] = label;
+        if (dim.dimension) map[dim.dimension] = label;
+        map[label] = label;
+      }
+    });
+    guides.forEach((g) => {
+      const label = g.label || "";
+      if (label) {
+        if (g.key && !map[g.key]) map[g.key] = label;
+        if (g.dimension && !map[g.dimension]) map[g.dimension] = label;
+      }
+    });
+    return map;
+  }, [dimensions, guides]);
 
   return (
     <CompanionShell
@@ -958,7 +1620,7 @@ function AssessmentResultView({
                           <div className="ac-dim-bar-mid" />
                           <div className="ac-dim-bar-fill" style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="ac-dim-range">{rangeText}</span>
+                        <span className="ac-dim-range cp-tabular">{rangeText}</span>
                         {matchedGuide?.meaning || matchedGuide?.explanation || dim.summary ? (
                           <p className="ac-dim-guide">
                             {matchedGuide?.meaning || matchedGuide?.explanation || dim.summary}
@@ -976,6 +1638,14 @@ function AssessmentResultView({
               </section>
             ) : null}
 
+            {/* 同量表历次记录纵向对比 */}
+            <AssessmentHistorySection
+              history={history}
+              loading={historyLoading}
+              currentResultId={result.id}
+              dimensionLabelMap={dimensionLabelMap}
+            />
+
             {recommendedCardIds.length > 0 ? (
               <section className="ac-result-section" aria-label="为你匹配的练习卡">
                 <h2>可以顺手试的一张练习卡</h2>
@@ -988,7 +1658,7 @@ function AssessmentResultView({
                         to={`/companion/training?card_id=${encodeURIComponent(cardId)}`}
                         className="ac-rec-card"
                       >
-                        <strong>{card?.user_facing_title || card?.title || cardId}</strong>
+                        <strong>{card?.user_facing_title || card?.title || "支持性练习卡"}</strong>
                         {card?.purpose ? <p>{card.purpose}</p> : null}
                         <span className="ac-item-cta">去练这张卡</span>
                       </AppLink>

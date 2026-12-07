@@ -11,8 +11,8 @@
     {
       "artifact_type": "content",
       "path": "content/courses.json",
-      "sha256": "06fc5dc1bc5a4943dbe653a40099e0246ee14078d20e70a25a13bb117a682113",
-      "size_bytes": 108409
+      "sha256": "c7ed94981e25c105a9a81f46f0c20ed206410a354db9f1764200ddde3a068ea4",
+      "size_bytes": 108394
     },
     {
       "artifact_type": "content",

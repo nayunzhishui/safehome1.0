@@ -30,6 +30,7 @@ import {
   type WritingFeedbackResponse,
 } from "../../services/domains/contentLibraryApi";
 import { getDeepReportPreview } from "../../services/domains/growthCommerceApi";
+import { listTrainingCards, type TrainingCardItem } from "../../services/domains/parentCompanionApi";
 import { DomainApiError } from "../../services/domains/httpClient";
 import { CompanionShell } from "../../components/CompanionShell";
 import { WritingFeedbackPanel } from "../../components/topic/WritingFeedbackPanel";
@@ -50,6 +51,23 @@ const PARTICIPATION_OPTIONS: { value: ProgramParticipationStatus; label: string 
   { value: "paused", label: "先写到这里，暂缓" },
   { value: "skipped", label: "本节先跳过" },
 ];
+
+const FALLBACK_LINKED_CARD_TITLES: Record<string, string> = {
+  emotion_naming: "先命名情绪",
+  nonjudgmental_response: "把批评改成确认",
+  one_open_question: "把一串追问砍成一句温和问",
+  three_second_pause: "开口前停三秒",
+  parent_body_grounding: "快拍桌子前先让脚底落地",
+  cognitive_flexibility: "换一种解释",
+  erq_reappraisal_parent: "给气头上的解释换一副镜片",
+  validation_before_advice: "先接住委屈，再问要不要主意",
+  specific_request_replace_threat: "把空头狠话改成具体请求",
+  parent_after_conflict_repair: "吵完后递一句不带「但是」的软话",
+  parent_repair_question: "风波过后先听最扎心那句",
+  body_scan_before_study: "翻书前三分钟从眉到肩松一松",
+  exam_micro_start: "清桌面定十分钟小块启动",
+  co_exam_pause_before_score: "考卷进门先留五分钟只顾人不看分",
+};
 
 function formatDateTime(value?: string): string {
   if (!value) return "";
@@ -87,6 +105,7 @@ export function CompanionCoursesPage() {
   const [transferStatus, setTransferStatus] = useState<TransferTaskStatus>("planned");
   const [savingProgress, setSavingProgress] = useState(false);
   const [progressMessage, setProgressMessage] = useState("");
+  const [trainingCardTitleById, setTrainingCardTitleById] = useState<Record<string, string>>({});
 
   // Programs state
   const [programs, setPrograms] = useState<ProgramSummary[]>([]);
@@ -181,10 +200,21 @@ export function CompanionCoursesPage() {
     setLoading(true);
     setErrorMessage("");
     try {
-      const [courseRes, programRes] = await Promise.all([listCourses(), listPrograms()]);
+      const [courseRes, programRes, cardsRes] = await Promise.all([
+        listCourses(),
+        listPrograms(),
+        listTrainingCards().catch(() => ({ items: [] as TrainingCardItem[] })),
+      ]);
       if (!mountedRef.current || seq !== listsReqSeqRef.current) return;
       const courseItems = Array.isArray(courseRes.items) ? courseRes.items : [];
       const programItems = Array.isArray(programRes.items) ? programRes.items : [];
+      const cardTitleMap: Record<string, string> = {};
+      for (const card of cardsRes.items || []) {
+        if (card?.id) {
+          cardTitleMap[card.id] = (card.user_facing_title || card.title || "").trim();
+        }
+      }
+      setTrainingCardTitleById(cardTitleMap);
       setCourses(courseItems);
       setCoursesNotice(courseRes.boundary_notice || "");
       setPrograms(programItems);
@@ -497,6 +527,12 @@ export function CompanionCoursesPage() {
   const isReadingSection = speech.isPlaying && speech.activeClipId === sectionClipId;
   const nextQuery = `?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
 
+  const resolveLinkedCardTitle = useCallback(
+    (cardId: string) =>
+      trainingCardTitleById[cardId] || FALLBACK_LINKED_CARD_TITLES[cardId] || "打开关联练习卡",
+    [trainingCardTitleById],
+  );
+
   return (
     <CompanionShell
       title="主题短课"
@@ -756,7 +792,7 @@ export function CompanionCoursesPage() {
                                     className="cp-btn cp-btn-primary cp-btn-sm"
                                     to={`/companion/training?card_id=${encodeURIComponent(currentSection.practice_card_id)}`}
                                   >
-                                    直达关联训练卡去打卡
+                                    去练「{resolveLinkedCardTitle(currentSection.practice_card_id)}」
                                   </AppLink>
                                 </div>
                               ) : null}
@@ -926,14 +962,14 @@ export function CompanionCoursesPage() {
                     {courseDetail.relation_to_cards_or_programs &&
                     courseDetail.relation_to_cards_or_programs.length > 0 ? (
                       <div className="cp-crs-related-row">
-                        <span className="cp-help">关联训练卡：</span>
-                        {courseDetail.relation_to_cards_or_programs.map((cardId, idx) => (
+                        <span className="cp-help">关联练习卡：</span>
+                        {courseDetail.relation_to_cards_or_programs.map((cardId) => (
                           <AppLink
                             key={cardId}
-                            className="cp-btn cp-btn-outline cp-btn-sm"
+                            className="cp-btn cp-btn-outline cp-btn-sm cp-crs-related-link"
                             to={`/companion/training?card_id=${encodeURIComponent(cardId)}`}
                           >
-                            去练关联卡 {idx + 1}
+                            {resolveLinkedCardTitle(cardId)}
                           </AppLink>
                         ))}
                       </div>
