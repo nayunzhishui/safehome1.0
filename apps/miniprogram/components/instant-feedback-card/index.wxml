@@ -36,30 +36,25 @@
 </view>
 
 <view wx:elif="{{mode === 'feedback'}}" class="ifc-card" role="region" aria-label="写后即时回应">
-  <text class="ifc-kicker">{{kicker}}</text>
+  <view class="ifc-head">
+    <text class="ifc-kicker">{{kicker}}</text>
+  </view>
 
-  <view class="ifc-spine">
-    <view class="ifc-spine__rail" aria-hidden="true">
-      <view class="ifc-spine__joint"></view>
-      <view class="ifc-spine__line"></view>
+  <view class="ifc-letter-sections">
+    <view class="ifc-section">
+      <text class="ifc-section__label">看见你的原话</text>
+      <text wx:if="{{quote}}" class="ifc-quote">“{{quote}}”</text>
+      <text wx:if="{{mirror}}" class="ifc-section__body">{{mirror}}</text>
     </view>
 
-    <view class="ifc-spine__sections">
-      <view class="ifc-section">
-        <text class="ifc-section__label">看见你的原话</text>
-        <text wx:if="{{quote}}" class="ifc-quote">“{{quote}}”</text>
-        <text wx:if="{{mirror}}" class="ifc-section__body">{{mirror}}</text>
-      </view>
+    <view wx:if="{{effort}}" class="ifc-section ifc-section--divided">
+      <text class="ifc-section__label">刚才悄悄发力的地方</text>
+      <text class="ifc-section__body">{{effort}}</text>
+    </view>
 
-      <view class="ifc-section ifc-section--divided">
-        <text class="ifc-section__label">刚才悄悄发力的地方</text>
-        <text class="ifc-section__body">{{effort}}</text>
-      </view>
-
-      <view class="ifc-section ifc-section--divided">
-        <text class="ifc-section__label">今晚可以试的一小步</text>
-        <text class="ifc-section__body">{{microStep}}</text>
-      </view>
+    <view wx:if="{{microStep}}" class="ifc-step-box">
+      <text class="ifc-step-box__label">今晚可以试的一小步</text>
+      <text class="ifc-step-box__body">{{microStep}}</text>
     </view>
   </view>
 

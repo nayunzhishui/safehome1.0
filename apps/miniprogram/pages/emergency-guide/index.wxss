@@ -1,180 +1,41 @@
-/* 紧急安全指引（DK-09 · UIproduct3 P3 危机承接规范）：米纸底 + 子轨切换 + 页顶单次浅朱砂安全带 + 唯一实心拨号主按钮 + 60 秒三步 + 四号热线 + 非医疗声明。
-   字号：正文 30rpx / 行高 1.73，最小 28rpx；全部可点区域 ≥ 88rpx；无渐变、无投影、无硬编码色值。 */
-.emergency-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-section);
-  padding-top: 32rpx;
-  padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
-}
-
-.emergency-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--p3-tight);
-}
-
-.emergency-tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 16rpx 20rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-surface);
-  border: 2rpx solid var(--p3-hairline);
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
-  font-weight: 400;
-  white-space: normal;
-  text-align: center;
-}
-
-.emergency-tab--active {
-  background: var(--p3-soft);
-  border: 3rpx solid var(--p3-primary);
-  color: var(--p3-primary);
-  font-weight: 500;
-}
-
-.emergency-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-tight);
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--p3-card);
-  border-radius: var(--p3-radius-group);
-  background: var(--p3-risk-soft);
-  color: var(--p3-risk-ink);
-}
-
-.emergency-band__title {
-  display: block;
-  font-family: var(--p3-font-serif-open);
-  font-size: 40rpx;
-  line-height: 60rpx;
-  font-weight: 500;
-  color: var(--p3-risk-ink);
-}
-
-.emergency-band__body {
-  display: block;
-  font-size: 30rpx;
-  line-height: 52rpx;
-  color: var(--p3-risk-ink);
-}
-
-.emergency-cta {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.emergency-cta__btn {
-  height: var(--p3-button);
-  min-height: var(--p3-button);
-  font-size: 34rpx;
-}
-
-.emergency-cta__meta {
-  display: block;
-  text-align: center;
-  font-size: 28rpx;
-  line-height: 44rpx;
-  color: var(--p3-muted);
-}
-
-.emergency-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-stack);
-}
-
-.emergency-steps {
-  display: flex;
-  flex-direction: column;
-}
-
-.emergency-hotlines {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.emergency-hotline {
-  display: flex;
-  align-items: flex-start;
-  gap: 24rpx;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 28rpx 0;
-  background: transparent;
-  text-align: left;
-  font-weight: 400;
-}
-
-.emergency-hotline--divided {
-  border-bottom: 2rpx solid var(--p3-hairline);
-}
-
-.emergency-hotline__number {
-  flex: 0 0 132rpx;
-  font-family: var(--p3-font-serif-open);
-  font-size: 40rpx;
-  line-height: 52rpx;
-  font-weight: 500;
-  color: var(--p3-primary);
-  white-space: nowrap;
-}
-
-.emergency-hotline__copy {
-  flex: 1 0 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
-}
-
-.emergency-hotline__name {
-  display: block;
-  font-size: 30rpx;
-  line-height: 52rpx;
-  font-weight: 500;
-  color: var(--p3-ink);
-  white-space: normal;
-}
-
-.emergency-hotline__hours,
-.emergency-hotline__summary {
-  display: block;
-  font-size: 28rpx;
-  line-height: 48rpx;
-  color: var(--p3-muted);
-  white-space: normal;
-}
-
-.emergency-hint {
-  display: block;
-  font-size: 28rpx;
-  line-height: 44rpx;
-  color: var(--p3-muted);
-}
-
-.emergency-actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-tight);
-}
-
-.emergency-disclaimer {
-  display: block;
-  font-size: 28rpx;
-  line-height: 48rpx;
-  color: var(--p3-muted);
-}
+.emergency-page { display: flex; flex-direction: column; gap: 36rpx; padding-top: 20rpx; padding-bottom: calc(80rpx + env(safe-area-inset-bottom)); }
+.emergency-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 14rpx; }
+.emergency-tab { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 88rpx; margin: 0; padding: 14rpx 18rpx; border-radius: var(--p3-radius-tile); background: var(--p3-surface); border: 2rpx solid var(--p3-hairline); color: var(--p3-ink); font-size: 28rpx; line-height: 42rpx; white-space: normal; text-align: center; }
+.emergency-tab--active { background: var(--p3-soft); border: 3rpx solid var(--p3-primary); color: var(--p3-primary); font-weight: 500; }
+.emergency-band { display: flex; flex-direction: column; gap: 12rpx; box-sizing: border-box; width: 100%; padding: 32rpx; border-radius: var(--p3-radius-group); background: var(--p3-risk-soft); border: 1rpx solid var(--p3-risk-line); color: var(--p3-risk-ink); }
+.emergency-band__title { display: block; font-family: var(--p3-font-serif-open); font-size: 42rpx; line-height: 58rpx; font-weight: 500; color: var(--p3-risk-ink); }
+.emergency-band__body { display: block; font-size: 30rpx; line-height: 50rpx; color: var(--p3-risk-ink); }
+.emergency-cta { display: flex; flex-direction: column; gap: 18rpx; }
+.emergency-cta__btn { height: 112rpx; min-height: 112rpx; font-size: 36rpx; font-variant-numeric: tabular-nums; }
+.emergency-cta__subrow { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 0 8rpx; }
+.emergency-cta__meta { flex: 1 0 0; min-width: 0; font-size: 26rpx; line-height: 40rpx; color: var(--p3-muted); }
+.emergency-cta__copy { flex: 0 0 auto; width: auto; min-height: 88rpx; padding: 0 24rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-pill); background: var(--p3-surface); border: 1rpx solid var(--p3-hairline); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-weight: 500; }
+.emergency-section { display: flex; flex-direction: column; gap: 20rpx; }
+.emergency-steps { display: flex; flex-direction: column; }
+.emergency-breath-shell { border-radius: var(--p3-radius-control); background: var(--p3-surface); border: 1rpx solid var(--p3-hairline); }
+.emergency-breath-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 88rpx; padding: 16rpx 24rpx; text-align: left; }
+.emergency-breath-toggle__title { color: var(--p3-ink); font-size: 28rpx; line-height: 42rpx; font-weight: 500; }
+.emergency-breath-toggle__action { color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; }
+.emergency-breath-body { display: flex; flex-direction: column; align-items: center; gap: 18rpx; padding: 20rpx 24rpx 28rpx; border-top: 1rpx solid var(--p3-hairline); }
+.emergency-breath-ring { width: 212rpx; height: 212rpx; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rpx; background: var(--p3-celadon-tint); border: 6rpx solid var(--p3-celadon-ring); transition: transform 900ms ease-in-out, border-color 400ms ease; }
+.emergency-breath-ring--inhale { transform: scale(1.08); border-color: var(--p3-primary); }
+.emergency-breath-ring--hold { transform: scale(1.08); border-color: var(--p3-control); }
+.emergency-breath-ring--exhale { transform: scale(0.95); border-color: var(--p3-celadon-ring); }
+.emergency-breath-ring__phase { color: var(--p3-ink); font-size: 30rpx; line-height: 42rpx; font-weight: 500; }
+.emergency-breath-ring__sec { color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-variant-numeric: tabular-nums; }
+.emergency-breath-hint { text-align: center; color: var(--p3-muted); font-size: 26rpx; line-height: 40rpx; }
+.emergency-breath-btn { width: auto; padding: 0 28rpx; }
+@media (prefers-reduced-motion: reduce) { .emergency-breath-ring, .emergency-breath-ring--inhale, .emergency-breath-ring--hold, .emergency-breath-ring--exhale { transition: none; transform: none; } }
+.emergency-hotlines { padding-top: 0; padding-bottom: 0; }
+.emergency-hotline-item { display: flex; align-items: flex-start; gap: 20rpx; padding: 24rpx 0; }
+.emergency-hotline-item--divided { border-bottom: 1rpx solid var(--p3-hairline); }
+.emergency-hotline { flex: 1 0 0; min-width: 0; display: flex; align-items: flex-start; gap: 20rpx; box-sizing: border-box; min-height: 88rpx; margin: 0; padding: 0; text-align: left; }
+.emergency-hotline__number { flex: 0 0 124rpx; font-family: var(--p3-font-sans); font-size: 38rpx; line-height: 52rpx; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--p3-primary); white-space: nowrap; }
+.emergency-hotline__copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
+.emergency-hotline__name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; }
+.emergency-hotline__name { font-size: 30rpx; line-height: 46rpx; font-weight: 500; color: var(--p3-ink); white-space: normal; }
+.emergency-hotline__badge { flex: 0 0 auto; padding: 2rpx 14rpx; border-radius: 999rpx; background: var(--p3-soft); color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; font-weight: 500; }
+.emergency-hotline__hours, .emergency-hotline__summary { display: block; font-size: 26rpx; line-height: 42rpx; color: var(--p3-muted); white-space: normal; }
+.emergency-hotline__copy-btn { flex: 0 0 auto; width: auto; min-width: 108rpx; min-height: 88rpx; padding: 0 20rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-control); background: var(--p3-paper); border: 1rpx solid var(--p3-hairline); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; }
+.emergency-hint, .emergency-disclaimer { display: block; font-size: 26rpx; line-height: 44rpx; color: var(--p3-muted); }
+.emergency-actions { display: flex; flex-direction: column; gap: var(--p3-tight); }

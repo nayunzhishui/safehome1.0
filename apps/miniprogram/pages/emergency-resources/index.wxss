@@ -1,108 +1,17 @@
-/* 紧急帮助说明（DK-09 · UIproduct3）：宋体大标题、四号官方热线直接拨号、现实支持方向、非医疗声明。
-   正文 30rpx，最小 28rpx；可点区域 ≥ 88rpx；无渐变、无投影、无硬编码色值。 */
-.resources-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-section);
-  padding-top: 16rpx;
-  padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
-}
-
-.resources-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-tight);
-}
-
-/* UIproduct3/Greeting：宋体 30/40，字距 1 */
-.resources-title {
-  color: var(--p3-ink);
-  font-family: var(--p3-font-serif);
-  font-size: 60rpx;
-  line-height: 80rpx;
-  font-weight: 500;
-  letter-spacing: 2rpx;
-}
-
-.resources-intro {
-  color: var(--p3-muted);
-  font-size: 30rpx;
-  line-height: 52rpx;
-}
-
-.resources-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-stack);
-}
-
-.resources-hotlines {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.resources-hotline {
-  display: flex;
-  align-items: flex-start;
-  gap: 24rpx;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 88rpx;
-  margin: 0;
-  padding: 28rpx 0;
-  background: transparent;
-  text-align: left;
-  font-weight: 400;
-}
-
-.resources-hotline--divided {
-  border-bottom: 2rpx solid var(--p3-hairline);
-}
-
-.resources-hotline__number {
-  flex: 0 0 132rpx;
-  font-family: var(--p3-font-serif-open);
-  font-size: 40rpx;
-  line-height: 52rpx;
-  font-weight: 500;
-  color: var(--p3-primary);
-  white-space: nowrap;
-}
-
-.resources-hotline__copy {
-  flex: 1 0 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
-}
-
-.resources-hotline__name {
-  display: block;
-  font-size: 30rpx;
-  line-height: 52rpx;
-  font-weight: 500;
-  color: var(--p3-ink);
-  white-space: normal;
-}
-
-.resources-hotline__summary {
-  display: block;
-  font-size: 28rpx;
-  line-height: 48rpx;
-  color: var(--p3-muted);
-  white-space: normal;
-}
-
-.resources-hint,
-.resources-disclaimer {
-  display: block;
-  font-size: 28rpx;
-  line-height: 48rpx;
-  color: var(--p3-muted);
-}
-
-.resources-list {
-  display: flex;
-  flex-direction: column;
-}
+.resources-page { display: flex; flex-direction: column; gap: 40rpx; padding-top: 20rpx; padding-bottom: calc(72rpx + env(safe-area-inset-bottom)); }
+.resources-head { display: flex; flex-direction: column; gap: var(--p3-tight); }
+.resources-title { color: var(--p3-ink); font-family: var(--p3-font-serif); font-size: 44rpx; line-height: 60rpx; font-weight: 500; letter-spacing: 1rpx; }
+.resources-intro { color: var(--p3-muted); font-size: 30rpx; line-height: 52rpx; }
+.resources-section { display: flex; flex-direction: column; gap: 20rpx; }
+.resources-hotlines { padding-top: 0; padding-bottom: 0; }
+.resources-hotline-item { display: flex; align-items: flex-start; gap: 20rpx; padding: 24rpx 0; }
+.resources-hotline-item--divided { border-bottom: 1rpx solid var(--p3-hairline); }
+.resources-hotline { flex: 1 0 0; min-width: 0; display: flex; align-items: flex-start; gap: 20rpx; box-sizing: border-box; min-height: 88rpx; margin: 0; padding: 0; text-align: left; }
+.resources-hotline__number { flex: 0 0 124rpx; font-family: var(--p3-font-sans); font-size: 38rpx; line-height: 52rpx; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--p3-primary); white-space: nowrap; }
+.resources-hotline__copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
+.resources-hotline__name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; }
+.resources-hotline__name { font-size: 30rpx; line-height: 46rpx; font-weight: 500; color: var(--p3-ink); white-space: normal; }
+.resources-hotline__badge { flex: 0 0 auto; padding: 2rpx 14rpx; border-radius: 999rpx; background: var(--p3-soft); color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; font-weight: 500; }
+.resources-hotline__summary, .resources-hint, .resources-disclaimer { display: block; font-size: 26rpx; line-height: 44rpx; color: var(--p3-muted); white-space: normal; }
+.resources-hotline__copy-btn { flex: 0 0 auto; width: auto; min-width: 108rpx; min-height: 88rpx; padding: 0 20rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-control); background: var(--p3-paper); border: 1rpx solid var(--p3-hairline); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; }
+.resources-list { display: flex; flex-direction: column; }

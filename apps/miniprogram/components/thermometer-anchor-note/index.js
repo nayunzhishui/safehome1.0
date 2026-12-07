@@ -1,18 +1,20 @@
-// B2 温度计刻度说明：滑块下面的三档文字，当前分数所在的那一档高亮；可展开小表单写下自己的 0–10 分刻度（最多 3 条，每条 ≤40 字）。
-// 见 docs/11_商业化开发/开发框架.md 第 4 节。
+// 温度计刻度说明：默认展示当前命中档位的一句轻提示（优先展示个人刻度），点“自定义刻度”展开底部抽屉编辑。
 const DEFAULT_BANDS = [
-  { min: 1, max: 3, label: "有点不舒服，还能好好说话" },
-  { min: 4, max: 7, label: "明显着急，声音开始变大" },
-  { min: 8, max: 10, label: "快控制不住了" },
+  { min: 1, max: 3, label: "较平稳，能按平时节奏沟通" },
+  { min: 4, max: 7, label: "胸口开始发紧，容易催促或反复讲道理" },
+  { min: 8, max: 10, label: "临近过载，先离场降温不讲道理" },
 ];
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const MAX_ANCHORS = 3;
 const MAX_TEXT_LENGTH = 40;
 
 Component({
+  options: {
+    styleIsolation: "apply-shared",
+  },
   properties: {
     bands: { type: Array, value: DEFAULT_BANDS },
-    mine: { type: Array, value: [] }, // [{ level, text }]
+    mine: { type: Array, value: [] },
     value: { type: Number, value: 0 },
     scaleMin: { type: Number, value: 1 },
     editable: { type: Boolean, value: false },
@@ -22,19 +24,17 @@ Component({
     levels: LEVELS,
     shownBands: DEFAULT_BANDS,
     activeIndex: -1,
+    activeSummaryTag: "",
+    activeSummaryText: DEFAULT_BANDS[1].label,
+    activeIsMine: false,
     editing: false,
     draftLevel: 8,
     draftText: "",
     formError: "",
   },
   observers: {
-    "bands, value, scaleMin"(bands, value, scaleMin) {
-      const source = Array.isArray(bands) && bands.length ? bands : DEFAULT_BANDS;
-      const list = source.filter((band) => band.max >= scaleMin);
-      this.setData({
-        shownBands: list,
-        activeIndex: list.findIndex((band) => value >= band.min && value <= band.max),
-      });
+    "bands, mine, value, scaleMin"(bands, mine, value, scaleMin) {
+      this.syncActiveSummary(bands, mine, value, scaleMin);
     },
     mine() {
       if (this._pendingCloseAfterSave) {
@@ -43,7 +43,40 @@ Component({
       }
     },
   },
+  lifetimes: {
+    attached() {
+      this.syncActiveSummary(this.data.bands, this.data.mine, this.data.value, this.data.scaleMin);
+    },
+  },
   methods: {
+    syncActiveSummary(bands, mine, value, scaleMin) {
+      const source = Array.isArray(bands) && bands.length ? bands : DEFAULT_BANDS;
+      const list = source.filter((band) => band.max >= scaleMin);
+      const numeric = Math.round(Number(value) || 0);
+      const activeIndex = list.findIndex((band) => numeric >= band.min && numeric <= band.max);
+      const mineList = Array.isArray(mine) ? mine : [];
+      const exactMine = mineList.find((item) => Number(item.level) === numeric);
+      const activeBand = activeIndex >= 0 ? list[activeIndex] : list[0];
+      let activeSummaryTag = "";
+      let activeSummaryText = "";
+      let activeIsMine = false;
+      if (exactMine && exactMine.text) {
+        activeSummaryTag = `我的 ${exactMine.level} 分`;
+        activeSummaryText = String(exactMine.text);
+        activeIsMine = true;
+      } else if (activeBand) {
+        activeSummaryTag = `${activeBand.min === activeBand.max ? activeBand.min : `${activeBand.min}–${activeBand.max}`} 分`;
+        activeSummaryText = String(activeBand.label || "");
+      }
+      this.setData({
+        shownBands: list,
+        activeIndex,
+        activeSummaryTag,
+        activeSummaryText,
+        activeIsMine,
+      });
+    },
+    noop() {},
     prefillForLevel(level) {
       const list = Array.isArray(this.data.mine) ? this.data.mine : [];
       const found = list.find((item) => Number(item.level) === Number(level));

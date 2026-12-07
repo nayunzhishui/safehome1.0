@@ -23,7 +23,10 @@
       aria-label="拨打{{primary.name}}，号码{{primary.number}}"
       bindtap="dialPrimary"
     >拨打 {{primary.number}}</button>
-    <text class="emergency-cta__meta">{{primary.name}}（{{primary.hours}}）</text>
+    <view class="emergency-cta__subrow">
+      <text class="emergency-cta__meta">{{primary.name}}（{{primary.hours}}）</text>
+      <button class="emergency-cta__copy" aria-label="复制号码 {{primary.number}}" bindtap="copyPrimary">复制号码</button>
+    </view>
   </view>
 
   <view class="emergency-section">
@@ -32,34 +35,61 @@
       <safety-action-row
         wx:for="{{steps}}"
         wx:key="*this"
-        marker="0{{index + 1}}"
+        marker=""
         text="{{item}}"
         show-divider="{{index < steps.length - 1}}"
       />
+    </view>
+
+    <view class="emergency-breath-shell">
+      <button class="emergency-breath-toggle" aria-expanded="{{breathOpen}}" bindtap="toggleBreathAnchor">
+        <text class="emergency-breath-toggle__title">可选 / 4-4-6 静默呼吸锚</text>
+        <text class="emergency-breath-toggle__action">{{breathOpen ? '收起' : '展开'}}</text>
+      </button>
+      <view wx:if="{{breathOpen}}" class="emergency-breath-body" aria-live="polite">
+        <view class="emergency-breath-ring emergency-breath-ring--{{breathPhase}}">
+          <text class="emergency-breath-ring__phase">{{breathPhaseLabel}}</text>
+          <text class="emergency-breath-ring__sec">{{breathRunning ? breathSec + ' 秒' : '4 / 4 / 6'}}</text>
+        </view>
+        <text class="emergency-breath-hint">吸 4 秒 / 轻停 4 秒 / 慢呼 6 秒，随时可停下直接拨号。</text>
+        <button class="p3-btn p3-btn--quiet emergency-breath-btn" bindtap="toggleBreathTimer">{{breathRunning ? '暂停呼吸节拍' : '开始静默节拍'}}</button>
+      </view>
     </view>
   </view>
 
   <view class="emergency-section">
     <p3-section-header title="全部求助电话" />
     <view class="p3-group emergency-hotlines">
-      <button
+      <view
         wx:for="{{hotlines}}"
         wx:key="number"
-        class="emergency-hotline {{index < hotlines.length - 1 ? 'emergency-hotline--divided' : ''}}"
-        data-phone="{{item.dial}}"
-        aria-label="拨打{{item.name}}，{{item.hours}}，号码{{item.number}}"
-        bindtap="dialHotline"
+        class="emergency-hotline-item {{index < hotlines.length - 1 ? 'emergency-hotline-item--divided' : ''}}"
       >
-        <text class="emergency-hotline__number">{{item.number}}</text>
-        <view class="emergency-hotline__copy">
-          <text class="emergency-hotline__name">{{item.name}}</text>
-          <text class="emergency-hotline__hours">{{item.hours}}</text>
-          <text class="emergency-hotline__summary">{{item.summary}}</text>
-        </view>
-        <p3-icon name="phone" size="24" tone="muted" />
-      </button>
+        <button
+          class="emergency-hotline"
+          data-phone="{{item.dial}}"
+          aria-label="拨打{{item.name}}，{{item.hours}}，号码{{item.number}}"
+          bindtap="dialHotline"
+        >
+          <text class="emergency-hotline__number">{{item.number}}</text>
+          <view class="emergency-hotline__copy">
+            <view class="emergency-hotline__name-row">
+              <text class="emergency-hotline__name">{{item.name}}</text>
+              <text wx:if="{{index === 0}}" class="emergency-hotline__badge">当前优先</text>
+            </view>
+            <text class="emergency-hotline__hours">{{item.hours}}</text>
+            <text class="emergency-hotline__summary">{{item.summary}}</text>
+          </view>
+        </button>
+        <button
+          class="emergency-hotline__copy-btn"
+          data-phone="{{item.dial}}"
+          aria-label="复制{{item.name}}号码{{item.number}}"
+          catchtap="copyHotline"
+        >复制</button>
+      </view>
     </view>
-    <text class="emergency-hint">拨号未成功时会自动复制号码，可粘贴到拨号盘。</text>
+    <text class="emergency-hint">拨号未成功时会自动复制号码，也可以直接点右侧「复制」粘贴到拨号盘。</text>
   </view>
 
   <view class="emergency-actions" role="group" aria-label="其他操作">

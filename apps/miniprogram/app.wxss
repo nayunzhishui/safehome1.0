@@ -94,6 +94,13 @@ page {
   --p3-celadon-cover: linear-gradient(155deg, #edf6f3 0%, #d8ece6 100%);
   --p3-sage-cover: linear-gradient(155deg, #f1f5ee 0%, #e0eadb 100%);
   --p3-mist-cover: linear-gradient(155deg, #eef3f5 0%, #dde8ec 100%);
+  --p3-thermo-calm: #23666e;
+  --p3-thermo-mid: #4a6b57;
+  --p3-thermo-tense: #8e5620;
+  --p3-thermo-high: #9a3e2e;
+  --p3-letter-wash: linear-gradient(180deg, #fffdf9 0%, #faf5eb 100%);
+  --p3-quote-wash: linear-gradient(180deg, #faf2e3 0%, #f5e8d2 100%);
+  --p3-risk-line: #e4b7b1;
   --p3-page-x: 40rpx;
   --p3-section: 56rpx;
   --p3-card: 40rpx;
@@ -1079,4 +1086,61 @@ input {
 
 .p3-form-message--success {
   color: var(--p3-primary);
+}
+
+/* 通用底部抽屉（全小程序共用，避免各页重复定义） */
+.p3-sheet-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--p3-shade-mask);
+}
+.p3-sheet {
+  max-height: 82vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 20rpx 36rpx calc(36rpx + env(safe-area-inset-bottom));
+  border-radius: 36rpx 36rpx 0 0;
+  background: var(--p3-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.p3-sheet--paper { background: var(--p3-paper); }
+.p3-sheet__handle {
+  width: 72rpx;
+  height: 8rpx;
+  margin: 0 auto;
+  border-radius: 999rpx;
+  background: var(--p3-hairline);
+}
+.p3-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.p3-sheet__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.p3-sheet__close {
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 12rpx;
+  display: inline-flex;
+  align-items: center;
+  color: var(--p3-muted);
+  font-size: 28rpx;
 }

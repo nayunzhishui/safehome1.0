@@ -16,24 +16,66 @@
   />
 
   <block wx:elif="{{records.length}}">
-    <text class="history-count">共 {{records.length}} 条</text>
-    <view class="history-list" role="list" aria-label="已保存的情绪记录">
-      <view wx:for="{{records}}" wx:key="id" class="history-row" role="listitem">
-        <view class="history-row__time">
-          <text class="history-row__date">{{item.dateText}}</text>
+    <view class="history-summary">
+      <view class="history-summary__stat">
+        <text class="history-summary__num">{{monthCount}}</text>
+        <text class="history-summary__label">本月记录</text>
+      </view>
+      <view class="history-summary__divider" aria-hidden="true"></view>
+      <view class="history-summary__stat">
+        <text class="history-summary__num">{{monthAvgText}}</text>
+        <text class="history-summary__label">本月平均强度</text>
+      </view>
+      <view class="history-summary__divider" aria-hidden="true"></view>
+      <view class="history-summary__stat">
+        <text class="history-summary__num">{{records.length}}</text>
+        <text class="history-summary__label">累计已记</text>
+      </view>
+    </view>
+
+    <scroll-view wx:if="{{sceneFilters.length > 2}}" class="history-filters" scroll-x enable-flex aria-label="按场景筛选">
+      <view class="history-filters__inner">
+        <button
+          wx:for="{{sceneFilters}}"
+          wx:key="*this"
+          class="history-filter-chip {{activeScene === item ? 'history-filter-chip--active' : ''}}"
+          aria-pressed="{{activeScene === item}}"
+          data-scene="{{item}}"
+          bindtap="selectSceneFilter"
+        >{{item}}</button>
+      </view>
+    </scroll-view>
+
+    <view wx:if="{{visibleRecords.length}}" class="history-list" role="list" aria-label="已保存的情绪记录">
+      <view wx:for="{{visibleRecords}}" wx:key="id" class="history-row" role="listitem">
+        <view class="history-row__date-col">
+          <text class="history-row__day">{{item.dayNum}}</text>
+          <text class="history-row__month">{{item.monthText}}</text>
           <text class="history-row__clock">{{item.timeText}}</text>
         </view>
-        <view class="history-row__rail" aria-hidden="true">
-          <view class="history-row__joint"></view>
-          <view wx:if="{{index < records.length - 1}}" class="history-row__line"></view>
-        </view>
-        <view class="history-row__content {{index < records.length - 1 ? 'history-row__content--spaced' : ''}}">
-          <text class="history-row__scene">{{item.sceneText}}</text>
-          <text class="history-row__description">{{item.descriptionText}}</text>
-          <view class="history-row__meta">
-            <text class="history-row__emotion">{{item.emotionText}}</text>
-            <text class="history-row__level">{{item.intensityText}}</text>
+
+        <view
+          class="history-card"
+          role="button"
+          aria-label="查看 {{item.sceneText}} 的写后回信"
+          data-id="{{item.id}}"
+          bindtap="openFeedback"
+        >
+          <view class="history-card__top">
+            <text class="history-card__scene">{{item.sceneText}}</text>
+            <view class="history-card__link">
+              <text>看回信</text>
+              <p3-icon name="chevron-right" size="18" tone="muted" />
+            </view>
           </view>
+
+          <text class="history-card__desc">{{item.descriptionText}}</text>
+
+          <view class="history-card__meta">
+            <text class="history-card__emotion">{{item.emotionText}}</text>
+            <text class="history-card__level">{{item.intensityText}}</text>
+          </view>
+
           <view class="intensity-scale" aria-label="{{item.intensityText}}">
             <view
               wx:for="{{item.intensityMarks}}"
@@ -43,10 +85,25 @@
               style="{{mark.active ? 'background: var(--p3-intensity-' + mark.level + ');' : ''}}"
             ></view>
           </view>
+
+          <view class="history-card__actions">
+            <button class="history-card__action" data-id="{{item.id}}" catchtap="openEditSheet">编辑</button>
+            <button class="history-card__action history-card__action--danger" data-id="{{item.id}}" catchtap="confirmDeleteRecord">删除</button>
+          </view>
         </view>
       </view>
     </view>
-    <button class="p3-btn p3-btn--primary" bindtap="startDiary">记录一件事</button>
+
+    <page-state
+      wx:else
+      kind="empty"
+      title="这个场景下还没有记录"
+      description="换一个场景看看，或者点「全部」查看全部记录。"
+      action-label="查看全部"
+      bind:action="resetSceneFilter"
+    />
+
+    <button class="p3-btn p3-btn--primary" bindtap="startDiary">记一件事</button>
   </block>
 
   <page-state
@@ -60,4 +117,49 @@
   />
 
   <text class="p3-footnote">这里只展示已经保存的记录，用于支持性观察，不替代专业诊断。</text>
+
+  <view wx:if="{{editingRecord}}" class="p3-sheet-mask" catchtap="closeEditSheet">
+    <view class="p3-sheet" catchtap="noop" role="dialog" aria-label="编辑情绪记录">
+      <view class="p3-sheet__handle" aria-hidden="true"></view>
+      <view class="p3-sheet__head">
+        <text class="p3-sheet__title">编辑这条记录</text>
+        <button class="p3-sheet__close" bindtap="closeEditSheet">关闭</button>
+      </view>
+
+      <view class="p3-field">
+        <text class="p3-field__label">场景</text>
+        <input class="history-input" value="{{editScene}}" maxlength="40" placeholder="例如：作业拖延" bindinput="onEditSceneInput" />
+      </view>
+
+      <view class="p3-field">
+        <text class="p3-field__label">具体经过</text>
+        <textarea class="history-textarea" value="{{editDescription}}" maxlength="1000" placeholder="写下发生的小事片段" bindinput="onEditDescriptionInput" />
+      </view>
+
+      <view class="history-edit-slider">
+        <text class="history-edit-slider__label">情绪强度：{{editIntensity}} / 10</text>
+        <p3-intensity-slider min="0" max="10" value="{{editIntensity}}" aria-label="调整情绪强度" bind:change="onEditIntensityChange" />
+      </view>
+
+      <view class="history-edit-emotions">
+        <text class="history-edit-slider__label">主要情绪（当前：{{editEmotionDisplay}}）</text>
+        <view class="history-edit-chips">
+          <button
+            wx:for="{{editEmotionPresets}}"
+            wx:key="*this"
+            class="history-filter-chip {{editEmotion === item ? 'history-filter-chip--active' : ''}}"
+            data-word="{{item}}"
+            bindtap="pickEditEmotion"
+          >{{item}}</button>
+        </view>
+      </view>
+
+      <text wx:if="{{editError}}" class="p3-form-message p3-form-message--error" role="alert">{{editError}}</text>
+
+      <view class="history-drawer__actions">
+        <button class="p3-btn p3-btn--primary history-drawer__btn" loading="{{savingEdit}}" disabled="{{savingEdit}}" bindtap="saveEdit">保存修改</button>
+        <button class="p3-btn p3-btn--quiet history-drawer__btn" disabled="{{savingEdit}}" bindtap="closeEditSheet">取消</button>
+      </view>
+    </view>
+  </view>
 </view>

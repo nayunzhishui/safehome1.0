@@ -1,5 +1,5 @@
 <view class="step-row {{showDivider ? 'step-row--divided' : ''}}">
-  <text class="step-row__number" aria-hidden="true">{{marker}}</text>
+  <text wx:if="{{marker}}" class="step-row__number" aria-hidden="true">{{marker}}</text>
   <view class="step-row__copy">
     <text wx:if="{{title}}" class="step-row__title">{{title}}</text>
     <text class="step-row__text">{{text}}</text>

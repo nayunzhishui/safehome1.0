@@ -174,6 +174,7 @@ module.exports = {
   getSubtypeTabs,
   getConfirmationCard,
   dialNumber,
+  copyNumber,
   OFFICIAL_HOTLINES_DK09: rules.OFFICIAL_HOTLINES_DK09,
   SHORT_DISCLAIMER: rules.SHORT_DISCLAIMER,
 };

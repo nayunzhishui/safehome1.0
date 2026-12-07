@@ -21,19 +21,18 @@
     >按六步拆开</button>
   </view>
 
-  <companion-guide-strip
-    explainer-id="{{guideStrip.explainerId}}"
-    video-url="{{guideStrip.videoUrl}}"
-    title="{{guideStrip.title}}"
-    duration-label="{{guideStrip.durationLabel}}"
-    steps="{{guideStrip.steps}}"
-    writing-prompt="{{guideStrip.writingPrompt}}"
-    vague-example="{{guideStrip.vagueExample}}"
-    good-example="{{guideStrip.goodExample}}"
-    dismiss-label="{{guideStrip.dismissLabel}}"
-  />
+  <view class="diary-masthead">
+    <view class="diary-masthead__date">
+      <p3-icon name="leaf" size="20" tone="primary" />
+      <text class="diary-masthead__text">{{dateAnchorText}}</text>
+    </view>
+    <button class="diary-masthead__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">
+      <p3-icon name="pen" size="20" tone="primary" />
+      <text>写法小例</text>
+    </button>
+  </view>
 
-  <!-- 模式二：按六步拆开（Figma 8vocq2yUvjQavYpaxGotPs · 718:131） -->
+  <!-- 模式二：按六步拆开 -->
   <block wx:if="{{entryMode === 'six_step'}}">
     <view class="diary-six-thermo">
       <text class="p3-item-title">此刻有多着急</text>
@@ -52,7 +51,7 @@
     <view class="p3-field">
       <text class="p3-field__label">发生了什么</text>
       <textarea
-        class="p3-field__input p3-field__input--multi"
+        class="diary-letter-input"
         aria-label="发生了什么"
         placeholder-class="p3-field__placeholder"
         value="{{eventDescription}}"
@@ -60,12 +59,13 @@
         bindinput="onTextInput"
         data-key="eventDescription"
       />
+      <text class="diary-privacy-hint">请不要填写姓名、学校、电话等可识别身份的信息。</text>
     </view>
 
     <view class="p3-field">
       <text class="p3-field__label">当时脑子里冒出的那句话</text>
       <input
-        class="p3-field__input"
+        class="diary-line-input"
         aria-label="当时脑子里冒出的那句话"
         placeholder-class="p3-field__placeholder"
         value="{{automaticThought}}"
@@ -93,7 +93,7 @@
     <view class="p3-field">
       <text class="p3-field__label">你接下来做了什么</text>
       <input
-        class="p3-field__input"
+        class="diary-line-input"
         aria-label="你接下来做了什么"
         placeholder-class="p3-field__placeholder"
         value="{{behavior}}"
@@ -116,11 +116,11 @@
       <view wx:if="{{showMoreFields}}" class="diary-six-more__body">
         <view class="p3-field">
           <text class="p3-field__label">当下结果</text>
-          <textarea class="p3-field__input p3-field__input--multi" aria-label="当下结果" placeholder-class="p3-field__placeholder" value="{{shortTermResult}}" placeholder="当下有没有暂时停下来，或情绪有没有更强？" bindinput="onTextInput" data-key="shortTermResult" />
+          <textarea class="diary-letter-input diary-letter-input--compact" aria-label="当下结果" placeholder-class="p3-field__placeholder" value="{{shortTermResult}}" placeholder="当下有没有暂时停下来，或情绪有没有更强？" bindinput="onTextInput" data-key="shortTermResult" />
         </view>
         <view class="p3-field">
           <text class="p3-field__label">长期会怎样</text>
-          <textarea class="p3-field__input p3-field__input--multi" aria-label="长期会怎样" placeholder-class="p3-field__placeholder" value="{{longTermImpact}}" placeholder="如果类似方式经常出现，你担心它可能带来什么影响？" bindinput="onTextInput" data-key="longTermImpact" />
+          <textarea class="diary-letter-input diary-letter-input--compact" aria-label="长期会怎样" placeholder-class="p3-field__placeholder" value="{{longTermImpact}}" placeholder="如果类似方式经常出现，你担心它可能带来什么影响？" bindinput="onTextInput" data-key="longTermImpact" />
         </view>
       </view>
     </view>
@@ -133,43 +133,43 @@
     </view>
   </block>
 
-  <!-- 模式一：随手写（保留原有完整情绪事件记录表单） -->
+  <!-- 模式一：随手写（30 秒轻手账体验，告别 115 胶囊瀑布墙） -->
   <block wx:else>
-  <status-pill wx:if="{{goalId}}" class="diary-goal" label="已关联本周小目标" tone="success" />
-  <view class="p3-notice p3-notice--warm">
-    <text class="p3-notice__body">请不要填写姓名、学校、电话等可识别身份的信息。</text>
-  </view>
+    <status-pill wx:if="{{goalId}}" class="diary-goal" label="已关联本周小目标" tone="success" />
 
-  <view class="diary-section">
-    <p3-section-header title="发生了什么" />
-    <view class="diary-chips" role="radiogroup" aria-label="场景">
-      <button
-        wx:for="{{sceneOptions}}"
-        wx:key="*this"
-        class="p3-chip {{selectedScene === item ? 'p3-chip--selected' : ''}}"
-        role="radio"
-        aria-checked="{{selectedScene === item}}"
-        data-value="{{item}}"
-        bindtap="selectScene"
-      >{{item}}</button>
-    </view>
-    <view class="p3-field">
-      <text class="p3-field__label">其他场景</text>
-      <input class="p3-field__input" aria-label="其他场景" placeholder-class="p3-field__placeholder" value="{{customScene}}" placeholder="如果上面没有合适场景，可以写在这里" bindinput="onTextInput" data-key="customScene" />
-    </view>
-    <view class="p3-field">
-      <text class="p3-field__label">具体经过</text>
-      <textarea class="p3-field__input p3-field__input--multi" aria-label="具体经过" placeholder-class="p3-field__placeholder" value="{{eventDescription}}" placeholder="刚才发生了什么？写一个片段就可以，例如：孩子一直没开始写作业，我提醒了几次，声音慢慢变大。" bindinput="onTextInput" data-key="eventDescription" />
-    </view>
-  </view>
-
-  <view class="diary-section">
-    <p3-section-header title="我当时的情绪" subtitle="最多选 {{maxSelected}} 个，先选的算主要情绪" />
-    <view wx:for="{{parentGroups}}" wx:for-item="group" wx:key="code" class="diary-emotion-group">
-      <text class="diary-emotion-group__label">{{group.label}}</text>
-      <view class="diary-chips" role="group" aria-label="{{group.label}}">
+    <view class="diary-section">
+      <p3-section-header title="发生了什么" />
+      <view class="diary-chips" role="radiogroup" aria-label="场景">
         <button
-          wx:for="{{group.words}}"
+          wx:for="{{sceneOptions}}"
+          wx:key="*this"
+          class="p3-chip {{selectedScene === item ? 'p3-chip--selected' : ''}}"
+          role="radio"
+          aria-checked="{{selectedScene === item}}"
+          data-value="{{item}}"
+          bindtap="selectScene"
+        >{{item}}</button>
+        <button
+          class="p3-chip {{showCustomScene || customScene ? 'p3-chip--selected' : ''}}"
+          aria-expanded="{{showCustomScene}}"
+          bindtap="toggleCustomScene"
+        >+ 其他</button>
+      </view>
+      <view wx:if="{{showCustomScene || customScene}}" class="p3-field">
+        <input class="diary-line-input" aria-label="其他场景" placeholder-class="p3-field__placeholder" value="{{customScene}}" placeholder="写一个刚才的场景，例如：兴趣班接送" bindinput="onTextInput" data-key="customScene" />
+      </view>
+      <view class="p3-field">
+        <text class="p3-field__label">具体经过</text>
+        <textarea class="diary-letter-input" aria-label="具体经过" placeholder-class="p3-field__placeholder" value="{{eventDescription}}" placeholder="写一个具体片段就可以，比如刚才说了哪句话、看见了什么画面。" bindinput="onTextInput" data-key="eventDescription" />
+        <text class="diary-privacy-hint">记录仅自己可见，请不要填写姓名、学校、电话等可识别身份的信息。</text>
+      </view>
+    </view>
+
+    <view class="diary-section">
+      <p3-section-header title="我当时的情绪" subtitle="最多选 {{maxSelected}} 个，先选的算主要情绪" />
+      <view class="diary-chips" role="group" aria-label="高频情绪词">
+        <button
+          wx:for="{{quickParentChips}}"
           wx:key="word"
           class="p3-chip {{item.order ? 'p3-chip--selected' : ''}}"
           role="checkbox"
@@ -180,128 +180,187 @@
           bindtap="toggleEmotion"
         >{{item.word}}<text wx:if="{{item.order}}" class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
       </view>
-    </view>
-    <view wx:if="{{parentCustom.length}}" class="diary-emotion-group">
-      <text class="diary-emotion-group__label">自己写的</text>
-      <view class="diary-chips" role="group" aria-label="自己写的情绪">
-        <button wx:for="{{parentCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="{{item.word}}，归为{{item.label}}，点一下移除" data-role="parent" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}}（{{item.label}}）<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
-      </view>
-    </view>
-    <view class="diary-custom">
-      <input class="p3-field__input diary-custom__input" aria-label="自己写一个我的情绪" placeholder-class="p3-field__placeholder" value="{{customParentWord}}" maxlength="{{customMaxLength}}" placeholder="没有合适的？自己写一个" bindinput="onTextInput" data-key="customParentWord" />
-      <picker mode="selector" range="{{categoryLabels}}" value="{{customParentCategoryIndex}}" data-role="parent" bindchange="onCustomCategoryChange">
-        <view class="diary-custom__picker" role="button" aria-label="选最接近的类：{{customParentCategoryIndex >= 0 ? categoryLabels[customParentCategoryIndex] : '未选'}}">{{customParentCategoryIndex >= 0 ? categoryLabels[customParentCategoryIndex] : '最接近哪一类'}}</view>
-      </picker>
-      <button class="p3-chip diary-custom__add" data-role="parent" bindtap="addCustomEmotion">加入</button>
-    </view>
-    <view class="diary-slider">
-      <text class="diary-slider__label">{{parentEmotions.length ? '“' + parentEmotions[0].word + '”有多强' : '主要情绪有多强'}}：{{parentIntensitySet ? parentIntensity + ' / 10' : '拖动或点一下'}}</text>
-      <p3-intensity-slider min="0" max="10" value="{{parentIntensity}}" aria-label="我的主要情绪强度" bind:change="onParentIntensityChange" />
-    </view>
-  </view>
 
-  <view class="diary-section">
-    <p3-section-header title="孩子当时看起来的情绪" subtitle="可选，最多 {{maxSelected}} 个" />
-    <view wx:for="{{childGroups}}" wx:for-item="group" wx:key="code" class="diary-emotion-group">
-      <text class="diary-emotion-group__label">{{group.label}}</text>
-      <view class="diary-chips" role="group" aria-label="孩子的情绪：{{group.label}}">
-        <button
-          wx:for="{{group.words}}"
-          wx:key="word"
-          class="p3-chip {{item.order ? 'p3-chip--selected' : ''}}"
-          role="checkbox"
-          aria-checked="{{item.order > 0}}"
-          aria-label="孩子{{item.word}}{{item.order === 1 ? '，主要情绪' : ''}}"
-          data-role="child"
-          data-word="{{item.word}}"
-          bindtap="toggleEmotion"
-        >{{item.word}}<text wx:if="{{item.order}}" class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
-      </view>
-    </view>
-    <view wx:if="{{childCustom.length}}" class="diary-emotion-group">
-      <text class="diary-emotion-group__label">自己写的</text>
-      <view class="diary-chips" role="group" aria-label="自己写的孩子情绪">
-        <button wx:for="{{childCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="孩子{{item.word}}，归为{{item.label}}，点一下移除" data-role="child" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}}（{{item.label}}）<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
-      </view>
-    </view>
-    <view class="diary-custom">
-      <input class="p3-field__input diary-custom__input" aria-label="自己写一个孩子的情绪" placeholder-class="p3-field__placeholder" value="{{customChildWord}}" maxlength="{{customMaxLength}}" placeholder="没有合适的？自己写一个" bindinput="onTextInput" data-key="customChildWord" />
-      <picker mode="selector" range="{{categoryLabels}}" value="{{customChildCategoryIndex}}" data-role="child" bindchange="onCustomCategoryChange">
-        <view class="diary-custom__picker" role="button" aria-label="选最接近的类：{{customChildCategoryIndex >= 0 ? categoryLabels[customChildCategoryIndex] : '未选'}}">{{customChildCategoryIndex >= 0 ? categoryLabels[customChildCategoryIndex] : '最接近哪一类'}}</view>
-      </picker>
-      <button class="p3-chip diary-custom__add" data-role="child" bindtap="addCustomEmotion">加入</button>
-    </view>
-    <view wx:if="{{childEmotions.length}}" class="diary-slider">
-      <text class="diary-slider__label">孩子“{{childEmotions[0].word}}”看起来有多强：{{childIntensitySet ? childIntensity + ' / 10' : '拖动或点一下，可不选'}}</text>
-      <p3-intensity-slider min="0" max="10" value="{{childIntensity}}" aria-label="孩子的主要情绪强度" bind:change="onChildIntensityChange" />
-    </view>
-  </view>
-
-  <view class="diary-section">
-    <p3-section-header title="身体感觉" subtitle="可选，可以多选" />
-    <view wx:for="{{bodyRegions}}" wx:for-item="region" wx:key="label" class="diary-emotion-group">
-      <text class="diary-emotion-group__label">{{region.label}}</text>
-      <view class="diary-chips" role="group" aria-label="身体感觉：{{region.label}}">
-        <button
-          wx:for="{{region.words}}"
-          wx:key="word"
-          class="p3-chip {{item.selected ? 'p3-chip--selected' : ''}}"
-          role="checkbox"
-          aria-checked="{{item.selected}}"
-          data-word="{{item.word}}"
-          bindtap="toggleBody"
-        >{{item.word}}</button>
-      </view>
-    </view>
-    <input class="p3-field__input" aria-label="自己写身体感觉" placeholder-class="p3-field__placeholder" value="{{bodySensationNote}}" maxlength="{{bodyNoteMaxLength}}" placeholder="也可以自己写一句身体感觉，可不填" bindinput="onTextInput" data-key="bodySensationNote" />
-  </view>
-
-  <view class="diary-more">
-    <button class="diary-more__toggle" aria-expanded="{{showMoreFields}}" bindtap="toggleMoreFields">
-      <view class="diary-more__text">
-        <text class="diary-more__title">{{showMoreFields ? '收起可选内容' : '还有什么想记录的？（可选）'}}</text>
-        <text class="diary-more__subtitle">想法与做法、孩子后来的反应与当下结果</text>
-      </view>
-      <view class="diary-more__chevron {{showMoreFields ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
-        <p3-icon name="chevron-down" size="20" tone="muted" />
-      </view>
-    </button>
-    <view wx:if="{{showMoreFields}}" class="diary-more__body">
-      <p3-section-header title="想法与做法（可选）" />
-      <view class="p3-field">
-        <text class="p3-field__label">当时心里的第一反应</text>
-        <textarea class="p3-field__input p3-field__input--multi" aria-label="当时心里的第一反应" placeholder-class="p3-field__placeholder" value="{{automaticThought}}" placeholder="例如：再这样下去会不会更难收拾。" bindinput="onTextInput" data-key="automaticThought" />
-      </view>
-      <view class="p3-field">
-        <text class="p3-field__label">我当时的做法</text>
-        <textarea class="p3-field__input p3-field__input--multi" aria-label="我当时的做法" placeholder-class="p3-field__placeholder" value="{{behavior}}" placeholder="例如：我提醒了几次，后来声音提高了一些。" bindinput="onTextInput" data-key="behavior" />
+      <view wx:if="{{extraSelectedParent.length}}" class="diary-extra-selected">
+        <text class="diary-emotion-group__label">已选其他情绪</text>
+        <view class="diary-chips" role="group" aria-label="已选的其他情绪词">
+          <button
+            wx:for="{{extraSelectedParent}}"
+            wx:key="word"
+            class="p3-chip p3-chip--selected"
+            data-role="parent"
+            data-word="{{item.word}}"
+            bindtap="{{item.custom ? 'removeCustomEmotion' : 'toggleEmotion'}}"
+          >{{item.word}}<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
+        </view>
       </view>
 
-      <p3-section-header title="后续（可选）" />
-      <view class="p3-field">
-        <text class="p3-field__label">孩子后来的反应</text>
-        <textarea class="p3-field__input p3-field__input--multi" aria-label="孩子后来的反应" placeholder-class="p3-field__placeholder" value="{{childReaction}}" placeholder="孩子后来有什么反应？例如：沉默、争辩、哭了，或暂时离开。" bindinput="onTextInput" data-key="childReaction" />
-      </view>
-      <view class="p3-field">
-        <text class="p3-field__label">当下结果</text>
-        <textarea class="p3-field__input p3-field__input--multi" aria-label="当下结果" placeholder-class="p3-field__placeholder" value="{{shortTermResult}}" placeholder="短期结果：当下有没有暂时停下来，或情绪有没有更强？" bindinput="onTextInput" data-key="shortTermResult" />
-      </view>
-      <view class="p3-field">
-        <text class="p3-field__label">我担心的长期影响</text>
-        <textarea class="p3-field__input p3-field__input--multi" aria-label="我担心的长期影响" placeholder-class="p3-field__placeholder" value="{{longTermImpact}}" placeholder="如果类似方式经常出现，你担心它可能带来什么影响？" bindinput="onTextInput" data-key="longTermImpact" />
-      </view>
-    </view>
-  </view>
+      <button class="diary-vocab-toggle" aria-expanded="{{showFullParentVocab}}" bindtap="toggleFullParentVocab">
+        <text>{{showFullParentVocab ? '收起完整词库' : '展开完整情绪词库 / 自己写一个词'}}</text>
+        <view class="diary-more__chevron {{showFullParentVocab ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
+          <p3-icon name="chevron-down" size="20" tone="muted" />
+        </view>
+      </button>
 
-  <view wx:if="{{instantFeedbackMode !== 'feedback' && instantFeedbackMode !== 'crisis'}}" class="diary-save">
-    <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
-    <view class="diary-save__note">
-      <text aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
-      <text>，保存后查看反馈和练习建议</text>
+      <view wx:if="{{showFullParentVocab}}" class="diary-vocab-panel">
+        <view wx:for="{{parentGroups}}" wx:for-item="group" wx:key="code" class="diary-emotion-group">
+          <text class="diary-emotion-group__label">{{group.label}}</text>
+          <view class="diary-chips" role="group" aria-label="{{group.label}}">
+            <button
+              wx:for="{{group.words}}"
+              wx:key="word"
+              class="p3-chip {{item.order ? 'p3-chip--selected' : ''}}"
+              role="checkbox"
+              aria-checked="{{item.order > 0}}"
+              aria-label="{{item.word}}{{item.order === 1 ? '，主要情绪' : ''}}"
+              data-role="parent"
+              data-word="{{item.word}}"
+              bindtap="toggleEmotion"
+            >{{item.word}}<text wx:if="{{item.order}}" class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
+          </view>
+        </view>
+        <view wx:if="{{parentCustom.length}}" class="diary-emotion-group">
+          <text class="diary-emotion-group__label">自己写的</text>
+          <view class="diary-chips" role="group" aria-label="自己写的情绪">
+            <button wx:for="{{parentCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="{{item.word}}，归为{{item.label}}，点一下移除" data-role="parent" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}}（{{item.label}}）<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
+          </view>
+        </view>
+        <view class="diary-custom">
+          <input class="diary-line-input diary-custom__input" aria-label="自己写一个我的情绪" placeholder-class="p3-field__placeholder" value="{{customParentWord}}" maxlength="{{customMaxLength}}" placeholder="没有合适的？自己写一个" bindinput="onTextInput" data-key="customParentWord" />
+          <picker mode="selector" range="{{categoryLabels}}" value="{{customParentCategoryIndex}}" data-role="parent" bindchange="onCustomCategoryChange">
+            <view class="diary-custom__picker" role="button" aria-label="选最接近的类：{{customParentCategoryIndex >= 0 ? categoryLabels[customParentCategoryIndex] : '未选'}}">{{customParentCategoryIndex >= 0 ? categoryLabels[customParentCategoryIndex] : '最接近哪一类'}}</view>
+          </picker>
+          <button class="p3-chip diary-custom__add" data-role="parent" bindtap="addCustomEmotion">加入</button>
+        </view>
+      </view>
+
+      <view class="diary-slider">
+        <text class="diary-slider__label">{{parentEmotions.length ? '“' + parentEmotions[0].word + '”有多强' : '主要情绪有多强'}}：{{parentIntensitySet ? parentIntensity + ' / 10' : '拖动或点一下'}}</text>
+        <p3-intensity-slider min="0" max="10" value="{{parentIntensity}}" aria-label="我的主要情绪强度" bind:change="onParentIntensityChange" />
+      </view>
     </view>
-    <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>
-    <button class="p3-btn p3-btn--primary" bindtap="submitDiary" disabled="{{submitting}}">{{submitting ? '提交中...' : '保存并查看反馈'}}</button>
-  </view>
+
+    <view class="diary-fold-stack">
+      <view class="diary-more">
+        <button class="diary-more__toggle" aria-expanded="{{showChildSection}}" bindtap="toggleChildSection">
+          <view class="diary-more__text">
+            <text class="diary-more__title">孩子当时看起来的情绪（可选）</text>
+            <text class="diary-more__subtitle">{{childSummaryText || '没看清可以先不填'}}</text>
+          </view>
+          <view class="diary-more__chevron {{showChildSection ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
+            <p3-icon name="chevron-down" size="20" tone="muted" />
+          </view>
+        </button>
+        <view wx:if="{{showChildSection}}" class="diary-more__body">
+          <view wx:for="{{childGroups}}" wx:for-item="group" wx:key="code" class="diary-emotion-group">
+            <text class="diary-emotion-group__label">{{group.label}}</text>
+            <view class="diary-chips" role="group" aria-label="孩子的情绪：{{group.label}}">
+              <button
+                wx:for="{{group.words}}"
+                wx:key="word"
+                class="p3-chip {{item.order ? 'p3-chip--selected' : ''}}"
+                role="checkbox"
+                aria-checked="{{item.order > 0}}"
+                aria-label="孩子{{item.word}}{{item.order === 1 ? '，主要情绪' : ''}}"
+                data-role="child"
+                data-word="{{item.word}}"
+                bindtap="toggleEmotion"
+              >{{item.word}}<text wx:if="{{item.order}}" class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
+            </view>
+          </view>
+          <view wx:if="{{childCustom.length}}" class="diary-emotion-group">
+            <text class="diary-emotion-group__label">自己写的</text>
+            <view class="diary-chips" role="group" aria-label="自己写的孩子情绪">
+              <button wx:for="{{childCustom}}" wx:key="word" class="p3-chip p3-chip--selected" aria-label="孩子{{item.word}}，归为{{item.label}}，点一下移除" data-role="child" data-word="{{item.word}}" bindtap="removeCustomEmotion">{{item.word}}（{{item.label}}）<text class="diary-chip-order" aria-hidden="true">{{item.order}}</text></button>
+            </view>
+          </view>
+          <view class="diary-custom">
+            <input class="diary-line-input diary-custom__input" aria-label="自己写一个孩子的情绪" placeholder-class="p3-field__placeholder" value="{{customChildWord}}" maxlength="{{customMaxLength}}" placeholder="没有合适的？自己写一个" bindinput="onTextInput" data-key="customChildWord" />
+            <picker mode="selector" range="{{categoryLabels}}" value="{{customChildCategoryIndex}}" data-role="child" bindchange="onCustomCategoryChange">
+              <view class="diary-custom__picker" role="button" aria-label="选最接近的类：{{customChildCategoryIndex >= 0 ? categoryLabels[customChildCategoryIndex] : '未选'}}">{{customChildCategoryIndex >= 0 ? categoryLabels[customChildCategoryIndex] : '最接近哪一类'}}</view>
+            </picker>
+            <button class="p3-chip diary-custom__add" data-role="child" bindtap="addCustomEmotion">加入</button>
+          </view>
+          <view wx:if="{{childEmotions.length}}" class="diary-slider">
+            <text class="diary-slider__label">孩子“{{childEmotions[0].word}}”看起来有多强：{{childIntensitySet ? childIntensity + ' / 10' : '拖动或点一下，可不选'}}</text>
+            <p3-intensity-slider min="0" max="10" value="{{childIntensity}}" aria-label="孩子的主要情绪强度" bind:change="onChildIntensityChange" />
+          </view>
+        </view>
+      </view>
+
+      <view class="diary-more">
+        <button class="diary-more__toggle" aria-expanded="{{showBodySection}}" bindtap="toggleBodySection">
+          <view class="diary-more__text">
+            <text class="diary-more__title">身体感觉（可选）</text>
+            <text class="diary-more__subtitle">{{bodySummaryText || '比如胸口紧、喉咙发紧、肩膀僵'}}</text>
+          </view>
+          <view class="diary-more__chevron {{showBodySection ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
+            <p3-icon name="chevron-down" size="20" tone="muted" />
+          </view>
+        </button>
+        <view wx:if="{{showBodySection}}" class="diary-more__body">
+          <view wx:for="{{bodyRegions}}" wx:for-item="region" wx:key="label" class="diary-emotion-group">
+            <text class="diary-emotion-group__label">{{region.label}}</text>
+            <view class="diary-chips" role="group" aria-label="身体感觉：{{region.label}}">
+              <button
+                wx:for="{{region.words}}"
+                wx:key="word"
+                class="p3-chip {{item.selected ? 'p3-chip--selected' : ''}}"
+                role="checkbox"
+                aria-checked="{{item.selected}}"
+                data-word="{{item.word}}"
+                bindtap="toggleBody"
+              >{{item.word}}</button>
+            </view>
+          </view>
+          <input class="diary-line-input" aria-label="自己写身体感觉" placeholder-class="p3-field__placeholder" value="{{bodySensationNote}}" maxlength="{{bodyNoteMaxLength}}" placeholder="也可以自己写一句身体感觉，可不填" bindinput="onTextInput" data-key="bodySensationNote" />
+        </view>
+      </view>
+
+      <view class="diary-more">
+        <button class="diary-more__toggle" aria-expanded="{{showMoreFields}}" bindtap="toggleMoreFields">
+          <view class="diary-more__text">
+            <text class="diary-more__title">想法、做法与后续（可选）</text>
+            <text class="diary-more__subtitle">第一反应、当时做法、孩子后续反应</text>
+          </view>
+          <view class="diary-more__chevron {{showMoreFields ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
+            <p3-icon name="chevron-down" size="20" tone="muted" />
+          </view>
+        </button>
+        <view wx:if="{{showMoreFields}}" class="diary-more__body">
+          <view class="p3-field">
+            <text class="p3-field__label">当时心里的第一反应</text>
+            <textarea class="diary-letter-input diary-letter-input--compact" aria-label="当时心里的第一反应" placeholder-class="p3-field__placeholder" value="{{automaticThought}}" placeholder="例如：再这样下去会不会更难收拾。" bindinput="onTextInput" data-key="automaticThought" />
+          </view>
+          <view class="p3-field">
+            <text class="p3-field__label">我当时的做法</text>
+            <textarea class="diary-letter-input diary-letter-input--compact" aria-label="我当时的做法" placeholder-class="p3-field__placeholder" value="{{behavior}}" placeholder="例如：我提醒了几次，后来声音提高了一些。" bindinput="onTextInput" data-key="behavior" />
+          </view>
+          <view class="p3-field">
+            <text class="p3-field__label">孩子后来的反应</text>
+            <textarea class="diary-letter-input diary-letter-input--compact" aria-label="孩子后来的反应" placeholder-class="p3-field__placeholder" value="{{childReaction}}" placeholder="例如：沉默、争辩、哭了，或暂时离开。" bindinput="onTextInput" data-key="childReaction" />
+          </view>
+          <view class="p3-field">
+            <text class="p3-field__label">当下结果</text>
+            <textarea class="diary-letter-input diary-letter-input--compact" aria-label="当下结果" placeholder-class="p3-field__placeholder" value="{{shortTermResult}}" placeholder="当下有没有暂时停下来，或情绪有没有更强？" bindinput="onTextInput" data-key="shortTermResult" />
+          </view>
+          <view class="p3-field">
+            <text class="p3-field__label">我担心的长期影响</text>
+            <textarea class="diary-letter-input diary-letter-input--compact" aria-label="我担心的长期影响" placeholder-class="p3-field__placeholder" value="{{longTermImpact}}" placeholder="如果类似方式经常出现，你担心它可能带来什么影响？" bindinput="onTextInput" data-key="longTermImpact" />
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{instantFeedbackMode !== 'feedback' && instantFeedbackMode !== 'crisis'}}" class="diary-save">
+      <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
+      <view class="diary-save__note">
+        <text aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
+        <text>，保存后查看写后回应和练习建议</text>
+      </view>
+      <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>
+      <button class="p3-btn p3-btn--primary" bindtap="submitDiary" disabled="{{submitting}}">{{submitting ? '提交中...' : '保存并查看回应'}}</button>
+    </view>
   </block>
 
   <instant-feedback-card
@@ -321,7 +380,7 @@
     mirror="{{instantFeedback.mirror}}"
     effort="{{instantFeedback.effort}}"
     micro-step="{{instantFeedback.microStep}}"
-    primary-action-label="查看完整反馈与练习"
+    primary-action-label="查看完整回信与练习"
     primary-button-style="primary"
     secondary-action-label="再记一件事"
     bind:refine="onQualityRefine"
@@ -329,5 +388,29 @@
     bind:primaryaction="openSubmittedFeedbackDetail"
     bind:secondaryaction="resetForAnotherDiary"
   />
+
+  <view wx:if="{{guideDrawerOpen}}" class="p3-sheet-mask" catchtap="closeGuideDrawer">
+    <view class="p3-sheet p3-sheet--paper" catchtap="noop" role="dialog" aria-label="写法小例">
+      <view class="p3-sheet__handle" aria-hidden="true"></view>
+      <view class="p3-sheet__head">
+        <text class="p3-sheet__title">写法小例</text>
+        <button class="p3-sheet__close" bindtap="closeGuideDrawer">关闭</button>
+      </view>
+      <companion-guide-strip
+        default-expanded="{{true}}"
+        explainer-id="{{guideStrip.explainerId}}"
+        video-url="{{guideStrip.videoUrl}}"
+        title="{{guideStrip.title}}"
+        duration-label="{{guideStrip.durationLabel}}"
+        steps="{{guideStrip.steps}}"
+        writing-prompt="{{guideStrip.writingPrompt}}"
+        vague-example="{{guideStrip.vagueExample}}"
+        good-example="{{guideStrip.goodExample}}"
+        dismiss-label="{{guideStrip.dismissLabel}}"
+        bind:usestarter="onUseGuideStarter"
+        bind:ready="closeGuideDrawer"
+      />
+    </view>
+  </view>
 </view>
 </block>

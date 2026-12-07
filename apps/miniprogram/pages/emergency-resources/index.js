@@ -1,7 +1,23 @@
 // Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 // 紧急帮助说明：DK-09 四号热线按子轨排序同源渲染（generatedRiskRules.js），并列出现实支持方向与非医疗声明。
-const { getCrisisView, normalizeSubtype, dialNumber } = require("../../utils/crisisContent");
+const { getCrisisView, normalizeSubtype, dialNumber, copyNumber } = require("../../utils/crisisContent");
 const safetyState = require("../../utils/safetyState");
+
+function vibrateMedium() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "medium" });
+    }
+  } catch (error) {}
+}
+
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
 
 const RESOURCES = [
   { title: "身边可信赖的人", text: "先联系能及时回应你的人，比如家人、朋友、老师或同事，请对方到你身边。" },
@@ -34,7 +50,13 @@ Page({
   },
 
   dialHotline(event) {
+    vibrateMedium();
     dialNumber(event.currentTarget.dataset.phone);
+  },
+
+  copyHotline(event) {
+    vibrateLight();
+    copyNumber(event.currentTarget.dataset.phone);
   },
 
   goGuide() {

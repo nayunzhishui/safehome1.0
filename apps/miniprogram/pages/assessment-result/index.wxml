@@ -2,9 +2,18 @@
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取结果" />
 
   <block wx:elif="{{result}}">
-    <view class="result-head">
-      <text class="p3-serif-title result-title" role="heading" aria-level="1">{{result.worksheet_title}}</text>
-      <text wx:if="{{resultMetaText}}" class="result-meta">{{resultMetaText}}</text>
+    <view class="result-hero {{highRisk ? 'result-hero--plain' : ''}}">
+      <view class="result-hero__top">
+        <view class="result-hero__title-col">
+          <text class="p3-serif-title result-title" role="heading" aria-level="1">{{result.worksheet_title}}</text>
+          <text wx:if="{{resultMetaText}}" class="result-meta">{{resultMetaText}}</text>
+        </view>
+        <image wx:if="{{!highRisk}}" class="result-hero__stamp" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view wx:if="{{!highRisk && coreObservation}}" class="result-hero__obs">
+        <text class="result-hero__obs-label">一句话核心观察</text>
+        <text class="result-hero__obs-text">{{coreObservation}}</text>
+      </view>
     </view>
 
     <view wx:if="{{riskSummary}}" class="p3-notice {{riskSummary.riskLevel === 'high' ? 'p3-notice--risk' : 'p3-notice--warm'}} risk-strip" role="alert">
@@ -14,7 +23,7 @@
     </view>
 
     <companion-guide-strip
-      wx:if="{{guideStrip}}"
+      wx:if="{{guideStrip && !highRisk}}"
       explainer-id="{{guideStrip.explainerId}}"
       video-url="{{guideStrip.videoUrl}}"
       title="{{guideStrip.title}}"
@@ -24,11 +33,39 @@
       dismiss-label="{{guideStrip.dismissLabel}}"
     />
 
+    <view wx:if="{{!highRisk && historyCompare}}" class="result-card history-compare" aria-label="同量表历次纵向对比">
+      <view class="history-compare__head">
+        <view class="history-compare__title-col">
+          <text class="history-compare__kicker">同量表历次纵向对比</text>
+          <text class="history-compare__sub">已记录 {{historyCompare.count}} 次观察</text>
+        </view>
+        <text wx:if="{{historyCompare.deltaBadge}}" class="history-compare__delta">{{historyCompare.deltaBadge}}</text>
+      </view>
+
+      <canvas
+        wx:if="{{historyCompare.hasSeries}}"
+        type="2d"
+        id="historyTrendCanvas"
+        class="history-compare__canvas"
+        aria-label="同量表历次变化折线图，共 {{historyCompare.count}} 次记录"
+      ></canvas>
+
+      <view wx:if="{{historyCompare.dimensionDeltas.length}}" class="history-compare__dims">
+        <view wx:for="{{historyCompare.dimensionDeltas}}" wx:key="key" class="history-compare__dim-row">
+          <text class="history-compare__dim-name">{{item.label}}</text>
+          <text class="history-compare__dim-score">{{item.scoreText}}</text>
+          <text class="history-compare__dim-delta">{{item.deltaText}}</text>
+        </view>
+      </view>
+
+      <button class="p3-btn p3-btn--secondary history-compare__retest" bindtap="retestWorksheet">再测一次，对照变化</button>
+    </view>
+
     <view wx:if="{{profilePosition}}" class="result-card">
       <view class="profile-card__head">
         <text class="profile-card__kicker">画像位置</text>
         <text class="profile-display-name">{{profilePosition.profileName}}</text>
-        <text class="profile-card__meta">匹配清晰度：{{profilePosition.confidenceText}}{{profilePosition.nCasesText ? '，参照 ' + profilePosition.nCasesText : ''}}{{profilePosition.featureText ? '，' + profilePosition.featureText : ''}}</text>
+        <text class="profile-card__meta">匹配清晰度：{{profilePosition.confidenceText}}{{profilePosition.nCasesText ? ' / 参照 ' + profilePosition.nCasesText : ''}}{{profilePosition.featureText ? ' / ' + profilePosition.featureText : ''}}</text>
       </view>
       <text wx:if="{{!profilePosition.canUseInterpretation}}" class="profile-warning">{{profilePosition.reliabilityText}}</text>
       <visualization-state wx:if="{{profilePosition.visualizationState !== 'data'}}" state="{{profilePosition.visualizationState}}" message="{{profilePosition.reliabilityText}}"></visualization-state>
@@ -85,7 +122,6 @@
         <text class="step-label">后续项目任务线索</text>
         <text wx:for="{{profilePosition.projectTasks}}" wx:key="*this" class="step-text">• {{item}}</text>
       </view>
-      <text class="profile-boundary">{{profilePosition.boundaryNotice}}</text>
     </view>
 
     <view wx:if="{{profileSummary}}" class="result-card {{profileSummary.riskLevel === 'high' ? 'profile-card--risk' : ''}}">
@@ -114,24 +150,36 @@
     </view>
 
     <view wx:if="{{!profileSummary && scaleDimensions.length}}" class="result-section">
-      <p3-section-header title="维度位置" subtitle="各维度按自身量尺展示，不相加、不比高低" />
-      <text wx:if="{{resultSummaryText}}" class="result-summary-text">{{resultSummaryText}}</text>
+      <p3-section-header title="维度位置" subtitle="点击任意维度可展开「看的是什么」与观察解读" />
       <view wx:if="{{scaleVisualization.composites.length}}" class="dimension-group">
-        <view wx:for="{{scaleVisualization.composites}}" wx:key="key" class="dimension-row dimension-row--composite {{index < scaleVisualization.composites.length - 1 ? 'dimension-row--divided' : ''}}">
+        <view
+          wx:for="{{scaleVisualization.composites}}"
+          wx:key="key"
+          class="dimension-row dimension-row--composite {{index < scaleVisualization.composites.length - 1 ? 'dimension-row--divided' : ''}}"
+          data-key="{{item.key}}"
+          bindtap="toggleDimension"
+        >
           <view class="dimension-row-head">
             <text class="dimension-label">{{item.label}}</text>
             <text class="dimension-score">{{item.scoreText}}</text>
             <text wx:if="{{item.maxText}}" class="dimension-max">{{item.maxText}}</text>
+            <text wx:if="{{item.bandTag}}" class="dimension-band-pill">{{item.bandTag}}</text>
+            <view class="dimension-chevron {{expandedDimMap[item.key] ? 'dimension-chevron--open' : ''}}" aria-hidden="true">
+              <p3-icon name="chevron-down" size="20" tone="muted" />
+            </view>
           </view>
-          <text wx:if="{{item.definition}}" class="dimension-definition">看的是：{{item.definition}}</text>
-          <view wx:if="{{item.hint}}" class="dimension-hint {{item.plainHint ? 'dimension-hint--plain' : ''}}">
-            <text wx:if="{{!item.plainHint}}" class="dimension-hint-label">{{item.bandLabel}}</text>
-            <text class="dimension-hint-text">{{item.hint}}</text>
+          <view wx:if="{{expandedDimMap[item.key]}}" class="dimension-expand">
+            <text wx:if="{{item.definition}}" class="dimension-definition">看的是：{{item.definition}}</text>
+            <view wx:if="{{item.hint}}" class="dimension-hint {{item.plainHint ? 'dimension-hint--plain' : ''}}">
+              <text wx:if="{{!item.plainHint}}" class="dimension-hint-label">{{item.bandLabel}}</text>
+              <text class="dimension-hint-text">{{item.hint}}</text>
+            </view>
           </view>
         </view>
       </view>
+
       <view wx:if="{{scaleVisualization.showRadar}}" class="dimension-chart-card">
-        <canvas type="2d" id="dimensionRadarCanvas" class="dimension-radar-canvas" aria-label="本次填写与各维度量尺中点的雷达图，具体分数和范围见下方维度卡片"></canvas>
+        <canvas type="2d" id="dimensionRadarCanvas" class="dimension-radar-canvas" aria-label="本次填写与各维度量尺中点的雷达图，具体分数和范围见下方维度列表"></canvas>
         <view class="dimension-chart-legend" aria-label="图例">
           <view class="dimension-legend-item">
             <image class="dimension-legend-swatch" src="/assets/icons/p3/legend-swatch-current.svg" aria-hidden="true" />
@@ -143,30 +191,46 @@
           </view>
         </view>
       </view>
+
       <view class="dimension-group">
-        <view wx:for="{{scaleVisualization.dimensions}}" wx:key="key" class="dimension-row {{index < scaleVisualization.dimensions.length - 1 ? 'dimension-row--divided' : ''}}">
+        <view
+          wx:for="{{scaleVisualization.dimensions}}"
+          wx:key="key"
+          class="dimension-row {{index < scaleVisualization.dimensions.length - 1 ? 'dimension-row--divided' : ''}}"
+          role="button"
+          aria-expanded="{{expandedDimMap[item.key] ? true : false}}"
+          data-key="{{item.key}}"
+          bindtap="toggleDimension"
+        >
           <view class="dimension-row-head">
             <text class="dimension-label">{{item.label}}</text>
-            <text class="dimension-score">{{item.scoreText}}</text>
-            <text wx:if="{{item.maxText}}" class="dimension-max">{{item.maxText}}</text>
+            <view class="dimension-score-wrap">
+              <text class="dimension-score">{{item.scoreText}}</text>
+              <text wx:if="{{item.maxText}}" class="dimension-max">{{item.maxText}}</text>
+            </view>
+            <view class="dimension-chevron {{expandedDimMap[item.key] ? 'dimension-chevron--open' : ''}}" aria-hidden="true">
+              <p3-icon name="chevron-down" size="20" tone="muted" />
+            </view>
           </view>
-          <text wx:if="{{item.definition}}" class="dimension-definition">看的是：{{item.definition}}</text>
+
           <view wx:if="{{item.hasComparableRange}}" class="dimension-progress" aria-label="{{item.label}} {{item.positionText}}">
             <view class="dimension-progress-value" style="{{item.progressStyle}}"></view>
             <view class="dimension-progress-midpoint"></view>
           </view>
+
           <view class="dimension-meta-row">
-            <text class="dimension-meta-row__range">{{item.metaText}}</text>
-            <text class="dimension-meta-row__position">{{item.positionShort}}</text>
+            <text class="dimension-meta-row__range">{{item.compactRangeText}}</text>
+            <text wx:if="{{item.bandTag}}" class="dimension-band-pill">{{item.bandTag}}</text>
           </view>
-          <view wx:if="{{item.hint}}" class="dimension-hint {{item.plainHint ? 'dimension-hint--plain' : ''}}">
-            <text wx:if="{{!item.plainHint}}" class="dimension-hint-label">{{item.bandLabel}}</text>
-            <text class="dimension-hint-text">{{item.hint}}</text>
+
+          <view wx:if="{{expandedDimMap[item.key]}}" class="dimension-expand">
+            <text wx:if="{{item.definition}}" class="dimension-definition">看的是：{{item.definition}}</text>
+            <view wx:if="{{item.hint}}" class="dimension-hint {{item.plainHint ? 'dimension-hint--plain' : ''}}">
+              <text class="dimension-hint-text">{{item.hint}}</text>
+            </view>
           </view>
         </view>
       </view>
-      <text class="dimension-chart-note">{{scaleVisualization.chartNote}}</text>
-      <text wx:if="{{dimensionGuideBoundary}}" class="dimension-guide-boundary">{{dimensionGuideBoundary}}</text>
     </view>
 
     <view wx:if="{{exploratoryAnalysis}}" class="result-section">
@@ -204,17 +268,24 @@
           </view>
         </block>
       </view>
-      <text wx:if="{{exploratoryAnalysis.boundary_notice}}" class="p3-footnote">{{exploratoryAnalysis.boundary_notice}}</text>
     </view>
 
     <view wx:if="{{trainingRecommendation}}" class="p3-card result-recommend" aria-label="推荐训练卡">
-      <text class="result-recommend__kicker">推荐训练卡（先选今天能做的一张）</text>
+      <text class="result-recommend__kicker">推荐训练卡（点任意一张即可直接练习）</text>
       <text wx:if="{{trainingRecommendation.todaySuggestion}}" class="result-recommend__today">{{trainingRecommendation.todaySuggestion}}</text>
       <view class="result-recommend__cards">
-        <view wx:for="{{trainingRecommendation.recommendedCards}}" wx:key="id" class="result-recommend__row">
+        <button
+          wx:for="{{trainingRecommendation.recommendedCards}}"
+          wx:key="id"
+          class="result-recommend__row"
+          data-card-id="{{item.id}}"
+          aria-label="进入训练卡：{{item.title}}"
+          bindtap="openRecommendedCardItem"
+        >
           <text class="result-recommend__role">{{item.role}}</text>
           <text class="result-recommend__title">{{item.title}}</text>
-        </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
       </view>
       <button wx:if="{{(!riskSummary || riskSummary.riskLevel !== 'high') && (!profileSummary || profileSummary.canOpenRecommendedCards)}}" class="p3-btn p3-btn--primary" bindtap="openRecommendedCards">查看可练习任务</button>
     </view>
@@ -222,11 +293,13 @@
     <next-step-card wx:if="{{!highRisk && nextSteps.length}}" items="{{nextSteps}}" />
 
     <view class="result-footer">
-      <text wx:if="{{sourceNotice}}" class="result-footer__text">{{sourceNotice.title}}：{{sourceNotice.content}}</text>
-      <text wx:if="{{sourceNotice && sourceNotice.reviewNote}}" class="result-footer__text">{{sourceNotice.reviewNote}}</text>
       <button wx:if="{{!trainingRecommendation && (!riskSummary || riskSummary.riskLevel !== 'high') && (!profileSummary || profileSummary.canOpenRecommendedCards)}}" class="p3-btn p3-btn--secondary" bindtap="openRecommendedCards">查看可练习任务</button>
+      <button wx:if="{{!highRisk && !historyCompare && effectiveWorksheetId}}" class="p3-btn p3-btn--secondary" bindtap="retestWorksheet">过一段时间再测一次</button>
       <button class="p3-btn p3-btn--quiet" bindtap="backToAssessment">返回测一测</button>
-      <text class="result-footer__text">这份结果只是一次观察记录，可以过一段时间再看有没有变化。</text>
+      <view class="p3-boundary">
+        <view class="p3-boundary__rule" aria-hidden="true"></view>
+        <text class="result-footer__text">{{unifiedBoundaryText}}</text>
+      </view>
     </view>
   </block>
 

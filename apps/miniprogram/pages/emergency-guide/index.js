@@ -1,8 +1,31 @@
 // Author: Antigravity | Date: 2026-12-01 | Tool created by Antigravity
 // 紧急安全指引（DK-09）：标题、60 秒步骤、热线排序与首号主按钮全部按子轨从 generatedRiskRules.js 同源渲染。
-// 路由参数 ?subtype=H1_self_harm_parent|H2_child_crisis_reported|H3_child_harm_or_dv|H4_external_safety_threat（也接受 H1–H4），默认 H1。
-const { getCrisisView, getSubtypeTabs, normalizeSubtype, dialNumber } = require("../../utils/crisisContent");
+const { getCrisisView, getSubtypeTabs, normalizeSubtype, dialNumber, copyNumber } = require("../../utils/crisisContent");
 const safetyState = require("../../utils/safetyState");
+
+function vibrateMedium() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "medium" });
+    }
+  } catch (error) {}
+}
+
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
+// 4-4-6 静默呼吸锚周期：0-3 吸气4秒，4-7 轻停4秒，8-13 慢呼6秒（共14秒一轮）
+function breathStateForTick(tick) {
+  const pos = tick % 14;
+  if (pos < 4) return { breathPhase: "inhale", breathPhaseLabel: "慢慢吸气", breathSec: 4 - pos };
+  if (pos < 8) return { breathPhase: "hold", breathPhaseLabel: "轻停片刻", breathSec: 8 - pos };
+  return { breathPhase: "exhale", breathPhaseLabel: "缓缓吐气", breathSec: 14 - pos };
+}
 
 function buildData(subtype) {
   let view;
@@ -24,7 +47,14 @@ function buildData(subtype) {
 }
 
 Page({
-  data: buildData(""),
+  data: {
+    ...buildData(""),
+    breathOpen: false,
+    breathRunning: false,
+    breathPhase: "idle",
+    breathPhaseLabel: "准备呼吸",
+    breathSec: 4,
+  },
 
   onLoad(options = {}) {
     const subtype = normalizeSubtype(options && options.subtype);
@@ -39,20 +69,74 @@ Page({
     }
   },
 
+  onHide() {
+    this.stopBreathTimer();
+  },
+
+  onUnload() {
+    this.stopBreathTimer();
+  },
+
+  stopBreathTimer() {
+    if (this._breathTimer) {
+      clearInterval(this._breathTimer);
+      this._breathTimer = null;
+    }
+    if (this.data.breathRunning) {
+      this.setData({ breathRunning: false, breathPhase: "idle", breathPhaseLabel: "准备呼吸", breathSec: 4 });
+    }
+  },
+
+  toggleBreathAnchor() {
+    const nextOpen = !this.data.breathOpen;
+    if (!nextOpen) {
+      this.stopBreathTimer();
+    }
+    this.setData({ breathOpen: nextOpen });
+  },
+
+  toggleBreathTimer() {
+    if (this.data.breathRunning) {
+      this.stopBreathTimer();
+      return;
+    }
+    this._breathTick = 0;
+    this.setData({ breathRunning: true, ...breathStateForTick(0) });
+    this._breathTimer = setInterval(() => {
+      this._breathTick = (this._breathTick || 0) + 1;
+      this.setData(breathStateForTick(this._breathTick));
+    }, 1000);
+  },
+
   switchSubtype(event) {
     const subtype = normalizeSubtype(event.currentTarget.dataset.subtype);
     if (subtype === this.data.subtype) return;
+    vibrateLight();
     this.setData(buildData(subtype));
   },
 
   dialPrimary() {
     if (this.data.primary && this.data.primary.dial) {
+      vibrateMedium();
       dialNumber(this.data.primary.dial);
     }
   },
 
+  copyPrimary() {
+    if (this.data.primary && this.data.primary.dial) {
+      vibrateLight();
+      copyNumber(this.data.primary.dial);
+    }
+  },
+
   dialHotline(event) {
+    vibrateMedium();
     dialNumber(event.currentTarget.dataset.phone);
+  },
+
+  copyHotline(event) {
+    vibrateLight();
+    copyNumber(event.currentTarget.dataset.phone);
   },
 
   openResources() {

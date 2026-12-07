@@ -1,42 +1,44 @@
 <view class="anchor-note" aria-label="分数参考">
-  <view wx:for="{{shownBands}}" wx:key="min" class="anchor-note__band {{index === activeIndex ? 'anchor-note__band--on' : ''}}">
-    <text class="anchor-note__range">{{item.min === item.max ? item.min : item.min + '–' + item.max}} 分</text>
-    <text class="anchor-note__label">{{item.label}}</text>
+  <view class="anchor-note__summary">
+    <view class="anchor-note__hint-copy">
+      <text wx:if="{{activeSummaryTag}}" class="anchor-note__tag {{activeIsMine ? 'anchor-note__tag--mine' : ''}}">{{activeSummaryTag}}</text>
+      <text class="anchor-note__text">{{activeSummaryText}}</text>
+    </view>
+    <button wx:if="{{editable}}" class="anchor-note__trigger" bindtap="onEditMine">自定义刻度</button>
   </view>
 
-  <view wx:if="{{mine.length}}" class="anchor-note__mine-list">
-    <view wx:for="{{mine}}" wx:key="level" class="anchor-note__mine-row">
-      <text class="anchor-note__mine">我的 {{item.level}} 分：{{item.text}}</text>
-      <button wx:if="{{editable && editing}}" class="p3-link anchor-note__delete" data-level="{{item.level}}" disabled="{{saving}}" bindtap="onDeleteMine">删除</button>
-    </view>
-  </view>
-
-  <button wx:if="{{editable}}" class="p3-link anchor-note__edit" bindtap="onEditMine">{{editing ? '收起刻度编辑' : '写下我自己的刻度'}}</button>
-
-  <view wx:if="{{editable && editing}}" class="anchor-note__form" aria-label="编辑我的温度计刻度">
-    <text class="anchor-note__form-title">选择分数（0–10 分，最多保存 3 条）</text>
-    <view class="anchor-note__levels">
-      <button
-        wx:for="{{levels}}"
-        wx:key="*this"
-        class="anchor-note__level {{draftLevel === item ? 'anchor-note__level--active' : ''}}"
-        data-level="{{item}}"
-        bindtap="onPickLevel"
-      >{{item}}</button>
-    </view>
-    <input
-      class="anchor-note__input"
-      value="{{draftText}}"
-      maxlength="40"
-      placeholder="写下自己 {{draftLevel}} 分时的样子（不超过 40 字）"
-      aria-label="个人刻度描述，不超过 40 字"
-      bindinput="onDraftInput"
-    />
-    <text class="anchor-note__hint">{{draftText.length || 0}} / 40</text>
-    <text wx:if="{{formError}}" class="anchor-note__error" role="alert">{{formError}}</text>
-    <view class="anchor-note__actions">
-      <button class="p3-btn p3-btn--primary anchor-note__btn" loading="{{saving}}" disabled="{{saving}}" bindtap="onSaveDraft">保存刻度</button>
-      <button class="p3-btn p3-btn--quiet anchor-note__btn" disabled="{{saving}}" bindtap="onCancelEdit">取消</button>
+  <view wx:if="{{editable && editing}}" class="p3-sheet-mask" catchtap="onCancelEdit">
+    <view class="p3-sheet" catchtap="noop" role="dialog" aria-label="编辑我的温度计刻度">
+      <view class="p3-sheet__handle" aria-hidden="true"></view>
+      <view class="p3-sheet__head">
+        <text class="p3-sheet__title">我的专属刻度</text>
+        <button class="p3-sheet__close" aria-label="关闭刻度抽屉" bindtap="onCancelEdit">关闭</button>
+      </view>
+      <view class="anchor-drawer__bands">
+        <view wx:for="{{shownBands}}" wx:key="min" class="anchor-note__band {{index === activeIndex ? 'anchor-note__band--on' : ''}}">
+          <text class="anchor-note__range">{{item.min === item.max ? item.min : item.min + '–' + item.max}} 分</text>
+          <text class="anchor-note__label">{{item.label}}</text>
+        </view>
+      </view>
+      <view wx:if="{{mine.length}}" class="anchor-note__mine-list">
+        <view wx:for="{{mine}}" wx:key="level" class="anchor-note__mine-row">
+          <text class="anchor-note__mine">我的 {{item.level}} 分：{{item.text}}</text>
+          <button class="p3-link anchor-note__delete" data-level="{{item.level}}" disabled="{{saving}}" bindtap="onDeleteMine">删除</button>
+        </view>
+      </view>
+      <view class="anchor-note__form">
+        <text class="anchor-note__form-title">选一个分数写下自己的信号（最多保存 3 条）</text>
+        <view class="anchor-note__levels">
+          <button wx:for="{{levels}}" wx:key="*this" class="anchor-note__level {{draftLevel === item ? 'anchor-note__level--active' : ''}}" data-level="{{item}}" bindtap="onPickLevel">{{item}}</button>
+        </view>
+        <input class="anchor-note__input" value="{{draftText}}" maxlength="40" placeholder="写下自己 {{draftLevel}} 分时的样子（不超过 40 字）" aria-label="个人刻度描述，不超过 40 字" bindinput="onDraftInput" />
+        <text class="anchor-note__hint">{{draftText.length || 0}} / 40</text>
+        <text wx:if="{{formError}}" class="anchor-note__error" role="alert">{{formError}}</text>
+        <view class="anchor-note__actions">
+          <button class="p3-btn p3-btn--primary anchor-note__btn" loading="{{saving}}" disabled="{{saving}}" bindtap="onSaveDraft">保存刻度</button>
+          <button class="p3-btn p3-btn--quiet anchor-note__btn" disabled="{{saving}}" bindtap="onCancelEdit">取消</button>
+        </view>
+      </view>
     </view>
   </view>
 </view>

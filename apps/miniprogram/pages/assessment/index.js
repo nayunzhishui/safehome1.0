@@ -13,6 +13,14 @@ function safeDecode(raw) {
   }
 }
 
+function vibrateLight() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+      wx.vibrateShort({ type: "light" });
+    }
+  } catch (error) {}
+}
+
 function navigateSafe(url) {
   if (!url || typeof wx.navigateTo !== "function") return;
   wx.navigateTo({
@@ -32,7 +40,8 @@ const AUDIENCE_TABS = [
   { key: "adult", label: "成人自助", description: "情绪、觉察和自我支持" },
 ];
 
-// 情绪反射弧位置：分组标题、一行说明，按链条顺序排列（状态与特点在前，结果与理解在后）。
+const STARTER_MATCHERS = [/rfq/i, /aaq/i, /maas/i, /psi/i, /scs/i, /pba/i, /prfq/i, /erq/i];
+
 const NODE_META = {
   state_observation: { label: "状态观察", subtitle: "先看看最近的整体状态" },
   trait_observation: { label: "特点观察", subtitle: "了解自己比较稳定的倾向" },
@@ -117,12 +126,12 @@ function normalizeAssessment(item) {
   };
 }
 
-// 问卷行（Figma 651:1365）：标题、一句话场景、“位置 · 题数”。
 function withRowText(item) {
   const parts = [item.topic_label];
-  if (item.question_count) parts.push(`${item.question_count} 项`);
+  if (item.question_count) parts.push(`${item.question_count} 题`);
+  parts.push(`约 ${item.estimated_minutes} 分钟`);
   if (!item.is_enabled_for_user) parts.push("暂不开放");
-  return { ...item, row_meta: parts.join("，"), row_scene: assessmentScene(item) };
+  return { ...item, row_meta: parts.join(" / "), row_scene: assessmentScene(item) };
 }
 
 function matchesQuery(item, query) {
@@ -143,9 +152,33 @@ function matchesQuery(item, query) {
   return text.includes(query.toLowerCase());
 }
 
+function pickStarterCards(items, activeAudience) {
+  const pool = (items || [])
+    .map(normalizeAssessment)
+    .map(withRowText)
+    .filter((item) => item.is_enabled_for_user && !item.is_reference)
+    .filter((item) => activeAudience === "all" || item.audience_class === activeAudience);
+  const chosen = [];
+  const usedIds = new Set();
+  for (let i = 0; i < STARTER_MATCHERS.length && chosen.length < 3; i += 1) {
+    const rx = STARTER_MATCHERS[i];
+    const hit = pool.find((item) => !usedIds.has(item.id) && (rx.test(item.id || "") || rx.test(item.display_title || "")));
+    if (hit) {
+      usedIds.add(hit.id);
+      chosen.push(hit);
+    }
+  }
+  for (let i = 0; i < pool.length && chosen.length < 3; i += 1) {
+    if (!usedIds.has(pool[i].id)) {
+      usedIds.add(pool[i].id);
+      chosen.push(pool[i]);
+    }
+  }
+  return chosen;
+}
+
 function buildAssessmentSections(items, activeAudience, query) {
   if (!(items || []).length) {
-    // Nothing is open at all; switching tabs or keywords cannot help.
     return [
       {
         key: "unavailable",
@@ -200,14 +233,16 @@ function shortDate(value) {
 
 function formatRecentResult(item) {
   const isProfile = item && (item.worksheet_id === "student_profile_v1" || item.category === "学生画像");
+  const dateText = shortDate(item.created_at);
   return {
     ...item,
     is_profile: isProfile,
     badge_text: isProfile ? "阶段性画像" : "测评记录",
+    shortDateText: dateText,
     createdAtText: item.created_at ? String(item.created_at).slice(0, 16).replace("T", " ") : "时间待补充",
     worksheet_title: cleanDisplayTitle(item.worksheet_title || "测一测记录"),
-    result_summary: cleanDisplayText(item.result_summary || "已保存本次填写。"),
-    row_subtitle: `${shortDate(item.created_at)}${item.result_summary ? "｜" + cleanDisplayText(item.result_summary) : ""}`,
+    result_summary: cleanDisplayText(item.result_summary || "已保存本次观察记录"),
+    row_subtitle: `${dateText}${item.result_summary ? " | " + cleanDisplayText(item.result_summary) : ""}`,
   };
 }
 
@@ -220,6 +255,7 @@ Page({
     activeAudience: "parent",
     searchKeyword: "",
     allAssessments: [],
+    starterCards: [],
     categories: [],
     visibleCount: 0,
     recentResults: [],
@@ -256,8 +292,10 @@ Page({
 
   refreshVisibleAssessments() {
     const categories = buildAssessmentSections(this.data.allAssessments, this.data.activeAudience, this.data.searchKeyword);
+    const starterCards = pickStarterCards(this.data.allAssessments, this.data.activeAudience);
     this.setData({
       categories,
+      starterCards,
       visibleCount: categories.reduce((total, section) => total + section.items.length, 0),
     });
   },
@@ -293,12 +331,12 @@ Page({
     if (!isLoggedIn() || !session.token) {
       this.setData({
         recentResults: [],
-        recentLoginTip: "登录后会在这里显示最近的测一测记录。",
+        recentLoginTip: "登录后可在这里回看最近测过的记录。",
       });
       return;
     }
     try {
-      const result = await api.listAssessmentResults({ limit: 3 });
+      const result = await api.listAssessmentResults({ limit: 5 });
       if (this._disposed || reqId !== this._recentReqId || !isCurrentAuthSession(session)) return;
       this.setData({
         recentResults: (result.items || []).map(formatRecentResult),
@@ -315,8 +353,19 @@ Page({
 
   switchAudience(event) {
     const key = event.currentTarget.dataset.key || "all";
+    vibrateLight();
     this.setData({ activeAudience: key });
     this.refreshVisibleAssessments();
+  },
+
+  jumpToSection(event) {
+    const key = String((event.currentTarget.dataset && event.currentTarget.dataset.key) || "");
+    if (!key || typeof wx.pageScrollTo !== "function") return;
+    vibrateLight();
+    wx.pageScrollTo({
+      selector: `#section-${key}`,
+      duration: 260,
+    });
   },
 
   onSearchInput(event) {

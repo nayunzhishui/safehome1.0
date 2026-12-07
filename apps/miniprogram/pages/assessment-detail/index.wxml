@@ -10,83 +10,106 @@
     <view class="detail-head">
       <text class="p3-serif-title detail-title" role="heading" aria-level="1">{{worksheet.display_title}}</text>
       <view class="detail-progress-text">
-        <text class="detail-progress-text__count">共 {{worksheet.questions.length}} 题，已答 {{answeredCount}} 题</text>
+        <text class="detail-progress-text__count">已答 {{answeredCount}} / {{worksheet.questions.length}} 题</text>
         <text class="detail-progress-text__draft" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
       </view>
-      <view class="detail-progress" aria-label="已答 {{answeredCount}} 题，共 {{worksheet.questions.length}} 题">
-        <view wx:for="{{worksheet.questions}}" wx:key="id" class="detail-progress__joint {{item.answerValue ? 'detail-progress__joint--done' : ''}}"></view>
+      <view wx:if="{{worksheet.questions.length <= 12}}" class="detail-progress" aria-label="已答 {{answeredCount}} 题，共 {{worksheet.questions.length}} 题">
+        <view wx:for="{{worksheet.questions}}" wx:key="id" class="detail-progress__joint {{item.answerValue ? 'detail-progress__joint--done' : ''}} {{viewMode === 'focus' && index === currentIndex ? 'detail-progress__joint--current' : ''}}"></view>
+      </view>
+      <view wx:else class="detail-progress-bar" aria-label="已答 {{answeredCount}} 题，共 {{worksheet.questions.length}} 题，进度 {{progressPercent}}%">
+        <view class="detail-progress-bar__fill" style="width: {{progressPercent}}%;"></view>
+      </view>
+      <view class="detail-toolbar">
+        <button class="detail-toolbar__btn" bindtap="toggleViewMode">{{viewMode === 'focus' ? '切换全卷浏览' : '切回逐题专注'}}</button>
+        <button class="detail-toolbar__btn" bindtap="openIndexSheet">题号索引卡（{{answeredCount}}/{{worksheet.questions.length}}）</button>
       </view>
     </view>
 
-    <companion-guide-strip
-      wx:if="{{guideStrip}}"
-      explainer-id="{{guideStrip.explainerId}}"
-      video-url="{{guideStrip.videoUrl}}"
-      title="{{guideStrip.title}}"
-      duration-label="{{guideStrip.durationLabel}}"
-      steps="{{guideStrip.steps}}"
-      writing-prompt="{{guideStrip.writingPrompt}}"
-      dismiss-label="{{guideStrip.dismissLabel}}"
-    />
-
-    <view wx:if="{{worksheet.instructions}}" class="p3-notice">
-      <text class="p3-notice__body">{{worksheet.instructions}}</text>
-    </view>
-
-    <view wx:if="{{worksheet.sensitive_category && worksheet.sensitive_category !== 'none'}}" class="p3-notice p3-notice--warm">
-      <text class="p3-notice__body">注意：本内容含敏感语义，结果只作为自我观察线索，不作为诊断建议。</text>
-    </view>
-
-    <view wx:for="{{worksheet.questions}}" wx:key="id" wx:for-index="qi" class="detail-question">
-      <view class="detail-question__head">
-        <text class="detail-question__num" aria-hidden="true">{{qi + 1}}</text>
-        <text class="detail-question__prompt">{{item.prompt}}<text wx:if="{{!item.required}}" class="detail-question__optional">（选填）</text></text>
+    <view wx:if="{{guideStrip || worksheet.instructions || (worksheet.sensitive_category && worksheet.sensitive_category !== 'none')}}" class="detail-intro-shell">
+      <button class="detail-intro-toggle" aria-expanded="{{introExpanded}}" bindtap="toggleIntro">
+        <view class="detail-intro-toggle__copy">
+          <text class="detail-intro-toggle__title">填写导读与说明</text>
+          <text class="detail-intro-toggle__sub">{{worksheet.sensitive_category && worksheet.sensitive_category !== 'none' ? '含敏感语义，仅供自我观察' : '凭近两周第一直觉作答即可，没有对错之分'}}</text>
+        </view>
+        <view class="detail-intro-toggle__chevron {{introExpanded ? 'detail-intro-toggle__chevron--open' : ''}}" aria-hidden="true">
+          <p3-icon name="chevron-down" size="20" tone="muted" />
+        </view>
+      </button>
+      <view wx:if="{{introExpanded}}" class="detail-intro-body">
+        <companion-guide-strip wx:if="{{guideStrip}}" explainer-id="{{guideStrip.explainerId}}" video-url="{{guideStrip.videoUrl}}" title="{{guideStrip.title}}" duration-label="{{guideStrip.durationLabel}}" steps="{{guideStrip.steps}}" writing-prompt="{{guideStrip.writingPrompt}}" dismiss-label="{{guideStrip.dismissLabel}}" />
+        <text wx:if="{{worksheet.instructions}}" class="detail-intro-text">{{worksheet.instructions}}</text>
+        <text wx:if="{{worksheet.sensitive_category && worksheet.sensitive_category !== 'none'}}" class="detail-intro-warn">注意：本内容含敏感语义，结果只作为自我观察线索，不作为诊断建议。</text>
       </view>
+    </view>
 
-      <view wx:if="{{item.type === 'scale'}}" class="option-row {{item.options.length === 9 ? 'option-row--nine' : ''}}" role="radiogroup" aria-label="第 {{qi + 1}} 题">
-        <view
-          wx:for="{{item.options}}"
-          wx:for-item="opt"
-          wx:key="value"
-          class="option-button {{item.answerValue === opt.value ? 'option-button--active' : ''}}"
-          data-index="{{qi}}"
-          data-value="{{opt.value}}"
-          data-score="{{opt.score}}"
-          role="radio"
-          aria-label="选择 {{opt.displayLabel}}"
-          aria-checked="{{item.answerValue === opt.value}}"
-          bindtap="selectOption"
-        >
-          <image wx:if="{{item.options.length !== 9}}" class="option-button__radio" src="{{item.answerValue === opt.value ? '/assets/icons/p3/radio-20-selected.svg' : '/assets/icons/p3/radio-20-default.svg'}}" aria-hidden="true" />
-          <block wx:if="{{item.options.length === 9}}">
-            <text class="option-button__value">{{opt.value}}</text>
-            <text class="option-button__label">{{opt.displayLabel}}</text>
-          </block>
-          <text wx:else class="option-button__label">{{opt.value}} {{opt.displayLabel}}</text>
+    <block wx:for="{{worksheet.questions}}" wx:key="id" wx:for-index="qi">
+      <view wx:if="{{viewMode === 'all' || qi === currentIndex}}" id="q-{{qi}}" class="detail-question {{viewMode === 'focus' ? 'focus-card' : ''}} {{missingMap[qi] ? 'detail-question--missing' : ''}}">
+        <view wx:if="{{viewMode === 'focus'}}" class="focus-card__meta">
+          <text class="detail-question__num">{{qi + 1}}</text>
+          <text class="focus-card__step">第 {{qi + 1}} / {{worksheet.questions.length}} 题{{item.required ? '' : '（选填）'}}</text>
+        </view>
+        <view wx:else class="detail-question__head">
+          <text class="detail-question__num" aria-hidden="true">{{qi + 1}}</text>
+          <text class="detail-question__prompt">{{item.prompt}}<text wx:if="{{!item.required}}" class="detail-question__optional">（选填）</text></text>
+        </view>
+        <text wx:if="{{viewMode === 'focus'}}" class="detail-question__prompt focus-card__prompt">{{item.prompt}}</text>
+
+        <view wx:if="{{item.type === 'scale'}}" class="option-row {{item.options.length === 9 ? 'option-row--nine' : ''}}" role="radiogroup" aria-label="第 {{qi + 1}} 题">
+          <view
+            wx:for="{{item.options}}"
+            wx:for-item="opt"
+            wx:key="value"
+            class="option-button {{item.answerValue === opt.value ? 'option-button--active' : ''}}"
+            data-index="{{qi}}"
+            data-value="{{opt.value}}"
+            data-score="{{opt.score}}"
+            role="radio"
+            aria-label="选择 {{opt.displayLabel}}"
+            aria-checked="{{item.answerValue === opt.value}}"
+            bindtap="selectOption"
+          >
+            <image wx:if="{{item.options.length !== 9}}" class="option-button__radio" src="{{item.answerValue === opt.value ? '/assets/icons/p3/radio-20-selected.svg' : '/assets/icons/p3/radio-20-default.svg'}}" aria-hidden="true" />
+            <block wx:if="{{item.options.length === 9}}">
+              <text class="option-button__value">{{opt.value}}</text>
+              <text class="option-button__label">{{opt.displayLabel}}</text>
+            </block>
+            <text wx:else class="option-button__label">{{opt.displayLabel}}</text>
+          </view>
+        </view>
+
+        <textarea wx:else class="p3-field__input p3-field__input--multi" aria-label="{{item.prompt}}" placeholder-class="p3-field__placeholder" value="{{item.answerValue}}" placeholder="写下你观察到的情况，简短一点也可以" data-index="{{qi}}" bindinput="onTextInput" />
+
+        <view wx:if="{{viewMode === 'focus'}}" class="focus-nav">
+          <button class="p3-btn p3-btn--quiet focus-nav__btn" disabled="{{currentIndex <= 0}}" bindtap="goPrevQuestion">上一题</button>
+          <button wx:if="{{currentIndex < worksheet.questions.length - 1}}" class="p3-btn p3-btn--secondary focus-nav__btn" bindtap="goNextQuestion">下一题</button>
+          <button wx:else class="p3-btn p3-btn--primary focus-nav__btn" bindtap="submitWorksheet" disabled="{{submitting}}">{{submitting ? '保存中...' : (worksheet.isStudentProfile ? '生成阶段性画像' : '保存观察记录')}}</button>
         </view>
       </view>
-
-      <textarea
-        wx:else
-        class="p3-field__input p3-field__input--multi"
-        aria-label="{{item.prompt}}"
-        placeholder-class="p3-field__placeholder"
-        value="{{item.answerValue}}"
-        placeholder="写下你观察到的情况，简短一点也可以"
-        data-index="{{qi}}"
-        bindinput="onTextInput"
-      />
-    </view>
+    </block>
 
     <view class="detail-submit">
-      <text wx:if="{{remainingCount > 0}}" class="detail-remaining">还有 {{remainingCount}} 题</text>
+      <text wx:if="{{remainingCount > 0}}" class="detail-remaining">还有 {{remainingCount}} 题未作答</text>
       <view wx:if="{{errorMessage}}" class="detail-error">
         <text class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
+        <button wx:if="{{firstMissingIndex >= 0}}" class="p3-btn p3-btn--secondary" bindtap="jumpToFirstMissing">定位到第 {{firstMissingIndex + 1}} 题</button>
         <button wx:if="{{needsLogin}}" class="p3-btn p3-btn--secondary" bindtap="goLogin">去登录后继续</button>
       </view>
       <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢；草稿仍在本机，请不要重复点击。</text>
-      <button class="p3-btn p3-btn--primary" bindtap="submitWorksheet" disabled="{{submitting}}">{{submitting ? '保存中...' : (worksheet.isStudentProfile ? '生成阶段性画像' : '保存观察记录')}}</button>
+      <button wx:if="{{viewMode === 'all' || remainingCount === 0}}" class="p3-btn p3-btn--primary" bindtap="submitWorksheet" disabled="{{submitting}}">{{submitting ? '保存中...' : (worksheet.isStudentProfile ? '生成阶段性画像' : '保存观察记录')}}</button>
       <text wx:if="{{worksheet.boundary_notice}}" class="p3-footnote">{{worksheet.boundary_notice}}</text>
+    </view>
+
+    <view wx:if="{{indexSheetOpen}}" class="p3-sheet-mask" catchtap="closeIndexSheet">
+      <view class="p3-sheet" catchtap="noop" role="dialog" aria-label="题号索引卡">
+        <view class="p3-sheet__handle" aria-hidden="true"></view>
+        <view class="p3-sheet__head">
+          <text class="p3-sheet__title">题号索引卡（已答 {{answeredCount}}/{{worksheet.questions.length}}）</text>
+          <button class="p3-sheet__close" bindtap="closeIndexSheet">关闭</button>
+        </view>
+        <view class="index-grid">
+          <button wx:for="{{worksheet.questions}}" wx:key="id" class="index-cell {{item.answerValue ? 'index-cell--done' : ''}} {{index === currentIndex ? 'index-cell--current' : ''}} {{missingMap[index] ? 'index-cell--missing' : ''}}" data-index="{{index}}" bindtap="jumpToQuestion">{{index + 1}}</button>
+        </view>
+      </view>
     </view>
   </block>
 

@@ -1,15 +1,11 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="Art/EmptySprout &#230;&#150;&#176;&#231;&#171;&#185;" clip-path="url(#clip0_0_251)">
-<path id="Vector" d="M32 64C49.6731 64 64 49.6731 64 32C64 14.3269 49.6731 0 32 0C14.3269 0 0 14.3269 0 32C0 49.6731 14.3269 64 32 64Z" fill="#E9F2EE"/>
-<path id="Vector_2" d="M22 48H42" stroke="#D9C9AE" stroke-width="3" stroke-linecap="round"/>
-<path id="Vector_3" d="M32 47V25" stroke="#5E9A8E" stroke-width="3" stroke-linecap="round"/>
-<path id="Vector_4" d="M29.5 37H34.5" stroke="#4C8A7D" stroke-width="2" stroke-linecap="round"/>
-<path id="Vector_5" d="M32 30C28 22 21 19 15 20C17 27 24 31 32 30Z" fill="#9CC5BA"/>
-<path id="Vector_6" d="M32 25C35 17 42 14 49 15C47 22 40 26 32 25Z" fill="#B6D6CD"/>
-</g>
-<defs>
-<clipPath id="clip0_0_251">
-<rect width="64" height="64" fill="white"/>
-</clipPath>
-</defs>
+<svg width="72" height="72" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="38" cy="36" r="28" fill="#E3EFEA" fill-opacity="0.72"/>
+  <ellipse cx="29" cy="43" rx="18" ry="15" fill="#F2E4CC" fill-opacity="0.58"/>
+  <path d="M21 53C28 51.5 43 51.5 51 53" stroke="#CBB799" stroke-width="2" stroke-linecap="round"/>
+  <path d="M36 52C36 42 36.6 33 35.4 23" stroke="#2F6F73" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M35.6 37C29 30 21.5 28 16.5 29.8C19.2 37.2 26.5 40.5 35.6 37Z" fill="#7FB1A6" fill-opacity="0.78"/>
+  <path d="M35.6 37C28.8 34.4 23.2 33 19.2 31.4" stroke="#2F6F73" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.65"/>
+  <path d="M36 30.5C40.5 22.4 48.2 19.2 54.5 20.6C51.8 28.4 44.5 32.8 36 30.5Z" fill="#A2C9BE" fill-opacity="0.82"/>
+  <path d="M36 30.5C41.8 27.6 47.2 25.2 51.5 22.8" stroke="#2F6F73" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.55"/>
+  <circle cx="48" cy="44" r="2.2" fill="#D5B282" fill-opacity="0.75"/>
 </svg>

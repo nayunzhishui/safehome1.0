@@ -1,5 +1,5 @@
 <view class="feedback-page" role="main" aria-label="支持性反馈">
-  <page-state wx:if="{{loading}}" kind="loading" title="正在整理这次反馈" />
+  <page-state wx:if="{{loading}}" kind="loading" title="正在整理这次回信" />
 
   <page-state wx:elif="{{errorMessage}}" kind="error" title="反馈暂时没有生成" description="{{errorMessage}}" action-label="{{missingDiaryId ? '去记录一次事件' : '重新生成'}}" bind:action="handleFeedbackStateAction" />
 
@@ -13,30 +13,33 @@
       </view>
     </view>
 
-    <view class="feedback-hold">
-      <view class="feedback-hold__head">
-        <image class="feedback-hold__art" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
-        <text class="feedback-hold__title" role="heading" aria-level="1">先接住这次感受</text>
+    <view class="feedback-letter {{isHighRisk ? 'feedback-letter--plain' : ''}}">
+      <view wx:if="{{!isHighRisk && emotionBadgeText}}" class="feedback-letter__badge-row">
+        <text class="feedback-letter__badge">{{emotionBadgeText}}</text>
       </view>
-      <text class="feedback-hold__body">{{feedback.supportive_feedback}}</text>
+
+      <view class="feedback-letter__head">
+        <image wx:if="{{!isHighRisk}}" class="feedback-letter__art" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
+        <view class="feedback-letter__title-wrap">
+          <text class="feedback-letter__kicker">写后回信</text>
+          <text class="feedback-letter__title" role="heading" aria-level="1">先接住这次感受</text>
+        </view>
+      </view>
+
+      <text class="feedback-letter__body">{{feedback.supportive_feedback}}</text>
+
+      <text wx:if="{{emotionOverview && emotionOverview.trigger}}" class="feedback-letter__trigger">{{emotionOverview.trigger}}</text>
+
+      <view wx:if="{{!isHighRisk && nextSayText}}" class="feedback-quote-card">
+        <view class="feedback-quote-card__head">
+          <text class="feedback-quote-card__label">下次可以这样说</text>
+          <button class="feedback-quote-card__copy" aria-label="复制这句话" bindtap="copyNextSay">复制这句话</button>
+        </view>
+        <text class="feedback-quote-card__text">“{{nextSayText}}”</text>
+      </view>
     </view>
 
     <feedback-rating value="{{feedbackEvaluation}}" disabled="{{feedbackEvaluationSaving}}" bind:select="submitFeedbackEvaluation" />
-
-    <view class="feedback-section">
-      <p3-section-header title="本次情绪概览" />
-      <view class="feedback-cells">
-        <view class="feedback-cell">
-          <text class="feedback-cell__value">{{emotionOverview.mainEmotion}}</text>
-          <text class="feedback-cell__label">主要情绪</text>
-        </view>
-        <view class="feedback-cell">
-          <text class="feedback-cell__value">{{emotionOverview.intensity}}</text>
-          <text class="feedback-cell__label">情绪强度</text>
-        </view>
-      </view>
-      <text class="feedback-trigger">{{emotionOverview.scene ? '场景：' + emotionOverview.scene + '；' : ''}}可能触发点：{{emotionOverview.trigger}}</text>
-    </view>
 
     <view wx:if="{{!isHighRisk}}" class="feedback-section">
       <p3-section-header title="互动线索" />
@@ -67,8 +70,9 @@
         wx:for="{{alternativeTrainings}}"
         wx:key="cardId"
         class="feedback-row"
+        data-card-id="{{item.cardId}}"
         aria-label="备选练习：{{item.title}}"
-        bindtap="openTrainingCard"
+        bindtap="openAlternativeCard"
       >
         <p3-group-row icon="leaf" title="{{item.title}}" subtitle="{{item.rowSubtitle}}" />
       </button>
@@ -77,6 +81,6 @@
       </button>
     </view>
 
-    <button class="p3-btn p3-btn--quiet" bindtap="saveFeedback">查看保存说明</button>
+    <text class="p3-footnote">本次记录与回信已自动保存在「情绪记录」中，可用于日常观察，不替代专业心理评估或诊断。</text>
   </block>
 </view>

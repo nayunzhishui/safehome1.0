@@ -129,6 +129,7 @@ const API_ENDPOINTS = {
   diaries: "/api/diaries",
   emotionThermometer: "/api/emotion-thermometer",
   emotionThermometerDay: "/api/emotion-thermometer/day",
+  emotionThermometerTrend: "/api/emotion-thermometer/trend",
   feedbackGenerate: "/api/feedback/generate",
   cards: "/api/cards",
   cardsQuick: "/api/cards/quick",
@@ -146,6 +147,7 @@ const API_ENDPOINTS = {
   programEntriesBase: "/api/programs/:id/entries",
   assessments: "/api/assessments",
   assessmentResults: "/api/assessment-results",
+  assessmentResultsHistory: "/api/assessment-results/history",
   assessmentProfilePositionBase: "/api/assessment-results/:id/profile-position",
   assessmentExploratoryAnalysisBase: "/api/assessment-results/:id/exploratory-analysis",
   consent: "/api/consent",
@@ -746,6 +748,21 @@ function createSafeHomeApi(options = {}) {
       return request(`${API_ENDPOINTS.diaries}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
+    updateDiary(id, data = {}) {
+      return request(`${API_ENDPOINTS.diaries}/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        data,
+        requiresAuth: true,
+      });
+    },
+
+    deleteDiary(id) {
+      return request(`${API_ENDPOINTS.diaries}/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        requiresAuth: true,
+      });
+    },
+
     createEmotionThermometer(data) {
       const idempotencyKey = data.client_submission_id || "";
       return request(API_ENDPOINTS.emotionThermometer, {
@@ -758,6 +775,10 @@ function createSafeHomeApi(options = {}) {
 
     getEmotionThermometerDay(params = {}) {
       return request(`${API_ENDPOINTS.emotionThermometerDay}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
+    },
+
+    getEmotionThermometerTrend(params = {}) {
+      return request(`${API_ENDPOINTS.emotionThermometerTrend}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
     generateFeedback(data) {
@@ -953,6 +974,10 @@ function createSafeHomeApi(options = {}) {
 
     getAssessmentResult(id, params = {}) {
       return request(`${API_ENDPOINTS.assessmentResults}/${encodeURIComponent(id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
+    },
+
+    getAssessmentResultsHistory(worksheetId, params = {}) {
+      return request(`${API_ENDPOINTS.assessmentResultsHistory}${queryString(withDefaultUser({ ...params, worksheet_id: worksheetId }))}`, { requiresAuth: true });
     },
 
     getAssessmentProfilePosition(id, params = {}) {

@@ -6,311 +6,226 @@ const { fetchScaleExplainer } = require("../../utils/companionGuides");
 const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
-
-function safeDecode(raw) {
-  if (!raw) return "";
-  try {
-    return decodeURIComponent(String(raw));
-  } catch (error) {
-    return String(raw);
-  }
-}
-
-function navigateSafe(url, { fallbackRedirect = false } = {}) {
-  if (!url || typeof wx.navigateTo !== "function") return;
-  wx.navigateTo({
-    url,
-    fail: () => {
-      if (fallbackRedirect && typeof wx.redirectTo === "function") {
-        wx.redirectTo({
-          url,
-          fail: () => {
-            if (typeof wx.showToast === "function") {
-              wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
-            }
-          },
-        });
-        return;
-      }
-      if (typeof wx.showToast === "function") {
-        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
-      }
-    },
-  });
-}
-
-function switchTabSafe(url) {
-  if (!url || typeof wx.switchTab !== "function") return;
-  wx.switchTab({
-    url,
-    fail: () => {
-      if (typeof wx.showToast === "function") {
-        wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" });
-      }
-    },
-  });
-}
-
-function cleanDisplayText(value) {
-  return String(value || "")
-    .replace(/请按照原工作表内容填写。当前电子版保留原文标题和来源，完整题项将按原 PDF 逐页补录。/g, "当前页面是电子版简化记录，先保留最小填写项。你可以按当前问题填写，完整内容后续再补充。")
-    .replace(/请按照原工作表内容填写。/g, "请按当前问题填写。")
-    .replace(/请填写原表中的/g, "请填写")
-    .replace(/请填写原表中/g, "请填写")
-    .replace(/原工作表/g, "测评内容")
-    .replace(/原表/g, "当前内容")
-    .replace(/\.pdf/gi, "")
-    .replace(/PDF/g, "内容");
-}
-
-function cleanDisplayTitle(value) {
-  return cleanDisplayText(value).replace(/^工作表\d+(?:\.\d+)?[：:\s]*/, "");
-}
-
-function escapeRegExp(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function formatOption(option) {
-  const value = String(option.value ?? option.score ?? "");
-  const rawLabel = cleanDisplayText(option.label || value);
-  const displayLabel = value ? rawLabel.replace(new RegExp(`^${escapeRegExp(value)}[\\.、\\s]*`), "") || rawLabel : rawLabel;
+const safeDecode = (raw) => { try { return raw ? decodeURIComponent(String(raw)) : ""; } catch (e) { return String(raw || ""); } };
+const vibe = () => { try { wx.vibrateShort && wx.vibrateShort({ type: "light" }); } catch (e) {} };
+const nav = (url, fb) => wx.navigateTo && wx.navigateTo({
+  url,
+  fail: () => (fb && wx.redirectTo
+    ? wx.redirectTo({ url, fail: () => wx.showToast && wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" }) })
+    : wx.showToast && wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" })),
+});
+const switchTabSafe = (url) => wx.switchTab && wx.switchTab({ url, fail: () => wx.showToast && wx.showToast({ title: "页面切换失败，请稍后再试", icon: "none" }) });
+const cleanText = (v) => String(v || "")
+  .replace(/请按照原工作表内容填写。当前电子版保留原文标题和来源，完整题项将按原 PDF 逐页补录。/g, "当前页面是电子版简化记录，先保留最小填写项。你可以按当前问题填写，完整内容后续再补充。")
+  .replace(/请按照原工作表内容填写。/g, "请按当前问题填写。")
+  .replace(/请填写原表中的?/g, "请填写")
+  .replace(/原工作表/g, "测评内容")
+  .replace(/原表/g, "当前内容")
+  .replace(/\.pdf/gi, "")
+  .replace(/PDF/g, "内容");
+const cleanTitle = (v) => cleanText(v).replace(/^工作表\d+(?:\.\d+)?[：:\s]*/, "");
+const escRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const fmtOpt = (o) => {
+  const value = String(o.value ?? o.score ?? "");
+  const raw = cleanText(o.label || value);
+  return { ...o, value, displayLabel: value ? raw.replace(new RegExp(`^${escRe(value)}[\\.、\\s]*`), "") || raw : raw };
+};
+const withState = (ws) => {
+  const isStudentProfile = ws.id === "student_profile_v1" || ws.category === "学生画像";
   return {
-    ...option,
-    value,
-    displayLabel,
-  };
-}
-
-function withAnswerState(worksheet) {
-  const isStudentProfile = worksheet.id === "student_profile_v1" || worksheet.category === "学生画像";
-  const isReference = !!worksheet.is_reference || worksheet.category === "示例参考";
-  return {
-    ...worksheet,
-    display_title: isStudentProfile ? worksheet.display_title : cleanDisplayTitle(worksheet.display_title || worksheet.source_title),
-    displaySourceText: isStudentProfile ? "支持性测评" : isReference ? "示例参考" : "电子版简化记录",
-    instructions: cleanDisplayText(worksheet.instructions),
-    sections: (worksheet.sections || []).map((section) => ({
-      ...section,
-      title: cleanDisplayTitle(section.title),
-      content: cleanDisplayText(section.content),
-    })),
+    ...ws,
+    display_title: isStudentProfile ? ws.display_title : cleanTitle(ws.display_title || ws.source_title),
+    instructions: cleanText(ws.instructions),
+    sections: (ws.sections || []).map((s) => ({ ...s, title: cleanTitle(s.title), content: cleanText(s.content) })),
     isStudentProfile,
-    questions: (worksheet.questions || []).map((question) => ({
-      ...question,
-      prompt: cleanDisplayText(question.prompt),
-      options: (question.options || []).map(formatOption),
-      answerValue: "",
-      answerScore: undefined,
-    })),
+    questions: (ws.questions || []).map((q) => ({ ...q, prompt: cleanText(q.prompt), options: (q.options || []).map(fmtOpt), answerValue: "", answerScore: undefined })),
   };
-}
-
-// 已答题数：竹节进度与“还有 N 题”共用。
-function answeredCountOf(worksheet) {
-  return ((worksheet && worksheet.questions) || []).filter((question) => String(question.answerValue || "").trim()).length;
-}
+};
+const countAnswered = (ws) => ((ws && ws.questions) || []).filter((q) => String(q.answerValue || "").trim()).length;
+const pct = (a, t) => (t ? Math.round((a / t) * 100) : 0);
+const firstEmpty = (ws) => {
+  const qs = (ws && ws.questions) || [];
+  const i = qs.findIndex((q) => !String(q.answerValue || "").trim());
+  return i >= 0 ? i : Math.max(0, qs.length - 1);
+};
 
 Page({
   retryServiceEntry() { return this.onLoad(this._entryOptions || {}); },
   returnToPrivacyHome() { switchTabSafe("/pages/home/index"); },
   data: {
-    serviceReady: false,
-    worksheetId: "",
-    worksheet: null,
-    loading: true,
-    submitting: false,
-    errorMessage: "",
-    needsLogin: false,
-    saveStatus: "尚未填写",
-    draftRestored: false,
-    slowSubmitting: false,
-    answeredCount: 0,
-    remainingCount: 0,
-    guideStrip: null,
+    serviceReady: false, worksheetId: "", worksheet: null, viewMode: "focus", currentIndex: 0,
+    introExpanded: false, indexSheetOpen: false, missingMap: {}, firstMissingIndex: -1, progressPercent: 0,
+    loading: true, submitting: false, errorMessage: "", needsLogin: false, saveStatus: "尚未填写",
+    draftRestored: false, slowSubmitting: false, answeredCount: 0, remainingCount: 0, guideStrip: null,
   },
-
   onLoad(options = {}) { return beginServiceEntry(this, api, "assessment", options, "/pages/assessment-detail/index"); },
   loadAfterConsent(options) {
     const worksheetId = safeDecode((options && options.id) || "");
-    if (!requireLogin({
-      redirectUrl: `/pages/assessment-detail/index?id=${encodeURIComponent(worksheetId)}`,
-      message: "请先登录后再填写测评。",
-    })) {
-      this.setData({ worksheetId, loading: false, needsLogin: true });
-      return;
+    if (!requireLogin({ redirectUrl: `/pages/assessment-detail/index?id=${encodeURIComponent(worksheetId)}`, message: "请先登录后再填写测评。" })) {
+      return this.setData({ worksheetId, loading: false, needsLogin: true });
     }
     this.setData({ worksheetId });
     this.draftController = createResilientForm({
       storageKey: `safehome:resilientDraft:assessment:${worksheetId}`,
       fields: ["answers"],
       submissionPrefix: "assessment",
-      hasContent: (values) => Array.isArray(values.answers) && values.answers.some((answer) => String(answer.value || "").trim()),
+      hasContent: (v) => Array.isArray(v.answers) && v.answers.some((a) => String(a.value || "").trim()),
     });
     this.pendingDraft = this.draftController.restore();
     this.loadWorksheet(worksheetId);
   },
-
   onShow() {
     this._hidden = false;
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.pendingDraft = null; this.draftController = null;
+      this.pendingDraft = null;
+      this.draftController = null;
       this.setData({ worksheet: null, draftRestored: false, serviceReady: false, submitting: false, slowSubmitting: false });
       return this.onLoad(this._entryOptions || {});
     }
     if (this.data.loading && this.data.serviceReady && this.data.worksheetId) this.loadWorksheet(this.data.worksheetId);
   },
-
   onHide() {
     this._hidden = true;
-    if (this.draftController && !this.data.submitting && this.data.worksheet) {
-      this.setData(this.draftController.flush({ answers: this.buildAnswers() }));
-    }
+    this.clearAutoAdvance();
+    if (this.draftController && !this.data.submitting && this.data.worksheet) this.setData(this.draftController.flush({ answers: this.buildAnswers() }));
   },
-
   onUnload() {
     this._consentDisposed = true;
-    if (this.slowTimer) {
-      clearTimeout(this.slowTimer);
-      this.slowTimer = null;
-    }
+    this.clearAutoAdvance();
+    if (this.slowTimer) { clearTimeout(this.slowTimer); this.slowTimer = null; }
     finishServiceConsent(this, false);
-    if (this.draftController && !this.data.submitting && this.data.worksheet) {
-      this.draftController.flush({ answers: this.buildAnswers() });
-    }
+    if (this.draftController && !this.data.submitting && this.data.worksheet) this.draftController.flush({ answers: this.buildAnswers() });
   },
-
-  loadDetail() {
-    return this.loadWorksheet(this.data.worksheetId);
-  },
-
+  noop() {},
+  clearAutoAdvance() { if (this._autoTimer) { clearTimeout(this._autoTimer); this._autoTimer = null; } },
+  loadDetail() { return this.loadWorksheet(this.data.worksheetId); },
   async loadWorksheet(worksheetId) {
-    const effectiveId = typeof worksheetId === "string" && worksheetId ? worksheetId : this.data.worksheetId;
-    const session = captureAuthSession();
-    this._readSession = session;
-    const requestId = this._worksheetRequestId = (this._worksheetRequestId || 0) + 1;
-    const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._worksheetRequestId && isCurrentAuthSession(session);
-    if (!effectiveId) {
-      this.setData({ loading: false, errorMessage: "缺少工作表 ID。" });
-      return;
-    }
-
+    const id = typeof worksheetId === "string" && worksheetId ? worksheetId : this.data.worksheetId;
+    const s = captureAuthSession();
+    this._readSession = s;
+    const reqId = this._reqId = (this._reqId || 0) + 1;
+    const ok = () => !this._hidden && !this._consentDisposed && reqId === this._reqId && isCurrentAuthSession(s);
+    if (!id) return this.setData({ loading: false, errorMessage: "缺少工作表 ID。" });
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const [worksheet, guideStrip] = await Promise.all([
-        api.getAssessment(effectiveId),
-        fetchScaleExplainer(api, effectiveId, "pre").catch(() => null),
-      ]);
-      if (!isCurrent()) return;
-      const hydrated = withAnswerState(worksheet);
-      const restoredAnswers = this.pendingDraft && this.pendingDraft.values && this.pendingDraft.values.answers;
-      if (Array.isArray(restoredAnswers)) {
-        const answerMap = new Map(restoredAnswers.map((answer) => [answer.question_id, answer]));
-        hydrated.questions = hydrated.questions.map((question) => {
-          const answer = answerMap.get(question.id);
-          return answer ? { ...question, answerValue: answer.value || "", answerScore: answer.score } : question;
+      const [ws, guideStrip] = await Promise.all([api.getAssessment(id), fetchScaleExplainer(api, id, "pre").catch(() => null)]);
+      if (!ok()) return;
+      const hydrated = withState(ws);
+      const restored = this.pendingDraft && this.pendingDraft.values && this.pendingDraft.values.answers;
+      if (Array.isArray(restored)) {
+        const map = new Map(restored.map((a) => [a.question_id, a]));
+        hydrated.questions = hydrated.questions.map((q) => {
+          const a = map.get(q.id);
+          return a ? { ...q, answerValue: a.value || "", answerScore: a.score } : q;
         });
       }
-      const answeredCount = answeredCountOf(hydrated);
+      const a = countAnswered(hydrated), t = hydrated.questions.length;
       this.setData({
-        worksheet: hydrated,
-        guideStrip,
-        answeredCount,
-        remainingCount: hydrated.questions.length - answeredCount,
-        loading: false,
-        needsLogin: false,
+        worksheet: hydrated, guideStrip, currentIndex: firstEmpty(hydrated),
+        answeredCount: a, remainingCount: t - a, progressPercent: pct(a, t),
+        missingMap: {}, firstMissingIndex: -1, loading: false, needsLogin: false,
         saveStatus: this.pendingDraft ? this.pendingDraft.saveStatus : "尚未填写",
         draftRestored: Boolean(this.pendingDraft),
       });
-    } catch (error) {
-      if (!isCurrent()) return;
+    } catch (e) {
+      if (!ok()) return;
       this.setData({
         loading: false,
-        needsLogin: !!(error && (
-          error.statusCode === 401
-          || error.status === 401
-          || error.code === "auth_required"
-          || error.code === "unauthorized"
-        )),
-        errorMessage: error.message || "内容暂时没能读取，请检查网络后再试一次。",
+        needsLogin: !!(e && (e.statusCode === 401 || e.status === 401 || e.code === "auth_required" || e.code === "unauthorized")),
+        errorMessage: e.message || "内容暂时没能读取，请检查网络后再试一次。",
       });
     }
   },
-
-  onTextInput(event) {
-    const index = Number(event.currentTarget.dataset.index);
-    this.setData({ [`worksheet.questions[${index}].answerValue`]: event.detail.value, errorMessage: "" }, () => {
+  toggleViewMode() { this.clearAutoAdvance(); vibe(); this.setData({ viewMode: this.data.viewMode === "focus" ? "all" : "focus" }); },
+  toggleIntro() { this.setData({ introExpanded: !this.data.introExpanded }); },
+  openIndexSheet() { this.clearAutoAdvance(); this.setData({ indexSheetOpen: true }); },
+  closeIndexSheet() { this.setData({ indexSheetOpen: false }); },
+  goPrevQuestion() { this.clearAutoAdvance(); if (this.data.currentIndex > 0) { vibe(); this.setData({ currentIndex: this.data.currentIndex - 1 }); } },
+  goNextQuestion() {
+    this.clearAutoAdvance();
+    const n = ((this.data.worksheet && this.data.worksheet.questions) || []).length;
+    if (this.data.currentIndex < n - 1) { vibe(); this.setData({ currentIndex: this.data.currentIndex + 1 }); }
+  },
+  jumpToQuestion(e) {
+    const idx = Number(e.currentTarget.dataset.index);
+    const n = ((this.data.worksheet && this.data.worksheet.questions) || []).length;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= n) return;
+    this.clearAutoAdvance();
+    vibe();
+    this.setData({ indexSheetOpen: false, currentIndex: idx }, () => {
+      if (this.data.viewMode === "all" && wx.pageScrollTo) wx.pageScrollTo({ selector: `#q-${idx}`, duration: 240 });
+    });
+  },
+  jumpToFirstMissing() {
+    const idx = this.data.firstMissingIndex;
+    if (idx < 0) return;
+    this.clearAutoAdvance();
+    vibe();
+    this.setData({ currentIndex: idx }, () => {
+      if (this.data.viewMode === "all" && wx.pageScrollTo) wx.pageScrollTo({ selector: `#q-${idx}`, duration: 240 });
+    });
+  },
+  onTextInput(e) {
+    const i = Number(e.currentTarget.dataset.index);
+    this.setData({ [`worksheet.questions[${i}].answerValue`]: e.detail.value, [`missingMap.${i}`]: false, errorMessage: "" }, () => {
       this.refreshAnsweredCount();
       this.scheduleDraftSave();
     });
   },
-
-  selectOption(event) {
-    const index = Number(event.currentTarget.dataset.index);
-    const value = String(event.currentTarget.dataset.value);
-    const scoreText = event.currentTarget.dataset.score;
-    const score = scoreText === undefined || scoreText === "" ? undefined : Number(scoreText);
-    this.setData({
-      [`worksheet.questions[${index}].answerValue`]: value,
-      [`worksheet.questions[${index}].answerScore`]: Number.isNaN(score) ? undefined : score,
-      errorMessage: "",
-    }, () => {
+  selectOption(e) {
+    const i = Number(e.currentTarget.dataset.index);
+    const val = String(e.currentTarget.dataset.value);
+    const sc = e.currentTarget.dataset.score;
+    const score = sc === undefined || sc === "" || Number.isNaN(Number(sc)) ? undefined : Number(sc);
+    vibe();
+    this.clearAutoAdvance();
+    this.setData({ [`worksheet.questions[${i}].answerValue`]: val, [`worksheet.questions[${i}].answerScore`]: score, [`missingMap.${i}`]: false, errorMessage: "" }, () => {
       this.refreshAnsweredCount();
       this.scheduleDraftSave();
+      const n = ((this.data.worksheet && this.data.worksheet.questions) || []).length;
+      if (this.data.viewMode === "focus" && i === this.data.currentIndex && i < n - 1) {
+        this._autoTimer = setTimeout(() => {
+          this._autoTimer = null;
+          if (!this._consentDisposed && !this._hidden && this.data.viewMode === "focus") this.setData({ currentIndex: i + 1 });
+        }, 280);
+      }
     });
   },
-
   refreshAnsweredCount() {
-    const worksheet = this.data.worksheet;
-    if (!worksheet) return;
-    const answeredCount = answeredCountOf(worksheet);
-    this.setData({ answeredCount, remainingCount: worksheet.questions.length - answeredCount });
+    const ws = this.data.worksheet;
+    if (!ws) return;
+    const a = countAnswered(ws), t = ws.questions.length;
+    this.setData({ answeredCount: a, remainingCount: t - a, progressPercent: pct(a, t) });
   },
-
   scheduleDraftSave() {
     if (!this.draftController) return;
     this.setData({ saveStatus: "正在保存草稿…" });
-    this.draftController.schedule({ answers: this.buildAnswers() }, (status) => this.setData(status));
+    this.draftController.schedule({ answers: this.buildAnswers() }, (st) => this.setData(st));
   },
-
   buildAnswers() {
-    const worksheet = this.data.worksheet || {};
-    return (worksheet.questions || []).map((question) => {
-      const payload = {
-        question_id: question.id,
-        prompt: question.prompt,
-        value: question.answerValue || "",
-      };
-      if (question.answerScore !== undefined) {
-        payload.score = question.answerScore;
-      }
-      return payload;
+    return ((this.data.worksheet && this.data.worksheet.questions) || []).map((q) => {
+      const p = { question_id: q.id, prompt: q.prompt, value: q.answerValue || "" };
+      if (q.answerScore !== undefined) p.score = q.answerScore;
+      return p;
     });
   },
-
   validateAnswers(answers) {
-    const worksheet = this.data.worksheet || {};
-    const missing = (worksheet.questions || []).filter((question) => {
-      if (!question.required) return false;
-      const answer = answers.find((item) => item.question_id === question.id);
-      return !answer || !String(answer.value || "").trim();
+    const missing = [];
+    ((this.data.worksheet && this.data.worksheet.questions) || []).forEach((q, idx) => {
+      if (!q.required) return;
+      const a = answers.find((it) => it.question_id === q.id);
+      if (!a || !String(a.value || "").trim()) missing.push({ index: idx, number: idx + 1 });
     });
     return missing;
   },
-
-  getAnswerValue(answers, questionId) {
-    const answer = answers.find((item) => item.question_id === questionId);
-    return answer ? answer.value : "";
+  getAnswerValue(answers, id) { const a = answers.find((it) => it.question_id === id); return a ? a.value : ""; },
+  getAnswerScore(answers, id) {
+    const a = answers.find((it) => it.question_id === id);
+    if (!a) return undefined;
+    if (a.score !== undefined) return Number(a.score);
+    const n = Number(a.value);
+    return Number.isNaN(n) ? undefined : n;
   },
-
-  getAnswerScore(answers, questionId) {
-    const answer = answers.find((item) => item.question_id === questionId);
-    if (!answer) return undefined;
-    if (answer.score !== undefined) return Number(answer.score);
-    const parsed = Number(answer.value);
-    return Number.isNaN(parsed) ? undefined : parsed;
-  },
-
   buildProfilePayload(answers) {
     return {
       scores: {
@@ -324,77 +239,55 @@ Page({
       client_submission_id: this.draftController ? this.draftController.getSubmissionId() : undefined,
     };
   },
-
   async submitWorksheet() {
-    const session = captureAuthSession();
+    const s = captureAuthSession();
     if (!isCurrentAuthSession(this._readSession) || this._hidden || this._consentDisposed) return;
-    const isCurrent = () => !this._hidden && !this._consentDisposed && isCurrentAuthSession(session);
-    const worksheet = this.data.worksheet;
-    if (!worksheet || this.data.submitting) return;
-
+    const ok = () => !this._hidden && !this._consentDisposed && isCurrentAuthSession(s);
+    const ws = this.data.worksheet;
+    if (!ws || this.data.submitting) return;
+    this.clearAutoAdvance();
     const answers = this.buildAnswers();
     const missing = this.validateAnswers(answers);
     if (missing.length) {
-      this.setData({ errorMessage: "还有必填内容没有填写，请先补充后再保存。" });
+      const map = {};
+      missing.forEach((m) => { map[m.index] = true; });
+      const nums = missing.slice(0, 5).map((m) => m.number).join("、");
+      const first = missing[0].index;
+      this.setData({
+        missingMap: map, firstMissingIndex: first,
+        errorMessage: `第 ${nums}${missing.length > 5 ? ` 等共 ${missing.length} 题未答` : " 题未答"}，请先补充后再保存。`,
+      }, () => {
+        if (this.data.viewMode === "focus") this.setData({ currentIndex: first });
+        else if (wx.pageScrollTo) wx.pageScrollTo({ selector: `#q-${first}`, duration: 240 });
+      });
       return;
     }
-
     if (this.draftController) this.setData(this.draftController.flush({ answers }));
-    this.setData({ submitting: true, slowSubmitting: false, errorMessage: "" });
+    this.setData({ submitting: true, slowSubmitting: false, errorMessage: "", missingMap: {}, firstMissingIndex: -1 });
     if (this.slowTimer) clearTimeout(this.slowTimer);
-    this.slowTimer = setTimeout(() => {
-      this.slowTimer = null;
-      if (isCurrent()) this.setData({ slowSubmitting: true });
-    }, 8000);
+    this.slowTimer = setTimeout(() => { this.slowTimer = null; if (ok()) this.setData({ slowSubmitting: true }); }, 8000);
     try {
-      const result = worksheet.isStudentProfile
+      const res = ws.isStudentProfile
         ? await api.createProfile(this.buildProfilePayload(answers))
-        : await api.createAssessmentResult({
-            worksheet_id: worksheet.id,
-            answers,
-            client_submission_id: this.draftController ? this.draftController.getSubmissionId() : undefined,
-          });
-      if (result && result.risk_assessment) {
-        safetyState.applyRiskAssessment(result.risk_assessment);
-      } else if (result && (result.risk_level === "high" || result.risk_tier === "high")) {
-        safetyState.applyRiskAssessment({ risk_tier: "high" });
-      }
-      if (!isCurrent()) return;
-      const resultId = worksheet.isStudentProfile ? result.assessment_result_id : result.id;
-      if (!resultId) {
-        throw new Error("后端未返回结果 ID，请稍后重试。");
-      }
+        : await api.createAssessmentResult({ worksheet_id: ws.id, answers, client_submission_id: this.draftController ? this.draftController.getSubmissionId() : undefined });
+      if (res && res.risk_assessment) safetyState.applyRiskAssessment(res.risk_assessment);
+      else if (res && (res.risk_level === "high" || res.risk_tier === "high")) safetyState.applyRiskAssessment({ risk_tier: "high" });
+      if (!ok()) return;
+      const rid = ws.isStudentProfile ? res.assessment_result_id : res.id;
+      if (!rid) throw new Error("后端未返回结果 ID，请稍后重试。");
       if (this.draftController) this.draftController.clear();
       wx.showToast({ title: "已保存", icon: "success" });
-      navigateSafe(
-        `/pages/assessment-result/index?id=${encodeURIComponent(resultId)}&worksheet_id=${encodeURIComponent(worksheet.id)}`,
-        { fallbackRedirect: true },
-      );
-    } catch (error) {
-      if (!isCurrent()) return;
-      const needsLogin = error && (
-        error.statusCode === 401
-        || error.status === 401
-        || error.code === "auth_required"
-        || error.code === "unauthorized"
-      );
+      nav(`/pages/assessment-result/index?id=${encodeURIComponent(rid)}&worksheet_id=${encodeURIComponent(ws.id)}`, true);
+    } catch (e) {
+      if (!ok()) return;
       this.setData({
-        needsLogin,
-        errorMessage: error.message || "保存暂时没能完成，请检查网络后再试一次。你填写的内容还在。",
+        needsLogin: !!(e && (e.statusCode === 401 || e.status === 401 || e.code === "auth_required" || e.code === "unauthorized")),
+        errorMessage: e.message || "保存暂时没能完成，请检查网络后再试一次。你填写的内容还在。",
       });
     } finally {
-      if (this.slowTimer) {
-        clearTimeout(this.slowTimer);
-        this.slowTimer = null;
-      }
-      if (isCurrentAuthSession(session) && !this._consentDisposed) this.setData({ submitting: false, slowSubmitting: false });
+      if (this.slowTimer) { clearTimeout(this.slowTimer); this.slowTimer = null; }
+      if (isCurrentAuthSession(s) && !this._consentDisposed) this.setData({ submitting: false, slowSubmitting: false });
     }
   },
-
-  goLogin() {
-    requireLogin({
-      redirectUrl: `/pages/assessment-detail/index?id=${encodeURIComponent(this.data.worksheetId)}`,
-      message: "请先登录后再填写测评。",
-    });
-  },
+  goLogin() { requireLogin({ redirectUrl: `/pages/assessment-detail/index?id=${encodeURIComponent(this.data.worksheetId)}`, message: "请先登录后再填写测评。" }); },
 });

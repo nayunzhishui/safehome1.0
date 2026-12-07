@@ -1,22 +1,87 @@
 <view class="assessment-page" role="main" aria-label="测一测">
+  <view class="assessment-hero">
+    <view class="assessment-hero__copy">
+      <text class="assessment-hero__kicker">支持性自我观察</text>
+      <text class="assessment-hero__title" role="heading" aria-level="1">测一测此刻的状态</text>
+      <text class="assessment-hero__sub">按日常主题分组，不做诊断标签，只帮你看见当下位置。</text>
+    </view>
+    <image class="assessment-hero__stamp" src="/assets/art/empty-sprout.svg" mode="aspectFit" aria-hidden="true" />
+  </view>
+
   <view class="assessment-filters">
     <view class="assessment-search">
       <p3-icon name="search" size="20" tone="muted" />
-      <input class="assessment-search__input" aria-label="搜索测评内容" placeholder-class="assessment-search__placeholder" value="{{searchKeyword}}" placeholder="搜索量表、主题或关键词" bindinput="onSearchInput" />
+      <input class="assessment-search__input" aria-label="搜索测评内容" placeholder-class="assessment-search__placeholder" value="{{searchKeyword}}" placeholder="搜索量表、缩写（如 RFQ-8 / MAAS）或关键词" bindinput="onSearchInput" />
       <button wx:if="{{searchKeyword}}" class="assessment-search__clear" bindtap="clearSearch">清除</button>
     </view>
-    <view class="assessment-chips" role="radiogroup" aria-label="适用人群">
+
+    <view class="assessment-tabs" role="radiogroup" aria-label="适用人群">
       <button
         wx:for="{{tabs}}"
         wx:key="key"
-        class="p3-chip {{activeAudience === item.key ? 'p3-chip--selected' : ''}}"
+        class="assessment-tab {{activeAudience === item.key ? 'assessment-tab--active' : ''}}"
         role="radio"
         aria-checked="{{activeAudience === item.key}}"
         data-key="{{item.key}}"
         bindtap="switchAudience"
       >{{item.label}}</button>
     </view>
-    <text wx:if="{{!loading && !errorMessage && visibleCount}}" class="assessment-count">共 {{visibleCount}} 份自评，按日常主题分组</text>
+  </view>
+
+  <view wx:if="{{recentResults.length}}" class="assessment-recent-strip" aria-label="最近测过">
+    <view class="assessment-strip-head">
+      <text class="assessment-strip-title">最近测过</text>
+      <text class="assessment-strip-meta">点开可回看或对照变化</text>
+    </view>
+    <scroll-view class="assessment-hscroll" scroll-x enable-flex>
+      <view class="assessment-hscroll__row">
+        <button
+          wx:for="{{recentResults}}"
+          wx:key="id"
+          class="recent-pill-card"
+          aria-label="查看测评记录：{{item.worksheet_title}}"
+          data-id="{{item.id}}"
+          data-worksheet-id="{{item.worksheet_id}}"
+          bindtap="openRecentResult"
+        >
+          <view class="recent-pill-card__top">
+            <p3-icon name="check" size="18" tone="primary" />
+            <text class="recent-pill-card__date">{{item.shortDateText}}</text>
+          </view>
+          <text class="recent-pill-card__title">{{item.worksheet_title}}</text>
+          <text class="recent-pill-card__sub">{{item.result_summary}}</text>
+        </button>
+      </view>
+    </scroll-view>
+  </view>
+  <view wx:elif="{{recentLoginTip}}" class="p3-group assessment-login">
+    <text class="assessment-login__text">{{recentLoginTip}}</text>
+    <button class="p3-link" bindtap="goLogin">去登录 ›</button>
+  </view>
+
+  <view wx:if="{{!loading && !errorMessage && !searchKeyword && starterCards.length}}" class="assessment-starter" aria-label="新手推荐 3 份">
+    <view class="assessment-strip-head">
+      <text class="assessment-strip-title">新手推荐 3 份</text>
+      <text class="assessment-strip-meta">不知道先测哪份，可以从这里开始</text>
+    </view>
+    <scroll-view class="assessment-hscroll" scroll-x enable-flex>
+      <view class="assessment-hscroll__row">
+        <button
+          wx:for="{{starterCards}}"
+          wx:key="id"
+          class="starter-card"
+          aria-label="打开推荐测评：{{item.display_title}}"
+          data-id="{{item.id}}"
+          data-enabled="{{item.is_enabled_for_user}}"
+          bindtap="openAssessmentEntry"
+        >
+          <text class="starter-card__tag">{{item.topic_label}}</text>
+          <text class="starter-card__title">{{item.display_title}}</text>
+          <text class="starter-card__scene">{{item.row_scene}}</text>
+          <text class="starter-card__meta">{{item.question_count}} 题 / 约 {{item.estimated_minutes}} 分钟</text>
+        </button>
+      </view>
+    </scroll-view>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取测一测内容" />
@@ -25,7 +90,22 @@
     <button class="p3-btn p3-btn--secondary error-action" bindtap="loadAssessments">重新加载</button>
   </view>
   <block wx:else>
-    <view wx:for="{{categories}}" wx:key="key" class="assessment-section">
+    <view wx:if="{{visibleCount}}" class="assessment-catalog-bar">
+      <text class="assessment-count">共 {{visibleCount}} 份自评，按日常主题分组</text>
+      <scroll-view wx:if="{{categories.length > 2}}" class="assessment-hscroll" scroll-x enable-flex aria-label="主题快速跳转">
+        <view class="assessment-hscroll__row">
+          <button
+            wx:for="{{categories}}"
+            wx:key="key"
+            class="topic-jump-chip"
+            data-key="{{item.key}}"
+            bindtap="jumpToSection"
+          >{{item.title}}</button>
+        </view>
+      </scroll-view>
+    </view>
+
+    <view wx:for="{{categories}}" wx:key="key" id="section-{{item.key}}" class="assessment-section">
       <p3-section-header title="{{item.title}}" subtitle="{{item.subtitle}}" />
       <view wx:if="{{!item.items.length && item.emptyText}}" class="p3-notice empty-section-card">
         <text class="p3-notice__body">{{item.emptyText}}</text>
@@ -47,30 +127,6 @@
       </view>
     </view>
   </block>
-
-  <view wx:if="{{recentResults.length}}" class="assessment-section">
-    <p3-section-header title="最近记录" />
-    <view class="p3-group">
-      <button
-        wx:for="{{recentResults}}"
-        wx:key="id"
-        class="assessment-recent"
-        aria-label="查看测评记录：{{item.worksheet_title}}"
-        data-id="{{item.id}}"
-        data-worksheet-id="{{item.worksheet_id}}"
-        bindtap="openRecentResult"
-      >
-        <p3-group-row icon="check" title="{{item.worksheet_title}}" subtitle="{{item.row_subtitle}}" show-divider="{{index < recentResults.length - 1}}" />
-      </button>
-    </view>
-  </view>
-  <view wx:elif="{{recentLoginTip}}" class="assessment-section">
-    <p3-section-header title="最近记录" />
-    <view class="p3-group assessment-login">
-      <text class="assessment-login__text">{{recentLoginTip}}</text>
-      <button class="p3-link" bindtap="goLogin">去登录 ›</button>
-    </view>
-  </view>
 
   <text wx:if="{{boundaryNotice}}" class="p3-footnote">{{boundaryNotice}}</text>
 </view>
