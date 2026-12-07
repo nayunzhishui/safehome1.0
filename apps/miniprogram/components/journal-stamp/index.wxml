@@ -1,0 +1,12 @@
+<view
+  wx:if="{{text}}"
+  class="journal-stamp journal-stamp--{{tone}} journal-stamp--{{size}}"
+  role="note"
+  aria-label="{{ariaLabel || (subtext ? text + '，' + subtext : text)}}"
+>
+  <view class="journal-stamp__inner-ring" aria-hidden="true"></view>
+  <view class="journal-stamp__content">
+    <text class="journal-stamp__text">{{text}}</text>
+    <text wx:if="{{subtext}}" class="journal-stamp__subtext">{{subtext}}</text>
+  </view>
+</view>

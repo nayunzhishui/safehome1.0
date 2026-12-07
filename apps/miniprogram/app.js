@@ -1,6 +1,7 @@
 const { getCloudConfig, migrateLegacyCloudConfig } = require("./services/cloudConfig");
 const { loadDisplayFonts } = require("./utils/display-font");
 const { parseChannel, rememberChannel, flushChannelEvent } = require("./utils/channel");
+const { getUiTheme } = require("./utils/uiTheme");
 
 // A3 渠道标记：记下第一次进来的渠道，登录后补报一次（docs/11_商业化开发/开发框架.md 第 2 节）。
 function noteChannel(options) {
@@ -25,9 +26,11 @@ App({
     token: "",
     user: null,
     cloudConfigError: null,
+    uiTheme: "journal",
   },
 
   onLaunch(options) {
+    this.globalData.uiTheme = getUiTheme();
     noteChannel(options);
     loadDisplayFonts();
     migrateLegacyCloudConfig();

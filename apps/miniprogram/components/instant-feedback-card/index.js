@@ -47,7 +47,7 @@ Component({
     crisisMessage: { type: String, value: "" },
     crisisSteps: { type: Array, value: [] },
     crisisHotlines: { type: Array, value: [] },
-    kicker: { type: String, value: "写后即时回应" },
+    kicker: { type: String, value: "写后回信" },
     quote: { type: String, value: "" },
     mirror: { type: String, value: "" },
     effort: { type: String, value: "" },

@@ -1,13 +1,29 @@
-/* PageState（Figma 658:2096）：Empty 新竹插画、Error 风险色徽章、Loading 三点；动作为 Secondary 按钮。 */
+/* 博物学手账页面状态板：空白态暖米纸卡片与幼芽线描；错误态保持干净纯面与发丝风险框；保留 >= 88rpx 触控热区。 */
 .page-state {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24rpx;
+  gap: 20rpx;
   box-sizing: border-box;
   width: 100%;
-  padding: 64rpx 40rpx;
+  padding: 56rpx 40rpx;
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-sheet);
+  box-shadow: var(--p3-shadow-soft);
   text-align: center;
+}
+
+.page-state--loading {
+  border-style: var(--p3-journal-dash-style, dashed);
+  border-color: var(--p3-journal-dash);
+  box-shadow: none;
+}
+
+.page-state--error {
+  border-color: var(--p3-risk-line);
+  background: var(--p3-surface);
+  box-shadow: none;
 }
 
 .page-state__sprout {
@@ -26,32 +42,41 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 60rpx;
-  height: 60rpx;
+  width: 64rpx;
+  height: 64rpx;
   overflow: hidden;
-  border-radius: 52rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-risk-soft);
+  border: 1rpx solid var(--p3-risk-line);
 }
 
 .page-state__title {
   display: block;
   width: 100%;
   color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 48rpx;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 
+.page-state__rule {
+  width: 72rpx;
+  height: 0;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
+}
+
 .page-state__description {
   display: block;
   width: 100%;
-  color: var(--p3-muted);
-  font-size: 30rpx;
-  line-height: 52rpx;
+  color: var(--p3-journal-ink-soft);
+  font-size: 28rpx;
+  line-height: 48rpx;
   overflow-wrap: anywhere;
 }
 
 .page-state__action {
   min-height: var(--safe-touch, 88rpx);
+  margin-top: 8rpx;
 }

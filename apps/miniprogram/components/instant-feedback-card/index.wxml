@@ -35,16 +35,23 @@
   </view>
 </view>
 
-<view wx:elif="{{mode === 'feedback'}}" class="ifc-card" role="region" aria-label="写后即时回应">
+<view wx:elif="{{mode === 'feedback'}}" class="ifc-card" role="region" aria-label="写后回信">
   <view class="ifc-head">
-    <text class="ifc-kicker">{{kicker}}</text>
+    <view class="ifc-folio">
+      <view class="ifc-folio__dash" aria-hidden="true"></view>
+      <text class="ifc-kicker">{{kicker || '写后回信'}}</text>
+    </view>
+    <journal-stamp text="已接住" size="sm" tone="celadon" />
   </view>
 
   <view class="ifc-letter-sections">
-    <view class="ifc-section">
-      <text class="ifc-section__label">看见你的原话</text>
-      <text wx:if="{{quote}}" class="ifc-quote">“{{quote}}”</text>
-      <text wx:if="{{mirror}}" class="ifc-section__body">{{mirror}}</text>
+    <view class="ifc-section ifc-opening-row">
+      <view class="ifc-opening-copy">
+        <text class="ifc-section__label">看见你的原话</text>
+        <text wx:if="{{quote}}" class="ifc-quote">“{{quote}}”</text>
+        <text wx:if="{{mirror}}" class="ifc-section__body">{{mirror}}</text>
+      </view>
+      <image class="ifc-teacup" src="/assets/art/journal-teacup-steam.svg" mode="aspectFit" aria-hidden="true" />
     </view>
 
     <view wx:if="{{effort}}" class="ifc-section ifc-section--divided">
@@ -53,7 +60,11 @@
     </view>
 
     <view wx:if="{{microStep}}" class="ifc-step-box">
-      <text class="ifc-step-box__label">今晚可以试的一小步</text>
+      <view class="ifc-step-box__head">
+        <text class="journal-pill journal-pill--celadon">换说</text>
+        <text class="ifc-step-box__label">下次可以这样说</text>
+      </view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <text class="ifc-step-box__body">{{microStep}}</text>
     </view>
   </view>

@@ -1,4 +1,4 @@
-/* StageHeader（Figma 642:447）：三节竹 6×16、间距 3；标题 16/24 中黑，说明 14/22。 */
+/* 博物学手账阶段眉标：三节青瓷竹节 + 衬线阶段名 + 延展发丝细线。 */
 :host {
   display: block;
   width: 100%;
@@ -13,7 +13,7 @@
 .p3-stage-header__head {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 18rpx;
 }
 
 .p3-stage-header__joints {
@@ -24,9 +24,9 @@
 }
 
 .p3-stage-header__joint {
-  width: 12rpx;
-  height: 32rpx;
-  border-radius: 999rpx;
+  width: 10rpx;
+  height: 30rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
 }
 
@@ -35,17 +35,25 @@
 }
 
 .p3-stage-header__title {
-  flex: 1 0 0;
+  flex: 0 1 auto;
   min-width: 0;
   color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 48rpx;
   font-weight: 500;
 }
 
+.p3-stage-header__rule {
+  flex: 1 1 auto;
+  min-width: 24rpx;
+  height: 1rpx;
+  background: var(--p3-journal-rule);
+}
+
 .p3-stage-header__subtitle {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
 }

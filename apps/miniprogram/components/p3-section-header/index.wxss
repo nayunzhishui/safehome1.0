@@ -1,4 +1,4 @@
-/* SectionHeader（Figma 620:21）：竹节短标记 + 小标签（14/20，字距 1），可选一行说明。 */
+/* 博物学手账栏目眉标：青瓷短破折号 + 衬线栏目标题 + 延展发丝细线，副标题不小于 26rpx。 */
 :host {
   display: block;
   width: 100%;
@@ -13,41 +13,37 @@
 .p3-section-header__label {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .p3-section-header__mark {
-  display: flex;
-  align-items: center;
-  gap: 4rpx;
   flex: 0 0 auto;
-}
-
-.p3-section-header__node {
-  height: 4rpx;
+  width: 24rpx;
+  height: 2rpx;
   border-radius: 2rpx;
   background: var(--p3-primary);
 }
 
-.p3-section-header__node--long {
-  width: 24rpx;
-}
-
-.p3-section-header__node--short {
-  width: 6rpx;
-}
-
 .p3-section-header__title {
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 40rpx;
-  letter-spacing: 2rpx;
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-family: var(--p3-journal-serif);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  letter-spacing: 1.5rpx;
   font-weight: 500;
+}
+
+.p3-section-header__rule {
+  flex: 1 1 auto;
+  min-width: 24rpx;
+  height: 1rpx;
+  background: var(--p3-journal-rule);
 }
 
 .p3-section-header__subtitle {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
 }

@@ -1,4 +1,4 @@
-/* 细轨小圆点时间线条目：精致 16rpx 小圆点 + 2rpx 发丝细轨，支持可点击回看详情。 */
+/* 博物学手账时间线条目：青瓷圆点与发丝细轨 + 虚线底分隔，保持克制纸面层次。 */
 :host {
   display: block;
   width: 100%;
@@ -25,7 +25,7 @@
   align-items: center;
   width: 28rpx;
   flex: 0 0 auto;
-  padding-top: 12rpx;
+  padding-top: 14rpx;
 }
 
 .p3-timeline-item__joint {
@@ -38,12 +38,12 @@
 }
 
 .p3-timeline-item--upcoming .p3-timeline-item__joint {
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   box-shadow: inset 0 0 0 3rpx var(--p3-primary);
 }
 
 .p3-timeline-item--done .p3-timeline-item__joint {
-  background: var(--p3-control);
+  background: var(--p3-journal-celadon-border);
   box-shadow: none;
 }
 
@@ -52,11 +52,11 @@
   width: 2rpx;
   min-height: 16rpx;
   margin-top: 10rpx;
-  background: var(--p3-celadon-line);
+  background: var(--p3-journal-celadon-border);
 }
 
 .p3-timeline-item--done .p3-timeline-item__line {
-  background: var(--p3-hairline);
+  background: var(--p3-journal-rule);
 }
 
 .p3-timeline-item__content {
@@ -66,7 +66,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12rpx;
-  padding-bottom: 32rpx;
+  padding-bottom: 28rpx;
+}
+
+.p3-timeline-item__content--divided {
+  margin-bottom: 18rpx;
+  border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .p3-timeline-item__text {
@@ -87,7 +92,7 @@
 
 .p3-timeline-item__kicker {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   font-variant-numeric: tabular-nums;
@@ -95,11 +100,13 @@
 
 .p3-timeline-item--current .p3-timeline-item__kicker {
   color: var(--p3-primary);
+  font-weight: 500;
 }
 
 .p3-timeline-item__title {
   display: block;
   color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 46rpx;
   font-weight: 500;
@@ -107,7 +114,7 @@
 
 .p3-timeline-item__body {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
 }

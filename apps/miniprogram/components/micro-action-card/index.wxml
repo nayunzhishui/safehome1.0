@@ -1,5 +1,5 @@
 <view wx:if="{{card}}" class="micro-wrap" role="region" aria-label="今天的 3 分钟小动作：{{card.title}}">
-  <!-- 第 1 张主卡：当下稳住区 -->
+  <!-- 第 1 张主卡：博物学手账行动卡板 -->
   <view class="micro">
     <button wx:if="{{grounding}}" class="micro-help" aria-label="需要时，紧急求助，打开紧急安全指引" bindtap="onEmergency">
       <p3-icon name="phone" size="20" tone="warm" />
@@ -8,8 +8,9 @@
     </button>
 
     <view class="micro-head">
-      <view class="micro-kicker-row">
-        <text class="micro-kicker">{{grounding ? '先离场 60 秒稳住身体' : '此刻 3 分钟小动作'}}</text>
+      <view class="journal-folio-bar micro-folio">
+        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+        <text class="journal-folio-bar__text">{{grounding ? '先离场 60 秒稳住身体' : '此刻 3 分钟小动作'}}</text>
       </view>
       <text class="micro-title" role="heading" aria-level="2">{{card.title}}</text>
     </view>
@@ -20,15 +21,27 @@
       <text wx:if="{{card.why}}" class="micro-why">{{card.why}}</text>
     </view>
 
-    <!-- 第 2 格：仅音频真实就绪时才出现播放；否则 60 秒青瓷呼吸引导圆环 -->
+    <!-- 第 2 格：仅音频真实就绪时才出现播放；否则 60 秒青瓷水彩呼吸引导板 + 双环印章 -->
     <view class="micro-cell" aria-label="60 秒跟练">
       <block wx:if="{{card.audioReady && card.audioSrc && !audioFailed}}">
-        <text class="micro-label">跟着语音做一遍</text>
+        <view class="micro-action-banner">
+          <view class="micro-action-banner__copy">
+            <text class="micro-label">跟着语音做一遍</text>
+            <text class="micro-action-banner__sub">听着温和节奏，把呼吸放慢一点</text>
+          </view>
+          <journal-stamp wx:if="{{!grounding}}" text="约3分钟" tone="celadon" />
+        </view>
         <button class="p3-btn p3-btn--secondary" aria-pressed="{{audioPlaying}}" bindtap="toggleAudio">{{audioPlaying ? '停止播放' : '播放语音'}}</button>
       </block>
       <block wx:else>
-        <text class="micro-label">60 秒呼吸节拍</text>
         <view class="micro-breath micro-breath--{{breath.phase}}" aria-live="polite">
+          <view class="micro-plate-head">
+            <view class="micro-plate-head__copy">
+              <text class="micro-label">60 秒呼吸节拍</text>
+              <text class="micro-plate-head__hint">吸 4 秒，呼 6 秒，先让肩膀松下来</text>
+            </view>
+            <journal-stamp wx:if="{{!grounding}}" text="约3分钟" tone="celadon" />
+          </view>
           <view class="micro-breath__stage" aria-hidden="true">
             <view class="micro-breath__halo"></view>
             <view class="micro-breath__ring"></view>

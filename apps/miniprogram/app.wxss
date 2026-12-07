@@ -190,11 +190,50 @@ page {
   --safe-touch: 88rpx;
   --safe-focus: var(--p3-primary);
   min-height: 100vh;
-  background: var(--p3-paper);
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   color: var(--p3-ink);
   font-family: var(--p3-font-sans);
   line-height: 1.7;
   font-size: 30rpx;
+}
+
+/* 博物学手账水彩风 V2 语义令牌（默认生效，.theme-minimal 可一键切回 V1 简洁清雅版） */
+page,
+.theme-journal {
+  --p3-journal-paper: #f4efe4;
+  --p3-journal-sheet: #fbf8f1;
+  --p3-journal-rule: #d9d0be;
+  --p3-journal-dash: #d4cab7;
+  --p3-journal-clay-bg: #efe0da;
+  --p3-journal-clay-ink: #8e4436;
+  --p3-journal-clay-border: #dfbeb4;
+  --p3-journal-celadon-card: #e4efea;
+  --p3-journal-celadon-border: #98b8b3;
+  --p3-journal-stamp-ring: #2b625c;
+  --p3-journal-stamp-bg: rgba(216, 234, 231, 0.42);
+  --p3-journal-stamp-clay-ring: #8e4436;
+  --p3-journal-stamp-clay-bg: rgba(239, 224, 218, 0.46);
+  --p3-journal-stamp-amber-ring: #7a4a14;
+  --p3-journal-stamp-amber-bg: rgba(247, 232, 212, 0.48);
+  --p3-journal-ink-soft: #6e6355;
+  --p3-journal-serif: var(--p3-font-serif-open);
+  --p3-journal-dash-style: dashed;
+  --p3-journal-stamp-rotate: -6deg;
+  --p3-journal-art-opacity: 1;
+  --p3-journal-wash-bg:
+    radial-gradient(640rpx 460rpx at 0% 0%, rgba(201, 221, 217, 0.42) 0%, rgba(201, 221, 217, 0) 72%),
+    radial-gradient(620rpx 440rpx at 100% 0%, rgba(239, 224, 205, 0.44) 0%, rgba(239, 224, 205, 0) 72%),
+    radial-gradient(600rpx 440rpx at 0% 100%, rgba(239, 224, 205, 0.36) 0%, rgba(239, 224, 205, 0) 72%),
+    radial-gradient(640rpx 480rpx at 100% 100%, rgba(201, 221, 217, 0.38) 0%, rgba(201, 221, 217, 0) 72%);
+  --p3-journal-ruled-bg: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 55rpx,
+    rgba(43, 98, 92, 0.06) 55rpx,
+    rgba(43, 98, 92, 0.06) 56rpx
+  );
 }
 
 button {
@@ -240,7 +279,9 @@ input {
   min-height: 100vh;
   padding: var(--safe-page-x);
   padding-bottom: calc(44rpx + env(safe-area-inset-bottom));
-  background: var(--safe-bg);
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   overflow-x: hidden;
 }
 
@@ -595,7 +636,9 @@ input {
   min-height: 100vh;
   box-sizing: border-box;
   padding: 0 var(--p3-page-x) calc(48rpx + env(safe-area-inset-bottom));
-  background: var(--p3-paper);
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
   color: var(--p3-ink);
   overflow-x: hidden;
 }
@@ -1153,6 +1196,176 @@ input {
   right: 0;
   top: 0;
   z-index: 20;
-  background: var(--p3-bg);
+  background: var(--p3-journal-paper);
   pointer-events: none;
+}
+
+/* ---------- 博物学手账水彩风 V2 通用排版与纸面类 ---------- */
+/* 危机求助/紧急指引纯净底面：严格零水彩、零插画装饰，保持高对比平实纸面 */
+.p3-crisis-pure {
+  background-color: var(--p3-paper);
+  background-image: none;
+}
+
+/* 栏目眉栏：— 栏目名 + 底部发丝细线 */
+.journal-folio-bar {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding-bottom: 14rpx;
+  border-bottom: 1rpx solid var(--p3-journal-rule);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  letter-spacing: 2rpx;
+}
+
+.journal-folio-bar__dash {
+  flex: 0 0 auto;
+  width: 24rpx;
+  height: 2rpx;
+  border-radius: 2rpx;
+  background: var(--p3-primary);
+}
+
+.journal-folio-bar__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 暖米色手账便笺卡 + 内部虚线分隔 */
+.journal-slip {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 28rpx 32rpx;
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-sheet);
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.journal-slip__divider {
+  width: 100%;
+  height: 0;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+/* 柔青瓷水彩行动卡板（适合搭配右侧 <journal-stamp> 圆形印章） */
+.journal-action-plate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 28rpx 30rpx;
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-celadon-card);
+}
+
+.journal-action-plate__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+/* 少说（暖陶土）/ 换说（柔青瓷）对比徽章 */
+.journal-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-height: 44rpx;
+  padding: 4rpx 18rpx;
+  border-radius: 10rpx;
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.journal-pill--clay {
+  background: var(--p3-journal-clay-bg);
+  border: 1rpx solid var(--p3-journal-clay-border);
+  color: var(--p3-journal-clay-ink);
+}
+
+.journal-pill--celadon {
+  background: var(--p3-soft);
+  border: 1rpx solid var(--p3-celadon-line);
+  color: var(--p3-primary);
+}
+
+/* 页脚手账版权落款 */
+.journal-colophon {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 24rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--p3-journal-rule);
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  text-align: center;
+  letter-spacing: 0.6rpx;
+}
+
+/* 淡青横格信笺底纹（用于日记/回信纸面） */
+.journal-ruled-surface {
+  background-color: var(--p3-journal-sheet);
+  background-image: var(--p3-journal-ruled-bg);
+  background-size: 100% 56rpx;
+}
+
+/* ---------- V1 简洁清雅版备选主题覆盖 ---------- */
+.theme-minimal {
+  --p3-journal-paper: var(--p3-paper);
+  --p3-journal-sheet: var(--p3-surface);
+  --p3-journal-rule: var(--p3-hairline);
+  --p3-journal-dash: var(--p3-hairline);
+  --p3-journal-clay-bg: var(--p3-warm-soft);
+  --p3-journal-clay-ink: var(--p3-warm-ink);
+  --p3-journal-clay-border: var(--p3-warm-line);
+  --p3-journal-celadon-card: var(--p3-celadon-tint);
+  --p3-journal-celadon-border: var(--p3-celadon-ring);
+  --p3-journal-stamp-ring: var(--p3-primary);
+  --p3-journal-stamp-bg: var(--p3-surface);
+  --p3-journal-stamp-clay-ring: var(--p3-warm-ink);
+  --p3-journal-stamp-clay-bg: var(--p3-warm-soft);
+  --p3-journal-stamp-amber-ring: var(--p3-warm-ink);
+  --p3-journal-stamp-amber-bg: var(--p3-warm-soft);
+  --p3-journal-ink-soft: var(--p3-muted);
+  --p3-journal-dash-style: solid;
+  --p3-journal-stamp-rotate: 0deg;
+  --p3-journal-art-opacity: 0;
+  --p3-journal-wash-bg: none;
+  --p3-journal-ruled-bg: none;
+  background-color: var(--p3-paper);
+  background-image: none;
+}
+
+.theme-minimal .p3-page,
+.theme-minimal .safe-page,
+.theme-minimal .journal-ruled-surface {
+  background-image: none;
+}
+
+.theme-minimal .journal-slip {
+  background: var(--p3-surface);
+  border-color: var(--p3-hairline);
+}
+
+.theme-minimal .journal-action-plate {
+  background: var(--p3-celadon-tint);
+  border-color: var(--p3-celadon-ring);
 }

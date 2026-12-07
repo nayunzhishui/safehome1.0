@@ -1,4 +1,4 @@
-/* 今日微动作双卡体系：主稳住卡 + 做完轻记录卡；统一 3 档圆角、青瓷呼吸圆环、零裸色、零渐变字面量、最小 26rpx。 */
+/* 博物学手账今日微动作双卡体系：暖米纸主行动卡板 + 虚线内分隔 + 青瓷水彩呼吸引导板与双环印章；零裸色、零渐变字面量、最小 26rpx。 */
 :host {
   display: block;
 }
@@ -16,9 +16,9 @@
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
-  border: 1rpx solid var(--p3-hairline);
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-card-wash);
+  background: var(--p3-journal-sheet);
   box-shadow: var(--p3-shadow-card);
 }
 
@@ -58,31 +58,18 @@
 .micro-head {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
-  padding: 28rpx 0 24rpx;
+  gap: 16rpx;
+  padding: 26rpx 0 24rpx;
 }
 
-.micro-kicker-row {
-  display: flex;
-  align-items: center;
-}
-
-.micro-kicker {
-  display: inline-block;
-  padding: 6rpx 18rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 36rpx;
-  font-weight: 500;
+.micro-folio {
+  padding-bottom: 12rpx;
 }
 
 .micro-title {
   display: block;
   color: var(--p3-ink);
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 42rpx;
   line-height: 58rpx;
   font-weight: 500;
@@ -93,14 +80,15 @@
   flex-direction: column;
   gap: var(--p3-tight);
   padding: 26rpx 0;
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .micro-label {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
+  font-weight: 500;
   letter-spacing: 1rpx;
 }
 
@@ -114,9 +102,35 @@
 
 .micro-why {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 46rpx;
+}
+
+.micro-action-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 22rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+}
+
+.micro-action-banner__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.micro-action-banner__sub {
+  display: block;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
 }
 
 .micro-breath {
@@ -124,11 +138,36 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12rpx;
-  padding: 28rpx 20rpx 24rpx;
+  gap: 14rpx;
+  padding: 26rpx 24rpx 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+}
+
+.micro-plate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  width: 100%;
+  padding-bottom: 14rpx;
+  border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-celadon-border);
+}
+
+.micro-plate-head__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.micro-plate-head__hint {
+  display: block;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 38rpx;
 }
 
 .micro-breath__stage {
@@ -172,7 +211,7 @@
   width: 118rpx;
   height: 118rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   border: 2rpx solid var(--p3-primary);
   box-shadow: var(--p3-shadow-soft);
 }
@@ -217,7 +256,7 @@
 
 .micro-breath__sec {
   color: var(--p3-ink);
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 40rpx;
   font-weight: 500;
@@ -235,7 +274,7 @@
 }
 
 .micro-breath__meta {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   font-variant-numeric: tabular-nums;
@@ -291,12 +330,12 @@
   padding: 20rpx 24rpx;
   border-radius: var(--p3-radius-control);
   background: var(--p3-warm-paper);
-  border: 1rpx solid var(--p3-warm-line);
+  border: 1rpx solid var(--p3-journal-clay-border);
 }
 
 .micro-cold__text {
   display: block;
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
   font-size: 28rpx;
   line-height: 46rpx;
 }
@@ -337,7 +376,7 @@
   padding: 0 24rpx;
   border: 2rpx solid var(--p3-control);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   color: var(--p3-primary);
   font-size: 28rpx;
   line-height: 44rpx;
@@ -354,11 +393,13 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16rpx;
+  padding-bottom: 14rpx;
+  border-bottom: 1rpx solid var(--p3-journal-rule);
 }
 
 .micro-after__title {
   color: var(--p3-ink);
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 34rpx;
   line-height: 48rpx;
   font-weight: 500;
@@ -366,7 +407,7 @@
 
 .micro-after__value {
   color: var(--p3-primary);
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 34rpx;
   line-height: 48rpx;
   font-weight: 500;
@@ -376,7 +417,7 @@
 .micro-scale {
   display: flex;
   justify-content: space-between;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   font-variant-numeric: tabular-nums;
@@ -386,7 +427,8 @@
   display: block;
   padding: 16rpx 20rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
@@ -396,8 +438,8 @@
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding-top: 16rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  padding-top: 18rpx;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .micro-progress__track {
@@ -419,7 +461,7 @@
   top: 0;
   width: 4rpx;
   height: 100%;
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
 }
 
 .micro-progress__mark--initial {
@@ -435,8 +477,8 @@
 }
 
 .micro-remind-wrap {
-  padding-top: 8rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  padding-top: 10rpx;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .micro-remind {
@@ -462,7 +504,7 @@
   height: 44rpx;
   border: 3rpx solid var(--p3-control);
   border-radius: 12rpx;
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
 }
 
 .micro-remind__box--on {
@@ -473,7 +515,7 @@
 .micro-remind__text {
   flex: 1 0 0;
   min-width: 0;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
 }

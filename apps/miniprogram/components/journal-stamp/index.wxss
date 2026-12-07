@@ -1,0 +1,103 @@
+/* 博物学手账双环圆形印章：零裸色、零渐变、最小 26rpx、最高字重 500 */
+:host {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.journal-stamp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 2rpx solid var(--p3-journal-stamp-ring);
+  background: var(--p3-journal-stamp-bg);
+  color: var(--p3-journal-stamp-ring);
+  transform: rotate(var(--p3-journal-stamp-rotate, -6deg));
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.journal-stamp--sm {
+  width: 92rpx;
+  height: 92rpx;
+}
+
+.journal-stamp--celadon {
+  border-color: var(--p3-journal-stamp-ring);
+  background: var(--p3-journal-stamp-bg);
+  color: var(--p3-journal-stamp-ring);
+}
+
+.journal-stamp--clay {
+  border-color: var(--p3-journal-stamp-clay-ring);
+  background: var(--p3-journal-stamp-clay-bg);
+  color: var(--p3-journal-stamp-clay-ring);
+}
+
+.journal-stamp--amber {
+  border-color: var(--p3-journal-stamp-amber-ring);
+  background: var(--p3-journal-stamp-amber-bg);
+  color: var(--p3-journal-stamp-amber-ring);
+}
+
+.journal-stamp__inner-ring {
+  position: absolute;
+  top: 6rpx;
+  right: 6rpx;
+  bottom: 6rpx;
+  left: 6rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx var(--p3-journal-dash-style, dashed) currentColor;
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.journal-stamp--sm .journal-stamp__inner-ring {
+  top: 5rpx;
+  right: 5rpx;
+  bottom: 5rpx;
+  left: 5rpx;
+}
+
+.journal-stamp__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 4rpx;
+}
+
+.journal-stamp__text {
+  display: block;
+  font-family: var(--p3-journal-serif);
+  font-size: 26rpx;
+  line-height: 30rpx;
+  font-weight: 500;
+  letter-spacing: 0.5rpx;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.journal-stamp__subtext {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 26rpx;
+  line-height: 28rpx;
+  font-weight: 400;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journal-stamp {
+    transform: none;
+  }
+}

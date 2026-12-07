@@ -87,7 +87,8 @@
     "backgroundColor": "#F6F4EF"
   },
   "usingComponents": {
-    "page-state": "/components/page-state/index"
+    "page-state": "/components/page-state/index",
+    "journal-stamp": "/components/journal-stamp/index"
   },
   "tabBar": {
     "color": "#536E73",
