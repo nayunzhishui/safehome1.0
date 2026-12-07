@@ -1,5 +1,5 @@
 <view class="p3-page sr-page" role="main" aria-label="{{stepTitle}}">
-  <view wx:if="{{step !== 'followup'}}" class="sr-progress" aria-label="第 {{stepNumber}} 步，共 {{stepTotal}} 步">
+  <view wx:if="{{step !== 'followup' && !roleBlocked}}" class="sr-progress" aria-label="第 {{stepNumber}} 步，共 {{stepTotal}} 步">
     <text class="sr-progress__text">第 {{stepNumber}} 步 / 共 {{stepTotal}} 步</text>
     <view class="sr-progress__track" aria-hidden="true">
       <view wx:for="{{progress}}" wx:key="id" class="sr-progress__node sr-progress__node--{{item.state}}"></view>
@@ -8,11 +8,17 @@
 
   <view class="sr-head">
     <text class="p3-serif-title" role="heading" aria-level="1">{{stepTitle}}</text>
-    <text wx:if="{{prompt}}" class="sr-prompt">{{prompt}}</text>
-    <text wx:if="{{note}}" class="p3-meta">{{note}}</text>
+    <text wx:if="{{prompt && !roleBlocked}}" class="sr-prompt">{{prompt}}</text>
+    <text wx:if="{{note && !roleBlocked}}" class="p3-meta">{{note}}</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取" />
+  <view wx:elif="{{roleBlocked}}" class="sr-role-gate" role="region" aria-label="账号使用边界说明">
+    <text class="sr-role-gate__kicker">角色边界说明</text>
+    <text class="p3-item-title">自助整理面向参与账号开放</text>
+    <text class="sr-role-gate__body">{{roleBoundaryMessage}}</text>
+    <button class="p3-btn p3-btn--primary" bindtap="goHub">返回支持性评估</button>
+  </view>
   <page-state
     wx:elif="{{loadError}}"
     kind="error"
@@ -182,7 +188,7 @@
           <picker class="sr-date__picker" mode="date" start="{{todayDate}}" value="{{plannedDate || todayDate}}" bindchange="onDateChange">
             <view class="sr-select" role="button" aria-label="选择开始日期">
               <text class="sr-select__value {{plannedDate ? '' : 'sr-select__value--empty'}}">{{plannedDate || '选择日期'}}</text>
-              <p3-icon name="calendar" size="24" tone="field" />
+              <p3-icon name="calendar" size="{{24}}" tone="field" />
             </view>
           </picker>
           <button wx:if="{{plannedDate}}" class="p3-link" bindtap="clearDate">清除</button>
@@ -218,7 +224,7 @@
     <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
 
     <view class="sr-actions">
-      <text wx:if="{{saveStatus}}" class="p3-meta" role="status">{{saveStatus}}</text>
+      <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="p3-meta" role="status">{{saveStatus}}</text>
       <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="onSave">{{primaryLabel}}</button>
       <button wx:if="{{canSkip}}" class="p3-btn p3-btn--quiet" disabled="{{saving}}" bindtap="onSkip">这一步先跳过</button>
       <button wx:elif="{{stepDone || step === 'experiment' || step === 'question'}}" class="p3-btn p3-btn--quiet" disabled="{{saving}}" bindtap="goHub">回到目录</button>

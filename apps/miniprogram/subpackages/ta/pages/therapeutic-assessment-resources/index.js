@@ -45,7 +45,7 @@ Page({
   data: {
     ...baseConfig.data,
     hotlines: buildOfficialHotlines(),
-    standaloneMode: false,
+    standaloneMode: true,
   },
 
   onLoad(options = {}) {

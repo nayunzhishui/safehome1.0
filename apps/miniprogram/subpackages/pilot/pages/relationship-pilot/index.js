@@ -54,6 +54,13 @@ function decorateStages(currentIndex) {
   }));
 }
 
+function isPilotScopeError(error) {
+  if (!error) return false;
+  const code = String(error.code || "");
+  const status = Number(error.status || error.statusCode || 0);
+  return code === "not_found" || code === "forbidden" || status === 404 || status === 403;
+}
+
 Page({
   data: {
     loading: true,
@@ -76,10 +83,9 @@ Page({
   async onShow() {
     if (!requireLogin({ redirectUrl: "/subpackages/pilot/pages/relationship-pilot/index" })) return;
     const user = getAuthUser();
-    const showcase = await api.getShowcaseAccess().catch(() => ({ enabled: false }));
-    // 严格守牢学生试点边界：非受邀学生试点账号绝不越权解锁
-    if (!showcase.enabled && (!user || !["student", "admin"].includes(user.role))) {
-      this.setData({ loading: false, roleBlocked: true, errorMessage: "" });
+    // 严格守牢学生试点边界：仅受邀高校与青年学生试点账号可进入，非 student 账号直接展示范围说明
+    if (!user || user.role !== "student") {
+      this.setData({ loading: false, roleBlocked: true, enrollment: null, errorMessage: "" });
       return;
     }
     this.setData({ roleBlocked: false });
@@ -117,7 +123,11 @@ Page({
         secondaryActions,
       });
     } catch (error) {
-      this.setData({ loading: false, errorMessage: error.message || "暂时没能读取试点记录。" });
+      if (isPilotScopeError(error)) {
+        this.setData({ loading: false, roleBlocked: true, enrollment: null, errorMessage: "" });
+        return;
+      }
+      this.setData({ loading: false, errorMessage: (error && error.message) || "暂时没能读取试点记录。" });
     }
   },
 
@@ -216,6 +226,18 @@ Page({
       delta: 1,
       fail: () => {
         wx.redirectTo({
+          url: "/subpackages/tools/pages/program-list/index",
+          fail: () => wx.switchTab({ url: "/pages/home/index" }),
+        });
+      },
+    });
+  },
+
+  goProgramList() {
+    wx.redirectTo({
+      url: "/subpackages/tools/pages/program-list/index",
+      fail: () => {
+        wx.navigateTo({
           url: "/subpackages/tools/pages/program-list/index",
           fail: () => wx.switchTab({ url: "/pages/home/index" }),
         });

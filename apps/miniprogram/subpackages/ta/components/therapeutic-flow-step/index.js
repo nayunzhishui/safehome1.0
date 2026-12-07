@@ -62,7 +62,7 @@ Component({
     feedbackLayerLabel: { type: String, value: "" },
     actionPlan: { type: Object, value: {} },
     nextLabel: { type: String, value: "保存并继续" },
-    saveStatus: { type: String, value: "尚未填写" },
+    saveStatus: { type: String, value: "" },
     loading: { type: Boolean, value: false },
     saving: { type: Boolean, value: false },
     offline: { type: Boolean, value: false },

@@ -23,19 +23,19 @@
   <!-- ==================== 分段 1：自助整理 ==================== -->
   <block wx:if="{{activeMode === 'self'}}">
     <companion-guide-strip
-      explainer-id="{{guideStrip.explainerId}}"
-      video-url="{{guideStrip.videoUrl}}"
-      title="{{guideStrip.title}}"
-      duration-label="{{guideStrip.durationLabel}}"
-      steps="{{guideStrip.steps}}"
-      writing-prompt="{{guideStrip.writingPrompt}}"
-      vague-example="{{guideStrip.vagueExample}}"
-      good-example="{{guideStrip.goodExample}}"
-      dismiss-label="{{guideStrip.dismissLabel}}"
+      explainer-id="{{guideStrip.explainerId || ''}}"
+      video-url="{{guideStrip.videoUrl || ''}}"
+      title="{{guideStrip.title || ''}}"
+      duration-label="{{guideStrip.durationLabel || ''}}"
+      steps="{{guideStrip.steps || []}}"
+      writing-prompt="{{guideStrip.writingPrompt || ''}}"
+      vague-example="{{guideStrip.vagueExample || ''}}"
+      good-example="{{guideStrip.goodExample || ''}}"
+      dismiss-label="{{guideStrip.dismissLabel || ''}}"
     />
 
     <view class="p3-card ta-self" aria-label="自助整理">
-      <p3-stage-header level="1" title="给自己写一封回看信" subtitle="把反复耗神的问题放进纸面，结合一两份问卷慢慢理清，再挑一件低压力的小事试试。" />
+      <p3-stage-header level="{{1}}" title="给自己写一封回看信" subtitle="把反复耗神的问题放进纸面，结合一两份问卷慢慢理清，再挑一件低压力的小事试试。" />
 
       <view wx:if="{{!reviews.length && !reviewsLoading}}" class="ta-path" aria-label="自助整理的三个部分">
         <view class="ta-path__item">
@@ -65,13 +65,13 @@
     <view class="ta-quick-entry">
       <button class="ta-quick-entry__btn" bindtap="openSelfCheckGrid" aria-label="打开 2 分钟九宫格自查，圈出最近最耗神的 1 到 2 个时刻">
         <view class="ta-quick-entry__icon" aria-hidden="true">
-          <p3-icon name="compass" size="20" tone="primary" />
+          <p3-icon name="compass" size="{{20}}" tone="primary" />
         </view>
         <view class="ta-quick-entry__copy">
           <text class="ta-quick-entry__title">2 分钟九宫格自查</text>
           <text class="p3-meta">只圈不打分，挑出最近最耗神的 1 到 2 个瞬间</text>
         </view>
-        <p3-icon name="chevron-right" size="18" tone="muted" />
+        <p3-icon name="chevron-right" size="{{18}}" tone="muted" />
       </button>
     </view>
 
@@ -88,7 +88,7 @@
           bindtap="openReview"
           bindlongpress="manageReview"
         >
-          <p3-group-row icon="pen" title="{{item.question}}" subtitle="{{item.rowSubtitle}}" show-divider="{{index < reviews.length - 1}}" />
+          <p3-group-row icon="pen" title="{{item.question || ''}}" subtitle="{{item.rowSubtitle || ''}}" show-divider="{{index < reviews.length - 1}}" />
         </button>
       </view>
       <text class="p3-footnote">这些记录只有你自己可见。长按任意一条可以删除。</text>
@@ -98,7 +98,7 @@
   <!-- ==================== 分段 2：真人协作 ==================== -->
   <block wx:else>
     <view class="ta-human" aria-label="真人协作">
-      <p3-stage-header level="1" title="和真人一起慢慢梳理" subtitle="{{humanReviewOpen ? '由工作人员陪你核对记录、商量下一小步。每一步都可以暂停、补充不同感受或随时撤回。' : '真人协作需要先排好值守人员与回复时间才会开放。开放前，你在自助整理里写下的内容只有你自己可见。'}}" />
+      <p3-stage-header level="{{1}}" title="和真人一起慢慢梳理" subtitle="{{humanReviewOpen ? '由工作人员陪你核对记录、商量下一小步。每一步都可以暂停、补充不同感受或随时撤回。' : '真人协作需要先排好值守人员与回复时间才会开放。开放前，你在自助整理里写下的内容只有你自己可见。'}}" />
       <status-pill wx:if="{{!humanReviewOpen}}" label="暂未开放" tone="neutral" />
       <block wx:else>
         <text class="p3-meta">温和真人核对，不贴标签，随时可暂停或撤回</text>
@@ -114,7 +114,7 @@
           <text class="p3-item-title">最近一次协作</text>
           <text class="p3-meta">随时可以修改、暂停或撤回</text>
         </view>
-        <status-pill label="{{activeCase.workflowLabel}}" tone="success" />
+        <status-pill label="{{activeCase.workflowLabel || ''}}" tone="success" />
       </view>
 
       <view class="ta-question-box">
@@ -198,18 +198,18 @@
       mode="{{instantFeedbackMode}}"
       crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
       safety-guidance="{{crisisGuidance}}"
-      crisis-title="{{crisisGuidance.title}}"
-      crisis-message="{{crisisGuidance.message}}"
-      crisis-steps="{{crisisGuidance.steps}}"
-      crisis-hotlines="{{crisisGuidance.hotlines}}"
-      quality-title="{{qualityCheck.title}}"
-      quality-message="{{qualityCheck.message}}"
-      refine-label="{{qualityCheck.refineLabel}}"
-      submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
-      quote="{{instantFeedback.quote}}"
-      mirror="{{instantFeedback.mirror}}"
-      effort="{{instantFeedback.effort}}"
-      micro-step="{{instantFeedback.microStep}}"
+      crisis-title="{{crisisGuidance.title || ''}}"
+      crisis-message="{{crisisGuidance.message || ''}}"
+      crisis-steps="{{crisisGuidance.steps || []}}"
+      crisis-hotlines="{{crisisGuidance.hotlines || []}}"
+      quality-title="{{qualityCheck.title || '愿意再多补一句具体小事吗？'}}"
+      quality-message="{{qualityCheck.message || ''}}"
+      refine-label="{{qualityCheck.refineLabel || '补一句'}}"
+      submit-anyway-label="{{qualityCheck.submitAnywayLabel || '先这样提交'}}"
+      quote="{{instantFeedback.quote || ''}}"
+      mirror="{{instantFeedback.mirror || ''}}"
+      effort="{{instantFeedback.effort || ''}}"
+      micro-step="{{instantFeedback.microStep || ''}}"
       primary-action-label="知道了，收起回应"
       primary-button-style="secondary"
       bind:refine="onQualityRefine"

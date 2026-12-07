@@ -51,6 +51,7 @@
 
 .therapeutic-textarea__count {
   flex: 0 0 auto;
+  margin-left: auto;
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 38rpx;

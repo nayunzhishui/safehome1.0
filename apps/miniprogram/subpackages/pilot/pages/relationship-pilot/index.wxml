@@ -10,10 +10,10 @@
       <text class="pilot-card__kicker">试点范围说明</text>
       <text class="p3-item-title">仅向学生试点账号开放</text>
     </view>
-    <text class="pilot-card__text">关系探索试点仅面向受邀高校与青年学生账号开放，家长与访客账号暂不进入该流程。你仍可使用情绪记录、练习卡与专项陪伴等日常支持功能。</text>
+    <text class="pilot-card__text">关系探索试点仅面向受邀高校与青年学生试点账号开放，当前账号暂不在试点开放范围内。你仍可使用情绪记录、练习卡与专项陪伴等日常支持功能。</text>
     <view class="pilot-card__actions">
-      <button class="p3-btn p3-btn--primary" bindtap="returnToPrevious">返回上一页</button>
       <button class="p3-btn p3-btn--secondary" bindtap="goHome">回到此刻首页</button>
+      <button class="p3-btn p3-btn--quiet" bindtap="goProgramList">返回专项支持列表</button>
     </view>
   </view>
 

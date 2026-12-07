@@ -24,19 +24,13 @@
   <view wx:elif="{{!enabled}}" class="assistant-closed">
     <page-state
       kind="empty"
-      title="支持性整理暂未开放"
-      description="你依然可以继续使用情绪记录、日常轻练习，或写信给项目支持老师。"
+      title="温柔整理助手暂未开放"
+      description="{{unavailableMessage}}"
     />
-    <button class="assistant-human-exit" bindtap="openSupervision" aria-label="想请真人支持老师看看">
-      <view class="assistant-human-exit__icon" aria-hidden="true">
-        <p3-icon name="message" size="20" tone="primary" />
-      </view>
-      <view class="assistant-human-exit__copy">
-        <text class="assistant-human-exit__title">想请真人支持老师看看</text>
-        <text class="p3-meta">写下卡住你的片段，由支持老师为你补充建议</text>
-      </view>
-      <p3-icon name="chevron-right" size="18" tone="muted" />
-    </button>
+    <view class="assistant-closed__actions">
+      <button class="p3-btn p3-btn--primary" bindtap="openSupervision" aria-label="前往人工支持，给项目支持老师留言">前往人工支持</button>
+      <button class="p3-btn p3-btn--secondary" bindtap="goHome" aria-label="返回此刻首页">返回此刻首页</button>
+    </view>
   </view>
 
   <block wx:else>
@@ -80,13 +74,13 @@
 
     <button class="assistant-human-exit" bindtap="openSupervision" aria-label="想请真人支持老师看看">
       <view class="assistant-human-exit__icon" aria-hidden="true">
-        <p3-icon name="message" size="20" tone="primary" />
+        <p3-icon name="message" size="{{20}}" tone="primary" />
       </view>
       <view class="assistant-human-exit__copy">
         <text class="assistant-human-exit__title">想请真人支持老师看看</text>
         <text class="p3-meta">如果更希望由项目支持老师一起看具体记录，可随时转入人工支持</text>
       </view>
-      <p3-icon name="chevron-right" size="18" tone="muted" />
+      <p3-icon name="chevron-right" size="{{18}}" tone="muted" />
     </button>
   </block>
 </view>

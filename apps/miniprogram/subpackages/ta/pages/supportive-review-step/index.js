@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
-const { requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const {
   FLOW_STEPS,
@@ -64,6 +64,8 @@ Page({
     stepTotal: FLOW_STEPS.length,
     loading: true,
     saving: false,
+    roleBlocked: false,
+    roleBoundaryMessage: "自助整理流程面向家长与学生参与账号开放；研究者与督导可在「支持性评估」总页查看流程与质量监督。",
     loadError: "",
     errorMessage: "",
     saveStatus: "",
@@ -117,6 +119,11 @@ Page({
       this.setData({ loading: false, loadError: "需要先登录。" });
       return;
     }
+    const user = getAuthUser();
+    if (user && user.role && !["parent", "student"].includes(user.role)) {
+      this.setData({ loading: false, roleBlocked: true, loadError: "", errorMessage: "" });
+      return;
+    }
     this.draftController = createResilientForm({
       storageKey: `safehome:resilientDraft:supportive:${reviewId || "new"}:${step}`,
       fields: ["values", "topicId", "intensity", "selectedResultIds", "inquiryRows", "cardId", "plannedDate", "questionNow", "nextChoice"],
@@ -140,19 +147,24 @@ Page({
   },
 
   flushDraft() {
-    if (!this.draftController || this.data.saving || this.data.loading) return;
+    if (!this.draftController || this.data.saving || this.data.loading || this.data.roleBlocked) return;
     const status = this.draftController.flush(this.data);
-    if (status.savedAt) this.setData({ saveStatus: status.saveStatus });
+    if (status.savedAt) {
+      this.setData({ saveStatus: status.saveStatus && status.saveStatus !== "尚未填写" ? status.saveStatus : "" });
+    }
   },
 
   scheduleDraft() {
-    if (!this.draftController) return;
-    this.draftController.schedule(this.data, (status) => this.setData({ saveStatus: status.saveStatus }));
+    if (!this.draftController || this.data.roleBlocked) return;
+    this.draftController.schedule(this.data, (status) => {
+      const next = status && status.saveStatus && status.saveStatus !== "尚未填写" ? status.saveStatus : "";
+      this.setData({ saveStatus: next });
+    });
   },
 
   async load() {
     const { step, reviewId } = this.data;
-    this.setData({ loading: true, loadError: "", errorMessage: "" });
+    this.setData({ loading: true, roleBlocked: false, loadError: "", errorMessage: "" });
     try {
       const [guide, review] = await Promise.all([
         api.getSupportiveReviewGuide(),
@@ -186,6 +198,17 @@ Page({
       this.refreshSkip();
       this.loadedOnce = true;
     } catch (error) {
+      const isForbidden = Boolean(
+        error && (
+          error.code === "forbidden"
+          || Number(error.status) === 403
+          || Number(error.statusCode) === 403
+        )
+      );
+      if (isForbidden) {
+        this.setData({ roleBlocked: true, loadError: "", errorMessage: "" });
+        return;
+      }
       this.setData({ loadError: (error && error.message) || "请检查网络后再试。" });
     } finally {
       this.setData({ loading: false });

@@ -4,10 +4,10 @@
   <view wx:elif="{{roleBlocked}}" class="growth-card growth-gate" role="region" aria-label="试点访问范围说明">
     <text class="growth-gate__kicker">试点范围说明</text>
     <text class="p3-item-title">仅向学生试点账号开放</text>
-    <text class="growth-trend">关系探索成长记录仅向受邀高校与青年学生试点账号开放，家长或访客账号暂不进入该页面。你可以继续在成长档案里查看日常练习变化。</text>
+    <text class="growth-trend">关系探索试点仅面向受邀高校与青年学生试点账号开放，当前账号暂不在试点开放范围内。你可以在成长档案与专项支持里继续查看日常练习变化。</text>
     <view class="growth-gate__actions">
-      <button class="p3-btn p3-btn--primary" bindtap="returnToPrevious">返回上一页</button>
       <button class="p3-btn p3-btn--secondary" bindtap="goHome">回到此刻首页</button>
+      <button class="p3-btn p3-btn--quiet" bindtap="goProgramList">返回专项支持列表</button>
     </view>
   </view>
 
@@ -189,7 +189,7 @@
             <text class="p3-field__label">最近一周最挫败的事</text>
             <textarea class="p3-field__input p3-field__input--auto" auto-height placeholder-class="p3-field__placeholder" maxlength="500" aria-label="最近一周最挫败的事" data-key="setback" value="{{form.setback}}" bindinput="onFieldInput" />
           </view>
-          <text class="p3-meta" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
+          <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="p3-meta" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
           <text wx:if="{{slowSaving}}" class="p3-form-message p3-form-message--error">网络响应较慢；草稿和提交标识仍在本机，请不要重复点击。</text>
           <button class="p3-btn p3-btn--primary" loading="{{savingWeekly}}" disabled="{{savingWeekly}}" bindtap="saveWeekly">保存本周记录</button>
         </view>
@@ -207,7 +207,7 @@
         </button>
         <view wx:if="{{showEventForm}}" class="growth-form">
           <textarea class="p3-field__input p3-field__input--multi" placeholder-class="p3-field__placeholder" maxlength="500" aria-label="关键事件记录" data-key="event_summary" value="{{form.event_summary}}" bindinput="onFieldInput" placeholder="例如：一次靠近、被拒绝、表达边界或感到被理解的时刻"></textarea>
-          <text class="p3-meta">{{saveStatus}}</text>
+          <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="p3-meta">{{saveStatus}}</text>
           <button class="p3-btn p3-btn--secondary" loading="{{savingEvent}}" disabled="{{savingEvent}}" bindtap="saveEvent">加入时间线</button>
         </view>
       </view>

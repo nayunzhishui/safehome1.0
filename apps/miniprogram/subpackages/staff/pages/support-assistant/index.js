@@ -20,6 +20,7 @@ Page({
     question: "",
     messages: [],
     error: "",
+    unavailableMessage: "温柔整理助手当前暂未开放。你可以先使用首页 3 分钟微动作卡、情绪日记，或前往人工支持给老师留言。",
     focus: "support",
     quickPrompts: QUICK_PROMPTS,
     eyebrow: "温柔整理小空间",
@@ -67,9 +68,25 @@ Page({
         boundary: participant.boundary_notice || this.data.boundary,
       });
     } catch (error) {
+      const isUnavailable = Boolean(
+        error && (
+          error.code === "not_found"
+          || Number(error.status) === 404
+          || Number(error.statusCode) === 404
+        )
+      );
+      if (isUnavailable) {
+        this.setData({
+          loading: false,
+          enabled: false,
+          error: "",
+          unavailableMessage: "温柔整理助手当前暂未开放。你可以先使用首页 3 分钟微动作卡、情绪日记，或前往人工支持给老师留言。",
+        });
+        return;
+      }
       this.setData({
         loading: false,
-        error: error.message || "支持性整理状态暂时未能读取，请稍后重试。",
+        error: (error && error.message) || "支持性整理状态暂时未能读取，请稍后重试。",
       });
     }
   },
@@ -147,5 +164,9 @@ Page({
 
   openSupervision() {
     wx.navigateTo({ url: "/subpackages/staff/pages/supervision/index" });
+  },
+
+  goHome() {
+    wx.switchTab({ url: "/pages/home/index" });
   },
 });

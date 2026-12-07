@@ -2,7 +2,7 @@
   <!-- DK-09 安全红线：顶部直接置顶 4 条官方危机热线一键直拨与复制，零水彩装饰 -->
   <view class="res-crisis" role="region" aria-label="官方紧急求助热线">
     <view class="res-crisis__head">
-      <p3-icon name="alert" size="24" tone="risk" />
+      <p3-icon name="alert" size="{{24}}" tone="risk" />
       <view class="res-crisis__titles">
         <text class="res-crisis__kicker">随时可以寻求现实支持</text>
         <text class="res-crisis__title" role="heading" aria-level="1">官方紧急求助热线</text>
@@ -47,24 +47,24 @@
     ui2="{{true}}"
     step-number="{{stepNumber}}"
     step-total="{{stepTotal}}"
-    title="{{title}}"
-    description="{{description}}"
-    prompt="{{prompt}}"
-    placeholder="{{placeholder}}"
-    mode="{{mode}}"
-    value="{{value}}"
-    selected="{{selected}}"
-    options="{{options}}"
-    original-text="{{originalText}}"
-    system-text="{{systemText}}"
-    next-label="{{nextLabel}}"
-    save-status="{{saveStatus}}"
+    title="{{title || ''}}"
+    description="{{description || ''}}"
+    prompt="{{prompt || ''}}"
+    placeholder="{{placeholder || ''}}"
+    mode="{{mode || 'text'}}"
+    value="{{value || ''}}"
+    selected="{{selected || ''}}"
+    options="{{options || []}}"
+    original-text="{{originalText || ''}}"
+    system-text="{{systemText || ''}}"
+    next-label="{{nextLabel || '保存并继续'}}"
+    save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}"
     loading="{{loading}}"
     saving="{{saving}}"
     offline="{{offline}}"
-    state-kind="{{stateKind}}"
-    state-title="{{stateTitle}}"
-    state-description="{{stateDescription}}"
+    state-kind="{{stateKind || ''}}"
+    state-title="{{stateTitle || ''}}"
+    state-description="{{stateDescription || ''}}"
     can-continue="{{canContinue}}"
     bindvaluechange="onValueChange"
     bindoptionchange="onOptionChange"

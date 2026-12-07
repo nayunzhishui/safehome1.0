@@ -1,6 +1,6 @@
 <view class="p3-page action-page" role="main" aria-label="行动回看">
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取小行动" />
-  <page-state wx:elif="{{error}}" kind="error" title="暂时没有读取成功" description="{{error}}" action-label="重新读取" bindaction="load" />
+  <page-state wx:elif="{{error}}" kind="error" title="暂时没有读取成功" description="{{error || ''}}" action-label="重新读取" bindaction="load" />
 
   <view wx:elif="{{action}}" class="action-card">
     <view class="action-plan">

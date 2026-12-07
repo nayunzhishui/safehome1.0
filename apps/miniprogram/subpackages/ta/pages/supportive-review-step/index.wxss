@@ -294,3 +294,26 @@
   flex-direction: column;
   gap: var(--p3-stack);
 }
+
+.sr-role-gate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
+  padding: var(--p3-card);
+  border-radius: var(--p3-radius-card);
+  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-surface);
+}
+
+.sr-role-gate__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+.sr-role-gate__body {
+  color: var(--p3-muted);
+  font-size: 30rpx;
+  line-height: 52rpx;
+}

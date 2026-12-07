@@ -18,8 +18,8 @@
   <page-state
     wx:elif="{{stateKind}}"
     kind="{{stateKind === 'withdrawn' || stateKind === 'expired' ? 'error' : stateKind}}"
-    title="{{stateTitle}}"
-    description="{{stateDescription}}"
+    title="{{stateTitle || ''}}"
+    description="{{stateDescription || ''}}"
     action-label="{{stateKind === 'error' || stateKind === 'offline' ? '重新读取' : ''}}"
     action-aria-label="重新读取本步骤"
     bindaction="handleRetry"
@@ -35,11 +35,11 @@
     <view wx:if="{{mode === 'text'}}" class="p3-field">
       <text wx:if="{{prompt}}" class="p3-field__label">{{prompt}}</text>
       <therapeutic-textarea
-        maxlength="4000"
-        value="{{value}}"
-        save-status="{{saveStatus}}"
-        aria-label="{{prompt || title}}"
-        placeholder="{{placeholder}}"
+        maxlength="{{4000}}"
+        value="{{value || ''}}"
+        save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}"
+        aria-label="{{prompt || title || '记录内容'}}"
+        placeholder="{{placeholder || ''}}"
         bind:input="handleInput"
       />
     </view>
@@ -51,9 +51,9 @@
 
     <therapeutic-feedback-letter
       wx:if="{{mode === 'feedback' && feedbackContent}}"
-      layer-label="{{feedbackLayerLabel}}"
-      title="{{feedbackTitle}}"
-      content="{{feedbackContent}}"
+      layer-label="{{feedbackLayerLabel || ''}}"
+      title="{{feedbackTitle || ''}}"
+      content="{{feedbackContent || ''}}"
       allow-copy="{{true}}"
     />
 
@@ -61,9 +61,9 @@
       <therapeutic-choice-option
         wx:for="{{options}}"
         wx:key="value"
-        value="{{item.value}}"
-        label="{{item.label}}"
-        description="{{item.description}}"
+        value="{{item.value || ''}}"
+        label="{{item.label || ''}}"
+        description="{{item.description || ''}}"
         selected="{{selected === item.value}}"
         bind:change="handleOption"
       />
@@ -72,9 +72,9 @@
     <view wx:if="{{mode === 'feedback' && (selected === 'not_like' || selected === 'partly_like')}}" class="p3-field">
       <text class="p3-field__label">{{selected === 'partly_like' ? '补充哪句像、哪句不太像（选填）' : '写下和你的体验不一致的地方'}}</text>
       <therapeutic-textarea
-        maxlength="4000"
-        value="{{value}}"
-        save-status="{{saveStatus}}"
+        maxlength="{{4000}}"
+        value="{{value || ''}}"
+        save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}"
         aria-label="{{selected === 'partly_like' ? '补充哪句像、哪句不太像' : '写下不一致的地方'}}"
         placeholder="{{selected === 'partly_like' ? '例如：前面说到我担心孩子的部分挺贴近，但后面这句和我的实际感受不太一样。' : '写下哪些地方和你的真实感受不太一致，工作人员会在下一版认真核对。'}}"
         bind:input="handleInput"
@@ -87,9 +87,9 @@
         <view class="p3-field">
           <text class="p3-field__label">我愿意尝试的一小步</text>
           <therapeutic-textarea
-            maxlength="500"
-            value="{{value}}"
-            save-status="{{saveStatus}}"
+            maxlength="{{500}}"
+            value="{{value || ''}}"
+            save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}"
             aria-label="我愿意尝试的一小步"
             placeholder="例如：今晚提醒作业前先呼气 6 秒再开口。"
             bind:input="handleInput"
@@ -97,7 +97,7 @@
         </view>
         <view class="p3-field">
           <text class="p3-field__label">我为什么想试试</text>
-          <therapeutic-compact-textarea maxlength="500" value="{{actionPlan.purposeText}}" field="purposeText" aria-label="行动目的" placeholder="写下你想试的原因，不用证明效果。" bind:input="handleActionInput" />
+          <therapeutic-compact-textarea maxlength="{{500}}" value="{{actionPlan.purposeText || ''}}" field="purposeText" aria-label="行动目的" placeholder="写下你想试的原因，不用证明效果。" bind:input="handleActionInput" />
         </view>
       </view>
       <view class="taf-action-section taf-action-section--divided">
@@ -105,10 +105,10 @@
         <view class="taf-action-stack">
           <view class="p3-field">
             <text class="p3-field__label">计划日期（可不填）</text>
-            <picker mode="date" value="{{actionPlan.plannedDate}}" data-field="plannedDate" aria-label="选择计划日期" bindchange="handleActionInput">
+            <picker mode="date" value="{{actionPlan.plannedDate || ''}}" data-field="plannedDate" aria-label="选择计划日期" bindchange="handleActionInput">
               <view class="taf-select">
                 <text class="taf-select__value {{plannedDateText ? '' : 'taf-select__value--empty'}}">{{plannedDateText || '选择打算开始的日期'}}</text>
-                <p3-icon class="taf-select__icon" name="calendar" size="24" tone="field" />
+                <p3-icon class="taf-select__icon" name="calendar" size="{{24}}" tone="field" />
               </view>
             </picker>
           </view>
@@ -117,7 +117,7 @@
             <picker mode="selector" range="{{reminderOptions}}" value="{{actionPlan.reminderMode === 'in_app' ? 1 : actionPlan.reminderMode === 'wechat_subscription' ? 2 : 0}}" bindchange="handleReminderMode">
               <view class="taf-select" role="button" aria-label="选择提醒方式">
                 <text class="taf-select__value">{{actionPlan.reminderMode === 'in_app' ? '仅站内提醒' : actionPlan.reminderMode === 'wechat_subscription' ? '微信订阅提醒' : '不提醒'}}</text>
-                <p3-icon class="taf-select__icon" name="chevron-down" size="24" tone="muted" />
+                <p3-icon class="taf-select__icon" name="chevron-down" size="{{24}}" tone="muted" />
               </view>
             </picker>
           </view>
@@ -127,7 +127,7 @@
         <p3-section-header title="何时停下" />
         <view class="p3-field">
           <text class="p3-field__label">什么情况下先停下来</text>
-          <therapeutic-compact-textarea maxlength="300" value="{{actionPlan.stopCondition}}" field="stopCondition" aria-label="停止条件" placeholder="例如：太累、孩子明显抵触或情绪上来时先停一停。" bind:input="handleActionInput" />
+          <therapeutic-compact-textarea maxlength="{{300}}" value="{{actionPlan.stopCondition || ''}}" field="stopCondition" aria-label="停止条件" placeholder="例如：太累、孩子明显抵触或情绪上来时先停一停。" bind:input="handleActionInput" />
           <view class="taf-preset-row" role="group" aria-label="快捷填入停止条件">
             <button
               wx:for="{{stopConditionPresets}}"
@@ -140,7 +140,7 @@
         </view>
         <view class="p3-field">
           <text class="p3-field__label">如果没做到，我会怎么记录</text>
-          <therapeutic-compact-textarea maxlength="800" value="{{actionPlan.setbackPlan}}" field="setbackPlan" aria-label="未完成时的记录方式" placeholder="只记录发生了什么，不责备自己。" bind:input="handleActionInput" />
+          <therapeutic-compact-textarea maxlength="{{800}}" value="{{actionPlan.setbackPlan || ''}}" field="setbackPlan" aria-label="未完成时的记录方式" placeholder="只记录发生了什么，不责备自己。" bind:input="handleActionInput" />
         </view>
       </view>
       <button class="taf-confirmation" role="checkbox" aria-checked="{{actionPlan.confirmed}}" bindtap="handleActionConfirmation">
@@ -154,8 +154,8 @@
     <block wx:if="{{mode === 'summary'}}">
       <therapeutic-comparison
         editable="{{true}}"
-        original-text="{{originalText}}"
-        system-text="{{systemText}}"
+        original-text="{{originalText || ''}}"
+        system-text="{{systemText || ''}}"
         bind:edit="handleEditStep"
       />
       <button wx:if="{{summaryScopeText}}" class="taf-summary-scope" data-step="sharing" bindtap="handleEditStep" aria-label="{{summaryScopeText}}，点按调整共享范围">
@@ -176,7 +176,7 @@
       </view>
     </block>
 
-    <text wx:if="{{saveStatus && mode !== 'text' && !(mode === 'feedback' && (selected === 'not_like' || selected === 'partly_like')) && mode !== 'action'}}" class="taf-status" aria-live="polite">{{saveStatus}}</text>
+    <text wx:if="{{saveStatus && saveStatus !== '尚未填写' && mode !== 'text' && !(mode === 'feedback' && (selected === 'not_like' || selected === 'partly_like')) && mode !== 'action'}}" class="taf-status" aria-live="polite">{{saveStatus}}</text>
   </view>
 
   <slot name="feedback"></slot>

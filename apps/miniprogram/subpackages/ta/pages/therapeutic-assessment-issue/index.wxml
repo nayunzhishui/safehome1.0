@@ -58,7 +58,7 @@
       bindtap="toggleSelfCheckTile"
     >
       <view wx:if="{{item.selected}}" class="self-check-tile__check" aria-hidden="true">
-        <p3-icon name="check" size="18" tone="primary" />
+        <p3-icon name="check" size="{{18}}" tone="primary" />
       </view>
       <text class="self-check-tile__label">{{item.title}}</text>
     </button>
@@ -83,7 +83,7 @@
   </view>
 </view>
 
-<therapeutic-flow-step wx:else ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title}}" description="{{description}}" prompt="{{prompt}}" placeholder="{{placeholder}}" mode="{{mode}}" value="{{value}}" selected="{{selected}}" options="{{options}}" original-text="{{originalText}}" system-text="{{systemText}}" next-label="{{nextLabel}}" save-status="{{saveStatus}}" notice="{{prefillNotice}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind}}" state-title="{{stateTitle}}" state-description="{{stateDescription}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack">
+<therapeutic-flow-step wx:else ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title || ''}}" description="{{description || ''}}" prompt="{{prompt || ''}}" placeholder="{{placeholder || ''}}" mode="{{mode || 'text'}}" value="{{value || ''}}" selected="{{selected || ''}}" options="{{options || []}}" original-text="{{originalText || ''}}" system-text="{{systemText || ''}}" next-label="{{nextLabel || '保存并继续'}}" save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}" notice="{{prefillNotice || ''}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind || ''}}" state-title="{{stateTitle || ''}}" state-description="{{stateDescription || ''}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack">
   <!-- 常规书写态：默认折叠单行写法示例 -->
   <view slot="guide" class="ta-example-strip">
     <button class="ta-example-strip__toggle" aria-expanded="{{exampleOpen}}" bindtap="toggleExample">
@@ -107,18 +107,18 @@
     mode="{{instantFeedbackMode}}"
     crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
     safety-guidance="{{crisisGuidance}}"
-    crisis-title="{{crisisGuidance.title}}"
-    crisis-message="{{crisisGuidance.message}}"
-    crisis-steps="{{crisisGuidance.steps}}"
-    crisis-hotlines="{{crisisGuidance.hotlines}}"
-    quality-title="{{qualityCheck.title}}"
-    quality-message="{{qualityCheck.message}}"
-    refine-label="{{qualityCheck.refineLabel}}"
-    submit-anyway-label="{{qualityCheck.submitAnywayLabel}}"
-    quote="{{instantFeedback.quote}}"
-    mirror="{{instantFeedback.mirror}}"
-    effort="{{instantFeedback.effort}}"
-    micro-step="{{instantFeedback.microStep}}"
+    crisis-title="{{crisisGuidance.title || ''}}"
+    crisis-message="{{crisisGuidance.message || ''}}"
+    crisis-steps="{{crisisGuidance.steps || []}}"
+    crisis-hotlines="{{crisisGuidance.hotlines || []}}"
+    quality-title="{{qualityCheck.title || '愿意再多补一句具体小事吗？'}}"
+    quality-message="{{qualityCheck.message || ''}}"
+    refine-label="{{qualityCheck.refineLabel || '补一句'}}"
+    submit-anyway-label="{{qualityCheck.submitAnywayLabel || '先这样提交'}}"
+    quote="{{instantFeedback.quote || ''}}"
+    mirror="{{instantFeedback.mirror || ''}}"
+    effort="{{instantFeedback.effort || ''}}"
+    micro-step="{{instantFeedback.microStep || ''}}"
     primary-action-label="保存并进入下一步"
     primary-button-style="secondary"
     secondary-action-label="再改改刚才的话"

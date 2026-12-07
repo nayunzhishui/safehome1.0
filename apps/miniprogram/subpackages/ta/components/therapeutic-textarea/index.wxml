@@ -10,7 +10,7 @@
     bindinput="handleInput"
   ></textarea>
   <view wx:if="{{showMeta}}" class="therapeutic-textarea__meta">
-    <text class="therapeutic-textarea__draft" aria-live="polite">{{saveStatus || '内容会自动保存在本机草稿'}}</text>
+    <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="therapeutic-textarea__draft" aria-live="polite">{{saveStatus}}</text>
     <text class="therapeutic-textarea__count">{{value.length || 0}} / {{maxlength}}</text>
   </view>
 </view>

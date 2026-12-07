@@ -117,6 +117,11 @@ function scopeDisplayText(scope) {
   return "暂未扩大共享范围";
 }
 
+function cleanSaveStatus(value) {
+  const text = String(value || "");
+  return text === "尚未填写" ? "" : text;
+}
+
 function createTherapeuticAssessmentStepPageConfig(stepId) {
   const config = CONFIG[stepId];
   if (!config) throw new Error(`Unknown therapeutic assessment step: ${stepId}`);
@@ -125,6 +130,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
     data: {
       ...config,
       placeholder: config.placeholder || "只写你愿意记录的部分，之后随时可以修改。",
+      options: Array.isArray(config.options) ? config.options : [],
       stepId,
       stepNumber: STEPS.indexOf(stepId) + 1,
       stepTotal: STEPS.length,
@@ -153,7 +159,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       stateKind: "",
       stateTitle: "",
       stateDescription: "",
-      saveStatus: "尚未填写",
+      saveStatus: "",
       prefillNotice: "",
       remoteVersion: 0,
       canContinue: true,
@@ -173,7 +179,17 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
         hasContent: (values) => Boolean(String(values.value || "").trim() || values.selected),
       });
       const local = this.draftController.restore();
-      if (local) this.setData({ ...local.values, saveStatus: local.saveStatus });
+      if (local) {
+        const restored = local.values || {};
+        this.setData({
+          value: String(restored.value || ""),
+          selected: String(restored.selected || ""),
+          actionPlan: restored.actionPlan && typeof restored.actionPlan === "object"
+            ? { ...this.data.actionPlan, ...restored.actionPlan }
+            : this.data.actionPlan,
+          saveStatus: cleanSaveStatus(local.saveStatus),
+        });
+      }
       this.networkListener = (status) => this.setData({ offline: !status.isConnected });
       if (wx.onNetworkStatusChange) wx.onNetworkStatusChange(this.networkListener);
       this.loadStep();
@@ -190,7 +206,8 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
 
     flushLocal() {
       if (!this.draftController || this.data.saving) return;
-      this.setData(this.draftController.flush({ value: this.data.value, selected: this.data.selected, actionPlan: this.data.actionPlan }));
+      const flushed = this.draftController.flush({ value: this.data.value, selected: this.data.selected, actionPlan: this.data.actionPlan });
+      this.setData({ saveStatus: cleanSaveStatus(flushed && flushed.saveStatus) });
     },
 
     async loadStep() {
@@ -202,7 +219,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
             loading: false,
             stateKind: "error",
             stateTitle: "当前协作流程暂时暂停",
-            stateDescription: safetyStatus.participant_message || "工作人员正在处理安全核验，请稍后再来。",
+            stateDescription: String(safetyStatus.participant_message || "工作人员正在处理安全核验，请稍后再来。"),
             canContinue: false,
           });
           return;
@@ -242,11 +259,11 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
           : null;
         this.setData({
           activeCase,
-          originalText: activeCase ? activeCase.assessment_question : this.data.value,
-          systemText: activeCase ? activeCase.working_question : "",
+          originalText: String((activeCase ? activeCase.assessment_question : this.data.value) || ""),
+          systemText: String((activeCase && activeCase.working_question) || ""),
           summaryScopeText: activeCase ? scopeDisplayText(activeCase.shared_scope) : "",
-          feedbackTitle: latestFeedback ? latestFeedback.letter_title : "",
-          feedbackContent: latestFeedback ? latestFeedback.participant_content : "",
+          feedbackTitle: String((latestFeedback && latestFeedback.letter_title) || ""),
+          feedbackContent: String((latestFeedback && latestFeedback.participant_content) || ""),
           feedbackLayerLabel: latestFeedback
             ? (latestFeedback.feedback_layer === "layer_2" ? "第 2 层：一起探讨的新线索" : "第 1 层：你已熟悉的体验")
             : "",
@@ -273,8 +290,10 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
             this.setData({
               value: String((remote.payload && remote.payload.value) || ""),
               selected: String((remote.payload && remote.payload.selected) || ""),
-              actionPlan: (remote.payload && remote.payload.actionPlan) || this.data.actionPlan,
-              remoteVersion: remote.version,
+              actionPlan: remote.payload && remote.payload.actionPlan && typeof remote.payload.actionPlan === "object"
+                ? { ...this.data.actionPlan, ...remote.payload.actionPlan }
+                : this.data.actionPlan,
+              remoteVersion: Number(remote.version) || 0,
               saveStatus: `已从云端恢复（${stamp}）`,
             });
           }
@@ -306,7 +325,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       this.setData({
         stateKind: code === "expired" ? "expired" : code === "withdrawn" ? "withdrawn" : "error",
         stateTitle: code === "expired" ? "本次协作已过期" : code === "withdrawn" ? "本次协作已撤回" : "内容暂时没有读取成功",
-        stateDescription: (error && error.message) || "请检查网络后再试一次。",
+        stateDescription: String((error && error.message) || "请检查网络后再试一次。"),
       });
     },
 
@@ -322,7 +341,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       this.setData({ value: event.detail.value, canContinue, stateKind: "", saveStatus: "正在保存本机草稿…" });
       this.draftController.schedule(
         { value: event.detail.value, selected: this.data.selected, actionPlan: this.data.actionPlan },
-        (status) => this.setData(status),
+        (status) => this.setData({ saveStatus: cleanSaveStatus(status && status.saveStatus) }),
       );
     },
 
@@ -330,7 +349,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       this.setData({ selected: event.detail.value, stateKind: "", saveStatus: "正在保存本机草稿…" });
       this.draftController.schedule(
         { value: this.data.value, selected: event.detail.value, actionPlan: this.data.actionPlan },
-        (status) => this.setData(status),
+        (status) => this.setData({ saveStatus: cleanSaveStatus(status && status.saveStatus) }),
       );
     },
 
@@ -346,7 +365,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       this.setData({ actionPlan, canContinue, stateKind: "", saveStatus: "正在保存本机草稿…" });
       this.draftController.schedule(
         { value: this.data.value, selected: this.data.selected, actionPlan },
-        (status) => this.setData(status),
+        (status) => this.setData({ saveStatus: cleanSaveStatus(status && status.saveStatus) }),
       );
     },
 
@@ -417,8 +436,8 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
           this.setData({
             caseId: created.id,
             activeCase: created,
-            originalText: created.assessment_question,
-            systemText: created.working_question,
+            originalText: String(created.assessment_question || ""),
+            systemText: String(created.working_question || ""),
           });
         }
         await this.syncDraft("completed");

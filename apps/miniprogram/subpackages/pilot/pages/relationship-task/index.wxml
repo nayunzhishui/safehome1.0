@@ -18,7 +18,7 @@
   <view class="task-head">
     <view class="task-head__row">
       <text class="p3-serif-title task-head__title" role="heading" aria-level="1">{{isDrawing ? '关系隐喻互动绘画' : '如果……会怎样'}}</text>
-      <status-pill label="{{saveStatus}}" tone="{{saveStatus === '草稿已保存在本机' || saveStatus === '已提交' || saveStatus === '已恢复本机草稿' ? 'success' : (saveStatus === '本机草稿保存失败，请先不要退出' || saveStatus === '提交未完成，草稿已保存在本机' ? 'warning' : 'neutral')}}" />
+      <status-pill wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" label="{{saveStatus}}" tone="{{saveStatus === '草稿已保存在本机' || saveStatus === '已提交' || saveStatus === '已恢复本机草稿' ? 'success' : (saveStatus === '本机草稿保存失败，请先不要退出' || saveStatus === '提交未完成，草稿已保存在本机' ? 'warning' : 'neutral')}}" />
     </view>
     <text class="task-head__intro">{{isDrawing ? '用线条、形状或位置表达此刻的关系感受，再配一两句画外音。系统不会解释象征或潜意识。' : '只回答你愿意回答的情境。没有标准答案，也不要求全部填写。'}}</text>
     <view wx:if="{{draftRestored}}" class="p3-notice" role="status">

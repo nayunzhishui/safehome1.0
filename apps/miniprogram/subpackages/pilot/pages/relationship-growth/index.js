@@ -5,7 +5,14 @@ const { createResilientForm } = require("../../../../utils/resilientForm");
 const { reportStatusLabel } = require("../../../../utils/relationshipStatus.generated");
 
 const api = createPilotApi();
-const ALLOWED_ROLES = ["student", "admin"];
+const ALLOWED_ROLES = ["student"];
+
+function isPilotScopeError(error) {
+  if (!error) return false;
+  const code = String(error.code || "");
+  const status = Number(error.status || error.statusCode || 0);
+  return code === "not_found" || code === "forbidden" || status === 404 || status === 403;
+}
 const COUNT_KEYS = ["active_social_count", "authentic_expression_count"];
 const SCALE_KEYS = ["approach_willingness", "worry_intensity"];
 const LABELS = {
@@ -260,9 +267,8 @@ Page({
       : "/subpackages/pilot/pages/relationship-growth/index?detail=1";
     if (!requireLogin({ redirectUrl })) return;
     const user = getAuthUser();
-    const showcase = await api.getShowcaseAccess().catch(() => ({ enabled: false }));
-    if (!showcase.enabled && (!user || !ALLOWED_ROLES.includes(user.role))) {
-      this.setData({ loading: false, roleBlocked: true, errorMessage: "" });
+    if (!user || !ALLOWED_ROLES.includes(user.role)) {
+      this.setData({ loading: false, roleBlocked: true, growth: null, errorMessage: "" });
       return;
     }
     this.setData({ roleBlocked: false });
@@ -300,7 +306,11 @@ Page({
         }
       });
     } catch (error) {
-      this.setData({ loading: false, errorMessage: error.message || "成长记录暂时无法读取。" });
+      if (isPilotScopeError(error)) {
+        this.setData({ loading: false, roleBlocked: true, growth: null, errorMessage: "" });
+        return;
+      }
+      this.setData({ loading: false, errorMessage: (error && error.message) || "成长记录暂时无法读取。" });
     }
   },
 
@@ -566,6 +576,18 @@ Page({
       delta: 1,
       fail: () => {
         wx.redirectTo({
+          url: "/subpackages/tools/pages/program-list/index",
+          fail: () => wx.switchTab({ url: "/pages/home/index" }),
+        });
+      },
+    });
+  },
+
+  goProgramList() {
+    wx.redirectTo({
+      url: "/subpackages/tools/pages/program-list/index",
+      fail: () => {
+        wx.navigateTo({
           url: "/subpackages/tools/pages/program-list/index",
           fail: () => wx.switchTab({ url: "/pages/home/index" }),
         });

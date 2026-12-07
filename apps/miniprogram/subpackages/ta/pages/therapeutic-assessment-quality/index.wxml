@@ -4,7 +4,10 @@
   <!-- P0 角色隔离：队列运行态仅对内部审核角色（researcher / supervisor / admin）可见 -->
   <view wx:if="{{isReviewRole && runtime}}" class="p3-notice {{runtime.paused ? 'p3-notice--warm' : ''}}" role="status">
     <text class="p3-notice__title">{{runtime.paused ? '新协作记录已自动暂停受理' : '质量抽检队列运行正常'}}</text>
-    <text class="p3-notice__body quality-tabular">待处理 {{runtime.pending_count}} 项 / 已超时 {{runtime.overdue_count}} 项（规则 {{runtime.policy_version}}）</text>
+    <view class="quality-runtime__metrics quality-tabular">
+      <text class="p3-notice__body">待处理 {{runtime.pending_count}} 项 / 已超时 {{runtime.overdue_count}} 项</text>
+      <text wx:if="{{runtime.policy_version}}" class="quality-policy-tag">规则 {{runtime.policy_version}}</text>
+    </view>
   </view>
 
   <page-state wx:if="{{errorMessage}}" kind="error" title="暂时没有处理成功" description="{{errorMessage}}" action-label="重新读取" bind:action="loadData" />
@@ -18,7 +21,7 @@
         <text class="p3-meta">生产上线门禁</text>
         <text class="p3-item-title">{{productionGate.status === 'blocked' ? '尚有待补门禁材料' : '等待负责人最终签批'}}</text>
       </view>
-      <status-pill label="{{productionGate.policy_version}}" tone="neutral" />
+      <status-pill wx:if="{{productionGate.policy_version}}" label="{{productionGate.policy_version || ''}}" tone="neutral" />
     </view>
 
     <view class="gate-progress">
@@ -40,7 +43,7 @@
           aria-label="{{item.label}}，{{item.passed ? '已就绪' : '尚缺 ' + item.missingCount + ' 项待补材料'}}，点按{{expandedGateKey === item.key ? '收起' : '展开'}}明细"
           bindtap="toggleGateDetail"
         >
-          <p3-icon name="{{item.passed ? 'check' : 'alert'}}" size="24" tone="{{item.passed ? 'primary' : 'warm'}}" />
+          <p3-icon name="{{item.passed ? 'check' : 'alert'}}" size="{{24}}" tone="{{item.passed ? 'primary' : 'warm'}}" />
           <text class="gate-row__label">{{item.label}}</text>
           <text class="gate-row__status quality-tabular {{item.passed ? '' : 'gate-row__status--missing'}}">{{item.passed ? '已就绪' : '待补 ' + item.missingCount + ' 项'}}</text>
           <text class="gate-row__cue">{{expandedGateKey === item.key ? '收起' : '明细'}}</text>
@@ -64,13 +67,13 @@
 
   <!-- ==================== 参与者视角：温和的更正与意见提交（零门禁/零后台指标） ==================== -->
   <view wx:if="{{!loading && cases.length && !isReviewRole}}" class="quality-card">
-    <p3-stage-header level="1" title="提出不同理解或更正" subtitle="如果反馈里有哪句和你的真实体验不像，或希望补充、更正、撤回，可以在这里告诉我们。" />
+    <p3-stage-header level="{{1}}" title="提出不同理解或更正" subtitle="如果反馈里有哪句和你的真实体验不像，或希望补充、更正、撤回，可以在这里告诉我们。" />
     <view class="p3-field">
       <text class="p3-field__label">对应的协作记录</text>
       <picker mode="selector" range="{{cases}}" range-key="displayQuestion" value="{{selectedCaseIndex}}" bindchange="onCaseChange">
         <view class="quality-select" role="button" aria-label="选择协作记录">
           <text class="quality-select__value">{{cases[selectedCaseIndex].displayQuestion}}</text>
-          <p3-icon name="chevron-down" size="24" tone="muted" />
+          <p3-icon name="chevron-down" size="{{24}}" tone="muted" />
         </view>
       </picker>
     </view>
@@ -79,7 +82,7 @@
       <picker mode="selector" range="{{incidentCategoryOptions}}" value="{{incidentCategoryIndex}}" bindchange="onIncidentCategory">
         <view class="quality-select" role="button" aria-label="选择想说明的情况">
           <text class="quality-select__value">{{incidentCategoryOptions[incidentCategoryIndex]}}</text>
-          <p3-icon name="chevron-down" size="24" tone="muted" />
+          <p3-icon name="chevron-down" size="{{24}}" tone="muted" />
         </view>
       </picker>
     </view>
@@ -109,8 +112,8 @@
       >
         <p3-group-row
           icon="{{item.status === 'resolved' ? 'message' : 'clock'}}"
-          title="{{item.description}}"
-          subtitle="{{item.rowSubtitle}}"
+          title="{{item.description || ''}}"
+          subtitle="{{item.rowSubtitle || ''}}"
           show-divider="{{index < incidents.length - 1}}"
         />
       </button>
@@ -152,7 +155,7 @@
               <view class="dimension-item__row" role="button" aria-label="{{item.label}}：{{item.statusLabel}}">
                 <text class="dimension-item__label">{{item.label}}</text>
                 <text class="dimension-item__status dimension-item__status--{{item.status}}">{{item.statusLabel}}</text>
-                <p3-icon name="chevron-down" size="24" tone="muted" />
+                <p3-icon name="chevron-down" size="{{24}}" tone="muted" />
               </view>
             </picker>
             <block wx:if="{{item.status === 'concern'}}">
@@ -257,7 +260,7 @@
           <picker mode="selector" range="{{resolutionActionOptions}}" value="{{resolutionActionIndex}}" bindchange="onResolutionAction">
             <view class="quality-select" role="button" aria-label="选择处理动作">
               <text class="quality-select__value">{{resolutionActionOptions[resolutionActionIndex]}}</text>
-              <p3-icon name="chevron-down" size="24" tone="muted" />
+              <p3-icon name="chevron-down" size="{{24}}" tone="muted" />
             </view>
           </picker>
         </view>

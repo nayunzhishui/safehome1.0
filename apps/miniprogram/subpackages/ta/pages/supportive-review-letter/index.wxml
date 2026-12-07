@@ -31,13 +31,13 @@
       >
         <button wx:if="{{section.collapsed}}" class="sl-disclosure" aria-expanded="{{anglesOpen}}" bindtap="toggleAngles">
           <view class="sl-disclosure__copy">
-            <p3-stage-header level="{{section.level || 3}}" title="{{section.title}}" subtitle="{{anglesOpen ? '' : '可以先不看（按自己的情绪承载度决定）'}}" />
+            <p3-stage-header level="{{section.level || 3}}" title="{{section.title || ''}}" subtitle="{{anglesOpen ? '' : '可以先不看（按自己的情绪承载度决定）'}}" />
           </view>
           <view class="sl-disclosure__chevron {{anglesOpen ? 'sl-disclosure__chevron--open' : ''}}" aria-hidden="true">
-            <p3-icon name="chevron-right" size="24" tone="ink" />
+            <p3-icon name="chevron-right" size="{{24}}" tone="ink" />
           </view>
         </button>
-        <p3-stage-header wx:else level="{{section.level || 1}}" title="{{section.title}}" subtitle="{{section.intro || ''}}" />
+        <p3-stage-header wx:else level="{{section.level || 1}}" title="{{section.title || ''}}" subtitle="{{section.intro || ''}}" />
         <text wx:if="{{section.collapsed && anglesOpen && section.intro}}" class="sl-intro">{{section.intro}}</text>
 
         <block wx:if="{{!section.collapsed || anglesOpen}}">
@@ -108,7 +108,7 @@
         <button class="p3-btn p3-btn--secondary" bindtap="copyLetter">复制保存这封回看信</button>
       </block>
       <button class="p3-btn p3-btn--quiet" disabled="{{saving}}" bindtap="goHub">回到目录</button>
-      <text wx:if="{{saveStatus}}" class="sl-save-status" role="status">{{saveStatus}}</text>
+      <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="sl-save-status" role="status">{{saveStatus}}</text>
     </view>
   </block>
 </view>

@@ -32,6 +32,12 @@
   gap: var(--p3-stack);
 }
 
+.assistant-closed__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
 .assistant-prompts {
   display: flex;
   flex-direction: column;
