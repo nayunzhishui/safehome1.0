@@ -4413,7 +4413,7 @@ ul {
 
 .taEvidenceCard {
   position: relative;
-  padding: 18px 18px 18px 24px;
+  padding: 18px 20px;
   border: 1px solid var(--ta-border);
   border-radius: 12px;
   background: #fff;
@@ -4421,12 +4421,8 @@ ul {
 }
 
 .taEvidenceCard::before {
-  position: absolute;
-  inset: 18px auto 18px 0;
-  width: 5px;
-  border-radius: 0 5px 5px 0;
-  background: #78a18e;
-  content: "";
+  content: none;
+  display: none;
 }
 
 .taEvidenceCard header {
@@ -4680,13 +4676,13 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 20px;
-  border-left: 4px solid var(--color-primary, #4f7c6b);
+  padding: 14px 20px;
+  border: 1px solid var(--color-border, #d9ded8);
 }
 
 .qualityRuntime--paused {
-  border-left-color: var(--color-warning, #bf6d31);
-  background: var(--color-warning-soft, #fff6ea);
+  border-color: #e5c5bf;
+  background: #fff5f2;
 }
 
 .qualityNotice {
@@ -5223,8 +5219,8 @@ p { text-wrap: pretty; }
 [data-web-ui] .qualityHero > div > p:not(.pageEyebrow) { max-width: 70ch; margin: 20px auto 0; color: var(--safe-muted); font-size: 16px; }
 [data-web-ui] .qualityHero > button { justify-self: end; }
 [data-web-ui] :is(.taEvidenceCard, .qualityDimension, .qualityDetail, .analysisJobCard) { border-radius: 8px; }
-[data-web-ui] .taEvidenceCard::before { inset: 18px auto auto 0; height: 24px; width: 3px; }
-[data-web-ui] .taEvidenceCard { padding: 20px 24px; }
+[data-web-ui] .taEvidenceCard::before { content: none; display: none; }
+[data-web-ui] .taEvidenceCard { padding: 18px 20px; }
 [data-web-ui] :is(.taEvidenceCard header, .taEvidenceMeta, .qualityDetail small, .analysisCode) { font-size: 14px; line-height: 1.7; }
 [data-web-ui] .analysisCode { letter-spacing: 0; }
 [data-web-ui] .taEvidence-H { background: #fbf7ef; }

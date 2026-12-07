@@ -1520,8 +1520,8 @@ export class SafeHomeApiClient {
     return this.requestData(`${API_ENDPOINTS.researchMethodology}/disable`, { method: "POST", body: { reason } });
   }
 
-  listResearchAnalysisJobs(status = ""): Promise<ResearchAnalysisJobList> {
-    return this.requestData(this.withQuery(`${API_ENDPOINTS.researchAnalysis}/jobs`, { status }));
+  listResearchAnalysisJobs(status = "", pagination: { limit?: number; offset?: number } = {}): Promise<ResearchAnalysisJobList> {
+    return this.requestData(this.withQuery(`${API_ENDPOINTS.researchAnalysis}/jobs`, { status, ...pagination }));
   }
 
   getResearchAnalysisJob(jobId: string): Promise<ResearchAnalysisJob> {

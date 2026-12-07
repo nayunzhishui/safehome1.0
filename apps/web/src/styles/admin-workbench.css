@@ -2215,3 +2215,654 @@ a.rdStatusCardTitle:hover {
     padding: 16px 16px 40px;
   }
 }
+
+/* P7-14: compact research task workspaces. */
+[data-web-ui] :is(.researchAnalysisWorkbench, .therapeuticAssessmentWorkbench, .qualityWorkbench) .sectionHeader {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+[data-web-ui] :is(.researchAnalysisWorkbench, .therapeuticAssessmentWorkbench, .qualityWorkbench) .sectionHeader h2 { margin: 0; }
+:is(.researchAnalysisWorkbench, .therapeuticAssessmentWorkbench, .qualityWorkbench) :is(.metricCard strong, .countBadge, .analysisMetrics, td, .wbPill, progress) { font-variant-numeric: tabular-nums; }
+.wbFloatingToast { position: fixed; top: 22px; right: 24px; z-index: 1300; max-width: min(440px, calc(100vw - 32px)); box-shadow: 0 6px 24px #163c2617; }
+.researchAnalysisWorkbench .wbAnalysisKpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+.researchAnalysisWorkbench button.metricCard { text-align: left; cursor: pointer; font: inherit; }
+.researchAnalysisWorkbench button.metricCard[aria-pressed="true"] { background: #edf5ef; box-shadow: inset 0 -2px #4f7c6b; }
+.researchAnalysisWorkbench .analysisPipelineCard { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.researchAnalysisWorkbench .analysisPipelineCard p { margin: 0; font-size: 14px; line-height: 1.65; color: #53635a; }
+.researchAnalysisWorkbench .analysisPipelineCard .secondaryButton { width: auto; margin-top: auto; min-height: 36px; padding: 7px 12px; }
+.wbPipelineTitle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wbPipelineTitle h3 { margin: 0; }
+.wbPipelineTitle code { background: #eef3ef; color: #4f6359; }
+.researchAnalysisWorkbench .wbToolbar { margin-bottom: 16px; }
+.wbAnalysisTable { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.wbAnalysisTable :is(th, td) { padding: 14px 12px; border-bottom: 1px solid #e1e7e3; vertical-align: top; }
+.wbAnalysisTable th { background: #f5f7f4; color: #53635a; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.wbAnalysisTable td:first-child { min-width: 160px; }
+.wbAnalysisTable td > :is(code, strong, span:not(.wbPill)) { display: block; }
+.wbAnalysisTable code { margin-block: 5px; color: #63736a; }
+.wbAnalysisTable td p { max-width: 24ch; margin: 6px 0; }
+.wbAnalysisTable time { white-space: nowrap; font-size: 13px; }
+.researchAnalysisWorkbench .analysisJobActions { min-width: 148px; gap: 6px; margin: 0; align-items: center; }
+.researchAnalysisWorkbench .analysisJobActions button { min-height: 32px; padding: 5px 9px; font-size: 13px; }
+.wbMuted { color: #64736a; font-size: 13px; }
+.wbPill--ok { color: #1f5544; background: #e7f3ed; border: 1px solid #c9e0d4; }
+.wbInspector { position: fixed; inset: 0 0 0 auto; width: min(620px, 94vw); max-width: 94vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 28px; box-sizing: border-box; border: 1px solid #d5dfd8; background: #fff; color: #20382d; overflow-y: auto; box-shadow: -12px 0 40px #1734271f; }
+.wbInspector::backdrop, .wbNativeConfirm::backdrop { background: #14221c66; }
+.wbInspector .sectionHeader { position: sticky; top: -28px; background: #fff; padding-block: 14px; z-index: 1; }
+.wbInspector .analysisHash { line-height: 1.7; }
+.wbInspector .analysisHash code { display: block; font-size: 13px; user-select: all; }
+.wbInspector .analysisMetrics { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.wbNativeConfirm { width: min(480px, calc(100vw - 40px)); box-sizing: border-box; padding: 24px; border: 1px solid #d5dfd8; border-radius: 12px; color: #20382d; background: #fff; }
+.wbNativeConfirm h2 { margin: 0 0 14px; font-size: 20px; }
+.wbNativeConfirm p { line-height: 1.7; }
+.wbDistribution { display: grid; gap: 12px; margin-block: 24px; }
+.wbDistributionRow { display: grid; grid-template-columns: minmax(80px, 1fr) 2fr 42px; align-items: center; gap: 12px; font-size: 14px; }
+.wbDistributionRow strong { text-align: right; font-variant-numeric: tabular-nums; }
+.wbDistributionTrack { height: 12px; background: #eef3ef; border-radius: 3px; overflow: hidden; }
+.wbDistributionTrack span { display: block; height: 100%; background: #4f7c6b; }
+[data-web-ui] .qualityWorkbench .qualityRuntime {
+  border: 1px solid #d9e2dc;
+  border-left: 1px solid #d9e2dc;
+  border-inline-start: 1px solid #d9e2dc;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 12px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+[data-web-ui] .qualityWorkbench .qualityRuntime--paused {
+  border-color: #e5c5bf;
+  border-left-color: #e5c5bf;
+  border-inline-start-color: #e5c5bf;
+  background: #fff6f4;
+}
+.qualityRuntimeLeft,
+.qualityRuntimeRight {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  font-size: 13.5px;
+  color: #364941;
+}
+.qualityRuntimeLeft strong {
+  color: #1c352d;
+  font-size: 14.5px;
+}
+
+/* Admin-17: Collaborative Therapeutic Assessment Workbench */
+[data-web-ui] .therapeuticAssessmentWorkbench .metricGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.therapeuticAssessmentWorkbench .taHealthDisclosure {
+  background: #ffffff;
+  border: 1px solid #dfe5dc;
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+}
+.therapeuticAssessmentWorkbench .taHealthSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 18px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.therapeuticAssessmentWorkbench .taHealthSummary::-webkit-details-marker {
+  display: none;
+}
+.therapeuticAssessmentWorkbench .taHealthSummaryTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f3930;
+}
+.therapeuticAssessmentWorkbench .taHealthSummaryTitle::before {
+  content: "▸";
+  font-size: 11px;
+  color: #5e726a;
+  transition: transform 0.15s ease;
+}
+.therapeuticAssessmentWorkbench .taHealthDisclosure[open] > .taHealthSummary .taHealthSummaryTitle::before {
+  transform: rotate(90deg);
+}
+.therapeuticAssessmentWorkbench .taHealthBadges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.therapeuticAssessmentWorkbench .taHealthBody {
+  padding: 14px 18px 16px;
+  border-top: 1px solid #e7ede9;
+  background: #fafcfa;
+  display: grid;
+  gap: 12px;
+}
+.therapeuticAssessmentWorkbench .taHealthGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+.therapeuticAssessmentWorkbench .taHealthItem {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e5ece7;
+}
+.therapeuticAssessmentWorkbench .taHealthItem span {
+  font-size: 12px;
+  color: #607069;
+}
+.therapeuticAssessmentWorkbench .taHealthItem strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1f362e;
+  line-height: 1.5;
+}
+.therapeuticAssessmentWorkbench .taHealthProtocolBox {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e5ece7;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #465750;
+}
+.therapeuticAssessmentWorkbench .taHealthProtocolBox p {
+  margin: 0;
+}
+[data-web-ui] .therapeuticAssessmentWorkbench .taSplitLayout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+.therapeuticAssessmentWorkbench .taCasePane .wbPaneHeader {
+  flex-wrap: nowrap;
+  padding-bottom: 10px;
+}
+.therapeuticAssessmentWorkbench .taCasePane .wbPaneHeader h2 {
+  white-space: nowrap;
+}
+.therapeuticAssessmentWorkbench .taRailFilters {
+  display: grid;
+  gap: 8px;
+}
+.therapeuticAssessmentWorkbench .taRailFilters .wbSearchBox,
+.therapeuticAssessmentWorkbench .taRailFilters .wbSelect {
+  width: 100% !important;
+  min-width: 0;
+}
+.therapeuticAssessmentWorkbench .taDetailPane {
+  padding: 0;
+  gap: 0;
+  overflow: visible;
+}
+.therapeuticAssessmentWorkbench .taStickyHeader {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #ffffff;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #e4ebe6;
+  border-radius: 12px 12px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.therapeuticAssessmentWorkbench .taFocusTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.therapeuticAssessmentWorkbench .taFocusQuestion {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.45;
+  color: #1b362d;
+}
+.therapeuticAssessmentWorkbench .taMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: #52635c;
+}
+.therapeuticAssessmentWorkbench .taAuthStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f6f9f7;
+  border: 1px solid #e3ebe6;
+  font-size: 12.5px;
+  color: #4b5c55;
+}
+.therapeuticAssessmentWorkbench .taTabBar {
+  padding: 12px 20px 0;
+}
+.therapeuticAssessmentWorkbench .taTabBody {
+  padding: 16px 20px 22px;
+  display: grid;
+  gap: 16px;
+}
+.therapeuticAssessmentWorkbench .taEvidenceSummaryBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #f6f9f7;
+  border: 1px solid #e3ebe6;
+  font-size: 13px;
+  color: #465750;
+}
+.therapeuticAssessmentWorkbench .taFilterRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.therapeuticAssessmentWorkbench .taEvidenceCard {
+  padding: 16px 18px;
+  border: 1px solid #dfe7e1;
+  border-radius: 10px;
+  background: #ffffff;
+  display: grid;
+  gap: 10px;
+}
+.therapeuticAssessmentWorkbench .taEvidenceCard::before {
+  content: none;
+  display: none;
+}
+.therapeuticAssessmentWorkbench .taEvidenceCard.taEvidence-H {
+  background: #fdfaf3;
+  border-color: #e8dcc4;
+}
+.therapeuticAssessmentWorkbench .taEvidenceCard.taEvidence-U {
+  background: #f7f9fa;
+  border-color: #dae2e6;
+}
+.therapeuticAssessmentWorkbench .taEvidencePicker {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #f8faf8;
+  border: 1px solid #dce5df;
+}
+.therapeuticAssessmentWorkbench .taEvidencePickerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.therapeuticAssessmentWorkbench .taEvidencePickerList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.therapeuticAssessmentWorkbench .taEvidencePickRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #e3ebe6;
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.therapeuticAssessmentWorkbench .taEvidencePickRow.isChecked {
+  border-color: #7ca38f;
+  background: #eef6f1;
+}
+.therapeuticAssessmentWorkbench .taEvidencePickRow input[type="checkbox"] {
+  margin-top: 3px;
+}
+.therapeuticAssessmentWorkbench .taEvidencePickMain {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.therapeuticAssessmentWorkbench .taEvidencePickTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.therapeuticAssessmentWorkbench .taDraftSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.therapeuticAssessmentWorkbench .taDraftBox {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  align-content: start;
+}
+.therapeuticAssessmentWorkbench .taDraftBox--internal {
+  border: 1px solid #e5d8c2;
+  background: #fffaf0;
+}
+.therapeuticAssessmentWorkbench .taDraftBox--participant {
+  border: 1px solid #c9ded3;
+  background: #f3faf6;
+}
+.therapeuticAssessmentWorkbench .taDraftBox small {
+  color: #5d6c66;
+  font-size: 12px;
+  font-weight: 400;
+}
+.therapeuticAssessmentWorkbench .taAiCandidateList {
+  display: grid;
+  gap: 8px;
+}
+[data-web-ui] button.taAiCandidateCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid #dce5df;
+  background: #ffffff;
+  color: #1f332c;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+[data-web-ui] button.taAiCandidateCard:hover {
+  border-color: #9bb8a8;
+  background: #f6faf7;
+}
+[data-web-ui] button.taAiCandidateCard.isSelected {
+  border-color: #245f4c;
+  background: #eaf4ef;
+  box-shadow: inset 0 0 0 1px #245f4c;
+}
+.therapeuticAssessmentWorkbench .taAiRadioDot {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 999px;
+  border: 2px solid #9bb0a5;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+[data-web-ui] button.taAiCandidateCard.isSelected .taAiRadioDot {
+  border-color: #245f4c;
+}
+[data-web-ui] button.taAiCandidateCard.isSelected .taAiRadioDot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #245f4c;
+}
+.therapeuticAssessmentWorkbench .taAiCandidateBody {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.therapeuticAssessmentWorkbench .taAiCandidateBody p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #1f332c;
+}
+.therapeuticAssessmentWorkbench .taVersionCard {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #dfe7e1;
+  background: #fafcfa;
+  display: grid;
+  gap: 10px;
+}
+
+/* Admin-18: Assessment Quality Supervision Workbench */
+.qualityWorkbench .productionGatePanel {
+  margin-bottom: 0;
+}
+.qualityWorkbench .qualityReadinessRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #4f5f58;
+}
+.qualityWorkbench .qualityProgressTrack {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e9efeb;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.qualityWorkbench .qualityProgressFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2f6d57;
+  transition: width 0.2s ease;
+}
+[data-web-ui] .qualityWorkbench button.productionGateCheck {
+  display: grid;
+  gap: 6px;
+  align-content: space-between;
+  justify-items: start;
+  width: 100%;
+  height: auto;
+  min-height: 92px;
+  padding: 14px 16px;
+  border: 1px solid #e7d4cb;
+  border-radius: 10px;
+  background: #fff9f6;
+  color: #1e352d;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-web-ui] .qualityWorkbench button.productionGateCheck:hover {
+  border-color: #c79a89;
+  background: #fff3ed;
+}
+[data-web-ui] .qualityWorkbench button.productionGateCheck.isPassed {
+  border-color: #bfd7ca;
+  background: #f2f8f4;
+}
+[data-web-ui] .qualityWorkbench button.productionGateCheck.isPassed:hover {
+  border-color: #8bb5a0;
+  background: #e8f3ec;
+}
+[data-web-ui] .qualityWorkbench button.productionGateCheck.isExpanded {
+  border-color: #245f4c;
+  box-shadow: inset 0 0 0 1px #245f4c;
+}
+.qualityWorkbench .productionGateCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.qualityWorkbench .productionGateCardCue {
+  font-size: 12px;
+  color: #53665e;
+}
+.qualityWorkbench .productionGateDrawer {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: #f8faf8;
+  border: 1px solid #d9e4dd;
+  display: grid;
+  gap: 12px;
+}
+.qualityWorkbench .productionGateDrawerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.qualityWorkbench .productionGateDrawerHeader h3 {
+  margin: 0;
+  font-size: 15.5px;
+  color: #1c352d;
+}
+.qualityWorkbench .productionGateMissingList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.qualityWorkbench .productionGateMissingItem {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e4ebe6;
+}
+.qualityWorkbench .productionGateMissingIndex {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #fdf3e6;
+  color: #8b5416;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.qualityWorkbench .productionGateMissingBody {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.qualityWorkbench .productionGateMissingBody strong {
+  font-size: 13.5px;
+  color: #1f332c;
+}
+.qualityWorkbench .productionGateMissingBody p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #55665f;
+}
+.qualityWorkbench .qualityList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.qualityWorkbench .qualityDetailHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.qualityWorkbench .qualityImpactGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.qualityWorkbench .qualityImpactSummary {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #f6f9f7;
+  border: 1px solid #e1eae4;
+  font-size: 13px;
+}
+.qualityWorkbench .qualityReadonlyDims {
+  display: grid;
+  gap: 8px;
+}
+.qualityWorkbench .qualityReadonlyDimRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f8faf8;
+  border: 1px solid #e5ece7;
+  font-size: 13px;
+}
+@media (max-width: 1040px) {
+  [data-web-ui] .therapeuticAssessmentWorkbench .taSplitLayout {
+    grid-template-columns: 1fr;
+  }
+  .therapeuticAssessmentWorkbench .taHealthGrid,
+  .therapeuticAssessmentWorkbench .taFilterRow,
+  .therapeuticAssessmentWorkbench .taDraftSplit,
+  .qualityWorkbench .qualityImpactGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 700px) {
+  .researchAnalysisWorkbench .wbAnalysisKpis,
+  [data-web-ui] .therapeuticAssessmentWorkbench .metricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wbInspector { padding: 18px; }
+  .wbInspector .sectionHeader { top: -18px; }
+  .wbFloatingToast { top: 12px; right: 16px; }
+  .qualityWorkbench .productionGateMissingItem {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+}
