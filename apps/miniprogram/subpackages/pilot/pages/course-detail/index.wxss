@@ -1,4 +1,4 @@
-/* 课程详情（subpackages/pilot）：全量 >= 26rpx、淡灰 AI 合成尾注、三档圆角与未开售静默态。 */
+/* 课程详情（subpackages/pilot）：博物学课程手账、青瓷印章题头、暖米纸虚线小节卡、淡灰 AI 合成尾注与未开售静默态。 */
 .course-detail-page {
   display: flex;
   flex-direction: column;
@@ -12,26 +12,12 @@
 }
 
 .course-head {
-  display: flex;
-  align-items: center;
-  gap: var(--p3-stack);
+  padding: 32rpx;
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .course-head__text {
-  display: flex;
-  flex: 1 0 0;
-  flex-direction: column;
   gap: 8rpx;
-  min-width: 0;
-}
-
-.course-head__art {
-  flex: 0 0 auto;
-  width: 144rpx;
-  height: 144rpx;
-  opacity: 0.72;
-  mix-blend-mode: multiply;
-  pointer-events: none;
 }
 
 .course-section {
@@ -41,57 +27,42 @@
 }
 
 .course-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-  padding: 32rpx 36rpx;
-  border-radius: var(--p3-radius-sheet);
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 32rpx 34rpx;
 }
 
 .course-panel--soft {
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
+  border-color: var(--p3-journal-celadon-border);
 }
 
 .course-panel--warm {
-  background: var(--p3-warm-soft);
-}
-
-.course-panel__label {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  font-weight: 500;
-}
-
-.course-panel__label--warm {
-  color: var(--p3-warm-ink);
+  background: var(--p3-journal-sheet);
+  border-color: var(--p3-journal-clay-border);
 }
 
 .course-panel__line {
   color: var(--p3-ink);
   font-size: 28rpx;
-  line-height: 44rpx;
+  line-height: 46rpx;
+}
+
+.course-myth-group {
+  gap: 0;
+  padding: 8rpx 32rpx;
 }
 
 .course-myth {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  align-items: flex-start;
+  gap: 10rpx;
   padding: 28rpx 0;
 }
 
 .course-myth--divided {
-  border-bottom: 2rpx solid var(--p3-hairline);
-}
-
-.course-myth__label {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-}
-
-.course-myth__label--warm {
-  color: var(--p3-warm-ink);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .course-myth__text {
@@ -120,14 +91,14 @@
   min-height: 112rpx;
   padding: 30rpx 34rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule);
 }
 
 .course-option--active {
   min-height: 114rpx;
   padding: 31rpx 35rpx;
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
   box-shadow: inset 0 0 0 3rpx var(--p3-primary);
 }
 
@@ -157,6 +128,10 @@
   gap: 8rpx;
 }
 
+.course-relation {
+  padding: 6rpx 32rpx;
+}
+
 .course-row-button {
   display: block;
   width: 100%;
@@ -165,24 +140,20 @@
 }
 
 .course-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-  padding: 32rpx 36rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
+  gap: 16rpx;
+  padding: 32rpx 34rpx;
 }
 
 .course-spine {
   display: flex;
   flex-direction: column;
+  gap: 24rpx;
 }
 
 .course-spine__item {
   display: flex;
   align-items: stretch;
-  gap: 28rpx;
+  gap: 20rpx;
 }
 
 .course-spine__rail {
@@ -190,7 +161,8 @@
   flex-direction: column;
   align-items: center;
   gap: 8rpx;
-  width: 32rpx;
+  width: 28rpx;
+  padding-top: 28rpx;
   flex: 0 0 auto;
 }
 
@@ -217,15 +189,14 @@
 
 .course-spine__main {
   flex: 1 0 0;
+  width: auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
   gap: 20rpx;
-  padding-bottom: 48rpx;
+  padding: 28rpx 30rpx;
 }
 
 .course-spine__main--last {
-  padding-bottom: 8rpx;
+  margin-bottom: 0;
 }
 
 .course-spine__kicker {
@@ -266,10 +237,10 @@
   display: flex;
   flex-direction: column;
   gap: 10rpx;
-  padding: 28rpx 32rpx;
+  padding: 26rpx 28rpx;
   border-radius: var(--p3-radius-control);
-  border: 2rpx solid var(--p3-hairline);
-  background: var(--p3-surface);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  background: var(--p3-journal-paper);
 }
 
 .course-video__note-head {
@@ -349,9 +320,10 @@
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-soft);
+  padding: 26rpx 28rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
 }
 
 .course-practice-note__label {

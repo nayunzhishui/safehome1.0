@@ -1,9 +1,10 @@
-<view class="boundary-card">
+<view class="journal-slip boundary-card">
   <view class="p3-boundary">
     <view class="p3-boundary__rule" aria-hidden="true"></view>
     <text class="p3-boundary__title">使用前的小约定</text>
     <text class="p3-meta">{{text}}</text>
   </view>
+  <view class="journal-slip__divider" aria-hidden="true"></view>
   <block wx:if="{{!consented}}">
     <button
       class="p3-btn p3-btn--primary"

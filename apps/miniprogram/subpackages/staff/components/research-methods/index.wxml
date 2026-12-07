@@ -1,4 +1,4 @@
-<view class="rm-card" aria-label="研究方法登记与结构自检">
+<view class="journal-slip rm-card" aria-label="研究方法登记与结构自检">
   <view class="rm-card__head">
     <view class="rm-card__titles">
       <text class="rm-card__kicker">研究方法</text>
@@ -26,6 +26,8 @@
     </view>
 
     <text class="p3-meta">冻结前未读取任何真实结局数据，确认性主分析保持安全锁定。</text>
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
 
     <view class="rm-actions">
       <button wx:if="{{owner}}" class="p3-chip" bindtap="sync" disabled="{{!!busy}}">{{busy === 'sync' ? '正在同步…' : '同步登记版本'}}</button>

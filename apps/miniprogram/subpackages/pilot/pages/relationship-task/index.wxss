@@ -1,4 +1,4 @@
-/* 关系探索任务（subpackages/pilot）：Canvas 2D 互动绘画、四色手账画笔、情境句子补全。 */
+/* 关系探索任务（subpackages/pilot）：博物学手账速写画板、Canvas 2D、四色手账墨笔、虚线分隔与横格画外音。 */
 .task-page {
   display: flex;
   flex-direction: column;
@@ -8,13 +8,8 @@
 }
 
 .task-gate {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
 }
 
 .task-gate__kicker {
@@ -30,11 +25,15 @@
   gap: var(--p3-tight);
 }
 
-.task-head,
-.task-drawing {
+.task-head {
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
+}
+
+.task-drawing {
+  gap: var(--p3-stack);
+  padding: 32rpx;
 }
 
 .task-head__row {
@@ -63,11 +62,18 @@
   gap: var(--p3-tight);
 }
 
+.task-canvas-frame {
+  padding: 16rpx;
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-paper);
+}
+
 .task-canvas {
   overflow: hidden;
   height: 500rpx;
-  border: 2rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-surface);
 }
 
@@ -77,20 +83,20 @@
   height: 500rpx;
 }
 
-/* 四色温润手账画笔色板（严格采用 CSS 变量令牌，零裸写十六进制色值） */
+/* 四色温润手账墨笔色板（严格采用 CSS 变量令牌，零裸写十六进制色值） */
 .task-palette {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 12rpx 20rpx;
-  border: 1rpx solid var(--p3-hairline);
+  gap: 14rpx;
+  padding: 12rpx 18rpx;
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
+  background: var(--p3-journal-paper);
 }
 
 .task-palette__label {
   flex: 0 0 auto;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
 }
@@ -113,9 +119,9 @@
   min-width: 0;
   min-height: var(--safe-touch, 88rpx);
   padding: 0 10rpx;
-  border: 2rpx solid transparent;
+  border: 2rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-paper);
+  background: var(--p3-journal-sheet);
   color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 38rpx;
@@ -123,17 +129,21 @@
 
 .task-swatch--active {
   border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
 }
 
 .task-swatch__dot {
   flex: 0 0 auto;
-  width: 22rpx;
-  height: 22rpx;
+  width: 24rpx;
+  height: 24rpx;
   border-radius: var(--p3-radius-capsule);
-  box-shadow: inset 0 0 0 2rpx var(--p3-surface);
+  box-shadow: inset 0 0 0 2rpx var(--p3-journal-sheet), 0 0 0 1rpx var(--p3-journal-rule);
+}
+
+.task-swatch--active .task-swatch__dot {
+  box-shadow: inset 0 0 0 2rpx var(--p3-journal-sheet), 0 0 0 2rpx var(--p3-primary);
 }
 
 .task-swatch__dot--celadon {
@@ -141,7 +151,7 @@
 }
 
 .task-swatch__dot--terracotta {
-  background: var(--p3-thermo-high);
+  background: var(--p3-journal-clay-ink);
 }
 
 .task-swatch__dot--ink {
@@ -149,7 +159,7 @@
 }
 
 .task-swatch__dot--warmgray {
-  background: var(--p3-muted);
+  background: var(--p3-journal-ink-soft);
 }
 
 .task-swatch__name {
@@ -178,17 +188,18 @@
   opacity: 0.45;
 }
 
+.task-caption-input {
+  line-height: 56rpx;
+  border-color: var(--p3-journal-rule);
+}
+
 .task-num {
   font-variant-numeric: tabular-nums;
 }
 
 .task-contexts {
-  display: flex;
-  flex-direction: column;
+  gap: 0;
   padding: 0 32rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
 }
 
 .task-context {
@@ -197,7 +208,7 @@
 }
 
 .task-context--divided {
-  border-bottom: 2rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .task-context__toggle {
@@ -241,7 +252,6 @@
 }
 
 .task-submit {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
+  padding: var(--p3-card);
 }

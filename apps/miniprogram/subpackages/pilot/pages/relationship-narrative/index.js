@@ -1,6 +1,7 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createPilotApi } = require("../../services/pilotApi");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
 const ALLOWED_ROLES = ["student", "researcher", "supervisor", "admin"];
@@ -25,6 +26,7 @@ function taskTypeLabel(value) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     loading: true,
     roleBlocked: false,
     errorMessage: "",
@@ -38,7 +40,7 @@ Page({
 
   async onLoad(options = {}) {
     const narrativeId = decodeURIComponent(options.id || "");
-    this.setData({ narrativeId });
+    this.setData({ uiThemeClass: getUiThemeClass(), narrativeId });
     const redirectUrl = narrativeId
       ? `/subpackages/pilot/pages/relationship-narrative/index?id=${encodeURIComponent(narrativeId)}`
       : "/subpackages/pilot/pages/relationship-narrative/index";
@@ -50,6 +52,10 @@ Page({
       return;
     }
     return this.loadNarrative(narrativeId);
+  },
+
+  onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
   },
 
   async loadNarrative(id) {

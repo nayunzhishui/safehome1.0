@@ -3,6 +3,7 @@ const { createPilotApi } = require("../../services/pilotApi");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { reportStatusLabel } = require("../../../../utils/relationshipStatus.generated");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
 const ALLOWED_ROLES = ["student"];
@@ -173,6 +174,7 @@ function createIdempotencyKey(prefix) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     enrollmentId: "",
     canRecord: false,
     loading: true,
@@ -241,6 +243,7 @@ Page({
     });
     const restored = this.draftController.restore();
     this.setData({
+      uiThemeClass: getUiThemeClass(),
       enrollmentId,
       ...(restored ? restored.values : {}),
       saveStatus: restored ? restored.saveStatus : "尚未填写",
@@ -262,6 +265,7 @@ Page({
   },
 
   async onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
     const redirectUrl = this.data.enrollmentId
       ? `/subpackages/pilot/pages/relationship-growth/index?detail=1&enrollment_id=${encodeURIComponent(this.data.enrollmentId)}`
       : "/subpackages/pilot/pages/relationship-growth/index?detail=1";
@@ -430,7 +434,7 @@ Page({
     const top = 10;
     const bottom = height - 20;
     const inset = 12;
-    ctx.strokeStyle = "#e7e1d6";
+    ctx.strokeStyle = "rgb(217, 208, 190)";
     ctx.lineWidth = 1;
     [top, (top + bottom) / 2, bottom].forEach((y) => {
       ctx.beginPath();
@@ -443,7 +447,7 @@ Page({
       x: points.length === 1 ? width / 2 : inset + (index / span) * (width - inset * 2),
       y: bottom - ((value - min) / (max - min || 1)) * (bottom - top),
     }));
-    ctx.strokeStyle = "#23666e";
+    ctx.strokeStyle = "rgb(35, 102, 110)";
     ctx.lineWidth = 2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -456,7 +460,7 @@ Page({
     coordinates.forEach((point) => {
       ctx.beginPath();
       ctx.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
-      ctx.fillStyle = "#fffdf9";
+      ctx.fillStyle = "rgb(251, 248, 241)";
       ctx.fill();
       ctx.stroke();
     });

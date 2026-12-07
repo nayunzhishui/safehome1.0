@@ -1,4 +1,4 @@
-/* 关系探索手记（subpackages/pilot）：状态与起点画像、讨论问题、任务材料、阶段陪伴留言、下一步任务。 */
+/* 关系探索手记（subpackages/pilot）：博物学手账探索手记、青瓷印章摘要卡、横格信纸与虚线分隔。 */
 .narrative-page {
   display: flex;
   flex-direction: column;
@@ -19,23 +19,27 @@
   align-items: stretch;
 }
 
+.narrative-summary {
+  align-self: stretch;
+}
+
+.narrative-summary__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
+  font-size: 36rpx;
+  line-height: 50rpx;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
 .narrative-box {
-  display: flex;
-  flex-direction: column;
   align-self: stretch;
   gap: var(--p3-tight);
   padding: 28rpx 32rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-}
-
-.narrative-box--tight {
-  gap: 8rpx;
 }
 
 .narrative-box--gentle {
-  background: var(--p3-surface-wash);
+  border-color: var(--p3-journal-celadon-border);
 }
 
 .narrative-gate {
@@ -59,7 +63,7 @@
 .narrative-copy {
   color: var(--p3-ink);
   font-size: 30rpx;
-  line-height: 52rpx;
+  line-height: 56rpx;
   overflow-wrap: anywhere;
 }
 
@@ -76,7 +80,7 @@
   flex-direction: column;
   gap: var(--p3-tight);
   padding: 36rpx;
-  border: 1rpx solid var(--p3-celadon-ring);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
 }

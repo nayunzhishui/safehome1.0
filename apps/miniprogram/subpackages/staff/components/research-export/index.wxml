@@ -1,8 +1,10 @@
-<view class="research-export" aria-label="脱敏研究数据导出">
+<view class="journal-slip research-export" aria-label="脱敏研究数据导出">
   <view class="research-export__head">
     <text class="p3-item-title">脱敏数据导出</text>
     <text class="p3-meta">生成脱敏 CSV 表格后可转发到微信文件传输助手在电脑端分析。每次导出均记录用途并写入审计日志，发出后本机临时文件将自动清理。</text>
   </view>
+
+  <view class="journal-slip__divider" aria-hidden="true"></view>
 
   <block wx:for="{{groups}}" wx:for-item="group" wx:key="title">
     <text class="p3-section-label">{{group.title}}</text>
@@ -57,6 +59,8 @@
     </view>
   </picker>
 
+  <view class="journal-slip__divider" aria-hidden="true"></view>
+
   <view class="research-export__block">
     <text class="p3-section-label">单次导出上限</text>
     <view class="research-export__chips">
@@ -69,6 +73,8 @@
       >{{item}} {{typeInfo.unit || '行'}}</button>
     </view>
   </view>
+
+  <view class="journal-slip__divider" aria-hidden="true"></view>
 
   <!-- 对齐 Web Admin-21 与 P7-03：必填伦理与研究用途说明 -->
   <view class="p3-field research-export__purpose">

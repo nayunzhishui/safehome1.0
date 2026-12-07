@@ -29,7 +29,7 @@
 
   <text wx:if="{{error}}" class="staff-accounts__error" role="alert">{{error}}</text>
 
-  <view wx:if="{{items.length}}" class="p3-group staff-accounts__list">
+  <view wx:if="{{items.length}}" class="journal-slip staff-accounts__list">
     <view wx:for="{{items}}" wx:key="id" class="staff-accounts__row">
       <view class="staff-accounts__row-head">
         <text class="staff-accounts__name">{{item.displayName}}</text>
@@ -55,7 +55,7 @@
     </view>
   </view>
 
-  <view wx:elif="{{!loading && !error}}" class="p3-group staff-accounts__empty">
+  <view wx:elif="{{!loading && !error}}" class="journal-slip staff-accounts__empty">
     <text class="p3-meta">当前条件下没有找到账号记录。</text>
   </view>
 

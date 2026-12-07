@@ -1,4 +1,4 @@
-/* 阶段性报告（subpackages/pilot）：报告头与三段进度、核对卡、一张纸正文、Canvas 2D 长图导出。 */
+/* 阶段性报告（subpackages/pilot）：博物学手账观察册页、青瓷印章摘要卡、虚线分节与横格信纸正文。 */
 .report-page {
   display: flex;
   flex-direction: column;
@@ -76,10 +76,7 @@
 }
 
 .report-excerpt {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  padding-top: 8rpx;
+  align-items: center;
 }
 
 .report-body {
@@ -90,17 +87,23 @@
   overflow-wrap: anywhere;
 }
 
+.report-body--ruled {
+  line-height: 56rpx;
+}
+
 .report-body--muted {
   color: var(--p3-muted);
 }
 
+.report-narrative-sheet {
+  padding: 20rpx 24rpx;
+  border-radius: var(--p3-radius-control);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
 .report-paper {
-  display: flex;
-  flex-direction: column;
+  gap: 0;
   padding: 8rpx var(--p3-card);
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
 }
 
 .report-paper--padded {
@@ -115,7 +118,7 @@
 }
 
 .report-section + .report-section {
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .report-bar {
@@ -184,7 +187,7 @@
 
 .report-hypothesis + .report-hypothesis {
   padding-top: 24rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .report-export {

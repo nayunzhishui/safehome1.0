@@ -3,6 +3,7 @@ const { createPilotApi } = require("../../services/pilotApi");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
 const { reportStatusLabel } = require("../../../../utils/relationshipStatus.generated");
 const { wrapText, drawAndExportLongImage } = require("../../../../utils/longImage");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
 const ALLOWED_ROLES = ["student", "researcher", "supervisor", "admin"];
@@ -58,6 +59,7 @@ function mechanismCards(report, feedbackRows) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     id: "",
     loading: true,
     roleBlocked: false,
@@ -81,7 +83,7 @@ Page({
 
   async onLoad(options = {}) {
     const id = decodeURIComponent(options.id || "");
-    this.setData({ id });
+    this.setData({ uiThemeClass: getUiThemeClass(), id });
     const redirectUrl = id
       ? `/subpackages/pilot/pages/relationship-report/index?id=${encodeURIComponent(id)}`
       : "/subpackages/pilot/pages/relationship-report/index";
@@ -93,6 +95,10 @@ Page({
       return;
     }
     return this.loadReport();
+  },
+
+  onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
   },
 
   async loadReport() {

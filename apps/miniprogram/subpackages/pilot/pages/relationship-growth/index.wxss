@@ -1,7 +1,14 @@
-/* 关系探索成长记录（subpackages/pilot）：三格摘要、吸顶四段切换、单行横向指标胶囊与 Canvas 2D 折线图。 */
+/* 关系探索成长记录（subpackages/pilot）：博物学手账成长册页、暖米纸发丝线摘要条、四段切换与 Canvas 2D 折线图。 */
 .growth-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-stack);
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.growth-folio {
+  margin-bottom: 8rpx;
 }
 
 .growth-content {
@@ -11,21 +18,23 @@
 }
 
 .growth-summary {
-  display: flex;
-  gap: var(--p3-tight);
-  padding: 28rpx 16rpx;
-  border: 1rpx solid var(--p3-hairline);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rpx;
+  overflow: hidden;
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
+  background: var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .growth-summary-item {
   display: flex;
-  flex: 1 0 0;
   flex-direction: column;
   gap: 4rpx;
   min-width: 0;
-  padding: 24rpx 20rpx;
+  padding: 28rpx 22rpx;
+  background: var(--p3-journal-sheet);
 }
 
 .growth-summary-value {
@@ -48,7 +57,8 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--p3-paper);
+  padding: 8rpx 0;
+  background: var(--p3-journal-paper);
 }
 
 .section-nav__item {
@@ -61,13 +71,8 @@
 }
 
 .growth-card {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
 }
 
 .growth-gate__kicker {
@@ -195,16 +200,19 @@
   gap: 8rpx;
   padding: 28rpx 32rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
+  background: var(--p3-journal-paper);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .growth-source--researcher {
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .growth-source--plain {
   padding: 0;
   background: transparent;
+  border: none;
 }
 
 .growth-source__label {
@@ -229,7 +237,7 @@
   flex-direction: column;
   gap: 4rpx;
   padding-top: 16rpx;
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .growth-disclosure {

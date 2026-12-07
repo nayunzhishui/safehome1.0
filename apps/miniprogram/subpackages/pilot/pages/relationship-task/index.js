@@ -2,37 +2,38 @@
 const { captureAuthSession, getAuthUser, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { createPilotApi } = require("../../services/pilotApi");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
 const ALLOWED_ROLES = ["student", "admin"];
 const CONTEXTS = ["表白", "争吵", "冷战", "靠近", "边界表达", "被拒绝", "真实表达"];
 const DRAFT_VERSION = 2;
 
-// 4 色温润手账画笔色板（画笔十六进制色值仅存于 JS Canvas 绘图上下文）
+// 4 色温润手账画笔色板（采用标准 RGB 字符串供 Canvas 2D 绘图上下文使用，零裸写十六进制）
 const BRUSH_COLORS = [
-  { key: "celadon", label: "青瓷", hex: "#23666E" },
-  { key: "terracotta", label: "赤陶", hex: "#B85D43" },
-  { key: "ink", label: "墨青", hex: "#24343B" },
-  { key: "warmgray", label: "暖灰", hex: "#6D7775" },
+  { key: "celadon", label: "青瓷", color: "rgb(35, 102, 110)" },
+  { key: "terracotta", label: "赤陶", color: "rgb(184, 93, 67)" },
+  { key: "ink", label: "墨青", color: "rgb(36, 52, 59)" },
+  { key: "warmgray", label: "暖灰", color: "rgb(109, 119, 117)" },
 ];
 const DEFAULT_BRUSH = BRUSH_COLORS[0];
 
-function brushHexByKey(key) {
+function brushColorByKey(key) {
   const matched = BRUSH_COLORS.find((item) => item.key === key);
-  return matched ? matched.hex : DEFAULT_BRUSH.hex;
+  return matched ? matched.color : DEFAULT_BRUSH.color;
 }
 
 function normalizeStrokes(rawStrokes = [], rawColors = []) {
   return (rawStrokes || []).map((stroke, index) => {
     if (Array.isArray(stroke)) {
       return {
-        color: rawColors[index] || DEFAULT_BRUSH.hex,
+        color: rawColors[index] || DEFAULT_BRUSH.color,
         points: stroke.map((point) => ({ x: Number(point.x) || 0, y: Number(point.y) || 0 })),
       };
     }
     const points = Array.isArray(stroke && stroke.points) ? stroke.points : [];
     return {
-      color: (stroke && stroke.color) || rawColors[index] || DEFAULT_BRUSH.hex,
+      color: (stroke && stroke.color) || rawColors[index] || DEFAULT_BRUSH.color,
       points: points.map((point) => ({ x: Number(point.x) || 0, y: Number(point.y) || 0 })),
     };
   }).filter((item) => item.points.length >= 2);
@@ -40,7 +41,7 @@ function normalizeStrokes(rawStrokes = [], rawColors = []) {
 
 function cloneStrokes(strokes) {
   return (strokes || []).map((stroke) => ({
-    color: stroke.color || DEFAULT_BRUSH.hex,
+    color: stroke.color || DEFAULT_BRUSH.color,
     points: (stroke.points || []).map((point) => ({ x: point.x, y: point.y })),
   }));
 }
@@ -85,6 +86,7 @@ Page({
     });
   },
   data: {
+    uiThemeClass: getUiThemeClass(),
     roleBlocked: false,
     serviceReady: false,
     enrollmentId: "",
@@ -119,6 +121,7 @@ Page({
 
   async onLoad(options = {}) {
     this._entryOptions = options || {};
+    this.setData({ uiThemeClass: getUiThemeClass() });
     const user = getAuthUser();
     const showcase = await api.getShowcaseAccess().catch(() => ({ enabled: false }));
     if (!showcase.enabled && user && !ALLOWED_ROLES.includes(user.role)) {
@@ -163,6 +166,7 @@ Page({
 
   onShow() {
     this._hidden = false;
+    this.setData({ uiThemeClass: getUiThemeClass() });
     if (this._formSession && !isCurrentAuthSession(this._formSession)) {
       if (this.draftTimer) clearTimeout(this.draftTimer);
       this.draftTimer = null;
@@ -370,7 +374,7 @@ Page({
       if (!point) return;
       this.strokeSnapshot = cloneStrokes(this.strokes);
       this.currentStroke = {
-        color: brushHexByKey(this.data.activeBrushKey),
+        color: brushColorByKey(this.data.activeBrushKey),
         points: [point],
       };
     };
@@ -441,7 +445,7 @@ Page({
     this.strokes.forEach((stroke) => {
       const points = stroke && stroke.points;
       if (!points || points.length < 2) return;
-      ctx.strokeStyle = stroke.color || DEFAULT_BRUSH.hex;
+      ctx.strokeStyle = stroke.color || DEFAULT_BRUSH.color;
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
       points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
@@ -474,7 +478,6 @@ Page({
       content: "当前画布上的全部笔画都会被清除；清空后仍可点“撤销”找回。",
       confirmText: "确认清空",
       cancelText: "先保留",
-      confirmColor: "#8A2F2A",
       success: (result) => {
         if (!result.confirm) return;
         this.history.push(cloneStrokes(this.strokes));

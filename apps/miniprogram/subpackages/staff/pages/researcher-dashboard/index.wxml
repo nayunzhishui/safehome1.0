@@ -11,8 +11,12 @@
   </view>
 </template>
 
-<view class="p3-page rd-page" role="main" aria-label="研究者与督导工作台">
+<view class="p3-page rd-page {{uiThemeClass}}" role="main" aria-label="研究者与督导工作台">
   <view class="rd-head">
+    <view class="journal-folio-bar" aria-label="研究与督导工作台">
+      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+      <text class="journal-folio-bar__text">研究与督导工作台</text>
+    </view>
     <view class="rd-sync-row" bindtap="refreshActiveWorkspace" role="button" aria-label="刷新当前工作区">
       <view class="rd-sync-copy">
         <text class="rd-sync-label">最近同步</text>
@@ -86,6 +90,8 @@
             <text class="rd-detail-line rd-detail-line--muted {{workItem.overdue ? 'rd-detail-line--overdue' : ''}}">负责人：{{workItem.assigneeText}} / 截止：{{workItem.dueText}}</text>
             <text wx:if="{{workItem.id}}" class="rd-mono">工单编号：{{workItem.id}}</text>
           </view>
+
+          <view class="journal-slip__divider" aria-hidden="true"></view>
 
           <view class="rd-chip-wrap">
             <button wx:if="{{workItem.canClaim}}" class="p3-chip p3-chip--selected" data-action="claim" bindtap="runWorkItemAction" disabled="{{workItemBusy}}">领取待办</button>
@@ -216,17 +222,17 @@
 
     <!-- 分屏 B：待办列表总览 -->
     <block wx:else>
-      <!-- 严格上标签、下等宽数字 KPI -->
-      <view class="rd-kpi-grid" aria-label="待办概况">
-        <view class="rd-kpi-cell">
+      <!-- 暖米纸发丝线 KPI 台账条：严格上标签、下等宽数字 -->
+      <view class="rd-kpi-ledger" aria-label="待办概况">
+        <view class="rd-kpi-ledger__cell">
           <text class="rd-kpi-label">待办总量</text>
           <text class="rd-kpi-value">{{pendingTotal}}</text>
         </view>
-        <view class="rd-kpi-cell">
+        <view class="rd-kpi-ledger__cell">
           <text class="rd-kpi-label">优先处理</text>
           <text class="rd-kpi-value {{urgentCount ? 'rd-kpi-value--urgent' : ''}}">{{urgentCount}}</text>
         </view>
-        <view class="rd-kpi-cell">
+        <view class="rd-kpi-ledger__cell">
           <text class="rd-kpi-label">消息失败</text>
           <text class="rd-kpi-value">{{operations.notification_deliveries.failed || 0}}</text>
         </view>
@@ -357,6 +363,8 @@
           <text class="rd-mono">脱敏编号：{{participantDossier.participant.anonymous_id || participantDossier.participant.user_id}}</text>
           <text class="p3-meta">角色：{{participantDossier.participant.role || '参与者'}} / 活动条目 {{participantDossier.summary ? participantDossier.summary.total_records : 0}} 条</text>
         </view>
+
+        <view class="journal-slip__divider" aria-hidden="true"></view>
 
         <view class="rd-chip-wrap" aria-label="参与者快捷操作">
           <button wx:if="{{canInvite}}" class="p3-chip {{dossierComposer === 'invite' ? 'p3-chip--selected' : ''}}" data-composer="invite" bindtap="toggleDossierComposer">发送量表</button>
@@ -578,8 +586,8 @@
         </view>
         <block wx:else>
           <text class="rd-detail-line">{{groupInsights.summaryText}}</text>
-          <view class="rd-kpi-grid">
-            <view wx:for="{{groupInsights.headline}}" wx:key="key" class="rd-kpi-cell rd-kpi-cell--paper">
+          <view class="rd-kpi-ledger">
+            <view wx:for="{{groupInsights.headline}}" wx:key="key" class="rd-kpi-ledger__cell rd-kpi-ledger__cell--paper">
               <text class="rd-kpi-label">{{item.label}}</text>
               <text class="rd-kpi-value">{{item.value}}<text class="rd-kpi-unit">{{item.unit}}</text></text>
             </view>
@@ -622,8 +630,8 @@
 
           <view class="rd-subblock">
             <text class="rd-label">情绪共现网络指标</text>
-            <view class="rd-kpi-grid rd-kpi-grid--two">
-              <view wx:for="{{groupInsights.networkMetrics}}" wx:key="key" class="rd-kpi-cell rd-kpi-cell--paper">
+            <view class="rd-kpi-ledger rd-kpi-ledger--two">
+              <view wx:for="{{groupInsights.networkMetrics}}" wx:key="key" class="rd-kpi-ledger__cell rd-kpi-ledger__cell--paper">
                 <text class="rd-kpi-label">{{item.label}}</text>
                 <text class="rd-kpi-value">{{item.value}}</text>
                 <text class="p3-meta">{{item.hint}}</text>
@@ -830,6 +838,7 @@
         <block wx:if="{{selected}}">
           <view class="rd-card">
             <text class="p3-item-title">试点参与者档案</text>
+            <view class="journal-slip__divider" aria-hidden="true"></view>
             <text class="rd-detail-line">参与者：{{selected.nickname || '匿名参与者'}}</text>
             <text class="rd-mono">编号：{{selected.user_id}}</text>
             <text class="p3-meta">参与状态：{{selected.statusText}} / 复核进度：{{selected.reviewStatusText}}</text>
@@ -1004,12 +1013,12 @@
             <text class="p3-notice__title">当前环境处于付费服务静默保护状态</text>
             <text class="p3-notice__body">服务端保持 COMMERCE_ENABLED = 0 静默保护（接口 200 正常返回、零报错），体验与试点阶段全量未定价、未开放下单与扣款，所有退款及建单开关保持安全锁闭。</text>
           </view>
-          <view class="rd-kpi-grid rd-kpi-grid--two">
-            <view class="rd-kpi-cell rd-kpi-cell--paper">
+          <view class="rd-kpi-ledger rd-kpi-ledger--two">
+            <view class="rd-kpi-ledger__cell rd-kpi-ledger__cell--paper">
               <text class="rd-kpi-label">用户端下单入口</text>
               <text class="rd-line-lead">已关闭（禁售锁生效）</text>
             </view>
-            <view class="rd-kpi-cell rd-kpi-cell--paper">
+            <view class="rd-kpi-ledger__cell rd-kpi-ledger__cell--paper">
               <text class="rd-kpi-label">方案定价状态</text>
               <text class="rd-line-lead">未定价（全量禁售）</text>
             </view>

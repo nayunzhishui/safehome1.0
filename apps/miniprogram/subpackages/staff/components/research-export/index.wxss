@@ -1,4 +1,4 @@
-/* 脱敏数据导出：含必填伦理与研究用途说明、等宽上限数字与青瓷米纸控件 */
+/* 脱敏数据导出：暖米纸手账便笺质感、必填伦理与研究用途说明、等宽上限数字 */
 :host {
   display: block;
 }
@@ -13,6 +13,7 @@
 
 .research-export {
   gap: var(--p3-stack);
+  padding: var(--p3-card);
 }
 
 .research-export__chips {
@@ -33,8 +34,8 @@
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .research-export__picker-text {
@@ -47,9 +48,9 @@
 
 .research-export__purpose {
   padding: 28rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-paper);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .research-export__purpose-head {

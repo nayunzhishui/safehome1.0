@@ -1,10 +1,17 @@
-<view class="p3-page narrative-page" role="main" aria-label="关系探索手记">
+<view class="p3-page narrative-page {{uiThemeClass}}" role="main" aria-label="关系探索手记">
+  <view class="journal-folio-bar" aria-label="关系探索手记">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">关系探索手记</text>
+  </view>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取关系探索手记" />
 
-  <view wx:elif="{{roleBlocked}}" class="narrative-box narrative-gate" role="region" aria-label="试点访问范围说明">
+  <view wx:elif="{{roleBlocked}}" class="journal-slip narrative-gate" role="region" aria-label="试点访问范围说明">
     <text class="narrative-gate__kicker">试点范围说明</text>
     <text class="p3-item-title">仅向学生试点账号开放</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <text class="narrative-copy narrative-copy--muted">关系探索手记仅向参与校园关系试点的学生账号及授权协作人员开放，家长或访客账号暂不进入该页面。</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="narrative-gate__actions">
       <button class="p3-btn p3-btn--primary" bindtap="returnToPrevious">返回上一页</button>
       <button class="p3-btn p3-btn--secondary" bindtap="goHome">回到此刻首页</button>
@@ -16,38 +23,44 @@
   <block wx:else>
     <view class="narrative-start">
       <status-pill label="{{isConfirmed ? '阶段已确认（可共同修订）' : '整理草稿（尚未发送）'}}" tone="{{isConfirmed ? 'success' : 'neutral'}}" />
-      <view class="narrative-box narrative-box--tight">
-        <text class="p3-meta">起点画像</text>
-        <text class="p3-item-title">{{narrative.draft.starting_profile.profile_name}}</text>
+      <view class="journal-action-plate narrative-summary">
+        <view class="journal-action-plate__copy">
+          <text class="p3-meta">起点画像</text>
+          <text class="narrative-summary__title">{{narrative.draft.starting_profile.profile_name}}</text>
+        </view>
+        <journal-stamp text="阶段记" size="sm" tone="celadon" />
       </view>
     </view>
 
     <view wx:if="{{narrative.draft.selected_assessment_questions.length}}" class="narrative-section">
       <p3-section-header title="一起讨论的问题" />
-      <view class="narrative-box">
+      <view class="journal-slip journal-ruled-surface narrative-box">
         <text wx:for="{{narrative.draft.selected_assessment_questions}}" wx:key="*this" class="narrative-copy narrative-num">{{index + 1}}. {{item}}</text>
       </view>
     </view>
 
     <view wx:if="{{taskRows.length}}" class="narrative-section">
       <p3-section-header title="线上任务材料" />
-      <view class="narrative-box">
+      <view class="journal-slip journal-ruled-surface narrative-box">
         <text wx:for="{{taskRows}}" wx:key="rowKey" class="narrative-copy">{{item.taskTypeLabel}}：{{item.detailText}}</text>
       </view>
     </view>
 
-    <view wx:if="{{companionNotes.length}}" class="narrative-section">
-      <p3-section-header title="阶段陪伴留言" subtitle="{{isResearcherView ? '供阶段回顾与温和交流参考' : '可以结合你的真实体验一起修订'}}" />
-      <view class="narrative-box narrative-box--gentle">
-        <text wx:for="{{companionNotes}}" wx:key="*this" class="narrative-copy">{{item}}</text>
+    <block wx:if="{{companionNotes.length}}">
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+      <view class="narrative-section">
+        <p3-section-header title="阶段陪伴留言" subtitle="{{isResearcherView ? '供阶段回顾与温和交流参考' : '可以结合你的真实体验一起修订'}}" />
+        <view class="journal-slip journal-ruled-surface narrative-box narrative-box--gentle">
+          <text wx:for="{{companionNotes}}" wx:key="*this" class="narrative-copy">{{item}}</text>
+        </view>
       </view>
-    </view>
+    </block>
 
     <view class="narrative-next">
       <p3-stage-header level="2" title="下一步项目任务" />
       <text class="narrative-copy">{{narrative.draft.next_project_task}}</text>
     </view>
 
-    <text class="p3-footnote">{{narrative.draft.boundary_notice}}</text>
+    <text class="journal-colophon">{{narrative.draft.boundary_notice}}</text>
   </block>
 </view>

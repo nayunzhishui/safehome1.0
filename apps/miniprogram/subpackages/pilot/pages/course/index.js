@@ -1,5 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createPilotApi } = require("../../services/pilotApi");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
 
@@ -17,12 +18,14 @@ function formatCourse(course) {
     lessonCount: course.section_count || 1,
   };
   formatted.sizeText = sizeText(formatted);
+  formatted.stampText = `${formatted.lessonCount}小节`;
   formatted.metaText = `${formatted.category} / ${formatted.sizeText}`;
   return formatted;
 }
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     activeCategory: "全部",
     categories: ["全部"],
     courses: [],
@@ -34,7 +37,12 @@ Page({
   },
 
   onLoad() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
     this.loadCourses();
+  },
+
+  onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
   },
 
   async loadCourses() {

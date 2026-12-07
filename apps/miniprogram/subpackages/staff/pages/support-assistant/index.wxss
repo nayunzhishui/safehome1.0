@@ -1,4 +1,4 @@
-/* 把眼前的事理一理（支持性问答）：温和手账风、未同意前收拢提问区、快捷胶囊 + 真人老师轻出口 */
+/* 把眼前的事理一理（支持性问答）：博物学手账整理册页、暖米纸便笺框、虚线分隔与真人轻出口 */
 .assistant-page {
   display: flex;
   flex-direction: column;
@@ -13,13 +13,6 @@
   gap: 12rpx;
 }
 
-.assistant-head__kicker {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  font-weight: 500;
-}
-
 .assistant-head__summary {
   color: var(--p3-muted);
   font-size: 30rpx;
@@ -27,9 +20,8 @@
 }
 
 .assistant-closed {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
+  padding: var(--p3-card);
 }
 
 .assistant-closed__actions {
@@ -39,8 +31,6 @@
 }
 
 .assistant-prompts {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-tight);
 }
 
@@ -57,13 +47,8 @@
 }
 
 .assistant-conversation {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
 }
 
 .assistant-human-exit {
@@ -75,8 +60,9 @@
   min-height: 112rpx;
   padding: 26rpx 28rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
   text-align: left;
 }
 
@@ -85,8 +71,8 @@
   width: 64rpx;
   height: 64rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   display: flex;
   align-items: center;
   justify-content: center;

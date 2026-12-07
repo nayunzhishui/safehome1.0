@@ -1,4 +1,8 @@
-<view wx:if="{{!serviceReady}}" class="p3-page supervision-page" role="main" aria-label="人工支持知情说明">
+<view wx:if="{{!serviceReady}}" class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持知情说明">
+  <view class="journal-folio-bar" aria-label="人工支持留言">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">人工支持留言</text>
+  </view>
   <view wx:if="{{isStaff}}" class="supervision-staff-bar">
     <view class="supervision-staff-bar__copy">
       <text class="supervision-staff-bar__title">督导与管理员快捷入口</text>
@@ -17,7 +21,12 @@
 </view>
 
 <block wx:if="{{serviceReady}}">
-  <view class="p3-page supervision-page" role="main" aria-label="人工支持申请">
+  <view class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持申请">
+    <view class="journal-folio-bar" aria-label="人工支持留言">
+      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+      <text class="journal-folio-bar__text">人工支持留言</text>
+    </view>
+
     <view wx:if="{{isStaff}}" class="supervision-staff-bar" role="region" aria-label="督导待办快捷入口">
       <view class="supervision-staff-bar__copy">
         <text class="supervision-staff-bar__title">督导与研究视角</text>
@@ -27,10 +36,12 @@
     </view>
 
     <view class="supervision-boundary">
-      <view class="p3-notice p3-notice--warm" role="note">
-        <text class="p3-notice__title">先和你对齐一个小约定</text>
-        <text class="p3-notice__body">这里由项目支持老师阅读并补充建议，通常在 5 个工作日内回复。这里不是心理咨询，也无法提供实时危机处置。</text>
+      <view class="journal-slip supervision-agreement" role="note">
+        <text class="supervision-agreement__title">先和你对齐一个小约定</text>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
+        <text class="supervision-agreement__body">这里由项目支持老师阅读并补充建议，通常在 5 个工作日内回复。这里不是心理咨询，也无法提供实时危机处置。</text>
       </view>
+      <!-- 危机紧急安全指引：严格保持纯净高对比，零水彩与印章装饰 -->
       <view class="supervision-risk-box" role="alert">
         <view class="supervision-risk-box__head">
           <p3-icon name="alert" size="24" tone="risk" />
@@ -41,7 +52,7 @@
       </view>
     </view>
 
-    <view class="supervision-form">
+    <view class="journal-slip supervision-form">
       <view class="supervision-sources" role="radiogroup" aria-label="选择想附上的近期记录">
         <text class="p3-field__label">想附上哪一条最近的记录（可选）</text>
         <text wx:if="{{loadingSources}}" class="p3-meta" aria-live="polite">正在读取近期可附上的记录…</text>
@@ -72,12 +83,14 @@
         </button>
       </view>
 
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+
       <view class="p3-field">
         <text class="p3-field__label">想请老师帮我看看哪一段</text>
         <textarea
           aria-label="想请老师帮我看看哪一段"
           placeholder-class="p3-field__placeholder"
-          class="p3-field__input p3-field__input--multi"
+          class="p3-field__input p3-field__input--multi journal-ruled-surface supervision-letter-input"
           value="{{message}}"
           maxlength="2000"
           placeholder="例如：昨晚陪写作业又急眼了，我想知道下次卡住时可以先试哪个温和的小动作。"
@@ -122,12 +135,14 @@
       <text class="p3-meta" aria-live="polite">{{draftRestored ? '已恢复上次草稿：' : ''}}{{saveStatus}}</text>
       <text wx:if="{{slowSubmitting}}" class="p3-form-message p3-form-message--error">网络响应较慢，草稿仍保存在本机，请稍候片刻不要重复点击。</text>
 
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+
       <button class="p3-btn p3-btn--primary" bindtap="submitSupervision" loading="{{submitting}}" disabled="{{submitting}}">{{submitting ? '正在发送…' : '发给项目支持老师'}}</button>
       <button class="p3-btn p3-btn--secondary" bindtap="goHome">先回到此刻</button>
     </view>
 
     <!-- 仅面向参与者角色展示历史申请与老师回复（对接 GET /api/supervision/mine，避免 staff 403） -->
-    <view wx:if="{{canViewHistory}}" class="supervision-history" role="region" aria-label="我的历史申请与老师回复">
+    <view wx:if="{{canViewHistory}}" class="journal-slip supervision-history" role="region" aria-label="我的历史申请与老师回复">
       <view class="supervision-history__head">
         <view class="supervision-history__titles">
           <text class="p3-item-title">我的历史申请与老师回复</text>
@@ -139,33 +154,39 @@
       </view>
 
       <block wx:if="{{historyExpanded}}">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text wx:if="{{historyLoading}}" class="p3-meta">正在读取你的历史申请…</text>
         <view wx:elif="{{historyError}}" class="supervision-source-error">
           <text class="p3-form-message p3-form-message--error">{{historyError}}</text>
           <button class="p3-btn p3-btn--quiet" bindtap="loadOwnHistory">重新读取历史记录</button>
         </view>
         <view wx:elif="{{historyItems.length}}" class="supervision-history__list">
-          <view wx:for="{{historyItems}}" wx:key="id" class="supervision-history__card">
-            <view class="supervision-history__card-head">
-              <text class="supervision-history__date">{{item.createdText}}</text>
-              <text class="supervision-history__pill supervision-history__pill--{{item.statusTone}}">{{item.statusLabel}}</text>
-            </view>
-            <text wx:if="{{item.source_title}}" class="p3-meta">关联记录：{{item.source_title}}</text>
-            <text class="supervision-history__message">{{item.message}}</text>
-            <view wx:if="{{item.reply_text}}" class="supervision-history__reply">
-              <view class="supervision-history__reply-head">
-                <text class="supervision-history__reply-label">支持老师回复</text>
-                <text wx:if="{{item.repliedText}}" class="supervision-history__date">{{item.repliedText}}</text>
+          <block wx:for="{{historyItems}}" wx:key="id">
+            <view wx:if="{{index > 0}}" class="journal-slip__divider" aria-hidden="true"></view>
+            <view class="supervision-history__card">
+              <view class="supervision-history__card-head">
+                <text class="supervision-history__date">{{item.createdText}}</text>
+                <text class="supervision-history__pill supervision-history__pill--{{item.statusTone}}">{{item.statusLabel}}</text>
               </view>
-              <text class="supervision-history__reply-body">{{item.reply_text}}</text>
+              <text wx:if="{{item.source_title}}" class="p3-meta">关联记录：{{item.source_title}}</text>
+              <text class="supervision-history__message">{{item.message}}</text>
+              <view wx:if="{{item.reply_text}}" class="supervision-history__reply">
+                <view class="supervision-history__reply-head">
+                  <text class="supervision-history__reply-label">支持老师回复</text>
+                  <text wx:if="{{item.repliedText}}" class="supervision-history__date">{{item.repliedText}}</text>
+                </view>
+                <text class="supervision-history__reply-body">{{item.reply_text}}</text>
+              </view>
+              <text wx:else class="p3-meta">老师查阅后会在这里和站内消息中同步回复。</text>
             </view>
-            <text wx:else class="p3-meta">老师查阅后会在这里和站内消息中同步回复。</text>
-          </view>
+          </block>
         </view>
         <view wx:else class="supervision-history__empty">
           <text class="p3-meta">你还没有发过人工支持申请；发给老师后，进展与回复会保留在这里。</text>
         </view>
       </block>
     </view>
+
+    <text class="journal-colophon">心安处人工支持信笺 — 仅用于项目支持老师查阅与沟通</text>
   </view>
 </block>

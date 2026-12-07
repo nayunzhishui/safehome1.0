@@ -1,6 +1,10 @@
-<view class="p3-page assistant-page" role="main" aria-label="把眼前的事理一理">
+<view class="p3-page assistant-page {{uiThemeClass}}" role="main" aria-label="把眼前的事理一理">
+  <view class="journal-folio-bar" aria-label="{{eyebrow}}">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">{{eyebrow}}</text>
+  </view>
+
   <view class="assistant-head">
-    <text class="assistant-head__kicker">{{eyebrow}}</text>
     <text class="p3-serif-title" role="heading" aria-level="1">{{title}}</text>
     <text class="assistant-head__summary">{{subtitle}}</text>
   </view>
@@ -21,12 +25,13 @@
     bind:action="loadStatus"
   />
 
-  <view wx:elif="{{!enabled}}" class="assistant-closed">
+  <view wx:elif="{{!enabled}}" class="journal-slip assistant-closed">
     <page-state
       kind="empty"
       title="温柔整理助手暂未开放"
       description="{{unavailableMessage}}"
     />
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="assistant-closed__actions">
       <button class="p3-btn p3-btn--primary" bindtap="openSupervision" aria-label="前往人工支持，给项目支持老师留言">前往人工支持</button>
       <button class="p3-btn p3-btn--secondary" bindtap="goHome" aria-label="返回此刻首页">返回此刻首页</button>
@@ -44,8 +49,9 @@
 
     <!-- 未勾选同意前不露出灰置输入框；同意后再优雅展开快捷问题与提问区 -->
     <block wx:if="{{consented}}">
-      <view wx:if="{{!messages.length}}" class="assistant-prompts" aria-label="常见困扰快捷填入">
+      <view wx:if="{{!messages.length}}" class="journal-slip assistant-prompts" aria-label="常见困扰快捷填入">
         <text class="p3-section-label">也可以直接点一句常见困扰开始</text>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <view class="assistant-prompts__chips">
           <button
             wx:for="{{quickPrompts}}"
@@ -57,7 +63,7 @@
         </view>
       </view>
 
-      <view wx:if="{{messages.length}}" class="assistant-conversation" aria-live="polite">
+      <view wx:if="{{messages.length}}" class="journal-slip assistant-conversation" aria-live="polite">
         <conversation-entry wx:for="{{messages}}" wx:key="id" message="{{item}}" />
       </view>
 

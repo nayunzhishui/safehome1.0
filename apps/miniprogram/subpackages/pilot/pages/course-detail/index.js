@@ -1,6 +1,7 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createPilotApi } = require("../../services/pilotApi");
 const { isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
 
@@ -83,6 +84,7 @@ function formatCourse(course) {
   return {
     ...course,
     durationText,
+    stampText: `${sectionCount || 1}小节`,
     metaText: [course.theme, durationText, sectionCount ? `${sectionCount} 小节` : ""].filter(Boolean).join(" / "),
     relationText: (course.relation_to_cards_or_programs || []).join("、"),
     relationCount: (course.relation_to_cards_or_programs || []).length,
@@ -94,6 +96,7 @@ function formatCourse(course) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     courseId: "",
     course: null,
     loading: true,
@@ -105,8 +108,12 @@ Page({
 
   onLoad(options = {}) {
     const courseId = decodeURIComponent(options.id || "");
-    this.setData({ courseId });
+    this.setData({ uiThemeClass: getUiThemeClass(), courseId });
     return this.loadCourse(courseId);
+  },
+
+  onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
   },
 
   async loadCourse(courseId) {

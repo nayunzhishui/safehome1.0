@@ -3,6 +3,7 @@ const { createStaffApi } = require("../../services/staffApi");
 const { beginSupervisionEntry, finishServiceConsent } = require("../../utils/staffConsent");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createStaffApi();
 const DRAFT_FIELDS = ["selectedSource", "message", "contact", "riskHint"];
@@ -46,6 +47,7 @@ Page({
   },
 
   data: {
+    uiThemeClass: getUiThemeClass(),
     serviceReady: false,
     isStaff: false,
     canViewHistory: false,
@@ -77,8 +79,12 @@ Page({
     const role = String((user && user.role) || "");
     const isStaff = ["researcher", "supervisor", "admin"].includes(role);
     const canViewHistory = ["parent", "student"].includes(role);
-    this.setData({ isStaff, canViewHistory });
+    this.setData({ uiThemeClass: getUiThemeClass(), isStaff, canViewHistory });
     return beginSupervisionEntry(this, api, options, "/subpackages/staff/pages/supervision/index");
+  },
+
+  onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
   },
 
   async loadAfterConsent(options) {

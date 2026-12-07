@@ -22,8 +22,8 @@
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-pill);
-  background: var(--p3-surface);
-  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .staff-accounts__input {
@@ -44,6 +44,7 @@
 .staff-accounts__list {
   display: flex;
   flex-direction: column;
+  gap: 0;
   padding: 0 32rpx;
 }
 
@@ -56,7 +57,7 @@
   flex-direction: column;
   gap: 10rpx;
   padding: 28rpx 0;
-  border-bottom: 2rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .staff-accounts__row:last-child {

@@ -1,20 +1,35 @@
-<view wx:if="{{roleBlocked}}" class="p3-page task-page" role="main" aria-label="试点访问范围说明">
-  <view class="task-gate" role="region" aria-label="试点访问范围说明">
+<view wx:if="{{roleBlocked}}" class="p3-page task-page {{uiThemeClass}}" role="main" aria-label="试点访问范围说明">
+  <view class="journal-folio-bar" aria-label="关系隐喻互动手账">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">关系隐喻互动手账</text>
+  </view>
+  <view class="journal-slip task-gate" role="region" aria-label="试点访问范围说明">
     <text class="task-gate__kicker">试点范围说明</text>
     <text class="p3-item-title">仅向学生试点账号开放</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <text class="task-head__intro">关系隐喻绘画与情境句子补全仅向受邀高校与青年学生试点账号开放，家长或访客账号暂不进入该流程。</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="task-gate__actions">
       <button class="p3-btn p3-btn--primary" bindtap="returnToPrevious">返回上一页</button>
       <button class="p3-btn p3-btn--secondary" bindtap="returnToPrivacyHome">回到此刻首页</button>
     </view>
   </view>
 </view>
-<view wx:elif="{{!serviceReady}}" class="p3-page task-page" role="main" aria-label="功能知情说明">
+<view wx:elif="{{!serviceReady}}" class="p3-page task-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
+  <view class="journal-folio-bar" aria-label="关系隐喻互动手账">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">关系隐喻互动手账</text>
+  </view>
   <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
   <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
 </view>
 <block wx:if="{{serviceReady && !roleBlocked}}">
-<view class="p3-page task-page" role="main" aria-label="关系探索任务">
+<view class="p3-page task-page {{uiThemeClass}}" role="main" aria-label="关系探索任务">
+  <view class="journal-folio-bar" aria-label="关系隐喻互动手账">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">关系隐喻互动手账</text>
+  </view>
+
   <view class="task-head">
     <view class="task-head__row">
       <text class="p3-serif-title task-head__title" role="heading" aria-level="1">{{isDrawing ? '关系隐喻互动绘画' : '如果……会怎样'}}</text>
@@ -26,28 +41,30 @@
     </view>
   </view>
 
-  <view wx:if="{{isDrawing}}" class="task-drawing">
+  <view wx:if="{{isDrawing}}" class="journal-slip task-drawing">
     <view class="task-canvas__label">
-      <text class="p3-item-title">画布</text>
+      <text class="p3-item-title">手账画板</text>
       <text class="p3-meta">草稿自动留在本机</text>
     </view>
-    <view class="task-canvas">
-      <canvas
-        type="2d"
-        id="relationshipCanvas"
-        class="task-canvas__surface"
-        disable-scroll="true"
-        aria-label="关系感受互动绘画画布，可选四种手账画笔颜色，并支持撤销、重做与清空"
-        bindtouchstart="startStroke"
-        bindtouchmove="moveStroke"
-        bindtouchend="endStroke"
-        bindtouchcancel="endStroke"
-      ></canvas>
+    <view class="task-canvas-frame">
+      <view class="task-canvas">
+        <canvas
+          type="2d"
+          id="relationshipCanvas"
+          class="task-canvas__surface"
+          disable-scroll="true"
+          aria-label="关系感受互动绘画画布，可选四种手账画笔颜色，并支持撤销、重做与清空"
+          bindtouchstart="startStroke"
+          bindtouchmove="moveStroke"
+          bindtouchend="endStroke"
+          bindtouchcancel="endStroke"
+        ></canvas>
+      </view>
     </view>
 
-    <!-- 四色温润手账画笔切换 -->
+    <!-- 四色温润手账墨笔切换 -->
     <view class="task-palette" role="radiogroup" aria-label="手账画笔颜色">
-      <text class="task-palette__label">画笔色</text>
+      <text class="task-palette__label">墨笔色</text>
       <view class="task-palette__swatches">
         <button
           wx:for="{{brushColors}}"
@@ -72,14 +89,16 @@
       <button class="p3-chip task-tool task-tool--warm" disabled="{{!hasStrokes || saving}}" bindtap="clearCanvas">清空画布</button>
     </view>
 
+    <view class="journal-slip__divider" aria-hidden="true"></view>
+
     <view class="p3-field">
       <text class="p3-field__label">给这幅画写一两句画外音</text>
-      <textarea class="p3-field__input p3-field__input--multi" aria-label="给这幅画写一两句画外音" placeholder-class="p3-field__placeholder" maxlength="240" placeholder="例如：我站在这里，想靠近，也想保留一点距离" bindinput="onNarrationInput" value="{{narration}}"></textarea>
+      <textarea class="p3-field__input p3-field__input--multi journal-ruled-surface task-caption-input" aria-label="给这幅画写一两句画外音" placeholder-class="p3-field__placeholder" maxlength="240" placeholder="例如：我站在这里，想靠近，也想保留一点距离" bindinput="onNarrationInput" value="{{narration}}"></textarea>
       <text class="p3-field__hint task-num">{{narrationCount}}/240</text>
     </view>
   </view>
 
-  <view wx:else class="task-contexts">
+  <view wx:else class="journal-slip task-contexts">
     <view wx:for="{{contextItems}}" wx:key="key" class="task-context {{index < contextItems.length - 1 ? 'task-context--divided' : ''}}">
       <button class="task-context__toggle {{item.expanded ? 'task-context__toggle--open' : ''}}" data-key="{{item.key}}" aria-expanded="{{item.expanded}}" aria-label="{{item.label}}{{item.answered ? '，已填写' : ''}}，{{item.expanded ? '收起' : '展开'}}" bindtap="toggleContext">
         <text class="p3-item-title">{{item.label}}</text>
@@ -94,14 +113,14 @@
         <text class="task-context__prompt">如果在“{{item.label}}”的情境里，会怎样？</text>
         <view class="p3-field">
           <text class="p3-field__label">我的回答（可以跳过）</text>
-          <textarea class="p3-field__input p3-field__input--multi" aria-label="{{item.label}}情境，可以跳过" placeholder-class="p3-field__placeholder" data-key="{{item.key}}" maxlength="300" value="{{item.value}}" placeholder="我会…… / 我担心…… / 我希望……" bindinput="onSentenceInput"></textarea>
+          <textarea class="p3-field__input p3-field__input--multi journal-ruled-surface task-caption-input" aria-label="{{item.label}}情境，可以跳过" placeholder-class="p3-field__placeholder" data-key="{{item.key}}" maxlength="300" value="{{item.value}}" placeholder="我会…… / 我担心…… / 我希望……" bindinput="onSentenceInput"></textarea>
           <text class="p3-field__hint task-num">本题可以跳过（{{item.count}}/300）</text>
         </view>
       </view>
     </view>
   </view>
 
-  <view class="task-submit">
+  <view class="journal-slip task-submit">
     <checkbox-group class="p3-agreement" aria-label="材料用途确认" bindchange="toggleConsent">
       <label class="p3-agreement__box {{consent ? 'p3-agreement__box--checked' : ''}}">
         <checkbox class="p3-agreement__native" value="agree" checked="{{consent}}" aria-label="我同意将这份敏感叙事材料用于本次试点评估与人工复核；默认不导出原文" />
@@ -109,6 +128,7 @@
       </label>
       <text class="p3-agreement__text" bindtap="flipConsent">我同意将这份敏感叙事材料用于本次试点评估与人工复核；默认不导出原文。</text>
     </checkbox-group>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <text class="p3-meta">材料只作为访谈和共同理解的线索，不自动解释潜意识、人格、依恋类型或病理模式。</text>
     <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="saveTask">提交这份材料</button>
   </view>

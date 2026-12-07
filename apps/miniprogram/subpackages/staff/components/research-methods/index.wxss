@@ -1,16 +1,11 @@
-/* 研究方法与测量登记卡：UIproduct3 青瓷米纸卡片 + 上标签下数字 KPI + 全中文阻断项映射 */
+/* 研究方法与测量登记卡：暖米纸手账便笺 + 发丝线 KPI 台账 + 虚线分隔 */
 :host {
   display: block;
 }
 
 .rm-card {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
 }
 
 .rm-card__head {
@@ -49,7 +44,11 @@
 .rm-kpi-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--p3-tight);
+  gap: 1rpx;
+  overflow: hidden;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-rule);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .rm-kpi-cell {
@@ -57,9 +56,7 @@
   flex-direction: column;
   gap: 6rpx;
   padding: 20rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
 }
 
 .rm-kpi-cell__label {
@@ -99,7 +96,7 @@
   flex-direction: column;
   gap: var(--p3-tight);
   padding-top: var(--p3-tight);
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .rm-result__head {
@@ -129,8 +126,8 @@
   gap: 6rpx;
   padding: 20rpx 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .rm-item--fail {

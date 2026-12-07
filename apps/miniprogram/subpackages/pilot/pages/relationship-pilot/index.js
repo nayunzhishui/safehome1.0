@@ -2,6 +2,7 @@
 const { createPilotApi } = require("../../services/pilotApi");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
 const { reportStatusLabel } = require("../../../../utils/relationshipStatus.generated");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
 const STAGES = [
@@ -63,6 +64,7 @@ function isPilotScopeError(error) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     loading: true,
     submitting: false,
     consent: false,
@@ -80,7 +82,12 @@ Page({
     secondaryActions: [],
   },
 
+  onLoad() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
+  },
+
   async onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
     if (!requireLogin({ redirectUrl: "/subpackages/pilot/pages/relationship-pilot/index" })) return;
     const user = getAuthUser();
     // 严格守牢学生试点边界：仅受邀高校与青年学生试点账号可进入，非 student 账号直接展示范围说明

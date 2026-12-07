@@ -1,10 +1,17 @@
-<view class="p3-page growth-page" role="main" aria-label="关系探索成长记录">
+<view class="p3-page growth-page {{uiThemeClass}}" role="main" aria-label="关系探索成长记录">
+  <view class="journal-folio-bar growth-folio" aria-label="关系探索成长记录">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">关系探索成长记录</text>
+  </view>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取成长记录" />
 
-  <view wx:elif="{{roleBlocked}}" class="growth-card growth-gate" role="region" aria-label="试点访问范围说明">
+  <view wx:elif="{{roleBlocked}}" class="journal-slip growth-card growth-gate" role="region" aria-label="试点访问范围说明">
     <text class="growth-gate__kicker">试点范围说明</text>
     <text class="p3-item-title">仅向学生试点账号开放</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <text class="growth-trend">关系探索试点仅面向受邀高校与青年学生试点账号开放，当前账号暂不在试点开放范围内。你可以在成长档案与专项支持里继续查看日常练习变化。</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="growth-gate__actions">
       <button class="p3-btn p3-btn--secondary" bindtap="goHome">回到此刻首页</button>
       <button class="p3-btn p3-btn--quiet" bindtap="goProgramList">返回专项支持列表</button>
@@ -34,11 +41,12 @@
     </view>
 
     <block wx:if="{{activeSection === 'curve'}}">
-      <view class="growth-card">
+      <view class="journal-slip growth-card">
         <view class="growth-card__titles">
           <text class="p3-item-title">成长变化曲线</text>
           <text class="p3-meta">每项指标量纲独立，不合并成总分</text>
         </view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <block wx:if="{{flatMetrics.length}}">
           <!-- 合并为单行横向可滚指标胶囊，紧凑清晰不挤折 -->
           <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="growth-filter" aria-label="切换变化指标">
@@ -80,11 +88,12 @@
         <visualization-state wx:else state="insufficient" message="还没有可绘制的数据。先完成一次测评或本周记录。"></visualization-state>
       </view>
 
-      <view class="growth-card">
+      <view class="journal-slip growth-card">
         <view class="growth-card__head">
           <text class="p3-item-title">最近时间线</text>
           <button class="growth-link" bindtap="showAllTimeline">查看全部 ›</button>
         </view>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <view wx:if="{{recentTimeline.length}}" class="growth-timeline" role="list">
           <p3-timeline-item wx:for="{{recentTimeline}}" wx:key="id" role="listitem" state="done" kicker="{{item.kicker}}" title="{{item.title}}" body="{{item.summary}}" show-line="{{index < recentTimeline.length - 1}}" />
         </view>
@@ -92,11 +101,12 @@
       </view>
     </block>
 
-    <view wx:elif="{{activeSection === 'timeline'}}" class="growth-card">
+    <view wx:elif="{{activeSection === 'timeline'}}" class="journal-slip growth-card">
       <view class="growth-card__titles">
         <text class="p3-item-title">成长时间线</text>
         <text class="p3-meta">按记录类型查看，不急于解释趋势</text>
       </view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="growth-filter">
         <view class="growth-filter__row" role="radiogroup" aria-label="记录类型">
           <button wx:for="{{timelineFilters}}" wx:key="key" class="p3-chip {{timelineFilter === item.key ? 'p3-chip--selected' : ''}}" role="radio" aria-checked="{{timelineFilter === item.key}}" data-key="{{item.key}}" bindtap="selectTimelineFilter">{{item.label}}</button>
@@ -108,11 +118,12 @@
       <text wx:else class="p3-meta">这一类还没有记录。</text>
     </view>
 
-    <view wx:elif="{{activeSection === 'feedback'}}" class="growth-card">
+    <view wx:elif="{{activeSection === 'feedback'}}" class="journal-slip growth-card">
       <view class="growth-card__titles">
         <text class="p3-item-title">阶段性反馈</text>
         <text class="p3-meta">系统汇总与阶段陪伴补充明确分开</text>
       </view>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
       <view class="growth-source growth-source--researcher">
         <text class="growth-source__label">阶段陪伴补充</text>
         <block wx:if="{{researcherConfirmations.length}}">
@@ -142,13 +153,14 @@
     </view>
 
     <block wx:elif="{{activeSection === 'records'}}">
-      <view wx:if="{{!canRecord}}" class="growth-card">
+      <view wx:if="{{!canRecord}}" class="journal-slip growth-card">
         <text class="p3-item-title">先建立关系探索起点</text>
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="growth-trend">成长记录需要关联一份已完成的关系测评和报名记录，避免内容写入错误档案。</text>
         <button class="p3-btn p3-btn--primary" bindtap="goRelationshipPilot">前往关系探索</button>
       </view>
 
-      <view wx:if="{{canRecord}}" class="growth-card">
+      <view wx:if="{{canRecord}}" class="journal-slip growth-card">
         <button class="growth-disclosure" aria-expanded="{{showWeeklyForm}}" data-panel="weekly" bindtap="toggleRecordPanel">
           <view class="growth-card__titles">
             <text class="p3-item-title">本周补充记录</text>
@@ -159,6 +171,7 @@
           </view>
         </button>
         <view wx:if="{{showWeeklyForm}}" class="growth-form">
+          <view class="journal-slip__divider" aria-hidden="true"></view>
           <view class="growth-form__pair">
             <view class="p3-field">
               <text class="p3-field__label">主动社交次数</text>
@@ -171,23 +184,23 @@
           </view>
           <view class="p3-field">
             <text class="p3-field__label">挫折后怎样应对</text>
-            <textarea class="p3-field__input p3-field__input--auto" auto-height placeholder-class="p3-field__placeholder" maxlength="300" aria-label="挫折后怎样应对" data-key="setback_coping" value="{{form.setback_coping}}" bindinput="onFieldInput" />
+            <textarea class="p3-field__input p3-field__input--auto journal-ruled-surface" auto-height placeholder-class="p3-field__placeholder" maxlength="300" aria-label="挫折后怎样应对" data-key="setback_coping" value="{{form.setback_coping}}" bindinput="onFieldInput" />
           </view>
           <view class="p3-field">
             <view class="slider-heading"><text class="p3-field__label">当前关系靠近意愿</text><text class="value-badge">{{form.approach_willingness}} / 5</text></view>
-            <slider class="growth-slider" activeColor="#23666e" backgroundColor="#e7e1d6" block-size="24" block-color="#fffdf9" min="1" max="5" step="1" aria-label="当前关系靠近意愿，1至5" data-key="approach_willingness" value="{{form.approach_willingness}}" bindchange="onSliderChange" />
+            <slider class="growth-slider" activeColor="rgb(35, 102, 110)" backgroundColor="rgb(217, 208, 190)" block-size="24" block-color="rgb(251, 248, 241)" min="1" max="5" step="1" aria-label="当前关系靠近意愿，1至5" data-key="approach_willingness" value="{{form.approach_willingness}}" bindchange="onSliderChange" />
           </view>
           <view class="p3-field">
             <view class="slider-heading"><text class="p3-field__label">当前担忧强度</text><text class="value-badge">{{form.worry_intensity}} / 5</text></view>
-            <slider class="growth-slider" activeColor="#23666e" backgroundColor="#e7e1d6" block-size="24" block-color="#fffdf9" min="1" max="5" step="1" aria-label="当前担忧强度，1至5" data-key="worry_intensity" value="{{form.worry_intensity}}" bindchange="onSliderChange" />
+            <slider class="growth-slider" activeColor="rgb(35, 102, 110)" backgroundColor="rgb(217, 208, 190)" block-size="24" block-color="rgb(251, 248, 241)" min="1" max="5" step="1" aria-label="当前担忧强度，1至5" data-key="worry_intensity" value="{{form.worry_intensity}}" bindchange="onSliderChange" />
           </view>
           <view class="p3-field">
             <text class="p3-field__label">最近一周最有成就感的事</text>
-            <textarea class="p3-field__input p3-field__input--auto" auto-height placeholder-class="p3-field__placeholder" maxlength="500" aria-label="最近一周最有成就感的事" data-key="achievement" value="{{form.achievement}}" bindinput="onFieldInput" />
+            <textarea class="p3-field__input p3-field__input--auto journal-ruled-surface" auto-height placeholder-class="p3-field__placeholder" maxlength="500" aria-label="最近一周最有成就感的事" data-key="achievement" value="{{form.achievement}}" bindinput="onFieldInput" />
           </view>
           <view class="p3-field">
             <text class="p3-field__label">最近一周最挫败的事</text>
-            <textarea class="p3-field__input p3-field__input--auto" auto-height placeholder-class="p3-field__placeholder" maxlength="500" aria-label="最近一周最挫败的事" data-key="setback" value="{{form.setback}}" bindinput="onFieldInput" />
+            <textarea class="p3-field__input p3-field__input--auto journal-ruled-surface" auto-height placeholder-class="p3-field__placeholder" maxlength="500" aria-label="最近一周最挫败的事" data-key="setback" value="{{form.setback}}" bindinput="onFieldInput" />
           </view>
           <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="p3-meta" aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
           <text wx:if="{{slowSaving}}" class="p3-form-message p3-form-message--error">网络响应较慢；草稿和提交标识仍在本机，请不要重复点击。</text>
@@ -195,7 +208,7 @@
         </view>
       </view>
 
-      <view wx:if="{{canRecord}}" class="growth-card">
+      <view wx:if="{{canRecord}}" class="journal-slip growth-card">
         <button class="growth-disclosure" aria-expanded="{{showEventForm}}" data-panel="event" bindtap="toggleRecordPanel">
           <view class="growth-card__titles">
             <text class="p3-item-title">记录一个关键事件</text>
@@ -206,7 +219,8 @@
           </view>
         </button>
         <view wx:if="{{showEventForm}}" class="growth-form">
-          <textarea class="p3-field__input p3-field__input--multi" placeholder-class="p3-field__placeholder" maxlength="500" aria-label="关键事件记录" data-key="event_summary" value="{{form.event_summary}}" bindinput="onFieldInput" placeholder="例如：一次靠近、被拒绝、表达边界或感到被理解的时刻"></textarea>
+          <view class="journal-slip__divider" aria-hidden="true"></view>
+          <textarea class="p3-field__input p3-field__input--multi journal-ruled-surface" placeholder-class="p3-field__placeholder" maxlength="500" aria-label="关键事件记录" data-key="event_summary" value="{{form.event_summary}}" bindinput="onFieldInput" placeholder="例如：一次靠近、被拒绝、表达边界或感到被理解的时刻"></textarea>
           <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="p3-meta">{{saveStatus}}</text>
           <button class="p3-btn p3-btn--secondary" loading="{{savingEvent}}" disabled="{{savingEvent}}" bindtap="saveEvent">加入时间线</button>
         </view>

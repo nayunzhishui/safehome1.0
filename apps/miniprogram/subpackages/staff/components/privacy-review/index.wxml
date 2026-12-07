@@ -17,7 +17,7 @@
 
     <text wx:if="{{error}}" class="privacy-review__error" role="alert">{{error}}</text>
 
-    <view wx:if="{{items.length}}" class="p3-group privacy-review__list">
+    <view wx:if="{{items.length}}" class="journal-slip privacy-review__list">
       <view
         wx:for="{{items}}"
         wx:key="id"
@@ -38,7 +38,7 @@
       </view>
     </view>
 
-    <view wx:elif="{{!loading && !error}}" class="p3-group privacy-review__empty">
+    <view wx:elif="{{!loading && !error}}" class="journal-slip privacy-review__empty">
       <text class="p3-meta">当前状态下没有待处理的删除申请。</text>
     </view>
 
@@ -57,7 +57,7 @@
       <text class="privacy-review__pill privacy-review__pill--{{detail.statusTone}}">{{detail.statusText}}</text>
     </view>
 
-    <view class="p3-group privacy-review__detail">
+    <view class="journal-slip privacy-review__detail">
       <view class="privacy-review__row">
         <text class="privacy-review__title">申请单详情</text>
         <text class="privacy-review__code">申请单号：{{detail.request.id}}</text>
@@ -69,11 +69,13 @@
       </view>
 
       <view wx:if="{{detail.trail.length}}" class="privacy-review__section">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="p3-section-label">处理记录</text>
         <text wx:for="{{detail.trail}}" wx:key="*this" class="p3-meta">{{item}}</text>
       </view>
 
       <view wx:if="{{detail.executionRows.length}}" class="privacy-review__section">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="p3-section-label">执行留痕</text>
         <text wx:for="{{detail.executionRows}}" wx:key="*this" class="p3-meta">{{item}}</text>
       </view>
@@ -92,6 +94,7 @@
       </view>
 
       <view wx:if="{{detail.request.status === 'pending' || detail.request.status === 'processing'}}" class="privacy-review__section">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="p3-section-label">流转说明</text>
         <textarea
           class="p3-field__input p3-field__input--multi"
@@ -110,6 +113,7 @@
       </view>
 
       <view wx:if="{{detail.request.status === 'processing'}}" class="privacy-review__section">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
         <text class="p3-section-label">影响评估与审批</text>
         <button
           class="p3-btn p3-btn--secondary"

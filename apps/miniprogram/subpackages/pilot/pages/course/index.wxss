@@ -1,4 +1,4 @@
-/* 主题音视频短课（subpackages/pilot）：米纸引言、焦点短课卡、主题横向切换、短课列表。 */
+/* 主题音视频短课（subpackages/pilot）：博物学音视频讲义册页、青瓷水彩行动卡与印章、暖米纸虚线短课卡。 */
 .course-page {
   display: flex;
   flex-direction: column;
@@ -20,18 +20,23 @@
   line-height: 52rpx;
 }
 
+.course-focus {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--p3-tight);
+  padding: var(--p3-card);
+  box-shadow: var(--p3-shadow-soft);
+}
+
 .course-focus__head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--p3-stack);
 }
 
 .course-focus__copy {
-  flex: 1 0 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
+  gap: 10rpx;
 }
 
 .course-focus__kicker {
@@ -45,32 +50,23 @@
 .course-focus__title {
   display: block;
   color: var(--p3-ink);
-  font-family: var(--p3-font-serif-open);
+  font-family: var(--p3-journal-serif);
   font-size: 38rpx;
   line-height: 54rpx;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-.course-focus__art {
-  width: 144rpx;
-  height: 144rpx;
-  flex: 0 0 auto;
-  opacity: 0.72;
-  mix-blend-mode: multiply;
-  pointer-events: none;
-}
-
 .course-focus__scene {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-ink);
   font-size: 28rpx;
-  line-height: 44rpx;
+  line-height: 46rpx;
 }
 
 .course-focus__meta {
   display: block;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
   font-variant-numeric: tabular-nums;
@@ -100,12 +96,8 @@
 }
 
 .course-list {
-  display: flex;
-  flex-direction: column;
-  padding: 8rpx 36rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
+  gap: 0;
+  padding: 8rpx 32rpx;
 }
 
 .course-list__item {

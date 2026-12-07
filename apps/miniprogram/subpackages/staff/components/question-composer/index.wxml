@@ -1,11 +1,11 @@
-<view class="composer">
+<view class="journal-slip composer">
   <view class="p3-field">
     <view class="composer__label-row">
       <text class="p3-field__label">把眼前的事写下来</text>
       <text class="composer__count">{{value.length}}/1000</text>
     </view>
     <textarea
-      class="p3-field__input p3-field__input--multi"
+      class="p3-field__input p3-field__input--multi journal-ruled-surface composer__textarea"
       aria-label="写下眼前的困扰或想法，最多一千字"
       value="{{value}}"
       maxlength="1000"

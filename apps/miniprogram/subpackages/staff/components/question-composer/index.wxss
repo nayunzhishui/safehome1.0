@@ -4,13 +4,13 @@
 }
 
 .composer {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+}
+
+.composer__textarea {
+  line-height: 56rpx;
+  border-color: var(--p3-journal-rule);
 }
 
 .composer__label-row {

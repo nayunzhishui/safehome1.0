@@ -1,10 +1,17 @@
-<view class="p3-page report-page" role="main" aria-label="关系阶段性报告">
+<view class="p3-page report-page {{uiThemeClass}}" role="main" aria-label="关系阶段性报告">
+  <view class="journal-folio-bar" aria-label="阶段性观察报告">
+    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+    <text class="journal-folio-bar__text">阶段性观察报告</text>
+  </view>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理阶段性报告" description="报告、人工确认和你的核对会分开呈现。" />
 
-  <view wx:elif="{{roleBlocked}}" class="report-paper report-paper--padded report-gate" role="region" aria-label="试点访问范围说明">
+  <view wx:elif="{{roleBlocked}}" class="journal-slip report-paper--padded report-gate" role="region" aria-label="试点访问范围说明">
     <text class="report-gate__kicker">试点范围说明</text>
     <text class="p3-item-title">仅向学生试点账号开放</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <text class="report-body report-body--muted">关系阶段性报告仅向受邀校园学生试点账号及授权复核人员开放，家长或访客账号暂不进入该页面。</text>
+    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="report-gate__actions">
       <button class="p3-btn p3-btn--primary" bindtap="returnToPrevious">返回上一页</button>
       <button class="p3-btn p3-btn--secondary" bindtap="goHome">回到此刻首页</button>
@@ -19,7 +26,7 @@
         <text class="p3-serif-title" role="heading" aria-level="1">{{report.title}}</text>
         <status-pill label="正在人工核对" tone="neutral" />
       </view>
-      <view class="report-paper report-paper--padded">
+      <view class="journal-slip report-paper--padded">
         <text class="report-body">研究者完成核对并发送后，你会在消息列表收到提醒。当前不会展示画像、解释或机制假设。</text>
       </view>
       <view class="p3-boundary">
@@ -44,15 +51,18 @@
           <text class="p3-notice__title">需要多一点人工核对</text>
           <text class="p3-notice__body">{{attentionNotice}}</text>
         </view>
-        <view class="report-excerpt">
-          <text class="p3-quote p3-quote--open">{{report.visible_profile_name}}</text>
-          <text class="report-body report-body--muted">{{report.profile_description}}</text>
+        <view class="journal-action-plate report-excerpt">
+          <view class="journal-action-plate__copy">
+            <text class="p3-quote p3-quote--open">{{report.visible_profile_name}}</text>
+            <text class="report-body report-body--muted">{{report.profile_description}}</text>
+          </view>
+          <journal-stamp text="阶段记" size="sm" tone="celadon" />
         </view>
       </view>
 
       <feedback-rating editorial="{{true}}" value="{{reportEvaluation}}" disabled="{{reportEvaluationSaving}}" prompt="这份阶段性报告与你的实际情况相符吗？" bind:select="submitReportEvaluation" />
 
-      <view class="report-paper">
+      <view class="journal-slip report-paper">
         <view wx:if="{{radarRows.length}}" class="report-section">
           <text class="p3-item-title">本次维度轮廓</text>
           <text class="p3-meta">条形只表示本次在参考样本中的相对位置，不代表好坏或能力排名。</text>
@@ -102,7 +112,9 @@
 
         <view class="report-section">
           <text class="p3-item-title">{{isStageFeedback ? '阶段陪伴反馈' : '怎样理解这份结果'}}</text>
-          <text class="report-body">{{report.personalized_interpretation}}</text>
+          <view class="journal-ruled-surface report-narrative-sheet">
+            <text class="report-body report-body--ruled">{{report.personalized_interpretation}}</text>
+          </view>
         </view>
 
         <view wx:if="{{report.suggested_assessment_questions.length}}" class="report-section">

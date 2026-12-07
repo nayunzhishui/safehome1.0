@@ -2,6 +2,7 @@
 const { createStaffApi } = require("../../services/staffApi");
 const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
 const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils/errorDiagnostics");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createStaffApi({
   defaultHeaders: { "X-SafeHome-Researcher-Workspace": "1" },
@@ -505,6 +506,7 @@ function buildGroupInsightsView(payload) {
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     loading: true,
     errorMessage: "",
     errorDiagnostic: null,
@@ -622,6 +624,7 @@ Page({
   },
 
   async onLoad() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
     if (!requireLogin({
       redirectUrl: "/subpackages/staff/pages/researcher-dashboard/index",
       message: "请先登录具名研究者、督导或管理员账号。",
@@ -655,6 +658,10 @@ Page({
     }
     this.bindNetworkState();
     await this.loadWorkbench();
+  },
+
+  onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
   },
 
   onUnload() {
@@ -1688,7 +1695,7 @@ Page({
         task.drawing_data.strokes.forEach((stroke, index) => {
           const points = Array.isArray(stroke) ? stroke : (stroke && Array.isArray(stroke.points) ? stroke.points : []);
           if (!points.length) return;
-          ctx.strokeStyle = strokeColors[index] || (stroke && stroke.color) || "#23666E";
+          ctx.strokeStyle = strokeColors[index] || (stroke && stroke.color) || "rgb(35, 102, 110)";
           ctx.beginPath();
           ctx.moveTo(points[0].x, points[0].y);
           points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));

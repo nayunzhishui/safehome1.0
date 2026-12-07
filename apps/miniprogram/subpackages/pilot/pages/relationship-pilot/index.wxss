@@ -1,4 +1,4 @@
-/* 关系探索试点（subpackages/pilot）：边界提示、当前步骤卡、五阶段路径、其它入口分组。 */
+/* 关系探索试点（subpackages/pilot）：博物学手账探索册页、暖米纸便笺卡、虚线分隔与五阶段路径。 */
 .pilot-page {
   display: flex;
   flex-direction: column;
@@ -7,15 +7,21 @@
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
 }
 
+.pilot-preface {
+  padding: 24rpx 28rpx;
+  background: var(--p3-journal-celadon-card);
+  border-color: var(--p3-journal-celadon-border);
+}
+
+.pilot-preface__body {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
 .pilot-card {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  box-shadow: var(--p3-shadow-soft);
 }
 
 .pilot-card__head {
@@ -54,13 +60,14 @@
 }
 
 .pilot-path {
-  display: flex;
-  flex-direction: column;
+  gap: 0;
   padding: 32rpx;
-  border: 1rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
   font-variant-numeric: tabular-nums;
+}
+
+.pilot-links {
+  gap: 0;
+  padding: 6rpx 32rpx;
 }
 
 .pilot-row {

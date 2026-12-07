@@ -1,4 +1,4 @@
-/* 人工支持申请页：青瓷米纸温和手账风，含安全指引直达、单行联系方式与历史回复回看 */
+/* 人工支持申请页：博物学手账支持信笺，含横格信纸留言框、虚线历史回看与纯净高对比危机指引 */
 .supervision-page {
   display: flex;
   flex-direction: column;
@@ -14,8 +14,8 @@
   gap: var(--p3-tight);
   padding: 24rpx 28rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .supervision-staff-bar__copy {
@@ -54,14 +54,34 @@
   gap: var(--p3-stack);
 }
 
+.supervision-agreement {
+  gap: 16rpx;
+}
+
+.supervision-agreement__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+}
+
+.supervision-agreement__body {
+  color: var(--p3-muted);
+  font-size: 28rpx;
+  line-height: 46rpx;
+}
+
+/* 危机安全指引：严格保持纯净高对比，禁用任何水彩背景与手账装饰 */
 .supervision-risk-box {
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
   padding: 28rpx 32rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-risk-soft);
-  border: 1rpx solid var(--p3-risk-line);
+  background-color: var(--p3-risk-soft);
+  background-image: none;
+  border: 2rpx solid var(--p3-risk-line);
 }
 
 .supervision-risk-box__head {
@@ -89,13 +109,13 @@
 }
 
 .supervision-form {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+}
+
+.supervision-letter-input {
+  line-height: 56rpx;
+  border-color: var(--p3-journal-rule);
 }
 
 .supervision-sources {
@@ -119,13 +139,13 @@
   min-height: 88rpx;
   padding: 28rpx 32rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
-  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
   text-align: left;
 }
 
 .supervision-option--selected {
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
   border-color: var(--p3-primary);
 }
 
@@ -158,13 +178,8 @@
 }
 
 .supervision-history {
-  display: flex;
-  flex-direction: column;
   gap: var(--p3-stack);
   padding: var(--p3-card);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
 }
 
 .supervision-history__head {
@@ -210,10 +225,7 @@
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding: 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  padding: 12rpx 0;
 }
 
 .supervision-history__card-head {
@@ -266,8 +278,8 @@
   gap: 8rpx;
   padding: 22rpx 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
+  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .supervision-history__reply-head {

@@ -1,4 +1,4 @@
-/* 研究者工作台：UIproduct3 青瓷米纸高精度数据布局 */
+/* 研究者工作台：博物学手账暖米纸色板 + 高精度发丝线数据台账 */
 .rd-page {
   display: flex;
   flex-direction: column;
@@ -118,8 +118,8 @@
   gap: var(--p3-tight);
   padding: 10rpx 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   box-shadow: var(--p3-shadow-soft);
 }
 
@@ -135,7 +135,7 @@
   font-weight: 500;
 }
 
-/* 统一卡片与分组容器 */
+/* 统一卡片与分组容器：暖米纸手账便笺质感 */
 .rd-card {
   display: flex;
   flex-direction: column;
@@ -144,8 +144,9 @@
   width: 100%;
   padding: var(--p3-card);
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .rd-group {
@@ -155,8 +156,9 @@
   width: 100%;
   padding: 0 32rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .rd-empty {
@@ -202,10 +204,39 @@
 }
 
 .rd-row-divided {
-  border-bottom: 2rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
-/* KPI 网格：严格上标签、下等宽数字 */
+/* 暖米纸发丝线 KPI 台账条：严格上标签、下等宽数字，1rpx 发丝线网格分隔 */
+.rd-kpi-ledger {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rpx;
+  overflow: hidden;
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-rule);
+  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.rd-kpi-ledger--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rd-kpi-ledger__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  min-width: 0;
+  padding: 26rpx 22rpx;
+  background: var(--p3-journal-sheet);
+}
+
+.rd-kpi-ledger__cell--paper {
+  background: var(--p3-journal-paper);
+}
+
+/* 兼容保留原有 KPI 网格类 */
 .rd-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -223,13 +254,13 @@
   min-width: 0;
   padding: 26rpx 22rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .rd-kpi-cell--paper {
   border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
+  background: var(--p3-journal-paper);
 }
 
 .rd-kpi-label {
@@ -420,8 +451,8 @@
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .rd-select__value {
@@ -447,7 +478,7 @@
   flex-direction: column;
   gap: var(--p3-tight);
   padding-top: var(--p3-stack);
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .rd-toggle-btn {
@@ -457,8 +488,8 @@
   min-height: 88rpx;
   padding: 0 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -473,7 +504,7 @@
 }
 
 .rd-status-row + .rd-status-row {
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .rd-status-title {
@@ -499,8 +530,8 @@
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-pill);
-  background: var(--p3-surface);
-  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .rd-search-input {
@@ -567,8 +598,8 @@
   gap: 10rpx;
   padding: 24rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .rd-timeline-row {
@@ -598,7 +629,7 @@
   flex-direction: column;
   gap: 4rpx;
   padding: 16rpx 0;
-  border-top: 2rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 /* 条形图与分析指标 */
@@ -691,8 +722,8 @@
   width: 100%;
   height: 400rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-paper);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-paper);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 /* 管理区四枚二级分段 */
@@ -702,8 +733,9 @@
   gap: 8rpx;
   padding: 8rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-surface);
-  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .rd-manage-seg__btn {

@@ -1,6 +1,7 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createStaffApi } = require("../../services/staffApi");
 const { isLoggedIn } = require("../../../../utils/authGuard");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createStaffApi();
 
@@ -12,6 +13,7 @@ const QUICK_PROMPTS = [
 
 Page({
   data: {
+    uiThemeClass: getUiThemeClass(),
     loading: true,
     sending: false,
     enabled: false,
@@ -33,6 +35,7 @@ Page({
     const focus = options.focus === "rag" ? "rag" : "support";
     const isRag = focus === "rag";
     this.setData({
+      uiThemeClass: getUiThemeClass(),
       focus,
       eyebrow: isRag ? "已审核资料速查" : "温柔整理小空间",
       title: isRag ? "从已审核资料里找思路" : "把眼前的事理一理",
@@ -49,6 +52,10 @@ Page({
       return;
     }
     this.loadStatus();
+  },
+
+  onShow() {
+    this.setData({ uiThemeClass: getUiThemeClass() });
   },
 
   async loadStatus() {
