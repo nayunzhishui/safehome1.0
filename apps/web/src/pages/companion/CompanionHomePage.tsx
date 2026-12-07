@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// 心安处今日工作台（/companion）：恢复 11.25 原版双端同步工作台，按阶段三标准加固登录态同步、
-// 异步竞态保护、高紧绷/高危直达免费紧急求助，并接入「5 秒快速分诊」轻量直达入口。
+// 心安处今日工作台（/companion）：网页与小程序互通工作台，按阶段三标准加固登录态同步、
+// 异步竞态保护、高紧绷/高危直达紧急求助，并接入「5 秒快速分诊」与「松动完美工坊」单点清晰入口。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
@@ -27,6 +27,7 @@ import {
   type CheckinRecord,
   type DiaryRecord,
   type EmotionThermometerDayResponse,
+  type MergedQuickCard,
   type MergedQuickCardsBundle,
   type TodayJourneyResponse,
 } from "../../services/domains/parentCompanionApi";
@@ -73,6 +74,19 @@ function describeTemperature(level: number): string {
   if (level <= 6) return "有点绷紧，先停一拍再决定要不要回应。";
   if (level <= 7) return "情绪偏高，先照顾好呼吸和身体，不必急着讲道理。";
   return "此刻紧绷分已经较高，先点「3 秒急救」慢下来，若感到撑不住可直接打开紧急求助。";
+}
+
+function getQuickCardSubtitle(card: MergedQuickCard): string {
+  const extended = card as MergedQuickCard & {
+    suitable_scene?: string;
+    purpose?: string;
+  };
+  if (extended.suitable_scene?.trim()) return extended.suitable_scene.trim();
+  if (extended.purpose?.trim()) return extended.purpose.trim();
+  const firstStep = card.steps?.[0]?.trim();
+  if (firstStep) return firstStep;
+  if (card.example_phrase?.trim()) return card.example_phrase.trim();
+  return card.group === "heat" ? "在气头上，先稳住身体" : "冲突过后，温和修复";
 }
 
 export function CompanionHomePage() {
@@ -283,85 +297,95 @@ export function CompanionHomePage() {
       ) : null}
 
       {/* Primary Action Card: Today's One Small Step */}
-      <section className="cp-card cp-stack" aria-labelledby="home-journey-heading">
-        <div>
-          <span className="cp-kicker">今天的一小步</span>
-          <h2 id="home-journey-heading" className="cp-card-title">
-            {showDraftFirst && localDraft
-              ? "继续刚才停下的情绪记录"
-              : journey?.primary_action?.title || "给耳边的苛责声音，松一点绑"}
-          </h2>
-          <p className="cp-card-subtitle">
-            {showDraftFirst && localDraft
-              ? `上次写到「${localDraft.scenePreview}」，接着补一两句即可。`
-              : journey?.primary_action?.description ||
-                "先切一张自我价值饼图，或用 5 秒分诊挑一张今晚就能落地的微卡。"}
-          </p>
-        </div>
+      <section
+        className={`cp-card cp-home-hero${hasHighRiskSignal ? " is-plain" : ""}`}
+        aria-labelledby="home-journey-heading"
+      >
+        <div className="cp-home-hero-main">
+          <div>
+            <h2 id="home-journey-heading" className="cp-home-hero-title">
+              {showDraftFirst && localDraft
+                ? "继续刚才停下的情绪记录"
+                : journey?.primary_action?.title || "给耳边的苛责声音，松一点绑"}
+            </h2>
+            <p className="cp-card-subtitle">
+              {showDraftFirst && localDraft
+                ? `上次写到「${localDraft.scenePreview}」，接着补一两句即可。`
+                : journey?.primary_action?.description ||
+                  "用 5 秒快速分诊按眼下画面挑一张今晚就能落地的微卡，或先记一件小事。"}
+            </p>
+          </div>
 
-        {journeyLoading ? (
-          <p className="cp-help" aria-live="polite">
-            正在整理今天适合你的一小步…
-          </p>
-        ) : journeyError ? (
-          <div className="cp-banner cp-banner-warn" role="alert">
-            <p className="cp-copy-flush">{journeyError}</p>
+          {journeyLoading ? (
+            <p className="cp-help" aria-live="polite">
+              正在整理今天适合你的一小步…
+            </p>
+          ) : journeyError ? (
+            <div className="cp-banner cp-banner-warn" role="alert">
+              <p className="cp-copy-flush">{journeyError}</p>
+              <div className="cp-row">
+                <button type="button" className="cp-btn cp-btn-secondary cp-btn-sm" onClick={loadJourney}>
+                  重新加载
+                </button>
+                <AppLink to="/h5/triage" className="cp-btn cp-btn-primary cp-btn-sm">
+                  5 秒快速分诊
+                </AppLink>
+              </div>
+            </div>
+          ) : showDraftFirst && localDraft ? (
             <div className="cp-row">
-              <button type="button" className="cp-btn cp-btn-secondary cp-btn-sm" onClick={loadJourney}>
-                重新加载
-              </button>
-              <AppLink to="/companion/topic" className="cp-btn cp-btn-primary cp-btn-sm">
-                进入松动完美工坊
+              <AppLink to="/companion/diary" className="cp-btn cp-btn-primary">
+                继续记录
+              </AppLink>
+              <AppLink to="/h5/triage" className="cp-btn cp-btn-secondary">
+                5 秒快速分诊
+              </AppLink>
+              <AppLink to="/companion/library" className="cp-btn cp-btn-ghost">
+                翻看内容库
               </AppLink>
             </div>
-          </div>
-        ) : showDraftFirst && localDraft ? (
-          <div className="cp-row">
-            <AppLink to="/companion/diary" className="cp-btn cp-btn-primary">
-              继续记录
-            </AppLink>
-            <AppLink to="/companion/topic" className="cp-btn cp-btn-secondary">
-              去松动完美工坊
-            </AppLink>
-            <AppLink to="/h5/triage" className="cp-btn cp-btn-ghost">
-              5 秒快速分诊
-            </AppLink>
-          </div>
-        ) : journey?.primary_action ? (
-          <div className="cp-row">
-            <button
-              type="button"
-              className="cp-btn cp-btn-primary"
-              disabled={actionBusy}
-              onClick={handlePrimaryJourneyAction}
-            >
-              {actionBusy ? "正在前往…" : journey.primary_action.button_label || "开始这一步"}
-            </button>
-            <AppLink to="/companion/topic" className="cp-btn cp-btn-secondary">
-              进入松动完美工坊
-            </AppLink>
-            <AppLink to="/h5/triage" className="cp-btn cp-btn-ghost">
-              5 秒快速分诊
-            </AppLink>
-          </div>
-        ) : (
-          <div className="cp-row">
-            <AppLink to="/companion/topic" className="cp-btn cp-btn-primary">
-              进入松动完美工坊
-            </AppLink>
-            <AppLink to="/h5/triage" className="cp-btn cp-btn-secondary">
-              5 秒快速分诊
-            </AppLink>
-            <AppLink to="/companion/diary" className="cp-btn cp-btn-ghost">
-              记一件小事
-            </AppLink>
-          </div>
-        )}
+          ) : journey?.primary_action ? (
+            <div className="cp-row">
+              <button
+                type="button"
+                className="cp-btn cp-btn-primary"
+                disabled={actionBusy}
+                onClick={handlePrimaryJourneyAction}
+              >
+                {actionBusy ? "正在前往…" : journey.primary_action.button_label || "开始这一步"}
+              </button>
+              <AppLink to="/h5/triage" className="cp-btn cp-btn-secondary">
+                5 秒快速分诊
+              </AppLink>
+              <AppLink to="/companion/diary" className="cp-btn cp-btn-ghost">
+                记一件小事
+              </AppLink>
+            </div>
+          ) : (
+            <div className="cp-row">
+              <AppLink to="/h5/triage" className="cp-btn cp-btn-primary">
+                5 秒快速分诊
+              </AppLink>
+              <AppLink to="/companion/diary" className="cp-btn cp-btn-secondary">
+                记一件小事
+              </AppLink>
+              <AppLink to="/companion/library" className="cp-btn cp-btn-ghost">
+                翻看内容库
+              </AppLink>
+            </div>
+          )}
+        </div>
+
+        {!hasHighRiskSignal ? (
+          <figure className="cp-home-hero-art" aria-hidden="true">
+            <img src="/media/home/hero-tea.jpg" alt="" loading="eager" />
+          </figure>
+        ) : null}
       </section>
 
-      {/* Split Row: Continuous Emotion Temperature Slider + Topic & Triage Direct Entry */}
-      <div className="cp-grid-2">
-        <section className="cp-card cp-stack" aria-labelledby="home-thermo-heading">
+      {/* Split Row: Continuous Emotion Temperature Slider + Workshop Index */}
+      <div className="cp-grid-2 cp-home-split">
+        <section className="cp-card cp-stack cp-home-thermo-card" aria-labelledby="home-thermo-heading">
           <div className="cp-row-between">
             <div>
               <h2 id="home-thermo-heading" className="cp-card-title">
@@ -392,7 +416,7 @@ export function CompanionHomePage() {
                 setSliderTouched(true);
               }}
             />
-            <div className="cp-row-between cp-help">
+            <div className="cp-row-between cp-help cp-tabular-nums">
               <span>0 平静</span>
               <span>5 有点紧绷</span>
               <span>10 快压不住</span>
@@ -437,20 +461,36 @@ export function CompanionHomePage() {
             >
               {sliderTouched ? `记下 ${intensity} 分` : "打开温度计"}
             </button>
-            <AppLink to="/h5/triage" className="cp-btn cp-btn-outline cp-btn-sm">
-              按眼下画面 5 秒分诊
-            </AppLink>
           </div>
         </section>
 
         <section className="cp-card cp-stack" aria-labelledby="home-topic-heading">
-          <div>
-            <h2 id="home-topic-heading" className="cp-card-title">
-              松动完美工坊
-            </h2>
-            <p className="cp-help cp-meta-offset">
-              把“我是不是好家长”从每一件小事上轻轻摘下来。
-            </p>
+          <div className="cp-row-between cp-home-workshop-head">
+            <div>
+              <h2 id="home-topic-heading" className="cp-card-title">
+                松动完美工坊
+              </h2>
+              <p className="cp-help cp-meta-offset">
+                把“我是不是好家长”从每一件小事上轻轻摘下来。
+              </p>
+            </div>
+            <AppLink to="/companion/topic" className="cp-home-workshop-link">
+              <span>进入工坊</span>
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M5 12h14m-5-5 5 5-5 5" />
+              </svg>
+            </AppLink>
           </div>
 
           <div className="cp-hairline-list">
@@ -472,11 +512,7 @@ export function CompanionHomePage() {
             </AppLink>
             <AppLink to="/companion/topic?workshop=phrases" className="cp-hairline-row">
               <span>气话换法翻卡</span>
-              <span className="cp-help">80 组换法</span>
-            </AppLink>
-            <AppLink to="/h5/triage" className="cp-hairline-row">
-              <span>5 秒快速分诊</span>
-              <span className="cp-help">3 分钟微动作</span>
+              <span className="cp-help cp-tabular-nums">80 组换法</span>
             </AppLink>
           </div>
         </section>
@@ -485,12 +521,9 @@ export function CompanionHomePage() {
       {/* Compact Quick Pause List */}
       <section className="cp-section-divider cp-stack-sm" aria-labelledby="home-quick-heading">
         <div className="cp-row-between">
-          <div>
-            <h2 id="home-quick-heading" className="cp-card-title">
-              情绪上来时，随时点开 3 秒急救
-            </h2>
-            <p className="cp-help">免登录可用，直接进入分步呼吸与暂停引导。</p>
-          </div>
+          <h2 id="home-quick-heading" className="cp-card-title">
+            情绪上来时，随时点开 3 秒急救
+          </h2>
           <button
             type="button"
             className="cp-btn cp-btn-outline cp-btn-sm"
@@ -511,9 +544,9 @@ export function CompanionHomePage() {
               >
                 <div className="cp-row-between">
                   <strong>{card.title}</strong>
-                  <span>约 {card.duration_minutes} 分钟</span>
+                  <span className="cp-quick-card-duration">约 {card.duration_minutes} 分钟</span>
                 </div>
-                <span>{card.group === "heat" ? "在气头上，先稳住身体" : "冲突过后，温和修复"}</span>
+                <span className="cp-quick-card-desc">{getQuickCardSubtitle(card)}</span>
               </button>
             ))}
           </div>

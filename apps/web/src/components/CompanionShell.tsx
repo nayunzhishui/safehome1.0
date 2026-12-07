@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// 心安处家长工作台统一外壳：恢复 11.25 原版左侧固定栏 + 顶部页眉 + 二级子导航 + 移动端底栏，
-// 融入阶段三实时登录态同步（useSyncExternalStore）、?next= 回跳、全站统一「心安处」品牌与免费紧急求助直达。
+// 心安处家长工作台统一外壳：左侧固定栏 + 顶部页眉 + 二级子导航 + 移动端 6 项底栏，
+// 融入阶段三实时登录态同步（useSyncExternalStore）、?next= 回跳、全站统一「心安处」品牌与紧急求助直达。
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { AppLink, navigate, useLocationState } from "../router";
 import {
@@ -98,6 +98,30 @@ export function triggerQuickCardModal(detail?: { group?: QuickCardGroupKey; card
   window.dispatchEvent(new CustomEvent(OPEN_QUICK_CARD_EVENT, { detail: detail || {} }));
 }
 
+function BrandRoofMark({ size = 22 }: { size?: number }) {
+  return (
+    <svg
+      className="cp-brand-mark"
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4.5 14.5 16 5.5l11.5 9" />
+      <path d="M8.5 12.2v13.3h15V12.2" />
+      <path d="M16 12v13.5" />
+      <path d="M14.2 18.2h3.6" />
+      <path d="M16 15.2c2.2-1.8 4.4-2.1 5.6-1.7-.7 1.8-2.4 3-5.6 2.2" />
+    </svg>
+  );
+}
+
 function CompanionIcon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, string> = {
     home: "m3 10 9-7 9 7v11H3V10ZM9 21v-7h6v7",
@@ -140,7 +164,7 @@ export function CompanionShell({
   subtitle,
   requireAuth = false,
   authPromptTitle = "登录后继续这段记录",
-  authPromptDescription = "情绪温度、事件记录与复盘会按账号隔离保存，并与微信小程序同步。未登录时，你仍可以免登录体验「松动完美」工坊、3 秒急救卡与内容库。",
+  authPromptDescription = "情绪温度、事件记录与复盘会按账号隔离保存，网页与小程序互通。未登录时，你仍可以免登录体验「松动完美」工坊、3 秒急救卡与内容库。",
   headerActions,
   children,
 }: CompanionShellProps) {
@@ -215,11 +239,9 @@ export function CompanionShell({
   return (
     <div className="cp-shell">
       <aside className="cp-sidebar" aria-label="心安处家长工作台导航">
-        <AppLink to="/" className="cp-brand">
-          <span className="cp-brand-text">
-            <strong>心安处</strong>
-            <span>家庭情绪稳态与亲子轻练习</span>
-          </span>
+        <AppLink to="/" className="cp-brand" aria-label="返回心安处首页">
+          <BrandRoofMark size={22} />
+          <strong className="cp-brand-name">心安处</strong>
         </AppLink>
 
         <nav className="cp-nav" aria-label="主导航">
@@ -276,14 +298,40 @@ export function CompanionShell({
               研究者平台
             </AppLink>
           </div>
-          <p className="cp-sidebar-note">
-            用于自我观察与日常练习，不构成心理诊断或医疗建议。
-          </p>
         </div>
       </aside>
 
       <div className="cp-main-wrap">
         <header className="cp-topbar">
+          <div className="cp-topbar-brand-row cp-topbar-mobile-only">
+            <AppLink to="/" className="cp-topbar-brand" aria-label="返回心安处首页">
+              <BrandRoofMark size={20} />
+              <span>心安处</span>
+            </AppLink>
+
+            <div className="cp-topbar-mobile-pills">
+              <button
+                type="button"
+                className="cp-btn cp-btn-warm cp-btn-sm cp-topbar-pill"
+                onClick={() => openQuickNow("heat")}
+              >
+                3 秒急救
+              </button>
+              <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm cp-topbar-pill">
+                紧急求助
+              </AppLink>
+              {user ? (
+                <span className="cp-user-badge cp-topbar-user-compact" title="当前已登录">
+                  <span>{displayName}</span>
+                </span>
+              ) : (
+                <AppLink to={`/login${nextQuery}`} className="cp-btn cp-btn-secondary cp-btn-sm cp-topbar-pill">
+                  登录
+                </AppLink>
+              )}
+            </div>
+          </div>
+
           <div className="cp-topbar-left">
             <div>
               <h1 className="cp-topbar-title">{title}</h1>
@@ -291,27 +339,15 @@ export function CompanionShell({
             </div>
           </div>
 
-          <div className="cp-topbar-actions">
+          <div className={`cp-topbar-actions${headerActions ? " has-extra-actions" : ""}`}>
             {headerActions}
             <button
               type="button"
-              className="cp-btn cp-btn-warm cp-btn-sm"
+              className="cp-btn cp-btn-warm cp-btn-sm cp-topbar-desktop-only"
               onClick={() => openQuickNow("heat")}
             >
               3 秒急救
             </button>
-            <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm cp-topbar-mobile-only">
-              紧急求助
-            </AppLink>
-            {user ? (
-              <span className="cp-user-badge cp-topbar-mobile-only" title="当前已登录">
-                <span>{displayName}</span>
-              </span>
-            ) : (
-              <AppLink to={`/login${nextQuery}`} className="cp-btn cp-btn-secondary cp-btn-sm cp-topbar-mobile-only">
-                登录
-              </AppLink>
-            )}
           </div>
         </header>
 
@@ -357,7 +393,7 @@ export function CompanionShell({
       </div>
 
       <nav className="cp-mobile-bar" aria-label="移动端主导航">
-        {COMPANION_NAV_ITEMS.slice(0, 5).map((item) => {
+        {COMPANION_NAV_ITEMS.map((item) => {
           const active = isNavActive(item);
           return (
             <AppLink
