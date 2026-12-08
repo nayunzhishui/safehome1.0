@@ -159,7 +159,7 @@ page {
   width: auto;
   min-height: 88rpx;
   padding: 12rpx 18rpx;
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;

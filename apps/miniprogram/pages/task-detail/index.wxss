@@ -463,7 +463,7 @@
   margin: 0;
   padding: 0 4rpx;
   border: 0;
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   background: transparent;
   text-align: left;
 }

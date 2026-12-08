@@ -109,7 +109,7 @@ page {
   width: 100%;
   min-height: 88rpx;
   padding: 0 12rpx;
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   color: var(--p3-muted);
 }
 

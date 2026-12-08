@@ -357,9 +357,9 @@
   width: 100%;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 28rpx;
+  padding: 16rpx 28rpx;
   border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-journal-sheet);
   text-align: left;
 }
@@ -502,7 +502,7 @@
   gap: 16rpx;
   width: 100%;
   min-height: 88rpx;
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   text-align: left;
 }
 

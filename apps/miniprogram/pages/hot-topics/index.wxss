@@ -691,7 +691,7 @@
   margin: 0;
   padding: 20rpx 32rpx;
   border: 1rpx solid var(--p3-choice-border);
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-choice-bg);
   text-align: left;
 }
@@ -1060,7 +1060,7 @@
   min-height: 88rpx;
   margin: 0;
   padding: 12rpx 8rpx;
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   background: transparent;
   color: var(--p3-primary);
   font-size: 30rpx;
@@ -1106,7 +1106,7 @@
   margin: 0;
   padding: 20rpx 30rpx;
   border: none;
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-journal-paper);
   color: var(--p3-ink);
   font-size: 28rpx;
@@ -1308,10 +1308,10 @@
 
 .pp-header__art {
   position: absolute;
-  right: -8rpx;
-  top: 20rpx;
-  width: 176rpx;
-  height: 144rpx;
+  right: 0;
+  top: -8rpx;
+  width: 148rpx;
+  height: 112rpx;
   opacity: var(--p3-journal-art-opacity, 1);
   pointer-events: none;
 }
@@ -1319,6 +1319,15 @@
 .pp-header__title-wrap {
   position: relative;
   z-index: 1;
+  box-sizing: border-box;
+  padding-right: 148rpx;
+}
+
+.pp-header__title {
+  font-family: var(--p3-journal-serif);
+  font-size: 52rpx;
+  line-height: 70rpx;
+  letter-spacing: 1rpx;
 }
 
 .pp-header__desc {

@@ -66,5 +66,5 @@ page { background-color: var(--p3-journal-paper); }
 .weekly-pair__title { font-size: 28rpx; font-weight: 500; color: var(--p3-ink); }
 .weekly-pair__time { font-size: 26rpx; line-height: 40rpx; color: var(--p3-journal-ink-soft); font-variant-numeric: tabular-nums; }
 .weekly-next__support { margin-top: 12rpx; }
-.weekly-deep-card { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; width: 100%; min-height: 96rpx; padding: 24rpx 32rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-celadon-card); border: 1rpx solid var(--p3-journal-celadon-border); box-shadow: none; text-align: left; }
+.weekly-deep-card { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; width: 100%; min-height: 96rpx; padding: 24rpx 32rpx; border-radius: var(--p3-radius-sheet); background: var(--p3-journal-celadon-card); border: 1rpx solid var(--p3-journal-celadon-border); box-shadow: none; text-align: left; }
 .weekly-deep-card__title { flex: 1 0 0; min-width: 0; color: var(--p3-journal-celadon-ink); font-family: var(--p3-journal-serif); font-size: 30rpx; line-height: 44rpx; font-weight: 500; }

@@ -39,9 +39,9 @@
   width: 100%;
   min-height: 88rpx;
   margin: 24rpx 0 0;
-  padding: 0 24rpx;
+  padding: 16rpx 24rpx;
   border: 1rpx solid var(--p3-journal-warm-border);
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-control);
   background: var(--p3-journal-warm-card);
   color: var(--p3-journal-warm-ink);
   text-align: left;

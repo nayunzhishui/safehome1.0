@@ -15,7 +15,7 @@
 .emergency-section { display: flex; flex-direction: column; gap: 20rpx; }
 .emergency-steps { display: flex; flex-direction: column; }
 .emergency-breath-shell { border-radius: var(--p3-radius-control); background: var(--p3-surface); border: 1rpx solid var(--p3-hairline); }
-.emergency-breath-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 88rpx; padding: 16rpx 24rpx; border-radius: var(--p3-radius-capsule); text-align: left; }
+.emergency-breath-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 88rpx; padding: 16rpx 24rpx; border-radius: var(--p3-radius-control); text-align: left; }
 .emergency-breath-toggle__title { color: var(--p3-ink); font-size: 28rpx; line-height: 42rpx; font-weight: 500; }
 .emergency-breath-toggle__action { color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; }
 .emergency-breath-body { display: flex; flex-direction: column; align-items: center; gap: 18rpx; padding: 20rpx 24rpx 28rpx; border-top: 1rpx solid var(--p3-hairline); }
@@ -31,7 +31,7 @@
 .emergency-hotlines { padding-top: 0; padding-bottom: 0; }
 .emergency-hotline-item { display: flex; align-items: flex-start; gap: 20rpx; padding: 24rpx 0; }
 .emergency-hotline-item--divided { border-bottom: 1rpx solid var(--p3-hairline); }
-.emergency-hotline { flex: 1 0 0; min-width: 0; display: flex; align-items: flex-start; gap: 20rpx; box-sizing: border-box; min-height: 88rpx; margin: 0; padding: 0; border-radius: var(--p3-radius-capsule); text-align: left; }
+.emergency-hotline { flex: 1 0 0; min-width: 0; display: flex; align-items: flex-start; gap: 20rpx; box-sizing: border-box; min-height: 88rpx; margin: 0; padding: 0; border-radius: var(--p3-radius-control); text-align: left; }
 .emergency-hotline__number { flex: 0 0 124rpx; font-family: var(--p3-font-sans); font-size: 38rpx; line-height: 52rpx; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--p3-primary); white-space: nowrap; }
 .emergency-hotline__copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
 .emergency-hotline__name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; }

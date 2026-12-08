@@ -535,7 +535,7 @@ page {
   margin: 0;
   padding: 24rpx 32rpx;
   border: 1rpx solid var(--p3-journal-celadon-border);
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-journal-celadon-card);
   box-shadow: none;
   text-align: left;
