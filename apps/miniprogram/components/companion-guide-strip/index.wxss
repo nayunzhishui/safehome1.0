@@ -173,12 +173,6 @@
   font-weight: 500;
 }
 
-.cgs-prompt__divider {
-  width: 100%;
-  height: 0;
-  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-celadon-border);
-}
-
 .cgs-prompt__body {
   color: var(--p3-ink);
   font-size: 28rpx;

@@ -37,10 +37,7 @@
 
 <view wx:elif="{{mode === 'feedback'}}" class="ifc-card" role="region" aria-label="写后回信">
   <view class="ifc-head">
-    <view class="ifc-folio">
-      <view class="ifc-folio__dash" aria-hidden="true"></view>
-      <text class="ifc-kicker">{{kicker || '写后回信'}}</text>
-    </view>
+    <text class="ifc-kicker">{{kicker || '写后回信'}}</text>
     <journal-stamp text="已接住" size="sm" tone="celadon" />
   </view>
 

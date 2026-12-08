@@ -179,27 +179,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  padding-bottom: 16rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
-}
-
-.ifc-folio {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.ifc-folio__dash {
-  flex: 0 0 auto;
-  width: 24rpx;
-  height: 2rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
 }
 
 .ifc-kicker {
+  flex: 1 1 auto;
+  min-width: 0;
   display: block;
   color: var(--p3-primary);
   font-family: var(--p3-journal-serif);

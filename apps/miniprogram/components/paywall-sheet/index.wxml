@@ -5,8 +5,6 @@
       <view class="paywall__body">
         <view class="paywall__header">
           <view class="journal-folio-bar paywall__folio">
-            <view class="journal-folio-bar__dash" aria-hidden="true"></view>
-            <p3-icon name="leaf" size="20" tone="primary" />
             <text class="journal-folio-bar__text">示例样张 | 透明说明</text>
           </view>
           <text class="paywall__title" role="heading" aria-level="2">个人养育压力模式图谱</text>

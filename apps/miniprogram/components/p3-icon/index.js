@@ -58,6 +58,7 @@ function boxFor(name, size) {
 }
 
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
     name: { type: String, value: "" },
     size: { type: Number, value: 24 },

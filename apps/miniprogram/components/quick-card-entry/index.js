@@ -6,6 +6,7 @@ const DEFAULT_GROUPS = [
 ];
 
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
     groups: { type: Array, value: DEFAULT_GROUPS },
   },

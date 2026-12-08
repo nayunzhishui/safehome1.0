@@ -5,7 +5,6 @@
   </view>
   <image wx:else class="page-state__sprout" src="/assets/art/empty-sprout.svg" aria-hidden="true" />
   <text class="page-state__title">{{title}}</text>
-  <view wx:if="{{description}}" class="page-state__rule" aria-hidden="true"></view>
   <text wx:if="{{description}}" class="page-state__description">{{description}}</text>
   <button
     wx:if="{{actionLabel}}"

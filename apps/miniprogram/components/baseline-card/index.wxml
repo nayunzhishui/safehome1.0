@@ -2,10 +2,7 @@
   <block wx:if="{{baseline.available}}">
     <view class="baseline-card__head">
       <view class="baseline-card__title-wrap">
-        <view class="baseline-card__folio">
-          <view class="baseline-card__dash" aria-hidden="true"></view>
-          <text class="baseline-card__kicker">近 {{baseline.window_days}} 天个人基线</text>
-        </view>
+        <text class="baseline-card__kicker">近 {{baseline.window_days}} 天个人基线</text>
         <text class="baseline-card__title">常见区间 {{q1Text}}–{{q3Text}} 分</text>
       </view>
       <view class="baseline-card__median">
@@ -29,10 +26,7 @@
     <text class="baseline-card__sub baseline-card__sub--divided">中位 {{medianText}} 分 / 共 {{baseline.record_count}} 条温度记录，只与自己对照</text>
   </block>
   <view wx:else class="baseline-card__wait">
-    <view class="baseline-card__folio">
-      <view class="baseline-card__dash" aria-hidden="true"></view>
-      <text class="baseline-card__kicker">个人温度基线</text>
-    </view>
+    <text class="baseline-card__kicker">个人温度基线</text>
     <text class="baseline-card__sub">{{waitingText}}</text>
   </view>
 </view>

@@ -61,12 +61,6 @@
   overflow-wrap: anywhere;
 }
 
-.page-state__rule {
-  width: 72rpx;
-  height: 0;
-  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
-}
-
 .page-state__description {
   display: block;
   width: 100%;
@@ -78,5 +72,6 @@
 
 .page-state__action {
   min-height: var(--safe-touch, 88rpx);
+  border-radius: var(--p3-radius-capsule);
   margin-top: 8rpx;
 }

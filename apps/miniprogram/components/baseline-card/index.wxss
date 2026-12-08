@@ -1,4 +1,4 @@
-/* 博物学手账个人温度基线尺：暖米纸卡板 + 眉栏短破折号 + 0-10 青瓷区间标尺 + 虚线底注 + tabular-nums。 */
+/* 博物学手账个人温度基线尺：暖米纸卡板 + 纯净眉标 + 0-10 青瓷区间标尺 + 虚线底注 + tabular-nums。 */
 .baseline-card {
   display: flex;
   flex-direction: column;
@@ -15,8 +15,6 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16rpx;
-  padding-bottom: 16rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
 }
 
 .baseline-card__title-wrap {
@@ -25,20 +23,6 @@
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-}
-
-.baseline-card__folio {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-}
-
-.baseline-card__dash {
-  flex: 0 0 auto;
-  width: 20rpx;
-  height: 2rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
 }
 
 .baseline-card__kicker {

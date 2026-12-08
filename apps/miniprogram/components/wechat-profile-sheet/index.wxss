@@ -1,4 +1,4 @@
-/* 头像昵称底部半弹层（博物学手账米纸抽屉）：眉栏细线 + 宋体标题 + 青瓷圆框头像 + 虚线分隔。 */
+/* 头像昵称底部半弹层（博物学手账米纸抽屉）：纯净页眉 + 宋体标题 + 青瓷圆框头像 + 虚线分隔。 */
 .wechat-profile-shade {
   position: fixed;
   inset: 0;
@@ -39,7 +39,7 @@
 }
 
 .wechat-profile-folio {
-  padding-bottom: 12rpx;
+  padding-bottom: 0;
 }
 
 .wechat-profile-title {

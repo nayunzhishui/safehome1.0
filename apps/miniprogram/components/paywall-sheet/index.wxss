@@ -34,7 +34,7 @@
 }
 
 .paywall__folio {
-  padding-bottom: 12rpx;
+  padding-bottom: 0;
 }
 
 .paywall__title {
@@ -317,6 +317,7 @@
 .paywall__buy-btn {
   margin-top: 6rpx;
   min-height: 88rpx;
+  border-radius: var(--p3-radius-capsule);
 }
 
 .paywall__note {
@@ -356,4 +357,5 @@
 
 .paywall__close-btn {
   min-height: 88rpx;
+  border-radius: var(--p3-radius-capsule);
 }

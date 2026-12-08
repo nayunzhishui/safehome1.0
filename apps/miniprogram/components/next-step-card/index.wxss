@@ -2,39 +2,15 @@
   margin-top: 40rpx;
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
-}
-
-.next-step__header {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-}
-
-.next-step__mark {
-  display: flex;
-  align-items: center;
-  gap: 4rpx;
-}
-
-.next-step__node {
-  height: 4rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
-}
-
-.next-step__node--long {
-  width: 24rpx;
-}
-
-.next-step__node--short {
-  width: 6rpx;
+  gap: 16rpx;
 }
 
 .next-step__h {
-  font-size: 28rpx;
-  line-height: 40rpx;
-  letter-spacing: 2rpx;
+  display: block;
+  font-family: var(--p3-journal-serif);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  letter-spacing: 0.6rpx;
   font-weight: 500;
   color: var(--p3-ink);
 }

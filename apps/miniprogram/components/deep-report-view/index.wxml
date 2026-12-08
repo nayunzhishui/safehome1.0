@@ -14,7 +14,6 @@
     wx:if="{{!((reportView && reportView.showSupportFirst) || (preview && preview.show_support_first) || commerceSuppressed)}}"
     class="journal-folio-bar"
   >
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">个人养育压力模式图谱</text>
   </view>
 

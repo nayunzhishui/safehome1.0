@@ -7,10 +7,7 @@
     aria-label="{{item.label}}，开始一段短练习"
     bindtap="onTapGroup"
   >
-    <view class="quick-entry__top">
-      <view class="quick-entry__dot" aria-hidden="true"></view>
-      <text class="quick-entry__kicker">{{index === 0 ? '先稳住这一刻' : '慢慢把话接回来'}}</text>
-    </view>
+    <view class="quick-entry__dot" aria-hidden="true"></view>
     <text class="quick-entry__label">{{item.label}}</text>
   </button>
 </view>

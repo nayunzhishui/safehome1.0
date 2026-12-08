@@ -1,4 +1,4 @@
-// TabHero：练习与专题页顶部卷首。博物学手账风仅展示单层压花枝叶角饰与栏目眉线；简洁清雅版回退青瓷竹林底图。
+// TabHero：练习与专题页顶部卷首。博物学手账风仅展示单层压花枝叶角饰与纯净文字页眉；简洁清雅版回退青瓷底图。
 const { navMetrics, FIGMA_NAV_BOTTOM } = require("../../utils/nav-metrics");
 const { getUiTheme, subscribeUiTheme, THEME_MINIMAL } = require("../../utils/uiTheme");
 

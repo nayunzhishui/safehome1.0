@@ -41,7 +41,7 @@
   margin: 24rpx 0 0;
   padding: 0 24rpx;
   border: 1rpx solid var(--p3-warm-line);
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-warm-soft);
   color: var(--p3-warm-ink);
   text-align: left;
@@ -63,7 +63,7 @@
 }
 
 .micro-folio {
-  padding-bottom: 12rpx;
+  padding-bottom: 0;
 }
 
 .micro-title {
@@ -118,19 +118,9 @@
   border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
-.micro-action-banner__copy {
+.micro-action-banner__label {
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-}
-
-.micro-action-banner__sub {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 40rpx;
 }
 
 .micro-breath {
@@ -151,23 +141,11 @@
   justify-content: space-between;
   gap: 16rpx;
   width: 100%;
-  padding-bottom: 14rpx;
-  border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-celadon-border);
 }
 
-.micro-plate-head__copy {
+.micro-plate-head__label {
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
-}
-
-.micro-plate-head__hint {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 38rpx;
 }
 
 .micro-breath__stage {
@@ -393,8 +371,6 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16rpx;
-  padding-bottom: 14rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
 }
 
 .micro-after__title {

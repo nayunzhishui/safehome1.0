@@ -1,5 +1,5 @@
-// GroupRow（Figma 639:418）：图标底圆 + 标题 + 可选说明 + 箭头；分隔线从文字起始处开始。
-// tone="warm" 用于“紧急时先找现实帮助”暖色分组：纸白底圆、暖棕文字与细线。
+// GroupRow：纯净中文标题 + 可选说明 + 右侧轻方向箭头；分隔线齐左对齐（保留 icon/iconTone 属性兼容既有调用方）。
+// tone="warm" 用于“紧急时先找现实帮助”暖色分组：暖棕文字与细线。
 Component({
   options: { styleIsolation: "apply-shared" },
   properties: {

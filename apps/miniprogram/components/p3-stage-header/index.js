@@ -1,6 +1,4 @@
-// StageHeader（Figma 642:447）：几节深色竹即第几阶段，其余竹节淡到 22%。
-const JOINTS = [1, 2, 3];
-
+// StageHeader：纯净衬线阶段标题 + 可选副标题（保留 level 属性兼容既有调用方）。
 Component({
   options: { styleIsolation: "apply-shared" },
   properties: {
@@ -8,5 +6,4 @@ Component({
     title: { type: String, value: "" },
     subtitle: { type: String, value: "" },
   },
-  data: { joints: JOINTS },
 });

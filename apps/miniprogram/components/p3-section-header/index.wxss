@@ -1,4 +1,4 @@
-/* 博物学手账栏目眉标：青瓷短破折号 + 衬线栏目标题 + 延展发丝细线，副标题不小于 26rpx。 */
+/* 纯净手账栏目标题：无前缀短横线、无延展装饰线，段前留白克制，副标题不小于 26rpx。 */
 :host {
   display: block;
   width: 100%;
@@ -7,38 +7,18 @@
 .p3-section-header {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
-}
-
-.p3-section-header__label {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.p3-section-header__mark {
-  flex: 0 0 auto;
-  width: 24rpx;
-  height: 2rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
+  gap: 10rpx;
+  padding-top: 8rpx;
 }
 
 .p3-section-header__title {
-  flex: 0 0 auto;
-  color: var(--p3-primary);
+  display: block;
+  color: var(--p3-ink);
   font-family: var(--p3-journal-serif);
-  font-size: 30rpx;
-  line-height: 44rpx;
-  letter-spacing: 1.5rpx;
+  font-size: 32rpx;
+  line-height: 46rpx;
+  letter-spacing: 0.6rpx;
   font-weight: 500;
-}
-
-.p3-section-header__rule {
-  flex: 1 1 auto;
-  min-width: 24rpx;
-  height: 1rpx;
-  background: var(--p3-journal-rule);
 }
 
 .p3-section-header__subtitle {

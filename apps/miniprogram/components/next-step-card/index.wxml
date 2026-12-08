@@ -1,11 +1,5 @@
 <view wx:if="{{items.length}}" class="next-step" aria-label="延伸练习与阅读">
-  <view class="next-step__header">
-    <view class="next-step__mark" aria-hidden="true">
-      <view class="next-step__node next-step__node--long"></view>
-      <view class="next-step__node next-step__node--short"></view>
-    </view>
-    <text class="next-step__h">顺着往下看</text>
-  </view>
+  <text class="next-step__h" role="heading" aria-level="2">顺着往下看</text>
   <view class="next-step__group">
     <view
       wx:for="{{items}}"

@@ -22,7 +22,7 @@
   --ui2-section-border: 0;
   --ui2-journey-padding: 40rpx;
   --ui2-journey-gap: 24rpx;
-  --ui2-button-radius: 52rpx;
+  --ui2-button-radius: var(--p3-radius-capsule);
   --ui2-button-line-height: 1.5;
   --ui2-button-padding: 22rpx 24rpx;
   --ui2-entry-card-size: border-box;
@@ -204,6 +204,8 @@ page,
 .theme-journal {
   --p3-journal-paper: #f4efe4;
   --p3-journal-sheet: #fbf8f1;
+  --p3-journal-card: var(--p3-journal-sheet);
+  --p3-primary-soft-border: #82a7a3;
   --p3-journal-rule: #d9d0be;
   --p3-journal-dash: #d4cab7;
   --p3-journal-clay-bg: #efe0da;
@@ -416,37 +418,42 @@ input {
   align-items: center;
   justify-content: center;
   padding: 0 32rpx;
-  border-radius: var(--safe-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   font-size: 28rpx;
   font-weight: var(--p3-fw-medium);
 }
 
 .safe-primary-button {
+  border-radius: var(--p3-radius-capsule);
   background: var(--safe-primary);
   color: var(--p3-on-primary);
 }
 
 .safe-secondary-button {
   border: 1rpx solid var(--p3-hairline);
+  border-radius: var(--p3-radius-capsule);
   background: var(--safe-blue-soft);
   color: var(--p3-primary);
 }
 
 .safe-outline-button {
-  border: 1rpx solid var(--safe-primary);
-  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-card);
   color: var(--safe-primary-deep);
 }
 
 .safe-ghost-button {
   min-height: var(--safe-touch);
   border: 1rpx solid var(--safe-border);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-surface);
   color: var(--safe-muted);
   font-size: var(--p3-text-caption);
 }
 
 .safe-orange-button {
+  border-radius: var(--p3-radius-capsule);
   background: var(--safe-orange);
   color: var(--p3-on-primary);
 }
@@ -794,7 +801,7 @@ input {
   padding: 8rpx 36rpx;
 }
 
-/* 按钮：每屏一个 Primary；其余 Secondary 或文字链接 */
+/* 按钮：每屏一个 Primary；全圆角胶囊体系（999rpx）；Secondary 为暖宣纸白 + 1rpx 青瓷细边 */
 .p3-btn {
   display: flex;
   align-items: center;
@@ -805,7 +812,7 @@ input {
   min-height: var(--p3-button);
   margin: 0;
   padding: 0 32rpx;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   font-size: 32rpx;
   line-height: 48rpx;
   font-weight: 500;
@@ -813,18 +820,22 @@ input {
 }
 
 .p3-btn--primary {
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
   color: var(--p3-on-primary);
   box-shadow: 0 8rpx 20rpx rgba(35, 102, 110, 0.16);
 }
 
 .p3-btn--secondary {
-  background: transparent;
-  box-shadow: inset 0 0 0 2rpx var(--p3-control);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-card);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  box-shadow: none;
   color: var(--p3-primary);
 }
 
 .p3-btn--risk {
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-risk-ink);
   color: var(--p3-on-primary);
 }
@@ -857,7 +868,7 @@ input {
   margin: 0;
   /* Figma P3/Chip 的描边计入布局：11/17 内边距 + 1px 描边（选中 1.5px），热区 >= 88rpx */
   padding: 22rpx 34rpx;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-surface);
   box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
   font-size: 28rpx;
@@ -874,16 +885,16 @@ input {
   color: var(--p3-primary);
 }
 
-/* 分段切换：纸白、细线、radius/tile 容器，各段等宽 */
+/* 分段切换：柔和胶囊轨道（999rpx），暖纸底 + 发丝细线，各段等宽 */
 .p3-segment {
   display: flex;
   gap: 8rpx;
   box-sizing: border-box;
   width: 100%;
   padding: 8rpx;
-  border-radius: var(--p3-radius-tile);
-  background: var(--p3-surface);
-  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-card);
+  box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule);
 }
 
 .p3-segment__item {
@@ -895,7 +906,7 @@ input {
   min-height: 88rpx;
   margin: 0;
   padding: 20rpx 8rpx;
-  border-radius: var(--p3-radius-tile);
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   font-size: 32rpx;
   line-height: 48rpx;
@@ -909,10 +920,10 @@ input {
   color: var(--p3-primary);
 }
 
-/* 米纸胶囊分段（Figma 回看信“像不像”、行动回看）：米纸底 + 细线 + 规范圆角 */
+/* 米纸胶囊分段（Figma 回看信“像不像”、行动回看）：米纸底 + 细线 + 全圆角胶囊 */
 .p3-segment--paper {
   gap: 0;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-paper);
 }
 
@@ -928,19 +939,20 @@ input {
   color: var(--p3-muted);
 }
 
-/* 安静按钮：高 44、青瓷字，用于“注册新账号”“已有账号，去登录”等次要跳转 */
+/* 安静按钮：高 44、青瓷字，全圆角胶囊，用于“注册新账号”“已有账号，去登录”等次要跳转 */
 .p3-btn--quiet {
   height: 88rpx;
   min-height: 88rpx;
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-primary);
 }
 
 /* 暂不可用：保留原位置说明不可用，不当作可点的按钮 */
 .p3-btn--unavailable {
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-paper);
-  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+  box-shadow: inset 0 0 0 1rpx var(--p3-hairline);
   color: var(--p3-muted);
 }
 
@@ -1061,11 +1073,7 @@ input {
 }
 
 .p3-boundary__rule {
-  width: 48rpx;
-  height: 4rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
-  opacity: 0.5;
+  display: none;
 }
 
 .p3-boundary__title {
@@ -1207,15 +1215,14 @@ input {
   background-image: none;
 }
 
-/* 栏目眉栏：— 栏目名 + 底部发丝细线 */
+/* 纯净栏目眉栏：无前缀短横线、无底部通栏横线 */
 .journal-folio-bar {
   display: flex;
   align-items: center;
   gap: 14rpx;
   box-sizing: border-box;
   width: 100%;
-  padding-bottom: 14rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
+  padding-bottom: 0;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;
@@ -1224,11 +1231,7 @@ input {
 }
 
 .journal-folio-bar__dash {
-  flex: 0 0 auto;
-  width: 24rpx;
-  height: 2rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
+  display: none;
 }
 
 .journal-folio-bar__text {
@@ -1331,6 +1334,8 @@ input {
 .theme-minimal {
   --p3-journal-paper: var(--p3-paper);
   --p3-journal-sheet: var(--p3-surface);
+  --p3-journal-card: var(--p3-surface);
+  --p3-primary-soft-border: var(--p3-control);
   --p3-journal-rule: var(--p3-hairline);
   --p3-journal-dash: var(--p3-hairline);
   --p3-journal-clay-bg: var(--p3-warm-soft);

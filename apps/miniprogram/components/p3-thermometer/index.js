@@ -11,6 +11,7 @@ const rpxRatio = () => {
 };
 
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
     value: { type: Number, value: 0 },
     interactive: { type: Boolean, value: true },

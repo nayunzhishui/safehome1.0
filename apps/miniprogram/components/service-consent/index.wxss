@@ -1,4 +1,4 @@
-/* 功能知情说明（博物学手账米纸弹层）：眉栏细线 + 宋体标题 + 青瓷盾章 + 虚线分隔三要点 + 可展开完整说明。 */
+/* 功能知情说明（博物学手账米纸弹层）：纯净眉标 + 宋体标题 + 虚线分隔三要点 + 可展开完整说明。 */
 .consent-shade {
   position: fixed;
   inset: 0;
@@ -28,25 +28,14 @@
 }
 
 .consent-folio {
-  padding-bottom: 12rpx;
+  padding-bottom: 0;
 }
 
 .consent-head {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12rpx;
-}
-
-.consent-seal {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  gap: 8rpx;
 }
 
 .consent-title {
@@ -82,19 +71,6 @@
 
 .consent-point--divided {
   border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
-}
-
-.consent-point__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 52rpx;
-  height: 52rpx;
-  margin-top: 2rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .consent-point__copy {

@@ -1,41 +1,28 @@
 <view wx:if="{{notice}}" class="consent-shade" catchtouchmove="stop">
   <view class="consent-dialog" role="dialog" aria-modal="true" aria-label="{{notice.title}}">
     <view class="journal-folio-bar consent-folio" aria-hidden="true">
-      <view class="journal-folio-bar__dash"></view>
       <text class="journal-folio-bar__text">知情说明 | 安心使用</text>
     </view>
 
     <view class="consent-head">
-      <view class="consent-seal" aria-hidden="true">
-        <p3-icon name="shield" size="20" tone="primary" />
-      </view>
       <text class="consent-title" role="heading" aria-level="2">{{notice.title}}</text>
     </view>
 
     <scroll-view scroll-y class="consent-scroll">
       <view class="consent-points" role="list" aria-label="三项核心知情要点">
         <view class="consent-point" role="listitem">
-          <view class="consent-point__icon" aria-hidden="true">
-            <p3-icon name="book" size="20" tone="primary" />
-          </view>
           <view class="consent-point__copy">
             <text class="consent-point__label">怎么用</text>
             <text class="consent-point__desc">仅用于保存记录、复盘与支持性练习参考，不作医学诊断或危机值班。</text>
           </view>
         </view>
         <view class="consent-point consent-point--divided" role="listitem">
-          <view class="consent-point__icon" aria-hidden="true">
-            <p3-icon name="lock" size="20" tone="primary" />
-          </view>
           <view class="consent-point__copy">
             <text class="consent-point__label">谁可见</text>
             <text class="consent-point__desc">仅与你本人登录账号关联，请勿填写他人真实姓名或联系方式。</text>
           </view>
         </view>
         <view class="consent-point consent-point--divided" role="listitem">
-          <view class="consent-point__icon" aria-hidden="true">
-            <p3-icon name="slash" size="20" tone="primary" />
-          </view>
           <view class="consent-point__copy">
             <text class="consent-point__label">随时可撤</text>
             <text class="consent-point__desc">随时可在「档案 / 隐私说明」中导出、删除或撤回本项授权。</text>

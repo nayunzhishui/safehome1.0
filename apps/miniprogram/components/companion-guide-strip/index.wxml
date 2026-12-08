@@ -42,7 +42,6 @@
 
     <view wx:if="{{writingPrompt}}" class="cgs-prompt">
       <text class="cgs-prompt__label">看完后这一步怎么开始</text>
-      <view class="cgs-prompt__divider" aria-hidden="true"></view>
       <text class="cgs-prompt__body">{{writingPrompt}}</text>
     </view>
 

@@ -1,4 +1,4 @@
-/* 博物学手账阶段眉标：三节青瓷竹节 + 衬线阶段名 + 延展发丝细线。 */
+/* 纯净手账阶段标题：无装饰竖条、无延展横线，保留克制衬线标题与柔和副标题。 */
 :host {
   display: block;
   width: 100%;
@@ -7,48 +7,17 @@
 .p3-stage-header {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
-}
-
-.p3-stage-header__head {
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-}
-
-.p3-stage-header__joints {
-  display: flex;
-  align-items: center;
-  gap: 6rpx;
-  flex: 0 0 auto;
-}
-
-.p3-stage-header__joint {
-  width: 10rpx;
-  height: 30rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-primary);
-}
-
-.p3-stage-header__joint--later {
-  opacity: 0.22;
+  gap: 10rpx;
+  padding-top: 8rpx;
 }
 
 .p3-stage-header__title {
-  flex: 0 1 auto;
-  min-width: 0;
+  display: block;
   color: var(--p3-ink);
   font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 48rpx;
   font-weight: 500;
-}
-
-.p3-stage-header__rule {
-  flex: 1 1 auto;
-  min-width: 24rpx;
-  height: 1rpx;
-  background: var(--p3-journal-rule);
 }
 
 .p3-stage-header__subtitle {

@@ -16,7 +16,6 @@
 
     <block wx:else>
       <view class="journal-folio-bar qc__folio">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
         <text class="journal-folio-bar__text">当下短练习{{cards[index].duration_minutes ? ' | 约 ' + cards[index].duration_minutes + ' 分钟' : ''}}</text>
       </view>
       <view class="qc__header">

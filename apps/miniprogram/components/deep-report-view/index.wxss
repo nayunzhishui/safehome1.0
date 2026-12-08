@@ -60,7 +60,7 @@
 .deep-report__preview-text { font-size: 28rpx; color: var(--p3-ink); line-height: 42rpx; }
 .deep-report__actions { display: flex; flex-direction: column; gap: 16rpx; margin-top: 12rpx; }
 .deep-report__cta { margin-top: 8rpx; }
-.deep-report__cta--risk { background: transparent; border: 2rpx solid var(--p3-risk-ink); color: var(--p3-risk-ink); }
+.deep-report__cta--risk { border-radius: var(--p3-radius-capsule); background: transparent; border: 2rpx solid var(--p3-risk-ink); color: var(--p3-risk-ink); }
 .deep-report__snap-btn { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 96rpx; margin: 0; padding: 20rpx 0; background: transparent; text-align: left; }
 .deep-report__snap-copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
 .deep-report__snap-action { flex-shrink: 0; color: var(--p3-primary); font-size: 26rpx; line-height: 40rpx; }

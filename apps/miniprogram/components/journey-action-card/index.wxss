@@ -58,6 +58,7 @@
 
 .journey-action__button {
   min-height: var(--safe-touch, 88rpx);
+  border-radius: var(--p3-radius-capsule);
 }
 
 .journey-action__boundary {

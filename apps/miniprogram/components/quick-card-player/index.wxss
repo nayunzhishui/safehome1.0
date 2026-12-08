@@ -1,4 +1,4 @@
-/* 急救微卡播放器（博物学手账米纸抽屉）：卷首眉线 + 圆形双环印章 + 虚线步骤清单 + 换说话术便笺；无左竖线、零裸色。 */
+/* 急救微卡播放器（博物学手账米纸抽屉）：纯净页眉 + 圆形双环印章 + 虚线步骤清单 + 换说话术便笺；无左竖线、零裸色。 */
 .qc {
   padding: 24rpx 40rpx calc(56rpx + env(safe-area-inset-bottom));
   background: var(--p3-journal-paper);
@@ -13,8 +13,8 @@
 }
 
 .qc__folio {
-  padding-bottom: 12rpx;
-  margin-bottom: 16rpx;
+  padding-bottom: 0;
+  margin-bottom: 10rpx;
 }
 
 .qc__header {
@@ -60,7 +60,7 @@
   min-height: 88rpx;
   margin: 0;
   padding: 0 24rpx;
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-celadon-card);
   border: 1rpx solid var(--p3-journal-celadon-border);
   color: var(--p3-ink);
@@ -100,7 +100,7 @@
   line-height: 40rpx;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
   border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-ink);

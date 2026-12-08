@@ -3,6 +3,7 @@
 const { pathFor } = require("../../utils/contentRoute");
 
 Component({
+  options: { styleIsolation: "apply-shared" },
   properties: {
     items: { type: Array, value: [] }, // GET /api/content-map/next-step 返回的 next
   },

@@ -70,6 +70,7 @@
 }
 
 .confirm-sheet__secondary {
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-warm-paper);
   border: 2rpx solid var(--p3-warm-line);
   color: var(--p3-warm-ink);
@@ -103,7 +104,7 @@
   margin: 0;
   padding: 0 28rpx;
   border: 2rpx solid var(--p3-warm-line);
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-surface);
   color: var(--p3-warm-ink);
   font-size: 30rpx;
@@ -125,6 +126,7 @@
   min-height: 88rpx;
   margin: 0;
   padding: 0 36rpx;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-muted);
   font-size: 26rpx;

@@ -1,18 +1,16 @@
 <view
   class="p3-tab-hero {{isMinimal ? 'p3-tab-hero--minimal' : 'p3-tab-hero--journal'}}"
-  style="padding-top: {{hero.padTop}}px; min-height: {{hero.height}}px;"
+  style="padding-top: {{hero.padTop}}px;{{isMinimal || subtitle ? ' min-height: ' + hero.height + 'px;' : ''}}"
 >
   <view wx:if="{{isMinimal && hero.offset > 0}}" class="p3-tab-hero__sky" style="height: {{hero.offset}}px;" aria-hidden="true"></view>
   <image wx:if="{{isMinimal}}" class="p3-tab-hero__art" src="/assets/art/tab-hero.svg" style="top: {{hero.offset}}px;" aria-hidden="true" />
   <image wx:if="{{!isMinimal}}" class="p3-tab-hero__botanical" src="/assets/art/journal-botanical-corner.svg" style="top: {{hero.botanicalTop}}px;" mode="aspectFit" aria-hidden="true" />
   <view class="p3-tab-hero__inner">
-    <view wx:if="{{!isMinimal}}" class="p3-tab-hero__folio" aria-hidden="true">
-      <view class="p3-tab-hero__folio-dash"></view>
-      <text class="p3-tab-hero__folio-text">{{folio || '家庭情绪陪伴手账'}}</text>
+    <view wx:if="{{!isMinimal && folio}}" class="p3-tab-hero__folio" aria-hidden="true">
+      <text class="p3-tab-hero__folio-text">{{folio}}</text>
     </view>
     <text class="p3-tab-hero__title" role="heading" aria-level="1">{{title}}</text>
     <text wx:if="{{subtitle}}" class="p3-tab-hero__subtitle">{{subtitle}}</text>
   </view>
-  <view wx:if="{{!isMinimal}}" class="p3-tab-hero__folio-rule" aria-hidden="true"></view>
   <slot name="corner"></slot>
 </view>

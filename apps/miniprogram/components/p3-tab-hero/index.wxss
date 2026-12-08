@@ -1,4 +1,4 @@
-/* 博物学手账顶部卷首：单层压花枝叶水彩角饰 + 卷首眉栏 + 宋体大标题；简洁清雅版回退青瓷底图，严禁双图重叠。 */
+/* 博物学手账顶部卷首：单层压花枝叶水彩角饰 + 纯净文字页眉 + 宋体大标题；无短横线与底部通栏装饰线。 */
 :host {
   display: block;
   width: 100%;
@@ -58,18 +58,7 @@
 .p3-tab-hero__folio {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  padding-bottom: 12rpx;
   margin-bottom: 4rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
-}
-
-.p3-tab-hero__folio-dash {
-  flex: 0 0 auto;
-  width: 22rpx;
-  height: 2rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
 }
 
 .p3-tab-hero__folio-text {
@@ -97,14 +86,4 @@
   font-size: 26rpx;
   line-height: 40rpx;
   white-space: normal;
-}
-
-.p3-tab-hero__folio-rule {
-  position: absolute;
-  left: var(--p3-page-x);
-  right: var(--p3-page-x);
-  bottom: 0;
-  height: 1rpx;
-  background: var(--p3-journal-rule);
-  pointer-events: none;
 }
