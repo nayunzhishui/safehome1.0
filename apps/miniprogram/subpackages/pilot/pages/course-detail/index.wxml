@@ -1,8 +1,4 @@
 <view class="p3-page course-detail-page {{uiThemeClass}}" role="main" aria-label="课程详情">
-  <view class="journal-folio-bar" aria-label="课程手账">
-    <text class="journal-folio-bar__text">课程手账</text>
-  </view>
-
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取课程内容" />
 
   <page-state wx:elif="{{errorMessage}}" kind="error" title="课程内容暂时没有读取成功" description="{{errorMessage}}" action-label="重新加载" bind:action="retryLoadCourse" />
@@ -16,7 +12,7 @@
       <journal-stamp text="{{course.stampText || '3小节'}}" size="md" tone="celadon" />
     </view>
 
-    <view class="course-section">
+    <view wx:if="{{!course.isVideoCollection && (course.core_concept || course.learning_objectives.length)}}" class="course-section">
       <p3-section-header title="这节课会练什么" />
       <view class="journal-slip course-panel">
         <text wx:if="{{course.core_concept}}" class="p3-quote">{{course.core_concept}}</text>
@@ -26,9 +22,9 @@
     </view>
 
     <view wx:if="{{course.sections.length}}" class="course-section">
-      <p3-section-header title="{{course.isVideoCollection ? '动画分集' : '课程小节'}}" />
+      <p3-section-header wx:if="{{!course.isVideoCollection}}" title="课程小节" />
 
-      <!-- 多集视频合集（或超过 3 节）：按需单集展开播放，同屏仅挂载 1 个 16:9 原生视频组件 -->
+      <!-- 多集视频合集（或超过 3 节）：按需单集展开播放，有视频时不堆砌冗余正文 -->
       <view wx:if="{{useCollapsibleSections}}" class="course-episodes">
         <view
           wx:for="{{course.sections}}"
@@ -42,7 +38,7 @@
           >
             <view class="course-episode__head">
               <text class="course-spine__kicker course-spine__kicker--current course-num">第 {{item.sectionNo}} {{course.isVideoCollection ? '集' : '节'}} / {{item.videoDurationText}}</text>
-              <text class="course-episode__current-tag">当前这一集</text>
+              <text class="course-episode__current-tag">当前</text>
             </view>
             <text class="p3-item-title">{{item.cleanTitle}}</text>
 
@@ -65,44 +61,50 @@
               />
               <view wx:else class="course-video__note">
                 <view class="course-video__note-head">
-                  <text class="course-video__note-kicker">{{item.videoFailed ? '文字导读（视频暂未接通）' : '本节文字导读'}}</text>
+                  <text class="course-video__note-kicker">{{item.videoFailed ? '视频暂未接通' : '文字导读'}}</text>
                   <text class="course-video__note-duration course-num">{{item.videoDurationText}}</text>
                 </view>
-                <text class="course-video__note-title">{{item.videoTitle}}</text>
                 <text class="course-video__note-lead">{{item.guideLead}}</text>
               </view>
-              <!-- 依法合规保留音视频 AI 辅助合成说明，收敛为 26rpx 淡灰轻尾注 -->
-              <text class="course-video__ai">{{item.aiNotice}}</text>
+              <!-- 依法合规保留 1 行轻尾注，仅在实际存在音视频时展示 -->
+              <text wx:if="{{item.hasVideoReady}}" class="course-video__ai">{{item.aiNotice}}</text>
             </view>
 
-            <view class="journal-slip__divider" aria-hidden="true"></view>
-
-            <text wx:if="{{item.body}}" class="course-spine__body">{{item.body}}</text>
-
-            <view wx:if="{{item.keyPoints.length}}" class="course-points">
-              <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
-                <view class="course-point__dot" aria-hidden="true"></view>
-                <text class="course-point__text">{{pt}}</text>
+            <block wx:if="{{!item.hasVideoReady && !course.isVideoCollection}}">
+              <view class="journal-slip__divider" aria-hidden="true"></view>
+              <text wx:if="{{item.body}}" class="course-spine__body">{{item.body}}</text>
+              <view wx:if="{{item.keyPoints.length}}" class="course-points">
+                <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
+                  <view class="course-point__dot" aria-hidden="true"></view>
+                  <text class="course-point__text">{{pt}}</text>
+                </view>
               </view>
-            </view>
+              <view wx:if="{{item.homePractice || item.practiceCardId}}" class="course-practice-note">
+                <text class="course-practice-note__label">回家练一次</text>
+                <text wx:if="{{item.homePractice}}" class="course-practice-note__text">{{item.homePractice}}</text>
+                <button
+                  wx:if="{{item.practiceCardId}}"
+                  class="p3-btn p3-btn--secondary course-practice-note__btn"
+                  data-card-id="{{item.practiceCardId}}"
+                  data-card-title="{{item.cleanTitle}}"
+                  bindtap="openPracticeCard"
+                >去练配套微卡</button>
+              </view>
+            </block>
 
-            <view wx:if="{{item.homePractice || item.practiceCardId}}" class="course-practice-note">
-              <text class="course-practice-note__label">回家练一次</text>
-              <text wx:if="{{item.homePractice}}" class="course-practice-note__text">{{item.homePractice}}</text>
-              <button
-                wx:if="{{item.practiceCardId}}"
-                class="p3-btn p3-btn--secondary course-practice-note__btn"
-                data-card-id="{{item.practiceCardId}}"
-                data-card-title="{{item.cleanTitle}}"
-                bindtap="openPracticeCard"
-              >去练本节配套微卡</button>
-            </view>
+            <button
+              wx:elif="{{item.practiceCardId}}"
+              class="p3-btn p3-btn--secondary course-episode__practice-btn"
+              data-card-id="{{item.practiceCardId}}"
+              data-card-title="{{item.cleanTitle}}"
+              bindtap="openPracticeCard"
+            >去练配套微卡</button>
           </view>
 
           <button
             wx:else
             class="course-episode-row"
-            aria-label="展开观看第 {{item.sectionNo}} {{course.isVideoCollection ? '集' : '节'}}：{{item.cleanTitle}}，{{item.videoDurationText}}"
+            aria-label="观看第 {{item.sectionNo}} {{course.isVideoCollection ? '集' : '节'}}：{{item.cleanTitle}}，{{item.videoDurationText}}"
             data-key="{{item.sectionKey}}"
             bindtap="selectSection"
           >
@@ -113,12 +115,12 @@
               </view>
               <text class="course-episode-row__title">{{item.cleanTitle}}</text>
             </view>
-            <text class="course-episode-row__action" aria-hidden="true">展开观看 ›</text>
+            <text class="course-episode-row__action" aria-hidden="true">观看 ›</text>
           </button>
         </view>
       </view>
 
-      <!-- 原 3 节文字课：保留自然全展开手账节脊 -->
+      <!-- 原 3 节文字课：保留自然全展开手账节脊；若有视频亦自动隐去冗余长文 -->
       <view wx:else class="course-spine">
         <view
           wx:for="{{course.sections}}"
@@ -154,44 +156,49 @@
               />
               <view wx:else class="course-video__note">
                 <view class="course-video__note-head">
-                  <text class="course-video__note-kicker">{{item.videoFailed ? '文字导读（视频暂未接通）' : '本节导读'}}</text>
+                  <text class="course-video__note-kicker">{{item.videoFailed ? '视频暂未接通' : '本节导读'}}</text>
                   <text class="course-video__note-duration course-num">{{item.videoDurationText}}</text>
                 </view>
-                <text class="course-video__note-title">{{item.videoTitle}}</text>
                 <text class="course-video__note-lead">{{item.guideLead}}</text>
               </view>
-              <!-- 依法合规保留音视频 AI 辅助合成说明，收敛为 26rpx 淡灰轻尾注 -->
-              <text class="course-video__ai">{{item.aiNotice}}</text>
+              <text wx:if="{{item.hasVideoReady}}" class="course-video__ai">{{item.aiNotice}}</text>
             </view>
 
-            <view class="journal-slip__divider" aria-hidden="true"></view>
-
-            <text wx:if="{{item.body}}" class="course-spine__body">{{item.body}}</text>
-
-            <view wx:if="{{item.keyPoints.length}}" class="course-points">
-              <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
-                <view class="course-point__dot" aria-hidden="true"></view>
-                <text class="course-point__text">{{pt}}</text>
+            <block wx:if="{{!item.hasVideoReady}}">
+              <view class="journal-slip__divider" aria-hidden="true"></view>
+              <text wx:if="{{item.body}}" class="course-spine__body">{{item.body}}</text>
+              <view wx:if="{{item.keyPoints.length}}" class="course-points">
+                <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
+                  <view class="course-point__dot" aria-hidden="true"></view>
+                  <text class="course-point__text">{{pt}}</text>
+                </view>
               </view>
-            </view>
+              <view wx:if="{{item.homePractice || item.practiceCardId}}" class="course-practice-note">
+                <text class="course-practice-note__label">回家练一次</text>
+                <text wx:if="{{item.homePractice}}" class="course-practice-note__text">{{item.homePractice}}</text>
+                <button
+                  wx:if="{{item.practiceCardId}}"
+                  class="p3-btn p3-btn--secondary course-practice-note__btn"
+                  data-card-id="{{item.practiceCardId}}"
+                  data-card-title="{{item.cleanTitle}}"
+                  bindtap="openPracticeCard"
+                >去练配套微卡</button>
+              </view>
+            </block>
 
-            <view wx:if="{{item.homePractice || item.practiceCardId}}" class="course-practice-note">
-              <text class="course-practice-note__label">回家练一次</text>
-              <text wx:if="{{item.homePractice}}" class="course-practice-note__text">{{item.homePractice}}</text>
-              <button
-                wx:if="{{item.practiceCardId}}"
-                class="p3-btn p3-btn--secondary course-practice-note__btn"
-                data-card-id="{{item.practiceCardId}}"
-                data-card-title="{{item.cleanTitle}}"
-                bindtap="openPracticeCard"
-              >去练本节配套微卡</button>
-            </view>
+            <button
+              wx:elif="{{item.practiceCardId}}"
+              class="p3-btn p3-btn--secondary course-episode__practice-btn"
+              data-card-id="{{item.practiceCardId}}"
+              data-card-title="{{item.cleanTitle}}"
+              bindtap="openPracticeCard"
+            >去练配套微卡</button>
           </view>
         </view>
       </view>
     </view>
 
-    <view wx:if="{{course.common_misconceptions.length}}" class="course-section">
+    <view wx:if="{{!course.isVideoCollection && course.common_misconceptions.length}}" class="course-section">
       <p3-section-header title="常见误区" />
       <view class="journal-slip course-myth-group">
         <block wx:for="{{course.common_misconceptions}}" wx:key="statement">
@@ -207,7 +214,7 @@
       </view>
     </view>
 
-    <view wx:if="{{course.worked_example || course.counter_example}}" class="course-section">
+    <view wx:if="{{!course.isVideoCollection && (course.worked_example || course.counter_example)}}" class="course-section">
       <view wx:if="{{course.worked_example}}" class="journal-slip course-panel course-panel--soft">
         <text class="journal-pill journal-pill--celadon">完整示例</text>
         <text class="course-panel__line">{{course.worked_example}}</text>
@@ -218,7 +225,7 @@
       </view>
     </view>
 
-    <view wx:if="{{course.knowledgeChecks.length}}" class="course-section">
+    <view wx:if="{{!course.isVideoCollection && course.knowledgeChecks.length}}" class="course-section">
       <p3-section-header title="理解检查" />
       <view wx:for="{{course.knowledgeChecks}}" wx:key="id" wx:for-item="check" class="course-check">
         <text class="p3-item-title">{{check.prompt}}</text>
@@ -243,7 +250,7 @@
       </view>
     </view>
 
-    <view wx:if="{{course.guided_practice.instruction || course.transfer_task}}" class="course-section">
+    <view wx:if="{{!course.isVideoCollection && (course.guided_practice.instruction || course.transfer_task)}}" class="course-section">
       <p3-section-header title="现在练一次" />
       <text wx:if="{{course.guided_practice.instruction}}" class="p3-body">{{course.guided_practice.instruction}}</text>
       <text wx:if="{{course.transfer_task}}" class="p3-body-compact">放到生活里试试：{{course.transfer_task}}</text>
@@ -254,13 +261,13 @@
       <text wx:if="{{course.boosterText}}" class="p3-meta">{{course.boosterText}}</text>
     </view>
 
-    <view wx:if="{{course.relationCount}}" class="journal-slip course-relation">
+    <view wx:if="{{!course.isVideoCollection && course.relationCount}}" class="journal-slip course-relation">
       <button class="course-row-button" aria-label="去练习页查看关联训练卡" bindtap="goTraining">
         <p3-group-row icon="leaf" title="关联练习卡" subtitle="本课关联 {{course.relationCount}} 项练习，可到练习页查看" show-divider="{{false}}" />
       </button>
     </view>
 
-    <view class="journal-slip course-progress">
+    <view wx:if="{{!course.isVideoCollection}}" class="journal-slip course-progress">
       <text class="p3-item-title">记录本次学习</text>
       <view class="journal-slip__divider" aria-hidden="true"></view>
       <text class="p3-body-compact">完成表示已经阅读并尝试理解检查，不代表掌握程度或心理状态改善。</text>
@@ -268,8 +275,8 @@
       <button class="p3-btn p3-btn--primary" loading="{{savingProgress}}" disabled="{{savingProgress}}" bindtap="markCourseComplete">记录课程完成</button>
     </view>
 
-    <next-step-card wx:if="{{nextSteps.length}}" items="{{nextSteps}}" />
+    <next-step-card wx:if="{{!course.isVideoCollection && nextSteps.length}}" items="{{nextSteps}}" />
 
-    <text wx:if="{{course.boundary_notice}}" class="journal-colophon">{{course.boundary_notice}}</text>
+    <text wx:if="{{course.boundaryText}}" class="journal-colophon">{{course.boundaryText}}</text>
   </block>
 </view>

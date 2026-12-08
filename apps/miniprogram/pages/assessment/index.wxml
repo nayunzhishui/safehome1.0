@@ -12,7 +12,7 @@
           <image class="assessment-quick-play__icon" src="/assets/art/video-play-triangle.svg" mode="aspectFit" />
         </view>
         <text class="assessment-quick-wide-copy">量表科普动画</text>
-        <text class="assessment-quick-wide-cta" aria-hidden="true">去短课看 ›</text>
+        <text class="assessment-quick-wide-cta" aria-hidden="true">观看 ›</text>
       </button>
     </view>
   </view>

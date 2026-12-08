@@ -102,16 +102,15 @@ function extractLeadSentence(section = {}) {
   return matched ? matched[0] : firstLine;
 }
 
-// 依法保留 AI 辅助合成合规标注，但去除刺眼机器宣传前缀，收敛为温和轻尾注
+// 依法保留 AI 辅助合成合规标注，收敛为单行极简轻尾注
 function formatAiFootnote(rawNotice = "") {
   const cleaned = String(rawNotice || "")
     .replace(/^AI\s*生成(?:内容)?提示[：:\s]*/i, "")
     .trim();
-  if (!cleaned) {
-    return "注：本节导读音视频含 AI 辅助合成内容，仅供日常陪伴与自主练习参考。";
+  if (!cleaned || cleaned.length > 22) {
+    return "含 AI 辅助合成音视频，仅供日常参考。";
   }
-  const normalized = cleaned.startsWith("注：") ? cleaned : `注：${cleaned}`;
-  return /[。！？]$/.test(normalized) ? normalized : `${normalized}。`;
+  return /[。！？]$/.test(cleaned) ? cleaned : `${cleaned}。`;
 }
 
 function decorateSections(sections = []) {
@@ -124,6 +123,7 @@ function decorateSections(sections = []) {
       : ((video.playable === false ? "" : video.video_url) || video.file_id || "");
     const playableVideoUrl = isExplicitlyUnplayable ? "" : api.resolveMediaUrl(rawPlayableSrc);
     const hasPlayableVideo = !hasChannelVideo && !isExplicitlyUnplayable && Boolean(playableVideoUrl);
+    const hasVideoReady = Boolean(hasChannelVideo || hasPlayableVideo);
     const rawKey = String(
       (section && section.id)
       || video.explainer_id
@@ -140,6 +140,7 @@ function decorateSections(sections = []) {
       video,
       hasChannelVideo,
       hasPlayableVideo,
+      hasVideoReady,
       playableVideoUrl,
       videoFailed: false,
       videoTitle: video.title || cleanTitle,
@@ -183,8 +184,11 @@ function formatCourse(course) {
     durationText,
     stampText: isVideoCollection ? `${sectionCount || 1}集动画` : `${sectionCount || 1}小节`,
     metaText: isVideoCollection
-      ? [course.theme, countLabel, durationText].filter(Boolean).join(" / ")
+      ? [countLabel, durationText].filter(Boolean).join(" / ")
       : [course.theme, course.duration_minutes ? `${course.duration_minutes} 分钟` : "一小节", countLabel].filter(Boolean).join(" / "),
+    boundaryText: isVideoCollection
+      ? "仅供日常科普与自助参考，不构成医学诊断或心理治疗。"
+      : (course.boundary_notice || ""),
     relationText: (course.relation_to_cards_or_programs || []).join("、"),
     relationCount: (course.relation_to_cards_or_programs || []).length,
     sections,
@@ -251,7 +255,6 @@ Page({
       return;
     }
     this.setData({ loading: true, errorMessage: "" });
-    this.loadNextSteps(courseId);
     try {
       const payload = await api.getCourse(courseId);
       const rawCourse = payload.course || {};
@@ -265,8 +268,11 @@ Page({
         activeSectionKey,
         loading: false,
       }, () => {
-        if (isLoggedIn()) {
-          this.loadProgress();
+        if (!formatted.isVideoCollection) {
+          this.loadNextSteps(courseId);
+          if (isLoggedIn()) {
+            this.loadProgress();
+          }
         }
         if (shouldAutoScroll && activeSectionKey) {
           this.scrollToSection(activeSectionKey);
@@ -295,7 +301,7 @@ Page({
     const index = course.sections.findIndex((sec) => sec.sectionKey === key);
     if (index < 0 || course.sections[index].videoFailed) return;
     const nextSections = course.sections.map((sec, idx) => (
-      idx === index ? { ...sec, videoFailed: true } : sec
+      idx === index ? { ...sec, videoFailed: true, hasVideoReady: false } : sec
     ));
     this.setData({ "course.sections": nextSections });
   },

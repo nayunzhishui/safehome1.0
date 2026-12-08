@@ -43,7 +43,7 @@ Component({
     courseUrl: { type: String, value: "" },
     title: { type: String, value: "" },
     durationLabel: { type: String, value: "约 1 分钟" },
-    ctaLabel: { type: String, value: "去短课看 ›" },
+    ctaLabel: { type: String, value: "观看 ›" },
     videoUrl: { type: String, value: "" },
     posterUrl: { type: String, value: "" },
     writingPrompt: { type: String, value: "" },

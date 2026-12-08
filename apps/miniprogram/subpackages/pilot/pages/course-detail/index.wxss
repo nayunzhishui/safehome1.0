@@ -473,3 +473,7 @@ page {
 .course-practice-note__btn {
   margin-top: 4rpx;
 }
+
+.course-episode__practice-btn {
+  margin-top: 4rpx;
+}

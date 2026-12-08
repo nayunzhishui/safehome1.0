@@ -62,6 +62,28 @@ function sizeText(course) {
   return parts.join(" / ");
 }
 
+function decorateForView(course, activeCategory) {
+  const showCategory = activeCategory === "全部";
+  const rawTitle = String(course.title || "").trim();
+  const displayTitle = (!showCategory && course.category && rawTitle.startsWith(`${course.category}：`))
+    ? rawTitle.slice(course.category.length + 1).trim()
+    : rawTitle;
+  const durationLabel = course.duration_minutes ? `约 ${course.duration_minutes} 分钟` : "";
+  const focusKicker = showCategory ? course.category : "";
+  const focusMeta = durationLabel || course.sizeText;
+  const rowMeta = showCategory
+    ? `${course.category} / ${course.sizeText}`
+    : course.sizeText;
+  return {
+    ...course,
+    displayTitle,
+    displayScene: course.isVideoCollection ? "" : course.scene,
+    focusKicker,
+    focusMeta,
+    rowMeta,
+  };
+}
+
 function formatCourse(course) {
   const videoCollection = isVideoCollection(course);
   const lessonCount = course.section_count
@@ -71,7 +93,7 @@ function formatCourse(course) {
     ...course,
     isVideoCollection: videoCollection,
     category: course.theme || "陪伴练习",
-    scene: course.scene || "选一小节慢慢看。",
+    scene: videoCollection ? "" : (course.scene || ""),
     lessonCount,
   };
   formatted.sizeText = sizeText(formatted);
@@ -120,7 +142,7 @@ Page({
       this.setData({
         courses,
         categories,
-        boundaryNotice: payload.boundary_notice || "课程内容用于日常陪伴与温和练习，不构成医学诊断或心理治疗。",
+        boundaryNotice: "仅供日常科普与陪伴参考，不构成医学诊断或心理治疗。",
         loading: false,
       });
       this.filterCourses(activeCategory);
@@ -138,9 +160,10 @@ Page({
   },
 
   filterCourses(category) {
-    const visibleCourses = category === "全部"
+    const visibleCourses = (category === "全部"
       ? this.data.courses
-      : this.data.courses.filter((course) => course.category === category);
+      : this.data.courses.filter((course) => course.category === category))
+      .map((course) => decorateForView(course, category));
     const categoryIndex = this.data.categories.indexOf(category);
     this.setData({
       activeCategory: category,

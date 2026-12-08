@@ -1,8 +1,4 @@
 <view class="p3-page course-page {{uiThemeClass}}" role="main" aria-label="主题音视频短课">
-  <view class="journal-folio-bar" aria-label="主题音视频短课">
-    <text class="journal-folio-bar__text">主题音视频短课</text>
-  </view>
-
   <view class="course-intro">
     <text class="p3-serif-title" role="heading" aria-level="1">主题音视频短课</text>
   </view>
@@ -32,18 +28,20 @@
       </scroll-view>
     </view>
 
-    <view wx:if="{{focusCourse}}" class="journal-action-plate course-focus" aria-label="从这一节开始">
+    <view wx:if="{{focusCourse}}" class="journal-action-plate course-focus" aria-label="{{focusCourse.displayTitle}}">
       <view class="course-focus__head">
         <view class="journal-action-plate__copy course-focus__copy">
-          <text class="course-focus__kicker">从这一节开始（{{focusCourse.category}}）</text>
-          <text class="course-focus__title">{{focusCourse.title}}</text>
+          <text wx:if="{{focusCourse.focusKicker}}" class="course-focus__kicker">{{focusCourse.focusKicker}}</text>
+          <text class="course-focus__title">{{focusCourse.displayTitle}}</text>
+          <text wx:if="{{focusCourse.focusMeta}}" class="course-focus__meta">{{focusCourse.focusMeta}}</text>
         </view>
         <journal-stamp text="{{focusCourse.stampText || '3小节'}}" size="md" tone="celadon" />
       </view>
-      <view class="journal-slip__divider" aria-hidden="true"></view>
-      <text wx:if="{{focusCourse.scene}}" class="course-focus__scene">{{focusCourse.scene}}</text>
-      <text class="course-focus__meta">{{focusCourse.metaText}}</text>
-      <button class="p3-btn p3-btn--primary" aria-label="{{focusCourse.actionLabel}}：{{focusCourse.title}}" data-id="{{focusCourse.id}}" bindtap="openCourse">{{focusCourse.actionLabel}}</button>
+      <block wx:if="{{focusCourse.displayScene}}">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
+        <text class="course-focus__scene">{{focusCourse.displayScene}}</text>
+      </block>
+      <button class="p3-btn p3-btn--primary" aria-label="{{focusCourse.actionLabel}}：{{focusCourse.displayTitle}}" data-id="{{focusCourse.id}}" bindtap="openCourse">{{focusCourse.actionLabel}}</button>
     </view>
 
     <view wx:if="{{otherCourses.length}}" class="course-section">
@@ -53,16 +51,16 @@
           <view wx:if="{{index > 0}}" class="journal-slip__divider" aria-hidden="true"></view>
           <button
             class="course-list__item"
-            aria-label="{{item.title}}，{{item.metaText}}"
+            aria-label="{{item.displayTitle}}，{{item.rowMeta}}"
             data-id="{{item.id}}"
             bindtap="openCourse"
           >
-            <p3-course-row title="{{item.title}}" scene="{{item.scene}}" meta="{{item.metaText}}" show-divider="{{false}}" />
+            <p3-course-row title="{{item.displayTitle}}" scene="{{item.displayScene}}" meta="{{item.rowMeta}}" show-divider="{{false}}" />
           </button>
         </block>
       </view>
     </view>
-    <page-state wx:if="{{!focusCourse}}" kind="empty" title="当前主题暂无可选内容" description="可以切换其他主题；课程开放以审核状态为准。" />
+    <page-state wx:if="{{!focusCourse}}" kind="empty" title="当前主题暂无可选内容" description="可以切换其他主题查看。" />
   </block>
 
   <text wx:if="{{boundaryNotice}}" class="journal-colophon">{{boundaryNotice}}</text>
