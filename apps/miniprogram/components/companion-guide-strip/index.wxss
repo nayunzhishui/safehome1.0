@@ -35,9 +35,9 @@
   flex: 0 0 auto;
   width: 60rpx;
   height: 60rpx;
+  border: none;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .cgs-play-icon {
@@ -107,9 +107,10 @@
   flex-direction: column;
   gap: 4rpx;
   padding: 18rpx 22rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
+  box-shadow: none;
 }
 
 .cgs-fallback-label {
@@ -160,9 +161,10 @@
   flex-direction: column;
   gap: 12rpx;
   padding: 20rpx 22rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  box-shadow: none;
 }
 
 .cgs-prompt__label {
@@ -190,17 +192,17 @@
   flex-direction: column;
   gap: 12rpx;
   padding: 20rpx 22rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
+  box-shadow: none;
 }
 
 .cgs-example-card--vague {
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-clay-bg);
 }
 
 .cgs-example-card--good {
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
 }
 
 .cgs-example-pill {
@@ -223,9 +225,9 @@
   margin: -18rpx -8rpx -12rpx 0;
   padding: 0 22rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;

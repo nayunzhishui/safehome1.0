@@ -152,9 +152,9 @@
   height: 52rpx;
   padding: 0 12rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface-wash);
-  border: 1rpx solid var(--p3-hairline);
-  color: var(--p3-muted);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
+  color: var(--p3-journal-ink-soft);
   font-family: var(--p3-font-serif-open);
   font-size: 26rpx;
   line-height: 36rpx;
@@ -163,7 +163,7 @@
 }
 
 .p3-slider__tick--on .p3-slider__tick-num {
-  background: var(--p3-soft);
-  border-color: var(--p3-primary);
+  background: var(--p3-choice-active-bg);
+  border-color: var(--p3-choice-active-border);
   color: var(--p3-primary);
 }

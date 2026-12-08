@@ -1,7 +1,7 @@
-.visual-state { display: grid; gap: var(--p3-space-1); padding: var(--p3-space-2) var(--p3-space-3); border: 1rpx solid var(--safe-border); border-radius: var(--safe-radius-sm); background: var(--safe-bg-soft); }
+.visual-state { display: grid; gap: var(--p3-space-1); padding: 20rpx 24rpx; border: none; border-radius: 20rpx; background: var(--p3-journal-paper); box-shadow: none; }
 .visual-state__label, .visual-state__description { display: block; }
 .visual-state__label { color: var(--safe-title); font-size: var(--p3-text-body); font-weight: var(--p3-fw-semibold); line-height: var(--p3-lh-heading); }
-.visual-state__description { color: var(--safe-muted); font-size: var(--p3-text-meta); line-height: var(--p3-lh-meta); }
-.visual-state--warning { border-color: var(--p3-warm-line); background: var(--p3-warm-soft); }
-.visual-state--success { border-color: var(--p3-control); background: var(--p3-soft); }
-.visual-state--danger { border-color: var(--p3-risk-ink); background: var(--p3-risk-soft); }
+.visual-state__description { color: var(--p3-journal-ink-soft); font-size: var(--p3-text-meta); line-height: var(--p3-lh-meta); }
+.visual-state--warning { background: var(--p3-journal-warm-card); }
+.visual-state--success { background: var(--p3-journal-celadon-card); }
+.visual-state--danger { background: var(--p3-journal-clay-bg); }

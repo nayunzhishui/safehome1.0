@@ -129,14 +129,14 @@
   box-sizing: border-box;
   width: 100%;
   padding: 32rpx 36rpx;
-  border: 1rpx solid var(--p3-warm-line);
+  border: 1rpx solid var(--p3-journal-warm-border);
   border-radius: var(--p3-radius-group);
-  background: var(--p3-warm-soft);
+  background: var(--p3-journal-warm-card);
 }
 
 .ifc-quality__title {
   display: block;
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-warm-ink);
   font-family: var(--p3-journal-serif);
   font-size: 32rpx;
   line-height: 48rpx;
@@ -244,6 +244,11 @@
 
 .ifc-quote {
   display: block;
+  padding: 18rpx 22rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
+  box-shadow: none;
   color: var(--p3-ink);
   font-family: var(--p3-journal-serif);
   font-size: 32rpx;
@@ -263,10 +268,11 @@
   display: flex;
   flex-direction: column;
   gap: 14rpx;
-  padding: 24rpx 26rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 22rpx 24rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  box-shadow: none;
 }
 
 .ifc-step-box__head {

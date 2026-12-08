@@ -67,7 +67,7 @@
       </view>
       <view class="micro-links">
         <button wx:if="{{card.swapLabel}}" class="p3-link micro-link" bindtap="onSwap">{{card.swapLabel}}</button>
-        <button wx:if="{{!card.fallback}}" class="p3-link micro-link" bindtap="onDetail">查看完整卡片</button>
+        <button wx:if="{{!card.fallback}}" class="p3-link micro-link" bindtap="onDetail">进入分步练习</button>
       </view>
     </view>
 

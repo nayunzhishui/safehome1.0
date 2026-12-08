@@ -101,8 +101,8 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
   color: var(--p3-ink);
 }
 
@@ -133,9 +133,10 @@
 .qc__audio-note {
   margin: 12rpx 0 20rpx;
   padding: 18rpx 24rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 4rpx;
@@ -258,9 +259,9 @@
   margin: -18rpx -8rpx -14rpx 0;
   padding: 0 22rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
@@ -292,9 +293,10 @@
 .qc__high-notice {
   margin: 20rpx 0 24rpx;
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-warm-soft);
-  border: 1rpx solid var(--p3-warm-line);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 20rpx;
@@ -303,7 +305,7 @@
 .qc__high-text {
   font-size: 28rpx;
   line-height: 46rpx;
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-warm-ink);
 }
 
 .qc__high-btn {

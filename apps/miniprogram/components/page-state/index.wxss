@@ -45,9 +45,9 @@
   width: 64rpx;
   height: 64rpx;
   overflow: hidden;
+  border: none;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-risk-soft);
-  border: 1rpx solid var(--p3-risk-line);
 }
 
 .page-state__title {

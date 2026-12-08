@@ -6,9 +6,10 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--p3-card);
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-card);
-  background: var(--p3-surface);
-  box-shadow: var(--p3-shadow-float);
+  background: var(--p3-journal-sheet);
+  box-shadow: var(--p3-shadow-card);
 }
 
 .journey-action__head {
@@ -25,7 +26,7 @@
   height: 48rpx;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

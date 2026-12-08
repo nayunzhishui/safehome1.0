@@ -16,9 +16,10 @@
 }
 
 .next-step__group {
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-group);
+  box-shadow: var(--p3-shadow-soft);
   padding: 4rpx 32rpx;
 }
 
@@ -33,7 +34,7 @@
 }
 
 .next-step__item--divided {
-  border-bottom: 1rpx solid var(--p3-hairline);
+  border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .next-step__title {
@@ -48,6 +49,6 @@
   flex-shrink: 0;
   font-size: 36rpx;
   line-height: 1;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   opacity: 0.65;
 }

@@ -79,8 +79,8 @@
   width: 100%;
   height: 16rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-paper-warm);
-  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
+  border: none;
 }
 
 .baseline-card__band {

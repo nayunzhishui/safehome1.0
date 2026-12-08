@@ -189,46 +189,44 @@ page {
   --safe-card-pad: 40rpx;
   --safe-touch: 88rpx;
   --safe-focus: var(--p3-primary);
-  min-height: 100vh;
-  background-color: var(--p3-journal-paper);
-  background-image: var(--p3-journal-wash-bg);
-  background-repeat: no-repeat;
-  color: var(--p3-ink);
-  font-family: var(--p3-font-sans);
-  line-height: 1.7;
-  font-size: 30rpx;
-}
-
-/* 博物学手账水彩风 V2 语义令牌（默认生效，.theme-minimal 可一键切回 V1 简洁清雅版） */
-page,
-.theme-journal {
-  --p3-journal-paper: #f4efe4;
-  --p3-journal-sheet: #fbf8f1;
-  --p3-journal-card: var(--p3-journal-sheet);
-  --p3-primary-soft-border: #82a7a3;
-  --p3-journal-rule: #d9d0be;
+  /* 博物学手账水彩风 V2 语义令牌默认值（与 .theme-journal 同源，兼顾预览审计 :root 注入） */
+  --p3-journal-paper: #f4eee2;
+  --p3-journal-sheet: #fcf9f2;
+  --p3-journal-card: #fcf9f2;
+  --p3-journal-rule: #ddd3c0;
   --p3-journal-dash: #d4cab7;
-  --p3-journal-clay-bg: #efe0da;
-  --p3-journal-clay-ink: #8e4436;
-  --p3-journal-clay-border: #dfbeb4;
-  --p3-journal-celadon-card: #e4efea;
-  --p3-journal-celadon-border: #98b8b3;
+  --p3-journal-ink: #173c43;
+  --p3-journal-ink-soft: #4e6366;
+  --p3-journal-celadon-card: #dfeeec;
+  --p3-journal-celadon-border: #b5d2cd;
+  --p3-journal-celadon-ink: #173c43;
+  --p3-journal-warm-card: #f6e8d6;
+  --p3-journal-warm-border: #dcc5a7;
+  --p3-journal-warm-ink: #6a4218;
+  --p3-journal-clay-bg: #f5e2dc;
+  --p3-journal-clay-border: #dfb8ae;
+  --p3-journal-clay-ink: #8a3c32;
+  --p3-secondary-bg: #eff6f4;
+  --p3-primary-soft-border: #7ea6a5;
+  --p3-choice-bg: #fcf9f2;
+  --p3-choice-border: #d6cbb8;
+  --p3-choice-active-bg: #dfeeec;
+  --p3-choice-active-border: #23666e;
   --p3-journal-stamp-ring: #2b625c;
   --p3-journal-stamp-bg: rgba(216, 234, 231, 0.42);
-  --p3-journal-stamp-clay-ring: #8e4436;
-  --p3-journal-stamp-clay-bg: rgba(239, 224, 218, 0.46);
-  --p3-journal-stamp-amber-ring: #7a4a14;
-  --p3-journal-stamp-amber-bg: rgba(247, 232, 212, 0.48);
-  --p3-journal-ink-soft: #6e6355;
+  --p3-journal-stamp-clay-ring: #8a3c32;
+  --p3-journal-stamp-clay-bg: rgba(245, 226, 220, 0.52);
+  --p3-journal-stamp-amber-ring: #6a4218;
+  --p3-journal-stamp-amber-bg: rgba(246, 232, 214, 0.54);
   --p3-journal-serif: var(--p3-font-serif-open);
   --p3-journal-dash-style: dashed;
   --p3-journal-stamp-rotate: -6deg;
   --p3-journal-art-opacity: 1;
   --p3-journal-wash-bg:
-    radial-gradient(640rpx 460rpx at 0% 0%, rgba(201, 221, 217, 0.42) 0%, rgba(201, 221, 217, 0) 72%),
-    radial-gradient(620rpx 440rpx at 100% 0%, rgba(239, 224, 205, 0.44) 0%, rgba(239, 224, 205, 0) 72%),
-    radial-gradient(600rpx 440rpx at 0% 100%, rgba(239, 224, 205, 0.36) 0%, rgba(239, 224, 205, 0) 72%),
-    radial-gradient(640rpx 480rpx at 100% 100%, rgba(201, 221, 217, 0.38) 0%, rgba(201, 221, 217, 0) 72%);
+    radial-gradient(660rpx 480rpx at 0% 0%, rgba(182, 219, 212, 0.44) 0%, rgba(182, 219, 212, 0) 72%),
+    radial-gradient(640rpx 460rpx at 100% 0%, rgba(241, 214, 180, 0.46) 0%, rgba(241, 214, 180, 0) 72%),
+    radial-gradient(640rpx 480rpx at 100% 100%, rgba(191, 222, 216, 0.36) 0%, rgba(191, 222, 216, 0) 72%),
+    radial-gradient(620rpx 440rpx at 0% 100%, rgba(245, 224, 198, 0.30) 0%, rgba(245, 224, 198, 0) 72%);
   --p3-journal-ruled-bg: repeating-linear-gradient(
     180deg,
     transparent 0,
@@ -236,6 +234,67 @@ page,
     rgba(43, 98, 92, 0.06) 55rpx,
     rgba(43, 98, 92, 0.06) 56rpx
   );
+  min-height: 100vh;
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  color: var(--p3-journal-ink);
+  font-family: var(--p3-font-sans);
+  line-height: 1.7;
+  font-size: 30rpx;
+}
+
+/* 博物学手账水彩风 V2 语义令牌（默认生效，.theme-minimal 可一键切回 V1 简洁清雅版） */
+.theme-journal {
+  --p3-journal-paper: #f4eee2;
+  --p3-journal-sheet: #fcf9f2;
+  --p3-journal-card: #fcf9f2;
+  --p3-journal-rule: #ddd3c0;
+  --p3-journal-dash: #d4cab7;
+  --p3-journal-ink: #173c43;
+  --p3-journal-ink-soft: #4e6366;
+  --p3-journal-celadon-card: #dfeeec;
+  --p3-journal-celadon-border: #b5d2cd;
+  --p3-journal-celadon-ink: #173c43;
+  --p3-journal-warm-card: #f6e8d6;
+  --p3-journal-warm-border: #dcc5a7;
+  --p3-journal-warm-ink: #6a4218;
+  --p3-journal-clay-bg: #f5e2dc;
+  --p3-journal-clay-border: #dfb8ae;
+  --p3-journal-clay-ink: #8a3c32;
+  --p3-secondary-bg: #eff6f4;
+  --p3-primary-soft-border: #7ea6a5;
+  --p3-choice-bg: #fcf9f2;
+  --p3-choice-border: #d6cbb8;
+  --p3-choice-active-bg: #dfeeec;
+  --p3-choice-active-border: #23666e;
+  --p3-journal-stamp-ring: #2b625c;
+  --p3-journal-stamp-bg: rgba(216, 234, 231, 0.42);
+  --p3-journal-stamp-clay-ring: #8a3c32;
+  --p3-journal-stamp-clay-bg: rgba(245, 226, 220, 0.52);
+  --p3-journal-stamp-amber-ring: #6a4218;
+  --p3-journal-stamp-amber-bg: rgba(246, 232, 214, 0.54);
+  --p3-journal-serif: var(--p3-font-serif-open);
+  --p3-journal-dash-style: dashed;
+  --p3-journal-stamp-rotate: -6deg;
+  --p3-journal-art-opacity: 1;
+  --p3-journal-wash-bg:
+    radial-gradient(660rpx 480rpx at 0% 0%, rgba(182, 219, 212, 0.44) 0%, rgba(182, 219, 212, 0) 72%),
+    radial-gradient(640rpx 460rpx at 100% 0%, rgba(241, 214, 180, 0.46) 0%, rgba(241, 214, 180, 0) 72%),
+    radial-gradient(640rpx 480rpx at 100% 100%, rgba(191, 222, 216, 0.36) 0%, rgba(191, 222, 216, 0) 72%),
+    radial-gradient(620rpx 440rpx at 0% 100%, rgba(245, 224, 198, 0.30) 0%, rgba(245, 224, 198, 0) 72%);
+  --p3-journal-ruled-bg: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 55rpx,
+    rgba(43, 98, 92, 0.06) 55rpx,
+    rgba(43, 98, 92, 0.06) 56rpx
+  );
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 button {
@@ -284,6 +343,7 @@ input {
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
@@ -308,9 +368,9 @@ input {
 .training-card,
 .record-card,
 .profile-card {
-  border: 1rpx solid var(--safe-border);
+  border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--safe-radius-md);
-  background: var(--safe-card);
+  background: var(--p3-journal-sheet);
 }
 
 .safe-card {
@@ -425,22 +485,25 @@ input {
 
 .safe-primary-button {
   border-radius: var(--p3-radius-capsule);
-  background: var(--safe-primary);
+  background: var(--p3-primary);
   color: var(--p3-on-primary);
+  box-shadow: 0 8rpx 20rpx rgba(35, 102, 110, 0.16);
 }
 
 .safe-secondary-button {
-  border: 1rpx solid var(--p3-hairline);
+  border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--safe-blue-soft);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
+  box-shadow: none;
 }
 
 .safe-outline-button {
   border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-card);
-  color: var(--safe-primary-deep);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
+  box-shadow: none;
 }
 
 .safe-ghost-button {
@@ -646,7 +709,8 @@ input {
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
-  color: var(--p3-ink);
+  background-size: 100% 100%;
+  color: var(--p3-journal-ink);
   overflow-x: hidden;
 }
 
@@ -775,8 +839,8 @@ input {
   width: 100%;
   padding: var(--p3-card);
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-card-wash);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   box-shadow: var(--p3-shadow-soft);
 }
 
@@ -787,13 +851,14 @@ input {
   width: 100%;
   padding: 4rpx 32rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
   box-shadow: var(--p3-shadow-soft);
 }
 
 .p3-group--warm {
-  background: var(--p3-warm-soft);
+  background: var(--p3-journal-warm-card);
+  border-color: var(--p3-journal-warm-border);
 }
 
 /* 课程行列表（Figma CourseRow 外框）：上下 4、左右 18 */
@@ -801,7 +866,7 @@ input {
   padding: 8rpx 36rpx;
 }
 
-/* 按钮：每屏一个 Primary；全圆角胶囊体系（999rpx）；Secondary 为暖宣纸白 + 1rpx 青瓷细边 */
+/* 按钮：每屏一个 Primary；全圆角胶囊体系（999rpx）；Secondary 为极淡青瓷纸底 + 1rpx 青瓷细边 + 深墨青字 */
 .p3-btn {
   display: flex;
   align-items: center;
@@ -828,10 +893,10 @@ input {
 
 .p3-btn--secondary {
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-card);
+  background: var(--p3-secondary-bg);
   border: 1rpx solid var(--p3-primary-soft-border);
   box-shadow: none;
-  color: var(--p3-primary);
+  color: var(--p3-ink);
 }
 
 .p3-btn--risk {
@@ -857,7 +922,7 @@ input {
   background: transparent;
 }
 
-/* 可选标签：未选纸白+细线；选中青瓷浅底+1.5 描边+青瓷字 */
+/* 可选标签：未选宣纸暖白+清晰纸边；选中淡青瓷水彩底+深松青描边+青瓷字 */
 .p3-chip {
   display: inline-flex;
   align-items: center;
@@ -869,8 +934,8 @@ input {
   /* Figma P3/Chip 的描边计入布局：11/17 内边距 + 1px 描边（选中 1.5px），热区 >= 88rpx */
   padding: 22rpx 34rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
+  background: var(--p3-choice-bg);
+  box-shadow: inset 0 0 0 2rpx var(--p3-choice-border);
   font-size: 28rpx;
   line-height: 44rpx;
   color: var(--p3-ink);
@@ -880,8 +945,8 @@ input {
 .p3-chip--selected {
   min-height: 88rpx;
   padding: 22rpx 35rpx;
-  background: var(--p3-soft);
-  box-shadow: inset 0 0 0 3rpx var(--p3-primary);
+  background: var(--p3-choice-active-bg);
+  box-shadow: inset 0 0 0 3rpx var(--p3-choice-active-border);
   color: var(--p3-primary);
 }
 
@@ -911,12 +976,12 @@ input {
   font-size: 32rpx;
   line-height: 48rpx;
   font-weight: 500;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   white-space: nowrap;
 }
 
 .p3-segment__item--active {
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
 }
 
@@ -1085,7 +1150,7 @@ input {
   letter-spacing: 2rpx;
 }
 
-/* 提示条（Figma 623:111）：Info 青瓷浅底；Warm 暖底；Risk 浅红。一页一次的重要提示。 */
+/* 提示条（Figma 623:111）：Info 青瓷水彩底块；Warm 暖杏底块；Risk 浅红。一页一次的重要提示，采用无边框水彩底块避免卡套卡。 */
 .p3-notice {
   display: flex;
   flex-direction: column;
@@ -1093,21 +1158,22 @@ input {
   box-sizing: border-box;
   width: 100%;
   padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
-  color: var(--p3-ink);
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
+  border: none;
+  box-shadow: none;
+  color: var(--p3-journal-celadon-ink);
 }
 
 .p3-notice--warm {
-  background: var(--p3-warm-soft);
-  border-color: var(--p3-warm-line);
-  color: var(--p3-warm-ink);
+  background: var(--p3-journal-warm-card);
+  border: none;
+  color: var(--p3-journal-warm-ink);
 }
 
 .p3-notice--risk {
   background: var(--p3-risk-soft);
-  border-color: var(--p3-warm-line);
+  border: 1rpx solid var(--p3-risk-line);
   color: var(--p3-risk-ink);
 }
 
@@ -1160,12 +1226,12 @@ input {
   width: 100%;
   padding: 20rpx 36rpx calc(36rpx + env(safe-area-inset-bottom));
   border-radius: 36rpx 36rpx 0 0;
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   display: flex;
   flex-direction: column;
   gap: 20rpx;
 }
-.p3-sheet--paper { background: var(--p3-paper); }
+.p3-sheet--paper { background: var(--p3-journal-paper); }
 .p3-sheet__handle {
   width: 72rpx;
   height: 8rpx;
@@ -1210,9 +1276,80 @@ input {
 
 /* ---------- 博物学手账水彩风 V2 通用排版与纸面类 ---------- */
 /* 危机求助/紧急指引纯净底面：严格零水彩、零插画装饰，保持高对比平实纸面 */
-.p3-crisis-pure {
+.p3-crisis-pure,
+.p3-page.p3-crisis-pure,
+.safe-page.p3-crisis-pure {
   background-color: var(--p3-paper);
   background-image: none;
+}
+
+/* 手账双色水彩胶囊瓷砖（全圆角胶囊入口，供首页/练习/工具入口直接复用） */
+.journal-capsule-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96rpx;
+  margin: 0;
+  padding: 20rpx 30rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-journal-celadon-ink);
+  font-family: var(--p3-journal-serif);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  text-align: left;
+  box-shadow: none;
+}
+
+.journal-capsule-tile::after {
+  border: 0;
+}
+
+.journal-capsule-tile--celadon {
+  background: var(--p3-journal-celadon-card);
+  border-color: var(--p3-journal-celadon-border);
+  color: var(--p3-journal-celadon-ink);
+}
+
+.journal-capsule-tile--warm {
+  background: var(--p3-journal-warm-card);
+  border-color: var(--p3-journal-warm-border);
+  color: var(--p3-journal-warm-ink);
+}
+
+/* 无边框水彩底块（卡片内部内容分区，严格零边框零阴影，彻底消灭卡片套卡片） */
+.journal-wash-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 20rpx 24rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-journal-celadon-ink);
+  box-shadow: none;
+}
+
+.journal-wash-block--celadon {
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-journal-celadon-ink);
+}
+
+.journal-wash-block--warm {
+  background: var(--p3-journal-warm-card);
+  color: var(--p3-journal-warm-ink);
+}
+
+.journal-wash-block--clay {
+  background: var(--p3-journal-clay-bg);
+  color: var(--p3-journal-clay-ink);
 }
 
 /* 纯净栏目眉栏：无前缀短横线、无底部通栏横线 */
@@ -1335,21 +1472,31 @@ input {
   --p3-journal-paper: var(--p3-paper);
   --p3-journal-sheet: var(--p3-surface);
   --p3-journal-card: var(--p3-surface);
+  --p3-journal-ink: var(--p3-ink);
+  --p3-journal-ink-soft: var(--p3-muted);
+  --p3-secondary-bg: var(--p3-surface);
   --p3-primary-soft-border: var(--p3-control);
+  --p3-choice-bg: var(--p3-surface);
+  --p3-choice-border: var(--p3-hairline);
+  --p3-choice-active-bg: var(--p3-soft);
+  --p3-choice-active-border: var(--p3-primary);
   --p3-journal-rule: var(--p3-hairline);
   --p3-journal-dash: var(--p3-hairline);
+  --p3-journal-celadon-card: var(--p3-celadon-tint);
+  --p3-journal-celadon-border: var(--p3-celadon-ring);
+  --p3-journal-celadon-ink: var(--p3-ink);
+  --p3-journal-warm-card: var(--p3-warm-soft);
+  --p3-journal-warm-border: var(--p3-warm-line);
+  --p3-journal-warm-ink: var(--p3-warm-ink);
   --p3-journal-clay-bg: var(--p3-warm-soft);
   --p3-journal-clay-ink: var(--p3-warm-ink);
   --p3-journal-clay-border: var(--p3-warm-line);
-  --p3-journal-celadon-card: var(--p3-celadon-tint);
-  --p3-journal-celadon-border: var(--p3-celadon-ring);
   --p3-journal-stamp-ring: var(--p3-primary);
   --p3-journal-stamp-bg: var(--p3-surface);
   --p3-journal-stamp-clay-ring: var(--p3-warm-ink);
   --p3-journal-stamp-clay-bg: var(--p3-warm-soft);
   --p3-journal-stamp-amber-ring: var(--p3-warm-ink);
   --p3-journal-stamp-amber-bg: var(--p3-warm-soft);
-  --p3-journal-ink-soft: var(--p3-muted);
   --p3-journal-dash-style: solid;
   --p3-journal-stamp-rotate: 0deg;
   --p3-journal-art-opacity: 0;
@@ -1359,8 +1506,14 @@ input {
   background-image: none;
 }
 
+.theme-minimal.p3-page,
+.theme-minimal.safe-page,
 .theme-minimal .p3-page,
-.theme-minimal .safe-page,
+.theme-minimal .safe-page {
+  background-color: var(--p3-paper);
+  background-image: none;
+}
+
 .theme-minimal .journal-ruled-surface {
   background-image: none;
 }
@@ -1373,4 +1526,17 @@ input {
 .theme-minimal .journal-action-plate {
   background: var(--p3-celadon-tint);
   border-color: var(--p3-celadon-ring);
+}
+
+.theme-minimal .journal-capsule-tile,
+.theme-minimal .journal-capsule-tile--celadon {
+  background: var(--p3-celadon-tint);
+  border-color: var(--p3-celadon-ring);
+  color: var(--p3-ink);
+}
+
+.theme-minimal .journal-capsule-tile--warm {
+  background: var(--p3-warm-soft);
+  border-color: var(--p3-warm-line);
+  color: var(--p3-warm-ink);
 }

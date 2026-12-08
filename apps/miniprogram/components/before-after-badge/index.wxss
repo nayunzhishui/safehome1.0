@@ -5,9 +5,10 @@
   gap: 10rpx;
   margin: 12rpx 0;
   padding: 20rpx 26rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  box-shadow: none;
 }
 
 .ba-badge__kicker {

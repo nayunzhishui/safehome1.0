@@ -57,9 +57,10 @@
   display: flex;
   flex-direction: column;
   padding: 8rpx 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  box-shadow: none;
 }
 
 .consent-point {
@@ -99,9 +100,10 @@
 
 .consent-detail-box {
   margin-top: 16rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
+  box-shadow: none;
   overflow: hidden;
 }
 

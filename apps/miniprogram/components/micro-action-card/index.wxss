@@ -40,10 +40,10 @@
   min-height: 88rpx;
   margin: 24rpx 0 0;
   padding: 0 24rpx;
-  border: 1rpx solid var(--p3-warm-line);
+  border: 1rpx solid var(--p3-journal-warm-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-warm-soft);
-  color: var(--p3-warm-ink);
+  background: var(--p3-journal-warm-card);
+  color: var(--p3-journal-warm-ink);
   text-align: left;
 }
 
@@ -113,9 +113,10 @@
   justify-content: space-between;
   gap: 16rpx;
   padding: 22rpx 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  box-shadow: none;
 }
 
 .micro-action-banner__label {
@@ -130,9 +131,10 @@
   justify-content: center;
   gap: 14rpx;
   padding: 26rpx 24rpx 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  box-shadow: none;
 }
 
 .micro-plate-head {
@@ -306,9 +308,10 @@
 
 .micro-cold {
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-warm-paper);
-  border: 1rpx solid var(--p3-journal-clay-border);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-clay-bg);
+  box-shadow: none;
 }
 
 .micro-cold__text {
@@ -351,11 +354,11 @@
   min-width: 164rpx;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 24rpx;
-  border: 2rpx solid var(--p3-control);
+  padding: 0 26rpx;
+  border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-sheet);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
   font-weight: 500;
@@ -363,7 +366,8 @@
 
 .micro-peer__btn--on {
   border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
 }
 
 .micro-after__head {
@@ -401,11 +405,12 @@
 
 .micro-after__msg {
   display: block;
-  padding: 16rpx 20rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 18rpx 22rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  color: var(--p3-ink);
+  box-shadow: none;
+  color: var(--p3-journal-celadon-ink);
   font-size: 28rpx;
   line-height: 44rpx;
 }
