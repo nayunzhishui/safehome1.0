@@ -333,12 +333,12 @@ def test_phrase_library_posters_and_expanded_10_scenes(tmp_path):
     assert client.get("/api/content-map/posters/celadon/K-64.jpg").status_code == 200
     assert client.get("/api/content-map/posters/watercolor/K-65.jpg").status_code == 404
 
-    # 2b. 9 支核心量表科普动画清单与按量表过滤
+    # 2b. 24 支核心量表科普与教学动画清单与按量表过滤
     exp_resp = client.get("/api/content-map/scale-explainers")
     assert exp_resp.status_code == 200
     exp_data = exp_resp.get_json()["data"]
-    assert exp_data["count"] == 9
-    assert len(exp_data["explainers"]) == 9
+    assert exp_data["count"] == 24
+    assert len(exp_data["explainers"]) == 24
     assert exp_data["boundary_notice"]
     erq_resp = client.get("/api/content-map/scale-explainers?worksheet_id=emotion_regulation_erq")
     assert erq_resp.status_code == 200
@@ -386,7 +386,7 @@ def test_scale_explainer_video_streaming_range_and_security(tmp_path, monkeypatc
     list_resp = client.get("/api/content-map/scale-explainers")
     assert list_resp.status_code == 200
     explainers = list_resp.get_json()["data"]["explainers"]
-    assert len(explainers) == 9
+    assert len(explainers) == 24
     first = explainers[0]
     assert first["id"] == "SA-01"
     assert first["title"].startswith("SA-01：")

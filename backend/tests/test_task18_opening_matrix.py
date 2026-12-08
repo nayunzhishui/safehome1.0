@@ -15,7 +15,7 @@ def test_task18_opening_matrix_covers_all_governed_content():
 
     assert sum(1 for item in rows if item["kind"] == "量表") == 33
     assert sum(1 for item in rows if item["kind"] == "训练卡") == 84
-    assert sum(1 for item in rows if item["kind"] == "课程") == 5
+    assert sum(1 for item in rows if item["kind"] == "课程") == 9
     assert sum(1 for item in rows if item["kind"] == "项目") == 3
     assert sum(1 for item in rows if item["kind"] == "画像模型") == 11
     assert all(item["opening_category"] != "开放" for item in rows if item["kind"] == "课程")
@@ -42,11 +42,11 @@ def test_validation_showcase_opens_cards_and_courses_without_changing_review_sta
     assert len(client.get("/api/cards").get_json()["data"]["items"]) == 84
     assert len(client.get("/api/cards/recommend").get_json()["data"]["items"]) > 0
     courses = client.get("/api/courses").get_json()["data"]
-    assert len(courses["items"]) == 5
+    assert len(courses["items"]) == 9
     assert courses["pathways"]
-    assert courses["pending_review_count"] == 5
+    assert courses["pending_review_count"] == 9
     assert client.get("/api/courses/understand_child_emotion").status_code == 200
 
     headers = admin_bearer_headers(app)
     assert len(client.get("/api/cards?include_unapproved=true", headers=headers).get_json()["data"]["items"]) == 84
-    assert len(client.get("/api/courses?include_unapproved=true", headers=headers).get_json()["data"]["items"]) == 5
+    assert len(client.get("/api/courses?include_unapproved=true", headers=headers).get_json()["data"]["items"]) == 9

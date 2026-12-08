@@ -31,9 +31,11 @@ def media_app(monkeypatch):
     monkeypatch.delenv("SAFEHOME_ENV", raising=False)
     app.register_blueprint(importlib.import_module("routes.content_map").bp)
     app.register_blueprint(importlib.import_module("routes.cards").bp)
+    app.register_blueprint(importlib.import_module("routes.courses").bp)
     monkeypatch.setattr(service, "load_content_json", lambda name: json.loads(
         (Path(app.config["CONTENT_DIR"]) / name).read_text(encoding="utf-8")))
     monkeypatch.setattr(importlib.import_module("services.content_map_service"), "load_content_json", service.load_content_json)
+    monkeypatch.setattr(importlib.import_module("routes.courses"), "load_content_json", service.load_content_json)
     with app.app_context():
         yield app, service
 
@@ -76,7 +78,7 @@ def test_cdn_metadata_and_redirects_never_send_local_files(media_app, monkeypatc
     monkeypatch.setattr(service, "_media_root_candidates", reject_local)
     client = app.test_client()
     metadata = client.get("/api/content-map/scale-explainers").get_json()["data"]
-    assert metadata["count"] == 9
+    assert metadata["count"] == 24
     for item in metadata["explainers"]:
         assert item["has_playable_video"] is True
         for video in item["videos"].values():
@@ -207,3 +209,132 @@ def test_media_environment_configuration(monkeypatch, environment, flag, enabled
     assert config.Config.MEDIA_SIGNING_SECRET == "test-secret"
     assert config.Config.MEDIA_SIGNED_URL_TTL_SECONDS == 600
     assert config.Config.MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED is enabled
+
+
+def test_expanded_explainers_cdn_local_range_and_production_block(media_app, monkeypatch, tmp_path):
+    app, service = media_app
+    client = app.test_client()
+    target_ids = ("G-01", "T-01", "SA-10", "SA-20")
+
+    # 1. CDN 模式返回 302 签名链接且不读本地文件
+    app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="https://cdn.example.com", MEDIA_SIGNING_SECRET="test-secret")
+    for eid in target_ids:
+        resp = client.get(f"/api/content-map/scale-explainers/{eid}/video")
+        assert resp.status_code == 302, eid
+        assert resp.location.startswith("https://cdn.example.com/") and "?sign=" in resp.location
+        assert resp.headers["Cache-Control"] == "private, no-store"
+        assert resp.headers["Cross-Origin-Resource-Policy"] == "cross-origin"
+
+    # 2. 非生产本地回退模式返回真实 206 Partial Content 视频流
+    app.config.update(APP_ENV="testing", MEDIA_CDN_BASE_URL="", MEDIA_SIGNING_SECRET="", MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED=True)
+    real_media_root = Path(r"D:\桌面\Desktop\2026.10work")
+    manifest = service.load_content_json("scale_explainers_manifest.json")
+    by_id = {item["id"]: item for item in manifest["explainers"]}
+    if all((real_media_root / by_id[eid]["videos"]["landscape_16x9"]["rel_path"]).is_file() for eid in target_ids):
+        monkeypatch.setenv("SAFEHOME_LOCAL_MEDIA_FALLBACK", str(real_media_root))
+        monkeypatch.delenv("SAFEHOME_MEDIA_ROOT", raising=False)
+    else:
+        for eid in target_ids:
+            rel_path = by_id[eid]["videos"]["landscape_16x9"]["rel_path"]
+            fpath = tmp_path / rel_path
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            fpath.write_bytes(b"FTYPMP4-" + eid.encode("ascii") + (b"0123456789ABCDEF" * 64))
+        monkeypatch.setenv("SAFEHOME_LOCAL_MEDIA_FALLBACK", str(tmp_path))
+        monkeypatch.delenv("SAFEHOME_MEDIA_ROOT", raising=False)
+
+    for eid in target_ids:
+        resp = client.get(
+            f"/api/content-map/scale-explainers/{eid}/video?orientation=landscape",
+            headers={"Range": "bytes=0-255"},
+        )
+        try:
+            assert resp.status_code == 206, eid
+            assert resp.mimetype == "video/mp4"
+            assert len(resp.data) == 256
+            assert resp.headers.get("Content-Range", "").startswith("bytes 0-255/")
+        finally:
+            resp.close()
+
+    # 3. production 无 CDN 时严格返回 404，拒绝本地回退
+    app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="", MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED=True)
+    for eid in target_ids:
+        assert client.get(f"/api/content-map/scale-explainers/{eid}/video").status_code == 404, eid
+
+    # 4. 非白名单前缀或格式严格拒绝
+    for bad_id in ("X-01", "SA-1", "G-99", "T-99", "K-01"):
+        assert client.get(f"/api/content-map/scale-explainers/{bad_id}/video").status_code == 404
+
+
+def test_video_collection_courses_dual_mode_media_resolution(media_app, monkeypatch, tmp_path):
+    app, service = media_app
+    courses_route = importlib.import_module("routes.courses")
+    client = app.test_client()
+
+    # 列表包含 9 门课，含 course_kind 与 section_ids
+    listing = client.get("/api/courses").get_json()["data"]["items"]
+    assert len(listing) == 9
+    summary_by_id = {item["id"]: item for item in listing}
+    assert summary_by_id["understand_child_emotion"]["course_kind"] == "text_guide"
+    assert summary_by_id["guide_miniprogram_walkthrough"]["course_kind"] == "video_collection"
+    assert summary_by_id["guide_miniprogram_walkthrough"]["section_ids"] == ["G-01", "T-01", "T-02", "T-03", "T-04"]
+    assert summary_by_id["scale_emotion_stress_explainers"]["section_ids"] == ["SA-01", "SA-02", "SA-03", "SA-05", "SA-10", "SA-20"]
+
+    # 准备本地视频回退目录（优先使用真实成品目录，否则在 tmp_path 生成测试 MP4）
+    manifest = service.load_content_json("scale_explainers_manifest.json")
+    by_id = {item["id"]: item for item in manifest["explainers"]}
+    expected_courses = {
+        "guide_miniprogram_walkthrough": ["G-01", "T-01", "T-02", "T-03", "T-04"],
+        "scale_emotion_stress_explainers": ["SA-01", "SA-02", "SA-03", "SA-05", "SA-10", "SA-20"],
+    }
+    real_media_root = Path(r"D:\桌面\Desktop\2026.10work")
+    all_eids = [eid for ids in expected_courses.values() for eid in ids]
+    if all((real_media_root / by_id[eid]["videos"]["landscape_16x9"]["rel_path"]).is_file() for eid in all_eids):
+        monkeypatch.setenv("SAFEHOME_LOCAL_MEDIA_FALLBACK", str(real_media_root))
+    else:
+        for eid in all_eids:
+            fpath = tmp_path / by_id[eid]["videos"]["landscape_16x9"]["rel_path"]
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            fpath.write_bytes(b"FTYPMP4-" + eid.encode("ascii"))
+        monkeypatch.setenv("SAFEHOME_LOCAL_MEDIA_FALLBACK", str(tmp_path))
+    monkeypatch.delenv("SAFEHOME_MEDIA_ROOT", raising=False)
+
+    # 1. 非生产本地回退模式
+    app.config.update(APP_ENV="testing", MEDIA_CDN_BASE_URL="", MEDIA_SIGNING_SECRET="", MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED=True)
+    for course_id, expected_ids in expected_courses.items():
+        resp = client.get(f"/api/courses/{course_id}")
+        assert resp.status_code == 200
+        course = resp.get_json()["data"]["course"]
+        assert [sec["id"] for sec in course["sections"]] == expected_ids
+        raw_text = json.dumps(course, ensure_ascii=False)
+        assert '"rel_path"' not in raw_text and '"abs_path"' not in raw_text
+        for sec, eid in zip(course["sections"], expected_ids):
+            video = sec["video"]
+            assert video["playable"] is True
+            assert video["video_url"] == f"/api/content-map/scale-explainers/{eid}/video?orientation=landscape"
+
+    # 2. CDN 模式返回签名链接并附带 private, no-store
+    app.config.update(APP_ENV="testing", MEDIA_CDN_BASE_URL="https://cdn.example.com", MEDIA_SIGNING_SECRET="test-secret")
+    for course_id, expected_ids in expected_courses.items():
+        resp = client.get(f"/api/courses/{course_id}")
+        assert resp.status_code == 200
+        assert resp.headers.get("Cache-Control") == "private, no-store"
+        course = resp.get_json()["data"]["course"]
+        assert [sec["id"] for sec in course["sections"]] == expected_ids
+        for sec in course["sections"]:
+            video = sec["video"]
+            assert video["playable"] is True
+            assert video["video_url"].startswith("https://cdn.example.com/")
+            assert "?sign=" in video["video_url"]
+
+    # 3. 生产无 CDN 时严格返回 playable=False 且 video_url=""
+    app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="", MEDIA_SIGNING_SECRET="", MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED=True)
+    monkeypatch.setattr(courses_route, "_is_course_available", lambda _course: True)
+    for course_id, expected_ids in expected_courses.items():
+        resp = client.get(f"/api/courses/{course_id}")
+        assert resp.status_code == 200
+        course = resp.get_json()["data"]["course"]
+        assert [sec["id"] for sec in course["sections"]] == expected_ids
+        for sec in course["sections"]:
+            video = sec["video"]
+            assert video["playable"] is False
+            assert video["video_url"] == ""

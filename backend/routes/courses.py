@@ -2,12 +2,13 @@
 
 import json
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, current_app, make_response, request
 
 from database import ensure_user, get_connection, json_loads, load_content_json, new_id, now_iso, row_to_dict
 from routes.auth_utils import AuthError, auth_error_response, get_current_actor, require_role, resolve_actor_user_id
 from routes.utils import fail, ok, parse_bool, parse_int
 from services.commerce_service import has_entitlement
+from services.media_url_service import enrich_course_sections_media
 from services.showcase_access_service import showcase_courses_open
 
 
@@ -27,7 +28,9 @@ def _course_summary(course: dict) -> dict:
         "theme": course.get("theme"),
         "scene": course.get("scene"),
         "duration_minutes": course.get("duration_minutes"),
+        "course_kind": course.get("course_kind") or "text_guide",
         "section_count": len(sections),
+        "section_ids": [s.get("id") or "" for s in sections],
         "first_section_title": (sections or [{}])[0].get("title"),
         "curriculum_node": course.get("curriculum_node"),
         "learning_objectives": course.get("learning_objectives", []),
@@ -243,5 +246,9 @@ def get_course(course_id: str):
                             if commerce_enabled or section.get("free_preview", index == 0)
                         ],
                     }
-            return ok({"version": payload.get("version"), "course": course, "preview_mode": include_unapproved})
+            course = enrich_course_sections_media(course)
+            resp = make_response(ok({"version": payload.get("version"), "course": course, "preview_mode": include_unapproved}))
+            if current_app.config.get("MEDIA_CDN_BASE_URL"):
+                resp.headers["Cache-Control"] = "private, no-store"
+            return resp
     return fail("not_found", "未找到对应课程内容。", status=404)

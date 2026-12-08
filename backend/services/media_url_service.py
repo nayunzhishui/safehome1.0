@@ -18,7 +18,7 @@ from database import load_content_json
 
 SCALE_EXPLAINERS_MANIFEST_FILE = "scale_explainers_manifest.json"
 DEFAULT_MEDIA_ROOT = DEFAULT_CONTENT_DIR / "media"
-EXPLAINER_ID_RE = re.compile(r"^SA-\d{2}$")
+EXPLAINER_ID_RE = re.compile(r"^(?:SA|T|G)-\d{2}$")
 EXPLAINER_TITLE_PREFIX_RE = re.compile(r"^[A-Za-z]{1,4}-\d{1,3}\s*[：:]\s*")
 EXPLAINER_ORIENTATION_KEYS = {"landscape": "landscape_16x9", "portrait": "portrait_9x16"}
 INTERNAL_MEDIA_PATH_FIELDS = frozenset({"rel_path", "abs_path", "file_path", "disk_path", "local_path", "path"})
@@ -178,6 +178,51 @@ def list_scale_explainers(worksheet_id: str | None = None, *, loader=None) -> di
 
 def load_scale_explainers(worksheet_id: str | None = None) -> dict:
     return list_scale_explainers(worksheet_id)
+
+
+def enrich_course_sections_media(course: dict, *, loader=None) -> dict:
+    """在不修改缓存原对象的前提下，为课程章节补齐双模式视频播放地址。"""
+    if not isinstance(course, dict):
+        return {}
+    sections = course.get("sections")
+    if not isinstance(sections, list):
+        return dict(course)
+    enriched_sections = []
+    for section in sections:
+        if not isinstance(section, dict):
+            enriched_sections.append(section)
+            continue
+        section_copy = dict(section)
+        raw_video = section.get("video")
+        if isinstance(raw_video, dict):
+            video = {key: value for key, value in raw_video.items() if key not in INTERNAL_MEDIA_PATH_FIELDS}
+            raw_eid = str(video.get("explainer_id") or "").strip().upper()
+            has_external_slot = bool(
+                str(video.get("feed_id") or "").strip() or str(video.get("file_id") or "").strip()
+            )
+            if raw_eid and not has_external_slot:
+                orientation = str(video.get("orientation") or "landscape").strip().lower()
+                if orientation not in EXPLAINER_ORIENTATION_KEYS:
+                    orientation = "landscape"
+                resolved = (
+                    resolve_scale_explainer_video(raw_eid, orientation, loader=loader)
+                    if EXPLAINER_ID_RE.fullmatch(raw_eid)
+                    else None
+                )
+                if isinstance(resolved, str) and resolved:
+                    video["video_url"] = resolved
+                    video["playable"] = True
+                elif isinstance(resolved, Path) and _local_video_enabled():
+                    video["video_url"] = (
+                        f"/api/content-map/scale-explainers/{raw_eid}/video?orientation={orientation}"
+                    )
+                    video["playable"] = True
+                else:
+                    video["video_url"] = ""
+                    video["playable"] = False
+            section_copy["video"] = video
+        enriched_sections.append(section_copy)
+    return {**course, "sections": enriched_sections}
 
 
 def resolve_poster_image(edition: str, filename: str) -> Path | str:
