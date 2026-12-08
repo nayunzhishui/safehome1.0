@@ -1,4 +1,4 @@
-<view class="result-page {{uiThemeClass}}" role="main" aria-label="支持性测评结果">
+<view class="result-page {{uiThemeClass}} {{highRisk ? 'p3-crisis-pure' : ''}}" role="main" aria-label="支持性测评结果">
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取结果" />
 
   <block wx:elif="{{result}}">
@@ -284,7 +284,7 @@
         <button
           wx:for="{{trainingRecommendation.recommendedCards}}"
           wx:key="id"
-          class="result-recommend__row"
+          class="result-recommend__row {{index > 0 ? 'result-recommend__row--divided' : ''}}"
           data-card-id="{{item.id}}"
           aria-label="进入训练卡：{{item.title}}"
           bindtap="openRecommendedCardItem"

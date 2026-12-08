@@ -1,5 +1,7 @@
 page { background-color: var(--p3-journal-paper); }
-.thermo-page { display: flex; flex-direction: column; gap: var(--p3-space-5); box-sizing: border-box; min-height: 100vh; padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom)); background-color: var(--p3-journal-paper); background-image: var(--p3-journal-wash-bg); background-repeat: no-repeat; overflow-x: hidden; }
+.thermo-page { display: flex; flex-direction: column; gap: var(--p3-space-5); box-sizing: border-box; min-height: 100vh; padding: 16rpx var(--p3-page-x) calc(72rpx + env(safe-area-inset-bottom)); background-color: var(--p3-journal-paper); background-image: var(--p3-journal-wash-bg); background-repeat: no-repeat; background-size: 100% 100%; overflow-x: hidden; }
+.thermo-head { display: flex; flex-direction: column; gap: 8rpx; }
+.thermo-head__title { color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 44rpx; line-height: 58rpx; font-weight: 500; }
 .thermo-now { gap: var(--p3-stack); }
 .thermo-now__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--p3-tight); }
 .thermo-now__label-col { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 6rpx; }
@@ -15,8 +17,8 @@ page { background-color: var(--p3-journal-paper); }
 .thermo-quick-emotions { display: flex; flex-direction: column; gap: 14rpx; }
 .thermo-quick-emotions__label { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
 .thermo-chips { display: flex; flex-wrap: wrap; gap: 14rpx; }
-.thermo-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; min-height: 88rpx; margin: 0; padding: 0 28rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); border: 1rpx solid var(--p3-journal-rule); color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; }
-.thermo-chip--active { background: var(--p3-journal-celadon-card); border-color: var(--p3-primary); color: var(--p3-primary); font-weight: 500; }
+.thermo-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; min-height: 88rpx; margin: 0; padding: 0 28rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); border: none; color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; }
+.thermo-chip--active { background: var(--p3-choice-active-bg); box-shadow: inset 0 0 0 2rpx var(--p3-choice-active-border); color: var(--p3-primary); font-weight: 500; }
 .thermo-details { border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash); padding-top: 8rpx; }
 .thermo-details__toggle { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 88rpx; padding: 12rpx 0; text-align: left; }
 .thermo-details__title { flex: 1 0 0; min-width: 0; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
@@ -38,21 +40,21 @@ page { background-color: var(--p3-journal-paper); }
 .thermo-section__head { display: flex; align-items: center; gap: var(--p3-tight); }
 .thermo-section__header { flex: 1 0 0; min-width: 0; }
 .thermo-section__head .p3-link { min-height: 88rpx; }
-.thermo-range-tabs { background: var(--p3-journal-sheet); box-shadow: inset 0 0 0 2rpx var(--p3-journal-rule); }
+.thermo-range-tabs { background: var(--p3-choice-bg); box-shadow: inset 0 0 0 1rpx var(--p3-choice-border); }
 .thermo-range-tabs__item { font-size: 28rpx; line-height: 42rpx; }
 .thermo-curve-card { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--p3-radius-sheet); background: var(--p3-journal-sheet); border: 1rpx solid var(--p3-journal-rule); box-shadow: var(--p3-shadow-soft); }
-.thermo-curve-card__head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 18rpx 26rpx; background: var(--p3-journal-celadon-card); border-bottom: 1rpx solid var(--p3-journal-celadon-border); }
+.thermo-curve-card__head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 20rpx 26rpx 16rpx; background: transparent; border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash); }
 .thermo-curve-card__title { color: var(--p3-primary); font-family: var(--p3-journal-serif); font-size: 28rpx; line-height: 40rpx; font-weight: 500; }
 .thermo-curve-card__meta { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .thermo-curve-card__body { display: flex; flex-direction: column; gap: 20rpx; padding: 24rpx 24rpx 24rpx; }
 .thermo-curve__canvas { display: block; width: 100%; height: 320rpx; }
-.thermo-selected { display: flex; flex-direction: column; gap: 10rpx; padding: 20rpx 24rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); border: 1rpx solid var(--p3-journal-celadon-border); }
+.thermo-selected { display: flex; flex-direction: column; gap: 10rpx; padding: 20rpx 24rpx; border-radius: 20rpx; background: var(--p3-journal-celadon-card); border: none; }
 .thermo-selected__head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
 .thermo-selected__title, .thermo-selected__score { font-size: 28rpx; line-height: 42rpx; font-weight: 500; font-variant-numeric: tabular-nums; }
 .thermo-selected__title { color: var(--p3-ink); }
 .thermo-selected__score { color: var(--p3-primary); }
 .thermo-selected__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; }
-.thermo-selected__pill { padding: 4rpx 16rpx; border-radius: 999rpx; background: var(--p3-journal-sheet); border: 1rpx solid var(--p3-journal-celadon-border); color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; }
+.thermo-selected__pill { padding: 4rpx 16rpx; border-radius: 999rpx; background: var(--p3-journal-sheet); border: none; color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; }
 .thermo-selected__meta { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 38rpx; font-variant-numeric: tabular-nums; }
 .thermo-selected__body { color: var(--p3-journal-ink-soft); font-size: 28rpx; line-height: 44rpx; }
 .thermo-group { background: var(--p3-journal-sheet); border-color: var(--p3-journal-rule); }

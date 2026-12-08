@@ -10,6 +10,7 @@ page {
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
@@ -20,7 +21,7 @@ page {
   padding: 20rpx var(--p3-page-x) 64rpx;
 }
 
-/* 顶部 2x2 暖米纸博物馆索引便笺瓷砖 */
+/* 顶部 2x2 双色水彩全圆角胶囊入口 */
 .training-tools {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -29,17 +30,10 @@ page {
 
 .training-tool-tile {
   display: block;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 96rpx;
-  margin: 0;
   padding: 0;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  box-shadow: var(--p3-shadow-soft);
+  border-radius: var(--p3-radius-capsule);
   text-align: left;
-  font-weight: 400;
+  box-shadow: none;
 }
 
 .training-tool-tile__inner {
@@ -50,14 +44,14 @@ page {
   box-sizing: border-box;
   width: 100%;
   min-height: 96rpx;
-  padding: 22rpx 24rpx;
+  padding: 20rpx 28rpx;
 }
 
 .training-tool-tile__title {
   flex: 1 0 0;
   min-width: 0;
   display: block;
-  color: var(--p3-ink);
+  color: inherit;
   font-family: var(--p3-journal-serif);
   font-size: 30rpx;
   line-height: 44rpx;
@@ -139,7 +133,7 @@ page {
   justify-content: center;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: none;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -150,17 +144,22 @@ page {
 .training-today__reason {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 14rpx;
   padding: 22rpx 24rpx;
-  border-radius: var(--p3-radius-control);
+  border-radius: 20rpx;
   background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: none;
 }
 
 .training-today__reason-row {
   display: flex;
   flex-direction: column;
   gap: 4rpx;
+}
+
+.training-today__reason-row + .training-today__reason-row {
+  padding-top: 14rpx;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .training-today__reason-label {
@@ -229,8 +228,8 @@ page {
 }
 
 .training-feature-card--warm {
-  background: var(--p3-warm-paper);
-  border-color: var(--p3-journal-clay-border);
+  background: var(--p3-journal-warm-card);
+  border-color: var(--p3-journal-warm-border);
 }
 
 .training-feature-card--celadon {
@@ -269,6 +268,16 @@ page {
 .training-feature-card__tag {
   position: relative;
   z-index: 1;
+  border: none;
+  background: var(--p3-journal-sheet);
+}
+
+.training-feature-card--warm .training-feature-card__tag {
+  color: var(--p3-journal-warm-ink);
+}
+
+.training-feature-card--celadon .training-feature-card__tag {
+  color: var(--p3-primary);
 }
 
 .training-feature-card__title {
@@ -292,7 +301,7 @@ page {
   min-height: 112rpx;
   margin: 0;
   padding: 0;
-  border: 1rpx solid var(--p3-journal-rule);
+  border: 1rpx solid var(--p3-journal-warm-border);
   border-radius: var(--p3-radius-sheet);
   background: var(--p3-journal-sheet);
   box-shadow: var(--p3-shadow-soft);
@@ -331,6 +340,10 @@ page {
   gap: 10rpx;
 }
 
+.training-phrase-entry__pills .journal-pill {
+  border: none;
+}
+
 .training-phrase-entry__arrow {
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
@@ -360,10 +373,10 @@ page {
   box-sizing: border-box;
   width: 100%;
   min-height: 88rpx;
-  padding: 0 24rpx;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
+  padding: 0 28rpx;
+  border: 1rpx solid var(--p3-choice-border);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-choice-bg);
 }
 
 .training-search__input {
@@ -413,8 +426,8 @@ page {
   margin: 0;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-journal-rule);
-  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-choice-border);
+  background: var(--p3-choice-bg);
   color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
@@ -422,8 +435,8 @@ page {
 }
 
 .training-cluster-tab--active {
-  border: 2rpx solid var(--p3-primary);
-  background: var(--p3-journal-celadon-card);
+  border: 2rpx solid var(--p3-choice-active-border);
+  background: var(--p3-choice-active-bg);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -501,10 +514,10 @@ page {
   min-height: 88rpx;
   margin: 0;
   padding: 0 24rpx;
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-sheet);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 42rpx;
   font-weight: 500;
@@ -520,11 +533,11 @@ page {
   width: 100%;
   min-height: 96rpx;
   margin: 0;
-  padding: 24rpx 30rpx;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-sheet);
-  box-shadow: var(--p3-shadow-soft);
+  padding: 24rpx 32rpx;
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-celadon-card);
+  box-shadow: none;
   text-align: left;
 }
 
@@ -532,7 +545,7 @@ page {
   flex: 1 0 0;
   min-width: 0;
   display: block;
-  color: var(--p3-ink);
+  color: var(--p3-journal-celadon-ink);
   font-family: var(--p3-journal-serif);
   font-size: 30rpx;
   line-height: 44rpx;
@@ -552,11 +565,16 @@ page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
-  padding: 32rpx;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-sheet);
-  box-shadow: var(--p3-shadow-soft);
+  padding: 8rpx 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.training-stage + .training-stage {
+  padding-top: 24rpx;
+  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 
 .training-stage__chips {

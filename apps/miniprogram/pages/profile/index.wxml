@@ -85,23 +85,21 @@
     <block wx:for="{{entryGroups}}" wx:for-item="group" wx:key="key">
       <view wx:if="{{group.key === 'settingsEntries'}}" class="profile-section" aria-label="界面风格">
         <p3-section-header title="界面风格" />
-        <view class="journal-slip profile-theme-card">
-          <view class="profile-theme-switch" role="radiogroup" aria-label="界面风格切换">
-            <button
-              class="profile-theme-pill {{!isMinimalTheme ? 'profile-theme-pill--active' : ''}}"
-              role="radio"
-              aria-checked="{{!isMinimalTheme}}"
-              data-theme="journal"
-              bindtap="onSelectUiTheme"
-            >博物馆手账风</button>
-            <button
-              class="profile-theme-pill {{isMinimalTheme ? 'profile-theme-pill--active' : ''}}"
-              role="radio"
-              aria-checked="{{isMinimalTheme}}"
-              data-theme="minimal"
-              bindtap="onSelectUiTheme"
-            >简洁清雅版</button>
-          </view>
+        <view class="profile-theme-switch" role="radiogroup" aria-label="界面风格切换">
+          <button
+            class="profile-theme-pill {{!isMinimalTheme ? 'profile-theme-pill--active' : ''}}"
+            role="radio"
+            aria-checked="{{!isMinimalTheme}}"
+            data-theme="journal"
+            bindtap="onSelectUiTheme"
+          >博物馆手账风</button>
+          <button
+            class="profile-theme-pill {{isMinimalTheme ? 'profile-theme-pill--active' : ''}}"
+            role="radio"
+            aria-checked="{{isMinimalTheme}}"
+            data-theme="minimal"
+            bindtap="onSelectUiTheme"
+          >简洁清雅版</button>
         </view>
       </view>
 

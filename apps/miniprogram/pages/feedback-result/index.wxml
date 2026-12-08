@@ -1,9 +1,25 @@
-<view class="feedback-page {{uiThemeClass}}" role="main" aria-label="支持性反馈">
+<view class="feedback-page {{uiThemeClass}} {{isHighRisk ? 'p3-crisis-pure' : ''}}" role="main" aria-label="支持性反馈">
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理这次回信" />
 
   <page-state wx:elif="{{errorMessage}}" kind="error" title="反馈暂时没有生成" description="{{errorMessage}}" action-label="{{missingDiaryId ? '去记录一次事件' : '重新生成'}}" bind:action="handleFeedbackStateAction" />
 
   <block wx:else>
+    <view class="feedback-head">
+      <image wx:if="{{!isHighRisk && !isMinimalTheme}}" class="feedback-head__teacup" src="/assets/art/journal-teacup-steam.svg" mode="aspectFit" aria-hidden="true" />
+      <view class="journal-folio-bar {{!isHighRisk && !isMinimalTheme ? 'feedback-head__folio--art' : ''}}">
+        <text class="journal-folio-bar__text">写后回信</text>
+      </view>
+      <view class="feedback-head__row">
+        <view class="feedback-head__title-wrap">
+          <text class="feedback-head__title" role="heading" aria-level="1">先接住这次感受</text>
+          <view wx:if="{{!isHighRisk && emotionBadgeText}}" class="feedback-letter__badge-row">
+            <text class="feedback-letter__badge">{{emotionBadgeText}}</text>
+          </view>
+        </view>
+        <journal-stamp wx:if="{{!isHighRisk}}" text="已接住" size="sm" tone="celadon" />
+      </view>
+    </view>
+
     <view wx:if="{{isHighRisk}}" class="p3-notice p3-notice--risk feedback-risk" role="alert">
       <text class="p3-notice__title">优先联系现实支持</text>
       <text class="p3-notice__body">{{riskSupportText}}</text>
@@ -14,24 +30,6 @@
     </view>
 
     <view class="journal-slip feedback-letter {{isHighRisk ? 'feedback-letter--plain' : ''}}">
-      <image wx:if="{{!isHighRisk && !isMinimalTheme}}" class="feedback-letter__teacup" src="/assets/art/journal-teacup-steam.svg" mode="aspectFit" aria-hidden="true" />
-      <view class="journal-folio-bar {{!isHighRisk && !isMinimalTheme ? 'feedback-letter__folio--art' : ''}}">
-        <text class="journal-folio-bar__text">写后回信</text>
-      </view>
-
-      <view wx:if="{{!isHighRisk && emotionBadgeText}}" class="feedback-letter__badge-row">
-        <text class="feedback-letter__badge">{{emotionBadgeText}}</text>
-      </view>
-
-      <view class="feedback-letter__head">
-        <view class="feedback-letter__title-wrap">
-          <text class="feedback-letter__title" role="heading" aria-level="1">先接住这次感受</text>
-        </view>
-        <journal-stamp wx:if="{{!isHighRisk}}" text="已接住" size="sm" tone="celadon" />
-      </view>
-
-      <view class="journal-slip__divider" aria-hidden="true"></view>
-
       <text class="feedback-letter__body">{{feedback.supportive_feedback}}</text>
 
       <text wx:if="{{emotionOverview && emotionOverview.trigger}}" class="feedback-letter__trigger">{{emotionOverview.trigger}}</text>
@@ -39,7 +37,7 @@
       <view wx:if="{{!isHighRisk && nextSayText}}" class="feedback-quote-card">
         <view class="feedback-quote-card__head">
           <view class="feedback-quote-card__badge-group">
-            <text class="journal-pill journal-pill--celadon">换说</text>
+            <text class="journal-pill journal-pill--celadon feedback-quote-card__pill">换说</text>
             <text class="feedback-quote-card__label">下次可以这样说</text>
           </view>
           <button class="feedback-quote-card__copy" aria-label="复制这句话" bindtap="copyNextSay">复制这句话</button>

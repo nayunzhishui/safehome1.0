@@ -59,7 +59,7 @@
         <button class="reader-back-btn" bindtap="closeCardReader">返回画册列表</button>
         <button class="reader-save-btn {{currentCardSaved ? 'reader-save-btn--saved' : ''}}" aria-pressed="{{currentCardSaved}}" bindtap="toggleSaveCurrentCard"><p3-icon wx:if="{{currentCardSaved}}" name="check" size="18" tone="primary" /><text>{{currentCardSaved ? '已收藏' : '收藏本卡'}}</text></button>
       </view>
-      <view class="journal-slip topic-breakdown reader-card">
+      <view class="reader-card">
         <view class="journal-folio-bar reader-folio"><text class="journal-folio-bar__text">{{selectedCard.scene}} | {{selectedCard.categoryDisplay}}</text><text class="reader-progress-text">{{currentCardPositionText}}</text></view>
         <view class="reader-title-block"><text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedCard.title}}</text></view>
         <view wx:if="{{activePosterUrl}}" class="poster-gallery">
@@ -77,10 +77,10 @@
           </view>
         </view>
         <text class="reader-body">{{selectedCard.coreBody}}</text>
-        <view wx:if="{{selectedCard.lessSay || selectedCard.triggerNote || selectedCard.replyQuoteClean || selectedCard.replyQuote || selectedCard.handNote}}" class="journal-slip reader-compare-slip">
-          <view wx:if="{{selectedCard.lessSay}}" class="reader-compare__row"><text class="journal-pill journal-pill--clay">少说</text><text class="reader-compare__text reader-compare__text--muted">{{selectedCard.lessSay}}</text></view>
-          <view wx:elif="{{selectedCard.triggerNote}}" class="reader-compare__row"><text class="journal-pill journal-pill--clay">遇阻</text><text class="reader-compare__text reader-compare__text--muted">{{selectedCard.triggerNote}}</text></view>
-          <view wx:if="{{selectedCard.replyQuoteClean || selectedCard.replyQuote}}" class="reader-compare__row"><text class="journal-pill journal-pill--celadon">换说</text><text class="reader-compare__text reader-compare__text--strong">{{selectedCard.replyQuoteClean || selectedCard.replyQuote}}</text></view>
+        <view wx:if="{{selectedCard.lessSay || selectedCard.triggerNote || selectedCard.replyQuoteClean || selectedCard.replyQuote || selectedCard.handNote}}" class="reader-compare-slip">
+          <view wx:if="{{selectedCard.lessSay}}" class="reader-compare__row reader-compare__row--avoid"><text class="journal-pill journal-pill--clay">少说</text><text class="reader-compare__text reader-compare__text--muted">{{selectedCard.lessSay}}</text></view>
+          <view wx:elif="{{selectedCard.triggerNote}}" class="reader-compare__row reader-compare__row--avoid"><text class="journal-pill journal-pill--clay">遇阻</text><text class="reader-compare__text reader-compare__text--muted">{{selectedCard.triggerNote}}</text></view>
+          <view wx:if="{{selectedCard.replyQuoteClean || selectedCard.replyQuote}}" class="reader-compare__row reader-compare__row--better"><text class="journal-pill journal-pill--celadon">换说</text><text class="reader-compare__text reader-compare__text--strong">{{selectedCard.replyQuoteClean || selectedCard.replyQuote}}</text></view>
           <view wx:if="{{selectedCard.handNote && (selectedCard.lessSay || selectedCard.triggerNote || selectedCard.replyQuoteClean || selectedCard.replyQuote)}}" class="journal-slip__divider" aria-hidden="true"></view>
           <view wx:if="{{selectedCard.handNote}}" class="reader-compare__note"><text class="reader-compare__note-label">手账备忘</text><text class="reader-compare__note-text">{{selectedCard.handNote}}</text></view>
         </view>
@@ -170,12 +170,12 @@
       <view class="journal-folio-bar"><text class="journal-folio-bar__text">{{selectedStory.tag}} | {{selectedStory.readTime}} | {{selectedStory.sourceLabel}}</text></view>
       <view class="reader-title-block"><text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedStory.title}}</text></view>
       <view wx:if="{{selectedStory.situation}}" class="sheet-plain-block"><text class="sheet-sub-label">当时发生了什么</text><text class="sheet-body">{{selectedStory.situation}}</text></view>
-      <view wx:if="{{selectedStory.usualResponse || selectedStory.supportiveResponse}}" class="journal-slip reader-compare-slip">
+      <view wx:if="{{selectedStory.usualResponse || selectedStory.supportiveResponse}}" class="story-compare-block">
         <view wx:if="{{selectedStory.usualResponse}}" class="reader-compare__row"><text class="journal-pill journal-pill--clay">常见回应</text><text class="reader-compare__text reader-compare__text--muted">{{selectedStory.usualResponse}}</text></view>
         <view wx:if="{{selectedStory.usualResponse && selectedStory.supportiveResponse}}" class="journal-slip__divider" aria-hidden="true"></view>
         <view wx:if="{{selectedStory.supportiveResponse}}" class="reader-compare__row"><text class="journal-pill journal-pill--celadon">换种说法</text><text class="reader-compare__text reader-compare__text--strong">{{selectedStory.supportiveResponse}}</text></view>
       </view>
-      <view wx:if="{{selectedStory.insight}}" class="journal-action-plate story-insight-plate"><view class="journal-action-plate__copy"><text class="reader-action-plate__title">之后的变化</text><text class="reader-action-plate__body">{{selectedStory.insight}}</text></view></view>
+      <view wx:if="{{selectedStory.insight}}" class="journal-wash-block journal-wash-block--celadon story-insight-plate"><view class="journal-action-plate__copy"><text class="reader-action-plate__title">之后的变化</text><text class="reader-action-plate__body">{{selectedStory.insight}}</text></view></view>
       <button wx:if="{{selectedStory.next_id}}" class="p3-btn p3-btn--primary" data-next-id="{{selectedStory.next_id}}" bindtap="openNextStepTarget">查看关联练习{{selectedStory.next_title ? '：' + selectedStory.next_title : ''}}</button>
     </view>
     <page-state wx:else kind="empty" title="暂无陪伴故事" description="内容发布后会显示在这里。" />
@@ -190,7 +190,7 @@
     <view class="phrase-epigraph">
       <view class="journal-folio-bar"><text class="journal-folio-bar__text">说法速查 | {{activePhraseScene}}</text><text class="phrase-epigraph__count">共 {{scenePhraseTotal}} 句</text></view>
       <view class="phrase-epigraph__head"><text class="phrase-epigraph__title" role="heading" aria-level="2">{{activePhraseScene}}说法速查</text></view>
-      <view wx:if="{{currentSceneMeta && currentSceneMeta.action_tip}}" class="journal-slip phrase-tip-card">
+      <view wx:if="{{currentSceneMeta && currentSceneMeta.action_tip}}" class="journal-wash-block journal-wash-block--celadon phrase-tip-card">
         <view class="phrase-tip-card__head"><text class="journal-pill journal-pill--celadon">开口前定调</text></view>
         <text class="phrase-tip-card__body">{{currentSceneMeta.action_tip}}</text>
       </view>

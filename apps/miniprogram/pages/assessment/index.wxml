@@ -1,12 +1,12 @@
 <view class="assessment-page {{uiThemeClass}}" role="main" aria-label="测一测">
-  <view class="journal-slip assessment-hero">
+  <view class="assessment-hero">
     <view class="journal-folio-bar">
-      <text class="journal-folio-bar__text">支持性测评</text>
+      <text class="journal-folio-bar__text">支持性自我观察</text>
     </view>
     <text class="assessment-hero__title" role="heading" aria-level="1">测一测此刻的状态</text>
     <view class="assessment-quick-bar" role="navigation" aria-label="评估与历史快捷入口">
-      <button class="assessment-quick-btn assessment-quick-btn--primary" bindtap="openTherapeuticAssessment">支持性评估（自助与协作）</button>
-      <button class="assessment-quick-btn" bindtap="openAssessmentHistory">历史测评记录</button>
+      <button class="journal-capsule-tile journal-capsule-tile--celadon assessment-quick-btn" aria-label="支持性评估，自助与协作" bindtap="openTherapeuticAssessment">支持性评估</button>
+      <button class="journal-capsule-tile journal-capsule-tile--warm assessment-quick-btn" bindtap="openAssessmentHistory">历史测评记录</button>
     </view>
   </view>
 

@@ -1,6 +1,9 @@
 <view class="thermo-page {{uiThemeClass}}" role="main" aria-label="情绪温度计">
-  <view class="journal-folio-bar">
-    <text class="journal-folio-bar__text">情绪温度观测 | {{date}}</text>
+  <view class="thermo-head">
+    <view class="journal-folio-bar">
+      <text class="journal-folio-bar__text">情绪温度观测 | {{date}}</text>
+    </view>
+    <text class="thermo-head__title" role="heading" aria-level="1">情绪温度计</text>
   </view>
 
   <view class="journal-slip thermo-now">

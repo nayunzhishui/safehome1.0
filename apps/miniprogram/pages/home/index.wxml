@@ -117,7 +117,7 @@
         <button
           wx:for="{{dailyTools}}"
           wx:key="id"
-          class="home-tool"
+          class="journal-capsule-tile home-tool {{index === 0 || index === 3 ? 'journal-capsule-tile--celadon' : 'journal-capsule-tile--warm'}}"
           aria-label="{{item.title}}"
           data-url="{{item.url}}"
           bindtap="openDailyTool"

@@ -4,9 +4,12 @@
 </view>
 <block wx:if="{{serviceReady}}">
 <view class="diary-page {{uiThemeClass}}" role="main" aria-label="记一件事">
-  <view class="journal-folio-bar diary-folio">
-    <text class="journal-folio-bar__text">情绪手账 | {{dateAnchorText}}</text>
-    <button class="diary-folio__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">写法小例</button>
+  <view class="diary-head">
+    <view class="journal-folio-bar diary-folio">
+      <text class="journal-folio-bar__text">情绪手账 | {{dateAnchorText}}</text>
+      <button class="diary-folio__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">写法小例</button>
+    </view>
+    <text class="diary-head__title" role="heading" aria-level="1">记一件事</text>
   </view>
 
   <view class="p3-segment diary-segment" role="tablist" aria-label="记录方式">
@@ -239,7 +242,7 @@
       </view>
     </view>
 
-    <view class="diary-fold-stack">
+    <view class="journal-slip diary-fold-stack">
       <view class="diary-more">
         <button class="diary-more__toggle" aria-expanded="{{showChildSection}}" bindtap="toggleChildSection">
           <view class="diary-more__text">

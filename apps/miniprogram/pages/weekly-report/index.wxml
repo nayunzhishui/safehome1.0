@@ -1,4 +1,10 @@
 <view class="weekly-page {{uiThemeClass}}" role="main" aria-label="本周复盘">
+  <view class="weekly-head">
+    <view class="journal-folio-bar">
+      <text class="journal-folio-bar__text">每周手账回看</text>
+    </view>
+    <text class="weekly-head__title" role="heading" aria-level="1">{{activeTab === 'deep' ? '模式图谱' : '本周复盘'}}</text>
+  </view>
   <view class="p3-segment weekly-segment" role="tablist" aria-label="复盘周期切换">
     <button
       class="p3-segment__item weekly-segment__item {{activeTab === 'weekly' ? 'p3-segment__item--active' : ''}}"
@@ -149,7 +155,7 @@
             <button
               wx:for="{{recommendedCardItems}}"
               wx:key="id"
-              class="weekly-rec-cards__item"
+              class="weekly-rec-cards__item {{index > 0 ? 'weekly-rec-cards__item--divided' : ''}}"
               data-card-id="{{item.id}}"
               bindtap="openPracticeCard"
             >

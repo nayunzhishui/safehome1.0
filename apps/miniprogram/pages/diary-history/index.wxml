@@ -1,6 +1,9 @@
 <view class="history-page {{uiThemeClass}}" role="main" aria-label="情绪记录">
-  <view class="journal-folio-bar">
-    <text class="journal-folio-bar__text">过往手记</text>
+  <view class="history-head">
+    <view class="journal-folio-bar">
+      <text class="journal-folio-bar__text">过往手记</text>
+    </view>
+    <text class="history-head__title" role="heading" aria-level="1">情绪记录</text>
   </view>
 
   <page-state

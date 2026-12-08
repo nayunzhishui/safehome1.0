@@ -3,27 +3,27 @@
   <p3-tab-hero title="练习" />
 
   <view class="training-content">
-    <!-- 顶部 2x2 常驻轻工具入口瓷砖（个人计划 / 专项陪伴 / 支持性测评 / 记一件事） -->
+    <!-- 顶部 2x2 常驻双色水彩胶囊入口（个人计划 / 专项陪伴 / 支持性测评 / 记一件事） -->
     <view class="training-tools" role="navigation" aria-label="练习工具入口">
-      <button class="training-tool-tile" bindtap="openPersonalizedPlan">
+      <button class="journal-capsule-tile journal-capsule-tile--celadon training-tool-tile" bindtap="openPersonalizedPlan">
         <view class="training-tool-tile__inner">
           <text class="training-tool-tile__title">个人计划</text>
           <p3-icon name="chevron-right" size="18" tone="muted" />
         </view>
       </button>
-      <button class="training-tool-tile" bindtap="openProgramList">
+      <button class="journal-capsule-tile journal-capsule-tile--warm training-tool-tile" bindtap="openProgramList">
         <view class="training-tool-tile__inner">
           <text class="training-tool-tile__title">专项陪伴</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
+          <p3-icon name="chevron-right" size="18" tone="warm" />
         </view>
       </button>
-      <button class="training-tool-tile" bindtap="openAssessment">
+      <button class="journal-capsule-tile journal-capsule-tile--warm training-tool-tile" bindtap="openAssessment">
         <view class="training-tool-tile__inner">
           <text class="training-tool-tile__title">支持性测评</text>
-          <p3-icon name="chevron-right" size="18" tone="muted" />
+          <p3-icon name="chevron-right" size="18" tone="warm" />
         </view>
       </button>
-      <button class="training-tool-tile" bindtap="openDiaryForm">
+      <button class="journal-capsule-tile journal-capsule-tile--celadon training-tool-tile" bindtap="openDiaryForm">
         <view class="training-tool-tile__inner">
           <text class="training-tool-tile__title">记一件事</text>
           <p3-icon name="chevron-right" size="18" tone="muted" />

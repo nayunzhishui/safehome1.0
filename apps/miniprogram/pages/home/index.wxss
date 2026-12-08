@@ -9,6 +9,7 @@ page {
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
@@ -123,7 +124,7 @@ page {
   padding: 0 32rpx;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: none;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -164,11 +165,11 @@ page {
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  padding: 12rpx 24rpx;
+  padding: 10rpx 16rpx 10rpx 20rpx;
   border: 1rpx solid var(--p3-journal-celadon-border);
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-celadon-card);
-  box-shadow: var(--p3-shadow-soft);
+  box-shadow: none;
 }
 
 .home-triage-summary__info {
@@ -184,7 +185,7 @@ page {
   padding: 4rpx 18rpx;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: none;
   color: var(--p3-primary);
   font-family: var(--p3-journal-serif);
   font-size: 26rpx;
@@ -216,7 +217,7 @@ page {
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: none;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -288,17 +289,17 @@ page {
   min-height: 96rpx;
   margin: 0;
   padding: 20rpx 24rpx;
-  border: 1rpx solid var(--p3-journal-rule);
+  border: 1rpx solid var(--p3-choice-border);
   border-radius: 16rpx;
-  background: var(--p3-journal-sheet);
+  background: var(--p3-choice-bg);
   box-shadow: var(--p3-shadow-soft);
   text-align: left;
   font-weight: 400;
 }
 
 .home-cluster--on {
-  border: 2rpx solid var(--p3-primary);
-  background: var(--p3-journal-celadon-card);
+  border: 2rpx solid var(--p3-choice-active-border);
+  background: var(--p3-choice-active-bg);
 }
 
 .home-cluster:last-child:nth-child(odd) {
@@ -356,7 +357,7 @@ page {
   font-variant-numeric: tabular-nums;
 }
 
-/* 常驻 2x2 日常小工具标本便笺格 */
+/* 常驻 2x2 日常小工具双色水彩全圆角胶囊 */
 .home-tools {
   display: flex;
   flex-direction: column;
@@ -371,17 +372,10 @@ page {
 
 .home-tool {
   display: block;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 96rpx;
-  margin: 0;
   padding: 0;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  box-shadow: var(--p3-shadow-soft);
+  border-radius: var(--p3-radius-capsule);
   text-align: center;
-  font-weight: 400;
+  box-shadow: none;
 }
 
 .home-tool__inner {
@@ -391,12 +385,12 @@ page {
   box-sizing: border-box;
   width: 100%;
   min-height: 96rpx;
-  padding: 22rpx 20rpx;
+  padding: 20rpx 24rpx;
 }
 
 .home-tool__title {
   display: block;
-  color: var(--p3-ink);
+  color: inherit;
   font-family: var(--p3-journal-serif);
   font-size: 30rpx;
   line-height: 44rpx;
@@ -411,16 +405,17 @@ page {
   gap: 12rpx;
   box-sizing: border-box;
   width: 100%;
-  padding: 10rpx 22rpx;
-  border: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
+  min-height: 96rpx;
+  padding: 6rpx 14rpx 6rpx 32rpx;
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-celadon-card);
 }
 
 .home-explore__text {
   flex: 1 0 0;
   min-width: 0;
-  color: var(--p3-journal-ink-soft);
+  color: var(--p3-journal-celadon-ink);
   font-size: 26rpx;
   line-height: 40rpx;
   white-space: nowrap;
@@ -437,6 +432,7 @@ page {
   min-height: 88rpx;
   margin: 0;
   padding: 0 24rpx;
+  border: none;
   border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-primary);
