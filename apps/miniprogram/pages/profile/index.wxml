@@ -6,7 +6,6 @@
     <image wx:if="{{!isMinimalTheme}}" class="profile-hero__botanical" src="/assets/art/journal-botanical-corner.svg" style="top: {{hero.botanicalTop}}px;" mode="aspectFit" aria-hidden="true" />
     <view class="profile-hero__inner" style="{{isMinimalTheme ? 'top: ' + hero.top + 'px;' : ''}}">
       <view wx:if="{{!isMinimalTheme}}" class="journal-folio-bar profile-hero__folio">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
         <text class="journal-folio-bar__text">家庭情绪档案</text>
       </view>
       <view class="profile-hero__user">
@@ -28,7 +27,6 @@
         </view>
       </view>
     </view>
-    <view wx:if="{{!isMinimalTheme}}" class="profile-hero__rule" aria-hidden="true"></view>
   </view>
 
   <view class="profile-content">
@@ -86,7 +84,7 @@
     <!-- 我的记录与档案 / 支持与陪伴 / 紧急现实帮助 / 界面风格 / 设置与说明 -->
     <block wx:for="{{entryGroups}}" wx:for-item="group" wx:key="key">
       <view wx:if="{{group.key === 'settingsEntries'}}" class="profile-section" aria-label="界面风格">
-        <p3-section-header title="界面风格" subtitle="随时切换两版界面，功能完全一致" />
+        <p3-section-header title="界面风格" />
         <view class="journal-slip profile-theme-card">
           <view class="profile-theme-switch" role="radiogroup" aria-label="界面风格切换">
             <button
@@ -114,16 +112,13 @@
             wx:for="{{group.entries}}"
             wx:key="title"
             class="profile-row"
-            aria-label="{{item.title}}{{item.subtitle ? '，' + item.subtitle : ''}}"
+            aria-label="{{item.title}}{{group.showSubtitles && item.subtitle ? '，' + item.subtitle : ''}}"
             data-group="{{group.key}}"
             data-index="{{index}}"
             bindtap="openEntry"
           >
             <view class="profile-list-row {{group.tone === 'warm' ? 'profile-list-row--warm' : ''}}">
               <view class="profile-list-row__main">
-                <view wx:if="{{item.icon}}" class="profile-list-row__icon" aria-hidden="true">
-                  <p3-icon name="{{item.icon}}" size="20" tone="primary" />
-                </view>
                 <view class="profile-list-row__text">
                   <text class="profile-list-row__title">{{item.title}}</text>
                   <text wx:if="{{group.showSubtitles && item.subtitle}}" class="profile-list-row__subtitle">{{item.subtitle}}</text>
@@ -148,7 +143,6 @@
         <button class="profile-row" aria-label="打开研究者与督导工作台" bindtap="openStaffWorkbench">
           <view class="profile-list-row">
             <view class="profile-list-row__main">
-              <view class="profile-list-row__icon" aria-hidden="true"><p3-icon name="shield" size="20" tone="primary" /></view>
               <view class="profile-list-row__text"><text class="profile-list-row__title">研究者与督导工作台</text></view>
               <view class="profile-list-row__chevron" aria-hidden="true"><p3-icon name="chevron-right" size="18" tone="muted" /></view>
             </view>
@@ -159,7 +153,7 @@
 
     <!-- 孤立沉底的账号管理区：登录方式与退出登录（避免阻挡档案日常入口） -->
     <view wx:if="{{loggedIn}}" class="profile-section" aria-label="账号管理">
-      <p3-section-header title="账号管理" subtitle="管理登录方式或安全退出当前设备" />
+      <p3-section-header title="账号管理" />
       <view class="journal-slip profile-account">
         <text class="profile-account__subhead">{{identityStatus ? '已连接的登录方式' : '账号已连接'}}</text>
         <text wx:if="{{!identityStatus}}" class="profile-account__body">你的记录仅用于本工具内的自我观察、复盘整理与日常放松练习。</text>

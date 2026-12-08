@@ -117,11 +117,6 @@ function detectRecentTriageCluster() {
   return "";
 }
 
-function recommendationMeta(card) {
-  const minutes = card && Number(card.duration_minutes);
-  return minutes > 0 ? `约 ${minutes} 分钟，今天只做第一步` : "今天只做第一步";
-}
-
 function recommendationStampText(card, isFallback) {
   const minutes = card && Number(card.duration_minutes);
   if (minutes > 0) return `约${minutes}分钟`;
@@ -177,7 +172,6 @@ function buildFallbackRecommendation(cards) {
     cardIds: uniqueIds,
     cards: pickedCards,
     primaryCard,
-    metaText: recommendationMeta(primaryCard),
     stampText: recommendationStampText(primaryCard, true),
     reasonRows: [{ label: "为什么先推这一张", text: reason }],
     cardIdsText: uniqueIds.join(","),
@@ -368,7 +362,6 @@ Page({
               cardIds,
               cards,
               primaryCard,
-              metaText: recommendationMeta(primaryCard),
               stampText: recommendationStampText(primaryCard, recommendation.isFallback),
               cardIdsText: cardIds.slice(0, 3).join(","),
             }
@@ -410,7 +403,6 @@ Page({
         isFallback: false,
         cards: recommendation.cards.slice(0, 3),
         primaryCard,
-        metaText: recommendationMeta(primaryCard),
         stampText: recommendationStampText(primaryCard, false),
         reasonRows: reasonRows(recommendation, hasPlan),
         cardIdsText: recommendation.cardIds.slice(0, 3).join(","),
@@ -494,5 +486,13 @@ Page({
 
   openProgramList() {
     navigateSafe("/subpackages/tools/pages/program-list/index");
+  },
+
+  openTherapeuticAssessment() {
+    navigateSafe("/subpackages/ta/pages/therapeutic-assessment/index");
+  },
+
+  openCourses() {
+    navigateSafe("/subpackages/pilot/pages/course/index");
   },
 });

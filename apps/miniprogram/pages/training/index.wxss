@@ -31,7 +31,7 @@ page {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 104rpx;
+  min-height: 96rpx;
   margin: 0;
   padding: 0;
   border: 1rpx solid var(--p3-journal-rule);
@@ -45,58 +45,23 @@ page {
 .training-tool-tile__inner {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12rpx;
   box-sizing: border-box;
   width: 100%;
-  min-height: 104rpx;
-  padding: 18rpx 16rpx;
-}
-
-.training-tool-tile__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 52rpx;
-  height: 52rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-warm-paper);
-  border: 1rpx solid var(--p3-journal-clay-border);
-}
-
-.training-tool-tile__icon--clay {
-  background: var(--p3-warm-paper);
-  border-color: var(--p3-journal-clay-border);
-}
-
-.training-tool-tile__icon--celadon {
-  background: var(--p3-journal-celadon-card);
-  border-color: var(--p3-journal-celadon-border);
-}
-
-.training-tool-tile__copy {
-  flex: 1 0 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2rpx;
+  min-height: 96rpx;
+  padding: 22rpx 24rpx;
 }
 
 .training-tool-tile__title {
+  flex: 1 0 0;
+  min-width: 0;
   display: block;
   color: var(--p3-ink);
   font-family: var(--p3-journal-serif);
-  font-size: 28rpx;
-  line-height: 40rpx;
+  font-size: 30rpx;
+  line-height: 44rpx;
   font-weight: 500;
-  white-space: nowrap;
-}
-
-.training-tool-tile__sub {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 36rpx;
   white-space: nowrap;
 }
 
@@ -112,17 +77,6 @@ page {
 .training-today__folio {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  padding-bottom: 14rpx;
-  border-bottom: 1rpx solid var(--p3-journal-celadon-border);
-}
-
-.training-today__folio-dash {
-  flex: 0 0 auto;
-  width: 22rpx;
-  height: 2rpx;
-  border-radius: 2rpx;
-  background: var(--p3-primary);
 }
 
 .training-today__kicker {
@@ -168,25 +122,10 @@ page {
   line-height: 44rpx;
 }
 
-.training-today__divider {
-  width: 100%;
-  height: 0;
-  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-celadon-border);
-}
-
 .training-today__meta {
   display: flex;
   align-items: center;
-  gap: var(--p3-tight);
-}
-
-.training-today__meta-text {
-  flex: 1 0 0;
-  min-width: 0;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  font-variant-numeric: tabular-nums;
+  justify-content: flex-start;
 }
 
 .training-today__why {
@@ -194,9 +133,13 @@ page {
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 8rpx;
+  padding: 0 28rpx;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-celadon-border);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -233,18 +176,12 @@ page {
   line-height: 44rpx;
 }
 
-.training-today__assess-link {
-  width: 100%;
+.training-today__assess-btn {
+  height: 88rpx;
   min-height: 88rpx;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 40rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-sheet);
+  font-size: 28rpx;
 }
 
 .training-section {
@@ -265,7 +202,7 @@ page {
   text-align: left;
 }
 
-/* 王牌专题 2 列博物学标本画册卡 */
+/* 专题与课程 2x2 博物学标本画册卡 */
 .training-feature-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -282,9 +219,9 @@ page {
   gap: 10rpx;
   box-sizing: border-box;
   width: 100%;
-  min-height: 264rpx;
+  min-height: 216rpx;
   margin: 0;
-  padding: 26rpx 20rpx;
+  padding: 24rpx 22rpx;
   border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--p3-radius-sheet);
   box-shadow: var(--p3-shadow-soft);
@@ -303,20 +240,30 @@ page {
 
 .training-feature-card__art {
   position: absolute;
-  right: 8rpx;
-  top: 8rpx;
+  right: 10rpx;
+  top: 10rpx;
   opacity: var(--p3-journal-art-opacity, 1);
   pointer-events: none;
 }
 
 .training-feature-card__art--lamp {
-  width: 144rpx;
-  height: 92rpx;
+  width: 132rpx;
+  height: 84rpx;
 }
 
 .training-feature-card__art--specimen {
-  width: 108rpx;
-  height: 108rpx;
+  width: 96rpx;
+  height: 96rpx;
+}
+
+.training-feature-card__art--teacup {
+  width: 104rpx;
+  height: 92rpx;
+}
+
+.training-feature-card__art--bamboo {
+  width: 88rpx;
+  height: 88rpx;
 }
 
 .training-feature-card__tag {
@@ -334,15 +281,6 @@ page {
   font-size: 32rpx;
   line-height: 44rpx;
   font-weight: 500;
-}
-
-.training-feature-card__desc {
-  position: relative;
-  z-index: 1;
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 38rpx;
   white-space: normal;
 }
 
@@ -351,7 +289,7 @@ page {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 120rpx;
+  min-height: 112rpx;
   margin: 0;
   padding: 0;
   border: 1rpx solid var(--p3-journal-rule);
@@ -368,33 +306,7 @@ page {
   gap: 18rpx;
   box-sizing: border-box;
   width: 100%;
-  padding: 26rpx 28rpx 22rpx;
-}
-
-.training-phrase-entry__top {
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-}
-
-.training-phrase-entry__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-}
-
-.training-phrase-entry__copy {
-  flex: 1 0 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
+  padding: 26rpx 28rpx 24rpx;
 }
 
 .training-phrase-entry__title {
@@ -404,14 +316,6 @@ page {
   font-size: 32rpx;
   line-height: 44rpx;
   font-weight: 500;
-}
-
-.training-phrase-entry__desc {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  white-space: normal;
 }
 
 .training-phrase-entry__foot {
@@ -476,9 +380,11 @@ page {
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 12rpx;
+  padding: 0 22rpx;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
@@ -505,8 +411,8 @@ page {
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 24rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
   border: 1rpx solid var(--p3-journal-rule);
   background: var(--p3-journal-sheet);
   color: var(--p3-journal-ink-soft);
@@ -549,18 +455,6 @@ page {
 
 .training-card-row--divided {
   border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
-}
-
-.training-card-row__badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .training-card-row__copy {
@@ -624,7 +518,7 @@ page {
   gap: 20rpx;
   box-sizing: border-box;
   width: 100%;
-  min-height: 104rpx;
+  min-height: 96rpx;
   margin: 0;
   padding: 24rpx 30rpx;
   border: 1rpx solid var(--p3-journal-rule);
@@ -634,30 +528,15 @@ page {
   text-align: left;
 }
 
-.training-library-toggle__text {
+.training-library-toggle__title {
   flex: 1 0 0;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-}
-
-.training-library-toggle__title {
   display: block;
   color: var(--p3-ink);
   font-family: var(--p3-journal-serif);
   font-size: 30rpx;
   line-height: 44rpx;
   font-weight: 500;
-}
-
-.training-library-toggle__sub {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .training-library-toggle__state {
@@ -689,6 +568,7 @@ page {
 .training-stage__chip {
   width: auto;
   flex: 0 0 auto;
+  border-radius: var(--p3-radius-capsule);
 }
 
 .training-footer {

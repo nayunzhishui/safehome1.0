@@ -67,17 +67,7 @@ page {
 }
 
 .profile-hero__folio {
-  padding-bottom: 12rpx;
-}
-
-.profile-hero__rule {
-  position: absolute;
-  left: var(--p3-page-x);
-  right: var(--p3-page-x);
-  bottom: 0;
-  height: 1rpx;
-  background: var(--p3-journal-rule);
-  pointer-events: none;
+  padding-bottom: 4rpx;
 }
 
 .profile-hero__user {
@@ -205,6 +195,7 @@ button.profile-hero__avatar {
 
 .profile-cooling-alert__btn {
   min-height: 88rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-surface);
 }
 
@@ -251,6 +242,7 @@ button.profile-hero__avatar {
 
 .profile-account__logout {
   margin-top: 8rpx;
+  border-radius: var(--p3-radius-capsule);
 }
 
 .profile-identity {
@@ -288,9 +280,11 @@ button.profile-hero__avatar {
   flex: 0 0 auto;
   width: auto;
   min-height: 88rpx;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  padding: 0 0 0 16rpx;
+  justify-content: center;
+  padding: 0 22rpx;
+  border-radius: var(--p3-radius-capsule);
   color: var(--p3-risk-ink);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -309,7 +303,7 @@ button.profile-hero__avatar {
 
 .profile-claim__module {
   padding: 4rpx 20rpx;
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-mist);
   color: var(--p3-primary);
   font-size: 26rpx;
@@ -382,6 +376,7 @@ button.profile-hero__avatar {
 }
 
 .profile-pattern__cta {
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
 }
 
@@ -442,19 +437,9 @@ button.profile-hero__avatar {
   display: flex;
   align-items: center;
   gap: 20rpx;
+  box-sizing: border-box;
+  min-height: 96rpx;
   padding: 24rpx 0;
-}
-
-.profile-list-row__icon {
-  flex: 0 0 auto;
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .profile-list-row__text {
@@ -519,6 +504,7 @@ button.profile-hero__avatar {
 
 .profile-list-row__divider {
   height: 0;
+  margin-left: 0;
   border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
 }
 

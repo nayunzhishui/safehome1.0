@@ -1,5 +1,5 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-const HUB_ROUTE = "subpackages/ta/pages/therapeutic-assessment/index";
+const HUB_ROUTE = "/subpackages/ta/pages/therapeutic-assessment/index";
 
 // 回看信独立成页；一两周后的回看由小实验完成后从总览进入。
 const FLOW_STEPS = ["question", "guess", "episode", "exceptions", "scales", "inquiry", "letter", "experiment"];
@@ -59,13 +59,14 @@ function entryUrl(item) {
 
 function backToHub() {
   const pages = getCurrentPages();
+  const hubRoute = HUB_ROUTE.replace(/^\//, "");
   for (let index = pages.length - 2; index >= 0; index -= 1) {
-    if (pages[index].route === HUB_ROUTE) {
+    if (pages[index].route === hubRoute) {
       wx.navigateBack({ delta: pages.length - 1 - index });
       return;
     }
   }
-  wx.redirectTo({ url: `/${HUB_ROUTE}` });
+  wx.redirectTo({ url: HUB_ROUTE });
 }
 
 function submissionKey(prefix) {

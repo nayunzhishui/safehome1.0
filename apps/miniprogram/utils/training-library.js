@@ -5,7 +5,7 @@ const TRAINING_STAGES = [
   {
     level: 1,
     title: "阶段一：认识和稳定情绪",
-    subtitle: "先看见情绪，再让身体慢下来",
+    subtitle: "",
     categories: [
       { key: "awareness", label: "情绪觉察", types: ["emotion_awareness", "emotion_regulation", "mindfulness"] },
       { key: "body", label: "身体调节", types: ["body_awareness", "stress_management"], tags: ["body_awareness"] },
@@ -17,7 +17,7 @@ const TRAINING_STAGES = [
   {
     level: 2,
     title: "阶段二：改变想法和行为",
-    subtitle: "从自动反应转向更有帮助的回应",
+    subtitle: "",
     categories: [
       { key: "reframe", label: "认知调整", types: ["cognitive_flexibility", "attribution_retraining", "psychological_flexibility", "worry_management"] },
       { key: "thought-record", label: "替代想法", types: ["cbt", "student_cbt"] },
@@ -28,7 +28,7 @@ const TRAINING_STAGES = [
   {
     level: 3,
     title: "阶段三：改善亲子关系",
-    subtitle: "先连接，再讨论问题",
+    subtitle: "",
     categories: [
       { key: "nonjudgmental", label: "非评判陪伴", types: ["nonjudgmental_response", "parent_reflection", "mentalizing"] },
       { key: "repair", label: "关系修复", types: ["relationship_repair", "parent_support", "parent_up"] },

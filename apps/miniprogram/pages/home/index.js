@@ -32,20 +32,11 @@ const NORMALIZE = {
   "CL-06": "两头压着喘不过气，不是你不够好。",
   "CL-07": "这一刻火气顶上来，说明你已经扛了很久。",
 };
-const CLUSTER_ICONS = {
-  "CL-01": "book",
-  "CL-02": "clock",
-  "CL-03": "lock",
-  "CL-04": "message",
-  "CL-05": "bell",
-  "CL-06": "compass",
-  "CL-07": "leaf",
-};
 const DAILY_TOOLS = [
-  { id: "assessment", title: "测一测", subtitle: "入门自评与解读", icon: "book", tone: "celadon", url: "/pages/assessment/index" },
-  { id: "thermometer", title: "情绪温度计", subtitle: "记分与走势曲线", icon: "chart", tone: "clay", url: "/pages/thermometer/index" },
-  { id: "diary", title: "记一件事", subtitle: "写下小事获回信", icon: "pen", tone: "clay", url: "/pages/diary-form/index" },
-  { id: "weekly", title: "本周复盘", subtitle: "模式图谱与复盘", icon: "compass", tone: "celadon", url: "/pages/weekly-report/index" },
+  { id: "assessment", title: "支持性测评", url: "/pages/assessment/index" },
+  { id: "thermometer", title: "情绪温度计", url: "/pages/thermometer/index" },
+  { id: "diary", title: "记一件事", url: "/pages/diary-form/index" },
+  { id: "weekly", title: "本周复盘", url: "/pages/weekly-report/index" },
 ];
 const STEP_1_TITLE = "先点一个最贴近眼下的画面（只选 1 个）";
 const STEP_2_TITLE = "这会儿胸口或太阳穴有多紧绷？";
@@ -133,7 +124,6 @@ function clusterOptions(clusters, selectedId) {
   return clusters.map((item) => ({
     id: item.cluster_id,
     label: item.button_label,
-    icon: CLUSTER_ICONS[item.cluster_id] || "leaf",
     selected: item.cluster_id === selectedId,
   }));
 }

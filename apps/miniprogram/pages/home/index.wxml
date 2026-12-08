@@ -5,13 +5,11 @@
     <image wx:if="{{!isMinimalTheme}}" class="home-head__botanical" src="/assets/art/journal-botanical-corner.svg" style="top: {{heroBotanicalTop}}px;" mode="aspectFit" aria-hidden="true" />
     <view class="home-head__inner">
       <view wx:if="{{!isMinimalTheme}}" class="journal-folio-bar home-folio">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
         <text class="journal-folio-bar__text">此刻手账 | {{dateText}}</text>
       </view>
       <text class="p3-greeting" role="heading" aria-level="1">{{greeting}}</text>
       <text wx:if="{{isMinimalTheme}}" class="home-date">{{dateText}} 此刻</text>
     </view>
-    <view wx:if="{{!isMinimalTheme}}" class="home-head__rule" aria-hidden="true"></view>
   </view>
 
   <view class="home-content">
@@ -30,9 +28,6 @@
     </view>
 
     <view wx:if="{{reminderNoticeVisible}}" class="home-reminder" role="status">
-      <view class="home-reminder__icon" aria-hidden="true">
-        <p3-icon name="bell" size="20" tone="primary" />
-      </view>
       <text class="home-reminder__text">昨天你说想此时再练一次：选个画面、滑一下紧绷分就好。</text>
       <button class="p3-link home-reminder__btn" bindtap="dismissReminderNotice">知道了</button>
     </view>
@@ -47,10 +42,7 @@
 
     <view wx:if="{{!(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第一步，选一个画面">
       <view class="home-step__head">
-        <view class="home-step__folio">
-          <view class="home-step__dash" aria-hidden="true"></view>
-          <text class="home-step__kicker">第 1 步</text>
-        </view>
+        <text class="home-step__kicker">第 1 步</text>
         <button wx:if="{{flow === 'card' && card}}" class="home-step__collapse" bindtap="collapseTriage">收起</button>
       </view>
       <text class="home-step__title" role="heading" aria-level="2">{{step1Title}}</text>
@@ -65,9 +57,6 @@
           data-id="{{item.id}}"
           bindtap="selectCluster"
         >
-          <view class="home-cluster__icon" aria-hidden="true">
-            <p3-icon name="{{item.icon}}" size="20" tone="primary" />
-          </view>
           <text class="home-cluster__label">{{item.label}}</text>
           <p3-icon wx:if="{{item.selected}}" name="check" size="18" tone="primary" />
         </button>
@@ -75,10 +64,7 @@
     </view>
 
     <view wx:if="{{flow !== 'pick' && !(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第二步，滑一下紧绷分">
-      <view class="home-step__folio">
-        <view class="home-step__dash" aria-hidden="true"></view>
-        <text class="home-step__kicker">第 2 步</text>
-      </view>
+      <text class="home-step__kicker">第 2 步</text>
       <text class="home-step__title" role="heading" aria-level="2">{{step2Title}}</text>
       <view class="journal-slip home-temp">
         <view class="home-temp__head">
@@ -126,24 +112,18 @@
     />
 
     <view class="home-tools" role="navigation" aria-label="日常小工具">
-      <p3-section-header title="日常小工具" subtitle="随时直达，按自己的节奏记一笔或看走势" />
+      <p3-section-header title="日常小工具" />
       <view class="home-tools__grid">
         <button
           wx:for="{{dailyTools}}"
           wx:key="id"
           class="home-tool"
-          aria-label="{{item.title}}，{{item.subtitle}}"
+          aria-label="{{item.title}}"
           data-url="{{item.url}}"
           bindtap="openDailyTool"
         >
           <view class="home-tool__inner">
-            <view class="home-tool__icon home-tool__icon--{{item.tone || 'celadon'}}" aria-hidden="true">
-              <p3-icon name="{{item.icon}}" size="20" tone="primary" />
-            </view>
-            <view class="home-tool__copy">
-              <text class="home-tool__title">{{item.title}}</text>
-              <text class="home-tool__sub">{{item.subtitle}}</text>
-            </view>
+            <text class="home-tool__title">{{item.title}}</text>
           </view>
         </button>
       </view>
