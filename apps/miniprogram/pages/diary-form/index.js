@@ -39,7 +39,7 @@ Page({
   returnToPrivacyHome() { switchTabSafe("/pages/home/index"); },
   data: {
     uiThemeClass: getUiThemeClass(),
-    serviceReady: false, entryMode: "free", dateAnchorText: todayAnchor(), guideDrawerOpen: false,
+    serviceReady: false, entryMode: "free", dateAnchorText: todayAnchor(),
     showCustomScene: false, showFullParentVocab: false, showChildSection: false, showBodySection: false,
     sixStepBodyChips: decSixBody([]), sceneOptions, categoryLabels: emotionEntry.customCategoryLabels(),
     customMaxLength: emotionEntry.CUSTOM_MAX_LENGTH, bodyNoteMaxLength: emotionEntry.BODY_NOTE_MAX_LENGTH, maxSelected: emotionEntry.MAX_SELECTED,
@@ -93,18 +93,6 @@ Page({
     if (this.slowTimer) { clearTimeout(this.slowTimer); this.slowTimer = null; }
     finishServiceConsent(this, false);
     if (this.draftController && !this.data.submitting) this.draftController.flush(this.data);
-  },
-  noop() {},
-  openGuideDrawer() { this.setData({ guideDrawerOpen: true }); },
-  closeGuideDrawer() { this.setData({ guideDrawerOpen: false }); },
-  onUseGuideStarter(e) {
-    const t = String((e.detail && e.detail.text) || "").trim();
-    if (!t) return;
-    const cur = String(this.data.eventDescription || "").trim();
-    this.setData({ eventDescription: cur ? `${cur}\n${t}` : t, guideDrawerOpen: false, errorMessage: "" }, () => {
-      this.scheduleDraftSave();
-      wx.showToast && wx.showToast({ title: "已填入开头，可以接着写", icon: "none" });
-    });
   },
   scheduleDraftSave() {
     if (!this.draftController) return;

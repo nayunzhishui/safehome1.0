@@ -423,6 +423,10 @@ Page({
     navigateSafe("/subpackages/tools/pages/assessment-history/index");
   },
 
+  openScaleExplainerCourses() {
+    navigateSafe(`/subpackages/pilot/pages/course/index?category=${encodeURIComponent("量表科普")}`);
+  },
+
   goLogin() {
     requireLogin({
       redirectUrl: "/pages/assessment/index",

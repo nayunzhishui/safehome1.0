@@ -28,6 +28,15 @@
       >怎么选 {{guideTipOpen ? '▴' : '▾'}}</button>
     </view>
 
+    <companion-guide-strip
+      explainer-id="{{selfCheckGuide.explainerId || 'T-02'}}"
+      course-id="{{selfCheckGuide.courseId || ''}}"
+      section-id="{{selfCheckGuide.sectionId || ''}}"
+      course-url="{{selfCheckGuide.courseUrl || ''}}"
+      title="{{selfCheckGuide.title || ''}}"
+      duration-label="{{selfCheckGuide.durationLabel || ''}}"
+    />
+
     <!-- 展开态：学段轻切换 -->
     <view wx:if="{{stagePickerOpen}}" class="journal-slip self-check-drawer" role="region" aria-label="切换孩子所处学段参考">
       <view class="self-check-stage__bar" role="tablist" aria-label="孩子学段">
@@ -92,8 +101,16 @@
   </view>
 
   <therapeutic-flow-step wx:else ui2="{{true}}" step-number="{{stepNumber}}" step-total="{{stepTotal}}" title="{{title || ''}}" description="{{description || ''}}" prompt="{{prompt || ''}}" placeholder="{{placeholder || ''}}" mode="{{mode || 'text'}}" value="{{value || ''}}" selected="{{selected || ''}}" options="{{options || []}}" original-text="{{originalText || ''}}" system-text="{{systemText || ''}}" next-label="{{nextLabel || '保存并继续'}}" save-status="{{saveStatus && saveStatus !== '尚未填写' ? saveStatus : ''}}" notice="{{prefillNotice || ''}}" loading="{{loading}}" saving="{{saving}}" offline="{{offline}}" state-kind="{{stateKind || ''}}" state-title="{{stateTitle || ''}}" state-description="{{stateDescription || ''}}" can-continue="{{canContinue}}" bindvaluechange="onValueChange" bindoptionchange="onOptionChange" bindcontinue="onContinue" bindretry="onRetry" bindback="onBack">
-    <!-- 常规书写态：默认折叠单行写法示例 -->
+    <!-- 常规书写态：一行动画入口 + 默认折叠单行写法示例 -->
     <view slot="guide" class="ta-example-strip">
+      <companion-guide-strip
+        explainer-id="{{issueGuide.explainerId || 'T-02'}}"
+        course-id="{{issueGuide.courseId || ''}}"
+        section-id="{{issueGuide.sectionId || ''}}"
+        course-url="{{issueGuide.courseUrl || ''}}"
+        title="{{issueGuide.title || ''}}"
+        duration-label="{{issueGuide.durationLabel || ''}}"
+      />
       <button class="ta-example-strip__toggle" aria-expanded="{{exampleOpen}}" bindtap="toggleExample">
         <text class="ta-example-strip__label">{{exampleOpen ? '收起写法示例 ▴' : '看看写法示例 ▾'}}</text>
       </button>

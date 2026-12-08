@@ -1,5 +1,6 @@
 // 三步开始：只做导航说明，不读写存储、不提交同意记录；情绪反射弧默认折叠以缩短页面纵深。
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+const { getPageGuide } = require("../../../../utils/companionGuides");
 
 const ARC_LABELS = [
   { num: "01", short: "诱因 / 应激源" },
@@ -15,6 +16,7 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+    walkthroughGuide: getPageGuide("getting_started"),
     arcOpen: false,
     arcNodes: ARC_LABELS,
     eventReasons: [

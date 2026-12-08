@@ -21,7 +21,7 @@ const {
   pullPerfectionismCloudState,
   patchPerfectionismCloudFields,
 } = require("../../utils/perfectionismFlow");
-const { createGentleSpeaker } = require("../../utils/companionGuides");
+const { createGentleSpeaker, getPageGuide } = require("../../utils/companionGuides");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
@@ -85,41 +85,6 @@ function buildIdMap(ids = []) {
     if (id) map[id] = true;
   });
   return map;
-}
-
-function resolvePlayableExplainerVideo(item) {
-  if (!item || typeof item !== "object") return "";
-  if (item.has_playable_video === false || item.playable === false) return "";
-  const candidates = [];
-  if (item.videos && typeof item.videos === "object") {
-    const landscape = item.videos.landscape_16x9;
-    const portrait = item.videos.portrait_9x16;
-    if (landscape && landscape.playable === true && landscape.url) {
-      candidates.push({ url: landscape.url, explicitPlayable: true });
-    }
-    if (portrait && portrait.playable === true && portrait.url) {
-      candidates.push({ url: portrait.url, explicitPlayable: true });
-    }
-  }
-  const itemPlayable = item.has_playable_video === true || item.playable === true;
-  if (itemPlayable && item.video_urls && typeof item.video_urls === "object") {
-    if (item.video_urls.landscape) candidates.push({ url: item.video_urls.landscape, explicitPlayable: true });
-    if (item.video_urls.portrait) candidates.push({ url: item.video_urls.portrait, explicitPlayable: true });
-  }
-  if (item.video_url) candidates.push({ url: item.video_url, explicitPlayable: itemPlayable });
-  if (item.videoUrl) candidates.push({ url: item.videoUrl, explicitPlayable: itemPlayable });
-
-  for (let i = 0; i < candidates.length; i += 1) {
-    const raw = String(candidates[i].url || "").trim();
-    if (!raw) continue;
-    const hasRealUrl = /^(https?:\/\/|cloud:\/\/)/i.test(raw);
-    if (hasRealUrl) return raw;
-    if (candidates[i].explicitPlayable && raw.startsWith("/") && typeof api.buildMediaUrl === "function") {
-      const built = String(api.buildMediaUrl(raw) || "").trim();
-      if (built) return built;
-    }
-  }
-  return "";
 }
 
 const CLUSTER_KEYWORDS = {
@@ -329,7 +294,7 @@ Page({
     activeTab: "topic", // topic | cards | stories | phrases
     requestedId: "",
     // 养育完美主义专题
-    topicVideo: { playable: false, videoUrl: "" },
+    topicGuide: getPageGuide("hot_topics_perfectionism"),
     topicFeaturedCards: FEATURED_CARDS_FALLBACK,
     topicCardCount: 12,
     topicSceneName: "养育完美主义",
@@ -581,28 +546,11 @@ Page({
     if (this._disposed) return;
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const [payload, phrasePayload, explainerPayload] = await Promise.all([
+      const [payload, phrasePayload] = await Promise.all([
         api.getContentLibrary(),
         api.getPhraseLibrary().catch(() => null),
-        api.getScaleExplainers().catch(() => null),
       ]);
       if (this._disposed || loadId !== this._libraryLoadId) return;
-      const explainers = Array.isArray(explainerPayload && explainerPayload.explainers)
-        ? explainerPayload.explainers
-        : Array.isArray(explainerPayload && explainerPayload.items)
-          ? explainerPayload.items
-          : [];
-      let topicVideoUrl = "";
-      for (let i = 0; i < explainers.length; i += 1) {
-        const resolvedUrl = resolvePlayableExplainerVideo(explainers[i]);
-        if (resolvedUrl) {
-          topicVideoUrl = resolvedUrl;
-          break;
-        }
-      }
-      const topicVideo = topicVideoUrl
-        ? { playable: true, videoUrl: topicVideoUrl }
-        : { playable: false, videoUrl: "" };
       const allSwaps = (phrasePayload && Array.isArray(phrasePayload.swaps) ? phrasePayload.swaps : []);
       const cards = attachCardComparisons(
         ((payload && payload.knowledge_cards) || []).map(decorateCard),
@@ -667,7 +615,6 @@ Page({
         loading: false,
         boundaryNotice: (payload && payload.boundary_notice) || "",
         activeTab,
-        topicVideo,
         topicFeaturedCards,
         topicCardCount: perfectionismCards.length || 12,
         topicSceneName,

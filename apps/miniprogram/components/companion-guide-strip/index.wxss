@@ -1,31 +1,35 @@
-/* 伴随式短片与写法导览条（博物学手账暖米纸便笺）：虚线分隔、暖陶土/青瓷例句对比、无左竖线、零裸色。 */
+/* 极简一行青瓷手账水彩胶囊动画入口：点击直达短课播放器，零内嵌视频、零左竖线、零裸色。 */
 :host {
   display: block;
   width: 100%;
 }
 
-.cgs-shell {
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+.cgs-host {
   width: 100%;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-sheet);
-  box-shadow: var(--p3-shadow-soft);
-  overflow: hidden;
 }
 
-.cgs-toggle {
+.cgs-capsule {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
   box-sizing: border-box;
   width: 100%;
-  min-height: 108rpx;
-  padding: 20rpx 28rpx;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 14rpx 24rpx 14rpx 18rpx;
+  border: 1rpx solid var(--p3-journal-celadon-border);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-celadon-card);
   text-align: left;
-  background: transparent;
+  box-shadow: none;
+}
+
+.cgs-capsule::after {
+  border: 0;
+}
+
+.cgs-capsule--active {
+  opacity: 0.88;
 }
 
 .cgs-play-badge {
@@ -33,221 +37,37 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 60rpx;
-  height: 60rpx;
-  border: none;
+  width: 52rpx;
+  height: 52rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-celadon-card);
+  background: var(--p3-journal-sheet);
 }
 
 .cgs-play-icon {
-  width: 22rpx;
-  height: 22rpx;
-  margin-left: 4rpx;
-}
-
-.cgs-head-copy {
-  flex: 1 0 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
+  width: 20rpx;
+  height: 20rpx;
+  margin-left: 3rpx;
+  transform: rotate(90deg);
 }
 
 .cgs-title {
+  flex: 1 1 0;
+  min-width: 0;
   display: block;
-  color: var(--p3-ink);
-  font-family: var(--p3-journal-serif);
-  font-size: 30rpx;
-  line-height: 44rpx;
-  font-weight: 500;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.cgs-meta {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 36rpx;
-}
-
-.cgs-action {
-  flex: 0 0 auto;
-  color: var(--p3-primary);
-  font-size: 26rpx;
+  color: var(--p3-journal-celadon-ink);
+  font-size: 28rpx;
   line-height: 40rpx;
   font-weight: 500;
   white-space: nowrap;
-}
-
-.cgs-body {
-  display: flex;
-  flex-direction: column;
-  gap: 20rpx;
-  padding: 22rpx 28rpx 28rpx;
-  border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash);
-}
-
-.cgs-video-wrap {
-  width: 100%;
-  border-radius: var(--p3-radius-control);
   overflow: hidden;
-  background: var(--p3-journal-paper);
+  text-overflow: ellipsis;
 }
 
-.cgs-video {
-  display: block;
-  width: 100%;
-  height: 340rpx;
-}
-
-.cgs-fallback-note {
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
-  padding: 18rpx 22rpx;
-  border: none;
-  border-radius: 20rpx;
-  background: var(--p3-journal-warm-card);
-  box-shadow: none;
-}
-
-.cgs-fallback-label {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
-.cgs-fallback-copy {
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 38rpx;
-}
-
-.cgs-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.cgs-step-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 16rpx;
-}
-
-.cgs-step-dot {
+.cgs-cta {
   flex: 0 0 auto;
-  width: 12rpx;
-  height: 12rpx;
-  margin-top: 18rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-primary);
-  box-shadow: 0 0 0 5rpx var(--p3-soft);
-}
-
-.cgs-step-text {
-  flex: 1 0 0;
-  min-width: 0;
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 46rpx;
-}
-
-.cgs-prompt {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-  padding: 20rpx 22rpx;
-  border: none;
-  border-radius: 20rpx;
-  background: var(--p3-journal-celadon-card);
-  box-shadow: none;
-}
-
-.cgs-prompt__label {
   color: var(--p3-primary);
-  font-family: var(--p3-journal-serif);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
-.cgs-prompt__body {
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 46rpx;
-}
-
-.cgs-examples {
-  display: flex;
-  flex-direction: column;
-  gap: 14rpx;
-}
-
-.cgs-example-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-  padding: 20rpx 22rpx;
-  border: none;
-  border-radius: 20rpx;
-  box-shadow: none;
-}
-
-.cgs-example-card--vague {
-  background: var(--p3-journal-clay-bg);
-}
-
-.cgs-example-card--good {
-  background: var(--p3-journal-celadon-card);
-}
-
-.cgs-example-pill {
-  align-self: flex-start;
-}
-
-.cgs-example-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12rpx;
-}
-
-.cgs-try-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-height: 88rpx;
-  margin: -18rpx -8rpx -12rpx 0;
-  padding: 0 22rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-secondary-bg);
-  border: 1rpx solid var(--p3-primary-soft-border);
-  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
   white-space: nowrap;
-}
-
-.cgs-example-vague {
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 42rpx;
-  text-decoration: line-through;
-  opacity: 0.78;
-}
-
-.cgs-example-good {
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 46rpx;
-}
-
-.cgs-dismiss {
-  margin-top: 4rpx;
 }

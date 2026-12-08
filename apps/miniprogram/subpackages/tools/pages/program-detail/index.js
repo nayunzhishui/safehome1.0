@@ -3,6 +3,12 @@ const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const safetyState = require("../../../../utils/safetyState");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+const { getExplainerRoute } = require("../../../../utils/companionGuides");
+
+const PROGRAM_EXPLAINER_MAP = {
+  self_compassion_exam_anxiety: "T-03",
+  academic_pressure_sleep_health: "SA-20",
+};
 
 const api = createSafeHomeApi();
 
@@ -155,6 +161,7 @@ Page({
     serviceReady: false,
     needsLogin: false,
     programId: "",
+    programGuide: null,
     requestedSessionNo: null,
     previewMode: false,
     program: null,
@@ -240,7 +247,9 @@ Page({
     const previewMode = query.preview === "1";
     const requestedSessionNo = query.session ? Number(query.session) : null;
     const showResearchInfo = previewMode || RESEARCH_ROLES.includes(String((getAuthUser() || {}).role || ""));
-    this.setData({ programId, previewMode, requestedSessionNo, showResearchInfo });
+    const explainerId = PROGRAM_EXPLAINER_MAP[programId] || "";
+    const programGuide = explainerId ? getExplainerRoute(explainerId) : null;
+    this.setData({ programId, programGuide, previewMode, requestedSessionNo, showResearchInfo });
     this.loadProgram(programId);
   },
 

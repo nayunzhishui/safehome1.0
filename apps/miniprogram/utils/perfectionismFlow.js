@@ -436,9 +436,12 @@ const GROUNDING_STEPS = [
 
 const WORKSHOP_GUIDES = {
   referee: {
-    explainerId: "pp-referee",
-    title: "怎么给耳边的“育儿裁判”调小音量",
-    duration: "约 1 分 15 秒",
+    explainerId: "SA-10",
+    courseId: "scale_emotion_stress_explainers",
+    sectionId: "SA-10",
+    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=scale_emotion_stress_explainers&section=SA-10",
+    title: "看 66 秒动画说明：完美主义高标准与不一致感",
+    duration: "约 66 秒",
     steps: "1. 先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。\n2. 拖动音量滑轨从高处拧低（比如调到 3 格），也可以点“温和听一遍”放慢语气。\n3. 选一件安全小事或补一句具体情境，点保存就能看回应。",
     stepsList: [
       "先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。",
@@ -451,9 +454,12 @@ const WORKSHOP_GUIDES = {
     dismissLabel: "已了解，开始调音",
   },
   pie: {
-    explainerId: "pp-pie",
-    title: "怎么触摸和切分自我价值饼图",
-    duration: "约 1 分 10 秒",
+    explainerId: "T-04",
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "T-04",
+    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=guide_miniprogram_walkthrough&section=T-04",
+    title: "看 95 秒动画示范：价值饼图与微瑕小事",
+    duration: "约 95 秒",
     steps: "1. 在圆盘上直接点选或向外拖动一块扇区，感受单块偏大时整张圆盘的晃动。\n2. 切到“想松动一点”，点“切开新一块”留回休息或兴趣的位置，也可任选两块无缝合并命名。\n3. 在底部写一句你的观察，保存后即可看到回应。",
     stepsList: [
       "在饼图上直接触摸拖出或点选任意扇区，看看某一块占去大半时的失衡感。",
@@ -466,9 +472,12 @@ const WORKSHOP_GUIDES = {
     dismissLabel: "已了解，开始摆圆盘",
   },
   experiment: {
-    explainerId: "pp-experiment",
-    title: "安全微瑕小实验怎么记最管用",
-    duration: "约 1 分 20 秒",
+    explainerId: "T-04",
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "T-04",
+    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=guide_miniprogram_walkthrough&section=T-04",
+    title: "看 95 秒动画示范：价值饼图与微瑕小事",
+    duration: "约 95 秒",
     steps: "1. 从下方安全清单挑一件不触碰安全与承诺的低后果小事。\n2. 拖动事前担心刻度，写下做前最担心的念头。\n3. 试做后补上事后感受刻度与“实际发生”，用极简两行对照看看现实。",
     stepsList: [
       "从安全清单选一件不影响安全、基本照护和承诺的低后果小事。",
@@ -481,9 +490,12 @@ const WORKSHOP_GUIDES = {
     dismissLabel: "已了解，开始记录",
   },
   up: {
-    explainerId: "pp-up",
-    title: "为什么先降温，再对自己说",
-    duration: "约 1 分 30 秒",
+    explainerId: "T-03",
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "T-03",
+    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=guide_miniprogram_walkthrough&section=T-03",
+    title: "看 95 秒动画示范：自我关怀双步书写",
+    duration: "约 95 秒",
     steps: "1. 先拉情绪温度、点出身体的紧绷部位；若到 8 分会先切出 1 分钟着陆暂停。\n2. 跟着 30 秒呼吸倒计时（吸 4 秒、呼 6 秒）先让身体缓下来。\n3. 先写给好朋友，再点“翻转给自己”，完成三句温柔轻填空。",
     stepsList: [
       "先拉此刻情绪温度并点出身体的紧绷位置；到 8 分时自动切出 1 分钟着陆暂停。",

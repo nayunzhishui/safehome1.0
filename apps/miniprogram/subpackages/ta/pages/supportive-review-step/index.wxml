@@ -47,6 +47,16 @@
       <button class="p3-btn {{risk.level === 'high' ? 'p3-btn--risk' : 'p3-btn--secondary'}} sr-risk-action" bindtap="{{risk.level === 'high' ? 'openEmergencyGuide' : 'openEmergencyResources'}}">{{risk.level === 'high' ? '查看紧急安全指引' : '查看紧急求助资源'}}</button>
     </view>
 
+    <companion-guide-strip
+      wx:if="{{!(risk && risk.level === 'high')}}"
+      explainer-id="{{guideStrip.explainerId || 'T-02'}}"
+      course-id="{{guideStrip.courseId || ''}}"
+      section-id="{{guideStrip.sectionId || ''}}"
+      course-url="{{guideStrip.courseUrl || ''}}"
+      title="{{guideStrip.title || ''}}"
+      duration-label="{{guideStrip.durationLabel || ''}}"
+    />
+
     <view class="journal-slip sr-sheet">
       <view wx:if="{{step === 'question'}}" class="sr-group">
         <text class="p3-meta">先选一个最接近的主题</text>

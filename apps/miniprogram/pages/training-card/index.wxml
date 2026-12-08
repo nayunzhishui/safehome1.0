@@ -42,15 +42,12 @@
     </button>
     <block wx:if="{{guideStripExpanded}}">
       <companion-guide-strip
-      explainer-id="{{currentGuide.explainerId}}"
-      video-url="{{currentGuideVideoUrl}}"
-      title="{{currentGuide.title}}"
-      duration-label="{{currentGuide.duration}}"
-      steps="{{currentGuide.stepsList}}"
-      writing-prompt="{{currentGuide.prompt}}"
-      vague-example="{{currentGuide.vague}}"
-      good-example="{{currentGuide.concrete}}"
-      dismiss-label="{{currentGuide.dismissLabel}}"
+        explainer-id="{{currentGuide.explainerId}}"
+        course-id="{{currentGuide.courseId}}"
+        section-id="{{currentGuide.sectionId}}"
+        course-url="{{currentGuide.courseUrl}}"
+        title="{{currentGuide.title}}"
+        duration-label="{{currentGuide.duration}}"
       />
     </block>
 

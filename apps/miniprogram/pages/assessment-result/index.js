@@ -305,10 +305,11 @@ Page({
       ]);
       if (!ok()) return;
       const wid = this.data.worksheetId || (result && result.worksheet_id) || (worksheet && worksheet.id) || "";
-      const [guideStrip, histPl] = await Promise.all([
+      const [rawGuide, histPl] = await Promise.all([
         initGuide || (wid ? fetchScaleExplainer(api, wid, "result").catch(() => null) : Promise.resolve(null)),
         wid ? api.getAssessmentResultsHistory(wid).catch(() => (result && result.history) || null) : Promise.resolve((result && result.history) || null),
       ]);
+      const guideStrip = rawGuide && rawGuide.courseUrl ? rawGuide : null;
       if (!ok()) return;
       const profileSummary = buildProfileSummary(result);
       let profilePosition = null;

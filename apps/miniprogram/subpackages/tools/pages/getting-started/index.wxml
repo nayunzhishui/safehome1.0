@@ -11,6 +11,15 @@
     <text class="intro-text">没时间打字时，在首页「此刻」选一个画面、滑一下紧绷分，就能直接开始。</text>
   </view>
 
+  <companion-guide-strip
+    explainer-id="{{walkthroughGuide.explainerId || 'G-01'}}"
+    course-id="{{walkthroughGuide.courseId || ''}}"
+    section-id="{{walkthroughGuide.sectionId || ''}}"
+    course-url="{{walkthroughGuide.courseUrl || ''}}"
+    title="{{walkthroughGuide.title || ''}}"
+    duration-label="{{walkthroughGuide.durationLabel || ''}}"
+  />
+
   <view class="getting-section">
     <p3-section-header title="三步练习" />
     <view class="journal-slip getting-steps-slip">

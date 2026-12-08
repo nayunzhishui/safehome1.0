@@ -27,15 +27,12 @@
   <!-- ==================== 分段 1：自助整理 ==================== -->
   <block wx:if="{{activeMode === 'self'}}">
     <companion-guide-strip
-      explainer-id="{{guideStrip.explainerId || ''}}"
-      video-url="{{guideStrip.videoUrl || ''}}"
+      explainer-id="{{guideStrip.explainerId || 'T-02'}}"
+      course-id="{{guideStrip.courseId || ''}}"
+      section-id="{{guideStrip.sectionId || ''}}"
+      course-url="{{guideStrip.courseUrl || ''}}"
       title="{{guideStrip.title || ''}}"
       duration-label="{{guideStrip.durationLabel || ''}}"
-      steps="{{guideStrip.steps || []}}"
-      writing-prompt="{{guideStrip.writingPrompt || ''}}"
-      vague-example="{{guideStrip.vagueExample || ''}}"
-      good-example="{{guideStrip.goodExample || ''}}"
-      dismiss-label="{{guideStrip.dismissLabel || ''}}"
     />
 
     <view class="journal-slip ta-self" aria-label="自助整理">

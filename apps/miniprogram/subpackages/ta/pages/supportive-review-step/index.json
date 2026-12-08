@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "自助整理",
   "usingComponents": {
+    "companion-guide-strip": "/components/companion-guide-strip/index",
     "p3-icon": "/components/p3-icon/index"
   }
 }

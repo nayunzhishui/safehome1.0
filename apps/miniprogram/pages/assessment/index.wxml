@@ -4,9 +4,16 @@
       <text class="journal-folio-bar__text">支持性自我观察</text>
     </view>
     <text class="assessment-hero__title" role="heading" aria-level="1">测一测此刻的状态</text>
-    <view class="assessment-quick-bar" role="navigation" aria-label="评估与历史快捷入口">
+    <view class="assessment-quick-bar" role="navigation" aria-label="评估、历史与量表科普动画快捷入口">
       <button class="journal-capsule-tile journal-capsule-tile--celadon assessment-quick-btn" aria-label="支持性评估，自助与协作" bindtap="openTherapeuticAssessment">支持性评估</button>
       <button class="journal-capsule-tile journal-capsule-tile--warm assessment-quick-btn" bindtap="openAssessmentHistory">历史测评记录</button>
+      <button class="journal-capsule-tile journal-capsule-tile--celadon assessment-quick-btn assessment-quick-btn--wide" aria-label="量表科普动画，去短课观看每份量表说明" bindtap="openScaleExplainerCourses">
+        <view class="assessment-quick-play" aria-hidden="true">
+          <image class="assessment-quick-play__icon" src="/assets/art/video-play-triangle.svg" mode="aspectFit" />
+        </view>
+        <text class="assessment-quick-wide-copy">量表科普动画</text>
+        <text class="assessment-quick-wide-cta" aria-hidden="true">去短课看 ›</text>
+      </button>
     </view>
   </view>
 

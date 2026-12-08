@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "松动完美",
   "usingComponents": {
+    "companion-guide-strip": "/components/companion-guide-strip/index",
     "journal-stamp": "/components/journal-stamp/index",
     "p3-course-row": "/components/p3-course-row/index",
     "p3-icon": "/components/p3-icon/index",

@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "三步开始",
   "usingComponents": {
+    "companion-guide-strip": "/components/companion-guide-strip/index",
     "p3-icon": "/components/p3-icon/index",
     "p3-section-header": "/components/p3-section-header/index",
     "p3-timeline-item": "/components/p3-timeline-item/index"

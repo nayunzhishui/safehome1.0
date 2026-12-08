@@ -28,7 +28,17 @@
       </view>
     </view>
 
-    <view wx:if="{{guideStrip || worksheet.instructions || (worksheet.sensitive_category && worksheet.sensitive_category !== 'none')}}" class="detail-intro-shell">
+    <companion-guide-strip
+      wx:if="{{guideStrip && guideStrip.courseUrl}}"
+      explainer-id="{{guideStrip.explainerId}}"
+      course-id="{{guideStrip.courseId}}"
+      section-id="{{guideStrip.sectionId}}"
+      course-url="{{guideStrip.courseUrl}}"
+      title="{{guideStrip.title}}"
+      duration-label="{{guideStrip.durationLabel}}"
+    />
+
+    <view wx:if="{{worksheet.instructions || (worksheet.sensitive_category && worksheet.sensitive_category !== 'none')}}" class="detail-intro-shell">
       <button class="detail-intro-toggle" aria-expanded="{{introExpanded}}" bindtap="toggleIntro">
         <view class="detail-intro-toggle__copy">
           <text class="detail-intro-toggle__title">填写导读与说明</text>
@@ -39,7 +49,6 @@
         </view>
       </button>
       <view wx:if="{{introExpanded}}" class="detail-intro-body">
-        <companion-guide-strip wx:if="{{guideStrip}}" explainer-id="{{guideStrip.explainerId}}" video-url="{{guideStrip.videoUrl}}" title="{{guideStrip.title}}" duration-label="{{guideStrip.durationLabel}}" steps="{{guideStrip.steps}}" writing-prompt="{{guideStrip.writingPrompt}}" dismiss-label="{{guideStrip.dismissLabel}}" />
         <text wx:if="{{worksheet.instructions}}" class="detail-intro-text">{{worksheet.instructions}}</text>
         <text wx:if="{{worksheet.sensitive_category && worksheet.sensitive_category !== 'none'}}" class="detail-intro-warn">注意：本内容含敏感语义，结果只作为自我观察线索，不作为诊断建议。</text>
       </view>

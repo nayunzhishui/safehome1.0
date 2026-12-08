@@ -1,65 +1,14 @@
-<view class="cgs-shell" role="region" aria-label="{{title || '伴随导览短片'}}">
+<view class="cgs-host" role="region" aria-label="{{displayTitle}}">
   <button
-    class="cgs-toggle"
-    aria-expanded="{{expanded}}"
-    aria-label="{{title}}，{{durationLabel}}，{{expanded ? '点击收起' : '点击展开观看与查看提示'}}"
-    bindtap="toggle"
+    class="cgs-capsule"
+    hover-class="cgs-capsule--active"
+    aria-label="{{displayTitle}}，去短课观看"
+    bindtap="onTapCapsule"
   >
     <view class="cgs-play-badge" aria-hidden="true">
       <image class="cgs-play-icon" src="/assets/art/video-play-triangle.svg" mode="aspectFit" />
     </view>
-    <view class="cgs-head-copy">
-      <text class="cgs-title">{{title}}</text>
-      <text class="cgs-meta">{{durationLabel}}，写法要点</text>
-    </view>
-    <text class="cgs-action">{{expanded ? '收起' : '展开'}}</text>
+    <text class="cgs-title">{{displayTitle}}</text>
+    <text class="cgs-cta" aria-hidden="true">{{ctaLabel}}</text>
   </button>
-
-  <view wx:if="{{expanded}}" class="cgs-body">
-    <view wx:if="{{videoUrl && !videoFailed}}" class="cgs-video-wrap">
-      <video
-        class="cgs-video"
-        src="{{videoUrl}}"
-        poster="{{posterUrl}}"
-        controls="{{true}}"
-        show-center-play-btn="{{true}}"
-        object-fit="contain"
-        aria-label="{{title}}，导览短片"
-        binderror="onVideoError"
-      />
-    </view>
-    <view wx:else class="cgs-fallback-note">
-      <text class="cgs-fallback-label">图文要点速览</text>
-      <text class="cgs-fallback-copy">短片暂未加载时，先看下面三点同样清楚，不用等待缓冲。</text>
-    </view>
-
-    <view wx:if="{{steps.length}}" class="cgs-steps" role="list">
-      <view wx:for="{{steps}}" wx:key="*this" class="cgs-step-row" role="listitem">
-        <view class="cgs-step-dot" aria-hidden="true"></view>
-        <text class="cgs-step-text">{{item}}</text>
-      </view>
-    </view>
-
-    <view wx:if="{{writingPrompt}}" class="cgs-prompt">
-      <text class="cgs-prompt__label">看完后这一步怎么开始</text>
-      <text class="cgs-prompt__body">{{writingPrompt}}</text>
-    </view>
-
-    <view wx:if="{{vagueExample || goodExample}}" class="cgs-examples">
-      <view wx:if="{{vagueExample}}" class="cgs-example-card cgs-example-card--vague">
-        <text class="journal-pill journal-pill--clay cgs-example-pill">偏笼统</text>
-        <text class="cgs-example-vague">{{vagueExample}}</text>
-      </view>
-      <view wx:if="{{goodExample}}" class="cgs-example-card cgs-example-card--good">
-        <view class="cgs-example-head">
-          <text class="journal-pill journal-pill--celadon cgs-example-pill">具体一点</text>
-          <button class="cgs-try-btn" bindtap="onUseStarter">照这个开头试一句</button>
-        </view>
-        <view class="journal-slip__divider" aria-hidden="true"></view>
-        <text class="cgs-example-good">{{goodExample}}</text>
-      </view>
-    </view>
-
-    <button class="p3-btn p3-btn--secondary cgs-dismiss" bindtap="onDismiss">{{dismissLabel}}</button>
-  </view>
 </view>

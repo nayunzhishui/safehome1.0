@@ -114,7 +114,8 @@ Page({
     if (!id) return this.setData({ loading: false, errorMessage: "缺少工作表 ID。" });
     this.setData({ loading: true, errorMessage: "" });
     try {
-      const [ws, guideStrip] = await Promise.all([api.getAssessment(id), fetchScaleExplainer(api, id, "pre").catch(() => null)]);
+      const [ws, rawGuide] = await Promise.all([api.getAssessment(id), fetchScaleExplainer(api, id, "pre").catch(() => null)]);
+      const guideStrip = rawGuide && rawGuide.courseUrl ? rawGuide : null;
       if (!ok()) return;
       const hydrated = withState(ws);
       const restored = this.pendingDraft && this.pendingDraft.values && this.pendingDraft.values.answers;

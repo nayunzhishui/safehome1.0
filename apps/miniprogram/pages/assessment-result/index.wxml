@@ -26,14 +26,13 @@
     </view>
 
     <companion-guide-strip
-      wx:if="{{guideStrip && !highRisk}}"
+      wx:if="{{guideStrip && guideStrip.courseUrl && !highRisk}}"
       explainer-id="{{guideStrip.explainerId}}"
-      video-url="{{guideStrip.videoUrl}}"
+      course-id="{{guideStrip.courseId}}"
+      section-id="{{guideStrip.sectionId}}"
+      course-url="{{guideStrip.courseUrl}}"
       title="{{guideStrip.title}}"
       duration-label="{{guideStrip.durationLabel}}"
-      steps="{{guideStrip.steps}}"
-      writing-prompt="{{guideStrip.writingPrompt}}"
-      dismiss-label="{{guideStrip.dismissLabel}}"
     />
 
     <view wx:if="{{!highRisk && historyCompare}}" class="result-card history-compare" aria-label="同量表历次纵向对比">

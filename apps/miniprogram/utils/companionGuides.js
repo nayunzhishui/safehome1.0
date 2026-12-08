@@ -14,18 +14,248 @@ const scaleExplainerCache = {};
 function stripInternalCodes(text) {
   return String(text || "")
     .replace(/\*\*/g, "")
-    .replace(/^SA-\d+[：:\s]*/i, "")
-    .replace(/（(?:ERQ|AAQ-II|PBA|PRFQ|GAD-7\s*[与/]\s*PHQ-9|GAD-7|PHQ-9|SCS|MAAS|CD-RISC-10|PSSS)）/gi, "")
-    .replace(/\((?:ERQ|AAQ-II|PBA|PRFQ|GAD-7\s*[与/]\s*PHQ-9|GAD-7|PHQ-9|SCS|MAAS|CD-RISC-10|PSSS)\)/gi, "")
-    .replace(/\b(?:SA-\d+|K-\d+|PP-\d+|T-\d+|L[0-3])\b/g, "")
+    .replace(/^(?:SA|G|T)-\d+[：:\s]*/i, "")
+    .replace(/\b(?:SA-\d+|G-\d+|T-\d+|K-\d+|PP-\d+|L[0-3])\b[：:\s]*/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+const EXPLAINER_COURSE_ROUTES = {
+  "G-01": {
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "G-01",
+    title: "看 90 秒动画导览：心安处怎么用",
+    durationLabel: "约 90 秒",
+  },
+  "T-01": {
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "T-01",
+    title: "看 90 秒动画示范：怎么写清一件小事",
+    durationLabel: "约 90 秒",
+  },
+  "T-02": {
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "T-02",
+    title: "看 100 秒动画示范：支持性整理怎么开写",
+    durationLabel: "约 100 秒",
+  },
+  "T-03": {
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "T-03",
+    title: "看 95 秒动画示范：自我关怀双步书写",
+    durationLabel: "约 95 秒",
+  },
+  "T-04": {
+    courseId: "guide_miniprogram_walkthrough",
+    sectionId: "T-04",
+    title: "看 95 秒动画示范：价值饼图与微瑕小事",
+    durationLabel: "约 95 秒",
+  },
+  "SA-01": {
+    courseId: "scale_emotion_stress_explainers",
+    sectionId: "SA-01",
+    title: "看 75 秒动画说明：情绪调节问卷（ERQ）",
+    durationLabel: "约 75 秒",
+  },
+  "SA-02": {
+    courseId: "scale_emotion_stress_explainers",
+    sectionId: "SA-02",
+    title: "看 78 秒动画说明：接纳与行动问卷（AAQ-II）",
+    durationLabel: "约 78 秒",
+  },
+  "SA-03": {
+    courseId: "scale_emotion_stress_explainers",
+    sectionId: "SA-03",
+    title: "看 107 秒动画说明：父母养育倦怠问卷（PBA）",
+    durationLabel: "约 107 秒",
+  },
+  "SA-04": {
+    courseId: "scale_protective_resources_explainers",
+    sectionId: "SA-04",
+    title: "看 94 秒动画说明：家长反思功能问卷（PRFQ）",
+    durationLabel: "约 94 秒",
+  },
+  "SA-05": {
+    courseId: "scale_emotion_stress_explainers",
+    sectionId: "SA-05",
+    title: "看 110 秒动画说明：焦虑与低落自评（GAD-7 / PHQ-9）",
+    durationLabel: "约 110 秒",
+  },
+  "SA-06": {
+    courseId: "scale_protective_resources_explainers",
+    sectionId: "SA-06",
+    title: "看 88 秒动画说明：自我关怀量表（SCS）",
+    durationLabel: "约 88 秒",
+  },
+  "SA-07": {
+    courseId: "scale_protective_resources_explainers",
+    sectionId: "SA-07",
+    title: "看 64 秒动画说明：正念注意觉察量表（MAAS）",
+    durationLabel: "约 64 秒",
+  },
+  "SA-08": {
+    courseId: "scale_protective_resources_explainers",
+    sectionId: "SA-08",
+    title: "看 68 秒动画说明：心理韧性简表（CD-RISC-10）",
+    durationLabel: "约 68 秒",
+  },
+  "SA-09": {
+    courseId: "scale_protective_resources_explainers",
+    sectionId: "SA-09",
+    title: "看 67 秒动画说明：领悟社会支持量表（PSSS）",
+    durationLabel: "约 67 秒",
+  },
+  "SA-10": {
+    courseId: "scale_emotion_stress_explainers",
+    sectionId: "SA-10",
+    title: "看 66 秒动画说明：完美主义高标准与不一致感",
+    durationLabel: "约 66 秒",
+  },
+  "SA-12": {
+    courseId: "scale_protective_resources_explainers",
+    sectionId: "SA-12",
+    title: "看 59 秒动画说明：反思功能问卷（RFQ-8）",
+    durationLabel: "约 59 秒",
+  },
+  "SA-13": {
+    courseId: "scale_traits_life_explainers",
+    sectionId: "SA-13",
+    title: "看 66 秒动画说明：健康体验自我观察（GHQ-12）",
+    durationLabel: "约 66 秒",
+  },
+  "SA-14": {
+    courseId: "scale_traits_life_explainers",
+    sectionId: "SA-14",
+    title: "看 65 秒动画说明：情绪反应自我观察（EPQ）",
+    durationLabel: "约 65 秒",
+  },
+  "SA-15": {
+    courseId: "scale_traits_life_explainers",
+    sectionId: "SA-15",
+    title: "看 58 秒动画说明：生活满意度量表（SWLS）",
+    durationLabel: "约 58 秒",
+  },
+  "SA-16": {
+    courseId: "scale_protective_resources_explainers",
+    sectionId: "SA-16",
+    title: "看 58 秒动画说明：正念自我观察（FMI）",
+    durationLabel: "约 58 秒",
+  },
+  "SA-17": {
+    courseId: "scale_traits_life_explainers",
+    sectionId: "SA-17",
+    title: "看 63 秒动画说明：健康促进生活方式（HPLP-C）",
+    durationLabel: "约 63 秒",
+  },
+  "SA-18": {
+    courseId: "scale_traits_life_explainers",
+    sectionId: "SA-18",
+    title: "看 63 秒动画说明：一般调节聚焦问卷",
+    durationLabel: "约 63 秒",
+  },
+  "SA-19": {
+    courseId: "scale_traits_life_explainers",
+    sectionId: "SA-19",
+    title: "看 65 秒动画说明：大五特征自我观察",
+    durationLabel: "约 65 秒",
+  },
+  "SA-20": {
+    courseId: "scale_emotion_stress_explainers",
+    sectionId: "SA-20",
+    title: "看 66 秒动画说明：睡眠困扰与节律科普",
+    durationLabel: "约 66 秒",
+  },
+};
+
+const WORKSHEET_EXPLAINER_MAP = {
+  emotion_regulation_erq: "SA-01",
+  acceptance_action_aaq2: "SA-02",
+  parental_burnout_pba: "SA-03",
+  parent_reflective_functioning_prfq: "SA-04",
+  gad7_anxiety: "SA-05",
+  phq9_cesd10_depression: "SA-05",
+  self_compassion_scs_cn: "SA-06",
+  mindful_attention_awareness_maas: "SA-07",
+  cd_risc10_brief_resilience: "SA-08",
+  perceived_social_support_psss: "SA-09",
+  rfq8_reflective_functioning: "SA-12",
+  ghq12_general_health: "SA-13",
+  epq_emotional_stability_24: "SA-14",
+  swls_life_satisfaction: "SA-15",
+  fmi_12_mindfulness: "SA-16",
+  hplp_c_health_promoting_lifestyle: "SA-17",
+  regulatory_focus_general_18: "SA-18",
+  regulatory_focus_relationship_18: "SA-18",
+  big_five_bfi_60: "SA-19",
+  big_five_tipi_10: "SA-19",
+};
+
+const LEGACY_EXPLAINER_ALIAS_MAP = {
+  erq: "SA-01",
+  aaq2: "SA-02",
+  pba: "SA-03",
+  prfq: "SA-04",
+  gad7: "SA-05",
+  phq9: "SA-05",
+  scs: "SA-06",
+  maas: "SA-07",
+  cdrisc10: "SA-08",
+  psss: "SA-09",
+  "diary-free": "T-01",
+  "diary-six-step": "T-01",
+  "ta-hub": "T-02",
+  "ta-self-check": "T-02",
+  "ta-issue": "T-02",
+  "ta-recent-event": "T-02",
+  "pp-referee": "SA-10",
+  "pp-pie": "T-04",
+  "pp-experiment": "T-04",
+  "pp-up": "T-03",
+  referee: "SA-10",
+  pie: "T-04",
+  experiment: "T-04",
+  up: "T-03",
+  cooling: "T-03",
+};
+
+function buildCourseEpisodeUrl(courseId, sectionId) {
+  const cid = String(courseId || "").trim();
+  const sid = String(sectionId || "").trim();
+  if (!cid) return "/subpackages/pilot/pages/course/index";
+  const base = `/subpackages/pilot/pages/course-detail/index?id=${encodeURIComponent(cid)}`;
+  return sid ? `${base}&section=${encodeURIComponent(sid)}` : base;
+}
+
+function getExplainerRoute(explainerId) {
+  const raw = String(explainerId || "").trim();
+  if (!raw) return null;
+  const upper = raw.toUpperCase();
+  const canonicalId = EXPLAINER_COURSE_ROUTES[upper]
+    ? upper
+    : (WORKSHEET_EXPLAINER_MAP[raw] || LEGACY_EXPLAINER_ALIAS_MAP[raw.toLowerCase()] || "");
+  const entry = canonicalId ? EXPLAINER_COURSE_ROUTES[canonicalId] : null;
+  if (!entry) return null;
+  return {
+    explainerId: entry.sectionId,
+    courseId: entry.courseId,
+    sectionId: entry.sectionId,
+    title: entry.title,
+    durationLabel: entry.durationLabel,
+    courseUrl: buildCourseEpisodeUrl(entry.courseId, entry.sectionId),
+  };
+}
+
+function getWorksheetExplainerRoute(worksheetId) {
+  const key = String(worksheetId || "").trim();
+  if (!key) return null;
+  const explainerId = WORKSHEET_EXPLAINER_MAP[key];
+  return explainerId ? getExplainerRoute(explainerId) : null;
 }
 
 function formatDurationLabel(seconds) {
   const sec = Math.round(Number(seconds) || 0);
   if (sec <= 0) return "约 1 分钟";
-  if (sec < 70) return `约 ${sec} 秒`;
+  if (sec < 120) return `约 ${sec} 秒`;
   const mins = Math.floor(sec / 60);
   const rem = sec % 60;
   return rem ? `约 ${mins} 分 ${rem} 秒` : `约 ${mins} 分钟`;
@@ -58,125 +288,25 @@ function pickPlayableVideoUrl(item, api) {
   return "";
 }
 
-const SCALE_EXPLAINER_FALLBACKS = {
-  emotion_regulation_erq: {
-    id: "erq",
-    title: "60 秒读懂“换角度看”和“硬憋回去”",
-    durationLabel: "约 1 分 15 秒",
-    measures: "看你平时心里烦躁、委屈或冒火时，更习惯用哪种方式应对——是帮自己换个角度看眼前这事，还是把情绪先按在心里不露声色。",
-    doesNotMeasure: "它不给情绪稳定程度打分，不评判你是不是好家长，也不用来贴好坏标签，更不构成临床医学诊断，只是帮你看清自己顺手用的老办法。",
-    howToUse: "对照两个维度的分布，挑一个当下最省力的小练习先试一次；平时在「此刻」顺手留几笔，过两周再回头看看有没有松动一点。",
-    prePrompt: "按你最近一两周最真实的习惯作答就行，没有标准答案，第一反应往往最贴近日常。",
-    resultPrompt: "两个维度分开看，不相加也不比高低。先看哪一边最近用得更多，再挑下面一个今晚能做的小动作。",
-  },
-  acceptance_action_aaq2: {
-    id: "aaq2",
-    title: "60 秒看懂“越想躲开难受，反而越被困住”",
-    durationLabel: "约 1 分 18 秒",
-    measures: "看你最近心里冒出焦躁、委屈或愧疚时，有多容易急着把这种难受赶走——比如忍不住立刻妥协躲开，或者大声催促想赶紧压住场面。",
-    doesNotMeasure: "它不给抗压能力打分，不贴软弱标签，也不是心理疾病诊断。这里说的接纳，是允许内心的一阵难受先短暂停留一会儿，不等于容忍家庭暴力或任何持续伤害。",
-    howToUse: "帮你看清自己最近是不是总在跟不舒服的感受硬顶，先挑一个稳住身体的小练习试一次，试着带着一点不舒服继续做好眼前重要的小事；平时在「此刻」顺手留几笔，过两周再回头对照变化。",
-    prePrompt: "凭最近这段时间的真实感受勾选即可，不用去想“应该怎样才对”。",
-    resultPrompt: "如果这一项偏紧，说明你最近扛着不少不舒服在往前走。先不急着消灭焦虑，先试一次 30 秒慢呼吸。",
-  },
-  parental_burnout_pba: {
-    id: "pba",
-    title: "90 秒分清“累垮没电”和“不是好妈妈”",
-    durationLabel: "约 1 分 45 秒",
-    measures: "看你在长期带娃重担下，身心电量消耗到了哪一步——包括是不是睡一觉也缓不过来的累、有没有总怀念从前更有耐心的自己、会不会一想到日常照料就发怵，以及有没有因为太累而悄悄和孩子拉开了距离。",
-    doesNotMeasure: "它不测你爱不爱孩子、称不称职或适不适合当父母，也不是精神科或医学诊断工具，只帮你诚实看见消耗到了哪一步。",
-    howToUse: "帮你把模糊的“我快撑不住了”拆成四个看得见的信号——轻中度时先挪走一件能放下的负担，用日常微喘息和找人搭把手慢慢补电，平时在「此刻」随手留痕看趋势；如果耗竭和疏离已经很重，或出现快要失控的危险信号，先停下自助硬扛，优先护住安全并转向现实帮手和专业支持。",
-    prePrompt: "如实勾出你最近真实的疲惫程度。承认自己累了，不是对孩子不好，而是给身体留一口气。",
-    resultPrompt: "结果提醒的不是“你做得不够”，而是“你需要补电和帮手”。优先看下面最省力的一件减负小事。",
-  },
-  parent_reflective_functioning_prfq: {
-    id: "prfq",
-    title: "90 秒走出“高压下的恶意猜测”",
-    durationLabel: "约 1 分 34 秒",
-    measures: "看你在平时带娃互动里，怎样理解孩子行为背后的想法和感受——包括压力大时会不会容易把孩子想成故意作对、是不是总觉得一眼就能看穿对方，以及平时有没有余力好奇问一句。",
-    doesNotMeasure: "它不评判你是不是好家长，不考你懂不懂心理学，也不衡量你对孩子的爱够不够，更不构成医学诊断。",
-    howToUse: "结果会把三个独立视角分开呈现，不合总分，而且“觉得一眼看透”这一项并非越高越好，留点不确定反而更有弹性；在快要自动给孩子下坏结论前，学会多留一条“也许还有别的原因”的门缝，平时在「此刻」顺手留几笔，过两周再回头对照。",
-    prePrompt: "想想平时最容易急起来的场景，按你当下最常冒出来的念头作答就可以。",
-    resultPrompt: "三个维度分开读，不合总分。哪怕今晚只在卡住时多问孩子一句开放小问题，就是很有用的练习。",
-  },
-  gad7_anxiety: {
-    id: "gad7",
-    title: "90 秒看懂“情绪体温”与求助边界",
-    durationLabel: "约 1 分 49 秒",
-    measures: "帮你记录过去两周里，心里紧绷、反复担心、静不下来的频率。",
-    doesNotMeasure: "这份自评只是初步筛查参考，不是医院诊断书，不能替你判断是否患上焦虑障碍，也不代表你软弱或不适合带孩子。",
-    howToUse: "像给情绪量一次水温——轻度波动时用具体小练习温和照料，平时在「此刻」顺手留痕看趋势；如果持续两周以上中重度偏高，或出现反复失眠、日常难以为继，尽早预约正规医院心理医学科或精神科门诊评估；若闪过轻生、伤害自己或伤害他人的念头，立刻停下自助练习，优先护住安全并联系专业救助，不要一个人硬扛。",
-    prePrompt: "只回想过去两周的真实频率，不用往严重或轻松的方向凑。",
-    resultPrompt: "把分数当作此刻的“情绪体温”而不是成绩。如果提示偏高，请优先看看下方的专业求助渠道，不用一个人硬扛。",
-  },
-  phq9_cesd10_depression: {
-    id: "phq9",
-    title: "90 秒看懂“情绪低落”与求助边界",
-    durationLabel: "约 1 分 49 秒",
-    measures: "帮你记录过去两周里，情绪低落、提不起劲、睡眠或精力受影响的频率。",
-    doesNotMeasure: "这份自评只是初步筛查参考，不是医院诊断书，不能替你判断是否患上抑郁障碍，也不代表你软弱或不适合带孩子。",
-    howToUse: "像给情绪量一次水温——轻度波动时用具体小练习温和照料，平时在「此刻」顺手留痕看趋势；如果持续两周以上中重度偏高，或出现反复失眠、日常难以为继，尽早预约正规医院心理医学科或精神科门诊评估；若闪过轻生、伤害自己或伤害他人的念头，立刻停下自助练习，优先护住安全并联系专业救助，不要一个人硬扛。",
-    prePrompt: "按过去两周每天的真实状态作答即可；如实记下疲惫本身就是保护自己。",
-    resultPrompt: "如果页面提示需要优先现实支持，请直接打开紧急求助资源或联系身边可信任的人，把这一刻的安全放在第一位。",
-  },
-  self_compassion_scs_cn: {
-    id: "scs",
-    title: "90 秒听懂“善待自己不是纵容，是先止住内耗”",
-    durationLabel: "约 1 分 28 秒",
-    measures: "看你在带娃出错、没忍住发火或者觉得撑不住的时候，心里是怎么跟自己说话的——是像严厉裁判一样反复责怪、觉得只有自己这么糟，还是能稳住呼吸、像宽慰好朋友那样先扶自己一把。",
-    doesNotMeasure: "它不测你是不是自私或纵容自己，不输出临床等级，也不是心理诊断结论；善待自己并不等于替体罚、羞辱或忽视找借口。",
-    howToUse: "帮你看清吼完之后那种反复自我苛责耗掉了多少力气，先挑一个最顺手的自我缓冲小练习试一次；平时在「此刻」顺手留几笔，过两周再回头对照变化。",
-    prePrompt: "回想一次最近觉得自己没做好的时刻，按你心里真实对自己说话的方式作答。",
-    resultPrompt: "如果自我苛责偏多，今晚不需要立刻变得完美，只要在心里骂自己时试着把语气放轻半度。",
-  },
-  mindful_attention_awareness_maas: {
-    id: "maas",
-    title: "60 秒走出带娃时的“自动驾驶模式”",
-    durationLabel: "约 1 分 04 秒",
-    measures: "看你平时生活和带娃时，有多少时候处在“人在这里、心飞在别处”的自动驾驶状态——比如边催作业边回消息、话冲出口才发现语气太重。",
-    doesNotMeasure: "它不考你能不能盘腿静坐，也不替代多动症或注意力障碍的临床评估，更不代表你粗心或不专心。",
-    howToUse: "帮你看清自己最近是不是连轴转太忙、注意被切得太碎，用生活里一两分钟的小停顿把方向盘拿回来；平时在「此刻」顺手留几笔，过两周再回头对照变化。如果在闭眼静观或呼吸练习时感到胸闷、头晕或更慌，立刻停止闭眼，改为睁眼踩实地面或用凉水冲手腕，不必勉强。",
-    prePrompt: "按最近一周日常忙碌时的真实体验选择，偶尔走神是很常见的事。",
-    resultPrompt: "如果最近常常处于自动驾驶，不必额外挤出半小时，吃饭或催作业前停下来感受脚底踩地 10 秒就很好。",
-  },
-  cd_risc10_brief_resilience: {
-    id: "cdrisc10",
-    title: "60 秒看懂“弹性复原”不是“咬牙硬扛”",
-    durationLabel: "约 1 分 08 秒",
-    measures: "看你最近这段时间，遇到突发状况、计划被打乱或者带娃受挫后，还剩多少帮自己缓过来、重新稳住节奏的弹性。",
-    doesNotMeasure: "它不测你是不是脆弱或意志不坚定，不贴性格标签，也不是要求你一个人咬牙硬扛所有难处，更不构成医学诊断。",
-    howToUse: "把它当成看看弹簧还剩多少回弹力的小仪表——暂时弹不动时，先挪走一块重担、补一点睡眠和帮手，而不是责怪自己不够硬；平时在「此刻」顺手留几笔，过两周再回头对照，哪怕平时弹性好，遇到持续失眠低落也要尽早求助。",
-    prePrompt: "按最近一个月面对波折时的真实感受作答，累的时候回弹慢一点很正常。",
-    resultPrompt: "回弹力不是靠咬牙硬撑出来的，而是靠休息和支持托起来的。先挑一件今天就能少做一点的小事。",
-  },
-  perceived_social_support_psss: {
-    id: "psss",
-    title: "60 秒盘点“身边谁能搭把手”",
-    durationLabel: "约 1 分 06 秒",
-    measures: "帮你盘点心里真切感受到的支撑在哪里——遇到难处时，家里人、朋友，或者同事、邻里、老师等身边人里，有没有能听你说句实话、顺手搭一把的支点。",
-    doesNotMeasure: "它不测你人缘好不好、会不会交朋友，得分偏低也不代表是你自己的问题，更不构成医学诊断。",
-    howToUse: "配合养育倦怠自评一起看清身边的压力与支撑——如果发现自己一直在孤军奋战，就把找一处具体帮手当成接下来两周的头等大事；单亲、异地或高冲突家庭不必强求向不安全的家人开口，可以先从一位信得过的朋友、社区服务或正规专业支持等安全可靠的外部搭手开始。",
-    prePrompt: "按你心里真实的感受来选——“有人在”指的是你愿意开口、对方也接得住的那种支持。",
-    resultPrompt: "如果某一栏支持偏少，可以试着先挑一件很小的事向家人或朋友开口，不用等到撑不住才求助。",
-  },
-};
-
 function buildScaleGuideObject(rawItem, worksheetId, stage, api) {
   const isResult = stage === "result";
-  const fallback = SCALE_EXPLAINER_FALLBACKS[worksheetId] || null;
+  const route = getWorksheetExplainerRoute(worksheetId)
+    || (rawItem && getExplainerRoute(rawItem.id || rawItem.explainer_id))
+    || null;
 
-  const cleanTitle = rawItem && (rawItem.display_title || rawItem.title)
+  const fallbackTitle = rawItem && (rawItem.display_title || rawItem.title)
     ? stripInternalCodes(rawItem.display_title || rawItem.title)
-    : (fallback ? fallback.title : (isResult ? "60 秒看懂这份结果怎么用" : "60 秒了解这份自评看什么"));
+    : (isResult ? "60 秒看懂这份结果怎么用" : "60 秒了解这份自评看什么");
 
-  const durationLabel = rawItem && rawItem.duration_sec
-    ? formatDurationLabel(rawItem.duration_sec)
-    : (fallback ? fallback.durationLabel : "约 1 分钟");
+  const title = route ? route.title : fallbackTitle;
+  const durationLabel = route
+    ? route.durationLabel
+    : (rawItem && rawItem.duration_sec ? formatDurationLabel(rawItem.duration_sec) : "约 1 分钟");
 
   const guide = (rawItem && rawItem.pre_test_guide) || {};
-  const measures = stripInternalCodes(guide.measures || (fallback && fallback.measures) || "帮你把最近一两周的真实感受整理成看得见的线索。");
-  const doesNotMeasure = stripInternalCodes(guide.does_not_measure || (fallback && fallback.doesNotMeasure) || "这里只用于自我观察与日常陪伴参考，不构成任何医学诊断，也不给家长打分。");
-  const howToUse = stripInternalCodes(guide.how_to_use || (fallback && fallback.howToUse) || "看完后挑一个最省力的小练习先试一次，过一两周再对照看看有没有变化。");
+  const measures = stripInternalCodes(guide.measures || "帮你把最近一两周的真实感受整理成看得见的线索。");
+  const doesNotMeasure = stripInternalCodes(guide.does_not_measure || "这里只用于自我观察与日常陪伴参考，不构成任何医学诊断，也不给家长打分。");
+  const howToUse = stripInternalCodes(guide.how_to_use || "看完后挑一个最省力的小练习先试一次，过一两周再对照看看有没有变化。");
 
   const steps = isResult
     ? [
@@ -191,13 +321,17 @@ function buildScaleGuideObject(rawItem, worksheetId, stage, api) {
       ];
 
   const writingPrompt = isResult
-    ? (fallback ? fallback.resultPrompt : "先不急着给自己下结论。挑一个最贴近你这周感受的维度，再从下方选一件今晚能做的小事。")
-    : (fallback ? fallback.prePrompt : "按最近一两周最真实的日常状态选择即可，凭第一感觉作答，填完就能看到温和的阅读说明。");
+    ? "先不急着给自己下结论。挑一个最贴近你这周感受的维度，再从下方选一件今晚能做的小事。"
+    : "按最近一两周最真实的日常状态选择即可，凭第一感觉作答，填完就能看到温和的阅读说明。";
 
   return {
-    explainerId: (fallback && fallback.id) || worksheetId || "scale",
+    explainerId: (route && route.sectionId) || worksheetId || "scale",
+    courseId: route ? route.courseId : "",
+    sectionId: route ? route.sectionId : "",
+    courseUrl: route ? route.courseUrl : "",
+    hasExplainer: Boolean(route),
     videoUrl: pickPlayableVideoUrl(rawItem, api),
-    title: isResult ? `看结果前先花 1 分钟：${cleanTitle}` : `作答前先了解：${cleanTitle}`,
+    title,
     durationLabel,
     steps,
     writingPrompt,
@@ -211,6 +345,10 @@ async function fetchScaleExplainer(api, worksheetId, stage = "pre") {
   const key = String(worksheetId || "").trim();
   if (!key) {
     return buildScaleGuideObject(null, "", stage, api);
+  }
+  const localRoute = getWorksheetExplainerRoute(key);
+  if (localRoute) {
+    return buildScaleGuideObject(scaleExplainerCache[key] || null, key, stage, api);
   }
   if (scaleExplainerCache[key] !== undefined) {
     return buildScaleGuideObject(scaleExplainerCache[key], key, stage, api);
@@ -229,26 +367,35 @@ async function fetchScaleExplainer(api, worksheetId, stage = "pre") {
   return buildScaleGuideObject(matched, key, stage, api);
 }
 
-const WORKSHOP_EXPLAINER_WORKSHEET_MAP = {
-  referee: "self_compassion_scs_cn",
-  pie: "parental_burnout_pba",
-  experiment: "acceptance_action_aaq2",
-  up: "emotion_regulation_erq",
+const loadScaleExplainerGuide = fetchScaleExplainer;
+
+const WORKSHOP_EXPLAINER_ID_MAP = {
+  referee: "SA-10",
+  pie: "T-04",
+  experiment: "T-04",
+  up: "T-03",
+  cooling: "T-03",
 };
 
 async function fetchWorkshopVideoUrl(api, workshopKey) {
-  const worksheetId = WORKSHOP_EXPLAINER_WORKSHEET_MAP[workshopKey] || "";
-  if (!worksheetId) return "";
-  const guide = await fetchScaleExplainer(api, worksheetId, "pre").catch(() => null);
-  return (guide && guide.videoUrl) || "";
+  const explainerId = WORKSHOP_EXPLAINER_ID_MAP[workshopKey] || "";
+  const route = getExplainerRoute(explainerId);
+  return (route && route.courseUrl) || "";
 }
 
 const PAGE_COMPANION_GUIDES = {
-  diary_free: {
-    explainerId: "diary-free",
+  getting_started: {
+    explainerId: "G-01",
     videoUrl: "",
-    title: "1 分钟学会把“刚发生的小事”写具体",
-    durationLabel: "约 1 分钟",
+    steps: [],
+    writingPrompt: "",
+    vagueExample: "",
+    goodExample: "",
+    dismissLabel: "已了解",
+  },
+  diary_free: {
+    explainerId: "T-01",
+    videoUrl: "",
     steps: [
       "先定住一个画面：几点、在哪、当时在做什么（不用写一整天）。",
       "写下你脱口而出的一句话，或者脑子里一闪而过的念头。",
@@ -260,10 +407,8 @@ const PAGE_COMPANION_GUIDES = {
     dismissLabel: "已了解，开始写",
   },
   diary_six_step: {
-    explainerId: "diary-six-step",
+    explainerId: "T-01",
     videoUrl: "",
-    title: "1 分钟看懂“按六步拆开”怎么写最省力",
-    durationLabel: "约 1 分钟",
     steps: [
       "先拉上面的情绪温度；如果已经到 8 分，可以先稳一稳呼吸再回来写。",
       "把“发生了什么”和“脑子里冒出的那句话”分开写，不用急着评判对错。",
@@ -275,10 +420,8 @@ const PAGE_COMPANION_GUIDES = {
     dismissLabel: "已了解，开始拆开写",
   },
   ta_hub: {
-    explainerId: "ta-hub",
+    explainerId: "T-02",
     videoUrl: "",
-    title: "1 分钟了解“自己先整理”怎么走",
-    durationLabel: "约 1 分钟",
     steps: [
       "先写下一个你最近反复卡住的问题，不用急着分清谁对谁错。",
       "补充一次具体的小片段和曾经没那么难受的例外时刻，线索就会清楚很多。",
@@ -290,10 +433,8 @@ const PAGE_COMPANION_GUIDES = {
     dismissLabel: "已了解，开始整理",
   },
   ta_issue_self_check: {
-    explainerId: "ta-self-check",
+    explainerId: "T-02",
     videoUrl: "",
-    title: "30 秒看懂“2 分钟自查”怎么选",
-    durationLabel: "约 30 秒",
     steps: [
       "不用逐条分析，凭第一反应勾出最近一周最耗你精力的 1 到 2 个时刻。",
       "没有哪一项代表你做得不好，它们只是帮你挑出今晚最省力的起步练习。",
@@ -305,10 +446,8 @@ const PAGE_COMPANION_GUIDES = {
     dismissLabel: "已了解，开始勾画",
   },
   ta_issue: {
-    explainerId: "ta-issue",
+    explainerId: "T-02",
     videoUrl: "",
-    title: "1 分钟学会写清“我最想弄清楚的问题”",
-    durationLabel: "约 1 分钟",
     steps: [
       "用“我想弄清楚……”开头，聚焦一件近期反复出现的互动或感受。",
       "可以顺手补一句“我现在的猜测……”，哪怕还不确定也没关系。",
@@ -320,10 +459,8 @@ const PAGE_COMPANION_GUIDES = {
     dismissLabel: "已了解，开始写",
   },
   ta_recent_event: {
-    explainerId: "ta-recent-event",
+    explainerId: "T-02",
     videoUrl: "",
-    title: "1 分钟学会写清“最近一次具体事件”",
-    durationLabel: "约 1 分钟",
     steps: [
       "只挑最近一次具体片段：什么时候、在哪里、和谁一起。",
       "按顺序补一句：身体哪儿紧、脑子里闪过什么念头、你做了什么、之后怎样。",
@@ -334,12 +471,56 @@ const PAGE_COMPANION_GUIDES = {
     goodExample: "周日晚上在书桌旁，语文抄写还差两行孩子一直低头转笔，我喉咙发紧、想到又要熬到十点，声音一下子拔高，孩子把笔一放扭头不说话。",
     dismissLabel: "已了解，开始写",
   },
+  supportive_review: {
+    explainerId: "T-02",
+    videoUrl: "",
+    steps: [],
+    writingPrompt: "",
+    vagueExample: "",
+    goodExample: "",
+    dismissLabel: "已了解",
+  },
+  hot_topics_perfectionism: {
+    explainerId: "SA-10",
+    videoUrl: "",
+    steps: [],
+    writingPrompt: "",
+    vagueExample: "",
+    goodExample: "",
+    dismissLabel: "已了解",
+  },
+  program_exam_anxiety: {
+    explainerId: "T-03",
+    videoUrl: "",
+    steps: [],
+    writingPrompt: "",
+    vagueExample: "",
+    goodExample: "",
+    dismissLabel: "已了解",
+  },
+  program_sleep_health: {
+    explainerId: "SA-20",
+    videoUrl: "",
+    steps: [],
+    writingPrompt: "",
+    vagueExample: "",
+    goodExample: "",
+    dismissLabel: "已了解",
+  },
 };
 
 function getPageGuide(key) {
-  const base = PAGE_COMPANION_GUIDES[key] || PAGE_COMPANION_GUIDES.diary_free;
+  const directRoute = getExplainerRoute(key);
+  const base = PAGE_COMPANION_GUIDES[key] || (directRoute ? { explainerId: directRoute.sectionId, videoUrl: "", steps: [], writingPrompt: "", vagueExample: "", goodExample: "", dismissLabel: "已了解" } : PAGE_COMPANION_GUIDES.diary_free);
+  const route = getExplainerRoute(base.explainerId) || directRoute;
   return {
     ...base,
+    explainerId: (route && route.sectionId) || base.explainerId || "",
+    courseId: route ? route.courseId : "",
+    sectionId: route ? route.sectionId : "",
+    courseUrl: route ? route.courseUrl : "",
+    title: (route && route.title) || base.title || "看 1 分钟动画说明",
+    durationLabel: (route && route.durationLabel) || base.durationLabel || "约 1 分钟",
     steps: Array.isArray(base.steps) ? base.steps.slice() : [],
   };
 }
@@ -894,8 +1075,15 @@ function createGentleSpeaker() {
 }
 
 module.exports = {
+  EXPLAINER_COURSE_ROUTES,
+  WORKSHEET_EXPLAINER_MAP,
+  buildCourseEpisodeUrl,
+  getExplainerRoute,
+  getWorksheetExplainerRoute,
   stripInternalCodes,
+  buildScaleGuideObject,
   fetchScaleExplainer,
+  loadScaleExplainerGuide,
   fetchWorkshopVideoUrl,
   getPageGuide,
   checkWritingQuality,

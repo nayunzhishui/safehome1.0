@@ -7,7 +7,6 @@
   <view class="diary-head">
     <view class="journal-folio-bar diary-folio">
       <text class="journal-folio-bar__text">情绪手账 | {{dateAnchorText}}</text>
-      <button class="diary-folio__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">写法小例</button>
     </view>
     <text class="diary-head__title" role="heading" aria-level="1">记一件事</text>
   </view>
@@ -28,6 +27,15 @@
       bindtap="switchEntryMode"
     >按六步拆开</button>
   </view>
+
+  <companion-guide-strip
+    explainer-id="{{guideStrip.explainerId}}"
+    course-id="{{guideStrip.courseId}}"
+    section-id="{{guideStrip.sectionId}}"
+    course-url="{{guideStrip.courseUrl}}"
+    title="{{guideStrip.title}}"
+    duration-label="{{guideStrip.durationLabel}}"
+  />
 
   <!-- 模式二：按六步拆开 -->
   <block wx:if="{{entryMode === 'six_step'}}">
@@ -390,29 +398,5 @@
   />
 
   <text class="journal-colophon">心安处  家庭情绪陪伴手账（记录仅自己可见，不替代专业诊疗）</text>
-
-  <view wx:if="{{guideDrawerOpen}}" class="p3-sheet-mask" role="button" aria-label="关闭写法小例" catchtap="closeGuideDrawer">
-    <view class="p3-sheet p3-sheet--paper" catchtap="noop" role="dialog" aria-label="写法小例">
-      <view class="p3-sheet__handle" aria-hidden="true"></view>
-      <view class="p3-sheet__head">
-        <text class="p3-sheet__title">写法小例</text>
-        <button class="p3-sheet__close" bindtap="closeGuideDrawer">关闭</button>
-      </view>
-      <companion-guide-strip
-        default-expanded="{{true}}"
-        explainer-id="{{guideStrip.explainerId}}"
-        video-url="{{guideStrip.videoUrl}}"
-        title="{{guideStrip.title}}"
-        duration-label="{{guideStrip.durationLabel}}"
-        steps="{{guideStrip.steps}}"
-        writing-prompt="{{guideStrip.writingPrompt}}"
-        vague-example="{{guideStrip.vagueExample}}"
-        good-example="{{guideStrip.goodExample}}"
-        dismiss-label="{{guideStrip.dismissLabel}}"
-        bind:usestarter="onUseGuideStarter"
-        bind:ready="closeGuideDrawer"
-      />
-    </view>
-  </view>
 </view>
 </block>

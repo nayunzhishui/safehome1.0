@@ -4,6 +4,11 @@ page { background-color: var(--p3-journal-paper); }
 .assessment-hero__title { color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 44rpx; line-height: 60rpx; font-weight: 500; }
 .assessment-quick-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; padding-top: 6rpx; }
 .assessment-quick-btn { justify-content: center; text-align: center; padding: 18rpx 20rpx; min-height: 92rpx; border-radius: var(--p3-radius-capsule); white-space: nowrap; }
+.assessment-quick-btn--wide { grid-column: 1 / -1; justify-content: space-between; text-align: left; gap: 16rpx; min-height: 88rpx; padding: 14rpx 24rpx 14rpx 18rpx; background: var(--p3-journal-sheet); border-color: var(--p3-journal-celadon-border); font-family: var(--p3-font-sans); }
+.assessment-quick-play { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 48rpx; height: 48rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-celadon-card); }
+.assessment-quick-play__icon { width: 18rpx; height: 18rpx; margin-left: 3rpx; transform: rotate(90deg); }
+.assessment-quick-wide-copy { flex: 1 1 0; min-width: 0; color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.assessment-quick-wide-cta { flex: 0 0 auto; color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-weight: 500; white-space: nowrap; }
 .assessment-filters { display: flex; flex-direction: column; gap: 18rpx; }
 .assessment-search { display: flex; align-items: center; gap: var(--p3-tight); box-sizing: border-box; min-height: 92rpx; padding: 0 28rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-choice-bg); border: 1rpx solid var(--p3-choice-border); }
 .assessment-search__input { flex: 1 0 0; min-width: 0; height: 88rpx; color: var(--p3-ink); font-size: 28rpx; }

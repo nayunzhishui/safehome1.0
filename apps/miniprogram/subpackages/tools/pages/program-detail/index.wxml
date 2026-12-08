@@ -38,6 +38,16 @@
     <text class="p3-notice__body">研究者只读预览：当前草案尚未完成三方审核，填写、保存和提交均已关闭。</text>
   </view>
 
+  <companion-guide-strip
+    wx:if="{{programGuide && programGuide.courseUrl}}"
+    explainer-id="{{programGuide.explainerId}}"
+    course-id="{{programGuide.courseId}}"
+    section-id="{{programGuide.sectionId}}"
+    course-url="{{programGuide.courseUrl}}"
+    title="{{programGuide.title}}"
+    duration-label="{{programGuide.durationLabel}}"
+  />
+
   <!-- 参与前先了解：第 2 节起或开始任一小节后自动折为单行，同时求助资源始终一键可达 -->
   <view class="journal-slip pd-fold-card">
     <view class="pd-fold-top">

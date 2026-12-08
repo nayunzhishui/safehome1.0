@@ -2,6 +2,7 @@
 const { createTaApi } = require("../../services/taApi");
 const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
+const { getPageGuide } = require("../../../../utils/companionGuides");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 const {
   FLOW_STEPS,
@@ -103,6 +104,7 @@ Page({
     stepDone: false,
     canSkip: false,
     primaryLabel: "保存，下一步",
+    guideStrip: getPageGuide("supportive_review"),
     uiThemeClass: getUiThemeClass(),
   },
 
