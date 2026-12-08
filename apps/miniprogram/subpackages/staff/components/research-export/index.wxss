@@ -34,8 +34,8 @@
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
 }
 
 .research-export__picker-text {
@@ -47,10 +47,10 @@
 }
 
 .research-export__purpose {
-  padding: 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  padding: 26rpx 24rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
 }
 
 .research-export__purpose-head {

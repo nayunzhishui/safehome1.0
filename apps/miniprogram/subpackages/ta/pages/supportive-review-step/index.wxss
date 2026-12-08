@@ -1,10 +1,23 @@
-/* 自助整理手账步骤：眉栏与青瓷进度短杠 → 宋体标题 → 暖米纸横格书写笺 → 问法对比 → 保存，零抖动。 */
+/* 自助整理手账步骤：宣纸四角水彩画布、直落题头、单层暖米纸书写笺、无边框示例/问法/回看底块，零抖动。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .sr-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.sr-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .sr-progress {
@@ -86,10 +99,10 @@
   width: 100%;
   min-height: 88rpx;
   padding: 20rpx 26rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  color: var(--p3-ink);
+  color: var(--p3-journal-celadon-ink);
   font-size: 28rpx;
   line-height: 44rpx;
   text-align: left;
@@ -142,9 +155,9 @@
   flex-direction: column;
   gap: 14rpx;
   padding: 24rpx 26rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
 }
 
 .sr-rewrite__row {
@@ -156,6 +169,7 @@
 
 .sr-rewrite__pill {
   align-self: flex-start;
+  border: none;
 }
 
 .sr-rewrite__from {
@@ -183,8 +197,8 @@
   justify-content: center;
   min-height: 88rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-paper);
-  box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule);
+  background: var(--p3-choice-bg);
+  box-shadow: inset 0 0 0 2rpx var(--p3-choice-border);
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
@@ -192,8 +206,8 @@
 }
 
 .sr-scale__cell--selected {
-  background: var(--p3-journal-celadon-card);
-  box-shadow: inset 0 0 0 2rpx var(--p3-primary);
+  background: var(--p3-choice-active-bg);
+  box-shadow: inset 0 0 0 3rpx var(--p3-choice-active-border);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -234,9 +248,9 @@
   display: flex;
   flex-direction: column;
   gap: 20rpx;
-  padding: 28rpx 26rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
+  padding: 26rpx 24rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
@@ -264,17 +278,17 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 88rpx;
-  padding: 30rpx 32rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule);
+  padding: 28rpx 30rpx;
+  border-radius: 20rpx;
+  background: var(--p3-choice-bg);
+  box-shadow: inset 0 0 0 2rpx var(--p3-choice-border);
   text-align: left;
 }
 
 .sr-option--selected {
-  padding: 30rpx 32rpx;
-  background: var(--p3-journal-celadon-card);
-  box-shadow: inset 0 0 0 2rpx var(--p3-primary);
+  padding: 28rpx 30rpx;
+  background: var(--p3-choice-active-bg);
+  box-shadow: inset 0 0 0 3rpx var(--p3-choice-active-border);
 }
 
 .sr-option__radio {
@@ -322,8 +336,8 @@
   min-height: 96rpx;
   padding: 22rpx 28rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
 }
 
 .sr-select__value {

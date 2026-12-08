@@ -44,11 +44,9 @@
 .rm-kpi-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rpx;
-  overflow: hidden;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-rule);
-  border: 1rpx solid var(--p3-journal-rule);
+  gap: 12rpx;
+  border: none;
+  background: transparent;
 }
 
 .rm-kpi-cell {
@@ -56,6 +54,8 @@
   flex-direction: column;
   gap: 6rpx;
   padding: 20rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
@@ -125,14 +125,14 @@
   flex-direction: column;
   gap: 6rpx;
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .rm-item--fail {
-  background: var(--p3-risk-soft);
-  border-color: var(--p3-risk-line);
+  border: none;
+  background: var(--p3-journal-clay-bg);
 }
 
 .rm-item__head {

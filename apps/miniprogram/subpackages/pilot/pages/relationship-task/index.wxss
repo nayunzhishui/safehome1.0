@@ -1,10 +1,23 @@
-/* 关系探索任务（subpackages/pilot）：博物学手账速写画板、Canvas 2D、四色手账墨笔、虚线分隔与横格画外音。 */
+/* 关系探索任务（subpackages/pilot）：宣纸四角水彩画布、单层速写画板、清晰 Canvas 2D 边界与无边框墨笔托盘。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .task-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.task-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .task-gate {
@@ -63,17 +76,17 @@
 }
 
 .task-canvas-frame {
-  padding: 16rpx;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-paper);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 .task-canvas {
   overflow: hidden;
   height: 500rpx;
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
-  border-radius: var(--p3-radius-control);
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: 20rpx;
   background: var(--p3-surface);
 }
 
@@ -83,14 +96,14 @@
   height: 500rpx;
 }
 
-/* 四色温润手账墨笔色板（严格采用 CSS 变量令牌，零裸写十六进制色值） */
+/* 四色温润手账墨笔色板（无边框底块 + 胶囊色选控件，零裸写十六进制色值） */
 .task-palette {
   display: flex;
   align-items: center;
   gap: 14rpx;
-  padding: 12rpx 18rpx;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
+  padding: 14rpx 18rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
@@ -119,17 +132,17 @@
   min-width: 0;
   min-height: var(--safe-touch, 88rpx);
   padding: 0 10rpx;
-  border: 2rpx solid var(--p3-journal-rule);
+  border: 2rpx solid var(--p3-choice-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-sheet);
+  background: var(--p3-choice-bg);
   color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 38rpx;
 }
 
 .task-swatch--active {
-  border-color: var(--p3-primary);
-  background: var(--p3-journal-celadon-card);
+  border-color: var(--p3-choice-active-border);
+  background: var(--p3-choice-active-bg);
   color: var(--p3-primary);
   font-weight: 500;
 }

@@ -1,10 +1,23 @@
-/* 阶段性报告（subpackages/pilot）：博物学手账观察册页、青瓷印章摘要卡、虚线分节与横格信纸正文。 */
+/* 阶段性报告（subpackages/pilot）：宣纸四角水彩画布、青瓷印章摘要、单层报告笺与无边框横格正文区。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .report-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.report-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .report-head {
@@ -97,8 +110,9 @@
 
 .report-narrative-sheet {
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  border: none;
+  border-radius: 20rpx;
+  background-color: var(--p3-journal-paper);
 }
 
 .report-paper {

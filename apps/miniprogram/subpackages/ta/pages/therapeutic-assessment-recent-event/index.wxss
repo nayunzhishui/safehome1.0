@@ -1,4 +1,21 @@
-/* 默认折叠单行写法示例条（K-01 暖陶土 / 柔青瓷对比便笺，零左竖线，26rpx 起步） */
+/* 最近一次经历：宣纸四角水彩画布 + 默认折叠单行写法示例条（胶囊展开按钮与无边框对比微徽章，零左竖线）。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
+.ta-step-host {
+  min-height: 100vh;
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.ta-step-host.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
+}
+
 .ta-example-strip {
   display: flex;
   flex-direction: column;
@@ -10,11 +27,11 @@
   align-items: center;
   align-self: flex-start;
   width: auto;
-  min-height: 76rpx;
+  min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-journal-rule);
-  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
@@ -41,6 +58,7 @@
 
 .ta-example-strip__pill {
   align-self: flex-start;
+  border: none;
 }
 
 .ta-example-strip__text {
@@ -54,13 +72,16 @@
 }
 
 .ta-example-strip__starter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   align-self: flex-start;
   width: auto;
-  min-height: 76rpx;
-  padding: 0 26rpx;
+  min-height: 88rpx;
+  padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

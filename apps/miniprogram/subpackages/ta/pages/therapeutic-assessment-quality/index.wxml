@@ -144,7 +144,9 @@
       <text class="p3-item-title quality-card__titles">六维度抽检复核</text>
       <status-pill label="{{reviews.length}} 项" tone="success" />
     </view>
-    <page-state wx:if="{{!reviews.length}}" kind="empty" title="当前授权范围内没有抽检任务" />
+    <view wx:if="{{!reviews.length}}" class="quality-empty" role="status">
+      <text class="p3-meta">当前授权范围内没有抽检任务</text>
+    </view>
     <scroll-view wx:else scroll-x class="item-tabs" enhanced show-scrollbar="{{false}}">
       <view class="item-tabs__row">
         <button wx:for="{{reviews}}" wx:key="id" class="item-tab {{selectedReview.id === item.id ? 'item-tab--active' : ''}}" data-id="{{item.id}}" aria-pressed="{{selectedReview.id === item.id}}" bindtap="selectReview">
@@ -198,7 +200,9 @@
       <text class="p3-item-title quality-card__titles">影响分析与独立结案</text>
       <status-pill label="{{incidents.length}} 项" tone="success" />
     </view>
-    <page-state wx:if="{{!incidents.length}}" kind="empty" title="当前授权范围内没有质量事件" />
+    <view wx:if="{{!incidents.length}}" class="quality-empty" role="status">
+      <text class="p3-meta">当前授权范围内没有质量事件</text>
+    </view>
     <scroll-view wx:else scroll-x class="item-tabs" enhanced show-scrollbar="{{false}}">
       <view class="item-tabs__row">
         <button wx:for="{{incidents}}" wx:key="id" class="item-tab {{selectedIncident.id === item.id ? 'item-tab--active' : ''}}" data-id="{{item.id}}" aria-pressed="{{selectedIncident.id === item.id}}" bindtap="selectIncident">

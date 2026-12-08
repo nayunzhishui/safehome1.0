@@ -21,9 +21,9 @@
   gap: var(--p3-tight);
   min-height: 88rpx;
   padding: 0 28rpx;
-  border-radius: var(--p3-radius-pill);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
 }
 
 .staff-accounts__input {
@@ -131,9 +131,9 @@
 }
 
 .staff-accounts__chip--danger {
-  color: var(--p3-risk-ink);
-  box-shadow: inset 0 0 0 2rpx var(--p3-risk-line);
-  background: var(--p3-risk-soft);
+  color: var(--p3-journal-clay-ink);
+  box-shadow: inset 0 0 0 2rpx var(--p3-journal-clay-border);
+  background: var(--p3-journal-clay-bg);
 }
 
 .staff-accounts__error {

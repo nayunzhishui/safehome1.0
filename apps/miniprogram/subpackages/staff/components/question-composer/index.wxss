@@ -29,6 +29,9 @@
 
 .composer__risk {
   gap: var(--p3-tight);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-clay-bg);
 }
 
 .composer__risk-head {

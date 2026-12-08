@@ -1,12 +1,20 @@
-/* 博物学手账协作回看信：眉栏 + 宋体信题与青瓷橡皮印章 + 虚线分隔 + 淡青横格信笺正文。 */
+/* 博物学手账协作回看信：无边框暖米底块（坐落于步骤便笺内，彻底消除多层卡套卡）+ 淡青横格正文 + 胶囊复制按钮。 */
 :host {
   display: block;
   width: 100%;
 }
 
 .letter-shell {
+  display: flex;
+  flex-direction: column;
   gap: 20rpx;
-  padding: 28rpx 30rpx 24rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 26rpx 28rpx 22rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-paper);
+  box-shadow: none;
 }
 
 .letter-shell__head {
@@ -27,6 +35,7 @@
 
 .letter-shell__layer {
   max-width: 100%;
+  border: none;
   white-space: normal;
 }
 
@@ -41,9 +50,9 @@
 .letter-shell__body-wrap {
   box-sizing: border-box;
   width: 100%;
-  padding: 20rpx 22rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
+  padding: 18rpx 20rpx;
+  border: none;
+  border-radius: 16rpx;
 }
 
 .letter-shell__body {
@@ -69,11 +78,11 @@
   justify-content: center;
   flex: 0 0 auto;
   width: auto;
-  min-height: 76rpx;
+  min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  background: var(--p3-journal-celadon-card);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

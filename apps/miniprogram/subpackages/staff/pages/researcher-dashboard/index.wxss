@@ -1,11 +1,24 @@
-/* 研究者工作台：博物学手账暖米纸色板 + 高精度发丝线数据台账 */
+/* 研究者工作台：青瓷米纸四角水彩画布 + 单层暖米纸台账 + 无边框内嵌底块与胶囊分段 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .rd-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
+}
+
+.rd-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .rd-page > view,
@@ -108,7 +121,7 @@
   gap: var(--p3-section);
 }
 
-/* 吸顶返回条（待办详情与参与者档案独立分屏顶部） */
+/* 吸顶返回条（待办详情与参与者档案独立分屏顶部，无边框青瓷水彩胶囊） */
 .rd-sticky-bar {
   position: sticky;
   top: 0;
@@ -118,9 +131,9 @@
   justify-content: space-between;
   gap: var(--p3-tight);
   padding: 10rpx 24rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-celadon-card);
   box-shadow: var(--p3-shadow-soft);
 }
 
@@ -209,7 +222,7 @@
   border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
-/* 暖米纸发丝线 KPI 台账条：严格上标签、下等宽数字，1rpx 发丝线网格分隔 */
+/* 暖米纸发丝线 KPI 台账条：顶层单层发丝网格；卡片内部自动展平为无边框水彩底块 */
 .rd-kpi-ledger {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -238,7 +251,22 @@
   background: var(--p3-journal-paper);
 }
 
-/* 兼容保留原有 KPI 网格类 */
+.rd-card .rd-kpi-ledger {
+  gap: 12rpx;
+  overflow: visible;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.rd-card .rd-kpi-ledger__cell {
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-paper);
+}
+
+/* 兼容保留原有 KPI 网格类（无边框底块，避免卡套卡） */
 .rd-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -255,13 +283,14 @@
   gap: 8rpx;
   min-width: 0;
   padding: 26rpx 22rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-paper);
 }
 
 .rd-kpi-cell--paper {
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
@@ -380,8 +409,9 @@
 .rd-pill {
   flex: 0 0 auto;
   padding: 4rpx 18rpx;
-  border-radius: var(--p3-radius-pill);
-  background: var(--p3-neutral-soft);
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-paper);
   color: var(--p3-muted);
   font-size: 26rpx;
   line-height: 38rpx;
@@ -389,18 +419,18 @@
 }
 
 .rd-pill--urgent {
-  background: var(--p3-risk-soft);
-  color: var(--p3-risk-ink);
+  background: var(--p3-journal-clay-bg);
+  color: var(--p3-journal-clay-ink);
 }
 
 .rd-pill--attention,
 .rd-pill--warn {
-  background: var(--p3-warm-soft);
-  color: var(--p3-warm-ink);
+  background: var(--p3-journal-warm-card);
+  color: var(--p3-journal-warm-ink);
 }
 
 .rd-pill--teal {
-  background: var(--p3-soft);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
 }
 
@@ -441,8 +471,8 @@
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
 }
 
 .rd-select__value {
@@ -478,11 +508,12 @@
   min-height: 88rpx;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
-  color: var(--p3-muted);
+  background: var(--p3-secondary-bg);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
 }
 
 /* 运行状态行 */
@@ -519,9 +550,9 @@
   gap: var(--p3-tight);
   min-height: 88rpx;
   padding: 0 28rpx;
-  border-radius: var(--p3-radius-pill);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
 }
 
 .rd-search-input {
@@ -587,9 +618,9 @@
   flex-direction: column;
   gap: 10rpx;
   padding: 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .rd-timeline-row {
@@ -711,20 +742,20 @@
 .rd-material-canvas {
   width: 100%;
   height: 400rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
+  border-radius: 20rpx;
+  background: var(--p3-surface);
   border: 1rpx solid var(--p3-journal-rule);
 }
 
-/* 管理区四枚二级分段 */
+/* 管理区四枚二级分段（统一青瓷胶囊选态色阶） */
 .rd-manage-seg {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8rpx;
   padding: 8rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
   box-shadow: var(--p3-shadow-soft);
 }
 
@@ -736,7 +767,7 @@
   padding: 0 8rpx;
   border-radius: var(--p3-radius-capsule);
   background: transparent;
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
@@ -744,11 +775,19 @@
 }
 
 .rd-manage-seg__btn--active {
-  background: var(--p3-soft);
+  background: var(--p3-choice-active-bg);
+  box-shadow: inset 0 0 0 2rpx var(--p3-choice-active-border);
   color: var(--p3-primary);
 }
 
-/* 订单台账与静默保护卡 */
+/* 订单台账与静默保护卡（无边框内嵌列表，避免卡套卡） */
+.rd-order-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
 .rd-order-row {
   display: flex;
   align-items: center;

@@ -35,11 +35,11 @@
     </view>
   </scroll-view>
 
-  <view wx:if="{{loading}}" class="p3-group content-browser__empty">
+  <view wx:if="{{loading}}" class="content-browser__empty">
     <text class="p3-meta">正在读取已审核内容台账…</text>
   </view>
 
-  <view wx:elif="{{shown.length}}" class="p3-group content-browser__list">
+  <view wx:elif="{{shown.length}}" class="content-browser__list">
     <view wx:for="{{shown}}" wx:key="key" class="content-browser__row">
       <view class="content-browser__row-head">
         <text class="content-browser__title">{{item.displayTitle}}</text>
@@ -54,7 +54,7 @@
     </view>
   </view>
 
-  <view wx:elif="{{!error}}" class="p3-group content-browser__empty">
+  <view wx:elif="{{!error}}" class="content-browser__empty">
     <text class="p3-meta">{{keyword ? '未找到匹配的内容条目，可换一个关键词或切换分类。' : '这一分类暂时没有登记条目。'}}</text>
   </view>
 

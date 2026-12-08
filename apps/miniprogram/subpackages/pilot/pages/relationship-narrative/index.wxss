@@ -1,10 +1,23 @@
-/* 关系探索手记（subpackages/pilot）：博物学手账探索手记、青瓷印章摘要卡、横格信纸与虚线分隔。 */
+/* 关系探索手记（subpackages/pilot）：宣纸四角水彩画布、青瓷印章摘要、横格信纸与无边框下一步青瓷底块。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .narrative-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.narrative-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .narrative-start,
@@ -79,8 +92,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
-  padding: 36rpx;
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  padding: 32rpx;
+  border: none;
   border-radius: var(--p3-radius-sheet);
   background: var(--p3-journal-celadon-card);
 }

@@ -1,29 +1,44 @@
-/* 支持性评估主入口：博物学手账眉栏、双分段切换、青瓷水彩行动卡板与暖米色便笺，零左竖线。 */
+/* 支持性评估主入口：宣纸四角水彩画布、双分段胶囊切换、单层便笺与无边框水彩内嵌块，零左竖线。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .ta-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
-/* 顶部双分段切换 */
+.ta-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
+}
+
+/* 顶部双分段切换（全圆角胶囊轨道 + 青瓷选态） */
 .ta-mode-bar {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8rpx;
   padding: 8rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-journal-rule);
-  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-choice-border);
+  background: var(--p3-choice-bg);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .ta-mode-bar__tab {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 80rpx;
+  min-height: 88rpx;
   border-radius: var(--p3-radius-capsule);
+  background: transparent;
   color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 44rpx;
@@ -31,17 +46,21 @@
 }
 
 .ta-mode-bar__tab--active {
-  background: var(--p3-primary);
-  color: var(--p3-on-primary);
+  background: var(--p3-choice-active-bg);
+  box-shadow: inset 0 0 0 2rpx var(--p3-choice-active-border);
+  color: var(--p3-primary);
 }
 
 .ta-self {
   gap: var(--p3-stack);
-  padding: 32rpx;
+  padding: 28rpx;
 }
 
 .ta-self__plate {
   align-items: center;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
 }
 
 .ta-self__kicker {
@@ -70,9 +89,9 @@
   display: flex;
   flex-direction: column;
   gap: 16rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
+  padding: 24rpx 26rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
@@ -89,8 +108,8 @@
   flex: 0 0 auto;
   width: 44rpx;
   height: 44rpx;
-  border-radius: 999rpx;
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  border: none;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-size: 26rpx;
@@ -111,14 +130,15 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  background: var(--p3-journal-paper);
+  padding: 24rpx 26rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
 }
 
 .ta-current-review__pill {
   max-width: 100%;
+  border: none;
   white-space: normal;
 }
 
@@ -164,6 +184,7 @@
 .ta-quick-entry__pill {
   min-height: 40rpx;
   padding: 2rpx 14rpx;
+  border: none;
 }
 
 .ta-section {
@@ -226,14 +247,15 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
+  padding: 24rpx 26rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
 .ta-question-box__pill {
   align-self: flex-start;
+  border: none;
 }
 
 .ta-ref-bar,
@@ -248,14 +270,15 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-height: 76rpx;
-  padding: 0 24rpx;
+  min-height: 88rpx;
+  padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-journal-rule);
-  background: var(--p3-journal-paper);
-  color: var(--p3-ink);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -265,30 +288,40 @@
   gap: 12rpx;
 }
 
-.ta-candidate,
-.ta-evidence__line {
+.ta-candidate {
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
 }
 
-/* 温润手账信笺卡（彻底取消左竖条） */
+.ta-evidence__line {
+  padding: 14rpx 0 0;
+  border: none;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  border-radius: 0;
+  background: transparent;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+/* 温润无边框手账水彩底块（彻底消除卡套卡与左竖条） */
 .ta-note-card {
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding: 28rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
+  padding: 24rpx 26rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
 .ta-note-card--celadon {
-  border-color: var(--p3-journal-celadon-border);
+  border: none;
   background: var(--p3-journal-celadon-card);
 }
 
@@ -335,10 +368,10 @@
   width: 100%;
   min-height: 88rpx;
   margin-top: 8rpx;
+  border: none;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-risk-line);
-  background: var(--p3-risk-soft);
-  color: var(--p3-risk-ink);
+  background: var(--p3-journal-clay-bg);
+  color: var(--p3-journal-clay-ink);
   font-size: 28rpx;
   line-height: 44rpx;
   font-weight: 500;

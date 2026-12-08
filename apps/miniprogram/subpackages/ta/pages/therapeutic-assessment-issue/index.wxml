@@ -1,4 +1,4 @@
-<view class="{{uiThemeClass}}">
+<view class="ta-step-host {{uiThemeClass}}">
   <view wx:if="{{selfCheckMode}}" class="p3-page self-check-page" role="main" aria-label="2 分钟九宫格自查">
     <view class="journal-folio-bar">
       <text class="journal-folio-bar__text">养育完美主义手账 | 2 分钟自查</text>

@@ -34,9 +34,9 @@
   gap: var(--p3-tight);
   min-height: 88rpx;
   padding: 0 28rpx;
-  border-radius: var(--p3-radius-pill);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
 }
 
 .content-browser__input {
@@ -72,15 +72,19 @@
 .content-browser__list {
   display: flex;
   flex-direction: column;
-  padding: 0 32rpx;
+  padding: 0 28rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border-color: var(--p3-journal-rule);
+  box-shadow: none;
 }
 
 .content-browser__empty {
-  padding: 36rpx 32rpx;
+  padding: 32rpx 28rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border-color: var(--p3-journal-rule);
+  box-shadow: none;
 }
 
 .content-browser__row {

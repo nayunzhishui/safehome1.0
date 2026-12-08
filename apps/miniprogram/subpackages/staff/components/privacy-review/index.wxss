@@ -26,9 +26,9 @@
   justify-content: space-between;
   gap: var(--p3-tight);
   padding: 12rpx 24rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-celadon-card);
   box-shadow: var(--p3-shadow-soft);
 }
 
@@ -142,9 +142,9 @@
   flex-direction: column;
   gap: 8rpx;
   padding: 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .privacy-review__preview-row {
@@ -169,9 +169,9 @@
   gap: var(--p3-tight);
   margin-top: 12rpx;
   padding: 28rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-risk-soft);
-  border: 2rpx solid var(--p3-risk-line);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-clay-bg);
 }
 
 .privacy-review__danger-head {

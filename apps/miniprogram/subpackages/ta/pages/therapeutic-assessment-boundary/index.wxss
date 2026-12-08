@@ -1,0 +1,17 @@
+/* 协作步骤页（开始前对齐约定）：宣纸四角水彩画布，简洁主题下自动退回纯纸面。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
+.ta-step-host {
+  min-height: 100vh;
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.ta-step-host.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
+}

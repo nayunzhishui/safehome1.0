@@ -10,7 +10,7 @@
   min-height: 104rpx;
   padding: 22rpx 28rpx;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: 1rpx solid var(--p3-choice-border);
   color: var(--p3-ink);
   font-size: 30rpx;
   line-height: 56rpx;

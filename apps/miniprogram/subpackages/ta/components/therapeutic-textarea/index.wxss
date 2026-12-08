@@ -17,14 +17,14 @@
   height: 280rpx;
   padding: 24rpx 28rpx;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: 1rpx solid var(--p3-choice-border);
   color: var(--p3-ink);
   font-size: 30rpx;
   line-height: 56rpx;
 }
 
 .therapeutic-textarea--filled {
-  border-color: var(--p3-journal-celadon-border);
+  border-color: var(--p3-primary-soft-border);
 }
 
 .therapeutic-textarea--error {

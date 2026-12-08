@@ -1,10 +1,23 @@
-/* 人工支持申请页：博物学手账支持信笺，含横格信纸留言框、虚线历史回看与纯净高对比危机指引 */
+/* 人工支持申请页：宣纸四角水彩画布、单层信笺、无边框回复底块与纯净高对比危机指引 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .supervision-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.supervision-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .supervision-staff-bar {
@@ -13,9 +26,9 @@
   justify-content: space-between;
   gap: var(--p3-tight);
   padding: 24rpx 28rpx;
+  border: none;
   border-radius: var(--p3-radius-sheet);
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .supervision-staff-bar__copy {
@@ -81,7 +94,7 @@
   border-radius: var(--p3-radius-sheet);
   background-color: var(--p3-risk-soft);
   background-image: none;
-  border: 2rpx solid var(--p3-risk-line);
+  border: 1rpx solid var(--p3-risk-line);
 }
 
 .supervision-risk-box__head {
@@ -137,16 +150,16 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 88rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  padding: 26rpx 30rpx;
+  border-radius: 20rpx;
+  background: var(--p3-choice-bg);
+  border: 2rpx solid var(--p3-choice-border);
   text-align: left;
 }
 
 .supervision-option--selected {
-  background: var(--p3-journal-celadon-card);
-  border-color: var(--p3-primary);
+  background: var(--p3-choice-active-bg);
+  border-color: var(--p3-choice-active-border);
 }
 
 .supervision-option__radio {
@@ -207,13 +220,17 @@
   flex: 0 0 auto;
   width: auto;
   min-height: 88rpx;
-  padding: 0 18rpx;
+  padding: 0 24rpx;
   border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   color: var(--p3-primary);
-  font-size: 28rpx;
+  font-size: 26rpx;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .supervision-history__list {
@@ -278,9 +295,9 @@
   flex-direction: column;
   gap: 8rpx;
   padding: 22rpx 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .supervision-history__reply-head {

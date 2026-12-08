@@ -1,13 +1,20 @@
-/* K-01 风格双栏对照便笺：暖陶土微徽章（你的原话）+ 虚线横隔 + 柔青瓷微徽章（讨论焦点），支持点按回改。 */
+/* K-01 风格双栏对照无边框水彩底块：坐落于步骤便笺内，零卡套卡，支持点按回改。 */
 :host {
   display: block;
   width: 100%;
 }
 
 .tc-slip {
+  display: flex;
+  flex-direction: column;
   gap: 22rpx;
-  padding: 28rpx 30rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 26rpx 28rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
+  box-shadow: none;
 }
 
 .tc-pane {

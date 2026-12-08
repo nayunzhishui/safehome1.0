@@ -1,10 +1,23 @@
-/* 把眼前的事理一理（支持性问答）：博物学手账整理册页、暖米纸便笺框、虚线分隔与真人轻出口 */
+/* 把眼前的事理一理（支持性问答）：宣纸四角水彩画布、直落题头、单层便笺与暖杏真人轻出口 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .assistant-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.assistant-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .assistant-head {
@@ -20,8 +33,9 @@
 }
 
 .assistant-closed {
+  display: flex;
+  flex-direction: column;
   gap: var(--p3-stack);
-  padding: var(--p3-card);
 }
 
 .assistant-closed__actions {
@@ -60,9 +74,9 @@
   min-height: 112rpx;
   padding: 26rpx 28rpx;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-sheet);
-  border: 1rpx solid var(--p3-journal-rule);
-  box-shadow: var(--p3-shadow-soft);
+  background: var(--p3-journal-warm-card);
+  border: none;
+  box-shadow: none;
   text-align: left;
 }
 
@@ -75,7 +89,7 @@
 }
 
 .assistant-human-exit__title {
-  color: var(--p3-ink);
+  color: var(--p3-journal-warm-ink);
   font-size: 30rpx;
   line-height: 44rpx;
   font-weight: 500;

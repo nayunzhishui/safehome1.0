@@ -1,10 +1,23 @@
-/* 回看这次小行动：博物学手账暖米纸便笺 + 青瓷微徽章与虚线分隔 + 淡青横格书写区，零左竖线。 */
+/* 回看这次小行动：宣纸四角水彩画布、单层暖米纸便笺、无边框青瓷/暖杏内嵌块与横格书写区，零左竖线。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .action-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.action-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .action-card {
@@ -16,14 +29,15 @@
   display: flex;
   flex-direction: column;
   gap: 14rpx;
-  padding: 26rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
-  background: var(--p3-journal-paper);
+  padding: 24rpx 26rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
 }
 
 .action-plan__pill {
   align-self: flex-start;
+  border: none;
 }
 
 .action-plan__title {
@@ -58,10 +72,10 @@
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  padding: 18rpx 22rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-rule);
-  background: var(--p3-journal-paper);
+  padding: 20rpx 24rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
 }
 
 .action-kind-guide__line {

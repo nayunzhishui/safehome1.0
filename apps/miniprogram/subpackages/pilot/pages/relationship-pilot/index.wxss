@@ -1,16 +1,31 @@
-/* 关系探索试点（subpackages/pilot）：博物学手账探索册页、暖米纸便笺卡、虚线分隔与五阶段路径。 */
+/* 关系探索试点（subpackages/pilot）：宣纸四角水彩画布、无边框青瓷导语条、单层暖米纸便笺与五阶段路径。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .pilot-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.pilot-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .pilot-preface {
   padding: 24rpx 28rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border-color: var(--p3-journal-celadon-border);
+  box-shadow: none;
 }
 
 .pilot-preface__body {

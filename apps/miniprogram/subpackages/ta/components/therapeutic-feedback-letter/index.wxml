@@ -1,4 +1,4 @@
-<view class="journal-slip letter-shell" role="article" aria-label="{{title || '协作回看信'}}">
+<view class="letter-shell" role="article" aria-label="{{title || '协作回看信'}}">
   <view class="journal-folio-bar">
     <text class="journal-folio-bar__text">协作回看信</text>
   </view>

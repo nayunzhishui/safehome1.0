@@ -3,7 +3,7 @@
     <text class="journal-folio-bar__text">关系探索试点</text>
   </view>
 
-  <view class="journal-slip pilot-preface" role="note">
+  <view class="pilot-preface" role="note">
     <text class="pilot-preface__body">从起点测评到连续记录，每一步都可以暂停。这里不判断你是否“适合恋爱”，也不替代心理咨询。</text>
   </view>
 

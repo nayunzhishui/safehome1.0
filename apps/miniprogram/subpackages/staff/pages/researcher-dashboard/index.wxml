@@ -1025,7 +1025,7 @@
           <text class="p3-form-message p3-form-message--error">{{adminOrdersError}}</text>
         </view>
 
-        <view wx:elif="{{adminOrders.length}}" class="rd-group">
+        <view wx:elif="{{adminOrders.length}}" class="rd-order-list">
           <view
             wx:for="{{adminOrders}}"
             wx:key="id"

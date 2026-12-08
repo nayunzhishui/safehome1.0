@@ -11,17 +11,17 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 88rpx;
-  padding: 30rpx 34rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-sheet);
-  box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule);
+  padding: 28rpx 32rpx;
+  border-radius: 20rpx;
+  background: var(--p3-choice-bg);
+  box-shadow: inset 0 0 0 2rpx var(--p3-choice-border);
   text-align: left;
 }
 
 .choice-option--selected {
-  padding: 30rpx 34rpx;
-  background: var(--p3-journal-celadon-card);
-  box-shadow: inset 0 0 0 2rpx var(--p3-primary);
+  padding: 28rpx 32rpx;
+  background: var(--p3-choice-active-bg);
+  box-shadow: inset 0 0 0 3rpx var(--p3-choice-active-border);
 }
 
 .choice-option__radio {

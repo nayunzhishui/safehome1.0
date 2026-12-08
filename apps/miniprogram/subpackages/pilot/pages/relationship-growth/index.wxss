@@ -1,10 +1,23 @@
-/* 关系探索成长记录（subpackages/pilot）：博物学手账成长册页、暖米纸发丝线摘要条、四段切换与 Canvas 2D 折线图。 */
+/* 关系探索成长记录（subpackages/pilot）：宣纸四角水彩画布、无边框摘要格与反馈底块、四段切换与 Canvas 2D 折线图。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .growth-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-stack);
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.growth-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .growth-folio {
@@ -20,12 +33,9 @@
 .growth-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rpx;
-  overflow: hidden;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-rule);
-  box-shadow: var(--p3-shadow-soft);
+  gap: 12rpx;
+  border: none;
+  background: transparent;
 }
 
 .growth-summary-item {
@@ -33,8 +43,11 @@
   flex-direction: column;
   gap: 4rpx;
   min-width: 0;
-  padding: 28rpx 22rpx;
+  padding: 24rpx 20rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-sheet);
+  box-shadow: var(--p3-shadow-soft);
 }
 
 .growth-summary-value {
@@ -67,6 +80,9 @@
 }
 
 .section-nav__item--active {
+  background: var(--p3-choice-active-bg);
+  box-shadow: inset 0 0 0 2rpx var(--p3-choice-active-border);
+  color: var(--p3-primary);
   font-weight: 500;
 }
 
@@ -200,15 +216,15 @@
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  padding: 26rpx 28rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
 }
 
 .growth-source--researcher {
+  border: none;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .growth-source--plain {

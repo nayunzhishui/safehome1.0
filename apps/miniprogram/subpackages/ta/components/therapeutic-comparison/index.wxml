@@ -1,4 +1,4 @@
-<view class="journal-slip tc-slip" aria-label="原话与讨论焦点对照">
+<view class="tc-slip" aria-label="原话与讨论焦点对照">
   <view
     class="tc-pane {{editable ? 'tc-pane--interactive' : ''}}"
     data-step="issue"

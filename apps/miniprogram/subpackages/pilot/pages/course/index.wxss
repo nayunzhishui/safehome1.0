@@ -1,10 +1,23 @@
-/* 主题音视频短课（subpackages/pilot）：博物学音视频讲义册页、青瓷水彩行动卡与印章、暖米纸虚线短课卡。 */
+/* 主题音视频短课（subpackages/pilot）：宣纸四角水彩画布、青瓷水彩行动卡与印章、单层暖米纸虚线短课卡。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .course-page {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 24rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.course-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .course-intro {

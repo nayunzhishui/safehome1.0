@@ -1,20 +1,30 @@
-/* 支持与求助资源：DK-09 官方危机热线置顶（零水彩、零印章、零插画、零左竖线、等宽号码）；下方非危机区为平实暖米纸便笺。 */
-.res-page {
+/* 支持与求助资源：DK-09 危机纯净底面硬锁（零水彩、零印章、零插画、零卡片套卡片、等宽号码与 88rpx 一键拨号/复制胶囊）。 */
+page {
+  background-color: var(--p3-paper);
+  background-image: none;
+}
+
+.res-page,
+.res-page.p3-crisis-pure,
+.res-page.theme-journal,
+.res-page.theme-minimal {
   display: flex;
   flex-direction: column;
   gap: var(--p3-section);
   padding-top: 16rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .res-crisis {
   display: flex;
   flex-direction: column;
   gap: 20rpx;
-  padding: 32rpx;
-  border-radius: var(--p3-radius-card);
-  border: 2rpx solid var(--p3-risk-line);
-  background: var(--p3-risk-soft);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 .res-crisis__head {
@@ -61,8 +71,8 @@
   display: flex;
   flex-direction: column;
   gap: 16rpx;
-  padding: 24rpx;
-  border-radius: var(--p3-radius-tile);
+  padding: 26rpx 28rpx;
+  border-radius: var(--p3-radius-sheet);
   border: 1rpx solid var(--p3-risk-line);
   background: var(--p3-surface);
 }
@@ -115,8 +125,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 84rpx;
-  padding: 0 20rpx;
+  min-height: 88rpx;
+  padding: 0 24rpx;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-risk-ink);
   color: var(--p3-on-primary);
@@ -132,22 +142,23 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-height: 84rpx;
-  padding: 0 26rpx;
+  min-height: 88rpx;
+  padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
-  color: var(--p3-ink);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .res-more-link {
   align-self: flex-start;
   width: auto;
-  min-height: 80rpx;
-  padding: 10rpx 16rpx;
+  min-height: 88rpx;
+  padding: 12rpx 18rpx;
   border-radius: var(--p3-radius-capsule);
   color: var(--p3-ink);
   font-size: 26rpx;
@@ -158,6 +169,9 @@
 .res-standalone-slip {
   gap: 20rpx;
   padding: 30rpx 32rpx;
+  background: var(--p3-surface);
+  border: 1rpx solid var(--p3-hairline);
+  box-shadow: none;
 }
 
 .res-standalone-slip__body {

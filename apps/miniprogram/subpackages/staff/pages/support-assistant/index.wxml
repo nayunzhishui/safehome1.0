@@ -33,13 +33,12 @@
     bind:action="loadStatus"
   />
 
-  <view wx:elif="{{!enabled}}" class="journal-slip assistant-closed">
+  <view wx:elif="{{!enabled}}" class="assistant-closed">
     <page-state
       kind="empty"
       title="温柔整理助手暂未开放"
       description="{{unavailableMessage}}"
     />
-    <view class="journal-slip__divider" aria-hidden="true"></view>
     <view class="assistant-closed__actions">
       <button class="p3-btn p3-btn--primary" bindtap="openSupervision" aria-label="前往人工支持，给项目支持老师留言">前往人工支持</button>
       <button class="p3-btn p3-btn--secondary" bindtap="goHome" aria-label="返回此刻首页">返回此刻首页</button>

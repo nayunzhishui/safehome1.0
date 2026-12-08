@@ -8,8 +8,8 @@
   <page-state wx:elif="{{errorMessage}}" kind="error" title="课程内容暂时没有读取成功" description="{{errorMessage}}" action-label="重新加载" bind:action="retryLoadCourse" />
 
   <block wx:elif="{{course}}">
-    <view class="journal-action-plate course-head">
-      <view class="journal-action-plate__copy course-head__text">
+    <view class="course-head">
+      <view class="course-head__text">
         <text class="p3-serif-title" role="heading" aria-level="1">{{course.title}}</text>
         <text class="p3-meta course-num">{{course.metaText}}</text>
       </view>

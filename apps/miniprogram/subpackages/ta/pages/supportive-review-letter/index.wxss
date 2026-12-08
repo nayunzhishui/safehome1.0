@@ -1,10 +1,24 @@
-/* 回看信：博物学手账暖米色横格信笺 + 青瓷回看印章 + L3 温和折叠 + 非危机态竹叶尾饰，零左竖线。 */
+/* 回看信：宣纸四角水彩画布 + 单层暖米色横格信笺 + 无边框安全/折叠底块，危机态严格退回纯净无水彩底面。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .sl-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.sl-page.p3-crisis-pure,
+.sl-page.theme-minimal {
+  background-color: var(--p3-paper);
+  background-image: none;
 }
 
 .sl-risk-action {
@@ -53,9 +67,14 @@
 }
 
 .sl-section--safety {
-  padding: 28rpx 32rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-risk-line);
+  padding: 26rpx 28rpx;
+  border: none;
+  border-top: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-clay-bg);
+}
+
+.sl-page.p3-crisis-pure .sl-section--safety {
   background: var(--p3-risk-soft);
 }
 
@@ -65,10 +84,10 @@
   gap: var(--p3-tight);
   width: 100%;
   min-height: 88rpx;
-  padding: 24rpx 28rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
-  background: var(--p3-journal-paper);
+  padding: 22rpx 26rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
   text-align: left;
 }
 
@@ -107,6 +126,7 @@
 
 .sl-item__pill {
   align-self: flex-start;
+  border: none;
 }
 
 .sl-quote {
@@ -155,14 +175,20 @@
 }
 
 .sl-note-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   align-self: flex-start;
   width: auto;
-  min-height: 76rpx;
-  padding: 12rpx 20rpx;
+  min-height: 88rpx;
+  padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;
+  font-weight: 500;
   text-align: left;
 }
 
