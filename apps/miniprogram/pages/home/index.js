@@ -180,7 +180,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     heroTop: 94,
-    heroBotanicalTop: 78,
+    heroBotanicalTop: 98,
     statusBarHeight: 44,
     scrolled: false,
     dailyTools: DAILY_TOOLS,
@@ -225,7 +225,7 @@ Page({
       uiThemeClass: getUiThemeClass(),
       isMinimalTheme: getUiTheme() === THEME_MINIMAL,
       heroTop: Math.round(nav.navBottom + 6),
-      heroBotanicalTop: Math.max(0, Math.round(nav.navBottom - 10)),
+      heroBotanicalTop: Math.round(nav.navBottom + 10),
       statusBarHeight: Math.round(nav.statusBar),
     });
   },

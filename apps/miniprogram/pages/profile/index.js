@@ -116,7 +116,7 @@ function heroLayout() {
   return {
     offset: Math.max(0, Math.round(nav.offset)),
     top: Math.round(nav.navBottom + 8),
-    botanicalTop: Math.max(0, Math.round(nav.navBottom - 10)),
+    botanicalTop: Math.round(nav.navBottom + 10),
     height: Math.round(nav.navBottom + 196 - FIGMA_NAV_BOTTOM),
   };
 }
@@ -179,7 +179,7 @@ Page({
     uiTheme: getUiTheme(),
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
-    hero: { offset: 0, top: 96, botanicalTop: 80, height: 196 },
+    hero: { offset: 0, top: 96, botanicalTop: 98, height: 196 },
     statusBarHeight: 44,
     scrolled: false,
     user: DEFAULT_USER,

@@ -9,7 +9,7 @@ function layout() {
   return {
     offset: Math.max(0, Math.round(nav.offset)),
     padTop: Math.round(nav.navBottom + 6),
-    botanicalTop: Math.max(0, Math.round(nav.navBottom - 10)),
+    botanicalTop: Math.round(nav.navBottom + 10),
     height: Math.round(nav.navBottom + HERO_HEIGHT - FIGMA_NAV_BOTTOM),
   };
 }
@@ -22,7 +22,7 @@ Component({
     folio: { type: String, value: "家庭情绪陪伴手账" },
   },
   data: {
-    hero: { offset: 0, padTop: 94, botanicalTop: 78, height: HERO_HEIGHT },
+    hero: { offset: 0, padTop: 94, botanicalTop: 98, height: HERO_HEIGHT },
     isMinimal: false,
   },
   lifetimes: {

@@ -18,12 +18,13 @@
       <button class="p3-btn p3-btn--secondary home-recovery__btn" disabled="{{recoveryBusy}}" bindtap="onResumeNormal">我现在稳住多了，回到日常轻练习</button>
     </view>
 
-    <view wx:if="{{privacyNoticeVisible}}" class="journal-slip home-privacy" aria-label="首次隐私说明">
+    <view wx:if="{{privacyNoticeVisible}}" class="home-privacy" aria-label="首次隐私说明">
       <text class="home-privacy__copy">不登录也能先练 3 分钟小动作；登录后记录仅用于个人复盘与图谱，随时可在「档案」导出或注销。</text>
-      <view class="journal-slip__divider" aria-hidden="true"></view>
       <view class="home-privacy__actions">
         <button class="p3-link home-privacy__link" bindtap="openPrivacyNotice">查看隐私说明</button>
-        <button class="home-privacy__ok" bindtap="acknowledgePrivacyNotice">知道了</button>
+        <button class="home-privacy__ok" bindtap="acknowledgePrivacyNotice">
+          <text class="home-privacy__ok-pill">知道了</text>
+        </button>
       </view>
     </view>
 

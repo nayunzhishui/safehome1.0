@@ -40,9 +40,9 @@
 
 .p3-tab-hero__botanical {
   position: absolute;
-  right: -10rpx;
-  width: 256rpx;
-  height: 192rpx;
+  right: 6rpx;
+  width: 216rpx;
+  height: 162rpx;
   opacity: var(--p3-journal-art-opacity, 1);
   pointer-events: none;
   z-index: 0;
