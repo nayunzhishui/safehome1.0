@@ -1,4 +1,8 @@
-/* 测评档案：博物学暖米纸账簿、横滑量表筛选胶囊（保留英文国际缩写）、tabular-nums 总数、虚线时间线记录卡与青瓷/陶土微徽章。 */
+/* 测评档案：宣纸四角水彩画布、直落宣纸标题与横滑量表筛选胶囊（保留英文国际缩写）、无边框水彩微徽章。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .history-page {
   display: flex;
   flex-direction: column;
@@ -9,14 +13,13 @@
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
-.history-state-slip {
-  padding: 36rpx 28rpx;
-}
-
 .history-top {
+  display: flex;
+  flex-direction: column;
   gap: 18rpx;
 }
 
@@ -62,9 +65,9 @@
   min-height: 88rpx;
   padding: 0 24rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
-  color: var(--p3-muted);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 36rpx;
   font-variant-numeric: tabular-nums;
@@ -75,10 +78,35 @@
 }
 
 .history-filter--active {
-  background: var(--p3-soft);
-  border-color: var(--p3-primary);
+  background: var(--p3-choice-active-bg);
+  border: 2rpx solid var(--p3-choice-active-border);
   color: var(--p3-primary);
   font-weight: 500;
+}
+
+.history-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-height: 44rpx;
+  padding: 4rpx 18rpx;
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.history-tag--celadon {
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+}
+
+.history-tag--warm {
+  background: var(--p3-journal-warm-card);
+  color: var(--p3-journal-warm-ink);
 }
 
 .history-cards {

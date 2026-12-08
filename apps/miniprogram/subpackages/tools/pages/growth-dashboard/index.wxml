@@ -5,9 +5,7 @@
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理已保存的线索" />
   <page-state wx:elif="{{errorMessage}}" kind="error" title="成长线索暂时没有读取成功" description="{{errorMessage}}" action-label="重新读取" action-aria-label="重新读取成长线索" bind:action="loadGrowth" />
-  <view wx:elif="{{needsLogin}}" class="journal-slip growth-state-slip">
-    <page-state kind="empty" title="登录后查看我的成长档案" description="记录过情绪、练习或测评后，这里会按时间整理你的成长线索。" action-label="去登录" action-aria-label="登录后查看我的成长档案" bind:action="goLogin" />
-  </view>
+  <page-state wx:elif="{{needsLogin}}" kind="empty" title="登录后查看我的成长档案" description="记录过情绪、练习或测评后，这里会按时间整理你的成长线索。" action-label="去登录" action-aria-label="登录后查看我的成长档案" bind:action="goLogin" />
 
   <block wx:elif="{{growth}}">
     <!-- 规范细线 2 列分段器，释放首屏给趋势与基线 -->
@@ -46,9 +44,7 @@
           </view>
         </view>
 
-        <view wx:if="{{baseline}}" class="journal-slip growth-baseline-slip">
-          <baseline-card baseline="{{baseline}}" />
-        </view>
+        <baseline-card wx:if="{{baseline}}" baseline="{{baseline}}" />
 
         <view wx:if="{{trendPoints.length || thermometer.length}}" class="journal-slip growth-trend-sheet">
           <view wx:if="{{trendPoints.length}}" class="growth-trend-canvas-wrap">
@@ -161,9 +157,7 @@
             />
           </view>
         </view>
-        <view wx:else class="journal-slip growth-state-slip">
-          <page-state kind="empty" title="还没有记录或练习" description="可以先留下一件具体小事，形成第一条时间线。" action-label="开始记录" bind:action="startDiary" />
-        </view>
+        <page-state wx:else kind="empty" title="还没有记录或练习" description="可以先留下一件具体小事，形成第一条时间线。" action-label="开始记录" bind:action="startDiary" />
       </view>
     </block>
 
@@ -195,9 +189,7 @@
             </button>
           </view>
         </block>
-        <view wx:else class="journal-slip growth-state-slip">
-          <page-state kind="empty" title="还没有支持性测评" description="完成一次测评后，这里会按量表分别保留结果。" action-label="去测一测" bind:action="openAssessment" />
-        </view>
+        <page-state wx:else kind="empty" title="还没有支持性测评" description="完成一次测评后，这里会按量表分别保留结果。" action-label="去测一测" bind:action="openAssessment" />
       </view>
     </block>
 

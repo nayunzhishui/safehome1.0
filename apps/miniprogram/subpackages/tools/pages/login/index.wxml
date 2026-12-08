@@ -4,13 +4,12 @@
   </view>
 
   <block wx:if="{{mustChangePassword}}">
+    <view class="login-intro">
+      <text class="p3-serif-title" role="heading" aria-level="1">先设置一个新密码</text>
+      <text class="login-intro__body">这是首次登录。新密码至少 12 位，并包含三类字符；更新后临时密码和旧会话立即失效。</text>
+    </view>
+
     <view class="journal-slip login-folio-card">
-      <image wx:if="{{!isMinimalTheme}}" class="login-folio-art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
-      <view class="login-intro">
-        <text class="p3-serif-title" role="heading" aria-level="1">先设置一个新密码</text>
-        <text class="login-intro__body">这是首次登录。新密码至少 12 位，并包含三类字符；更新后临时密码和旧会话立即失效。</text>
-      </view>
-      <view class="journal-slip__divider" aria-hidden="true"></view>
       <view class="login-form">
         <view class="p3-field">
           <text class="p3-field__label">临时密码</text>
@@ -52,16 +51,14 @@
   </block>
 
   <block wx:else>
+    <view class="login-brand">
+      <image class="login-brand__art" src="../../assets/brand-emblem.svg" mode="aspectFit" aria-hidden="true" />
+      <text class="login-brand__name" role="heading" aria-level="1">心安处</text>
+      <text class="login-brand__tagline">记录、反馈与练习，陪你慢慢来</text>
+    </view>
+
     <view class="journal-slip login-folio-card">
       <image wx:if="{{!isMinimalTheme}}" class="login-folio-art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
-      <view class="login-brand">
-        <image class="login-brand__art" src="../../assets/brand-emblem.svg" mode="aspectFit" aria-hidden="true" />
-        <text class="login-brand__name">心安处</text>
-        <text class="login-brand__tagline">记录、反馈与练习，陪你慢慢来</text>
-      </view>
-
-      <view class="journal-slip__divider" aria-hidden="true"></view>
-
       <checkbox-group class="p3-agreement" aria-label="协议确认" bindchange="onAgreementChange">
         <label class="p3-agreement__box {{agreed ? 'p3-agreement__box--checked' : ''}}">
           <checkbox class="p3-agreement__native" value="agreed" checked="{{agreed}}" aria-label="我已阅读并同意用户服务协议和隐私政策" />

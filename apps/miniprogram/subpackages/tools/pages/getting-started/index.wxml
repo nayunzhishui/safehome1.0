@@ -53,7 +53,7 @@
     </view>
   </view>
 
-  <view class="journal-slip getting-note-slip" aria-label="使用边界">
+  <view class="journal-slip getting-note-slip getting-note-slip--warm" aria-label="使用边界">
     <text class="getting-note-slip__title">使用边界</text>
     <view class="journal-slip__divider" aria-hidden="true"></view>
     <text wx:for="{{boundaries}}" wx:key="*this" class="getting-note-slip__body">{{item}}</text>

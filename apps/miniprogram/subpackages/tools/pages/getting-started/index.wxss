@@ -1,4 +1,8 @@
-/* 三步开始：博物学手账导读眉栏、青瓷水彩题头、暖米纸便笺步骤卡与虚线分隔、默认折叠紧凑情绪反射弧；严格保留 before-start-copy/link。 */
+/* 三步开始：宣纸四角水彩画布、直落宣纸题头、青瓷/暖杏水彩层次与无边框反射弧胶囊；严格保留 before-start-copy/link。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .getting-page {
   display: flex;
   flex-direction: column;
@@ -9,6 +13,7 @@
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
@@ -17,10 +22,10 @@
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding: 30rpx 32rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  padding: 8rpx 0 4rpx;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   overflow: hidden;
 }
 
@@ -67,6 +72,19 @@
 
 .getting-note-slip {
   gap: 14rpx;
+}
+
+.getting-note-slip--warm {
+  background: var(--p3-journal-warm-card);
+  border-color: var(--p3-journal-warm-border);
+}
+
+.getting-note-slip--warm .getting-note-slip__title {
+  color: var(--p3-journal-warm-ink);
+}
+
+.getting-note-slip--warm .journal-slip__divider {
+  border-top-color: var(--p3-journal-warm-border);
 }
 
 .getting-note-slip__title {
@@ -127,7 +145,7 @@
   gap: 12rpx;
   padding: 20rpx 28rpx 28rpx;
   border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
-  background: var(--p3-journal-paper);
+  background: transparent;
 }
 
 .getting-arc-pill {
@@ -135,9 +153,9 @@
   align-items: center;
   gap: 10rpx;
   padding: 10rpx 18rpx;
+  border: none;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .getting-arc-pill__num {

@@ -3,7 +3,7 @@
     <text class="journal-folio-bar__text">创建账号</text>
   </view>
 
-  <view class="journal-slip register-hero">
+  <view class="register-hero">
     <image wx:if="{{!isMinimalTheme}}" class="register-hero__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
     <text class="p3-serif-title" role="heading" aria-level="1">创建账号</text>
   </view>

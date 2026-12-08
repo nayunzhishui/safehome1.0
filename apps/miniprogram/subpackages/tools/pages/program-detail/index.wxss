@@ -1,10 +1,18 @@
-/* 项目手账详情：暖米纸便笺、虚线分隔、可折叠参与前说明与研究者方案卡、Things 3 可勾选步骤、自动防抖草稿、P0 物理隔离安全上报与研究同意；严格保留 .draft-input 类名。 */
+/* 项目手账详情：宣纸四角水彩画布、大标题直落宣纸、无边框水彩步骤/提示/上报与研究同意底块；严格保留 .draft-input 类名。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .pd-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 .pd-nums {
@@ -24,7 +32,8 @@
 }
 
 .pd-head {
-  gap: 18rpx;
+  gap: 16rpx;
+  padding: 6rpx 0 0;
 }
 
 .pd-card {
@@ -82,9 +91,9 @@
   min-height: 88rpx;
   padding: 0 22rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-warm-soft);
-  border: 1rpx solid var(--p3-warm-line);
-  color: var(--p3-warm-ink);
+  background: var(--p3-journal-warm-card);
+  border: 1rpx solid var(--p3-journal-warm-border);
+  color: var(--p3-journal-warm-ink);
   font-size: 26rpx;
   line-height: 36rpx;
   font-weight: 500;
@@ -186,16 +195,16 @@
   gap: 18rpx;
   width: 100%;
   min-height: 88rpx;
-  padding: 18rpx 20rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 18rpx 22rpx;
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
   text-align: left;
 }
 
 .pd-check-row--done {
+  border: none;
   background: var(--p3-journal-celadon-card);
-  border-color: var(--p3-journal-celadon-border);
 }
 
 .pd-check-circle {
@@ -234,12 +243,16 @@
   color: var(--p3-muted);
 }
 
-/* 同心圆角 16rpx 内嵌纸卡 */
+/* 无边框内嵌水彩底块（示例与书写提示） */
 .pd-paper {
   padding: 22rpx 26rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+.pd-paper--warm {
+  background: var(--p3-journal-warm-card);
 }
 
 .pd-paper__text {
@@ -276,9 +289,9 @@
 .pd-notes-fold {
   display: flex;
   flex-direction: column;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
   overflow: hidden;
 }
 
@@ -338,19 +351,20 @@
   margin-top: 8rpx;
 }
 
-/* [P0 防误触] 独立暖色警戒开关区 */
+/* [P0 防误触] 独立无边框暖杏/淡红泥水彩警戒开关区 */
 .pd-adverse-box {
   display: flex;
   flex-direction: column;
   gap: 14rpx;
   padding: 22rpx 24rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-warm-paper);
-  border: 1rpx solid var(--p3-warm-line);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-warm-card);
 }
 
 .pd-adverse-box--alert {
-  background: var(--p3-warm-soft);
+  border: none;
+  background: var(--p3-journal-clay-bg);
 }
 
 .pd-adverse-box__row {
@@ -369,10 +383,14 @@
 }
 
 .pd-adverse-box__kicker {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-warm-ink);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
+}
+
+.pd-adverse-box--alert .pd-adverse-box__kicker {
+  color: var(--p3-journal-clay-ink);
 }
 
 .pd-adverse-box__desc {
@@ -391,21 +409,25 @@
   align-items: flex-start;
   gap: 12rpx;
   padding-top: 14rpx;
-  border-top: 1rpx solid var(--p3-warm-line);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-warm-border);
+}
+
+.pd-adverse-box--alert .pd-adverse-box__follow {
+  border-top-color: var(--p3-journal-clay-border);
 }
 
 .pd-adverse-box__note {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
   font-size: 26rpx;
   line-height: 40rpx;
 }
 
-/* 独立研究同意区 */
+/* 独立无边框淡青瓷研究同意区 */
 .pd-consent-box {
   padding: 6rpx 22rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
 }
 
 .pd-consent-box__row {

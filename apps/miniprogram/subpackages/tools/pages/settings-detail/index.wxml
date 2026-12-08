@@ -3,7 +3,7 @@
     <text class="journal-folio-bar__text">隐私与说明</text>
   </view>
 
-  <view class="journal-slip sd-head">
+  <view class="sd-head">
     <text class="p3-serif-title" role="heading" aria-level="1">{{notice.title}}</text>
     <text wx:if="{{notice.version}}" class="p3-meta">版本 {{notice.version}}</text>
     <text wx:if="{{notice.subtitle}}" class="sd-subtitle">{{notice.subtitle}}</text>

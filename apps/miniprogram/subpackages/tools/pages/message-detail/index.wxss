@@ -1,10 +1,18 @@
-/* 信笺详情：博物学手账横格虚线信笺卡与青瓷橡皮印章，撤回态零装饰；严格保留 safe-outline-button return-action。 */
+/* 信笺详情：宣纸四角水彩画布、横格虚线信笺卡与青瓷橡皮印章，撤回态零装饰；严格保留 safe-outline-button return-action。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .detail-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 .detail-letter {
@@ -87,7 +95,7 @@
   padding: 24rpx 28rpx;
 }
 
-/* 测试要求保留 safe-outline-button return-action 类名；外观按 P3 Secondary 覆盖 */
+/* 测试要求保留 safe-outline-button return-action 类名；外观对齐 P3 Secondary 胶囊 */
 .return-action {
   box-sizing: border-box;
   width: 100%;
@@ -95,11 +103,11 @@
   min-height: var(--p3-button);
   margin: 0;
   padding: 0 32rpx;
-  border: 0;
+  border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  background: transparent;
-  box-shadow: inset 0 0 0 2rpx var(--p3-control);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  box-shadow: none;
+  color: var(--p3-ink);
   font-size: 32rpx;
   line-height: 48rpx;
   font-weight: 500;

@@ -1,4 +1,8 @@
-/* 登录与首次强制改密：博物学手账欢迎扉页、暖米纸便笺表单卡、水彩叶影融底、1 步展开账密登录、全部密码框显隐切换与实时校验点亮条。 */
+/* 登录与首次强制改密：宣纸四角水彩画布、品牌与大标题直落宣纸、单层暖米纸表单卡与无边框实时校验水彩提示条。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .login-page {
   display: flex;
   flex-direction: column;
@@ -9,6 +13,7 @@
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
@@ -164,18 +169,18 @@
 
 .login-pwd-rule {
   padding: 6rpx 18rpx;
+  border: none;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 36rpx;
   font-variant-numeric: tabular-nums;
 }
 
 .login-pwd-rule--ok {
-  background: var(--p3-soft);
-  border-color: var(--p3-celadon-line);
+  border: none;
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
 }

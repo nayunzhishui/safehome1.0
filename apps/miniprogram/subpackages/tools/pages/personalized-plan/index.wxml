@@ -58,7 +58,7 @@
       <view class="journal-slip plan-quote-card">
         <view class="plan-quote-card__head">
           <text class="p3-meta">{{recurringQuote.label}}</text>
-          <text wx:if="{{!commerceSuppressed}}" class="journal-pill journal-pill--celadon" aria-hidden="true">手账留痕</text>
+          <text wx:if="{{!commerceSuppressed}}" class="plan-tag" aria-hidden="true">手账留痕</text>
         </view>
         <view class="journal-slip__divider" aria-hidden="true"></view>
         <view class="plan-quote__row">
@@ -110,15 +110,14 @@
 
   <!-- 视图二：首屏置顶「今日是否该练 + 4 周可视化轨道 + 专属推荐方案」，8 项节奏设置与微信提醒收进可折叠轻折栏 -->
   <block wx:else>
-    <view wx:if="{{needsLogin}}" class="journal-slip plan-empty">
-      <page-state
-        kind="empty"
-        title="登录后查看练习节奏与专属方案"
-        description="登录后可同步四周陪伴轨道、本周微练卡槽与练习节奏设置。"
-        action-label="去登录"
-        bind:action="goRhythmLogin"
-      />
-    </view>
+    <page-state
+      wx:if="{{needsLogin}}"
+      kind="empty"
+      title="登录后查看练习节奏与专属方案"
+      description="登录后可同步四周陪伴轨道、本周微练卡槽与练习节奏设置。"
+      action-label="去登录"
+      bind:action="goRhythmLogin"
+    />
 
     <block wx:else>
     <!-- 1. 今日是否该练状态卡 -->
@@ -136,7 +135,7 @@
     <view class="journal-slip plan-track" aria-label="四周陪伴轨道与本周卡槽">
       <view class="plan-track__head">
         <text class="p3-item-title">4 周陪伴轨道</text>
-        <text wx:if="{{anchorsSyncLabel}}" class="journal-pill journal-pill--celadon">{{anchorsSyncLabel}}</text>
+        <text wx:if="{{anchorsSyncLabel}}" class="plan-tag">{{anchorsSyncLabel}}</text>
       </view>
 
       <view class="plan-weeks-rail" role="radiogroup" aria-label="选择当前所在周次">
@@ -196,7 +195,7 @@
         </view>
 
         <view wx:if="{{planAnchors.anchors.length}}" class="plan-anchor-list">
-          <view wx:for="{{planAnchors.anchors}}" wx:key="id" class="plan-anchor-row">
+          <view wx:for="{{planAnchors.anchors}}" wx:key="id" class="plan-anchor-row {{index > 0 ? 'plan-anchor-row--divided' : ''}}">
             <text class="plan-anchor-row__text">如果「{{item.situation}}」，我就先「{{item.action}}」。</text>
             <button class="plan-anchor-row__del" data-id="{{item.id}}" bindtap="removeIfThenAnchor">移除</button>
           </view>
@@ -242,7 +241,7 @@
 
       <view wx:for="{{planItems}}" wx:key="source_result_id" class="plan-item">
         <view class="plan-item__source">
-          <text class="journal-pill journal-pill--celadon">{{item.sourceLabel}}</text>
+          <text class="plan-tag">{{item.sourceLabel}}</text>
           <text class="p3-meta plan-item__worksheet">{{item.source_worksheet.title}}</text>
         </view>
         <text wx:if="{{item.cluster_name}}" class="p3-item-title">{{item.cluster_name}}</text>

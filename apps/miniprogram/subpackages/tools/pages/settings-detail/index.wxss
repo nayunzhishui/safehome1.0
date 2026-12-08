@@ -1,14 +1,25 @@
-/* 隐私与说明：博物学政策手账扉页、暖米纸便笺章节卡与虚线分隔，严格保留 safe-outline-button return-action。 */
+/* 隐私与说明：宣纸四角水彩画布、大标题直落宣纸、无边框绑定信息底块、单层淡红泥应急提示块；严格保留 safe-outline-button return-action。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .sd-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 .sd-head {
-  gap: 12rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  padding: 6rpx 0 2rpx;
 }
 
 .sd-subtitle {
@@ -157,9 +168,9 @@
   flex-direction: column;
   gap: 10rpx;
   padding: 24rpx 28rpx;
+  border: none;
   border-radius: 20rpx;
   background: var(--p3-journal-paper);
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .sd-bind-code-row {
@@ -187,9 +198,9 @@
   min-height: 88rpx;
   padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-soft);
-  border: 1rpx solid var(--p3-celadon-line);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 36rpx;
   font-weight: 500;
@@ -211,9 +222,9 @@
   width: 100%;
   min-height: 88rpx;
   padding: 24rpx 28rpx;
+  border: none;
   border-radius: var(--p3-radius-sheet);
-  background: var(--p3-warm-soft);
-  border: 1rpx solid var(--p3-warm-line);
+  background: var(--p3-journal-clay-bg);
   text-align: left;
 }
 
@@ -226,18 +237,18 @@
 }
 
 .sd-emergency-card__title {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
   font-size: 28rpx;
   line-height: 42rpx;
   font-weight: 500;
 }
 
 .sd-emergency-card__desc {
-  color: var(--p3-warm-ink);
+  color: var(--p3-journal-clay-ink);
   font-size: 26rpx;
   line-height: 38rpx;
   font-variant-numeric: tabular-nums;
-  opacity: 0.88;
+  opacity: 0.9;
 }
 
 /* 决定与申请列表：暖米纸分组，行间虚线 */
@@ -272,9 +283,9 @@
   margin: 8rpx 0 0;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-warm-line);
-  background: var(--p3-warm-soft);
-  color: var(--p3-warm-ink);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;
   font-weight: 500;
@@ -285,8 +296,8 @@
 }
 
 .sd-row__action--primary {
-  border-color: var(--p3-celadon-line);
-  background: var(--p3-soft);
+  border-color: var(--p3-primary-soft-border);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
 }
 
@@ -310,5 +321,7 @@
 
 /* 测试要求保留 safe-outline-button return-action 类名；外观保持 P3 Secondary 胶囊 */
 .return-action {
-  border: 0;
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
 }

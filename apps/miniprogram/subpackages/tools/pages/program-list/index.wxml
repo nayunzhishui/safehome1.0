@@ -62,7 +62,7 @@
         <view class="hall-row__copy">
           <view class="hall-row__head">
             <text class="hall-row__title">主题音视频短课</text>
-            <text class="journal-pill journal-pill--celadon">自助学习</text>
+            <text class="hall-badge hall-badge--celadon">自助学习</text>
           </view>
           <text class="hall-row__fit">围绕情绪降温、温和沟通与边界修复，每节附配套练习微卡</text>
         </view>
@@ -102,7 +102,7 @@
         <view class="hall-row__copy">
           <view class="hall-row__head">
             <text class="hall-row__title">{{item.title}}</text>
-            <text class="journal-pill journal-pill--celadon">{{item.badge || '学生专轨'}}</text>
+            <text class="hall-badge hall-badge--warm">{{item.badge || '学生专轨'}}</text>
           </view>
           <text class="hall-row__fit">{{item.fitFor}}</text>
           <text class="hall-row__meta">{{item.duration}}</text>

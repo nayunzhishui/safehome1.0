@@ -2,6 +2,8 @@
   <view class="journal-folio-bar">
     <text class="journal-folio-bar__text">本周小目标</text>
   </view>
+
+  <text class="p3-serif-title" role="heading" aria-level="1">设定本周小目标</text>
   <page-state
     wx:if="{{needsLogin}}"
     kind="empty"
@@ -20,6 +22,8 @@
   <view class="journal-folio-bar">
     <text class="journal-folio-bar__text">本周小目标</text>
   </view>
+
+  <text class="p3-serif-title" role="heading" aria-level="1">设定本周小目标</text>
 
   <view class="journal-slip goal-ledger">
     <view class="goal-step">
@@ -88,8 +92,8 @@
       <text class="goal-step__title" role="heading" aria-level="2">本周 SMART 小目标</text>
     </view>
 
-    <!-- 青瓷行动卡板：Gollwitzer「如果—那么」实时执行意图拼句卡 -->
-    <view class="journal-action-plate goal-ifthen-card" aria-label="如果那么执行意图拼句卡">
+    <!-- 无边框青瓷水彩高亮块：Gollwitzer「如果—那么」实时执行意图拼句卡 -->
+    <view class="journal-wash-block journal-wash-block--celadon goal-ifthen-card" aria-label="如果那么执行意图拼句卡">
       <view class="goal-ifthen-card__top">
         <view class="journal-action-plate__copy">
           <text class="goal-ifthen-card__kicker">「如果—那么」执行意图草稿</text>

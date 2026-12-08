@@ -1,4 +1,8 @@
-/* 注册页：博物学手账欢迎扉页、暖米纸便笺表单卡、密码显隐切换、确认密码框、实时点亮校验条与单角色自动收起分段控件。 */
+/* 注册页：宣纸四角水彩画布、大标题直落宣纸、单层暖米纸表单卡与无边框淡色水彩轻提示块。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .register-page {
   display: flex;
   flex-direction: column;
@@ -9,12 +13,16 @@
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
 .register-hero {
   position: relative;
-  gap: 12rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 8rpx 0 4rpx;
   overflow: hidden;
 }
 
@@ -78,18 +86,18 @@
 
 .register-rule {
   padding: 6rpx 18rpx;
+  border: none;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 36rpx;
   font-variant-numeric: tabular-nums;
 }
 
 .register-rule--ok {
-  background: var(--p3-soft);
-  border-color: var(--p3-celadon-line);
+  border: none;
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -99,9 +107,9 @@
   align-items: center;
   gap: 14rpx;
   padding: 20rpx 24rpx;
-  border-radius: var(--p3-radius-control);
+  border: none;
+  border-radius: 20rpx;
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .register-role-note__badge {

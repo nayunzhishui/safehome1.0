@@ -21,17 +21,16 @@
     <text class="journal-folio-bar__text">项目手账详情</text>
   </view>
 
-  <view class="journal-slip pd-head">
+  <view class="pd-head">
     <text class="p3-serif-title" role="heading" aria-level="1">{{program.title}}</text>
     <text wx:if="{{program.summary}}" class="pd-body pd-body--muted">{{program.summary}}</text>
-    <view class="journal-slip__divider" aria-hidden="true"></view>
-    <view class="p3-notice" role="note">
-      <text class="p3-notice__body">{{program.boundary_notice}}</text>
-    </view>
     <view class="pd-meta">
       <text class="p3-meta pd-nums">{{program.previewLabel}}{{program.sessionCountText ? '，' + program.sessionCountText : ''}}</text>
       <text wx:if="{{progressText}}" class="pd-accent pd-nums">{{progressText}}</text>
       <text wx:if="{{program.constructText}}" class="pd-accent" aria-label="练习主题：{{program.constructText}}">{{program.constructText}}</text>
+    </view>
+    <view class="p3-notice" role="note">
+      <text class="p3-notice__body">{{program.boundary_notice}}</text>
     </view>
   </view>
 
@@ -171,7 +170,7 @@
 
     <view wx:if="{{selectedSession.writing_prompt}}" class="pd-block">
       <p3-section-header title="书写提示" />
-      <view class="pd-paper">
+      <view class="pd-paper pd-paper--warm">
         <text class="p3-quote pd-prompt">{{selectedSession.writing_prompt}}</text>
       </view>
       <view wx:if="{{!previewMode}}" class="p3-field">

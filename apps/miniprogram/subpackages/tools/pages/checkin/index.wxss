@@ -1,4 +1,8 @@
-/* 练习打卡回执：博物学青瓷行动卡板 + 已打卡双环印章 + 暖米纸虚线滑块便笺 + 陶土/青瓷实时降温徽章。 */
+/* 练习打卡回执：宣纸四角水彩画布、青瓷行动卡板 + 已打卡印章、暖米纸虚线滑块便笺与无边框水彩降温徽章。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .checkin-page {
   display: flex;
   flex-direction: column;
@@ -9,6 +13,7 @@
   background-color: var(--p3-journal-paper);
   background-image: var(--p3-journal-wash-bg);
   background-repeat: no-repeat;
+  background-size: 100% 100%;
   overflow-x: hidden;
 }
 
@@ -54,25 +59,25 @@
   font-weight: 500;
 }
 
-/* 实时降温徽章 */
+/* 无边框实时降温水彩徽章 */
 .checkin-cooling {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
   gap: 12rpx;
   padding: 14rpx 24rpx;
+  border: none;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-journal-celadon-border);
   background: var(--p3-journal-celadon-card);
 }
 
 .checkin-cooling--flat {
-  border-color: var(--p3-journal-rule);
+  border: none;
   background: var(--p3-journal-paper);
 }
 
 .checkin-cooling--warm {
-  border-color: var(--p3-journal-clay-border);
+  border: none;
   background: var(--p3-journal-clay-bg);
 }
 

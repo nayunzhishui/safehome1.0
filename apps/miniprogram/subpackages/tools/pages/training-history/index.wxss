@@ -1,10 +1,18 @@
-/* 练习手记档案：博物学暖米纸账簿、状态轻筛选（全部/已完成/暂停）、按月虚线分隔、tabular-nums 计数与陶土/青瓷变化微徽章。 */
+/* 练习手记档案：宣纸四角水彩画布、直落宣纸标题与筛选胶囊、无边框降温水彩徽章与次行动胶囊。 */
+page {
+  background-color: var(--p3-journal-paper);
+}
+
 .history-page {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
   padding-top: 20rpx;
   padding-bottom: calc(72rpx + env(safe-area-inset-bottom));
+  background-color: var(--p3-journal-paper);
+  background-image: var(--p3-journal-wash-bg);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 .history-nums {
@@ -12,7 +20,9 @@
 }
 
 .history-head {
-  gap: 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
 }
 
 .history-error,
@@ -20,10 +30,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--p3-tight);
-}
-
-.history-empty-slip {
-  padding: 36rpx 28rpx;
 }
 
 .history-total {
@@ -57,9 +63,9 @@
   min-height: 88rpx;
   padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
-  color: var(--p3-muted);
+  background: var(--p3-choice-bg);
+  border: 1rpx solid var(--p3-choice-border);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 36rpx;
   font-variant-numeric: tabular-nums;
@@ -70,8 +76,8 @@
 }
 
 .history-filter--active {
-  background: var(--p3-soft);
-  border-color: var(--p3-primary);
+  background: var(--p3-choice-active-bg);
+  border: 2rpx solid var(--p3-choice-active-border);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -125,27 +131,52 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 陶土/青瓷变化微徽章 */
+.history-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-height: 44rpx;
+  padding: 4rpx 18rpx;
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.history-status-badge--celadon {
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+}
+
+.history-status-badge--clay {
+  background: var(--p3-journal-clay-bg);
+  color: var(--p3-journal-clay-ink);
+}
+
+/* 无边框陶土/青瓷变化水彩徽章 */
 .history-cooling {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   align-self: flex-start;
   gap: 10rpx;
-  padding: 10rpx 20rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 10rpx 22rpx;
+  border: none;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
 }
 
 .history-cooling--flat {
+  border: none;
   background: var(--p3-journal-paper);
-  border-color: var(--p3-journal-rule);
 }
 
 .history-cooling--warm {
+  border: none;
   background: var(--p3-journal-clay-bg);
-  border-color: var(--p3-journal-clay-border);
 }
 
 .history-cooling__dot {
@@ -196,9 +227,9 @@
   margin: 0;
   padding: 0 28rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-celadon-line);
-  background: var(--p3-journal-paper);
-  color: var(--p3-primary);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
   font-weight: 500;

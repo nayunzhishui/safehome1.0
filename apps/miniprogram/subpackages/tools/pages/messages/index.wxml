@@ -3,11 +3,11 @@
     <text class="journal-folio-bar__text">陪伴来信</text>
   </view>
 
+  <text class="p3-serif-title" role="heading" aria-level="1">陪伴来信</text>
+
   <page-state wx:if="{{loading}}" kind="loading" title="正在加载消息" />
 
-  <view wx:elif="{{needsLogin}}" class="journal-slip messages-empty">
-    <page-state kind="empty" title="登录后查看陪伴来信" description="阶段补充说明、周报提醒和测评邀请会保存在你的账号中。" action-label="去登录" action-aria-label="登录后查看消息" bind:action="goLogin" />
-  </view>
+  <page-state wx:elif="{{needsLogin}}" kind="empty" title="登录后查看陪伴来信" description="阶段补充说明、周报提醒和测评邀请会保存在你的账号中。" action-label="去登录" action-aria-label="登录后查看消息" bind:action="goLogin" />
 
   <block wx:elif="{{errorMessage}}">
     <page-state kind="error" title="消息暂时没有读取成功" description="{{errorMessage}}" action-label="{{needsLogin ? '去登录' : '重新加载'}}" action-aria-label="{{needsLogin ? '登录后查看消息' : '重新加载消息'}}" bind:action="handleStateAction" />
@@ -53,13 +53,12 @@
       />
     </view>
 
-    <view wx:else class="journal-slip messages-empty">
-      <page-state
-        kind="empty"
-        title="{{activeFilter === 'unread' && messages.length ? '目前没有未读消息' : '暂时没有新消息'}}"
-        description="{{activeFilter === 'unread' && messages.length ? '所有提醒都已看过，可以切回「全部」翻阅历史信笺。' : '阶段补充说明、周报提醒和量表邀请会静静保存在这里。'}}"
-      />
-    </view>
+    <page-state
+      wx:else
+      kind="empty"
+      title="{{activeFilter === 'unread' && messages.length ? '目前没有未读消息' : '暂时没有新消息'}}"
+      description="{{activeFilter === 'unread' && messages.length ? '所有提醒都已看过，可以切回「全部」翻阅历史信笺。' : '阶段补充说明、周报提醒和量表邀请会静静保存在这里。'}}"
+    />
   </block>
 
   <text class="journal-colophon messages-foot">消息用于补充说明和支持提醒，不替代紧急帮助。</text>
