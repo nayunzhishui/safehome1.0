@@ -49,9 +49,10 @@
 .messages-read-all {
   width: auto;
   min-height: 88rpx;
-  padding: 0 22rpx;
+  padding: 0 26rpx;
   border-radius: var(--p3-radius-capsule);
-  background: transparent;
+  border: 1rpx solid var(--p3-celadon-line);
+  background: var(--p3-journal-sheet);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 36rpx;

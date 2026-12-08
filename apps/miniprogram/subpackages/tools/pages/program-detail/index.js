@@ -1,4 +1,4 @@
-const { captureAuthSession, getAuthUser, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { captureAuthSession, getAuthUser, isLoggedIn, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const safetyState = require("../../../../utils/safetyState");
@@ -153,6 +153,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     serviceReady: false,
+    needsLogin: false,
     programId: "",
     requestedSessionNo: null,
     previewMode: false,
@@ -190,12 +191,25 @@ Page({
     this.syncUiTheme();
     this._entryOptions = query;
     this._userToggledPreface = false;
-    if (query.preview === "1") { this.setData({ serviceReady: true }); return this.loadAfterConsent(query); }
+    if (query.preview === "1") { this.setData({ serviceReady: true, needsLogin: false }); return this.loadAfterConsent(query); }
+    if (!isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false, loading: false });
+    } else {
+      this.setData({ needsLogin: false });
+    }
     return beginServiceEntry(this, api, "program", query, "/subpackages/tools/pages/program-detail/index");
   },
   onShow() {
     this._hidden = false;
     this.syncUiTheme();
+    if (!this.data.previewMode && !isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false, loading: false });
+      return;
+    }
+    if (this.data.needsLogin && isLoggedIn()) {
+      this.setData({ needsLogin: false });
+      return this.onLoad(this._entryOptions || {});
+    }
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
       this.setData({
         submittedEntries: [], completedNos: [], progressText: "", draftText: "", reflectionAnswers: {},

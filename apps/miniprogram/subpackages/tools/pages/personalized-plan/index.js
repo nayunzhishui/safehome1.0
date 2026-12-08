@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { getAuthUser, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { firstSentence } = require("../../../../utils/card-text");
 const { getPlatform } = require("../../../../utils/commerce");
 const safetyState = require("../../../../utils/safetyState");
@@ -206,7 +206,7 @@ function buildQuoteState(logs = []) {
     showQuoteBlock: true,
     isExampleQuote: true,
     quote: {
-      label: "常见高标准内心独白参考（记下你的想法后会替换为你自己的原话）",
+      label: "常见高标准内心独白参考",
       text: fallback.text,
     },
   };
@@ -229,6 +229,7 @@ Page({
     },
     paywallSource: "four_week_plan",
     loading: true,
+    needsLogin: false,
     plan: null,
     planItems: [],
     cardCountMap: {},
@@ -330,10 +331,11 @@ Page({
     }
     this.setData(basePatch);
     const authUser = getAuthUser();
-    if (!authUser) {
+    if (!authUser || !isLoggedIn()) {
       this._lastSession = captureAuthSession();
       this.setData({
         loading: false,
+        needsLogin: true,
         plan: null,
         planItems: [],
         commerceAvailable: false,
@@ -350,6 +352,7 @@ Page({
       }
       return;
     }
+    this.setData({ needsLogin: false });
     if (this._lastSession && !isCurrentAuthSession(this._lastSession)) {
       this._cloudState = null;
       this._cloudVersion = 0;
@@ -894,6 +897,13 @@ Page({
 
   openGoalSetting() {
     navigateSafe("/subpackages/tools/pages/goal-setting/index");
+  },
+
+  goRhythmLogin() {
+    requireLogin({
+      redirectUrl: "/subpackages/tools/pages/personalized-plan/index?tab=rhythm",
+      message: "请先登录后查看训练方案。",
+    });
   },
 
   openCard(event) {

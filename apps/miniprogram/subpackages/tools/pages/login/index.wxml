@@ -1,6 +1,5 @@
 <view class="login-page {{uiThemeClass}}" role="main" aria-label="登录">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">{{mustChangePassword ? '安心登录 / 设置新密码' : '安心登录'}}</text>
   </view>
 

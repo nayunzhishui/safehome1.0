@@ -156,7 +156,8 @@
   width: auto;
   height: auto;
   min-height: var(--safe-touch, 88rpx);
-  padding: 0;
+  padding: 0 22rpx;
+  border-radius: var(--p3-radius-capsule);
 }
 
 .pd-points {

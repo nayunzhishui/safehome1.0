@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
@@ -41,6 +41,7 @@ Page({
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     id: "",
     loading: true,
+    needsLogin: false,
     errorMessage: "",
     message: null,
     messageTime: "",
@@ -62,6 +63,11 @@ Page({
 
   onShow() {
     this.syncUiTheme();
+    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
+      this.loadMessage(this.data.id);
+    } else if (this.data.needsLogin && isLoggedIn()) {
+      this.loadMessage(this.data.id);
+    }
   },
 
   syncUiTheme() {
@@ -78,20 +84,26 @@ Page({
   },
 
   async loadMessage(id) {
+    const session = captureAuthSession();
+    this._readSession = session;
     if (!id) {
-      this.setData({ loading: false, errorMessage: "缺少消息 ID。" });
+      this.setData({ loading: false, needsLogin: false, errorMessage: "缺少消息 ID。" });
       return;
     }
-    const session = captureAuthSession();
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, errorMessage: "", message: null });
+      return;
+    }
     const reqId = this._detailReqId = (this._detailReqId || 0) + 1;
     const isCurrent = () => !this._disposed && reqId === this._detailReqId && isCurrentAuthSession(session);
-    this.setData({ loading: true, errorMessage: "" });
+    this.setData({ loading: true, needsLogin: false, errorMessage: "" });
     try {
       const message = await api.getMessage(id);
       if (!isCurrent()) return;
       const canOpenSource = Boolean(SOURCE_ROUTES[message.source_type] && message.source_id && !message.is_withdrawn);
       this.setData({
         loading: false,
+        needsLogin: false,
         message,
         messageTime: messageTimeText(message.created_at),
         // 正文按换行分段显示（Figma 670:3177 两段之间留 12 的间距）。
@@ -102,11 +114,32 @@ Page({
       });
     } catch (error) {
       if (!isCurrent()) return;
+      const needsLogin = Boolean(error && (
+        error.statusCode === 401
+        || error.status === 401
+        || error.code === "auth_required"
+        || error.code === "unauthorized"
+      ));
       this.setData({
         loading: false,
-        errorMessage: error.message || "消息暂时没能打开。",
+        needsLogin,
+        errorMessage: needsLogin ? "" : (error.message || "消息暂时没能打开。"),
       });
     }
+  },
+
+  goLogin() {
+    const target = this.data.id
+      ? `/subpackages/tools/pages/message-detail/index?id=${encodeURIComponent(this.data.id)}`
+      : "/subpackages/tools/pages/messages/index";
+    wx.navigateTo({
+      url: `/subpackages/tools/pages/login/index?redirect=${encodeURIComponent(target)}`,
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+        }
+      },
+    });
   },
 
   goMessages() {

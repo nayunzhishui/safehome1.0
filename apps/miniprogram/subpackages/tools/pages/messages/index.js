@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils/errorDiagnostics");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
@@ -93,6 +93,18 @@ Page({
     const session = captureAuthSession();
     this._readSession = session;
     const reqId = this._msgReqId = (this._msgReqId || 0) + 1;
+    if (!isLoggedIn()) {
+      this.setData({
+        loading: false,
+        needsLogin: true,
+        errorMessage: "",
+        errorDiagnostic: null,
+        messages: [],
+        visibleMessages: [],
+        unreadCount: 0,
+      });
+      return;
+    }
     const isCurrent = () => !this._disposed && reqId === this._msgReqId && isCurrentAuthSession(session);
     this.setData({ loading: true, errorMessage: "", errorDiagnostic: null, needsLogin: false });
     try {
@@ -106,6 +118,7 @@ Page({
         : messages.filter(isMessageUnread).length;
       this.setData({
         loading: false,
+        needsLogin: false,
         messages,
         visibleMessages: filterMessages(messages, this.data.activeFilter),
         unreadCount,
@@ -120,8 +133,8 @@ Page({
       );
       this.setData({
         loading: false,
-        errorMessage: error.message || "消息暂时没能加载，请检查网络后再试一次。",
-        errorDiagnostic: buildErrorDiagnostic(error),
+        errorMessage: needsLogin ? "" : (error.message || "消息暂时没能加载，请检查网络后再试一次。"),
+        errorDiagnostic: needsLogin ? null : buildErrorDiagnostic(error),
         needsLogin,
       });
     }

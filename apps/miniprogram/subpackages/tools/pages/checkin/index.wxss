@@ -36,12 +36,6 @@
   overflow-wrap: anywhere;
 }
 
-.checkin-card__body {
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 40rpx;
-}
-
 .checkin-section {
   gap: 22rpx;
   min-width: 0;

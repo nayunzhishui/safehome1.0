@@ -269,15 +269,24 @@
   flex: 0 0 auto;
   width: auto;
   min-height: var(--safe-touch, 88rpx);
-  margin: -16rpx 0;
-  padding: 0;
+  margin: 8rpx 0 0;
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-warm-line);
+  background: var(--p3-warm-soft);
   color: var(--p3-warm-ink);
   font-size: 28rpx;
   line-height: 44rpx;
-  text-align: right;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 .sd-row__action--primary {
+  border-color: var(--p3-celadon-line);
+  background: var(--p3-soft);
   color: var(--p3-primary);
 }
 
@@ -291,8 +300,8 @@
 
 .sd-request .sd-row__action {
   align-self: flex-start;
-  margin: 0;
-  text-align: left;
+  margin: 8rpx 0 0;
+  text-align: center;
 }
 
 .sd-proof {

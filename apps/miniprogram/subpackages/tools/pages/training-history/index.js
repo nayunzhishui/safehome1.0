@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils/errorDiagnostics");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
@@ -101,8 +101,27 @@ Page({
   onShow() {
     this._hidden = false;
     this.syncUiTheme();
-    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ items: [], monthGroups: [], filteredCount: 0, activeFilter: "all", total: 0, hasMore: false, errorMessage: "", errorDiagnostic: null });
+    if (!isLoggedIn()) {
+      this._readSession = captureAuthSession();
+      this.setData({
+        loading: false,
+        loadingMore: false,
+        needsLogin: true,
+        items: [],
+        monthGroups: [],
+        filteredCount: 0,
+        completedCount: 0,
+        pausedCount: 0,
+        activeFilter: "all",
+        total: 0,
+        hasMore: false,
+        errorMessage: "",
+        errorDiagnostic: null,
+      });
+      return;
+    }
+    if (this.data.needsLogin || (this._readSession && !isCurrentAuthSession(this._readSession))) {
+      this.setData({ needsLogin: false, items: [], monthGroups: [], filteredCount: 0, activeFilter: "all", total: 0, hasMore: false, errorMessage: "", errorDiagnostic: null });
       this.loadPage(1);
     } else if ((this.data.loading || this.data.loadingMore) && this._readSession) {
       this.loadPage(1);
@@ -120,6 +139,7 @@ Page({
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     loading: true,
     loadingMore: false,
+    needsLogin: false,
     errorMessage: "",
     errorDiagnostic: null,
     items: [],
@@ -137,13 +157,15 @@ Page({
     this._consentDisposed = false;
     this._hidden = false;
     this.syncUiTheme();
+    this._readSession = captureAuthSession();
     if (!requireLogin({
       redirectUrl: "/subpackages/tools/pages/training-history/index",
       message: "请先登录后再查看训练记录。",
     })) {
-      this.setData({ loading: false });
+      this.setData({ loading: false, needsLogin: true });
       return;
     }
+    this.setData({ needsLogin: false });
     this.loadPage(1);
   },
 
@@ -186,13 +208,27 @@ Page({
       });
     } catch (error) {
       if (!isCurrent()) return;
+      const needsLogin = Boolean(error && (
+        error.statusCode === 401
+        || error.status === 401
+        || error.code === "auth_required"
+        || error.code === "unauthorized"
+      ));
       this.setData({
         loading: false,
         loadingMore: false,
-        errorMessage: error.message || "训练记录暂时没能加载，请检查网络后再试一次。",
-        errorDiagnostic: buildErrorDiagnostic(error),
+        needsLogin,
+        errorMessage: needsLogin ? "" : (error.message || "训练记录暂时没能加载，请检查网络后再试一次。"),
+        errorDiagnostic: needsLogin ? null : buildErrorDiagnostic(error),
       });
     }
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: "/subpackages/tools/pages/training-history/index",
+      message: "请先登录后再查看训练记录。",
+    });
   },
 
   switchFilter(event) {

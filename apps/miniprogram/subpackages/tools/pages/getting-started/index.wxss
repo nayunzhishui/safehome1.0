@@ -229,4 +229,6 @@
 
 .getting-help__link {
   gap: 4rpx;
+  padding: 0 16rpx;
+  border-radius: var(--p3-radius-capsule);
 }

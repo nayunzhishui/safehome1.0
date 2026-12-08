@@ -1,12 +1,10 @@
 <view class="p3-page program-list-page {{uiThemeClass}}" role="main" aria-label="专项陪伴">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">专项陪伴手账</text>
   </view>
 
   <view class="hall-intro">
     <text class="p3-serif-title" role="heading" aria-level="1">专项陪伴</text>
-    <text class="hall-intro__desc">针对反复让你内耗的老问题，按每周一小步慢慢松动。每次 3–5 分钟，随时可以暂停。</text>
   </view>
 
   <!-- 家长 2C 首推旗舰专题：《松动完美》4 周自助陪伴专题 -->
@@ -22,7 +20,6 @@
           </view>
           <journal-stamp text="4周专题" size="sm" tone="celadon" />
         </view>
-        <text class="hall-flagship__desc">给总觉得自己没做好、容易事后反复自责的父母：不追求满分，每周松开一格紧绷。</text>
       </view>
 
       <view class="hall-weeks" role="list" aria-label="四周练习节奏">
@@ -54,7 +51,7 @@
 
   <!-- 主题音视频短课：严守未开售未定价静默锁，无价格或下单提示 -->
   <view class="hall-section" aria-label="主题音视频短课">
-    <p3-section-header title="主题音视频短课" subtitle="每次一小节，配日常练习卡，随时可以暂停回看" />
+    <p3-section-header title="主题音视频短课" />
     <view class="journal-slip hall-list" role="list" aria-label="主题短课入口">
       <button
         class="hall-row"
@@ -68,7 +65,6 @@
             <text class="journal-pill journal-pill--celadon">自助学习</text>
           </view>
           <text class="hall-row__fit">围绕情绪降温、温和沟通与边界修复，每节附配套练习微卡</text>
-          <text class="hall-row__meta">每节 3–5 分钟，按需自选小节，随时暂停</text>
         </view>
         <p3-icon name="chevron-right" size="18" tone="muted" />
       </button>
@@ -91,7 +87,7 @@
         <p3-icon name="chevron-down" size="24" tone="muted" />
       </view>
     </button>
-    <p3-section-header wx:else title="校园 / 学生自助专项" subtitle="面向在校学生的自我关怀与学业减压书写" />
+    <p3-section-header wx:else title="校园 / 学生自助专项" />
 
     <view wx:if="{{isStudent || studentSectionOpen}}" class="journal-slip hall-list" role="list" aria-label="校园与学生专项列表">
       <button
@@ -118,7 +114,6 @@
 
   <view class="journal-slip hall-boundary-slip" aria-label="使用边界">
     <view class="p3-boundary">
-      <view class="p3-boundary__rule" aria-hidden="true"></view>
       <text class="hall-boundary">{{boundaryNotice}}</text>
       <button class="p3-link hall-boundary__link" bindtap="openEmergencyGuide">遇到危险，查看紧急安全指引</button>
     </view>

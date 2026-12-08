@@ -1,19 +1,25 @@
 <view wx:if="{{!serviceReady}}" class="goal-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">本周小目标</text>
   </view>
-  <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
-  <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
+  <page-state
+    wx:if="{{needsLogin}}"
+    kind="empty"
+    title="登录后设定本周小目标"
+    description="登录后，你的陪伴目标和草稿会保存在你的账号中。"
+    action-label="去登录"
+    bind:action="retryServiceEntry"
+  />
+  <block wx:else>
+    <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
+    <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
+  </block>
 </view>
 <block wx:if="{{serviceReady}}">
 <view class="goal-page {{uiThemeClass}}" role="main" aria-label="目标设定">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">本周小目标</text>
   </view>
-
-  <text class="goal-intro">一周只练一个小改变，越具体越容易做到。</text>
 
   <view class="journal-slip goal-ledger">
     <view class="goal-step">
@@ -87,7 +93,6 @@
       <view class="goal-ifthen-card__top">
         <view class="journal-action-plate__copy">
           <text class="goal-ifthen-card__kicker">「如果—那么」执行意图草稿</text>
-          <text class="goal-ifthen-card__hint">随上方选项实时生成，可直接微调</text>
         </view>
         <journal-stamp text="小目标" size="sm" tone="celadon" />
       </view>
@@ -115,7 +120,6 @@
         bindinput="onTextInput"
         data-key="smartGoal"
       />
-      <text class="p3-field__hint">具体场景、一个做法与次数</text>
     </view>
   </view>
 

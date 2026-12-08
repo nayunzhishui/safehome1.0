@@ -1,10 +1,10 @@
 <view class="p3-page detail-page {{uiThemeClass}}" role="main" aria-label="消息详情">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">信笺详情</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在打开消息" description="内容只会在你的账号中显示。" />
+  <page-state wx:elif="{{needsLogin}}" kind="empty" title="登录后查看信笺详情" description="内容只会在你的账号中显示。" action-label="去登录" bind:action="goLogin" />
   <page-state wx:elif="{{errorMessage}}" kind="error" title="消息暂时没有打开" description="{{errorMessage}}" action-label="{{id ? '重新打开' : '返回消息列表'}}" bind:action="handleStateAction" />
   <block wx:else>
     <view class="journal-slip detail-letter {{message.is_withdrawn ? 'detail-letter--withdrawn' : 'journal-ruled-surface detail-letter--sheet'}}">
@@ -32,7 +32,6 @@
 
     <view class="journal-slip detail-boundary-slip">
       <view class="p3-boundary">
-        <view class="p3-boundary__rule" aria-hidden="true"></view>
         <text class="p3-boundary__title">使用边界</text>
         <text class="p3-meta">这里的内容适合补充理解一条记录，不适合处理紧急安全风险。如正在经历自伤、自杀、暴力、失控或其他安全风险，请先找现实支持。</text>
       </view>

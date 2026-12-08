@@ -29,14 +29,6 @@
   pointer-events: none;
 }
 
-.register-hero__lead {
-  position: relative;
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 28rpx;
-  line-height: 44rpx;
-}
-
 .register-section,
 .register-submit-slip {
   gap: var(--p3-stack);
@@ -66,7 +58,8 @@
   transform: translateY(-50%);
   width: auto;
   min-height: 88rpx;
-  padding: 0 20rpx;
+  padding: 0 22rpx;
+  border-radius: var(--p3-radius-capsule);
   display: inline-flex;
   align-items: center;
   justify-content: center;

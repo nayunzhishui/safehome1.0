@@ -1,15 +1,23 @@
 <view wx:if="{{!serviceReady}}" class="p3-page pd-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">项目手账详情</text>
   </view>
-  <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
-  <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
+  <page-state
+    wx:if="{{needsLogin}}"
+    kind="empty"
+    title="登录后进入项目练习"
+    description="登录后可保存本机草稿与练习记录，并确认本功能的数据使用说明。"
+    action-label="去登录"
+    bind:action="retryServiceEntry"
+  />
+  <block wx:else>
+    <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
+    <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
+  </block>
 </view>
 <block wx:if="{{serviceReady}}">
 <view wx:if="{{program}}" class="p3-page pd-page {{uiThemeClass}}" role="main" aria-label="项目详情">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">项目手账详情</text>
   </view>
 
@@ -135,7 +143,7 @@
 
     <!-- Things 3 可勾选轻弹步骤清单（去除 01/02 机械编号） -->
     <view class="pd-block">
-      <p3-section-header title="练习步骤" subtitle="做完一步可以轻点打勾" />
+      <p3-section-header title="练习步骤" />
       <view class="pd-checklist">
         <button
           wx:for="{{selectedSession.steps}}"
@@ -155,7 +163,7 @@
     </view>
 
     <view wx:if="{{selectedSession.example}}" class="pd-block">
-      <p3-section-header title="示例" subtitle="可以参考，不必照写。" />
+      <p3-section-header title="示例" />
       <view class="pd-paper">
         <text class="pd-paper__text">{{selectedSession.example}}</text>
       </view>
@@ -317,7 +325,6 @@
 
 <view wx:else class="p3-page pd-page {{uiThemeClass}}" role="main" aria-label="项目详情">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">项目手账详情</text>
   </view>
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取项目内容" />

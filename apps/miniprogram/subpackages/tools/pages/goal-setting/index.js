@@ -1,4 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
+const { isLoggedIn } = require("../../../../utils/authGuard");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
@@ -41,6 +42,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     serviceReady: false,
+    needsLogin: false,
     sceneOptions,
     oldReactionOptions,
     newReactionOptions,
@@ -60,10 +62,24 @@ Page({
 
   onLoad(options = {}) {
     this.syncUiTheme();
+    this._entryOptions = options || {};
+    if (!isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false });
+    } else {
+      this.setData({ needsLogin: false });
+    }
     return beginServiceEntry(this, api, "goal", options, "/subpackages/tools/pages/goal-setting/index");
   },
   onShow() {
     this.syncUiTheme();
+    if (!isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false });
+      return;
+    }
+    if (this.data.needsLogin && isLoggedIn()) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
   },
   syncUiTheme() {
     const uiThemeClass = getUiThemeClass();

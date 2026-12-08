@@ -46,14 +46,8 @@
   pointer-events: none;
 }
 
-.plan-empty-journal__head {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10rpx;
-}
-
 .plan-empty-journal__kicker {
+  position: relative;
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;
@@ -111,14 +105,6 @@
 
 .plan-next-plate {
   padding: 24rpx 26rpx;
-}
-
-.plan-next-plate__kicker {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 36rpx;
-  font-weight: 500;
-  letter-spacing: 1rpx;
 }
 
 /* 视图二：今日状态条 */
@@ -219,13 +205,18 @@
 .plan-inline-btn {
   width: auto;
   min-height: 88rpx;
-  padding: 0 12rpx;
+  padding: 0 24rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-celadon-line);
+  background: var(--p3-journal-paper);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .plan-slots {
@@ -325,11 +316,16 @@
   flex: 0 0 auto;
   width: auto;
   min-height: 88rpx;
-  padding: 0 12rpx;
+  padding: 0 22rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-sheet);
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .plan-anchor-form {
@@ -508,18 +504,7 @@
 .plan-reminder__head {
   display: flex;
   align-items: center;
-  gap: 20rpx;
-}
-
-.plan-reminder__badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 68rpx;
-  height: 68rpx;
-  border-radius: 34rpx;
-  background: var(--p3-soft);
+  gap: 16rpx;
 }
 
 .plan-reminder__copy {

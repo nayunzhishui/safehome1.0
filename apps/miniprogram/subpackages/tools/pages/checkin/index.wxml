@@ -1,15 +1,23 @@
 <view wx:if="{{!serviceReady}}" class="checkin-page {{uiThemeClass}}" role="main" aria-label="功能知情说明">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">练习打卡回执</text>
   </view>
-  <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
-  <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
+  <page-state
+    wx:if="{{needsLogin}}"
+    kind="empty"
+    title="登录后记录练习尝试"
+    description="登录后，你的练习前后感受与打卡记录会保存在你的账号中。"
+    action-label="去登录"
+    bind:action="retryServiceEntry"
+  />
+  <block wx:else>
+    <page-state kind="error" title="使用前请阅读本功能说明" description="{{errorMessage || '确认数据用途后，再填写和保存；暂不同意可以返回。'}}" action-label="重新确认" bind:action="retryServiceEntry" />
+    <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读隐私说明</button>
+  </block>
 </view>
 <block wx:if="{{serviceReady}}">
 <view class="checkin-page {{uiThemeClass}}" role="main" aria-label="记录练习尝试">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">练习打卡回执</text>
   </view>
 
@@ -17,7 +25,6 @@
     <view class="journal-action-plate__copy">
       <text class="checkin-card__kicker">本次练习</text>
       <text class="checkin-card__title">{{cardTitle}}</text>
-      <text class="checkin-card__body">10 秒滑一下前后强度即可，不需要每次写长篇复盘。</text>
     </view>
     <journal-stamp text="已打卡" size="sm" tone="celadon" />
   </view>

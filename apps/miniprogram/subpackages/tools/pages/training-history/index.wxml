@@ -1,15 +1,18 @@
 <view class="p3-page history-page {{uiThemeClass}}" role="main" aria-label="训练记录">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">练习手记档案</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取训练记录" />
 
+  <view wx:elif="{{needsLogin}}" class="journal-slip history-empty-slip">
+    <page-state kind="empty" title="登录后查看练习记录" description="完成练习后，前后感受和一句观察会保存在你的账号中。" action-label="去登录" bind:action="goLogin" />
+  </view>
+
   <view wx:elif="{{errorMessage && !items.length}}" class="journal-slip history-error">
     <page-state kind="error" title="记录暂时没有加载成功" description="{{errorMessage}}" action-label="重新加载" bind:action="retry" />
     <text class="p3-footnote">请求编号：{{errorDiagnostic.requestId || '未返回'}}，服务版本：{{errorDiagnostic.serviceVersion || '未知'}}</text>
-    <button class="p3-link" bindtap="copyDiagnostic">复制诊断信息</button>
+    <button class="p3-btn p3-btn--quiet" bindtap="copyDiagnostic">复制诊断信息</button>
   </view>
 
   <block wx:elif="{{items.length}}">
@@ -51,7 +54,6 @@
       <view wx:for="{{monthGroups}}" wx:key="monthKey" wx:for-item="group" class="history-month">
         <view class="history-month__head">
           <text class="history-month__label">{{group.monthLabel}}</text>
-          <view class="history-month__line" aria-hidden="true"></view>
         </view>
         <view class="history-list">
           <view wx:for="{{group.items}}" wx:key="id" class="journal-slip history-record">
@@ -84,7 +86,7 @@
       <button wx:if="{{hasMore}}" class="p3-btn p3-btn--secondary" loading="{{loadingMore}}" disabled="{{loadingMore}}" bindtap="loadMore">{{loadingMore ? '加载中' : '加载更多'}}</button>
       <text wx:else class="p3-meta history-nums">当前共显示 {{filteredCount}} / {{total}} 次记录</text>
       <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
-      <button wx:if="{{errorMessage && errorDiagnostic}}" class="p3-link" bindtap="copyDiagnostic">复制诊断信息</button>
+      <button wx:if="{{errorMessage && errorDiagnostic}}" class="p3-btn p3-btn--quiet" bindtap="copyDiagnostic">复制诊断信息</button>
     </view>
   </block>
 

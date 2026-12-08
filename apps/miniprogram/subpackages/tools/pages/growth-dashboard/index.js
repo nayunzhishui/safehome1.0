@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { buildEmotionInsightsView } = require("../../../../utils/emotion-insights-view");
 const { buildTrendPoints, drawThermometerRibbon } = require("../../../../utils/thermometer-curve");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
@@ -138,6 +138,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     loading: true,
+    needsLogin: false,
     errorMessage: "",
     growth: null,
     baseline: null,
@@ -161,11 +162,11 @@ Page({
     this._checkinCardMap = {};
     this._timelineIndex = {};
     if (!requireLogin({ redirectUrl: "/subpackages/tools/pages/growth-dashboard/index" })) {
-      this.setData({ loading: false });
+      this.setData({ loading: false, needsLogin: true, growth: null });
       return;
     }
     const activeSection = SECTION_KEYS.includes(options.section) ? options.section : "activity";
-    this.setData({ activeSection });
+    this.setData({ activeSection, needsLogin: false });
     this.loadGrowth();
   },
 
@@ -175,9 +176,11 @@ Page({
 
   onShow() {
     this.syncUiTheme();
-    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
+    if (!isLoggedIn()) {
       this._readSession = captureAuthSession();
       this.setData({
+        loading: false,
+        needsLogin: true,
         growth: null,
         baseline: null,
         sectionTabs: buildSectionTabs({}, this.data.activeSection),
@@ -191,10 +194,25 @@ Page({
         assessmentGroups: [],
         errorMessage: "",
       });
-      if (!requireLogin({ redirectUrl: "/subpackages/tools/pages/growth-dashboard/index" })) {
-        this.setData({ loading: false });
-        return;
-      }
+      return;
+    }
+    if (this.data.needsLogin || (this._readSession && !isCurrentAuthSession(this._readSession))) {
+      this._readSession = captureAuthSession();
+      this.setData({
+        needsLogin: false,
+        growth: null,
+        baseline: null,
+        sectionTabs: buildSectionTabs({}, this.data.activeSection),
+        trendPoints: [],
+        selectedPointIndex: -1,
+        selectedPoint: null,
+        showThermoDetails: false,
+        activityTimeline: [],
+        thermometer: [],
+        emotionInsights: null,
+        assessmentGroups: [],
+        errorMessage: "",
+      });
       this.loadGrowth();
     }
   },
@@ -284,8 +302,25 @@ Page({
       });
     } catch (error) {
       if (this._disposed || reqId !== this._growthReqId || !isCurrentAuthSession(session)) return;
-      this.setData({ loading: false, errorMessage: error.message || "成长记录暂时无法读取。" });
+      const needsLogin = Boolean(error && (
+        error.statusCode === 401
+        || error.status === 401
+        || error.code === "auth_required"
+        || error.code === "unauthorized"
+      ));
+      this.setData({
+        loading: false,
+        needsLogin,
+        errorMessage: needsLogin ? "" : (error.message || "成长记录暂时无法读取。"),
+      });
     }
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: "/subpackages/tools/pages/growth-dashboard/index",
+      message: "请先登录后再查看我的成长档案。",
+    });
   },
 
   async switchTrendRange(event) {

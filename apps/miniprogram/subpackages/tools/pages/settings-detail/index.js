@@ -17,7 +17,7 @@ const NOTICE_MAP = {
   consent: {
     kicker: "知情与边界",
     title: "先知道这个工具能做什么",
-    subtitle: "使用前先确认边界，再开始记录和练习。",
+    subtitle: "",
     sections: [
       {
         title: "本工具的用途",
@@ -48,7 +48,7 @@ const NOTICE_MAP = {
     "title": "心安处隐私政策",
     "version": "2026.10-privacy-v6",
     "status": "operator_details_required",
-    "subtitle": "说明我们如何收集、使用和保护你的个人信息。",
+    "subtitle": "",
     "sections": [
       {
         "title": "一、我们是谁、如何联系我们",
@@ -139,7 +139,7 @@ const NOTICE_MAP = {
   agreement: {
     "kicker": "用户协议",
     "title": "心安处用户服务协议",
-    "subtitle": "请在使用前阅读；勾选同意后再登录或注册。",
+    "subtitle": "",
     "sections": [
       {
         "title": "一、协议双方",
@@ -210,7 +210,7 @@ const NOTICE_MAP = {
   boundary: {
     kicker: "工具边界",
     title: "支持性工具，不替代现实帮助",
-    subtitle: "心安处只提供记录、复盘和练习建议。",
+    subtitle: "",
     sections: [
       {
         title: "非诊断边界",
@@ -230,7 +230,7 @@ const NOTICE_MAP = {
   protection: {
     kicker: "参与者保护",
     title: "年龄与监护人保护设置",
-    subtitle: "学生先确认年龄范围；未满14周岁时，再分别完成监护人同意和学生本人确认。",
+    subtitle: "",
     sections: [
       {
         title: "最少收集",
@@ -659,12 +659,22 @@ Page({
     const requestId = this._privacyRequestId = (this._privacyRequestId || 0) + 1;
     const isCurrent = () => !this._hidden && !this._consentDisposed && requestId === this._privacyRequestId && isCurrentAuthSession(session);
     const loggedIn = isLoggedIn();
+    if (!loggedIn) {
+      this.setData({
+        privacyLoading: false,
+        privacyNeedsLogin: true,
+        isLoggedIn: false,
+        privacyRequests: [],
+        selfDelete: defaultSelfDelete(),
+        privacyError: "登录后才能查看和管理自己的删除申请。",
+      });
+      return;
+    }
     this.setData({
       privacyLoading: true,
       privacyError: "",
       privacyNeedsLogin: false,
-      isLoggedIn: loggedIn,
-      ...(loggedIn ? {} : { selfDelete: defaultSelfDelete() }),
+      isLoggedIn: true,
     });
     const selfDeletePromise = api.getPrivacySelfDeleteStatus().catch(() => null);
     try {

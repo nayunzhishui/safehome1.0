@@ -1,6 +1,6 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
-const { requireLogin } = require("../../../../utils/authGuard");
+const { isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
@@ -127,6 +127,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     serviceReady: false,
+    needsLogin: false,
     cardId: "",
     diaryId: "",
     cardTitle: "这张训练卡",
@@ -162,10 +163,24 @@ Page({
 
   onLoad(options = {}) {
     this.syncUiTheme();
+    this._entryOptions = options || {};
+    if (!isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false });
+    } else {
+      this.setData({ needsLogin: false });
+    }
     return beginServiceEntry(this, api, "checkin", options, "/subpackages/tools/pages/checkin/index");
   },
   onShow() {
     this.syncUiTheme();
+    if (!isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false });
+      return;
+    }
+    if (this.data.needsLogin && isLoggedIn()) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
   },
   syncUiTheme() {
     const uiThemeClass = getUiThemeClass();
@@ -196,6 +211,7 @@ Page({
       redirectUrl: `/subpackages/tools/pages/checkin/index?${redirectParts.join("&")}`,
       message: "请先登录后再记录练习。",
     })) {
+      this.setData({ serviceReady: false, needsLogin: true });
       return;
     }
     this.draftController = createResilientForm({

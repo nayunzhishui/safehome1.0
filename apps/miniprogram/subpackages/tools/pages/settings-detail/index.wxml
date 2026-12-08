@@ -1,6 +1,5 @@
 <view class="p3-page sd-page {{uiThemeClass}}" role="main" aria-label="设置详情">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">隐私与说明</text>
   </view>
 
@@ -48,8 +47,8 @@
 
     <page-state
       wx:elif="{{protectionNeedsLogin}}"
-      kind="error"
-      title="需要先登录"
+      kind="empty"
+      title="登录后查看保护状态"
       description="{{protectionError}}"
       action-label="去登录"
       bind:action="goProtectionLogin"
@@ -187,9 +186,9 @@
       <p3-section-header title="我的删除申请" />
 
       <page-state
-        wx:if="{{privacyLoading || privacyError}}"
-        kind="{{privacyLoading ? 'loading' : 'error'}}"
-        title="{{privacyLoading ? '正在读取申请' : '申请暂时没有读取成功'}}"
+        wx:if="{{privacyLoading || privacyNeedsLogin || privacyError}}"
+        kind="{{privacyLoading ? 'loading' : (privacyNeedsLogin ? 'empty' : 'error')}}"
+        title="{{privacyLoading ? '正在读取申请' : (privacyNeedsLogin ? '登录后管理删除申请' : '申请暂时没有读取成功')}}"
         description="{{privacyError}}"
         action-label="{{privacyLoading ? '' : (privacyNeedsLogin ? '去登录' : '重新读取')}}"
         bind:action="handlePrivacyStateAction"
@@ -230,7 +229,6 @@
 
       <button class="p3-btn p3-btn--primary" disabled="{{privacySubmitting || privacyNeedsLogin}}" bindtap="submitPrivacyDeleteRequest">{{privacySubmitting ? '正在处理...' : '提交删除申请'}}</button>
       <view class="p3-boundary">
-        <view class="p3-boundary__rule" aria-hidden="true"></view>
         <text class="p3-meta">“已完成”只会在按保存规则执行删除或匿名化并生成记录后显示。</text>
       </view>
     </view>

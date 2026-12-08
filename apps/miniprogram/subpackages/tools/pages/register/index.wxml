@@ -1,13 +1,11 @@
 <view class="register-page {{uiThemeClass}}" role="main" aria-label="注册">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">创建账号</text>
   </view>
 
   <view class="journal-slip register-hero">
     <image wx:if="{{!isMinimalTheme}}" class="register-hero__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
     <text class="p3-serif-title" role="heading" aria-level="1">创建账号</text>
-    <text class="register-hero__lead">留一处安静的家庭手账，记录、回看与练习都只在你的账号中保存。</text>
   </view>
 
   <view class="journal-slip register-section">

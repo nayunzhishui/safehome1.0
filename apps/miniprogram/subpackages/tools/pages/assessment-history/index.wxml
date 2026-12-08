@@ -1,10 +1,13 @@
 <view class="history-page {{uiThemeClass}}" role="main" aria-label="测评历史记录">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">测评档案</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取测评记录" />
+
+  <view wx:elif="{{needsLogin}}" class="journal-slip history-state-slip">
+    <page-state kind="empty" title="登录后查看测评档案" description="完成支持性测评后，历次记录与纵向对照会保存在你的账号中。" action-label="去登录" bind:action="goLogin" />
+  </view>
 
   <view wx:elif="{{errorMessage && !items.length}}" class="journal-slip history-state-slip">
     <page-state kind="error" title="记录暂时没有加载成功" description="{{errorMessage}}" action-label="重新加载" bind:action="retry" />

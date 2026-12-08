@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../../../services/api");
-const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
@@ -94,8 +94,24 @@ Page({
   onShow() {
     this._hidden = false;
     this.syncUiTheme();
-    if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ items: [], visibleItems: [], scaleFilters: [], activeScaleKey: "all", total: 0, hasMore: false });
+    if (!isLoggedIn()) {
+      this._readSession = captureAuthSession();
+      this.setData({
+        loading: false,
+        loadingMore: false,
+        needsLogin: true,
+        items: [],
+        visibleItems: [],
+        scaleFilters: [],
+        activeScaleKey: "all",
+        total: 0,
+        hasMore: false,
+        errorMessage: "",
+      });
+      return;
+    }
+    if (this.data.needsLogin || (this._readSession && !isCurrentAuthSession(this._readSession))) {
+      this.setData({ needsLogin: false, items: [], visibleItems: [], scaleFilters: [], activeScaleKey: "all", total: 0, hasMore: false, errorMessage: "" });
       this.loadPage(1);
     } else if ((this.data.loading || this.data.loadingMore) && this._readSession) { this.loadPage(1); }
   },
@@ -106,6 +122,7 @@ Page({
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     loading: true,
     loadingMore: false,
+    needsLogin: false,
     errorMessage: "",
     items: [],
     visibleItems: [],
@@ -118,13 +135,15 @@ Page({
 
   onLoad() {
     this.syncUiTheme();
+    this._readSession = captureAuthSession();
     if (!requireLogin({
       redirectUrl: "/subpackages/tools/pages/assessment-history/index",
       message: "请先登录后再查看测评记录。",
     })) {
-      this.setData({ loading: false });
+      this.setData({ loading: false, needsLogin: true });
       return;
     }
+    this.setData({ needsLogin: false });
     this.loadPage(1);
   },
 
@@ -170,12 +189,26 @@ Page({
       });
     } catch (error) {
       if (!isCurrent()) return;
+      const needsLogin = Boolean(error && (
+        error.statusCode === 401
+        || error.status === 401
+        || error.code === "auth_required"
+        || error.code === "unauthorized"
+      ));
       this.setData({
         loading: false,
         loadingMore: false,
-        errorMessage: error.message || "测评记录暂时没能加载，请检查网络后再试一次。",
+        needsLogin,
+        errorMessage: needsLogin ? "" : (error.message || "测评记录暂时没能加载，请检查网络后再试一次。"),
       });
     }
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: "/subpackages/tools/pages/assessment-history/index",
+      message: "请先登录后再查看测评记录。",
+    });
   },
 
   selectScaleFilter(event) {

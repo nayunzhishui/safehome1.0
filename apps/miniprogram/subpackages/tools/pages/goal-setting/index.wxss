@@ -12,13 +12,6 @@
   overflow-x: hidden;
 }
 
-.goal-intro {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 30rpx;
-  line-height: 50rpx;
-}
-
 .goal-ledger {
   gap: 26rpx;
 }
@@ -82,12 +75,6 @@
   font-size: 28rpx;
   line-height: 40rpx;
   font-weight: 500;
-}
-
-.goal-ifthen-card__hint {
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 38rpx;
 }
 
 .goal-ifthen-card__input {

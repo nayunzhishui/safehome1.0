@@ -1,10 +1,13 @@
 <view class="p3-page messages-page {{uiThemeClass}}" role="main" aria-label="消息">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">陪伴来信</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在加载消息" />
+
+  <view wx:elif="{{needsLogin}}" class="journal-slip messages-empty">
+    <page-state kind="empty" title="登录后查看陪伴来信" description="阶段补充说明、周报提醒和测评邀请会保存在你的账号中。" action-label="去登录" action-aria-label="登录后查看消息" bind:action="goLogin" />
+  </view>
 
   <block wx:elif="{{errorMessage}}">
     <page-state kind="error" title="消息暂时没有读取成功" description="{{errorMessage}}" action-label="{{needsLogin ? '去登录' : '重新加载'}}" action-aria-label="{{needsLogin ? '登录后查看消息' : '重新加载消息'}}" bind:action="handleStateAction" />

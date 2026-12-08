@@ -1,6 +1,5 @@
 <view class="getting-page {{uiThemeClass}}" role="main" aria-label="三步开始">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">心安处手账导读</text>
   </view>
 

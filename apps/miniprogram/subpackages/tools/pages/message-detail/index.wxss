@@ -96,7 +96,7 @@
   margin: 0;
   padding: 0 32rpx;
   border: 0;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   box-shadow: inset 0 0 0 2rpx var(--p3-control);
   color: var(--p3-primary);

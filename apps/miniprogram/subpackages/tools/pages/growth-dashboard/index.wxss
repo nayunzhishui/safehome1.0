@@ -18,7 +18,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8rpx;
   padding: 8rpx;
-  border-radius: 24rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
   border: 1rpx solid var(--p3-journal-rule);
 }
@@ -31,7 +31,7 @@
   width: 100%;
   min-height: 88rpx;
   padding: 12rpx 16rpx;
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-muted);
 }
@@ -176,8 +176,10 @@
   justify-content: space-between;
   width: 100%;
   min-height: 88rpx;
-  padding: 8rpx 0;
-  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 1rpx solid var(--p3-journal-rule);
+  background: var(--p3-journal-paper);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;

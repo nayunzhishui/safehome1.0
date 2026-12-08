@@ -1,11 +1,13 @@
 <view class="growth-page {{uiThemeClass}}" role="main" aria-label="我的成长">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">我的成长手账</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理已保存的线索" />
   <page-state wx:elif="{{errorMessage}}" kind="error" title="成长线索暂时没有读取成功" description="{{errorMessage}}" action-label="重新读取" action-aria-label="重新读取成长线索" bind:action="loadGrowth" />
+  <view wx:elif="{{needsLogin}}" class="journal-slip growth-state-slip">
+    <page-state kind="empty" title="登录后查看我的成长档案" description="记录过情绪、练习或测评后，这里会按时间整理你的成长线索。" action-label="去登录" action-aria-label="登录后查看我的成长档案" bind:action="goLogin" />
+  </view>
 
   <block wx:elif="{{growth}}">
     <!-- 规范细线 2 列分段器，释放首屏给趋势与基线 -->
@@ -29,7 +31,7 @@
       <!-- 首屏置顶：情绪温度走势（7/30 天丝带 + 可展开明细）与个人基线尺 -->
       <view class="growth-section">
         <view class="growth-section__head growth-section__head--center">
-          <p3-section-header class="growth-section__header" title="情绪温度走势" subtitle="按时间回看情绪起伏与个人基线" />
+          <p3-section-header class="growth-section__header" title="情绪温度走势" />
           <view class="growth-range-pills" role="tablist" aria-label="温度周期切换">
             <button
               class="growth-range-pill {{activeTrendRange === '7d' ? 'growth-range-pill--active' : ''}}"
@@ -86,7 +88,7 @@
 
       <view wx:if="{{emotionInsights && emotionInsights.availability !== 'ineligible'}}" class="growth-section">
         <view class="growth-section__head">
-          <p3-section-header class="growth-section__header" title="近期情绪线索" subtitle="回看最近常出现的场景与情绪" />
+          <p3-section-header class="growth-section__header" title="近期情绪线索" />
           <status-pill class="growth-section__pill" label="{{emotionInsights.statusText}}" tone="info" aria-label="近期情绪线索：{{emotionInsights.statusText}}" />
         </view>
         <block wx:if="{{emotionInsights.available}}">
@@ -139,7 +141,7 @@
       </view>
 
       <view class="growth-section">
-        <p3-section-header title="记录与练习时间线" subtitle="点选任一条可回看详细内容" />
+        <p3-section-header title="记录与练习时间线" />
         <view wx:if="{{activityTimeline.length}}" class="journal-slip growth-timeline-slip">
           <view class="growth-timeline">
             <p3-timeline-item
@@ -167,7 +169,7 @@
 
     <block wx:else>
       <view class="growth-section">
-        <p3-section-header title="支持性测评" subtitle="点击任一记录可打开带纵向曲线的完整报告" />
+        <p3-section-header title="支持性测评" />
         <block wx:if="{{assessmentGroups.length}}">
           <view wx:for="{{assessmentGroups}}" wx:key="worksheet_id" class="journal-slip growth-assessment">
             <text class="growth-assessment__title">{{item.title}}</text>

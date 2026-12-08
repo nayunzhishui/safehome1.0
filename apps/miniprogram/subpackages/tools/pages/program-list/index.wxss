@@ -13,13 +13,6 @@
   gap: var(--p3-tight);
 }
 
-.hall-intro__desc {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 30rpx;
-  line-height: 52rpx;
-}
-
 .hall-section {
   display: flex;
   flex-direction: column;
@@ -85,14 +78,6 @@
   font-size: 36rpx;
   line-height: 50rpx;
   font-weight: 500;
-}
-
-.hall-flagship__desc {
-  position: relative;
-  display: block;
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
 }
 
 .hall-weeks {
@@ -280,4 +265,6 @@
 
 .hall-boundary__link {
   align-self: flex-start;
+  padding: 0 22rpx;
+  border-radius: var(--p3-radius-capsule);
 }

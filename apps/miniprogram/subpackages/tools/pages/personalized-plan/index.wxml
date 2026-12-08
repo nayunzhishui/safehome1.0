@@ -1,6 +1,5 @@
 <view class="p3-page plan-page {{uiThemeClass}}" role="main" aria-label="这两周的复盘与练习节奏">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">{{viewTab === 'review' ? '这两周手账' : '4 周陪伴节奏'}}</text>
   </view>
 
@@ -29,7 +28,7 @@
     </view>
 
     <view class="plan-review-section">
-      <p3-section-header title="你试过的" subtitle="点选任一条可回到对应练习回顾" />
+      <p3-section-header title="你试过的" />
       <view wx:if="{{practiceLogs.length}}" class="journal-slip plan-review-timeline">
         <p3-timeline-item
           wx:for="{{practiceLogs}}"
@@ -47,12 +46,9 @@
       </view>
       <view wx:else class="journal-slip plan-empty-journal">
         <image wx:if="{{!isMinimalTheme}}" class="plan-empty-journal__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
-        <view class="plan-empty-journal__head">
-          <p3-icon name="leaf" size="20" tone="primary" />
-          <text class="plan-empty-journal__kicker">留白的手账页</text>
-        </view>
+        <text class="plan-empty-journal__kicker">留白的手账页</text>
         <view class="journal-slip__divider" aria-hidden="true"></view>
-        <text class="plan-empty-journal__text">这两周还没有记下练过的卡片。不用赶进度，从下面挑一张 3 分钟就能做的小动作开始就好。</text>
+        <text class="plan-empty-journal__text">这两周还没有练习记录，从下方挑一张小动作开始即可。</text>
       </view>
     </view>
 
@@ -78,7 +74,6 @@
       <view class="journal-slip plan-next-card">
         <view class="journal-action-plate plan-next-plate">
           <view class="journal-action-plate__copy">
-            <text class="plan-next-plate__kicker">下一步可以试</text>
             <text class="p3-item-title">{{nextRecommendedCard.title}}</text>
             <text class="p3-body-compact">{{nextRecommendedCard.subtitle}}</text>
           </view>
@@ -101,7 +96,6 @@
         aria-label="了解四周自助方案，12 张练习卡，配一份前后对照，价格确定后开放"
         bindtap="openPaywall"
       >
-        <p3-icon name="leaf" size="24" tone="muted" />
         <view class="plan-list-row__copy">
           <text class="p3-item-title">四周自助方案</text>
           <text class="p3-body-compact">12 张练习卡，配一份前后对照。价格确定后开放。</text>
@@ -116,6 +110,17 @@
 
   <!-- 视图二：首屏置顶「今日是否该练 + 4 周可视化轨道 + 专属推荐方案」，8 项节奏设置与微信提醒收进可折叠轻折栏 -->
   <block wx:else>
+    <view wx:if="{{needsLogin}}" class="journal-slip plan-empty">
+      <page-state
+        kind="empty"
+        title="登录后查看练习节奏与专属方案"
+        description="登录后可同步四周陪伴轨道、本周微练卡槽与练习节奏设置。"
+        action-label="去登录"
+        bind:action="goRhythmLogin"
+      />
+    </view>
+
+    <block wx:else>
     <!-- 1. 今日是否该练状态卡 -->
     <view class="journal-action-plate plan-today-banner" aria-label="今日练习状态">
       <view class="journal-action-plate__copy plan-today-banner__body">
@@ -123,7 +128,7 @@
           <text class="plan-today-banner__title">{{assignment.is_due_today ? '今天可以练一小步' : (assignment.cadence_label || '按自己的节奏来')}}</text>
           <status-pill label="{{assignment.agreement_status === 'researcher_confirmed' ? '已确认节奏' : rhythmSummaryText}}" tone="info" />
         </view>
-        <text class="plan-today-banner__text">{{assignment.due_reason || '每次 3 分钟就够，练完记一下前后感受变化即可。'}}</text>
+        <text wx:if="{{assignment.due_reason}}" class="plan-today-banner__text">{{assignment.due_reason}}</text>
       </view>
     </view>
 
@@ -171,7 +176,7 @@
       </view>
 
       <view wx:if="{{slotPickerOpen}}" class="plan-slot-picker">
-        <text class="p3-meta">点选加入或移出本周卡槽（最多 3 张）：</text>
+        <text class="p3-meta">点选加入或移出（最多 3 张）</text>
         <view class="plan-chips">
           <button
             wx:for="{{slotCatalog}}"
@@ -197,7 +202,7 @@
           </view>
         </view>
         <view wx:else class="plan-anchor-empty">
-          <text class="p3-meta">提前写一句「如果遇到某场景，我就先做某个微动作」，高压当下更容易想起来。</text>
+          <text class="p3-meta">还没有写下执行意图锚，点击右上角添加。</text>
         </view>
 
         <view wx:if="{{anchorFormOpen}}" class="plan-anchor-form">
@@ -288,8 +293,6 @@
       </button>
 
       <view wx:if="{{rhythmSettingsOpen}}" class="plan-fold-body">
-        <text class="p3-body-compact">先选一个当前可承受的频率，之后可以随时调整。</text>
-
         <text class="p3-meta">当前阶段</text>
         <view class="p3-segment" role="radiogroup" aria-label="当前阶段">
           <button
@@ -359,9 +362,6 @@
         <!-- 微信练习提醒 -->
         <view class="plan-reminder-inner">
           <view class="plan-reminder__head">
-            <view class="plan-reminder__badge" aria-hidden="true">
-              <p3-icon name="bell" size="20" tone="primary" />
-            </view>
             <view class="plan-reminder__copy">
               <view class="plan-reminder__title-row">
                 <text class="p3-item-title">微信练习提醒</text>
@@ -383,6 +383,7 @@
       <text class="p3-body-compact">如需更完整的四周陪伴安排、近 30 天阶段回看与全部课程小节，可以按需了解。</text>
       <button class="p3-btn p3-btn--secondary" bindtap="openPaywall">了解四周陪伴方案</button>
     </view>
+    </block>
 
     <text class="journal-colophon">{{boundaryNotice}}</text>
   </block>
