@@ -37,6 +37,37 @@ function getCurrentUserId(fallbackId) {
   return fallbackId || getAnonymousUserId();
 }
 
+function resolveMediaUrlWithBase(rawUrl, baseApi) {
+  const raw = String(rawUrl || "").trim();
+  if (!raw) return "";
+  if (/^(https?:\/\/|cloud:\/\/)/i.test(raw)) return raw;
+  if (!raw.startsWith("/")) return "";
+  if (baseApi && typeof baseApi.getDebugConfig === "function") {
+    const cfg = baseApi.getDebugConfig() || {};
+    const root = String(
+      (cfg.useLocalHttp ? cfg.localHttpBaseUrl : cfg.httpBaseUrl)
+      || cfg.httpBaseUrl
+      || cfg.localHttpBaseUrl
+      || "",
+    ).trim();
+    if (root) {
+      return `${root.replace(/\/+$/, "")}/${raw.replace(/^\/+/, "")}`;
+    }
+  }
+  if (baseApi && typeof baseApi.buildMediaUrl === "function") {
+    return String(baseApi.buildMediaUrl(raw) || "");
+  }
+  return "";
+}
+
+function resolveMediaUrl(rawUrl, options = {}) {
+  const raw = String(rawUrl || "").trim();
+  if (!raw) return "";
+  if (/^(https?:\/\/|cloud:\/\/)/i.test(raw)) return raw;
+  if (!raw.startsWith("/")) return "";
+  return resolveMediaUrlWithBase(raw, createSafeHomeApi(options));
+}
+
 function createPilotApi(options = {}) {
   const base = createSafeHomeApi(options);
   const request = base.request;
@@ -48,6 +79,10 @@ function createPilotApi(options = {}) {
 
   const client = {
     ...base,
+
+    resolveMediaUrl(rawUrl) {
+      return resolveMediaUrlWithBase(rawUrl, base);
+    },
 
     getShowcaseAccess() {
       return request(PILOT_ENDPOINTS.showcaseAccess);
@@ -187,4 +222,5 @@ function createPilotApi(options = {}) {
 module.exports = {
   PILOT_ENDPOINTS,
   createPilotApi,
+  resolveMediaUrl,
 };

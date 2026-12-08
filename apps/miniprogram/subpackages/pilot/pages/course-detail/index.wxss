@@ -168,6 +168,111 @@ page {
   padding: 32rpx 34rpx;
 }
 
+.course-episodes {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.course-episode-wrap {
+  width: 100%;
+}
+
+.course-episode {
+  gap: 20rpx;
+  padding: 28rpx 30rpx;
+}
+
+.course-episode--active {
+  border-color: var(--p3-journal-celadon-border);
+}
+
+.course-episode__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.course-episode__current-tag {
+  flex: 0 0 auto;
+  padding: 4rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* 折叠目录条：多行高按钮严禁使用 999rpx 胶囊圆角，统一使用 --p3-radius-sheet 防止上下裁切 */
+.course-episode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 112rpx;
+  padding: 24rpx 28rpx;
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-sheet);
+  background: var(--p3-journal-sheet);
+  box-shadow: var(--p3-shadow-soft);
+  text-align: left;
+  line-height: 1.5;
+}
+
+.course-episode-row__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.course-episode-row__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.course-episode-row__no {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.course-episode-row__duration {
+  padding: 2rpx 14rpx;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-paper);
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
+.course-episode-row__title {
+  display: block;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.course-episode-row__action {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .course-spine {
   display: flex;
   flex-direction: column;
@@ -249,8 +354,10 @@ page {
 }
 
 .course-video__player {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
-  height: 360rpx;
+  height: 376rpx;
   border-radius: var(--p3-radius-control);
   border: 2rpx solid var(--p3-hairline);
   overflow: hidden;

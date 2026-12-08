@@ -13,7 +13,7 @@
         <text class="p3-serif-title" role="heading" aria-level="1">{{course.title}}</text>
         <text class="p3-meta course-num">{{course.metaText}}</text>
       </view>
-      <journal-stamp text="{{course.stampText || '3小节'}}" size="sm" tone="celadon" />
+      <journal-stamp text="{{course.stampText || '3小节'}}" size="md" tone="celadon" />
     </view>
 
     <view class="course-section">
@@ -26,16 +26,24 @@
     </view>
 
     <view wx:if="{{course.sections.length}}" class="course-section">
-      <p3-section-header title="课程小节" />
-      <view class="course-spine">
-        <view wx:for="{{course.sections}}" wx:key="sectionNo" class="course-spine__item">
-          <view class="course-spine__rail" aria-hidden="true">
-            <view class="course-spine__joint {{index === 0 ? 'course-spine__joint--current' : 'course-spine__joint--upcoming'}}"></view>
-            <view wx:if="{{index < course.sections.length - 1}}" class="course-spine__line"></view>
-          </view>
+      <p3-section-header title="{{course.isVideoCollection ? '动画分集' : '课程小节'}}" />
 
-          <view class="journal-slip course-spine__main {{index === course.sections.length - 1 ? 'course-spine__main--last' : ''}}">
-            <text class="course-spine__kicker course-num {{index === 0 ? 'course-spine__kicker--current' : ''}}">第 {{item.sectionNo}} 节 / {{item.videoDurationText}}</text>
+      <!-- 多集视频合集（或超过 3 节）：按需单集展开播放，同屏仅挂载 1 个 16:9 原生视频组件 -->
+      <view wx:if="{{useCollapsibleSections}}" class="course-episodes">
+        <view
+          wx:for="{{course.sections}}"
+          wx:key="sectionKey"
+          id="course-sec-{{item.sectionKey}}"
+          class="course-episode-wrap"
+        >
+          <view
+            wx:if="{{activeSectionKey === item.sectionKey}}"
+            class="journal-slip course-episode course-episode--active"
+          >
+            <view class="course-episode__head">
+              <text class="course-spine__kicker course-spine__kicker--current course-num">第 {{item.sectionNo}} {{course.isVideoCollection ? '集' : '节'}} / {{item.videoDurationText}}</text>
+              <text class="course-episode__current-tag">当前这一集</text>
+            </view>
             <text class="p3-item-title">{{item.cleanTitle}}</text>
 
             <view class="course-video">
@@ -46,15 +54,18 @@
                 feed-id="{{item.video.feed_id}}"
               />
               <video
-                wx:elif="{{item.hasCloudVideo}}"
+                wx:elif="{{item.hasPlayableVideo && !item.videoFailed}}"
                 class="course-video__player"
-                src="{{item.video.file_id}}"
+                src="{{item.playableVideoUrl}}"
+                object-fit="contain"
                 controls
                 show-center-play-btn
+                data-key="{{item.sectionKey}}"
+                binderror="onVideoError"
               />
               <view wx:else class="course-video__note">
                 <view class="course-video__note-head">
-                  <text class="course-video__note-kicker">本节导读</text>
+                  <text class="course-video__note-kicker">{{item.videoFailed ? '文字导读（视频暂未接通）' : '本节文字导读'}}</text>
                   <text class="course-video__note-duration course-num">{{item.videoDurationText}}</text>
                 </view>
                 <text class="course-video__note-title">{{item.videoTitle}}</text>
@@ -66,7 +77,96 @@
 
             <view class="journal-slip__divider" aria-hidden="true"></view>
 
-            <text class="course-spine__body">{{item.body}}</text>
+            <text wx:if="{{item.body}}" class="course-spine__body">{{item.body}}</text>
+
+            <view wx:if="{{item.keyPoints.length}}" class="course-points">
+              <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
+                <view class="course-point__dot" aria-hidden="true"></view>
+                <text class="course-point__text">{{pt}}</text>
+              </view>
+            </view>
+
+            <view wx:if="{{item.homePractice || item.practiceCardId}}" class="course-practice-note">
+              <text class="course-practice-note__label">回家练一次</text>
+              <text wx:if="{{item.homePractice}}" class="course-practice-note__text">{{item.homePractice}}</text>
+              <button
+                wx:if="{{item.practiceCardId}}"
+                class="p3-btn p3-btn--secondary course-practice-note__btn"
+                data-card-id="{{item.practiceCardId}}"
+                data-card-title="{{item.cleanTitle}}"
+                bindtap="openPracticeCard"
+              >去练本节配套微卡</button>
+            </view>
+          </view>
+
+          <button
+            wx:else
+            class="course-episode-row"
+            aria-label="展开观看第 {{item.sectionNo}} {{course.isVideoCollection ? '集' : '节'}}：{{item.cleanTitle}}，{{item.videoDurationText}}"
+            data-key="{{item.sectionKey}}"
+            bindtap="selectSection"
+          >
+            <view class="course-episode-row__copy">
+              <view class="course-episode-row__meta">
+                <text class="course-episode-row__no course-num">第 {{item.sectionNo}} {{course.isVideoCollection ? '集' : '节'}}</text>
+                <text class="course-episode-row__duration course-num">{{item.videoDurationText}}</text>
+              </view>
+              <text class="course-episode-row__title">{{item.cleanTitle}}</text>
+            </view>
+            <text class="course-episode-row__action" aria-hidden="true">展开观看 ›</text>
+          </button>
+        </view>
+      </view>
+
+      <!-- 原 3 节文字课：保留自然全展开手账节脊 -->
+      <view wx:else class="course-spine">
+        <view
+          wx:for="{{course.sections}}"
+          wx:key="sectionKey"
+          id="course-sec-{{item.sectionKey}}"
+          class="course-spine__item"
+        >
+          <view class="course-spine__rail" aria-hidden="true">
+            <view class="course-spine__joint {{activeSectionKey === item.sectionKey ? 'course-spine__joint--current' : 'course-spine__joint--upcoming'}}"></view>
+            <view wx:if="{{index < course.sections.length - 1}}" class="course-spine__line"></view>
+          </view>
+
+          <view class="journal-slip course-spine__main {{index === course.sections.length - 1 ? 'course-spine__main--last' : ''}}">
+            <text class="course-spine__kicker course-num {{activeSectionKey === item.sectionKey ? 'course-spine__kicker--current' : ''}}">第 {{item.sectionNo}} 节 / {{item.videoDurationText}}</text>
+            <text class="p3-item-title">{{item.cleanTitle}}</text>
+
+            <view class="course-video">
+              <channel-video
+                wx:if="{{item.hasChannelVideo}}"
+                class="course-video__player"
+                finder-user-name="{{item.video.finder_user_name}}"
+                feed-id="{{item.video.feed_id}}"
+              />
+              <video
+                wx:elif="{{item.hasPlayableVideo && !item.videoFailed}}"
+                class="course-video__player"
+                src="{{item.playableVideoUrl}}"
+                object-fit="contain"
+                controls
+                show-center-play-btn
+                data-key="{{item.sectionKey}}"
+                binderror="onVideoError"
+              />
+              <view wx:else class="course-video__note">
+                <view class="course-video__note-head">
+                  <text class="course-video__note-kicker">{{item.videoFailed ? '文字导读（视频暂未接通）' : '本节导读'}}</text>
+                  <text class="course-video__note-duration course-num">{{item.videoDurationText}}</text>
+                </view>
+                <text class="course-video__note-title">{{item.videoTitle}}</text>
+                <text class="course-video__note-lead">{{item.guideLead}}</text>
+              </view>
+              <!-- 依法合规保留音视频 AI 辅助合成说明，收敛为 26rpx 淡灰轻尾注 -->
+              <text class="course-video__ai">{{item.aiNotice}}</text>
+            </view>
+
+            <view class="journal-slip__divider" aria-hidden="true"></view>
+
+            <text wx:if="{{item.body}}" class="course-spine__body">{{item.body}}</text>
 
             <view wx:if="{{item.keyPoints.length}}" class="course-points">
               <view wx:for="{{item.keyPoints}}" wx:for-item="pt" wx:key="*this" class="course-point">
