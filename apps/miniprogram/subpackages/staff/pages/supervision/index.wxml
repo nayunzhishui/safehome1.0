@@ -1,6 +1,5 @@
 <view wx:if="{{!serviceReady}}" class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持知情说明">
   <view class="journal-folio-bar" aria-label="人工支持留言">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">人工支持留言</text>
   </view>
   <view wx:if="{{isStaff}}" class="supervision-staff-bar">
@@ -11,19 +10,28 @@
     <button class="supervision-staff-bar__btn" bindtap="openStaffDashboard">进入待办队列</button>
   </view>
   <page-state
-    kind="error"
-    title="使用前请阅读人工支持说明"
-    description="{{errorMessage || '确认数据用途后即可写下想请支持老师看的内容；暂不同意可随时返回。'}}"
-    action-label="重新确认"
+    wx:if="{{needsLogin}}"
+    kind="empty"
+    title="登录后提交人工支持留言"
+    description="登录后，你的留言草稿与支持老师回复会保存在你的账号中。"
+    action-label="去登录"
     bind:action="retryServiceEntry"
   />
-  <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读说明</button>
+  <block wx:else>
+    <page-state
+      kind="error"
+      title="使用前请阅读人工支持说明"
+      description="{{errorMessage || '确认数据用途后即可写下想请支持老师看的内容；暂不同意可随时返回。'}}"
+      action-label="重新确认"
+      bind:action="retryServiceEntry"
+    />
+    <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读说明</button>
+  </block>
 </view>
 
 <block wx:if="{{serviceReady}}">
   <view class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持申请">
     <view class="journal-folio-bar" aria-label="人工支持留言">
-      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
       <text class="journal-folio-bar__text">人工支持留言</text>
     </view>
 

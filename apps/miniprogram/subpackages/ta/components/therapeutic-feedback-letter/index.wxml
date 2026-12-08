@@ -1,6 +1,5 @@
 <view class="journal-slip letter-shell" role="article" aria-label="{{title || '协作回看信'}}">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">协作回看信</text>
   </view>
 
@@ -19,7 +18,6 @@
   </view>
 
   <view wx:if="{{allowCopy && content}}" class="letter-shell__foot">
-    <text class="letter-shell__caption">可随时核对、补充不同感受或复制留存</text>
     <button class="letter-copy-btn" bindtap="copyLetter" aria-label="复制保存这封反馈信">复制保存</button>
   </view>
 </view>

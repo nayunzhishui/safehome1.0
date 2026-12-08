@@ -14,7 +14,6 @@
 <view class="p3-page rd-page {{uiThemeClass}}" role="main" aria-label="研究者与督导工作台">
   <view class="rd-head">
     <view class="journal-folio-bar" aria-label="研究与督导工作台">
-      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
       <text class="journal-folio-bar__text">研究与督导工作台</text>
     </view>
     <view class="rd-sync-row" bindtap="refreshActiveWorkspace" role="button" aria-label="刷新当前工作区">
@@ -49,7 +48,16 @@
     <text class="p3-notice__body">仅用于内部联调演示，正式发布环境必须关闭，所有操作均记录原始账号审计日志。</text>
   </view>
 
-  <view wx:if="{{loading && !operations}}" class="rd-card rd-empty">
+  <page-state
+    wx:if="{{needsLogin}}"
+    kind="empty"
+    title="请先登录工作台账号"
+    description="登录具名研究者、督导或管理员账号后，即可查看待办队列与研究档案。"
+    action-label="去登录"
+    bind:action="goLogin"
+  />
+
+  <view wx:elif="{{loading && !operations}}" class="rd-card rd-empty">
     <text class="p3-item-title">正在同步工作台数据…</text>
     <text class="p3-meta">正在拉取待办队列与运行摘要。</text>
   </view>
@@ -71,7 +79,7 @@
   </view>
 
   <!-- ==================== 工作区 1：待办队列（列表 / 独立分屏处置） ==================== -->
-  <view wx:if="{{activeWorkspace === 'pending' && !errorMessage}}" class="rd-workspace">
+  <view wx:if="{{!needsLogin && activeWorkspace === 'pending' && !errorMessage}}" class="rd-workspace">
     <!-- 分屏 A：待办处置详情（独立视图 + 吸顶返回条） -->
     <block wx:if="{{workItemLoading || workItem || workItemError}}">
       <view class="rd-sticky-bar">
@@ -281,9 +289,6 @@
         <text class="p3-item-title">常用支持入口</text>
         <view class="rd-group">
           <button class="rd-quick-row rd-row-divided" bindtap="openSupervisionPage" aria-label="打开人工支持申请页">
-            <view class="rd-quick-row__icon" aria-hidden="true">
-              <p3-icon name="message" size="20" tone="primary" />
-            </view>
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">人工支持申请页</text>
               <text class="p3-meta">查看参与者端人工支持边界与表单体验</text>
@@ -291,9 +296,6 @@
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
           <button class="rd-quick-row rd-row-divided" bindtap="openSupportAssistantPage" aria-label="打开支持性整理页">
-            <view class="rd-quick-row__icon" aria-hidden="true">
-              <p3-icon name="compass" size="20" tone="primary" />
-            </view>
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">支持性整理页</text>
               <text class="p3-meta">核对受控整理门禁、使用约定与真人转介出口</text>
@@ -301,9 +303,6 @@
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
           <button class="rd-quick-row rd-row-divided" bindtap="openTherapeuticAssessmentHub" aria-label="打开协作式评估与自助整理入口">
-            <view class="rd-quick-row__icon" aria-hidden="true">
-              <p3-icon name="book" size="20" tone="primary" />
-            </view>
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">协作式评估与自助整理</text>
               <text class="p3-meta">进入支持性评估双分段入口、自助复盘与个案协作</text>
@@ -311,9 +310,6 @@
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
           <button class="rd-quick-row" bindtap="openAssessmentQualityExtension" aria-label="打开评估质量监督与上线门禁">
-            <view class="rd-quick-row__icon" aria-hidden="true">
-              <p3-icon name="shield" size="20" tone="primary" />
-            </view>
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">评估质量监督与上线门禁</text>
               <text class="p3-meta">开展六维抽检、异议影响定级与生产上线门禁核查</text>
@@ -349,7 +345,7 @@
   </view>
 
   <!-- ==================== 工作区 2：参与者档案（列表 / 独立分屏档案） ==================== -->
-  <view wx:if="{{activeWorkspace === 'participants'}}" class="rd-workspace">
+  <view wx:if="{{!needsLogin && activeWorkspace === 'participants'}}" class="rd-workspace">
     <!-- 分屏 A：参与者独立档案视图 + 吸顶返回条 + 复制脱敏编号 -->
     <block wx:if="{{participantDossier}}">
       <view class="rd-sticky-bar">
@@ -550,7 +546,7 @@
   </view>
 
   <!-- ==================== 工作区 3：群体分析、研究方法与已审核台账 ==================== -->
-  <view wx:if="{{activeWorkspace === 'analysis'}}" class="rd-workspace">
+  <view wx:if="{{!needsLogin && activeWorkspace === 'analysis'}}" class="rd-workspace">
     <view class="rd-card">
       <view class="rd-section__head">
         <view class="rd-section__titles">
@@ -717,7 +713,7 @@
   </view>
 
   <!-- ==================== 工作区 4：项目与评估（关系试点 / 协作式评估证据 TA） ==================== -->
-  <view wx:if="{{activeWorkspace === 'projects'}}" class="rd-workspace">
+  <view wx:if="{{!needsLogin && activeWorkspace === 'projects'}}" class="rd-workspace">
     <view class="rd-chip-wrap" role="tablist" aria-label="项目与评估子切换">
       <button class="p3-chip {{projectView === 'pilots' ? 'p3-chip--selected' : ''}}" data-view="pilots" bindtap="switchProjectView">关系探索试点</button>
       <button class="p3-chip {{projectView === 'assessment' ? 'p3-chip--selected' : ''}}" data-view="assessment" bindtap="switchProjectView">协作式评估证据 (TA)</button>
@@ -953,7 +949,7 @@
   </view>
 
   <!-- ==================== 工作区 5：管理区（P0 防误触：4 枚二级分段隔离） ==================== -->
-  <view wx:if="{{activeWorkspace === 'manage'}}" class="rd-workspace">
+  <view wx:if="{{!needsLogin && activeWorkspace === 'manage'}}" class="rd-workspace">
     <view class="rd-manage-seg" role="tablist" aria-label="管理子模块切换">
       <button
         wx:for="{{manageTabs}}"

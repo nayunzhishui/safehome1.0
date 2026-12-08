@@ -1,7 +1,6 @@
 <view class="p3-page sr-page {{uiThemeClass}}" role="main" aria-label="{{stepTitle}}">
   <view class="sr-progress" aria-label="{{roleBlocked ? '自助整理手账，使用边界' : step === 'followup' ? '自助整理手账，一两周后回看' : '自助整理手账，第 ' + stepNumber + ' 步，共 ' + stepTotal + ' 步'}}">
     <view class="journal-folio-bar">
-      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
       <text class="journal-folio-bar__text sr-folio-text">{{roleBlocked ? '自助整理手账 | 使用边界' : step === 'followup' ? '自助整理手账 | 一两周后回看' : '自助整理手账 | 第 ' + stepNumber + ' 步 / 共 ' + stepTotal + ' 步'}}</text>
     </view>
     <view wx:if="{{step !== 'followup' && !roleBlocked}}" class="sr-progress__track" aria-hidden="true">
@@ -16,6 +15,15 @@
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取" />
+  <page-state
+    wx:elif="{{needsLogin}}"
+    kind="empty"
+    title="登录后开始自助整理"
+    description="登录后，你的每一步书写草稿与回看信会保存在你的账号中。"
+    action-label="去登录"
+    action-aria-label="登录后开始自助整理"
+    bindaction="goLogin"
+  />
   <view wx:elif="{{roleBlocked}}" class="journal-slip sr-role-gate" role="region" aria-label="账号使用边界说明">
     <text class="journal-pill journal-pill--celadon sr-role-gate__pill">角色边界说明</text>
     <text class="sr-role-gate__title">自助整理面向参与账号开放</text>
@@ -205,7 +213,6 @@
             <picker class="sr-date__picker" mode="date" start="{{todayDate}}" value="{{plannedDate || todayDate}}" bindchange="onDateChange">
               <view class="sr-select" role="button" aria-label="选择开始日期">
                 <text class="sr-select__value {{plannedDate ? '' : 'sr-select__value--empty'}}">{{plannedDate || '选择日期'}}</text>
-                <p3-icon name="calendar" size="{{24}}" tone="field" />
               </view>
             </picker>
             <button wx:if="{{plannedDate}}" class="p3-link" bindtap="clearDate">清除</button>

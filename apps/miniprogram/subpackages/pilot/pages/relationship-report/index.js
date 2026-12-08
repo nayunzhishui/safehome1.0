@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createPilotApi } = require("../../services/pilotApi");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { reportStatusLabel } = require("../../../../utils/relationshipStatus.generated");
 const { wrapText, drawAndExportLongImage } = require("../../../../utils/longImage");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
@@ -62,6 +62,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     id: "",
     loading: true,
+    needsLogin: false,
     roleBlocked: false,
     errorMessage: "",
     record: null,
@@ -82,12 +83,17 @@ Page({
   },
 
   async onLoad(options = {}) {
+    this._entryOptions = options || {};
     const id = decodeURIComponent(options.id || "");
     this.setData({ uiThemeClass: getUiThemeClass(), id });
     const redirectUrl = id
       ? `/subpackages/pilot/pages/relationship-report/index?id=${encodeURIComponent(id)}`
       : "/subpackages/pilot/pages/relationship-report/index";
-    if (!requireLogin({ redirectUrl })) return;
+    if (!requireLogin({ redirectUrl })) {
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, errorMessage: "" });
+      return;
+    }
+    this.setData({ needsLogin: false });
     const user = getAuthUser();
     const showcase = await api.getShowcaseAccess().catch(() => ({ enabled: false }));
     if (!showcase.enabled && (!user || !ALLOWED_ROLES.includes(user.role))) {
@@ -99,6 +105,22 @@ Page({
 
   onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, errorMessage: "" });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
+  },
+
+  goLogin() {
+    const id = this.data.id || "";
+    const redirectUrl = id
+      ? `/subpackages/pilot/pages/relationship-report/index?id=${encodeURIComponent(id)}`
+      : "/subpackages/pilot/pages/relationship-report/index";
+    requireLogin({ redirectUrl });
   },
 
   async loadReport() {

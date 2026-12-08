@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../services/taApi");
-const { getAuthUser, requireLogin } = require("../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../utils/authGuard");
 const { createResilientForm } = require("../../../utils/resilientForm");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../utils/uiTheme");
 
@@ -155,6 +155,7 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
       feedbackContent: "",
       feedbackLayerLabel: "",
       loading: true,
+      needsLogin: false,
       saving: false,
       offline: false,
       stateKind: "",
@@ -184,12 +185,21 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
 
     onLoad(options = {}) {
       this.syncUiTheme();
+      this._entryOptions = options || {};
       const caseId = decodeURIComponent(options.caseId || "");
+      this.setData({ caseId });
       if (!requireLogin({ redirectUrl: route(stepId, caseId), message: "请先登录后再继续本次协作。" })) {
-        this.setData({ loading: false });
+        this.setData({
+          loading: false,
+          needsLogin: true,
+          stateKind: "login",
+          stateTitle: "请先登录后再继续本次协作",
+          stateDescription: "登录后，你的协作步骤草稿与共享选择会安全保存在你的账号中。",
+          canContinue: false,
+        });
         return;
       }
-      this.setData({ caseId });
+      this.setData({ needsLogin: false });
       this.draftController = createResilientForm({
         storageKey: `safehome:resilientDraft:therapeutic:${caseId || "new"}:${stepId}`,
         fields: ["value", "selected", "actionPlan"],
@@ -215,6 +225,16 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
 
     onShow() {
       this.syncUiTheme();
+      if (this.data.needsLogin && isLoggedIn()) {
+        this.setData({
+          needsLogin: false,
+          stateKind: "",
+          stateTitle: "",
+          stateDescription: "",
+          canContinue: true,
+        });
+        this.onLoad(this._entryOptions || {});
+      }
     },
 
     onHide() {
@@ -348,6 +368,22 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
 
     applyError(error) {
       const code = String((error && error.code) || "");
+      const isAuth = Boolean(error && (
+        error.statusCode === 401
+        || error.status === 401
+        || code === "auth_required"
+        || code === "unauthorized"
+      ));
+      if (isAuth) {
+        this.setData({
+          needsLogin: true,
+          stateKind: "login",
+          stateTitle: "请先登录后再继续本次协作",
+          stateDescription: "登录状态已过期，重新登录后即可继续这一步。",
+          canContinue: false,
+        });
+        return;
+      }
       this.setData({
         stateKind: code === "expired" ? "expired" : code === "withdrawn" ? "withdrawn" : "error",
         stateTitle: code === "expired" ? "本次协作已过期" : code === "withdrawn" ? "本次协作已撤回" : "内容暂时没有读取成功",
@@ -559,6 +595,13 @@ function createTherapeuticAssessmentStepPageConfig(stepId) {
     },
 
     onRetry() {
+      if (this.data.needsLogin || !isLoggedIn()) {
+        requireLogin({
+          redirectUrl: route(stepId, this.data.caseId),
+          message: "请先登录后再继续本次协作。",
+        });
+        return;
+      }
       this.loadStep();
     },
 

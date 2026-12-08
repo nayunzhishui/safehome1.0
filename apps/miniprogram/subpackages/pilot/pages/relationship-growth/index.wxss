@@ -107,6 +107,8 @@
   width: auto;
   min-height: var(--safe-touch, 88rpx);
   margin: -24rpx 0;
+  padding: 0 16rpx;
+  border-radius: var(--p3-radius-capsule);
   color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 40rpx;

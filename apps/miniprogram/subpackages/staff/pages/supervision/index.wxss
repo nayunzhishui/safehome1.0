@@ -38,7 +38,7 @@
   width: auto;
   min-height: 88rpx;
   padding: 0 28rpx;
-  border-radius: var(--p3-radius-pill);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-primary);
   color: var(--p3-on-primary);
   font-size: 26rpx;
@@ -207,7 +207,8 @@
   flex: 0 0 auto;
   width: auto;
   min-height: 88rpx;
-  padding: 0 12rpx;
+  padding: 0 18rpx;
+  border-radius: var(--p3-radius-capsule);
   display: inline-flex;
   align-items: center;
   color: var(--p3-primary);

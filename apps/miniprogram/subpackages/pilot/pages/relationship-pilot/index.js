@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createPilotApi } = require("../../services/pilotApi");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { reportStatusLabel } = require("../../../../utils/relationshipStatus.generated");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
@@ -66,6 +66,7 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     loading: true,
+    needsLogin: false,
     submitting: false,
     consent: false,
     enrollment: null,
@@ -84,19 +85,30 @@ Page({
 
   onLoad() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, enrollment: null, errorMessage: "" });
+      requireLogin({ redirectUrl: "/subpackages/pilot/pages/relationship-pilot/index" });
+    }
   },
 
   async onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
-    if (!requireLogin({ redirectUrl: "/subpackages/pilot/pages/relationship-pilot/index" })) return;
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, enrollment: null, errorMessage: "" });
+      return;
+    }
     const user = getAuthUser();
     // 严格守牢学生试点边界：仅受邀高校与青年学生试点账号可进入，非 student 账号直接展示范围说明
     if (!user || user.role !== "student") {
-      this.setData({ loading: false, roleBlocked: true, enrollment: null, errorMessage: "" });
+      this.setData({ loading: false, needsLogin: false, roleBlocked: true, enrollment: null, errorMessage: "" });
       return;
     }
-    this.setData({ roleBlocked: false });
+    this.setData({ needsLogin: false, roleBlocked: false });
     return this.loadEnrollment();
+  },
+
+  goLogin() {
+    requireLogin({ redirectUrl: "/subpackages/pilot/pages/relationship-pilot/index" });
   },
 
   async loadEnrollment() {

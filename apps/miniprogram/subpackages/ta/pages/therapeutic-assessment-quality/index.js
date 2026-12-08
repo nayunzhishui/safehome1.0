@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 
 const api = createTaApi();
@@ -189,6 +189,7 @@ Page({
     // P0 角色隔离：isReviewRole 仅限 researcher / supervisor / admin；普通参与者绝不可见生产门禁与后台队列
     isReviewRole: false,
     canSuperviseQuality: false,
+    needsLogin: false,
     runtime: null,
     productionGate: null,
     productionGateChecks: [],
@@ -247,9 +248,16 @@ Page({
 
   async onLoad(options = {}) {
     this.syncUiTheme();
+    this._entryOptions = options || {};
     this._reviewDrafts = {};
     this._incidentDrafts = {};
-    if (!requireLogin({ redirectUrl: "/subpackages/ta/pages/therapeutic-assessment-quality/index" })) return;
+    const caseId = decodeURIComponent(options.caseId || "");
+    const redirectUrl = `/subpackages/ta/pages/therapeutic-assessment-quality/index${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ""}`;
+    if (!requireLogin({ redirectUrl })) {
+      this.setData({ loading: false, needsLogin: true, selectedCaseId: caseId, errorMessage: "" });
+      return;
+    }
+    this.setData({ needsLogin: false });
     const user = getAuthUser() || {};
     const role = String(user.role || "");
     const isReviewRole = ["researcher", "supervisor", "admin"].includes(role);
@@ -261,13 +269,41 @@ Page({
       userRole: role,
       isReviewRole,
       canSuperviseQuality,
-      selectedCaseId: decodeURIComponent(options.caseId || ""),
+      selectedCaseId: caseId,
     });
     await this.loadData();
   },
 
   onShow() {
     this.syncUiTheme();
+    if (!isLoggedIn()) {
+      this.setData({
+        loading: false,
+        needsLogin: true,
+        isReviewRole: false,
+        canSuperviseQuality: false,
+        runtime: null,
+        productionGate: null,
+        productionGateChecks: [],
+        cases: [],
+        reviews: [],
+        selectedReview: null,
+        incidents: [],
+        selectedIncident: null,
+        errorMessage: "",
+      });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
+  },
+
+  goLogin() {
+    const caseId = this.data.selectedCaseId || "";
+    const redirectUrl = `/subpackages/ta/pages/therapeutic-assessment-quality/index${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ""}`;
+    requireLogin({ redirectUrl });
   },
 
   onUnload() {

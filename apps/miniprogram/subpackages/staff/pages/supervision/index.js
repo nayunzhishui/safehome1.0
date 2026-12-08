@@ -1,7 +1,7 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createStaffApi } = require("../../services/staffApi");
 const { beginSupervisionEntry, finishServiceConsent } = require("../../utils/staffConsent");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
@@ -49,6 +49,7 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     serviceReady: false,
+    needsLogin: false,
     isStaff: false,
     canViewHistory: false,
     diaryId: "",
@@ -75,16 +76,32 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._entryOptions = options || {};
+    const loggedIn = isLoggedIn();
     const user = getAuthUser();
     const role = String((user && user.role) || "");
     const isStaff = ["researcher", "supervisor", "admin"].includes(role);
     const canViewHistory = ["parent", "student"].includes(role);
-    this.setData({ uiThemeClass: getUiThemeClass(), isStaff, canViewHistory });
+    this.setData({
+      uiThemeClass: getUiThemeClass(),
+      needsLogin: !loggedIn,
+      serviceReady: loggedIn ? this.data.serviceReady : false,
+      isStaff,
+      canViewHistory,
+    });
     return beginSupervisionEntry(this, api, options, "/subpackages/staff/pages/supervision/index");
   },
 
   onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
   },
 
   async loadAfterConsent(options) {

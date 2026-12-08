@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createPilotApi } = require("../../services/pilotApi");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
@@ -28,6 +28,7 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     loading: true,
+    needsLogin: false,
     roleBlocked: false,
     errorMessage: "",
     narrativeId: "",
@@ -39,12 +40,17 @@ Page({
   },
 
   async onLoad(options = {}) {
+    this._entryOptions = options || {};
     const narrativeId = decodeURIComponent(options.id || "");
     this.setData({ uiThemeClass: getUiThemeClass(), narrativeId });
     const redirectUrl = narrativeId
       ? `/subpackages/pilot/pages/relationship-narrative/index?id=${encodeURIComponent(narrativeId)}`
       : "/subpackages/pilot/pages/relationship-narrative/index";
-    if (!requireLogin({ redirectUrl })) return;
+    if (!requireLogin({ redirectUrl })) {
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, errorMessage: "" });
+      return;
+    }
+    this.setData({ needsLogin: false });
     const user = getAuthUser();
     const showcase = await api.getShowcaseAccess().catch(() => ({ enabled: false }));
     if (!showcase.enabled && (!user || !ALLOWED_ROLES.includes(user.role))) {
@@ -56,6 +62,22 @@ Page({
 
   onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, errorMessage: "" });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
+  },
+
+  goLogin() {
+    const narrativeId = this.data.narrativeId || "";
+    const redirectUrl = narrativeId
+      ? `/subpackages/pilot/pages/relationship-narrative/index?id=${encodeURIComponent(narrativeId)}`
+      : "/subpackages/pilot/pages/relationship-narrative/index";
+    requireLogin({ redirectUrl });
   },
 
   async loadNarrative(id) {

@@ -1,10 +1,18 @@
 <view class="p3-page quality-page {{uiThemeClass}}" role="main" aria-label="{{isReviewRole ? '评估质量监督' : '提出不同理解或更正'}}">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">{{isReviewRole ? '质量监督台账 | 督导复核' : '支持性评估手账 | 提出不同理解或更正'}}</text>
   </view>
 
-  <page-state wx:if="{{!loading && !errorMessage && !isReviewRole && !cases.length && !incidents.length}}" kind="empty" title="当前还没有关联的协作记录" description="发起过真人协作后，随时可以在这里提出不同理解、更正或撤回。" />
+  <page-state
+    wx:if="{{needsLogin}}"
+    kind="empty"
+    title="登录后查看质量监督与更正"
+    description="登录后，将按你的账号权限展示对应内容。"
+    action-label="去登录"
+    bind:action="goLogin"
+  />
+
+  <page-state wx:if="{{!loading && !needsLogin && !errorMessage && !isReviewRole && !cases.length && !incidents.length}}" kind="empty" title="当前还没有关联的协作记录" description="发起过真人协作后，随时可以在这里提出不同理解、更正或撤回。" />
 
   <!-- P0 角色隔离：队列运行态仅对内部审核角色（researcher / supervisor / admin）可见 -->
   <view wx:if="{{isReviewRole && runtime}}" class="p3-notice {{runtime.paused ? 'p3-notice--warm' : ''}}" role="status">
@@ -71,8 +79,8 @@
   </view>
 
   <!-- ==================== 参与者视角：温和的更正与意见提交（零门禁/零后台指标） ==================== -->
-  <view wx:if="{{!loading && cases.length && !isReviewRole}}" class="journal-slip quality-card">
-    <p3-stage-header level="{{1}}" title="提出不同理解或更正" subtitle="如果反馈里有哪句和你的真实体验不像，或希望补充、更正、撤回，可以在这里告诉我们。" />
+  <view wx:if="{{!loading && !needsLogin && cases.length && !isReviewRole}}" class="journal-slip quality-card">
+    <p3-stage-header level="{{1}}" title="提出不同理解或更正" />
     <view class="p3-field">
       <text class="p3-field__label">对应的协作记录</text>
       <picker mode="selector" range="{{cases}}" range-key="displayQuestion" value="{{selectedCaseIndex}}" bindchange="onCaseChange">
@@ -104,7 +112,7 @@
     <text class="quality-consequence">你写下的原话和不同理解都会完整保留，不会被覆盖。</text>
   </view>
 
-  <view wx:if="{{!loading && incidents.length && !isReviewRole}}" class="quality-section">
+  <view wx:if="{{!loading && !needsLogin && incidents.length && !isReviewRole}}" class="quality-section">
     <p3-section-header title="你提交的处理进度" />
     <view class="journal-slip quality-incidents-list">
       <button
@@ -126,12 +134,12 @@
   </view>
 
   <!-- ==================== 督导/管理员视角：六维质量抽检 ==================== -->
-  <view wx:if="{{isReviewRole && !canSuperviseQuality && !loading}}" class="journal-slip quality-card">
+  <view wx:if="{{isReviewRole && !canSuperviseQuality && !loading && !needsLogin}}" class="journal-slip quality-card">
     <text class="p3-item-title">当前角色为研究员只读视图</text>
     <text class="p3-meta">六维质量抽检认领、异议影响分析与独立结案仅限督导或管理员账号操作。</text>
   </view>
 
-  <view wx:if="{{canSuperviseQuality && !loading}}" class="journal-slip quality-card">
+  <view wx:if="{{canSuperviseQuality && !loading && !needsLogin}}" class="journal-slip quality-card">
     <view class="quality-card__head">
       <text class="p3-item-title quality-card__titles">六维度抽检复核</text>
       <status-pill label="{{reviews.length}} 项" tone="success" />
@@ -185,7 +193,7 @@
   </view>
 
   <!-- ==================== 督导/管理员视角：异议影响分析（真实可控定级）与独立结案 ==================== -->
-  <view wx:if="{{canSuperviseQuality && !loading}}" class="journal-slip quality-card">
+  <view wx:if="{{canSuperviseQuality && !loading && !needsLogin}}" class="journal-slip quality-card">
     <view class="quality-card__head">
       <text class="p3-item-title quality-card__titles">影响分析与独立结案</text>
       <status-pill label="{{incidents.length}} 项" tone="success" />
@@ -284,5 +292,5 @@
     </view>
   </view>
 
-  <text wx:if="{{isReviewRole}}" class="journal-colophon">临时展示权限不能替代正式任务授权；同一人不可同时起草与最终复核。</text>
+  <text wx:if="{{isReviewRole && !needsLogin}}" class="journal-colophon">临时展示权限不能替代正式任务授权；同一人不可同时起草与最终复核。</text>
 </view>

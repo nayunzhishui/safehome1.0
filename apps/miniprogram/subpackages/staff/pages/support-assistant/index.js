@@ -15,6 +15,7 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     loading: true,
+    needsLogin: false,
     sending: false,
     enabled: false,
     consented: false,
@@ -27,7 +28,7 @@ Page({
     quickPrompts: QUICK_PROMPTS,
     eyebrow: "温柔整理小空间",
     title: "把眼前的事理一理",
-    subtitle: "结合已审核的养育练习与科普资料，帮你先找到一件能落地的温和第一步。",
+    subtitle: "",
     boundary: "这里的整理仅基于已审核的日常减压与亲子沟通资料，帮助理清思路，不能替代面诊评估、心理咨询或紧急安全帮助。",
   },
 
@@ -39,23 +40,39 @@ Page({
       focus,
       eyebrow: isRag ? "已审核资料速查" : "温柔整理小空间",
       title: isRag ? "从已审核资料里找思路" : "把眼前的事理一理",
-      subtitle: isRag
-        ? "先翻阅项目已审核的练习与科普卡片，再为你整理带出处的温和第一步。"
-        : "结合已审核的养育练习与科普资料，帮你先找到一件能落地的温和第一步。",
+      subtitle: "",
     });
     wx.setNavigationBarTitle({ title: isRag ? "资料整理助手" : "把眼前的事理一理" });
     if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true });
       const redirect = encodeURIComponent(`/subpackages/staff/pages/support-assistant/index?focus=${focus}`);
       wx.redirectTo({
         url: `/subpackages/tools/pages/login/index?redirect=${redirect}`,
       });
       return;
     }
+    this.setData({ needsLogin: false });
     this.loadStatus();
   },
 
   onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.loadStatus();
+    }
+  },
+
+  goLogin() {
+    const focus = this.data.focus === "rag" ? "rag" : "support";
+    const redirect = encodeURIComponent(`/subpackages/staff/pages/support-assistant/index?focus=${focus}`);
+    wx.navigateTo({
+      url: `/subpackages/tools/pages/login/index?redirect=${redirect}`,
+    });
   },
 
   async loadStatus() {
@@ -71,7 +88,7 @@ Page({
         eyebrow: simulated ? "体验整理演示" : this.data.eyebrow,
         subtitle: simulated
           ? "当前处于受控体验模式，仅结合本地已审核练习资料为你梳理参考步骤。"
-          : this.data.subtitle,
+          : "",
         boundary: participant.boundary_notice || this.data.boundary,
       });
     } catch (error) {

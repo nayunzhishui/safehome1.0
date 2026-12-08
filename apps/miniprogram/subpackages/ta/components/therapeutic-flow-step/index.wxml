@@ -1,7 +1,6 @@
 <view class="{{embedded ? 'taf-embedded' : 'p3-page taf-page'}}" role="{{embedded ? 'region' : 'main'}}" aria-label="{{title}}">
   <view class="taf-progress" aria-label="{{eyebrow || '协作评估手账'}}，第 {{stepNumber}} 步，共 {{stepTotal}} 步">
     <view class="journal-folio-bar">
-      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
       <text class="journal-folio-bar__text taf-folio-text">{{eyebrow || '协作评估手账'}} | 第 {{stepNumber}} 步 / 共 {{stepTotal}} 步</text>
     </view>
     <view class="taf-progress__joints" aria-hidden="true">
@@ -11,7 +10,9 @@
 
   <text class="p3-serif-title p3-serif-title--open taf-title" role="heading" aria-level="{{embedded ? 2 : 1}}">{{title}}</text>
 
-  <slot name="guide"></slot>
+  <block wx:if="{{stateKind !== 'login' && stateKind !== 'withdrawn' && stateKind !== 'expired'}}">
+    <slot name="guide"></slot>
+  </block>
 
   <page-state
     wx:if="{{loading}}"
@@ -20,11 +21,11 @@
   />
   <page-state
     wx:elif="{{stateKind}}"
-    kind="{{stateKind === 'withdrawn' || stateKind === 'expired' ? 'error' : stateKind}}"
+    kind="{{stateKind === 'withdrawn' || stateKind === 'expired' ? 'error' : stateKind === 'login' ? 'empty' : stateKind}}"
     title="{{stateTitle || ''}}"
     description="{{stateDescription || ''}}"
-    action-label="{{stateKind === 'error' || stateKind === 'offline' ? '重新读取' : ''}}"
-    action-aria-label="重新读取本步骤"
+    action-label="{{stateKind === 'login' ? '去登录' : (stateKind === 'error' || stateKind === 'offline' ? '重新读取' : '')}}"
+    action-aria-label="{{stateKind === 'login' ? '登录后继续本次协作' : '重新读取本步骤'}}"
     bindaction="handleRetry"
   />
 
@@ -32,7 +33,7 @@
     <text class="p3-notice__body">当前处于离线状态。内容会先保存在本机，联网后可再次同步。</text>
   </view>
 
-  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired'}}" class="journal-slip taf-card">
+  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired' && stateKind !== 'login'}}" class="journal-slip taf-card">
     <text wx:if="{{description}}" class="taf-description">{{description}}</text>
     <view wx:if="{{description}}" class="journal-slip__divider" aria-hidden="true"></view>
 
@@ -112,7 +113,6 @@
             <picker mode="date" value="{{actionPlan.plannedDate || ''}}" data-field="plannedDate" aria-label="选择计划日期" bindchange="handleActionInput">
               <view class="taf-select">
                 <text class="taf-select__value {{plannedDateText ? '' : 'taf-select__value--empty'}}">{{plannedDateText || '选择打算开始的日期'}}</text>
-                <p3-icon class="taf-select__icon" name="calendar" size="{{24}}" tone="field" />
               </view>
             </picker>
           </view>
@@ -185,7 +185,7 @@
 
   <slot name="feedback"></slot>
 
-  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired'}}" class="taf-actions">
+  <view wx:if="{{!loading && stateKind !== 'withdrawn' && stateKind !== 'expired' && stateKind !== 'login'}}" class="taf-actions">
     <button class="p3-btn p3-btn--secondary taf-actions__back" aria-label="返回上一步" bindtap="handleBack">上一步</button>
     <button
       class="p3-btn p3-btn--primary taf-actions__next"

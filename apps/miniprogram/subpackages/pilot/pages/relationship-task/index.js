@@ -1,5 +1,5 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-const { captureAuthSession, getAuthUser, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { captureAuthSession, getAuthUser, isCurrentAuthSession, isLoggedIn } = require("../../../../utils/authGuard");
 const { createPilotApi } = require("../../services/pilotApi");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
@@ -89,6 +89,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     roleBlocked: false,
     serviceReady: false,
+    needsLogin: false,
     enrollmentId: "",
     taskType: "relationship_drawing",
     isDrawing: true,
@@ -121,11 +122,12 @@ Page({
 
   async onLoad(options = {}) {
     this._entryOptions = options || {};
-    this.setData({ uiThemeClass: getUiThemeClass() });
+    const loggedIn = isLoggedIn();
+    this.setData({ uiThemeClass: getUiThemeClass(), needsLogin: !loggedIn });
     const user = getAuthUser();
     const showcase = await api.getShowcaseAccess().catch(() => ({ enabled: false }));
     if (!showcase.enabled && user && !ALLOWED_ROLES.includes(user.role)) {
-      this.setData({ roleBlocked: true, serviceReady: false });
+      this.setData({ roleBlocked: true, serviceReady: false, needsLogin: false });
       return;
     }
     this.setData({ roleBlocked: false });
@@ -167,6 +169,14 @@ Page({
   onShow() {
     this._hidden = false;
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ needsLogin: true, serviceReady: false });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      return this.onLoad(this._entryOptions || {});
+    }
     if (this._formSession && !isCurrentAuthSession(this._formSession)) {
       if (this.draftTimer) clearTimeout(this.draftTimer);
       this.draftTimer = null;

@@ -75,7 +75,6 @@
 
   <view wx:else class="journal-slip res-standalone-slip" role="region" aria-label="日常安稳与支持说明">
     <view class="journal-folio-bar">
-      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
       <text class="journal-folio-bar__text">日常安稳支持</text>
     </view>
     <text class="res-standalone-slip__body">在相对平稳的时候，也可以留意平时哪些人、哪些小事曾帮你慢下来；需要时随时可以回到支持性评估继续整理。</text>

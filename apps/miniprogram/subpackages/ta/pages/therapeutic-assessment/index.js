@@ -1,5 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
+const { isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { FLOW_STEPS, STEP_TITLES, entryUrl, formatDay, statusText, stepUrl } = require("../../utils/supportiveReview");
 const { getPageGuide, evaluateWritingAndBuildFeedback } = require("../../../../utils/companionGuides");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
@@ -55,6 +56,7 @@ Page({
   data: {
     activeMode: "self", // self | human
     loading: true,
+    needsLogin: false,
     saving: false,
     reviews: [],
     reviewsLoading: true,
@@ -111,8 +113,34 @@ Page({
 
   onShow() {
     this.syncUiTheme();
+    if (!isLoggedIn()) {
+      this.setData({
+        needsLogin: true,
+        loading: false,
+        reviewsLoading: false,
+        reviews: [],
+        activeReview: null,
+        selfPrimaryLabel: "开始自助整理",
+        cases: [],
+        activeCase: null,
+        evidenceItems: [],
+        evidenceSummary: null,
+        launchScreening: null,
+        errorMessage: "",
+      });
+      return;
+    }
+    this.setData({ needsLogin: false });
     this.loadReviews();
     this.loadCases();
+  },
+
+  goLogin() {
+    const tab = this.data.activeMode === "human" ? "?tab=human" : "";
+    requireLogin({
+      redirectUrl: `/subpackages/ta/pages/therapeutic-assessment/index${tab}`,
+      message: "请先登录后再查看支持性评估记录。",
+    });
   },
 
   onUnload() {

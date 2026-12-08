@@ -1,6 +1,5 @@
 <view class="p3-page ta-page {{uiThemeClass}}" role="main" aria-label="支持性评估">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">支持性评估手账</text>
   </view>
 
@@ -44,7 +43,6 @@
         <view class="journal-action-plate__copy">
           <text class="ta-self__kicker">写给自己的纸面整理</text>
           <text class="ta-self__title" role="heading" aria-level="1">给自己写一封回看信</text>
-          <text class="ta-self__subtitle">把反复耗神的问题放进纸面，结合一两份问卷慢慢理清，再挑一件低压力的小事试试。</text>
         </view>
         <journal-stamp text="自助整理" size="sm" tone="celadon" />
       </view>
@@ -78,9 +76,6 @@
     <!-- 2 分钟九宫格自查暖米色便笺入口 -->
     <view class="journal-slip ta-quick-entry">
       <button class="ta-quick-entry__btn" bindtap="openSelfCheckGrid" aria-label="打开 2 分钟九宫格自查，圈出最近最耗神的 1 到 2 个时刻">
-        <view class="ta-quick-entry__icon" aria-hidden="true">
-          <p3-icon name="compass" size="{{20}}" tone="primary" />
-        </view>
         <view class="ta-quick-entry__copy">
           <view class="ta-quick-entry__head">
             <text class="ta-quick-entry__title">2 分钟九宫格自查</text>
@@ -114,6 +109,15 @@
 
   <!-- ==================== 分段 2：真人协作 ==================== -->
   <block wx:else>
+    <page-state
+      wx:if="{{needsLogin}}"
+      kind="empty"
+      title="登录后查看真人协作"
+      description="登录后可查看真人协作开放状态，并管理你的协作记录与共享范围。"
+      action-label="去登录"
+      bind:action="goLogin"
+    />
+    <block wx:else>
     <view class="journal-slip ta-human" aria-label="真人协作">
       <view class="{{humanReviewOpen ? 'journal-action-plate ta-self__plate' : 'ta-human__head'}}">
         <view class="journal-action-plate__copy">
@@ -125,7 +129,6 @@
       </view>
       <status-pill wx:if="{{!humanReviewOpen}}" label="暂未开放" tone="neutral" />
       <block wx:else>
-        <text class="p3-meta">温和真人核对，不贴标签，随时可暂停或撤回</text>
         <button class="p3-btn p3-btn--primary" bindtap="onHumanPrimary">{{activeCase ? (activeCase.latestFeedback ? '去核对收到的反馈' : '继续这次协作') : '按步骤开始协作'}}</button>
         <button wx:if="{{activeCase}}" class="p3-btn p3-btn--quiet" bindtap="startParticipantFlow">新起一个议题</button>
       </block>
@@ -198,7 +201,7 @@
     </view>
 
     <view wx:if="{{activeCase && activeCase.latestFeedback}}" class="journal-slip ta-card-panel">
-      <p3-section-header title="顺手记下一小步" subtitle="收到反馈后，只挑一件低负担的小事试试。" />
+      <p3-section-header title="顺手记下一小步" />
       <textarea class="journal-ruled-surface ta-ruled-input ta-short-input" aria-label="愿意尝试的小行动" placeholder-class="p3-field__placeholder" maxlength="500" value="{{actionText}}" bindinput="onActionInput" placeholder="写下低压力、随时可停下的一小步"></textarea>
       <button class="p3-btn p3-btn--secondary" loading="{{saving}}" disabled="{{saving}}" bindtap="chooseAction">记录下一小步</button>
     </view>
@@ -283,6 +286,7 @@
         </view>
       </block>
     </view>
+    </block>
   </block>
 
   <view class="ta-footer">

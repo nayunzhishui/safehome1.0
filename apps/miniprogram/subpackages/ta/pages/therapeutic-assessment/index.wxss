@@ -138,18 +138,6 @@
   text-align: left;
 }
 
-.ta-quick-entry__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 20rpx;
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  background: var(--p3-journal-celadon-card);
-}
-
 .ta-quick-entry__copy {
   flex: 1 0 0;
   min-width: 0;
@@ -460,7 +448,8 @@
   align-self: flex-start;
   width: auto;
   min-height: 88rpx;
-  padding: 12rpx 0;
+  padding: 12rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
   color: var(--p3-risk-ink);
   font-size: 26rpx;
   line-height: 40rpx;

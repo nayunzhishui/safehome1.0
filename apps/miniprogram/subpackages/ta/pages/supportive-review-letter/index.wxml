@@ -1,10 +1,18 @@
 <view class="p3-page {{isHighRisk || safetyOnly ? 'p3-crisis-pure' : ''}} sl-page {{uiThemeClass}}" role="main" aria-label="回看信">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">{{safetyOnly || isHighRisk ? '安全支持说明' : '给自己的回看信'}}</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理回看信" />
+  <page-state
+    wx:elif="{{needsLogin}}"
+    kind="empty"
+    title="登录后查看回看信"
+    description="登录你的账号后，即可查看并核对这封回看信。"
+    action-label="去登录"
+    action-aria-label="登录后查看回看信"
+    bindaction="goLogin"
+  />
   <page-state
     wx:elif="{{loadError}}"
     kind="error"

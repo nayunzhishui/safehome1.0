@@ -1,6 +1,5 @@
 <view class="p3-page course-detail-page {{uiThemeClass}}" role="main" aria-label="课程详情">
   <view class="journal-folio-bar" aria-label="课程手账">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">课程手账</text>
   </view>
 

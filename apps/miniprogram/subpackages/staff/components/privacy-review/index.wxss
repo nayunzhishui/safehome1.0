@@ -35,7 +35,8 @@
 .privacy-review__back {
   width: auto;
   min-height: 88rpx;
-  padding: 0 8rpx;
+  padding: 0 18rpx;
+  border-radius: var(--p3-radius-capsule);
   display: inline-flex;
   align-items: center;
   color: var(--p3-primary);

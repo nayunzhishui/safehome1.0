@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createStaffApi } = require("../../services/staffApi");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { buildErrorDiagnostic, copyErrorDiagnostic } = require("../../../../utils/errorDiagnostics");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
@@ -621,6 +621,7 @@ Page({
     adminOrdersError: "",
     commerceDisabled: true,
     refundingOrderId: "",
+    needsLogin: false,
   },
 
   async onLoad() {
@@ -629,8 +630,10 @@ Page({
       redirectUrl: "/subpackages/staff/pages/researcher-dashboard/index",
       message: "请先登录具名研究者、督导或管理员账号。",
     })) {
+      this.setData({ loading: false, needsLogin: true, errorMessage: "" });
       return;
     }
+    this.setData({ needsLogin: false });
     const user = getAuthUser();
     const [showcase, capabilityScope] = await Promise.all([
       api.getShowcaseAccess().catch(() => ({ enabled: false })),
@@ -662,6 +665,21 @@ Page({
 
   onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, errorMessage: "" });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false, loading: true });
+      this.onLoad();
+    }
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: "/subpackages/staff/pages/researcher-dashboard/index",
+      message: "请先登录具名研究者、督导或管理员账号。",
+    });
   },
 
   onUnload() {

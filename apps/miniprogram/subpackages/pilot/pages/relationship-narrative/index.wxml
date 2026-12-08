@@ -1,10 +1,18 @@
 <view class="p3-page narrative-page {{uiThemeClass}}" role="main" aria-label="关系探索手记">
   <view class="journal-folio-bar" aria-label="关系探索手记">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">关系探索手记</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取关系探索手记" />
+
+  <page-state
+    wx:elif="{{needsLogin}}"
+    kind="empty"
+    title="登录后查看关系探索手记"
+    description="登录后可查看你的关系探索手记与阶段陪伴留言。"
+    action-label="去登录"
+    bind:action="goLogin"
+  />
 
   <view wx:elif="{{roleBlocked}}" class="journal-slip narrative-gate" role="region" aria-label="试点访问范围说明">
     <text class="narrative-gate__kicker">试点范围说明</text>

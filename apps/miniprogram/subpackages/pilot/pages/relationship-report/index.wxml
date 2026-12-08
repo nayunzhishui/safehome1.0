@@ -1,10 +1,18 @@
 <view class="p3-page report-page {{uiThemeClass}}" role="main" aria-label="关系阶段性报告">
   <view class="journal-folio-bar" aria-label="阶段性观察报告">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">阶段性观察报告</text>
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在整理阶段性报告" description="报告、人工确认和你的核对会分开呈现。" />
+
+  <page-state
+    wx:elif="{{needsLogin}}"
+    kind="empty"
+    title="登录后查看阶段性报告"
+    description="登录后可查看你的关系阶段性观察报告与共同核对记录。"
+    action-label="去登录"
+    bind:action="goLogin"
+  />
 
   <view wx:elif="{{roleBlocked}}" class="journal-slip report-paper--padded report-gate" role="region" aria-label="试点访问范围说明">
     <text class="report-gate__kicker">试点范围说明</text>
@@ -30,7 +38,6 @@
         <text class="report-body">研究者完成核对并发送后，你会在消息列表收到提醒。当前不会展示画像、解释或机制假设。</text>
       </view>
       <view class="p3-boundary">
-        <view class="p3-boundary__rule" aria-hidden="true"></view>
         <text class="p3-boundary__title">边界说明</text>
         <text class="p3-meta">{{report.boundary_notice}}</text>
       </view>
@@ -130,7 +137,6 @@
 
       <view class="report-export">
         <view class="p3-boundary">
-          <view class="p3-boundary__rule" aria-hidden="true"></view>
           <text class="p3-boundary__title">边界说明</text>
           <text class="p3-meta">{{report.boundary_notice}}</text>
         </view>

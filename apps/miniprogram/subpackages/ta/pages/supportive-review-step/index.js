@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 const {
@@ -64,6 +64,7 @@ Page({
     stepNumber: 1,
     stepTotal: FLOW_STEPS.length,
     loading: true,
+    needsLogin: false,
     saving: false,
     roleBlocked: false,
     roleBoundaryMessage: "自助整理流程面向家长与学生参与账号开放；研究者与督导可在「支持性评估」总页查看流程与质量监督。",
@@ -122,6 +123,7 @@ Page({
 
   onLoad(options = {}) {
     this.syncUiTheme();
+    this._entryOptions = options || {};
     const step = String(options.step || "question");
     const reviewId = decodeURIComponent(options.id || "");
     this.setData({
@@ -134,9 +136,10 @@ Page({
       primaryLabel: step === "experiment" ? "记下这个实验" : step === "followup" ? "保存回看" : "保存，下一步",
     });
     if (!requireLogin({ redirectUrl: stepUrl(reviewId, step), message: "请先登录后再开始自助整理。" })) {
-      this.setData({ loading: false, loadError: "需要先登录。" });
+      this.setData({ loading: false, needsLogin: true, loadError: "" });
       return;
     }
+    this.setData({ needsLogin: false });
     const user = getAuthUser();
     if (user && user.role && !["parent", "student"].includes(user.role)) {
       this.setData({ loading: false, roleBlocked: true, loadError: "", errorMessage: "" });
@@ -154,7 +157,23 @@ Page({
 
   onShow() {
     this.syncUiTheme();
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, loadError: "" });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+      return;
+    }
     if (this.loadedOnce && this.data.step === "scales" && !this.data.loading) this.loadScales();
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: stepUrl(this.data.reviewId, this.data.step),
+      message: "请先登录后再开始自助整理。",
+    });
   },
 
   onHide() {

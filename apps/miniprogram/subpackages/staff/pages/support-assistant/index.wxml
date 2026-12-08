@@ -1,18 +1,26 @@
 <view class="p3-page assistant-page {{uiThemeClass}}" role="main" aria-label="把眼前的事理一理">
   <view class="journal-folio-bar" aria-label="{{eyebrow}}">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">{{eyebrow}}</text>
   </view>
 
   <view class="assistant-head">
     <text class="p3-serif-title" role="heading" aria-level="1">{{title}}</text>
-    <text class="assistant-head__summary">{{subtitle}}</text>
+    <text wx:if="{{subtitle}}" class="assistant-head__summary">{{subtitle}}</text>
   </view>
 
   <page-state
     wx:if="{{loading}}"
     kind="loading"
     title="正在准备整理空间"
+  />
+
+  <page-state
+    wx:elif="{{needsLogin}}"
+    kind="empty"
+    title="登录后使用支持性整理"
+    description="登录后可查看当前开放状态与个人整理记录。"
+    action-label="去登录"
+    bind:action="goLogin"
   />
 
   <page-state
@@ -79,9 +87,6 @@
     </block>
 
     <button class="assistant-human-exit" bindtap="openSupervision" aria-label="想请真人支持老师看看">
-      <view class="assistant-human-exit__icon" aria-hidden="true">
-        <p3-icon name="message" size="{{20}}" tone="primary" />
-      </view>
       <view class="assistant-human-exit__copy">
         <text class="assistant-human-exit__title">想请真人支持老师看看</text>
         <text class="p3-meta">如果更希望由项目支持老师一起看具体记录，可随时转入人工支持</text>

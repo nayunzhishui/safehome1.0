@@ -13,13 +13,6 @@
   gap: var(--p3-tight);
 }
 
-.course-intro__desc {
-  display: block;
-  color: var(--p3-muted);
-  font-size: 30rpx;
-  line-height: 52rpx;
-}
-
 .course-focus {
   flex-direction: column;
   align-items: stretch;

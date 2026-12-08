@@ -57,18 +57,10 @@
 .letter-shell__foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16rpx;
   padding-top: 16rpx;
   border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
-}
-
-.letter-shell__caption {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 38rpx;
 }
 
 .letter-copy-btn {

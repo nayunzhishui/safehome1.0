@@ -175,6 +175,7 @@
   flex: 1 0 0;
   min-width: 0;
   min-height: var(--safe-touch, 88rpx);
+  border-radius: var(--p3-radius-capsule);
   color: var(--p3-ink);
   font-size: 28rpx;
   line-height: 44rpx;

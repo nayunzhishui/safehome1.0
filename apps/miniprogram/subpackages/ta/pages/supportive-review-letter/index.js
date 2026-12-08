@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
-const { requireLogin } = require("../../../../utils/authGuard");
+const { isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { backToHub, stepUrl } = require("../../utils/supportiveReview");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
@@ -37,6 +37,7 @@ function decorate(sections, checks) {
 Page({
   data: {
     loading: true,
+    needsLogin: false,
     loadError: "",
     saving: false,
     errorMessage: "",
@@ -72,12 +73,14 @@ Page({
 
   onLoad(options = {}) {
     this.syncUiTheme();
+    this._entryOptions = options || {};
     const reviewId = decodeURIComponent(options.id || "");
     this.setData({ reviewId });
     if (!requireLogin({ redirectUrl: stepUrl(reviewId, "letter"), message: "请先登录后再查看回看信。" })) {
-      this.setData({ loading: false, loadError: "需要先登录。" });
+      this.setData({ loading: false, needsLogin: true, loadError: "" });
       return;
     }
+    this.setData({ needsLogin: false });
     this.draftController = createResilientForm({
       storageKey: `safehome:resilientDraft:supportive:${reviewId}:letter`,
       fields: ["draftChecks"],
@@ -89,6 +92,21 @@ Page({
 
   onShow() {
     this.syncUiTheme();
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, loadError: "" });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: stepUrl(this.data.reviewId, "letter"),
+      message: "请先登录后再查看回看信。",
+    });
   },
 
   onHide() {

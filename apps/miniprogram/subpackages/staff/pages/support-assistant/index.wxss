@@ -66,18 +66,6 @@
   text-align: left;
 }
 
-.assistant-human-exit__icon {
-  flex: 0 0 auto;
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-celadon-card);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .assistant-human-exit__copy {
   flex: 1 0 0;
   min-width: 0;

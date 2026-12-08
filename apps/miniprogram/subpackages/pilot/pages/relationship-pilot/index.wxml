@@ -1,6 +1,5 @@
 <view class="p3-page pilot-page {{uiThemeClass}}" role="main" aria-label="关系探索试点">
   <view class="journal-folio-bar" aria-label="关系探索试点">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">关系探索试点</text>
   </view>
 
@@ -9,6 +8,15 @@
   </view>
 
   <page-state wx:if="{{loading}}" kind="loading" title="正在读取你的探索进度" />
+
+  <page-state
+    wx:elif="{{needsLogin}}"
+    kind="empty"
+    title="登录后查看关系探索试点"
+    description="关系探索试点面向受邀学生试点账号开放，登录后可查看参与状态与五阶段路径。"
+    action-label="去登录"
+    bind:action="goLogin"
+  />
 
   <view wx:elif="{{roleBlocked}}" class="journal-slip pilot-card" role="region" aria-label="试点访问范围说明">
     <view class="pilot-card__head">

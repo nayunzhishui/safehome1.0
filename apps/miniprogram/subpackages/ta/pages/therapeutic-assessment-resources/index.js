@@ -61,6 +61,10 @@ Page({
   },
 
   onShow() {
+    if (!this.data.standaloneMode) {
+      baseConfig.onShow.call(this);
+      return;
+    }
     this.syncUiTheme();
   },
 

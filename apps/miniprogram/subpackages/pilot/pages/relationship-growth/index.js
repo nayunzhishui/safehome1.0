@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createPilotApi } = require("../../services/pilotApi");
-const { getAuthUser, requireLogin } = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { reportStatusLabel } = require("../../../../utils/relationshipStatus.generated");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
@@ -178,6 +178,7 @@ Page({
     enrollmentId: "",
     canRecord: false,
     loading: true,
+    needsLogin: false,
     roleBlocked: false,
     savingWeekly: false,
     savingEvent: false,
@@ -249,6 +250,13 @@ Page({
       saveStatus: restored ? restored.saveStatus : "尚未填写",
       draftRestored: Boolean(restored),
     });
+    if (!isLoggedIn()) {
+      const redirectUrl = enrollmentId
+        ? `/subpackages/pilot/pages/relationship-growth/index?detail=1&enrollment_id=${encodeURIComponent(enrollmentId)}`
+        : "/subpackages/pilot/pages/relationship-growth/index?detail=1";
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, growth: null, errorMessage: "" });
+      requireLogin({ redirectUrl });
+    }
   },
 
   onHide() {
@@ -266,17 +274,24 @@ Page({
 
   async onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, roleBlocked: false, growth: null, errorMessage: "" });
+      return;
+    }
+    const user = getAuthUser();
+    if (!user || !ALLOWED_ROLES.includes(user.role)) {
+      this.setData({ loading: false, needsLogin: false, roleBlocked: true, growth: null, errorMessage: "" });
+      return;
+    }
+    this.setData({ needsLogin: false, roleBlocked: false });
+    return this.loadGrowth();
+  },
+
+  goLogin() {
     const redirectUrl = this.data.enrollmentId
       ? `/subpackages/pilot/pages/relationship-growth/index?detail=1&enrollment_id=${encodeURIComponent(this.data.enrollmentId)}`
       : "/subpackages/pilot/pages/relationship-growth/index?detail=1";
-    if (!requireLogin({ redirectUrl })) return;
-    const user = getAuthUser();
-    if (!user || !ALLOWED_ROLES.includes(user.role)) {
-      this.setData({ loading: false, roleBlocked: true, growth: null, errorMessage: "" });
-      return;
-    }
-    this.setData({ roleBlocked: false });
-    return this.loadGrowth();
+    requireLogin({ redirectUrl });
   },
 
   async loadGrowth() {

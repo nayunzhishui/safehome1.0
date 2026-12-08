@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
-const { requireLogin } = require("../../../../utils/authGuard");
+const { isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 
 const api = createTaApi();
@@ -28,6 +28,7 @@ Page({
     note: "",
     followupKind: "O",
     loading: true,
+    needsLogin: false,
     saving: false,
     error: "",
     submitError: "",
@@ -51,21 +52,38 @@ Page({
 
   onLoad(options = {}) {
     this.syncUiTheme();
+    this._entryOptions = options || {};
     const caseId = decodeURIComponent(options.caseId || "");
     const actionId = decodeURIComponent(options.actionId || "");
+    this.setData({ caseId, actionId });
     if (!requireLogin({
       redirectUrl: `/subpackages/ta/pages/therapeutic-assessment-action-followup/index?caseId=${encodeURIComponent(caseId)}&actionId=${encodeURIComponent(actionId)}`,
       message: "请先登录后再回看这次小行动。",
     })) {
-      this.setData({ loading: false });
+      this.setData({ loading: false, needsLogin: true, error: "" });
       return;
     }
-    this.setData({ caseId, actionId });
+    this.setData({ needsLogin: false });
     this.load();
   },
 
   onShow() {
     this.syncUiTheme();
+    if (!isLoggedIn()) {
+      this.setData({ loading: false, needsLogin: true, error: "" });
+      return;
+    }
+    if (this.data.needsLogin) {
+      this.setData({ needsLogin: false });
+      this.onLoad(this._entryOptions || {});
+    }
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: `/subpackages/ta/pages/therapeutic-assessment-action-followup/index?caseId=${encodeURIComponent(this.data.caseId)}&actionId=${encodeURIComponent(this.data.actionId)}`,
+      message: "请先登录后再回看这次小行动。",
+    });
   },
 
   onUnload() {

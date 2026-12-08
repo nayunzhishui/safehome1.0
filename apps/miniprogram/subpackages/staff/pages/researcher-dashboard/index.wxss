@@ -59,7 +59,8 @@
   flex: 0 0 auto;
   width: auto;
   min-height: 88rpx;
-  padding: 0 8rpx;
+  padding: 0 18rpx;
+  border-radius: var(--p3-radius-capsule);
   display: inline-flex;
   align-items: center;
   color: var(--p3-primary);
@@ -126,7 +127,8 @@
 .rd-back-btn {
   width: auto;
   min-height: 88rpx;
-  padding: 0 8rpx;
+  padding: 0 18rpx;
+  border-radius: var(--p3-radius-capsule);
   display: inline-flex;
   align-items: center;
   color: var(--p3-primary);
@@ -289,7 +291,7 @@
   font-size: 26rpx;
 }
 
-/* 快捷联动入口行（基于 p3-icon，零旧几何图标） */
+/* 快捷联动入口行：纯净文字标题 + 右侧轻量 chevron-right */
 .rd-quick-row {
   display: flex;
   align-items: center;
@@ -299,18 +301,6 @@
   min-height: 104rpx;
   padding: 24rpx 0;
   text-align: left;
-}
-
-.rd-quick-row__icon {
-  flex: 0 0 auto;
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: var(--p3-radius-control);
-  background: var(--p3-celadon-tint);
-  border: 1rpx solid var(--p3-celadon-ring);
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .rd-quick-row__copy {
@@ -486,8 +476,8 @@
   align-items: center;
   justify-content: center;
   min-height: 88rpx;
-  padding: 0 24rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
   border: 1rpx solid var(--p3-journal-rule);
   color: var(--p3-muted);
@@ -732,7 +722,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8rpx;
   padding: 8rpx;
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
   border: 1rpx solid var(--p3-journal-rule);
   box-shadow: var(--p3-shadow-soft);
@@ -744,7 +734,7 @@
   justify-content: center;
   min-height: 88rpx;
   padding: 0 8rpx;
-  border-radius: 12rpx;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-muted);
   font-size: 26rpx;
