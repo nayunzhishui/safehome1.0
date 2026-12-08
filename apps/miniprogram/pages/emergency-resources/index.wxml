@@ -49,7 +49,6 @@
   <button class="p3-btn p3-btn--secondary" bindtap="goGuide">查看紧急安全指引</button>
 
   <view class="p3-boundary">
-    <view class="p3-boundary__rule" aria-hidden="true"></view>
     <text class="resources-disclaimer">{{disclaimer}}</text>
   </view>
 </view>

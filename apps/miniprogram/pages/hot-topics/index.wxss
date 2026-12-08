@@ -7,47 +7,44 @@
   padding-bottom: calc(64rpx + env(safe-area-inset-bottom));
 }
 
-/* 顶部底线式分栏：松动完美 / 常见疑问 / 陪伴故事 / 说法速查 */
+/* 顶部胶囊分段切换：松动完美 / 常见疑问 / 陪伴故事 / 说法速查 */
 .topic-tabs {
   display: flex;
-  align-items: stretch;
-  gap: 28rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
+  align-items: center;
+  gap: 8rpx;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-sheet);
+  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .topic-tab {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: auto;
   min-height: 88rpx;
-  padding: 12rpx 4rpx 20rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-journal-ink-soft);
-  font-size: 30rpx;
-  line-height: 44rpx;
+  font-size: 28rpx;
+  line-height: 40rpx;
+  white-space: nowrap;
 }
 
 .topic-tab--active {
-  color: var(--p3-ink);
-  font-family: var(--p3-journal-serif);
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
   font-weight: 500;
 }
 
 .topic-tab__label {
-  letter-spacing: 1rpx;
-}
-
-.topic-tab__bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1rpx;
-  height: 4rpx;
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-primary);
+  letter-spacing: 0.5rpx;
 }
 
 /* 知识卡关键词搜索栏 */
@@ -78,9 +75,9 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 88rpx;
-  padding: 0 24rpx;
+  padding: 0 28rpx;
   border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
 }
 
@@ -98,9 +95,11 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 12rpx;
+  padding: 0 18rpx;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
@@ -348,8 +347,7 @@
 }
 
 .reader-title-block {
-  padding-bottom: 18rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
+  padding-bottom: 0;
 }
 
 .topic-sheet__title,
@@ -500,7 +498,8 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 12rpx;
+  padding: 0 18rpx;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-primary);
   font-size: 28rpx;
@@ -520,7 +519,7 @@
   display: flex;
   gap: 8rpx;
   padding: 8rpx;
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-paper);
   border: 1rpx solid var(--p3-journal-rule);
 }
@@ -634,9 +633,9 @@
   width: 100%;
   min-height: 112rpx;
   margin: 0;
-  padding: 20rpx 24rpx;
+  padding: 20rpx 32rpx;
   border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-journal-sheet);
   text-align: left;
 }
@@ -975,7 +974,8 @@
   width: 100%;
   min-height: 88rpx;
   margin: 0;
-  padding: 12rpx 0;
+  padding: 12rpx 8rpx;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-primary);
   font-size: 30rpx;
@@ -1019,9 +1019,9 @@
   width: 100%;
   min-height: 88rpx;
   margin: 0;
-  padding: 20rpx 24rpx;
+  padding: 20rpx 30rpx;
   border: 2rpx solid var(--p3-hairline);
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-capsule);
   background: var(--p3-surface);
   color: var(--p3-ink);
   font-size: 28rpx;
@@ -1050,9 +1050,10 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 8rpx;
+  padding: 0 18rpx;
   display: inline-flex;
   align-items: center;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-warm-ink);
   font-size: 26rpx;
@@ -1084,8 +1085,7 @@
 .phrase-group-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8rpx 24rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
+  gap: 12rpx;
 }
 
 .phrase-group-chip {
@@ -1095,18 +1095,20 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 4rpx;
-  border-radius: 0;
-  background: transparent;
+  padding: 0 26rpx;
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-paper);
   color: var(--p3-journal-ink-soft);
   font-size: 28rpx;
   line-height: 40rpx;
 }
 
 .phrase-group-chip--active {
+  border-color: var(--p3-primary);
+  background: var(--p3-journal-celadon-card);
   color: var(--p3-primary);
   font-weight: 500;
-  border-bottom: 4rpx solid var(--p3-primary);
 }
 
 .phrase-item {
@@ -1141,8 +1143,10 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 8rpx;
-  background: transparent;
+  padding: 0 24rpx;
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-paper);
   color: var(--p3-primary);
   font-size: 26rpx;
   font-weight: 500;
@@ -1160,10 +1164,10 @@
   width: 100%;
   min-height: 88rpx;
   margin: 0;
-  padding: 0;
-  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
-  border-radius: 0;
-  background: transparent;
+  padding: 0 24rpx;
+  border: 1rpx solid var(--p3-journal-rule);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-paper);
   color: var(--p3-primary);
   font-size: 28rpx;
   font-weight: 500;
@@ -1227,8 +1231,6 @@
 .pp-header__title-wrap {
   position: relative;
   z-index: 1;
-  padding-bottom: 16rpx;
-  border-bottom: 1rpx solid var(--p3-journal-rule);
 }
 
 .pp-header__desc {
@@ -1276,8 +1278,8 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 24rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 0 26rpx;
+  border-radius: var(--p3-radius-capsule);
   border: 1rpx solid var(--p3-journal-rule);
   background: var(--p3-journal-sheet);
   color: var(--p3-journal-ink-soft);
@@ -1303,11 +1305,12 @@
 .reader-back-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 24rpx;
-  border-radius: var(--p3-radius-control);
+  padding: 0 28rpx;
+  border-radius: var(--p3-radius-capsule);
   border: 1rpx solid var(--p3-journal-rule);
   background: var(--p3-journal-sheet);
   color: var(--p3-primary);
@@ -1411,18 +1414,6 @@
   gap: 20rpx;
   width: 100%;
   padding: 24rpx 0;
-}
-
-.pp-list-row__badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  background: var(--p3-journal-celadon-card);
 }
 
 .pp-list-row__copy {

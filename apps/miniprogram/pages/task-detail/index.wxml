@@ -4,7 +4,7 @@
 </view>
 <view wx:else class="p3-page task-page {{uiThemeClass}}" role="main" aria-label="训练任务详情">
   <view class="journal-slip task-overview">
-    <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">陪伴练习 | {{task.duration}}</text></view>
+    <view class="journal-folio-bar"><text class="journal-folio-bar__text">陪伴练习 | {{task.duration}}</text></view>
     <view class="task-overview__hero">
       <view class="task-overview__head">
         <text class="p3-action-title task-overview__title" role="heading" aria-level="1">{{task.title}}</text>
@@ -47,7 +47,7 @@
     </view>
   </view>
   <view wx:if="{{task.hotPhrase || task.calmPhrase || task.scripts.length || task.planB}}" class="task-section">
-    <p3-section-header title="可以直接这样说" subtitle="点右上角复制，拿来就能说" />
+    <p3-section-header title="可以直接这样说" />
     <view wx:if="{{task.hotPhrase || task.calmPhrase}}" class="journal-slip task-compare-slip">
       <view wx:if="{{task.hotPhrase}}" class="task-speech-row">
         <view class="task-speech__head"><view class="task-speech__badge-group"><text class="journal-pill journal-pill--clay">高热止损</text><text class="task-speech__label task-speech__label--hot">火气上来时先说</text></view><button class="task-speech__copy" data-text="{{task.hotPhrase}}" bindtap="copyPhrase">复制</button></view>
@@ -76,7 +76,7 @@
 
   <!-- 练习后记录（自动携带今日感受 + 情绪强度进入打卡页，彻底打通 P0 闭环） -->
   <view class="task-section">
-    <p3-section-header title="练习后记录" subtitle="写完点下方按钮，自动带入打卡页" />
+    <p3-section-header title="练习后记录" />
     <view class="journal-slip task-record-card">
       <block wx:if="{{serviceReady}}">
         <view class="p3-field">
@@ -90,7 +90,6 @@
             placeholder="例如：我先停了一下，说话比刚才慢了一点。"
             bindinput="onReflectionInput"
           />
-          <text class="p3-field__hint">填写后点“去填写打卡”，会自动带入你的感受与情绪强度，不用重写。</text>
         </view>
         <view class="task-intensity">
           <text class="task-intensity__label">当前情绪强度 {{emotionLevel}} / 10</text>
@@ -100,7 +99,6 @@
       <view wx:else class="task-consent">
         <text class="p3-field__label">今日感受</text>
         <button class="p3-btn p3-btn--secondary" bindtap="beginReflection">阅读知情说明后记录感受</button>
-        <text class="p3-field__hint">确认知情说明后即可在此写下感受，点击打卡会自动预填到打卡页。</text>
       </view>
       <page-state wx:if="{{serviceEntryError}}" kind="error" title="{{serviceEntryError}}" action-label="返回首页阅读隐私说明" bind:action="returnToPrivacyHome" />
     </view>

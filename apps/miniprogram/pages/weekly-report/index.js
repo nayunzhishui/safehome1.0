@@ -151,6 +151,13 @@ Page({
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     activeTab: "weekly", // weekly | deep
     loading: true,
+    needsLogin: false,
+    isWeekEmpty: false,
+    hasThermometerData: false,
+    hasTrainingData: false,
+    hasPerCardEffectiveness: false,
+    nextWeekSuggestionText: "",
+    hasNextWeekCard: false,
     errorMessage: "",
     report: null,
     baseline: null,
@@ -205,10 +212,10 @@ Page({
       redirectUrl: startTab === "deep" ? "/pages/weekly-report/index?tab=pattern" : "/pages/weekly-report/index",
       message: "请先登录后再查看周度复盘与模式图谱。",
     })) {
-      this.setData({ loading: false });
+      this.setData({ activeTab: startTab, loading: false, needsLogin: true, report: null });
       return;
     }
-    this.setData({ activeTab: startTab, historySnapshots: readSavedSnapshots() });
+    this.setData({ activeTab: startTab, needsLogin: false, historySnapshots: readSavedSnapshots() });
     this.loadReport();
     if (startTab === "deep") {
       this.loadDeepTab();
@@ -234,10 +241,16 @@ Page({
       recommendedCardsText: "", recommendedCardItems: [], hasProfileClues: false, hasAssessments: false,
       emptyNotesText: "", trendPoints: [], thermometerDetailText: "", trainingEffectivenessText: "", rangeText: "",
       statCells: [], primaryStatCells: [], secondaryStatCells: [], commonRows: [], progressSummary: null,
+      isWeekEmpty: false, hasThermometerData: false, hasTrainingData: false, hasPerCardEffectiveness: false,
+      nextWeekSuggestionText: "", hasNextWeekCard: false,
       deepReport: null, deepPreview: null, historySnapshots: readSavedSnapshots(),
       generatingDeep: false, deepLoading: false, paywallShow: false, paywallSkus: [],
     });
-    if (!requireLogin({ redirectUrl: this.data.activeTab === "deep" ? "/pages/weekly-report/index?tab=pattern" : "/pages/weekly-report/index" })) return;
+    if (!requireLogin({ redirectUrl: this.data.activeTab === "deep" ? "/pages/weekly-report/index?tab=pattern" : "/pages/weekly-report/index" })) {
+      this.setData({ loading: false, needsLogin: true });
+      return;
+    }
+    this.setData({ needsLogin: false });
     this.loadReport();
     if (this.data.activeTab === "deep") this.loadDeepTab();
   },
@@ -248,14 +261,14 @@ Page({
     this.setData({ activeTab: tab }, () => {
       if (tab === "weekly") this.drawWeeklyTrendCanvas();
     });
-    if (tab === "deep" && !this.data.deepPreview && !this.data.deepReport && !this.data.deepLoading) {
+    if (tab === "deep" && !this.data.needsLogin && !this.data.deepPreview && !this.data.deepReport && !this.data.deepLoading) {
       this.loadDeepTab();
     }
   },
 
   async loadReport() {
     const session = captureAuthSession();
-    this.setData({ loading: true, errorMessage: "" });
+    this.setData({ loading: true, errorMessage: "", needsLogin: false });
 
     try {
       const [report, progress, baseline, peerCounts, trendRes, resultsRes] = await Promise.all([
@@ -335,17 +348,52 @@ Page({
         ? `本周暂无${emptyParts.join("与")}，不影响你继续按自己的节奏记录与练习。`
         : "";
 
+      const thermoCount = Number(
+        (report.thermometer_trend && report.thermometer_trend.record_count)
+        || (report.thermometer_summary && report.thermometer_summary.count)
+        || 0,
+      );
+      const assessmentCount = Number(
+        (report.assessment_trend && report.assessment_trend.assessment_count)
+        || (report.assessment_summary && report.assessment_summary.count)
+        || 0,
+      );
       const primaryStatCells = [
-        { label: "温度记录", value: String(report.thermometer_trend ? report.thermometer_trend.record_count || 0 : 0) },
-        { label: "测评记录", value: String(report.assessment_trend ? report.assessment_trend.assessment_count || 0 : 0) },
-        { label: "练习尝试", value: completedCards.length ? `${completedCards.length} 项` : "待记" },
+        { label: "温度记录", value: String(thermoCount) },
+        { label: "测评记录", value: String(assessmentCount) },
+        { label: "练习尝试", value: String(completedCards.length) },
       ];
       const secondaryStatCells = [
         { label: "常见场景", value: `${frequentScenes.length} 类` },
         { label: "常见情绪", value: `${frequentEmotions.length} 类` },
         { label: "互动线索", value: `${commonPatterns.length} 条` },
       ];
+      const commonRows = [
+        ...frequentScenes.map((item, index) => ({ ...item, kind: "场景", key: `scene-${index}` })),
+        ...frequentEmotions.map((item, index) => ({ ...item, kind: "情绪", key: `emotion-${index}` })),
+        ...commonPatterns.map((item, index) => ({ ...item, kind: "线索", key: `pattern-${index}` })),
+      ];
       const trendPoints = trendRes ? buildTrendPoints("7d", trendRes) : [];
+      const completedCardsText = completedCards.map((item) => userLabel(item, "已完成一项练习")).join("、");
+      const perCardEff = report.training_effectiveness_summary && Array.isArray(report.training_effectiveness_summary.per_card_effectiveness)
+        ? report.training_effectiveness_summary.per_card_effectiveness
+        : [];
+      const hasPerCardEffectiveness = perCardEff.length > 0;
+      const hasThermometerData = Boolean(trendPoints.length > 0 || thermoCount > 0);
+      const hasTrainingData = Boolean(completedCardsText || practicePairs.length > 0 || hasPerCardEffectiveness);
+      const nextWeekSuggestionText = String((report && report.next_week_suggestion) || "").trim();
+      const hasNextWeekCard = Boolean(nextWeekSuggestionText || (report && report.next_week_support));
+      const isWeekEmpty = (
+        thermoCount === 0
+        && assessmentCount === 0
+        && completedCards.length === 0
+        && topMoments.length === 0
+        && commonRows.length === 0
+        && practicePairs.length === 0
+        && !hasAssessments
+        && !hasProfileClues
+        && !report.next_week_support
+      );
 
       this.setData({
         report,
@@ -362,13 +410,9 @@ Page({
         statCells: [...primaryStatCells, ...secondaryStatCells],
         primaryStatCells,
         secondaryStatCells,
-        commonRows: [
-          ...frequentScenes.map((item, index) => ({ ...item, kind: "场景", key: `scene-${index}` })),
-          ...frequentEmotions.map((item, index) => ({ ...item, kind: "情绪", key: `emotion-${index}` })),
-          ...commonPatterns.map((item, index) => ({ ...item, kind: "线索", key: `pattern-${index}` })),
-        ],
+        commonRows,
         progressSummary: formatProgressSummary(progress),
-        completedCardsText: completedCards.map((item) => userLabel(item, "已完成一项练习")).join("、"),
+        completedCardsText,
         profileTrendNamesText,
         assessmentNamesText,
         dimensionGroups,
@@ -378,6 +422,12 @@ Page({
         hasAssessments,
         emptyNotesText,
         trendPoints,
+        hasThermometerData,
+        hasTrainingData,
+        hasPerCardEffectiveness,
+        nextWeekSuggestionText,
+        hasNextWeekCard,
+        isWeekEmpty,
         thermometerDetailText: this.formatThermometerDetail(report.thermometer_summary || report.thermometer_trend),
         trainingEffectivenessText: this.formatTrainingEffectiveness(report.training_effectiveness_summary),
         loading: false,
@@ -399,7 +449,7 @@ Page({
   },
 
   drawWeeklyTrendCanvas() {
-    if (this._disposed || this.data.activeTab !== "weekly" || !this.data.trendPoints.length || !wx.createSelectorQuery) {
+    if (this._disposed || this.data.activeTab !== "weekly" || this.data.isWeekEmpty || !this.data.hasThermometerData || !this.data.trendPoints.length || !wx.createSelectorQuery) {
       return;
     }
     wx.createSelectorQuery()
@@ -679,6 +729,21 @@ Page({
     const delta = first.average_intensity_delta;
     const deltaText = delta < 0 ? `练习后强度平均低 ${Math.abs(delta)} 分` : delta > 0 ? `练习后强度平均高 ${delta} 分` : "练习前后强度变化不大";
     return `${userLabel(first.card_id, "本次练习")}：${first.sample_note ? `${first.sample_note}，` : ""}${deltaText}。`;
+  },
+
+  goLogin() {
+    requireLogin({
+      redirectUrl: this.data.activeTab === "deep" ? "/pages/weekly-report/index?tab=pattern" : "/pages/weekly-report/index",
+      message: "请先登录后再查看周度复盘与模式图谱。",
+    });
+  },
+
+  goDiaryForm() {
+    wx.navigateTo({ url: "/pages/diary-form/index" });
+  },
+
+  goThermometer() {
+    wx.navigateTo({ url: "/pages/thermometer/index" });
   },
 
   goHome() {

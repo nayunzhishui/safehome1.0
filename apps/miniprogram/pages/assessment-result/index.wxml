@@ -3,8 +3,7 @@
 
   <block wx:elif="{{result}}">
     <view class="{{highRisk ? 'result-hero result-hero--plain' : 'journal-action-plate result-hero'}}">
-      <view class="journal-folio-bar result-hero__folio">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
+      <view class="journal-folio-bar">
         <text class="journal-folio-bar__text">测评观察回执</text>
       </view>
       <view class="result-hero__top">
@@ -154,7 +153,7 @@
     </view>
 
     <view wx:if="{{!profileSummary && scaleDimensions.length}}" class="result-section">
-      <p3-section-header title="维度位置" subtitle="点击任意维度可展开「看的是什么」与观察解读" />
+      <p3-section-header title="维度位置" />
       <view wx:if="{{scaleVisualization.composites.length}}" class="dimension-group">
         <view
           wx:for="{{scaleVisualization.composites}}"
@@ -242,7 +241,7 @@
     </view>
 
     <view wx:if="{{exploratoryAnalysis}}" class="result-section">
-      <p3-section-header title="近期情绪与互动线索" subtitle="来自你自己的结构化记录" />
+      <p3-section-header title="近期情绪与互动线索" />
       <view class="exploratory-card exploratory-card--{{exploratoryAnalysis.availability}}">
         <view class="exploratory-row exploratory-row--status">
           <text class="exploratory-status">{{exploratoryAnalysis.statusText}}（{{exploratoryAnalysis.record_count}} 条记录）</text>
@@ -279,7 +278,7 @@
     </view>
 
     <view wx:if="{{trainingRecommendation}}" class="journal-slip result-recommend" aria-label="推荐训练卡">
-      <text class="result-recommend__kicker">推荐训练卡（点任意一张即可直接练习）</text>
+      <text class="result-recommend__kicker">推荐训练卡</text>
       <text wx:if="{{trainingRecommendation.todaySuggestion}}" class="result-recommend__today">{{trainingRecommendation.todaySuggestion}}</text>
       <view class="result-recommend__cards">
         <button
@@ -305,7 +304,6 @@
       <button wx:if="{{!highRisk && !historyCompare && effectiveWorksheetId}}" class="p3-btn p3-btn--secondary" bindtap="retestWorksheet">过一段时间再测一次</button>
       <button class="p3-btn p3-btn--quiet" bindtap="backToAssessment">返回测一测</button>
       <view class="p3-boundary">
-        <view class="p3-boundary__rule" aria-hidden="true"></view>
         <text class="result-footer__text">{{unifiedBoundaryText}}</text>
       </view>
       <text class="journal-colophon">心安处  家庭情绪陪伴手账（阶段性自我观察回执，不替代专业诊疗）</text>

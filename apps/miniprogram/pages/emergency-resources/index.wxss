@@ -6,12 +6,12 @@
 .resources-hotlines { padding-top: 0; padding-bottom: 0; }
 .resources-hotline-item { display: flex; align-items: flex-start; gap: 20rpx; padding: 24rpx 0; }
 .resources-hotline-item--divided { border-bottom: 1rpx solid var(--p3-hairline); }
-.resources-hotline { flex: 1 0 0; min-width: 0; display: flex; align-items: flex-start; gap: 20rpx; box-sizing: border-box; min-height: 88rpx; margin: 0; padding: 0; text-align: left; }
+.resources-hotline { flex: 1 0 0; min-width: 0; display: flex; align-items: flex-start; gap: 20rpx; box-sizing: border-box; min-height: 88rpx; margin: 0; padding: 0; border-radius: var(--p3-radius-capsule); text-align: left; }
 .resources-hotline__number { flex: 0 0 124rpx; font-family: var(--p3-font-sans); font-size: 38rpx; line-height: 52rpx; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--p3-primary); white-space: nowrap; }
 .resources-hotline__copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
 .resources-hotline__name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; }
 .resources-hotline__name { font-size: 30rpx; line-height: 46rpx; font-weight: 500; color: var(--p3-ink); white-space: normal; }
 .resources-hotline__badge { flex: 0 0 auto; padding: 2rpx 14rpx; border-radius: 999rpx; background: var(--p3-soft); color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; font-weight: 500; }
 .resources-hotline__summary, .resources-hint, .resources-disclaimer { display: block; font-size: 26rpx; line-height: 44rpx; color: var(--p3-muted); white-space: normal; }
-.resources-hotline__copy-btn { flex: 0 0 auto; width: auto; min-width: 108rpx; min-height: 88rpx; padding: 0 20rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-control); background: var(--p3-paper); border: 1rpx solid var(--p3-hairline); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; }
+.resources-hotline__copy-btn { flex: 0 0 auto; width: auto; min-width: 108rpx; min-height: 88rpx; padding: 0 26rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-capsule); background: var(--p3-paper); border: 1rpx solid var(--p3-hairline); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-weight: 500; }
 .resources-list { display: flex; flex-direction: column; }

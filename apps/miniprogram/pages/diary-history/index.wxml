@@ -1,6 +1,5 @@
 <view class="history-page {{uiThemeClass}}" role="main" aria-label="情绪记录">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">过往手记</text>
   </view>
 

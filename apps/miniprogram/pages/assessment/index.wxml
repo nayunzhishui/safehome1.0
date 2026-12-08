@@ -1,15 +1,12 @@
 <view class="assessment-page {{uiThemeClass}}" role="main" aria-label="测一测">
   <view class="journal-slip assessment-hero">
     <view class="journal-folio-bar">
-      <view class="journal-folio-bar__dash" aria-hidden="true"></view>
-      <text class="journal-folio-bar__text">支持性自我观察</text>
+      <text class="journal-folio-bar__text">支持性测评</text>
     </view>
-    <view class="assessment-hero__main">
-      <view class="assessment-hero__copy">
-        <text class="assessment-hero__title" role="heading" aria-level="1">测一测此刻的状态</text>
-        <text class="assessment-hero__sub">按日常主题分组，不做诊断标签，只帮你看见当下位置。</text>
-      </view>
-      <image wx:if="{{!isMinimalTheme}}" class="assessment-hero__stamp" src="/assets/art/journal-specimen-frame.svg" mode="aspectFit" aria-hidden="true" />
+    <text class="assessment-hero__title" role="heading" aria-level="1">测一测此刻的状态</text>
+    <view class="assessment-quick-bar" role="navigation" aria-label="评估与历史快捷入口">
+      <button class="assessment-quick-btn assessment-quick-btn--primary" bindtap="openTherapeuticAssessment">支持性评估（自助与协作）</button>
+      <button class="assessment-quick-btn" bindtap="openAssessmentHistory">历史测评记录</button>
     </view>
   </view>
 
@@ -36,7 +33,6 @@
   <view wx:if="{{recentResults.length}}" class="assessment-recent-strip" aria-label="最近测过">
     <view class="assessment-strip-head">
       <text class="assessment-strip-title">最近测过</text>
-      <text class="assessment-strip-meta">点开可回看或对照变化</text>
     </view>
     <scroll-view class="assessment-hscroll" scroll-x enable-flex>
       <view class="assessment-hscroll__row">
@@ -67,7 +63,6 @@
   <view wx:if="{{!loading && !errorMessage && !searchKeyword && starterCards.length}}" class="assessment-starter" aria-label="新手推荐 3 份">
     <view class="assessment-strip-head">
       <text class="assessment-strip-title">新手推荐 3 份</text>
-      <text class="assessment-strip-meta">不知道先测哪份，可以从这里开始</text>
     </view>
     <scroll-view class="assessment-hscroll" scroll-x enable-flex>
       <view class="assessment-hscroll__row">
@@ -97,7 +92,7 @@
   </view>
   <block wx:else>
     <view wx:if="{{visibleCount}}" class="assessment-catalog-bar">
-      <text class="assessment-count">共 {{visibleCount}} 份自评，按日常主题分组</text>
+      <text class="assessment-count">共 {{visibleCount}} 份</text>
       <scroll-view wx:if="{{categories.length > 2}}" class="assessment-hscroll" scroll-x enable-flex aria-label="主题快速跳转">
         <view class="assessment-hscroll__row">
           <button
@@ -112,7 +107,7 @@
     </view>
 
     <view wx:for="{{categories}}" wx:key="key" id="section-{{item.key}}" class="assessment-section">
-      <p3-section-header title="{{item.title}}" subtitle="{{item.subtitle || ''}}" />
+      <p3-section-header title="{{item.title}}" />
       <view wx:if="{{!item.items.length && item.emptyText}}" class="p3-notice empty-section-card">
         <text class="p3-notice__body">{{item.emptyText}}</text>
       </view>

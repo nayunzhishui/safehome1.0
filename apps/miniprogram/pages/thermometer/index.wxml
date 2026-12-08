@@ -1,6 +1,5 @@
 <view class="thermo-page {{uiThemeClass}}" role="main" aria-label="情绪温度计">
   <view class="journal-folio-bar">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">情绪温度观测 | {{date}}</text>
   </view>
 
@@ -34,7 +33,7 @@
     <view class="journal-slip__divider" aria-hidden="true"></view>
 
     <view class="thermo-quick-emotions">
-      <text class="thermo-quick-emotions__label">此刻更像哪种感受（点选即可）</text>
+      <text class="thermo-quick-emotions__label">此刻更像哪种感受</text>
       <view class="thermo-chips" role="group" aria-label="高频情绪词快选">
         <button
           wx:for="{{quickEmotions}}"
@@ -105,7 +104,7 @@
       <p3-section-header
         class="thermo-section__header"
         title="{{rangeTitle}}"
-        subtitle="{{summary.count ? '共 ' + summary.count + ' 次，平均 ' + (summary.avg || '-') : (rangeEmptyHint || '')}}"
+        subtitle="{{summary.count ? '共 ' + summary.count + ' 次，平均 ' + (summary.avg || '-') : ''}}"
       />
       <button class="p3-link" bindtap="loadTrend">刷新</button>
     </view>

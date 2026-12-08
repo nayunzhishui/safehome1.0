@@ -1,14 +1,14 @@
 <view class="p3-page hot-topics-page {{uiThemeClass}}" role="main" aria-label="松动完美专题、常见疑问、陪伴故事与说法速查">
   <view class="topic-tabs" role="tablist" aria-label="内容分类">
-    <button class="topic-tab {{activeTab === 'topic' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'topic'}}" data-tab="topic" bindtap="switchTab"><text class="topic-tab__label">松动完美</text><view wx:if="{{activeTab === 'topic'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
-    <button class="topic-tab {{activeTab === 'cards' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'cards'}}" data-tab="cards" bindtap="switchTab"><text class="topic-tab__label">常见疑问</text><view wx:if="{{activeTab === 'cards'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
-    <button class="topic-tab {{activeTab === 'stories' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'stories'}}" data-tab="stories" bindtap="switchTab"><text class="topic-tab__label">陪伴故事</text><view wx:if="{{activeTab === 'stories'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
-    <button wx:if="{{phraseLoaded}}" class="topic-tab {{activeTab === 'phrases' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'phrases'}}" data-tab="phrases" bindtap="switchTab"><text class="topic-tab__label">说法速查</text><view wx:if="{{activeTab === 'phrases'}}" class="topic-tab__bar" aria-hidden="true"></view></button>
+    <button class="topic-tab {{activeTab === 'topic' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'topic'}}" data-tab="topic" bindtap="switchTab"><text class="topic-tab__label">松动完美</text></button>
+    <button class="topic-tab {{activeTab === 'cards' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'cards'}}" data-tab="cards" bindtap="switchTab"><text class="topic-tab__label">常见疑问</text></button>
+    <button class="topic-tab {{activeTab === 'stories' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'stories'}}" data-tab="stories" bindtap="switchTab"><text class="topic-tab__label">陪伴故事</text></button>
+    <button wx:if="{{phraseLoaded}}" class="topic-tab {{activeTab === 'phrases' ? 'topic-tab--active' : ''}}" role="tab" aria-selected="{{activeTab === 'phrases'}}" data-tab="phrases" bindtap="switchTab"><text class="topic-tab__label">说法速查</text></button>
   </view>
   <block wx:if="{{activeTab === 'topic'}}">
     <view class="pp-header">
       <image class="pp-header__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
-      <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">养育完美主义专题</text></view>
+      <view class="journal-folio-bar"><text class="journal-folio-bar__text">养育完美主义专题</text></view>
       <view class="pp-header__title-wrap"><text class="p3-greeting pp-header__title" role="heading" aria-level="1">保留用心，松动完美</text></view>
       <text class="p3-body pp-header__desc">高标准本身没有错。真正让人累的，是把“我是不是好家长”押在每一件小事上。</text>
     </view>
@@ -22,13 +22,12 @@
       </view>
     </view>
     <view class="pp-section">
-      <p3-section-header title="三张知识卡" subtitle="挑最贴近眼下的一篇翻开" />
+      <p3-section-header title="三张知识卡" />
       <view class="journal-slip pp-list-slip">
         <view class="pp-list">
           <block wx:for="{{topicFeaturedCards}}" wx:key="id">
             <button class="pp-list-row" data-id="{{item.id}}" aria-label="{{item.title}}，{{item.subtitle}}" bindtap="openTopicCard">
               <view class="pp-list-row__main">
-                <view class="pp-list-row__badge" aria-hidden="true"><p3-icon name="book" size="20" tone="primary" /></view>
                 <view class="pp-list-row__copy"><text class="pp-list-row__title">{{item.title}}</text><text class="pp-list-row__sub">{{item.subtitle}}</text></view>
                 <p3-icon name="chevron-right" size="18" tone="muted" />
               </view>
@@ -44,7 +43,6 @@
         <view class="journal-action-plate__copy">
           <text class="pp-action-card__kicker">接下来可以做</text>
           <text class="pp-action-card__title">圈出最近最耗你的 1–2 个时刻</text>
-          <text class="pp-action-card__body">只圈不打分，约 2 分钟，帮你找到从哪里开始练。</text>
         </view>
         <journal-stamp text="约2分钟" size="sm" tone="celadon" />
       </view>
@@ -62,7 +60,7 @@
         <button class="reader-save-btn {{currentCardSaved ? 'reader-save-btn--saved' : ''}}" aria-pressed="{{currentCardSaved}}" bindtap="toggleSaveCurrentCard"><p3-icon wx:if="{{currentCardSaved}}" name="check" size="18" tone="primary" /><text>{{currentCardSaved ? '已收藏' : '收藏本卡'}}</text></button>
       </view>
       <view class="journal-slip topic-breakdown reader-card">
-        <view class="journal-folio-bar reader-folio"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">{{selectedCard.scene}} | {{selectedCard.categoryDisplay}}</text><text class="reader-progress-text">{{currentCardPositionText}}</text></view>
+        <view class="journal-folio-bar reader-folio"><text class="journal-folio-bar__text">{{selectedCard.scene}} | {{selectedCard.categoryDisplay}}</text><text class="reader-progress-text">{{currentCardPositionText}}</text></view>
         <view class="reader-title-block"><text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedCard.title}}</text></view>
         <view wx:if="{{activePosterUrl}}" class="poster-gallery">
           <view class="poster-segment" role="tablist" aria-label="图片样式切换">
@@ -169,7 +167,7 @@
       </view>
     </view>
     <view wx:if="{{selectedStory}}" class="journal-slip topic-breakdown">
-      <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">{{selectedStory.tag}} | {{selectedStory.readTime}} | {{selectedStory.sourceLabel}}</text></view>
+      <view class="journal-folio-bar"><text class="journal-folio-bar__text">{{selectedStory.tag}} | {{selectedStory.readTime}} | {{selectedStory.sourceLabel}}</text></view>
       <view class="reader-title-block"><text class="p3-action-title topic-sheet__title" role="heading" aria-level="2">{{selectedStory.title}}</text></view>
       <view wx:if="{{selectedStory.situation}}" class="sheet-plain-block"><text class="sheet-sub-label">当时发生了什么</text><text class="sheet-body">{{selectedStory.situation}}</text></view>
       <view wx:if="{{selectedStory.usualResponse || selectedStory.supportiveResponse}}" class="journal-slip reader-compare-slip">
@@ -190,7 +188,7 @@
       </view>
     </scroll-view>
     <view class="phrase-epigraph">
-      <view class="journal-folio-bar"><view class="journal-folio-bar__dash" aria-hidden="true"></view><text class="journal-folio-bar__text">说法速查 | {{activePhraseScene}}</text><text class="phrase-epigraph__count">共 {{scenePhraseTotal}} 句</text></view>
+      <view class="journal-folio-bar"><text class="journal-folio-bar__text">说法速查 | {{activePhraseScene}}</text><text class="phrase-epigraph__count">共 {{scenePhraseTotal}} 句</text></view>
       <view class="phrase-epigraph__head"><text class="phrase-epigraph__title" role="heading" aria-level="2">{{activePhraseScene}}说法速查</text></view>
       <view wx:if="{{currentSceneMeta && currentSceneMeta.action_tip}}" class="journal-slip phrase-tip-card">
         <view class="phrase-tip-card__head"><text class="journal-pill journal-pill--celadon">开口前定调</text></view>
@@ -262,7 +260,7 @@
 
     <!-- 卡 2：孩子顶嘴或冷脸时，顺手接住 -->
     <view wx:if="{{currentSceneMeta && currentSceneMeta.reply_guides && currentSceneMeta.reply_guides.length}}" class="journal-slip phrase-card">
-      <view class="phrase-card__head-stack"><text class="phrase-card__title">孩子顶嘴或冷脸时，顺手接住</text><text class="phrase-card__sub">先接住情绪，不顺着火药继续顶</text></view>
+      <view class="phrase-card__head-stack"><text class="phrase-card__title">孩子顶嘴或冷脸时，顺手接住</text></view>
       <view class="reply-list">
         <view wx:for="{{currentSceneMeta.reply_guides}}" wx:key="trigger" class="reply-unit">
           <text class="reply-unit__trigger">{{item.trigger}}</text>
@@ -271,7 +269,7 @@
       </view>
     </view>
     <view wx:if="{{visibleScenePhrases.length}}" class="journal-slip phrase-card">
-      <view class="sheet-row-head"><text class="phrase-card__title">顺口温和说法</text><text class="sheet-counter">可点右侧复制</text></view>
+      <view class="sheet-row-head"><text class="phrase-card__title">顺口温和说法</text></view>
       <view wx:if="{{phraseGroups.length > 2}}" class="phrase-group-chips">
         <button wx:for="{{phraseGroups}}" wx:key="*this" class="phrase-group-chip {{activePhraseGroup === item ? 'phrase-group-chip--active' : ''}}" data-group="{{item}}" aria-pressed="{{activePhraseGroup === item}}" bindtap="selectPhraseGroup">{{item}}</button>
       </view>

@@ -12,7 +12,7 @@ page { background-color: var(--p3-journal-paper); }
 .detail-progress-bar { width: 100%; height: 12rpx; border-radius: 999rpx; overflow: hidden; background: var(--p3-journal-celadon-card); border: 1rpx solid var(--p3-journal-celadon-border); }
 .detail-progress-bar__fill { height: 100%; border-radius: 999rpx; background: var(--p3-primary); transition: width 180ms ease-out; }
 .detail-toolbar { display: flex; align-items: center; gap: 14rpx; }
-.detail-toolbar__btn { flex: 1 0 0; min-width: 0; min-height: 88rpx; padding: 0 14rpx; display: flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); border: 1rpx solid var(--p3-journal-rule); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-variant-numeric: tabular-nums; }
+.detail-toolbar__btn { flex: 1 0 0; min-width: 0; min-height: 88rpx; padding: 0 22rpx; display: flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); border: 1rpx solid var(--p3-journal-rule); color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-variant-numeric: tabular-nums; }
 .detail-intro-shell { border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); border: 1rpx solid var(--p3-journal-rule); }
 .detail-intro-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 88rpx; padding: 18rpx 24rpx; text-align: left; }
 .detail-intro-toggle__copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 2rpx; }
@@ -36,14 +36,14 @@ page { background-color: var(--p3-journal-paper); }
 .detail-question__prompt { flex: 1 0 0; min-width: 0; padding-top: 2rpx; color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 32rpx; line-height: 48rpx; font-weight: 500; overflow-wrap: anywhere; }
 .detail-question__optional { color: var(--p3-journal-ink-soft); font-weight: 400; }
 .option-row { display: flex; flex-direction: column; gap: 0; }
-.option-button { display: flex; align-items: center; gap: 20rpx; box-sizing: border-box; min-height: 104rpx; padding: 24rpx 22rpx; border-radius: var(--p3-radius-control); background: transparent; }
+.option-button { display: flex; align-items: center; gap: 20rpx; box-sizing: border-box; min-height: 104rpx; padding: 24rpx 22rpx; border-radius: var(--p3-radius-sheet); background: transparent; }
 .option-button--divided { border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash); border-top-left-radius: 0; border-top-right-radius: 0; }
-.option-button--active { border-top-color: transparent; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); box-shadow: inset 0 0 0 2rpx var(--p3-primary); }
+.option-button--active { border-top-color: transparent; border-radius: var(--p3-radius-sheet); background: var(--p3-journal-celadon-card); box-shadow: inset 0 0 0 2rpx var(--p3-primary); }
 .option-button__radio { width: 40rpx; height: 40rpx; flex: 0 0 auto; }
 .option-button__value { flex: 0 0 auto; color: var(--p3-ink); font-size: 30rpx; line-height: 48rpx; font-variant-numeric: tabular-nums; }
 .option-button__label { flex: 1 0 0; min-width: 0; color: var(--p3-ink); font-size: 30rpx; line-height: 48rpx; overflow-wrap: anywhere; }
 .option-row--nine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16rpx; }
-.option-row--nine .option-button { flex-direction: column; justify-content: center; gap: 4rpx; min-height: 112rpx; padding: 16rpx 12rpx; text-align: center; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule); }
+.option-row--nine .option-button { flex-direction: column; justify-content: center; gap: 4rpx; min-height: 112rpx; padding: 16rpx 12rpx; text-align: center; border-radius: var(--p3-radius-sheet); background: var(--p3-journal-paper); box-shadow: inset 0 0 0 1rpx var(--p3-journal-rule); }
 .option-row--nine .option-button--active { background: var(--p3-journal-celadon-card); box-shadow: inset 0 0 0 2rpx var(--p3-primary); }
 .option-row--nine .option-button__value { font-family: var(--p3-journal-serif); font-size: 40rpx; line-height: 52rpx; font-weight: 500; font-variant-numeric: tabular-nums; }
 .option-row--nine .option-button__label { flex: 0 0 auto; color: var(--p3-journal-ink-soft); font-size: var(--p3-text-caption); line-height: 36rpx; }
@@ -52,7 +52,7 @@ page { background-color: var(--p3-journal-paper); }
 .detail-remaining { display: block; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; font-variant-numeric: tabular-nums; text-align: center; }
 .detail-error { display: flex; flex-direction: column; gap: var(--p3-tight); }
 .index-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14rpx; }
-.index-cell { width: 100%; height: 88rpx; min-height: 88rpx; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 16rpx; background: var(--p3-journal-paper); border: 1rpx solid var(--p3-journal-rule); color: var(--p3-ink); font-size: 28rpx; font-variant-numeric: tabular-nums; }
+.index-cell { width: 100%; height: 88rpx; min-height: 88rpx; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); border: 1rpx solid var(--p3-journal-rule); color: var(--p3-ink); font-size: 28rpx; font-variant-numeric: tabular-nums; }
 .index-cell--done { background: var(--p3-journal-celadon-card); border-color: var(--p3-journal-celadon-border); color: var(--p3-primary); font-weight: 500; }
 .index-cell--current { border-width: 3rpx; border-color: var(--p3-primary); }
 .index-cell--missing { background: var(--p3-risk-soft); border-color: var(--p3-risk-ink); color: var(--p3-risk-ink); }

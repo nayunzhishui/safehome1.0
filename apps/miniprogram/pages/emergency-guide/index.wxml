@@ -101,7 +101,6 @@
   </view>
 
   <view class="p3-boundary">
-    <view class="p3-boundary__rule" aria-hidden="true"></view>
     <text class="emergency-disclaimer">{{disclaimer}}</text>
   </view>
 </view>

@@ -16,7 +16,6 @@
     <view class="journal-slip feedback-letter {{isHighRisk ? 'feedback-letter--plain' : ''}}">
       <image wx:if="{{!isHighRisk && !isMinimalTheme}}" class="feedback-letter__teacup" src="/assets/art/journal-teacup-steam.svg" mode="aspectFit" aria-hidden="true" />
       <view class="journal-folio-bar {{!isHighRisk && !isMinimalTheme ? 'feedback-letter__folio--art' : ''}}">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
         <text class="journal-folio-bar__text">写后回信</text>
       </view>
 
@@ -27,7 +26,6 @@
       <view class="feedback-letter__head">
         <view class="feedback-letter__title-wrap">
           <text class="feedback-letter__title" role="heading" aria-level="1">先接住这次感受</text>
-          <text wx:if="{{!isHighRisk}}" class="feedback-letter__kicker">慢慢读完，不必急着给今天下结论</text>
         </view>
         <journal-stamp wx:if="{{!isHighRisk}}" text="已接住" size="sm" tone="celadon" />
       </view>
@@ -86,13 +84,13 @@
         aria-label="备选练习：{{item.title}}"
         bindtap="openAlternativeCard"
       >
-        <p3-group-row icon="leaf" title="{{item.title}}" subtitle="{{item.rowSubtitle}}" />
+        <p3-group-row title="{{item.title}}" subtitle="{{item.rowSubtitle}}" />
       </button>
       <button class="feedback-row" aria-label="想请老师再看看？去人工支持留言" bindtap="openSupervision">
-        <p3-group-row icon="message" title="想请老师再看看？去人工支持留言" subtitle="可附上本次记录，查看老师回复进度" />
+        <p3-group-row title="想请老师再看看？去人工支持留言" subtitle="可附上本次记录，查看老师回复进度" />
       </button>
       <button class="feedback-row" aria-label="担心撑不住时，查看紧急求助安全指引" bindtap="openEmergencyGuide">
-        <p3-group-row icon="phone" icon-tone="warm" title="担心撑不住时" subtitle="查看紧急求助安全指引，按情况一键拨打官方热线" show-divider="{{false}}" />
+        <p3-group-row tone="warm" title="担心撑不住时" subtitle="查看紧急求助安全指引与官方热线" show-divider="{{false}}" />
       </button>
     </view>
 

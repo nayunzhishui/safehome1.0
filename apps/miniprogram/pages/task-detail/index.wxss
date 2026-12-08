@@ -205,7 +205,8 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 20rpx;
+  padding: 0 24rpx;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
@@ -254,7 +255,7 @@
   margin: 0;
   padding: 24rpx 26rpx;
   border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-control);
+  border-radius: var(--p3-radius-sheet);
   background: var(--p3-journal-sheet);
   text-align: left;
   transition: background-color 0.14s ease-out, border-color 0.14s ease-out;
@@ -409,8 +410,9 @@
   min-height: 88rpx;
   width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 0 8rpx;
   border: 0;
+  border-radius: var(--p3-radius-capsule);
   background: transparent;
   text-align: left;
 }

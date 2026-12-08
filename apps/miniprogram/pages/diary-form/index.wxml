@@ -5,12 +5,8 @@
 <block wx:if="{{serviceReady}}">
 <view class="diary-page {{uiThemeClass}}" role="main" aria-label="记一件事">
   <view class="journal-folio-bar diary-folio">
-    <view class="journal-folio-bar__dash" aria-hidden="true"></view>
     <text class="journal-folio-bar__text">情绪手账 | {{dateAnchorText}}</text>
-    <button class="diary-folio__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">
-      <p3-icon name="pen" size="20" tone="primary" />
-      <text>写法小例</text>
-    </button>
+    <button class="diary-folio__guide" aria-expanded="{{guideDrawerOpen}}" bindtap="openGuideDrawer">写法小例</button>
   </view>
 
   <view class="p3-segment diary-segment" role="tablist" aria-label="记录方式">
@@ -108,8 +104,7 @@
     <view class="diary-six-more">
       <button class="diary-six-more__toggle" aria-expanded="{{showMoreFields}}" bindtap="toggleMoreFields">
         <view class="diary-more__text">
-          <text class="diary-more__title">短期和长期会怎样</text>
-          <text class="diary-more__subtitle">可以不填</text>
+          <text class="diary-more__title">短期和长期会怎样（可选）</text>
         </view>
         <view class="diary-more__chevron {{showMoreFields ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
           <p3-icon name="chevron-down" size="24" tone="muted" />
@@ -169,7 +164,7 @@
     </view>
 
     <view class="journal-slip diary-section">
-      <p3-section-header title="我当时的情绪" subtitle="最多选 {{maxSelected}} 个，先选的算主要情绪" />
+      <p3-section-header title="我当时的情绪" subtitle="最多选 {{maxSelected}} 个" />
       <view class="diary-chips" role="group" aria-label="高频情绪词">
         <button
           wx:for="{{quickParentChips}}"
@@ -249,7 +244,7 @@
         <button class="diary-more__toggle" aria-expanded="{{showChildSection}}" bindtap="toggleChildSection">
           <view class="diary-more__text">
             <text class="diary-more__title">孩子当时看起来的情绪（可选）</text>
-            <text class="diary-more__subtitle">{{childSummaryText || '没看清可以先不填'}}</text>
+            <text wx:if="{{childSummaryText}}" class="diary-more__subtitle">{{childSummaryText}}</text>
           </view>
           <view class="diary-more__chevron {{showChildSection ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
             <p3-icon name="chevron-down" size="20" tone="muted" />
@@ -296,7 +291,7 @@
         <button class="diary-more__toggle" aria-expanded="{{showBodySection}}" bindtap="toggleBodySection">
           <view class="diary-more__text">
             <text class="diary-more__title">身体感觉（可选）</text>
-            <text class="diary-more__subtitle">{{bodySummaryText || '比如胸口紧、喉咙发紧、肩膀僵'}}</text>
+            <text wx:if="{{bodySummaryText}}" class="diary-more__subtitle">{{bodySummaryText}}</text>
           </view>
           <view class="diary-more__chevron {{showBodySection ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
             <p3-icon name="chevron-down" size="20" tone="muted" />
@@ -325,7 +320,6 @@
         <button class="diary-more__toggle" aria-expanded="{{showMoreFields}}" bindtap="toggleMoreFields">
           <view class="diary-more__text">
             <text class="diary-more__title">想法、做法与后续（可选）</text>
-            <text class="diary-more__subtitle">第一反应、当时做法、孩子后续反应</text>
           </view>
           <view class="diary-more__chevron {{showMoreFields ? 'diary-more__chevron--open' : ''}}" aria-hidden="true">
             <p3-icon name="chevron-down" size="20" tone="muted" />
@@ -360,7 +354,6 @@
       <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
       <view class="diary-save__note">
         <text aria-live="polite">{{draftRestored ? '已恢复：' : ''}}{{saveStatus}}</text>
-        <text>，保存后查看写后回应和练习建议</text>
       </view>
       <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>
       <button class="p3-btn p3-btn--primary" bindtap="submitDiary" disabled="{{submitting}}">{{submitting ? '提交中...' : '保存并查看回应'}}</button>

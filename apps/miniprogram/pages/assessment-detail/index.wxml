@@ -9,7 +9,6 @@
   <block wx:elif="{{worksheet}}">
     <view class="detail-head">
       <view class="journal-folio-bar">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
         <text class="journal-folio-bar__text">支持性测评</text>
       </view>
       <text class="p3-serif-title detail-title" role="heading" aria-level="1">{{worksheet.display_title}}</text>
@@ -33,7 +32,7 @@
       <button class="detail-intro-toggle" aria-expanded="{{introExpanded}}" bindtap="toggleIntro">
         <view class="detail-intro-toggle__copy">
           <text class="detail-intro-toggle__title">填写导读与说明</text>
-          <text class="detail-intro-toggle__sub">{{worksheet.sensitive_category && worksheet.sensitive_category !== 'none' ? '含敏感语义，仅供自我观察' : '凭近两周第一直觉作答即可，没有对错之分'}}</text>
+          <text wx:if="{{worksheet.sensitive_category && worksheet.sensitive_category !== 'none'}}" class="detail-intro-toggle__sub">含敏感语义，仅供自我观察</text>
         </view>
         <view class="detail-intro-toggle__chevron {{introExpanded ? 'detail-intro-toggle__chevron--open' : ''}}" aria-hidden="true">
           <p3-icon name="chevron-down" size="20" tone="muted" />

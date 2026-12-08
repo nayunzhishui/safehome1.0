@@ -15,7 +15,7 @@ page { background-color: var(--p3-journal-paper); }
 .thermo-quick-emotions { display: flex; flex-direction: column; gap: 14rpx; }
 .thermo-quick-emotions__label { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
 .thermo-chips { display: flex; flex-wrap: wrap; gap: 14rpx; }
-.thermo-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; min-height: 88rpx; margin: 0; padding: 0 28rpx; border-radius: var(--p3-radius-pill); background: var(--p3-journal-paper); border: 1rpx solid var(--p3-journal-rule); color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; }
+.thermo-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; min-height: 88rpx; margin: 0; padding: 0 28rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); border: 1rpx solid var(--p3-journal-rule); color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; }
 .thermo-chip--active { background: var(--p3-journal-celadon-card); border-color: var(--p3-primary); color: var(--p3-primary); font-weight: 500; }
 .thermo-details { border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash); padding-top: 8rpx; }
 .thermo-details__toggle { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 88rpx; padding: 12rpx 0; text-align: left; }
@@ -30,7 +30,7 @@ page { background-color: var(--p3-journal-paper); }
 .thermo-receipt { gap: 14rpx; }
 .thermo-receipt__head { display: flex; align-items: center; gap: var(--p3-tight); }
 .thermo-receipt__head .p3-notice__title { flex: 1 0 0; }
-.thermo-receipt__close { display: flex; align-items: center; justify-content: center; width: 88rpx; height: 88rpx; min-height: 88rpx; margin: -16rpx -16rpx -16rpx 0; color: var(--p3-journal-ink-soft); font-size: 36rpx; line-height: 1; }
+.thermo-receipt__close { display: flex; align-items: center; justify-content: center; width: 88rpx; height: 88rpx; min-height: 88rpx; margin: -16rpx -16rpx -16rpx 0; border-radius: var(--p3-radius-capsule); color: var(--p3-journal-ink-soft); font-size: 36rpx; line-height: 1; }
 .thermo-receipt__boundary { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
 .thermo-receipt__actions { display: flex; flex-direction: column; gap: 14rpx; margin-top: 8rpx; }
 .thermo-receipt__action { width: 100%; }

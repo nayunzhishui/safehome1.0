@@ -9,7 +9,6 @@
   <block wx:if="{{perfectionismGuidedMode}}">
     <view class="pp-practice-header">
       <view class="journal-folio-bar pp-practice-header__folio">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
         <text class="journal-folio-bar__text pp-practice-header__kicker">松动完美 | {{cohortLabel}}（约 {{guidedDuration}} 分钟）</text>
         <text wx:if="{{cloudSyncNote}}" class="pp-sync-note">{{cloudSyncNote}}</text>
       </view>
@@ -29,10 +28,7 @@
         <button class="p3-segment__item pp-seg-btn {{activeWorkshop === 'up' ? 'pp-seg-btn--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'up'}}" data-workshop="up" bindtap="switchWorkshop">降温</button>
       </view>
       <button class="pp-tool-bridge" bindtap="openPhraseFlipTool">
-        <view class="pp-tool-bridge__left">
-          <p3-icon name="message" size="20" tone="primary" />
-          <text class="pp-tool-bridge__text">急话换法翻卡 / 冷脸修复</text>
-        </view>
+        <text class="pp-tool-bridge__text">急话换法翻卡 / 冷脸修复</text>
         <view class="pp-tool-bridge__right">
           <text class="pp-tool-bridge__cta">去翻卡</text>
           <p3-icon name="chevron-right" size="18" tone="muted" />
@@ -484,7 +480,7 @@
 
       <!-- 规范手账卡：近期微瑕实验 + 前后分数变化胶囊 + 紧凑回填按钮 -->
       <view wx:if="{{recentExperimentLogs.length}}" class="pp-experiment-recent" role="region" aria-label="近期微瑕实验">
-        <p3-section-header title="近期微瑕实验" subtitle="点回填补充做完后的真实感受" />
+        <p3-section-header title="近期微瑕实验" />
         <view wx:for="{{recentExperimentLogs}}" wx:key="id" class="pp-experiment-log">
           <view class="pp-experiment-log__head">
             <text class="p3-meta pp-experiment-log__date">{{item.dateLabel}}</text>
@@ -601,7 +597,7 @@
 
     <!-- 唯一实心主按钮（高压着陆时自适应为“记录本次先着陆降温”） -->
     <view wx:if="{{instantFeedbackMode !== 'crisis'}}" class="pp-practice-footer">
-      <text class="p3-meta pp-practice-footer__hint">{{activeWorkshop === 'up' && groundingActive ? '此刻先照顾身体稳下来，也可以直接记下这次着陆降温' : '保存后原地生成温和回应，并同步保留以便随时回看'}}</text>
+      <text wx:if="{{activeWorkshop === 'up' && groundingActive}}" class="p3-meta pp-practice-footer__hint">此刻先照顾身体稳下来，也可以直接记下这次着陆降温</text>
       <button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="completePerfectionismPractice">{{submittingFeedback ? '正在保存...' : (activeWorkshop === 'up' && groundingActive ? '记录本次先着陆降温' : '保存并看回应')}}</button>
     </view>
 
@@ -672,7 +668,6 @@
   <block wx:elif="{{primaryCard}}">
     <view wx:if="{{tagsText}}" class="card-basis">
       <view class="journal-folio-bar">
-        <view class="journal-folio-bar__dash" aria-hidden="true"></view>
         <text class="journal-folio-bar__text">{{librarySource ? '来自训练库' : '这次推荐依据'}}</text>
       </view>
       <text class="card-basis__text">{{tagsText}}</text>
@@ -680,7 +675,6 @@
 
     <view class="journal-action-plate card-main">
       <view class="card-main__folio">
-        <view class="card-main__folio-dash" aria-hidden="true"></view>
         <text class="card-main__folio-text">{{primaryCard.typeLabel}} | {{primaryCard.scenarioText}}</text>
         <status-pill wx:if="{{!librarySource}}" label="优先" tone="success" />
       </view>
