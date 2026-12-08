@@ -155,7 +155,7 @@ Page({
     const tags = (this.data.feedback && this.data.feedback.tags) || [];
     const rule = this.data.trainingRecommendation || {};
     const ids = Array.isArray(rule.recommended_card_ids) ? rule.recommended_card_ids.join(",") : "";
-    nav(`/pages/training-card/index?tags=${encodeURIComponent(tags.join(","))}&card_ids=${encodeURIComponent(ids)}&diary_id=${encodeURIComponent(this.data.diaryId)}`);
+    nav(`/pages/task-detail/index?tags=${encodeURIComponent(tags.join(","))}&card_ids=${encodeURIComponent(ids)}&diary_id=${encodeURIComponent(this.data.diaryId)}&source=feedback`);
   },
   openSupervision() {
     const id = String(this.data.diaryId || "");

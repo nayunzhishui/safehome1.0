@@ -470,8 +470,8 @@ Page({
   openRecommendedCards() {
     const ps = this.data.profileSummary, tr = this.data.trainingRecommendation;
     if ((this.data.riskSummary && this.data.riskSummary.riskLevel === "high") || (ps && !ps.canOpenRecommendedCards)) return wx.showToast({ title: "当前没有普通训练卡推荐，请先查看现实支持提示。", icon: "none" });
-    if (tr && tr.cardIds && tr.cardIds.length) return nav(`/pages/training-card/index?card_ids=${encodeURIComponent(tr.cardIds.join(","))}`);
-    if (ps && ps.recommendedCardIds && ps.recommendedCardIds.length) return nav(`/pages/training-card/index?card_ids=${encodeURIComponent(ps.recommendedCardIds.join(","))}`);
+    if (tr && tr.cardIds && tr.cardIds.length) return nav(`/pages/task-detail/index?card_ids=${encodeURIComponent(tr.cardIds.join(","))}&source=assessment`);
+    if (ps && ps.recommendedCardIds && ps.recommendedCardIds.length) return nav(`/pages/task-detail/index?card_ids=${encodeURIComponent(ps.recommendedCardIds.join(","))}&source=assessment`);
     const target = (this.data.result && this.data.result.target_url) || (this.data.profilePosition && this.data.profilePosition.target_url) || "";
     return target ? nav(target) : switchTabSafe("/pages/training/index");
   },

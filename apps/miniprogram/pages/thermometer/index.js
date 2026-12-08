@@ -223,6 +223,6 @@ Page({
     if (this.data.lastSavedEmotion) q.push(`emotion=${encodeURIComponent(this.data.lastSavedEmotion)}`);
     nav(`/pages/diary-form/index?${q.join("&")}`);
   },
-  openPractice() { nav(`/pages/training-card/index?intensity=${encodeURIComponent(String(this.data.lastSavedIntensity || this.data.intensityLevel))}`); },
+  openPractice() { nav(`/pages/task-detail/index?intensity=${encodeURIComponent(String(this.data.lastSavedIntensity || this.data.intensityLevel))}&source=thermometer`); },
   dismissReceipt() { this.setData({ receipt: null }); },
 });

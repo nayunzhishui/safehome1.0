@@ -267,7 +267,7 @@ Page({
     const pendingGate = canShowPendingClinicalContent();
     const saved = saveSelfCheckSelection(this.data.selectedSelfCheckIds);
     if (!pendingGate.allowed) {
-      wx.navigateTo({ url: "/pages/training-card/index" });
+      wx.navigateTo({ url: "/pages/task-detail/index?source=ta" });
       return;
     }
     const cardId = (saved && saved.recommendedCardId) || "pp_inner_referee";

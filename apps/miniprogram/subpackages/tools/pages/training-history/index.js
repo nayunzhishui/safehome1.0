@@ -261,7 +261,7 @@ Page({
     const cardId = event.currentTarget.dataset.cardId || "";
     if (!cardId) return;
     wx.navigateTo({
-      url: `/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}&mode=repeat`,
+      url: `/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}&source=repeat`,
       fail: () => {
         if (typeof wx.showToast === "function") {
           wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });

@@ -912,7 +912,7 @@ Page({
       wx.showToast({ title: "暂无可打开的训练卡", icon: "none" });
       return;
     }
-    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(ids)}`);
+    navigateSafe(`/pages/task-detail/index?card_ids=${encodeURIComponent(ids)}&source=plan`);
   },
 
   openSingleCard(event) {

@@ -350,14 +350,25 @@ Page({
 
   onLoad(options = {}) {
     this._disposed = false;
+    const rawCardIdsText = safeDecode(options.card_ids || "");
+    const rawCardIds = rawCardIdsText ? rawCardIdsText.split(",").filter(Boolean) : [];
+    const wantsPerfectionismRoute = options.mode === "perfectionism"
+      || rawCardIds.some((id) => isPendingClinicalCard(id));
+    // 兼容历史消息与旧书签：非《松动完美》工坊的普通训练卡入口在微信真实环境中一步直达统一 4 步手账卡页
+    if (!wantsPerfectionismRoute && typeof wx !== "undefined" && typeof wx.redirectTo === "function") {
+      const queryParts = Object.keys(options || {})
+        .filter((key) => options[key] !== undefined && options[key] !== null && options[key] !== "")
+        .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(safeDecode(options[key]))}`);
+      const query = queryParts.join("&");
+      wx.redirectTo({
+        url: `/pages/task-detail/index${query ? `?${query}` : ""}`,
+      });
+      return;
+    }
     this.refereeSpeaker = createGentleSpeaker();
     const pendingGate = canShowPendingClinicalContent();
     const tagsText = safeDecode(options.tags || "");
     const tags = tagsText ? tagsText.split(",").filter(Boolean) : [];
-    const cardIdsText = safeDecode(options.card_ids || "");
-    const rawCardIds = cardIdsText ? cardIdsText.split(",").filter(Boolean) : [];
-    const wantsPerfectionismRoute = options.mode === "perfectionism"
-      || rawCardIds.some((id) => isPendingClinicalCard(id));
     const pendingBlocked = wantsPerfectionismRoute && !pendingGate.allowed;
     const isPerfectionismRoute = wantsPerfectionismRoute && pendingGate.allowed;
     const cardIds = pendingGate.allowed

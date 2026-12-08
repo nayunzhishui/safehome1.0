@@ -455,7 +455,7 @@
             placeholder="实际发生……（试做完回来补这一行也可以）"
             bindinput="onActualTextInput"
           />
-          <view class="journal-slip pp-compare-card" role="region" aria-label="担心与实际两行纯文字对照">
+          <view class="pp-compare-card" role="region" aria-label="担心与实际两行纯文字对照">
             <view class="pp-compare-head">
               <text class="p3-meta">对照预览</text>
               <text class="pp-delta-pill {{afterWorrySet ? 'pp-delta-pill--done' : 'pp-delta-pill--pending'}}">{{worryScore}} -> {{afterWorrySet ? afterWorryScore : '待回填'}}</text>
@@ -478,18 +478,20 @@
         <text class="p3-notice__body">孩子的安全、按时接送、医疗与基本照护、答应过的约定与重要考试，不在微瑕实验范围内。</text>
       </view>
 
-      <!-- 规范手账卡：近期微瑕实验 + 前后分数变化胶囊 + 紧凑回填按钮 -->
+      <!-- 规范手账卡：近期微瑕实验 + 前后分数变化胶囊 + 紧凑回填按钮（单层宣纸卡 + 虚线分隔） -->
       <view wx:if="{{recentExperimentLogs.length}}" class="pp-experiment-recent" role="region" aria-label="近期微瑕实验">
         <p3-section-header title="近期微瑕实验" />
-        <view wx:for="{{recentExperimentLogs}}" wx:key="id" class="pp-experiment-log">
-          <view class="pp-experiment-log__head">
-            <text class="p3-meta pp-experiment-log__date">{{item.dateLabel}}</text>
-            <text class="pp-delta-pill {{item.afterWorrySet ? 'pp-delta-pill--done' : 'pp-delta-pill--pending'}}">{{item.worryScore}} -> {{item.afterWorrySet ? item.afterWorryScore : '待回填'}}</text>
-          </view>
-          <text class="pp-experiment-log__title">{{item.title}}</text>
-          <text class="pp-experiment-log__body">{{item.body}}</text>
-          <view class="pp-experiment-log__foot">
-            <button class="pp-experiment-refill" data-id="{{item.id}}" disabled="{{submittingFeedback}}" bindtap="editExperimentLogActual">{{item.afterWorrySet ? '修改事后感受' : '回填事后感受'}}</button>
+        <view class="journal-slip pp-experiment-list">
+          <view wx:for="{{recentExperimentLogs}}" wx:key="id" class="pp-experiment-log {{index > 0 ? 'pp-experiment-log--divided' : ''}}">
+            <view class="pp-experiment-log__head">
+              <text class="p3-meta pp-experiment-log__date">{{item.dateLabel}}</text>
+              <text class="pp-delta-pill {{item.afterWorrySet ? 'pp-delta-pill--done' : 'pp-delta-pill--pending'}}">{{item.worryScore}} -> {{item.afterWorrySet ? item.afterWorryScore : '待回填'}}</text>
+            </view>
+            <text class="pp-experiment-log__title">{{item.title}}</text>
+            <text class="pp-experiment-log__body">{{item.body}}</text>
+            <view class="pp-experiment-log__foot">
+              <button class="pp-experiment-refill" data-id="{{item.id}}" disabled="{{submittingFeedback}}" bindtap="editExperimentLogActual">{{item.afterWorrySet ? '修改事后感受' : '回填事后感受'}}</button>
+            </view>
           </view>
         </view>
       </view>
@@ -533,8 +535,8 @@
             >{{item}}</button>
           </view>
 
-          <!-- 非着陆暂停时展示 30 秒呼吸引导，彻底消除双计时器冲突 -->
-          <view wx:if="{{!groundingActive}}" class="journal-action-plate pp-breath-card">
+          <!-- 非着陆暂停时展示 30 秒呼吸引导，无边框水彩底块消除卡套卡与双计时器冲突 -->
+          <view wx:if="{{!groundingActive}}" class="journal-wash-block journal-wash-block--celadon pp-breath-card">
             <view class="pp-breath-head">
               <view class="pp-breath-ring {{breathPhaseKind === 'inhale' ? 'pp-breath-ring--inhale' : breathPhaseKind === 'exhale' ? 'pp-breath-ring--exhale' : ''}}" aria-hidden="true">
                 <text class="p3-serif-number">{{breathLeft}}s</text>

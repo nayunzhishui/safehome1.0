@@ -630,7 +630,7 @@ Page({
 
   onCardDetail() {
     const id = this.data.card && this.data.card.id;
-    if (id) navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(id)}`);
+    if (id) navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(id)}&source=home`);
   },
 
   onResonate() {

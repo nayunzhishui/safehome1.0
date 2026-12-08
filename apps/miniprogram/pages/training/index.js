@@ -333,7 +333,7 @@ Page({
     const id = event.currentTarget.dataset.id || "";
     const title = event.currentTarget.dataset.title || "";
     if (!id) return;
-    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`);
+    navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`);
   },
 
   async filterCompletedRecommendations(user) {
@@ -430,7 +430,7 @@ Page({
       wx.showToast({ title: "这一天还没有对应训练卡。", icon: "none" });
       return;
     }
-    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(cardId)}`);
+    navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}&source=plan`);
   },
 
   openLatestRecommendation() {
@@ -439,7 +439,7 @@ Page({
       wx.showToast({ title: "还没有可用推荐，可先在下方挑一张练习卡。", icon: "none" });
       return;
     }
-    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}`);
+    navigateSafe(`/pages/task-detail/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}&source=recommendation`);
   },
 
   toggleRecommendationReason() {
@@ -453,7 +453,7 @@ Page({
   openLibraryCategory(event) {
     const { ids, label } = event.currentTarget.dataset;
     if (!ids) return;
-    navigateSafe(`/pages/training-card/index?card_ids=${encodeURIComponent(ids)}&source=library&topic=${encodeURIComponent(label || "")}`);
+    navigateSafe(`/pages/task-detail/index?card_ids=${encodeURIComponent(ids)}&source=library&topic=${encodeURIComponent(label || "")}`);
   },
 
   openAssessment() {

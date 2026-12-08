@@ -163,7 +163,7 @@ Page({
   openTrainingCard() {
     if (!this.data.action || !this.data.action.training_card_id) return;
     wx.navigateTo({
-      url: `/pages/training-card/index?card_ids=${encodeURIComponent(this.data.action.training_card_id)}`,
+      url: `/pages/task-detail/index?card_id=${encodeURIComponent(this.data.action.training_card_id)}&source=ta`,
     });
   },
 });

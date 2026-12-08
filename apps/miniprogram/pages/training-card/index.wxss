@@ -115,8 +115,8 @@
   flex-direction: column;
   gap: 8rpx;
   padding: 22rpx 24rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-celadon-border);
   background: var(--p3-journal-sheet);
 }
 
@@ -208,19 +208,17 @@
   flex-direction: column;
   gap: 10rpx;
   padding: 22rpx 24rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-celadon-border);
   background: var(--p3-journal-sheet);
 }
 
 .card-say--hot {
-  border-color: var(--p3-journal-clay-border);
-  background: var(--p3-warm-paper);
+  background: var(--p3-journal-clay-bg);
 }
 
 .card-anchor {
-  border: 1rpx var(--p3-journal-dash-style) var(--p3-warm-line);
-  background: var(--p3-warm-paper);
+  background: var(--p3-journal-warm-card);
 }
 
 .card-say__head,
@@ -311,11 +309,11 @@
   width: auto;
   min-height: 88rpx;
   margin: 0;
-  padding: 0 16rpx;
-  border: 1rpx solid var(--p3-journal-celadon-border);
+  padding: 0 22rpx;
+  border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-celadon-card);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
@@ -323,7 +321,7 @@
 }
 
 .pp-stage-capsule__text {
-  color: var(--p3-primary);
+  color: var(--p3-ink);
 }
 
 /* 顶部工坊切换（暖米纸分段）+ 5 工具互通轻条 */
@@ -408,7 +406,7 @@
   width: 100%;
   padding: 32rpx var(--p3-page-x) calc(40rpx + env(safe-area-inset-bottom));
   border-radius: var(--p3-radius-sheet) var(--p3-radius-sheet) 0 0;
-  background: var(--p3-surface);
+  background: var(--p3-journal-sheet);
   box-shadow: var(--p3-shadow-float);
 }
 
@@ -435,18 +433,18 @@
   min-height: 88rpx;
   margin: 0;
   padding: 12rpx 8rpx;
-  border: 1rpx solid var(--p3-hairline);
+  border: 1rpx solid var(--p3-choice-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-paper);
-  color: var(--p3-muted);
+  background: var(--p3-choice-bg);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   white-space: nowrap;
 }
 
 .pp-stage-pill--active {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  border-color: var(--p3-choice-active-border);
+  background: var(--p3-choice-active-bg);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -456,7 +454,7 @@
   flex-direction: column;
   gap: 14rpx;
   padding-top: 16rpx;
-  border-top: 1rpx solid var(--p3-hairline);
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .pp-stage-context__tag {
@@ -478,9 +476,9 @@
   flex-direction: column;
   gap: 6rpx;
   padding: 18rpx 22rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-celadon-ring);
-  background: var(--p3-celadon-tint);
+  background: var(--p3-journal-celadon-card);
 }
 
 .pp-stage-context__reframe-label {
@@ -557,20 +555,19 @@
   border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
-/* 工作坊 1：外化引用卡与无竖线暖纸信笺 */
+/* 工作坊 1：外化引用无边框水彩底块（消除主卡内部双层边框） */
 .pp-letter-quote {
   display: flex;
   flex-direction: column;
   gap: 14rpx;
   padding: 24rpx 26rpx;
-  border: 1rpx solid var(--p3-journal-clay-border);
+  border: none;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-warm-paper);
-  transition: border-color 0.25s ease, background-color 0.25s ease;
+  background: var(--p3-journal-warm-card);
+  transition: background-color 0.25s ease;
 }
 
 .pp-letter-quote--externalized {
-  border-color: var(--p3-journal-celadon-border);
   background: var(--p3-journal-celadon-card);
 }
 
@@ -594,9 +591,9 @@
   flex-direction: column;
   gap: 6rpx;
   padding: 18rpx 22rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-celadon-ring);
-  background: var(--p3-celadon-tint);
+  background: var(--p3-journal-sheet);
 }
 
 .pp-caption-strip__label {
@@ -680,14 +677,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 柔青信笺引文卡（替换原 .pp-spine 圆点竖轨） */
+/* 柔青信笺无边框水彩引文块（零边框零嵌套） */
 .pp-reframe-note {
   display: flex;
   flex-direction: column;
   gap: 10rpx;
   padding: 24rpx 26rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-journal-celadon-border);
   background: var(--p3-journal-celadon-card);
 }
 
@@ -718,16 +715,16 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 104rpx;
-  padding: 26rpx 28rpx;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
+  padding: 24rpx 26rpx;
+  border: none;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-journal-paper);
   text-align: left;
 }
 
 .pp-option-row--selected {
-  border: 2rpx solid var(--p3-primary);
-  background: var(--p3-journal-celadon-card);
+  border: none;
+  background: var(--p3-choice-active-bg);
 }
 
 .pp-option-row__radio {
@@ -744,16 +741,16 @@
   line-height: 50rpx;
 }
 
-/* 裁判真实刻度盘（带 0 / 5 / 10 与 轻柔 / 震耳 两极标识） */
+/* 裁判真实刻度盘（无边框暖纸底台，带 0 / 5 / 10 与 轻柔 / 震耳 两极标识） */
 .pp-dial {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 20rpx;
   padding: 24rpx 20rpx 18rpx;
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-surface);
-  border: 1rpx solid var(--p3-hairline);
+  border: none;
+  border-radius: var(--p3-radius-control);
+  background: var(--p3-journal-paper);
 }
 
 .pp-dial__stage {
@@ -870,9 +867,9 @@
   margin: 0;
   padding: 0 6rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
-  color: var(--p3-muted);
+  border: 1rpx solid var(--p3-choice-border);
+  background: var(--p3-choice-bg);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 38rpx;
   display: flex;
@@ -882,8 +879,8 @@
 }
 
 .pp-dial__notch--on {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  border-color: var(--p3-choice-active-border);
+  background: var(--p3-choice-active-bg);
   color: var(--p3-primary);
   font-weight: 500;
 }
@@ -913,9 +910,9 @@
   flex-direction: column;
   gap: 16rpx;
   padding: 20rpx 22rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
   background: var(--p3-journal-paper);
-  border: 1rpx solid var(--p3-journal-rule);
 }
 
 .pp-pie-dual__row {
@@ -981,25 +978,26 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid var(--p3-celadon-line);
+  border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  color: var(--p3-primary);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
   font-weight: 500;
 }
 
 .pp-pie-editor-trigger--on {
-  border-color: var(--p3-primary);
-  background: var(--p3-soft);
+  border-color: var(--p3-choice-active-border);
+  background: var(--p3-choice-active-bg);
+  color: var(--p3-primary);
 }
 
 .pp-pie-editor-drawer {
   padding: 22rpx 24rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
-  border: 1rpx solid var(--p3-celadon-ring);
-  background: var(--p3-celadon-tint);
+  background: var(--p3-journal-celadon-card);
 }
 
 .pp-pie-editor-head {
@@ -1076,9 +1074,9 @@
   margin: 0;
   padding: 0 18rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-hairline);
-  background: var(--p3-paper);
-  color: var(--p3-primary);
+  border: 1rpx solid var(--p3-primary-soft-border);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
   font-variant-numeric: tabular-nums;
@@ -1140,15 +1138,24 @@
   color: var(--p3-warm-ink);
 }
 
+.pp-experiment-list {
+  gap: 0;
+  padding: 8rpx 28rpx;
+}
+
 .pp-experiment-log {
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding: 24rpx 28rpx;
-  border: 1rpx solid var(--p3-journal-rule);
-  border-radius: var(--p3-radius-sheet);
-  background: var(--p3-journal-sheet);
-  box-shadow: var(--p3-shadow-soft);
+  padding: 22rpx 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pp-experiment-log--divided {
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
 .pp-experiment-log__head {
@@ -1170,7 +1177,7 @@
 }
 
 .pp-experiment-log__body {
-  color: var(--p3-muted);
+  color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 42rpx;
 }
@@ -1189,10 +1196,10 @@
   min-height: 88rpx;
   margin: 0;
   padding: 0 28rpx;
-  border: 1rpx solid var(--p3-control);
+  border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
-  color: var(--p3-primary);
-  background: var(--p3-surface);
+  color: var(--p3-ink);
+  background: var(--p3-secondary-bg);
   font-size: 26rpx;
   line-height: 40rpx;
   font-weight: 500;
@@ -1200,10 +1207,13 @@
 }
 
 .pp-compare-card {
+  display: flex;
+  flex-direction: column;
   gap: 16rpx;
   padding: 22rpx 24rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
-  background: var(--p3-journal-paper);
+  background: var(--p3-journal-warm-card);
   box-shadow: none;
 }
 
@@ -1245,9 +1255,9 @@
 }
 
 .pp-breath-card {
-  flex-direction: column;
-  align-items: stretch;
   gap: 22rpx;
+  padding: 26rpx 28rpx;
+  border: none;
   border-radius: var(--p3-radius-control);
 }
 
