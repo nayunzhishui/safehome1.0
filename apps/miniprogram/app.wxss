@@ -1,38 +1,5 @@
 /* UIproduct3 青瓷米纸（Figma 8vocq2yUvjQavYpaxGotPs · 619:6）。1 Figma px = 2rpx。
-   旧页面仍引用的 --ui2-* / --safe-* 变量统一映射到新色板。 */
-.ui2-page {
-  --ui2-canvas: var(--p3-paper);
-  --ui2-surface: var(--p3-surface);
-  --ui2-ink: var(--p3-ink);
-  --ui2-muted: var(--p3-muted);
-  --ui2-primary: var(--p3-primary);
-  --ui2-soft: var(--p3-soft);
-  --ui2-warm: var(--p3-warm-soft);
-  --ui2-line: var(--p3-hairline);
-  --ui2-caption: 26rpx;
-  --ui2-body: 30rpx;
-  --ui2-title: 44rpx;
-  --ui2-section: 32rpx;
-  --ui2-marker-display: none;
-  --ui2-side-border: 1rpx;
-  --ui2-entry-height: 128rpx;
-  --ui2-entry-expanded-height: 152rpx;
-  --ui2-entry-card-height: 216rpx;
-  --ui2-section-height: 80rpx;
-  --ui2-section-border: 0;
-  --ui2-journey-padding: 40rpx;
-  --ui2-journey-gap: 24rpx;
-  --ui2-button-radius: var(--p3-radius-capsule);
-  --ui2-button-line-height: 1.5;
-  --ui2-button-padding: 22rpx 24rpx;
-  --ui2-entry-card-size: border-box;
-  --ui2-entry-card-width: 100%;
-  --ui2-control-border-weight: 2rpx;
-  --ui2-control-border: var(--p3-control);
-  font-size: var(--ui2-body);
-  line-height: 1.6;
-}
-
+   旧页面仍引用的 --safe-* 变量统一映射到新色板。 */
 page {
   /* AUTO-GEN:experience-tokens — checked by scripts/check_design_tokens.py */
   --experience-canvas: #f6f4ef;
@@ -347,27 +314,10 @@ input {
   overflow-x: hidden;
 }
 
-.safe-page--with-tabbar {
-  padding-bottom: calc(150rpx + env(safe-area-inset-bottom));
-}
-
-.safe-section {
-  margin-top: var(--safe-section-gap);
-}
-
 .safe-card,
-.safe-surface,
-.page-head,
-.overview-card,
-.pattern-card,
-.feedback-card,
 .starter-card,
-.reminder-card,
-.legacy-panel,
 .growth-card,
-.training-card,
-.record-card,
-.profile-card {
+.training-card {
   border: 1rpx solid var(--p3-journal-rule);
   border-radius: var(--safe-radius-md);
   background: var(--p3-journal-sheet);
@@ -377,102 +327,8 @@ input {
   padding: var(--safe-card-pad);
 }
 
-.safe-card--hero {
-  border: 1rpx solid var(--safe-border-strong);
-  border-radius: var(--safe-radius-lg);
-  background: var(--safe-card);
-}
-
-.safe-card--green {
-  background: var(--safe-primary-pale);
-}
-
-.safe-card--orange {
-  background: var(--safe-orange-soft);
-}
-
-.safe-card--blue {
-  background: var(--safe-blue-soft);
-}
-
-.safe-title,
-.page-title {
-  color: var(--safe-title);
-  font-size: 40rpx;
-  font-weight: var(--p3-fw-semibold);
-  line-height: 1.24;
-  letter-spacing: 0;
-}
-
-.safe-eyebrow {
-  display: block;
-  color: var(--safe-primary-deep);
-  font-size: var(--p3-text-caption);
-  font-weight: var(--p3-fw-semibold);
-  letter-spacing: 2rpx;
-  text-transform: uppercase;
-}
-
-.safe-subtitle,
-.page-subtitle {
-  color: var(--safe-muted);
-  font-size: var(--p3-text-caption);
-  line-height: 1.65;
-}
-
-.safe-muted,
-.body-text {
-  color: var(--safe-muted);
-  font-size: var(--p3-text-caption);
-  line-height: 1.58;
-}
-
-.safe-h1 {
-  display: block;
-  color: var(--safe-title);
-  font-size: 46rpx;
-  font-weight: var(--p3-fw-semibold);
-  line-height: 1.18;
-  letter-spacing: 0;
-}
-
-.safe-h2 {
-  display: block;
-  color: var(--safe-title);
-  font-size: 36rpx;
-  font-weight: var(--p3-fw-semibold);
-  line-height: 1.28;
-  letter-spacing: 0;
-}
-
-.safe-h3 {
-  display: block;
-  color: var(--safe-title);
-  font-size: 30rpx;
-  font-weight: var(--p3-fw-semibold);
-  line-height: 1.36;
-  letter-spacing: 0;
-}
-
-.safe-body {
-  display: block;
-  color: var(--safe-text);
-  font-size: var(--p3-text-caption);
-  line-height: 1.62;
-}
-
-.safe-caption {
-  display: block;
-  color: var(--safe-muted);
-  font-size: var(--p3-text-caption);
-  line-height: 1.5;
-}
-
 .safe-primary-button,
-.safe-secondary-button,
-.safe-outline-button,
-.safe-ghost-button,
-.safe-orange-button {
+.safe-outline-button {
   min-height: var(--safe-touch);
   display: flex;
   align-items: center;
@@ -490,14 +346,6 @@ input {
   box-shadow: 0 8rpx 20rpx rgba(35, 102, 110, 0.16);
 }
 
-.safe-secondary-button {
-  border: 1rpx solid var(--p3-primary-soft-border);
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-secondary-bg);
-  color: var(--p3-ink);
-  box-shadow: none;
-}
-
 .safe-outline-button {
   border: 1rpx solid var(--p3-primary-soft-border);
   border-radius: var(--p3-radius-capsule);
@@ -506,201 +354,6 @@ input {
   box-shadow: none;
 }
 
-.safe-ghost-button {
-  min-height: var(--safe-touch);
-  border: 1rpx solid var(--safe-border);
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-surface);
-  color: var(--safe-muted);
-  font-size: var(--p3-text-caption);
-}
-
-.safe-orange-button {
-  border-radius: var(--p3-radius-capsule);
-  background: var(--safe-orange);
-  color: var(--p3-on-primary);
-}
-
-.safe-button-sm {
-  min-height: var(--safe-touch);
-  padding: 0 26rpx;
-  font-size: var(--p3-text-caption);
-}
-
-.safe-active {
-  transform: scale(0.99);
-}
-
-.safe-icon,
-.safe-icon-round,
-.safe-icon-soft {
-  width: 82rpx;
-  height: 82rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  border-radius: var(--safe-radius-sm);
-  background: var(--safe-primary-soft);
-  color: var(--safe-primary);
-  font-size: 34rpx;
-  font-weight: var(--p3-fw-semibold);
-}
-
-.safe-icon-round {
-  border-radius: 50%;
-}
-
-.safe-icon-soft {
-  border: 1rpx solid rgba(87, 139, 95, 0.18);
-  background: rgba(233, 242, 223, 0.72);
-}
-
-.safe-icon--orange {
-  background: var(--safe-orange-soft);
-  color: var(--safe-orange);
-}
-
-.safe-icon--blue {
-  background: var(--safe-blue-soft);
-  color: var(--safe-blue);
-}
-
-.safe-icon--purple {
-  background: var(--safe-purple-soft);
-  color: var(--safe-purple);
-}
-
-.safe-tag {
-  min-height: 44rpx;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 18rpx;
-  border-radius: var(--safe-radius-pill);
-  background: var(--safe-primary-soft);
-  color: var(--safe-primary-deep);
-  font-size: var(--p3-text-caption);
-  font-weight: var(--p3-fw-medium);
-}
-
-.safe-tag-orange {
-  background: var(--safe-orange-soft);
-  color: var(--p3-warm-ink);
-}
-
-.safe-tag-blue {
-  background: var(--safe-blue-soft);
-  color: var(--p3-primary);
-}
-
-.safe-list {
-  display: grid;
-  gap: 18rpx;
-}
-
-.safe-list-item {
-  min-height: 104rpx;
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  padding: 22rpx 24rpx;
-  border: 1rpx solid var(--safe-border);
-  border-radius: var(--safe-radius-md);
-  background: var(--safe-card);
-  text-align: left;
-}
-
-.safe-list-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.safe-list-title {
-  display: block;
-  color: var(--safe-title);
-  font-size: 28rpx;
-  font-weight: var(--p3-fw-medium);
-  line-height: 1.42;
-}
-
-.safe-list-subtitle {
-  display: block;
-  margin-top: 6rpx;
-  color: var(--safe-muted);
-  font-size: var(--p3-text-caption);
-  line-height: 1.45;
-}
-
-.safe-list-arrow {
-  color: var(--safe-primary-deep);
-  font-size: 34rpx;
-  font-weight: var(--p3-fw-medium);
-}
-
-.safe-section-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-}
-
-.page-head {
-  position: relative;
-  min-height: 190rpx;
-  display: grid;
-  gap: 10rpx;
-  overflow: hidden;
-  padding: 32rpx;
-  background: var(--safe-card);
-}
-
-.page-head::before {
-  display: none;
-}
-
-.head-image {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 260rpx;
-  height: 190rpx;
-  opacity: 0.88;
-}
-
-.action-grid {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14rpx;
-  margin: 34rpx calc(var(--safe-page-x) * -1) calc(var(--safe-page-x) * -1);
-  padding: 18rpx var(--safe-page-x) calc(18rpx + env(safe-area-inset-bottom));
-  background: rgba(247, 248, 245, 0.94);
-  border-top: 1rpx solid var(--safe-border);
-  backdrop-filter: blur(16rpx);
-}
-
-.action-grid .safe-primary-button:first-child,
-.action-grid .action-button:first-child {
-  grid-column: 1 / -1;
-}
-
-.draft-status {
-  display: block;
-  margin: 18rpx 0 8rpx;
-  color: var(--safe-muted);
-  font-size: var(--p3-text-caption);
-  line-height: 1.5;
-  text-align: center;
-}
-
-.draft-status--slow {
-  color: var(--p3-warm-ink);
-  background: var(--p3-warm-soft);
-  border-radius: var(--safe-radius-sm);
-  padding: 14rpx 18rpx;
-}
 /* ---------- UIproduct3 通用类（与 Figma 组件页 620:6 一一对应） ---------- */
 .p3-page {
   min-height: 100vh;
@@ -714,16 +367,6 @@ input {
   overflow-x: hidden;
 }
 
-.p3-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--p3-section);
-}
-
-.p3-stack--tight {
-  gap: var(--p3-stack);
-}
-
 /* 文字 */
 .p3-greeting {
   display: block;
@@ -735,7 +378,6 @@ input {
   color: var(--p3-ink);
 }
 
-.p3-display-name,
 .p3-serif-title {
   display: block;
   font-family: var(--p3-font-serif);
@@ -768,15 +410,6 @@ input {
 .p3-quote--open,
 .p3-serif-title--open {
   font-family: var(--p3-font-serif-open);
-}
-
-.p3-page-title {
-  display: block;
-  font-size: 44rpx;
-  line-height: 60rpx;
-  letter-spacing: 1rpx;
-  font-weight: 500;
-  color: var(--p3-ink);
 }
 
 .p3-action-title {
@@ -824,12 +457,6 @@ input {
   color: var(--p3-muted);
 }
 
-.p3-text-ink { color: var(--p3-ink); }
-.p3-text-muted { color: var(--p3-muted); }
-.p3-text-primary { color: var(--p3-primary); }
-.p3-text-warm { color: var(--p3-warm-ink); }
-.p3-text-risk { color: var(--p3-risk-ink); }
-
 /* 容器：只保留“行动卡”“分组”“提示”三种 */
 .p3-card {
   display: flex;
@@ -859,11 +486,6 @@ input {
 .p3-group--warm {
   background: var(--p3-journal-warm-card);
   border-color: var(--p3-journal-warm-border);
-}
-
-/* 课程行列表（Figma CourseRow 外框）：上下 4、左右 18 */
-.p3-group--course {
-  padding: 8rpx 36rpx;
 }
 
 /* 按钮：每屏一个 Primary；全圆角胶囊体系（999rpx）；Secondary 为极淡青瓷纸底 + 1rpx 青瓷细边 + 深墨青字 */
@@ -990,11 +612,6 @@ input {
   gap: 0;
   border-radius: var(--p3-radius-capsule);
   background: var(--p3-paper);
-}
-
-.p3-divider {
-  height: 2rpx;
-  background: var(--p3-hairline);
 }
 
 .p3-footnote {
@@ -1137,10 +754,6 @@ input {
   gap: 12rpx;
 }
 
-.p3-boundary__rule {
-  display: none;
-}
-
 .p3-boundary__title {
   display: block;
   color: var(--p3-ink);
@@ -1231,7 +844,6 @@ input {
   flex-direction: column;
   gap: 20rpx;
 }
-.p3-sheet--paper { background: var(--p3-journal-paper); }
 .p3-sheet__handle {
   width: 72rpx;
   height: 8rpx;
@@ -1365,10 +977,6 @@ input {
   line-height: 38rpx;
   font-weight: 500;
   letter-spacing: 2rpx;
-}
-
-.journal-folio-bar__dash {
-  display: none;
 }
 
 .journal-folio-bar__text {

@@ -324,8 +324,7 @@
 }
 
 .topic-current__summary,
-.reader-action-plate__body,
-.pp-action-card__body {
+.reader-action-plate__body {
   display: block;
   color: var(--p3-journal-ink-soft);
   font-size: 28rpx;

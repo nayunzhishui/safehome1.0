@@ -266,34 +266,6 @@ page {
   background: var(--p3-journal-paper);
 }
 
-/* 兼容保留原有 KPI 网格类（无边框底块，避免卡套卡） */
-.rd-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--p3-tight);
-}
-
-.rd-kpi-grid--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.rd-kpi-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  min-width: 0;
-  padding: 26rpx 22rpx;
-  border: none;
-  border-radius: 20rpx;
-  background: var(--p3-journal-paper);
-}
-
-.rd-kpi-cell--paper {
-  border: none;
-  border-radius: 20rpx;
-  background: var(--p3-journal-paper);
-}
-
 .rd-kpi-label {
   color: var(--p3-muted);
   font-size: 26rpx;

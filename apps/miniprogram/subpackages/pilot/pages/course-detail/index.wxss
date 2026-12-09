@@ -394,13 +394,6 @@ page {
   line-height: 40rpx;
 }
 
-.course-video__note-title {
-  color: var(--p3-ink);
-  font-size: 32rpx;
-  line-height: 48rpx;
-  font-weight: 500;
-}
-
 .course-video__note-lead {
   color: var(--p3-muted);
   font-size: 28rpx;

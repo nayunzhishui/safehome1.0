@@ -257,23 +257,8 @@ page {
   padding: 4rpx 32rpx;
 }
 
-.sd-row {
-  display: flex;
-  align-items: center;
-  gap: var(--p3-tight);
-  padding: 28rpx 0;
-}
-
 .sd-row--divided {
   border-bottom: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
-}
-
-.sd-row__text {
-  display: flex;
-  flex: 1 0 0;
-  flex-direction: column;
-  gap: 4rpx;
-  min-width: 0;
 }
 
 .sd-row__action {
