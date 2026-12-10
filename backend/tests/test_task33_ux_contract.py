@@ -33,7 +33,7 @@ def test_registry_covers_all_pages_routes_states_roles_and_fixed_information_arc
     mini = [item for item in registry["pages"] if item["platform"] == "miniprogram"]
     web = [item for item in registry["pages"] if item["platform"] == "web"]
     assert {item["path"] for item in mini} == set(all_mini_pages)
-    assert len(mini) == 30 and len(app["pages"]) == 16 and len(web) >= 35
+    assert len(mini) == len(all_mini_pages) and len(app["pages"]) == 16 and len(web) >= 35
     assert registry["participant_information_architecture"] == ["此刻", "练习", "档案"]
     assert registry["researcher_information_architecture"] == ["待处理", "参与者", "内容", "研究/导出", "系统状态"]
     assert all(set(item) >= {"goal", "primary_action", "data_source", "states", "roles", "sensitivity", "owner"} for item in registry["pages"])
@@ -41,7 +41,7 @@ def test_registry_covers_all_pages_routes_states_roles_and_fixed_information_arc
 
 def test_home_layout_and_researcher_navigation_preserve_product_decisions():
     home = (ROOT / "apps/miniprogram/pages/home/index.wxml").read_text(encoding="utf-8")
-    main = (ROOT / "apps/web/src/main.tsx").read_text(encoding="utf-8")
+    main = (ROOT / "apps/web/src/entries/internalAdmin.tsx").read_text(encoding="utf-8")
     assert home.index("home-clusters") < home.index("home-temp") < home.index("<micro-action-card") < home.index('class="home-footer"')
     assert all(f'label: "{label}"' in main for label in ["待处理", "参与者", "内容", "研究/导出", "系统状态"])
     assert 'href: "/system/experience"' in main

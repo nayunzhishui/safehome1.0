@@ -339,11 +339,11 @@ def test_shared_web_and_miniprogram_use_unified_stop_contract():
     web_api = (ROOT / "apps/web/src/services/safehomeApi.ts").read_text(
         encoding="utf-8"
     )
-    mini_api = (ROOT / "apps/miniprogram/services/api.js").read_text(
+    mini_api = (ROOT / "apps/miniprogram/subpackages/ta/services/taApi.js").read_text(
         encoding="utf-8"
     )
     participant_flow = (
-        ROOT / "apps/miniprogram/utils/therapeuticAssessmentParticipantFlow.js"
+        ROOT / "apps/miniprogram/subpackages/ta/utils/therapeuticAssessmentParticipantFlow.js"
     ).read_text(encoding="utf-8")
     assert "TherapeuticAssessmentStopRecoveryStatus" in shared
     assert "getTherapeuticAssessmentStopRecoveryStatus" in web_api

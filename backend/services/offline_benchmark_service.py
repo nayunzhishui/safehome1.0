@@ -594,7 +594,9 @@ def split_report() -> dict:
 
 
 def _dictionary_terms() -> dict[str, list[str]]:
-    path = PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
+    path = PROJECT_ROOT / "config" / "affect-emotion-terms.json"
+    if not path.exists():
+        path = PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
     terms: dict[str, list[str]] = defaultdict(list)
     for item in payload.get("terms", []):

@@ -24,6 +24,7 @@ def _live_routes() -> list[dict]:
         prefix="safehome-f06-inventory-", ignore_cleanup_errors=True
     )
     os.environ["APP_ENV"] = "testing"
+    os.environ["DEPLOYMENT_CHANNEL"] = "internal_admin"
     os.environ["DATABASE_PATH"] = str(Path(temp_dir.name) / "inventory.sqlite3")
     os.environ["CONTENT_DIR"] = str(ROOT / "content")
     os.environ["DATABASE_DATA_WATERMARK"] = "local_fake_only"
@@ -76,7 +77,10 @@ def _retired_shortcut_errors() -> list[str]:
     }
     errors = []
     for relative, forbidden in checks.items():
-        text = (ROOT / relative).read_text(encoding="utf-8")
+        target = ROOT / relative
+        if not target.exists():
+            continue
+        text = target.read_text(encoding="utf-8")
         for token in forbidden:
             if token in text:
                 errors.append(f"retired shortcut remains: {relative}: {token}")

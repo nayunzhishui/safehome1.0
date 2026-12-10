@@ -335,7 +335,7 @@ def test_f10b_workflow_has_independent_required_jobs_and_aggregate_gate():
     source = CHECK_WORKFLOW_PATH.read_text(encoding="utf-8")
     sections = _workflow_job_sections(source)
     required = {
-        "backend", "ai", "mysql-redis", "web", "npm-audit", "miniprogram",
+        "backend", "mysql-redis", "web", "npm-audit", "miniprogram",
         "content-api", "artifact", "security-contract", "risk-triage-gate",
     }
     assert set(sections) == required | {"release-gate"}
@@ -387,7 +387,7 @@ def test_f10b_controlled_failure_only_fails_selected_job():
 
 def test_f10b_release_gate_rejects_any_non_success_job_result():
     required = [
-        "backend", "ai", "mysql-redis", "web", "npm-audit", "miniprogram",
+        "backend", "mysql-redis", "web", "npm-audit", "miniprogram",
         "content-api", "artifact", "security-contract", "risk-triage-gate",
     ]
     success_payload = json.dumps({job: "success" for job in required})

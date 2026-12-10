@@ -72,9 +72,11 @@ def _asset_snapshot(code_commit: str) -> dict:
     content_dir = Path(current_app.config["CONTENT_DIR"])
     registry_path = content_dir / "affect_model_candidate_registry.json"
     dataset_path = content_dir / "synthetic_affect_benchmark_240.json"
-    lexicon_path = (
-        PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
-    )
+    lexicon_path = PROJECT_ROOT / "config" / "affect-emotion-terms.json"
+    if not lexicon_path.exists():
+        lexicon_path = (
+            PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
+        )
     registry = _read_json(registry_path)
     dataset = _read_json(dataset_path)
     lexicon_hash = _sha256(lexicon_path)
@@ -221,9 +223,12 @@ def _assert_assets_unchanged(model: dict) -> dict:
 
 
 def _dictionary_terms() -> dict[str, list[str]]:
-    payload = _read_json(
-        PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
-    )
+    lexicon_path = PROJECT_ROOT / "config" / "affect-emotion-terms.json"
+    if not lexicon_path.exists():
+        lexicon_path = (
+            PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
+        )
+    payload = _read_json(lexicon_path)
     terms: dict[str, list[str]] = {}
     for item in payload["terms"]:
         terms.setdefault(str(item["category"]), []).append(str(item["word"]))

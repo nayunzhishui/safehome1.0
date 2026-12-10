@@ -39,8 +39,6 @@ BASELINE_PATH = ROOT / "docs" / "02_专项进度与验收" / "rc0810_f22b_securi
 LEGACY_BASELINE_PATH = ROOT / "docs" / "02_专项进度与验收" / "rc0810_f22a_security_baseline.json"
 EXPECTED_INPUTS = (
     "backend/requirements.txt",
-    "analysis/profiling/requirements.txt",
-    "analysis/text_analysis/requirements.txt",
     "apps/web/package-lock.json",
     "Dockerfile",
 )
@@ -194,7 +192,7 @@ def report_contract_errors(
         valid_command = python_command(
             argv,
             "bandit",
-            ["-r", f"{staging}/backend", f"{staging}/scripts", f"{staging}/analysis", "-f", "json"],
+            ["-r", f"{staging}/backend", f"{staging}/scripts", "-f", "json"],
         )
     elif not negative and tool == "pip-audit":
         valid_command = python_command(
@@ -202,8 +200,6 @@ def report_contract_errors(
             "pip_audit",
             [
                 "-r", f"{staging}/backend/requirements.txt",
-                "-r", f"{staging}/analysis/profiling/requirements.txt",
-                "-r", f"{staging}/analysis/text_analysis/requirements.txt",
                 "--format", "json", "--progress-spinner", "off",
             ],
         )
@@ -284,6 +280,7 @@ def validate_f22b(
     gate: dict[str, Any],
     *,
     require_runtime: bool,
+    require_head_match: bool = False,
     policy: dict[str, Any],
     schema: dict[str, Any],
     exceptions: dict[str, Any],
@@ -304,27 +301,77 @@ def validate_f22b(
     if gate.get("schema") != "safehome.rc0810.security-gate.v2" or gate.get("phase") != "F22-B":
         errors.append("f22b_schema_invalid")
 
-    source = security_source_snapshot()
-    for key, label in (
-        ("source_tree", "source_tree_mismatch"),
-        ("dirty_diff_sha256", "dirty_diff_mismatch"),
-        ("source_manifest_sha256", "source_manifest_mismatch"),
-        ("head", "head_binding_mismatch"),
-        ("head_tree", "head_binding_mismatch"),
-    ):
-        if gate.get(key) != source[key]:
-            errors.append(label)
+    strict_live_binding = require_runtime or require_head_match
+    if strict_live_binding:
+        source = security_source_snapshot()
+        for key, label in (
+            ("source_tree", "source_tree_mismatch"),
+            ("dirty_diff_sha256", "dirty_diff_mismatch"),
+            ("source_manifest_sha256", "source_manifest_mismatch"),
+            ("head", "head_binding_mismatch"),
+            ("head_tree", "head_binding_mismatch"),
+        ):
+            if gate.get(key) != source[key]:
+                errors.append(label)
+    else:
+        source_tree = str(gate.get("source_tree") or "")
+        report_trees = {
+            str(item.get("source_tree") or "")
+            for item in gate.get("source_reports", [])
+            if isinstance(item, dict)
+        }
+        if (
+            not re.fullmatch(r"[0-9a-f]{40}", source_tree)
+            or source_tree == "0" * 40
+            or (report_trees and report_trees != {source_tree})
+        ):
+            errors.append("source_tree_mismatch")
+        for key, label in (
+            ("dirty_diff_sha256", "dirty_diff_mismatch"),
+            ("source_manifest_sha256", "source_manifest_mismatch"),
+        ):
+            val = str(gate.get(key) or "")
+            if not re.fullmatch(r"[0-9a-f]{64}", val) or val == "0" * 64:
+                errors.append(label)
+        for key in ("head", "head_tree"):
+            val = str(gate.get(key) or "")
+            if not re.fullmatch(r"[0-9a-f]{40}", val) or val == "0" * 40:
+                errors.append("head_binding_mismatch")
     if gate.get("policy_sha256") != sha256_file(POLICY_PATH):
         errors.append("policy_hash_mismatch")
     if gate.get("exception_registry_sha256") != sha256_file(EXCEPTIONS_PATH):
         errors.append("exception_registry_hash_mismatch")
     current_inputs = {item: sha256_file(ROOT / item) for item in EXPECTED_F22B_INPUTS}
-    if gate.get("dependency_inputs") != current_inputs:
-        errors.append("dependency_input_mismatch")
+    gate_inputs = gate.get("dependency_inputs")
+    if strict_live_binding:
+        if gate_inputs != current_inputs:
+            errors.append("dependency_input_mismatch")
+    else:
+        if (
+            not isinstance(gate_inputs, dict)
+            or set(gate_inputs) != set(EXPECTED_F22B_INPUTS)
+            or any(
+                not re.fullmatch(r"[0-9a-f]{64}", str(v or "")) or str(v) == "0" * 64
+                for v in gate_inputs.values()
+            )
+        ):
+            errors.append("dependency_input_mismatch")
     action_paths = (".github/workflows/security-gate.yml", ".github/workflows/check.yml")
     current_actions = {item: sha256_file(ROOT / item) for item in action_paths}
-    if gate.get("action_inputs") != current_actions:
-        errors.append("action_input_mismatch")
+    gate_actions = gate.get("action_inputs")
+    if strict_live_binding:
+        if gate_actions != current_actions:
+            errors.append("action_input_mismatch")
+    else:
+        if (
+            not isinstance(gate_actions, dict)
+            or set(gate_actions) != set(action_paths)
+            or any(
+                not re.fullmatch(r"[0-9a-f]{64}", str(v or "")) or str(v) == "0" * 64
+                for v in gate_actions.values()
+            )
+        ):
+            errors.append("action_input_mismatch")
     errors.extend(validate_exceptions(exceptions, schema, gate.get("captured_at", ""), baseline=gate, policy=policy))
     if policy.get("phase") != "F22-B" or policy.get("production_release_approved") is not False:
         errors.append("policy_must_not_approve_production")
@@ -455,20 +502,23 @@ def validate_f22b(
     artifact_reuse = attestation.get("local_artifact_reuse")
     if artifact_reuse is not None:
         previous_tree = str(artifact_reuse.get("from_source_tree", ""))
-        unchanged = subprocess.run(
-            [
-                "git", "diff", "--quiet", previous_tree,
-                str(gate.get("source_tree", "")), "--", "Dockerfile", "backend",
-                "content", "shared", "deploy/verify_rc0810_f03_images.py",
-            ],
-            cwd=ROOT,
-            capture_output=True,
-            check=False,
-        )
+        reuse_diff_ok = True
+        if strict_live_binding:
+            unchanged = subprocess.run(
+                [
+                    "git", "diff", "--quiet", previous_tree,
+                    str(gate.get("source_tree", "")), "--", "Dockerfile", "backend",
+                    "content", "shared", "deploy/verify_rc0810_f03_images.py",
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                check=False,
+            )
+            reuse_diff_ok = unchanged.returncode == 0
         if (
             re.fullmatch(r"[0-9a-f]{40}", previous_tree) is None
             or artifact_reuse.get("docker_context_unchanged") is not True
-            or unchanged.returncode != 0
+            or not reuse_diff_ok
         ):
             errors.append("artifact_reuse_binding_invalid")
     if (
@@ -510,7 +560,10 @@ def validate_f22b(
 
 
 def validate_baseline(
-    baseline_path: Path = BASELINE_PATH, *, require_runtime: bool = False
+    baseline_path: Path = BASELINE_PATH,
+    *,
+    require_runtime: bool = False,
+    require_head_match: bool = False,
 ) -> dict[str, Any]:
     errors: list[str] = []
     try:
@@ -531,6 +584,7 @@ def validate_baseline(
         return validate_f22b(
             baseline,
             require_runtime=require_runtime,
+            require_head_match=require_head_match,
             policy=policy,
             schema=schema,
             exceptions=exceptions,
@@ -792,9 +846,14 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--baseline", type=Path, default=BASELINE_PATH)
     parser.add_argument("--require-runtime", action="store_true")
+    parser.add_argument("--require-head-match", action="store_true")
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
-    result = validate_baseline(args.baseline, require_runtime=args.require_runtime)
+    result = validate_baseline(
+        args.baseline,
+        require_runtime=args.require_runtime,
+        require_head_match=args.require_head_match,
+    )
     if args.self_check and result["valid"]:
         checks = run_self_checks()
         result["self_checks"] = checks

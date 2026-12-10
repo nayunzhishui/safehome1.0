@@ -23,9 +23,9 @@
       "data_watermark": "participant_production",
       "automatic_schema_changes": false,
       "legacy_schema_version": "2026_08_24_063",
-      "explicit_migration_head": "2026_11_08_079",
+      "explicit_migration_head": "2026_12_01_087",
       "pre_commerce_explicit_migration_head": "2026_08_26_078",
-      "approved_migration_head": "2026_08_24_063+2026_11_08_079",
+      "approved_migration_head": "2026_08_24_063+2026_12_01_087",
       "required_runtime_privileges": ["SELECT", "INSERT", "UPDATE", "DELETE"]
     }
   }

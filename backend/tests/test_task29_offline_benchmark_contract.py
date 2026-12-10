@@ -66,5 +66,4 @@ def test_task29_shared_web_and_miniprogram_contracts_have_no_participant_run_met
     assert "offlineBenchmarks" in constants
     assert all(name in types for name in ("OfflineBenchmarkConfig", "OfflineDatasetCard", "OfflineBenchmarkRun", "OfflineAgreementSummary"))
     assert "runOfflineBenchmark" in web and "reviewOfflineBenchmark" in web
-    assert "getOfflineBenchmarkConfig" in mini
     assert "runOfflineBenchmark" not in mini and "syncOfflineDatasetCards" not in mini

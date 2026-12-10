@@ -136,12 +136,7 @@ def test_temporary_researcher_platform_full_access_allows_authenticated_parent_r
             )
             conn.commit()
 
-    dashboard = client.get("/api/relationship-pilot/researcher/dashboard", headers=headers)
-    note = client.post(
-        "/api/relationship-pilot/enrollments/showcase-enrollment-wyd/notes",
-        headers=headers,
-        json={"note": "开发验证：普通账号临时使用研究者记录能力。"},
-    )
+    operations = client.get("/api/research/operations", headers=headers)
     sent = client.post(
         "/api/messages",
         headers={**headers, "Idempotency-Key": "showcase-test1-to-wyd"},
@@ -154,23 +149,20 @@ def test_temporary_researcher_platform_full_access_allows_authenticated_parent_r
     )
     received = client.get("/api/messages?page=1&page_size=50", headers=wyd_headers)
 
-    assert dashboard.status_code == 200
-    assert dashboard.get_json()["data"]["items"][0]["id"] == "showcase-enrollment-wyd"
-    assert note.status_code == 201
-    assert note.get_json()["data"]["note"] == "开发验证：普通账号临时使用研究者记录能力。"
+    assert operations.status_code == 200
     assert sent.status_code == 201
     assert received.status_code == 200
     assert received.get_json()["data"]["items"][0]["title"] == "开发验证消息"
 
 
 def test_miniprogram_researcher_dashboard_labels_temporary_full_access():
-    page_js = (ROOT / "apps/miniprogram/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
-    page_wxml = (ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
+    page_js = (ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
+    page_wxml = (ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
 
     assert "researcher_platform_full_access" in page_js
-    assert "开发全权限模式" in page_wxml
-    assert "测试账号临时开放研究能力；正式发布前必须关闭。" in page_wxml
-    assert "所有操作仍记录原始账号" in page_wxml
+    assert "开发体验权限已开启" in page_wxml
+    assert "正式发布环境必须关闭" in page_wxml
+    assert "所有操作均记录原始账号审计日志" in page_wxml
 
 
 def test_temporary_full_access_covers_current_mobile_research_workspace(tmp_path, monkeypatch):
@@ -213,13 +205,12 @@ def test_miniprogram_maps_old_account_login_failures_to_actionable_messages():
 
 
 def test_researcher_dashboard_contains_narrow_viewport_guards():
-    wxss = (ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxss").read_text(encoding="utf-8")
+    wxss = (ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.wxss").read_text(encoding="utf-8")
 
     # WXSS has no universal selector; direct view/scroll-view children carry the guard.
-    assert ".researcher-dashboard-page > view," in wxss
+    assert ".rd-page > view," in wxss
     assert "max-width: 100%;" in wxss
     assert "overflow-x: hidden;" in wxss
-    assert ".error-actions button" in wxss
     assert "overflow-wrap: anywhere;" in wxss
 
 
@@ -322,7 +313,7 @@ def test_temporary_research_access_requires_explicit_workspace_request(tmp_path,
 
 
 def test_miniprogram_researcher_dashboard_marks_workspace_requests():
-    page_js = (ROOT / "apps/miniprogram/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
+    page_js = (ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
     api_js = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
 
     assert 'defaultHeaders: { "X-SafeHome-Researcher-Workspace": "1" }' in page_js

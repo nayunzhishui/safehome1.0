@@ -216,7 +216,7 @@ def test_factory_auth_and_minor_gates_use_instance_configuration(app_module):
         with pytest.raises(auth.AuthError):
             auth.resolve_actor_user_id(allow_dev_fallback=True)
     with app_module.app.test_request_context():
-        assert auth.legacy_admin_token_enabled() is True
+        assert auth.legacy_admin_token_enabled() is False
         assert safeguards.safeguards_enforced() is False
 
 

@@ -26,8 +26,8 @@
   },
   "scans": [
     {"id": "secret", "tool": "detect-secrets", "scope": ["source_tree"], "timeout_seconds": 300, "phase_b_status": "active"},
-    {"id": "sast", "tool": "bandit", "scope": ["backend", "scripts", "analysis"], "timeout_seconds": 600, "phase_b_status": "active"},
-    {"id": "python_dependency", "tool": "pip-audit", "scope": ["backend/requirements.txt", "analysis/profiling/requirements.txt", "analysis/text_analysis/requirements.txt"], "timeout_seconds": 600, "phase_b_status": "active"},
+    {"id": "sast", "tool": "bandit", "scope": ["backend", "scripts"], "timeout_seconds": 600, "phase_b_status": "active"},
+    {"id": "python_dependency", "tool": "pip-audit", "scope": ["backend/requirements.txt"], "timeout_seconds": 600, "phase_b_status": "active"},
     {"id": "node_dependency", "tool": "npm-audit", "scope": ["apps/web/package-lock.json"], "timeout_seconds": 600, "phase_b_status": "active"},
     {"id": "container", "tool": "trivy", "scope": ["built_image"], "timeout_seconds": 1800, "phase_b_status": "active"},
     {"id": "sbom", "tool": "trivy", "scope": ["built_image"], "timeout_seconds": 1800, "phase_b_status": "active"},

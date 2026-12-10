@@ -248,7 +248,7 @@ def test_status_endpoint_shared_and_clients_expose_launch_contract(tmp_path, mon
     assert data["production_release_approved"] is False
     shared = (ROOT / "shared/types/api.ts").read_text(encoding="utf-8")
     web = (ROOT / "apps/web/src/services/safehomeApi.ts").read_text(encoding="utf-8")
-    mini = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
+    mini = (ROOT / "apps/miniprogram/subpackages/ta/services/taApi.js").read_text(encoding="utf-8")
     assert "TherapeuticAssessmentAdultLaunchScope" in shared
     assert "getTherapeuticAssessmentAdultLaunchScope" in web
     assert "submitTherapeuticAssessmentLaunchScreening" in mini

@@ -44,10 +44,10 @@ def test_development_allows_demo_parent_for_query_endpoint(tmp_path, monkeypatch
     app = _fresh_app(tmp_path, monkeypatch, "development")
     client = app.test_client()
 
-    response = client.get("/api/goals")
+    response = client.get("/api/profile/stats")
 
     assert response.status_code == 200
-    assert response.get_json()["data"]["items"] == []
+    assert response.get_json()["ok"] is True
 
 
 def test_non_development_rejects_missing_user_id_for_core_write_endpoints(tmp_path, monkeypatch):

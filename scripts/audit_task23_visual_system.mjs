@@ -57,10 +57,35 @@ async function previewHtml() {
 </div></main></body></html>`;
 }
 
+async function resolveMiniprogramPageDirs() {
+  const manifestPath = path.join(ROOT, "apps", "miniprogram", "app.json");
+  const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+  const pageMap = new Map();
+  for (const route of manifest.pages || []) {
+    const parts = route.split("/");
+    if (parts.length >= 2) {
+      pageMap.set(parts[parts.length - 2], path.join(ROOT, "apps", "miniprogram", ...parts.slice(0, -1)));
+    }
+  }
+  for (const pkg of manifest.subpackages || []) {
+    for (const route of pkg.pages || []) {
+      const parts = route.split("/");
+      if (parts.length >= 2) {
+        pageMap.set(
+          parts[parts.length - 2],
+          path.join(ROOT, "apps", "miniprogram", pkg.root, ...parts.slice(0, -1)),
+        );
+      }
+    }
+  }
+  return pageMap;
+}
+
 async function auditActualPageSources(outputDir) {
   const findings = [];
+  const pageDirs = await resolveMiniprogramPageDirs();
   for (const pageName of TASK37_38_MINIPROGRAM_PAGES) {
-    const pageDir = path.join(ROOT, "apps", "miniprogram", "pages", pageName);
+    const pageDir = pageDirs.get(pageName) || path.join(ROOT, "apps", "miniprogram", "pages", pageName);
     const required = ["index.wxml", "index.js", "index.json"];
     for (const filename of required) {
       try {
@@ -115,42 +140,55 @@ async function run() {
   const htmlPath = path.join(outputDir, "preview.html");
   await fs.writeFile(htmlPath, await previewHtml(), "utf8");
 
-  const browser = await chromium.launch({ headless: true, channel: "chrome" });
-  for (const width of VIEWPORTS) {
-    for (const fontScale of FONT_SCALES) {
-      const page = await browser.newPage({ viewport: { width, height: 900 } });
-      await page.goto(pathToFileURL(htmlPath).href);
-      await page.waitForLoadState("networkidle");
-      await page.evaluate((scale) => {
-        if (scale === 1) return;
-        for (const element of document.querySelectorAll("body, body *")) {
-          const style = getComputedStyle(element);
-          const fontSize = Number.parseFloat(style.fontSize);
-          const lineHeight = Number.parseFloat(style.lineHeight);
-          if (Number.isFinite(fontSize) && fontSize > 0) element.style.fontSize = `${fontSize * scale}px`;
-          if (Number.isFinite(lineHeight) && lineHeight > 0) element.style.lineHeight = `${lineHeight * scale}px`;
-        }
-      }, fontScale);
-      const dimensions = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
-      if (dimensions.scrollWidth > dimensions.clientWidth + 1) throw new Error(`horizontal overflow at ${width}px/${fontScale * 100}%: ${JSON.stringify(dimensions)}`);
-
-      const buttons = page.locator("button");
-      for (let index = 0; index < await buttons.count(); index += 1) {
-        const button = buttons.nth(index);
-        const box = await button.boundingBox();
-        const name = ((await button.getAttribute("aria-label")) || (await button.innerText())).trim();
-        if (!name) throw new Error(`button ${index} has no accessible name at ${width}px/${fontScale * 100}%`);
-        if (!box || box.height < 44) throw new Error(`button ${name} is below 44px at ${width}px/${fontScale * 100}%: ${JSON.stringify(box)}`);
-      }
-
-      await page.keyboard.press("Tab");
-      const focused = await page.evaluate(() => ({ tag: document.activeElement?.tagName, name: document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent?.trim() }));
-      if (focused.tag !== "BUTTON" || !focused.name) throw new Error(`keyboard focus did not reach a named action at ${width}px/${fontScale * 100}%: ${JSON.stringify(focused)}`);
-      await page.screenshot({ path: path.join(outputDir, `viewport-${width}-font-${fontScale * 100}.png`), fullPage: true });
-      await page.close();
-    }
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+  } catch {
+    browser = await chromium.launch({ headless: true, channel: "chrome" });
   }
-  await browser.close();
+  try {
+    for (const width of VIEWPORTS) {
+      for (const fontScale of FONT_SCALES) {
+        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        await page.goto(pathToFileURL(htmlPath).href);
+        await page.waitForLoadState("networkidle");
+        await page.evaluate((scale) => {
+          if (scale === 1) return;
+          const snapshots = [...document.querySelectorAll("body, body *")].map((element) => {
+            const style = getComputedStyle(element);
+            return {
+              element,
+              fontSize: Number.parseFloat(style.fontSize),
+              lineHeight: Number.parseFloat(style.lineHeight),
+            };
+          });
+          for (const { element, fontSize, lineHeight } of snapshots) {
+            if (Number.isFinite(fontSize) && fontSize > 0) element.style.fontSize = `${fontSize * scale}px`;
+            if (Number.isFinite(lineHeight) && lineHeight > 0) element.style.lineHeight = `${lineHeight * scale}px`;
+          }
+        }, fontScale);
+        const dimensions = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+        if (dimensions.scrollWidth > dimensions.clientWidth + 1) throw new Error(`horizontal overflow at ${width}px/${fontScale * 100}%: ${JSON.stringify(dimensions)}`);
+
+        const buttons = page.locator("button");
+        for (let index = 0; index < await buttons.count(); index += 1) {
+          const button = buttons.nth(index);
+          const box = await button.boundingBox();
+          const name = ((await button.getAttribute("aria-label")) || (await button.innerText())).trim();
+          if (!name) throw new Error(`button ${index} has no accessible name at ${width}px/${fontScale * 100}%`);
+          if (!box || box.height < 44) throw new Error(`button ${name} is below 44px at ${width}px/${fontScale * 100}%: ${JSON.stringify(box)}`);
+        }
+
+        await page.keyboard.press("Tab");
+        const focused = await page.evaluate(() => ({ tag: document.activeElement?.tagName, name: document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent?.trim() }));
+        if (focused.tag !== "BUTTON" || !focused.name) throw new Error(`keyboard focus did not reach a named action at ${width}px/${fontScale * 100}%: ${JSON.stringify(focused)}`);
+        await page.screenshot({ path: path.join(outputDir, `viewport-${width}-font-${fontScale * 100}.png`), fullPage: true });
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
   console.log(`T23 shared-component-rendered-matrix passed: ${VIEWPORTS.join(", ")} at ${FONT_SCALES.map((item) => `${item * 100}%`).join(", ")}`);
   console.log(`Actual task37/38 page source audit passed: ${TASK37_38_MINIPROGRAM_PAGES.length} pages`);
   console.log(`Evidence: ${outputDir}`);

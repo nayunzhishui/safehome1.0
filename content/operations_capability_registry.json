@@ -2455,6 +2455,61 @@
         "ux_governance.public_status.get",
         "ux_governance.registry.get"
       ]
+    },
+    {
+      "id": "participant_safety_identity_convergence_20260807",
+      "name": "参与者安全、年龄保护、认证收敛与督导增强",
+      "intended_use": "覆盖本分支新增的年龄/监护人保护、风险复核身份、人工督导状态和相关机器API；仅用于受控试点与工程验收。",
+      "owner": "SafeHome project owner + security/supervision reviewer",
+      "dependencies": [
+        "shared/contracts/api-contract.json",
+        "participant_minor_policy.json",
+        "risk_keywords.json",
+        "explicit_schema_migrations",
+        "named Bearer actor authentication"
+      ],
+      "data": [
+        "age_band (under_14 / 14_or_over only; no DOB)",
+        "guardian/child safeguard decisions",
+        "risk-review operational metadata",
+        "supervision operational metadata and restricted contact"
+      ],
+      "open_roles": [
+        "parent",
+        "student",
+        "supervisor",
+        "admin"
+      ],
+      "feature_flags": [
+        "MINOR_SAFEGUARDS_ENFORCED",
+        "LEGACY_ADMIN_TOKEN_ENABLED (compatibility only)"
+      ],
+      "version": "2026-08-07-security-convergence-v1",
+      "tests": [
+        "backend/tests/test_security_convergence_20260807.py",
+        "backend/tests/test_risk_service.py",
+        ".github/workflows/check.yml"
+      ],
+      "rollback": "revert branch commits before merge; if already piloted, stop writes, retain audit evidence, then follow explicit_schema_migrations rollback notes and restore prior route adapters",
+      "governance_status": "engineering_ready_human_and_pilot_acceptance_required",
+      "contract_version": "2026-08-26.f24",
+      "operation_ids": [
+        "admin.get_admin_content_health.get",
+        "admin.integration_smoke_probe.get",
+        "admin.integration_smoke_run.post",
+        "admin.list_export_history.get",
+        "assessments.get_assessment_results_history.get",
+        "diaries.delete_own_diary.delete",
+        "diaries.update_own_diary.patch",
+        "emotion_thermometer.delete_own_emotion_thermometer_record.delete",
+        "emotion_thermometer.get_emotion_thermometer_trend.get",
+        "feedback.list_feedback_results_for_staff.get",
+        "reports.list_weekly_reports_for_staff.get",
+        "research_analysis.post_quick_synthetic.post",
+        "supervision.list_own_supervision_requests.get",
+        "supervision.list_supervision_requests_for_staff.get",
+        "supervision.withdraw_own_supervision_request.post"
+      ]
     }
   ],
   "temporary_showcase_exception": {

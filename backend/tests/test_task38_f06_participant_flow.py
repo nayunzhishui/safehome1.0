@@ -127,16 +127,18 @@ def test_withdrawn_case_blocks_further_draft_sync(tmp_path, monkeypatch):
 
 def test_eight_participant_pages_and_accessibility_contract():
     app_config = json.loads((MINI / "app.json").read_text(encoding="utf-8"))
-    page_paths = set(app_config["pages"])
+    page_paths = set(app_config["pages"]) | {
+        f"{pkg['root']}/{p}" for pkg in app_config.get("subpackages", []) for p in pkg.get("pages", [])
+    }
     for step in STEPS:
-        prefix = f"pages/therapeutic-assessment-{step}/index"
+        prefix = f"subpackages/ta/pages/therapeutic-assessment-{step}/index"
         assert prefix in page_paths
         assert (MINI / f"{prefix}.js").exists()
         assert (MINI / f"{prefix}.json").exists()
         assert (MINI / f"{prefix}.wxml").exists()
-    component = (MINI / "components/therapeutic-flow-step/index.wxml").read_text(encoding="utf-8")
-    styles = (MINI / "components/therapeutic-flow-step/index.wxss").read_text(encoding="utf-8")
-    factory = (MINI / "utils/therapeuticAssessmentParticipantFlow.js").read_text(encoding="utf-8")
+    component = (MINI / "subpackages/ta/components/therapeutic-flow-step/index.wxml").read_text(encoding="utf-8")
+    styles = (MINI / "subpackages/ta/components/therapeutic-flow-step/index.wxss").read_text(encoding="utf-8")
+    factory = (MINI / "subpackages/ta/utils/therapeuticAssessmentParticipantFlow.js").read_text(encoding="utf-8")
     assert 'role="radiogroup"' in component
     assert 'aria-checked="' in component
     assert 'aria-live="polite"' in component

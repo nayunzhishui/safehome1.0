@@ -23,8 +23,6 @@ DEFAULT_RUNTIME = ROOT / ".codex_tmp" / "rc0810" / "security" / "f22b"
 DEFAULT_TOOLS = ROOT / ".codex_tmp" / "rc0810" / "security-tools"
 DEPENDENCY_INPUTS = (
     "backend/requirements.txt",
-    "analysis/profiling/requirements.txt",
-    "analysis/text_analysis/requirements.txt",
     "apps/web/package-lock.json",
     "Dockerfile",
     "config/rc0810/database_profiles.json",

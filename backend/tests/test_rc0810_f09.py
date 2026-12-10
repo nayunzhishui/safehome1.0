@@ -36,6 +36,7 @@ def _fresh_app(tmp_path, monkeypatch):
             ("routes.", "services.")
         ):
             sys.modules.pop(name, None)
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("APP_ENV", "validation")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "rc0810-f09.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
@@ -352,6 +353,12 @@ def test_supervision_replay_keeps_primary_events_risk_and_audit_exactly_once(
     tmp_path, monkeypatch
 ):
     app = _fresh_app(tmp_path, monkeypatch)
+    app.config.update(
+        DEPLOYMENT_CHANNEL="contracted_2b_batch",
+        HUMAN_REVIEW_QUEUE_ENABLED=True,
+        DUTY_SUPERVISOR_ROSTER_CONFIGURED=True,
+        SIGNED_EMERGENCY_PROTOCOL_ID="rc0810-f09-supervision-replay",
+    )
     client = app.test_client()
     user_id, headers = _register(client, "supervision-effects-f09")
     headers = {**headers, "Idempotency-Key": "supervision-effects-key"}

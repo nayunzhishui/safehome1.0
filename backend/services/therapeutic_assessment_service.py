@@ -441,7 +441,8 @@ def create_case(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
         if existing:
             return _present_case(conn, row_to_dict(existing), actor), 200
         case_id = new_id("ta_case")
-        status = "support_required" if risk["requires_review"] else "open"
+        needs_human_support = bool(risk["requires_review"]) or risk["risk_level"] in {"medium", "high"}
+        status = "support_required" if needs_human_support else "open"
         conn.execute(
             """
             INSERT INTO therapeutic_assessment_cases (
@@ -459,7 +460,7 @@ def create_case(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
                 # 研究者只能由督导/管理员通过 assign_case 分配，避免绕过分配门授予读权限。
                 case_id, str(actor["id"]), payload.get("enrollment_id"), question, question,
                 json_dumps(scope), status, risk["risk_level"],
-                "needs_human_review" if risk["requires_review"] else "low_risk",
+                "needs_human_review" if needs_human_support else "low_risk",
                 complexity,
                 None, str(actor["id"]), timestamp, timestamp,
             ),
@@ -477,17 +478,18 @@ def create_case(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
                 "shared_scope": scope,
                 "workflow_state": "submitted",
                 "hypothesis_state": "observations_only",
-                "safety_state": "needs_human_review" if risk["requires_review"] else "low_risk",
+                "safety_state": "needs_human_review" if needs_human_support else "low_risk",
             },
         )
         write_audit_log(conn, "therapeutic_assessment_case_created", str(actor["id"]), "therapeutic_assessment_case", case_id, {"risk_level": risk["risk_level"], "consent_status": "active"})
-        if risk["requires_review"]:
+        if needs_human_support:
+            ta_risk = {**risk, "requires_review": True, "requires_human_review": True}
             create_risk_review_record(
                 conn,
                 str(actor["id"]),
                 "therapeutic_assessment_case",
                 case_id,
-                risk,
+                ta_risk,
             )
         conn.commit()
         result = _present_case(conn, _case_row(conn, case_id), actor)
@@ -681,7 +683,8 @@ def create_feedback(actor: dict, case_id: str, payload: dict, idempotency_key: s
         [fields["participant_content"], fields["next_step"]],
         source="therapeutic_assessment_feedback",
     )
-    if risk["requires_review"]:
+    if risk["requires_review"] or risk["risk_level"] in {"medium", "high"}:
+        ta_risk = {**risk, "requires_review": True, "requires_human_review": True}
         with get_connection() as conn:
             case = _case_row(conn, case_id)
             create_risk_review_record(
@@ -689,7 +692,7 @@ def create_feedback(actor: dict, case_id: str, payload: dict, idempotency_key: s
                 str(case["participant_user_id"]),
                 "therapeutic_assessment_feedback_attempt",
                 case_id,
-                risk,
+                ta_risk,
             )
             write_audit_log(
                 conn,

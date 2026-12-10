@@ -122,6 +122,31 @@
       }
     },
     {
+      "operation_id": "admin.get_admin_content_health.get",
+      "method": "GET",
+      "path": "/api/admin/content-health",
+      "object_type": "admin",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "admin.content_sync_apply.post",
       "method": "POST",
       "path": "/api/admin/content-sync/apply",
@@ -203,6 +228,81 @@
       "object_type": "admin",
       "action": "export",
       "object_scope": "research_export_capability_admin_only",
+      "allowed_roles": [
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "admin.list_export_history.get",
+      "method": "GET",
+      "path": "/api/admin/export-history",
+      "object_type": "admin",
+      "action": "export",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "admin.integration_smoke_probe.get",
+      "method": "GET",
+      "path": "/api/admin/integration-smoke/probe",
+      "object_type": "admin",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "admin.integration_smoke_run.post",
+      "method": "POST",
+      "path": "/api/admin/integration-smoke/run",
+      "object_type": "admin",
+      "action": "create",
+      "object_scope": "role_scoped",
       "allowed_roles": [
         "admin"
       ],
@@ -421,6 +521,30 @@
       "operation_id": "assessments.get_assessment_profile_position.get",
       "method": "GET",
       "path": "/api/assessment-results/<result_id>/profile-position",
+      "object_type": "assessments",
+      "action": "read",
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "assessments.get_assessment_results_history.get",
+      "method": "GET",
+      "path": "/api/assessment-results/history",
       "object_type": "assessments",
       "action": "read",
       "object_scope": "self_or_active_participant_assignment_or_admin_capability",
@@ -1325,14 +1449,15 @@
       "action": "read",
       "object_scope": "self_or_active_participant_assignment_or_admin_capability",
       "allowed_roles": [
-        "parent",
-        "student",
+        "admin",
         "researcher",
-        "supervisor",
-        "admin"
+        "supervisor"
       ],
-      "denied_roles": [],
-      "legacy_admin_token": true,
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -1978,16 +2103,15 @@
       "path": "/api/content-review/inventory",
       "object_type": "content_review",
       "action": "read",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2004,16 +2128,15 @@
       "path": "/api/content-review/inventory/register",
       "object_type": "content_review",
       "action": "create",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
+        "admin"
       ],
       "denied_roles": [
         "parent",
         "student",
         "researcher",
-        "supervisor",
-        "admin"
+        "supervisor"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2030,16 +2153,15 @@
       "path": "/api/content-review/releases/<release_id>/<action>",
       "object_type": "content_review",
       "action": "create",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
+        "admin"
       ],
       "denied_roles": [
         "parent",
         "student",
         "researcher",
-        "supervisor",
-        "admin"
+        "supervisor"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2056,16 +2178,15 @@
       "path": "/api/content-review/replay",
       "object_type": "content_review",
       "action": "create",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2092,7 +2213,7 @@
         "researcher",
         "supervisor"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2107,16 +2228,15 @@
       "path": "/api/content-review/versions",
       "object_type": "content_review",
       "action": "read",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2133,16 +2253,15 @@
       "path": "/api/content-review/versions",
       "object_type": "content_review",
       "action": "create",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2159,16 +2278,15 @@
       "path": "/api/content-review/versions/<version_id>",
       "object_type": "content_review",
       "action": "read",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2185,16 +2303,15 @@
       "path": "/api/content-review/versions/<version_id>/diff",
       "object_type": "content_review",
       "action": "read",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2211,16 +2328,15 @@
       "path": "/api/content-review/versions/<version_id>/publish",
       "object_type": "content_review",
       "action": "create",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
+        "admin"
       ],
       "denied_roles": [
         "parent",
         "student",
         "researcher",
-        "supervisor",
-        "admin"
+        "supervisor"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2237,16 +2353,15 @@
       "path": "/api/content-review/versions/<version_id>/reviews",
       "object_type": "content_review",
       "action": "update",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2263,16 +2378,15 @@
       "path": "/api/content-review/versions/<version_id>/submit",
       "object_type": "content_review",
       "action": "create",
-      "object_scope": "not_applicable_or_development_legacy",
+      "object_scope": "role_scoped",
       "allowed_roles": [
-        "public"
-      ],
-      "denied_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
@@ -2513,14 +2627,15 @@
       "action": "read",
       "object_scope": "self_or_active_participant_assignment_or_admin_capability",
       "allowed_roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
       ],
-      "denied_roles": [],
-      "legacy_admin_token": true,
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2554,6 +2669,56 @@
       }
     },
     {
+      "operation_id": "diaries.delete_own_diary.delete",
+      "method": "DELETE",
+      "path": "/api/diaries/<diary_id>",
+      "object_type": "diaries",
+      "action": "delete",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student"
+      ],
+      "denied_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "diaries.update_own_diary.patch",
+      "method": "PATCH",
+      "path": "/api/diaries/<diary_id>",
+      "object_type": "diaries",
+      "action": "update",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student"
+      ],
+      "denied_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "emotion_thermometer.create_emotion_thermometer_record.post",
       "method": "POST",
       "path": "/api/emotion-thermometer",
@@ -2578,9 +2743,57 @@
       }
     },
     {
+      "operation_id": "emotion_thermometer.delete_own_emotion_thermometer_record.delete",
+      "method": "DELETE",
+      "path": "/api/emotion-thermometer/<record_id>",
+      "object_type": "emotion_thermometer",
+      "action": "delete",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "emotion_thermometer.get_emotion_thermometer_day.get",
       "method": "GET",
       "path": "/api/emotion-thermometer/day",
+      "object_type": "emotion_thermometer",
+      "action": "read",
+      "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "emotion_thermometer.get_emotion_thermometer_trend.get",
+      "method": "GET",
+      "path": "/api/emotion-thermometer/trend",
       "object_type": "emotion_thermometer",
       "action": "read",
       "object_scope": "self_or_active_participant_assignment_or_admin_capability",
@@ -2700,6 +2913,31 @@
       }
     },
     {
+      "operation_id": "feedback.list_feedback_results_for_staff.get",
+      "method": "GET",
+      "path": "/api/feedback",
+      "object_type": "feedback",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "feedback_ledger.list_entries.get",
       "method": "GET",
       "path": "/api/feedback-ledger",
@@ -2787,7 +3025,7 @@
         "parent",
         "student"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -2828,14 +3066,15 @@
       "action": "read",
       "object_scope": "self_or_active_participant_assignment_or_admin_capability",
       "allowed_roles": [
-        "parent",
-        "student",
+        "admin",
         "researcher",
-        "supervisor",
-        "admin"
+        "supervisor"
       ],
-      "denied_roles": [],
-      "legacy_admin_token": true,
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3180,7 +3419,7 @@
         "student",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -3822,15 +4061,15 @@
       "action": "read",
       "object_scope": "role_scoped",
       "allowed_roles": [
+        "researcher",
+        "supervisor",
         "admin"
       ],
       "denied_roles": [
         "parent",
-        "student",
-        "researcher",
-        "supervisor"
+        "student"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -4481,15 +4720,15 @@
       "action": "read",
       "object_scope": "role_scoped",
       "allowed_roles": [
+        "researcher",
+        "supervisor",
         "admin"
       ],
       "denied_roles": [
         "parent",
-        "student",
-        "researcher",
-        "supervisor"
+        "student"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -5878,6 +6117,31 @@
         "student",
         "researcher",
         "supervisor"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "research_analysis.post_quick_synthetic.post",
+      "method": "POST",
+      "path": "/api/research/analysis/quick-synthetic",
+      "object_type": "research_analysis",
+      "action": "create",
+      "object_scope": "analysis_job_or_artifact_bound_to_authorized_snapshot_or_admin_operation",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
       ],
       "legacy_admin_token": true,
       "showcase_read_bypass": false,
@@ -7480,7 +7744,7 @@
         "student",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -7505,7 +7769,7 @@
         "student",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -7791,6 +8055,31 @@
       }
     },
     {
+      "operation_id": "supervision.list_supervision_requests_for_staff.get",
+      "method": "GET",
+      "path": "/api/supervision",
+      "object_type": "supervision",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "supervision.create_supervision_request.post",
       "method": "POST",
       "path": "/api/supervision",
@@ -7854,7 +8143,7 @@
         "student",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -7879,7 +8168,7 @@
         "student",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -7904,7 +8193,7 @@
         "student",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -7929,7 +8218,57 @@
         "student",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "supervision.withdraw_own_supervision_request.post",
+      "method": "POST",
+      "path": "/api/supervision/<request_id>/withdraw",
+      "object_type": "supervision",
+      "action": "create",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student"
+      ],
+      "denied_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "supervision.list_own_supervision_requests.get",
+      "method": "GET",
+      "path": "/api/supervision/mine",
+      "object_type": "supervision",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student"
+      ],
+      "denied_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -8104,7 +8443,7 @@
         "student",
         "supervisor"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,
@@ -10798,6 +11137,31 @@
           "user_id",
           "week_start"
         ]
+      }
+    },
+    {
+      "operation_id": "reports.list_weekly_reports_for_staff.get",
+      "method": "GET",
+      "path": "/api/weekly-reports",
+      "object_type": "reports",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
       }
     },
     {

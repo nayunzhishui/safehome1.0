@@ -381,15 +381,24 @@
     "internal_term_file_allowlist": {
       "治疗性评估": [
         "apps/web/src/main.tsx",
+        "apps/web/src/pages/ContentReviewOverview.tsx",
         "apps/web/src/pages/OperationsGovernanceWorkbench.tsx",
-        "apps/web/src/pages/TherapeuticAssessmentQualityWorkbench.tsx"
+        "apps/web/src/pages/TherapeuticAssessmentQualityWorkbench.tsx",
+        "apps/web/src/pages/TherapeuticAssessmentWorkbench.tsx"
       ]
     }
   },
   "copy_audit": {
     "min_payload_text_length": 18,
     "frontend_extensions": [".js", ".ts", ".tsx", ".wxml"],
-    "safe_fallback_allowlist": []
+    "safe_fallback_allowlist": [
+      "apps/miniprogram/utils/perfectionismWorkshops.js::别把全部自我价值都押在育儿一个篮子里",
+      "apps/web/src/components/topic/ValuePieWorkshop.tsx::别把全部自我价值都押在育儿一个篮子里",
+      "apps/web/src/pages/RulesManagement.tsx::INTERPERSONAL_RELATIONS",
+      "apps/web/src/pages/RulesManagement.tsx::INTERPERSONAL_ASSISTANCE",
+      "apps/web/src/pages/RulesManagement.tsx::HEALTH_RESPONSIBILITY",
+      "apps/web/src/pages/RulesManagement.tsx::POSITIVE_COGNITION"
+    ]
   },
   "approval_policy": "human_owned_never_auto_approve"
 }

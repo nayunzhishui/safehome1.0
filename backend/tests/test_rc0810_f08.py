@@ -132,13 +132,14 @@ def test_pending_logout_never_revokes_a_different_account(tmp_path, monkeypatch)
 
 def test_clients_call_server_before_local_clear_and_store_no_token_in_pending_marker():
     web_auth = (ROOT / "apps/web/src/services/authState.ts").read_text(encoding="utf-8")
-    web_main = (ROOT / "apps/web/src/main.tsx").read_text(encoding="utf-8")
+    web_entry = (ROOT / "apps/web/src/entries/internalAdmin.tsx").read_text(encoding="utf-8")
     mini_api = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
     mini_profile = (ROOT / "apps/miniprogram/pages/profile/index.js").read_text(encoding="utf-8")
 
     assert "safehome_pending_logout" in web_auth
     assert "auth_token" not in web_auth.split("markPendingLogout", 1)[1].split("}", 1)[0]
-    assert web_main.index("await safeHomeApi.logout") < web_main.index("clearAuthSession()")
+    logout_fn = web_entry.split("async function handleLogout()", 1)[1].split("return (", 1)[0]
+    assert logout_fn.index("await participantApi.logout()") < logout_fn.index("clearAuthSession()")
     logout_block = mini_api.split("logout()", 1)[1].split("createGoal", 1)[0]
     assert logout_block.index("request(API_ENDPOINTS.authLogout") < logout_block.index(
         "clearAuthSession()"
@@ -195,9 +196,9 @@ const api = createSafeHomeApi({ useLocalHttp: true, localHttpBaseUrl: "http://12
 
 def test_web_pending_clear_is_scoped_to_current_logout_user():
     source = (ROOT / "apps/web/src/services/authState.ts").read_text(encoding="utf-8")
-    main = (ROOT / "apps/web/src/main.tsx").read_text(encoding="utf-8")
+    entry = (ROOT / "apps/web/src/entries/internalAdmin.tsx").read_text(encoding="utf-8")
     helper = source.split("export function clearPendingLogoutForUser", 1)[1].split(
         "export function logout", 1
     )[0]
     assert "pending.user_id === userId" in helper
-    assert "clearPendingLogoutForUser(authUser.id)" in main
+    assert "clearPendingLogoutForUser(authUser.id)" in entry

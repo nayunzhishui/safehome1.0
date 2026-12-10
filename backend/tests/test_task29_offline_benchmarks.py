@@ -133,12 +133,12 @@ def test_network_benchmark_validates_weight_threshold_stability_and_boundary(tmp
 
 
 def test_miniprogram_network_section_only_uses_network_runs_and_readable_summary():
-    page_js = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
-    page_wxml = (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
-    assert ".filter((item) => item.isNetwork)" in page_js
-    assert "networkSummaryText" in page_js
-    assert "networkSummaryText" in page_wxml
-    assert "networkDetailText" in page_wxml
+    page_js = (PROJECT_ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
+    page_wxml = (PROJECT_ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
+    assert "networkSummary" in page_js
+    assert "networkRows" in page_js
+    assert "record.networkSummary" in page_wxml
+    assert "record.networkRows" in page_wxml
 
 
 def test_researcher_only_lists_own_runs_while_supervisor_sees_all(tmp_path, monkeypatch):

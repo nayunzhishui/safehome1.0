@@ -111,13 +111,16 @@ def test_completed_checkin_history_is_private_paginated_and_enriched(tmp_path):
 def test_miniprogram_has_independent_training_history_and_repeat_action():
     app_config = json.loads((MINIPROGRAM_ROOT / "app.json").read_text(encoding="utf-8"))
     profile_js = (MINIPROGRAM_ROOT / "pages" / "profile" / "index.js").read_text(encoding="utf-8")
-    history_js = (MINIPROGRAM_ROOT / "pages" / "training-history" / "index.js").read_text(encoding="utf-8")
-    history_wxml = (MINIPROGRAM_ROOT / "pages" / "training-history" / "index.wxml").read_text(encoding="utf-8")
-    plan_wxml = (MINIPROGRAM_ROOT / "pages" / "personalized-plan" / "index.wxml").read_text(encoding="utf-8")
+    history_js = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "training-history" / "index.js").read_text(encoding="utf-8")
+    history_wxml = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "training-history" / "index.wxml").read_text(encoding="utf-8")
+    plan_wxml = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "personalized-plan" / "index.wxml").read_text(encoding="utf-8")
 
-    assert "pages/training-history/index" in app_config["pages"]
-    assert 'url: "/pages/training-history/index"' in profile_js
-    assert "completed: true" in history_js
+    all_pages = set(app_config["pages"]) | {
+        f"{pkg['root']}/{p}" for pkg in app_config.get("subpackages", []) for p in pkg.get("pages", [])
+    }
+    assert "subpackages/tools/pages/training-history/index" in all_pages
+    assert "/subpackages/tools/pages/training-history/index" in profile_js
+    assert 'filter === "completed"' in history_js
     assert "has_more" in history_js
     assert "再次练习" in history_wxml
     assert "openSingleCard" in plan_wxml

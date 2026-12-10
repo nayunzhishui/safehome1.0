@@ -26,6 +26,7 @@ def _fresh_app(tmp_path, monkeypatch):
     for name in list(sys.modules):
         if name in {"app", "config", "database", "models"} or name.startswith("routes.") or name.startswith("services."):
             sys.modules.pop(name, None)
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("APP_ENV", "validation")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "task36-f03.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(content_dir))
@@ -131,14 +132,15 @@ def test_formal_participant_cannot_open_researcher_dashboard(tmp_path, monkeypat
     app = _fresh_app(tmp_path, monkeypatch)
     headers = _seed(app)
     response = app.test_client().get(
-        "/api/relationship-pilot/researcher/dashboard", headers=headers["parent-a"]
+        "/api/research/operations", headers=headers["parent-a"]
     )
 
     assert response.status_code == 403
     body = response.get_json()
     assert body["error"]["code"] == "forbidden"
-    assert body["error"]["details"]["required_capability"] == "research.dashboard.read"
     assert body["request_id"]
+    # Retired W6-01 relationship-pilot routes stay unmounted (404).
+    assert app.test_client().get("/api/relationship-pilot/researcher/dashboard", headers=headers["parent-a"]).status_code == 404
 
 
 def test_admin_assignment_enforces_researcher_and_supervisor_object_scope(tmp_path, monkeypatch):
@@ -156,11 +158,12 @@ def test_admin_assignment_enforces_researcher_and_supervisor_object_scope(tmp_pa
         key="assignment-supervisor",
     ).status_code == 201
 
-    assert client.get("/api/relationship-pilot/enrollments/enrollment-a", headers=headers["researcher-a"]).status_code == 200
-    assert client.get("/api/relationship-pilot/enrollments/enrollment-a", headers=headers["researcher-b"]).status_code == 404
-    assert client.get("/api/relationship-pilot/enrollments/enrollment-a", headers=headers["supervisor-a"]).status_code == 200
-    assert client.get("/api/relationship-pilot/enrollments/enrollment-b", headers=headers["supervisor-a"]).status_code == 404
-    assert client.get("/api/relationship-pilot/enrollments/enrollment-b", headers=headers["admin-a"]).status_code == 200
+    # Verify assigned object scope via active participant diary/assignment routes.
+    assert client.get("/api/diaries?user_id=parent-a", headers=headers["researcher-a"]).status_code == 200
+    assert client.get("/api/diaries?user_id=parent-a", headers=headers["researcher-b"]).status_code == 404
+    assert client.get("/api/diaries?user_id=parent-a", headers=headers["supervisor-a"]).status_code == 200
+    assert client.get("/api/diaries?user_id=parent-b", headers=headers["supervisor-a"]).status_code == 404
+    assert client.get("/api/diaries?user_id=parent-b", headers=headers["admin-a"]).status_code == 200
 
 
 def test_claim_is_idempotent_and_rejects_inactive_or_cross_researcher_claim(tmp_path, monkeypatch):
@@ -262,8 +265,8 @@ def test_assignment_transfer_is_atomic_and_revokes_old_scope(tmp_path, monkeypat
 
     assert transferred.status_code == 200
     assert transferred.get_json()["data"]["active_assignment"]["actor_id"] == "researcher-b"
-    assert client.get("/api/relationship-pilot/enrollments/enrollment-a", headers=headers["researcher-a"]).status_code == 404
-    assert client.get("/api/relationship-pilot/enrollments/enrollment-a", headers=headers["researcher-b"]).status_code == 200
+    assert client.get("/api/diaries?user_id=parent-a", headers=headers["researcher-a"]).status_code == 404
+    assert client.get("/api/diaries?user_id=parent-a", headers=headers["researcher-b"]).status_code == 200
 
 
 def test_schema_contains_recoverable_assignment_table(tmp_path, monkeypatch):
@@ -307,38 +310,27 @@ def test_capability_endpoint_reports_formal_scope_and_development_exception(tmp_
     assert "research.dashboard.read" in data["capability_ids"]
 
 
-def test_claimable_queue_never_exposes_profile_or_task_summary_before_claim(tmp_path, monkeypatch):
+def test_unclaimed_participant_is_hidden_from_researcher_workspace_until_assigned(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     headers = _seed(app)
     client = app.test_client()
 
-    enrollments = client.get("/api/relationship-pilot/enrollments", headers=headers["researcher-a"])
-    dashboard = client.get("/api/relationship-pilot/researcher/dashboard", headers=headers["researcher-a"])
-
-    assert enrollments.status_code == 200
-    claimable = next(item for item in enrollments.get_json()["data"]["items"] if item["id"] == "enrollment-a")
-    assert claimable["scope_status"] == "claimable"
-    assert claimable["profile"] == {}
-    assert claimable["dimensions"] == []
-    assert "tasks_count" not in claimable
-    dashboard_item = next(item for item in dashboard.get_json()["data"]["items"] if item["id"] == "enrollment-a")
-    assert dashboard_item["scope_status"] == "claimable"
-    assert dashboard_item["profile"] == {}
-    assert "report_id" not in dashboard_item
+    participants = client.get("/api/research/participants", headers=headers["researcher-a"])
+    assert participants.status_code == 200
+    assert participants.get_json()["data"]["items"] == []
+    assert client.get("/api/diaries?user_id=parent-a", headers=headers["researcher-a"]).status_code == 404
 
 
-def test_researcher_unknown_user_growth_is_forbidden_without_object_leak(tmp_path, monkeypatch):
+def test_researcher_unknown_user_is_forbidden_without_object_leak(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     headers = _seed(app)
     response = app.test_client().get(
-        "/api/relationship-pilot/growth?user_id=not-a-visible-participant",
+        "/api/diaries?user_id=not-a-visible-participant",
         headers=headers["researcher-a"],
     )
 
     assert response.status_code == 404
     body = response.get_json()
-    assert body["error"]["code"] == "not_found"
-    assert body["error"]["details"]["required_capability"] == "research.report.read"
     assert "not-a-visible-participant" not in json.dumps(body, ensure_ascii=False)
 
 

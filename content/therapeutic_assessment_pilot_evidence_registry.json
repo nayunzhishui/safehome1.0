@@ -153,7 +153,7 @@
           "id": "reminders_and_privacy",
           "label": "提醒与隐私",
           "required_evidence": ["提醒最小内容", "同意快照", "共享设备检查"],
-          "evidence_refs": ["backend/tests/test_task38_f05_dynamic_consent.py", "apps/miniprogram/utils/therapeuticAssessmentParticipantFlow.js"]
+          "evidence_refs": ["backend/tests/test_task38_f05_dynamic_consent.py", "apps/miniprogram/subpackages/ta/utils/therapeuticAssessmentParticipantFlow.js"]
         },
         {
           "id": "weak_network_and_recovery",
@@ -171,7 +171,7 @@
           "id": "cross_client_consistency",
           "label": "跨端一致",
           "required_evidence": ["API契约", "Web状态", "小程序状态", "字段映射"],
-          "evidence_refs": ["shared/types/api.ts", "apps/web/src/pages/TherapeuticAssessmentWorkbench.tsx", "apps/miniprogram/pages/therapeutic-assessment/index.js"]
+          "evidence_refs": ["shared/types/api.ts", "apps/web/src/pages/TherapeuticAssessmentWorkbench.tsx", "apps/miniprogram/subpackages/ta/pages/therapeutic-assessment/index.js"]
         },
         {
           "id": "participant_correction_withdrawal_complaint",

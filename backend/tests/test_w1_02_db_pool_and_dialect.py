@@ -286,7 +286,7 @@ def test_sqlite_memory_and_readonly_are_supported(database, tmp_path):
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE example (id INTEGER)")
     conn.close()
-    conn = database.get_connection(f"{path.as_uri().replace('file:///', 'file:')}?mode=ro")
+    conn = database.get_connection(f"{path.as_uri()}?mode=ro")
     try:
         assert conn.execute("SELECT * FROM example").fetchall() == []
         assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1

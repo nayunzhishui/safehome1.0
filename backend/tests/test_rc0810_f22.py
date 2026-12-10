@@ -74,11 +74,9 @@ def test_f22b_policy_covers_every_required_scan_and_excludes_no_business_source(
     assert all(item["scope"] for item in scans.values())
     assert all(item["timeout_seconds"] > 0 for item in scans.values())
     assert not any("backend" in path or "apps" in path for path in policy["excluded_paths"])
-    assert scans["sast"]["scope"] == ["backend", "scripts", "analysis"]
+    assert scans["sast"]["scope"] == ["backend", "scripts"]
     assert scans["python_dependency"]["scope"] == [
         "backend/requirements.txt",
-        "analysis/profiling/requirements.txt",
-        "analysis/text_analysis/requirements.txt",
     ]
     assert set(policy["exclusion_reasons"]) == set(policy["excluded_paths"])
     assert all(item["phase_b_status"] == "active" for item in scans.values())
@@ -135,8 +133,6 @@ def test_f22b_gate_binds_source_locks_actions_image_and_reports():
     assert len(gate["dirty_diff_sha256"]) == 64
     assert set(gate["dependency_inputs"]) == {
         "backend/requirements.txt",
-        "analysis/profiling/requirements.txt",
-        "analysis/text_analysis/requirements.txt",
         "apps/web/package-lock.json",
         "Dockerfile",
         "config/rc0810/database_profiles.json",
@@ -183,6 +179,10 @@ def test_f22b_require_runtime_rejects_missing_or_hash_mismatched_reports(tmp_pat
     assert "runtime_report_missing" in completed.stdout
 
     forged = json.loads(BASELINE.read_text(encoding="utf-8"))
+    forged_report = report_dir / "trivy-container.json"
+    forged_report.parent.mkdir(parents=True, exist_ok=True)
+    forged_report.write_text("{}", encoding="utf-8")
+    forged["container_scan"]["report"]["path"] = str(forged_report)
     forged["container_scan"]["report"]["sha256"] = "0" * 64
     forged_path = tmp_path / "forged-runtime.json"
     forged_path.write_text(json.dumps(forged), encoding="utf-8")

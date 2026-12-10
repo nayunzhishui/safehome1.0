@@ -30,8 +30,8 @@ def build_report() -> dict:
     project = json.loads(_read("apps/miniprogram/project.config.json"))
     cloud_config = _read("apps/miniprogram/services/cloudConfig.js")
     auth_route = _read("backend/routes/auth.py")
-    login_js = _read("apps/miniprogram/pages/login/index.js")
-    login_wxml = _read("apps/miniprogram/pages/login/index.wxml")
+    login_js = _read("apps/miniprogram/subpackages/tools/pages/login/index.js")
+    login_wxml = _read("apps/miniprogram/subpackages/tools/pages/login/index.wxml")
     registry = json.loads(_read("config/task36_registry.json"))
 
     flags = {item["id"]: item for item in registry["baseline"]["feature_flags"]}
@@ -71,8 +71,8 @@ def build_report() -> dict:
             and "账号密码" in login_wxml
             and "api.getAuthCapabilities()" in login_js,
             [
-                "apps/miniprogram/pages/login/index.js",
-                "apps/miniprogram/pages/login/index.wxml",
+                "apps/miniprogram/subpackages/tools/pages/login/index.js",
+                "apps/miniprogram/subpackages/tools/pages/login/index.wxml",
             ],
         ),
         "safe_error_mapping": _check(

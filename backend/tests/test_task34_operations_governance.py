@@ -212,10 +212,6 @@ def test_monitoring_drift_only_requests_review_and_never_labels_people_or_famili
                     "INSERT INTO feedback_ledger (id,user_id,source_type,source_id,content_version,evaluation,status,created_at,updated_at) VALUES (?,?,?,?,?,'uncomfortable','active',?,?)",
                     (f"ledger-{index}", "participant-t34", "synthetic", f"s-{index}", "v1", now, now),
                 )
-                conn.execute(
-                    "INSERT INTO ai_qa_provider_events (id,user_id,provider,model_version,status,error_code,created_at) VALUES (?,?, 'fake','v1','failed','synthetic_error',?)",
-                    (f"provider-{index}", "participant-t34", now),
-                )
             conn.commit()
     response = app.test_client().post(
         "/api/operations-governance/monitoring/snapshots",

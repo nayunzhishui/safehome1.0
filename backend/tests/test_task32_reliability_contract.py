@@ -53,18 +53,17 @@ def test_schema_migration_and_rollback_plan_are_idempotent(tmp_path, monkeypatch
 
 def test_miniprogram_only_exposes_public_reliability_status():
     source = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
-    assert "getReliabilityPublicStatus" in source
     assert "runReliabilityDrill" not in source
     assert "updateReliabilityFeatureFlag" not in source
     assert "recoverReliableJob" not in source
 
 
 def test_web_route_is_internal_and_has_no_release_approval_button():
-    main = (ROOT / "apps/web/src/main.tsx").read_text(encoding="utf-8")
+    main = (ROOT / "apps/web/src/entries/internalAdmin.tsx").read_text(encoding="utf-8")
     page = (ROOT / "apps/web/src/pages/ReliabilityReleaseWorkbench.tsx").read_text(encoding="utf-8")
     assert 'href: "/reliability/release"' in main
     assert 'roles: ["admin", "researcher", "supervisor"]' in main
-    assert "测试云阈值尚未冻结" in page
+    assert "生产 SLO 冻结：关闭" in page
     assert "生产发布批准" not in page
 
 

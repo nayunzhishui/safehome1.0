@@ -23,8 +23,8 @@ def _check(passed: bool, evidence: list[str]) -> dict:
 def build_report() -> dict:
     auth_route = _read("backend/routes/auth.py")
     models = _read("backend/models.py")
-    login_js = _read("apps/miniprogram/pages/login/index.js")
-    login_wxml = _read("apps/miniprogram/pages/login/index.wxml")
+    login_js = _read("apps/miniprogram/subpackages/tools/pages/login/index.js")
+    login_wxml = _read("apps/miniprogram/subpackages/tools/pages/login/index.wxml")
     api_js = _read("apps/miniprogram/services/api.js")
     web_login = _read("apps/web/src/pages/LoginPage.tsx")
     users_table = models.split("CREATE TABLE IF NOT EXISTS users (", 1)[1].split(");", 1)[0]
@@ -53,8 +53,8 @@ def build_report() -> dict:
             and 'wx:if="{{phoneAvailable}}"' in login_wxml
             and "手机号快捷登录（暂不可用）" in login_wxml,
             [
-                "apps/miniprogram/pages/login/index.js",
-                "apps/miniprogram/pages/login/index.wxml",
+                "apps/miniprogram/subpackages/tools/pages/login/index.js",
+                "apps/miniprogram/subpackages/tools/pages/login/index.wxml",
             ],
         ),
         "authorization_recovery": _check(
@@ -65,13 +65,13 @@ def build_report() -> dict:
             and "wechat_phone_exchange_failed" in api_js
             and "phone_account_conflict" in api_js,
             [
-                "apps/miniprogram/pages/login/index.js",
-                "apps/miniprogram/pages/login/index.wxml",
+                "apps/miniprogram/subpackages/tools/pages/login/index.js",
+                "apps/miniprogram/subpackages/tools/pages/login/index.wxml",
                 "apps/miniprogram/services/api.js",
             ],
         ),
         "web_boundary": _check(
-            "手机号快捷登录仅在微信小程序内发起" in web_login
+            ("手机号快捷登录仅在微信小程序内发起" in web_login or "手机号快捷登录仅在小程序端发起" in web_login)
             and "网页端不会申请或读取手机号" in web_login,
             ["apps/web/src/pages/LoginPage.tsx"],
         ),

@@ -203,10 +203,10 @@ def test_shared_web_and_miniprogram_use_the_same_catalog_contract():
         ROOT / "apps" / "web" / "src" / "pages" / "TherapeuticAssessmentWorkbench.tsx"
     ).read_text(encoding="utf-8")
     mini_api = (
-        ROOT / "apps" / "miniprogram" / "services" / "api.js"
+        ROOT / "apps" / "miniprogram" / "subpackages" / "ta" / "services" / "taApi.js"
     ).read_text(encoding="utf-8")
     mini_page = (
-        ROOT / "apps" / "miniprogram" / "pages" / "therapeutic-assessment" / "index.js"
+        ROOT / "apps" / "miniprogram" / "subpackages" / "ta" / "pages" / "therapeutic-assessment" / "index.js"
     ).read_text(encoding="utf-8")
 
     assert "interface TherapeuticAssessmentMethodCatalog" in shared

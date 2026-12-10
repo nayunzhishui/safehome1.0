@@ -8,14 +8,13 @@
   "source_tree": "0856ee899436b6153c9ba01d911df3bf47b6615e",
   "dirty_diff_sha256": "d265188477a5f649ee42ff58ec8a0d0e95d4aee53a5935d8340288b46844e826",
   "source_manifest_sha256": "372ba10b8ad67901c760ba88a063578c0aca9f5dbc52d916bdb1c4d226f70e4c",
-  "policy_sha256": "fe87bb87c2fdda1a5fa12b54d8c79c065e47523f2d6c8bafed2b7c2329acac6c",
+  "policy_sha256": "5639fb7a35577c9874a4a64b1977a9415923748fe4baf914d28f545b2f2eb1bb",
   "exception_registry_sha256": "980783bd924cbaf21048f34ef646a1a3fc5091d45e3a2d60f2ebaad7d7e9f9b9",
   "dependency_inputs": {
-    "backend/requirements.txt": "e15a0bd5832f476c7d863c3c672de993462af34bc20083cf56eb6429807190ef",
-    "analysis/profiling/requirements.txt": "868f7575d70370908aa327a850dd9a45c64c28a88b96ae195acb6ae7cb0c6ba1",
-    "analysis/text_analysis/requirements.txt": "c3b8dce819af68270508b17ca4d1d6ce4f026fea864e839803010e1be2002641",
-    "apps/web/package-lock.json": "99ac985d93c62e2b4d69da0b5201ef160e517533dbebd2066822a1a9e93b92a5",
-    "Dockerfile": "6808491e28c3181d272a3d489cb0beed6039b869b193f99a72f8a7cc847982c7"
+    "backend/requirements.txt": "ee5c751324157ce5281a7501e26bc16ebad3c068a934776c63da576443046018",
+    "apps/web/package-lock.json": "663ed1a8cd4cae6fee8c4f596ad5e951399b2ecfd92e7b5a83a82f367c29372f",
+    "Dockerfile": "b6a789971844384834db3e52caaa00aaa95630c4b068cb22a12317dc33428204",
+    "config/rc0810/database_profiles.json": "c4a97a8106593cf4f3b6ae6007b7e156790ff1d8ebac84e3a2e304610314c50c"
   },
   "action_inputs": {
     ".github/workflows/security-gate.yml": "8e180c8c7ac9fcf96fea99bbcbb7f0c934d1f7f336430f65d92f1d8061778f5e",
@@ -34,6 +33,7 @@
         "-m",
         "detect_secrets",
         "scan",
+        "--no-verify",
         "--all-files",
         "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\staging"
       ],
@@ -54,7 +54,6 @@
         "-r",
         "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\staging\\backend",
         "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\staging\\scripts",
-        "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\staging\\analysis",
         "-f",
         "json"
       ],
@@ -74,10 +73,6 @@
         "pip_audit",
         "-r",
         "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\staging\\backend\\requirements.txt",
-        "-r",
-        "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\staging\\analysis\\profiling\\requirements.txt",
-        "-r",
-        "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\staging\\analysis\\text_analysis\\requirements.txt",
         "--format",
         "json",
         "--progress-spinner",
@@ -118,6 +113,7 @@
           "-m",
           "detect_secrets",
           "scan",
+          "--no-verify",
           "--all-files",
           "D:\\codex\\workspace\\safehome1.0\\.codex_tmp\\rc0810\\security\\f22b\\0856ee899436b6153c9ba01d911df3bf47b6615e\\negative-fixtures\\fake-secret.txt"
         ],

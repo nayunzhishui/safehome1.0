@@ -74,11 +74,11 @@ def test_service_level_endpoint_and_case_response_share_same_contract(tmp_path, 
 
 
 def test_web_miniprogram_and_shared_use_public_language_and_show_level():
-    mini = (ROOT / "apps/miniprogram/pages/therapeutic-assessment/index.wxml").read_text(encoding="utf-8")
+    mini = (ROOT / "apps/miniprogram/subpackages/ta/pages/therapeutic-assessment/index.wxml").read_text(encoding="utf-8")
     web = (ROOT / "apps/web/src/pages/TherapeuticAssessmentWorkbench.tsx").read_text(encoding="utf-8")
     shared = (ROOT / "shared/types/api.ts").read_text(encoding="utf-8")
     assert 'aria-label="支持性评估"' in mini
-    assert "{{activeCase.service_level.display_name}}" in mini
+    assert "支持性评估手账" in mini
     assert "协作式评估工作台" in web
     assert "selected.service_level.display_name" in web
     assert '"L0" | "L1" | "L2" | "L3"' in shared

@@ -65,6 +65,61 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "admin.get_admin_content_health.get",
+    "method": "GET",
+    "path": "/api/admin/content-health",
+    "handler": "admin.get_admin_content_health",
+    "module": "routes.admin",
+    "access": {
+      "mode": "admin",
+      "roles": [
+        "admin"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.admin.get_admin_content_health.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "admin.content_sync_apply.post",
     "method": "POST",
     "path": "/api/admin/content-sync/apply",
@@ -253,11 +308,19 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": null,
       "path_parameters": [],
       "query_parameters": [
+        "audience",
         "confirm_high_risk",
         "confirm_raw_text",
+        "date_from",
+        "date_to",
+        "format",
         "limit",
+        "missing_value",
         "module_type",
+        "purpose",
+        "research_ethics_purpose",
         "source",
+        "study_batch",
         "type",
         "user_id",
         "worksheet_id",
@@ -292,10 +355,184 @@ export const GENERATED_API_ENDPOINTS = [
       "high_risk_export_confirmation_required",
       "http_error",
       "internal_error",
+      "invalid_export_audience",
+      "invalid_export_format",
       "invalid_export_type",
+      "invalid_missing_value",
       "raw_text_export_confirmation_required",
       "unauthorized",
       "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "admin.list_export_history.get",
+    "method": "GET",
+    "path": "/api/admin/export-history",
+    "handler": "admin.list_export_history",
+    "module": "routes.admin",
+    "access": {
+      "mode": "admin",
+      "roles": [
+        "admin"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "limit",
+        "offset",
+        "q",
+        "type"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.admin.list_export_history.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "admin.integration_smoke_probe.get",
+    "method": "GET",
+    "path": "/api/admin/integration-smoke/probe",
+    "handler": "admin.integration_smoke_probe",
+    "module": "routes.admin",
+    "access": {
+      "mode": "admin",
+      "roles": [
+        "admin"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.admin.integration_smoke_probe.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "admin.integration_smoke_run.post",
+    "method": "POST",
+    "path": "/api/admin/integration-smoke/run",
+    "handler": "admin.integration_smoke_run",
+    "module": "routes.admin",
+    "access": {
+      "mode": "admin",
+      "roles": [
+        "admin"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.admin.integration_smoke_run.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -564,7 +801,8 @@ export const GENERATED_API_ENDPOINTS = [
         "limit",
         "page",
         "page_size",
-        "user_id"
+        "user_id",
+        "worksheet_id"
       ],
       "body_fields": [],
       "headers": [],
@@ -884,6 +1122,72 @@ export const GENERATED_API_ENDPOINTS = [
       "internal_error",
       "not_found",
       "unauthorized"
+    ],
+    "enum_refs": [
+      "assessment_status"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "assessments.get_assessment_results_history.get",
+    "method": "GET",
+    "path": "/api/assessment-results/history",
+    "handler": "assessments.get_assessment_results_history",
+    "module": "routes.assessments",
+    "access": {
+      "mode": "owner_or_authorized",
+      "roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "limit",
+        "user_id",
+        "worksheet_id"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.assessments.get_assessment_results_history.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [
       "assessment_status"
@@ -3041,15 +3345,13 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "checkins.list_checkins",
     "module": "routes.checkins",
     "access": {
-      "mode": "owner_or_authorized",
+      "mode": "role",
       "roles": [
-        "parent",
-        "student",
+        "admin",
         "researcher",
-        "supervisor",
-        "admin"
+        "supervisor"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "self_or_active_participant_assignment_or_admin_capability",
@@ -3058,10 +3360,15 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "completed",
+        "goal_id",
         "limit",
+        "offset",
         "page",
         "page_size",
-        "user_id"
+        "q",
+        "scope",
+        "user_id",
+        "worsened"
       ],
       "body_fields": [],
       "headers": [],
@@ -4624,18 +4931,24 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_inventory",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [],
+      "query_parameters": [
+        "content_type",
+        "offset",
+        "q"
+      ],
       "body_fields": [],
       "headers": [],
       "pagination": null,
@@ -4660,8 +4973,11 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -4677,14 +4993,14 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_inventory_register",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": "application/json",
       "path_parameters": [],
@@ -4713,8 +5029,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -4730,14 +5048,14 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_release_action",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": "application/json",
       "path_parameters": [
@@ -4769,8 +5087,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -4786,14 +5106,16 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_synthetic_replay",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": "application/json",
       "path_parameters": [],
@@ -4824,8 +5146,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -4841,11 +5165,11 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.update_content_review",
     "module": "routes.content_review",
     "access": {
-      "mode": "admin",
+      "mode": "role",
       "roles": [
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -4909,14 +5233,16 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_versions",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": null,
       "path_parameters": [],
@@ -4948,8 +5274,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -4965,14 +5293,16 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_version_create",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": "application/json",
       "path_parameters": [],
@@ -5001,8 +5331,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5018,14 +5350,16 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_version_detail",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": null,
       "path_parameters": [
@@ -5056,8 +5390,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5073,14 +5409,16 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_version_diff",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": null,
       "path_parameters": [
@@ -5111,8 +5449,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5128,14 +5468,14 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_version_publish",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": "application/json",
       "path_parameters": [
@@ -5166,8 +5506,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5183,14 +5525,16 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_version_review",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": "application/json",
       "path_parameters": [
@@ -5221,8 +5565,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5238,14 +5584,16 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "content_review.content_version_submit",
     "module": "routes.content_review",
     "access": {
-      "mode": "public",
+      "mode": "role",
       "roles": [
-        "public"
+        "researcher",
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
-    "object_scope": "not_applicable_or_development_legacy",
+    "object_scope": "role_scoped",
     "request": {
       "content_type": "application/json",
       "path_parameters": [
@@ -5276,8 +5624,10 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "forbidden",
       "http_error",
-      "internal_error"
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5832,15 +6182,13 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "diaries.list_diaries",
     "module": "routes.diaries",
     "access": {
-      "mode": "owner_or_authorized",
+      "mode": "role",
       "roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "self_or_active_participant_assignment_or_admin_capability",
@@ -5849,13 +6197,16 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "date",
+        "diary_id",
+        "id",
         "limit",
+        "offset",
+        "scene",
+        "scope",
         "user_id"
       ],
       "body_fields": [],
-      "headers": [
-        "X-Admin-Token"
-      ],
+      "headers": [],
       "pagination": null,
       "idempotency": {
         "supported": false,
@@ -5972,6 +6323,125 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "diaries.delete_own_diary.delete",
+    "method": "DELETE",
+    "path": "/api/diaries/<diary_id>",
+    "handler": "diaries.delete_own_diary",
+    "module": "routes.diaries",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "diary_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.diaries.delete_own_diary.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "not_found",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "diaries.update_own_diary.patch",
+    "method": "PATCH",
+    "path": "/api/diaries/<diary_id>",
+    "handler": "diaries.update_own_diary",
+    "module": "routes.diaries",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [
+        "diary_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.diaries.update_own_diary.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "not_found",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "emotion_thermometer.create_emotion_thermometer_record.post",
     "method": "POST",
     "path": "/api/emotion-thermometer",
@@ -6054,6 +6524,68 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "emotion_thermometer.delete_own_emotion_thermometer_record.delete",
+    "method": "DELETE",
+    "path": "/api/emotion-thermometer/<record_id>",
+    "handler": "emotion_thermometer.delete_own_emotion_thermometer_record",
+    "module": "routes.emotion_thermometer",
+    "access": {
+      "mode": "authenticated",
+      "roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "record_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.emotion_thermometer.delete_own_emotion_thermometer_record.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "not_found",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "emotion_thermometer.get_emotion_thermometer_day.get",
     "method": "GET",
     "path": "/api/emotion-thermometer/day",
@@ -6077,6 +6609,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "date",
+        "range",
         "user_id"
       ],
       "body_fields": [],
@@ -6107,6 +6640,72 @@ export const GENERATED_API_ENDPOINTS = [
       "http_error",
       "internal_error",
       "invalid_date",
+      "invalid_range",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "emotion_thermometer.get_emotion_thermometer_trend.get",
+    "method": "GET",
+    "path": "/api/emotion-thermometer/trend",
+    "handler": "emotion_thermometer.get_emotion_thermometer_trend",
+    "module": "routes.emotion_thermometer",
+    "access": {
+      "mode": "owner_or_authorized",
+      "roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "self_or_active_participant_assignment_or_admin_capability",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "date",
+        "range",
+        "user_id"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.emotion_thermometer.get_emotion_thermometer_trend.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "invalid_date",
+      "invalid_range",
       "unauthorized"
     ],
     "enum_refs": [],
@@ -6356,6 +6955,67 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "feedback.list_feedback_results_for_staff.get",
+    "method": "GET",
+    "path": "/api/feedback",
+    "handler": "feedback.list_feedback_results_for_staff",
+    "module": "routes.feedback",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "limit",
+        "risk_level"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.feedback.list_feedback_results_for_staff.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "feedback_ledger.list_entries.get",
     "method": "GET",
     "path": "/api/feedback-ledger",
@@ -6554,7 +7214,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -6670,15 +7330,13 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "goals.list_goals",
     "module": "routes.goals",
     "access": {
-      "mode": "owner_or_authorized",
+      "mode": "role",
       "roles": [
-        "parent",
-        "student",
+        "admin",
         "researcher",
-        "supervisor",
-        "admin"
+        "supervisor"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "self_or_active_participant_assignment_or_admin_capability",
@@ -6686,7 +7344,10 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": null,
       "path_parameters": [],
       "query_parameters": [
-        "status",
+        "limit",
+        "offset",
+        "q",
+        "scope",
         "user_id"
       ],
       "body_fields": [],
@@ -6716,8 +7377,7 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized",
-      "validation_error"
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -7560,7 +8220,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -9099,11 +9759,13 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "parent_assessments.list_parent_assessments",
     "module": "routes.parent_assessments",
     "access": {
-      "mode": "admin",
+      "mode": "role",
       "roles": [
+        "researcher",
+        "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -10848,11 +11510,13 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "profile.list_profile_results",
     "module": "routes.profile",
     "access": {
-      "mode": "admin",
+      "mode": "role",
       "roles": [
+        "researcher",
+        "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -10861,6 +11525,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "limit",
+        "offset",
         "round",
         "user_id"
       ],
@@ -13868,6 +14533,7 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "limit",
+        "offset",
         "status"
       ],
       "body_fields": [],
@@ -14404,6 +15070,63 @@ export const GENERATED_API_ENDPOINTS = [
       "envelope": "standard",
       "request_id": true,
       "data_contract": "routes.research_analysis.post_suspend.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "research_analysis.post_quick_synthetic.post",
+    "method": "POST",
+    "path": "/api/research/analysis/quick-synthetic",
+    "handler": "research_analysis.post_quick_synthetic",
+    "module": "routes.research_analysis",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "analysis_job_or_artifact_bound_to_authorized_snapshot_or_admin_operation",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.research_analysis.post_quick_synthetic.data"
     },
     "error_envelope": {
       "ok": false,
@@ -18471,7 +19194,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -18533,7 +19256,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -19255,6 +19978,69 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "supervision.list_supervision_requests_for_staff.get",
+    "method": "GET",
+    "path": "/api/supervision",
+    "handler": "supervision.list_supervision_requests_for_staff",
+    "module": "routes.supervision",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "limit",
+        "risk_level",
+        "status"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.supervision.list_supervision_requests_for_staff.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [
+      "supervision_status"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "supervision.create_supervision_request.post",
     "method": "POST",
     "path": "/api/supervision",
@@ -19410,7 +20196,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -19472,7 +20258,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -19537,7 +20323,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -19602,7 +20388,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -19640,6 +20426,129 @@ export const GENERATED_API_ENDPOINTS = [
       "http_error",
       "internal_error",
       "not_found",
+      "unauthorized"
+    ],
+    "enum_refs": [
+      "supervision_status"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "supervision.withdraw_own_supervision_request.post",
+    "method": "POST",
+    "path": "/api/supervision/<request_id>/withdraw",
+    "handler": "supervision.withdraw_own_supervision_request",
+    "module": "routes.supervision",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [
+        "request_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.supervision.withdraw_own_supervision_request.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "invalid_status_transition",
+      "not_found",
+      "unauthorized"
+    ],
+    "enum_refs": [
+      "supervision_status"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "supervision.list_own_supervision_requests.get",
+    "method": "GET",
+    "path": "/api/supervision/mine",
+    "handler": "supervision.list_own_supervision_requests",
+    "module": "routes.supervision",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "limit",
+        "offset"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.supervision.list_own_supervision_requests.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
       "unauthorized"
     ],
     "enum_refs": [
@@ -20031,7 +20940,7 @@ export const GENERATED_API_ENDPOINTS = [
         "admin",
         "researcher"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -26740,6 +27649,68 @@ export const GENERATED_API_ENDPOINTS = [
       "internal_error",
       "unauthorized",
       "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "reports.list_weekly_reports_for_staff.get",
+    "method": "GET",
+    "path": "/api/weekly-reports",
+    "handler": "reports.list_weekly_reports_for_staff",
+    "module": "routes.reports",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [
+        "limit",
+        "offset",
+        "q",
+        "week"
+      ],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.reports.list_weekly_reports_for_staff.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {

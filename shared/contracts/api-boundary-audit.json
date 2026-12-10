@@ -8,116 +8,116 @@
   ],
   "counts": {
     "blocker": 0,
-    "warning": 58
+    "warning": 59
   },
   "quality_boundary": "Static findings are engineering review signals, not participant or researcher quality scores.",
   "findings": [
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:678",
+      "location": "backend/routes/admin.py:683",
       "handler": "list_admin_worksheets"
     },
     {
       "severity": "warning",
       "rule": "possible_unbounded_list",
-      "location": "backend/routes/admin.py:678",
+      "location": "backend/routes/admin.py:683",
       "handler": "list_admin_worksheets"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:722",
+      "location": "backend/routes/admin.py:727",
       "handler": "update_admin_worksheet"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:756",
+      "location": "backend/routes/admin.py:761",
       "handler": "disable_admin_worksheet"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:929",
+      "location": "backend/routes/admin.py:1099",
       "handler": "list_admin_assessment_results"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:1024",
+      "location": "backend/routes/admin.py:1203",
       "handler": "export_csv"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/assessments.py:387",
+      "location": "backend/routes/assessments.py:477",
       "handler": "list_assessment_results"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/assessments.py:434",
+      "location": "backend/routes/assessments.py:527",
       "handler": "get_assessment_result"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/assessments.py:461",
+      "location": "backend/routes/assessments.py:555",
       "handler": "get_assessment_profile_position"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:624",
+      "location": "backend/routes/auth.py:625",
       "handler": "register"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:669",
+      "location": "backend/routes/auth.py:670",
       "handler": "login"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1217",
+      "location": "backend/routes/auth.py:1218",
       "handler": "phone_login"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1297",
+      "location": "backend/routes/auth.py:1298",
       "handler": "bind_phone"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1351",
+      "location": "backend/routes/auth.py:1352",
       "handler": "admin_create_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1516",
+      "location": "backend/routes/auth.py:1517",
       "handler": "change_password"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1572",
+      "location": "backend/routes/auth.py:1573",
       "handler": "admin_unlock_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1621",
+      "location": "backend/routes/auth.py:1622",
       "handler": "admin_verify_account"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/auth.py:1635",
+      "location": "backend/routes/auth.py:1636",
       "handler": "admin_revoke_account"
     },
     {
@@ -129,25 +129,25 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:111",
+      "location": "backend/routes/courses.py:114",
       "handler": "list_course_progress"
     },
     {
       "severity": "warning",
       "rule": "possible_unbounded_list",
-      "location": "backend/routes/courses.py:111",
+      "location": "backend/routes/courses.py:114",
       "handler": "list_course_progress"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:136",
+      "location": "backend/routes/courses.py:139",
       "handler": "get_course_progress"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:158",
+      "location": "backend/routes/courses.py:161",
       "handler": "save_course_progress"
     },
     {
@@ -359,6 +359,12 @@
       "rule": "select_star_in_http_adapter",
       "location": "backend/routes/supervision.py:541",
       "handler": "resolve_supervision_request"
+    },
+    {
+      "severity": "warning",
+      "rule": "select_star_in_http_adapter",
+      "location": "backend/routes/supervision.py:576",
+      "handler": "withdraw_own_supervision_request"
     }
   ]
 }

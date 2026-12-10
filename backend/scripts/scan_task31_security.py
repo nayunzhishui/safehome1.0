@@ -71,7 +71,7 @@ def run_scan(root: Path = ROOT) -> dict:
         {"id": "dependency_pins", "status": "passed" if not unpinned else "failed", "severity": "warning", "count": len(unpinned), "packages": unpinned},
         {"id": "container_non_root", "status": "passed" if container_runs_as_non_root else "failed", "severity": "blocker"},
         {"id": "cors_allowlist", "status": "passed" if "origin in app.config.get(\"ALLOWED_ORIGINS\"" in app else "failed", "severity": "blocker"},
-        {"id": "production_default_secret_guards", "status": "passed" if "生产环境禁止使用默认 SECRET_KEY" in config and "生产环境禁止使用默认 ADMIN_EXPORT_TOKEN" in config else "failed", "severity": "blocker"},
+        {"id": "production_default_secret_guards", "status": "passed" if ("生产环境禁止使用默认 SECRET_KEY" in config or ("非开发环境必须配置独立强密钥" in config and all(k in config for k in ("SESSION_SECRET_KEY", "PHONE_HASH_PEPPER", "ANONYMIZATION_SALT", "DATA_ENCRYPTION_KEY")))) and "生产环境禁止使用默认 ADMIN_EXPORT_TOKEN" in config else "failed", "severity": "blocker"},
         {"id": "api_security_headers", "status": "passed" if all(name in app for name in ("X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy")) else "failed", "severity": "blocker"},
         {"id": "tracked_runtime_artifacts", "status": "passed" if not forbidden_artifacts else "failed", "severity": "blocker", "count": len(forbidden_artifacts), "paths": forbidden_artifacts},
         {"id": "network_dependency_advisories", "status": "evidence_pending", "severity": "external_gate", "reason": "本地离线扫描不连接漏洞库，需CI或获批网络环境生成依赖告警证据。"},

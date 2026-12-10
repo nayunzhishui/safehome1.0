@@ -32,6 +32,13 @@ ACCEPTED_REVIEWED_PUBLIC_FUNNEL_OPENING = {
     ),
 }
 
+# P4-16b / P7-01: Staff read-only listing routes migrated from legacy X-Admin-Token
+# to named JWT RBAC (allow_legacy_admin=False) with assigned-participant scope filtering.
+ACCEPTED_REVIEWED_STAFF_RBAC_ROLES = {
+    "parent_assessments.list_parent_assessments.get": {"researcher", "supervisor", "admin"},
+    "profile.list_profile_results.get": {"researcher", "supervisor", "admin"},
+}
+
 # W6-01: University relationship pilot module was archived and retired from the
 # active runtime. Keep the historical baseline intact and allow only these exact
 # 17 retired operation IDs while keeping all other endpoint removals blocking.
@@ -70,7 +77,10 @@ def _accepted_scope_strengthening(operation_id: str, old_scope: object, new_scop
 
 def _accepted_public_funnel_roles(operation_id: str, new_roles: set[str]) -> bool:
     funnel = ACCEPTED_REVIEWED_PUBLIC_FUNNEL_OPENING.get(operation_id)
-    return funnel is not None and new_roles == funnel[2]
+    if funnel is not None and new_roles == funnel[2]:
+        return True
+    staff_roles = ACCEPTED_REVIEWED_STAFF_RBAC_ROLES.get(operation_id)
+    return staff_roles is not None and new_roles == staff_roles
 
 
 def compatibility_errors(baseline: dict, current: dict) -> list[str]:

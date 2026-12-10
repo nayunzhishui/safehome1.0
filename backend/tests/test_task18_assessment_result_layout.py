@@ -11,10 +11,10 @@ def test_task18_profile_charts_use_numbered_axes_and_external_legends():
     styles = (PAGE / "index.wxss").read_text(encoding="utf-8")
 
     assert '.slice(0, 6)' in script
-    assert 'label: compactFeatureLabel(dimension.label || dimension.code)' in script
-    assert 'ctx.fillText(point.axisLabel || ""' in script
-    assert 'ctx.fillText(item.axisLabel || String(index + 1)' in script
-    assert 'ctx.fillText(point.label' not in script
+    assert 'label: compactLabel(d.label || d.code)' in script
+    assert 'ctx.fillText(pt.axisLabel || ""' in script
+    assert 'ctx.fillText(it.axisLabel || String(i + 1)' in script
+    assert 'ctx.fillText(pt.label' not in script
     assert 'class="chart-legend cluster-legend"' in markup
     assert 'class="chart-legend radar-legend"' in markup
     assert '.position-canvas' in styles and 'height: 360rpx;' in styles

@@ -96,7 +96,6 @@ def test_task30_shared_web_and_miniprogram_surface_is_role_appropriate():
     assert "researchMethodology" in constants
     assert all(name in types for name in ("ResearchMethodologyConfig", "ResearchMethodologyRegistry", "ResearchMethodologySimulation"))
     assert "runResearchMethodologyChecks" in web and "createResearchMethodologyEvidencePackage" in web
-    assert "getResearchMethodologyPublicStatus" in mini
     assert "runResearchMethodologyChecks" not in mini and "syncResearchMethodologyRegistry" not in mini
 
 

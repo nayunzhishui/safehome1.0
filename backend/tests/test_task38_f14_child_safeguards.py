@@ -256,7 +256,7 @@ def test_public_contract_and_clients_expose_closed_child_subline(tmp_path, monke
     assert response.get_json()["data"]["entry_enabled"] is False
     shared = (ROOT / "shared/types/api.ts").read_text(encoding="utf-8")
     web = (ROOT / "apps/web/src/services/safehomeApi.ts").read_text(encoding="utf-8")
-    mini = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
+    mini = (ROOT / "apps/miniprogram/subpackages/ta/services/taApi.js").read_text(encoding="utf-8")
     assert "TherapeuticAssessmentChildSafeguard" in shared
     assert "getTherapeuticAssessmentChildPolicy" in web
     assert "getTherapeuticAssessmentChildPolicy" in mini

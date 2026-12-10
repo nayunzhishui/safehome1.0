@@ -39,8 +39,6 @@ DEFAULT_TOOLS = ROOT / ".codex_tmp" / "rc0810" / "security-tools"
 DEFAULT_RUNTIME = ROOT / ".codex_tmp" / "rc0810" / "security" / "f22a"
 PYTHON_REQUIREMENTS = (
     "backend/requirements.txt",
-    "analysis/profiling/requirements.txt",
-    "analysis/text_analysis/requirements.txt",
 )
 
 
@@ -523,7 +521,6 @@ def main() -> int:
             "-r",
             str(staging / "backend"),
             str(staging / "scripts"),
-            str(staging / "analysis"),
             "-f",
             "json",
         ],
@@ -533,10 +530,6 @@ def main() -> int:
             "pip_audit",
             "-r",
             str(staging / "backend" / "requirements.txt"),
-            "-r",
-            str(staging / "analysis" / "profiling" / "requirements.txt"),
-            "-r",
-            str(staging / "analysis" / "text_analysis" / "requirements.txt"),
             "--format",
             "json",
             "--progress-spinner",
@@ -609,8 +602,6 @@ def main() -> int:
             relative: sha256_file(ROOT / relative)
             for relative in (
                 "backend/requirements.txt",
-                "analysis/profiling/requirements.txt",
-                "analysis/text_analysis/requirements.txt",
                 "apps/web/package-lock.json",
                 "Dockerfile",
             )

@@ -17,6 +17,7 @@ def _fresh_app(tmp_path, monkeypatch):
             ("routes.", "services.")
         ):
             sys.modules.pop(name, None)
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("APP_ENV", "validation")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "rc0810-f23.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))

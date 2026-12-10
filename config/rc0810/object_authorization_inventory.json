@@ -127,78 +127,6 @@
       ]
     },
     {
-      "route": "/api/ai-qa/evaluation/<run_id>/reviews",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "run_id"
-      ]
-    },
-    {
-      "route": "/api/ai-qa/messages/<message_id>/feedback",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "message_id"
-      ]
-    },
-    {
-      "route": "/api/ai-qa/providers/evidence/<evidence_id>/verify",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "evidence_id"
-      ]
-    },
-    {
-      "route": "/api/ai-qa/review-cases/<case_id>",
-      "methods": [
-        "GET"
-      ],
-      "parameters": [
-        "case_id"
-      ]
-    },
-    {
-      "route": "/api/ai-qa/review-cases/<case_id>/decisions",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "case_id"
-      ]
-    },
-    {
-      "route": "/api/ai-qa/sessions/<session_id>",
-      "methods": [
-        "DELETE"
-      ],
-      "parameters": [
-        "session_id"
-      ]
-    },
-    {
-      "route": "/api/ai-qa/sessions/<session_id>",
-      "methods": [
-        "GET"
-      ],
-      "parameters": [
-        "session_id"
-      ]
-    },
-    {
-      "route": "/api/ai-qa/sessions/<session_id>/messages",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "session_id"
-      ]
-    },
-    {
       "route": "/api/assessment-results/<result_id>",
       "methods": [
         "GET"
@@ -316,6 +244,15 @@
       ]
     },
     {
+      "route": "/api/cards/<card_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "card_id"
+      ]
+    },
+    {
       "route": "/api/commerce/orders/<order_id>",
       "methods": [
         "GET"
@@ -340,6 +277,25 @@
       ],
       "parameters": [
         "consent_record_id"
+      ]
+    },
+    {
+      "route": "/api/content-map/posters/<edition>/<filename>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "edition",
+        "filename"
+      ]
+    },
+    {
+      "route": "/api/content-map/scale-explainers/<explainer_id>/video",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "explainer_id"
       ]
     },
     {
@@ -432,6 +388,33 @@
       ],
       "parameters": [
         "course_id"
+      ]
+    },
+    {
+      "route": "/api/diaries/<diary_id>",
+      "methods": [
+        "DELETE"
+      ],
+      "parameters": [
+        "diary_id"
+      ]
+    },
+    {
+      "route": "/api/diaries/<diary_id>",
+      "methods": [
+        "PATCH"
+      ],
+      "parameters": [
+        "diary_id"
+      ]
+    },
+    {
+      "route": "/api/emotion-thermometer/<record_id>",
+      "methods": [
+        "DELETE"
+      ],
+      "parameters": [
+        "record_id"
       ]
     },
     {
@@ -732,124 +715,6 @@
       ],
       "parameters": [
         "program_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/enrollments/<enrollment_id>",
-      "methods": [
-        "GET"
-      ],
-      "parameters": [
-        "enrollment_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/longitudinal",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "enrollment_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/narrative",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "enrollment_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/notes",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "enrollment_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/report",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "enrollment_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/tasks",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "enrollment_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/narratives/<narrative_id>",
-      "methods": [
-        "GET"
-      ],
-      "parameters": [
-        "narrative_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/narratives/<narrative_id>/confirm",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "narrative_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/reports/<report_id>",
-      "methods": [
-        "GET"
-      ],
-      "parameters": [
-        "report_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/reports/<report_id>",
-      "methods": [
-        "PATCH"
-      ],
-      "parameters": [
-        "report_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/reports/<report_id>/confirm",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "report_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/reports/<report_id>/hypotheses/<int:hypothesis_index>",
-      "methods": [
-        "PUT"
-      ],
-      "parameters": [
-        "hypothesis_index",
-        "report_id"
-      ]
-    },
-    {
-      "route": "/api/relationship-pilot/reports/<report_id>/send",
-      "methods": [
-        "POST"
-      ],
-      "parameters": [
-        "report_id"
       ]
     },
     {
@@ -1281,6 +1146,15 @@
       "route": "/api/supervision/<request_id>/reviewer",
       "methods": [
         "GET"
+      ],
+      "parameters": [
+        "request_id"
+      ]
+    },
+    {
+      "route": "/api/supervision/<request_id>/withdraw",
+      "methods": [
+        "POST"
       ],
       "parameters": [
         "request_id"
@@ -1895,72 +1769,82 @@
   "source_parameter_hits": [
     {
       "file": "backend/routes/admin.py",
-      "line": 904,
+      "line": 1230,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 346,
+      "line": 464,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 393,
+      "line": 479,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 414,
+      "line": 529,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 457,
+      "line": 557,
+      "parameter": "user_id"
+    },
+    {
+      "file": "backend/routes/assessments.py",
+      "line": 600,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/auth_utils.py",
-      "line": 83,
+      "line": 73,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/checkins.py",
-      "line": 186,
+      "line": 190,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/consent.py",
-      "line": 48,
+      "line": 65,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/consent.py",
-      "line": 48,
+      "line": 65,
       "parameter": "subject_id"
     },
     {
       "file": "backend/routes/consent.py",
-      "line": 113,
+      "line": 147,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/courses.py",
-      "line": 112,
+      "line": 116,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/courses.py",
-      "line": 137,
+      "line": 141,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/diaries.py",
-      "line": 165,
+      "line": 172,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 212,
+      "line": 339,
+      "parameter": "user_id"
+    },
+    {
+      "file": "backend/routes/emotion_thermometer.py",
+      "line": 384,
       "parameter": "user_id"
     },
     {
@@ -1970,12 +1854,12 @@
     },
     {
       "file": "backend/routes/general_growth.py",
-      "line": 26,
+      "line": 27,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/goals.py",
-      "line": 142,
+      "line": 147,
       "parameter": "user_id"
     },
     {
@@ -2030,37 +1914,37 @@
     },
     {
       "file": "backend/routes/privacy.py",
-      "line": 45,
+      "line": 50,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/privacy.py",
-      "line": 60,
+      "line": 65,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/privacy.py",
-      "line": 78,
+      "line": 83,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/privacy.py",
-      "line": 92,
+      "line": 97,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/privacy.py",
-      "line": 266,
+      "line": 271,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/profile.py",
-      "line": 166,
+      "line": 167,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/profile.py",
-      "line": 529,
+      "line": 533,
       "parameter": "user_id"
     },
     {
@@ -2084,23 +1968,23 @@
       "parameter": "user_id"
     },
     {
-      "file": "backend/routes/relationship_pilot_routes.py",
-      "line": 194,
+      "file": "backend/routes/reports.py",
+      "line": 103,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/reports.py",
-      "line": 16,
+      "line": 118,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/training_plan.py",
-      "line": 352,
+      "line": 378,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/utils.py",
-      "line": 48,
+      "line": 29,
       "parameter": "user_id"
     }
   ]

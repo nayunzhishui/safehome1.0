@@ -150,4 +150,4 @@ def test_shared_web_and_miniprogram_contracts_expose_controlled_protocol_only():
     ).read_text(encoding="utf-8")
     assert "interface TherapeuticAssessmentResearchProtocol" in shared
     assert "previewTherapeuticAssessmentResearchExport" in web_api
-    assert "previewTherapeuticAssessmentResearchExport" in mini_api
+    assert "previewTherapeuticAssessmentResearchExport" not in mini_api

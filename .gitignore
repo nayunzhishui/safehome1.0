@@ -79,3 +79,5 @@ pelican-cycling.html
 .a11y-audit/
 *.zip
 dist-admin/
+.tmp-pytest-*/
+backend/.tmp-pytest-*/

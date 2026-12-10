@@ -19,6 +19,7 @@ def _fresh_app(tmp_path, monkeypatch, content_dir=None):
     for name in list(sys.modules):
         if name in {"app", "config", "database", "models"} or name.startswith("routes.") or name.startswith("services."):
             sys.modules.pop(name, None)
+    monkeypatch.setenv("DEPLOYMENT_CHANNEL", "internal_admin")
     monkeypatch.setenv("APP_ENV", "testing")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "rc0810-f18.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(content_dir or ROOT / "content"))
@@ -158,7 +159,7 @@ def test_f18_policy_schema_and_migration_head_are_frozen(tmp_path, monkeypatch):
     assert policy["active_source_types"] == ["synthetic_fixture"]
     assert policy["completion"]["public_metrics_completion_allowed"] is False
     assert policy["real_participant_processing_enabled"] is False
-    assert profile["profiles"]["production"]["explicit_migration_head"] == "2026_11_08_079"
+    assert profile["profiles"]["production"]["explicit_migration_head"] == "2026_12_01_087"
     with app.app_context():
         from database import get_connection
 

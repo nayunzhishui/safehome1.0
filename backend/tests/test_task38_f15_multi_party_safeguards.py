@@ -247,7 +247,7 @@ def test_public_contract_and_clients_expose_multi_party_protection(tmp_path, mon
     assert response.get_json()["data"]["entry_enabled"] is False
     shared = (ROOT / "shared/types/api.ts").read_text(encoding="utf-8")
     web = (ROOT / "apps/web/src/services/safehomeApi.ts").read_text(encoding="utf-8")
-    mini = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
+    mini = (ROOT / "apps/miniprogram/subpackages/ta/services/taApi.js").read_text(encoding="utf-8")
     assert "TherapeuticAssessmentMultiPartySafeguard" in shared
     assert "getTherapeuticAssessmentMultiPartyPolicy" in web
     assert "getTherapeuticAssessmentMultiPartyPolicy" in mini

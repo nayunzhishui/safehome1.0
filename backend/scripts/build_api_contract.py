@@ -178,10 +178,11 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
         return {"mode": "role", "roles": roles, "legacy_admin_token": True, "showcase_read_bypass": False}
     if path.startswith("/api/profile-results/") or path.startswith("/api/parent-assessments/"):
         return {"mode": "owner_or_authorized", "roles": ALL_AUTHENTICATED_ROLES, "legacy_admin_token": True, "showcase_read_bypass": False}
-    role_call = re.search(r"require_role\((.*?)\)", source, flags=re.DOTALL)
+    role_call = re.search(r"(?:require_role|route_actor|_actor)\(([^)]+)\)", source, flags=re.DOTALL)
     if role_call:
         roles = re.findall(r"['\"](parent|student|researcher|supervisor|admin)['\"]", role_call.group(1))
-        return {"mode": "role", "roles": roles or ALL_AUTHENTICATED_ROLES, "legacy_admin_token": "allow_legacy_admin=True" in role_call.group(1), "showcase_read_bypass": False}
+        if roles or "require_role(" in role_call.group(0):
+            return {"mode": "role", "roles": roles or ALL_AUTHENTICATED_ROLES, "legacy_admin_token": "allow_legacy_admin=True" in role_call.group(1), "showcase_read_bypass": False}
     if "_researcher(" in source:
         return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": method == "GET"}
     if "require_login(" in source or "_actor()" in source or "_login_error()" in source:

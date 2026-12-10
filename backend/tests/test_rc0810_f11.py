@@ -32,6 +32,10 @@ def _production_env(monkeypatch, *, provider="mysql", approved=True):
     monkeypatch.setenv("MYSQL_DATABASE", "safehome")
     monkeypatch.setenv("MYSQL_SSL_CA", str(Path(__file__)))
     monkeypatch.setenv("SECRET_KEY", "production-test-secret-key-at-least-32")
+    monkeypatch.setenv("SESSION_SECRET_KEY", "production-test-session-secret-key-32")
+    monkeypatch.setenv("DATA_ENCRYPTION_KEY", "production-test-field-encrypt-key-32")
+    monkeypatch.setenv("ANONYMIZATION_SALT", "production-test-anonymization-salt-32")
+    monkeypatch.setenv("PHONE_HASH_PEPPER", "production-test-phone-hash-pepper-32")
     monkeypatch.setenv("ADMIN_EXPORT_TOKEN", "production-test-admin-token")
     monkeypatch.setenv("OPERATIONS_HEALTH_TOKEN", "production-operations-health-token")
     monkeypatch.setenv("DATABASE_DATA_WATERMARK", "participant_production")
@@ -40,7 +44,7 @@ def _production_env(monkeypatch, *, provider="mysql", approved=True):
         monkeypatch.setenv("DB_APPROVED_HOST_SHA256", hashlib.sha256(host.encode()).hexdigest())
         monkeypatch.setenv("DB_APPROVED_DATABASE", "safehome")
         monkeypatch.setenv("DB_APPROVED_PORT", "3306")
-        monkeypatch.setenv("DB_APPROVED_MIGRATION_HEAD", "2026_08_24_063+2026_11_08_079")
+        monkeypatch.setenv("DB_APPROVED_MIGRATION_HEAD", "2026_08_24_063+2026_12_01_087")
 
 
 def test_f11_contract_freezes_mysql_only_production_and_explicit_heads():
@@ -49,7 +53,7 @@ def test_f11_contract_freezes_mysql_only_production_and_explicit_heads():
     production = payload["profiles"]["production"]
     assert production["providers"] == ["mysql"]
     assert production["automatic_schema_changes"] is False
-    assert production["approved_migration_head"] == "2026_08_24_063+2026_11_08_079"
+    assert production["approved_migration_head"] == "2026_08_24_063+2026_12_01_087"
     assert payload["production_gate_eligible"] is False
 
 
@@ -127,7 +131,7 @@ def test_f11_runtime_accepts_current_writable_mysql_profile(monkeypatch):
     facts = {
         "database_name": "safehome",
         "legacy_schema_version": "2026_08_24_063",
-        "explicit_migration_head": "2026_11_08_079",
+        "explicit_migration_head": "2026_12_01_087",
         "server_read_only": False,
         "privileges": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     }
@@ -147,7 +151,7 @@ def test_f11_fingerprint_is_irreversible_and_contains_no_database_name_or_user(m
     service = importlib.import_module("services.database_profile_service")
     fingerprint = service.public_database_fingerprint(
         config,
-        {"legacy_schema_version": "2026_08_24_063", "explicit_migration_head": "2026_11_08_079"},
+        {"legacy_schema_version": "2026_08_24_063", "explicit_migration_head": "2026_12_01_087"},
     )
     text = json.dumps(fingerprint)
     assert len(fingerprint["host_sha256"]) == 64
@@ -229,6 +233,14 @@ def test_f11_synthetic_verifier_executes_real_pending_migrations():
         "2026_08_26_077",
         "2026_08_26_078",
         "2026_11_08_079",
+        "2026_12_01_080",
+        "2026_12_01_081",
+        "2026_12_01_082",
+        "2026_12_01_083",
+        "2026_12_01_084",
+        "2026_12_01_085",
+        "2026_12_01_086",
+        "2026_12_01_087",
     ]
 
 
@@ -297,8 +309,12 @@ def test_f11_production_app_startup_never_runs_schema_changes(monkeypatch, tmp_p
         DB_APPROVED_HOST_SHA256 = hashlib.sha256(MYSQL_HOST.encode()).hexdigest()
         DB_APPROVED_DATABASE = "safehome"
         DB_APPROVED_PORT = 3306
-        DB_APPROVED_MIGRATION_HEAD = "2026_08_24_063+2026_11_08_079"
+        DB_APPROVED_MIGRATION_HEAD = "2026_08_24_063+2026_12_01_087"
         SECRET_KEY = "production-test-secret-key-at-least-32"
+        SESSION_SECRET_KEY = "production-test-session-secret-key-32"
+        DATA_ENCRYPTION_KEY = "production-test-field-encrypt-key-32"
+        ANONYMIZATION_SALT = "production-test-anonymization-salt-32"
+        PHONE_HASH_PEPPER = "production-test-phone-hash-pepper-32"
         ADMIN_EXPORT_TOKEN = "production-test-admin-token"
 
     monkeypatch.setattr(config_module, "DB_PROVIDER_ENV_VALUE", "mysql")

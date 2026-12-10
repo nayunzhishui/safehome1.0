@@ -1045,7 +1045,7 @@ def _apply_2026_12_01_087(conn) -> None:
             break
 
 
-MIGRATIONS = (
+MIGRATIONS = tuple(sorted((
     Migration(
         version="2026_12_01_087",
         name="owner_claim_singleton_lock",
@@ -1302,7 +1302,7 @@ MIGRATIONS = (
             "Keep rate_limit_buckets and both indexes; no business records are moved or deleted.",
         ),
     ),
-)
+), key=lambda item: item.version))
 
 
 def _pending_migrations(conn) -> list[Migration]:

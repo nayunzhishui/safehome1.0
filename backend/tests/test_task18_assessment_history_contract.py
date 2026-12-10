@@ -108,11 +108,14 @@ def test_weekly_dimensions_keep_same_keys_separate_between_scales(tmp_path):
 def test_miniprogram_uses_dedicated_history_page_and_grouped_weekly_dimensions():
     app_config = json.loads((MINIPROGRAM_ROOT / "app.json").read_text(encoding="utf-8"))
     profile_js = (MINIPROGRAM_ROOT / "pages" / "profile" / "index.js").read_text(encoding="utf-8")
-    history_js = (MINIPROGRAM_ROOT / "pages" / "assessment-history" / "index.js").read_text(encoding="utf-8")
+    history_js = (MINIPROGRAM_ROOT / "subpackages" / "tools" / "pages" / "assessment-history" / "index.js").read_text(encoding="utf-8")
     weekly_wxml = (MINIPROGRAM_ROOT / "pages" / "weekly-report" / "index.wxml").read_text(encoding="utf-8")
 
-    assert "pages/assessment-history/index" in app_config["pages"]
-    assert 'url: "/pages/assessment-history/index"' in profile_js
+    all_pages = set(app_config["pages"]) | {
+        f"{pkg['root']}/{p}" for pkg in app_config.get("subpackages", []) for p in pkg.get("pages", [])
+    }
+    assert "subpackages/tools/pages/assessment-history/index" in all_pages
+    assert "/subpackages/tools/pages/assessment-history/index" in profile_js
     assert "page_size: PAGE_SIZE" in history_js
     assert "has_more" in history_js
     assert "group.worksheetTitle" in weekly_wxml

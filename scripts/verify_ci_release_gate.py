@@ -8,7 +8,6 @@ import json
 
 REQUIRED_JOBS = (
     "backend",
-    "ai",
     "mysql-redis",
     "web",
     "npm-audit",

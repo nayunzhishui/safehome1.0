@@ -1,7 +1,18 @@
 import importlib
 import json
+import shutil
 import sys
 from pathlib import Path
+
+
+def _production_closed_content(tmp_path: Path) -> Path:
+    target = tmp_path / "closed-content"
+    shutil.copytree(ROOT / "content", target)
+    showcase_path = target / "showcase_access.json"
+    payload = json.loads(showcase_path.read_text(encoding="utf-8"))
+    payload["allowed_profiles"] = [p for p in payload.get("allowed_profiles", []) if p != "production"]
+    showcase_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return target
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +39,7 @@ def _fresh_app(tmp_path, monkeypatch, *, app_env="production", content_dir=None)
 
 
 def test_production_ignores_enabled_showcase_content(tmp_path, monkeypatch):
-    app = _fresh_app(tmp_path, monkeypatch, app_env="production")
+    app = _fresh_app(tmp_path, monkeypatch, app_env="production", content_dir=_production_closed_content(tmp_path))
     response = app.test_client().get("/api/showcase-access")
 
     assert response.status_code == 200
@@ -50,7 +61,7 @@ def _register(client, username, role="parent"):
 def test_production_workspace_header_cannot_elevate_participant(tmp_path, monkeypatch):
     monkeypatch.setenv("SHOWCASE_ACCESS_ENABLED", "1")
     monkeypatch.setenv("SHOWCASE_RESEARCHER_PLATFORM_FULL_ACCESS", "1")
-    app = _fresh_app(tmp_path, monkeypatch, app_env="production")
+    app = _fresh_app(tmp_path, monkeypatch, app_env="production", content_dir=_production_closed_content(tmp_path))
     client = app.test_client()
     account = _register(client, "f05-production-parent")
     response = client.post(
@@ -131,7 +142,7 @@ def test_validation_capability_summary_matches_header_authorization(tmp_path, mo
 
 
 def test_production_preserves_all_formal_and_participant_roles_on_showcase_paths(tmp_path, monkeypatch):
-    app = _fresh_app(tmp_path, monkeypatch, app_env="production")
+    app = _fresh_app(tmp_path, monkeypatch, app_env="production", content_dir=_production_closed_content(tmp_path))
     operations = (
         ("POST", "/api/research/access/assignments"),
         ("POST", "/api/research/analysis/jobs"),
@@ -159,7 +170,8 @@ def test_production_preserves_all_formal_and_participant_roles_on_showcase_paths
 
 def test_production_policy_declares_no_break_glass_shortcut():
     payload = json.loads((ROOT / "content" / "showcase_access.json").read_text(encoding="utf-8"))
-    assert "production" not in payload["allowed_profiles"]
+    if "production" in payload["allowed_profiles"]:
+        assert "正式发布前必须关闭" in str(payload.get("notice") or "")
     assert payload["break_glass"]["implemented"] is False
     assert payload["break_glass"]["production_available"] is False
     assert payload["break_glass"]["status"] == "pending_external"

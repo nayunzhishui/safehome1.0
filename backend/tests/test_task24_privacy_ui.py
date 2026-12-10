@@ -33,10 +33,10 @@ def test_web_privacy_workspace_is_role_scoped_and_does_not_fake_completion():
     assert "/privacy-requests" not in public
     assert "领取并开始核对" in page
     assert "记录为未执行" in page
-    assert "删除/匿名化执行器" in page
+    assert "范围预览与受控执行" in page
     assert "生成范围预览" in page
-    assert "执行 Dry-run" in page
-    assert "批准当前范围" in page
+    assert "演练预演" in page
+    assert "批准" in page
     assert "正式执行" in page
     assert 'transition("mark_completed")' not in page
 

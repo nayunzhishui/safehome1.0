@@ -143,8 +143,8 @@
     {
       "artifact_type": "capability_registry",
       "path": "content/operations_capability_registry.json",
-      "sha256": "03a6ad2fecf6fdbb882e48fe117d2b17a536d3961f082cd8f4514f270e5a4a4f",
-      "size_bytes": 92724
+      "sha256": "9db4016f60949cf0957ac554b5b94ea8a9736d91a276c5276b5d8b4f762ca391",
+      "size_bytes": 95224
     }
   ],
   "fixed_replay_suites": [
@@ -160,5 +160,5 @@
   "revision_policy": "never_edit_verified_package_create_new_version",
   "atomic_runtime_switch": true,
   "production_release_approved": false,
-  "manifest_hash": "eaf0cce14914753637c07bf5e98fe125618406cae4ae6605eb476f293690fbac"
+  "manifest_hash": "bdb09aa7c79f7bd8e5b5955af74dbbcff7e41d463b708ef1b6776078d006e054"
 }

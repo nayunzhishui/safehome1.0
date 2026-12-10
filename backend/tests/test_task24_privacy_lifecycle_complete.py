@@ -301,13 +301,8 @@ def test_research_withdrawal_blocks_matrix_exports_and_offline_text_but_keeps_su
     assert matrix.status_code == 200 and matrix.get_json()["data"]["count"] == 0
 
     with app.app_context():
-        from config import Config
         from database import get_connection
 
         with get_connection() as conn:
             assert conn.execute("SELECT COUNT(*) AS count FROM supervision_requests WHERE user_id = ?", (owner["user"]["id"],)).fetchone()["count"] == 1
-        sys.path.insert(0, str(PROJECT_ROOT / "analysis" / "text_analysis"))
-        module = importlib.import_module("analyze_text_sources")
-        with module.open_readonly_sqlite(Path(Config.DATABASE_PATH)) as conn:
-            records = list(module._iter_text_records(conn, owner["user"]["id"], None))
-        assert all("WITHDRAWN_RESEARCH_TEXT" not in item["text"] for item in records)
+            assert conn.execute("SELECT COUNT(*) AS count FROM emotion_diaries WHERE user_id = ?", (owner["user"]["id"],)).fetchone()["count"] == 1

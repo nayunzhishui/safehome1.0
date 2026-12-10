@@ -38,7 +38,7 @@
     {
       "id": "therapeutic-human-support-route-removed",
       "path": "backend/services/therapeutic_assessment_service.py",
-      "find": "        status = \"support_required\" if risk[\"requires_review\"] else \"open\"\n",
+      "find": "        status = \"support_required\" if needs_human_support else \"open\"\n",
       "replace": "        status = \"open\"  # RC0810-F23 mutant: safety route removed\n",
       "pytest_node": "backend/tests/test_rc0810_f23.py::test_therapeutic_risk_gate_routes_to_human_support",
       "gate": "therapeutic_assessment"

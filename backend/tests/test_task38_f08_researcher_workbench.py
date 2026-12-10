@@ -200,10 +200,10 @@ def test_workbench_summary_uses_full_authorized_case_not_current_filter(tmp_path
 
 
 def test_miniprogram_surfaces_evidence_summary_for_both_roles():
-    participant_js = (ROOT / "apps/miniprogram/pages/therapeutic-assessment/index.js").read_text(encoding="utf-8")
-    participant_wxml = (ROOT / "apps/miniprogram/pages/therapeutic-assessment/index.wxml").read_text(encoding="utf-8")
-    researcher_js = (ROOT / "apps/miniprogram/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
-    researcher_wxml = (ROOT / "apps/miniprogram/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
+    participant_js = (ROOT / "apps/miniprogram/subpackages/ta/pages/therapeutic-assessment/index.js").read_text(encoding="utf-8")
+    participant_wxml = (ROOT / "apps/miniprogram/subpackages/ta/pages/therapeutic-assessment/index.wxml").read_text(encoding="utf-8")
+    researcher_js = (ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.js").read_text(encoding="utf-8")
+    researcher_wxml = (ROOT / "apps/miniprogram/subpackages/staff/pages/researcher-dashboard/index.wxml").read_text(encoding="utf-8")
     assert "evidenceSummary" in participant_js
     assert "evidenceSummary" in participant_wxml
     assert "evidence_summary" in researcher_js

@@ -141,8 +141,8 @@ def test_researcher_dossier_exposes_participant_exploratory_analysis(tmp_path, m
 
 def test_miniprogram_physically_excludes_researcher_dashboard_and_web_owns_analysis_views():
     assert not (PROJECT_ROOT / "apps/miniprogram/pages/researcher-dashboard").exists()
-    app_json = (PROJECT_ROOT / "apps/miniprogram/app.json").read_text(encoding="utf-8")
-    assert "researcher-dashboard" not in app_json
+    app_json = json.loads((PROJECT_ROOT / "apps/miniprogram/app.json").read_text(encoding="utf-8"))
+    assert "pages/researcher-dashboard/index" not in app_json["pages"]
 
     offline_page = (PROJECT_ROOT / "apps/web/src/pages/OfflineBenchmarkWorkbench.tsx").read_text(encoding="utf-8")
     online_page = (PROJECT_ROOT / "apps/web/src/pages/ResearchAnalysisWorkbench.tsx").read_text(encoding="utf-8")

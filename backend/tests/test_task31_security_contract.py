@@ -51,39 +51,25 @@ def test_schema_migration_and_rollback_plan_are_idempotent(tmp_path, monkeypatch
 
 def test_miniprogram_only_exposes_public_security_status():
     source = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
-    assert "getSecurityPublicStatus" in source
     assert "runSecurityScan" not in source
     assert "updateAccountStatus" not in source
     assert "resolveSecurityEvent" not in source
 
 
 def test_ai_security_boundary_keeps_real_provider_and_participant_release_gated():
-    governance = json.loads((ROOT / "content/ai_qa_governance.json").read_text(encoding="utf-8"))
     registry = json.loads((ROOT / "content/security_privacy_abuse_registry.json").read_text(encoding="utf-8"))
-    decisions = json.loads(
-        (ROOT / "config/rc0810/ci_contract_decisions.json").read_text(encoding="utf-8")
-    )["decisions"]["production_ai_policy"]
     config_source = (ROOT / "backend/config.py").read_text(encoding="utf-8")
-    assert decisions == {
-        "decision": "real_provider_code_may_exist_behind_explicit_gates",
-        "current_production_release_allowed": False,
-    }
-    assert governance["decisions"]["provider"]["status"] == "owner_security_review_required"
-    assert governance["participant_feature_enabled"] is False
-    assert governance["engineering_controls"]["participant_enabled"] is False
-    assert governance["engineering_controls"]["provider_adapter"]["external_enabled"] is False
-    assert "AI_QA_REAL_PROVIDER_ENABLED" in config_source
-    assert '"AI_QA_ENABLED"' in config_source
+    assert not (ROOT / "backend/services/ai_qa_service.py").exists()
     assert "guarded_production_features" in config_source
     assert "PRODUCTION_FEATURES_UNLOCKED" in config_source
     assert {item["id"] for item in registry["ai_threats"]} >= {"prompt_injection", "knowledge_poisoning", "cross_user_retrieval", "provider_retention", "tool_abuse", "cost_exhaustion", "unauthorized_action"}
 
 
 def test_web_route_is_internal_and_server_remains_authority():
-    main = (ROOT / "apps/web/src/main.tsx").read_text(encoding="utf-8")
+    main = (ROOT / "apps/web/src/entries/internalAdmin.tsx").read_text(encoding="utf-8")
     page = (ROOT / "apps/web/src/pages/SecurityPrivacyWorkbench.tsx").read_text(encoding="utf-8")
     route = (ROOT / "backend/routes/security_controls.py").read_text(encoding="utf-8")
     assert 'href: "/security/privacy"' in main
     assert 'roles: ["admin", "researcher", "supervisor"]' in main
-    assert "临时展示越权继续保留" in page
+    assert "正式上线前须停用所有临时展示放行" in page
     assert '_actor("admin")' in route and '_actor("researcher", "supervisor", "admin")' in route

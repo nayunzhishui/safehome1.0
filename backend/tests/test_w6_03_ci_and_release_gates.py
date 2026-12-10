@@ -75,7 +75,7 @@ def test_miniprogram_each_release_redline_fails_closed(mini_tree, filename, sour
 
 @pytest.mark.parametrize("change,rule", [
     ("tabs", "three_tabs_required"), ("subpackage", "tools_subpackage_required"),
-    ("main_pages", "main_page_count"), ("whitelist", "thirty_page_whitelist"),
+    ("main_pages", "main_page_count"), ("whitelist", "minimum_page_whitelist"),
 ])
 def test_miniprogram_manifest_redlines(mini_tree, change, rule):
     manifest_path = mini_tree / "app.json"

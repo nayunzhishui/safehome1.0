@@ -14,7 +14,6 @@ def test_task34_machine_contract_roles_and_miniprogram_read_only_boundary():
     assert by_key[("POST", "/api/operations-governance/packages/<package_id>/release")]["access"]["roles"] == ["admin"]
     assert by_key[("POST", "/api/operations-governance/evidence-packages")]["access"]["roles"] == ["supervisor", "admin"]
     mini = (ROOT / "apps/miniprogram/services/api.js").read_text(encoding="utf-8")
-    assert "getOperationsGovernancePublicStatus" in mini
     assert "createOperationsReleasePackage" not in mini
     assert "reportOperationsIncident" not in mini
 
@@ -36,7 +35,7 @@ def test_task34_schema_shared_web_migration_and_rollback_contracts_exist():
     }
     assert all(f"CREATE TABLE IF NOT EXISTS {table}" in models for table in tables)
     assert all(name in types for name in ["OperationsCapability", "OperationsReleasePackage", "OperationsIncident", "OperationsMonitoringSnapshot"])
-    assert all(label in web for label in ["能力与开放边界", "不可变发布包", "固定合成回放", "漂移复核", "事件与停用"])
+    assert all(label in web for label in ["不可变发布包", "基线回放", "漂移监测", "应急停用", "版本发布包管理"])
     assert "automatic_schema_rollback_executed" in migration and "retain_tables" in migration
 
 
