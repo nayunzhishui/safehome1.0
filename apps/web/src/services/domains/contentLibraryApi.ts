@@ -190,10 +190,12 @@ export interface CoursePathway {
 export interface CourseSummary {
   id: string;
   title: string;
+  course_kind?: "text_guide" | "video_collection" | string;
   theme?: string;
   scene?: string;
   duration_minutes?: number;
   section_count: number;
+  section_ids?: string[];
   first_section_title?: string;
   curriculum_node?: string;
   learning_objectives: string[];
@@ -218,12 +220,20 @@ export interface CoursePathwaysResponse {
 }
 
 export interface CourseVideoMeta {
+  explainer_id?: string;
   title?: string;
   duration_seconds?: number;
+  orientation?: "landscape" | "portrait" | string;
+  playable?: boolean;
+  video_url?: string;
   ai_notice?: string;
+  worksheet_ids?: string[];
+  scale_name?: string;
+  scale_code?: string;
 }
 
 export interface CourseSection {
+  id?: string;
   title: string;
   body?: string;
   free_preview?: boolean;
@@ -256,6 +266,7 @@ export interface CourseKnowledgeCheck {
 export interface CourseDetail {
   id: string;
   title: string;
+  course_kind?: "text_guide" | "video_collection" | string;
   theme?: string;
   scene?: string;
   duration_minutes?: number;
@@ -653,6 +664,11 @@ export function resolveExplainerVideoUrl(
   );
 }
 
+export function resolveCourseSectionVideoUrl(video?: CourseVideoMeta | null): string {
+  if (!video || !video.playable || !video.video_url) return "";
+  return buildApiUrl(video.video_url);
+}
+
 export async function getScaleExplainers(worksheetId?: string): Promise<ScaleExplainersResponse> {
   const query = worksheetId ? `?worksheet_id=${encodeURIComponent(worksheetId)}` : "";
   return requestDomainJson<ScaleExplainersResponse>(`/api/content-map/scale-explainers${query}`, {
@@ -827,6 +843,7 @@ export const contentLibraryApi = {
   getPosterImageUrl,
   resolveContentRoute,
   resolveExplainerVideoUrl,
+  resolveCourseSectionVideoUrl,
   getContentLibrary,
   getPhraseLibrary,
   getPosterManifest,

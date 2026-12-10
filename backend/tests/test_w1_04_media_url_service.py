@@ -3,6 +3,7 @@ import importlib
 import importlib.util
 import json
 import sys
+from copy import deepcopy
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -263,6 +264,69 @@ def test_expanded_explainers_cdn_local_range_and_production_block(media_app, mon
     # 4. 非白名单前缀或格式严格拒绝
     for bad_id in ("X-01", "SA-1", "G-99", "T-99", "K-01"):
         assert client.get(f"/api/content-map/scale-explainers/{bad_id}/video").status_code == 404
+
+
+def test_course_scale_metadata_is_clean_and_does_not_mutate_cached_content(media_app):
+    app, service = media_app
+    app.config.update(MEDIA_CDN_BASE_URL="https://cdn.example.com", MEDIA_SIGNING_SECRET="")
+    internal_paths = {field: "private/local/video.mp4" for field in service.INTERNAL_MEDIA_PATH_FIELDS}
+    manifest = {"explainers": [
+        {"id": "SA-01", "status": "draft", "worksheet_ids": ["unpublished"]},
+        {
+            "id": "SA-01", "status": "published",
+            "worksheet_ids": [" anxiety_v1 ", "", "  ", None, 42, "stress_v1"],
+            "scale_name": " Anxiety scale ", "scale_code": " ANX ",
+            "videos": {"landscape_16x9": {"object_key": "videos/SA-01.mp4", **internal_paths}},
+            **internal_paths,
+        },
+        {"id": "SA-02", "status": "draft", "worksheet_ids": ["unpublished"],
+         "scale_name": "Draft", "scale_code": "DRAFT"},
+    ]}
+    course = {"sections": [
+        {"video": {"explainer_id": "SA-01", **internal_paths}},
+        {"video": {"explainer_id": "SA-01", "feed_id": "external-feed",
+                   "video_url": "https://external.example/video", "playable": True}},
+        {"video": {"explainer_id": "SA-02"}},
+    ]}
+    original_course, original_manifest = deepcopy(course), deepcopy(manifest)
+    loads = []
+
+    def loader(filename):
+        loads.append(filename)
+        return manifest
+
+    enriched = service.enrich_course_sections_media(course, loader=loader)
+    for section in enriched["sections"][:2]:
+        video = section["video"]
+        assert video["worksheet_ids"] == ["anxiety_v1", "stress_v1"]
+        assert video["scale_name"] == "Anxiety scale"
+        assert video["scale_code"] == "ANX"
+        assert service.INTERNAL_MEDIA_PATH_FIELDS.isdisjoint(video)
+        assert "videos" not in video
+        assert video["playable"] is True
+    assert enriched["sections"][0]["video"]["video_url"] == "https://cdn.example.com/videos/SA-01.mp4"
+    assert enriched["sections"][1]["video"]["video_url"] == "https://external.example/video"
+    assert enriched["sections"][2]["video"] == {
+        "explainer_id": "SA-02", "video_url": "", "playable": False,
+    }
+    assert loads == [service.SCALE_EXPLAINERS_MANIFEST_FILE]
+    assert course == original_course and manifest == original_manifest
+    enriched["sections"][0]["video"]["worksheet_ids"].append("new_id")
+    assert manifest == original_manifest
+
+
+def test_course_guide_without_worksheet_ids_keeps_existing_video_behavior(media_app, monkeypatch):
+    app, service = media_app
+    app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="")
+    manifest = {"explainers": [{
+        "id": "G-01", "status": "published", "scale_name": " ", "scale_code": "",
+    }]}
+    monkeypatch.setattr(service, "_load_content", lambda filename: manifest)
+    course = {"sections": [{"video": {"explainer_id": "G-01"}}]}
+    assert service.enrich_course_sections_media(course)["sections"][0]["video"] == {
+        "explainer_id": "G-01", "video_url": "", "playable": False,
+    }
+    assert course == {"sections": [{"video": {"explainer_id": "G-01"}}]}
 
 
 def test_video_collection_courses_dual_mode_media_resolution(media_app, monkeypatch, tmp_path):

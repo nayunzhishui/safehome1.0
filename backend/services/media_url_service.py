@@ -188,6 +188,7 @@ def enrich_course_sections_media(course: dict, *, loader=None) -> dict:
     if not isinstance(sections, list):
         return dict(course)
     enriched_sections = []
+    explainers = None
     for section in sections:
         if not isinstance(section, dict):
             enriched_sections.append(section)
@@ -197,6 +198,23 @@ def enrich_course_sections_media(course: dict, *, loader=None) -> dict:
         if isinstance(raw_video, dict):
             video = {key: value for key, value in raw_video.items() if key not in INTERNAL_MEDIA_PATH_FIELDS}
             raw_eid = str(video.get("explainer_id") or "").strip().upper()
+            explainer = None
+            if EXPLAINER_ID_RE.fullmatch(raw_eid):
+                if explainers is None:
+                    explainers = (loader or _load_content)(SCALE_EXPLAINERS_MANIFEST_FILE).get("explainers") or []
+                explainer = next((item for item in explainers
+                                  if isinstance(item, dict) and item.get("status") == "published"
+                                  and str(item.get("id") or "").strip().upper() == raw_eid), None)
+                if explainer is not None:
+                    worksheet_ids = explainer.get("worksheet_ids")
+                    if isinstance(worksheet_ids, list):
+                        cleaned_ids = [wid.strip() for wid in worksheet_ids if isinstance(wid, str) and wid.strip()]
+                        if cleaned_ids:
+                            video["worksheet_ids"] = cleaned_ids
+                    for field in ("scale_name", "scale_code"):
+                        value = explainer.get(field)
+                        if isinstance(value, str) and value.strip():
+                            video[field] = value.strip()
             has_external_slot = bool(
                 str(video.get("feed_id") or "").strip() or str(video.get("file_id") or "").strip()
             )
@@ -205,8 +223,8 @@ def enrich_course_sections_media(course: dict, *, loader=None) -> dict:
                 if orientation not in EXPLAINER_ORIENTATION_KEYS:
                     orientation = "landscape"
                 resolved = (
-                    resolve_scale_explainer_video(raw_eid, orientation, loader=loader)
-                    if EXPLAINER_ID_RE.fullmatch(raw_eid)
+                    _resolve_explainer_video_from_item(explainer, orientation)
+                    if explainer is not None
                     else None
                 )
                 if isinstance(resolved, str) and resolved:
