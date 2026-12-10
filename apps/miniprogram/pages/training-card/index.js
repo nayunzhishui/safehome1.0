@@ -74,6 +74,9 @@ function hydrateWeights(map, prefix) {
 
 const initNowBal = pf.describePieBalance(pf.PIE_INITIAL_NOW, "mother");
 const initStage = pf.getChildStageProfile("all");
+const initRulePresets = ws.getRuleWorkshopPresets(initStage.id);
+const initRuleRigid = initRulePresets.rigidRules[0];
+const initRuleException = initRulePresets.exceptionClauses[0];
 
 Page({
   data: {
@@ -114,6 +117,16 @@ Page({
     flippedToSelf: false, flipTransitioning: false, selfNoticeText: "",
     selfCommonText: "很多正在带娃的家长，累到傍晚也会绷不住。", selfKindText: "",
 
+    ruleSubMode: "guide", rulePresets: initRulePresets,
+    ruleRigidText: initRuleRigid, ruleDetectedWords: ws.detectRigidWords(initRuleRigid),
+    ruleExceptionText: initRuleException,
+    rulePreviewText: ws.buildFlexibleGuidePreview({ rigidRule: initRuleRigid, exceptionClause: initRuleException }),
+    userEditedRuleText: false, userEditedRuleException: false,
+    errorFactText: "", errorLoadOptions: ws.ERROR_LOAD_OPTIONS,
+    errorSelectedLoads: [], errorSelectedLoadsMap: {}, errorLoadsText: "",
+    errorConvictionText: "", errorConvictionStripped: false, errorNextStepText: "",
+    recentRuleRewrites: [], ruleHistoryOpen: false,
+
     submittingFeedback: false, instantFeedbackMode: "", crisisGuidance: { title: "", message: "", steps: [] },
     qualityCheck: {}, instantFeedback: {}, feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不构成医学或心理诊断。",
   },
@@ -144,9 +157,13 @@ Page({
     const topic = librarySource ? safeDecode(options.topic || "") || "全部练习" : "";
     const reasonText = !librarySource && cardIds.length ? storedAssessmentReason(cardIds) : "";
     const rawW = String(options.workshop || "").trim().toLowerCase();
-    const mappedW = rawW === "cooling" ? "up" : rawW;
-    const workshop = editLogId ? "experiment" : (["referee", "pie", "experiment", "up"].includes(mappedW) ? mappedW : "referee");
+    const mappedW = ws.normalizeWorkshopKey(rawW);
+    const workshop = editLogId ? "experiment" : (["referee", "pie", "experiment", "up", "rule"].includes(mappedW) ? mappedW : "referee");
+    const ruleSubMode = rawW === "error_layers" ? "error" : "guide";
     const stageProfile = pf.getChildStageProfile(options.stage ? pf.saveChildStage(options.stage).id : pf.loadChildStage());
+    const stageRulePresets = ws.getRuleWorkshopPresets(stageProfile.id);
+    const initRigid = stageRulePresets.rigidRules[0];
+    const initExc = stageRulePresets.exceptionClauses[0];
     const savedThought = pf.loadLatestThought();
 
     this.setData({
@@ -159,10 +176,13 @@ Page({
       experimentOptions: stageProfile.microExperiments, selectedExperimentId: stageProfile.microExperiments[0].id,
       safeExperimentOptions: stageProfile.safeExperiments, selectedSafeExpId: stageProfile.safeExperiments[0].id,
       worryText: stageProfile.safeExperiments[0].worry, friendComfortText: stageProfile.friendComfort,
-      activeWorkshop: workshop, workshopRelatedCards: isGuided ? ws.getWorkshopRelatedCards(workshop) : [],
+      activeWorkshop: workshop, ruleSubMode, workshopRelatedCards: isGuided ? ws.getWorkshopRelatedCards(workshop) : [],
       currentGuide: pf.WORKSHOP_GUIDES[workshop] || pf.WORKSHOP_GUIDES.referee, guidedTitle: "内在裁判调音台",
       refereeThought: savedThought === "你又没忍住吼他，你根本不是个合格的妈妈。" ? stageProfile.refereeThought : savedThought,
       recentRefereeRewrites: ws.formatRecentRefereeRewrites(pf.loadRefereeRewrites(), 3),
+      rulePresets: stageRulePresets, ruleRigidText: initRigid, ruleDetectedWords: ws.detectRigidWords(initRigid),
+      ruleExceptionText: initExc, rulePreviewText: ws.buildFlexibleGuidePreview({ rigidRule: initRigid, exceptionClause: initExc }),
+      recentRuleRewrites: ws.formatRecentRuleRewrites(pf.loadRuleRewrites(), 3),
       pieSnapshots: pf.loadPieSnapshots(), recentExperimentLogs: loadRecentEvidenceLogs(3),
     }, () => {
       if (this._disposed || !isGuided) return;
@@ -179,6 +199,7 @@ Page({
       uiThemeClass: getUiThemeClass(),
       recentExperimentLogs: loadRecentEvidenceLogs(3),
       recentRefereeRewrites: ws.formatRecentRefereeRewrites(pf.loadRefereeRewrites(), 3),
+      recentRuleRewrites: ws.formatRecentRuleRewrites(pf.loadRuleRewrites(), 3),
     });
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
     if (this.data.perfectionismGuidedMode && isLoggedIn()) this.syncPerfectionismFromCloud();
@@ -228,6 +249,7 @@ Page({
     return pf.buildCloudStatePayload({
       slices: d.nowSlices, desiredSlices: d.easeSlices, easeEdited: d.easeEdited,
       pieSnapshots: pf.loadPieSnapshots(), refereeRewrites: pf.loadRefereeRewrites(), coolDownNotes,
+      ruleRewrites: pf.loadRuleRewrites(),
       refereeVolume: d.refereeVolume, worryScore: worry, expectedSeverity: worry, expectedDistress: d.expectedDistress,
       afterWorrySet: afterSet, afterRecorded: afterSet, afterWorryScore: afterScore, actualSeverity: afterScore, actualDistress: d.actualDistress,
       coolingTemp: d.activeWorkshop === "up" || coolDownNotes.length ? d.upTemp : undefined,
@@ -261,6 +283,10 @@ Page({
       if (Array.isArray(r.cool_down_notes) && r.cool_down_notes.length) {
         const notes = pf.replaceCoolDownNotes([...pf.loadCoolDownNotes(), ...r.cool_down_notes]);
         if (notes[0] && !this.data.selfKindText && notes[0].self_kind) patch.selfKindText = notes[0].self_kind;
+      }
+      if (Array.isArray(r.rule_rewrites) && r.rule_rewrites.length) {
+        const rules = pf.replaceRuleRewrites([...pf.loadRuleRewrites(), ...r.rule_rewrites]);
+        patch.recentRuleRewrites = ws.formatRecentRuleRewrites(rules, 3);
       }
       if (r.judge_scales && typeof r.judge_scales.volume === "number") {
         const vol = Math.max(0, Math.min(10, Math.round(r.judge_scales.volume)));
@@ -390,9 +416,11 @@ Page({
 
   selectChildStage(event) {
     const profile = pf.saveChildStage((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.stage) || "all");
+    const rulePresets = ws.getRuleWorkshopPresets(profile.id);
     const patch = {
       activeChildStage: profile.id, activeStageProfile: profile, experimentOptions: profile.microExperiments,
       selectedExperimentId: profile.microExperiments[0].id, safeExperimentOptions: profile.safeExperiments,
+      rulePresets,
     };
     if (this.data.selectedSafeExpId !== pf.CUSTOM_SAFE_EXPERIMENT_ID) {
       Object.assign(patch, {
@@ -402,6 +430,11 @@ Page({
     }
     if (!this.data.userEditedRefereeThought) patch.refereeThought = profile.refereeThought;
     if (!this.data.userEditedFriendComfort) patch.friendComfortText = profile.friendComfort;
+    const nextRigid = this.data.userEditedRuleText ? this.data.ruleRigidText : rulePresets.rigidRules[0];
+    const nextExc = this.data.userEditedRuleException ? this.data.ruleExceptionText : rulePresets.exceptionClauses[0];
+    if (!this.data.userEditedRuleText) { patch.ruleRigidText = nextRigid; patch.ruleDetectedWords = ws.detectRigidWords(nextRigid); }
+    if (!this.data.userEditedRuleException) patch.ruleExceptionText = nextExc;
+    patch.rulePreviewText = ws.buildFlexibleGuidePreview({ rigidRule: nextRigid, exceptionClause: nextExc });
     this.setData(patch);
   },
   applyStageThoughtExample() {
@@ -412,13 +445,14 @@ Page({
 
   switchWorkshop(event) {
     const raw = String(event.currentTarget.dataset.workshop || "referee").trim().toLowerCase();
-    const workshop = raw === "cooling" ? "up" : raw;
-    if (workshop === this.data.activeWorkshop) return;
+    const workshop = ws.normalizeWorkshopKey(raw);
+    const nextSub = raw === "error_layers" ? "error" : (raw === "rule_to_guide" ? "guide" : this.data.ruleSubMode);
+    if (workshop === this.data.activeWorkshop && nextSub === this.data.ruleSubMode) return;
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this.cleanupTimersAndAudio();
     if (this.data.activeWorkshop === "pie") { this.pieCanvasNode = null; this.pieCanvasCtx = null; this.pieCanvasRect = null; }
     this.setData({
-      activeWorkshop: workshop, workshopRelatedCards: this.data.perfectionismGuidedMode ? ws.getWorkshopRelatedCards(workshop) : [],
+      activeWorkshop: workshop, ruleSubMode: nextSub, workshopRelatedCards: this.data.perfectionismGuidedMode ? ws.getWorkshopRelatedCards(workshop) : [],
       guideStripExpanded: false, groundingCompletedNotice: false, currentGuide: pf.WORKSHOP_GUIDES[workshop] || pf.WORKSHOP_GUIDES.referee,
       currentGuideVideoUrl: "", submittingFeedback: false, instantFeedbackMode: "", qualityCheck: {}, instantFeedback: {},
     }, () => {
@@ -775,6 +809,31 @@ Page({
   onSelfCommonInput(e) { this.setData({ selfCommonText: e.detail.value }); },
   onSelfKindInput(e) { this.setData({ selfKindText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
 
+  /* ---------- 微练 5：规则松动与失误三层拆解 ---------- */
+  switchRuleSubMode(e) { const m = e.currentTarget.dataset.mode === "error" ? "error" : "guide"; if (m !== this.data.ruleSubMode) this.setData({ ruleSubMode: m, instantFeedbackMode: "" }); },
+  applyRuleFields(rigid, exc, extra = {}) {
+    this.setData({
+      ruleRigidText: rigid, ruleExceptionText: exc, ruleDetectedWords: ws.detectRigidWords(rigid),
+      rulePreviewText: ws.buildFlexibleGuidePreview({ rigidRule: rigid, exceptionClause: exc }), ...extra,
+    });
+  },
+  pickRulePreset(e) { const t = String(e.currentTarget.dataset.text || "").trim(); if (t) this.applyRuleFields(t, this.data.ruleExceptionText, { userEditedRuleText: false, instantFeedbackMode: "" }); },
+  onRuleRigidInput(e) { this.applyRuleFields(e.detail.value, this.data.ruleExceptionText, { userEditedRuleText: true, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  pickRuleException(e) { const t = String(e.currentTarget.dataset.text || "").trim(); if (t) this.applyRuleFields(this.data.ruleRigidText, t, { userEditedRuleException: false, instantFeedbackMode: "" }); },
+  onRuleExceptionInput(e) { this.applyRuleFields(this.data.ruleRigidText, e.detail.value, { userEditedRuleException: true, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  onErrorFactInput(e) { this.setData({ errorFactText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  toggleErrorLoad(e) {
+    const load = String(e.currentTarget.dataset.load || "").trim();
+    if (!load) return;
+    const cur = this.data.errorSelectedLoads || [];
+    const next = cur.includes(load) ? cur.filter((i) => i !== load) : cur.concat(load);
+    this.setData({ errorSelectedLoads: next, errorSelectedLoadsMap: buildSelectedMap(next), errorLoadsText: next.join(" / ") });
+  },
+  onErrorConvictionInput(e) { this.setData({ errorConvictionText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  toggleStripErrorConviction() { vibrateLight(); this.setData({ errorConvictionStripped: !this.data.errorConvictionStripped }); },
+  onErrorNextStepInput(e) { this.setData({ errorNextStepText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  toggleRuleHistory() { this.setData({ ruleHistoryOpen: !this.data.ruleHistoryOpen }); },
+
   /* ---------- 提交与即时反馈 ---------- */
   dismissQualityPrompt() { this.setData({ instantFeedbackMode: "" }); },
   submitForcePractice() { this.completePerfectionismPractice(true); },
@@ -807,6 +866,12 @@ Page({
           this.setData({ recentExperimentLogs: loadRecentEvidenceLogs(3), editingExperimentLogId: "" });
           return true;
         }
+        if (spec.workshop === "rule") {
+          const saved = pf.saveRuleRewrite(effects.ruleRewrite);
+          pf.appendPracticeLog(effects.practiceLog);
+          this.setData({ recentRuleRewrites: ws.formatRecentRuleRewrites(saved, 3) });
+          return true;
+        }
         pf.saveCoolDownNote(effects.coolDownNote);
         pf.appendPracticeLog(effects.practiceLog);
         return true;
@@ -821,7 +886,10 @@ Page({
     const session = captureAuthSession();
     const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     const payload = this.buildWorkshopSubmissionPayload();
-    if (!payload) { toastNone("请先写一件安全低后果小事"); return; }
+    if (!payload) {
+      toastNone(workshop === "rule" ? (this.data.ruleSubMode === "error" ? "请先写下客观发生的小事" : "请先写下或点选一条死规条") : "请先写一件安全低后果小事");
+      return;
+    }
     this.setData({ submittingFeedback: true });
     try {
       const review = await requestWritingFeedback(api, {

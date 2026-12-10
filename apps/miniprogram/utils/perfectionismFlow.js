@@ -16,6 +16,7 @@ const STORAGE_KEYS = {
   pieSnapshots: "safehome:perfectionismPieSnapshots",
   refereeRewrites: "safehome:perfectionismRefereeRewrites",
   coolDownNotes: "safehome:perfectionismCoolDownNotes",
+  ruleRewrites: "safehome:perfectionismRuleRewrites",
   tonightPhrases: "safehome:tonightPhrases",
   customSwapCards: "safehome:customSwapCards",
   savedKnowledgeCardIds: "safehome:savedKnowledgeCardIds",
@@ -55,133 +56,19 @@ const SELF_CHECK_GRID_META = {
 
 // 与 content/parenting_perfectionism_grid.json 的 cells 逐条同源对齐（1~9 格）。
 const SELF_CHECK_TILES = [
-  {
-    id: "pp_cell_01_outcome_self_worth",
-    row: 1,
-    col: 1,
-    title: "小岔子就怀疑自己",
-    shortTitle: "小岔子就怀疑自己",
-    label: "小岔子就怀疑自己",
-    prompt: "孩子作业错几道、辅食没按表吃，心里转眼冒出“我这个家长又搞砸了”。",
-    normalizedNote: "把“这次小事没按计划走”和“我不是好父母”绑在一起，是很多用心家长最容易消耗的起点。",
-    mappedCardIds: ["pp_grid_checkin", "pp_error_three_layers"],
-    cardId: "pp_grid_checkin",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_02_public_crying_shame",
-    row: 1,
-    col: 2,
-    title: "公开场合怕被评判",
-    shortTitle: "公开场合怕被评判",
-    label: "公开场合怕被评判",
-    prompt: "孩子在商场哭闹或在家长群出小状况，第一反应是脸上发烫、担心别人觉得我没教好。",
-    normalizedNote: "社会对“完美父母”的隐性期待，会让人在公共场合把孩子情绪瞬间转化成自己的羞耻警报。",
-    mappedCardIds: ["pp_six_part_slice", "pp_error_three_layers"],
-    cardId: "pp_six_part_slice",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_03_bedtime_self_replay",
-    row: 1,
-    col: 3,
-    title: "睡前反复回放失误",
-    shortTitle: "睡前反复回放失误",
-    label: "睡前反复回放失误",
-    prompt: "哪怕今天九件事都顺，只因晚上吼了一句，躺下反复回放把前九件全划掉。",
-    normalizedNote: "大脑在疲惫时容易给唯一一次失误打上聚光灯，同时把一整天的稳定付出静音。",
-    mappedCardIds: ["pp_inner_referee", "pp_conflict_repair_3step"],
-    cardId: "pp_inner_referee",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_04_homework_micro_correct",
-    row: 2,
-    col: 1,
-    title: "忍不住处处纠偏接管",
-    shortTitle: "忍不住处处纠偏接管",
-    label: "忍不住处处纠偏接管",
-    prompt: "看到孩子涂改作业、练琴错拍或做事慢，手忍不住伸过去改对或替他重做。",
-    normalizedNote: "看到不工整就想帮他修好，常是高压下想替孩子免于受挫的保护反射，而非恶意控制。",
-    mappedCardIds: ["pp_safe_micro_experiment", "pp_rule_to_guide"],
-    cardId: "pp_safe_micro_experiment",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_05_rigid_must_list",
-    row: 2,
-    col: 2,
-    title: "立满“必须”清单",
-    shortTitle: "立满“必须”清单",
-    label: "立满“必须”清单",
-    prompt: "营养、作息、陪伴、情绪每项都立满“必须达标”，破例一次就像全盘失守。",
-    normalizedNote: "没有例外条款的死规条，在精力满格时像动力，在疲惫那晚就会变成压垮自己的石头。",
-    mappedCardIds: ["pp_rule_to_guide", "pp_safe_micro_experiment"],
-    cardId: "pp_rule_to_guide",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_06_single_value_basket",
-    row: 2,
-    col: 3,
-    title: "价值全押在娃表现上",
-    shortTitle: "价值全押在娃表现上",
-    label: "价值全押在娃表现上",
-    prompt: "孩子状态好我才敢松口气，孩子一卡壳我就整天焦虑、完全没法安心休息。",
-    normalizedNote: "在乎孩子没有错，但把全部自我价值放进同一个篮子，会让孩子的一点起伏都变成自己的地震。",
-    mappedCardIds: ["pp_value_basket", "pp_grid_checkin"],
-    cardId: "pp_value_basket",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_07_work_parenting_squeeze",
-    row: 3,
-    col: 1,
-    title: "职场育儿都要满分",
-    shortTitle: "职场育儿都要满分",
-    label: "职场育儿都要满分",
-    prompt: "白天工作不敢松懈，晚上回家还要全程高质量陪伴，累到透支也不敢喊停。",
-    normalizedNote: "职场和家庭两头都按满分标准拉满，并不是个人毅力不够，而是现实精力客观有限。",
-    mappedCardIds: ["pp_value_basket", "pp_rule_to_guide"],
-    cardId: "pp_value_basket",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_08_suppress_then_explode",
-    row: 3,
-    col: 2,
-    title: "一直忍到爆发又内疚",
-    shortTitle: "一直忍到爆发又内疚",
-    label: "一直忍到爆发又内疚",
-    prompt: "明明很委屈很累却逼自己必须温柔，憋到顶不住吼完又在自责和更严厉间摇摆。",
-    normalizedNote: "靠硬忍维持“完美温柔”往往会蓄满火药；真正护住亲子关系的是提前降压和事后修复。",
-    mappedCardIds: ["pp_six_part_slice", "pp_conflict_repair_3step"],
-    cardId: "pp_six_part_slice",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-  {
-    id: "pp_cell_09_family_handoff_fear",
-    row: 3,
-    col: 3,
-    title: "标准不同不敢放手",
-    shortTitle: "标准不同不敢放手",
-    label: "标准不同不敢放手",
-    prompt: "觉得伴侣或长辈带得不够细致、怕出岔子，最后把事全揽在自己手里又累又孤单。",
-    normalizedNote: "分工温差常夹着真实照护压力与社会期待，不必把全家的担子都归因成自己心态不够好。",
-    mappedCardIds: ["pp_safe_micro_experiment", "pp_value_basket"],
-    cardId: "pp_safe_micro_experiment",
-    reviewStatus: "pending_clinical_review",
-    enabledForProduction: false,
-  },
-];
+  ["pp_cell_01_outcome_self_worth", 1, 1, "小岔子就怀疑自己", "孩子作业错几道、辅食没按表吃，心里转眼冒出“我这个家长又搞砸了”。", "把“这次小事没按计划走”和“我不是好父母”绑在一起，是很多用心家长最容易消耗的起点。", ["pp_grid_checkin", "pp_error_three_layers"]],
+  ["pp_cell_02_public_crying_shame", 1, 2, "公开场合怕被评判", "孩子在商场哭闹或在家长群出小状况，第一反应是脸上发烫、担心别人觉得我没教好。", "社会对“完美父母”的隐性期待，会让人在公共场合把孩子情绪瞬间转化成自己的羞耻警报。", ["pp_six_part_slice", "pp_error_three_layers"]],
+  ["pp_cell_03_bedtime_self_replay", 1, 3, "睡前反复回放失误", "哪怕今天九件事都顺，只因晚上吼了一句，躺下反复回放把前九件全划掉。", "大脑在疲惫时容易给唯一一次失误打上聚光灯，同时把一整天的稳定付出静音。", ["pp_inner_referee", "pp_conflict_repair_3step"]],
+  ["pp_cell_04_homework_micro_correct", 2, 1, "忍不住处处纠偏接管", "看到孩子涂改作业、练琴错拍或做事慢，手忍不住伸过去改对或替他重做。", "看到不工整就想帮他修好，常是高压下想替孩子免于受挫的保护反射，而非恶意控制。", ["pp_safe_micro_experiment", "pp_rule_to_guide"]],
+  ["pp_cell_05_rigid_must_list", 2, 2, "立满“必须”清单", "营养、作息、陪伴、情绪每项都立满“必须达标”，破例一次就像全盘失守。", "没有例外条款的死规条，在精力满格时像动力，在疲惫那晚就会变成压垮自己的石头。", ["pp_rule_to_guide", "pp_safe_micro_experiment"]],
+  ["pp_cell_06_single_value_basket", 2, 3, "价值全押在娃表现上", "孩子状态好我才敢松口气，孩子一卡壳我就整天焦虑、完全没法安心休息。", "在乎孩子没有错，但把全部自我价值放进同一个篮子，会让孩子的一点起伏都变成自己的地震。", ["pp_value_basket", "pp_grid_checkin"]],
+  ["pp_cell_07_work_parenting_squeeze", 3, 1, "职场育儿都要满分", "白天工作不敢松懈，晚上回家还要全程高质量陪伴，累到透支也不敢喊停。", "职场和家庭两头都按满分标准拉满，并不是个人毅力不够，而是现实精力客观有限。", ["pp_value_basket", "pp_rule_to_guide"]],
+  ["pp_cell_08_suppress_then_explode", 3, 2, "一直忍到爆发又内疚", "明明很委屈很累却逼自己必须温柔，憋到顶不住吼完又在自责和更严厉间摇摆。", "靠硬忍维持“完美温柔”往往会蓄满火药；真正护住亲子关系的是提前降压和事后修复。", ["pp_six_part_slice", "pp_conflict_repair_3step"]],
+  ["pp_cell_09_family_handoff_fear", 3, 3, "标准不同不敢放手", "觉得伴侣或长辈带得不够细致、怕出岔子，最后把事全揽在自己手里又累又孤单。", "分工温差常夹着真实照护压力与社会期待，不必把全家的担子都归因成自己心态不够好。", ["pp_safe_micro_experiment", "pp_value_basket"]],
+].map(([id, row, col, title, prompt, normalizedNote, mappedCardIds]) => ({
+  id, row, col, title, shortTitle: title, label: title, prompt, normalizedNote,
+  mappedCardIds, cardId: mappedCardIds[0], reviewStatus: "pending_clinical_review", enabledForProduction: false,
+}));
 
 function getMiniProgramEnvVersion(envVersionOverride) {
   if (typeof envVersionOverride === "string" && envVersionOverride.trim()) {
@@ -251,106 +138,95 @@ const CHILD_STAGE_OPTIONS = [
   { id: "teen", shortLabel: "初高中", label: "初高中青春期", ageRange: "初高中" },
 ];
 
+const toExps = (rows) => rows.map(([id, label, worry]) => ({ id, label, worry }));
 const CHILD_STAGE_PROFILES = {
   all: {
-    id: "all",
-    shortLabel: "通用",
-    label: "通用养育",
-    ageRange: "全年龄段",
+    id: "all", shortLabel: "通用", label: "通用养育", ageRange: "全年龄段",
     audienceNote: "面向高教育投入、高责任感家长：想把孩子照顾好是珍贵的用心，不必把“是不是好父母”押在每一次情绪波动或小岔子上。",
     triggerScene: "孩子突然哭闹、拖延或出现状态起伏时，心里转眼冒出“都是我没带好”，紧接着把所有小事都算成自己的失职。",
     refereeThought: "刚才又没稳住语气，我怎么连这点小事都处理不好，真不是个合格的父母。",
     gentleReframe: "刚才那一刻我确实累了、绷紧了，这只说明我此刻需要缓一口气，不抹掉我这一整天的用心照顾。",
     friendComfort: "你今天已经连轴转了一整天，刚才急了一下很正常，缓过来再跟孩子补一句也完全来得及。",
     selfCheckFocusNote: "覆盖全年龄段养育日常：不需要一次全改，先圈出最近最让你心里一紧的 1–2 个瞬间。",
-    microExperiments: [
-      { id: "all_stain", label: "衣服上留一点小污渍，今晚不反复擦", worry: "担心：会被觉得邋遢、没把家里打理周全。" },
-      { id: "all_dish", label: "今晚晚饭少做一个菜，给自己省二十分钟", worry: "担心：家人会觉得我今天敷衍、没照顾周到。" },
-      { id: "all_repair", label: "跟孩子说一句“刚才我有点急了，现在慢慢来”", worry: "担心：承认自己急了会让孩子觉得我没威信。" },
-    ],
-    safeExperiments: [
-      { id: "all_wechat", label: "给朋友的日常问候只检查一遍就发，不反复重读", worry: "担心：漏了一个字，别人觉得我粗心不靠谱。" },
-      { id: "all_livingroom", label: "沙发靠垫不必摆齐，今晚保留随手放的样子", worry: "担心：看着乱，像把整个生活都搞砸了。" },
-      { id: "all_meal", label: "今晚照常准备饭菜，只省去装饰摆盘", worry: "担心：家人觉得我今天不够用心。" },
-      { id: "all_repair", label: "跟孩子温和说一句“刚才我急了，我们重来一次”", worry: "担心：主动放软语气会让孩子不再听我的。" },
-      { id: "all_note", label: "自己的日常便笺有一处涂改，不重新誊写", worry: "担心：便笺不整齐，显得自己做事不认真。" },
-      { id: "all_photo", label: "给自己留一张日常照片，不反复挑选角度", worry: "担心：照片不够好看，这个瞬间就没记好。" },
-    ],
+    microExperiments: toExps([
+      ["all_stain", "衣服上留一点小污渍，今晚不反复擦", "担心：会被觉得邋遢、没把家里打理周全。"],
+      ["all_dish", "今晚晚饭少做一个菜，给自己省二十分钟", "担心：家人会觉得我今天敷衍、没照顾周到。"],
+      ["all_repair", "跟孩子说一句“刚才我有点急了，现在慢慢来”", "担心：承认自己急了会让孩子觉得我没威信。"],
+    ]),
+    safeExperiments: toExps([
+      ["all_wechat", "给朋友的日常问候只检查一遍就发，不反复重读", "担心：漏了一个字，别人觉得我粗心不靠谱。"],
+      ["all_livingroom", "沙发靠垫不必摆齐，今晚保留随手放的样子", "担心：看着乱，像把整个生活都搞砸了。"],
+      ["all_meal", "今晚照常准备饭菜，只省去装饰摆盘", "担心：家人觉得我今天不够用心。"],
+      ["all_repair", "跟孩子温和说一句“刚才我急了，我们重来一次”", "担心：主动放软语气会让孩子不再听我的。"],
+      ["all_note", "自己的日常便笺有一处涂改，不重新誊写", "担心：便笺不整齐，显得自己做事不认真。"],
+      ["all_photo", "给自己留一张日常照片，不反复挑选角度", "担心：照片不够好看，这个瞬间就没记好。"],
+    ]),
   },
   preschool: {
-    id: "preschool",
-    shortLabel: "学龄前",
-    label: "学龄前 0–6 岁",
-    ageRange: "0–6 岁",
+    id: "preschool", shortLabel: "学龄前", label: "学龄前 0–6 岁", ageRange: "0–6 岁",
     audienceNote: "学龄前重在安全感与生活节律，绘本共读、精细作息与同龄对比，最容易让高投入家长连喘口气都觉得内疚。",
     triggerScene: "绘本共读时孩子坐不住、辅食没按食谱吃、或入睡比计划表晚了半小时，想到别人家孩子习惯规律，心里转眼涌起“是不是耽误了启蒙黄金期”。",
     refereeThought: "绘本没读完、睡觉又晚了半小时，别家娃生活习惯都养得那么好，我是不是把黄金期耽误了？",
     gentleReframe: "0–6 岁孩子的节律本就是波浪式成长，少读两页绘本或晚睡二十分钟，不会抹掉他每天感受到的安稳陪伴。",
     friendComfort: "带着这么小的孩子整天都在消耗体力，今天能把吃喝拉撒安稳接住，你已经做得足够用心了。",
     selfCheckFocusNote: "学龄前常见消耗点：精细作息表破例、绘本/习惯养成对比焦虑，以及公共场合孩子哭闹带来的他人目光。",
-    microExperiments: [
-      { id: "pre_toy", label: "睡前玩具只一起收进大筐，不按颜色大小分类", worry: "担心：不按规矩归类，孩子以后会养成邋遢习惯。" },
-      { id: "pre_book", label: "今晚绘本只读孩子翻到的两页，不强求读完整本", worry: "担心：没从头读完，今天的亲子阅读启蒙就白费了。" },
-      { id: "pre_outfit", label: "明天出门让孩子穿自己挑的混搭衣服，不反复劝换", worry: "担心：出门遇到熟人，别人觉得我连穿衣都没打理好。" },
-    ],
-    safeExperiments: [
-      { id: "pre_toy", label: "玩具收到筐里即可，不再按颜色排列", worry: "担心：玩具没有分类，说明我没把生活秩序带好。" },
-      { id: "pre_book", label: "绘本共读跳过孩子没兴趣的几页，顺着聊五分钟就收尾", worry: "担心：没有按计划读满二十分钟，耽误了语言发展。" },
-      { id: "pre_meal", label: "照常准备孩子的饭菜，只不做卡通造型摆盘", worry: "担心：没做精致造型，显得我不够用心。" },
-      { id: "pre_handoff", label: "一起讲故事时，让伴侣用自己的声音演一个角色", worry: "担心：讲法和我不同，故事就不够生动。" },
-      { id: "pre_drawing", label: "亲子涂鸦画出线时，不擦掉重画", worry: "担心：画面不整齐，今天的活动就没做好。" },
-      { id: "pre_singing", label: "一起唱熟悉的儿歌时，唱错一句也继续唱", worry: "担心：唱得不准确，孩子会觉得我做得不好。" },
-    ],
+    microExperiments: toExps([
+      ["pre_toy", "睡前玩具只一起收进大筐，不按颜色大小分类", "担心：不按规矩归类，孩子以后会养成邋遢习惯。"],
+      ["pre_book", "今晚绘本只读孩子翻到的两页，不强求读完整本", "担心：没从头读完，今天的亲子阅读启蒙就白费了。"],
+      ["pre_outfit", "明天出门让孩子穿自己挑的混搭衣服，不反复劝换", "担心：出门遇到熟人，别人觉得我连穿衣都没打理好。"],
+    ]),
+    safeExperiments: toExps([
+      ["pre_toy", "玩具收到筐里即可，不再按颜色排列", "担心：玩具没有分类，说明我没把生活秩序带好。"],
+      ["pre_book", "绘本共读跳过孩子没兴趣的几页，顺着聊五分钟就收尾", "担心：没有按计划读满二十分钟，耽误了语言发展。"],
+      ["pre_meal", "照常准备孩子的饭菜，只不做卡通造型摆盘", "担心：没做精致造型，显得我不够用心。"],
+      ["pre_handoff", "一起讲故事时，让伴侣用自己的声音演一个角色", "担心：讲法和我不同，故事就不够生动。"],
+      ["pre_drawing", "亲子涂鸦画出线时，不擦掉重画", "担心：画面不整齐，今天的活动就没做好。"],
+      ["pre_singing", "一起唱熟悉的儿歌时，唱错一句也继续唱", "担心：唱得不准确，孩子会觉得我做得不好。"],
+    ]),
   },
   primary: {
-    id: "primary",
-    shortLabel: "小学",
-    label: "小学阶段",
-    ageRange: "小学",
+    id: "primary", shortLabel: "小学", label: "小学阶段", ageRange: "小学",
     audienceNote: "小学阶段作业订正、书写工整和时间管理天天摆在眼前，高责任感家长最容易把“每道题都改对”扛成自己的考卷。",
     triggerScene: "晚饭后陪写算术题，本子摊开半天只写了三行、讲过几遍的错题又写歪，手忍不住伸过去替他擦掉重写，语气越催越紧。",
     refereeThought: "这么简单的题讲了三遍还错、字也写不工整，我要是不盯紧，以后学习习惯彻底垮了怎么办？",
     gentleReframe: "作业是孩子练手和试错的过程，而不是我的家长考核表。今晚先守住关系不僵，比把每个字擦到完美更重要。",
     friendComfort: "下班回家还要接着盯作业，谁到晚上九点都会心焦。刚才忍不住拔高声音，是因为你太累也太怕他掉队了。",
     selfCheckFocusNote: "小学阶段常见消耗点：作业订正拉锯、忍不住伸手替孩子纠偏，以及对作息时间表的满分执念。",
-    microExperiments: [
-      { id: "pri_handwriting", label: "普通家庭作业容许两个字不够工整，不擦掉让孩子重写", worry: "担心：今天放过两个丑字，以后书写习惯就彻底散了。" },
-      { id: "pri_pause", label: "看到作业涂改或走神时，先退后半步默数五秒再开口", worry: "担心：不当下提醒纠正，今晚作业要磨蹭到十一点。" },
-      { id: "pri_bag", label: "只提醒一次核对非必需文具，允许孩子自己整理书包顺序", worry: "担心：我不亲自二次清点，明天漏带东西老师会怪家长。" },
-    ],
-    safeExperiments: [
-      { id: "pri_handwriting", label: "日常练习本里留下两处不够工整的字，不要求擦掉重写", worry: "担心：老师看到字迹不够漂亮，觉得家长在家没管严。" },
-      { id: "pri_group", label: "在家长群分享一句日常趣事，只看一遍就发", worry: "担心：措辞不够漂亮，显得自己不够仔细。" },
-      { id: "pri_plan", label: "自己的晚间随手清单写好即可，不反复美化排版", worry: "担心：清单不够整齐，就像自己没有安排好生活。" },
-      { id: "pri_repair", label: "作业拉扯后跟孩子说一句“刚才我催太急了，歇两分钟再看这一道”", worry: "担心：主动放软语气会让孩子更不把时间当回事。" },
-      { id: "pri_bookmark", label: "和孩子做一张自用书签，边缘略歪也保留下来", worry: "担心：书签不够精致，这次手工就白做了。" },
-      { id: "pri_bookshelf", label: "休闲读物放回书架即可，不再按高矮重排", worry: "担心：书架不够齐整，显得家里没有秩序。" },
-    ],
+    microExperiments: toExps([
+      ["pri_handwriting", "普通家庭作业容许两个字不够工整，不擦掉让孩子重写", "担心：今天放过两个丑字，以后书写习惯就彻底散了。"],
+      ["pri_pause", "看到作业涂改或走神时，先退后半步默数五秒再开口", "担心：不当下提醒纠正，今晚作业要磨蹭到十一点。"],
+      ["pri_bag", "只提醒一次核对非必需文具，允许孩子自己整理书包顺序", "担心：我不亲自二次清点，明天漏带东西老师会怪家长。"],
+    ]),
+    safeExperiments: toExps([
+      ["pri_handwriting", "日常练习本里留下两处不够工整的字，不要求擦掉重写", "担心：老师看到字迹不够漂亮，觉得家长在家没管严。"],
+      ["pri_group", "在家长群分享一句日常趣事，只看一遍就发", "担心：措辞不够漂亮，显得自己不够仔细。"],
+      ["pri_plan", "自己的晚间随手清单写好即可，不反复美化排版", "担心：清单不够整齐，就像自己没有安排好生活。"],
+      ["pri_repair", "作业拉扯后跟孩子说一句“刚才我催太急了，歇两分钟再看这一道”", "担心：主动放软语气会让孩子更不把时间当回事。"],
+      ["pri_bookmark", "和孩子做一张自用书签，边缘略歪也保留下来", "担心：书签不够精致，这次手工就白做了。"],
+      ["pri_bookshelf", "休闲读物放回书架即可，不再按高矮重排", "担心：书架不够齐整，显得家里没有秩序。"],
+    ]),
   },
   teen: {
-    id: "teen",
-    shortLabel: "初高中",
-    label: "初高中青春期",
-    ageRange: "初高中",
+    id: "teen", shortLabel: "初高中", label: "初高中青春期", ageRange: "初高中",
     audienceNote: "青春期孩子追求自主节奏，电子产品拉锯与升学压力叠加，高投入家长常在“想托底”与“怕说错话”之间反复内耗。",
     triggerScene: "孩子回房间关上门、周末多刷了一会儿手机或一次月考成绩波动，心里转眼涌起升学焦虑，想敲门讲道理又怕一句话闹僵。",
     refereeThought: "都快中高考了他还这么不紧不慢，我现在管不住他、沟通也总谈崩，以后考不好全怪我没引导好。",
     gentleReframe: "青春期的自主节奏本就会有摇摆，一次测验或一个周末的松懈定不了人生；留住能对话的门缝，比今晚当下说服他更有力量。",
     friendComfort: "面对半大不小的孩子，既担心他未来又怕说重了伤感情，你夹在中间真的扛了太多无声的压力。",
     selfCheckFocusNote: "初高中常见消耗点：把自我价值押在成绩起伏上、硬忍委屈后情绪爆发，以及对自主节奏与电子产品的不安。",
-    microExperiments: [
-      { id: "teen_room", label: "孩子书桌略乱时，今晚不推门顺手替他整理桌面", worry: "担心：不帮他收好桌面，他学习效率低、越来越散漫。" },
-      { id: "teen_listen", label: "聊天遇到不认同的小观点，先听完不急着给出“正确建议”", worry: "担心：不急着点破问题，他会以为我默认了错误想法。" },
-      { id: "teen_dinner", label: "今晚餐桌上不主动提成绩或排名，只聊一件生活日常", worry: "担心：不趁吃饭提醒紧迫感，他会彻底松懈下来。" },
-    ],
-    safeExperiments: [
-      { id: "teen_desk", label: "孩子书桌上的装饰按他喜欢的方式放，不替他对齐", worry: "担心：摆放不整齐，就显得生活没有秩序。" },
-      { id: "teen_one_sentence", label: "给孩子分享一句轻松的日常见闻，不反复润色措辞", worry: "担心：表达不够好，聊天就会冷场。" },
-      { id: "teen_chat", label: "刻意留出一顿不谈学习进度的晚饭，只聊彼此轻松的见闻", worry: "担心：不抓住机会督促，进度一落千丈来不及补。" },
-      { id: "teen_repair", label: "发消息或当面补一句“刚才我焦虑成绩话重了，其实是担心你太累”", worry: "担心：向青春期孩子解释自己的焦虑，以后更没法立规矩。" },
-      { id: "teen_doodle", label: "自己随手画的小涂鸦有一笔画歪，不重新画", worry: "担心：画得不够好，就没有留下来的价值。" },
-      { id: "teen_album", label: "家庭相册留一张表情自然的照片，不要求重拍", worry: "担心：照片没有人人都好看，回忆就记录得不够好。" },
-    ],
+    microExperiments: toExps([
+      ["teen_room", "孩子书桌略乱时，今晚不推门顺手替他整理桌面", "担心：不帮他收好桌面，他学习效率低、越来越散漫。"],
+      ["teen_listen", "聊天遇到不认同的小观点，先听完不急着给出“正确建议”", "担心：不急着点破问题，他会以为我默认了错误想法。"],
+      ["teen_dinner", "今晚餐桌上不主动提成绩或排名，只聊一件生活日常", "担心：不趁吃饭提醒紧迫感，他会彻底松懈下来。"],
+    ]),
+    safeExperiments: toExps([
+      ["teen_desk", "孩子书桌上的装饰按他喜欢的方式放，不替他对齐", "担心：摆放不整齐，就显得生活没有秩序。"],
+      ["teen_one_sentence", "给孩子分享一句轻松的日常见闻，不反复润色措辞", "担心：表达不够好，聊天就会冷场。"],
+      ["teen_chat", "刻意留出一顿不谈学习进度的晚饭，只聊彼此轻松的见闻", "担心：不抓住机会督促，进度一落千丈来不及补。"],
+      ["teen_repair", "发消息或当面补一句“刚才我焦虑成绩话重了，其实是担心你太累”", "担心：向青春期孩子解释自己的焦虑，以后更没法立规矩。"],
+      ["teen_doodle", "自己随手画的小涂鸦有一笔画歪，不重新画", "担心：画得不够好，就没有留下来的价值。"],
+      ["teen_album", "家庭相册留一张表情自然的照片，不要求重拍", "担心：照片没有人人都好看，回忆就记录得不够好。"],
+    ]),
   },
 };
 
@@ -434,79 +310,37 @@ const GROUNDING_STEPS = [
   "看看眼前三件颜色柔和的东西，再慢慢吐出一口长气。",
 ];
 
+const mkGuide = (explainerId, courseId, title, duration, stepsList, vague, concrete, prompt, dismissLabel) => ({
+  explainerId, courseId, sectionId: explainerId,
+  courseUrl: `/subpackages/pilot/pages/course-detail/index?id=${courseId}&section=${explainerId}`,
+  title, duration, steps: stepsList.map((s, i) => `${i + 1}. ${s}`).join("\n"), stepsList, vague, concrete, prompt, dismissLabel,
+});
 const WORKSHOP_GUIDES = {
-  referee: {
-    explainerId: "SA-10",
-    courseId: "scale_emotion_stress_explainers",
-    sectionId: "SA-10",
-    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=scale_emotion_stress_explainers&section=SA-10",
-    title: "看 66 秒动画说明：完美主义高标准与不一致感",
-    duration: "约 66 秒",
-    steps: "1. 先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。\n2. 拖动音量滑轨从高处拧低（比如调到 3 格），也可以点“温和听一遍”放慢语气。\n3. 选一件安全小事或补一句具体情境，点保存就能看回应。",
-    stepsList: [
-      "先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。",
-      "拖动音量滑轨把声音拧低（例如从 10 调到 3），可点“温和听一遍”感受语气变化。",
-      "选一件低后果小事或补一句具体情境，保存后即可收到三段回应。",
-    ],
-    vague: "今天很烦，又没做好。",
-    concrete: "九点半催数学作业没忍住拔高声音，脑子里骂“我真没耐心”，外化后把音量拧到 3 格先缓了一口气。",
-    prompt: "先点按把那句苛责外化放进裁判区，再拉低音量，在下方补一句具体情境。",
-    dismissLabel: "已了解，开始调音",
-  },
-  pie: {
-    explainerId: "T-04",
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "T-04",
-    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=guide_miniprogram_walkthrough&section=T-04",
-    title: "看 95 秒动画示范：价值饼图与微瑕小事",
-    duration: "约 95 秒",
-    steps: "1. 在圆盘上直接点选或向外拖动一块扇区，感受单块偏大时整张圆盘的晃动。\n2. 切到“想松动一点”，点“切开新一块”留回休息或兴趣的位置，也可任选两块无缝合并命名。\n3. 在底部写一句你的观察，保存后即可看到回应。",
-    stepsList: [
-      "在饼图上直接触摸拖出或点选任意扇区，看看某一块占去大半时的失衡感。",
-      "可点击下方角色“切开新一块”，或用“合并两块”把两个相近角色合为一块并自定义命名（总和恒为 100%）。",
-      "切换「现在的分配 / 想松动一点」双态对照，在底部写一句你的观察保存。",
-    ],
-    vague: "整天围着家里转，好累。",
-    concrete: "妈妈角色占了七成多，孩子一顶嘴我就慌；我想把“独处喘息”切出一小块，再把“身体与休息”留出来。",
-    prompt: "先在圆盘上点住一块往外拉出看看，再切开或合并两块，在底部写一句你的发现。",
-    dismissLabel: "已了解，开始摆圆盘",
-  },
-  experiment: {
-    explainerId: "T-04",
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "T-04",
-    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=guide_miniprogram_walkthrough&section=T-04",
-    title: "看 95 秒动画示范：价值饼图与微瑕小事",
-    duration: "约 95 秒",
-    steps: "1. 从下方安全清单挑一件不触碰安全与承诺的低后果小事。\n2. 拖动事前担心刻度，写下做前最担心的念头。\n3. 试做后补上事后感受刻度与“实际发生”，用极简两行对照看看现实。",
-    stepsList: [
-      "从安全清单选一件不影响安全、基本照护和承诺的低后果小事。",
-      "记下事前有多担心（0–10）和脑中担心的画面。",
-      "做完或回想一次类似经历，填上事后感受与“实际发生”两行对照。",
-    ],
-    vague: "担心不好，后来还行。",
-    concrete: "客厅留了一点乱没收，本来担心家人抱怨（7/10）；实际吃完饭大家聊了会儿天，没人提这件事（2/10）。",
-    prompt: "先选一件安全小事，填下“担心会发生”和“实际发生”，两行对照就够。",
-    dismissLabel: "已了解，开始记录",
-  },
-  up: {
-    explainerId: "T-03",
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "T-03",
-    courseUrl: "/subpackages/pilot/pages/course-detail/index?id=guide_miniprogram_walkthrough&section=T-03",
-    title: "看 95 秒动画示范：自我关怀双步书写",
-    duration: "约 95 秒",
-    steps: "1. 先拉情绪温度、点出身体的紧绷部位；若到 8 分会先切出 1 分钟着陆暂停。\n2. 跟着 30 秒呼吸倒计时（吸 4 秒、呼 6 秒）先让身体缓下来。\n3. 先写给好朋友，再点“翻转给自己”，完成三句温柔轻填空。",
-    stepsList: [
-      "先拉此刻情绪温度并点出身体的紧绷位置；到 8 分时自动切出 1 分钟着陆暂停。",
-      "跟着 30 秒呼吸倒计时（吸 4 秒 / 呼 6 秒）先让胸口和肩膀松一点。",
-      "写一句安慰好朋友的话，点“翻转给自己”带入三句温柔轻填空再保存。",
-    ],
-    vague: "今天很焦虑，希望放松。",
-    concrete: "胸口发紧到 8 分，先做完着陆和 30 秒呼吸降下来一点；换作好朋友我会说你已经撑了一天，现在也这样告诉自己。",
-    prompt: "先照顾身体和呼吸，再把安慰朋友的话翻转给自己写下来。",
-    dismissLabel: "已了解，先降降温",
-  },
+  referee: mkGuide("SA-10", "scale_emotion_stress_explainers", "看 66 秒动画说明：完美主义高标准与不一致感", "约 66 秒", [
+    "先把脑子里责备自己的原话点按外化，移进“内在裁判”区，不急着反驳。",
+    "拖动音量滑轨把声音拧低（例如从 10 调到 3），可点“温和听一遍”感受语气变化。",
+    "选一件低后果小事或补一句具体情境，保存后即可收到三段回应。",
+  ], "今天很烦，又没做好。", "九点半催数学作业没忍住拔高声音，脑子里骂“我真没耐心”，外化后把音量拧到 3 格先缓了一口气。", "先点按把那句苛责外化放进裁判区，再拉低音量，在下方补一句具体情境。", "已了解，开始调音"),
+  pie: mkGuide("T-04", "guide_miniprogram_walkthrough", "看 95 秒动画示范：价值饼图与微瑕小事", "约 95 秒", [
+    "在饼图上直接触摸拖出或点选任意扇区，看看某一块占去大半时的失衡感。",
+    "可点击下方角色“切开新一块”，或用“合并两块”把两个相近角色合为一块并自定义命名（总和恒为 100%）。",
+    "切换「现在的分配 / 想松动一点」双态对照，在底部写一句你的观察保存。",
+  ], "整天围着家里转，好累。", "妈妈角色占了七成多，孩子一顶嘴我就慌；我想把“独处喘息”切出一小块，再把“身体与休息”留出来。", "先在圆盘上点住一块往外拉出看看，再切开或合并两块，在底部写一句你的发现。", "已了解，开始摆圆盘"),
+  experiment: mkGuide("T-04", "guide_miniprogram_walkthrough", "看 95 秒动画示范：价值饼图与微瑕小事", "约 95 秒", [
+    "从安全清单选一件不影响安全、基本照护和承诺的低后果小事。",
+    "记下事前有多担心（0–10）和脑中担心的画面。",
+    "做完或回想一次类似经历，填上事后感受与“实际发生”两行对照。",
+  ], "担心不好，后来还行。", "客厅留了一点乱没收，本来担心家人抱怨（7/10）；实际吃完饭大家聊了会儿天，没人提这件事（2/10）。", "先选一件安全小事，填下“担心会发生”和“实际发生”，两行对照就够。", "已了解，开始记录"),
+  up: mkGuide("T-03", "guide_miniprogram_walkthrough", "看 95 秒动画示范：自我关怀双步书写", "约 95 秒", [
+    "先拉此刻情绪温度并点出身体的紧绷位置；到 8 分时自动切出 1 分钟着陆暂停。",
+    "跟着 30 秒呼吸倒计时（吸 4 秒 / 呼 6 秒）先让胸口和肩膀松一点。",
+    "写一句安慰好朋友的话，点“翻转给自己”带入三句温柔轻填空再保存。",
+  ], "今天很焦虑，希望放松。", "胸口发紧到 8 分，先做完着陆和 30 秒呼吸降下来一点；换作好朋友我会说你已经撑了一天，现在也这样告诉自己。", "先照顾身体和呼吸，再把安慰朋友的话翻转给自己写下来。", "已了解，先降降温"),
+  rule: mkGuide("SA-10", "scale_emotion_stress_explainers", "看 66 秒动画说明：把死规条松动成灵活指南", "约 66 秒", [
+    "写下或点选一条死规条，认出高压绝对词。",
+    "留住好初衷，补一条现实疲惫例外条款。",
+    "日常小疏漏可切到失误三层拆解划掉多余定罪。",
+  ], "我总是做不好。", "每天作业尽量盯完，今晚电量见底留一两道明早再看。", "先选一条日常非安全类死规条，补上疲惫例外余地。", "已了解，开始松动"),
 };
 
 const DEFAULT_PRACTICE_ENTRIES = [
@@ -882,6 +716,44 @@ function replaceCoolDownNotes(rawList) {
     }));
   writeScopedStorage(STORAGE_KEYS.coolDownNotes, items);
   return items;
+}
+
+function normalizeRuleRewriteItem(i = {}, fbId = "") {
+  const id = String(i.id || fbId || `rule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+  const stage = String(i.stage || "all").trim() || "all";
+  const savedAt = String(i.savedAt || i.saved_at || formatMonthDay(new Date()));
+  const clip = (v, n) => String(v || "").trim().slice(0, n);
+  const strList = (arr, n) => (Array.isArray(arr) ? arr.map((v) => String(v || "").trim()).filter(Boolean).slice(0, n) : []);
+  if (i.kind === "error") {
+    const fact = clip(i.fact, 140), self_conviction = clip(i.self_conviction || i.selfConviction, 140), summary = clip(i.summary, 180);
+    return fact || self_conviction || summary ? { id, kind: "error", stage, fact, loads: strList(i.loads, 8), self_conviction, stripped: Boolean(i.stripped), next_step: clip(i.next_step || i.nextStep, 120), summary, savedAt } : null;
+  }
+  const rigid_rule = clip(i.rigid_rule || i.rigidRule, 160), flexible_guide = clip(i.flexible_guide || i.flexibleGuide, 200);
+  return rigid_rule || flexible_guide ? { id, kind: "guide", stage, rigid_rule, rigid_words: strList(i.rigid_words || i.rigidWords, 10), exception_clause: clip(i.exception_clause || i.exceptionClause, 140), flexible_guide, savedAt } : null;
+}
+
+function loadRuleRewrites() {
+  const saved = readScopedStorage(STORAGE_KEYS.ruleRewrites, []);
+  return Array.isArray(saved) ? saved.slice(0, 20) : [];
+}
+
+function saveRuleRewrite(entry = {}) {
+  const item = normalizeRuleRewriteItem(entry);
+  if (!item) return loadRuleRewrites();
+  const next = [item, ...loadRuleRewrites().filter((r) => r && r.id !== item.id)].slice(0, 20);
+  writeScopedStorage(STORAGE_KEYS.ruleRewrites, next);
+  return next;
+}
+
+function replaceRuleRewrites(rawList) {
+  const seen = new Set(), items = [];
+  (Array.isArray(rawList) ? rawList : []).forEach((raw, idx) => {
+    const item = raw && typeof raw === "object" ? normalizeRuleRewriteItem(raw, `rule-cloud-${idx}`) : null;
+    if (item && !seen.has(item.id)) { seen.add(item.id); items.push(item); }
+  });
+  const sliced = items.slice(0, 20);
+  writeScopedStorage(STORAGE_KEYS.ruleRewrites, sliced);
+  return sliced;
 }
 
 function loadTonightPhrases() {
@@ -1371,6 +1243,13 @@ function buildCloudStatePayload(snapshot = {}) {
     payload.cool_down_notes = base.cool_down_notes.slice(0, 20);
   }
 
+  const ruleRewrites = Array.isArray(snapshot.ruleRewrites) ? snapshot.ruleRewrites.slice(0, 20) : null;
+  if (ruleRewrites && ruleRewrites.length > 0) {
+    payload.rule_rewrites = ruleRewrites;
+  } else if (base && Array.isArray(base.rule_rewrites) && base.rule_rewrites.length > 0) {
+    payload.rule_rewrites = base.rule_rewrites.slice(0, 20);
+  }
+
   const savedCardIds = Array.isArray(snapshot.savedKnowledgeCardIds) ? sanitizeCardIdList(snapshot.savedKnowledgeCardIds) : null;
   if (savedCardIds && (savedCardIds.length > 0 || snapshot.includeEmptySavedCards)) {
     payload.saved_knowledge_card_ids = savedCardIds;
@@ -1447,6 +1326,11 @@ function mergeCloudAndLocalState(cloudState = {}, localState = {}, overrideKeys 
     merged.cool_down_notes = overrides.has("cool_down_notes")
       ? (local.cool_down_notes || [])
       : mergeList(cloud.cool_down_notes, local.cool_down_notes, 20);
+  }
+  if (local.rule_rewrites || cloud.rule_rewrites) {
+    merged.rule_rewrites = overrides.has("rule_rewrites")
+      ? (local.rule_rewrites || [])
+      : mergeList(cloud.rule_rewrites, local.rule_rewrites, 20);
   }
   if (local.saved_knowledge_card_ids !== undefined || cloud.saved_knowledge_card_ids !== undefined) {
     merged.saved_knowledge_card_ids = overrides.has("saved_knowledge_card_ids")
@@ -1632,6 +1516,9 @@ module.exports = {
   loadCoolDownNotes,
   saveCoolDownNote,
   replaceCoolDownNotes,
+  loadRuleRewrites,
+  saveRuleRewrite,
+  replaceRuleRewrites,
   loadTonightPhrases,
   saveTonightPhrase,
   replaceTonightPhrases,

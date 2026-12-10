@@ -21,7 +21,7 @@ def initial_state():
 
 
 OPTIONAL_WEIGHT_KEYS = {"desired_value_weights"}
-OPTIONAL_LIST_KEYS = {"pie_snapshots", "custom_swaps", "tonight_phrases", "referee_rewrites", "cool_down_notes"}
+OPTIONAL_LIST_KEYS = {"pie_snapshots", "custom_swaps", "tonight_phrases", "referee_rewrites", "cool_down_notes", "rule_rewrites"}
 OPTIONAL_STRING_LIST_KEYS = {"saved_knowledge_card_ids", "read_knowledge_card_ids"}
 OPTIONAL_STRUCT_KEYS = {"weekly_plan_anchors"}
 ALLOWED_STATE_KEYS = set(initial_state()) | OPTIONAL_WEIGHT_KEYS | OPTIONAL_LIST_KEYS | OPTIONAL_STRING_LIST_KEYS | OPTIONAL_STRUCT_KEYS

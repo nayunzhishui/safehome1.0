@@ -211,11 +211,13 @@ const LEGACY_EXPLAINER_ALIAS_MAP = {
   "pp-pie": "T-04",
   "pp-experiment": "T-04",
   "pp-up": "T-03",
+  "pp-rule": "SA-10",
   referee: "SA-10",
   pie: "T-04",
   experiment: "T-04",
   up: "T-03",
   cooling: "T-03",
+  rule: "SA-10",
 };
 
 function buildCourseEpisodeUrl(courseId, sectionId) {
@@ -375,6 +377,7 @@ const WORKSHOP_EXPLAINER_ID_MAP = {
   experiment: "T-04",
   up: "T-03",
   cooling: "T-03",
+  rule: "SA-10",
 };
 
 async function fetchWorkshopVideoUrl(api, workshopKey) {

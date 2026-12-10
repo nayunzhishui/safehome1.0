@@ -45,12 +45,12 @@
     {
       "rule_id": "diary_pp_high_demand_control",
       "cell_id": "pp_cell_05_rigid_must_list",
-      "keywords": ["必须完美", "必须达标", "不能出错", "一点错都不能", "必须按表", "忍不住改", "替他重做", "忍不住接管", "立满必须", "必须做到"]
+      "keywords": ["必须完美", "必须达标", "不能出错", "一点错都不能", "必须按表", "忍不住改", "替他重做", "忍不住接管", "立满必须", "必须做到", "绝不能", "每天都要"]
     },
     {
       "rule_id": "diary_pp_catastrophic_error_layers",
       "cell_id": "pp_cell_01_outcome_self_worth",
-      "keywords": ["搞砸了", "不是好妈妈", "不配做妈妈", "又做错了", "前功尽弃", "全划掉", "当妈太失败", "是个失败的家长", "全都白费"]
+      "keywords": ["搞砸了", "不是好妈妈", "不配做妈妈", "又做错了", "前功尽弃", "全划掉", "当妈太失败", "是个失败的家长", "全都白费", "不称职", "真不称职"]
     },
     {
       "rule_id": "diary_pp_repair_self_blame",

@@ -27,7 +27,127 @@ const WORKSHOP_CARD_IDS = {
   pie: ["pp_value_basket", "pp_grid_checkin"],
   experiment: ["pp_safe_micro_experiment", "pp_rule_to_guide"],
   up: ["pp_conflict_repair_3step", "pp_six_part_slice"],
+  rule: ["pp_rule_to_guide", "pp_error_three_layers"],
 };
+
+const RIGID_WORD_PATTERNS = ["必须", "应该", "绝不能", "绝对不能", "每天都要", "每次都", "满分", "否则就", "一点错都不能", "不能发火"];
+const RULE_WORKSHOP_PRESETS = {
+  all: {
+    rigidRules: [
+      "我每天都要情绪稳定，绝对不能对孩子发火。",
+      "每件事我都必须安排妥当，否则就不算好家长。",
+      "陪孩子就应该全程耐心，一点错都不能出。",
+    ],
+    exceptionClauses: [
+      "下班超 8 点或头疼时，允许只陪 10 分钟",
+      "今晚电量见底，允许先稳住自己再简短收尾",
+      "一时急了，允许先停三秒、事后再温和修复",
+    ],
+  },
+  preschool: {
+    rigidRules: [
+      "我每天都要按表读绘本，绝不能打乱作息。",
+      "娃在外哭闹必须立刻安抚好，否则就是没带好。",
+      "陪玩时应该全程温柔，不能发火。",
+    ],
+    exceptionClauses: [
+      "下班超 8 点或头疼时，允许只读孩子翻到的两页",
+      "今晚电量见底，晚睡二十分钟也来得及",
+      "太累时玩具先收进大筐，改天再分类",
+    ],
+  },
+  primary: {
+    rigidRules: [
+      "每天作业必须盯到全对工整，一点错都不能留。",
+      "陪写作业绝对不能发火，每次都要心平气和。",
+      "九点前必须全收尾，否则就说明习惯全垮了。",
+    ],
+    exceptionClauses: [
+      "今晚电量见底，留一两道明早再看",
+      "下班超 8 点或头疼时，允许先只盯最关键一科",
+      "卡壳超十分钟时，允许双方先歇五分钟",
+    ],
+  },
+  teen: {
+    rigidRules: [
+      "每次沟通都应该说到点上，绝对不能僵住。",
+      "成绩作息必须盯到满分，否则就来不及了。",
+      "孩子顶嘴时绝不能发火，必须当场沟通顺畅。",
+    ],
+    exceptionClauses: [
+      "今晚电量见底，留一句温和门缝明天再聊",
+      "下班超 8 点或头疼时，允许晚饭先不谈成绩",
+      "语气冲时先退一步，晚点再补一句关心",
+    ],
+  },
+};
+const ERROR_LOAD_OPTIONS = ["连轴加班", "昨晚缺觉", "同时顾多件事", "临时突发状况", "身体不舒服"];
+const RULE_SOFTEN_PAIRS = [
+  [/[，,；;]?\s*否则就[^。！？!?.]*/g, ""], [/一点错都不能[留出犯有]?/g, "允许偶有小疏漏"],
+  [/绝对不能|绝不能/g, "尽量避免"], [/不能发火/g, "尽量少动气"],
+  [/每天都要/g, "平时精力够时尽量"], [/每次都要?/g, "平时尽量"],
+  [/拿到满分状态|做到满分/g, "稳步推进"], [/满分/g, "稳妥用心"],
+  [/一定要|必须/g, "尽量"], [/应该/g, "希望尽量"], [/尽量尽量/g, "尽量"],
+];
+
+function normalizeWorkshopKey(w) {
+  const r = String(w || "referee").trim().toLowerCase();
+  return r === "cooling" ? "up" : (r === "rule_to_guide" || r === "error_layers" ? "rule" : r);
+}
+
+function detectRigidWords(text) {
+  const s = String(text || "");
+  return s ? RIGID_WORD_PATTERNS.filter((w) => s.includes(w)) : [];
+}
+
+function getRuleWorkshopPresets(stageId) {
+  const k = String(stageId || "all").trim().toLowerCase();
+  const id = RULE_WORKSHOP_PRESETS[k] ? k : "all";
+  return { stageId: id, rigidRules: RULE_WORKSHOP_PRESETS[id].rigidRules.slice(), exceptionClauses: RULE_WORKSHOP_PRESETS[id].exceptionClauses.slice() };
+}
+
+function buildFlexibleGuidePreview({ rigidRule = "", exceptionClause = "" } = {}) {
+  const r = String(rigidRule || "").trim();
+  const e = String(exceptionClause || "").trim().replace(/[。！？!?]+$/, "");
+  if (!r) return e ? `平时精力够时尽量照顾好这份用心；${e}。` : "";
+  const core = RULE_SOFTEN_PAIRS.reduce((acc, [re, rep]) => acc.replace(re, rep), r).replace(/[，,；;。！？!?]+$/g, "").trim() || r.replace(/[。！？!?]+$/, "");
+  return `${core}；${e || "精力见底或突发忙乱时，允许先照顾好自己再留余地"}。`;
+}
+
+function buildErrorThreeLayersSummary({ fact = "", loads = [], selfConviction = "", stripped = false, nextStep = "" } = {}) {
+  const f = String(fact || "").trim();
+  const ls = Array.isArray(loads) ? loads.map((v) => String(v || "").trim()).filter(Boolean) : [];
+  const sc = String(selfConviction || "").trim();
+  const st = Boolean(stripped);
+  const ns = String(nextStep || "").trim();
+  const parts = [
+    f && `客观小事：${f}`,
+    ls.length && `当时负荷：${ls.join("、")}`,
+    sc && (st ? `已划掉多余定罪（原念头：${sc}）` : `附加定罪：${sc}`),
+    ns && `轻补救一步：${ns}`,
+  ].filter(Boolean);
+  return {
+    fact: f, loads: ls, loadsText: ls.join(" / "), selfConviction: sc, stripped: st, nextStep: ns,
+    plainSummary: parts.length ? `${parts.join("；")}。` : "",
+    reframedSentence: f ? `这件事只是「${f}」${ls.length ? `，当时正顶着${ls.join("、")}` : ""}；只说明此刻忙乱，不代表我没用心${ns ? `，下一步先${ns}` : ""}。` : "",
+  };
+}
+
+function formatRecentRuleRewrites(list, limit = 3) {
+  return (Array.isArray(list) ? list : [])
+    .filter((i) => i && typeof i === "object" && String(i.rigid_rule || i.flexible_guide || i.fact || i.summary || "").trim())
+    .slice(0, limit)
+    .map((i, idx) => {
+      const err = i.kind === "error";
+      const ls = Array.isArray(i.loads) && i.loads.length ? `（${i.loads.join(" / ")}）` : "";
+      return {
+        id: String(i.id || `rule-${idx}`), kind: err ? "error" : "guide", kindLabel: err ? "失误三层拆解" : "必须 -> 指南",
+        savedAt: String(i.savedAt || i.saved_at || "近期"),
+        beforeLabel: err ? "客观小事" : "旧规条", beforeText: err ? `${String(i.fact || "").trim()}${ls}` : String(i.rigid_rule || "").trim(),
+        afterLabel: err ? (i.next_step ? "轻补救" : "平实视角") : "灵活指南", afterText: err ? String(i.next_step || i.summary || "").trim() : String(i.flexible_guide || "").trim(),
+      };
+    });
+}
 
 const REFEREE_DIAL_TICKS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => ({ value: v, deg: -120 + v * 24, major: v % 5 === 0 }));
 const REFEREE_DIAL_PRESETS = [0, 3, 5, 8, 10];
@@ -49,8 +169,8 @@ function hydratePpCard(cardId) {
 
 function getWorkshopRelatedCards(workshop, envVersion) {
   if (!canShowPendingClinicalContent(envVersion).allowed) return [];
-  const raw = String(workshop || "referee").trim().toLowerCase();
-  const ids = WORKSHOP_CARD_IDS[raw === "cooling" ? "up" : raw] || WORKSHOP_CARD_IDS.referee;
+  const key = normalizeWorkshopKey(workshop);
+  const ids = WORKSHOP_CARD_IDS[key] || WORKSHOP_CARD_IDS.referee;
   return ids.map(hydratePpCard).filter(Boolean);
 }
 
@@ -227,6 +347,35 @@ function buildWorkshopSubmissionSpec(state = {}) {
     };
   }
 
+  if (mode === "rule") {
+    if (state.ruleSubMode === "error") {
+      const s = buildErrorThreeLayersSummary({ fact: state.errorFactText, loads: state.errorSelectedLoads, selfConviction: state.errorConvictionText, stripped: state.errorConvictionStripped, nextStep: state.errorNextStepText });
+      if (!s.fact) return null;
+      return {
+        workshop: "rule", text: [s.fact, s.loads.join("、"), s.selfConviction, s.nextStep].filter(Boolean).join("；"),
+        hasUserFreeText: Boolean(s.fact || s.selfConviction || s.nextStep), scene: stageScene, intensity: 5,
+        thought: s.selfConviction || s.fact, behavior: s.nextStep || (s.stripped ? "划掉多余定罪" : "拆解失误三层"),
+        effects: {
+          ruleRewrite: { kind: "error", stage: state.activeChildStage || "all", fact: s.fact, loads: s.loads, self_conviction: s.selfConviction, stripped: s.stripped, next_step: s.nextStep, summary: s.reframedSentence },
+          practiceLog: { kind: "rule", subMode: "error", title: "失误三层拆解", body: s.plainSummary, thought: s.selfConviction || s.fact },
+        },
+      };
+    }
+    const rigidRule = String(state.ruleRigidText || "").trim();
+    if (!rigidRule) return null;
+    const exceptionClause = String(state.ruleExceptionText || "").trim();
+    const flexibleGuide = String(state.rulePreviewText || "").trim() || buildFlexibleGuidePreview({ rigidRule, exceptionClause });
+    return {
+      workshop: "rule", text: [rigidRule, exceptionClause, flexibleGuide].filter(Boolean).join("；"),
+      hasUserFreeText: Boolean(state.userEditedRuleText || state.userEditedRuleException), scene: stageScene, intensity: 5,
+      thought: rigidRule, behavior: flexibleGuide,
+      effects: {
+        ruleRewrite: { kind: "guide", stage: state.activeChildStage || "all", rigid_rule: rigidRule, rigid_words: detectRigidWords(rigidRule), exception_clause: exceptionClause, flexible_guide: flexibleGuide },
+        practiceLog: { kind: "rule", subMode: "guide", title: "必须改为灵活指南", body: `旧规条：${rigidRule} / 灵活指南：${flexibleGuide}`, thought: rigidRule },
+      },
+    };
+  }
+
   const partsList = Array.isArray(state.selectedBodyParts) ? state.selectedBodyParts : [];
   const parts = partsList.join("、");
   const upTemp = clampTen(state.upTemp, 6);
@@ -253,7 +402,9 @@ function buildWorkshopSubmissionSpec(state = {}) {
 }
 
 module.exports = {
-  PP_CARD_CATALOG, WORKSHOP_CARD_IDS, REFEREE_DIAL_TICKS, REFEREE_DIAL_PRESETS, refereeVolumeToDeg,
+  PP_CARD_CATALOG, WORKSHOP_CARD_IDS, RIGID_WORD_PATTERNS, ERROR_LOAD_OPTIONS,
+  REFEREE_DIAL_TICKS, REFEREE_DIAL_PRESETS, refereeVolumeToDeg, normalizeWorkshopKey,
+  detectRigidWords, getRuleWorkshopPresets, buildFlexibleGuidePreview, buildErrorThreeLayersSummary, formatRecentRuleRewrites,
   getWorkshopRelatedCards, getGridRelatedCards, normalizeExperimentEntry, formatExperimentEvidenceRow,
   computePieDeltaRows, buildRefereeReply, resolveRefereeReplyAfterVolumeChange, formatRecentRefereeRewrites,
   flipFriendToSelf, buildWorkshopSubmissionSpec,

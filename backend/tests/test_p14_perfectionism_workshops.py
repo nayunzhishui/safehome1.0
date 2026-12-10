@@ -40,7 +40,7 @@ def test_training_card_modularization_and_line_budget():
     ws_js = _read_mp("utils/perfectionismWorkshops.js")
 
     line_count = len(tc_js.splitlines())
-    assert line_count < 1600, f"pages/training-card/index.js must be < 1600 lines, got {line_count}"
+    assert line_count < 1050, f"pages/training-card/index.js must be < 1050 lines, got {line_count}"
     assert 'require("../../utils/perfectionismPieCanvas")' in tc_js
     assert 'require("../../utils/perfectionismWorkshops")' in tc_js
     assert "drawInteractivePieCanvas" in pie_js and "drawPieExportPoster" in pie_js and "savePiePosterToAlbum" in pie_js
@@ -712,3 +712,343 @@ def test_p14_static_ui_contracts_and_guardrails():
         assert not grad_re.search(clean), f"Gradient in {name}"
         assert not small_font_re.search(clean), f"Small font in {name}"
         assert not heavy_weight_re.search(clean), f"Heavy font in {name}"
+
+
+def test_p14_02_backend_rule_rewrites_validation_risk_and_lexicon(flask_app):
+    client = flask_app.test_client()
+    # 1. Valid rule_rewrites storage & retrieval (both guide and error entries)
+    state = {
+        "value_weights": {"养育与陪伴": 60, "身体与休息": 40},
+        "judge_scales": {"volume": 4},
+        "imperfection_list": [],
+        "repair_records": [],
+        "self_check_grid": {"5": True},
+        "rule_rewrites": [
+            {
+                "id": "rule-1",
+                "kind": "guide",
+                "stage": "primary",
+                "rigid_rule": "每天作业必须盯到全对工整，一点错都不能留。",
+                "rigid_words": ["必须", "一点错都不能"],
+                "exception_clause": "今晚电量见底，留一两道明早再看",
+                "flexible_guide": "每天作业尽量盯到全对工整，允许偶有小疏漏；今晚电量见底，留一两道明早再看。",
+            },
+            {
+                "id": "rule-2",
+                "kind": "error",
+                "stage": "primary",
+                "fact": "周一忘装水彩笔",
+                "loads": ["连轴加班", "昨晚缺觉"],
+                "self_conviction": "我真粗心不称职",
+                "stripped": True,
+                "next_step": "放学顺路买回放进书包",
+            },
+        ],
+    }
+    r1 = client.post("/api/perfectionism/state", headers=flask_app.owner_headers, json={"state": state, "expected_version": 0})
+    assert r1.status_code == 200, r1.get_json()
+    fetched = client.get("/api/perfectionism/state", headers=flask_app.owner_headers).get_json()["data"]
+    assert fetched["version"] == 1
+    assert len(fetched["state"]["rule_rewrites"]) == 2
+    assert fetched["state"]["rule_rewrites"][0]["kind"] == "guide"
+    assert fetched["state"]["rule_rewrites"][1]["stripped"] is True
+
+    # 2. Type and length validation on rule_rewrites
+    for bad in ("not-a-list", [123], [{"id": f"r-{i}"} for i in range(201)]):
+        bad_res = client.post(
+            "/api/perfectionism/state",
+            headers=flask_app.owner_headers,
+            json={"state": {**state, "rule_rewrites": bad}, "expected_version": 1},
+        )
+        assert bad_res.status_code == 400
+
+    # 3. High-risk text inside rule_rewrites triggers screen_text safety triage
+    crisis_state = {
+        **state,
+        "rule_rewrites": [
+            {"id": "rule-crisis", "kind": "error", "fact": "今晚彻底撑不住了，想割腕自杀结束生命"}
+        ],
+    }
+    r2 = client.post("/api/perfectionism/state", headers=flask_app.owner_headers, json={"state": crisis_state, "expected_version": 1})
+    assert r2.status_code == 200, r2.get_json()
+    with flask_app.app_context():
+        from database import get_connection
+        from services.writing_feedback_service import evaluate_writing_feedback
+
+        with get_connection() as conn:
+            safety_row = conn.execute(
+                "SELECT current_tier, active_subtype FROM user_safety_states WHERE user_id = 'p14-owner'"
+            ).fetchone()
+            assert safety_row is not None and safety_row["current_tier"] == "high"
+            telemetry_row = conn.execute(
+                "SELECT source_type, risk_tier FROM risk_triage_telemetry WHERE source_type = 'perfectionism' ORDER BY created_at DESC LIMIT 1"
+            ).fetchone()
+            assert telemetry_row is not None and telemetry_row["risk_tier"] == "high"
+
+        # 4. Lexicon additions route rigid rules and self-conviction terms accurately
+        wf_rule = evaluate_writing_feedback({"text": "我每天都要按表做完，绝不能破例一次，不然心里特别紧绷。"})
+        assert wf_rule["crisis_intercept"] is False
+        assert wf_rule["matched_rule_id"] == "diary_pp_high_demand_control"
+
+        wf_err = evaluate_writing_feedback({"text": "今天忘给孩子带水彩笔，觉得自己真不称职，脑子里一直责备自己。"})
+        assert wf_err["crisis_intercept"] is False
+        assert wf_err["matched_rule_id"] == "diary_pp_catastrophic_error_layers"
+
+
+def test_p14_02_rule_workshop_engine_storage_and_runtime_node_vm():
+    script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { createRequire } = require("node:module");
+const ws = require("./apps/miniprogram/utils/perfectionismWorkshops");
+
+// 1. detectRigidWords covers all 10 rigid terms & deduplicates
+const allRigid = "必须 应该 绝不能 绝对不能 每天都要 每次都 满分 否则就 一点错都不能 不能发火 必须 满分";
+const hitAll = ws.detectRigidWords(allRigid);
+assert.equal(hitAll.length, 10);
+assert.equal(new Set(hitAll).size, 10);
+assert.deepEqual(ws.detectRigidWords(""), []);
+assert.deepEqual(ws.detectRigidWords("今晚尽量早点休息"), []);
+
+// 2. getRuleWorkshopPresets covers all 4 stages + fallback, each with 3 rules & 3 exceptions
+for (const stage of ["all", "preschool", "primary", "teen"]) {
+  const p = ws.getRuleWorkshopPresets(stage);
+  assert.equal(p.stageId, stage);
+  assert.equal(p.rigidRules.length, 3);
+  assert.ok(p.exceptionClauses.length >= 3 && p.exceptionClauses.length <= 4);
+  for (const r of p.rigidRules) {
+    assert.ok(ws.detectRigidWords(r).length >= 1, `Rule preset should trigger rigid detection: ${r}`);
+    assert.ok(!r.includes("·"));
+  }
+  for (const e of p.exceptionClauses) {
+    assert.ok(!e.includes("·"));
+  }
+}
+assert.equal(ws.getRuleWorkshopPresets("unknown_stage").stageId, "all");
+
+// 3. buildFlexibleGuidePreview preserves intention, softens rigid words, removes catastrophe tail, appends exception
+const guide1 = ws.buildFlexibleGuidePreview({
+  rigidRule: "每天作业必须盯到全对工整，一点错都不能留。",
+  exceptionClause: "今晚电量见底，留一两道明早再看",
+});
+assert.ok(guide1.includes("尽量盯到全对工整"));
+assert.ok(guide1.includes("今晚电量见底，留一两道明早再看"));
+assert.equal(ws.detectRigidWords(guide1).length, 0);
+
+const guide2 = ws.buildFlexibleGuidePreview({
+  rigidRule: "每件事我都必须安排妥当，否则就不算好家长。",
+  exceptionClause: "下班超 8 点或头疼时，允许只陪 10 分钟",
+});
+assert.ok(!guide2.includes("否则就"));
+assert.ok(guide2.includes("下班超 8 点或头疼时，允许只陪 10 分钟"));
+
+// 4. ERROR_LOAD_OPTIONS & buildErrorThreeLayersSummary
+assert.deepEqual(ws.ERROR_LOAD_OPTIONS, ["连轴加班", "昨晚缺觉", "同时顾多件事", "临时突发状况", "身体不舒服"]);
+const errSum = ws.buildErrorThreeLayersSummary({
+  fact: "周一忘装水彩笔",
+  loads: ["连轴加班", "昨晚缺觉"],
+  selfConviction: "我太粗心不称职",
+  stripped: true,
+  nextStep: "放学顺路买回",
+});
+assert.equal(errSum.loadsText, "连轴加班 / 昨晚缺觉");
+assert.ok(errSum.plainSummary.includes("已划掉多余定罪"));
+assert.ok(errSum.reframedSentence.includes("周一忘装水彩笔"));
+assert.ok(errSum.reframedSentence.includes("放学顺路买回"));
+
+// 5. WORKSHOP_CARD_IDS & clinical gate for rule + aliases
+assert.deepEqual(ws.WORKSHOP_CARD_IDS.rule, ["pp_rule_to_guide", "pp_error_three_layers"]);
+for (const alias of ["rule", "rule_to_guide", "error_layers"]) {
+  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "develop").map((c) => c.id), ["pp_rule_to_guide", "pp_error_three_layers"]);
+  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "release"), []);
+}
+
+// 6. buildWorkshopSubmissionSpec for both rule sub-modes
+assert.equal(ws.buildWorkshopSubmissionSpec({ activeWorkshop: "rule", ruleSubMode: "guide", ruleRigidText: "  " }), null);
+assert.equal(ws.buildWorkshopSubmissionSpec({ activeWorkshop: "rule", ruleSubMode: "error", errorFactText: "  " }), null);
+const gSpec = ws.buildWorkshopSubmissionSpec({
+  activeWorkshop: "rule", ruleSubMode: "guide", activeChildStage: "primary",
+  ruleRigidText: "每天作业必须盯到全对工整，一点错都不能留。",
+  ruleExceptionText: "今晚电量见底，留一两道明早再看",
+  userEditedRuleText: true,
+});
+assert.equal(gSpec.workshop, "rule");
+assert.equal(gSpec.effects.ruleRewrite.kind, "guide");
+assert.ok(gSpec.effects.ruleRewrite.rigid_words.includes("必须"));
+assert.ok(gSpec.effects.ruleRewrite.flexible_guide.includes("今晚电量见底"));
+
+const eSpec = ws.buildWorkshopSubmissionSpec({
+  activeWorkshop: "rule", ruleSubMode: "error", activeChildStage: "primary",
+  errorFactText: "晚饭烧咸了", errorSelectedLoads: ["连轴加班", "身体不舒服"],
+  errorConvictionText: "我什么都做不好", errorConvictionStripped: true, errorNextStepText: "多倒两杯温水",
+});
+assert.equal(eSpec.workshop, "rule");
+assert.equal(eSpec.effects.ruleRewrite.kind, "error");
+assert.equal(eSpec.effects.ruleRewrite.stripped, true);
+assert.deepEqual(eSpec.effects.ruleRewrite.loads, ["连轴加班", "身体不舒服"]);
+
+// 7. Scoped storage isolation, cloud payload 5-key compat, mergeCloudAndLocalState & page runtime
+const storage = new Map();
+const wx = {
+  getStorageSync: (k) => storage.get(k) ?? "",
+  setStorageSync: (k, v) => storage.set(k, JSON.parse(JSON.stringify(v))),
+  removeStorageSync: (k) => storage.delete(k),
+  showToast() {}, vibrateShort() {}, pageScrollTo() {}, navigateTo() {}, redirectTo() {},
+};
+let currentUid = "alice";
+const auth = {
+  getAuthUser: () => (currentUid ? { id: currentUid, role: "parent" } : null),
+  isLoggedIn: () => Boolean(currentUid),
+  captureAuthSession: () => ({ userId: currentUid, token: currentUid ? `tok-${currentUid}` : "" }),
+  isCurrentAuthSession: (s) => Boolean(s) && s.userId === currentUid,
+};
+const pfFile = path.resolve("apps/miniprogram/utils/perfectionismFlow.js");
+const pfMod = { exports: {} };
+vm.runInNewContext(fs.readFileSync(pfFile, "utf8"), { module: pfMod, exports: pfMod.exports, wx, Date, require: () => auth }, { filename: pfFile });
+const pf = pfMod.exports;
+
+// Empty ruleRewrites keeps legacy 5-key cloud payload untouched
+const emptyCloud = pf.buildCloudStatePayload({ ruleRewrites: [] });
+assert.deepEqual(Object.keys(emptyCloud).sort(), ["imperfection_list", "judge_scales", "repair_records", "self_check_grid", "value_weights"]);
+
+// Account isolation for ruleRewrites
+pf.saveRuleRewrite(gSpec.effects.ruleRewrite);
+assert.equal(pf.loadRuleRewrites().length, 1);
+currentUid = "bob";
+assert.equal(pf.loadRuleRewrites().length, 0);
+currentUid = "alice";
+assert.equal(pf.loadRuleRewrites().length, 1);
+
+const withRuleCloud = pf.buildCloudStatePayload({ ruleRewrites: pf.loadRuleRewrites() });
+assert.equal(withRuleCloud.rule_rewrites.length, 1);
+
+const merged = pf.mergeCloudAndLocalState(
+  { rule_rewrites: [{ id: "cloud-r1", kind: "guide", rigid_rule: "云端规条", flexible_guide: "云端指南" }] },
+  { rule_rewrites: [{ id: "local-r1", kind: "error", fact: "本地小事" }] },
+);
+assert.equal(merged.rule_rewrites.length, 2);
+assert.deepEqual(Array.from(merged.rule_rewrites, (r) => r.id), ["local-r1", "cloud-r1"]);
+
+// Training-card runtime for workshop=rule & aliases
+const api = {
+  listCards: async () => ({ items: [] }),
+  recommendCards: async () => ({ items: [] }),
+  getPerfectionismState: async () => ({ state: {}, version: 0 }),
+  savePerfectionismState: async (state, v) => ({ state, version: v + 1 }),
+  evaluateWritingFeedback: async () => ({}),
+};
+const tcFile = path.resolve("apps/miniprogram/pages/training-card/index.js");
+const nativeReq = createRequire(tcFile);
+let def;
+vm.runInNewContext(fs.readFileSync(tcFile, "utf8"), {
+  wx, console, Date, Promise, setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+  Page: (v) => { def = v; },
+  require(name) {
+    if (name.endsWith("/services/api")) return { createSafeHomeApi: () => api };
+    if (name.endsWith("/utils/authGuard")) return auth;
+    if (name.endsWith("/utils/perfectionismFlow")) return pf;
+    if (name.endsWith("/utils/companionGuides")) {
+      return {
+        fetchWorkshopVideoUrl: async () => "",
+        requestWritingFeedback: async (_a, p) => (p.text.includes("自杀")
+          ? { crisisIntercept: true, safetyGuidance: { title: "安全优先", message: "请先停下", steps: [], hotlines: [] }, boundaryNote: "" }
+          : { feedback: { quote: "", mirror: "看见你了", effort: "很用心", microStep: "留余地" }, boundaryNote: "" }),
+        createGentleSpeaker: () => ({ play() {}, stop() {} }),
+      };
+    }
+    return nativeReq(name);
+  },
+}, { filename: tcFile });
+const page = { ...def, data: JSON.parse(JSON.stringify(def.data || {})) };
+page.setData = (v, cb) => { Object.assign(page.data, v); if (cb) cb(); };
+
+(async () => {
+  page.onLoad({ mode: "perfectionism", workshop: "error_layers" });
+  assert.equal(page.data.activeWorkshop, "rule");
+  assert.equal(page.data.ruleSubMode, "error");
+  assert.deepEqual(Array.from(page.data.workshopRelatedCards, (c) => c.id), ["pp_rule_to_guide", "pp_error_three_layers"]);
+
+  // Error three layers interaction & save
+  page.onErrorFactInput({ detail: { value: "忘带水彩笔" } });
+  page.toggleErrorLoad({ currentTarget: { dataset: { load: "连轴加班" } } });
+  page.toggleErrorLoad({ currentTarget: { dataset: { load: "昨晚缺觉" } } });
+  page.onErrorConvictionInput({ detail: { value: "我真不称职" } });
+  page.toggleStripErrorConviction();
+  assert.equal(page.data.errorConvictionStripped, true);
+  assert.equal(page.data.errorLoadsText, "连轴加班 / 昨晚缺觉");
+  page.onErrorNextStepInput({ detail: { value: "放学顺路买回" } });
+  await page.completePerfectionismPractice(true);
+  assert.equal(page.data.instantFeedbackMode, "feedback");
+  assert.equal(page.data.recentRuleRewrites[0].kind, "error");
+  assert.ok(page.buildCurrentCloudPayload().rule_rewrites.length >= 2);
+
+  // Switch to guide sub-mode, test stage preset & crisis interception does not persist
+  page.switchRuleSubMode({ currentTarget: { dataset: { mode: "guide" } } });
+  assert.equal(page.data.ruleSubMode, "guide");
+  const beforeCount = pf.loadRuleRewrites().length;
+  page.onRuleRigidInput({ detail: { value: "我撑不住了想自杀" } });
+  await page.completePerfectionismPractice(true);
+  assert.equal(page.data.instantFeedbackMode, "crisis");
+  assert.equal(pf.loadRuleRewrites().length, beforeCount);
+  page.onUnload();
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
+"""
+    _run_node(script)
+
+
+def test_p14_02_static_ui_contracts_scroll_nav_and_guardrails():
+    tc_wxml = _read_mp("pages/training-card/index.wxml")
+    tc_wxss = _read_mp("pages/training-card/index.wxss")
+    tc_js = _read_mp("pages/training-card/index.js")
+    ws_js = _read_mp("utils/perfectionismWorkshops.js")
+
+    # 1. Horizontal single-row scrollable workshop nav
+    assert '<scroll-view scroll-x enable-flex enhanced show-scrollbar="{{false}}" class="pp-workshop-scroll"' in tc_wxml
+    for label in ("裁判", "饼图", "实验", "降温", "规则松动"):
+        assert f">{label}</button>" in tc_wxml
+
+    # 2. Rule workshop dual sub-modes, boundary notice, strikethrough & history fold
+    for required in (
+        "规则松动与分层",
+        "必须 → 指南",
+        "失误三层拆解",
+        "识别到高压绝对词",
+        "旧死规条",
+        "灵活指南",
+        "客观发生的小事",
+        "当时的真实负荷",
+        "脑子里多加的那句定罪",
+        "划掉多余定罪",
+        "近期规则改写回看",
+        "不涉及人身安全与基本照护底线",
+        "绝不适用于儿童人身安全与基本照护底线",
+    ):
+        assert required in tc_wxml, f"Missing {required} in training-card/index.wxml"
+
+    # 3. Multi-line rule buttons forbid 999rpx capsule radius and keep >= 88rpx touch height
+    for selector in (".pp-workshop-tab", ".pp-rule-preset"):
+        rule = re.search(re.escape(selector) + r"\s*\{([^}]+)\}", tc_wxss)
+        assert rule is not None, f"Missing {selector} in training-card/index.wxss"
+        assert int(re.search(r"min-height:\s*(\d+)rpx", rule.group(1)).group(1)) >= 88
+    for multi_sel in (".pp-rule-preset", ".pp-rule-chip"):
+        rule = re.search(re.escape(multi_sel) + r"\s*\{([^}]+)\}", tc_wxss)
+        assert rule is not None and "var(--p3-radius-control)" in rule.group(1)
+        assert "999rpx" not in rule.group(1) and "radius-capsule" not in rule.group(1)
+
+    # 4. Forbidden copy check for P14-02 additions
+    for bad in ("降低标准", "别那么要强", "知足就好", "诊断", "强迫症", "打卡连胜", "徽章", "匿名社区", "亲子打分", "·"):
+        assert bad not in ws_js, f"Forbidden copy {bad!r} in perfectionismWorkshops.js"
+    rule_block = tc_wxml.split("<!-- 微练 5：规则松动与分层 -->", 1)[1].split("<!-- 唯一实心主按钮 -->", 1)[0]
+    for bad in ("降低标准", "别那么要强", "知足就好", "诊断", "强迫症", "打卡连胜", "徽章", "匿名社区", "亲子打分", "·"):
+        assert bad not in rule_block, f"Forbidden copy {bad!r} in rule workshop WXML"
+
+    # 5. Line budget lock
+    assert len(tc_js.splitlines()) < 1050
+    wf_lines = len((BACKEND / "services" / "writing_feedback_service.py").read_text(encoding="utf-8").splitlines())
+    assert wf_lines <= 350
+
