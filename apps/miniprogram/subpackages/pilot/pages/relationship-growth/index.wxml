@@ -112,7 +112,6 @@
     <view wx:elif="{{activeSection === 'timeline'}}" class="journal-slip growth-card">
       <view class="growth-card__titles">
         <text class="p3-item-title">成长时间线</text>
-        <text class="p3-meta">按记录类型查看，不急于解释趋势</text>
       </view>
       <view class="journal-slip__divider" aria-hidden="true"></view>
       <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="growth-filter">
@@ -129,7 +128,6 @@
     <view wx:elif="{{activeSection === 'feedback'}}" class="journal-slip growth-card">
       <view class="growth-card__titles">
         <text class="p3-item-title">阶段性反馈</text>
-        <text class="p3-meta">系统汇总与阶段陪伴补充明确分开</text>
       </view>
       <view class="journal-slip__divider" aria-hidden="true"></view>
       <view class="growth-source growth-source--researcher">
@@ -172,7 +170,6 @@
         <button class="growth-disclosure" aria-expanded="{{showWeeklyForm}}" data-panel="weekly" bindtap="toggleRecordPanel">
           <view class="growth-card__titles">
             <text class="p3-item-title">本周补充记录</text>
-            <text class="p3-meta">次数、感受和一段开放记录</text>
           </view>
           <view class="growth-disclosure__chevron {{showWeeklyForm ? 'growth-disclosure__chevron--open' : ''}}" aria-hidden="true">
             <p3-icon name="chevron-down" size="24" tone="ink" />
@@ -220,7 +217,6 @@
         <button class="growth-disclosure" aria-expanded="{{showEventForm}}" data-panel="event" bindtap="toggleRecordPanel">
           <view class="growth-card__titles">
             <text class="p3-item-title">记录一个关键事件</text>
-            <text class="p3-meta">只写一件具体发生的小事</text>
           </view>
           <view class="growth-disclosure__chevron {{showEventForm ? 'growth-disclosure__chevron--open' : ''}}" aria-hidden="true">
             <p3-icon name="chevron-down" size="24" tone="ink" />

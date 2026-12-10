@@ -5,7 +5,6 @@
   <view wx:if="{{isStaff}}" class="supervision-staff-bar">
     <view class="supervision-staff-bar__copy">
       <text class="supervision-staff-bar__title">督导与管理员快捷入口</text>
-      <text class="p3-meta">查看并回复参与者提交的人工支持待办</text>
     </view>
     <button class="supervision-staff-bar__btn" bindtap="openStaffDashboard">进入待办队列</button>
   </view>
@@ -38,7 +37,6 @@
     <view wx:if="{{isStaff}}" class="supervision-staff-bar" role="region" aria-label="督导待办快捷入口">
       <view class="supervision-staff-bar__copy">
         <text class="supervision-staff-bar__title">督导与研究视角</text>
-        <text class="p3-meta">当前账号可直接前往研究者工作台处理人工支持待办</text>
       </view>
       <button class="supervision-staff-bar__btn" bindtap="openStaffDashboard">进入待办队列</button>
     </view>

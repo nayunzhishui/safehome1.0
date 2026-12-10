@@ -63,14 +63,6 @@ page {
   background: var(--p3-journal-celadon-card);
 }
 
-.ta-self__kicker {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-  letter-spacing: 1rpx;
-}
-
 .ta-self__title {
   color: var(--p3-ink);
   font-family: var(--p3-journal-serif);

@@ -146,7 +146,6 @@
     <view wx:if="{{!previewMode}}" class="pd-slider">
       <text class="pd-slider__label pd-nums">开始前，现在的不适程度：{{distressBefore}} / 10</text>
       <p3-intensity-slider value="{{distressBefore}}" aria-label="开始前的不适程度" bind:change="onDistressBeforeChange" />
-      <text class="p3-meta">0 表示一点也不难受，10 表示非常难受。</text>
     </view>
 
     <!-- Things 3 可勾选轻弹步骤清单（去除 01/02 机械编号） -->

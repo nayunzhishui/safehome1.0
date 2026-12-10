@@ -99,7 +99,7 @@
 
     <!-- 步骤 3：直接这样说（对齐 K-01 双色水彩无边框对照） -->
     <block wx:elif="{{activeStepKey === 'say'}}">
-      <p3-section-header title="直接这样说" subtitle="照着放慢说一遍，也可一键复制留用" />
+      <p3-section-header title="直接这样说" />
       <block wx:if="{{task.hotPhrase || task.calmPhrase}}">
         <view wx:if="{{task.hotPhrase}}" class="journal-wash-block journal-wash-block--clay task-speech-wash">
           <view class="task-speech__head">
@@ -153,7 +153,7 @@
 
     <!-- 步骤 4：练完记一下（带值自动交接至打卡页） -->
     <block wx:else>
-      <p3-section-header title="练完记一下" subtitle="写一句刚才的小观察，将自动带入打卡页" />
+      <p3-section-header title="练完记一下" />
       <block wx:if="{{serviceReady}}">
         <view class="p3-field">
           <label for="task-reflection" class="p3-field__label">今日感受</label>
@@ -174,7 +174,6 @@
       </block>
       <view wx:else class="task-consent">
         <text class="p3-field__label">今日感受</text>
-        <text class="p3-meta">确认知情说明后，可以先记一句此刻感受与情绪强度，前往打卡页时会自动带入。</text>
         <button class="p3-btn p3-btn--secondary" bindtap="beginReflection">阅读知情说明后记录感受</button>
       </view>
       <page-state wx:if="{{serviceEntryError}}" kind="error" title="{{serviceEntryError}}" action-label="返回首页阅读隐私说明" bind:action="returnToPrivacyHome" />

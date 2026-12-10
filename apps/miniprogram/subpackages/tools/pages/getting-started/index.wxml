@@ -5,10 +5,7 @@
 
   <view class="getting-hero">
     <image wx:if="{{!isMinimalTheme}}" class="getting-hero__art" src="/assets/art/bamboo-slips.svg" mode="aspectFit" aria-hidden="true" />
-    <text class="getting-hero__kicker">心安处新手导读</text>
     <text class="p3-serif-title" role="heading" aria-level="1">从一件具体小事开始</text>
-    <text class="intro-text">把一次紧绷瞬间写成小片段，看看反馈里的线索，再挑一个今天能做的 3 分钟小动作。</text>
-    <text class="intro-text">没时间打字时，在首页「此刻」选一个画面、滑一下紧绷分，就能直接开始。</text>
   </view>
 
   <companion-guide-strip
@@ -48,7 +45,6 @@
     <button class="getting-arc-card__head" aria-expanded="{{arcOpen}}" bindtap="toggleArc">
       <view class="getting-arc-card__copy">
         <text class="p3-item-title">了解情绪反射弧的 7 个位置</text>
-        <text class="p3-meta">第二步就在这里挑 1 个松动点</text>
       </view>
       <view class="getting-arc-card__chevron {{arcOpen ? 'getting-arc-card__chevron--open' : ''}}" aria-hidden="true">
         <p3-icon name="chevron-down" size="20" tone="muted" />

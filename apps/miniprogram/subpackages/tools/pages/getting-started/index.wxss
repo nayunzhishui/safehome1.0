@@ -40,20 +40,6 @@ page {
   pointer-events: none;
 }
 
-.getting-hero__kicker {
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
-.intro-text {
-  display: block;
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 46rpx;
-}
-
 .getting-section {
   display: flex;
   flex-direction: column;

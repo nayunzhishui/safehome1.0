@@ -291,28 +291,24 @@
           <button class="rd-quick-row rd-row-divided" bindtap="openSupervisionPage" aria-label="打开人工支持申请页">
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">人工支持申请页</text>
-              <text class="p3-meta">查看参与者端人工支持边界与表单体验</text>
             </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
           <button class="rd-quick-row rd-row-divided" bindtap="openSupportAssistantPage" aria-label="打开支持性整理页">
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">支持性整理页</text>
-              <text class="p3-meta">核对受控整理门禁、使用约定与真人转介出口</text>
             </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
           <button class="rd-quick-row rd-row-divided" bindtap="openTherapeuticAssessmentHub" aria-label="打开协作式评估与自助整理入口">
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">协作式评估与自助整理</text>
-              <text class="p3-meta">进入支持性评估双分段入口、自助复盘与个案协作</text>
             </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
           <button class="rd-quick-row" bindtap="openAssessmentQualityExtension" aria-label="打开评估质量监督与上线门禁">
             <view class="rd-quick-row__copy">
               <text class="rd-quick-row__title">评估质量监督与上线门禁</text>
-              <text class="p3-meta">开展六维抽检、异议影响定级与生产上线门禁核查</text>
             </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>

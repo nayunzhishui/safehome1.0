@@ -268,7 +268,6 @@
         </view>
         <label class="custom-swap-label" for="custom-better-phrase">想换成的温和说法</label>
         <textarea id="custom-better-phrase" class="custom-swap-input" value="{{customBetterPhrase}}" maxlength="120" auto-height="{{true}}" placeholder="写下你愿意试着说的那一句" bindinput="onCustomBetterPhraseInput" />
-        <text class="phrase-card__sub">已登录时自动保存并与网页互通，游客暂存本机，最多保留最近 20 张。</text>
         <button class="custom-swap-generate" bindtap="generateCustomSwap">生成我的翻卡</button>
       </view>
     </view>

@@ -38,7 +38,6 @@
     <view class="journal-slip ta-self" aria-label="自助整理">
       <view class="journal-action-plate ta-self__plate">
         <view class="journal-action-plate__copy">
-          <text class="ta-self__kicker">写给自己的纸面整理</text>
           <text class="ta-self__title" role="heading" aria-level="1">给自己写一封回看信</text>
         </view>
         <journal-stamp text="自助整理" size="sm" tone="celadon" />
@@ -78,7 +77,6 @@
             <text class="ta-quick-entry__title">2 分钟九宫格自查</text>
             <text class="journal-pill journal-pill--clay ta-quick-entry__pill">只圈不打分</text>
           </view>
-          <text class="p3-meta">挑出最近最耗神的 1 到 2 个瞬间，看看先从哪练起</text>
         </view>
         <p3-icon name="chevron-right" size="{{18}}" tone="muted" />
       </button>
@@ -118,7 +116,6 @@
     <view class="journal-slip ta-human" aria-label="真人协作">
       <view class="{{humanReviewOpen ? 'journal-action-plate ta-self__plate' : 'ta-human__head'}}">
         <view class="journal-action-plate__copy">
-          <text class="ta-self__kicker">真人陪你核对线索</text>
           <text class="ta-self__title" role="heading" aria-level="1">和真人一起慢慢梳理</text>
           <text class="ta-self__subtitle">{{humanReviewOpen ? '由工作人员陪你核对记录、商量下一小步。每一步都可以暂停、补充不同感受或随时撤回。' : '真人协作需要先排好值守人员与回复时间才会开放。开放前，你在自助整理里写下的内容只有你自己可见。'}}</text>
         </view>
@@ -136,7 +133,6 @@
       <view class="ta-case__head">
         <view class="ta-case__titles">
           <text class="p3-item-title">最近一次协作</text>
-          <text class="p3-meta">随时可以修改、暂停或撤回</text>
         </view>
         <status-pill label="{{activeCase.workflowLabel || ''}}" tone="success" />
       </view>
@@ -210,7 +206,6 @@
       </button>
       <block wx:if="{{newQuestionOpen}}">
         <view class="journal-slip__divider" aria-hidden="true"></view>
-        <text class="p3-meta">描述一件具体情境或感受，不急着分对错。</text>
         <textarea class="journal-ruled-surface ta-ruled-input ta-ruled-input--multi" aria-label="想共同理解的问题" placeholder-class="p3-field__placeholder" maxlength="1000" value="{{question}}" bindinput="onQuestionInput" placeholder="例如：最近一次催作业时，什么让我既想靠近又忍不住着急？"></textarea>
         <text class="p3-field__label">本次愿意共享给工作人员</text>
         <checkbox-group class="ta-scope-list" bindchange="onScopeChange">

@@ -607,8 +607,3 @@ page {
   gap: 8rpx;
 }
 
-.training-footnote {
-  text-align: center;
-  color: var(--p3-journal-ink-soft);
-  padding-top: 8rpx;
-}
