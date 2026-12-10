@@ -10,6 +10,7 @@ const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../utils/uiTh
 const rules = require("../../utils/generatedRiskRules");
 const triageBundle = require("../../utils/generatedTriageClusters");
 const safetyState = require("../../utils/safetyState");
+const { PROGRAM_LIST_URL, resolveHomeSpecialtyCard } = require("../../utils/specialtyRegistry");
 
 const api = createSafeHomeApi();
 
@@ -184,6 +185,7 @@ Page({
     statusBarHeight: 44,
     scrolled: false,
     dailyTools: DAILY_TOOLS,
+    homeSpecialtyCard: resolveHomeSpecialtyCard(),
     prompts: triageBundle.prompts,
     step1Title: STEP_1_TITLE,
     step2Title: STEP_2_TITLE,
@@ -271,6 +273,7 @@ Page({
       ...buildGreeting(new Date()),
       uiThemeClass: getUiThemeClass(),
       isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+      homeSpecialtyCard: resolveHomeSpecialtyCard(),
       loggedIn,
       privacyNoticeVisible: readStorage(PRIVACY_NOTICE_KEY, "") !== PRIVACY_NOTICE_VERSION,
       reminderNoticeVisible: reminderDue || this.data.reminderNoticeVisible,
@@ -786,9 +789,14 @@ Page({
     if (url) navigateSafe(url);
   },
 
-  openTrainingTab() {
-    if (typeof wx !== "undefined" && typeof wx.switchTab === "function") {
-      wx.switchTab({ url: "/pages/training/index" });
-    }
+  openHomeSpecialty(event) {
+    const url = (event.currentTarget.dataset && event.currentTarget.dataset.url)
+      || (this.data.homeSpecialtyCard && this.data.homeSpecialtyCard.url)
+      || PROGRAM_LIST_URL;
+    navigateSafe(url);
+  },
+
+  openSpecialtyHall() {
+    navigateSafe(PROGRAM_LIST_URL);
   },
 });

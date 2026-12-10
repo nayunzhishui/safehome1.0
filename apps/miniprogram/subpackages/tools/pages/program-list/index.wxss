@@ -1,4 +1,4 @@
-/* 专项陪伴手账：宣纸四角水彩画布、青瓷水彩《松动完美》专题封面、零套娃 Week 01–04 虚线列表与青瓷/暖杏水彩标签。 */
+/* 专项陪伴手账：宣纸四角水彩画布、青瓷水彩《松动完美》专题封面、零套娃 Week 01–04 虚线列表与全员可见专题清单。 */
 page {
   background-color: var(--p3-journal-paper);
 }
@@ -154,78 +154,9 @@ page {
   border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
-.hall-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  min-height: 44rpx;
-  padding: 4rpx 18rpx;
-  border: none;
-  border-radius: var(--p3-radius-capsule);
-  font-size: 26rpx;
-  line-height: 36rpx;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.hall-badge--celadon {
-  background: var(--p3-journal-celadon-card);
-  color: var(--p3-journal-celadon-ink);
-}
-
-.hall-badge--warm {
-  background: var(--p3-journal-warm-card);
-  color: var(--p3-journal-warm-ink);
-}
-
 .hall-list {
   gap: 0;
   padding: 6rpx 30rpx;
-}
-
-.hall-fold {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-  min-height: 88rpx;
-  padding: 24rpx 28rpx;
-  text-align: left;
-}
-
-.hall-fold__copy {
-  flex: 1 0 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
-}
-
-.hall-fold__title {
-  display: block;
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
-  font-weight: 500;
-}
-
-.hall-fold__hint {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  white-space: normal;
-}
-
-.hall-fold__chevron {
-  display: flex;
-  flex: 0 0 auto;
-  transition: transform 0.2s ease;
-}
-
-.hall-fold__chevron--open {
-  transform: rotate(180deg);
 }
 
 .hall-row {
@@ -251,7 +182,7 @@ page {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
+  gap: 8rpx;
 }
 
 .hall-row__head {
@@ -266,17 +197,22 @@ page {
   min-width: 0;
   display: block;
   color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
   font-size: 30rpx;
   line-height: 44rpx;
   font-weight: 500;
   white-space: normal;
 }
 
+.hall-row__pill {
+  border: none;
+}
+
 .hall-row__fit {
   display: block;
   color: var(--p3-ink);
-  font-size: 30rpx;
-  line-height: 52rpx;
+  font-size: 28rpx;
+  line-height: 44rpx;
   white-space: normal;
 }
 
@@ -285,6 +221,21 @@ page {
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
+}
+
+.hall-quiet-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: -12rpx;
+}
+
+.hall-courses-link {
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  padding: 0 8rpx;
+  border-radius: var(--p3-radius-control);
 }
 
 .hall-boundary-slip {

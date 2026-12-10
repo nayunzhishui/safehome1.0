@@ -5,6 +5,7 @@ const { buildEmotionInsightsView } = require("../../utils/emotion-insights-view"
 const { fetchScaleExplainer } = require("../../utils/companionGuides");
 const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
+const { resolveSpecialtyBridge } = require("../../utils/specialtyRegistry");
 
 const api = createSafeHomeApi();
 const safeDecode = (raw) => { try { return raw ? decodeURIComponent(String(raw)) : ""; } catch (e) { return String(raw || ""); } };
@@ -260,7 +261,7 @@ Page({
     this._hidden = false;
     this.setData({ uiThemeClass: getUiThemeClass() });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ result: null, worksheet: null, profileSummary: null, profilePosition: null, exploratoryAnalysis: null, scaleDimensions: [], scaleVisualization: null, historyCompare: null, expandedDimMap: {}, coreObservation: "", unifiedBoundaryText: "", trainingRecommendation: null, riskSummary: null, highRisk: false, nextSteps: [], sourceNotice: null, totalScoreText: "", recommendedCardsText: "", guideStrip: null });
+      this.setData({ result: null, worksheet: null, profileSummary: null, profilePosition: null, exploratoryAnalysis: null, scaleDimensions: [], scaleVisualization: null, historyCompare: null, expandedDimMap: {}, coreObservation: "", unifiedBoundaryText: "", trainingRecommendation: null, riskSummary: null, highRisk: false, nextSteps: [], sourceNotice: null, totalScoreText: "", recommendedCardsText: "", guideStrip: null, specialtyBridge: null });
       this.loadResult();
     } else if (this.data.loading && this._readSession) this.loadResult();
   },
@@ -271,7 +272,7 @@ Page({
     resultId: "", worksheetId: "", effectiveWorksheetId: "", result: null, worksheet: null, loading: true, errorMessage: "",
     resultMetaText: "", coreObservation: "", unifiedBoundaryText: "", totalScoreText: "", recommendedCardsText: "",
     profileSummary: null, sourceNotice: null, trainingRecommendation: null, scaleDimensions: [], scaleVisualization: null,
-    expandedDimMap: {}, historyCompare: null, riskSummary: null, highRisk: false, nextSteps: [], profilePosition: null, exploratoryAnalysis: null, guideStrip: null,
+    expandedDimMap: {}, historyCompare: null, riskSummary: null, highRisk: false, nextSteps: [], profilePosition: null, exploratoryAnalysis: null, guideStrip: null, specialtyBridge: null,
   },
   onLoad(options = {}) {
     this._consentDisposed = false;
@@ -330,6 +331,25 @@ Page({
       else cacheRec(trainingRecommendation);
       const resultSummaryText = !profileSummary && result && result.result_summary ? String(result.result_summary) : "";
       const historyCompare = highRisk ? null : buildHistoryCompare(histPl || (result && result.history), result && result.id);
+      const bridgeRiskLevel = highRisk
+        ? "high"
+        : String(
+            (riskSummary && riskSummary.riskLevel)
+            || (profileSummary && profileSummary.riskLevel)
+            || (result && result.risk_assessment && (result.risk_assessment.risk_tier || result.risk_assessment.risk_level))
+            || "low"
+          );
+      const primaryDimension = Array.isArray(scaleDimensions) && scaleDimensions.length
+        ? (scaleDimensions[0].label || scaleDimensions[0].key || "")
+        : "";
+      const specialtyBridge = highRisk
+        ? null
+        : resolveSpecialtyBridge({
+            source: "assessment",
+            worksheetId: wid,
+            dimension: primaryDimension,
+            riskLevel: bridgeRiskLevel,
+          });
       this.setData({
         result, worksheet, effectiveWorksheetId: wid, resultMetaText: buildResultMeta(result, worksheet),
         coreObservation: highRisk ? "" : buildCoreObs({ profilePosition, profileSummary, scaleVisualization, resultSummaryText }),
@@ -338,7 +358,7 @@ Page({
         recommendedCardsText: profileSummary ? profileSummary.recommendedCardsText : (worksheet && worksheet.recommended_card_ids && worksheet.recommended_card_ids.length ? "已为你准备练习建议" : "暂无固定推荐"),
         profileSummary, scaleDimensions, scaleVisualization, expandedDimMap: {}, historyCompare, resultSummaryText,
         sourceNotice, trainingRecommendation, riskSummary, highRisk, nextSteps: [], profilePosition,
-        exploratoryAnalysis: buildEmotionInsightsView(expPl), guideStrip,
+        exploratoryAnalysis: buildEmotionInsightsView(expPl), guideStrip, specialtyBridge,
       }, () => { this.drawProfilePositionCharts(); this.drawScaleDimensionChart(); this.drawHistoryTrendChart(); });
     } catch (e) {
       if (ok()) this.setData({ loading: false, errorMessage: e.message || "结果暂时没能读取，请检查网络后再试一次。" });
@@ -475,6 +495,11 @@ Page({
     if (ps && ps.recommendedCardIds && ps.recommendedCardIds.length) return nav(`/pages/task-detail/index?card_ids=${encodeURIComponent(ps.recommendedCardIds.join(","))}&source=assessment`);
     const target = (this.data.result && this.data.result.target_url) || (this.data.profilePosition && this.data.profilePosition.target_url) || "";
     return target ? nav(target) : switchTabSafe("/pages/training/index");
+  },
+  openSpecialtyBridge() {
+    const bridge = this.data.specialtyBridge;
+    if (this.data.highRisk || !bridge || !bridge.url) return;
+    nav(bridge.url);
   },
   openEmergencyResources() { nav("/pages/emergency-resources/index", { fallbackRedirect: true, fallbackToast: "请直接联系身边可信赖的人或拨打官方热线" }); },
   backToAssessment() {

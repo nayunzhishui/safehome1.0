@@ -1,9 +1,7 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// 专项陪伴（DEF-03）：家长端首推旗舰《松动完美》4 周自助陪伴专题；
-// 高校/青年学生专项默认仅对 student 角色或主动展开“更多校园/学生专项”后可见，
-// 杜绝 35–45 岁家长误入恋爱/学生页，同时严格保留 A2 学生自助支持能力。
-const { getAuthUser } = require("../../../../utils/authGuard");
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 全员可见特异性专题大厅：单源读取 specialtyRegistry，平等呈现「养育与家庭专题」与「自我关怀与成长专题」。
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+const { FLAGSHIP_WEEKS, SPECIALTY_GROUPS } = require("../../../../utils/specialtyRegistry");
 
 function navigateSafe(url, { fallbackRedirect = false } = {}) {
   if (!url || typeof wx.navigateTo !== "function") return;
@@ -28,67 +26,28 @@ function navigateSafe(url, { fallbackRedirect = false } = {}) {
   });
 }
 
-const FLAGSHIP_WEEKS = [
-  { num: "01", workshop: "referee", title: "看见耳边裁判", note: "把一次具体疏漏与“我不够好”的自我攻击拆开" },
-  { num: "02", workshop: "pie", title: "拓宽价值篮子", note: "把自我价值从作业与考分里慢慢松开几格" },
-  { num: "03", workshop: "experiment", title: "留白微实验", note: "挑一件低后果小事，允许留一点小瑕疵" },
-  { num: "04", workshop: "up", title: "温和修复关系", note: "用三句话真诚修复替代深夜反复自责反刍" },
-];
-
-const STUDENT_PROGRAMS = [
-  {
-    id: "relationship_pilot_campus",
-    title: "关系探索试点（仅学生试点账号开放）",
-    badge: "学生试点",
-    fitFor: "面向受邀高校与青年学生账号：起点测评、互动绘画、变化曲线与阶段手记",
-    duration: "五阶段渐进探索，每一步均可随时暂停",
-    url: "/subpackages/pilot/pages/relationship-pilot/index",
-  },
-  {
-    id: "self_compassion_exam_anxiety",
-    title: "考试焦虑下的自我关怀书写",
-    badge: "学生专轨",
-    fitFor: "面向备考紧张、担心考砸后陷入自我苛责的在校学生",
-    duration: "共 3 节，每节 10–15 分钟",
-    url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_exam_anxiety",
-  },
-  {
-    id: "academic_pressure_sleep_health",
-    title: "学业压力与睡眠健康促进",
-    badge: "学生专轨",
-    fitFor: "面向学业节奏紧凑、睡前难放松的在校学生",
-    duration: "共 3 节，每节 10–15 分钟",
-    url: "/subpackages/tools/pages/program-detail/index?id=academic_pressure_sleep_health",
-  },
-  {
-    id: "self_compassion_relationship_growth",
-    title: "亲密关系中的自我成长书写",
-    badge: "学生专轨",
-    fitFor: "面向高校及青年学生在亲密关系中的自我探索与边界练习",
-    duration: "共 3 节，每节 10–15 分钟",
-    url: "/subpackages/tools/pages/program-detail/index?id=self_compassion_relationship_growth",
-  },
-];
+const PARENTING_GROUP = SPECIALTY_GROUPS.find((item) => item.id === "parenting") || SPECIALTY_GROUPS[0];
+const SELF_GROWTH_GROUP = SPECIALTY_GROUPS.find((item) => item.id === "self_growth") || SPECIALTY_GROUPS[1];
+const FLAGSHIP_ITEM = (PARENTING_GROUP && (PARENTING_GROUP.flagship || (PARENTING_GROUP.items && PARENTING_GROUP.items[0]))) || {};
 
 Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+    parentingGroup: PARENTING_GROUP,
+    selfGrowthGroup: SELF_GROWTH_GROUP,
+    flagship: FLAGSHIP_ITEM,
     flagshipWeeks: FLAGSHIP_WEEKS,
-    studentPrograms: STUDENT_PROGRAMS,
-    isStudent: false,
-    studentSectionOpen: false,
+    selfGrowthPrograms: (SELF_GROWTH_GROUP && SELF_GROWTH_GROUP.items) || [],
     boundaryNotice: "专项内容只用于日常自我观察与温和练习，不构成医学诊断、筛查或心理治疗方案。",
   },
 
   onLoad() {
     this.syncUiTheme();
-    this.syncRoleVisibility();
   },
 
   onShow() {
     this.syncUiTheme();
-    this.syncRoleVisibility();
   },
 
   syncUiTheme() {
@@ -99,49 +58,30 @@ Page({
     }
   },
 
-  syncRoleVisibility() {
-    const user = getAuthUser() || {};
-    const userId = String(user.id || "");
-    const isStudent = user.role === "student";
-    const accountChanged = this._lastUserId !== undefined && this._lastUserId !== userId;
-    this._lastUserId = userId;
-    const studentSectionOpen = isStudent
-      ? true
-      : (accountChanged ? false : this.data.studentSectionOpen);
-    this.setData({
-      isStudent,
-      studentSectionOpen,
-    });
-  },
-
   openPerfectionismTopic() {
-    navigateSafe("/pages/hot-topics/index?tab=topic");
+    navigateSafe(FLAGSHIP_ITEM.topicUrl);
   },
 
   openPerfectionismSelfCheck() {
-    navigateSafe("/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check");
+    navigateSafe(FLAGSHIP_ITEM.selfCheckUrl);
   },
 
   openPerfectionismWorkshop() {
-    navigateSafe("/pages/training-card/index?mode=perfectionism");
-  },
-
-  openCourses() {
-    navigateSafe("/subpackages/pilot/pages/course/index");
+    navigateSafe(FLAGSHIP_ITEM.workshopUrl);
   },
 
   openFlagshipWeek(event) {
     const workshop = String((event.currentTarget.dataset && event.currentTarget.dataset.workshop) || "referee");
-    navigateSafe(`/pages/training-card/index?mode=perfectionism&workshop=${encodeURIComponent(workshop)}`);
-  },
-
-  toggleStudentSection() {
-    this.setData({ studentSectionOpen: !this.data.studentSectionOpen });
+    navigateSafe(`${FLAGSHIP_ITEM.workshopUrl}&workshop=${encodeURIComponent(workshop)}`);
   },
 
   openDirection(event) {
     const url = (event.currentTarget.dataset && event.currentTarget.dataset.url) || "";
     if (url) navigateSafe(url);
+  },
+
+  openCourses() {
+    navigateSafe("/subpackages/pilot/pages/course/index");
   },
 
   openEmergencyGuide() {

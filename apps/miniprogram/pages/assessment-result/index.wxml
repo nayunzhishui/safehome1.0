@@ -296,6 +296,16 @@
       <button wx:if="{{(!riskSummary || riskSummary.riskLevel !== 'high') && (!profileSummary || profileSummary.canOpenRecommendedCards)}}" class="p3-btn p3-btn--primary" bindtap="openRecommendedCards">查看可练习任务</button>
     </view>
 
+    <view wx:if="{{!highRisk && specialtyBridge}}" class="journal-slip result-bridge" role="region" aria-label="延伸专题承接">
+      <view class="result-bridge__head">
+        <text class="journal-pill journal-pill--celadon result-bridge__pill">{{specialtyBridge.badge}}</text>
+        <text class="result-bridge__kicker">延伸专题承接</text>
+      </view>
+      <text class="result-bridge__title">{{specialtyBridge.title}}</text>
+      <text class="result-bridge__reason">{{specialtyBridge.reason}}</text>
+      <button class="p3-btn p3-btn--secondary" bindtap="openSpecialtyBridge">{{specialtyBridge.ctaLabel}}</button>
+    </view>
+
     <next-step-card wx:if="{{!highRisk && nextSteps.length}}" items="{{nextSteps}}" />
 
     <view class="result-footer">

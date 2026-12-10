@@ -112,8 +112,8 @@
       bind:action="retryHomeData"
     />
 
-    <view class="home-tools" role="navigation" aria-label="日常小工具">
-      <p3-section-header title="日常小工具" />
+    <view class="home-tools" role="navigation" aria-label="一般性日常工具">
+      <p3-section-header title="一般性日常工具" />
       <view class="home-tools__grid">
         <button
           wx:for="{{dailyTools}}"
@@ -128,10 +128,26 @@
           </view>
         </button>
       </view>
-      <view class="home-explore">
-        <text class="home-explore__text">逛专题工坊、知识卡或急话翻卡</text>
-        <button class="home-explore__btn" bindtap="openTrainingTab">去「练习」页</button>
-      </view>
+    </view>
+
+    <view class="home-specialty" role="navigation" aria-label="特异性专题">
+      <p3-section-header title="特异性专题" />
+      <button
+        wx:if="{{homeSpecialtyCard}}"
+        class="home-specialty-card"
+        aria-label="{{homeSpecialtyCard.title}}，{{homeSpecialtyCard.subtitle}}"
+        data-url="{{homeSpecialtyCard.url}}"
+        bindtap="openHomeSpecialty"
+      >
+        <view class="journal-action-plate home-specialty-card__plate">
+          <view class="journal-action-plate__copy home-specialty-card__copy">
+            <text class="home-specialty-card__kicker">{{homeSpecialtyCard.kicker}}</text>
+            <text class="home-specialty-card__title">{{homeSpecialtyCard.title}}</text>
+          </view>
+          <journal-stamp text="{{homeSpecialtyCard.stampText}}" size="sm" tone="{{homeSpecialtyCard.stampTone || 'celadon'}}" />
+        </view>
+      </button>
+      <button class="home-specialty__all" bindtap="openSpecialtyHall">查看全部特异性专题 ›</button>
     </view>
 
     <view class="home-footer">

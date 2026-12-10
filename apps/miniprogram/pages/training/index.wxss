@@ -21,14 +21,14 @@ page {
   padding: 20rpx var(--p3-page-x) 64rpx;
 }
 
-/* 顶部 2x2 双色水彩全圆角胶囊入口 */
-.training-tools {
+/* 第一层轻胶囊捷径（松动完美互动工坊 / 个人练习节奏） */
+.training-quick-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16rpx;
 }
 
-.training-tool-tile {
+.training-quick-tile {
   display: block;
   padding: 0;
   border-radius: var(--p3-radius-capsule);
@@ -36,25 +36,25 @@ page {
   box-shadow: none;
 }
 
-.training-tool-tile__inner {
+.training-quick-tile__inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12rpx;
+  gap: 10rpx;
   box-sizing: border-box;
   width: 100%;
-  min-height: 96rpx;
-  padding: 20rpx 28rpx;
+  min-height: 88rpx;
+  padding: 18rpx 22rpx;
 }
 
-.training-tool-tile__title {
+.training-quick-tile__title {
   flex: 1 0 0;
   min-width: 0;
   display: block;
   color: inherit;
   font-family: var(--p3-journal-serif);
-  font-size: 30rpx;
-  line-height: 44rpx;
+  font-size: 28rpx;
+  line-height: 42rpx;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -189,6 +189,12 @@ page {
   gap: var(--p3-stack);
 }
 
+.training-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p3-tight);
+}
+
 .training-timeline {
   display: flex;
   flex-direction: column;
@@ -248,6 +254,11 @@ page {
 .training-feature-card__art--lamp {
   width: 132rpx;
   height: 84rpx;
+}
+
+.training-feature-card__art--botanical {
+  width: 112rpx;
+  height: 92rpx;
 }
 
 .training-feature-card__art--specimen {

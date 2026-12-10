@@ -2,6 +2,7 @@ const { captureAuthSession, isCurrentAuthSession } = require("../../utils/authGu
 const { createSafeHomeApi } = require("../../services/api");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
+const { isHighRiskLevel, resolveSpecialtyBridge } = require("../../utils/specialtyRegistry");
 
 const api = createSafeHomeApi();
 const REC_KEY = "safehome:latestTrainingRecommendation";
@@ -26,7 +27,7 @@ Page({
     this._hidden = false;
     this.setData({ uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ feedback: null, trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "", riskSupportText: "", labelsText: "", nextAction: null, feedbackEvaluation: "", feedbackEvaluationSaving: false, isHighRisk: false, canShowTraining: false });
+      this.setData({ feedback: null, trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "", riskSupportText: "", labelsText: "", nextAction: null, feedbackEvaluation: "", feedbackEvaluationSaving: false, isHighRisk: false, canShowTraining: false, specialtyBridge: null });
       this.loadFeedback(this.data.diaryId);
     } else if (this.data.loading && this._readSession) this.loadFeedback(this.data.diaryId);
   },
@@ -36,7 +37,7 @@ Page({
     uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     diaryId: "", loading: true, errorMessage: "", feedback: null, isHighRisk: false, canShowTraining: true, missingDiaryId: false,
     nextAction: null, labelsText: "", patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "",
-    trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], riskSupportText: "", feedbackEvaluation: "", feedbackEvaluationSaving: false,
+    trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], riskSupportText: "", feedbackEvaluation: "", feedbackEvaluationSaving: false, specialtyBridge: null,
   },
   onLoad(options = {}) {
     this._consentDisposed = false;
@@ -57,7 +58,7 @@ Page({
       const cardRes = await api.listCards().catch(() => ({ items: [] }));
       if (!ok()) return;
       const cards = Array.isArray(cardRes.items) ? cardRes.items : [];
-      const isHighRisk = feedback.risk_level === "high" || (feedback.risk && feedback.risk.allow_recommended_training_cards === false);
+      const isHighRisk = Boolean(isHighRiskLevel(feedback.risk_level) || (feedback.risk && feedback.risk.allow_recommended_training_cards === false));
       const canShowTraining = !isHighRisk;
       const trainingRecommendation = canShowTraining && (feedback.training_recommendation_rules || []).length ? feedback.training_recommendation_rules[0] : null;
       const recommendedTrainings = this.buildRecommendedTrainings(trainingRecommendation, cards);
@@ -69,8 +70,21 @@ Page({
         this.saveLatestTrainingRecommendation(trainingRecommendation, recommendedTrainings);
       }
       const emotionOverview = this.buildEmotionOverview(feedback, isHighRisk);
+      const bridgeScene = [
+        emotionOverview && emotionOverview.scene ? emotionOverview.scene : "",
+        emotionOverview && emotionOverview.mainEmotion && emotionOverview.mainEmotion !== "这次记录中的感受"
+          ? emotionOverview.mainEmotion
+          : "",
+      ].filter(Boolean).join(" ");
+      const specialtyBridge = isHighRisk
+        ? null
+        : resolveSpecialtyBridge({
+            source: "diary",
+            scene: bridgeScene,
+            riskLevel: (feedback && feedback.risk_level) || "low",
+          });
       this.setData({
-        feedback, isHighRisk, canShowTraining,
+        feedback, isHighRisk, canShowTraining, specialtyBridge,
         labelsText: (feedback.labels || feedback.tags || []).join("、"),
         patternCards: this.buildPatternCards(feedback),
         emotionOverview, emotionBadgeText: badgeOf(emotionOverview, isHighRisk),
@@ -160,6 +174,11 @@ Page({
   openSupervision() {
     const id = String(this.data.diaryId || "");
     nav(`/subpackages/staff/pages/supervision/index${id ? `?diary_id=${encodeURIComponent(id)}` : ""}`);
+  },
+  openSpecialtyBridge() {
+    const bridge = this.data.specialtyBridge;
+    if (this.data.isHighRisk || !bridge || !bridge.url) return;
+    nav(bridge.url);
   },
   openEmergencyGuide() { nav("/pages/emergency-guide/index", true); },
 });

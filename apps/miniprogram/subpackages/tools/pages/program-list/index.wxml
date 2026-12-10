@@ -7,18 +7,18 @@
     <text class="p3-serif-title" role="heading" aria-level="1">专项陪伴</text>
   </view>
 
-  <!-- 家长 2C 首推旗舰专题：《松动完美》4 周自助陪伴专题 -->
-  <view class="hall-section" aria-label="家长旗舰专题">
-    <p3-section-header title="家长首推：4 周自助陪伴专题" />
+  <!-- 分区一：养育与家庭专题（旗舰《松动完美》4 周自助陪伴专题） -->
+  <view class="hall-section" aria-label="{{parentingGroup.title}}">
+    <p3-section-header title="{{parentingGroup.title}}" />
     <view class="journal-slip hall-flagship">
       <view class="hall-flagship__cover">
         <image wx:if="{{!isMinimalTheme}}" class="hall-flagship__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
         <view class="hall-flagship__top">
           <view class="hall-flagship__copy">
-            <text class="hall-flagship__kicker">适合高投入易自责家长的 4 周专题</text>
-            <text class="hall-flagship__title" role="heading" aria-level="2">《松动完美》4 周自助陪伴专题</text>
+            <text class="hall-flagship__kicker">{{flagship.kicker}}</text>
+            <text class="hall-flagship__title" role="heading" aria-level="2">{{flagship.title}}</text>
           </view>
-          <journal-stamp text="4周专题" size="sm" tone="celadon" />
+          <journal-stamp text="{{flagship.stampText}}" size="sm" tone="celadon" />
         </view>
       </view>
 
@@ -49,60 +49,23 @@
     </view>
   </view>
 
-  <!-- 主题音视频短课：严守未开售未定价静默锁，无价格或下单提示 -->
-  <view class="hall-section" aria-label="主题音视频短课">
-    <p3-section-header title="主题音视频短课" />
-    <view class="journal-slip hall-list" role="list" aria-label="主题短课入口">
+  <!-- 分区二：自我关怀与成长专题（全员可见，4 个并行专题平等展示） -->
+  <view class="hall-section" aria-label="{{selfGrowthGroup.title}}">
+    <p3-section-header title="{{selfGrowthGroup.title}}" />
+    <view class="journal-slip hall-list" role="list" aria-label="自我关怀与成长专题列表">
       <button
-        class="hall-row"
-        role="listitem"
-        aria-label="进入主题音视频短课，按主题慢读并搭配日常练习卡"
-        bindtap="openCourses"
-      >
-        <view class="hall-row__copy">
-          <view class="hall-row__head">
-            <text class="hall-row__title">主题音视频短课</text>
-            <text class="hall-badge hall-badge--celadon">自助学习</text>
-          </view>
-          <text class="hall-row__fit">围绕情绪降温、温和沟通与边界修复，每节附配套练习微卡</text>
-        </view>
-        <p3-icon name="chevron-right" size="18" tone="muted" />
-      </button>
-    </view>
-  </view>
-
-  <!-- 校园/学生专项：仅 student 账号默认展开，普通家长默认折叠收起，避免误入 -->
-  <view class="hall-section" aria-label="更多校园与学生专项">
-    <button
-      wx:if="{{!isStudent}}"
-      class="journal-slip hall-fold"
-      aria-expanded="{{studentSectionOpen}}"
-      bindtap="toggleStudentSection"
-    >
-      <view class="hall-fold__copy">
-        <text class="hall-fold__title">更多校园 / 学生专项</text>
-        <text class="hall-fold__hint">面向在校学生与青年的自我关怀书写（家长日常无需进入）</text>
-      </view>
-      <view class="hall-fold__chevron {{studentSectionOpen ? 'hall-fold__chevron--open' : ''}}" aria-hidden="true">
-        <p3-icon name="chevron-down" size="24" tone="muted" />
-      </view>
-    </button>
-    <p3-section-header wx:else title="校园 / 学生自助专项" />
-
-    <view wx:if="{{isStudent || studentSectionOpen}}" class="journal-slip hall-list" role="list" aria-label="校园与学生专项列表">
-      <button
-        wx:for="{{studentPrograms}}"
+        wx:for="{{selfGrowthPrograms}}"
         wx:key="id"
         class="hall-row {{index > 0 ? 'hall-row--divided' : ''}}"
         role="listitem"
         data-url="{{item.url}}"
-        aria-label="进入{{item.title}}，学生专轨，{{item.fitFor}}，{{item.duration}}"
+        aria-label="进入{{item.title}}，{{item.badge}}，{{item.fitFor}}，{{item.duration}}"
         bindtap="openDirection"
       >
         <view class="hall-row__copy">
           <view class="hall-row__head">
             <text class="hall-row__title">{{item.title}}</text>
-            <text class="hall-badge hall-badge--warm">{{item.badge || '学生专轨'}}</text>
+            <text class="journal-pill {{item.badgeTone === 'warm' ? 'journal-pill--clay' : 'journal-pill--celadon'}} hall-row__pill">{{item.badge}}</text>
           </view>
           <text class="hall-row__fit">{{item.fitFor}}</text>
           <text class="hall-row__meta">{{item.duration}}</text>
@@ -110,6 +73,10 @@
         <p3-icon name="chevron-right" size="18" tone="muted" />
       </button>
     </view>
+  </view>
+
+  <view class="hall-quiet-nav">
+    <button class="p3-link hall-courses-link" bindtap="openCourses">前往主题音视频短课 ›</button>
   </view>
 
   <view class="journal-slip hall-boundary-slip" aria-label="使用边界">

@@ -441,48 +441,68 @@ page {
   white-space: nowrap;
 }
 
-.home-explore {
+.home-specialty {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12rpx;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.home-specialty-card {
+  display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 96rpx;
-  padding: 6rpx 14rpx 6rpx 32rpx;
-  border: 1rpx solid var(--p3-journal-celadon-border);
-  border-radius: var(--p3-radius-capsule);
-  background: var(--p3-journal-celadon-card);
-}
-
-.home-explore__text {
-  flex: 1 0 0;
-  min-width: 0;
-  color: var(--p3-journal-celadon-ink);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.home-explore__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: auto;
-  min-height: 88rpx;
+  min-height: 140rpx;
   margin: 0;
-  padding: 0 24rpx;
+  padding: 0;
   border: none;
-  border-radius: var(--p3-radius-capsule);
+  border-radius: var(--p3-radius-sheet);
   background: transparent;
+  text-align: left;
+  font-weight: 400;
+}
+
+.home-specialty-card__plate {
+  box-shadow: var(--p3-shadow-soft);
+}
+
+.home-specialty-card__copy {
+  gap: 6rpx;
+}
+
+.home-specialty-card__kicker {
+  display: block;
   color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
+  line-height: 38rpx;
   font-weight: 500;
-  white-space: nowrap;
+}
+
+.home-specialty-card__title {
+  display: block;
+  color: var(--p3-ink);
+  font-family: var(--p3-journal-serif);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.home-specialty__all {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  border: none;
+  border-radius: var(--p3-radius-control);
+  background: transparent;
+  color: var(--p3-primary);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  text-align: left;
 }
 
 .home-footer {

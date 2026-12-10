@@ -98,5 +98,11 @@ page { background-color: var(--p3-journal-paper); }
 .result-recommend__role { flex: 0 0 auto; padding: 4rpx 14rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-celadon-card); border: none; color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; font-weight: 500; }
 .result-recommend__title { flex: 1 0 0; min-width: 0; color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 30rpx; line-height: 44rpx; font-weight: 500; }
 .result-footer { display: flex; flex-direction: column; gap: 18rpx; }
+.result-bridge { gap: 14rpx; padding: 28rpx 32rpx; }
+.result-bridge__head { display: flex; align-items: center; gap: 12rpx; flex-wrap: wrap; }
+.result-bridge__pill { border: none; }
+.result-bridge__kicker { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 38rpx; font-weight: 500; }
+.result-bridge__title { display: block; color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 32rpx; line-height: 46rpx; font-weight: 500; }
+.result-bridge__reason { display: block; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 42rpx; }
 .result-footer__text { display: block; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 42rpx; }
 .result-missing { display: flex; flex-direction: column; }

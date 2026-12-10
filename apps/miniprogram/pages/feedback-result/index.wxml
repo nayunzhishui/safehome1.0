@@ -73,6 +73,16 @@
       </view>
     </block>
 
+    <view wx:if="{{!isHighRisk && specialtyBridge}}" class="journal-slip feedback-bridge" role="region" aria-label="延伸专题承接">
+      <view class="feedback-bridge__head">
+        <text class="journal-pill journal-pill--celadon feedback-bridge__pill">{{specialtyBridge.badge}}</text>
+        <text class="feedback-bridge__kicker">延伸专题承接</text>
+      </view>
+      <text class="feedback-bridge__title">{{specialtyBridge.title}}</text>
+      <text class="feedback-bridge__reason">{{specialtyBridge.reason}}</text>
+      <button class="p3-btn p3-btn--secondary" bindtap="openSpecialtyBridge">{{specialtyBridge.ctaLabel}}</button>
+    </view>
+
     <view wx:if="{{!isHighRisk}}" class="p3-group feedback-group" aria-label="也可以选择">
       <button
         wx:for="{{alternativeTrainings}}"

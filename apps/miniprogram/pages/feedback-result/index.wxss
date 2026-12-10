@@ -34,3 +34,9 @@ page { background-color: var(--p3-journal-paper); }
 .feedback-today__reason { display: block; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
 .feedback-today__title { display: block; color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 36rpx; line-height: 50rpx; font-weight: 500; }
 .feedback-row { display: block; width: 100%; min-height: 88rpx; text-align: left; }
+.feedback-bridge { gap: 14rpx; padding: 28rpx 32rpx; }
+.feedback-bridge__head { display: flex; align-items: center; gap: 12rpx; flex-wrap: wrap; }
+.feedback-bridge__pill { border: none; }
+.feedback-bridge__kicker { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 38rpx; font-weight: 500; }
+.feedback-bridge__title { display: block; color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 32rpx; line-height: 46rpx; font-weight: 500; }
+.feedback-bridge__reason { display: block; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 42rpx; }
