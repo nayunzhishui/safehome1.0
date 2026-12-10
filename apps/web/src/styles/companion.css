@@ -18266,3 +18266,360 @@ h2.cp-card-title {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Stage 13 · W13-08 情绪温度计（0–10 丝带与撤回）+ 记一件事（双模式与 T-01）+ 窄屏顶栏溢出修复
+   ========================================================================== */
+
+.cp-thermo-capture-card,
+.cp-diary-response-sheet {
+  position: relative;
+  overflow: clip;
+}
+
+.cp-thermo-title-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.cp-thermo-underline {
+  width: 108px;
+  height: 9px;
+  margin-top: -2px;
+}
+
+.cp-thermo-feel-word {
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary-deep);
+}
+
+.cp-thermo-score-badge {
+  transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+}
+
+.cp-thermo-score-num {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 28px;
+  line-height: 1;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-thermo-scale-grid-11 {
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.cp-temp-tile {
+  position: relative;
+  overflow: hidden;
+}
+
+.cp-temp-tile.is-zero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1;
+}
+
+.cp-temp-tile-sub {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: var(--cp-fw-medium);
+  opacity: 0.88;
+}
+
+.cp-thermo-sound-toggle.is-on {
+  background: var(--cp-mist);
+  border-color: var(--cp-mist-line);
+  color: var(--cp-primary-deep);
+}
+
+.cp-thermo-curve-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cp-thermo-range-seg {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+}
+
+.cp-thermo-range-btn {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+.cp-thermo-range-btn.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.cp-thermo-range-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--cp-surface);
+  box-shadow: var(--cp-shadow-soft);
+  z-index: -1;
+}
+
+.cp-thermo-range-label {
+  position: relative;
+  z-index: 1;
+}
+
+.cp-thermo-timeline {
+  display: grid;
+  gap: 0;
+}
+
+.cp-thermo-timeline-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  transition: background-color 0.16s ease;
+}
+
+.cp-thermo-timeline-row.is-selected {
+  background: var(--cp-teal-soft);
+}
+
+.cp-thermo-timeline-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--cp-ink);
+}
+
+.cp-thermo-timeline-select:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.cp-thermo-timeline-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cp-thermo-timeline-ops {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding-top: 2px;
+}
+
+.cp-thermo-del-btn {
+  min-height: 44px;
+  padding: 0 6px;
+}
+
+.cp-thermo-del-confirm {
+  background: var(--cp-danger-bg);
+  border: 1px solid var(--cp-danger-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.cp-thermo-anchor-actions {
+  flex-wrap: wrap;
+}
+
+.cp-diary-form-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cp-diary-form-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.cp-diary-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cp-diary-mode-seg {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cp-diary-step-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-line);
+  min-width: 0;
+}
+
+.cp-diary-step-kicker {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+  letter-spacing: 0.04em;
+}
+
+.cp-diary-privacy-hint {
+  font-size: 12.5px;
+  color: var(--cp-muted);
+  line-height: 1.5;
+}
+
+.cp-diary-filter-pill--motion {
+  position: relative;
+  overflow: hidden;
+  z-index: 0;
+  isolation: isolate;
+}
+
+.cp-diary-filter-pill--motion.is-active {
+  background: transparent;
+}
+
+.cp-diary-filter-pill-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--cp-teal-soft);
+  z-index: -1;
+}
+
+.cp-diary-filter-pill-label {
+  position: relative;
+  z-index: 1;
+}
+
+.cp-diary-empty-box {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--cp-surface-soft);
+  border: 1px dashed var(--cp-border-strong);
+}
+
+.cp-diary-empty-sample {
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  color: var(--cp-ink-soft);
+  line-height: 1.6;
+}
+
+.cp-diary-edit-score-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .cp-thermo-scale-grid-11 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .cp-thermo-timeline-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .cp-thermo-timeline-select {
+    width: 100%;
+  }
+
+  .cp-thermo-timeline-ops {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 0;
+  }
+
+  .cp-diary-head-right {
+    width: 100%;
+  }
+
+  .cp-diary-mode-seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .cp-diary-step-card {
+    padding: 14px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .cp-topbar {
+    padding: 10px 12px 12px;
+  }
+
+  .cp-topbar .cp-topbar-brand-row.cp-topbar-mobile-only {
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cp-topbar-brand {
+    font-size: 15.5px;
+    gap: 4px;
+  }
+
+  .cp-topbar-mobile-pills {
+    gap: 4px;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .cp-topbar-pill {
+    padding: 0 8px;
+    font-size: 12px;
+    min-height: 44px;
+  }
+
+  .cp-topbar-user-compact {
+    padding: 0 8px;
+    max-width: 62px;
+    font-size: 12px;
+    min-height: 44px;
+  }
+
+  .cp-topbar-mobile-pills .cp-inbox-btn {
+    min-width: 40px;
+    width: 40px;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-thermo-score-badge,
+  .cp-thermo-timeline-row {
+    transition: none;
+  }
+}

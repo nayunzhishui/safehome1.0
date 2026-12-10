@@ -1,7 +1,10 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-// 心安处记一件事（/companion/diary）：低阻力记录 + 温度计参数预填 + 手账信笺体写后回应 +
-// 历史场景筛选与本人记录内联编辑/二步确认删除闭环（对接 PATCH/DELETE /api/diaries/<id>）。
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 心安处记一件事（/companion/diary · Stage 13 W13-08）：
+// 「随手写 ↔ 按六步拆开」双模式（同步小程序 diary-form 与 T-01 六格法）+ Stage 11 T-01 90 秒写作示范内嵌导览 +
+// 统一 0–10 色阶与 >=8 分写中降温护栏 + 本地时区时间修复 + 隐私脱敏提醒 + ?goal_id / ?intensity / ?emotion / ?mode 透传 +
+// 手账信笺体写后回信（含非高危青瓷释压微粒与 resolveContentRoute 延伸阅读）+ 历史场景 layoutId 筛选与全字段内联编辑/二步删除。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import { useResilientDraft } from "../../hooks/useResilientDraft";
 import {
@@ -38,18 +41,33 @@ import {
   type SelectedEmotionItem,
   type TrainingCardItem,
 } from "../../services/domains/parentCompanionApi";
+import {
+  listScaleExplainers,
+  type ScaleExplainerItem,
+} from "../../services/domains/assessmentCenterApi";
+import {
+  requestWritingFeedback,
+  resolveContentRoute,
+  type WritingFeedbackResponse,
+} from "../../services/domains/contentLibraryApi";
 import { CompanionShell, triggerQuickCardModal } from "../../components/CompanionShell";
+import {
+  GentleReleaseParticles,
+  InkBrushUnderline,
+  spawnWatercolorRipple,
+} from "../../components/CompanionMotionFx";
+import { ScaleExplainerPreGuide } from "../../components/ScaleExplainerPreGuide";
 import {
   extractBorrowableQuote,
   JournalQuoteBlock,
   WritingFeedbackPanel,
 } from "../../components/topic/WritingFeedbackPanel";
-import {
-  requestWritingFeedback,
-  type WritingFeedbackResponse,
-} from "../../services/domains/contentLibraryApi";
+
+type DiaryEntryMode = "free" | "six_step";
 
 interface DiaryDraftValues {
+  entryMode: DiaryEntryMode;
+  goalId: string;
   selectedScene: string;
   customScene: string;
   eventDescription: string;
@@ -63,6 +81,7 @@ interface DiaryDraftValues {
   bodySensationNote: string;
   automaticThought: string;
   behavior: string;
+  reframeWish: string;
   childReaction: string;
   shortTermResult: string;
   longTermImpact: string;
@@ -75,9 +94,13 @@ interface DiaryEditDraft {
   parentEmotions: SelectedEmotionItem[];
   parentIntensity: number;
   bodySensation: string;
+  automaticThought: string;
+  behavior: string;
 }
 
 const INITIAL_DRAFT: DiaryDraftValues = {
+  entryMode: "free",
+  goalId: "",
   selectedScene: "",
   customScene: "",
   eventDescription: "",
@@ -91,6 +114,7 @@ const INITIAL_DRAFT: DiaryDraftValues = {
   bodySensationNote: "",
   automaticThought: "",
   behavior: "",
+  reframeWish: "",
   childReaction: "",
   shortTermResult: "",
   longTermImpact: "",
@@ -99,6 +123,27 @@ const INITIAL_DRAFT: DiaryDraftValues = {
 
 const HISTORY_PAGE_SIZE = 6;
 const HISTORY_FETCH_LIMIT = 50;
+
+const DIARY_SCORE_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+const DIARY_SCORE_FEEL_LABELS: readonly string[] = [
+  "平静松弛",
+  "很平稳",
+  "较放松",
+  "轻微波动",
+  "有点在意",
+  "开始绷紧",
+  "有些拉紧",
+  "明显着急",
+  "接近过载",
+  "非常紧绷",
+  "快撑不住了",
+];
+
+const ENTRY_MODES: readonly { key: DiaryEntryMode; label: string; hint: string }[] = [
+  { key: "free", label: "随手写", hint: "30 秒轻手账，几句话记清当下" },
+  { key: "six_step", label: "按六步拆开", hint: "顺着情绪、念头、身体与回应一步步理清" },
+];
 
 const QUICK_PARENT_EMOTIONS = [
   "着急",
@@ -137,6 +182,13 @@ const QUICK_BODY_SENSATIONS = [
   "胃里不舒服",
 ] as const;
 
+function intensityZoneClass(level: number): string {
+  if (level <= 3) return "cp-temp-tile--calm";
+  if (level <= 5) return "cp-temp-tile--mild";
+  if (level <= 7) return "cp-temp-tile--tense";
+  return "cp-temp-tile--high";
+}
+
 function cleanCustomWord(raw: string): string {
   return Array.from(raw.replace(/[、（）()：:\s]/g, ""))
     .slice(0, CUSTOM_EMOTION_MAX_LENGTH)
@@ -170,7 +222,25 @@ function toggleBodyList(current: string[], word: string): string[] {
 function formatHistoryDateTime(iso?: string | null): string {
   const raw = String(iso || "").trim();
   if (!raw) return "";
+  const parsed = new Date(raw);
+  if (Number.isFinite(parsed.getTime())) {
+    const mm = String(parsed.getMonth() + 1).padStart(2, "0");
+    const dd = String(parsed.getDate()).padStart(2, "0");
+    const hh = String(parsed.getHours()).padStart(2, "0");
+    const mi = String(parsed.getMinutes()).padStart(2, "0");
+    return `${mm}-${dd} ${hh}:${mi}`;
+  }
   return raw.slice(5, 16).replace("T", " ");
+}
+
+function resolveNextStepHref(item: ContentNextStepItem): string {
+  const rawId = String(item.target_id || item.id || "").trim();
+  if (!rawId) return "/companion/library";
+  if (rawId.includes(":")) {
+    return resolveContentRoute(rawId);
+  }
+  const typePrefix = String(item.type || "article").trim();
+  return resolveContentRoute(`${typePrefix}:${rawId}`);
 }
 
 function buildContextualMatchReason(
@@ -212,6 +282,9 @@ export function CompanionDiaryPage() {
 
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [releaseSeq, setReleaseSeq] = useState(0);
+
+  const [diaryTutorial, setDiaryTutorial] = useState<ScaleExplainerItem | null>(null);
 
   const [activeDiary, setActiveDiary] = useState<DiaryRecord | null>(null);
   const [feedback, setFeedback] = useState<FeedbackResult | null>(null);
@@ -247,11 +320,27 @@ export function CompanionDiaryPage() {
   const feedbackReqSeqRef = useRef(0);
   const appliedCarrySearchRef = useRef("");
   const eventTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const responseSheetRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+    };
+  }, []);
+
+  // Load Stage 11 T-01 90s diary writing demonstration explainer (optional progressive enhancement)
+  useEffect(() => {
+    let alive = true;
+    listScaleExplainers()
+      .then((res) => {
+        if (!alive) return;
+        const t01 = (res.explainers || []).find((item) => item.id === "T-01") || null;
+        setDiaryTutorial(t01);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
     };
   }, []);
 
@@ -268,28 +357,36 @@ export function CompanionDiaryPage() {
           v.customScene.trim() ||
           v.selectedScene ||
           v.parentEmotions.length > 0 ||
-          v.bodySensations.length > 0,
+          v.bodySensations.length > 0 ||
+          v.automaticThought.trim() ||
+          v.behavior.trim(),
       ),
   });
 
-  // Prefill intensity and emotion cleanly when arriving from Thermometer receipt (?intensity=<1-10>&emotion=<label>)
+  // Prefill intensity (0-10), emotion, entry mode (?mode=six_step), and goal (?goal_id=) from URL params
   useEffect(() => {
     const rawSearch = location.search || "";
     if (!rawSearch || appliedCarrySearchRef.current === rawSearch) return;
     const sp = new URLSearchParams(rawSearch);
     const rawIntensity = sp.get("intensity");
     const rawEmotion = cleanCustomWord(sp.get("emotion") || "");
+    const rawMode = (sp.get("mode") || "").trim();
+    const rawGoalId = (sp.get("goal_id") || "").trim();
 
-    const parsedIntensity = rawIntensity !== null ? Number(rawIntensity) : Number.NaN;
+    const parsedIntensity =
+      rawIntensity !== null && rawIntensity.trim() !== "" ? Number(rawIntensity) : Number.NaN;
     const hasValidIntensity =
-      Number.isFinite(parsedIntensity) && parsedIntensity >= 1 && parsedIntensity <= 10;
+      Number.isFinite(parsedIntensity) && parsedIntensity >= 0 && parsedIntensity <= 10;
     const clampedIntensity = hasValidIntensity ? Math.round(parsedIntensity) : null;
+    const hasSixStep = rawMode === "six_step";
 
-    if (clampedIntensity === null && !rawEmotion) return;
+    if (clampedIntensity === null && !rawEmotion && !hasSixStep && !rawGoalId) return;
     appliedCarrySearchRef.current = rawSearch;
 
     setForm((prev) => {
       const next = { ...prev };
+      if (hasSixStep) next.entryMode = "six_step";
+      if (rawGoalId) next.goalId = rawGoalId;
       if (clampedIntensity !== null) {
         next.parentIntensity = clampedIntensity;
         next.parentIntensitySet = true;
@@ -303,7 +400,10 @@ export function CompanionDiaryPage() {
           if (kept.length < EMOTION_MAX_SELECTED) {
             next.parentEmotions = [{ word: rawEmotion, custom: false }, ...kept];
           } else {
-            next.parentEmotions = [{ word: rawEmotion, custom: false }, ...kept.slice(0, EMOTION_MAX_SELECTED - 1)];
+            next.parentEmotions = [
+              { word: rawEmotion, custom: false },
+              ...kept.slice(0, EMOTION_MAX_SELECTED - 1),
+            ];
           }
         }
       }
@@ -313,7 +413,9 @@ export function CompanionDiaryPage() {
     const summaryParts: string[] = [];
     if (rawEmotion) summaryParts.push(`感受「${rawEmotion}」`);
     if (clampedIntensity !== null) summaryParts.push(`紧绷度 ${clampedIntensity}/10`);
-    setPrefillNotice(`已从情绪温度计为你带入${summaryParts.join("、")}，接着写下刚才那一幕就好。`);
+    if (summaryParts.length > 0) {
+      setPrefillNotice(`已从情绪温度计为你带入${summaryParts.join("、")}，接着写下刚才那一幕就好。`);
+    }
   }, [location.search]);
 
   // Reset per-account view state when user switches / logs out
@@ -505,7 +607,11 @@ export function CompanionDiaryPage() {
   };
 
   const submitDiaryCore = async (bypassQuality = false) => {
-    const scene = (form.customScene.trim() || form.selectedScene).trim();
+    const scene = (
+      form.customScene.trim() ||
+      form.selectedScene ||
+      (form.entryMode === "six_step" ? "养育日常" : "")
+    ).trim();
     const eventDescription = form.eventDescription.trim();
 
     if (!scene) {
@@ -521,7 +627,7 @@ export function CompanionDiaryPage() {
       return;
     }
     if (!form.parentIntensitySet) {
-      setFormError("请在情绪强度条上选一下当时主要情绪有多强（1–10）。");
+      setFormError("请在情绪强度格里选一下当时有多紧绷（0–10）。");
       return;
     }
     if (submitting) return;
@@ -531,12 +637,18 @@ export function CompanionDiaryPage() {
     setFormError("");
 
     try {
-      const combinedForRule = [eventDescription, form.automaticThought.trim()].filter(Boolean).join(" ");
+      const combinedForRule = [
+        eventDescription,
+        form.automaticThought.trim(),
+        form.behavior.trim(),
+      ]
+        .filter(Boolean)
+        .join(" ");
       const wfRes = await requestWritingFeedback({
         text: combinedForRule,
         scene,
         mood_score: form.parentIntensity,
-        context: { source: "diary" },
+        context: { source: form.entryMode === "six_step" ? "diary_six_step" : "diary" },
       });
       if (!mountedRef.current) return;
       setWritingFeedback(wfRes);
@@ -549,6 +661,7 @@ export function CompanionDiaryPage() {
       setWritingQualityGate(false);
 
       const rawText = [
+        form.reframeWish.trim() ? `重来想换的一句：${form.reframeWish.trim()}` : "",
         form.childReaction.trim() ? `孩子反应：${form.childReaction.trim()}` : "",
         form.shortTermResult.trim() ? `短期结果：${form.shortTermResult.trim()}` : "",
         form.longTermImpact.trim() ? `长期影响：${form.longTermImpact.trim()}` : "",
@@ -557,12 +670,14 @@ export function CompanionDiaryPage() {
         .join("\n");
 
       const childEmotionText = composeEmotionString(form.childEmotions);
+      const savedIntensity = form.parentIntensity;
 
       const created = await createDiary({
+        goal_id: form.goalId || undefined,
         scene,
         event_description: eventDescription,
         parent_emotion: composeEmotionString(form.parentEmotions),
-        parent_emotion_intensity: form.parentIntensity,
+        parent_emotion_intensity: savedIntensity,
         child_emotion: childEmotionText || undefined,
         child_emotion_intensity:
           childEmotionText && form.childIntensitySet ? form.childIntensity : undefined,
@@ -575,8 +690,9 @@ export function CompanionDiaryPage() {
       });
 
       if (!mountedRef.current) return;
+      const keepMode = form.entryMode;
       draft.clear();
-      setForm(INITIAL_DRAFT);
+      setForm({ ...INITIAL_DRAFT, entryMode: keepMode });
       setPrefillNotice("");
       setShowFullEmotionLexicon(false);
       setShowFullChildEmotionLexicon(false);
@@ -593,6 +709,9 @@ export function CompanionDiaryPage() {
         return;
       }
 
+      if (savedIntensity < 8 && !wfRes.crisis_intercept) {
+        setReleaseSeq((seq) => seq + 1);
+      }
       await loadFeedbackForDiary(created);
     } catch (err: unknown) {
       if (!mountedRef.current) return;
@@ -651,11 +770,13 @@ export function CompanionDiaryPage() {
       parentEmotions: parseStoredEmotions(item.parent_emotion),
       parentIntensity:
         typeof item.parent_emotion_intensity === "number" &&
-        item.parent_emotion_intensity >= 1 &&
+        item.parent_emotion_intensity >= 0 &&
         item.parent_emotion_intensity <= 10
           ? item.parent_emotion_intensity
           : 5,
       bodySensation: item.body_sensation || "",
+      automaticThought: item.automatic_thought || "",
+      behavior: item.behavior || "",
     });
   };
 
@@ -700,6 +821,8 @@ export function CompanionDiaryPage() {
         parent_emotion: parentEmotion,
         parent_emotion_intensity: editDraft.parentIntensity,
         body_sensation: editDraft.bodySensation.trim(),
+        automatic_thought: editDraft.automaticThought.trim(),
+        behavior: editDraft.behavior.trim(),
       });
       if (!mountedRef.current) return;
       setHistory((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
@@ -765,6 +888,8 @@ export function CompanionDiaryPage() {
       feedback?.risk_level === "high" ||
       writingFeedback?.crisis_intercept,
   );
+  const highTensionActive = form.parentIntensitySet && form.parentIntensity >= 8;
+  const quietSafetyMode = highRiskActive || highTensionActive;
 
   const recommendedRule = !highRiskActive
     ? feedback?.training_recommendation_rules?.[0] || null
@@ -836,10 +961,546 @@ export function CompanionDiaryPage() {
     return extractBorrowableQuote(raw);
   }, [feedback?.alternative_response]);
 
+  const activeModeMeta = ENTRY_MODES.find((m) => m.key === form.entryMode) || ENTRY_MODES[0];
+
+  const renderParentIntensityPicker = (labelText: string) => (
+    <div className="cp-field">
+      <div className="cp-row-between">
+        <span className="cp-label">{labelText}</span>
+        <span className="cp-help cp-tabular-nums">
+          {form.parentIntensitySet
+            ? `${form.parentIntensity} / 10（${DIARY_SCORE_FEEL_LABELS[form.parentIntensity] || "平稳"}）`
+            : "点选一个数字（0 为平静）"}
+        </span>
+      </div>
+      <div className="cp-thermo-scale-grid cp-thermo-scale-grid-11" role="group" aria-label="选择主要情绪紧绷度 0 到 10">
+        {DIARY_SCORE_LEVELS.map((lv) => {
+          const isActive = form.parentIntensitySet && form.parentIntensity === lv;
+          return (
+            <button
+              key={`pi-${lv}`}
+              type="button"
+              className={`cp-temp-tile ${intensityZoneClass(lv)}${isActive ? " is-active" : ""}${lv === 0 ? " is-zero" : ""}`}
+              aria-pressed={isActive}
+              aria-label={`${lv} 分，${DIARY_SCORE_FEEL_LABELS[lv]}`}
+              onClick={(event) => {
+                setForm((prev) => ({ ...prev, parentIntensity: lv, parentIntensitySet: true }));
+                if (!quietSafetyMode && lv < 8) {
+                  spawnWatercolorRipple(event, lv >= 6 ? "warm" : "celadon");
+                }
+              }}
+            >
+              <span>{lv}</span>
+              {lv === 0 ? <em className="cp-temp-tile-sub">平静</em> : null}
+            </button>
+          );
+        })}
+      </div>
+      <div className="cp-thermo-scale-legend cp-help">
+        <span>0 平静</span>
+        <span>1–3 较松弛</span>
+        <span>4–7 明显拉紧</span>
+        <span>8–10 先稳再写</span>
+      </div>
+
+      {highTensionActive ? (
+        <div className="cp-banner cp-banner-warn" role="status">
+          <p className="cp-copy-soft">
+            此刻紧绷度已到 {form.parentIntensity} 分。先不急着分析或写长段复盘，可以先用 3 秒急救缓一缓呼吸，落回 6 分以下再回来写；如觉得很难独自承受，随时可联系官方求助热线。
+          </p>
+          <div className="cp-row">
+            <button
+              type="button"
+              className="cp-btn cp-btn-warm cp-btn-sm"
+              onClick={() => triggerQuickCardModal({ group: "heat" })}
+            >
+              先做 3 秒急救降温
+            </button>
+            <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm">
+              紧急求助（12356 / 120 / 110 / 12338）
+            </AppLink>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const renderParentEmotionSection = (labelText: string) => (
+    <div className="cp-field">
+      <div className="cp-row-between">
+        <span className="cp-label">
+          {labelText}（最多选 {EMOTION_MAX_SELECTED} 个）
+        </span>
+        <span className="cp-help cp-tabular-nums">
+          已选 {form.parentEmotions.length} / {EMOTION_MAX_SELECTED}
+        </span>
+      </div>
+
+      <div className="cp-pills">
+        {QUICK_PARENT_EMOTIONS.map((word) => {
+          const order =
+            form.parentEmotions.findIndex((item) => !item.custom && item.word === word) + 1;
+          return (
+            <button
+              key={word}
+              type="button"
+              className={`cp-chip${order > 0 ? " is-selected" : ""}`}
+              aria-pressed={order > 0}
+              onClick={() => handleToggleParentEmotion(word)}
+            >
+              {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
+              <span>{word}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={`cp-chip${
+            form.parentEmotions.some((item) => item.word === BODY_UNCLEAR_WORD)
+              ? " is-selected"
+              : ""
+          }`}
+          aria-pressed={form.parentEmotions.some((item) => item.word === BODY_UNCLEAR_WORD)}
+          onClick={() => handleToggleParentEmotion(BODY_UNCLEAR_WORD)}
+        >
+          {BODY_UNCLEAR_WORD}
+        </button>
+      </div>
+
+      {form.parentEmotions.some(
+        (item) =>
+          item.custom ||
+          (!QUICK_PARENT_EMOTIONS.includes(item.word as (typeof QUICK_PARENT_EMOTIONS)[number]) &&
+            item.word !== BODY_UNCLEAR_WORD),
+      ) ? (
+        <div className="cp-pills">
+          {form.parentEmotions
+            .map((item, idx) => ({ ...item, order: idx + 1 }))
+            .filter(
+              (item) =>
+                item.custom ||
+                (!QUICK_PARENT_EMOTIONS.includes(item.word as (typeof QUICK_PARENT_EMOTIONS)[number]) &&
+                  item.word !== BODY_UNCLEAR_WORD),
+            )
+            .map((item) => (
+              <button
+                key={`sel-${item.word}`}
+                type="button"
+                className="cp-chip is-selected"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    parentEmotions: prev.parentEmotions.filter((x) => x.word !== item.word),
+                  }))
+                }
+              >
+                <span className="cp-chip-order">{item.order}</span>
+                <span>
+                  {item.word}
+                  {item.custom && item.label ? `（${item.label}）` : ""} ×
+                </span>
+              </button>
+            ))}
+        </div>
+      ) : null}
+
+      <div>
+        <button
+          type="button"
+          className="cp-text-link cp-grw-inline-btn"
+          aria-expanded={showFullEmotionLexicon}
+          onClick={() => setShowFullEmotionLexicon((prev) => !prev)}
+        >
+          {showFullEmotionLexicon ? "收起完整情绪词库" : "找不到贴合的词？展开完整词库或自填 →"}
+        </button>
+      </div>
+
+      {showFullEmotionLexicon ? (
+        <div className="cp-diary-inset-zone cp-stack-sm">
+          {EMOTION_CATEGORIES.map((cat) => (
+            <div key={cat.code} className="cp-diary-group">
+              <span className="cp-help cp-diary-group-label">{cat.label}</span>
+              <div className="cp-pills cp-diary-group-pills">
+                {cat.parent_words.map((word) => {
+                  const order =
+                    form.parentEmotions.findIndex((item) => !item.custom && item.word === word) + 1;
+                  return (
+                    <button
+                      key={word}
+                      type="button"
+                      className={`cp-chip${order > 0 ? " is-selected" : ""}`}
+                      aria-pressed={order > 0}
+                      onClick={() => handleToggleParentEmotion(word)}
+                    >
+                      {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
+                      <span>{word}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+
+          <div className="cp-section-divider cp-stack-sm">
+            <span className="cp-help">自己填一个词并归类：</span>
+            <div className="cp-diary-custom-row">
+              <input
+                type="text"
+                maxLength={CUSTOM_EMOTION_MAX_LENGTH}
+                className="cp-input cp-diary-custom-input"
+                value={customParentWord}
+                onChange={(e) => setCustomParentWord(e.target.value)}
+                placeholder="自填词（≤8字）"
+                aria-label="自填家长情绪词"
+              />
+              <select
+                className="cp-select cp-diary-custom-select"
+                value={customParentCategory}
+                onChange={(e) => setCustomParentCategory(e.target.value)}
+                aria-label="选择自填情绪所属类别"
+              >
+                <option value="">选最接近类别</option>
+                {EMOTION_CATEGORIES.map((c) => (
+                  <option key={c.code} value={c.label}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="cp-btn cp-btn-secondary cp-btn-sm cp-diary-custom-add"
+                onClick={handleAddCustomParentEmotion}
+              >
+                添加
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const renderSceneSelector = (labelText: string) => (
+    <div className="cp-field">
+      <span className="cp-label">{labelText}</span>
+      <div className="cp-pills">
+        {DIARY_SCENE_OPTIONS.map((scene) => (
+          <button
+            key={scene}
+            type="button"
+            className={`cp-pill${form.selectedScene === scene ? " is-active" : ""}`}
+            aria-pressed={form.selectedScene === scene}
+            onClick={() =>
+              setForm((prev) => ({
+                ...prev,
+                selectedScene: prev.selectedScene === scene ? "" : scene,
+              }))
+            }
+          >
+            {scene}
+          </button>
+        ))}
+      </div>
+      <input
+        type="text"
+        maxLength={30}
+        className="cp-input"
+        value={form.customScene}
+        onChange={(e) => setForm((prev) => ({ ...prev, customScene: e.target.value }))}
+        placeholder="或其他场景（可选，如：练琴、吃饭磨蹭）"
+        aria-label="自填其他场景"
+      />
+    </div>
+  );
+
+  const renderBodySensationsSection = (labelText: string) => (
+    <div className="cp-field">
+      <span className="cp-label">{labelText}</span>
+      <div className="cp-pills">
+        {QUICK_BODY_SENSATIONS.map((word) => {
+          const selected = form.bodySensations.includes(word);
+          return (
+            <button
+              key={`qb-${word}`}
+              type="button"
+              className={`cp-chip${selected ? " is-selected" : ""}`}
+              aria-pressed={selected}
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  bodySensations: toggleBodyList(prev.bodySensations, word),
+                }))
+              }
+            >
+              {word}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={`cp-chip${form.bodySensations.includes(BODY_UNCLEAR_WORD) ? " is-selected" : ""}`}
+          aria-pressed={form.bodySensations.includes(BODY_UNCLEAR_WORD)}
+          onClick={() =>
+            setForm((prev) => ({
+              ...prev,
+              bodySensations: toggleBodyList(prev.bodySensations, BODY_UNCLEAR_WORD),
+            }))
+          }
+        >
+          {BODY_UNCLEAR_WORD}
+        </button>
+      </div>
+
+      <div>
+        <button
+          type="button"
+          className="cp-text-link cp-grw-inline-btn"
+          aria-expanded={showAllBodyRegions}
+          onClick={() => setShowAllBodyRegions((prev) => !prev)}
+        >
+          {showAllBodyRegions ? "收起按部位身体感觉词" : "按部位展开全部身体感觉词 →"}
+        </button>
+      </div>
+
+      {showAllBodyRegions ? (
+        <div className="cp-diary-sub-inset cp-stack-sm">
+          {BODY_REGIONS.map((region) => (
+            <div key={region.label} className="cp-diary-group">
+              <span className="cp-help cp-diary-group-label cp-diary-group-label--wide">
+                {region.label}
+              </span>
+              <div className="cp-pills cp-diary-group-pills">
+                {region.words.map((word) => {
+                  const selected = form.bodySensations.includes(word);
+                  return (
+                    <button
+                      key={word}
+                      type="button"
+                      className={`cp-chip${selected ? " is-selected" : ""}`}
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          bodySensations: toggleBodyList(prev.bodySensations, word),
+                        }))
+                      }
+                    >
+                      {word}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <input
+        type="text"
+        maxLength={BODY_NOTE_MAX_LENGTH}
+        className="cp-input"
+        value={form.bodySensationNote}
+        onChange={(e) => setForm((prev) => ({ ...prev, bodySensationNote: e.target.value }))}
+        placeholder="补充一句身体感受（可选，最多 40 字）"
+        aria-label="补充身体感受"
+      />
+    </div>
+  );
+
+  const renderChildObservationSection = () => (
+    <>
+      <div className="cp-section-divider cp-field">
+        <div className="cp-row-between">
+          <span className="cp-label">当时观察到孩子可能的情绪（最多 3 个，可选）</span>
+          <span className="cp-help cp-tabular-nums">
+            已选 {form.childEmotions.length} / {EMOTION_MAX_SELECTED}
+          </span>
+        </div>
+        <div className="cp-pills">
+          {QUICK_CHILD_EMOTIONS.map((word) => {
+            const order =
+              form.childEmotions.findIndex((i) => !i.custom && i.word === word) + 1;
+            return (
+              <button
+                key={`child-quick-${word}`}
+                type="button"
+                className={`cp-chip${order > 0 ? " is-selected" : ""}`}
+                aria-pressed={order > 0}
+                onClick={() => handleToggleChildEmotion(word)}
+              >
+                {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
+                <span>{word}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`cp-chip${
+              form.childEmotions.some((item) => item.word === CHILD_UNKNOWN_WORD)
+                ? " is-selected"
+                : ""
+            }`}
+            aria-pressed={form.childEmotions.some((item) => item.word === CHILD_UNKNOWN_WORD)}
+            onClick={() => handleToggleChildEmotion(CHILD_UNKNOWN_WORD)}
+          >
+            {CHILD_UNKNOWN_WORD}
+          </button>
+        </div>
+
+        {form.childEmotions.some(
+          (item) =>
+            item.custom ||
+            (!QUICK_CHILD_EMOTIONS.includes(item.word as (typeof QUICK_CHILD_EMOTIONS)[number]) &&
+              item.word !== CHILD_UNKNOWN_WORD),
+        ) ? (
+          <div className="cp-pills">
+            {form.childEmotions
+              .map((item, idx) => ({ ...item, order: idx + 1 }))
+              .filter(
+                (item) =>
+                  item.custom ||
+                  (!QUICK_CHILD_EMOTIONS.includes(item.word as (typeof QUICK_CHILD_EMOTIONS)[number]) &&
+                    item.word !== CHILD_UNKNOWN_WORD),
+              )
+              .map((item) => (
+                <button
+                  key={`child-sel-${item.word}`}
+                  type="button"
+                  className="cp-chip is-selected"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      childEmotions: prev.childEmotions.filter((x) => x.word !== item.word),
+                    }))
+                  }
+                >
+                  <span className="cp-chip-order">{item.order}</span>
+                  <span>
+                    {item.word}
+                    {item.custom && item.label ? `（${item.label}）` : ""} ×
+                  </span>
+                </button>
+              ))}
+          </div>
+        ) : null}
+
+        <div>
+          <button
+            type="button"
+            className="cp-text-link cp-grw-inline-btn"
+            aria-expanded={showFullChildEmotionLexicon}
+            onClick={() => setShowFullChildEmotionLexicon((prev) => !prev)}
+          >
+            {showFullChildEmotionLexicon
+              ? "收起孩子完整情绪词库"
+              : "找不到贴合的词？展开完整词库或自填 →"}
+          </button>
+        </div>
+
+        {showFullChildEmotionLexicon ? (
+          <div className="cp-diary-sub-inset cp-stack-sm">
+            {EMOTION_CATEGORIES.map((cat) => (
+              <div key={`child-cat-${cat.code}`} className="cp-diary-group">
+                <span className="cp-help cp-diary-group-label">{cat.label}</span>
+                <div className="cp-pills cp-diary-group-pills">
+                  {cat.child_words.map((word) => {
+                    const order =
+                      form.childEmotions.findIndex((i) => !i.custom && i.word === word) + 1;
+                    return (
+                      <button
+                        key={`child-full-${word}`}
+                        type="button"
+                        className={`cp-chip${order > 0 ? " is-selected" : ""}`}
+                        aria-pressed={order > 0}
+                        onClick={() => handleToggleChildEmotion(word)}
+                      >
+                        {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
+                        <span>{word}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            <div className="cp-section-divider cp-stack-sm">
+              <span className="cp-help">自己填一个孩子的情绪词并归类：</span>
+              <div className="cp-diary-custom-row">
+                <input
+                  type="text"
+                  maxLength={CUSTOM_EMOTION_MAX_LENGTH}
+                  className="cp-input cp-diary-custom-input"
+                  value={customChildWord}
+                  onChange={(e) => setCustomChildWord(e.target.value)}
+                  placeholder="自填词（≤8字）"
+                  aria-label="自填孩子情绪词"
+                />
+                <select
+                  className="cp-select cp-diary-custom-select"
+                  value={customChildCategory}
+                  onChange={(e) => setCustomChildCategory(e.target.value)}
+                  aria-label="选择孩子情绪类别"
+                >
+                  <option value="">选最接近类别</option>
+                  {EMOTION_CATEGORIES.map((c) => (
+                    <option key={c.code} value={c.label}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary cp-btn-sm cp-diary-custom-add"
+                  onClick={handleAddCustomChildEmotion}
+                >
+                  添加
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {form.childEmotions.length > 0 ? (
+        <div className="cp-field">
+          <div className="cp-row-between">
+            <span className="cp-label">孩子情绪有多紧绷（0–10，可选）</span>
+            <span className="cp-help cp-tabular-nums">
+              {form.childIntensitySet ? `${form.childIntensity} / 10` : "点选一个数字"}
+            </span>
+          </div>
+          <div className="cp-thermo-scale-grid cp-thermo-scale-grid-11" role="group" aria-label="选择孩子情绪强度 0 到 10">
+            {DIARY_SCORE_LEVELS.map((lv) => (
+              <button
+                key={`ci-${lv}`}
+                type="button"
+                className={`cp-temp-tile ${intensityZoneClass(lv)}${
+                  form.childIntensitySet && form.childIntensity === lv ? " is-active" : ""
+                }`}
+                aria-pressed={form.childIntensitySet && form.childIntensity === lv}
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    childIntensity: lv,
+                    childIntensitySet: true,
+                  }))
+                }
+              >
+                {lv}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
     <CompanionShell
       title="记一件事"
+      subtitle="用大白话写下刚发生的一幕，随手记或按六步拆开都可以"
       requireAuth
+      disableEffects={quietSafetyMode}
       authPromptTitle="登录后记下这件小事"
       authPromptDescription="记录自动存草稿，保存后会为你整理温和的回应与匹配小练习。"
     >
@@ -869,6 +1530,11 @@ export function CompanionDiaryPage() {
         </section>
       ) : null}
 
+      {/* Stage 11 T-01 90-second Diary Writing Demonstration Pre-Guide (Collapsed single slim row) */}
+      {!highRiskActive && diaryTutorial ? (
+        <ScaleExplainerPreGuide explainer={diaryTutorial} mode="pretest" variant="tutorial" />
+      ) : null}
+
       {/* Gentle Quality Check Gate before saving */}
       {!highRiskActive && writingFeedback && writingQualityGate ? (
         <WritingFeedbackPanel
@@ -887,200 +1553,249 @@ export function CompanionDiaryPage() {
       ) : null}
 
       {/* Unified Hand-Journal Letter Post-Submit Response Sheet */}
-      {!highRiskActive && (feedbackLoading || feedback || feedbackError) ? (
-        <section
-          className="cp-card cp-diary-response-sheet cp-stack"
-          aria-live="polite"
-          aria-labelledby="diary-feedback-heading"
-        >
-          <div className="cp-row-between">
-            <div className="cp-row cp-row-tight">
-              <h2 id="diary-feedback-heading" className="cp-card-title cp-diary-response-title">
-                {activeDiary ? `关于「${activeDiary.scene}」的回信` : "写后回信"}
-              </h2>
-              {feedback?.emotion_overview?.primary_emotion || activeDiary?.parent_emotion ? (
-                <span className="cp-grw-tag">
-                  {feedback?.emotion_overview?.primary_emotion || displayStoredEmotion(activeDiary?.parent_emotion)}
-                  {feedback?.emotion_overview?.intensity_text ? `（${feedback.emotion_overview.intensity_text}）` : ""}
-                </span>
-              ) : null}
+      <AnimatePresence initial={false}>
+        {!highRiskActive && (feedbackLoading || feedback || feedbackError) ? (
+          <motion.section
+            ref={responseSheetRef}
+            key={activeDiary?.id || "diary-response"}
+            className="cp-card cp-diary-response-sheet cp-stack"
+            aria-live="polite"
+            aria-labelledby="diary-feedback-heading"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6, transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] } }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {!quietSafetyMode ? <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" /> : null}
+
+            <div className="cp-row-between">
+              <div className="cp-row cp-row-tight">
+                <h2 id="diary-feedback-heading" className="cp-card-title cp-diary-response-title">
+                  {activeDiary ? `关于「${activeDiary.scene}」的回信` : "写后回信"}
+                </h2>
+                {feedback?.emotion_overview?.primary_emotion || activeDiary?.parent_emotion ? (
+                  <span className="cp-grw-tag">
+                    {feedback?.emotion_overview?.primary_emotion || displayStoredEmotion(activeDiary?.parent_emotion)}
+                    {feedback?.emotion_overview?.intensity_text ? `（${feedback.emotion_overview.intensity_text}）` : ""}
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost cp-btn-sm"
+                onClick={() => {
+                  setActiveDiary(null);
+                  setFeedback(null);
+                  setWritingFeedback(null);
+                  setFeedbackError("");
+                }}
+              >
+                收起，继续记新事件
+              </button>
             </div>
-            <button
-              type="button"
-              className="cp-btn cp-btn-ghost cp-btn-sm"
-              onClick={() => {
-                setActiveDiary(null);
-                setFeedback(null);
-                setWritingFeedback(null);
-                setFeedbackError("");
-              }}
-            >
-              收起，继续记新事件
-            </button>
-          </div>
 
-          {feedbackLoading ? <p className="cp-help">正在整理回应与匹配练习…</p> : null}
+            {feedbackLoading ? <p className="cp-help">正在整理回应与匹配练习…</p> : null}
 
-          {feedbackError ? (
-            <div className="cp-banner cp-banner-warn" role="alert">
-              <p className="cp-copy-flush">{feedbackError}</p>
-              {activeDiary ? (
-                <div>
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-secondary cp-btn-sm"
-                    onClick={() => {
-                      void loadFeedbackForDiary(activeDiary);
-                    }}
-                  >
-                    重试生成回应
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {feedback ? (
-            <div className="cp-stack">
-              {writingFeedback && !writingFeedback.crisis_intercept ? (
-                <WritingFeedbackPanel result={writingFeedback} savedAt={writingSavedAt} embedded />
-              ) : (
-                <div className="cp-letter-sheet cp-letter-sheet--embedded">
-                  <div className="cp-letter-prose">
-                    {feedback.supportive_feedback ? (
-                      <p className="cp-letter-lead">{feedback.supportive_feedback}</p>
-                    ) : null}
-                    <p className="cp-letter-body">
-                      {feedback.pattern_summary ||
-                        (feedback.labels || []).join("、") ||
-                        "先看清情绪来势与身体紧绷感，比立刻讲道理更省力。"}
-                    </p>
-                  </div>
-
-                  {fallbackQuoteInfo.quote ? (
-                    <JournalQuoteBlock
-                      label={fallbackQuoteInfo.hasExplicitQuote ? "下次可以这样说" : "借用一小步"}
-                      quoteText={fallbackQuoteInfo.quote}
-                      leadText={fallbackQuoteInfo.hasExplicitQuote ? fallbackQuoteInfo.lead : ""}
-                      wrapInQuotes={fallbackQuoteInfo.hasExplicitQuote}
-                    />
-                  ) : null}
-                </div>
-              )}
-
-              {/* Quiet Inline 3-State Evaluation */}
-              <div className="cp-diary-eval-row">
-                <span className="cp-help">这封回信读起来合拍吗？</span>
-                <div className="cp-row cp-row-tight">
-                  {(
-                    [
-                      { value: "helpful", label: "有帮助" },
-                      { value: "does_not_match", label: "不太贴切" },
-                      { value: "uncomfortable", label: "有点不舒服" },
-                    ] as const
-                  ).map((opt) => (
+            {feedbackError ? (
+              <div className="cp-banner cp-banner-warn" role="alert">
+                <p className="cp-copy-flush">{feedbackError}</p>
+                {activeDiary ? (
+                  <div>
                     <button
-                      key={opt.value}
                       type="button"
-                      disabled={feedbackEvalSaving}
-                      className={`cp-pill${feedbackEval === opt.value ? " is-active" : ""}`}
-                      aria-pressed={feedbackEval === opt.value}
+                      className="cp-btn cp-btn-secondary cp-btn-sm"
                       onClick={() => {
-                        void handleEvaluateFeedback(opt.value);
+                        void loadFeedbackForDiary(activeDiary);
                       }}
                     >
-                      {opt.label}
+                      重试生成回应
                     </button>
-                  ))}
-                </div>
+                  </div>
+                ) : null}
               </div>
-              {feedbackEvalNotice ? <p className="cp-help">{feedbackEvalNotice}</p> : null}
+            ) : null}
 
-              {/* Recommended Training Cards (#1 clearly marked 最贴合此刻 with contextual match reason) */}
-              {recommendedCards.length > 0 ? (
-                <div className="cp-section-divider cp-stack-sm">
-                  <span className="cp-label">顺手可以练一张</span>
-                  <div className="cp-grw-hairline-list">
-                    {recommendedCards.map(({ card, role }, idx) => {
-                      const isPrimary = idx === 0;
-                      const matchReason = isPrimary
-                        ? buildContextualMatchReason(
-                            activeDiary,
-                            card,
-                            recommendedRule?.reason,
-                            recommendedRule?.today_suggestion,
-                          )
-                        : "";
-                      return (
-                        <div
-                          key={card.id}
-                          className={`cp-diary-rec-row${isPrimary ? " is-primary" : ""}`}
-                        >
-                          <div className="cp-diary-rec-main">
-                            <div className="cp-diary-rec-title-row">
-                              <strong>{card.user_facing_title || card.title}</strong>
-                              {isPrimary ? (
-                                <span className="cp-grw-tag">最贴合此刻</span>
-                              ) : null}
-                            </div>
-                            {isPrimary && matchReason ? (
-                              <p className="cp-diary-rec-reason">{matchReason}</p>
-                            ) : null}
-                            <span className="cp-help cp-tabular-nums">
-                              {role}，约 {card.duration_minutes || 3} 分钟
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className={`cp-btn ${isPrimary ? "cp-btn-tonal" : "cp-btn-secondary"} cp-btn-sm`}
-                            onClick={() =>
-                              navigate(
-                                `/companion/training?card_id=${encodeURIComponent(card.id)}&diary_id=${encodeURIComponent(activeDiary?.id || "")}`,
-                              )
-                            }
-                          >
-                            查看步骤
-                          </button>
-                        </div>
-                      );
-                    })}
+            {feedback ? (
+              <div className="cp-stack">
+                {writingFeedback && !writingFeedback.crisis_intercept ? (
+                  <WritingFeedbackPanel result={writingFeedback} savedAt={writingSavedAt} embedded />
+                ) : (
+                  <div className="cp-letter-sheet cp-letter-sheet--embedded">
+                    <div className="cp-letter-prose">
+                      {feedback.supportive_feedback ? (
+                        <p className="cp-letter-lead">{feedback.supportive_feedback}</p>
+                      ) : null}
+                      <p className="cp-letter-body">
+                        {feedback.pattern_summary ||
+                          (feedback.labels || []).join("、") ||
+                          "先看清情绪来势与身体紧绷感，比立刻讲道理更省力。"}
+                      </p>
+                    </div>
+
+                    {fallbackQuoteInfo.quote ? (
+                      <JournalQuoteBlock
+                        label={fallbackQuoteInfo.hasExplicitQuote ? "下次可以这样说" : "借用一小步"}
+                        quoteText={fallbackQuoteInfo.quote}
+                        leadText={fallbackQuoteInfo.hasExplicitQuote ? fallbackQuoteInfo.lead : ""}
+                        wrapInQuotes={fallbackQuoteInfo.hasExplicitQuote}
+                      />
+                    ) : null}
+                  </div>
+                )}
+
+                {/* Quiet Inline 3-State Evaluation */}
+                <div className="cp-diary-eval-row">
+                  <span className="cp-help">这封回信读起来合拍吗？</span>
+                  <div className="cp-row cp-row-tight">
+                    {(
+                      [
+                        { value: "helpful", label: "有帮助" },
+                        { value: "does_not_match", label: "不太贴切" },
+                        { value: "uncomfortable", label: "有点不舒服" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={feedbackEvalSaving}
+                        className={`cp-pill${feedbackEval === opt.value ? " is-active" : ""}`}
+                        aria-pressed={feedbackEval === opt.value}
+                        onClick={() => {
+                          void handleEvaluateFeedback(opt.value);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ) : null}
+                {feedbackEvalNotice ? <p className="cp-help">{feedbackEvalNotice}</p> : null}
 
-              {/* Content Map Next Step */}
-              {nextStepItems.length > 0 ? (
-                <div className="cp-row cp-row-tight">
-                  <span className="cp-help">延伸阅读：</span>
-                  {nextStepItems.slice(0, 3).map((item) => (
-                    <AppLink
-                      key={item.id}
-                      to={
-                        item.type === "course"
-                          ? `/companion/courses?course=${encodeURIComponent(item.target_id || item.id)}`
-                          : `/companion/library?id=${encodeURIComponent(item.target_id || item.id)}`
-                      }
-                      className="cp-text-link"
-                    >
-                      {item.title}
-                    </AppLink>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+                {/* Recommended Training Cards (#1 clearly marked 最贴合此刻 with contextual match reason) */}
+                {recommendedCards.length > 0 ? (
+                  <div className="cp-section-divider cp-stack-sm">
+                    <span className="cp-label">顺手可以练一张</span>
+                    <div className="cp-grw-hairline-list">
+                      {recommendedCards.map(({ card, role }, idx) => {
+                        const isPrimary = idx === 0;
+                        const matchReason = isPrimary
+                          ? buildContextualMatchReason(
+                              activeDiary,
+                              card,
+                              recommendedRule?.reason,
+                              recommendedRule?.today_suggestion,
+                            )
+                          : "";
+                        return (
+                          <div
+                            key={card.id}
+                            className={`cp-diary-rec-row${isPrimary ? " is-primary" : ""}`}
+                          >
+                            <div className="cp-diary-rec-main">
+                              <div className="cp-diary-rec-title-row">
+                                <strong>{card.user_facing_title || card.title}</strong>
+                                {isPrimary ? (
+                                  <span className="cp-grw-tag">最贴合此刻</span>
+                                ) : null}
+                              </div>
+                              {isPrimary && matchReason ? (
+                                <p className="cp-diary-rec-reason">{matchReason}</p>
+                              ) : null}
+                              <span className="cp-help cp-tabular-nums">
+                                {role}，约 {card.duration_minutes || 3} 分钟
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className={`cp-btn ${isPrimary ? "cp-btn-tonal" : "cp-btn-secondary"} cp-btn-sm`}
+                              onClick={() =>
+                                navigate(
+                                  `/companion/training?card_id=${encodeURIComponent(card.id)}&diary_id=${encodeURIComponent(activeDiary?.id || "")}`,
+                                )
+                              }
+                            >
+                              查看步骤
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Content Map Next Step (Resolved cleanly via resolveContentRoute) */}
+                {nextStepItems.length > 0 ? (
+                  <div className="cp-row cp-row-tight">
+                    <span className="cp-help">延伸阅读：</span>
+                    {nextStepItems.slice(0, 3).map((item) => (
+                      <AppLink
+                        key={item.id}
+                        to={resolveNextStepHref(item)}
+                        className="cp-text-link"
+                      >
+                        {item.title}
+                      </AppLink>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </motion.section>
+        ) : null}
+      </AnimatePresence>
 
       <div className="cp-split-main-aside">
-        {/* Left: Low-Friction Journal Diary Form */}
-        <form className="cp-card cp-stack" onSubmit={handleSubmitDiary}>
-          <div className="cp-row-between">
-            <h2 className="cp-card-title">写下刚才的一幕</h2>
-            {showSavedDraftHint ? (
-              <span className="cp-help cp-tabular-nums">{draft.saveStatus}</span>
-            ) : null}
+        {/* Left: Dual-Mode Journal Diary Form (随手写 ↔ 按六步拆开) */}
+        <form className="cp-card cp-stack cp-diary-form-card" onSubmit={handleSubmitDiary}>
+          <div className="cp-diary-form-head">
+            <div className="cp-stack-xs">
+              <div className="cp-thermo-title-wrap">
+                <h2 className="cp-card-title">写下刚才的一幕</h2>
+                {!quietSafetyMode ? <InkBrushUnderline tone="celadon" className="cp-thermo-underline" /> : null}
+              </div>
+              <p className="cp-help">{activeModeMeta.hint}</p>
+            </div>
+
+            <div className="cp-diary-head-right">
+              {showSavedDraftHint ? (
+                <span className="cp-help cp-tabular-nums">{draft.saveStatus}</span>
+              ) : null}
+              <div className="cp-grw-range-seg cp-diary-mode-seg" role="tablist" aria-label="选择记录方式">
+                {ENTRY_MODES.map((m) => {
+                  const active = form.entryMode === m.key;
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`cp-grw-range-btn cp-thermo-range-btn${active ? " is-active" : ""}`}
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, entryMode: m.key }));
+                        setFormError("");
+                      }}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="diary-mode-pill"
+                          className="cp-thermo-range-pill"
+                          transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span className="cp-thermo-range-label">{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
+
+          {form.goalId ? (
+            <div className="cp-diary-carry-note" role="status">
+              <span>已关联本周陪伴目标，保存后会自动记入复盘轨迹。</span>
+            </div>
+          ) : null}
 
           {prefillNotice ? (
             <div className="cp-diary-carry-note" role="status">
@@ -1094,591 +1809,271 @@ export function CompanionDiaryPage() {
             </div>
           ) : null}
 
-          {/* Scene */}
-          <div className="cp-field">
-            <span className="cp-label">发生在什么场景</span>
-            <div className="cp-pills">
-              {DIARY_SCENE_OPTIONS.map((scene) => (
-                <button
-                  key={scene}
-                  type="button"
-                  className={`cp-pill${form.selectedScene === scene ? " is-active" : ""}`}
-                  aria-pressed={form.selectedScene === scene}
-                  onClick={() =>
-                    setForm((prev) => ({
-                      ...prev,
-                      selectedScene: prev.selectedScene === scene ? "" : scene,
-                    }))
-                  }
-                >
-                  {scene}
-                </button>
-              ))}
-            </div>
-            <input
-              type="text"
-              maxLength={30}
-              className="cp-input"
-              value={form.customScene}
-              onChange={(e) => setForm((prev) => ({ ...prev, customScene: e.target.value }))}
-              placeholder="或其他场景（可选，如：练琴、吃饭磨蹭）"
-              aria-label="自填其他场景"
-            />
-          </div>
-
-          {/* Event Description */}
-          <div className="cp-field">
-            <label className="cp-label" htmlFor="diary-event-desc">
-              刚才发生了什么
-            </label>
-            <textarea
-              ref={eventTextareaRef}
-              id="diary-event-desc"
-              className="cp-textarea"
-              value={form.eventDescription}
-              onChange={(e) => setForm((prev) => ({ ...prev, eventDescription: e.target.value }))}
-              placeholder="写下最让你心里一紧的那句话或画面，两三句就够。"
-            />
-          </div>
-
-          {/* Quick Parent Emotions + Flat Hairline-Inset Full Lexicon */}
-          <div className="cp-field">
-            <div className="cp-row-between">
-              <span className="cp-label">
-                此刻的感受（最多选 {EMOTION_MAX_SELECTED} 个）
-              </span>
-              <span className="cp-help cp-tabular-nums">
-                已选 {form.parentEmotions.length} / {EMOTION_MAX_SELECTED}
-              </span>
-            </div>
-
-            <div className="cp-pills">
-              {QUICK_PARENT_EMOTIONS.map((word) => {
-                const order =
-                  form.parentEmotions.findIndex((item) => !item.custom && item.word === word) + 1;
-                return (
-                  <button
-                    key={word}
-                    type="button"
-                    className={`cp-chip${order > 0 ? " is-selected" : ""}`}
-                    aria-pressed={order > 0}
-                    onClick={() => handleToggleParentEmotion(word)}
-                  >
-                    {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
-                    <span>{word}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                className={`cp-chip${
-                  form.parentEmotions.some((item) => item.word === BODY_UNCLEAR_WORD)
-                    ? " is-selected"
-                    : ""
-                }`}
-                aria-pressed={form.parentEmotions.some((item) => item.word === BODY_UNCLEAR_WORD)}
-                onClick={() => handleToggleParentEmotion(BODY_UNCLEAR_WORD)}
-              >
-                {BODY_UNCLEAR_WORD}
-              </button>
-            </div>
-
-            {/* Keep selected non-quick emotions visible even when lexicon is collapsed */}
-            {form.parentEmotions.some(
-              (item) =>
-                item.custom ||
-                (!QUICK_PARENT_EMOTIONS.includes(item.word as (typeof QUICK_PARENT_EMOTIONS)[number]) &&
-                  item.word !== BODY_UNCLEAR_WORD),
-            ) ? (
-              <div className="cp-pills">
-                {form.parentEmotions
-                  .map((item, idx) => ({ ...item, order: idx + 1 }))
-                  .filter(
-                    (item) =>
-                      item.custom ||
-                      (!QUICK_PARENT_EMOTIONS.includes(item.word as (typeof QUICK_PARENT_EMOTIONS)[number]) &&
-                        item.word !== BODY_UNCLEAR_WORD),
-                  )
-                  .map((item) => (
-                    <button
-                      key={`sel-${item.word}`}
-                      type="button"
-                      className="cp-chip is-selected"
-                      onClick={() =>
-                        setForm((prev) => ({
-                          ...prev,
-                          parentEmotions: prev.parentEmotions.filter((x) => x.word !== item.word),
-                        }))
-                      }
-                    >
-                      <span className="cp-chip-order">{item.order}</span>
-                      <span>
-                        {item.word}
-                        {item.custom && item.label ? `（${item.label}）` : ""} ×
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            ) : null}
-
-            <div>
-              <button
-                type="button"
-                className="cp-text-link cp-grw-inline-btn"
-                aria-expanded={showFullEmotionLexicon}
-                onClick={() => setShowFullEmotionLexicon((prev) => !prev)}
-              >
-                {showFullEmotionLexicon ? "收起完整情绪词库" : "找不到贴合的词？展开完整词库或自填 →"}
-              </button>
-            </div>
-
-            {showFullEmotionLexicon ? (
-              <div className="cp-diary-inset-zone cp-stack-sm">
-                {EMOTION_CATEGORIES.map((cat) => (
-                  <div key={cat.code} className="cp-diary-group">
-                    <span className="cp-help cp-diary-group-label">{cat.label}</span>
-                    <div className="cp-pills cp-diary-group-pills">
-                      {cat.parent_words.map((word) => {
-                        const order =
-                          form.parentEmotions.findIndex((item) => !item.custom && item.word === word) + 1;
-                        return (
-                          <button
-                            key={word}
-                            type="button"
-                            className={`cp-chip${order > 0 ? " is-selected" : ""}`}
-                            aria-pressed={order > 0}
-                            onClick={() => handleToggleParentEmotion(word)}
-                          >
-                            {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
-                            <span>{word}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-
-                <div className="cp-section-divider cp-stack-sm">
-                  <span className="cp-help">自己填一个词并归类：</span>
-                  <div className="cp-diary-custom-row">
-                    <input
-                      type="text"
-                      maxLength={CUSTOM_EMOTION_MAX_LENGTH}
-                      className="cp-input cp-diary-custom-input"
-                      value={customParentWord}
-                      onChange={(e) => setCustomParentWord(e.target.value)}
-                      placeholder="自填词（≤8字）"
-                      aria-label="自填家长情绪词"
-                    />
-                    <select
-                      className="cp-select cp-diary-custom-select"
-                      value={customParentCategory}
-                      onChange={(e) => setCustomParentCategory(e.target.value)}
-                      aria-label="选择自填情绪所属类别"
-                    >
-                      <option value="">选最接近类别</option>
-                      {EMOTION_CATEGORIES.map((c) => (
-                        <option key={c.code} value={c.label}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-secondary cp-btn-sm cp-diary-custom-add"
-                      onClick={handleAddCustomParentEmotion}
-                    >
-                      添加
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {/* Parent Intensity (NO DEFAULT) */}
-          <div className="cp-field">
-            <div className="cp-row-between">
-              <span className="cp-label">当时有多紧绷（1–10）</span>
-              <span className="cp-help cp-tabular-nums">
-                {form.parentIntensitySet ? `${form.parentIntensity} / 10` : "点选一个数字"}
-              </span>
-            </div>
-            <div className="cp-score-grid-10" role="group" aria-label="选择主要情绪强度 1 到 10">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lv) => (
-                <button
-                  key={lv}
-                  type="button"
-                  className={`cp-score-btn cp-tabular-nums${
-                    form.parentIntensitySet && form.parentIntensity === lv ? " is-active" : ""
-                  }`}
-                  aria-pressed={form.parentIntensitySet && form.parentIntensity === lv}
-                  onClick={() =>
-                    setForm((prev) => ({ ...prev, parentIntensity: lv, parentIntensitySet: true }))
-                  }
-                >
-                  {lv}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Expandable Optional Body Sensations & Context Details (Flat Hairline Inset Zone) */}
-          <div>
-            <button
-              type="button"
-              className="cp-btn cp-btn-outline cp-btn-sm"
-              aria-expanded={form.showMoreFields}
-              onClick={() => setForm((prev) => ({ ...prev, showMoreFields: !prev.showMoreFields }))}
-            >
-              {form.showMoreFields
-                ? "收起身体感受与更多细节"
-                : `补充身体感受或更多细节（可选${form.bodySensations.length > 0 ? `，已选 ${form.bodySensations.length} 项` : ""}）`}
-            </button>
-          </div>
-
-          {form.showMoreFields ? (
-            <div className="cp-diary-inset-zone cp-stack">
-              {/* Body Sensations */}
-              <div className="cp-field">
-                <span className="cp-label">身体当时的感觉（多选）</span>
-                <div className="cp-pills">
-                  {QUICK_BODY_SENSATIONS.map((word) => {
-                    const selected = form.bodySensations.includes(word);
-                    return (
-                      <button
-                        key={`qb-${word}`}
-                        type="button"
-                        className={`cp-chip${selected ? " is-selected" : ""}`}
-                        aria-pressed={selected}
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            bodySensations: toggleBodyList(prev.bodySensations, word),
-                          }))
-                        }
-                      >
-                        {word}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    className="cp-text-link cp-grw-inline-btn"
-                    aria-expanded={showAllBodyRegions}
-                    onClick={() => setShowAllBodyRegions((prev) => !prev)}
-                  >
-                    {showAllBodyRegions ? "收起按部位身体感觉词" : "按部位展开全部身体感觉词 →"}
-                  </button>
-                </div>
-
-                {showAllBodyRegions ? (
-                  <div className="cp-diary-sub-inset cp-stack-sm">
-                    {BODY_REGIONS.map((region) => (
-                      <div key={region.label} className="cp-diary-group">
-                        <span className="cp-help cp-diary-group-label cp-diary-group-label--wide">
-                          {region.label}
-                        </span>
-                        <div className="cp-pills cp-diary-group-pills">
-                          {region.words.map((word) => {
-                            const selected = form.bodySensations.includes(word);
-                            return (
-                              <button
-                                key={word}
-                                type="button"
-                                className={`cp-chip${selected ? " is-selected" : ""}`}
-                                aria-pressed={selected}
-                                onClick={() =>
-                                  setForm((prev) => ({
-                                    ...prev,
-                                    bodySensations: toggleBodyList(prev.bodySensations, word),
-                                  }))
-                                }
-                              >
-                                {word}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-
-                <input
-                  type="text"
-                  maxLength={BODY_NOTE_MAX_LENGTH}
-                  className="cp-input"
-                  value={form.bodySensationNote}
-                  onChange={(e) => setForm((prev) => ({ ...prev, bodySensationNote: e.target.value }))}
-                  placeholder="补充一句身体感受（可选，最多 40 字）"
-                  aria-label="补充身体感受"
-                />
+          {form.entryMode === "six_step" ? (
+            /* Mode 2: Six-Step Structured Breakdown (Aligned with Miniprogram & T-01) */
+            <div className="cp-stack">
+              <div className="cp-diary-step-card cp-stack-sm">
+                <span className="cp-diary-step-kicker">01 情绪温度</span>
+                {renderParentIntensityPicker("此刻有多紧绷（0–10）")}
               </div>
 
-              {/* Child Possible Emotions: Quick 10 Words + Expandable Full Lexicon */}
-              <div className="cp-section-divider cp-field">
-                <div className="cp-row-between">
-                  <span className="cp-label">当时观察到孩子可能的情绪（最多 3 个，可选）</span>
-                  <span className="cp-help cp-tabular-nums">
-                    已选 {form.childEmotions.length} / {EMOTION_MAX_SELECTED}
+              <div className="cp-diary-step-card cp-stack-sm">
+                <span className="cp-diary-step-kicker">02 刚发生的一幕</span>
+                {renderSceneSelector("发生在什么场景（可选）")}
+                <div className="cp-field">
+                  <label className="cp-label" htmlFor="diary-event-desc">
+                    具体发生了什么
+                  </label>
+                  <textarea
+                    ref={eventTextareaRef}
+                    id="diary-event-desc"
+                    className="cp-textarea"
+                    value={form.eventDescription}
+                    onChange={(e) => setForm((prev) => ({ ...prev, eventDescription: e.target.value }))}
+                    placeholder="例如：晚饭后八点多，语文练笔还差最后一段，孩子一直在转笔发呆。"
+                  />
+                  <span className="cp-help cp-diary-privacy-hint">
+                    记录仅自己可见，请不要填写姓名、学校、电话等可识别身份的信息。
                   </span>
                 </div>
-                <div className="cp-pills">
-                  {QUICK_CHILD_EMOTIONS.map((word) => {
-                    const order =
-                      form.childEmotions.findIndex((i) => !i.custom && i.word === word) + 1;
-                    return (
-                      <button
-                        key={`child-quick-${word}`}
-                        type="button"
-                        className={`cp-chip${order > 0 ? " is-selected" : ""}`}
-                        aria-pressed={order > 0}
-                        onClick={() => handleToggleChildEmotion(word)}
-                      >
-                        {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
-                        <span>{word}</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    className={`cp-chip${
-                      form.childEmotions.some((item) => item.word === CHILD_UNKNOWN_WORD)
-                        ? " is-selected"
-                        : ""
-                    }`}
-                    aria-pressed={form.childEmotions.some((item) => item.word === CHILD_UNKNOWN_WORD)}
-                    onClick={() => handleToggleChildEmotion(CHILD_UNKNOWN_WORD)}
-                  >
-                    {CHILD_UNKNOWN_WORD}
-                  </button>
-                </div>
+              </div>
 
-                {/* Keep non-quick or custom selected child emotions visible when collapsed */}
-                {form.childEmotions.some(
-                  (item) =>
-                    item.custom ||
-                    (!QUICK_CHILD_EMOTIONS.includes(item.word as (typeof QUICK_CHILD_EMOTIONS)[number]) &&
-                      item.word !== CHILD_UNKNOWN_WORD),
-                ) ? (
-                  <div className="cp-pills">
-                    {form.childEmotions
-                      .map((item, idx) => ({ ...item, order: idx + 1 }))
-                      .filter(
-                        (item) =>
-                          item.custom ||
-                          (!QUICK_CHILD_EMOTIONS.includes(item.word as (typeof QUICK_CHILD_EMOTIONS)[number]) &&
-                            item.word !== CHILD_UNKNOWN_WORD),
-                      )
-                      .map((item) => (
-                        <button
-                          key={`child-sel-${item.word}`}
-                          type="button"
-                          className="cp-chip is-selected"
-                          onClick={() =>
-                            setForm((prev) => ({
-                              ...prev,
-                              childEmotions: prev.childEmotions.filter((x) => x.word !== item.word),
-                            }))
-                          }
-                        >
-                          <span className="cp-chip-order">{item.order}</span>
-                          <span>
-                            {item.word}
-                            {item.custom && item.label ? `（${item.label}）` : ""} ×
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-                ) : null}
+              <div className="cp-diary-step-card cp-stack-sm">
+                <span className="cp-diary-step-kicker">03 感受与冒出的第一句念头</span>
+                {renderParentEmotionSection("此刻的感受")}
+                <div className="cp-field">
+                  <label className="cp-label" htmlFor="diary-thought-six">
+                    当时脑海里冒出的那句话（可选）
+                  </label>
+                  <input
+                    id="diary-thought-six"
+                    type="text"
+                    className="cp-input"
+                    value={form.automaticThought}
+                    onChange={(e) => setForm((prev) => ({ ...prev, automaticThought: e.target.value }))}
+                    placeholder="例如：我都说到这份上了，他怎么还不紧不慢的。"
+                  />
+                </div>
+              </div>
+
+              <div className="cp-diary-step-card cp-stack-sm">
+                <span className="cp-diary-step-kicker">04 身体哪儿先紧</span>
+                {renderBodySensationsSection("身体当时的感觉（多选，可选）")}
+              </div>
+
+              <div className="cp-diary-step-card cp-stack-sm">
+                <span className="cp-diary-step-kicker">05 当时的回应</span>
+                <div className="cp-field">
+                  <label className="cp-label" htmlFor="diary-behavior-six">
+                    我接下来做了什么或说了什么（可选）
+                  </label>
+                  <input
+                    id="diary-behavior-six"
+                    type="text"
+                    className="cp-input"
+                    value={form.behavior}
+                    onChange={(e) => setForm((prev) => ({ ...prev, behavior: e.target.value }))}
+                    placeholder="例如：嗓门一下子提高、催了两遍，或者转身去厨房了。"
+                  />
+                </div>
+              </div>
+
+              <div className="cp-diary-step-card cp-stack-sm">
+                <span className="cp-diary-step-kicker">06 重来想换的一句与延伸观察（可先留空）</span>
+                <div className="cp-field">
+                  <label className="cp-label" htmlFor="diary-reframe-six">
+                    如果重来一次，我想换哪一句短而稳的话（可选）
+                  </label>
+                  <input
+                    id="diary-reframe-six"
+                    type="text"
+                    className="cp-input"
+                    value={form.reframeWish}
+                    onChange={(e) => setForm((prev) => ({ ...prev, reframeWish: e.target.value }))}
+                    placeholder="一时想不出完全可以先留空，提交后回信里也会给你一句参考。"
+                  />
+                </div>
 
                 <div>
                   <button
                     type="button"
                     className="cp-text-link cp-grw-inline-btn"
-                    aria-expanded={showFullChildEmotionLexicon}
-                    onClick={() => setShowFullChildEmotionLexicon((prev) => !prev)}
+                    aria-expanded={form.showMoreFields}
+                    onClick={() => setForm((prev) => ({ ...prev, showMoreFields: !prev.showMoreFields }))}
                   >
-                    {showFullChildEmotionLexicon
-                      ? "收起孩子完整情绪词库"
-                      : "找不到贴合的词？展开完整词库或自填 →"}
+                    {form.showMoreFields ? "收起孩子观察与短期/长期影响" : "展开孩子观察与短期/长期影响（可选） →"}
                   </button>
                 </div>
 
-                {showFullChildEmotionLexicon ? (
-                  <div className="cp-diary-sub-inset cp-stack-sm">
-                    {EMOTION_CATEGORIES.map((cat) => (
-                      <div key={`child-cat-${cat.code}`} className="cp-diary-group">
-                        <span className="cp-help cp-diary-group-label">{cat.label}</span>
-                        <div className="cp-pills cp-diary-group-pills">
-                          {cat.child_words.map((word) => {
-                            const order =
-                              form.childEmotions.findIndex((i) => !i.custom && i.word === word) + 1;
-                            return (
-                              <button
-                                key={`child-full-${word}`}
-                                type="button"
-                                className={`cp-chip${order > 0 ? " is-selected" : ""}`}
-                                aria-pressed={order > 0}
-                                onClick={() => handleToggleChildEmotion(word)}
-                              >
-                                {order > 0 ? <span className="cp-chip-order">{order}</span> : null}
-                                <span>{word}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-
-                    <div className="cp-section-divider cp-stack-sm">
-                      <span className="cp-help">自己填一个孩子的情绪词并归类：</span>
-                      <div className="cp-diary-custom-row">
+                {form.showMoreFields ? (
+                  <div className="cp-diary-inset-zone cp-stack">
+                    {renderChildObservationSection()}
+                    <div className="cp-field">
+                      <label className="cp-label" htmlFor="diary-child-reaction-six">
+                        孩子当时的反应
+                      </label>
+                      <input
+                        id="diary-child-reaction-six"
+                        type="text"
+                        className="cp-input"
+                        value={form.childReaction}
+                        onChange={(e) => setForm((prev) => ({ ...prev, childReaction: e.target.value }))}
+                        placeholder="例如：低头不说话、把笔摔在桌上"
+                      />
+                    </div>
+                    <div className="cp-grid-2">
+                      <div className="cp-field">
+                        <label className="cp-label" htmlFor="diary-short-six">
+                          短期结果
+                        </label>
                         <input
+                          id="diary-short-six"
                           type="text"
-                          maxLength={CUSTOM_EMOTION_MAX_LENGTH}
-                          className="cp-input cp-diary-custom-input"
-                          value={customChildWord}
-                          onChange={(e) => setCustomChildWord(e.target.value)}
-                          placeholder="自填词（≤8字）"
-                          aria-label="自填孩子情绪词"
+                          className="cp-input"
+                          value={form.shortTermResult}
+                          onChange={(e) => setForm((prev) => ({ ...prev, shortTermResult: e.target.value }))}
+                          placeholder="比如：暂时开始写了，但气氛很僵"
                         />
-                        <select
-                          className="cp-select cp-diary-custom-select"
-                          value={customChildCategory}
-                          onChange={(e) => setCustomChildCategory(e.target.value)}
-                          aria-label="选择孩子情绪类别"
-                        >
-                          <option value="">选最接近类别</option>
-                          {EMOTION_CATEGORIES.map((c) => (
-                            <option key={c.code} value={c.label}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-secondary cp-btn-sm cp-diary-custom-add"
-                          onClick={handleAddCustomChildEmotion}
-                        >
-                          添加
-                        </button>
+                      </div>
+                      <div className="cp-field">
+                        <label className="cp-label" htmlFor="diary-long-six">
+                          我担心的长期影响
+                        </label>
+                        <input
+                          id="diary-long-six"
+                          type="text"
+                          className="cp-input"
+                          value={form.longTermImpact}
+                          onChange={(e) => setForm((prev) => ({ ...prev, longTermImpact: e.target.value }))}
+                          placeholder="比如：怕孩子以后更不敢跟我说真话"
+                        />
                       </div>
                     </div>
                   </div>
                 ) : null}
               </div>
+            </div>
+          ) : (
+            /* Mode 1: Low-Friction Free Journal (30-second flow) */
+            <>
+              {renderSceneSelector("发生在什么场景")}
 
-              {form.childEmotions.length > 0 ? (
-                <div className="cp-field">
-                  <div className="cp-row-between">
-                    <span className="cp-label">孩子情绪有多紧绷（1–10，可选）</span>
-                    <span className="cp-help cp-tabular-nums">
-                      {form.childIntensitySet ? `${form.childIntensity} / 10` : "点选一个数字"}
-                    </span>
+              <div className="cp-field">
+                <label className="cp-label" htmlFor="diary-event-desc">
+                  刚才发生了什么
+                </label>
+                <textarea
+                  ref={eventTextareaRef}
+                  id="diary-event-desc"
+                  className="cp-textarea"
+                  value={form.eventDescription}
+                  onChange={(e) => setForm((prev) => ({ ...prev, eventDescription: e.target.value }))}
+                  placeholder="写下最让你心里一紧的那句话或画面，两三句就够。"
+                />
+                <span className="cp-help cp-diary-privacy-hint">
+                  记录仅自己可见，请不要填写姓名、学校、电话等可识别身份的信息。
+                </span>
+              </div>
+
+              {renderParentEmotionSection("此刻的感受")}
+
+              {renderParentIntensityPicker("当时有多紧绷（0–10）")}
+
+              <div>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-outline cp-btn-sm"
+                  aria-expanded={form.showMoreFields}
+                  onClick={() => setForm((prev) => ({ ...prev, showMoreFields: !prev.showMoreFields }))}
+                >
+                  {form.showMoreFields
+                    ? "收起身体感受与更多细节"
+                    : `补充身体感受或更多细节（可选${form.bodySensations.length > 0 ? `，已选 ${form.bodySensations.length} 项` : ""}）`}
+                </button>
+              </div>
+
+              {form.showMoreFields ? (
+                <div className="cp-diary-inset-zone cp-stack">
+                  {renderBodySensationsSection("身体当时的感觉（多选）")}
+
+                  {renderChildObservationSection()}
+
+                  <div className="cp-section-divider cp-field">
+                    <label className="cp-label" htmlFor="diary-thought">
+                      当时脑海里冒出的念头
+                    </label>
+                    <input
+                      id="diary-thought"
+                      type="text"
+                      className="cp-input"
+                      value={form.automaticThought}
+                      onChange={(e) => setForm((prev) => ({ ...prev, automaticThought: e.target.value }))}
+                      placeholder="例如：再不抓紧以后就跟不上了 / 他根本不把我说的当回事"
+                    />
                   </div>
-                  <div className="cp-score-grid-10" role="group" aria-label="选择孩子情绪强度">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lv) => (
-                      <button
-                        key={`ci-${lv}`}
-                        type="button"
-                        className={`cp-score-btn cp-tabular-nums${
-                          form.childIntensitySet && form.childIntensity === lv ? " is-active" : ""
-                        }`}
-                        aria-pressed={form.childIntensitySet && form.childIntensity === lv}
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            childIntensity: lv,
-                            childIntensitySet: true,
-                          }))
+
+                  <div className="cp-field">
+                    <label className="cp-label" htmlFor="diary-behavior">
+                      我当时做了什么或说了什么
+                    </label>
+                    <input
+                      id="diary-behavior"
+                      type="text"
+                      className="cp-input"
+                      value={form.behavior}
+                      onChange={(e) => setForm((prev) => ({ ...prev, behavior: e.target.value }))}
+                      placeholder="例如：提高了嗓门、忍不住一直催、或者转身走开了"
+                    />
+                  </div>
+
+                  <div className="cp-field">
+                    <label className="cp-label" htmlFor="diary-child-reaction">
+                      孩子当时的反应
+                    </label>
+                    <input
+                      id="diary-child-reaction"
+                      type="text"
+                      className="cp-input"
+                      value={form.childReaction}
+                      onChange={(e) => setForm((prev) => ({ ...prev, childReaction: e.target.value }))}
+                      placeholder="例如：低头不说话、把笔摔在桌上"
+                    />
+                  </div>
+
+                  <div className="cp-grid-2">
+                    <div className="cp-field">
+                      <label className="cp-label" htmlFor="diary-short">
+                        短期结果
+                      </label>
+                      <input
+                        id="diary-short"
+                        type="text"
+                        className="cp-input"
+                        value={form.shortTermResult}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, shortTermResult: e.target.value }))
                         }
-                      >
-                        {lv}
-                      </button>
-                    ))}
+                        placeholder="比如：暂时开始写了，但气氛很僵"
+                      />
+                    </div>
+                    <div className="cp-field">
+                      <label className="cp-label" htmlFor="diary-long">
+                        我担心的长期影响
+                      </label>
+                      <input
+                        id="diary-long"
+                        type="text"
+                        className="cp-input"
+                        value={form.longTermImpact}
+                        onChange={(e) => setForm((prev) => ({ ...prev, longTermImpact: e.target.value }))}
+                        placeholder="比如：怕孩子以后更不敢跟我说真话"
+                      />
+                    </div>
                   </div>
                 </div>
               ) : null}
-
-              <div className="cp-section-divider cp-field">
-                <label className="cp-label" htmlFor="diary-thought">
-                  当时脑海里冒出的念头
-                </label>
-                <input
-                  id="diary-thought"
-                  type="text"
-                  className="cp-input"
-                  value={form.automaticThought}
-                  onChange={(e) => setForm((prev) => ({ ...prev, automaticThought: e.target.value }))}
-                  placeholder="例如：再不抓紧以后就跟不上了 / 他根本不把我说的当回事"
-                />
-              </div>
-
-              <div className="cp-field">
-                <label className="cp-label" htmlFor="diary-behavior">
-                  我当时做了什么或说了什么
-                </label>
-                <input
-                  id="diary-behavior"
-                  type="text"
-                  className="cp-input"
-                  value={form.behavior}
-                  onChange={(e) => setForm((prev) => ({ ...prev, behavior: e.target.value }))}
-                  placeholder="例如：提高了嗓门、忍不住一直催、或者转身走开了"
-                />
-              </div>
-
-              <div className="cp-field">
-                <label className="cp-label" htmlFor="diary-child-reaction">
-                  孩子当时的反应
-                </label>
-                <input
-                  id="diary-child-reaction"
-                  type="text"
-                  className="cp-input"
-                  value={form.childReaction}
-                  onChange={(e) => setForm((prev) => ({ ...prev, childReaction: e.target.value }))}
-                  placeholder="例如：低头不说话、把笔摔在桌上"
-                />
-              </div>
-
-              <div className="cp-grid-2">
-                <div className="cp-field">
-                  <label className="cp-label" htmlFor="diary-short">
-                    短期结果
-                  </label>
-                  <input
-                    id="diary-short"
-                    type="text"
-                    className="cp-input"
-                    value={form.shortTermResult}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, shortTermResult: e.target.value }))
-                    }
-                    placeholder="比如：暂时开始写了，但气氛很僵"
-                  />
-                </div>
-                <div className="cp-field">
-                  <label className="cp-label" htmlFor="diary-long">
-                    我担心的长期影响
-                  </label>
-                  <input
-                    id="diary-long"
-                    type="text"
-                    className="cp-input"
-                    value={form.longTermImpact}
-                    onChange={(e) => setForm((prev) => ({ ...prev, longTermImpact: e.target.value }))}
-                    placeholder="比如：怕孩子以后更不敢跟我说真话"
-                  />
-                </div>
-              </div>
-            </div>
-          ) : null}
+            </>
+          )}
 
           {formError ? (
             <div className="cp-banner cp-banner-warn" role="alert">
@@ -1687,13 +2082,22 @@ export function CompanionDiaryPage() {
           ) : null}
 
           <div className="cp-diary-submit-row">
-            <button type="submit" className="cp-btn cp-btn-primary" disabled={submitting}>
+            <button
+              type="submit"
+              className="cp-btn cp-btn-primary"
+              disabled={submitting}
+              onClick={(event) => {
+                if (!quietSafetyMode && !submitting) {
+                  spawnWatercolorRipple(event, "celadon");
+                }
+              }}
+            >
               {submitting ? "正在保存…" : "保存并看写后回应"}
             </button>
           </div>
         </form>
 
-        {/* Right: Hairline-Divided Recent Diary History with Scene Filter & Owner Edit/Delete */}
+        {/* Right: Hairline-Divided Recent Diary History with layoutId Scene Filter & Full Owner Edit/Delete */}
         <aside className="cp-card cp-stack-sm" aria-labelledby="diary-history-heading">
           <div className="cp-row-between">
             <h2 id="diary-history-heading" className="cp-card-title">
@@ -1708,34 +2112,36 @@ export function CompanionDiaryPage() {
             ) : null}
           </div>
 
-          {/* Compact Scene Filter Strip */}
+          {/* Compact Scene Filter Strip with layoutId pill */}
           {availableScenes.length > 1 ? (
             <div className="cp-diary-filter-strip" role="group" aria-label="按场景筛选最近记录">
-              <button
-                type="button"
-                className={`cp-diary-filter-pill${sceneFilter === "all" ? " is-active" : ""}`}
-                aria-pressed={sceneFilter === "all"}
-                onClick={() => {
-                  setSceneFilter("all");
-                  setHistoryPage(1);
-                }}
-              >
-                全部
-              </button>
-              {availableScenes.map((scene) => (
-                <button
-                  key={`filter-${scene}`}
-                  type="button"
-                  className={`cp-diary-filter-pill${sceneFilter === scene ? " is-active" : ""}`}
-                  aria-pressed={sceneFilter === scene}
-                  onClick={() => {
-                    setSceneFilter(scene);
-                    setHistoryPage(1);
-                  }}
-                >
-                  {scene}
-                </button>
-              ))}
+              {(["all", ...availableScenes] as const).map((sceneKey) => {
+                const isActive = sceneFilter === sceneKey;
+                return (
+                  <button
+                    key={`filter-${sceneKey}`}
+                    type="button"
+                    className={`cp-diary-filter-pill cp-diary-filter-pill--motion${isActive ? " is-active" : ""}`}
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setSceneFilter(sceneKey);
+                      setHistoryPage(1);
+                    }}
+                  >
+                    {isActive ? (
+                      <motion.span
+                        layoutId="diary-scene-pill"
+                        className="cp-diary-filter-pill-bg"
+                        transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className="cp-diary-filter-pill-label">
+                      {sceneKey === "all" ? "全部" : sceneKey}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           ) : null}
 
@@ -1769,7 +2175,12 @@ export function CompanionDiaryPage() {
               </div>
             </div>
           ) : history.length === 0 ? (
-            <p className="cp-help">你记下的每一件小事都会留在这里，点开即可回看写后回信。</p>
+            <div className="cp-diary-empty-box cp-stack-xs">
+              <p className="cp-help">你记下的每一件小事都会留在这里，点开即可回看写后回信。</p>
+              <p className="cp-diary-empty-sample">
+                写法参考：晚饭后八点多，催了三遍写作业还没动，我嗓门一下子提了起来，后来两个人都不说话了。
+              </p>
+            </div>
           ) : filteredHistory.length === 0 ? (
             <p className="cp-help">这个场景下暂时没有记录。</p>
           ) : (
@@ -1914,17 +2325,17 @@ export function CompanionDiaryPage() {
 
                           <div className="cp-field">
                             <div className="cp-row-between">
-                              <span className="cp-label">紧绷程度（1–10）</span>
+                              <span className="cp-label">紧绷程度（0–10）</span>
                               <span className="cp-help cp-tabular-nums">
                                 {editDraft.parentIntensity} / 10
                               </span>
                             </div>
-                            <div className="cp-diary-edit-score-grid" role="group" aria-label="修改紧绷程度">
-                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lv) => (
+                            <div className="cp-diary-edit-score-grid" role="group" aria-label="修改紧绷程度 0 到 10">
+                              {DIARY_SCORE_LEVELS.map((lv) => (
                                 <button
                                   key={`ei-${lv}`}
                                   type="button"
-                                  className={`cp-score-btn cp-tabular-nums${
+                                  className={`cp-temp-tile ${intensityZoneClass(lv)}${
                                     editDraft.parentIntensity === lv ? " is-active" : ""
                                   }`}
                                   aria-pressed={editDraft.parentIntensity === lv}
@@ -1955,6 +2366,42 @@ export function CompanionDiaryPage() {
                                 )
                               }
                               placeholder="例如：胸口发紧、肩颈僵硬"
+                            />
+                          </div>
+
+                          <div className="cp-field">
+                            <label className="cp-label" htmlFor={`edit-thought-${item.id}`}>
+                              当时脑海里冒出的念头（可选）
+                            </label>
+                            <input
+                              id={`edit-thought-${item.id}`}
+                              type="text"
+                              className="cp-input"
+                              value={editDraft.automaticThought}
+                              onChange={(e) =>
+                                setEditDraft((prev) =>
+                                  prev ? { ...prev, automaticThought: e.target.value } : prev,
+                                )
+                              }
+                              placeholder="例如：再不抓紧今晚又要拖到很晚"
+                            />
+                          </div>
+
+                          <div className="cp-field">
+                            <label className="cp-label" htmlFor={`edit-behavior-${item.id}`}>
+                              当时做了什么或说了什么（可选）
+                            </label>
+                            <input
+                              id={`edit-behavior-${item.id}`}
+                              type="text"
+                              className="cp-input"
+                              value={editDraft.behavior}
+                              onChange={(e) =>
+                                setEditDraft((prev) =>
+                                  prev ? { ...prev, behavior: e.target.value } : prev,
+                                )
+                              }
+                              placeholder="例如：提高了嗓门、催了两遍"
                             />
                           </div>
 
@@ -2000,6 +2447,12 @@ export function CompanionDiaryPage() {
                                 return;
                               }
                               void loadFeedbackForDiary(item);
+                              window.requestAnimationFrame(() => {
+                                responseSheetRef.current?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "nearest",
+                                });
+                              });
                             }}
                           >
                             <div className="cp-row-between">
@@ -2012,7 +2465,7 @@ export function CompanionDiaryPage() {
                             </div>
                             <span className="cp-diary-history-meta cp-tabular-nums">
                               {displayStoredEmotion(item.parent_emotion)}
-                              {item.parent_emotion_intensity
+                              {typeof item.parent_emotion_intensity === "number"
                                 ? `，紧绷 ${item.parent_emotion_intensity}/10`
                                 : ""}
                             </span>

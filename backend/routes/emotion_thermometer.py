@@ -8,8 +8,8 @@ from flask import Blueprint, request
 
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 
-from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, rows_to_dicts
-from routes.auth_utils import AuthError, auth_error_response, resolve_actor_user_id
+from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
 from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
 from services.unified_risk_engine import evaluate_and_persist
@@ -267,6 +267,28 @@ def create_emotion_thermometer_record():
             store_idempotency_response(conn, idempotency_record_id=reservation.id, response=record, response_status=201)
         conn.commit()
     return ok(record, status=201)
+
+
+@bp.delete("/<record_id>")
+def delete_own_emotion_thermometer_record(record_id: str):
+    try:
+        actor = require_login(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with get_connection() as conn:
+        row = conn.execute("SELECT user_id FROM emotion_thermometer WHERE id = ?", (record_id,)).fetchone()
+        if row is None:
+            return fail("not_found", "没有找到对应的情绪温度记录。", status=404)
+        if row["user_id"] != actor["id"]:
+            return fail("forbidden", "只能删除本人的情绪温度记录。", status=403)
+        conn.execute("DELETE FROM emotion_thermometer WHERE id = ? AND user_id = ?", (record_id, actor["id"]))
+        conn.execute(
+            "UPDATE core_idempotency_records SET response_json = NULL WHERE actor_id = ? AND resource_type = 'emotion_thermometer' AND resource_id = ?",
+            (actor["id"], record_id),
+        )
+        write_audit_log(conn, "delete_own_emotion_thermometer", str(actor["id"]), "emotion_thermometer", record_id, {})
+        conn.commit()
+    return ok({"id": record_id, "deleted": True})
 
 
 RANGE_DAYS = {"today": 1, "7d": 7, "30d": 30}

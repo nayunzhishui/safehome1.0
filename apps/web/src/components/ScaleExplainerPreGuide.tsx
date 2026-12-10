@@ -27,12 +27,14 @@ export interface RelatedKnowledgeLink {
 export interface ScaleExplainerPreGuideProps {
   explainer: ScaleExplainerItem;
   mode?: "pretest" | "result";
+  variant?: "scale" | "tutorial";
   relatedKnowledgeCards?: RelatedKnowledgeLink[];
 }
 
 export function ScaleExplainerPreGuide({
   explainer,
   mode = "pretest",
+  variant = "scale",
   relatedKnowledgeCards = [],
 }: ScaleExplainerPreGuideProps) {
   const [expanded, setExpanded] = useState(mode === "result");
@@ -47,13 +49,17 @@ export function ScaleExplainerPreGuide({
   const videoUrl = resolveScaleExplainerPlayUrl(explainer);
   const canPlayVideo = Boolean(explainer.has_playable_video && videoUrl);
   const durationLabel = formatDurationBadge(explainer.duration_sec);
+  const isTutorial = variant === "tutorial";
   const cleanTitle = (explainer.display_title || explainer.title || "")
-    .replace(/^SA-\d+[：:]\s*/i, "")
+    .replace(/^(?:SA|T|G)-\d+[：:]\s*/i, "")
     .trim();
 
   if (mode === "pretest") {
     return (
-      <section className="ac-preguide" aria-label="测前导览与量表科普动画">
+      <section
+        className="ac-preguide"
+        aria-label={isTutorial ? "写作示范导览与教学动画" : "测前导览与量表科普动画"}
+      >
         <button
           type="button"
           className="ac-preguide-toggle"
@@ -61,10 +67,14 @@ export function ScaleExplainerPreGuide({
           onClick={() => setExpanded((prev) => !prev)}
         >
           <span className="ac-preguide-toggle-main">
-            <span className="ac-preguide-tag">{durationLabel}科普</span>
-            <strong>测前先看懂：这份量表看什么、不测什么</strong>
+            <span className="ac-preguide-tag">{durationLabel}{isTutorial ? "示范" : "科普"}</span>
+            <strong>
+              {isTutorial
+                ? cleanTitle || "写前看 90 秒示范：怎么写清一件刚发生的小事"
+                : "测前先看懂：这份量表看什么、不测什么"}
+            </strong>
           </span>
-          <span className="ac-preguide-toggle-hint">{expanded ? "收起" : "展开导览"}</span>
+          <span className="ac-preguide-toggle-hint">{expanded ? "收起" : isTutorial ? "展开示范" : "展开导览"}</span>
         </button>
 
         {expanded ? (
@@ -73,19 +83,25 @@ export function ScaleExplainerPreGuide({
               <div className="ac-preguide-points">
                 {guide.measures ? (
                   <div className="ac-preguide-point">
-                    <span className="ac-preguide-point-label">这份量表看什么</span>
+                    <span className="ac-preguide-point-label">
+                      {isTutorial ? "这段示范讲什么" : "这份量表看什么"}
+                    </span>
                     <p>{guide.measures}</p>
                   </div>
                 ) : null}
                 {guide.does_not_measure ? (
                   <div className="ac-preguide-point is-boundary">
-                    <span className="ac-preguide-point-label">它不测什么</span>
+                    <span className="ac-preguide-point-label">
+                      {isTutorial ? "不用担心的事" : "它不测什么"}
+                    </span>
                     <p>{guide.does_not_measure}</p>
                   </div>
                 ) : null}
                 {guide.how_to_use ? (
                   <div className="ac-preguide-point">
-                    <span className="ac-preguide-point-label">测完怎么用</span>
+                    <span className="ac-preguide-point-label">
+                      {isTutorial ? "怎么上手最省力" : "测完怎么用"}
+                    </span>
                     <p>{guide.how_to_use}</p>
                   </div>
                 ) : null}
@@ -113,10 +129,10 @@ export function ScaleExplainerPreGuide({
                       ▶
                     </span>
                     <strong className="ac-preguide-cover-title">
-                      {cleanTitle || "观看量表科普动画"}
+                      {cleanTitle || (isTutorial ? "观看写作示范动画" : "观看量表科普动画")}
                     </strong>
                     <span className="ac-preguide-cover-sub">
-                      点击页内播放（{durationLabel}，随时可暂停继续答题）
+                      点击页内播放（{durationLabel}，随时可暂停继续{isTutorial ? "记录" : "答题"}）
                     </span>
                   </button>
                 )}

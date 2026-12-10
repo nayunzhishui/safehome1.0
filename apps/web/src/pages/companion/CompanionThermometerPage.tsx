@@ -1,7 +1,10 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-// 心安处情绪温度计（/companion/thermometer）：10 秒色阶点选快记 + 可选折叠三维度 + 首屏右侧多时段实时曲线
-// （今日 / 近 7 天 / 近 30 天对接 /api/emotion-thermometer/trend）+ 记后日记/微练习流转闭环 + 个人刻度锚点。
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 心安处情绪温度计（/companion/thermometer · Stage 13 W13-08）：
+// 0–10 统一色阶点选快记（含 0 分平静与逐级体感语义）+ 弹性数字翻牌 + 可选折叠三维度 +
+// 右侧平滑贝塞尔青瓷丝带曲线（今日 / 近 7 天 / 近 30 天，layoutId 滑块 + 列表双向联动 + 本人误点二步撤回）+
+// 记后日记/微练习闭环 + 一键添加当前分专属锚点 + 高压/高危零装饰静默安全锁。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { AppLink, useLocationState } from "../../router";
 import {
   getAuthSessionRevision,
@@ -10,6 +13,7 @@ import {
 } from "../../services/authState";
 import {
   createEmotionThermometer,
+  deleteEmotionThermometer,
   formatLocalDateKey,
   getEmotionThermometerTrend,
   getThermometerAnchors,
@@ -25,8 +29,33 @@ import {
   type TrainingCardItem,
 } from "../../services/domains/parentCompanionApi";
 import { CompanionShell, triggerQuickCardModal } from "../../components/CompanionShell";
+import {
+  GentleReleaseParticles,
+  InkBrushUnderline,
+  resetOpticalSurface,
+  spawnWatercolorRipple,
+  updateOpticalSurface,
+} from "../../components/CompanionMotionFx";
+import { SpringNumberTicker } from "../../components/SpringNumberTicker";
+import { playCeladonChime } from "../../utils/gentleAudioCue";
 
 const QUICK_EMOTION_LABELS = ["着急", "烦躁", "生气", "委屈", "疲惫", "担心", "平静", "欣慰"] as const;
+
+const SCORE_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+const SCORE_FEEL_LABELS: readonly string[] = [
+  "平静松弛",
+  "很平稳",
+  "较放松",
+  "轻微波动",
+  "有点在意",
+  "开始绷紧",
+  "有些拉紧",
+  "明显着急",
+  "接近过载",
+  "非常紧绷",
+  "快撑不住了",
+];
 
 const TREND_RANGES: readonly { key: EmotionThermometerTrendRange; label: string }[] = [
   { key: "today", label: "今日" },
@@ -34,14 +63,45 @@ const TREND_RANGES: readonly { key: EmotionThermometerTrendRange; label: string 
   { key: "30d", label: "近 30 天" },
 ];
 
-function clampLevel(val: number): number {
-  return Math.max(1, Math.min(10, Math.round(val)));
+function clampIntensityLevel(val: number): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 5;
+  return Math.max(0, Math.min(10, Math.round(num)));
+}
+
+function clampSubDimension(val: number): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 5;
+  return Math.max(1, Math.min(10, Math.round(num)));
+}
+
+function parseIsoDate(iso?: string): Date | null {
+  const raw = String(iso || "").trim();
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
 function formatClock(iso?: string): string {
-  if (!iso) return "";
-  const match = String(iso).match(/T(\d{2}:\d{2})/);
-  return match ? match[1] : String(iso).slice(11, 16);
+  const parsed = parseIsoDate(iso);
+  if (parsed) {
+    const hh = String(parsed.getHours()).padStart(2, "0");
+    const mm = String(parsed.getMinutes()).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+  const match = String(iso || "").match(/T(\d{2}:\d{2})/);
+  return match ? match[1] : String(iso || "").slice(11, 16);
+}
+
+function formatLocalDayIso(iso?: string): string {
+  const parsed = parseIsoDate(iso);
+  if (parsed) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  return String(iso || "").slice(0, 10);
 }
 
 function formatMonthDay(isoDate: string): string {
@@ -77,7 +137,7 @@ interface MultiDayChartPoint {
 }
 
 const CHART_WIDTH = 560;
-const CHART_HEIGHT = 216;
+const CHART_HEIGHT = 224;
 const PAD_LEFT = 36;
 const PAD_RIGHT = 20;
 const PAD_TOP = 18;
@@ -86,8 +146,41 @@ const USABLE_W = CHART_WIDTH - PAD_LEFT - PAD_RIGHT;
 const USABLE_H = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
 function mapScoreToY(score: number): number {
-  const clamped = Math.max(1, Math.min(10, Number(score) || 1));
-  return Math.round((PAD_TOP + ((10 - clamped) / 9) * USABLE_H) * 10) / 10;
+  const num = Number(score);
+  const clamped = Number.isFinite(num) ? Math.max(0, Math.min(10, num)) : 0;
+  return Math.round((PAD_TOP + ((10 - clamped) / 10) * USABLE_H) * 10) / 10;
+}
+
+function buildSmoothBezierPath(coords: ReadonlyArray<{ x: number; y: number }>): string {
+  if (coords.length === 0) return "";
+  if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
+  if (coords.length === 2) {
+    return `M ${coords[0].x} ${coords[0].y} L ${coords[1].x} ${coords[1].y}`;
+  }
+  const minY = PAD_TOP;
+  const maxY = PAD_TOP + USABLE_H;
+  const clampY = (y: number) => Math.round(Math.max(minY, Math.min(maxY, y)) * 10) / 10;
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  const parts: string[] = [`M ${coords[0].x} ${coords[0].y}`];
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const a = coords[Math.max(0, i - 1)];
+    const b = coords[i];
+    const c = coords[i + 1];
+    const d = coords[Math.min(coords.length - 1, i + 2)];
+    const c1x = round1(b.x + (c.x - a.x) / 6);
+    const c1y = clampY(b.y + (c.y - a.y) / 6);
+    const c2x = round1(c.x - (d.x - b.x) / 6);
+    const c2y = clampY(c.y - (d.y - b.y) / 6);
+    parts.push(`C ${c1x} ${c1y}, ${c2x} ${c2y}, ${c.x} ${c.y}`);
+  }
+  return parts.join(" ");
+}
+
+function buildSmoothAreaPath(coords: ReadonlyArray<{ x: number; y: number }>): string {
+  if (coords.length < 2) return "";
+  const baseline = PAD_TOP + USABLE_H;
+  const linePath = buildSmoothBezierPath(coords);
+  return `${linePath} L ${coords[coords.length - 1].x} ${baseline} L ${coords[0].x} ${baseline} Z`;
 }
 
 function buildTodayPoints(items: EmotionThermometerRecord[]): TodayChartPoint[] {
@@ -144,7 +237,7 @@ function pickMatchedPracticeCard(
     preferredIds = ["three_second_pause", "parent_body_signal_check", "breathing_space_3min"];
   } else if (/[委屈疲惫心累自责内疚无力]/.test(label)) {
     preferredIds = ["parent_self_compassion_break", "parent_recharge_break", "emotion_naming"];
-  } else if (/[平静欣慰开心安心]/.test(label)) {
+  } else if (intensity === 0 || /[平静欣慰开心安心]/.test(label)) {
     preferredIds = ["parent_repair_question", "emotion_naming", "parent_after_conflict_repair"];
   } else if (intensity >= 5) {
     preferredIds = ["parent_body_signal_check", "emotion_naming", "breathing_space_3min", "three_second_pause"];
@@ -167,8 +260,10 @@ export function CompanionThermometerPage() {
 
   const initialIntensity = useMemo(() => {
     const sp = new URLSearchParams(location.search);
-    const n = Number(sp.get("intensity"));
-    return Number.isFinite(n) && n >= 1 && n <= 10 ? Math.round(n) : 5;
+    const raw = sp.get("intensity");
+    if (raw === null || raw.trim() === "") return 5;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 && n <= 10 ? Math.round(n) : 5;
   }, [location.search]);
 
   // Fast-capture form state
@@ -184,6 +279,8 @@ export function CompanionThermometerPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [latestSaved, setLatestSaved] = useState<EmotionThermometerRecord | null>(null);
+  const [releaseSeq, setReleaseSeq] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
   // Live trend chart state (right prime column)
   const [trendRange, setTrendRange] = useState<EmotionThermometerTrendRange>("today");
@@ -193,6 +290,10 @@ export function CompanionThermometerPage() {
   const [trendError, setTrendError] = useState("");
   const [selectedNodeKey, setSelectedNodeKey] = useState<string>("");
   const [showAllTimeline, setShowAllTimeline] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [timelineActionNotice, setTimelineActionNotice] = useState("");
+  const [timelineActionError, setTimelineActionError] = useState("");
 
   // Reference bands + Personal anchors (secondary strip below fold)
   const [anchorBands, setAnchorBands] = useState<ThermometerAnchorBand[]>([]);
@@ -245,6 +346,10 @@ export function CompanionThermometerPage() {
     setAnchorError("");
     setAnchorSafeResponse("");
     setShowAllTimeline(false);
+    setConfirmDeleteId(null);
+    setDeletingId(null);
+    setTimelineActionNotice("");
+    setTimelineActionError("");
     if (!userId) {
       setTrendData(null);
       setTrendError("");
@@ -318,6 +423,11 @@ export function CompanionThermometerPage() {
     [personalAnchors, intensityLevel],
   );
 
+  const canQuickAddCurrentAnchor = useMemo(
+    () => personalAnchors.length < 3 && !personalAnchors.some((a) => a.level === intensityLevel),
+    [personalAnchors, intensityLevel],
+  );
+
   const todayPoints = useMemo(
     () => (trendRange === "today" ? buildTodayPoints(trendData?.items || []) : []),
     [trendRange, trendData?.items],
@@ -327,6 +437,16 @@ export function CompanionThermometerPage() {
     () => (trendRange !== "today" ? buildDailySeriesPoints(trendData?.daily_series || []) : []),
     [trendRange, trendData?.daily_series],
   );
+
+  const todayRibbonPath = useMemo(() => buildSmoothBezierPath(todayPoints), [todayPoints]);
+  const todayAreaPath = useMemo(() => buildSmoothAreaPath(todayPoints), [todayPoints]);
+
+  const multiDayRibbonCoords = useMemo(
+    () => multiDayPoints.map((pt) => ({ x: pt.x, y: pt.yAvg })),
+    [multiDayPoints],
+  );
+  const multiDayRibbonPath = useMemo(() => buildSmoothBezierPath(multiDayRibbonCoords), [multiDayRibbonCoords]);
+  const multiDayAreaPath = useMemo(() => buildSmoothAreaPath(multiDayRibbonCoords), [multiDayRibbonCoords]);
 
   const selectedTodayPoint = useMemo(
     () => todayPoints.find((p) => p.key === selectedNodeKey) || todayPoints[todayPoints.length - 1] || null,
@@ -352,11 +472,16 @@ export function CompanionThermometerPage() {
     return `/companion/diary?${sp.toString()}`;
   }, [latestSaved]);
 
+  const savedHighRisk = Boolean(isHighRiskTriggered(latestSaved) || latestSaved?.risk_level === "high");
+  const quietSafetyMode = savedHighRisk || Boolean(anchorSafeResponse) || intensityLevel >= 8;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
     setSaveError("");
+    setTimelineActionNotice("");
+    setTimelineActionError("");
     try {
       const payload: {
         intensity_level: number;
@@ -381,6 +506,13 @@ export function CompanionThermometerPage() {
       setEmotionLabel("");
       setBriefText("");
       setDimensionsTouched(false);
+      const isRecordHighRisk = Boolean(isHighRiskTriggered(record) || record.risk_level === "high");
+      if (!isRecordHighRisk && record.intensity_level < 8) {
+        setReleaseSeq((seq) => seq + 1);
+        if (soundEnabled) {
+          playCeladonChime(true);
+        }
+      }
       const today = formatLocalDateKey();
       if (date !== today) {
         setDate(today);
@@ -395,10 +527,35 @@ export function CompanionThermometerPage() {
     }
   };
 
-  const handleAddAnchorRow = () => {
+  const handleConfirmDeleteRecord = async (recordId: string) => {
+    if (deletingId) return;
+    setDeletingId(recordId);
+    setTimelineActionError("");
+    setTimelineActionNotice("");
+    try {
+      await deleteEmotionThermometer(recordId);
+      if (!mountedRef.current) return;
+      setConfirmDeleteId(null);
+      if (latestSaved?.id === recordId) {
+        setLatestSaved(null);
+      }
+      setTimelineActionNotice("已撤回这条温度记录。");
+      loadTrend(trendRange, date);
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      setTimelineActionError(err instanceof Error ? err.message : "这条记录暂时没能撤回，请稍后再试。");
+    } finally {
+      if (mountedRef.current) setDeletingId(null);
+    }
+  };
+
+  const handleAddAnchorRow = (preferredLevel?: number) => {
     if (personalAnchors.length >= 3) return;
     const used = new Set(personalAnchors.map((a) => a.level));
-    const defaultLevel = [8, 5, 3, 10, 6, 4, 2, 1, 7, 9, 0].find((lv) => !used.has(lv)) ?? 8;
+    const defaultLevel =
+      preferredLevel !== undefined && !used.has(preferredLevel)
+        ? preferredLevel
+        : [8, 5, 3, 10, 6, 4, 2, 1, 7, 9, 0].find((lv) => !used.has(lv)) ?? 8;
     setPersonalAnchors([...personalAnchors, { level: defaultLevel, text: "" }]);
     setAnchorNotice("");
     setAnchorError("");
@@ -419,7 +576,7 @@ export function CompanionThermometerPage() {
   const handleSaveAnchors = async () => {
     if (anchorSaving) return;
     const cleaned = personalAnchors
-      .map((item) => ({ level: Math.max(0, Math.min(10, Math.round(item.level))), text: item.text.trim() }))
+      .map((item) => ({ level: clampIntensityLevel(item.level), text: item.text.trim() }))
       .filter((item) => item.text.length > 0);
 
     const seen = new Set<number>();
@@ -458,18 +615,35 @@ export function CompanionThermometerPage() {
     }
   };
 
-  const savedHighRisk = Boolean(isHighRiskTriggered(latestSaved) || latestSaved?.risk_level === "high");
   const reversedItems = useMemo(() => [...(trendData?.items || [])].reverse(), [trendData?.items]);
   const visibleTimelineItems = showAllTimeline ? reversedItems : reversedItems.slice(0, 4);
   const hasChartData = trendRange === "today" ? todayPoints.length > 0 : multiDayPoints.length > 0;
+  const feelLabel = SCORE_FEEL_LABELS[intensityLevel] || "平稳";
 
   return (
     <CompanionShell
       title="情绪温度计"
-      subtitle="只和自己比较，10 秒点出此刻的情绪强度"
+      subtitle="只和自己对照，10 秒点出此刻的 0–10 情绪温度"
       requireAuth
+      disableEffects={quietSafetyMode}
       authPromptTitle="登录后记录你的情绪温度曲线"
       authPromptDescription="你的每日情绪温度记录和专属刻度锚点只保存在当前账号下，帮助你在复盘时看见真实的波动规律。"
+      headerActions={
+        !quietSafetyMode ? (
+          <button
+            type="button"
+            className={`cp-btn cp-btn-ghost cp-btn-sm cp-thermo-sound-toggle${soundEnabled ? " is-on" : ""}`}
+            aria-pressed={soundEnabled}
+            onClick={() => {
+              const next = !soundEnabled;
+              setSoundEnabled(next);
+              if (next) playCeladonChime(true);
+            }}
+          >
+            {soundEnabled ? "轻提示音：开" : "轻提示音：关"}
+          </button>
+        ) : undefined
+      }
     >
       {/* High-risk safety circuit breaker */}
       {savedHighRisk || anchorSafeResponse ? (
@@ -485,57 +659,79 @@ export function CompanionThermometerPage() {
               立即打开紧急求助（12356 / 120 / 110 / 12338）
             </AppLink>
             <AppLink to="/companion/supervision" className="cp-btn cp-btn-outline">
-              提交人工督导关注
+              留一条督导回访说明（非实时值班）
             </AppLink>
           </div>
         </section>
       ) : null}
 
-      {/* Above-the-fold Primary Split: Left 10-Second Capture | Right Live Multi-Range Trend Curve */}
+      {/* Above-the-fold Primary Split: Left 10-Second Capture | Right Live Silk-Ribbon Curve */}
       <div className="cp-thermo-main-grid">
         {/* Left: Streamlined 10-Second Fast Capture Card */}
-        <form className="cp-card cp-stack cp-thermo-capture-card" onSubmit={handleSubmit}>
+        <form
+          className={`cp-card cp-stack cp-thermo-capture-card${quietSafetyMode ? "" : " cp-optical-card"}`}
+          onSubmit={handleSubmit}
+          onPointerMove={(e) => {
+            if (!quietSafetyMode) updateOpticalSurface(e, 1.2);
+          }}
+          onPointerLeave={(e) => resetOpticalSurface(e)}
+        >
+          {!quietSafetyMode ? <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" /> : null}
+
           <div className="cp-thermo-score-head">
             <div className="cp-stack-xs">
-              <h2 className="cp-card-title">当前情绪强度</h2>
+              <div className="cp-thermo-title-wrap">
+                <h2 className="cp-card-title">当前情绪强度</h2>
+                {!quietSafetyMode ? <InkBrushUnderline tone="celadon" className="cp-thermo-underline" /> : null}
+              </div>
               <p className="cp-card-subtitle">
-                {activeBand ? activeBand.label : "点选最贴近此刻状态的数字"}
+                <strong className="cp-thermo-feel-word">{feelLabel}</strong>
+                {activeBand ? `，${activeBand.label}` : ""}
                 {matchingPersonalAnchor ? `（你的刻度：${matchingPersonalAnchor.text}）` : ""}
               </p>
             </div>
             <div className={`cp-thermo-score-badge ${intensityZoneClass(intensityLevel)} cp-tabular-nums`}>
-              <span>{intensityLevel}</span>
+              <span className="cp-thermo-score-num">
+                <SpringNumberTicker value={intensityLevel} />
+              </span>
               <small>/ 10</small>
             </div>
           </div>
 
-          {/* Single Converged 1-10 Stepped Color-Scale Tile Selector */}
+          {/* Unified 0-10 Stepped Color-Scale Tile Selector */}
           <div className="cp-stack-xs">
-            <div className="cp-thermo-scale-grid" role="group" aria-label="点选情绪强度 1 到 10 分">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lv) => {
+            <div className="cp-thermo-scale-grid cp-thermo-scale-grid-11" role="group" aria-label="点选情绪强度 0 到 10 分">
+              {SCORE_LEVELS.map((lv) => {
                 const isActive = intensityLevel === lv;
                 return (
                   <button
                     key={lv}
                     type="button"
-                    className={`cp-temp-tile ${intensityZoneClass(lv)}${isActive ? " is-active" : ""}`}
+                    className={`cp-temp-tile ${intensityZoneClass(lv)}${isActive ? " is-active" : ""}${lv === 0 ? " is-zero" : ""}`}
                     aria-pressed={isActive}
-                    aria-label={`${lv} 分`}
-                    onClick={() => setIntensityLevel(lv)}
+                    aria-label={`${lv} 分，${SCORE_FEEL_LABELS[lv]}`}
+                    onClick={(event) => {
+                      setIntensityLevel(lv);
+                      if (!quietSafetyMode && lv < 8) {
+                        spawnWatercolorRipple(event, lv >= 6 ? "warm" : "celadon");
+                      }
+                    }}
                   >
-                    {lv}
+                    <span>{lv}</span>
+                    {lv === 0 ? <em className="cp-temp-tile-sub">平静</em> : null}
                   </button>
                 );
               })}
             </div>
             <div className="cp-thermo-scale-legend cp-help">
+              <span>0 平静</span>
               <span>1–3 较松弛</span>
               <span>4–7 明显拉紧</span>
               <span>8–10 高压临界</span>
             </div>
           </div>
 
-          {/* Gentle grounding prompt for high tension 8-10 */}
+          {/* Gentle grounding prompt for high tension 8-10 (Zero decoration) */}
           {intensityLevel >= 8 ? (
             <div className="cp-banner cp-banner-warn" role="status">
               <p className="cp-copy-soft">
@@ -601,75 +797,84 @@ export function CompanionThermometerPage() {
               ) : null}
             </button>
 
-            {showDimensions ? (
-              <div className="cp-thermo-dims">
-                <div className="cp-thermo-dim cp-field">
-                  <div className="cp-row-between">
-                    <label className="cp-label" htmlFor="thermo-valence">
-                      情绪愉悦度
-                    </label>
-                    <span className="cp-badge cp-tabular-nums">{valenceLevel} / 10</span>
+            <AnimatePresence initial={false}>
+              {showDimensions ? (
+                <motion.div
+                  key="thermo-dims"
+                  className="cp-thermo-dims"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div className="cp-thermo-dim cp-field">
+                    <div className="cp-row-between">
+                      <label className="cp-label" htmlFor="thermo-valence">
+                        情绪愉悦度
+                      </label>
+                      <span className="cp-badge cp-tabular-nums">{valenceLevel} / 10</span>
+                    </div>
+                    <input
+                      id="thermo-valence"
+                      type="range"
+                      min={1}
+                      max={10}
+                      value={valenceLevel}
+                      onChange={(e) => {
+                        setValenceLevel(clampSubDimension(Number(e.target.value)));
+                        setDimensionsTouched(true);
+                      }}
+                      className="cp-range"
+                    />
+                    <span className="cp-help">1 很不舒服 → 10 很舒畅</span>
                   </div>
-                  <input
-                    id="thermo-valence"
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={valenceLevel}
-                    onChange={(e) => {
-                      setValenceLevel(clampLevel(Number(e.target.value)));
-                      setDimensionsTouched(true);
-                    }}
-                    className="cp-range"
-                  />
-                  <span className="cp-help">1 很不舒服 → 10 很舒畅</span>
-                </div>
 
-                <div className="cp-thermo-dim cp-field">
-                  <div className="cp-row-between">
-                    <label className="cp-label" htmlFor="thermo-arousal">
-                      身体唤起度
-                    </label>
-                    <span className="cp-badge cp-tabular-nums">{arousalLevel} / 10</span>
+                  <div className="cp-thermo-dim cp-field">
+                    <div className="cp-row-between">
+                      <label className="cp-label" htmlFor="thermo-arousal">
+                        身体唤起度
+                      </label>
+                      <span className="cp-badge cp-tabular-nums">{arousalLevel} / 10</span>
+                    </div>
+                    <input
+                      id="thermo-arousal"
+                      type="range"
+                      min={1}
+                      max={10}
+                      value={arousalLevel}
+                      onChange={(e) => {
+                        setArousalLevel(clampSubDimension(Number(e.target.value)));
+                        setDimensionsTouched(true);
+                      }}
+                      className="cp-range"
+                    />
+                    <span className="cp-help">1 沉重 → 10 心跳紧绷</span>
                   </div>
-                  <input
-                    id="thermo-arousal"
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={arousalLevel}
-                    onChange={(e) => {
-                      setArousalLevel(clampLevel(Number(e.target.value)));
-                      setDimensionsTouched(true);
-                    }}
-                    className="cp-range"
-                  />
-                  <span className="cp-help">1 沉重 → 10 心跳紧绷</span>
-                </div>
 
-                <div className="cp-thermo-dim cp-field">
-                  <div className="cp-row-between">
-                    <label className="cp-label" htmlFor="thermo-control">
-                      此刻可控感
-                    </label>
-                    <span className="cp-badge cp-tabular-nums">{controlLevel} / 10</span>
+                  <div className="cp-thermo-dim cp-field">
+                    <div className="cp-row-between">
+                      <label className="cp-label" htmlFor="thermo-control">
+                        此刻可控感
+                      </label>
+                      <span className="cp-badge cp-tabular-nums">{controlLevel} / 10</span>
+                    </div>
+                    <input
+                      id="thermo-control"
+                      type="range"
+                      min={1}
+                      max={10}
+                      value={controlLevel}
+                      onChange={(e) => {
+                        setControlLevel(clampSubDimension(Number(e.target.value)));
+                        setDimensionsTouched(true);
+                      }}
+                      className="cp-range"
+                    />
+                    <span className="cp-help">1 快拉不住 → 10 还能稳住</span>
                   </div>
-                  <input
-                    id="thermo-control"
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={controlLevel}
-                    onChange={(e) => {
-                      setControlLevel(clampLevel(Number(e.target.value)));
-                      setDimensionsTouched(true);
-                    }}
-                    className="cp-range"
-                  />
-                  <span className="cp-help">1 快拉不住 → 10 还能稳住</span>
-                </div>
-              </div>
-            ) : null}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </div>
 
           <div className="cp-field">
@@ -693,97 +898,127 @@ export function CompanionThermometerPage() {
           ) : null}
 
           <div className="cp-thermo-submit-row">
-            <button type="submit" className="cp-btn cp-btn-primary cp-thermo-submit-btn" disabled={saving}>
+            <button
+              type="submit"
+              className="cp-btn cp-btn-primary cp-thermo-submit-btn"
+              disabled={saving}
+              onClick={(event) => {
+                if (!quietSafetyMode && !saving) {
+                  spawnWatercolorRipple(event, "celadon");
+                }
+              }}
+            >
               {saving ? "正在保存…" : "记录这一次"}
             </button>
           </div>
 
-          {/* Upgraded Post-Log Warm Non-Judgmental Receipt & Closed-Loop Next Step */}
-          {latestSaved?.receipt && !savedHighRisk ? (
-            <div className="cp-thermo-receipt cp-stack-sm" role="status">
-              <div className="cp-row-between">
-                <strong className="cp-tabular-nums">
-                  已记下今天第 {latestSaved.receipt.sequence_today} 次温度（{latestSaved.intensity_level} / 10
-                  {latestSaved.emotion_label ? `，${latestSaved.emotion_label}` : ""}）
-                </strong>
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-ghost cp-btn-sm"
-                  onClick={() => setLatestSaved(null)}
-                >
-                  收起
-                </button>
-              </div>
-              {latestSaved.receipt.messages.map((msg, i) => (
-                <p key={i} className="cp-copy-soft">
-                  {msg}
-                </p>
-              ))}
-
-              <div className="cp-thermo-receipt-actions">
-                <AppLink to={diaryCarryLink} className="cp-btn cp-btn-primary cp-btn-sm">
-                  带着此刻温度去记一件事 →
-                </AppLink>
-                {matchedPracticeCard ? (
-                  <AppLink
-                    to={`/companion/training?card_id=${encodeURIComponent(matchedPracticeCard.id)}`}
-                    className="cp-btn cp-btn-secondary cp-btn-sm"
-                  >
-                    试试「{matchedPracticeCard.user_facing_title || matchedPracticeCard.title}」
-                    {matchedPracticeCard.duration_minutes ? `（约 ${matchedPracticeCard.duration_minutes} 分钟）` : ""}
-                  </AppLink>
-                ) : (
-                  <AppLink to="/companion/training" className="cp-btn cp-btn-secondary cp-btn-sm">
-                    挑一张微练习卡
-                  </AppLink>
-                )}
-              </div>
-
-              {latestSaved.intensity_level >= 8 ? (
-                <div className="cp-thermo-receipt-high cp-row cp-row-tight">
+          {/* Post-Log Warm Non-Judgmental Receipt & Closed-Loop Next Step */}
+          <AnimatePresence initial={false}>
+            {latestSaved?.receipt && !savedHighRisk ? (
+              <motion.div
+                key={latestSaved.id}
+                className="cp-thermo-receipt cp-stack-sm"
+                role="status"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4, transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] } }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <div className="cp-row-between">
+                  <strong className="cp-tabular-nums">
+                    已记下今天第 {latestSaved.receipt.sequence_today} 次温度（{latestSaved.intensity_level} / 10
+                    {latestSaved.emotion_label ? `，${latestSaved.emotion_label}` : ""}）
+                  </strong>
                   <button
                     type="button"
-                    className="cp-btn cp-btn-warm cp-btn-sm"
-                    onClick={() => triggerQuickCardModal({ group: "heat" })}
+                    className="cp-btn cp-btn-ghost cp-btn-sm"
+                    onClick={() => setLatestSaved(null)}
                   >
-                    先做 3 秒急救降温
+                    收起
                   </button>
-                  <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm">
-                    需要即时支持可拨打 12356 / 120 / 110 / 12338
-                  </AppLink>
                 </div>
-              ) : null}
-            </div>
-          ) : null}
+                {latestSaved.receipt.messages.map((msg, i) => (
+                  <p key={i} className="cp-copy-soft">
+                    {msg}
+                  </p>
+                ))}
+
+                <div className="cp-thermo-receipt-actions">
+                  <AppLink to={diaryCarryLink} className="cp-btn cp-btn-primary cp-btn-sm">
+                    带着此刻温度去记一件事 →
+                  </AppLink>
+                  {matchedPracticeCard ? (
+                    <AppLink
+                      to={`/companion/training?card_id=${encodeURIComponent(matchedPracticeCard.id)}`}
+                      className="cp-btn cp-btn-secondary cp-btn-sm"
+                    >
+                      试试「{matchedPracticeCard.user_facing_title || matchedPracticeCard.title}」
+                      {matchedPracticeCard.duration_minutes ? `（约 ${matchedPracticeCard.duration_minutes} 分钟）` : ""}
+                    </AppLink>
+                  ) : (
+                    <AppLink to="/companion/training" className="cp-btn cp-btn-secondary cp-btn-sm">
+                      挑一张微练习卡
+                    </AppLink>
+                  )}
+                </div>
+
+                {latestSaved.intensity_level >= 8 ? (
+                  <div className="cp-thermo-receipt-high cp-row cp-row-tight">
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-warm cp-btn-sm"
+                      onClick={() => triggerQuickCardModal({ group: "heat" })}
+                    >
+                      先做 3 秒急救降温
+                    </button>
+                    <AppLink to="/emergency" className="cp-btn cp-btn-ghost is-risk cp-btn-sm">
+                      需要即时支持可拨打 12356 / 120 / 110 / 12338
+                    </AppLink>
+                  </div>
+                ) : null}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </form>
 
-        {/* Right Above-The-Fold Prime Column: Live Multi-Range Temperature Curve */}
+        {/* Right Above-The-Fold Prime Column: Live Multi-Range Silk-Ribbon Temperature Curve */}
         <section className="cp-card cp-stack cp-thermo-curve-card" aria-labelledby="trend-curve-heading">
-          <div className="cp-row-between">
+          <div className="cp-row-between cp-thermo-curve-head">
             <div className="cp-stack-xs">
               <h2 id="trend-curve-heading" className="cp-card-title">
-                情绪温度变化曲线
+                情绪温度丝带
               </h2>
               <p className="cp-card-subtitle cp-tabular-nums">
                 {trendRange === "today"
-                  ? "点击圆点查看当时记录"
+                  ? "点击圆点或下方记录行，可联动回看当时状态"
                   : trendData?.start_date && trendData?.end_date
                     ? `${trendData.start_date} 至 ${trendData.end_date}（圆点为日均值，竖条为当日起伏）`
                     : "按日呈现情绪强度起伏与均值"}
               </p>
             </div>
-            <div className="cp-grw-range-seg" role="group" aria-label="切换温度曲线时间范围">
-              {TREND_RANGES.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`cp-grw-range-btn${trendRange === item.key ? " is-active" : ""}`}
-                  aria-pressed={trendRange === item.key}
-                  onClick={() => setTrendRange(item.key)}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="cp-grw-range-seg cp-thermo-range-seg" role="group" aria-label="切换温度曲线时间范围">
+              {TREND_RANGES.map((item) => {
+                const active = trendRange === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`cp-grw-range-btn cp-thermo-range-btn${active ? " is-active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => setTrendRange(item.key)}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="thermo-range-pill"
+                        className="cp-thermo-range-pill"
+                        transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className="cp-thermo-range-label">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -806,25 +1041,41 @@ export function CompanionThermometerPage() {
           <div className="cp-thermo-kpi-strip">
             <div className="cp-thermo-kpi">
               <span className="cp-stat-label">记录次数</span>
-              <span className="cp-thermo-kpi-val cp-tabular-nums">{trendData?.summary?.count ?? 0}</span>
+              <span className="cp-thermo-kpi-val cp-tabular-nums">
+                <SpringNumberTicker value={trendData?.summary?.count ?? 0} />
+              </span>
             </div>
             <div className="cp-thermo-kpi">
               <span className="cp-stat-label">平均强度</span>
-              <span className="cp-thermo-kpi-val cp-tabular-nums">{trendData?.summary?.avg ?? "—"}</span>
+              <span className="cp-thermo-kpi-val cp-tabular-nums">
+                {trendData?.summary?.avg != null ? trendData.summary.avg : "—"}
+              </span>
             </div>
             <div className="cp-thermo-kpi">
               <span className="cp-stat-label">最高</span>
-              <span className="cp-thermo-kpi-val cp-tabular-nums">{trendData?.summary?.max ?? "—"}</span>
+              <span className="cp-thermo-kpi-val cp-tabular-nums">
+                {trendData?.summary?.max != null ? (
+                  <SpringNumberTicker value={trendData.summary.max} />
+                ) : (
+                  "—"
+                )}
+              </span>
             </div>
             <div className="cp-thermo-kpi">
               <span className="cp-stat-label">最低</span>
-              <span className="cp-thermo-kpi-val cp-tabular-nums">{trendData?.summary?.min ?? "—"}</span>
+              <span className="cp-thermo-kpi-val cp-tabular-nums">
+                {trendData?.summary?.min != null ? (
+                  <SpringNumberTicker value={trendData.summary.min} />
+                ) : (
+                  "—"
+                )}
+              </span>
             </div>
           </div>
 
           {trendLoading ? (
             <p className="cp-help" aria-live="polite">
-              正在读取温度曲线…
+              正在读取温度丝带…
             </p>
           ) : trendError ? (
             <div className="cp-banner cp-banner-warn" role="alert">
@@ -843,7 +1094,7 @@ export function CompanionThermometerPage() {
             <div className="cp-thermo-empty-chart">
               <p className="cp-copy-soft">
                 {trendRange === "today"
-                  ? `${date} 还没有温度记录。在左侧点选分数并保存，这里会立即绘出你的情绪起伏。`
+                  ? `${date} 还没有温度记录。在左侧点选 0–10 分并保存，这里会立即绘出你的情绪丝带。`
                   : `近 ${trendRange === "7d" ? "7" : "30"} 天还没有温度记录。从此刻记下第一笔开始，这里会连出每日均值与起伏范围。`}
               </p>
             </div>
@@ -856,10 +1107,17 @@ export function CompanionThermometerPage() {
                   role="img"
                   aria-label={`${
                     trendRange === "today" ? date : trendRange === "7d" ? "近 7 天" : "近 30 天"
-                  } 情绪温度变化折线图`}
+                  } 情绪温度丝带变化图`}
                 >
-                  {/* Horizontal Grid Lines (1, 4, 7, 10) */}
-                  {[10, 7, 4, 1].map((tick) => {
+                  <defs>
+                    <linearGradient id="cpThermoRibbonWash" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--cp-primary)" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="var(--cp-primary)" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+
+                  {/* Full 0-10 Horizontal Grid Lines (0, 4, 7, 10) */}
+                  {[10, 7, 4, 0].map((tick) => {
                     const y = mapScoreToY(tick);
                     return (
                       <g key={tick}>
@@ -869,7 +1127,7 @@ export function CompanionThermometerPage() {
                           x2={CHART_WIDTH - PAD_RIGHT}
                           y2={y}
                           stroke="var(--cp-line)"
-                          strokeDasharray="4 4"
+                          strokeDasharray={tick === 0 ? undefined : "4 4"}
                         />
                         <text x="10" y={y + 4} fontSize="11" fill="var(--cp-muted)">
                           {tick}
@@ -878,26 +1136,20 @@ export function CompanionThermometerPage() {
                     );
                   })}
 
-                  {/* Today view: per-entry area + polyline + clickable points */}
+                  {/* Today view: smooth cubic Bezier ribbon + wash fill + clickable points */}
                   {trendRange === "today" ? (
                     <>
                       {todayPoints.length > 1 ? (
-                        <polygon
-                          fill="var(--cp-soft)"
-                          fillOpacity="0.55"
-                          points={`${todayPoints[0].x},${PAD_TOP + USABLE_H} ${todayPoints
-                            .map((p) => `${p.x},${p.y}`)
-                            .join(" ")} ${todayPoints[todayPoints.length - 1].x},${PAD_TOP + USABLE_H}`}
-                        />
+                        <path d={todayAreaPath} fill="url(#cpThermoRibbonWash)" />
                       ) : null}
                       {todayPoints.length > 1 ? (
-                        <polyline
+                        <path
+                          d={todayRibbonPath}
                           fill="none"
                           stroke="var(--cp-primary)"
-                          strokeWidth="2.4"
+                          strokeWidth="2.6"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          points={todayPoints.map((p) => `${p.x},${p.y}`).join(" ")}
                         />
                       ) : null}
                       {todayPoints.map((pt, idx) => {
@@ -921,6 +1173,15 @@ export function CompanionThermometerPage() {
                             }}
                           >
                             <circle cx={pt.x} cy={pt.y} r="15" fill="transparent" />
+                            {isSelected ? (
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r="11"
+                                fill="var(--cp-primary)"
+                                fillOpacity="0.14"
+                              />
+                            ) : null}
                             <circle
                               cx={pt.x}
                               cy={pt.y}
@@ -935,7 +1196,7 @@ export function CompanionThermometerPage() {
                                 y={CHART_HEIGHT - 10}
                                 textAnchor="middle"
                                 fontSize="11"
-                                fill="var(--cp-muted)"
+                                fill={isSelected ? "var(--cp-primary-deep)" : "var(--cp-muted)"}
                               >
                                 {pt.xLabel}
                               </text>
@@ -945,8 +1206,11 @@ export function CompanionThermometerPage() {
                       })}
                     </>
                   ) : (
-                    /* 7d / 30d view: daily min-max range markers + daily avg polyline + clickable nodes */
+                    /* 7d / 30d view: daily min-max range markers + smooth daily avg ribbon + clickable nodes */
                     <>
+                      {multiDayPoints.length > 1 ? (
+                        <path d={multiDayAreaPath} fill="url(#cpThermoRibbonWash)" />
+                      ) : null}
                       {multiDayPoints.map((pt) =>
                         pt.day.max > pt.day.min ? (
                           <line
@@ -962,13 +1226,13 @@ export function CompanionThermometerPage() {
                         ) : null,
                       )}
                       {multiDayPoints.length > 1 ? (
-                        <polyline
+                        <path
+                          d={multiDayRibbonPath}
                           fill="none"
                           stroke="var(--cp-primary)"
-                          strokeWidth="2.4"
+                          strokeWidth="2.6"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          points={multiDayPoints.map((p) => `${p.x},${p.yAvg}`).join(" ")}
                         />
                       ) : null}
                       {multiDayPoints.map((pt, idx) => {
@@ -992,6 +1256,15 @@ export function CompanionThermometerPage() {
                             }}
                           >
                             <circle cx={pt.x} cy={pt.yAvg} r="15" fill="transparent" />
+                            {isSelected ? (
+                              <circle
+                                cx={pt.x}
+                                cy={pt.yAvg}
+                                r="11"
+                                fill="var(--cp-primary)"
+                                fillOpacity="0.14"
+                              />
+                            ) : null}
                             <circle
                               cx={pt.x}
                               cy={pt.yAvg}
@@ -1006,7 +1279,7 @@ export function CompanionThermometerPage() {
                                 y={CHART_HEIGHT - 10}
                                 textAnchor="middle"
                                 fontSize="11"
-                                fill="var(--cp-muted)"
+                                fill={isSelected ? "var(--cp-primary-deep)" : "var(--cp-muted)"}
                               >
                                 {pt.xLabel}
                               </text>
@@ -1072,28 +1345,98 @@ export function CompanionThermometerPage() {
                 </div>
               ) : null}
 
-              {/* Recent Records List */}
+              {timelineActionNotice ? (
+                <p className="cp-help cp-copy-success" role="status">
+                  {timelineActionNotice}
+                </p>
+              ) : null}
+              {timelineActionError ? (
+                <p className="cp-help cp-copy-danger" role="alert">
+                  {timelineActionError}
+                </p>
+              ) : null}
+
+              {/* Recent Records List (Bidirectionally synced with Silk Ribbon + Owner 2-Step Withdraw) */}
               {visibleTimelineItems.length > 0 ? (
                 <div className="cp-stack-xs">
-                  <div className="cp-timeline">
-                    {visibleTimelineItems.map((rec) => (
-                      <div key={rec.id} className="cp-timeline-item">
-                        <div>
-                          <strong className="cp-tabular-nums">
-                            强度 {rec.intensity_level} / 10
-                            {rec.emotion_label ? `（${rec.emotion_label}）` : ""}
-                          </strong>
-                          {rec.brief_text ? (
-                            <p className="cp-copy-soft cp-meta-offset">{rec.brief_text}</p>
-                          ) : null}
+                  <div className="cp-timeline cp-thermo-timeline">
+                    {visibleTimelineItems.map((rec) => {
+                      const targetKey = trendRange === "today" ? rec.id : formatLocalDayIso(rec.created_at);
+                      const isRowActive =
+                        trendRange === "today"
+                          ? selectedTodayPoint?.key === rec.id
+                          : selectedDayPoint?.key === targetKey;
+                      const isConfirming = confirmDeleteId === rec.id;
+                      const isDeleting = deletingId === rec.id;
+                      const recTimeText =
+                        trendRange === "today"
+                          ? formatClock(rec.created_at)
+                          : `${formatMonthDay(formatLocalDayIso(rec.created_at))} ${formatClock(rec.created_at)}`;
+                      return (
+                        <div
+                          key={rec.id}
+                          className={`cp-timeline-item cp-thermo-timeline-row${isRowActive ? " is-selected" : ""}`}
+                        >
+                          <button
+                            type="button"
+                            className="cp-thermo-timeline-select"
+                            aria-current={isRowActive ? "true" : undefined}
+                            onClick={() => setSelectedNodeKey(targetKey)}
+                          >
+                            <div className="cp-thermo-timeline-main">
+                              <strong className="cp-tabular-nums">
+                                强度 {rec.intensity_level} / 10
+                                {rec.emotion_label ? `（${rec.emotion_label}）` : ""}
+                              </strong>
+                              {rec.brief_text ? (
+                                <p className="cp-copy-soft cp-meta-offset">{rec.brief_text}</p>
+                              ) : null}
+                            </div>
+                            <span className="cp-help cp-meta-nowrap cp-tabular-nums">{recTimeText}</span>
+                          </button>
+
+                          <div className="cp-thermo-timeline-ops">
+                            {isConfirming ? (
+                              <div className="cp-thermo-del-confirm" role="alert">
+                                <span className="cp-help">确认撤回这条记录？</span>
+                                <div className="cp-row cp-row-tight">
+                                  <button
+                                    type="button"
+                                    className="cp-btn cp-btn-danger cp-btn-sm"
+                                    disabled={isDeleting}
+                                    onClick={() => {
+                                      void handleConfirmDeleteRecord(rec.id);
+                                    }}
+                                  >
+                                    {isDeleting ? "撤回中…" : "确认撤回"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cp-btn cp-btn-outline cp-btn-sm"
+                                    disabled={isDeleting}
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    取消
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="cp-diary-item-link is-danger cp-thermo-del-btn"
+                                onClick={() => {
+                                  setTimelineActionError("");
+                                  setTimelineActionNotice("");
+                                  setConfirmDeleteId(rec.id);
+                                }}
+                              >
+                                撤回
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <span className="cp-help cp-meta-nowrap cp-tabular-nums">
-                          {trendRange === "today"
-                            ? formatClock(rec.created_at)
-                            : `${formatMonthDay(rec.created_at.slice(0, 10))} ${formatClock(rec.created_at)}`}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   {reversedItems.length > 4 ? (
                     <div>
@@ -1123,7 +1466,7 @@ export function CompanionThermometerPage() {
             <span className="cp-help">只和自己的日常对照</span>
           </div>
           <p className="cp-help">
-            日常温度记录为 1–10 分，0 分用于个人锚点与练习前后打卡中表示“平静”。
+            0–10 分均可用于日常温度记录、记一件事与练习前后打卡，0 分表示“平静”，不作好坏评判。
           </p>
           {anchorsError ? (
             <div className="cp-banner cp-banner-warn" role="alert">
@@ -1169,7 +1512,9 @@ export function CompanionThermometerPage() {
 
           <div className="cp-stack-sm">
             {personalAnchors.length === 0 ? (
-              <p className="cp-help">还没有写个人锚点，点下方按钮添加一条试试。</p>
+              <p className="cp-help">
+                还没有写个人锚点，可以先记下你最常出现的 1–2 个体感信号，下次选分时会自动提醒你。
+              </p>
             ) : (
               personalAnchors.map((item, idx) => (
                 <div key={idx} className="cp-card-soft cp-card-compact cp-stack-sm">
@@ -1182,7 +1527,7 @@ export function CompanionThermometerPage() {
                         onChange={(e) => handleUpdateAnchor(idx, { level: Number(e.target.value) })}
                         aria-label={`第 ${idx + 1} 条锚点分数`}
                       >
-                        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lv) => (
+                        {SCORE_LEVELS.map((lv) => (
                           <option key={lv} value={lv}>
                             {lv} 分{lv === 0 ? "（平静）" : ""}
                           </option>
@@ -1221,12 +1566,20 @@ export function CompanionThermometerPage() {
             </p>
           ) : null}
 
-          <div className="cp-row">
-            {personalAnchors.length < 3 ? (
+          <div className="cp-row cp-thermo-anchor-actions">
+            {canQuickAddCurrentAnchor ? (
+              <button
+                type="button"
+                className="cp-btn cp-btn-tonal cp-btn-sm"
+                onClick={() => handleAddAnchorRow(intensityLevel)}
+              >
+                把当前 {intensityLevel} 分设为我的锚点
+              </button>
+            ) : personalAnchors.length < 3 ? (
               <button
                 type="button"
                 className="cp-btn cp-btn-outline cp-btn-sm"
-                onClick={handleAddAnchorRow}
+                onClick={() => handleAddAnchorRow()}
               >
                 + 添加一条锚点
               </button>

@@ -759,6 +759,16 @@ export function getEmotionThermometerTrend(
   return requestDomainJson<EmotionThermometerTrendResponse>(`/api/emotion-thermometer/trend${query}`);
 }
 
+export function deleteEmotionThermometer(id: string): Promise<{ id: string; deleted: boolean }> {
+  return requestDomainJson<{ id: string; deleted: boolean }>(
+    `/api/emotion-thermometer/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+      fallbackMessage: "这条情绪温度记录暂时没能撤回，请稍后再试。",
+    },
+  );
+}
+
 export function getThermometerAnchors(): Promise<ThermometerAnchorsResponse> {
   return requestDomainJson<ThermometerAnchorsResponse>("/api/thermometer-anchors");
 }
