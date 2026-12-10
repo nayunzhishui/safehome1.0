@@ -316,6 +316,17 @@ Page({
     wx.navigateTo({ url: "/subpackages/staff/pages/researcher-dashboard/index" });
   },
 
+  openSupportAssistant() {
+    wx.navigateTo({
+      url: "/subpackages/staff/pages/support-assistant/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+        }
+      },
+    });
+  },
+
   goHome() {
     wx.switchTab({ url: "/pages/home/index" });
   },

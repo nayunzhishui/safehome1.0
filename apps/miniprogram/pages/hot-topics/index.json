@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "松动完美",
+  "navigationBarTitleText": "家长内容库",
   "usingComponents": {
     "companion-guide-strip": "/components/companion-guide-strip/index",
     "journal-stamp": "/components/journal-stamp/index",

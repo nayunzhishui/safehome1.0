@@ -195,6 +195,8 @@
       </block>
     </view>
 
+    <button class="p3-btn p3-btn--quiet" bindtap="openSupportAssistant">先自行把眼前的事理一理 ›</button>
+
     <text class="journal-colophon">心安处人工支持信笺 — 仅用于项目支持老师查阅与沟通</text>
   </view>
 </block>

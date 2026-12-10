@@ -274,7 +274,7 @@ Component({
       if ((view && view.showSupportFirst) || (preview && preview.show_support_first)) return;
       this.triggerEvent("openplan");
       wx.navigateTo({
-        url: "/subpackages/tools/pages/personalized-plan/index",
+        url: "/subpackages/tools/pages/personalized-plan/index?tab=rhythm",
         fail: () => {
           if (typeof wx.showToast === "function") {
             wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });

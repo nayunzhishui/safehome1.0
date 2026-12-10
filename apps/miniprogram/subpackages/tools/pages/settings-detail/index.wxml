@@ -3,6 +3,18 @@
     <text class="journal-folio-bar__text">隐私与说明</text>
   </view>
 
+  <view wx:if="{{showNoticeTabs}}" class="sd-tabs" role="tablist" aria-label="合规与说明切换">
+    <button
+      wx:for="{{noticeTabs}}"
+      wx:key="key"
+      class="sd-tab {{noticeType === item.key ? 'sd-tab--active' : ''}}"
+      role="tab"
+      aria-selected="{{noticeType === item.key}}"
+      data-type="{{item.key}}"
+      bindtap="switchNoticeTab"
+    >{{item.label}}</button>
+  </view>
+
   <view class="sd-head">
     <text class="p3-serif-title" role="heading" aria-level="1">{{notice.title}}</text>
     <text wx:if="{{notice.version}}" class="p3-meta">版本 {{notice.version}}</text>

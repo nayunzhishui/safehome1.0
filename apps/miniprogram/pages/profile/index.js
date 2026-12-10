@@ -68,47 +68,35 @@ function switchTabSafe(url) {
 }
 
 const RECORD_ENTRIES = [
-  { title: "本周复盘与模式图谱", url: "/pages/weekly-report/index", private: true },
-  { title: "情绪温度计记录", url: "/pages/thermometer/index", private: true },
   { title: "情绪日记记录", url: "/pages/diary-history/index", private: true },
+  { title: "情绪温度计记录", url: "/pages/thermometer/index", private: true },
   { title: "练习记录", url: "/subpackages/tools/pages/training-history/index", private: true },
   { title: "测评记录", url: "/subpackages/tools/pages/assessment-history/index", private: true },
-  { title: "陪伴目标", url: "/subpackages/tools/pages/goal-setting/index", private: true },
-  { title: "我的成长档案", url: "/subpackages/tools/pages/growth-dashboard/index", private: true },
   { title: "消息通知", url: "/subpackages/tools/pages/messages/index", isMessages: true, private: true },
 ];
 
-const SUPPORT_ENTRIES = [
+const SUPPORT_SAFETY_ENTRIES = [
   { title: "支持性评估", url: "/subpackages/ta/pages/therapeutic-assessment/index", private: true },
   { title: "人工支持", url: "/subpackages/staff/pages/supervision/index", private: true },
-  { title: "把眼前的事理一理", url: "/subpackages/staff/pages/support-assistant/index", private: true },
-];
-
-const SAFETY_ENTRIES = [
-  { title: "紧急安全指引", subtitle: "出现安全风险时优先联系现实帮助", url: "/pages/emergency-guide/index" },
-  { title: "官方热线与专业资源", subtitle: "可随时拨打的公开求助热线与机构说明", url: "/pages/emergency-resources/index" },
+  {
+    title: "紧急安全指引",
+    subtitle: "出现安全风险时优先联系现实帮助与官方热线",
+    badge: "12356 / 120",
+    url: "/pages/emergency-guide/index",
+    isSafety: true,
+  },
 ];
 
 const SETTINGS_ENTRIES = [
-  { title: "三步开始", subtitle: "从一件具体小事开始练习", url: "/subpackages/tools/pages/getting-started/index" },
-  { title: "参与者保护", subtitle: "年龄确认、家长绑定与未满14周岁保护", url: "/subpackages/tools/pages/settings-detail/index?type=protection", private: true },
-  { title: "知情与边界", subtitle: "了解本工具能做什么、不做什么", url: "/subpackages/tools/pages/settings-detail/index?type=consent" },
-  { title: "隐私说明与账号注销", subtitle: "查看数据用途、撤回授权或申请删除", url: "/subpackages/tools/pages/settings-detail/index?type=privacy" },
-  { title: "工具边界", subtitle: "不做诊断、不替代紧急帮助", url: "/subpackages/tools/pages/settings-detail/index?type=boundary" },
+  { title: "三步开始", url: "/subpackages/tools/pages/getting-started/index" },
+  { title: "参与者保护与知情边界", url: "/subpackages/tools/pages/settings-detail/index?type=protection" },
+  { title: "隐私说明与账号注销", url: "/subpackages/tools/pages/settings-detail/index?type=privacy" },
 ];
 
 const ENTRY_GROUPS = [
-  { key: "recordEntries", title: "我的记录与档案", subtitle: "", entries: RECORD_ENTRIES, showSubtitles: false },
-  { key: "supportEntries", title: "支持与陪伴", subtitle: "", entries: SUPPORT_ENTRIES, showSubtitles: false },
-  {
-    key: "safetyEntries",
-    title: "紧急时先找现实帮助",
-    subtitle: "本小程序不提供实时人工危机干预，请优先联系身边可信赖的人或拨打官方热线。",
-    entries: SAFETY_ENTRIES,
-    tone: "warm",
-    showSubtitles: true,
-  },
-  { key: "settingsEntries", title: "设置与说明", subtitle: "", entries: SETTINGS_ENTRIES, showSubtitles: false },
+  { key: "recordEntries", title: "我的记录与节奏", subtitle: "", entries: RECORD_ENTRIES, showSubtitles: false },
+  { key: "supportSafetyEntries", title: "支持与安全", subtitle: "", entries: SUPPORT_SAFETY_ENTRIES, showSubtitles: true },
+  { key: "settingsEntries", title: "说明与隐私", subtitle: "", entries: SETTINGS_ENTRIES, showSubtitles: false },
 ];
 
 function heroLayout() {
@@ -441,7 +429,7 @@ Page({
       switchTabSafe(entry.url);
       return;
     }
-    navigateSafe(entry.url, { fallbackRedirect: key === "safetyEntries" });
+    navigateSafe(entry.url, { fallbackRedirect: Boolean(entry.isSafety) });
   },
 
   goLogin() {

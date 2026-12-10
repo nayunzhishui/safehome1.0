@@ -253,6 +253,14 @@ function uniqueTags(items, key) {
   return tags;
 }
 
+function filterPerfectionismTopicCards(cards = []) {
+  return (Array.isArray(cards) ? cards : []).filter((item) => {
+    if (!item) return false;
+    const num = Number(String(item.id || "").replace(/^K-/, ""));
+    return String(item.scene || "").includes("完美主义") || (Number.isFinite(num) && num >= 53 && num <= 64);
+  });
+}
+
 function filterKnowledgeCards(cards, clusterId, query, savedOnly, savedMap) {
   const list = Array.isArray(cards) ? cards : [];
   let scoped = list;
@@ -291,7 +299,9 @@ Page({
     loading: true,
     errorMessage: "",
     boundaryNotice: "",
-    activeTab: "topic", // topic | cards | stories | phrases
+    standaloneTopicMode: false,
+    topicCardReturnTarget: "topic",
+    activeTab: "cards", // topic (standalone only) | cards | stories | phrases
     requestedId: "",
     // 养育完美主义专题
     topicGuide: getPageGuide("hot_topics_perfectionism"),
@@ -379,21 +389,48 @@ Page({
   onLoad(options = {}) {
     this._disposed = false;
     this.swapSpeaker = createGentleSpeaker();
-    const allowedTabs = ["topic", "cards", "stories", "phrases"];
-    const tab = allowedTabs.includes(options.tab) ? options.tab : "";
+    const mode = String((options && options.mode) || "").trim().toLowerCase();
+    const rawTab = String((options && options.tab) || "").trim().toLowerCase();
+    const standaloneTopicMode = mode === "standalone" || mode === "perfectionism_topic" || rawTab === "topic";
+    const libraryTabs = ["cards", "stories", "phrases"];
     const requestedId = safeDecode(options.id || "");
+    const activeTab = standaloneTopicMode
+      ? "topic"
+      : (libraryTabs.includes(rawTab) ? rawTab : (requestedId ? "stories" : "cards"));
     const savedIds = loadSavedKnowledgeCardIds();
     const readIds = loadReadKnowledgeCardIds();
     this.setData({
       uiThemeClass: getUiThemeClass(),
-      activeTab: tab || (requestedId ? "stories" : "topic"),
+      standaloneTopicMode,
+      topicCardReturnTarget: "topic",
+      activeTab,
       requestedId,
       savedCardIds: savedIds,
       savedCardMap: buildIdMap(savedIds),
       readCardIds: readIds,
       readCardMap: buildIdMap(readIds),
     });
+    if (typeof wx !== "undefined" && typeof wx.setNavigationBarTitle === "function") {
+      wx.setNavigationBarTitle({
+        title: standaloneTopicMode ? "松动完美" : "家长内容库",
+        fail: () => {},
+      });
+    }
     this.loadLibrary();
+  },
+
+  computeScopedCards(cards, savedMap) {
+    if (this.data.standaloneTopicMode) {
+      const topicList = filterPerfectionismTopicCards(cards);
+      return topicList.length ? topicList : (Array.isArray(cards) ? cards : []);
+    }
+    return filterKnowledgeCards(
+      cards,
+      this.data.activeClusterId,
+      this.data.cardSearchQuery,
+      this.data.savedCardsOnly,
+      savedMap,
+    );
   },
 
   onShow() {
@@ -402,13 +439,7 @@ Page({
     const readIds = loadReadKnowledgeCardIds();
     const savedMap = buildIdMap(savedIds);
     const readMap = buildIdMap(readIds);
-    const visibleCards = filterKnowledgeCards(
-      this.data.cards,
-      this.data.activeClusterId,
-      this.data.cardSearchQuery,
-      this.data.savedCardsOnly,
-      savedMap,
-    );
+    const visibleCards = this.computeScopedCards(this.data.cards, savedMap);
     const readerNav = computeReaderNavState(visibleCards, this.data.selectedCard, savedMap);
     this.setData({
       uiThemeClass: getUiThemeClass(),
@@ -500,13 +531,7 @@ Page({
       if (!changed || this._disposed || !isCurrentAuthSession(session)) return;
       const savedMap = buildIdMap(nextSaved);
       const readMap = buildIdMap(nextRead);
-      const visibleCards = filterKnowledgeCards(
-        this.data.cards,
-        this.data.activeClusterId,
-        this.data.cardSearchQuery,
-        this.data.savedCardsOnly,
-        savedMap,
-      );
+      const visibleCards = this.computeScopedCards(this.data.cards, savedMap);
       this.setData({
         savedCardIds: nextSaved,
         savedCardMap: savedMap,
@@ -560,13 +585,20 @@ Page({
       const storyTags = uniqueTags(stories, "tag");
 
       const reqId = this.data.requestedId;
-      const matchedStory = reqId ? stories.find((item) => item.id === reqId) : null;
+      const isStandalone = Boolean(this.data.standaloneTopicMode);
+      const matchedStory = !isStandalone && reqId ? stories.find((item) => item.id === reqId) : null;
       const matchedCard = !matchedStory && reqId ? cards.find((item) => item.id === reqId) : null;
 
       let activeTab = this.data.activeTab;
-      if (matchedStory) activeTab = "stories";
-      else if (matchedCard) activeTab = "cards";
-      else if (!cards.length && stories.length && activeTab === "cards") activeTab = "stories";
+      if (isStandalone) {
+        activeTab = matchedCard ? "cards" : "topic";
+      } else if (matchedStory) {
+        activeTab = "stories";
+      } else if (matchedCard) {
+        activeTab = "cards";
+      } else if (!cards.length && stories.length && activeTab === "cards") {
+        activeTab = "stories";
+      }
 
       const savedIds = loadSavedKnowledgeCardIds();
       let readIds = loadReadKnowledgeCardIds();
@@ -576,8 +608,11 @@ Page({
       const savedMap = buildIdMap(savedIds);
       const readMap = buildIdMap(readIds);
 
+      const perfectionismCards = filterPerfectionismTopicCards(cards);
       const activeClusterId = matchedCard ? matchedCard.clusterId : "all";
-      const visibleCards = filterKnowledgeCards(cards, activeClusterId, "", false, savedMap);
+      const visibleCards = isStandalone
+        ? (perfectionismCards.length ? perfectionismCards : cards)
+        : filterKnowledgeCards(cards, activeClusterId, "", false, savedMap);
       const selectedCard = matchedCard || visibleCards[0] || cards[0] || null;
       const readerNav = computeReaderNavState(visibleCards, selectedCard, savedMap);
 
@@ -597,11 +632,6 @@ Page({
       const allVoices = (phrasePayload && Array.isArray(phrasePayload.parent_voices) ? phrasePayload.parent_voices : []);
       const firstPhraseScene = phraseScenes[0] || "";
 
-      const topicCards = cards.filter((item) => String(item.scene || "").includes("完美主义") || String(item.id || "").startsWith("K-5") || String(item.id || "").startsWith("K-6"));
-      const perfectionismCards = topicCards.filter((item) => {
-        const num = Number(String(item.id || "").replace(/^K-/, ""));
-        return String(item.scene || "").includes("完美主义") || (num >= 53 && num <= 64);
-      });
       const topicSceneName = (perfectionismCards[0] && perfectionismCards[0].scene) || "养育完美主义";
       const topicFeaturedCards = perfectionismCards.length >= 3
         ? perfectionismCards.slice(0, 3).map((item) => ({
@@ -912,8 +942,10 @@ Page({
   },
 
   switchTab(event) {
+    if (this.data.standaloneTopicMode) return;
     const tab = event.currentTarget.dataset.tab;
-    if (!tab || tab === this.data.activeTab) return;
+    const allowedLibraryTabs = ["cards", "stories", "phrases"];
+    if (!allowedLibraryTabs.includes(tab) || tab === this.data.activeTab) return;
     this.stopSwapMedia();
     this.setData({ activeTab: tab });
     if (tab === "stories" && this.data.selectedStory) {
@@ -1130,7 +1162,27 @@ Page({
   },
 
   closeCardReader() {
+    if (this.data.standaloneTopicMode && this.data.topicCardReturnTarget === "topic") {
+      this.setData({
+        activeTab: "topic",
+        cardReaderOpen: false,
+        evidenceExpanded: false,
+      });
+      return;
+    }
     this.setData({ cardReaderOpen: false, evidenceExpanded: false });
+  },
+
+  backToStandaloneTopic() {
+    if (!this.data.standaloneTopicMode) return;
+    this.setData({
+      activeTab: "topic",
+      cardReaderOpen: false,
+      topicCardReturnTarget: "topic",
+      evidenceExpanded: false,
+    }, () => {
+      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ scrollTop: 0, duration: 220 });
+    });
   },
 
   toggleEvidenceExpanded() {
@@ -1260,19 +1312,25 @@ Page({
   openTopicCard(event) {
     const id = event.currentTarget.dataset.id || "";
     const cards = this.data.cards || [];
-    const matched = cards.find((item) => item.id === id) || cards[0] || null;
-    const clusterId = (matched && matched.clusterId) || "all";
-    const visibleCards = clusterId === "all" ? cards : cards.filter((item) => item.clusterId === clusterId);
-    const nextReadIds = matched && matched.id ? markKnowledgeCardRead(matched.id) : this.data.readCardIds;
-    const finalList = visibleCards.length ? visibleCards : cards;
+    const topicCards = filterPerfectionismTopicCards(cards);
+    const finalList = topicCards.length ? topicCards : cards;
+    const matched = finalList.find((item) => item.id === id) || cards.find((item) => item.id === id) || finalList[0] || null;
+    if (!matched) {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "专题知识卡正在加载，请稍候", icon: "none" });
+      }
+      return;
+    }
+    const nextReadIds = matched.id ? markKnowledgeCardRead(matched.id) : this.data.readCardIds;
     this.setData({
       activeTab: "cards",
-      activeClusterId: clusterId,
+      topicCardReturnTarget: "topic",
+      activeClusterId: (matched && matched.clusterId) || "CL-07",
       cardSearchQuery: "",
       savedCardsOnly: false,
       visibleCards: finalList,
       selectedCard: matched,
-      cardReaderOpen: Boolean(matched),
+      cardReaderOpen: true,
       readCardIds: nextReadIds,
       readCardMap: buildIdMap(nextReadIds),
       ...computeReaderNavState(finalList, matched, this.data.savedCardMap),
@@ -1282,19 +1340,20 @@ Page({
     }, () => {
       if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ scrollTop: 0, duration: 220 });
     });
-    if (matched && matched.id) {
+    if (matched.id) {
       this.scheduleCollectionCloudSync({ read_knowledge_card_ids: nextReadIds });
     }
   },
 
   openAllTopicCards() {
     const cards = this.data.cards || [];
-    const visibleCards = cards.filter((item) => item.clusterId === "CL-07");
-    const finalCards = visibleCards.length ? visibleCards : cards;
+    const topicCards = filterPerfectionismTopicCards(cards);
+    const finalCards = topicCards.length ? topicCards : cards;
     const selectedCard = finalCards[0] || cards[0] || null;
     this.setData({
       activeTab: "cards",
-      activeClusterId: visibleCards.length ? "CL-07" : "all",
+      topicCardReturnTarget: "gallery",
+      activeClusterId: "CL-07",
       cardSearchQuery: "",
       savedCardsOnly: false,
       visibleCards: finalCards,
@@ -1304,11 +1363,21 @@ Page({
       evidenceExpanded: false,
       activePosterUrl: this.resolvePosterUrl(selectedCard, this.data.posterEdition),
       posterLoadError: false,
+    }, () => {
+      if (typeof wx.pageScrollTo === "function") wx.pageScrollTo({ scrollTop: 0, duration: 220 });
     });
   },
 
   startPerfectionismSelfCheck() {
     navigateSafe("/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check");
+  },
+
+  openPerfectionismWorkshop() {
+    navigateSafe("/pages/training-card/index?mode=perfectionism");
+  },
+
+  openPerfectionismReview() {
+    navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=review");
   },
 
   goHome() {

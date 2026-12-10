@@ -1,16 +1,9 @@
-<view class="p3-page plan-page {{uiThemeClass}}" role="main" aria-label="这两周的复盘与练习节奏">
+<view class="p3-page plan-page {{uiThemeClass}}" role="main" aria-label="个人练习计划与这两周复盘">
   <view class="journal-folio-bar">
     <text class="journal-folio-bar__text">{{viewTab === 'review' ? '这两周手账' : '4 周陪伴节奏'}}</text>
   </view>
 
   <view class="p3-segment" role="tablist" aria-label="视图切换">
-    <button
-      class="p3-segment__item {{viewTab === 'review' ? 'p3-segment__item--active' : ''}}"
-      role="tab"
-      aria-selected="{{viewTab === 'review'}}"
-      data-tab="review"
-      bindtap="switchViewTab"
-    >这两周</button>
     <button
       class="p3-segment__item {{viewTab === 'rhythm' ? 'p3-segment__item--active' : ''}}"
       role="tab"
@@ -18,6 +11,13 @@
       data-tab="rhythm"
       bindtap="switchViewTab"
     >练习节奏</button>
+    <button
+      class="p3-segment__item {{viewTab === 'review' ? 'p3-segment__item--active' : ''}}"
+      role="tab"
+      aria-selected="{{viewTab === 'review'}}"
+      data-tab="review"
+      bindtap="switchViewTab"
+    >这两周复盘</button>
   </view>
 
   <!-- 视图一：这两周的复盘 -->

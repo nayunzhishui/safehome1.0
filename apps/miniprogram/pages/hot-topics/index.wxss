@@ -1562,6 +1562,21 @@
   border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-celadon-border);
 }
 
+.pp-action-card__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.pp-action-card__secondary {
+  background: var(--p3-journal-sheet);
+}
+
+.pp-action-card__review-link {
+  font-size: 28rpx;
+  line-height: 42rpx;
+}
+
 .hot-topics-footnote {
   margin-top: 8rpx;
 }

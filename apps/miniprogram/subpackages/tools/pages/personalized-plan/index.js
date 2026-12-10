@@ -216,7 +216,7 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
-    viewTab: "review", // review | rhythm
+    viewTab: "rhythm", // rhythm (default) | review (explicit ?tab=review)
     twoWeekRange: formatTwoWeekRange(new Date()),
     practiceLogs: [],
     showQuoteBlock: false,
@@ -291,10 +291,18 @@ Page({
         this.setData({ commerceSuppressed: Boolean(snap && snap.suppressed) });
       }
     });
-    if (options.tab === "rhythm") {
-      this.setData({ viewTab: "rhythm" });
-    } else if (options.tab === "review") {
-      this.setData({ viewTab: "review" });
+    const rawTab = String((options && options.tab) || "").trim().toLowerCase();
+    const initialTab = rawTab === "review" ? "review" : "rhythm";
+    this.setData({ viewTab: initialTab });
+    this.syncNavTitle(initialTab);
+  },
+
+  syncNavTitle(tab) {
+    if (typeof wx !== "undefined" && typeof wx.setNavigationBarTitle === "function") {
+      wx.setNavigationBarTitle({
+        title: tab === "review" ? "这两周复盘" : "个人练习计划",
+        fail: () => {},
+      });
     }
   },
 
@@ -344,12 +352,6 @@ Page({
         paywallShow: false,
         errorMessage: "",
       });
-      if (this.data.viewTab === "rhythm") {
-        requireLogin({
-          redirectUrl: "/subpackages/tools/pages/personalized-plan/index?tab=rhythm",
-          message: "请先登录后查看训练方案。",
-        });
-      }
       return;
     }
     this.setData({ needsLogin: false });
@@ -388,22 +390,22 @@ Page({
   },
 
   switchViewTab(event) {
-    const tab = event.currentTarget.dataset.tab === "rhythm" ? "rhythm" : "review";
+    const tab = event.currentTarget.dataset.tab === "review" ? "review" : "rhythm";
     if (tab === this.data.viewTab) return;
     vibrateLight();
-    if (tab === "rhythm" && !getAuthUser()) {
-      requireLogin({
-        redirectUrl: "/subpackages/tools/pages/personalized-plan/index?tab=rhythm",
-        message: "请先登录后设置练习节奏。",
-      });
-      return;
-    }
     this.setData({ viewTab: tab });
-    if (tab === "rhythm" && !this.data.plan) {
-      this.loadPlan();
-      this.loadWeeklyPlanAnchors();
-      this.loadNotificationConfig();
-      this.loadCommerceState();
+    this.syncNavTitle(tab);
+    if (tab === "rhythm") {
+      if (!getAuthUser() || !isLoggedIn()) {
+        this.setData({ needsLogin: true, loading: false });
+        return;
+      }
+      if (!this.data.plan) {
+        this.loadPlan();
+        this.loadWeeklyPlanAnchors();
+        this.loadNotificationConfig();
+        this.loadCommerceState();
+      }
     }
   },
 

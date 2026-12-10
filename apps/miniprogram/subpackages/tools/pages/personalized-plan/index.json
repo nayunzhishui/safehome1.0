@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "这两周",
+  "navigationBarTitleText": "个人练习计划",
   "usingComponents": {
     "page-state": "/components/page-state/index",
     "p3-course-row": "/components/p3-course-row/index",

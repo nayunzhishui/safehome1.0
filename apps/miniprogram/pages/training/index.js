@@ -486,7 +486,7 @@ Page({
   },
 
   openPersonalizedPlan() {
-    navigateSafe("/subpackages/tools/pages/personalized-plan/index");
+    navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=rhythm");
   },
 
   openProgramList() {

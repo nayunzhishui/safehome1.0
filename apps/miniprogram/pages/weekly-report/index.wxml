@@ -33,16 +33,18 @@
     />
     <page-state wx:elif="{{deepLoading}}" kind="loading" title="正在读取模式图谱进度" />
     <page-state wx:elif="{{deepErrorMessage}}" kind="empty" title="个人养育压力模式图谱" description="{{deepErrorMessage}}" action-label="重新读取" bind:action="loadDeepTab" />
-    <deep-report-view
-      wx:else
-      preview="{{deepPreview}}"
-      report="{{deepReport}}"
-      history-snapshots="{{historySnapshots}}"
-      generating="{{generatingDeep}}"
-      bind:generate="onGenerateDeepReport"
-      bind:purchase="openPaywall"
-      bind:selectsnapshot="onSelectHistorySnapshot"
-    />
+    <block wx:else>
+      <deep-report-view
+        preview="{{deepPreview}}"
+        report="{{deepReport}}"
+        history-snapshots="{{historySnapshots}}"
+        generating="{{generatingDeep}}"
+        bind:generate="onGenerateDeepReport"
+        bind:purchase="openPaywall"
+        bind:selectsnapshot="onSelectHistorySnapshot"
+      />
+      <button class="p3-btn p3-btn--quiet weekly-growth-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
+    </block>
   </block>
 
   <block wx:else>
@@ -73,6 +75,8 @@
         <text class="weekly-deep-card__title">查看模式图谱</text>
         <p3-icon name="chevron-right" size="24" tone="ink" />
       </button>
+
+      <button class="p3-btn p3-btn--quiet weekly-growth-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
 
       <text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>
     </block>
@@ -249,6 +253,7 @@
 
       <view class="weekly-actions">
         <button class="p3-btn p3-btn--secondary" bindtap="refreshReport">刷新复盘</button>
+        <button class="p3-btn p3-btn--quiet weekly-growth-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
         <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
       </view>
 

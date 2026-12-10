@@ -134,10 +134,13 @@ def test_growth_overview_separates_multi_module_facts_and_scale_groups(tmp_path,
 
 def test_growth_entry_keeps_historical_urls_and_one_profile_entry():
     profile_source = (PROJECT_ROOT / "apps" / "miniprogram" / "pages" / "profile" / "index.js").read_text(encoding="utf-8")
+    weekly_source = (PROJECT_ROOT / "apps" / "miniprogram" / "pages" / "weekly-report" / "index.js").read_text(encoding="utf-8")
     unified_source = (PROJECT_ROOT / "apps" / "miniprogram" / "subpackages" / "tools" / "pages" / "growth-dashboard" / "index.js").read_text(encoding="utf-8")
     unified_markup = (PROJECT_ROOT / "apps" / "miniprogram" / "subpackages" / "tools" / "pages" / "growth-dashboard" / "index.wxml").read_text(encoding="utf-8")
 
-    assert profile_source.count('url: "/subpackages/tools/pages/growth-dashboard/index"') == 1
+    assert 'url: "/subpackages/tools/pages/growth-dashboard/index"' not in profile_source
+    assert "/pages/weekly-report/index" in profile_source
+    assert weekly_source.count('url: "/subpackages/tools/pages/growth-dashboard/index"') == 1
     assert 'url: "/pages/relationship-growth/index"' not in profile_source
     assert "researcher_feedback" not in unified_source and "researcher_feedback" not in unified_markup
     for label in ["记录与练习", "测评变化"]:

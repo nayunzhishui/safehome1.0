@@ -424,3 +424,373 @@ def test_dual_layer_pages_static_ui_and_hierarchy_contracts():
     app_json = json.loads(_read("app.json"))
     assert len(app_json["tabBar"]["list"]) == 3
     assert len(app_json["pages"]) == 16
+
+
+def test_p13_02_runtime_dual_state_isolation_plan_defaults_profile_and_settings_tabs():
+    script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { createRequire } = require("node:module");
+
+const navigations = [];
+const redirects = [];
+const navTitles = [];
+const toasts = [];
+const storage = new Map();
+let failNextNavigate = false;
+
+const wx = {
+  getStorageSync: (k) => storage.get(k) ?? "",
+  setStorageSync: (k, v) => storage.set(k, v),
+  removeStorageSync: (k) => storage.delete(k),
+  showToast: (opts) => toasts.push(opts),
+  vibrateShort() {},
+  pageScrollTo() {},
+  setNavigationBarTitle: (opts) => navTitles.push(opts.title),
+  navigateTo: (opts) => {
+    if (failNextNavigate) {
+      failNextNavigate = false;
+      if (opts.fail) opts.fail(new Error("nav_fail"));
+      return;
+    }
+    navigations.push(opts.url);
+  },
+  redirectTo: (opts) => redirects.push(opts.url),
+  switchTab: (opts) => navigations.push(opts.url),
+};
+
+const auth = {
+  getAuthUser: () => ({ id: "u-parent", role: "parent" }),
+  isLoggedIn: () => true,
+  requireLogin: () => true,
+  logout() {},
+  captureAuthSession: () => ({ userId: "u-parent", token: "tok" }),
+  isCurrentAuthSession: () => true,
+};
+const safety = {
+  applyRiskAssessment() {},
+  isCommerceSuppressed: () => false,
+  subscribe: () => () => {},
+};
+let mockApi = {};
+
+function loadPage(relative) {
+  const filename = path.resolve("apps/miniprogram", relative);
+  const nativeRequire = createRequire(filename);
+  let definition;
+  const context = {
+    wx, console, Date, Promise, setTimeout, clearTimeout,
+    Page: (v) => { definition = v; },
+    require(name) {
+      if (name.endsWith("/services/api")) return { createSafeHomeApi: () => mockApi };
+      if (name.endsWith("/services/minorSafeguardsApi")) {
+        return {
+          bindStudent: async () => ({}),
+          confirmAge: async () => ({}),
+          createFamilyBindCode: async () => ({ bind_code: "1234567890", expires_at: "2026-12-31" }),
+          getMinorSafeguardStatus: async () => ({ status: "age_verified" }),
+          listFamilyMembers: async () => ({ items: [] }),
+          updateChildAssent: async () => ({}),
+          updateGuardianConsent: async () => ({}),
+        };
+      }
+      if (name.endsWith("/utils/authGuard")) return auth;
+      if (name.endsWith("/utils/safetyState")) return safety;
+      if (name.endsWith("/utils/nav-metrics")) return { navMetrics: () => ({ offset: 0, navBottom: 88, statusBar: 44 }), FIGMA_NAV_BOTTOM: 88 };
+      if (name.endsWith("/utils/commerce")) return { getPlatform: () => "android" };
+      if (name.endsWith("/utils/wechatProfile")) return { localDisplayIdentity: (u, fb) => ({ nickname: fb, avatarPath: "" }) };
+      if (name.endsWith("/utils/perfectionismFlow")) {
+        const pfFile = nativeRequire.resolve(name);
+        const pfMod = { exports: {} };
+        vm.runInNewContext(fs.readFileSync(pfFile, "utf8"), {
+          wx, Date, module: pfMod,
+          require(inner) {
+            if (inner === "./authGuard") return auth;
+            return createRequire(pfFile)(inner);
+          },
+        }, { filename: pfFile });
+        return pfMod.exports;
+      }
+      if (name.endsWith("/utils/companionGuides")) {
+        const cgFile = nativeRequire.resolve(name);
+        const cgMod = { exports: {} };
+        vm.runInNewContext(fs.readFileSync(cgFile, "utf8"), {
+          wx, console, Date, Promise, setTimeout, clearTimeout, setInterval, clearInterval,
+          module: cgMod, require: createRequire(cgFile),
+        }, { filename: cgFile });
+        return cgMod.exports;
+      }
+      return nativeRequire(name);
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
+  const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data || {})) };
+  page.setData = (values, cb) => { Object.assign(page.data, values); if (cb) cb(); };
+  return page;
+}
+
+const settle = async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
+
+(async () => {
+  // 1. hot-topics dual-mode pure isolation
+  mockApi = {
+    getContentLibrary: async () => ({
+      knowledge_cards: [
+        { id: "K-01", scene: "作业拖延", title: "通用卡一", body: "正文一" },
+        { id: "K-53", scene: "养育完美主义", title: "专题卡一", body: "专题正文一" },
+        { id: "K-54", scene: "养育完美主义", title: "专题卡二", body: "专题正文二" },
+        { id: "K-55", scene: "养育完美主义", title: "专题卡三", body: "专题正文三" },
+      ],
+      stories: [{ id: "S-01", tag: "作业", title: "陪伴故事一", summary: "摘要" }],
+    }),
+    getPhraseLibrary: async () => ({
+      scenes: ["作业拖延"],
+      phrases: [{ id: "P-1", scene: "作业拖延", group: "温和开口", text: "我们先做一小步" }],
+      swaps: [{ id: "SW-1", scene: "作业拖延", raw_phrase: "快写！", better_phrase: "我们先做一小步" }],
+      parent_voices: [],
+    }),
+    getContentMapNextStep: async () => ({ next: [] }),
+    buildPosterImageUrl: () => "",
+  };
+
+  for (const trigger of [{ mode: "standalone" }, { mode: "perfectionism_topic" }, { tab: "topic" }]) {
+    navTitles.length = 0;
+    const topicPage = loadPage("pages/hot-topics/index.js");
+    topicPage.onLoad(trigger);
+    await settle();
+    assert.equal(topicPage.data.standaloneTopicMode, true);
+    assert.equal(topicPage.data.activeTab, "topic");
+    assert.equal(navTitles.at(-1), "松动完美");
+
+    // Cannot switch to general stories or phrases in standalone mode
+    topicPage.switchTab({ currentTarget: { dataset: { tab: "stories" } } });
+    assert.equal(topicPage.data.activeTab, "topic");
+    topicPage.switchTab({ currentTarget: { dataset: { tab: "phrases" } } });
+    assert.equal(topicPage.data.activeTab, "topic");
+
+    // In-topic card reader returns directly to topic home
+    topicPage.openTopicCard({ currentTarget: { dataset: { id: "K-53" } } });
+    assert.equal(topicPage.data.activeTab, "cards");
+    assert.equal(topicPage.data.cardReaderOpen, true);
+    assert.equal(topicPage.data.topicCardReturnTarget, "topic");
+    assert.equal(topicPage.data.visibleCards.every((c) => c.id !== "K-01"), true);
+    topicPage.closeCardReader();
+    assert.equal(topicPage.data.activeTab, "topic");
+    assert.equal(topicPage.data.cardReaderOpen, false);
+
+    // 12-card topic gallery returns to topic home, reader inside gallery returns to gallery
+    topicPage.openAllTopicCards();
+    assert.equal(topicPage.data.activeTab, "cards");
+    assert.equal(topicPage.data.cardReaderOpen, false);
+    assert.equal(topicPage.data.topicCardReturnTarget, "gallery");
+    assert.equal(topicPage.data.visibleCards.length, 3);
+    topicPage.selectCard({ currentTarget: { dataset: { id: "K-54" } } });
+    assert.equal(topicPage.data.cardReaderOpen, true);
+    topicPage.closeCardReader();
+    assert.equal(topicPage.data.activeTab, "cards");
+    assert.equal(topicPage.data.cardReaderOpen, false);
+    topicPage.backToStandaloneTopic();
+    assert.equal(topicPage.data.activeTab, "topic");
+
+    // Standalone action card routes
+    navigations.length = 0;
+    topicPage.startPerfectionismSelfCheck();
+    topicPage.openPerfectionismWorkshop();
+    topicPage.openPerfectionismReview();
+    assert.deepEqual(navigations, [
+      "/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check",
+      "/pages/training-card/index?mode=perfectionism",
+      "/subpackages/tools/pages/personalized-plan/index?tab=review",
+    ]);
+    topicPage.onUnload();
+  }
+
+  // General content library mode: no-param defaults to cards, 3 tabs only, topic rejected
+  navTitles.length = 0;
+  const libPage = loadPage("pages/hot-topics/index.js");
+  libPage.onLoad({});
+  await settle();
+  assert.equal(libPage.data.standaloneTopicMode, false);
+  assert.equal(libPage.data.activeTab, "cards");
+  assert.equal(navTitles.at(-1), "家长内容库");
+  libPage.switchTab({ currentTarget: { dataset: { tab: "topic" } } });
+  assert.equal(libPage.data.activeTab, "cards");
+  libPage.switchTab({ currentTarget: { dataset: { tab: "stories" } } });
+  assert.equal(libPage.data.activeTab, "stories");
+  libPage.switchTab({ currentTarget: { dataset: { tab: "phrases" } } });
+  assert.equal(libPage.data.activeTab, "phrases");
+  libPage.onUnload();
+
+  // 2. personalized-plan default rhythm vs explicit ?tab=review
+  mockApi = {
+    getTrainingPlan: async () => ({ has_assessment: false, plan_items: [] }),
+    listCheckins: async () => ({ items: [] }),
+    getPerfectionismState: async () => ({ state: {}, version: 0 }),
+    getNotificationConfig: async () => ({ available: false }),
+    getAuthCapabilities: async () => ({ commerce_enabled: false }),
+  };
+  navTitles.length = 0;
+  const planDefault = loadPage("subpackages/tools/pages/personalized-plan/index.js");
+  planDefault.onLoad({});
+  assert.equal(planDefault.data.viewTab, "rhythm");
+  assert.equal(navTitles.at(-1), "个人练习计划");
+  navigations.length = 0;
+  planDefault.openGoalSetting();
+  assert.equal(navigations[0], "/subpackages/tools/pages/goal-setting/index");
+  planDefault.switchViewTab({ currentTarget: { dataset: { tab: "review" } } });
+  assert.equal(planDefault.data.viewTab, "review");
+  assert.equal(navTitles.at(-1), "这两周复盘");
+  planDefault.onUnload();
+
+  const planReview = loadPage("subpackages/tools/pages/personalized-plan/index.js");
+  planReview.onLoad({ tab: "review" });
+  assert.equal(planReview.data.viewTab, "review");
+  assert.equal(navTitles.at(-1), "这两周复盘");
+  planReview.onUnload();
+
+  // 3. weekly-report hands off to growth-dashboard with fail fallback
+  const weekly = loadPage("pages/weekly-report/index.js");
+  navigations.length = 0;
+  weekly.openGrowthDashboard();
+  assert.equal(navigations[0], "/subpackages/tools/pages/growth-dashboard/index");
+  toasts.length = 0;
+  failNextNavigate = true;
+  weekly.openGrowthDashboard();
+  assert.ok(toasts.length >= 1);
+
+  // 4. profile slimmed to 3 groups, <= 12 entries, zero dead links, safety fallbackRedirect
+  const appJson = JSON.parse(fs.readFileSync("apps/miniprogram/app.json", "utf8"));
+  const whitelist = new Set([
+    ...appJson.pages.map((p) => "/" + p),
+    ...appJson.subpackages.flatMap((pkg) => pkg.pages.map((p) => "/" + pkg.root + "/" + p)),
+  ]);
+  const profile = loadPage("pages/profile/index.js");
+  assert.equal(profile.data.entryGroups.length, 3);
+  const allEntries = profile.data.entryGroups.flatMap((g) => g.entries);
+  assert.ok(allEntries.length <= 12 && allEntries.length >= 10, `Unexpected entry count: ${allEntries.length}`);
+  const urls = allEntries.map((e) => e.url);
+  for (const url of urls) {
+    const cleanRoute = url.split("?")[0];
+    assert.ok(whitelist.has(cleanRoute), `Dead link in profile: ${url}`);
+  }
+  assert.equal(urls.some((u) => u.includes("growth-dashboard")), false);
+  assert.equal(urls.some((u) => u.includes("goal-setting")), false);
+  assert.ok(urls.includes("/subpackages/tools/pages/settings-detail/index?type=protection"));
+  assert.ok(urls.includes("/subpackages/tools/pages/settings-detail/index?type=privacy"));
+  assert.ok(urls.includes("/pages/emergency-guide/index"));
+
+  // Safety entry falls back to redirectTo when navigateTo fails
+  const safetyGroup = profile.data.entryGroups.find((g) => g.entries.some((e) => e.isSafety));
+  const safetyIndex = safetyGroup.entries.findIndex((e) => e.isSafety);
+  redirects.length = 0;
+  failNextNavigate = true;
+  profile.openEntry({ currentTarget: { dataset: { group: safetyGroup.key, index: safetyIndex } } });
+  assert.equal(redirects[0], "/pages/emergency-guide/index");
+
+  // 5. settings-detail 4-tab in-page switch & direct param compatibility
+  let privacyLoads = 0;
+  mockApi = {
+    listPrivacyRequests: async () => { privacyLoads += 1; return { items: [] }; },
+    getPrivacySelfDeleteStatus: async () => ({ status: "none" }),
+  };
+  for (const directType of ["protection", "consent", "privacy", "boundary"]) {
+    const sd = loadPage("subpackages/tools/pages/settings-detail/index.js");
+    sd.onLoad({ type: directType });
+    assert.equal(sd.data.noticeType, directType);
+    assert.equal(sd.data.showNoticeTabs, true);
+    assert.equal(sd.data.noticeTabs.length, 4);
+  }
+  const sdSwitch = loadPage("subpackages/tools/pages/settings-detail/index.js");
+  sdSwitch.onLoad({ type: "protection" });
+  sdSwitch.switchNoticeTab({ currentTarget: { dataset: { type: "consent" } } });
+  assert.equal(sdSwitch.data.noticeType, "consent");
+  assert.equal(sdSwitch.data.notice.kicker, "知情与边界");
+  sdSwitch.switchNoticeTab({ currentTarget: { dataset: { type: "privacy" } } });
+  await settle();
+  assert.equal(sdSwitch.data.noticeType, "privacy");
+  assert.ok(privacyLoads >= 1);
+  sdSwitch.switchNoticeTab({ currentTarget: { dataset: { type: "boundary" } } });
+  assert.equal(sdSwitch.data.noticeType, "boundary");
+  assert.equal(sdSwitch.data.notice.kicker, "工具边界");
+
+  const sdAgreement = loadPage("subpackages/tools/pages/settings-detail/index.js");
+  sdAgreement.onLoad({ type: "agreement" });
+  assert.equal(sdAgreement.data.noticeType, "agreement");
+  assert.equal(sdAgreement.data.showNoticeTabs, false);
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
+"""
+    _run_node(script)
+
+
+def test_p13_02_static_contracts_and_visual_guardrails():
+    # 1. hot-topics dual-mode templates
+    ht_wxml = _read("pages/hot-topics/index.wxml")
+    assert 'wx:if="{{!standaloneTopicMode}}" class="topic-tabs"' in ht_wxml
+    tabs_block = ht_wxml.split('class="topic-tabs"', 1)[1].split("</view>", 1)[0]
+    assert 'data-tab="topic"' not in tabs_block
+    assert "常见疑问" in tabs_block and "陪伴故事" in tabs_block and "说法速查" in tabs_block
+    for text in (
+        "开始 2 分钟九宫格自查",
+        "直接进入互动工坊",
+        "查看这两周专题复盘 ›",
+        "返回《松动完美》专题",
+        "查看全部 {{topicCardCount}} 张专题卡",
+    ):
+        assert text in ht_wxml
+
+    # 2. weekly-report -> growth-dashboard quiet link
+    wr_wxml = _read("pages/weekly-report/index.wxml")
+    wr_js = _read("pages/weekly-report/index.js")
+    assert "查看长期成长档案明细 ›" in wr_wxml
+    assert 'bindtap="openGrowthDashboard"' in wr_wxml
+    assert "/subpackages/tools/pages/growth-dashboard/index" in wr_js
+
+    # 3. personalized-plan default rhythm order & callers
+    pp_wxml = _read("subpackages/tools/pages/personalized-plan/index.wxml")
+    pp_js = _read("subpackages/tools/pages/personalized-plan/index.js")
+    assert pp_wxml.index('data-tab="rhythm"') < pp_wxml.index('data-tab="review"')
+    assert "设定或调整陪伴目标" in pp_wxml
+    assert 'viewTab: "rhythm"' in pp_js
+    assert "/subpackages/tools/pages/personalized-plan/index?tab=rhythm" in _read("pages/training/index.js")
+    assert "/subpackages/tools/pages/personalized-plan/index?tab=rhythm" in _read("components/deep-report-view/index.js")
+
+    # 4. profile 3 groups & supervision assistant reachability
+    prof_wxml = _read("pages/profile/index.wxml")
+    prof_js = _read("pages/profile/index.js")
+    assert "查看图谱与本周复盘" in prof_wxml
+    assert "界面风格" in prof_wxml
+    assert "研究者与督导工作台" in prof_wxml
+    assert 'title: "我的记录与节奏"' in prof_js
+    assert 'title: "支持与安全"' in prof_js
+    assert 'title: "说明与隐私"' in prof_js
+    assert "/subpackages/staff/pages/support-assistant/index" in _read("subpackages/staff/pages/supervision/index.js")
+
+    # 5. settings-detail 4-tab segment bar
+    sd_wxml = _read("subpackages/tools/pages/settings-detail/index.wxml")
+    assert 'wx:if="{{showNoticeTabs}}" class="sd-tabs"' in sd_wxml
+    assert 'bindtap="switchNoticeTab"' in sd_wxml
+    assert "safe-outline-button return-action" in sd_wxml
+
+    # 6. Strict visual token guardrails across all P13-02 modified stylesheets
+    hex_re = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+    grad_re = re.compile(r"(?:linear|radial)-gradient\s*\(", re.I)
+    small_font_re = re.compile(r"font-size\s*:\s*([01]?\d|2[0-5])\s*rpx", re.I)
+    heavy_weight_re = re.compile(r"font-weight\s*:\s*(700|800|900|bold)\b", re.I)
+    for rel in (
+        "pages/hot-topics/index.wxss",
+        "pages/weekly-report/index.wxss",
+        "pages/profile/index.wxss",
+        "subpackages/tools/pages/personalized-plan/index.wxss",
+        "subpackages/tools/pages/settings-detail/index.wxss",
+    ):
+        clean_wxss = re.sub(r"/\*[\s\S]*?\*/", "", _read(rel))
+        assert not hex_re.search(clean_wxss), f"Raw hex color in {rel}"
+        assert not grad_re.search(clean_wxss), f"Gradient in {rel}"
+        assert not small_font_re.search(clean_wxss), f"Small font in {rel}"
+        assert not heavy_weight_re.search(clean_wxss), f"Heavy font in {rel}"
+

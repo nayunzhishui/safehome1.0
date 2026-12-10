@@ -264,6 +264,13 @@ const NOTICE_MAP = {
   },
 };
 
+const NOTICE_TABS = [
+  { key: "protection", label: "参与者保护" },
+  { key: "consent", label: "知情与边界" },
+  { key: "privacy", label: "隐私与注销" },
+  { key: "boundary", label: "工具边界" },
+];
+
 const PRIVACY_STATUS_LABELS = {
   pending: "待处理",
   processing: "处理中",
@@ -360,6 +367,8 @@ Page({
     notice: NOTICE_MAP.boundary,
     ...noticeView(NOTICE_MAP.boundary),
     noticeType: "boundary",
+    noticeTabs: NOTICE_TABS,
+    showNoticeTabs: true,
     isLoggedIn: false,
     privacyLoading: false,
     privacyError: "",
@@ -388,20 +397,45 @@ Page({
     this.setData({ [`foldSections[${index}].expanded`]: !section.expanded });
   },
 
-  onLoad(options = {}) {
-    this._consentDisposed = false;
-    this.syncUiTheme();
-    const type = options.type || "boundary";
-    const notice = NOTICE_MAP[type] || NOTICE_MAP.boundary;
+  applyNoticeType(rawType, { loadRemote = false } = {}) {
+    const key = String(rawType || "boundary").trim();
+    const type = NOTICE_MAP[key] ? key : "boundary";
+    const notice = NOTICE_MAP[type];
+    const showNoticeTabs = NOTICE_TABS.some((item) => item.key === type);
     this.setData({
       notice,
       noticeType: type,
+      showNoticeTabs,
       ...noticeView(notice),
     });
-    // 导航栏显示具体说明名（Figma：知情与边界 / 隐私说明 / 参与者保护）。
-    if (notice.kicker && typeof wx.setNavigationBarTitle === "function") {
+    if (notice.kicker && typeof wx !== "undefined" && typeof wx.setNavigationBarTitle === "function") {
       wx.setNavigationBarTitle({ title: notice.kicker, fail: () => {} });
     }
+    if (loadRemote) {
+      if (type === "privacy") {
+        this.loadPrivacyRequests();
+      }
+      if (type === "protection") {
+        this.loadProtectionStatus();
+      }
+    }
+  },
+
+  switchNoticeTab(event) {
+    const nextType = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.type) || "").trim();
+    if (!nextType || nextType === this.data.noticeType || !NOTICE_MAP[nextType]) return;
+    try {
+      if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
+        wx.vibrateShort({ type: "light" });
+      }
+    } catch (error) {}
+    this.applyNoticeType(nextType, { loadRemote: true });
+  },
+
+  onLoad(options = {}) {
+    this._consentDisposed = false;
+    this.syncUiTheme();
+    this.applyNoticeType((options && options.type) || "boundary", { loadRemote: false });
   },
 
   onShow() {

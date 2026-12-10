@@ -746,6 +746,18 @@ Page({
     wx.navigateTo({ url: "/pages/thermometer/index" });
   },
 
+  openGrowthDashboard() {
+    if (typeof wx.navigateTo !== "function") return;
+    wx.navigateTo({
+      url: "/subpackages/tools/pages/growth-dashboard/index",
+      fail: () => {
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+        }
+      },
+    });
+  },
+
   goHome() {
     wx.reLaunch({ url: "/pages/home/index" });
   },
