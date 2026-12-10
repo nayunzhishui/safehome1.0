@@ -44,9 +44,9 @@ def test_current_content_validation_passes():
 def test_training_cards_keep_low_load_and_safety_contract():
     payload = json.loads((CONTENT_ROOT / "training_cards.json").read_text(encoding="utf-8"))
 
-    assert len(payload["cards"]) == 84
+    assert len(payload["cards"]) == 86
     pp_cards = [card for card in payload["cards"] if card.get("type") == "parent_perfectionism"]
-    assert len(pp_cards) == 8
+    assert len(pp_cards) == 10
     assert {card["id"] for card in pp_cards} == {
         "pp_grid_checkin",
         "pp_value_basket",
@@ -56,6 +56,8 @@ def test_training_cards_keep_low_load_and_safety_contract():
         "pp_safe_micro_experiment",
         "pp_rule_to_guide",
         "pp_conflict_repair_3step",
+        "pp_comparison_cooldown",
+        "pp_low_risk_handoff",
     }
     for card in pp_cards:
         assert card["review_status"] == "pending_clinical_review", card["id"]

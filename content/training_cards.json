@@ -9338,10 +9338,242 @@
       "hot_phrase": "刚才我太急，不怪你也不用哄我",
       "calm_phrase": "刚才我实在太急了，嗓门拔那么高是我没稳住，肯定让你既委屈又吓着了。控制脾气是大人的责任，不用你反过来安慰我；下次我快急时先停三秒喝水，咱们把刚才翻篇好不好？",
       "plan_b": "如果刚开口一紧张又差点顺嘴滑回讲道理或翻旧账，立刻停住笑着说「打住，我差点又说教了，刚才大嗓门就是我不对，咱们晚点再聊」，体面收口同样加分。"
+    },
+    {
+      "id": "pp_comparison_cooldown",
+      "type": "parent_perfectionism",
+      "title": "刷班群和育儿帖心慌时60秒降温断比较",
+      "user_facing_title": "刷班群和育儿帖心慌时60秒降温断比较",
+      "purpose": "刷完班级群晒作业或精致育儿帖后瞬间胸口发紧，往往是被挑好的高光切片勾起了向上比较；用 60 秒物理停屏、事实降温与消息分层，帮自己从别人家的节奏退回自己家。",
+      "tags": [
+        "parent_perfectionism",
+        "social_comparison",
+        "media_cooldown",
+        "psychological_flexibility"
+      ],
+      "suitable_scene": "刚刷完家长群接龙、晒娃或育儿短视频，突然心慌胸闷、觉得自己带得不够好时",
+      "today_goal": "在滑向反复刷屏自责前先扣下手机 60 秒降温，分清硬通知与高光展示，并把 1 个高焦虑非通知群折叠或静音。",
+      "steps": [
+        "一察觉心里发紧或冒出「别家娃都这么优秀」时，立刻把手机屏幕朝下扣在桌面，做 3 次慢呼气（吸 4 秒、呼 6 秒），先让身体落下来。",
+        "看清屏幕上那条内容的真实比例：它只是别人挑出来的半分钟精选切片，不是对方全天真实生活，更不是对你养育投入的考评。",
+        "把手机信息分成两堆：只需确认的「学校硬通知」按点查看；其余晒进度、晒清单与焦虑型育儿号，当下先折叠或设为免打扰 24 小时。",
+        "把注意力拉回眼前这一晚：选 1 件贴合自家孩子当下节奏的小事安心做完，不再回头翻群对照。"
+      ],
+      "example": "晚上八点刷到班群有人晒工整笔记和拓展卷，心里一下发慌想立刻给娃加题；先扣屏慢呼三口气默念「那只是别人晒出的半分钟」，把闲聊群折叠免打扰，回到自家计划只陪孩子把当天订正稳稳做完。",
+      "example_phrase": "晚上八点刷到班群有人晒工整笔记和拓展卷，心里一下发慌想立刻给娃加题；先扣屏慢呼三口气默念「那只是别人晒出的半分钟」，把闲聊群折叠免打扰，回到自家计划只陪孩子把当天订正稳稳做完。",
+      "duration_minutes": 3,
+      "theory_source": "理想化母职社媒向上比较实验（Kirkpatrick & Lee, 2022）与社媒限用随机对照试验元分析（Lambert et al., 2022; Burnell et al., 2025）：理想化展示会直接推高当下嫉妒与焦虑，短暂物理停屏、现实核对切片偏差与选择性降噪能在上游缓冲比较消耗。",
+      "target_skill": "social_comparison_cooldown",
+      "mechanism_code": "psychological_flexibility",
+      "target_constructs": [
+        "social_comparison_reduction",
+        "cognitive_defusion"
+      ],
+      "suitable_for": [
+        "刷完家长群晒作业或精致育儿帖后容易瞬间心慌自责的妈妈",
+        "明明知道别人晒的是局部却还是忍不住反复翻看比较的家长",
+        "因群消息随时弹窗而长期紧绷疲惫的照护者"
+      ],
+      "indications": [
+        "日记或日常记录中多次出现家长群、打卡接龙或育儿社媒引发的焦虑与自我怀疑",
+        "睡前或辅导作业前因刷到他人育儿展示而突然加码催促孩子"
+      ],
+      "not_suitable_for": [
+        "高风险危机场景、持续重度抑郁失眠或需要紧急现实支持时",
+        "学校突发安全通知或需家长紧急配合处理的校园实务信息"
+      ],
+      "contraindications": [
+        "不可在未区分学校重要通知的情况下盲目退群，以免错过安全或考务通知反而加重焦虑",
+        "若伴随持续情绪低落、严重失眠或自伤念头，短暂停屏不足以承接，须及时寻求专业帮助"
+      ],
+      "minimum_dose": {
+        "single_session_minutes": 3,
+        "suggested_frequency": "每当刷完群消息或育儿帖感到心慌发紧时即时启用 1 次",
+        "initial_cycle_days": 7
+      },
+      "completion_criteria": "完成 1 次 60 秒扣屏慢呼气，写出一句现实切片提醒，并确认 1 项今明两天只看硬通知、不反复刷屏的降噪动作。",
+      "progression_criteria": "连续两次成功在刷群心慌时踩住刹车、没有把焦躁转嫁给孩子加码后，可进一步固定每天 1–2 个集中查看班群的时段。",
+      "before_note_prompt": "开始前：刚才刷到哪一类消息让你心里一紧？此刻的焦躁或自责打几分（0—10）？",
+      "after_note_prompt": "结束后：扣屏缓完 60 秒并做好消息分层后，此刻心里的紧绷感降到几分？",
+      "pre_practice_prompt": "开始前：刚才刷到哪一类消息让你心里一紧？此刻的焦躁或自责打几分（0—10）？",
+      "emotion_word_prompt": "选一个贴合此刻的词，比如心慌、羡慕、发堵、愧疚或松了一点。",
+      "new_response_prompt": "写下一句对自己的提醒，以及准备折叠免打扰的 1 个非通知群或账号。",
+      "post_practice_prompt": "结束后：扣屏缓完 60 秒并做好消息分层后，此刻心里的紧绷感降到几分？",
+      "one_sentence_note_prompt": "用一句话记下：合上手机回到自家今晚节奏后，我省下了哪一分多余消耗？",
+      "reflection_questions": [
+        "刚才让我心慌的那条动态，展现的是对方一整天的真实日常，还是精心挑出来的半分钟？",
+        "如果把非通知类的打卡群先静音折叠 24 小时，家里真正重要的大事会受影响吗？",
+        "此刻退回自家孩子的实际节奏，今晚最重要的一件小事是什么？"
+      ],
+      "stop_rules": [
+        "若合上手机后内心焦虑仍持续飙升到 8 分以上，先转去喝口温水、双脚踩稳地面做 1 分钟着陆放松，不要在紧绷状态下立刻去催孩子加任务。",
+        "若长期陷入严重失眠、持续无望感、自伤念头或家庭安全危机，请立即停止自助练习并告知亲友、前往专业机构求助，随时可拨打 12356 / 120 / 110 / 全国妇联妇女维权公益服务热线 12338 或打开「紧急求助」页。"
+      ],
+      "boundary_notice": "本训练卡仅用于日常刷屏对比引发的轻度紧绷自我调节，不替代心理咨询、医疗评估或危机干预。",
+      "enabled": true,
+      "enabled_for_production": false,
+      "version": "2026.12-pp-draft-v2",
+      "evidence_level": "project_draft",
+      "safety_level": "standard",
+      "release_policy": "shared_choice_candidate",
+      "review_status": "pending_clinical_review",
+      "governance_review_status": "manual_review_required",
+      "reviewer_note": "2026-12-10 按工单 P14-04 依据 E-133、E-137 新增上游预防练习卡草案；处于待临床与心理学专业人员审校状态（pending_clinical_review），未审校前禁止放行至生产环境。",
+      "fidelity_check": [
+        "察觉心慌后先执行 60 秒手机屏幕朝下与 3 次慢呼气，不带着情绪继续往下刷评论区。",
+        "明确区分学校硬通知与晒娃高光切片，对高焦虑非通知群执行折叠或限时免打扰。"
+      ],
+      "outcome_links": [
+        "practice_completion",
+        "self_rated_helpfulness",
+        "post_practice_note"
+      ],
+      "scale_targets": [
+        {
+          "worksheet_id": "self_compassion_scs_cn",
+          "dimension": "SCS_SJ"
+        },
+        {
+          "worksheet_id": "self_compassion_scs_cn",
+          "dimension": "SCS_ISO"
+        },
+        {
+          "worksheet_id": "acceptance_action_aaq2",
+          "dimension": "TOTAL"
+        }
+      ],
+      "cluster_id": "CL-07",
+      "age_bands": [
+        "家长自我关怀",
+        "幼儿期（3-6岁）",
+        "小学阶段",
+        "初中及以上"
+      ],
+      "anchor_15s": "一感觉刷完班群胸口发紧，立刻把手机扣在桌上，吐出一口长气默念：屏幕上只是挑好的半分钟，不是别人全天实况。",
+      "if_then": "刚刷完家长群晒作业或精致育儿帖瞬间心慌、忍不住想马上给孩子加码或责怪自己不够用心时，先扣屏 60 秒降温、只留硬通知，把节奏拉回自己家。",
+      "hot_phrase": "先扣屏60秒，不拿高光比疲惫",
+      "calm_phrase": "群里晒出来的多半是挑好的半分钟，不用拿别人家的展厅比咱们家忙了一天的客厅；先确认有没有学校通知，其余的明天有空再说，今晚只稳稳顾好眼前这一步。",
+      "plan_b": "如果当下实在离不开群消息，也先退出聊天界面 30 秒，把群名备注里加上「只看老师通知」五个字提醒自己，不点开任何晒娃接龙图片。"
+    },
+    {
+      "id": "pp_low_risk_handoff",
+      "type": "parent_perfectionism",
+      "title": "挑一件低风险小事做放手分工小约定",
+      "user_facing_title": "挑一件低风险小事做放手分工小约定",
+      "purpose": "总担心家人做得不够细致而事事亲手重做，既把自己拖到透支，也让家人越发插不上手；先自己私密理清安全底线与可容忍差异，挑 1 件低风险小事整包交出，为自己留出一块真实喘息时间。",
+      "tags": [
+        "parent_perfectionism",
+        "coparenting_handoff",
+        "mental_load_relief",
+        "social_support"
+      ],
+      "suitable_scene": "明明累到快撑不住，却怕伴侣或长辈做得不够合心意而想全部揽回自己手里时",
+      "today_goal": "单人私密挑出 1 件不涉安全底线的低风险日常小事，写清 1 条最低底线与 1 条容许不同做法的余地，试着整包交出不中途返工。",
+      "steps": [
+        "先私密划清红线：确认这件事不涉及儿童人身安全、就医服药或基本照护保障，属于「做法不同也不会出大事」的低风险事务（如陪散步、讲故事、倒垃圾或整理休闲绘本）。",
+        "只定 1 条最核心的最低底线（例如「九点半前洗漱上床」或「晚饭有热饭有菜」），其余顺序、口味与收纳方式明确写进「容许对方按自己节奏来」区域。",
+        "用平实不指责的一句话提出整包交接（「今晚这一块交给你全权负责，只要守住九点半上床，过程我都听你的安排」），不站在一旁盯细节或事后悄悄重做。",
+        "把交接出来的 15–30 分钟真正留给自己喝杯热茶、洗个澡或放空，不立刻填进另一项家务。"
+      ],
+      "example": "原本每次爸爸陪睡都要插手提醒先讲哪本绘本、衣裤怎么叠，最后气累交加又自己接手；这次只约好「九点半关灯、睡前不看手机」，其余讲什么故事全交由爸爸安排，自己关门安稳泡脚二十分钟。",
+      "example_phrase": "原本每次爸爸陪睡都要插手提醒先讲哪本绘本、衣裤怎么叠，最后气累交加又自己接手；这次只约好「九点半关灯、睡前不看手机」，其余讲什么故事全交由爸爸安排，自己关门安稳泡脚二十分钟。",
+      "duration_minutes": 5,
+      "theory_source": "母亲门卫效应与双职工共同教养纵向追踪（Schoppe-Sullivan et al., 2015, 2008; Altenburger et al., 2018）及母亲隐形认知劳动实证（Aviv et al., 2025）：在高标准压力下反复纠正接管容易形成“越包揽越生疏”循环，在安全前提下用单项整包交接和明确底线减负，能同时保护照护者精力与家人参与度。",
+      "target_skill": "low_risk_handoff_agreement",
+      "mechanism_code": "social_support",
+      "target_constructs": [
+        "mental_load_sharing",
+        "flexible_boundary_setting"
+      ],
+      "suitable_for": [
+        "家里事务全靠自己记在脑子里、累到疲惫却又不敢放手的妈妈",
+        "一看到伴侣或长辈做法与自己不同就忍不住接手重做的照护者",
+        "想在家庭协作里先腾出 15–30 分钟喘息空间的家长"
+      ],
+      "indications": [
+        "日记或自检中勾选「标准不同不敢放手」或反复感到独揽育儿孤立疲惫",
+        "因细枝末节做法差异反复与家人发生摩擦，最后仍由自己全部兜底"
+      ],
+      "not_suitable_for": [
+        "家庭存在言语侮辱、经济控制、躯体暴力或胁迫控制等高风险安全情境",
+        "交接对象存在酗酒、严重情绪失控或无法保障儿童基本人身安全的情形，须优先寻求现实支持"
+      ],
+      "contraindications": [
+        "绝不把家庭照护失衡与长期精神负荷归咎为妈妈「心态不好」或「太爱管」；若家人长期拒绝分担，本练习不强迫单方面迁就",
+        "涉及乘车安全、用药照护、防走失与反暴力等刚性安全事项不可作为「容许不同做法」的试水项目"
+      ],
+      "minimum_dose": {
+        "single_session_minutes": 5,
+        "suggested_frequency": "每周挑 1 件低风险小事做整包交接并复盘 1 次",
+        "initial_cycle_days": 7
+      },
+      "completion_criteria": "单人私密写完 1 项低风险交接小事、1 条最低底线、1 句平实交接话术，并预留出至少 15 分钟专属喘息安排。",
+      "progression_criteria": "平稳完成 1 次不中途接管返工的低风险交接后，再视家庭实际协作空间决定是否扩展到第二件日常事务。",
+      "before_note_prompt": "开始前：想到要把这件小事交给家人做，你心里最担心出什么岔子？紧绷感打几分（0—10）？",
+      "after_note_prompt": "结束后：试着只守住一条底线、不盯细节后，此刻心里的紧绷感与轻松度分别是几分？",
+      "pre_practice_prompt": "开始前：想到要把这件小事交给家人做，你心里最担心出什么岔子？紧绷感打几分（0—10）？",
+      "emotion_word_prompt": "给此刻最真实的感受选一个词，比如放心不下、委屈、累极了、纠结或松口气。",
+      "new_response_prompt": "写下你挑出的 1 件低风险小事、1 条最低底线，以及准备平实说出的交接一句话。",
+      "post_practice_prompt": "结束后：试着只守住一条底线、不盯细节后，此刻心里的紧绷感与轻松度分别是几分？",
+      "one_sentence_note_prompt": "用一句话记下：这次只守住核心底线、允许做法不同后，我换回了什么？",
+      "reflection_questions": [
+        "如果这件事最终只做到七十分、做法和我平时不一样，真的会影响孩子的安全或长远成长吗？",
+        "在我忍住没走过去指点返工的那二十分钟里，我有没有真正让自己歇了一口气？",
+        "这次交接中，哪一句平实表达比反复叮嘱更省心，下次可以继续沿用？"
+      ],
+      "stop_rules": [
+        "若对方在交接过程中出现明显危害孩子安全的行为、推诿辱骂或激化冲突，立刻中止放手实验，先护住孩子和自己情绪安全。",
+        "若家庭存在持续言语暴力、躯体冲突、胁迫控制，或你正承受严重绝望与自伤念头，严禁继续尝试家务分工协商，请立即停止自助练习并优先寻求现实保护与专业支持，随时可拨打 12356 / 120 / 110 / 全国妇联妇女维权公益服务热线 12338 或打开「紧急求助」页。"
+      ],
+      "boundary_notice": "本训练卡仅用于安全家庭环境下的低风险日常分工梳理与自我减负，不替代心理咨询、医疗评估或危机干预。",
+      "enabled": true,
+      "enabled_for_production": false,
+      "version": "2026.12-pp-draft-v2",
+      "evidence_level": "project_draft",
+      "safety_level": "standard",
+      "release_policy": "shared_choice_candidate",
+      "review_status": "pending_clinical_review",
+      "governance_review_status": "manual_review_required",
+      "reviewer_note": "2026-12-10 按工单 P14-04 依据 E-134、E-137 新增上游预防练习卡草案；严格限定单人私密整理与安全前提，处于待临床与心理学专业人员审校状态（pending_clinical_review），未审校前禁止放行至生产环境。",
+      "fidelity_check": [
+        "先确认所选事务属于非安全类低风险小事，且只约 1 条最低底线，不附带一串步骤清单。",
+        "交出后主动离开现场 15 分钟以上，不做中途微调或事后悄悄返工。"
+      ],
+      "outcome_links": [
+        "practice_completion",
+        "self_rated_helpfulness",
+        "post_practice_note"
+      ],
+      "scale_targets": [
+        {
+          "worksheet_id": "perceived_social_support_psss",
+          "dimension": "PSSS_FAMILY"
+        },
+        {
+          "worksheet_id": "parental_burnout_pba",
+          "dimension": "EXHAUSTION"
+        },
+        {
+          "worksheet_id": "acceptance_action_aaq2",
+          "dimension": "TOTAL"
+        }
+      ],
+      "cluster_id": "CL-07",
+      "age_bands": [
+        "家长自我关怀",
+        "幼儿期（3-6岁）",
+        "小学阶段",
+        "初中及以上"
+      ],
+      "anchor_15s": "手又想伸过去接回来重做时，先把手背到身后慢呼气 4 秒，心里问一句：不伤安全的话，能不能容许他按他的方式做完？",
+      "if_then": "看到伴侣或长辈带娃和自己标准不一样、心里发痒想接过来返工时，先私密确认这件小事不涉安全底线，只守一条最低结果，整包交出后转身歇十五分钟。",
+      "hot_phrase": "守住一条底线，小事整包交出去",
+      "calm_phrase": "今晚这一块交给你全权负责，只要守住九点半上床这条底线，怎么讲故事、按什么顺序我都听你的，我去歇二十分钟，辛苦你啦。",
+      "plan_b": "如果当下家里没人方便整包接手，就先对自己做一次「降级放手」：把今晚原本非做不可的一件低风险家务安心延到明天，同样算为自己留住喘息空间。"
     }
   ],
-  "updated_at": "2026-11-24",
-  "governance_notice": "2026-10-08按量表维度改写全部训练卡并新增16张；2026-11-24新增8张养育完美主义（parent_perfectionism）练习卡草案（review_status=pending_clinical_review，governance_review_status=manual_review_required），机制、剂量与安全边界待临床/心理学专业人员逐卡审校，未审校前禁止生产放行。",
+  "updated_at": "2026-12-10",
+  "governance_notice": "2026-10-08按量表维度改写全部训练卡并新增16张；2026-11-24新增8张养育完美主义（parent_perfectionism）练习卡草案（review_status=pending_clinical_review，governance_review_status=manual_review_required）；2026-12-10按P14-04增补2张上游预防练习卡草案（pp_comparison_cooldown、pp_low_risk_handoff，enabled_for_production=false），机制、剂量与安全边界待临床/心理学专业人员逐卡审校，未审校前禁止生产放行。",
   "release_approval": {
     "approved_by": "项目负责人",
     "approved_at": "2026-10-09",

@@ -39,6 +39,8 @@ const PENDING_CLINICAL_CARD_IDS = [
   "pp_safe_micro_experiment",
   "pp_rule_to_guide",
   "pp_conflict_repair_3step",
+  "pp_comparison_cooldown",
+  "pp_low_risk_handoff",
 ];
 
 const SELF_CHECK_GRID_META = {

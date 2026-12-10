@@ -782,7 +782,7 @@ def test_clinical_preview_gate_blocks_production_and_banners_dev_preview(tmp_pat
     dev_cards_data = dev_cards_resp.get_json()["data"]
     dev_cards = dev_cards_data["items"]
     dev_pending = [item for item in dev_cards if item.get("review_status") == "pending_clinical_review"]
-    assert len(dev_pending) == 8
+    assert len(dev_pending) == 10
     assert dev_cards_data["has_clinical_preview"] is True
     assert dev_cards_data["preview_banner"] == banner
     assert all(item.get("is_clinical_preview") is True and item.get("preview_banner") == banner for item in dev_pending)
