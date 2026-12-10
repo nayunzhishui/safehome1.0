@@ -19003,3 +19003,318 @@ h2.cp-card-title {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Stage 13 · W13-10 5 秒分诊（青瓷光环与可勾选步骤）+ 模式图谱样张（进度与可展开因子）+ 紧急页保护性微修
+   ========================================================================== */
+
+.h5-shell--triage {
+  position: relative;
+  overflow: clip;
+}
+
+.h5-shell--triage .h5-frame {
+  position: relative;
+  z-index: 1;
+}
+
+.h5-ambient-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.36;
+}
+
+.h5-peer-hint {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--cp-muted);
+}
+
+.h5-result-card {
+  position: relative;
+  overflow: clip;
+}
+
+.h5-result-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.h5-speak-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--cp-primary);
+  flex-shrink: 0;
+}
+
+.h5-breath-celadon-wrap {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.h5-step-item--checkable {
+  display: block;
+  padding: 4px 0;
+}
+
+.h5-step-check-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  text-align: left;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--cp-ink);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.h5-step-check-btn:hover {
+  background: var(--cp-mist);
+}
+
+.h5-step-check-box {
+  width: 20px;
+  height: 20px;
+  margin-top: 4px;
+  border-radius: 6px;
+  border: 1.5px solid var(--cp-control);
+  background: var(--cp-surface);
+  color: var(--cp-on-primary);
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: var(--cp-fw-semibold);
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.h5-step-check-btn.is-done .h5-step-check-box {
+  background: var(--cp-primary);
+  border-color: var(--cp-primary);
+}
+
+.h5-step-check-btn.is-done .h5-step-check-text {
+  color: var(--cp-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--cp-control);
+}
+
+.h5-cold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.h5-cold-copy-btn {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+}
+
+/* /h5/checkout 真实累计进度条 + 五维展开解释 + 真实练习卡直达 */
+.h5-progress-card {
+  gap: 12px;
+}
+
+.h5-progress-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.h5-progress-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.h5-progress-title {
+  font-size: 15.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.h5-progress-fraction {
+  flex-shrink: 0;
+  font-family: var(--cp-font-serif);
+  font-size: 20px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+  white-space: nowrap;
+}
+
+.h5-progress-track {
+  height: 9px;
+}
+
+.h5-progress-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+
+.h5-progress-milestone {
+  color: var(--cp-muted);
+}
+
+.h5-mod-head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.h5-mod-hint {
+  font-size: 12.5px;
+  color: var(--cp-muted);
+}
+
+.h5-factor-item {
+  display: grid;
+  gap: 8px;
+}
+
+.h5-factor-btn {
+  width: calc(100% + 16px);
+  min-height: 46px;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.h5-factor-btn:hover,
+.h5-factor-btn.is-expanded {
+  background: var(--cp-surface-soft);
+}
+
+.h5-factor-insight {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--cp-mist);
+  border: 1px solid var(--cp-mist-line);
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--cp-ink-soft);
+}
+
+.h5-cool-row--link {
+  text-decoration: none;
+  color: inherit;
+  min-height: 44px;
+  padding: 14px 8px 6px;
+  margin: 0 -8px;
+  border-radius: 10px;
+  transition: background-color 0.14s ease;
+}
+
+.h5-cool-row--link:first-child {
+  padding-top: 6px;
+}
+
+.h5-cool-row--link:hover {
+  background: var(--cp-surface-soft);
+}
+
+.h5-cool-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.h5-cool-go {
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* /emergency 保护性微修：主救生区显式复制轻按钮（零装饰、零动效） */
+.cp-crisis-cta-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.cp-crisis-cta-subrow .cp-crisis-cta-meta {
+  margin: 0;
+}
+
+.cp-crisis-cta-copy {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  background: var(--cp-surface);
+}
+
+@media (min-width: 768px) {
+  .h5-cluster-btn--span {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 540px) {
+  .h5-step-check-btn,
+  .h5-factor-btn,
+  .h5-cool-row--link {
+    width: 100%;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h5-ambient-bg {
+    display: none;
+  }
+
+  .h5-step-check-btn,
+  .h5-step-check-box,
+  .h5-factor-btn,
+  .h5-cool-row--link {
+    transition: none;
+  }
+}

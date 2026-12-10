@@ -1,7 +1,7 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-// 脱敏模式图谱样张与微信 JSAPI 收银骨架页（路由 /h5/checkout）：
-// 响应式桌面 720px 编辑部版式 + 移动端自适应；纯 CSS 结构化 4 模块样张、100% --cp-* 变量、
-// 0 原始色值、0 渐变、0 内部码；高危熔断立即隐藏购买区；COMMERCE_ENABLED=0 严禁露出扣款或 mock 解锁按钮。
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 脱敏模式图谱样张与微信 JSAPI 收银骨架页（路由 /h5/checkout，Stage 13 · W13-10）：
+// 响应式桌面 720px 编辑部版式 + 移动端自适应；可轻点展开的五维说明 + 真实练习卡直达 + 已登录 3/7 次进度承接；
+// 保持 5 依赖白名单完全兼容 test_web_p1_security.cjs；高危熔断立即隐藏购买区；COMMERCE_ENABLED=0 零 404 且严禁露出扣款或 mock 解锁。
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
@@ -56,22 +56,54 @@ const SAMPLE_DRAIN_WINDOWS = [
 const RHYTHM_TICKS = ["06:00", "12:00", "18:00", "24:00"] as const;
 
 const SAMPLE_FIVE_FACTORS = [
-  { label: "高标准苛责与评价压力", pct: 78, tone: "warm" },
-  { label: "催促控制与节律拉扯", pct: 72, tone: "primary" },
-  { label: "情绪压抑与冲动爆发", pct: 64, tone: "primary" },
-  { label: "精力透支与分工负荷", pct: 56, tone: "muted" },
-  { label: "冲突冷战与修复空间", pct: 44, tone: "muted" },
+  {
+    id: "LF-A",
+    label: "高标准苛责与评价压力",
+    pct: 78,
+    tone: "warm",
+    insight: "识别高标准与自我价值绑定的分界，区分具体小事与公开评价羞耻，减少睡前反复自责与过度检查。",
+  },
+  {
+    id: "LF-B",
+    label: "催促控制与节律拉扯",
+    pct: 72,
+    tone: "primary",
+    insight: "看清紧迫时间点下由反复催促引发的逆反僵局，以外化清单与有限选项替代贴身盯控。",
+  },
+  {
+    id: "LF-C",
+    label: "情绪压抑与冲动爆发",
+    pct: 64,
+    tone: "primary",
+    insight: "识别“硬憋委屈 → 琐事引爆 → 事后反刍”的三轨环路，用躯体先降温替代自动提高音量。",
+  },
+  {
+    id: "LF-D",
+    label: "精力透支与分工负荷",
+    pct: 56,
+    tone: "muted",
+    insight: "区分“我不够好”与“现实精力真的超载”，先砍掉一件低后果小事并做具体时段交接。",
+  },
+  {
+    id: "LF-E",
+    label: "冲突冷战与修复空间",
+    pct: 44,
+    tone: "muted",
+    insight: "帮彼此把焦点从翻旧账切回短而稳的事后修复，给双方留下不下不来台的台阶。",
+  },
 ] as const;
 
 const SAMPLE_COOLING_CARDS = [
   {
     rank: "01",
+    cardId: "three_second_pause",
     title: "三秒停顿，把催促缩成第一步",
     drop: "均降 2.8 分",
     note: "在晚间作业摩擦前使用，减少对立升温。",
   },
   {
     rank: "02",
+    cardId: "bedtime_15min_preview",
     title: "睡前 15 分钟温和预告与客厅停机",
     drop: "均降 2.2 分",
     note: "替代突然夺机，睡前情绪更平稳。",
@@ -114,6 +146,7 @@ export function H5CheckoutPage() {
     commerce_suppression: { suppressed: false },
   });
   const [selectedSkuId, setSelectedSkuId] = useState("");
+  const [expandedFactorId, setExpandedFactorId] = useState<string>("");
   const [payBusy, setPayBusy] = useState(false);
   const [payNotice, setPayNotice] = useState("");
   const [payError, setPayError] = useState("");
@@ -220,6 +253,11 @@ export function H5CheckoutPage() {
   }, [location.search]);
 
   const isSuppressed = Boolean(skusData.commerce_suppression?.suppressed);
+  const patternProgress = skusData.pattern_progress || null;
+  const progressCount = patternProgress?.record_count ?? 0;
+  const initialThreshold = patternProgress?.initial_threshold || 3;
+  const deepenedThreshold = patternProgress?.deepened_threshold || 7;
+  const progressPct = Math.min(100, Math.round((progressCount / Math.max(1, deepenedThreshold)) * 100));
   const purchasableSkus = useMemo<H5SkuItem[]>(
     () => (isSuppressed ? [] : skusData.items.filter(isSkuPurchasable)),
     [skusData.items, isSuppressed],
@@ -329,6 +367,44 @@ export function H5CheckoutPage() {
             <p className="h5-sub">近 14 天示例样张，网页与小程序互通累计 3 次点亮初版、7 次生成深化版。</p>
           </section>
 
+          {/* 已登录用户的真实 3/7 次图谱进度条（高危熔断态隐藏） */}
+          {authUser && !isSuppressed && patternProgress ? (
+            <section className="h5-card h5-progress-card" aria-label="我的模式图谱累计进度">
+              <div className="h5-progress-top">
+                <div className="h5-progress-copy">
+                  <strong className="h5-progress-title">我的近 30 天记录进度</strong>
+                  <p className="h5-meta-muted">
+                    {progressCount >= deepenedThreshold
+                      ? "已达到深化版图谱门槛，可前往变化与复盘查看你的个人规律。"
+                      : progressCount >= initialThreshold
+                        ? `已点亮初版门槛，再记 ${deepenedThreshold - progressCount} 次可生成深化版。`
+                        : `再记 ${initialThreshold - progressCount} 次（温度计、日记或 5 秒分诊均可累计）即可点亮初版。`}
+                  </p>
+                </div>
+                <span className="h5-progress-fraction cp-tabular-nums">
+                  {progressCount} / {deepenedThreshold} 次
+                </span>
+              </div>
+              <div className="h5-scale-track h5-progress-track" aria-hidden="true">
+                <span
+                  className="h5-scale-fill h5-bar-fill--primary"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <div className="h5-progress-foot">
+                <span className="h5-progress-milestone">
+                  {progressCount >= initialThreshold ? "已达初版（3 次）" : "初版门槛 3 次"}
+                </span>
+                <AppLink
+                  className="h5-inline-link"
+                  to={progressCount >= initialThreshold ? "/companion/growth" : "/h5/triage"}
+                >
+                  {progressCount >= initialThreshold ? "去变化与复盘查看 →" : "去记 1 次 5 秒分诊 →"}
+                </AppLink>
+              </div>
+            </section>
+          ) : null}
+
           {/* ==================== Swiss Editorial / Oura Monograph 脱敏样张 ==================== */}
           <article className="h5-report-card" aria-label="个人养育压力模式图谱脱敏样张">
             <div className="h5-report-head">
@@ -373,41 +449,64 @@ export function H5CheckoutPage() {
               </div>
             </section>
 
-            {/* 五维养育压力结构（细刻比例标尺） */}
+            {/* 五维养育压力结构（细刻比例标尺，轻点展开单句白话解释） */}
             <section className="h5-report-block" aria-labelledby="h5-mod-02">
-              <h3 id="h5-mod-02" className="h5-mod-heading">五维养育压力结构</h3>
+              <div className="h5-mod-head-row">
+                <h3 id="h5-mod-02" className="h5-mod-heading">五维养育压力结构</h3>
+                <span className="h5-mod-hint">点任一维度可看说明</span>
+              </div>
               <div className="h5-factor-grid">
-                {SAMPLE_FIVE_FACTORS.map((factor) => (
-                  <div key={factor.label} className="h5-factor-row">
-                    <div className="h5-factor-top">
-                      <span>{factor.label}</span>
-                      <strong className="h5-factor-pct">{factor.pct}%</strong>
+                {SAMPLE_FIVE_FACTORS.map((factor) => {
+                  const isExpanded = expandedFactorId === factor.id;
+                  return (
+                    <div key={factor.id} className="h5-factor-item">
+                      <button
+                        type="button"
+                        className={`h5-factor-btn${isExpanded ? " is-expanded" : ""}`}
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedFactorId(isExpanded ? "" : factor.id)}
+                      >
+                        <div className="h5-factor-top">
+                          <span>{factor.label}</span>
+                          <strong className="h5-factor-pct">{factor.pct}%</strong>
+                        </div>
+                        <div className="h5-scale-track" aria-hidden="true">
+                          <span
+                            className={`h5-scale-fill h5-bar-fill--${factor.tone}`}
+                            style={{ width: `${factor.pct}%` }}
+                          />
+                        </div>
+                      </button>
+                      {isExpanded ? (
+                        <p className="h5-factor-insight">{factor.insight}</p>
+                      ) : null}
                     </div>
-                    <div className="h5-scale-track" aria-hidden="true">
-                      <span
-                        className={`h5-scale-fill h5-bar-fill--${factor.tone}`}
-                        style={{ width: `${factor.pct}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
 
-            {/* 实测最有效降温微卡 */}
+            {/* 实测最有效降温微卡（可直达真实练习卡试练） */}
             <section className="h5-report-block" aria-labelledby="h5-mod-03">
               <h3 id="h5-mod-03" className="h5-mod-heading">实测最有效降温微卡</h3>
               <div className="h5-cool-list">
                 {SAMPLE_COOLING_CARDS.map((card) => (
-                  <div key={card.rank} className="h5-cool-row">
+                  <AppLink
+                    key={card.rank}
+                    className="h5-cool-row h5-cool-row--link"
+                    to={`/companion/training?card_id=${encodeURIComponent(card.cardId)}`}
+                  >
                     <div className="h5-cool-copy">
                       <div className="h5-cool-top">
                         <strong>{card.title}</strong>
                         <span className="h5-cool-drop">{card.drop}</span>
                       </div>
-                      <p>{card.note}</p>
+                      <div className="h5-cool-foot">
+                        <p>{card.note}</p>
+                        <span className="h5-cool-go">去练这张卡 →</span>
+                      </div>
                     </div>
-                  </div>
+                  </AppLink>
                 ))}
               </div>
             </section>

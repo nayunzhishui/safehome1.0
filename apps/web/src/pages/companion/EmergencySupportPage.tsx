@@ -177,12 +177,25 @@ export function EmergencySupportPage() {
   const breathLabel =
     breathStage === "inhale" ? `吸气 ${4 - breathTick}s` : breathStage === "hold" ? `轻停 ${8 - breathTick}s` : `慢呼 ${14 - breathTick}s`;
 
+  const handleSmartBack = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      typeof window !== "undefined" &&
+      window.history.length > 1 &&
+      document.referrer &&
+      document.referrer.startsWith(window.location.origin) &&
+      !document.referrer.includes("/emergency")
+    ) {
+      e.preventDefault();
+      window.history.back();
+    }
+  };
+
   return (
     <div className="cp-standalone cp-crisis">
       <div className="cp-standalone-inner cp-crisis-inner">
         <header className="cp-crisis-header">
           <h1 className="cp-crisis-title">紧急安全指引</h1>
-          <AppLink to="/" className="cp-crisis-back">
+          <AppLink to="/" className="cp-crisis-back" onClick={handleSmartBack}>
             返回
           </AppLink>
         </header>
@@ -245,9 +258,18 @@ export function EmergencySupportPage() {
                   </svg>
                   <span>拨打 {primary.number}</span>
                 </a>
-                <p className="cp-crisis-cta-meta">
-                  {primary.official_name}（{primary.hours.replace(/\s*·\s*/g, "，")}）
-                </p>
+                <div className="cp-crisis-cta-subrow">
+                  <p className="cp-crisis-cta-meta">
+                    {primary.official_name}（{primary.hours.replace(/\s*·\s*/g, "，")}）
+                  </p>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-outline cp-crisis-cta-copy"
+                    onClick={() => handleCopy(primary.number)}
+                  >
+                    复制 {primary.number}
+                  </button>
+                </div>
                 <p className="cp-crisis-desktop-hint">点击拨打，桌面端自动复制号码</p>
               </div>
             ) : null}

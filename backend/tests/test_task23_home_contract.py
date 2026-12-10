@@ -141,15 +141,20 @@ def test_home_bootstrap_unread_messages_anonymous_owner_and_read(home_contract_c
     monkeypatch.setattr(importlib.import_module("routes.home"), "get_connection", traced_connection)
     preview = client.get("/api/home/bootstrap?user_id=home-contract-owner")
     assert preview.status_code == 200
-    count = preview.get_json()["data"]["unread_messages_count"]
+    preview_data = preview.get_json()["data"]
+    count = preview_data["unread_messages_count"]
     assert type(count) is int and count == 0
+    assert type(preview_data["commerce_enabled"]) is bool
+    assert preview_data["commerce_enabled"] is False
     assert len(connections) == 1
     assert not any("messages" in sql.lower() for sql in statements)
 
     response = client.get("/api/home/bootstrap", headers=headers)
     assert response.status_code == 200
-    count = response.get_json()["data"]["unread_messages_count"]
+    resp_data = response.get_json()["data"]
+    count = resp_data["unread_messages_count"]
     assert type(count) is int and count == 2
+    assert resp_data["commerce_enabled"] is False
     assert len(connections) == 2
     assert any("from messages" in sql.lower() for sql in statements)
     assert client.post("/api/messages/read-all", headers=headers).status_code == 200

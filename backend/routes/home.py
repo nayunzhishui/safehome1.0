@@ -1,6 +1,6 @@
 """Single-connection home bootstrap; anonymous previews never read user records."""
 
-from flask import Blueprint
+from flask import Blueprint, current_app
 
 from database import get_connection
 from routes.auth_utils import AuthError, auth_error_response, get_current_actor
@@ -42,4 +42,5 @@ def get_home_bootstrap():
         "peer_counts": peers,
         "safety_state": safety,
         "unread_messages_count": unread_messages_count,
+        "commerce_enabled": bool(current_app.config.get("COMMERCE_ENABLED")),
     })

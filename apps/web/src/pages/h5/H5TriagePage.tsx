@@ -1,8 +1,9 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-// 5 秒分诊页（路由 /h5/triage）：响应式桌面 720px 双列场景 + 移动端单列，免登录可用；
-// 100% --cp-* CSS 变量，0 原始色值，0 渐变，热区 >= 44px，正文 >= 16px；
-// 选定紧绷分后自动收起 Step 1/2 为单行摘要条；高温 >= 8 分单卡安全确认并屏蔽商业出口；
-// 60 秒呼吸引导圆环（4s 吸 / 6s 呼）+ 登录态一键记入今日情绪温度。
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 5 秒分诊页（路由 /h5/triage，Stage 13 · W13-10）：
+// 响应式桌面 720px 对称场景 + 移动端单列，免登录可用；
+// 常规低紧绷态挂载昼夜自然光影、BreathingCeladonOrb 呼吸引导光环、SpringNumberTicker 与轻声听/可勾选步骤；
+// 高紧绷 >= 8 分或安全确认态严格触发零装饰硬锁（零粒子、零光影、仅静默圆环与官方热线直达）；
+// 完练后打通「深练这张配套微卡（/companion/training?card_id=...）」与一键记入今日情绪温度。
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
@@ -13,13 +14,21 @@ import {
 } from "../../services/authState";
 import {
   DEFAULT_TRIAGE_CLUSTERS,
+  fetchHomePeerCounts,
   fetchTriageClusters,
   NON_MEDICAL_DISCLAIMER,
   postPeerResonance,
   trackH5Event,
+  type HomePeerClusterCount,
   type TriageClusterItem,
 } from "../../services/domains/h5FlowApi";
 import { createEmotionThermometer } from "../../services/domains/parentCompanionApi";
+import { AmbientCeladonCanvas, resolveCircadianLight } from "../../components/AmbientCeladonCanvas";
+import { BreathingCeladonOrb } from "../../components/BreathingCeladonOrb";
+import { GentleReleaseParticles, InkBrushUnderline } from "../../components/CompanionMotionFx";
+import { SpringNumberTicker } from "../../components/SpringNumberTicker";
+import { copyTextSafely } from "../../components/topic/WritingFeedbackPanel";
+import { useGentleSpeech } from "../../components/topic/voiceSpeech";
 import "../../styles/companion.css";
 
 const BREATH_SECONDS = 60;
@@ -49,10 +58,25 @@ const CLUSTER_EMOTION_LABELS: Record<string, string> = {
   "CL-07": "生气",
 };
 
+const TEMP_FEEL_WORDS: readonly string[] = [
+  "平静松弛",
+  "很平稳",
+  "较放松",
+  "轻微波动",
+  "有点在意",
+  "开始绷紧",
+  "有些拉紧",
+  "明显着急",
+  "接近过载",
+  "非常紧绷",
+  "快撑不住了",
+];
+
 function tempMoodLabel(value: number): string {
-  if (value <= 3) return "平稳蓄力";
-  if (value <= 7) return "紧绷升温";
-  return "临近顶不住，优先稳住身体";
+  const clamped = Math.max(0, Math.min(10, Math.round(value)));
+  const word = TEMP_FEEL_WORDS[clamped] || "开始绷紧";
+  if (clamped >= 8) return `${word}，优先稳住身体`;
+  return word;
 }
 
 function formatEmpathyLine(raw: string): string {
@@ -98,6 +122,7 @@ export function H5TriagePage() {
   const isLoggedInUser = useMemo(() => Boolean(getToken() && getUser()), [authSessionRevision]);
 
   const [clusters, setClusters] = useState<TriageClusterItem[]>(() => [...DEFAULT_TRIAGE_CLUSTERS]);
+  const [peerCounts, setPeerCounts] = useState<Record<string, HomePeerClusterCount>>({});
   const [disclaimer, setDisclaimer] = useState(NON_MEDICAL_DISCLAIMER);
   const [selectedClusterId, setSelectedClusterId] = useState<string>(() =>
     resolveInitialClusterId(location.search, DEFAULT_TRIAGE_CLUSTERS),
@@ -112,6 +137,11 @@ export function H5TriagePage() {
   const [breathRunning, setBreathRunning] = useState<boolean>(false);
   const [breathLeft, setBreathLeft] = useState<number>(BREATH_SECONDS);
 
+  // 可轻轻勾选的 3 步微动作、冷脸退路复制、轻声听与完练粒子
+  const [checkedStepIndices, setCheckedStepIndices] = useState<number[]>([]);
+  const [coldCopied, setColdCopied] = useState<boolean>(false);
+  const [doneReleaseSeq, setDoneReleaseSeq] = useState<number>(0);
+
   // 单向“我也是”共鸣、完练状态与一键记入情绪温度
   const [resonanceBusy, setResonanceBusy] = useState<boolean>(false);
   const [resonanceMessage, setResonanceMessage] = useState<string>("");
@@ -123,6 +153,9 @@ export function H5TriagePage() {
   const trackedTriageRef = useRef<string>("");
   const safetyConfirmRef = useRef<HTMLElement | null>(null);
   const resultCardRef = useRef<HTMLElement | null>(null);
+  const circadian = useMemo(() => resolveCircadianLight(), []);
+  const speech = useGentleSpeech();
+  const { stop: stopSpeech } = speech;
 
   useEffect(() => {
     void trackH5Event("landing_view", { target_type: "page", target_id: "h5_triage" });
@@ -136,10 +169,16 @@ export function H5TriagePage() {
       .catch(() => {
         // 已内置兜底配置，忽略网络异常
       });
+    fetchHomePeerCounts()
+      .then((counts) => {
+        if (active) setPeerCounts(counts);
+      })
+      .catch(() => {});
     return () => {
       active = false;
+      stopSpeech();
     };
-  }, []);
+  }, [stopSpeech]);
 
   useEffect(() => {
     if (!breathRunning) return;
@@ -178,7 +217,9 @@ export function H5TriagePage() {
 
   const isFormCollapsed = Boolean(selectedCluster && tempCommitted && !editingInput);
   const isHighTension = tempCommitted && (temperature >= 8 || groundingForced);
+  const isQuietSafetyMode = Boolean(isHighTension || safetyConfirmOpen || temperature >= 8);
   const isSelfBlameHigh = Boolean(selectedCluster && selectedCluster.cluster_id === "CL-07" && temperature >= 8);
+  const selectedPeerCount = selectedCluster ? peerCounts[selectedCluster.cluster_id] : null;
   const sceneEmotionLabel = selectedCluster
     ? CLUSTER_EMOTION_LABELS[selectedCluster.cluster_id] || "紧绷"
     : "紧绷";
@@ -218,7 +259,7 @@ export function H5TriagePage() {
       : "缓慢呼气"
     : breathCompleted
       ? "已完成"
-      : "4 秒吸 / 6 秒呼";
+      : "4吸 6呼";
   const breathOrbDigit = breathRunning ? `${phaseRemain}s` : `${breathLeft}s`;
   const breathPhaseText = breathRunning
     ? isInhale
@@ -229,12 +270,15 @@ export function H5TriagePage() {
       : "吸气 4 秒，缓慢呼气 6 秒";
 
   function handleSelectCluster(clusterId: string) {
+    stopSpeech();
     setSelectedClusterId(clusterId);
     setTempCommitted(false);
     setEditingInput(false);
     setSafetyConfirmOpen(false);
     setGroundingForced(false);
     setPracticeDone(false);
+    setCheckedStepIndices([]);
+    setColdCopied(false);
     setResonanceMessage("");
     setThermoSaved(false);
     setThermoError("");
@@ -244,10 +288,13 @@ export function H5TriagePage() {
 
   function commitTemperature(nextVal: number) {
     if (!selectedCluster) return;
+    stopSpeech();
     setTemperature(nextVal);
     setTempCommitted(true);
     setEditingInput(false);
     setPracticeDone(false);
+    setCheckedStepIndices([]);
+    setColdCopied(false);
     setThermoSaved(false);
     setThermoError("");
     const dedupeKey = `${selectedCluster.cluster_id}:${nextVal}`;
@@ -270,8 +317,45 @@ export function H5TriagePage() {
   }
 
   function handleReopenForm() {
+    stopSpeech();
     setEditingInput(true);
     setSafetyConfirmOpen(false);
+  }
+
+  function toggleStepCheck(idx: number) {
+    setCheckedStepIndices((prev) =>
+      prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx],
+    );
+  }
+
+  function handleSpeakResultCard() {
+    if (!selectedCluster) return;
+    const clipId = `h5-triage-${selectedCluster.cluster_id}-${isHighTension ? "ground" : "micro"}`;
+    if (speech.isPlaying && speech.activeClipId === clipId) {
+      speech.togglePause();
+      return;
+    }
+    const headline = isHighTension ? selectedCluster.grounding_title : selectedCluster.micro_title;
+    const parts = [
+      formatEmpathyLine(selectedCluster.normalize_line),
+      headline,
+      ...activeSteps.map((s, idx) => `第${idx + 1}步，${s}`),
+      !isHighTension && coldFallback ? `${coldFallback.title}：${coldFallback.body}` : "",
+    ].filter(Boolean);
+    speech.speak(parts.join("。"), {
+      clipId,
+      rate: 0.88,
+      volume: 0.9,
+      pitch: 1.0,
+    });
+  }
+
+  async function handleCopyColdFallback() {
+    if (!coldFallback) return;
+    const ok = await copyTextSafely(coldFallback.body);
+    if (!ok) return;
+    setColdCopied(true);
+    window.setTimeout(() => setColdCopied(false), 2200);
   }
 
   async function handlePeerResonance() {
@@ -290,6 +374,9 @@ export function H5TriagePage() {
   function handleCompletePractice() {
     setPracticeDone(true);
     setBreathRunning(false);
+    if (!isQuietSafetyMode) {
+      setDoneReleaseSeq((s) => s + 1);
+    }
     void trackH5Event("micro_practice_done", {
       target_type: "card",
       target_id: activeCardId || "grounding",
@@ -317,7 +404,14 @@ export function H5TriagePage() {
   }
 
   return (
-    <div className="h5-shell">
+    <div className="h5-shell h5-shell--triage">
+      {!isQuietSafetyMode ? (
+        <AmbientCeladonCanvas
+          moodTone={temperature <= 3 ? "calm" : "warm"}
+          circadian={circadian}
+          className="h5-ambient-bg"
+        />
+      ) : null}
       <div className="h5-frame">
         <header className="h5-topbar">
           <AppLink className="h5-back-link" to="/">
@@ -356,15 +450,16 @@ export function H5TriagePage() {
                   <h2 id="h5-step1-title">先选一个眼下的画面</h2>
                 </div>
                 <div className="h5-cluster-list" role="radiogroup" aria-label="选择眼下最贴近的育儿画面">
-                  {clusters.map((cluster) => {
+                  {clusters.map((cluster, idx) => {
                     const isSelected = cluster.cluster_id === selectedClusterId;
+                    const isOrphanLast = idx === clusters.length - 1 && clusters.length % 2 === 1;
                     return (
                       <button
                         key={cluster.cluster_id}
                         type="button"
                         role="radio"
                         aria-checked={isSelected}
-                        className={`h5-cluster-btn${isSelected ? " is-active" : ""}`}
+                        className={`h5-cluster-btn${isSelected ? " is-active" : ""}${isOrphanLast ? " h5-cluster-btn--span" : ""}`}
                         onClick={() => handleSelectCluster(cluster.cluster_id)}
                       >
                         <span className="h5-cluster-label">{cluster.button_label}</span>
@@ -373,6 +468,14 @@ export function H5TriagePage() {
                     );
                   })}
                 </div>
+                {selectedPeerCount &&
+                selectedPeerCount.status === "available" &&
+                typeof selectedPeerCount.n === "number" &&
+                selectedPeerCount.n >= 10 ? (
+                  <p className="h5-peer-hint cp-tabular-nums">
+                    近 30 天有 {selectedPeerCount.n}+ 位家长也选过这个画面，你不是一个人。
+                  </p>
+                ) : null}
               </section>
 
               {/* Step 2：0-10 情绪温度计 */}
@@ -384,7 +487,9 @@ export function H5TriagePage() {
 
                   <div className="h5-temp-readout">
                     <div className="h5-temp-score">
-                      <strong>{temperature}</strong>
+                      <strong>
+                        <SpringNumberTicker value={temperature} />
+                      </strong>
                       <span>/ 10 分</span>
                     </div>
                     <span className={`h5-temp-state${temperature >= 8 ? " is-high" : ""}`}>
@@ -496,11 +601,29 @@ export function H5TriagePage() {
           {/* 分诊结果卡：3 分钟微动作或 60 秒躯体落地 */}
           {selectedCluster && tempCommitted && !safetyConfirmOpen && !editingInput ? (
             <article ref={resultCardRef} className="h5-card h5-result-card" aria-live="polite">
+              {!isQuietSafetyMode ? (
+                <GentleReleaseParticles triggerSeq={doneReleaseSeq} tone="celadon" />
+              ) : null}
               <div className="h5-result-meta">
-                <span className="h5-scene-tag">{selectedCluster.button_label}</span>
-                <span className="h5-meta-muted">
-                  {isHighTension ? "60 秒躯体落地" : "今晚这一张微卡"}
-                </span>
+                <div className="h5-result-meta-left">
+                  <span className="h5-scene-tag">{selectedCluster.button_label}</span>
+                  <span className="h5-meta-muted">
+                    {isHighTension ? "60 秒躯体落地" : "今晚这一张微卡"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost cp-btn-sm h5-speak-btn"
+                  onClick={handleSpeakResultCard}
+                >
+                  {speech.isPlaying &&
+                  speech.activeClipId ===
+                    `h5-triage-${selectedCluster.cluster_id}-${isHighTension ? "ground" : "micro"}`
+                    ? speech.isPaused
+                      ? "继续听"
+                      : "暂停朗读"
+                    : "轻声听这一张"}
+                </button>
               </div>
 
               <blockquote className="h5-empathy">
@@ -508,9 +631,14 @@ export function H5TriagePage() {
               </blockquote>
 
               <div className="h5-result-head">
-                <h1 className="h5-result-title">
-                  {isHighTension ? selectedCluster.grounding_title : selectedCluster.micro_title}
-                </h1>
+                <div className="cp-thermo-title-wrap">
+                  <h1 className="h5-result-title">
+                    {isHighTension ? selectedCluster.grounding_title : selectedCluster.micro_title}
+                  </h1>
+                  {!isQuietSafetyMode ? (
+                    <InkBrushUnderline tone="celadon" className="cp-thermo-underline" />
+                  ) : null}
+                </div>
                 <p>
                   {isHighTension
                     ? "高紧绷时先不讲道理、不处理问题，只让身体先慢下来 60 秒。"
@@ -518,14 +646,26 @@ export function H5TriagePage() {
                 </p>
               </div>
 
-              {/* 60 秒柔和青瓷呼吸引导圆环（4s 吸 / 6s 呼，无嵌套套娃边框） */}
+              {/* 60 秒呼吸引导：常规低紧绷态使用青瓷光环，高紧绷 >= 8 严守零粒子静默圆环 */}
               <div className="h5-breath-panel">
-                <div className="h5-breath-orb-wrap" aria-hidden="true">
-                  <div className={`h5-breath-orb${breathOrbStateClass}`}>
-                    <span className="h5-breath-orb-digit">{breathOrbDigit}</span>
-                    <span className="h5-breath-orb-label">{breathOrbCaption}</span>
+                {!isQuietSafetyMode ? (
+                  <div className="h5-breath-celadon-wrap">
+                    <BreathingCeladonOrb
+                      stage={breathRunning ? (isInhale ? "inhale" : "exhale") : "hold"}
+                      label={breathOrbDigit}
+                      cueText={breathOrbCaption}
+                      running={breathRunning}
+                      compact
+                    />
                   </div>
-                </div>
+                ) : (
+                  <div className="h5-breath-orb-wrap" aria-hidden="true">
+                    <div className={`h5-breath-orb${breathOrbStateClass}`}>
+                      <span className="h5-breath-orb-digit">{breathOrbDigit}</span>
+                      <span className="h5-breath-orb-label">{breathOrbCaption}</span>
+                    </div>
+                  </div>
+                )}
                 <div className="h5-breath-controls">
                   <div className="h5-breath-head">
                     <strong className="h5-breath-phase">{breathPhaseText}</strong>
@@ -554,20 +694,42 @@ export function H5TriagePage() {
                 </div>
               </div>
 
-              {/* 3 步动手微动作（去除 01/02/03 模板编号，改自然青瓷序点） */}
-              <ol className="h5-steps">
-                {activeSteps.map((step) => (
-                  <li key={step} className="h5-step-item">
-                    <span className="h5-step-dot" aria-hidden="true" />
-                    <span>{step}</span>
-                  </li>
-                ))}
+              {/* 3 步可轻轻勾选的动手微动作（不强制全勾，帮手忙脚乱时逐条落地） */}
+              <ol className="h5-steps" aria-label="3 步微动作清单">
+                {activeSteps.map((step, idx) => {
+                  const done = checkedStepIndices.includes(idx);
+                  return (
+                    <li key={step} className="h5-step-item h5-step-item--checkable">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={done}
+                        className={`h5-step-check-btn${done ? " is-done" : ""}`}
+                        onClick={() => toggleStepCheck(idx)}
+                      >
+                        <span className="h5-step-check-box" aria-hidden="true">
+                          {done ? "✓" : ""}
+                        </span>
+                        <span className="h5-step-check-text">{step}</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ol>
 
-              {/* 孩子冷脸退路（去嵌套边框、去标题与正文首句复读） */}
+              {/* 孩子冷脸退路（支持一键复制这句） */}
               {!isHighTension && coldFallback ? (
                 <div className="h5-cold-box">
-                  <span className="h5-cold-kicker">{coldFallback.title}</span>
+                  <div className="h5-cold-head">
+                    <span className="h5-cold-kicker">{coldFallback.title}</span>
+                    <button
+                      type="button"
+                      className="cp-text-link h5-cold-copy-btn"
+                      onClick={() => void handleCopyColdFallback()}
+                    >
+                      {coldCopied ? "已复制这句" : "复制这句"}
+                    </button>
+                  </div>
                   <p>{coldFallback.body}</p>
                 </div>
               ) : null}
@@ -646,9 +808,19 @@ export function H5TriagePage() {
 
                   <div className="h5-done-actions">
                     {!isHighTension && !isSelfBlameHigh ? (
-                      <AppLink className="cp-btn cp-btn-secondary h5-full-btn" to="/h5/checkout">
-                        看看《个人养育压力模式图谱》示例样张
-                      </AppLink>
+                      <>
+                        {activeCardId ? (
+                          <AppLink
+                            className="cp-btn cp-btn-secondary h5-full-btn"
+                            to={`/companion/training?card_id=${encodeURIComponent(activeCardId)}`}
+                          >
+                            深练这张配套微卡 →
+                          </AppLink>
+                        ) : null}
+                        <AppLink className="cp-btn cp-btn-outline h5-full-btn" to="/h5/checkout">
+                          看看《个人养育压力模式图谱》示例样张
+                        </AppLink>
+                      </>
                     ) : (
                       <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
                         仍觉得难顶？打开官方求助热线

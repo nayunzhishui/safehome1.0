@@ -158,10 +158,18 @@ export interface H5SkuItem {
   entitlements?: Array<{ type: string; valid_days?: number | null }>;
 }
 
+export interface H5PatternProgress {
+  record_count: number;
+  initial_threshold: number;
+  deepened_threshold: number;
+  unlock_stage: string;
+}
+
 export interface H5SkusResponse {
   enabled: boolean;
   items: H5SkuItem[];
   commerce_suppression: CommerceSuppressionInfo;
+  pattern_progress?: H5PatternProgress | null;
   offline_fallback?: boolean;
   requires_login?: boolean;
 }
@@ -623,6 +631,60 @@ export async function wechatH5Login(code: string): Promise<WechatH5LoginResponse
 }
 
 export async function fetchH5Skus(): Promise<H5SkusResponse> {
+  let bootstrapSuppression: CommerceSuppressionInfo | null = null;
+  let bootstrapProgress: H5PatternProgress | null = null;
+  let bootstrapCommerceEnabled: boolean | null = null;
+
+  try {
+    const boot = await requestDomainJson<{
+      commerce_enabled?: boolean;
+      pattern_progress?: H5PatternProgress | null;
+      safety_state?: {
+        commerce_suppression?: CommerceSuppressionInfo;
+      };
+    }>("/api/home/bootstrap");
+    if (typeof boot?.commerce_enabled === "boolean") {
+      bootstrapCommerceEnabled = boot.commerce_enabled;
+    }
+    if (boot?.pattern_progress && typeof boot.pattern_progress.record_count === "number") {
+      bootstrapProgress = boot.pattern_progress;
+    }
+    if (boot?.safety_state?.commerce_suppression) {
+      bootstrapSuppression = boot.safety_state.commerce_suppression;
+    }
+  } catch (error) {
+    if (error instanceof DomainApiError && error.status === 401) {
+      return {
+        enabled: false,
+        items: [],
+        commerce_suppression: { suppressed: false },
+        pattern_progress: null,
+        requires_login: true,
+      };
+    }
+    // Bootstrap transient error falls through cleanly to SKU probe below
+  }
+
+  if (bootstrapSuppression?.suppressed) {
+    return {
+      enabled: Boolean(bootstrapCommerceEnabled),
+      items: [],
+      commerce_suppression: bootstrapSuppression,
+      pattern_progress: bootstrapProgress,
+      offline_fallback: false,
+    };
+  }
+
+  if (bootstrapCommerceEnabled === false) {
+    return {
+      enabled: false,
+      items: [],
+      commerce_suppression: bootstrapSuppression || { suppressed: false },
+      pattern_progress: bootstrapProgress,
+      offline_fallback: false,
+    };
+  }
+
   try {
     const data = await requestDomainJson<{
       enabled?: boolean;
@@ -632,7 +694,8 @@ export async function fetchH5Skus(): Promise<H5SkusResponse> {
     return {
       enabled: Boolean(data?.enabled),
       items: Array.isArray(data?.items) ? data.items : [],
-      commerce_suppression: data?.commerce_suppression || { suppressed: false },
+      commerce_suppression: data?.commerce_suppression || bootstrapSuppression || { suppressed: false },
+      pattern_progress: bootstrapProgress,
       offline_fallback: false,
     };
   } catch (error) {
@@ -641,13 +704,15 @@ export async function fetchH5Skus(): Promise<H5SkusResponse> {
         enabled: false,
         items: [],
         commerce_suppression: { suppressed: false },
+        pattern_progress: bootstrapProgress,
         requires_login: true,
       };
     }
     return {
       enabled: false,
       items: [],
-      commerce_suppression: { suppressed: false },
+      commerce_suppression: bootstrapSuppression || { suppressed: false },
+      pattern_progress: bootstrapProgress,
       offline_fallback: true,
     };
   }

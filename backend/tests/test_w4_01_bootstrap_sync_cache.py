@@ -95,7 +95,16 @@ def test_bootstrap_single_connection_and_private_cache(app, owner, monkeypatch, 
     assert response.status_code == 200, response.get_json()
     assert len(calls) == (2 if authenticated else 1)
     data = response.get_json()["data"]
-    assert set(data) == {"triage_clusters", "today_thermometer", "recent_entry", "pattern_progress", "peer_counts", "safety_state"}
+    assert set(data) == {
+        "triage_clusters",
+        "today_thermometer",
+        "recent_entry",
+        "pattern_progress",
+        "peer_counts",
+        "safety_state",
+        "unread_messages_count",
+        "commerce_enabled",
+    }
     assert len(data["triage_clusters"]["scene_clusters"]) == len(data["peer_counts"]["clusters"]) == 7
     assert "streak_days" not in json.dumps(data)
     assert "recovery_prompt_eligible" in data["safety_state"]
