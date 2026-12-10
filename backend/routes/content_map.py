@@ -39,6 +39,15 @@ bp = Blueprint("content_map", __name__, url_prefix="/api/content-map")
 
 def triage_cluster_config():
     payload = load_required_content("scene_cluster_triage_routing.json")
+    cluster_keys = (
+        "cluster_id",
+        "button_label",
+        "stage_labels",
+        "sub_scenes",
+        "recommended_workshop",
+        "member_scenarios",
+        "routes_by_temperature",
+    )
     return {
         "version": payload["version"],
         "enabled_for_production": payload["enabled_for_production"],
@@ -47,9 +56,10 @@ def triage_cluster_config():
         "temperature_bands": payload["triage_entry_design"]["temperature_bands"],
         "safety_redline_interceptor": payload["safety_redline_interceptor"],
         "scene_clusters": [
-            {key: cluster[key] for key in ("cluster_id", "button_label", "member_scenarios", "routes_by_temperature")}
+            {key: cluster[key] for key in cluster_keys if key in cluster}
             for cluster in payload["scene_clusters"]
         ],
+        "expanded_scenes": [dict(item) for item in (payload.get("expanded_scenes") or ())],
     }
 
 

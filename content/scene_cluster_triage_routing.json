@@ -141,6 +141,39 @@
     {
       "cluster_id": "CL-01",
       "button_label": "作业考分催不动",
+      "stage_labels": {
+        "all": "作业考分催不动",
+        "preschool": "吃饭穿衣绘本磨蹭",
+        "primary": "作业考分催不动",
+        "teen": "成绩排名启动卡壳"
+      },
+      "sub_scenes": {
+        "all": [
+          "写作业迟迟不动笔",
+          "错题反复提醒仍走神",
+          "考分起伏心里发紧"
+        ],
+        "preschool": [
+          "绘本共读坐不住走神",
+          "练琴或早教卡壳发脾气",
+          "穿衣吃饭反复提醒不动"
+        ],
+        "primary": [
+          "作业涂改忍不住想替改",
+          "口算听写拖到深夜",
+          "单元测验起伏心里慌"
+        ],
+        "teen": [
+          "月考排名波动担心掉队",
+          "周末迟迟不肯启动复习",
+          "一问学习进度就僵住"
+        ]
+      },
+      "recommended_workshop": {
+        "workshop": "rule",
+        "sub_mode": "guide",
+        "label": "把必须改成灵活指南"
+      },
       "academic_cluster_name": "学业作业与考试升学拉锯",
       "member_scenarios": [
         "SC-01",
@@ -208,6 +241,39 @@
     {
       "cluster_id": "CL-02",
       "button_label": "早晨出门像打仗",
+      "stage_labels": {
+        "all": "早晨出门像打仗",
+        "preschool": "早晨穿衣入园哭闹",
+        "primary": "早晨出门像打仗",
+        "teen": "早起赖床出门卡点"
+      },
+      "sub_scenes": {
+        "all": [
+          "起床赖床反复叫不动",
+          "早饭吃得慢怕迟到",
+          "出门前忘带书包物品"
+        ],
+        "preschool": [
+          "穿衣挑袜子磨蹭哭闹",
+          "吃饭挑食含在嘴里",
+          "入园分离拉扯不肯进门"
+        ],
+        "primary": [
+          "起床洗漱催十遍才动",
+          "书包校卡临出门才找",
+          "送学路上忍不住数落"
+        ],
+        "teen": [
+          "闹钟响几遍仍起不来",
+          "踩点出门全家神经绷紧",
+          "顺嘴叮嘱两句就烦躁"
+        ]
+      },
+      "recommended_workshop": {
+        "workshop": "phrases",
+        "sub_mode": "swap",
+        "label": "急话换成合作一句"
+      },
       "academic_cluster_name": "早晨出门与日常自理节律战",
       "member_scenarios": [
         "SC-08",
@@ -271,6 +337,39 @@
     {
       "cluster_id": "CL-03",
       "button_label": "睡前手机拉扯烦",
+      "stage_labels": {
+        "all": "睡前手机拉扯烦",
+        "preschool": "哄睡磨蹭不肯躺下",
+        "primary": "睡前看屏幕拉扯烦",
+        "teen": "熬夜刷手机难收尾"
+      },
+      "sub_scenes": {
+        "all": [
+          "到点收手机谈判僵住",
+          "熄灯前反复找借口拖延",
+          "越晚越烦双方顶牛"
+        ],
+        "preschool": [
+          "哄睡反复下床喝水找玩具",
+          "不肯关灯要大人一直陪",
+          "睡前看动画停不下来"
+        ],
+        "primary": [
+          "约好时间到了仍不交平板",
+          "写完作业还要看一集视频",
+          "催刷牙上床拉锯半小时"
+        ],
+        "teen": [
+          "熄灯后躲在房间刷手机",
+          "打游戏到深夜叫不动",
+          "强行收设备怕彻底闹僵"
+        ]
+      },
+      "recommended_workshop": {
+        "workshop": "bedtime",
+        "sub_mode": "close",
+        "label": "睡前温和收尾仪式"
+      },
       "academic_cluster_name": "睡前熄灯与手机屏幕边界战",
       "member_scenarios": [
         "SC-10",
@@ -336,6 +435,39 @@
     {
       "cluster_id": "CL-04",
       "button_label": "顶嘴关门聊不拢",
+      "stage_labels": {
+        "all": "顶嘴关门聊不拢",
+        "preschool": "公共场合哭闹撒泼",
+        "primary": "顶嘴倔强说不听",
+        "teen": "关门沉默聊不拢"
+      },
+      "sub_scenes": {
+        "all": [
+          "说话带刺一开口就顶嘴",
+          "孩子受委屈不知怎么接",
+          "冷战关门聊不进去"
+        ],
+        "preschool": [
+          "商场或户外大闹怕被看",
+          "输了游戏立刻大哭摔东西",
+          "跟同伴抢玩具受委屈"
+        ],
+        "primary": [
+          "讲道理翻白眼捂耳朵",
+          "被同学排斥回家闷闷不乐",
+          "遇到挫折怕输直接放弃"
+        ],
+        "teen": [
+          "回房间反锁门拒绝交流",
+          "一关心就被嫌烦少管我",
+          "在学校闹矛盾不愿开口"
+        ]
+      },
+      "recommended_workshop": {
+        "workshop": "repair",
+        "sub_mode": "three_step",
+        "label": "降温后三步关系修复"
+      },
       "academic_cluster_name": "青春期沟通冷战与校内外摩擦",
       "member_scenarios": [
         "SC-15",
@@ -408,6 +540,39 @@
     {
       "cluster_id": "CL-05",
       "button_label": "班群通知心里慌",
+      "stage_labels": {
+        "all": "班群通知心里慌",
+        "preschool": "育儿圈同龄对比慌",
+        "primary": "班群接龙心里慌",
+        "teen": "升学对比听着心慌"
+      },
+      "sub_scenes": {
+        "all": [
+          "班群打卡接龙越看越慌",
+          "班主任点名或私信心一紧",
+          "听别人家进度忍不住比较"
+        ],
+        "preschool": [
+          "育儿圈晒绘本识字心里慌",
+          "同龄娃作息习惯一比就急",
+          "亲友议论带娃方式怕失职"
+        ],
+        "primary": [
+          "家长群晒工整作业心里紧",
+          "班群提醒漏签字怕丢脸",
+          "听说同学报班担心落后"
+        ],
+        "teen": [
+          "家长群聊模考分数心发慌",
+          "亲友打听升学去向倍感压力",
+          "刷到别人家自律作息自责"
+        ]
+      },
+      "recommended_workshop": {
+        "workshop": "prevention",
+        "sub_mode": "comparison",
+        "label": "班群比较60秒断链"
+      },
       "academic_cluster_name": "家校群评判与育儿圈攀比压",
       "member_scenarios": [
         "SC-03",
@@ -474,6 +639,39 @@
     {
       "cluster_id": "CL-06",
       "button_label": "分工带娃两头压",
+      "stage_labels": {
+        "all": "分工带娃两头压",
+        "preschool": "独自带娃隔代分歧",
+        "primary": "职场辅导两头压",
+        "teen": "家庭分担孤立过载"
+      },
+      "sub_scenes": {
+        "all": [
+          "伴侣育儿标准不同难放手",
+          "隔代意见不合夹在中间",
+          "加班和带娃两头透支"
+        ],
+        "preschool": [
+          "独自一拖一或一拖二透支",
+          "隔代宠溺喂饭观念冲突",
+          "孩子突发发烧打乱全天"
+        ],
+        "primary": [
+          "下班加班回家还要盯作业",
+          "二胎争抢同时应付不过来",
+          "家务辅导全扛在一人肩上"
+        ],
+        "teen": [
+          "伴侣回避沟通只剩一人盯",
+          "工作高压叠加陪考耗竭",
+          "突发状况没人能整包接手"
+        ]
+      },
+      "recommended_workshop": {
+        "workshop": "prevention",
+        "sub_mode": "handoff",
+        "label": "低风险放手分工约"
+      },
       "academic_cluster_name": "家庭分工、多孩隔代与双压负荷",
       "member_scenarios": [
         "SC-07",
@@ -553,6 +751,39 @@
     {
       "cluster_id": "CL-07",
       "button_label": "忍不住火又自责",
+      "stage_labels": {
+        "all": "忍不住火又自责",
+        "preschool": "累到没忍住吼又悔",
+        "primary": "催作业失控又自责",
+        "teen": "话重闹僵深夜自责"
+      },
+      "sub_scenes": {
+        "all": [
+          "没忍住发火后深深自责",
+          "白天硬憋晚上突然引爆",
+          "睡前反复回放失误睡不着"
+        ],
+        "preschool": [
+          "累到极限忍不住吼哭孩子",
+          "发完火看着小脸满心愧疚",
+          "总觉得自己不够温柔失职"
+        ],
+        "primary": [
+          "催作业失控拍桌子又后悔",
+          "吼完孩子躺下翻来覆去自责",
+          "把一整天用心一票否决"
+        ],
+        "teen": [
+          "情急说出重话闹僵后懊悔",
+          "硬憋委屈到崩溃爆发",
+          "深夜回想对话怕伤了关系"
+        ]
+      },
+      "recommended_workshop": {
+        "workshop": "referee",
+        "sub_mode": "volume",
+        "label": "给育儿裁判拧低音量"
+      },
       "academic_cluster_name": "情绪失控、深夜自责与安全红线",
       "member_scenarios": [
         "SC-31",
@@ -626,6 +857,268 @@
         "gad7_anxiety",
         "phq9_cesd10_depression"
       ]
+    }
+  ],
+  "expanded_scenes": [
+    {
+      "id": "es_01",
+      "label": "隔代教养意见不合",
+      "cluster_id": "CL-06",
+      "stages": [
+        "preschool",
+        "primary",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "prevention",
+        "sub_mode": "handoff",
+        "label": "低风险放手分工约"
+      },
+      "card_id": "coparent_warmth_buffer"
+    },
+    {
+      "id": "es_02",
+      "label": "二胎或多孩手足争抢",
+      "cluster_id": "CL-06",
+      "stages": [
+        "preschool",
+        "primary",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "up",
+        "sub_mode": "grounding",
+        "label": "先稳身体再处理"
+      },
+      "card_id": "three_second_pause"
+    },
+    {
+      "id": "es_03",
+      "label": "兴趣班或练琴卡壳哭",
+      "cluster_id": "CL-01",
+      "stages": [
+        "preschool",
+        "primary",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "rule",
+        "sub_mode": "guide",
+        "label": "把必须改成灵活指南"
+      },
+      "card_id": "exam_effort_process_notice"
+    },
+    {
+      "id": "es_04",
+      "label": "孩子受同伴委屈或怕输",
+      "cluster_id": "CL-04",
+      "stages": [
+        "preschool",
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "phrases",
+        "sub_mode": "swap",
+        "label": "先接情绪再开口"
+      },
+      "card_id": "validation_before_advice"
+    },
+    {
+      "id": "es_05",
+      "label": "吃饭挑食与日常自理磨蹭",
+      "cluster_id": "CL-02",
+      "stages": [
+        "preschool",
+        "primary",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "experiment",
+        "sub_mode": "safe",
+        "label": "微瑕放手小实验"
+      },
+      "card_id": "alternative_behavior"
+    },
+    {
+      "id": "es_06",
+      "label": "突发发烧生病打乱全天",
+      "cluster_id": "CL-06",
+      "stages": [
+        "preschool",
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "pie",
+        "sub_mode": "ease",
+        "label": "应急减法留喘息"
+      },
+      "card_id": "support_reach_out"
+    },
+    {
+      "id": "es_07",
+      "label": "职场加班与带娃两头透支",
+      "cluster_id": "CL-06",
+      "stages": [
+        "preschool",
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "pie",
+        "sub_mode": "ease",
+        "label": "价值饼图留喘息"
+      },
+      "card_id": "parent_recharge_break"
+    },
+    {
+      "id": "es_08",
+      "label": "哄睡磨蹭反复下床",
+      "cluster_id": "CL-03",
+      "stages": [
+        "preschool",
+        "primary",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "bedtime",
+        "sub_mode": "close",
+        "label": "睡前温和收尾"
+      },
+      "card_id": "bedtime_15min_preview"
+    },
+    {
+      "id": "es_09",
+      "label": "公共场合哭闹怕被议论",
+      "cluster_id": "CL-04",
+      "stages": [
+        "preschool",
+        "primary",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "rule",
+        "sub_mode": "error",
+        "label": "失误三层拿掉羞耻"
+      },
+      "card_id": "parent_body_grounding"
+    },
+    {
+      "id": "es_10",
+      "label": "作业涂改错题忍不住替改",
+      "cluster_id": "CL-01",
+      "stages": [
+        "primary",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "experiment",
+        "sub_mode": "safe",
+        "label": "微瑕放手小实验"
+      },
+      "card_id": "exam_micro_start"
+    },
+    {
+      "id": "es_11",
+      "label": "考分波动担心掉队",
+      "cluster_id": "CL-01",
+      "stages": [
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "rule",
+        "sub_mode": "error",
+        "label": "拆开分数与自我价值"
+      },
+      "card_id": "exam_score_night_split_two_days"
+    },
+    {
+      "id": "es_12",
+      "label": "睡前收手机谈判僵住",
+      "cluster_id": "CL-03",
+      "stages": [
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "phrases",
+        "sub_mode": "swap",
+        "label": "急话换成合作一句"
+      },
+      "card_id": "bedtime_phone_dock_together"
+    },
+    {
+      "id": "es_13",
+      "label": "家长群打卡晒娃心里发慌",
+      "cluster_id": "CL-05",
+      "stages": [
+        "preschool",
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "prevention",
+        "sub_mode": "comparison",
+        "label": "班群比较60秒断链"
+      },
+      "card_id": "defusion_noticing_thought"
+    },
+    {
+      "id": "es_14",
+      "label": "伴侣育儿标准不同不敢放手",
+      "cluster_id": "CL-06",
+      "stages": [
+        "preschool",
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "prevention",
+        "sub_mode": "handoff",
+        "label": "低风险放手分工约"
+      },
+      "card_id": "relationship_gentle_expression"
+    },
+    {
+      "id": "es_15",
+      "label": "青春期关门沉默不愿开口",
+      "cluster_id": "CL-04",
+      "stages": [
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "repair",
+        "sub_mode": "three_step",
+        "label": "留门缝温和连接"
+      },
+      "card_id": "one_open_question"
+    },
+    {
+      "id": "es_16",
+      "label": "没忍住发火后深夜反复自责",
+      "cluster_id": "CL-07",
+      "stages": [
+        "preschool",
+        "primary",
+        "teen",
+        "all"
+      ],
+      "recommended_workshop": {
+        "workshop": "bedtime",
+        "sub_mode": "close",
+        "label": "睡前合上今天"
+      },
+      "card_id": "parent_self_compassion_break"
     }
   ],
   "seven_to_fourteen_day_pattern_map_spec": {

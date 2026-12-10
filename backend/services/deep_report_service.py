@@ -40,12 +40,15 @@ from services.risk_review_service import has_high_risk_review
 REPORT_VERSION = "deep-v2"
 RECORD_MODULE_TYPE = "deep_report"
 WINDOW_DAYS = 30
+ALLOWED_WINDOW_DAYS = (7, 30, 90)
 TIMEZONE = "Asia/Shanghai"
 INITIAL_PREVIEW_THRESHOLD = 3
 DEEPENED_THRESHOLD = 7
 MIN_RECORDS_TO_SELL = INITIAL_PREVIEW_THRESHOLD
 SMALL_CHANGE_POINTS = 1
 PREVIEW_CACHE_TTL_SECONDS = 30.0
+GENERIC_THERMOMETER_SCENE = "日常温度快记"
+DIRTY_THERMOMETER_LABELS = {"情绪温度计记录"}
 
 SECTION_THRESHOLDS = {
     "scene_time": {"min_diaries": INITIAL_PREVIEW_THRESHOLD},
@@ -62,6 +65,13 @@ TIME_SLOTS = (
     ("evening", 17, 20),
     ("night", 20, 23),
     ("late_night", 23, 6),
+)
+SLOT_SPECS = (
+    ("morning", "清晨", "06:00-09:00"),
+    ("daytime", "白天", "09:00-17:00"),
+    ("evening", "傍晚", "17:00-20:00"),
+    ("night", "晚间", "20:00-23:00"),
+    ("late_night", "深夜", "23:00-06:00"),
 )
 SLOT_LABELS = {
     "morning": "清晨（06:00-09:00）",
@@ -81,7 +91,7 @@ CLUSTER_KEYWORD_RULES: dict[str, dict[str, tuple[str, ...]]] = {
         "primary": (
             "作业", "考分", "考试", "考卷", "试卷", "卷子", "错题", "成绩", "分数",
             "排名", "升学", "补习", "补课", "听写", "背诵", "背书", "写字", "默写",
-            "月考", "期中", "期末", "小测", "网课", "辅导班", "学业",
+            "月考", "期中", "期末", "小测", "网课", "辅导班", "学业", "练琴", "兴趣班", "涂改",
         ),
         "secondary": (
             "学习", "复习", "预习", "拖延", "磨蹭", "粗心", "马虎", "书桌", "橡皮", "课后",
@@ -91,16 +101,17 @@ CLUSTER_KEYWORD_RULES: dict[str, dict[str, tuple[str, ...]]] = {
         "primary": (
             "早晨", "早上", "出门", "起床", "赖床", "迟到", "上学", "送学", "书包",
             "早饭", "早餐", "穿衣", "洗漱", "刷牙", "系鞋带", "校门", "早高峰", "考勤",
+            "吃饭", "挑食",
         ),
         "secondary": (
-            "吃饭", "挑食", "磨叽", "自理", "整理", "收拾", "作息", "忘带",
+            "磨叽", "自理", "整理", "收拾", "作息", "忘带",
         ),
     },
     "CL-03": {
         "primary": (
             "睡前", "熄灯", "手机", "平板", "iPad", "屏幕", "电子屏幕", "游戏", "手游",
             "短视频", "抖音", "刷视频", "看电视", "电视", "电脑", "拔网线", "抢手机",
-            "用屏", "熬夜", "不睡", "睡觉",
+            "用屏", "熬夜", "不睡", "睡觉", "哄睡",
         ),
         "secondary": (
             "规则", "约定", "边界", "关灯", "上床", "赖着不睡",
@@ -112,6 +123,7 @@ CLUSTER_KEYWORD_RULES: dict[str, dict[str, tuple[str, ...]]] = {
             "同伴", "排斥", "孤立", "被孤立", "欺凌", "霸凌", "受委屈", "被欺负",
             "同学矛盾", "同学排斥", "同学孤立", "同学欺负", "社交受挫", "没朋友",
             "不合群", "聊不拢", "拒绝沟通", "翻白眼", "甩脸", "公开大闹", "大闹",
+            "公共场合", "撒泼",
         ),
         "secondary": (
             "沟通", "不听话", "嫌弃", "嫌烦", "不理人", "沉默", "顶撞", "冲突",
@@ -335,8 +347,28 @@ def _event_date(item: dict) -> date:
     return _event_moment(item).astimezone(BEIJING).date()
 
 
-def _window(end_date: date) -> tuple[date, date]:
-    return end_date - timedelta(days=WINDOW_DAYS - 1), end_date
+def parse_window_days(raw_value, default: int = WINDOW_DAYS) -> int:
+    if raw_value is None or raw_value == "":
+        return default
+    if isinstance(raw_value, bool):
+        raise ValueError("统计窗口仅支持 7、30 或 90 天。")
+    try:
+        parsed = int(str(raw_value).strip()) if isinstance(raw_value, str) else int(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("统计窗口仅支持 7、30 或 90 天。") from exc
+    if isinstance(raw_value, float) and not raw_value.is_integer():
+        raise ValueError("统计窗口仅支持 7、30 或 90 天。")
+    if parsed not in ALLOWED_WINDOW_DAYS:
+        raise ValueError("统计窗口仅支持 7、30 或 90 天。")
+    return parsed
+
+
+def _eligibility_threshold(window_days: int = WINDOW_DAYS) -> int:
+    return 1 if window_days == 7 else INITIAL_PREVIEW_THRESHOLD
+
+
+def _window(end_date: date, window_days: int = WINDOW_DAYS) -> tuple[date, date]:
+    return end_date - timedelta(days=window_days - 1), end_date
 
 
 def _utc_bounds(start: date, end: date) -> tuple[str, str]:
@@ -381,15 +413,27 @@ def _split_emotions(value) -> list[str]:
     return words
 
 
-def _unlock_stage(record_count: int) -> str:
+def _unlock_stage(record_count: int, window_days: int = WINDOW_DAYS) -> str:
     if record_count >= DEEPENED_THRESHOLD:
         return "deepened"
     if record_count >= INITIAL_PREVIEW_THRESHOLD:
         return "initial_preview"
+    if window_days == 7 and record_count >= 1:
+        return "quick_trend"
     return "locked"
 
 
-def _classify_cluster(
+def _parse_intensity(value, default: int = 5) -> tuple[int, bool]:
+    if value is None or isinstance(value, bool):
+        return default, False
+    try:
+        numeric = int(round(float(value)))
+    except (TypeError, ValueError):
+        return default, False
+    return max(0, min(10, numeric)), True
+
+
+def _match_cluster_keyword(
     scene: str,
     emotion_text: str = "",
     raw_text: str = "",
@@ -397,8 +441,9 @@ def _classify_cluster(
     explicit_cluster_id: str = "",
     routing: dict | None = None,
     conn=None,
-) -> str:
-    """按单源路由表与中文关键词规则将日常记录归入 CL-01 ~ CL-07（覆盖 36 场景与 4 项盲区）。"""
+    primary_only: bool = False,
+) -> str | None:
+    """按单源路由表与中文关键词规则匹配 CL-01 ~ CL-07；无实际命中时返回 None（不静默兜底 CL-07）。"""
     model = routing or get_routing_model(conn=conn)
     clusters = model["scene_clusters"]
 
@@ -414,6 +459,8 @@ def _classify_cluster(
         button_label = str(spec.get("button_label") or "").strip()
         if button_label and (scene_text == button_label or button_label in scene_text):
             return code
+        if primary_only and button_label and button_label in str(raw_text or ""):
+            return code
 
     scene_lower = scene_text.lower()
     body_lower = f"{emotion_text or ''} {raw_text or ''}".lower()
@@ -428,18 +475,41 @@ def _classify_cluster(
                 score += 6
             elif kw_low in body_lower:
                 score += 3
-        for kw in spec.get("secondary_keywords") or ():
-            kw_low = kw.lower()
-            if kw_low in scene_lower:
-                score += 2
-            elif kw_low in body_lower:
-                score += 1
+        if not primary_only:
+            for kw in spec.get("secondary_keywords") or ():
+                kw_low = kw.lower()
+                if kw_low in scene_lower:
+                    score += 2
+                elif kw_low in body_lower:
+                    score += 1
         if score > best_score:
             best_score = score
             best_code = code
 
-    if best_code:
-        return best_code
+    return best_code or None
+
+
+def _classify_cluster(
+    scene: str,
+    emotion_text: str = "",
+    raw_text: str = "",
+    *,
+    explicit_cluster_id: str = "",
+    routing: dict | None = None,
+    conn=None,
+) -> str:
+    """按单源路由表与中文关键词规则将日常记录归入 CL-01 ~ CL-07（覆盖 36 场景与 4 项盲区）。"""
+    model = routing or get_routing_model(conn=conn)
+    clusters = model["scene_clusters"]
+    matched = _match_cluster_keyword(
+        scene,
+        emotion_text,
+        raw_text,
+        explicit_cluster_id=explicit_cluster_id,
+        routing=model,
+    )
+    if matched:
+        return matched
     return DEFAULT_CLUSTER_ID if DEFAULT_CLUSTER_ID in clusters else next(iter(clusters))
 
 
@@ -536,11 +606,77 @@ def _cards(conn=None) -> dict[str, dict]:
     }
 
 
+def _load_perfectionism_state(conn, user_id: str) -> dict:
+    """复用调用方传入的单连接读取用户工坊状态，严禁嵌套调用 get_connection()。"""
+    if conn is None or not user_id:
+        return {}
+    try:
+        row = conn.execute(
+            "SELECT state_json FROM perfectionism_states WHERE user_id = ? LIMIT 1",
+            (user_id,),
+        ).fetchone()
+    except Exception:
+        return {}
+    if row is None:
+        return {}
+    parsed = json_loads(row["state_json"], {})
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _extract_custom_scenes(perfectionism_state: dict | None, routing: dict | None = None) -> list[dict]:
+    if not isinstance(perfectionism_state, dict):
+        return []
+    raw_items = perfectionism_state.get("custom_scenes")
+    if not isinstance(raw_items, list):
+        return []
+    valid_clusters = set((routing or {}).get("scene_clusters") or {f"CL-0{i}" for i in range(1, 8)})
+    seen: set[str] = set()
+    result: list[dict] = []
+    for item in raw_items:
+        label = ""
+        cluster_id = ""
+        if isinstance(item, str):
+            label = item.strip()
+        elif isinstance(item, dict):
+            label = str(item.get("label") or item.get("name") or "").strip()
+            raw_cid = str(item.get("cluster_id") or "").strip().upper()
+            if raw_cid in valid_clusters:
+                cluster_id = raw_cid
+        if not label or label in DIRTY_THERMOMETER_LABELS or label in seen:
+            continue
+        seen.add(label)
+        result.append({"label": label, "cluster_id": cluster_id})
+    return result
+
+
+def _match_custom_scene(texts: tuple[str, ...], custom_scenes: list[dict] | None) -> dict | None:
+    if not custom_scenes:
+        return None
+    cleaned = [str(t or "").strip() for t in texts if str(t or "").strip()]
+    if not cleaned:
+        return None
+    ordered = sorted(custom_scenes, key=lambda item: (-len(item["label"]), item["label"]))
+    for entry in ordered:
+        if any(text == entry["label"] for text in cleaned):
+            return entry
+    for entry in ordered:
+        if any(entry["label"] in text for text in cleaned):
+            return entry
+    return None
+
+
 def _sanitize_scene_label(raw_scene, fallback: str = "日常养育") -> str:
     text = str(raw_scene or "").strip()
+    if text in DIRTY_THERMOMETER_LABELS:
+        return GENERIC_THERMOMETER_SCENE
     if not text or re.fullmatch(r"[\d\s._\-/]+", text):
         return fallback
     return text
+
+
+def _ranking_records(effective_records: list[dict]) -> list[dict]:
+    non_generic = [rec for rec in effective_records if not rec.get("is_generic_thermometer")]
+    return non_generic if non_generic else effective_records
 
 
 def _build_effective_records(
@@ -550,10 +686,12 @@ def _build_effective_records(
     checkins: list[dict],
     *,
     routing: dict | None = None,
+    custom_scenes: list[dict] | None = None,
     conn=None,
 ) -> list[dict]:
     """合并日记、独立温度计与分诊/九宫格记录并去重，作为 3/7 次门槛与图谱基础记录集。"""
     model = routing or get_routing_model(conn=conn)
+    clusters = model["scene_clusters"]
     records: list[dict] = []
     # 已绑定在关联日记打卡中的温度计记录不再重复计次
     linked_thermometer_ids = set()
@@ -574,20 +712,31 @@ def _build_effective_records(
         scene = _sanitize_scene_label(item.get("scene"), "日常养育")
         emotion_text = str(item.get("parent_emotion") or "")
         raw_text = str(item.get("raw_text") or item.get("event_description") or "").strip()
-        intensity = item.get("parent_emotion_intensity")
+        intensity, has_intensity = _parse_intensity(item.get("parent_emotion_intensity"))
         moment = _event_moment(item)
+        matched_custom = _match_custom_scene((scene,), custom_scenes)
+        explicit_cid = matched_custom["cluster_id"] if matched_custom else ""
         records.append(
             {
                 "id": rec_id,
                 "source_kind": "diary",
                 "scene": scene,
-                "intensity": int(intensity) if intensity is not None else 5,
-                "has_intensity": intensity is not None,
+                "intensity": intensity,
+                "has_intensity": has_intensity,
                 "emotions": _split_emotions(emotion_text),
                 "emotion_text": emotion_text,
                 "raw_text": raw_text,
                 "slot": _slot_for_moment(moment),
-                "cluster_id": _classify_cluster(scene, emotion_text, raw_text, routing=model),
+                "event_date": moment.astimezone(BEIJING).date().isoformat(),
+                "event_ts": moment.isoformat(),
+                "is_generic_thermometer": False,
+                "cluster_id": _classify_cluster(
+                    scene,
+                    emotion_text,
+                    raw_text,
+                    explicit_cluster_id=explicit_cid,
+                    routing=model,
+                ),
             }
         )
 
@@ -601,21 +750,55 @@ def _build_effective_records(
         seen_keys.add(dedup_key)
         emotion_label = str(item.get("emotion_label") or "").strip()
         brief_text = str(item.get("brief_text") or "").strip()
-        scene = emotion_label or "情绪温度计记录"
-        intensity = item.get("intensity_level")
+        explicit_scene = str(item.get("scene") or "").strip()
+        if explicit_scene in DIRTY_THERMOMETER_LABELS:
+            explicit_scene = ""
+        intensity, has_intensity = _parse_intensity(item.get("intensity_level"))
         moment = _event_moment(item)
+
+        matched_custom = _match_custom_scene((brief_text, emotion_label, explicit_scene), custom_scenes)
+        if matched_custom is not None:
+            scene = matched_custom["label"]
+            is_generic = False
+            cluster_id = _classify_cluster(
+                scene,
+                emotion_label,
+                brief_text,
+                explicit_cluster_id=matched_custom["cluster_id"],
+                routing=model,
+            )
+        else:
+            strong_cluster = _match_cluster_keyword(
+                explicit_scene,
+                "",
+                brief_text,
+                routing=model,
+                primary_only=True,
+            )
+            if strong_cluster and strong_cluster in clusters:
+                scene = clusters[strong_cluster]["label"]
+                is_generic = False
+                cluster_id = strong_cluster
+            else:
+                scene = GENERIC_THERMOMETER_SCENE
+                is_generic = True
+                cluster_id = _classify_cluster("", emotion_label, brief_text, routing=model)
+
         records.append(
             {
                 "id": rec_id,
                 "source_kind": "thermometer",
                 "scene": scene,
-                "intensity": int(intensity) if intensity is not None else 5,
-                "has_intensity": intensity is not None,
+                "intensity": intensity,
+                "has_intensity": has_intensity,
                 "emotions": _split_emotions(emotion_label),
                 "emotion_text": emotion_label,
                 "raw_text": brief_text,
                 "slot": _slot_for_moment(moment),
-                "cluster_id": _classify_cluster(scene, emotion_label, brief_text, routing=model),
+                "event_date": moment.astimezone(BEIJING).date().isoformat(),
+                "event_ts": moment.isoformat(),
+                "is_generic_thermometer": is_generic,
+                "cluster_id": cluster_id,
             }
         )
 
@@ -626,24 +809,34 @@ def _build_effective_records(
             continue
         seen_keys.add(dedup_key)
         data = json_loads(item.get("data_json"), {}) or {}
-        scene = str(data.get("scene") or ("养育完美标准自检" if item.get("module_type") == "perfectionism_grid" else "首页分诊记录"))
-        intensity_val = data.get("intensity") or data.get("temperature")
-        intensity = int(intensity_val) if isinstance(intensity_val, (int, float)) else 5
+        fallback_scene = "养育完美标准自检" if item.get("module_type") == "perfectionism_grid" else "首页分诊记录"
+        scene = _sanitize_scene_label(data.get("scene"), fallback_scene)
+        raw_intensity = data.get("intensity")
+        if raw_intensity is None:
+            raw_intensity = data.get("temperature")
+        intensity, _ = _parse_intensity(raw_intensity, default=5)
         emotion_val = str(data.get("emotion") or "")
         raw_text_val = str(data.get("raw_text") or data.get("note") or data.get("text") or "").strip()
         explicit_cluster = str(data.get("cluster_id") or data.get("scene_cluster") or "").strip()
+        if not explicit_cluster:
+            matched_custom = _match_custom_scene((scene, raw_text_val), custom_scenes)
+            if matched_custom and matched_custom["cluster_id"]:
+                explicit_cluster = matched_custom["cluster_id"]
         moment = _event_moment(item)
         records.append(
             {
                 "id": rec_id,
                 "source_kind": str(item.get("module_type") or "triage"),
                 "scene": scene,
-                "intensity": max(1, min(10, intensity)),
+                "intensity": intensity,
                 "has_intensity": True,
                 "emotions": _split_emotions(emotion_val),
                 "emotion_text": emotion_val,
                 "raw_text": raw_text_val,
                 "slot": _slot_for_moment(moment),
+                "event_date": moment.astimezone(BEIJING).date().isoformat(),
+                "event_ts": moment.isoformat(),
+                "is_generic_thermometer": False,
                 "cluster_id": _classify_cluster(
                     scene,
                     emotion_val,
@@ -661,7 +854,7 @@ def _scene_time(effective_records: list[dict]) -> dict:
     if len(effective_records) < SECTION_THRESHOLDS["scene_time"]["min_diaries"]:
         return {"available": False, "reason": f"有效记录还不够 {INITIAL_PREVIEW_THRESHOLD} 条"}
     buckets: dict[tuple[str, str], list[int]] = {}
-    for item in effective_records:
+    for item in _ranking_records(effective_records):
         if not item.get("has_intensity"):
             continue
         key = (str(item.get("scene") or "其他"), str(item.get("slot") or "daytime"))
@@ -682,7 +875,7 @@ def _scene_words(effective_records: list[dict]) -> dict:
     if len(effective_records) < SECTION_THRESHOLDS["scene_words"]["min_diaries"]:
         return {"available": False, "reason": f"有效记录还不够 {INITIAL_PREVIEW_THRESHOLD} 条"}
     scenes: dict[str, dict] = {}
-    for item in effective_records:
+    for item in _ranking_records(effective_records):
         scene = str(item.get("scene") or "其他")
         bucket = scenes.setdefault(scene, {"counts": {}, "levels": []})
         for word in item.get("emotions") or []:
@@ -735,8 +928,8 @@ def _scene_cards(checkins: list[dict], diaries_by_id: dict[str, dict], cards: di
     return {"available": bool(items), "items": items}
 
 
-def _top_cooling_cards(checkins: list[dict], cards: dict[str, dict]) -> list[dict]:
-    """按全部已完成打卡统计实测降温最显著的前 2 张卡（中位降温，非临床宣称）。"""
+def _top_cooling_cards(checkins: list[dict], cards: dict[str, dict], *, limit: int = 2) -> list[dict]:
+    """按全部已完成打卡统计实测降温最显著的前 N 张卡（中位降温，非临床宣称）。"""
     by_card: dict[str, list[int]] = {}
     for row in checkins:
         before = row.get("before_thermometer_level")
@@ -764,7 +957,7 @@ def _top_cooling_cards(checkins: list[dict], cards: dict[str, dict]) -> list[dic
             }
         )
     ranked.sort(key=lambda item: (-item["median_drop"], -item["practice_count"], item["card_id"]))
-    return ranked[:2]
+    return ranked[:limit]
 
 
 def _worksheet_compare(results: list[dict]) -> dict:
@@ -808,10 +1001,10 @@ def _worksheet_compare(results: list[dict]) -> dict:
     return {"available": False, "reason": "同一份问卷还没有间隔 14 天的两次填写"}
 
 
-def _vs_previous(current_levels: list[int], previous_levels: list[int]) -> dict:
+def _vs_previous(current_levels: list[int], previous_levels: list[int], *, window_days: int = WINDOW_DAYS) -> dict:
     min_prev = SECTION_THRESHOLDS["vs_previous"]["min_records_previous_window"]
-    if len(previous_levels) < min_prev or not current_levels:
-        return {"available": False, "reason": f"前 30 天的记录还不够 {min_prev} 条"}
+    if len(previous_levels) < min_prev or len(current_levels) < min_prev:
+        return {"available": False, "reason": f"前 {window_days} 天的记录还不够 {min_prev} 条"}
     median_change = _median(current_levels) - _median(previous_levels)
     record_change = len(current_levels) - len(previous_levels)
     if abs(median_change) <= SMALL_CHANGE_POINTS:
@@ -846,58 +1039,44 @@ def _valid_card_ids(card_ids: list[str], cards: dict[str, dict]) -> list[str]:
     return valid
 
 
-def _build_pattern_map(
+def _compute_factor_profile(
     effective_records: list[dict],
-    checkins: list[dict],
-    cards: dict[str, dict],
-    unlock_stage: str,
+    model: dict,
     *,
-    routing: dict | None = None,
-    conn=None,
-) -> dict:
-    """构建 4 模块结构化《个人养育压力模式图谱》与 CL-01~CL-07 -> LF-A~LF-E 单源透明权重映射。"""
-    model = routing or get_routing_model(conn=conn)
+    available: bool = True,
+) -> tuple[list[dict], dict[str, int]]:
+    """按单源透明权重计算 CL-01~CL-07 -> LF-A~LF-E 5 维负荷（保留 0 分平静记录）。"""
     scene_clusters = model["scene_clusters"]
     latent_factors = model["latent_factors"]
     cluster_weights = model["cluster_to_factor_weights"]
     fallback_cluster = DEFAULT_CLUSTER_ID if DEFAULT_CLUSTER_ID in scene_clusters else next(iter(scene_clusters))
 
-    # 1. 高频耗电时空 Top 2
-    window_buckets: dict[tuple[str, str, str], list[int]] = {}
     cluster_loads: dict[str, float] = {code: 0.0 for code in scene_clusters}
     cluster_counts: dict[str, int] = {code: 0 for code in scene_clusters}
 
     for rec in effective_records:
-        tension = max(1, min(10, int(rec.get("intensity") or 5)))
+        tension, _ = _parse_intensity(rec.get("intensity"), default=5)
         cluster_id = str(rec.get("cluster_id") or fallback_cluster)
         if cluster_id not in scene_clusters:
             cluster_id = fallback_cluster
-        slot = str(rec.get("slot") or "daytime")
-        scene = str(rec.get("scene") or scene_clusters[cluster_id]["label"])
-        window_buckets.setdefault((scene, slot, cluster_id), []).append(tension)
-        # 透明权重核心：场景簇频次 × (紧绷分 / 10)
         cluster_loads[cluster_id] += tension / 10.0
         cluster_counts[cluster_id] += 1
 
-    ranked_windows = []
-    for (scene, slot, cluster_id), tensions in window_buckets.items():
-        drain_score = round(sum(t / 10.0 for t in tensions), 2)
-        ranked_windows.append(
+    if not available:
+        empty_profile = [
             {
-                "scene": scene,
-                "slot": slot,
-                "slot_label": SLOT_LABELS.get(slot, slot),
-                "cluster_id": cluster_id,
-                "cluster_label": scene_clusters[cluster_id]["label"],
-                "count": len(tensions),
-                "median_intensity": _clean(_median(tensions)),
-                "drain_score": drain_score,
+                "code": factor_code,
+                "label": spec["label"],
+                "load_index": 0.0,
+                "relative_share": 0.0,
+                "contributing_clusters": [],
+                "non_diagnostic": True,
+                "available": False,
             }
-        )
-    ranked_windows.sort(key=lambda item: (-item["drain_score"], -item["count"], item["scene"], item["slot"]))
-    top_drain_windows = ranked_windows[:2]
+            for factor_code, spec in latent_factors.items()
+        ]
+        return empty_profile, cluster_counts
 
-    # 2. 5 维非诊断结构 LF-A ~ LF-E（按单源透明权重映射，严禁合并单一临床总分）
     factor_loads: dict[str, float] = {code: 0.0 for code in latent_factors}
     factor_sources: dict[str, list[str]] = {code: [] for code in latent_factors}
     for cluster_id, load_val in cluster_loads.items():
@@ -923,14 +1102,70 @@ def _build_pattern_map(
                 "relative_share": share,
                 "contributing_clusters": sorted(factor_sources[factor_code]),
                 "non_diagnostic": True,
+                "available": True,
             }
         )
+    return five_factor_profile, cluster_counts
+
+
+def _build_pattern_map(
+    effective_records: list[dict],
+    checkins: list[dict],
+    cards: dict[str, dict],
+    unlock_stage: str,
+    *,
+    window_days: int = WINDOW_DAYS,
+    routing: dict | None = None,
+    conn=None,
+) -> dict:
+    """构建 4 模块结构化《个人养育压力模式图谱》与 CL-01~CL-07 -> LF-A~LF-E 单源透明权重映射。"""
+    model = routing or get_routing_model(conn=conn)
+    scene_clusters = model["scene_clusters"]
+    latent_factors = model["latent_factors"]
+    fallback_cluster = DEFAULT_CLUSTER_ID if DEFAULT_CLUSTER_ID in scene_clusters else next(iter(scene_clusters))
+
+    # 1. 高频耗电时空 Top 2（存在核心育儿场景记录时，排除纯温度快记占位）
+    window_buckets: dict[tuple[str, str, str], list[int]] = {}
+    for rec in _ranking_records(effective_records):
+        tension, _ = _parse_intensity(rec.get("intensity"), default=5)
+        cluster_id = str(rec.get("cluster_id") or fallback_cluster)
+        if cluster_id not in scene_clusters:
+            cluster_id = fallback_cluster
+        slot = str(rec.get("slot") or "daytime")
+        scene = str(rec.get("scene") or scene_clusters[cluster_id]["label"])
+        window_buckets.setdefault((scene, slot, cluster_id), []).append(tension)
+
+    ranked_windows = []
+    for (scene, slot, cluster_id), tensions in window_buckets.items():
+        drain_score = round(sum(t / 10.0 for t in tensions), 2)
+        ranked_windows.append(
+            {
+                "scene": scene,
+                "slot": slot,
+                "slot_label": SLOT_LABELS.get(slot, slot),
+                "cluster_id": cluster_id,
+                "cluster_label": scene_clusters[cluster_id]["label"],
+                "count": len(tensions),
+                "median_intensity": _clean(_median(tensions)),
+                "drain_score": drain_score,
+            }
+        )
+    ranked_windows.sort(key=lambda item: (-item["drain_score"], -item["count"], item["scene"], item["slot"]))
+    top_drain_windows = ranked_windows[:2]
+
+    # 2. 5 维非诊断结构 LF-A ~ LF-E（严格要求 >= 3 条有效记录防噪，严禁合并单一临床总分）
+    five_factor_available = len(effective_records) >= INITIAL_PREVIEW_THRESHOLD
+    five_factor_profile, cluster_counts = _compute_factor_profile(
+        effective_records,
+        model,
+        available=five_factor_available,
+    )
 
     # 3. 实测降温最有效 2 张卡与已做对的保护力量
-    top_cards = _top_cooling_cards(checkins, cards)
+    top_cards = _top_cooling_cards(checkins, cards, limit=2)
     strengths = []
     if effective_records:
-        strengths.append(f"近 30 天你留下了 {len(effective_records)} 次真实记录，愿意在紧绷时刻停下来觉察自己本身就是保护力量。")
+        strengths.append(f"近 {window_days} 天你留下了 {len(effective_records)} 次真实记录，愿意在紧绷时刻停下来觉察自己本身就是保护力量。")
     if checkins:
         strengths.append(f"你已完成 {len(checkins)} 次微练习，说明在压力来袭时你已经开始练习先稳住自己。")
     if not strengths:
@@ -963,9 +1198,21 @@ def _build_pattern_map(
         "note": "每次只松动 1 个低后果日常细节，保留用心，先稳住自己再回应孩子。",
     }
 
+    boundary_notice = (
+        PATTERN_BOUNDARY_NOTICE
+        if window_days == WINDOW_DAYS
+        else PATTERN_BOUNDARY_NOTICE.replace("近 30 天", f"近 {window_days} 天")
+    )
+
     return {
         "title": "个人养育压力模式图谱",
         "unlock_stage": unlock_stage,
+        "five_factor_available": five_factor_available,
+        "five_factor_reason": (
+            ""
+            if five_factor_available
+            else f"有效记录满 {INITIAL_PREVIEW_THRESHOLD} 条后点亮 5 维压力分布，避免单次波动以偏概全。"
+        ),
         "top_drain_windows": top_drain_windows,
         "five_factor_profile": five_factor_profile,
         "protective_strengths": {
@@ -978,8 +1225,549 @@ def _build_pattern_map(
             "has_combined_total_score": False,
             "non_diagnostic": True,
             "cluster_counts": {k: v for k, v in cluster_counts.items() if v > 0},
-            "boundary_notice": PATTERN_BOUNDARY_NOTICE,
+            "boundary_notice": boundary_notice,
         },
+    }
+
+
+def _pick_top_scene(records: list[dict]) -> str:
+    if not records:
+        return ""
+    candidates = _ranking_records(records)
+    counts: dict[str, int] = {}
+    max_level: dict[str, int] = {}
+    for rec in candidates:
+        scene = str(rec.get("scene") or "").strip()
+        if not scene:
+            continue
+        counts[scene] = counts.get(scene, 0) + 1
+        lvl, _ = _parse_intensity(rec.get("intensity"), default=0)
+        if scene not in max_level or lvl > max_level[scene]:
+            max_level[scene] = lvl
+    if not counts:
+        return ""
+    return min(counts, key=lambda scene: (-counts[scene], -max_level.get(scene, 0), scene))
+
+
+def _record_preview_summary(rec: dict) -> str:
+    raw = str(rec.get("raw_text") or "").strip()
+    if raw:
+        return raw if len(raw) <= 36 else raw[:35] + "…"
+    emo = str(rec.get("emotion_text") or "").strip()
+    if emo:
+        return emo[:36]
+    return str(rec.get("scene") or GENERIC_THERMOMETER_SCENE)[:36]
+
+
+def _build_period_series(effective_records: list[dict], start: date, end: date, window_days: int) -> dict:
+    by_day: dict[str, list[dict]] = {}
+    for rec in effective_records:
+        day_iso = str(rec.get("event_date") or "")
+        if day_iso:
+            by_day.setdefault(day_iso, []).append(rec)
+
+    days: list[dict] = []
+    cursor = start
+    while cursor <= end:
+        day_iso = cursor.isoformat()
+        day_recs = sorted(by_day.get(day_iso, []), key=lambda r: str(r.get("event_ts") or ""), reverse=True)
+        levels = [int(r["intensity"]) for r in day_recs if r.get("has_intensity")]
+        previews = [
+            {
+                "id": str(r.get("id") or ""),
+                "source_kind": str(r.get("source_kind") or ""),
+                "scene": str(r.get("scene") or GENERIC_THERMOMETER_SCENE),
+                "intensity": int(r["intensity"]),
+                "slot": str(r.get("slot") or "daytime"),
+                "summary": _record_preview_summary(r),
+            }
+            for r in day_recs[:3]
+        ]
+        days.append(
+            {
+                "date": day_iso,
+                "count": len(day_recs),
+                "median_intensity": _clean(_median(levels)) if levels else None,
+                "min_intensity": min(levels) if levels else None,
+                "max_intensity": max(levels) if levels else None,
+                "top_scene": _pick_top_scene(day_recs),
+                "records_preview": previews,
+            }
+        )
+        cursor += timedelta(days=1)
+
+    return {
+        "available": bool(effective_records),
+        "window_days": window_days,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "days": days,
+    }
+
+
+def _build_hourly_drain_profile(effective_records: list[dict]) -> dict:
+    by_slot: dict[str, list[dict]] = {key: [] for key, _label, _hours in SLOT_SPECS}
+    for rec in effective_records:
+        slot_key = str(rec.get("slot") or "daytime")
+        if slot_key not in by_slot:
+            slot_key = "daytime"
+        by_slot[slot_key].append(rec)
+
+    slots: list[dict] = []
+    for slot_key, label, hours in SLOT_SPECS:
+        slot_recs = by_slot[slot_key]
+        levels = [int(r["intensity"]) for r in slot_recs if r.get("has_intensity")]
+        drain_score = round(sum(lvl / 10.0 for lvl in levels), 2)
+        slots.append(
+            {
+                "slot": slot_key,
+                "label": label,
+                "hours": hours,
+                "count": len(slot_recs),
+                "median_intensity": _clean(_median(levels)) if levels else None,
+                "drain_score": drain_score,
+                "top_scene": _pick_top_scene(slot_recs),
+            }
+        )
+    return {
+        "available": bool(effective_records),
+        "slots": slots,
+    }
+
+
+def _build_previous_period_comparison(
+    effective_records: list[dict],
+    previous_effective_records: list[dict],
+    window_days: int,
+    routing: dict,
+) -> dict:
+    curr_count = len(effective_records)
+    prev_count = len(previous_effective_records)
+    curr_levels = [int(r["intensity"]) for r in effective_records if r.get("has_intensity")]
+    prev_levels = [int(r["intensity"]) for r in previous_effective_records if r.get("has_intensity")]
+    curr_med = _clean(_median(curr_levels)) if curr_levels else None
+    prev_med = _clean(_median(prev_levels)) if prev_levels else None
+
+    if curr_count < INITIAL_PREVIEW_THRESHOLD or prev_count < INITIAL_PREVIEW_THRESHOLD:
+        return {
+            "available": False,
+            "window_days": window_days,
+            "reason": f"当前和上一个 {window_days} 天均需满 {INITIAL_PREVIEW_THRESHOLD} 条有效记录后再做周期对照。",
+            "current_record_count": curr_count,
+            "previous_record_count": prev_count,
+            "current_median_intensity": curr_med,
+            "previous_median_intensity": prev_med,
+            "median_delta": None,
+            "factor_deltas": [],
+        }
+
+    curr_profile, _ = _compute_factor_profile(effective_records, routing, available=True)
+    prev_profile, _ = _compute_factor_profile(previous_effective_records, routing, available=True)
+    prev_by_code = {item["code"]: item for item in prev_profile}
+    factor_deltas = []
+    for curr_item in curr_profile:
+        code = curr_item["code"]
+        prev_item = prev_by_code.get(code, {})
+        c_pct = int(round(float(curr_item.get("relative_share") or 0.0) * 100))
+        p_pct = int(round(float(prev_item.get("relative_share") or 0.0) * 100))
+        factor_deltas.append(
+            {
+                "code": code,
+                "label": curr_item["label"],
+                "current_pct": c_pct,
+                "previous_pct": p_pct,
+                "delta_pct": c_pct - p_pct,
+            }
+        )
+
+    median_delta = _clean(float(curr_med) - float(prev_med)) if (curr_med is not None and prev_med is not None) else None
+    return {
+        "available": True,
+        "window_days": window_days,
+        "reason": "",
+        "current_record_count": curr_count,
+        "previous_record_count": prev_count,
+        "current_median_intensity": curr_med,
+        "previous_median_intensity": prev_med,
+        "median_delta": median_delta,
+        "factor_deltas": factor_deltas,
+    }
+
+
+_DEFAULT_SELF_CHECK_TITLES: dict[str, str] = {
+    "1": "小岔子就怀疑自己",
+    "2": "公开场合怕被评判",
+    "3": "睡前反复回放失误",
+    "4": "忍不住处处纠偏接管",
+    "5": "立满“必须”清单",
+    "6": "价值全押在娃表现上",
+    "7": "职场育儿都要满分",
+    "8": "一直忍到爆发又内疚",
+    "9": "标准不同不敢放手",
+    "pp_cell_01_outcome_self_worth": "小岔子就怀疑自己",
+    "pp_cell_02_public_crying_shame": "公开场合怕被评判",
+    "pp_cell_03_bedtime_self_replay": "睡前反复回放失误",
+    "pp_cell_04_homework_micro_correct": "忍不住处处纠偏接管",
+    "pp_cell_05_rigid_must_list": "立满“必须”清单",
+    "pp_cell_06_single_value_basket": "价值全押在娃表现上",
+    "pp_cell_07_work_parenting_squeeze": "职场育儿都要满分",
+    "pp_cell_08_suppress_then_explode": "一直忍到爆发又内疚",
+    "pp_cell_09_family_handoff_fear": "标准不同不敢放手",
+}
+_PIE_PAIR_RE = re.compile(r"([^、,，;；\s]+?)\s*(\d+(?:\.\d+)?)\s*%")
+_ID_TS_RE = re.compile(r"(?:^|[-_])(\d{10,13})(?:[-_]|$)")
+
+
+def _chronological_order(items: list[dict]) -> list[dict]:
+    """按 ISO 时间戳或嵌入毫秒 ID 排成从早到晚；无时间戳时保持原始顺序。"""
+    if len(items) <= 1:
+        return list(items)
+    iso_keys = []
+    for idx, item in enumerate(items):
+        raw_ts = item.get("created_at") or item.get("saved_at") or item.get("timestamp") or item.get("date")
+        parsed = _parse_moment(raw_ts) if raw_ts and re.match(r"^\d{4}-\d{2}-\d{2}", str(raw_ts)) else None
+        iso_keys.append((parsed, idx))
+    if all(parsed is not None for parsed, _ in iso_keys):
+        return [items[idx] for _, idx in sorted(iso_keys, key=lambda pair: (pair[0], pair[1]))]
+
+    id_keys = []
+    for idx, item in enumerate(items):
+        m = _ID_TS_RE.search(str(item.get("id") or ""))
+        id_keys.append((int(m.group(1)) if m else None, idx))
+    if all(ts is not None for ts, _ in id_keys):
+        return [items[idx] for _, idx in sorted(id_keys, key=lambda pair: (pair[0], pair[1]))]
+
+    return list(items)
+
+
+def _extract_pie_weights(entry: dict) -> dict[str, int]:
+    weights: dict[str, int] = {}
+    raw_weights = entry.get("weights")
+    if isinstance(raw_weights, dict):
+        for k, v in raw_weights.items():
+            if not isinstance(v, bool) and isinstance(v, (int, float)):
+                label = str(k).strip()
+                if label:
+                    weights[label] = int(round(float(v)))
+        if weights:
+            return weights
+    raw_slices = entry.get("slices")
+    if isinstance(raw_slices, list):
+        for sl in raw_slices:
+            if not isinstance(sl, dict):
+                continue
+            label = str(sl.get("label") or sl.get("name") or "").strip()
+            val = sl.get("pct") if sl.get("pct") is not None else sl.get("weight")
+            if label and not isinstance(val, bool) and isinstance(val, (int, float)):
+                weights[label] = int(round(float(val)))
+        if weights:
+            return weights
+    summary = str(entry.get("summary") or "")
+    for label, pct_str in _PIE_PAIR_RE.findall(summary):
+        clean_label = label.strip("：:()（）")
+        if clean_label:
+            weights[clean_label] = int(round(float(pct_str)))
+    return weights
+
+
+def _format_pie_summary(weights: dict[str, int]) -> str:
+    return "、".join(f"{k} {v}%" for k, v in weights.items())
+
+
+def _normalize_weights_pct(raw_map: dict) -> dict[str, int]:
+    cleaned: dict[str, float] = {}
+    for k, v in (raw_map or {}).items():
+        if not isinstance(v, bool) and isinstance(v, (int, float)) and v >= 0:
+            label = str(k).strip()
+            if label:
+                cleaned[label] = float(v)
+    total = sum(cleaned.values())
+    if total <= 0:
+        return {}
+    if abs(total - 100.0) <= 1.0:
+        return {k: int(round(v)) for k, v in cleaned.items()}
+    return {k: int(round((v / total) * 100.0)) for k, v in cleaned.items()}
+
+
+def _build_pie_shift(state: dict) -> dict:
+    raw_snaps = [item for item in (state.get("pie_snapshots") or []) if isinstance(item, dict)]
+    snap_count = len(raw_snaps)
+    if snap_count >= 2:
+        ordered = _chronological_order(raw_snaps)
+        earliest, latest = ordered[0], ordered[-1]
+        e_weights = _extract_pie_weights(earliest)
+        l_weights = _extract_pie_weights(latest)
+        earliest_summary = str(earliest.get("summary") or "").strip() or _format_pie_summary(e_weights)
+        latest_summary = str(latest.get("summary") or "").strip() or _format_pie_summary(l_weights)
+        labels = list(dict.fromkeys([*e_weights.keys(), *l_weights.keys()]))
+        deltas = [
+            {
+                "label": lbl,
+                "earliest_pct": e_weights.get(lbl, 0),
+                "latest_pct": l_weights.get(lbl, 0),
+                "delta_pct": l_weights.get(lbl, 0) - e_weights.get(lbl, 0),
+            }
+            for lbl in labels
+        ]
+        return {
+            "available": True,
+            "snapshot_count": snap_count,
+            "earliest_summary": earliest_summary,
+            "latest_summary": latest_summary,
+            "deltas": deltas,
+        }
+
+    now_w = _normalize_weights_pct(state.get("value_weights") if isinstance(state.get("value_weights"), dict) else {})
+    des_w = _normalize_weights_pct(state.get("desired_value_weights") if isinstance(state.get("desired_value_weights"), dict) else {})
+    if now_w and des_w:
+        labels = list(dict.fromkeys([*now_w.keys(), *des_w.keys()]))
+        deltas = [
+            {
+                "label": lbl,
+                "earliest_pct": now_w.get(lbl, 0),
+                "latest_pct": des_w.get(lbl, 0),
+                "delta_pct": des_w.get(lbl, 0) - now_w.get(lbl, 0),
+            }
+            for lbl in labels
+        ]
+        return {
+            "available": True,
+            "snapshot_count": snap_count,
+            "earliest_summary": _format_pie_summary(now_w),
+            "latest_summary": _format_pie_summary(des_w),
+            "deltas": deltas,
+        }
+
+    single_summary = ""
+    if snap_count == 1:
+        single_summary = str(raw_snaps[0].get("summary") or "").strip() or _format_pie_summary(_extract_pie_weights(raw_snaps[0]))
+    return {
+        "available": False,
+        "snapshot_count": snap_count,
+        "earliest_summary": single_summary,
+        "latest_summary": single_summary,
+        "deltas": [],
+    }
+
+
+def _first_numeric(entry: dict, keys: tuple[str, ...]) -> float | None:
+    for key in keys:
+        if key not in entry:
+            continue
+        val = entry[key]
+        if val is None or isinstance(val, bool):
+            continue
+        try:
+            num = float(val)
+        except (TypeError, ValueError):
+            continue
+        if 0.0 <= num <= 10.0:
+            return num
+    return None
+
+
+def _build_experiment_evidence(state: dict) -> dict:
+    raw_items = state.get("imperfection_list") or []
+    completed_count = 0
+    pending_count = 0
+    exp_sevs: list[float] = []
+    act_sevs: list[float] = []
+    sev_drops: list[float] = []
+    exp_dists: list[float] = []
+    act_dists: list[float] = []
+    dist_drops: list[float] = []
+
+    exp_keys = {
+        "expectedSeverity", "expected_severity", "worryScore", "worry_score",
+        "afterRecorded", "after_recorded", "afterWorrySet", "after_worry_set",
+        "actualSeverity", "actual_severity",
+    }
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        is_experiment = item.get("kind") == "experiment" or any(k in item for k in exp_keys)
+        if not is_experiment:
+            continue
+        exp_sev = _first_numeric(item, ("expectedSeverity", "expected_severity", "worryScore", "worry_score"))
+        exp_dist = _first_numeric(item, ("expectedDistress", "expected_distress"))
+        act_sev = _first_numeric(item, ("actualSeverity", "actual_severity", "afterWorryScore", "after_worry_score"))
+        act_dist = _first_numeric(item, ("actualDistress", "actual_distress"))
+        after_flag = (
+            item.get("afterRecorded")
+            if "afterRecorded" in item
+            else item.get("after_recorded")
+            if "after_recorded" in item
+            else item.get("afterWorrySet")
+            if "afterWorrySet" in item
+            else item.get("after_worry_set")
+        )
+        is_completed = bool(after_flag) if after_flag is not None else (act_sev is not None or act_dist is not None)
+
+        if exp_sev is not None:
+            exp_sevs.append(exp_sev)
+        if exp_dist is not None:
+            exp_dists.append(exp_dist)
+
+        if is_completed:
+            completed_count += 1
+            if act_sev is not None:
+                act_sevs.append(act_sev)
+                if exp_sev is not None:
+                    sev_drops.append(exp_sev - act_sev)
+            if act_dist is not None:
+                act_dists.append(act_dist)
+                if exp_dist is not None:
+                    dist_drops.append(exp_dist - act_dist)
+        else:
+            pending_count += 1
+
+    def _avg(values: list[float]) -> float | None:
+        return round(sum(values) / len(values), 1) if values else None
+
+    return {
+        "available": bool(completed_count > 0 or pending_count > 0),
+        "completed_count": completed_count,
+        "pending_count": pending_count,
+        "avg_expected_severity": _avg(exp_sevs),
+        "avg_actual_severity": _avg(act_sevs),
+        "avg_severity_drop": _avg(sev_drops),
+        "avg_expected_distress": _avg(exp_dists),
+        "avg_actual_distress": _avg(act_dists),
+        "avg_distress_drop": _avg(dist_drops),
+    }
+
+
+def _build_referee_volume_trend(state: dict) -> dict:
+    raw_items = [item for item in (state.get("referee_rewrites") or []) if isinstance(item, dict)]
+    if not raw_items:
+        return {
+            "available": False,
+            "count": 0,
+            "avg_volume": None,
+            "latest_volume": None,
+            "latest_reply": "",
+        }
+    ordered = _chronological_order(raw_items)
+    volumes: list[int] = []
+    for item in ordered:
+        vol = _first_numeric(item, ("volume", "volume_to", "volumeTo"))
+        if vol is not None:
+            volumes.append(int(round(vol)))
+    latest = ordered[-1]
+    latest_vol_raw = _first_numeric(latest, ("volume", "volume_to", "volumeTo"))
+    latest_vol = int(round(latest_vol_raw)) if latest_vol_raw is not None else (volumes[-1] if volumes else None)
+    latest_reply = str(latest.get("reply") or latest.get("after") or "").strip()
+    return {
+        "available": True,
+        "count": len(ordered),
+        "avg_volume": round(sum(volumes) / len(volumes), 1) if volumes else None,
+        "latest_volume": latest_vol,
+        "latest_reply": latest_reply,
+    }
+
+
+def _self_check_title_map(conn=None) -> dict[str, str]:
+    titles = dict(_DEFAULT_SELF_CHECK_TITLES)
+    try:
+        grid = load_content_json("parenting_perfectionism_grid.json", conn=conn) or {}
+    except Exception:
+        return titles
+    for idx, cell in enumerate(grid.get("cells") or (), start=1):
+        if not isinstance(cell, dict):
+            continue
+        title = str(cell.get("short_title") or cell.get("title") or "").strip()
+        cid = str(cell.get("id") or "").strip()
+        if title:
+            titles[str(idx)] = title
+            if cid:
+                titles[cid] = title
+    return titles
+
+
+def _extract_checked_tiles(raw_entry, title_map: dict[str, str]) -> set[str]:
+    tiles: set[str] = set()
+    if isinstance(raw_entry, dict):
+        if isinstance(raw_entry.get("grid"), dict):
+            source_map = raw_entry["grid"]
+            for k, checked in source_map.items():
+                if checked is True:
+                    label = title_map.get(str(k).strip(), str(k).strip())
+                    if label:
+                        tiles.add(label)
+            return tiles
+        for list_key in ("tiles", "selected_ids", "selectedIds", "checked"):
+            if isinstance(raw_entry.get(list_key), list):
+                for item in raw_entry[list_key]:
+                    clean = str(item or "").strip()
+                    if clean:
+                        tiles.add(title_map.get(clean, clean))
+                return tiles
+        for k, checked in raw_entry.items():
+            if checked is True:
+                clean_k = str(k).strip()
+                if clean_k in title_map:
+                    tiles.add(title_map[clean_k])
+    elif isinstance(raw_entry, list):
+        for item in raw_entry:
+            clean = str(item or "").strip()
+            if clean:
+                tiles.add(title_map.get(clean, clean))
+    return tiles
+
+
+def _build_self_check_diff(state: dict, conn=None) -> dict:
+    title_map = _self_check_title_map(conn=conn)
+    raw_history = [item for item in (state.get("self_check_history") or []) if isinstance(item, (dict, list))]
+    history_count = len(raw_history)
+    dict_history = [item for item in raw_history if isinstance(item, dict)]
+    ordered_history = _chronological_order(dict_history) if len(dict_history) == history_count else raw_history
+
+    current_grid = state.get("self_check_grid") if isinstance(state.get("self_check_grid"), dict) else {}
+    has_current_grid = bool(current_grid)
+
+    if history_count >= 2:
+        earliest_set = _extract_checked_tiles(ordered_history[0], title_map)
+        latest_set = _extract_checked_tiles(ordered_history[-1], title_map)
+        return {
+            "available": True,
+            "history_count": history_count,
+            "eased_tiles": sorted(earliest_set - latest_set),
+            "new_tiles": sorted(latest_set - earliest_set),
+            "steady_tiles": sorted(earliest_set & latest_set),
+        }
+    if history_count == 1 and has_current_grid:
+        earliest_set = _extract_checked_tiles(ordered_history[0], title_map)
+        latest_set = _extract_checked_tiles(current_grid, title_map)
+        return {
+            "available": True,
+            "history_count": history_count,
+            "eased_tiles": sorted(earliest_set - latest_set),
+            "new_tiles": sorted(latest_set - earliest_set),
+            "steady_tiles": sorted(earliest_set & latest_set),
+        }
+    return {
+        "available": False,
+        "history_count": history_count,
+        "eased_tiles": [],
+        "new_tiles": [],
+        "steady_tiles": [],
+    }
+
+
+def _build_workshop_reflection_summary(
+    perfectionism_state: dict,
+    checkins: list[dict],
+    cards: dict[str, dict],
+    *,
+    conn=None,
+) -> dict:
+    state = perfectionism_state if isinstance(perfectionism_state, dict) else {}
+    return {
+        "pie_shift": _build_pie_shift(state),
+        "experiment_evidence": _build_experiment_evidence(state),
+        "referee_volume_trend": _build_referee_volume_trend(state),
+        "self_check_diff": _build_self_check_diff(state, conn=conn),
+        "top_effective_cards": _top_cooling_cards(checkins, cards, limit=3),
     }
 
 
@@ -1063,15 +1851,17 @@ def _load_window_bundle(
     user_id: str,
     end: date,
     *,
+    window_days: int = WINDOW_DAYS,
     include_entitlement: bool = False,
     include_safety_state: bool = False,
 ) -> dict:
     """在单一数据库连接上一次性装载窗口内全部所需记录，杜绝多次开连接与重复扫表。"""
-    start, _ = _window(end)
-    previous_start = start - timedelta(days=WINDOW_DAYS)
+    days = parse_window_days(window_days)
+    start, _ = _window(end, days)
+    previous_start = start - timedelta(days=days)
     previous_end = start - timedelta(days=1)
 
-    # 一次 SQL 读取当前 + 前一窗口全部日记（按日期下推，无 LIMIT 500 截断）
+    # 一次 SQL 读取当前 + 前一等长窗口全部日记（按日期下推，无 LIMIT 500 截断）
     combined_start_iso, combined_end_iso = _utc_bounds(
         previous_start - timedelta(days=1),
         end + timedelta(days=1),
@@ -1095,12 +1885,73 @@ def _load_window_bundle(
         elif previous_start <= d <= previous_end:
             previous_diaries.append(item)
 
-    thermometers = _load_thermometers(user_id, start, end, conn=conn)
-    triage_records = _load_triage_records(user_id, start, end, conn=conn)
-    checkins = _load_checkins(user_id, start, end, conn=conn)
+    thermo_rows = conn.execute(
+        """
+        SELECT id, intensity_level, emotion_label, brief_text, created_at
+        FROM emotion_thermometer
+        WHERE user_id = ? AND created_at >= ? AND created_at < ?
+        ORDER BY created_at DESC
+        """,
+        (user_id, combined_start_iso, combined_end_iso),
+    ).fetchall()
+    thermometers: list[dict] = []
+    previous_thermometers: list[dict] = []
+    for item in rows_to_dicts(thermo_rows):
+        d = _event_date(item)
+        if start <= d <= end:
+            thermometers.append(item)
+        elif previous_start <= d <= previous_end:
+            previous_thermometers.append(item)
+
+    triage_rows = conn.execute(
+        """
+        SELECT id, module_type, source_id, data_json, created_at
+        FROM records
+        WHERE user_id = ? AND module_type IN ('perfectionism_grid', 'triage', 'home_triage')
+          AND created_at >= ? AND created_at < ?
+        ORDER BY created_at DESC
+        """,
+        (user_id, combined_start_iso, combined_end_iso),
+    ).fetchall()
+    triage_records: list[dict] = []
+    previous_triage_records: list[dict] = []
+    for item in rows_to_dicts(triage_rows):
+        d = _event_date(item)
+        if start <= d <= end:
+            triage_records.append(item)
+        elif previous_start <= d <= previous_end:
+            previous_triage_records.append(item)
+
+    checkin_rows = conn.execute(
+        """
+        SELECT c.card_id, c.diary_id, c.before_thermometer_id, c.after_thermometer_id,
+               c.emotion_before, c.emotion_after, c.created_at,
+               before_t.intensity_level AS before_thermometer_level,
+               after_t.intensity_level AS after_thermometer_level
+        FROM checkins c
+        LEFT JOIN emotion_thermometer before_t
+          ON before_t.id = c.before_thermometer_id AND before_t.user_id = c.user_id
+        LEFT JOIN emotion_thermometer after_t
+          ON after_t.id = c.after_thermometer_id AND after_t.user_id = c.user_id
+        WHERE c.user_id = ? AND c.completed = 1 AND c.created_at >= ? AND c.created_at < ?
+        ORDER BY c.created_at ASC
+        """,
+        (user_id, combined_start_iso, combined_end_iso),
+    ).fetchall()
+    checkins: list[dict] = []
+    previous_checkins: list[dict] = []
+    for item in rows_to_dicts(checkin_rows):
+        d = _event_date(item)
+        if start <= d <= end:
+            checkins.append(item)
+        elif previous_start <= d <= previous_end:
+            previous_checkins.append(item)
+
     assessments = _load_assessments(user_id, conn=conn)
     cards = _cards(conn=conn)
     routing = get_routing_model(conn=conn)
+    perfectionism_state = _load_perfectionism_state(conn, user_id)
+    custom_scenes = _extract_custom_scenes(perfectionism_state, routing)
     support_first = _support_first(user_id, start, end, conn=conn)
     effective_records = _build_effective_records(
         diaries,
@@ -1108,6 +1959,16 @@ def _load_window_bundle(
         triage_records,
         checkins,
         routing=routing,
+        custom_scenes=custom_scenes,
+        conn=conn,
+    )
+    previous_effective_records = _build_effective_records(
+        previous_diaries,
+        previous_thermometers,
+        previous_triage_records,
+        previous_checkins,
+        routing=routing,
+        custom_scenes=custom_scenes,
         conn=conn,
     )
 
@@ -1119,6 +1980,7 @@ def _load_window_bundle(
         suppression = get_user_safety_state(user_id, conn=conn)["commerce_suppression"]
 
     return {
+        "window_days": days,
         "start": start,
         "end": end,
         "diaries": diaries,
@@ -1126,10 +1988,13 @@ def _load_window_bundle(
         "thermometers": thermometers,
         "triage_records": triage_records,
         "effective_records": effective_records,
+        "previous_effective_records": previous_effective_records,
         "checkins": checkins,
         "assessments": assessments,
         "cards": cards,
         "routing": routing,
+        "perfectionism_state": perfectionism_state,
+        "custom_scenes": custom_scenes,
         "support_first": support_first,
         "active_entitlement": active_entitlement,
         "suppression": suppression,
@@ -1137,18 +2002,22 @@ def _load_window_bundle(
 
 
 def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
+    window_days = int(bundle.get("window_days") or WINDOW_DAYS)
     effective_records = bundle["effective_records"]
+    previous_records = bundle.get("previous_effective_records") or bundle["previous_diaries"]
     diaries = bundle["diaries"]
-    previous = bundle["previous_diaries"]
     checkins = bundle["checkins"]
     assessments = bundle["assessments"]
     cards = bundle["cards"]
     diaries_by_id = {item["id"]: item for item in diaries if item.get("id")}
 
-    progress = effective_record_progress(None, effective_records=effective_records)
-    record_count = progress["record_count"]
-    stage = progress["unlock_stage"]
+    record_count = len(effective_records)
+    threshold = _eligibility_threshold(window_days)
+    stage = _unlock_stage(record_count, window_days)
     sections_available = []
+    if record_count >= 1:
+        sections_available.append("period_series")
+        sections_available.append("hourly_drain_profile")
     if record_count >= SECTION_THRESHOLDS["scene_time"]["min_diaries"]:
         sections_available.append("scene_time")
         sections_available.append("pattern_map")
@@ -1158,7 +2027,7 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
         sections_available.append("scene_cards")
     if _worksheet_compare(assessments)["available"]:
         sections_available.append("worksheet_compare")
-    if len(previous) >= SECTION_THRESHOLDS["vs_previous"]["min_records_previous_window"]:
+    if record_count >= INITIAL_PREVIEW_THRESHOLD and len(previous_records) >= SECTION_THRESHOLDS["vs_previous"]["min_records_previous_window"]:
         sections_available.append("vs_previous")
 
     entitled = bundle["active_entitlement"] is not None
@@ -1167,20 +2036,23 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
     commerce_enabled = False if (suppression.get("suppressed") or show_support_first) else commerce_enabled_flag
 
     return {
-        "eligible": record_count >= INITIAL_PREVIEW_THRESHOLD,
+        "window_days": window_days,
+        "eligible": record_count >= threshold,
         "record_count": record_count,
-        "threshold": INITIAL_PREVIEW_THRESHOLD,
+        "threshold": threshold,
         "initial_threshold": INITIAL_PREVIEW_THRESHOLD,
         "deepened_threshold": DEEPENED_THRESHOLD,
         "unlock_stage": stage,
         "sections_available": sections_available,
         "section_labels": {
+            "period_series": "每日起伏与情绪轨迹",
+            "hourly_drain_profile": "一日耗电时段分布",
             "scene_time": "什么时间、哪件事容易拉紧",
             "pattern_map": "个人压力模式图谱",
             "scene_words": "这些场景里常出现的感受",
             "scene_cards": "哪些练习对你更顺手",
             "worksheet_compare": "前后测评对比",
-            "vs_previous": "与上一个 30 天对照",
+            "vs_previous": f"与上一个 {window_days} 天对照",
         },
         "entitled": entitled,
         "commerce_enabled": commerce_enabled,
@@ -1189,7 +2061,13 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
     }
 
 
-def _preview_state_fingerprint(conn, user_id: str, end: date, commerce_enabled_flag: bool) -> tuple:
+def _preview_state_fingerprint(
+    conn,
+    user_id: str,
+    end: date,
+    commerce_enabled_flag: bool,
+    window_days: int = WINDOW_DAYS,
+) -> tuple:
     """轻量单查询指纹，用于 30s TTL 预览缓存命中判定，保证写入后立即可见、无脏读。"""
     row = conn.execute(
         """
@@ -1207,38 +2085,40 @@ def _preview_state_fingerprint(conn, user_id: str, end: date, commerce_enabled_f
             (SELECT COUNT(*) FROM feedback_results WHERE user_id = ? AND risk_level = 'high') AS f_cnt,
             (SELECT COUNT(*) FROM records WHERE user_id = ? AND module_type IN ('perfectionism_grid', 'triage', 'home_triage')) AS tr_cnt,
             (SELECT MAX(updated_at) FROM records WHERE user_id = ? AND module_type IN ('perfectionism_grid', 'triage', 'home_triage')) AS tr_max,
-            (SELECT MAX(updated_at) FROM checkins WHERE user_id = ?) AS c_max
+            (SELECT MAX(updated_at) FROM checkins WHERE user_id = ?) AS c_max,
+            (SELECT MAX(updated_at) FROM perfectionism_states WHERE user_id = ?) AS ps_max
         """,
-        (user_id,) * 14,
+        (user_id,) * 15,
     ).fetchone()
     return (
         end.isoformat(),
+        int(window_days),
         bool(commerce_enabled_flag),
         tuple(row[key] for key in row.keys()) if row is not None else (),
     )
 
 
-def _snapshot_from_bundle(bundle: dict) -> dict:
+def _snapshot_from_bundle(bundle: dict, *, conn=None) -> dict:
+    window_days = int(bundle.get("window_days") or WINDOW_DAYS)
     start = bundle["start"]
     end = bundle["end"]
     diaries = bundle["diaries"]
-    previous_diaries = bundle["previous_diaries"]
     effective_records = bundle["effective_records"]
+    previous_effective_records = bundle.get("previous_effective_records") or []
     checkins = bundle["checkins"]
     assessments = bundle["assessments"]
     cards = bundle["cards"]
+    routing = bundle.get("routing") or get_routing_model(conn=conn)
+    perfectionism_state = bundle.get("perfectionism_state") or {}
     support_first = bool(bundle["support_first"])
 
     diaries_by_id = {item["id"]: item for item in diaries if item.get("id")}
     current_levels = [int(item["intensity"]) for item in effective_records if item.get("has_intensity")]
-    previous_levels = [
-        int(item["parent_emotion_intensity"])
-        for item in previous_diaries
-        if item.get("parent_emotion_intensity") is not None
-    ]
+    previous_levels = [int(item["intensity"]) for item in previous_effective_records if item.get("has_intensity")]
 
     record_count = len(effective_records)
-    stage = _unlock_stage(record_count)
+    threshold = _eligibility_threshold(window_days)
+    stage = _unlock_stage(record_count, window_days)
     scene_cards = _scene_cards(checkins, diaries_by_id, cards)
     sections = {}
     if support_first:
@@ -1251,7 +2131,7 @@ def _snapshot_from_bundle(bundle: dict) -> dict:
     sections["scene_words"] = _scene_words(effective_records)
     sections["scene_cards"] = scene_cards
     sections["worksheet_compare"] = _worksheet_compare(assessments)
-    sections["vs_previous"] = _vs_previous(current_levels, previous_levels)
+    sections["vs_previous"] = _vs_previous(current_levels, previous_levels, window_days=window_days)
     sections["own_words"] = _own_words(diaries)
 
     pattern_map = _build_pattern_map(
@@ -1259,15 +2139,32 @@ def _snapshot_from_bundle(bundle: dict) -> dict:
         checkins,
         cards,
         stage,
-        routing=bundle.get("routing"),
+        window_days=window_days,
+        routing=routing,
+        conn=conn,
+    )
+    period_series = _build_period_series(effective_records, start, end, window_days)
+    hourly_drain_profile = _build_hourly_drain_profile(effective_records)
+    previous_period_comparison = _build_previous_period_comparison(
+        effective_records,
+        previous_effective_records,
+        window_days,
+        routing,
+    )
+    workshop_reflection_summary = _build_workshop_reflection_summary(
+        perfectionism_state,
+        checkins,
+        cards,
+        conn=conn,
     )
     plan_seed = [item["card_id"] for item in scene_cards.get("items", [])[:2]]
     return {
         "report_version": REPORT_VERSION,
-        "window": {"start": start.isoformat(), "end": end.isoformat(), "tz": TIMEZONE},
+        "window_days": window_days,
+        "window": {"start": start.isoformat(), "end": end.isoformat(), "tz": TIMEZONE, "days": window_days},
         "eligibility": {
             "records": record_count,
-            "threshold": INITIAL_PREVIEW_THRESHOLD,
+            "threshold": threshold,
             "initial_threshold": INITIAL_PREVIEW_THRESHOLD,
             "deepened_threshold": DEEPENED_THRESHOLD,
             "unlock_stage": stage,
@@ -1275,6 +2172,10 @@ def _snapshot_from_bundle(bundle: dict) -> dict:
         "safety": {"show_support_first": support_first},
         "sections": sections,
         "pattern_map": pattern_map,
+        "period_series": period_series,
+        "hourly_drain_profile": hourly_drain_profile,
+        "previous_period_comparison": previous_period_comparison,
+        "workshop_reflection_summary": workshop_reflection_summary,
         "plan_seed": {"card_ids": plan_seed},
     }
 
@@ -1297,56 +2198,90 @@ def _apply_safety_overlay(snapshot: dict, support_first: bool) -> dict:
 def with_current_safety(user_id: str, snapshot: dict, *, conn=None) -> dict:
     """Overlay current support guidance without modifying the saved snapshot."""
     end = _today()
-    start, _ = _window(end)
+    days = int(snapshot.get("window_days") or WINDOW_DAYS) if isinstance(snapshot, dict) else WINDOW_DAYS
+    if days not in ALLOWED_WINDOW_DAYS:
+        days = WINDOW_DAYS
+    start, _ = _window(end, days)
     support_first = _support_first(user_id, start, end, conn=conn)
     return _apply_safety_overlay(snapshot, support_first)
 
 
-def build_deep_report(user_id: str, end_date: str | None = None, conn=None) -> dict:
+def build_deep_report(
+    user_id: str,
+    end_date: str | None = None,
+    conn=None,
+    *,
+    window_days: int = WINDOW_DAYS,
+) -> dict:
     """单连接构建《个人养育压力模式图谱》快照结构。end_date 仅用于测试（YYYY-MM-DD）。"""
+    days = parse_window_days(window_days)
     end = date.fromisoformat(end_date) if end_date else _today()
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
-        bundle = _load_window_bundle(active_conn, user_id, end)
-    return _snapshot_from_bundle(bundle)
+        bundle = _load_window_bundle(active_conn, user_id, end, window_days=days)
+        return _snapshot_from_bundle(bundle, conn=active_conn)
 
 
-def effective_record_progress(user_id: str | None, *, conn=None, end=None, effective_records=None) -> dict:
-    """Read the shared 30-day, deduplicated diary/thermometer/triage progress."""
+def effective_record_progress(
+    user_id: str | None,
+    *,
+    conn=None,
+    end=None,
+    effective_records=None,
+    window_days: int = WINDOW_DAYS,
+) -> dict:
+    """Read the shared rolling-window, deduplicated diary/thermometer/triage progress."""
+    days = parse_window_days(window_days)
     if effective_records is None:
         if not user_id:
             effective_records = []
         else:
             end = end or _today()
-            start, end = _window(end)
+            start, end = _window(end, days)
             with nullcontext(conn) if conn is not None else get_connection() as active_conn:
+                routing = get_routing_model(conn=active_conn)
+                custom_scenes = _extract_custom_scenes(_load_perfectionism_state(active_conn, user_id), routing)
                 effective_records = _build_effective_records(
                     _load_diaries(user_id, start, end, conn=active_conn),
                     _load_thermometers(user_id, start, end, conn=active_conn),
                     _load_triage_records(user_id, start, end, conn=active_conn),
                     _load_checkins(user_id, start, end, conn=active_conn),
+                    routing=routing,
+                    custom_scenes=custom_scenes,
                     conn=active_conn,
                 )
     count = len(effective_records)
-    return {"record_count": count, "initial_threshold": INITIAL_PREVIEW_THRESHOLD,
-            "deepened_threshold": DEEPENED_THRESHOLD, "unlock_stage": _unlock_stage(count)}
+    return {
+        "record_count": count,
+        "initial_threshold": INITIAL_PREVIEW_THRESHOLD,
+        "deepened_threshold": DEEPENED_THRESHOLD,
+        "unlock_stage": _unlock_stage(count, days),
+    }
 
 
-def build_preview(user_id: str, *, conn=None, bypass_cache: bool = False) -> dict:
+def build_preview(
+    user_id: str,
+    *,
+    conn=None,
+    bypass_cache: bool = False,
+    window_days: int = WINDOW_DAYS,
+) -> dict:
     """单连接返回解锁进度、可用章节、权益状态与安全熔断状态（带 30 秒 TTL 进程内短缓存）。"""
+    days = parse_window_days(window_days)
     end = _today()
     commerce_flag = _commerce_enabled()
     now_mono = monotonic_time.monotonic()
+    cache_key = f"{user_id}:{days}"
 
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
         fingerprint = None
         if not bypass_cache:
             try:
-                fingerprint = _preview_state_fingerprint(active_conn, user_id, end, commerce_flag)
+                fingerprint = _preview_state_fingerprint(active_conn, user_id, end, commerce_flag, days)
             except Exception:
                 fingerprint = None
             if fingerprint is not None:
                 with _PREVIEW_CACHE_LOCK:
-                    cached = _PREVIEW_CACHE.get(user_id)
+                    cached = _PREVIEW_CACHE.get(cache_key)
                     if cached is not None:
                         cached_at, cached_fp, cached_val = cached
                         if now_mono - cached_at <= PREVIEW_CACHE_TTL_SECONDS and cached_fp == fingerprint:
@@ -1356,6 +2291,7 @@ def build_preview(user_id: str, *, conn=None, bypass_cache: bool = False) -> dic
             active_conn,
             user_id,
             end,
+            window_days=days,
             include_entitlement=True,
             include_safety_state=True,
         )
@@ -1363,7 +2299,7 @@ def build_preview(user_id: str, *, conn=None, bypass_cache: bool = False) -> dic
 
     if not bypass_cache and fingerprint is not None:
         with _PREVIEW_CACHE_LOCK:
-            _PREVIEW_CACHE[user_id] = (now_mono, fingerprint, dict(preview))
+            _PREVIEW_CACHE[cache_key] = (now_mono, fingerprint, dict(preview))
     return preview
 
 
@@ -1371,24 +2307,35 @@ def _is_integrity_error(exc: Exception) -> bool:
     return isinstance(exc, sqlite3.IntegrityError) or exc.__class__.__name__ == "IntegrityError"
 
 
+def _snapshot_source_key(today_key: str, window_days: int) -> str:
+    return today_key if window_days == WINDOW_DAYS else f"{today_key}:w{window_days}"
+
+
 def _persist_or_get_today_on_conn(
     conn,
     user_id: str,
     today_key: str,
     *,
+    window_days: int = WINDOW_DAYS,
     bundle: dict | None = None,
     active_entitlement: dict | None = None,
 ) -> dict:
-    record_id = f"deep_report:{user_id}:{today_key}"
+    days = parse_window_days(window_days)
+    source_key = _snapshot_source_key(today_key, days)
+    record_id = f"deep_report:{user_id}:{source_key}"
     existing = conn.execute(
         "SELECT data_json FROM records WHERE user_id = ? AND module_type = ? AND source_id = ? "
         "ORDER BY created_at DESC LIMIT 1",
-        (user_id, RECORD_MODULE_TYPE, today_key),
+        (user_id, RECORD_MODULE_TYPE, source_key),
     ).fetchone()
     if existing is not None:
         return json_loads(existing["data_json"], {}) or {}
 
-    snapshot = _snapshot_from_bundle(bundle) if bundle is not None else build_deep_report(user_id, today_key, conn=conn)
+    snapshot = (
+        _snapshot_from_bundle(bundle, conn=conn)
+        if bundle is not None
+        else build_deep_report(user_id, today_key, conn=conn, window_days=days)
+    )
     ent = active_entitlement if active_entitlement is not None else _active_deep_report_entitlement(conn, user_id)
     if ent is not None:
         snapshot["unlocked_by_order_id"] = ent.get("source_order_id") or ent.get("id")
@@ -1406,7 +2353,7 @@ def _persist_or_get_today_on_conn(
                 record_id,
                 user_id,
                 RECORD_MODULE_TYPE,
-                today_key,
+                source_key,
                 json.dumps(snapshot, ensure_ascii=False),
                 timestamp,
                 timestamp,
@@ -1419,6 +2366,7 @@ def _persist_or_get_today_on_conn(
             "deep_report",
             record_id,
             {
+                "window_days": days,
                 "window_start": snapshot["window"]["start"],
                 "window_end": snapshot["window"]["end"],
                 "record_count": snapshot["eligibility"]["records"],
@@ -1433,7 +2381,7 @@ def _persist_or_get_today_on_conn(
         reread = conn.execute(
             "SELECT data_json FROM records WHERE id = ? OR (user_id = ? AND module_type = ? AND source_id = ?) "
             "ORDER BY created_at DESC LIMIT 1",
-            (record_id, user_id, RECORD_MODULE_TYPE, today_key),
+            (record_id, user_id, RECORD_MODULE_TYPE, source_key),
         ).fetchone()
         if reread is not None:
             return json_loads(reread["data_json"], {}) or {}
@@ -1441,15 +2389,22 @@ def _persist_or_get_today_on_conn(
     return snapshot
 
 
-def generate_or_get_today(user_id: str, *, conn=None) -> dict:
-    """当天已有快照就直接返回；没有就在单一连接内生成并持久化至 records。"""
+def generate_or_get_today(user_id: str, *, conn=None, window_days: int = WINDOW_DAYS) -> dict:
+    """当天已有同窗口快照就直接返回；没有就在单一连接内生成并持久化至 records。"""
+    days = parse_window_days(window_days)
     today_key = _today().isoformat()
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
-        return _persist_or_get_today_on_conn(active_conn, user_id, today_key)
+        return _persist_or_get_today_on_conn(active_conn, user_id, today_key, window_days=days)
 
 
-def generate_deep_report_for_request(user_id: str, *, commerce_enabled: bool) -> tuple[str, dict | None]:
+def generate_deep_report_for_request(
+    user_id: str,
+    *,
+    commerce_enabled: bool,
+    window_days: int = WINDOW_DAYS,
+) -> tuple[str, dict | None]:
     """POST /api/deep-report 单连接统一入口：一次装载完成门槛、权益、生成落盘与安全叠加。"""
+    days = parse_window_days(window_days)
     today = _today()
     today_key = today.isoformat()
     with get_connection() as conn:
@@ -1457,6 +2412,7 @@ def generate_deep_report_for_request(user_id: str, *, commerce_enabled: bool) ->
             conn,
             user_id,
             today,
+            window_days=days,
             include_entitlement=True,
             include_safety_state=True,
         )
@@ -1469,30 +2425,51 @@ def generate_deep_report_for_request(user_id: str, *, commerce_enabled: bool) ->
             conn,
             user_id,
             today_key,
+            window_days=days,
             bundle=bundle,
             active_entitlement=bundle["active_entitlement"],
         )
         return "ok", _apply_safety_overlay(snapshot, bool(bundle["support_first"]))
 
 
-def get_latest(user_id: str, *, conn=None) -> dict | None:
+def get_latest(user_id: str, *, conn=None, window_days: int = WINDOW_DAYS) -> dict | None:
+    days = parse_window_days(window_days)
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
-        row = active_conn.execute(
-            "SELECT data_json FROM records WHERE user_id = ? AND module_type = ? "
-            "ORDER BY created_at DESC LIMIT 1",
+        rows = active_conn.execute(
+            "SELECT data_json, source_id FROM records WHERE user_id = ? AND module_type = ? "
+            "ORDER BY created_at DESC LIMIT 30",
             (user_id, RECORD_MODULE_TYPE),
-        ).fetchone()
-    if row is None:
-        return None
-    return json_loads(row["data_json"], {}) or None
+        ).fetchall()
+    for row in rows:
+        parsed = json_loads(row["data_json"], {})
+        if not isinstance(parsed, dict) or not parsed:
+            continue
+        snap_days = parsed.get("window_days")
+        if snap_days is None:
+            source_id = str(row["source_id"] or "")
+            if source_id.endswith(":w7"):
+                snap_days = 7
+            elif source_id.endswith(":w90"):
+                snap_days = 90
+            else:
+                snap_days = WINDOW_DAYS
+        if int(snap_days) == days:
+            return parsed
+    return None
 
 
-def get_latest_for_request(user_id: str, *, commerce_enabled: bool) -> tuple[str, dict | None]:
-    """GET /api/deep-report/latest 单连接统一入口：支持已购历史快照在权益期满后永久可读。"""
+def get_latest_for_request(
+    user_id: str,
+    *,
+    commerce_enabled: bool,
+    window_days: int = WINDOW_DAYS,
+) -> tuple[str, dict | None]:
+    """GET /api/deep-report/latest 单连接统一入口：支持按窗口回看且已购历史快照期满后永久可读。"""
+    days = parse_window_days(window_days)
     end = _today()
-    start, _ = _window(end)
+    start, _ = _window(end, days)
     with get_connection() as conn:
-        snapshot = get_latest(user_id, conn=conn)
+        snapshot = get_latest(user_id, conn=conn, window_days=days)
         if snapshot is None:
             return "ok", None
         if commerce_enabled:

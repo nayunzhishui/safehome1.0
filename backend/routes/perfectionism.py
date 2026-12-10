@@ -21,15 +21,97 @@ def initial_state():
 
 
 OPTIONAL_WEIGHT_KEYS = {"desired_value_weights"}
-OPTIONAL_LIST_KEYS = {"pie_snapshots", "custom_swaps", "tonight_phrases", "referee_rewrites", "cool_down_notes", "rule_rewrites", "bedtime_closures"}
+OPTIONAL_LIST_KEYS = {
+    "pie_snapshots",
+    "custom_swaps",
+    "tonight_phrases",
+    "referee_rewrites",
+    "cool_down_notes",
+    "rule_rewrites",
+    "bedtime_closures",
+    "prevention_notes",
+    "self_check_history",
+    "if_then_anchors",
+    "effective_phrases",
+    "custom_scenes",
+}
 OPTIONAL_STRING_LIST_KEYS = {"saved_knowledge_card_ids", "read_knowledge_card_ids"}
-OPTIONAL_STRUCT_KEYS = {"weekly_plan_anchors"}
+OPTIONAL_STRUCT_KEYS = {"weekly_plan_anchors", "workshop_mastery"}
 ALLOWED_STATE_KEYS = set(initial_state()) | OPTIONAL_WEIGHT_KEYS | OPTIONAL_LIST_KEYS | OPTIONAL_STRING_LIST_KEYS | OPTIONAL_STRUCT_KEYS
+VALID_CLUSTER_IDS = {f"CL-0{index}" for index in range(1, 8)}
+VALID_ANCHOR_REVIEW_STATUSES = {"worked", "adjusted", "not_triggered", ""}
+MASTERY_COUNTER_KEYS = {
+    "count", "counts", "total", "times", "uses", "sessions",
+    "completions", "completed", "days", "practices", "runs",
+}
 
 
 def _snapshot(conn, user_id):
     row = conn.execute("SELECT state_json, version FROM perfectionism_states WHERE user_id = ?", (user_id,)).fetchone()
     return {"state": json.loads(row["state_json"]), "version": int(row["version"])} if row else {"state": initial_state(), "version": 0}
+
+
+def _valid_custom_scenes(value):
+    if not isinstance(value, list) or len(value) > 12:
+        return False
+    for item in value:
+        if isinstance(item, str):
+            if not item.strip() or len(item) > 40:
+                return False
+        elif isinstance(item, dict):
+            raw_label = item.get("label") if "label" in item else item.get("name")
+            if not isinstance(raw_label, str) or not raw_label.strip() or len(raw_label) > 40:
+                return False
+            if "cluster_id" in item and item["cluster_id"] not in (None, ""):
+                cluster_id = item["cluster_id"]
+                if not isinstance(cluster_id, str) or cluster_id.strip() not in VALID_CLUSTER_IDS:
+                    return False
+        else:
+            return False
+    return True
+
+
+def _valid_if_then_anchors(value):
+    if not isinstance(value, list) or len(value) > 50:
+        return False
+    for item in value:
+        if isinstance(item, str):
+            if not item.strip() or len(item) > 500:
+                return False
+        elif isinstance(item, dict):
+            status = item.get("review_status")
+            if status is not None and (not isinstance(status, str) or status not in VALID_ANCHOR_REVIEW_STATUSES):
+                return False
+            for text_key in ("trigger", "action", "plan_b", "cadence"):
+                if text_key in item and item[text_key] is not None and not isinstance(item[text_key], str):
+                    return False
+        else:
+            return False
+    return True
+
+
+def _valid_workshop_mastery(value):
+    if not isinstance(value, dict) or len(value) > 20:
+        return False
+    for workshop_key, entry in value.items():
+        if not isinstance(workshop_key, str) or not workshop_key.strip() or len(workshop_key) > 64 or not isinstance(entry, dict):
+            return False
+        for metric_key, metric_val in entry.items():
+            if not isinstance(metric_key, str) or not metric_key.strip():
+                return False
+            is_counter = (
+                metric_key in MASTERY_COUNTER_KEYS
+                or metric_key.endswith(("_count", "_times", "_days", "_total", "_sessions", "_runs"))
+            )
+            if is_counter:
+                if isinstance(metric_val, bool) or not isinstance(metric_val, (int, float)) or not math.isfinite(metric_val) or metric_val < 0:
+                    return False
+            elif isinstance(metric_val, (int, float)) and not isinstance(metric_val, bool):
+                if not math.isfinite(metric_val):
+                    return False
+                if not any(token in metric_key for token in ("delta", "change", "drop")) and metric_val < 0:
+                    return False
+    return True
 
 
 def _valid_state(state):
@@ -43,6 +125,15 @@ def _valid_state(state):
                 or not math.isfinite(level) or not 0 <= level <= maximum
                 for key, level in value.items()
             ):
+                return False
+        elif field == "custom_scenes":
+            if not _valid_custom_scenes(value):
+                return False
+        elif field == "if_then_anchors":
+            if not _valid_if_then_anchors(value):
+                return False
+        elif field == "workshop_mastery":
+            if not _valid_workshop_mastery(value):
                 return False
         elif field in {"imperfection_list", "repair_records", *OPTIONAL_LIST_KEYS}:
             if not isinstance(value, list) or len(value) > 200 or any(not isinstance(item, (dict, str)) for item in value):

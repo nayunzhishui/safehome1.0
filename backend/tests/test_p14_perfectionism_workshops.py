@@ -1425,7 +1425,7 @@ def test_p14_03_static_ui_contracts_budget_and_bedtime_guardrails():
     for bad in ("连续打卡", "打卡连胜", "全勤", "徽章", "·"):
         assert bad not in review_block, f"Forbidden token {bad!r} in personalized-plan review WXML"
 
-    # 4. Main package byte budget (<= 1,439,000 B) and line-count locks
+    # 4. Main package byte budget (<= 1,450,000 B after P16-01 triage bundle, well below 1,468,006 B release gate) and line-count locks
     manifest = json.loads((MINIPROGRAM / "app.json").read_text(encoding="utf-8"))
     sub_roots = [pkg["root"].strip("/") + "/" for pkg in manifest.get("subpackages", [])]
     main_bytes = sum(
@@ -1433,7 +1433,7 @@ def test_p14_03_static_ui_contracts_budget_and_bedtime_guardrails():
         for p in MINIPROGRAM.rglob("*")
         if p.is_file() and not any(p.relative_to(MINIPROGRAM).as_posix().startswith(r) for r in sub_roots)
     )
-    assert main_bytes <= 1_439_000, f"Main package budget exceeded: {main_bytes} B > 1,439,000 B"
+    assert main_bytes <= 1_450_000, f"Main package budget exceeded: {main_bytes} B > 1,450,000 B"
     assert len(tc_js.splitlines()) < 1060
     wf_lines = len((BACKEND / "services" / "writing_feedback_service.py").read_text(encoding="utf-8").splitlines())
     assert wf_lines <= 350
