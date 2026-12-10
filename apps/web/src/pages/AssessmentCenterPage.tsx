@@ -1,10 +1,23 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// Web 统一「支持性测评中心」（P4-06 / P7-06）：
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// Web 统一「支持性测评中心」（Stage 13 · W13-07）：
 // 与小程序全量 33 份分类量表齐平（全部 / 家长育儿 / 成人自我照顾 / 学生自助），
-// 支持 3 份家长入门自评引导、下划线受众页签与搜索同行、主题快跳、专注居中作答、
-// 题号快跳、草稿续答、未满 14 周岁监护知情确认、维度可视化报告、同量表历次纵向对比与推荐练习卡闭环。
+// 全链路打通 17 支可播 SA-* 科普动画（覆盖 20 份核心量表）与测前三句导览（pre_test_guide），
+// 支持 layoutId 滑轨、本机续答草稿透出、折叠题号快跳与键盘作答、无双主按钮冲突、
+// 报告页阅读丝带/纵向对比/关联知识卡与训练卡四环闭环，并严守高危零装饰安全锁。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { CompanionShell } from "../components/CompanionShell";
+import {
+  InkBrushUnderline,
+  resetOpticalSurface,
+  updateOpticalSurface,
+} from "../components/CompanionMotionFx";
+import { SpringNumberTicker } from "../components/SpringNumberTicker";
+import { ArticleReadingRibbon } from "../components/ScrollInkFocusSection";
+import {
+  ScaleExplainerPreGuide,
+  type RelatedKnowledgeLink,
+} from "../components/ScaleExplainerPreGuide";
 import { AppLink, navigate, useLocationState } from "../router";
 import {
   getAuthSessionRevision,
@@ -16,13 +29,19 @@ import {
   getMyAssessmentResult,
   listAssessmentWorksheets,
   listMyAssessmentResults,
+  listScaleExplainers,
   submitAssessmentWorksheet,
   type AssessmentDimensionGuide,
   type AssessmentDimensionScore,
   type AssessmentResultDetail,
   type AssessmentSummaryItem,
   type AssessmentWorksheetDetail,
+  type ScaleExplainerItem,
 } from "../services/domains/assessmentCenterApi";
+import {
+  getContentLibrary,
+  type KnowledgeCardItem,
+} from "../services/domains/contentLibraryApi";
 import {
   getAssessmentResultHistory,
   listTrainingCards,
@@ -64,7 +83,7 @@ const THEME_GROUPS: readonly ThemeGroup[] = [
 ];
 
 interface ScaleGuideMeta {
-  /** Only displayed as a supplemental badge if the worksheet title does not already contain it. */
+  /** Only displayed as a supplemental badge if the cleaned title does not already contain it. */
   abbr?: string;
   purpose: string;
 }
@@ -218,6 +237,14 @@ const STARTER_PARENT_SCALES: ReadonlyArray<{
   },
 ];
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 function resolveThemeKey(item: AssessmentSummaryItem): string {
   const id = item.id || "";
   const node = item.reflex_node || "";
@@ -247,8 +274,27 @@ function estimateMinutes(questionCount: number): string {
   return `约 ${mins} 分钟`;
 }
 
+function formatExplainerDuration(seconds?: number): string {
+  const s = Math.round(Number(seconds) || 0);
+  if (s <= 0) return "60 秒";
+  if (s < 100) return `${s} 秒`;
+  return `${Math.round(s / 60)} 分钟`;
+}
+
 function cleanWorksheetTitle(item: AssessmentSummaryItem): string {
-  return (item.display_title || item.source_title || "支持性自评量表").trim();
+  const raw = (item.display_title || item.source_title || "支持性自评量表").trim();
+  // Normalize "反思功能问卷8题（RFQ-8）" -> "反思功能问卷 8 题" so abbreviation badge aligns uniformly
+  const abbr = SCALE_GUIDE_MAP[item.id]?.abbr;
+  if (abbr) {
+    const escaped = abbr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const stripped = raw
+      .replace(new RegExp(`[（(]\\s*${escaped}\\s*[）)]`, "gi"), "")
+      .replace(/([\u4e00-\u9fa5])(\d+)/g, "$1 $2")
+      .replace(/(\d+)([\u4e00-\u9fa5])/g, "$1 $2")
+      .trim();
+    if (stripped) return stripped;
+  }
+  return raw;
 }
 
 function getSupplementalAbbr(item: AssessmentSummaryItem, title: string): string {
@@ -257,7 +303,6 @@ function getSupplementalAbbr(item: AssessmentSummaryItem, title: string): string
   const normalizedTitle = title.toUpperCase();
   const normalizedAbbr = abbr.toUpperCase();
   if (normalizedTitle.includes(normalizedAbbr)) return "";
-  // Also skip if base prefix like "SCS" or "FMI" is already shown in the title
   const baseToken = normalizedAbbr.split("-")[0];
   if (baseToken.length >= 3 && normalizedTitle.includes(baseToken)) return "";
   return abbr;
@@ -308,6 +353,17 @@ function readDraft(key: string): Record<string, string> {
   } catch {
     return {};
   }
+}
+
+function readDraftProgressMap(userId: string, worksheetIds: string[]): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  const map: Record<string, number> = {};
+  for (const wid of worksheetIds) {
+    const saved = readDraft(draftKey(userId, wid));
+    const count = Object.values(saved).filter((v) => String(v || "").trim() !== "").length;
+    if (count > 0) map[wid] = count;
+  }
+  return map;
 }
 
 function writeDraft(key: string, values: Record<string, string>): void {
@@ -383,7 +439,9 @@ export function AssessmentCenterPage() {
 }
 
 function AssessmentCatalogView({ userId }: { userId: string }) {
+  const reducedMotion = prefersReducedMotion();
   const [items, setItems] = useState<AssessmentSummaryItem[]>([]);
+  const [explainers, setExplainers] = useState<ScaleExplainerItem[]>([]);
   const [boundaryNotice, setBoundaryNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -396,10 +454,14 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
   const loadCatalog = useCallback(() => {
     setLoading(true);
     setError("");
-    listAssessmentWorksheets()
-      .then((res) => {
+    Promise.all([
+      listAssessmentWorksheets(),
+      listScaleExplainers().catch(() => ({ explainers: [] as ScaleExplainerItem[] })),
+    ])
+      .then(([res, expRes]) => {
         setItems(res.items || []);
         setBoundaryNotice(res.boundary_notice || "");
+        setExplainers(Array.isArray(expRes.explainers) ? expRes.explainers : []);
         setLoading(false);
       })
       .catch((err) => {
@@ -437,6 +499,22 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
     };
   }, [userId]);
 
+  const explainerByWorksheetId = useMemo(() => {
+    const map: Record<string, ScaleExplainerItem> = {};
+    for (const exp of explainers) {
+      if (!exp?.id || !Array.isArray(exp.worksheet_ids)) continue;
+      for (const wid of exp.worksheet_ids) {
+        if (wid && !map[wid]) map[wid] = exp;
+      }
+    }
+    return map;
+  }, [explainers]);
+
+  const draftCountsByWorksheetId = useMemo(
+    () => readDraftProgressMap(userId, items.map((it) => it.id)),
+    [userId, items],
+  );
+
   const audienceCounts = useMemo(() => {
     const counts: Record<AudienceFilter, number> = {
       all: items.length,
@@ -460,6 +538,8 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
       if (!q) return true;
       const meta = SCALE_GUIDE_MAP[item.id];
       const haystack = [
+        item.display_title || "",
+        item.source_title || "",
         cleanWorksheetTitle(item),
         meta?.abbr || "",
         meta?.purpose || "",
@@ -504,9 +584,11 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
         abbr: getSupplementalAbbr(matched, title),
         tag: entry.tag,
         purpose: SCALE_GUIDE_MAP[matched.id]?.purpose || entry.fallbackPurpose,
+        explainer: explainerByWorksheetId[matched.id] || null,
+        draftCount: draftCountsByWorksheetId[matched.id] || 0,
       };
     }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-  }, [itemById]);
+  }, [itemById, explainerByWorksheetId, draftCountsByWorksheetId]);
 
   const titleMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -533,36 +615,48 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
   };
 
   return (
-    <CompanionShell
-      title="支持性测评中心"
-      subtitle="33 份分类支持性自评，在线作答并即时查看维度解读。"
-    >
+    <CompanionShell title="支持性测评中心">
       <div className="ac-page">
-        {/* 顶部下划线受众页签 + 搜索框同行 + 下方主题快跳与专题入口 */}
+        {/* 顶部下划线受众页签（layoutId 丝滑轨）+ 搜索框同行 + 主题快跳与校正后快捷入口 */}
         <section className="ac-toolbar" aria-label="测评分类筛选">
           <div className="ac-toolbar-primary">
-            <div className="ac-aud-tabs" role="tablist" aria-label="按适用人群切换">
-              {AUDIENCE_TABS.map((tab) => {
-                const active = audience === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={`ac-aud-tab${active ? " is-active" : ""}`}
-                    onClick={() => {
-                      setAudience(tab.key);
-                      setActiveTopicKey("");
-                    }}
-                  >
-                    <span className="ac-aud-tab-text">
-                      {tab.label}
-                      <span className="ac-aud-count">{audienceCounts[tab.key]}</span>
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="ac-scroll-strip-wrap">
+              <div className="ac-aud-tabs" role="tablist" aria-label="按适用人群切换">
+                {AUDIENCE_TABS.map((tab) => {
+                  const active = audience === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`ac-aud-tab${active ? " is-active" : ""}`}
+                      onClick={() => {
+                        setAudience(tab.key);
+                        setActiveTopicKey("");
+                      }}
+                    >
+                      <span className="ac-aud-tab-text">
+                        <span>{tab.label}</span>
+                        <span className="ac-aud-count">
+                          <SpringNumberTicker value={audienceCounts[tab.key]} />
+                        </span>
+                      </span>
+                      {active ? (
+                        <motion.span
+                          layoutId="ac-aud-active-line"
+                          className="ac-aud-tab-indicator"
+                          transition={
+                            reducedMotion
+                              ? { duration: 0 }
+                              : { type: "spring", stiffness: 360, damping: 32 }
+                          }
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <label className="ac-search-box">
@@ -571,58 +665,69 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
                 type="search"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜量表名、缩写或主题，如 PBA、RFQ-8、倦怠、焦虑…"
+                placeholder="搜量表名、缩写或主题，如 PBA、焦虑"
               />
             </label>
           </div>
 
           <div className="ac-toolbar-secondary">
             {groupedSections.length > 1 ? (
-              <div className="ac-topic-chips" role="navigation" aria-label="按主题快跳">
-                {groupedSections.map((group) => (
-                  <button
-                    key={group.key}
-                    type="button"
-                    className={`ac-topic-chip${activeTopicKey === group.key ? " is-active" : ""}`}
-                    onClick={() => handleTopicJump(group.key)}
-                  >
-                    <span>{group.shortLabel}</span>
-                    <span className="ac-topic-chip-count">{group.items.length}</span>
-                  </button>
-                ))}
+              <div className="ac-scroll-strip-wrap ac-scroll-strip-wrap--topics">
+                <div className="ac-topic-chips" role="navigation" aria-label="按主题快跳">
+                  {groupedSections.map((group) => (
+                    <button
+                      key={group.key}
+                      type="button"
+                      className={`ac-topic-chip${activeTopicKey === group.key ? " is-active" : ""}`}
+                      onClick={() => handleTopicJump(group.key)}
+                    >
+                      <span>{group.shortLabel}</span>
+                      <span className="ac-topic-chip-count">{group.items.length}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (
               <span className="cp-help ac-toolbar-match-count">
-                当前显示 {filteredItems.length} 份量表
+                当前显示 <SpringNumberTicker value={filteredItems.length} /> 份量表
               </span>
             )}
 
             <div className="ac-special-links">
+              <AppLink className="ac-special-link is-explainer" to="/companion/courses">
+                量表科普动画（24 支）
+              </AppLink>
               <AppLink className="ac-special-link" to="/assessment/comprehensive">
                 综合家长问卷
               </AppLink>
               <AppLink className="ac-special-link" to="/relationship-assessment">
-                亲子关系评估
+                大学生关系探索
               </AppLink>
             </div>
           </div>
         </section>
 
-        {/* 3 份家长最常测入门自评（降低 33 份选择负担） */}
+        {/* 3 份家长最常测入门自评（去套娃白框 + 光学微倾手账卡 + SA-* 科普动画直达） */}
         {showStarterStrip ? (
-          <section className="ac-starter" aria-labelledby="ac-starter-heading">
+          <section className="ac-starter ac-starter--flat" aria-labelledby="ac-starter-heading">
             <div className="ac-starter-head">
-              <div>
+              <div className="ac-starter-title-block">
                 <h2 id="ac-starter-heading">3 份家长最常测入门自评</h2>
-                <p className="cp-help">不确定先测哪份？先挑 1 份最贴近眼下状态的自评开始。</p>
+                <InkBrushUnderline tone="celadon" className="ac-starter-brush" />
               </div>
+              <p className="cp-help">不确定先测哪份？挑 1 份贴近眼下状态的自评，或先看 60 秒科普动画。</p>
             </div>
             <div className="ac-starter-grid">
-              {starterCards.map(({ item, title, abbr, tag, purpose }) => (
-                <AppLink
+              {starterCards.map(({ item, title, abbr, tag, purpose, explainer, draftCount }) => (
+                <article
                   key={item.id}
-                  to={`/assessment/play/${encodeURIComponent(item.id)}`}
-                  className="ac-starter-card"
+                  className="ac-starter-card ac-starter-card--optical"
+                  onPointerMove={(event) => {
+                    if (event.pointerType === "mouse") {
+                      updateOpticalSurface(event, 1.4);
+                    }
+                  }}
+                  onPointerLeave={resetOpticalSurface}
                 >
                   <div className="ac-starter-card-top">
                     <span className="ac-starter-badge">{tag}</span>
@@ -630,13 +735,41 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
                       {item.question_count} 题 {estimateMinutes(item.question_count)}
                     </span>
                   </div>
-                  <div className="ac-starter-title-row">
-                    <strong className="ac-starter-title">{title}</strong>
-                    {abbr ? <span className="ac-abbr-badge">{abbr}</span> : null}
+
+                  <AppLink
+                    to={`/assessment/play/${encodeURIComponent(item.id)}`}
+                    className="ac-starter-main-link"
+                  >
+                    <div className="ac-starter-title-row">
+                      <strong className="ac-starter-title">{title}</strong>
+                      {abbr ? <span className="ac-abbr-badge">{abbr}</span> : null}
+                    </div>
+                    <p className="ac-starter-purpose">{purpose}</p>
+                  </AppLink>
+
+                  {draftCount > 0 ? (
+                    <span className="ac-draft-pill cp-tabular">
+                      继续上次作答（已答 {draftCount} / {item.question_count} 题）
+                    </span>
+                  ) : null}
+
+                  <div className="ac-starter-foot">
+                    <AppLink
+                      to={`/assessment/play/${encodeURIComponent(item.id)}`}
+                      className="ac-starter-cta"
+                    >
+                      {draftCount > 0 ? "继续作答 →" : "开始自评 →"}
+                    </AppLink>
+                    {explainer ? (
+                      <AppLink
+                        to={`/companion/courses?explainer=${encodeURIComponent(explainer.id)}`}
+                        className="ac-explainer-pill"
+                      >
+                        约 {formatExplainerDuration(explainer.duration_sec)}科普动画
+                      </AppLink>
+                    ) : null}
                   </div>
-                  <p className="ac-starter-purpose">{purpose}</p>
-                  <span className="ac-starter-cta">开始自评 →</span>
-                </AppLink>
+                </article>
               ))}
             </div>
           </section>
@@ -647,7 +780,9 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
           <section className="ac-recent" aria-label="我的近期自评记录">
             <div className="ac-section-head">
               <h2>近期自评记录</h2>
-              <span className="cp-help cp-tabular">共 {recentResults.length} 条</span>
+              <span className="cp-help cp-tabular">
+                共 <SpringNumberTicker value={recentResults.length} /> 条
+              </span>
             </div>
             {resultsLoading ? (
               <p className="cp-help">正在读取你的近期记录…</p>
@@ -671,7 +806,7 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
           </section>
         ) : null}
 
-        {/* 主体量表目录（7 主题分类 + 每份 1 句白话用途 + 完整保留英文缩写） */}
+        {/* 主体量表目录（7 主题分类 + 1 句白话用途 + 20 份核心量表 SA-* 科普动画胶囊 + 本机续答标记） */}
         {loading ? (
           <section className="ac-state-box" aria-live="polite">
             <p>正在加载全部支持性测评量表…</p>
@@ -721,31 +856,55 @@ function AssessmentCatalogView({ userId }: { userId: string }) {
                     const title = cleanWorksheetTitle(item);
                     const supplementalAbbr = getSupplementalAbbr(item, title);
                     const purpose = getScalePurpose(item);
+                    const explainer = explainerByWorksheetId[item.id] || null;
+                    const draftCount = draftCountsByWorksheetId[item.id] || 0;
                     return (
-                      <AppLink
-                        key={item.id}
-                        to={`/assessment/play/${encodeURIComponent(item.id)}`}
-                        className="ac-item-row"
-                      >
-                        <div className="ac-item-info">
-                          <div className="ac-item-title-line">
-                            <strong className="ac-item-title">{title}</strong>
-                            {supplementalAbbr ? (
-                              <span className="ac-abbr-badge">{supplementalAbbr}</span>
-                            ) : null}
-                            {isSensitive ? (
-                              <span className="ac-tag-soft">含情绪状态核查</span>
-                            ) : null}
+                      <div key={item.id} className="ac-item-row">
+                        <AppLink
+                          to={`/assessment/play/${encodeURIComponent(item.id)}`}
+                          className="ac-item-main-link"
+                        >
+                          <div className="ac-item-info">
+                            <div className="ac-item-title-line">
+                              <strong className="ac-item-title">{title}</strong>
+                              {supplementalAbbr ? (
+                                <span className="ac-abbr-badge">{supplementalAbbr}</span>
+                              ) : null}
+                              {isSensitive ? (
+                                <span className="ac-tag-soft">含情绪状态核查</span>
+                              ) : null}
+                              {draftCount > 0 ? (
+                                <span className="ac-draft-pill cp-tabular">
+                                  已答 {draftCount} / {item.question_count}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="ac-item-purpose">{purpose}</p>
+                            <div className="ac-item-meta">
+                              <span>{AUDIENCE_LABELS[item.audience_class || ""] || item.category || "自助自评"}</span>
+                              <span className="cp-tabular">{item.question_count} 题</span>
+                              <span className="cp-tabular">{estimateMinutes(item.question_count)}</span>
+                            </div>
                           </div>
-                          <p className="ac-item-purpose">{purpose}</p>
-                          <div className="ac-item-meta">
-                            <span>{AUDIENCE_LABELS[item.audience_class || ""] || item.category || "自助自评"}</span>
-                            <span className="cp-tabular">{item.question_count} 题</span>
-                            <span className="cp-tabular">{estimateMinutes(item.question_count)}</span>
-                          </div>
+                        </AppLink>
+
+                        <div className="ac-item-actions">
+                          {explainer ? (
+                            <AppLink
+                              to={`/companion/courses?explainer=${encodeURIComponent(explainer.id)}`}
+                              className="ac-explainer-pill"
+                            >
+                              {formatExplainerDuration(explainer.duration_sec)}动画
+                            </AppLink>
+                          ) : null}
+                          <AppLink
+                            to={`/assessment/play/${encodeURIComponent(item.id)}`}
+                            className="ac-item-cta-link"
+                          >
+                            {draftCount > 0 ? "继续作答" : "开始自评"}
+                          </AppLink>
                         </div>
-                        <span className="ac-item-cta">开始自评</span>
-                      </AppLink>
+                      </div>
                     );
                   })}
                 </div>
@@ -772,11 +931,14 @@ function AssessmentPlayView({
   worksheetId: string;
   userId: string;
 }) {
+  const reducedMotion = prefersReducedMotion();
   const [worksheet, setWorksheet] = useState<AssessmentWorksheetDetail | null>(null);
+  const [explainer, setExplainer] = useState<ScaleExplainerItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [viewMode, setViewMode] = useState<"focus" | "all">("focus");
+  const [jumpOpen, setJumpOpen] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [minorGuardianChecked, setMinorGuardianChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -791,13 +953,22 @@ function AssessmentPlayView({
     setError("");
     setSubmitError("");
     setCurrentIdx(0);
+    setJumpOpen(false);
     setMinorGuardianChecked(false);
+    setExplainer(null);
     submissionIdRef.current = "";
 
-    getAssessmentWorksheet(worksheetId)
-      .then((detail) => {
+    Promise.all([
+      getAssessmentWorksheet(worksheetId),
+      listScaleExplainers(worksheetId).catch(() => ({ explainers: [] as ScaleExplainerItem[] })),
+    ])
+      .then(([detail, expRes]) => {
         if (cancelled) return;
         setWorksheet(detail);
+        const matched = (expRes.explainers || []).find((e) =>
+          Array.isArray(e.worksheet_ids) ? e.worksheet_ids.includes(worksheetId) : false,
+        ) || expRes.explainers?.[0] || null;
+        setExplainer(matched);
         const restored = readDraft(key);
         setAnswers(restored);
         const firstEmpty = (detail.questions || []).findIndex(
@@ -834,19 +1005,53 @@ function AssessmentPlayView({
   const isStudentWorksheet = worksheet?.audience_class === "student";
   const progressPct = totalCount > 0 ? Math.round((answeredCount / totalCount) * 100) : 0;
 
-  function updateAnswer(questionId: string, value: string, autoNext = false) {
-    setAnswers((prev) => {
-      const next = { ...prev, [questionId]: value };
-      writeDraft(key, next);
-      return next;
-    });
-    setSubmitError("");
-    if (autoNext && viewMode === "focus" && currentIdx < totalCount - 1) {
-      window.setTimeout(() => {
-        setCurrentIdx((idx) => Math.min(totalCount - 1, idx + 1));
-      }, 140);
-    }
-  }
+  const updateAnswer = useCallback(
+    (questionId: string, value: string, autoNext = false) => {
+      setAnswers((prev) => {
+        const next = { ...prev, [questionId]: value };
+        writeDraft(key, next);
+        return next;
+      });
+      setSubmitError("");
+      if (autoNext && viewMode === "focus" && currentIdx < totalCount - 1) {
+        window.setTimeout(() => {
+          setCurrentIdx((idx) => Math.min(totalCount - 1, idx + 1));
+        }, 140);
+      }
+    },
+    [key, viewMode, currentIdx, totalCount],
+  );
+
+  const currentQuestion = questions[currentIdx];
+
+  // Keyboard shortcuts for desktop focus mode (1-9 option pick, ArrowLeft/ArrowRight nav)
+  useEffect(() => {
+    if (viewMode !== "focus" || !currentQuestion || loading || submitting) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase() || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "VIDEO" || target?.isContentEditable) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "ArrowLeft" && currentIdx > 0) {
+        event.preventDefault();
+        setCurrentIdx((i) => Math.max(0, i - 1));
+      } else if (event.key === "ArrowRight" && currentIdx < totalCount - 1) {
+        event.preventDefault();
+        setCurrentIdx((i) => Math.min(totalCount - 1, i + 1));
+      } else if (/^[1-9]$/.test(event.key) && currentQuestion.options && currentQuestion.options.length > 0) {
+        const optIdx = Number(event.key) - 1;
+        const picked = currentQuestion.options[optIdx];
+        if (picked) {
+          event.preventDefault();
+          updateAnswer(currentQuestion.id, String(picked.value), true);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewMode, currentQuestion, currentIdx, totalCount, loading, submitting, updateAnswer]);
 
   function handleJumpToQuestion(idx: number) {
     setCurrentIdx(idx);
@@ -903,9 +1108,11 @@ function AssessmentPlayView({
     }
   }
 
-  const currentQuestion = questions[currentIdx];
   const playTitle = worksheet ? cleanWorksheetTitle(worksheet) : "支持性测评";
   const playAbbr = worksheet ? getSupplementalAbbr(worksheet, playTitle) : "";
+  const isFocusLastQuestion = viewMode === "focus" && totalCount > 0 && currentIdx === totalCount - 1;
+  const showBottomSubmitButton =
+    viewMode === "all" || (!isFocusLastQuestion && missingRequired.length === 0 && answeredCount > 0);
 
   return (
     <CompanionShell
@@ -935,7 +1142,7 @@ function AssessmentPlayView({
           </section>
         ) : (
           <>
-            {/* 合并后的单一平静顶部指导语、进度条、模式切换与长量表题号快跳区 */}
+            {/* 顶部精简指导语 + 动态计数进度条 + layoutId 模式切换 + 默认折叠的题号快跳 */}
             <section className="ac-play-header" aria-label="作答指导与进度控制">
               {worksheet.instructions ? (
                 <p className="ac-play-instructions">{worksheet.instructions}</p>
@@ -952,62 +1159,94 @@ function AssessmentPlayView({
                   <div className="ac-progress-fill" style={{ width: `${progressPct}%` }} />
                 </div>
                 <span className="ac-progress-meta">
-                  已答 {answeredCount} / {totalCount} 题
+                  已答 <SpringNumberTicker value={answeredCount} /> / {totalCount} 题
                 </span>
-                <div className="ac-mode-switch" role="group" aria-label="切换作答模式">
-                  <button
-                    type="button"
-                    aria-pressed={viewMode === "focus"}
-                    className={`ac-mode-btn${viewMode === "focus" ? " is-active" : ""}`}
-                    onClick={() => setViewMode("focus")}
-                  >
-                    逐题专注
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={viewMode === "all"}
-                    className={`ac-mode-btn${viewMode === "all" ? " is-active" : ""}`}
-                    onClick={() => setViewMode("all")}
-                  >
-                    全部题目
-                  </button>
+                <div className="ac-mode-switch ac-mode-switch--morph" role="group" aria-label="切换作答模式">
+                  {(
+                    [
+                      { id: "focus", label: "逐题专注" },
+                      { id: "all", label: "全部题目" },
+                    ] as const
+                  ).map((mode) => {
+                    const active = viewMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={active}
+                        className={`ac-mode-btn${active ? " is-active" : ""}`}
+                        onClick={() => setViewMode(mode.id)}
+                      >
+                        {active ? (
+                          <motion.span
+                            layoutId="ac-mode-pill"
+                            className="ac-mode-pill-bg"
+                            transition={
+                              reducedMotion
+                                ? { duration: 0 }
+                                : { type: "spring", stiffness: 350, damping: 30 }
+                            }
+                          />
+                        ) : null}
+                        <span className="ac-mode-btn-label">{mode.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {totalCount >= 10 ? (
                 <div className="ac-q-jump-wrap" aria-label="题目快捷跳转">
-                  <div className="ac-q-jump-head">
-                    <span className="ac-q-jump-label">题号快跳</span>
-                    <span className="ac-q-jump-legend">
-                      <span className="ac-q-dot is-current" aria-hidden="true" />
-                      当前
-                      <span className="ac-q-dot is-done" aria-hidden="true" />
-                      已答
-                      <span className="ac-q-dot" aria-hidden="true" />
-                      待答
+                  <button
+                    type="button"
+                    className="ac-q-jump-toggle"
+                    aria-expanded={jumpOpen}
+                    onClick={() => setJumpOpen((prev) => !prev)}
+                  >
+                    <span className="ac-q-jump-label">
+                      题号快跳（当前第 {currentIdx + 1} 题，已答 {answeredCount} / {totalCount}）
                     </span>
-                  </div>
-                  <div className="ac-q-jump-strip">
-                    {questions.map((q, idx) => {
-                      const isAnswered = String(answers[q.id] || "").trim() !== "";
-                      const isCurrent = viewMode === "focus" && currentIdx === idx;
-                      return (
-                        <button
-                          key={q.id}
-                          type="button"
-                          className={`ac-q-jump-btn${isCurrent ? " is-current" : isAnswered ? " is-answered" : ""}`}
-                          aria-label={`第 ${idx + 1} 题，${isAnswered ? "已答" : "未答"}`}
-                          aria-current={isCurrent ? "step" : undefined}
-                          onClick={() => handleJumpToQuestion(idx)}
-                        >
-                          {idx + 1}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    <span className="ac-q-jump-toggle-action">
+                      {jumpOpen ? "收起题号" : "展开全部题号"}
+                    </span>
+                  </button>
+
+                  {jumpOpen ? (
+                    <div className="ac-q-jump-drawer">
+                      <div className="ac-q-jump-legend">
+                        <span className="ac-q-dot is-current" aria-hidden="true" />
+                        当前
+                        <span className="ac-q-dot is-done" aria-hidden="true" />
+                        已答
+                        <span className="ac-q-dot" aria-hidden="true" />
+                        待答
+                      </div>
+                      <div className="ac-q-jump-strip">
+                        {questions.map((q, idx) => {
+                          const isAnswered = String(answers[q.id] || "").trim() !== "";
+                          const isCurrent = viewMode === "focus" && currentIdx === idx;
+                          return (
+                            <button
+                              key={q.id}
+                              type="button"
+                              className={`ac-q-jump-btn${isCurrent ? " is-current" : isAnswered ? " is-answered" : ""}`}
+                              aria-label={`第 ${idx + 1} 题，${isAnswered ? "已答" : "未答"}`}
+                              aria-current={isCurrent ? "step" : undefined}
+                              onClick={() => handleJumpToQuestion(idx)}
+                            >
+                              {idx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </section>
+
+            {/* 测前三句导览与页内 16:9 科普动画（默认收起，不挤占首屏作答） */}
+            {explainer ? <ScaleExplainerPreGuide explainer={explainer} mode="pretest" /> : null}
 
             {/* 学生自助未满 14 周岁监护同意守卫 */}
             {isStudentWorksheet ? (
@@ -1030,52 +1269,69 @@ function AssessmentPlayView({
 
             {/* 题目主体（完整保留原始计分选项文案） */}
             {viewMode === "focus" && currentQuestion ? (
-              <section className="ac-focus-card" aria-label={`第 ${currentIdx + 1} 题`}>
-                <div className="ac-q-meta">
-                  <span className="cp-tabular">第 {currentIdx + 1} 题 / 共 {totalCount} 题</span>
-                  {currentQuestion.required === false ? <span>选填</span> : null}
-                </div>
-                <h2 className="ac-q-prompt">{currentQuestion.prompt}</h2>
-                <QuestionInput
-                  question={currentQuestion}
-                  value={answers[currentQuestion.id] || ""}
-                  onChange={(val, autoNext) => updateAnswer(currentQuestion.id, val, autoNext)}
-                />
-                <div className="ac-focus-nav">
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-outline cp-btn-sm"
-                    disabled={currentIdx === 0}
-                    onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                  >
-                    上一题
-                  </button>
-                  {currentIdx < totalCount - 1 ? (
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.section
+                  key={currentQuestion.id}
+                  className="ac-focus-card"
+                  aria-label={`第 ${currentIdx + 1} 题`}
+                  initial={reducedMotion ? { opacity: 1 } : { opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={reducedMotion ? { opacity: 1 } : { opacity: 0, x: -6 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div className="ac-q-meta">
+                    <span className="cp-tabular">
+                      第 <SpringNumberTicker value={currentIdx + 1} /> 题 / 共 {totalCount} 题
+                    </span>
+                    <span className="ac-q-meta-right">
+                      {currentQuestion.required === false ? <span>选填</span> : null}
+                      {currentQuestion.options && currentQuestion.options.length > 0 && currentQuestion.options.length <= 9 ? (
+                        <span className="ac-kbd-hint">支持数字键 1–{currentQuestion.options.length} 选答</span>
+                      ) : null}
+                    </span>
+                  </div>
+                  <h2 className="ac-q-prompt">{currentQuestion.prompt}</h2>
+                  <QuestionInput
+                    question={currentQuestion}
+                    value={answers[currentQuestion.id] || ""}
+                    onChange={(val, autoNext) => updateAnswer(currentQuestion.id, val, autoNext)}
+                  />
+                  <div className="ac-focus-nav">
                     <button
                       type="button"
-                      className="cp-btn cp-btn-secondary cp-btn-sm"
-                      onClick={() => setCurrentIdx((i) => Math.min(totalCount - 1, i + 1))}
+                      className="cp-btn cp-btn-outline cp-btn-sm"
+                      disabled={currentIdx === 0}
+                      onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
                     >
-                      下一题
+                      上一题
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-primary"
-                      disabled={submitting}
-                      onClick={() => {
-                        void handleSubmit();
-                      }}
-                    >
-                      {submitting
-                        ? "正在生成解读报告…"
-                        : userId
-                          ? "提交并查看解读报告"
-                          : "登录后提交并查看报告"}
-                    </button>
-                  )}
-                </div>
-              </section>
+                    {currentIdx < totalCount - 1 ? (
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-secondary cp-btn-sm"
+                        onClick={() => setCurrentIdx((i) => Math.min(totalCount - 1, i + 1))}
+                      >
+                        下一题
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-primary"
+                        disabled={submitting}
+                        onClick={() => {
+                          void handleSubmit();
+                        }}
+                      >
+                        {submitting
+                          ? "正在生成解读报告…"
+                          : userId
+                            ? "提交并查看解读报告"
+                            : "登录后提交并查看报告"}
+                      </button>
+                    )}
+                  </div>
+                </motion.section>
+              </AnimatePresence>
             ) : (
               <div className="ac-all-list">
                 {questions.map((q, idx) => (
@@ -1101,7 +1357,7 @@ function AssessmentPlayView({
               </p>
             ) : null}
 
-            {/* 底部提交与边界说明 */}
+            {/* 底部边界与提交栏（逐题末题不重复渲染第二个实心主按钮） */}
             <section className="ac-submit-bar">
               <div className="ac-submit-note">
                 <p>草稿自动保存在本机。结果仅用于自我观察与练习参考，不替代医学诊断。</p>
@@ -1109,20 +1365,22 @@ function AssessmentPlayView({
                   <p className="cp-help">未登录可先完整作答，点击提交时登录即可保存并生成专属维度解读报告。</p>
                 ) : null}
               </div>
-              <button
-                type="button"
-                className="cp-btn cp-btn-primary"
-                disabled={submitting}
-                onClick={() => {
-                  void handleSubmit();
-                }}
-              >
-                {submitting
-                  ? "正在生成解读报告…"
-                  : userId
-                    ? "提交并查看解读报告"
-                    : "登录后提交并查看报告"}
-              </button>
+              {showBottomSubmitButton ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary"
+                  disabled={submitting}
+                  onClick={() => {
+                    void handleSubmit();
+                  }}
+                >
+                  {submitting
+                    ? "正在生成解读报告…"
+                    : userId
+                      ? "提交并查看解读报告"
+                      : "登录后提交并查看报告"}
+                </button>
+              ) : null}
             </section>
           </>
         )}
@@ -1457,8 +1715,11 @@ function AssessmentResultView({
   const [history, setHistory] = useState<AssessmentHistoryResponse | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [cardsMap, setCardsMap] = useState<Record<string, TrainingCardItem>>({});
+  const [explainer, setExplainer] = useState<ScaleExplainerItem | null>(null);
+  const [knowledgeMap, setKnowledgeMap] = useState<Record<string, KnowledgeCardItem>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const reportShellRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!userId) {
@@ -1470,11 +1731,13 @@ function AssessmentResultView({
     setLoading(true);
     setError("");
     setHistory(null);
+    setExplainer(null);
     Promise.all([
       getMyAssessmentResult(resultId),
       listTrainingCards().catch(() => ({ items: [] as TrainingCardItem[] })),
+      getContentLibrary().catch(() => null),
     ])
-      .then(([res, cardsRes]) => {
+      .then(([res, cardsRes, libraryRes]) => {
         if (cancelled) return;
         setResult(res);
         const embeddedHistory = (res as AssessmentResultDetail & { history?: AssessmentHistoryResponse }).history;
@@ -1486,6 +1749,12 @@ function AssessmentResultView({
           map[c.id] = c;
         });
         setCardsMap(map);
+
+        const kMap: Record<string, KnowledgeCardItem> = {};
+        (libraryRes?.knowledge_cards || []).forEach((kc) => {
+          if (kc?.id) kMap[kc.id] = kc;
+        });
+        setKnowledgeMap(kMap);
         setLoading(false);
 
         if (res.worksheet_id) {
@@ -1502,6 +1771,19 @@ function AssessmentResultView({
                 setHistoryLoading(false);
               }
             });
+
+          listScaleExplainers(res.worksheet_id)
+            .then((expRes) => {
+              if (cancelled) return;
+              const matched =
+                (expRes.explainers || []).find((e) =>
+                  Array.isArray(e.worksheet_ids) ? e.worksheet_ids.includes(res.worksheet_id) : false,
+                ) ||
+                expRes.explainers?.[0] ||
+                null;
+              setExplainer(matched);
+            })
+            .catch(() => {});
         }
       })
       .catch((err) => {
@@ -1522,6 +1804,17 @@ function AssessmentResultView({
   );
   const recommendedCardIds =
     risk?.allow_recommended_training_cards === false ? [] : result?.recommended_card_ids || [];
+
+  const relatedKnowledgeCards = useMemo<RelatedKnowledgeLink[]>(() => {
+    if (!explainer?.related_cards?.length) return [];
+    return explainer.related_cards
+      .map((cardId) => {
+        const matched = knowledgeMap[cardId];
+        if (!matched?.title) return null;
+        return { id: matched.id, title: matched.title };
+      })
+      .filter((entry): entry is RelatedKnowledgeLink => entry !== null);
+  }, [explainer, knowledgeMap]);
 
   const dimensionLabelMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -1555,7 +1848,9 @@ function AssessmentResultView({
         </AppLink>
       }
     >
-      <div className="ac-result-shell">
+      <div ref={reportShellRef} className="ac-result-shell">
+        {!loading && result && !isHighRisk ? <ArticleReadingRibbon targetRef={reportShellRef} /> : null}
+
         {loading ? (
           <section className="ac-state-box">
             <p>正在生成维度解读…</p>
@@ -1585,7 +1880,10 @@ function AssessmentResultView({
             ) : null}
 
             <section className="ac-result-summary">
-              <h2>整体观察摘要</h2>
+              <div className="ac-starter-title-block">
+                <h2>整体观察摘要</h2>
+                {!isHighRisk ? <InkBrushUnderline tone="celadon" className="ac-starter-brush" /> : null}
+              </div>
               <p className="ac-summary-text">
                 {result.result_summary || "本次自评已保存。下方维度结果仅用于了解近期状态分布，不构成医学诊断。"}
               </p>
@@ -1645,6 +1943,15 @@ function AssessmentResultView({
               currentResultId={result.id}
               dimensionLabelMap={dimensionLabelMap}
             />
+
+            {/* 非高危态：挂接量表科普动画与延伸精读知识卡 */}
+            {!isHighRisk && explainer ? (
+              <ScaleExplainerPreGuide
+                explainer={explainer}
+                mode="result"
+                relatedKnowledgeCards={relatedKnowledgeCards}
+              />
+            ) : null}
 
             {recommendedCardIds.length > 0 ? (
               <section className="ac-result-section" aria-label="为你匹配的练习卡">

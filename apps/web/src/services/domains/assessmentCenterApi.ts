@@ -1,6 +1,51 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// 支持性测评中心 Web 领域客户端：对齐小程序全部 33 份分类量表、在线填写、维度解读与结果回看。
-import { requestDomainJson } from "./httpClient";
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 支持性测评中心 Web 领域客户端：对齐小程序全部 33 份分类量表、在线填写、维度解读、结果回看与 17 支 SA-* 科普动画导览。
+import { buildApiUrl, requestDomainJson } from "./httpClient";
+
+export interface ScaleExplainerPreTestGuide {
+  measures?: string;
+  does_not_measure?: string;
+  how_to_use?: string;
+}
+
+export interface ScaleExplainerVideoTrack {
+  url?: string;
+  playable?: boolean;
+  duration_sec?: number;
+  orientation?: string;
+}
+
+export interface ScaleExplainerItem {
+  id: string;
+  title: string;
+  display_title?: string;
+  scale_code?: string;
+  scale_name?: string;
+  kind?: string;
+  course_id?: string;
+  duration_sec?: number;
+  has_playable_video?: boolean;
+  status?: string;
+  worksheet_ids?: string[];
+  related_cards?: string[];
+  recommended_training_cards?: string[];
+  pre_test_guide?: ScaleExplainerPreTestGuide;
+  video_urls?: {
+    landscape?: string;
+    portrait?: string;
+  };
+  videos?: {
+    landscape_16x9?: ScaleExplainerVideoTrack;
+    portrait_9x16?: ScaleExplainerVideoTrack;
+  };
+}
+
+export interface ScaleExplainersResponse {
+  version?: string;
+  count?: number;
+  boundary_notice?: string;
+  explainers: ScaleExplainerItem[];
+}
 
 export interface AssessmentSummaryItem {
   id: string;
@@ -173,4 +218,25 @@ export async function getMyAssessmentResult(
   return requestDomainJson<AssessmentResultDetail>(
     `/api/assessment-results/${encodeURIComponent(resultId)}`,
   );
+}
+
+export async function listScaleExplainers(
+  worksheetId?: string,
+): Promise<ScaleExplainersResponse> {
+  const qs = worksheetId ? `?worksheet_id=${encodeURIComponent(worksheetId)}` : "";
+  return requestDomainJson<ScaleExplainersResponse>(`/api/content-map/scale-explainers${qs}`, {
+    fallbackOn404: { explainers: [] },
+    fallbackMessage: "量表科普导览暂时未能读取。",
+  });
+}
+
+export function resolveScaleExplainerPlayUrl(explainer?: ScaleExplainerItem | null): string {
+  if (!explainer) return "";
+  const raw =
+    explainer.videos?.landscape_16x9?.url ||
+    explainer.video_urls?.landscape ||
+    "";
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return buildApiUrl(raw);
 }

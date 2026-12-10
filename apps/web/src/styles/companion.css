@@ -17679,7 +17679,570 @@ h2.cp-card-title {
   }
 }
 
+/* ==========================================================================
+   Stage 13 (W13-07): 支持性测评中心 SA-* 科普动画直达 + 测前导览 + 折叠题号快跳 + layoutId 滑轨
+   ========================================================================== */
+
+@media (min-width: 721px) {
+  .ac-aud-tab,
+  .ac-aud-tab.is-active {
+    border-bottom-color: transparent;
+  }
+}
+
+.ac-aud-tab-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--cp-primary);
+}
+
+.ac-scroll-strip-wrap {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ac-scroll-strip-wrap--topics {
+  flex: 1 1 360px;
+}
+
+.ac-toolbar-secondary {
+  align-items: flex-start;
+}
+
+.ac-play-shell {
+  gap: 16px;
+}
+
+.ac-play-header {
+  gap: 10px;
+  padding: 14px 20px;
+}
+
+.ac-play-instructions {
+  padding-bottom: 10px;
+}
+
+.ac-focus-card {
+  padding: 20px 26px;
+  gap: 14px;
+}
+
+.ac-option-list {
+  gap: 8px;
+}
+
+.ac-option-btn {
+  min-height: 44px;
+  padding: 9px 14px;
+}
+
+.ac-special-link.is-explainer {
+  background: var(--cp-warm-bg);
+  border-color: var(--cp-warm-line);
+  color: var(--cp-warm-ink);
+}
+
+.ac-special-link.is-explainer:hover {
+  background: var(--cp-warm-soft);
+  border-color: var(--cp-warm-ink);
+}
+
+/* Flattened Starter Section (zero white-on-white double border) + Optical Tilt Cards */
+.ac-starter--flat {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  gap: 14px;
+}
+
+.ac-starter-title-block {
+  display: inline-grid;
+  gap: 3px;
+  justify-items: start;
+}
+
+.ac-starter-brush {
+  width: 148px;
+  height: 10px;
+}
+
+.ac-starter-card--optical {
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+  border-radius: 16px;
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.2s ease;
+}
+
+.ac-starter-card--optical::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(35, 102, 110, 0.06),
+    transparent 70%
+  );
+  transition: opacity 0.2s ease;
+}
+
+.ac-starter-card--optical:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-surface);
+  box-shadow: 0 12px 24px rgba(23, 60, 67, 0.07);
+}
+
+.ac-starter-card--optical:hover::after {
+  opacity: 1;
+}
+
+.ac-starter-main-link {
+  display: grid;
+  gap: 6px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ac-starter-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  margin-top: auto;
+  border-top: 1px dashed var(--cp-line);
+}
+
+.ac-starter-foot .ac-starter-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 0;
+  text-decoration: none;
+}
+
+.ac-explainer-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--cp-warm-bg);
+  border: 1px solid var(--cp-warm-line);
+  color: var(--cp-warm-ink);
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ac-explainer-pill:hover {
+  background: var(--cp-warm-soft);
+  border-color: var(--cp-warm-ink);
+}
+
+.ac-draft-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--cp-mist);
+  border: 1px solid var(--cp-teal-line);
+  color: var(--cp-primary-deep);
+  font-size: 12px;
+  font-weight: var(--cp-fw-medium);
+}
+
+/* Catalog Rows: decoupled primary link + explainer pill + start CTA */
+.ac-item-main-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ac-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.ac-item-cta-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ac-item-cta-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Play Mode Switcher with layoutId Morph Pill + Collapsible Question Quick-Jump */
+.ac-mode-switch--morph .ac-mode-btn {
+  position: relative;
+  background: transparent;
+}
+
+.ac-mode-switch--morph .ac-mode-btn.is-active {
+  background: transparent;
+  color: var(--cp-on-primary);
+}
+
+.ac-mode-pill-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--cp-primary);
+  z-index: 0;
+}
+
+.ac-mode-btn-label {
+  position: relative;
+  z-index: 1;
+}
+
+.ac-q-jump-toggle {
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ac-q-jump-toggle-action {
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary);
+  white-space: nowrap;
+}
+
+.ac-q-jump-drawer {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.ac-q-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ac-kbd-hint {
+  font-size: 12px;
+  color: var(--cp-muted);
+}
+
+/* Scale Explainer Pre-Test Guide + Click-to-Play 16:9 Rice-Paper Video Stage */
+.ac-preguide {
+  border-radius: 16px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-warm-line);
+  overflow: hidden;
+}
+
+.ac-preguide-toggle {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 18px;
+  border: 0;
+  background: var(--cp-warm-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: inherit;
+  color: var(--cp-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ac-preguide-toggle-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ac-preguide-toggle-main strong {
+  font-size: 14.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.ac-preguide-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-warm-line);
+  color: var(--cp-warm-ink);
+  font-size: 12px;
+  font-weight: var(--cp-fw-semibold);
+  white-space: nowrap;
+}
+
+.ac-preguide-toggle-hint {
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-warm-ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ac-preguide-body {
+  padding: 18px 20px;
+  display: grid;
+  gap: 16px;
+  border-top: 1px solid var(--cp-warm-line);
+}
+
+.ac-preguide-points {
+  display: grid;
+  gap: 10px;
+}
+
+.ac-preguide-point {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cp-paper);
+  border: 1px solid var(--cp-line);
+  display: grid;
+  gap: 4px;
+}
+
+.ac-preguide-point.is-boundary {
+  background: var(--cp-warm-bg);
+  border-color: var(--cp-warm-line);
+}
+
+.ac-preguide-point-label {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+}
+
+.ac-preguide-point.is-boundary .ac-preguide-point-label {
+  color: var(--cp-warm-ink);
+}
+
+.ac-preguide-point p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--cp-ink-soft);
+}
+
+.ac-preguide-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-paper);
+}
+
+.ac-preguide-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: var(--cp-paper);
+}
+
+.ac-preguide-cover {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 42%, var(--cp-surface), var(--cp-mist) 78%);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--cp-ink);
+  font: inherit;
+  transition: background-color 0.16s ease;
+}
+
+.ac-preguide-play-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--cp-primary);
+  color: var(--cp-on-primary);
+  display: inline-grid;
+  place-items: center;
+  font-size: 19px;
+  padding-left: 3px;
+  box-shadow: 0 10px 24px rgba(35, 102, 110, 0.22);
+  transition: transform 0.18s ease;
+}
+
+.ac-preguide-cover:hover .ac-preguide-play-circle {
+  transform: scale(1.06);
+}
+
+.ac-preguide-cover-title {
+  font-family: var(--cp-font-serif);
+  font-size: 16.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+  max-width: 44ch;
+}
+
+.ac-preguide-cover-sub {
+  font-size: 13px;
+  color: var(--cp-muted);
+}
+
+.ac-preguide-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Result Related Knowledge Cards */
+.ac-related-knowledge {
+  display: grid;
+  gap: 8px;
+}
+
+.ac-related-knowledge-list {
+  display: grid;
+  border-top: 1px solid var(--cp-line);
+}
+
+.ac-related-knowledge-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--cp-line);
+  text-decoration: none;
+  color: var(--cp-ink);
+  transition: color 0.15s ease, padding-left 0.15s ease;
+}
+
+.ac-related-knowledge-link:hover {
+  color: var(--cp-primary);
+  padding-left: 6px;
+}
+
+.ac-related-knowledge-link strong {
+  font-size: 15px;
+  font-weight: var(--cp-fw-medium);
+}
+
+.ac-related-knowledge-link span {
+  font-size: 13.5px;
+  color: var(--cp-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .ac-aud-tab-indicator {
+    display: none;
+  }
+
+  .ac-scroll-strip-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 2px;
+    width: 30px;
+    background: linear-gradient(to right, rgba(246, 244, 239, 0), var(--cp-paper) 92%);
+    pointer-events: none;
+  }
+
+  .ac-aud-tabs,
+  .ac-topic-chips {
+    padding-right: 26px;
+  }
+
+  .ac-special-links {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex-shrink: 1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 2px;
+  }
+
+  .ac-special-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ac-aud-tab {
+    min-height: 44px;
+  }
+
+  .ac-kbd-hint {
+    display: none;
+  }
+
+  .ac-item-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .ac-preguide-toggle {
+    padding: 10px 14px;
+  }
+
+  .ac-preguide-body {
+    padding: 14px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ac-starter-card--optical,
+  .ac-preguide-play-circle {
+    transform: none;
+    transition: none;
+  }
+
   .cp-reading-ribbon,
   .cp-topic-release-burst,
   .cp-lib-reading-ribbon-track {
