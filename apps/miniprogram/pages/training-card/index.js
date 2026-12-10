@@ -127,6 +127,11 @@ Page({
     errorConvictionText: "", errorConvictionStripped: false, errorNextStepText: "",
     recentRuleRewrites: [], ruleHistoryOpen: false,
 
+    bedtimeWorryPresets: ws.BEDTIME_WORRY_PRESETS, bedtimeSteadyPresets: ws.BEDTIME_STEADY_PRESETS,
+    bedtimeWorryText: "", bedtimeSteadyText: "", bedtimeDrawerPut: false,
+    userEditedBedtimeWorry: false, userEditedBedtimeSteady: false,
+    bedtimeSlip: ws.buildBedtimeClosureSlip(), recentBedtimeClosures: [], bedtimeHistoryOpen: false,
+
     submittingFeedback: false, instantFeedbackMode: "", crisisGuidance: { title: "", message: "", steps: [] },
     qualityCheck: {}, instantFeedback: {}, feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不构成医学或心理诊断。",
   },
@@ -158,7 +163,7 @@ Page({
     const reasonText = !librarySource && cardIds.length ? storedAssessmentReason(cardIds) : "";
     const rawW = String(options.workshop || "").trim().toLowerCase();
     const mappedW = ws.normalizeWorkshopKey(rawW);
-    const workshop = editLogId ? "experiment" : (["referee", "pie", "experiment", "up", "rule"].includes(mappedW) ? mappedW : "referee");
+    const workshop = editLogId ? "experiment" : (["referee", "pie", "experiment", "up", "rule", "bedtime"].includes(mappedW) ? mappedW : "referee");
     const ruleSubMode = rawW === "error_layers" ? "error" : "guide";
     const stageProfile = pf.getChildStageProfile(options.stage ? pf.saveChildStage(options.stage).id : pf.loadChildStage());
     const stageRulePresets = ws.getRuleWorkshopPresets(stageProfile.id);
@@ -183,6 +188,7 @@ Page({
       rulePresets: stageRulePresets, ruleRigidText: initRigid, ruleDetectedWords: ws.detectRigidWords(initRigid),
       ruleExceptionText: initExc, rulePreviewText: ws.buildFlexibleGuidePreview({ rigidRule: initRigid, exceptionClause: initExc }),
       recentRuleRewrites: ws.formatRecentRuleRewrites(pf.loadRuleRewrites(), 3),
+      recentBedtimeClosures: ws.formatRecentBedtimeClosures(pf.loadBedtimeClosures(), 3),
       pieSnapshots: pf.loadPieSnapshots(), recentExperimentLogs: loadRecentEvidenceLogs(3),
     }, () => {
       if (this._disposed || !isGuided) return;
@@ -200,6 +206,7 @@ Page({
       recentExperimentLogs: loadRecentEvidenceLogs(3),
       recentRefereeRewrites: ws.formatRecentRefereeRewrites(pf.loadRefereeRewrites(), 3),
       recentRuleRewrites: ws.formatRecentRuleRewrites(pf.loadRuleRewrites(), 3),
+      recentBedtimeClosures: ws.formatRecentBedtimeClosures(pf.loadBedtimeClosures(), 3),
     });
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
     if (this.data.perfectionismGuidedMode && isLoggedIn()) this.syncPerfectionismFromCloud();
@@ -249,7 +256,7 @@ Page({
     return pf.buildCloudStatePayload({
       slices: d.nowSlices, desiredSlices: d.easeSlices, easeEdited: d.easeEdited,
       pieSnapshots: pf.loadPieSnapshots(), refereeRewrites: pf.loadRefereeRewrites(), coolDownNotes,
-      ruleRewrites: pf.loadRuleRewrites(),
+      ruleRewrites: pf.loadRuleRewrites(), bedtimeClosures: pf.loadBedtimeClosures(),
       refereeVolume: d.refereeVolume, worryScore: worry, expectedSeverity: worry, expectedDistress: d.expectedDistress,
       afterWorrySet: afterSet, afterRecorded: afterSet, afterWorryScore: afterScore, actualSeverity: afterScore, actualDistress: d.actualDistress,
       coolingTemp: d.activeWorkshop === "up" || coolDownNotes.length ? d.upTemp : undefined,
@@ -287,6 +294,10 @@ Page({
       if (Array.isArray(r.rule_rewrites) && r.rule_rewrites.length) {
         const rules = pf.replaceRuleRewrites([...pf.loadRuleRewrites(), ...r.rule_rewrites]);
         patch.recentRuleRewrites = ws.formatRecentRuleRewrites(rules, 3);
+      }
+      if (Array.isArray(r.bedtime_closures) && r.bedtime_closures.length) {
+        const closures = pf.replaceBedtimeClosures([...pf.loadBedtimeClosures(), ...r.bedtime_closures]);
+        patch.recentBedtimeClosures = ws.formatRecentBedtimeClosures(closures, 3);
       }
       if (r.judge_scales && typeof r.judge_scales.volume === "number") {
         const vol = Math.max(0, Math.min(10, Math.round(r.judge_scales.volume)));
@@ -453,7 +464,8 @@ Page({
     if (this.data.activeWorkshop === "pie") { this.pieCanvasNode = null; this.pieCanvasCtx = null; this.pieCanvasRect = null; }
     this.setData({
       activeWorkshop: workshop, ruleSubMode: nextSub, workshopRelatedCards: this.data.perfectionismGuidedMode ? ws.getWorkshopRelatedCards(workshop) : [],
-      guideStripExpanded: false, groundingCompletedNotice: false, currentGuide: pf.WORKSHOP_GUIDES[workshop] || pf.WORKSHOP_GUIDES.referee,
+      guideStripExpanded: false, groundingCompletedNotice: false, breathLeft: 30, breathPhaseKind: "", breathPhaseText: "准备开始",
+      currentGuide: pf.WORKSHOP_GUIDES[workshop] || pf.WORKSHOP_GUIDES.referee,
       currentGuideVideoUrl: "", submittingFeedback: false, instantFeedbackMode: "", qualityCheck: {}, instantFeedback: {},
     }, () => {
       if (this._disposed) return;
@@ -834,6 +846,24 @@ Page({
   onErrorNextStepInput(e) { this.setData({ errorNextStepText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
   toggleRuleHistory() { this.setData({ ruleHistoryOpen: !this.data.ruleHistoryOpen }); },
 
+  /* ---------- 微练 6：睡前合上今天 ---------- */
+  updateBedtimeState(patch = {}) {
+    const worryText = patch.bedtimeWorryText !== undefined ? patch.bedtimeWorryText : this.data.bedtimeWorryText;
+    const steadyThing = patch.bedtimeSteadyText !== undefined ? patch.bedtimeSteadyText : this.data.bedtimeSteadyText;
+    const drawerPut = patch.bedtimeDrawerPut !== undefined ? patch.bedtimeDrawerPut : this.data.bedtimeDrawerPut;
+    this.setData({ ...patch, bedtimeSlip: ws.buildBedtimeClosureSlip({ worryText, steadyThing, drawerPut }) });
+  },
+  pickBedtimeWorry(e) { const t = String(e.currentTarget.dataset.text || "").trim(); if (t) this.updateBedtimeState({ bedtimeWorryText: t, userEditedBedtimeWorry: false, instantFeedbackMode: "" }); },
+  onBedtimeWorryInput(e) { const v = e.detail.value; this.updateBedtimeState({ bedtimeWorryText: v, userEditedBedtimeWorry: Boolean(String(v || "").trim()), ...(String(v || "").trim() ? {} : { bedtimeDrawerPut: false }), ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  toggleBedtimeDrawer() {
+    if (!this.data.bedtimeDrawerPut && !String(this.data.bedtimeWorryText || "").trim()) { toastNone("请先选或写一件今晚打转的小事"); return; }
+    vibrateLight();
+    this.updateBedtimeState({ bedtimeDrawerPut: !this.data.bedtimeDrawerPut });
+  },
+  pickBedtimeSteady(e) { const t = String(e.currentTarget.dataset.text || "").trim(); if (t) this.updateBedtimeState({ bedtimeSteadyText: t, userEditedBedtimeSteady: false, instantFeedbackMode: "" }); },
+  onBedtimeSteadyInput(e) { const v = e.detail.value; this.updateBedtimeState({ bedtimeSteadyText: v, userEditedBedtimeSteady: Boolean(String(v || "").trim()), ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  toggleBedtimeHistory() { this.setData({ bedtimeHistoryOpen: !this.data.bedtimeHistoryOpen }); },
+
   /* ---------- 提交与即时反馈 ---------- */
   dismissQualityPrompt() { this.setData({ instantFeedbackMode: "" }); },
   submitForcePractice() { this.completePerfectionismPractice(true); },
@@ -872,6 +902,12 @@ Page({
           this.setData({ recentRuleRewrites: ws.formatRecentRuleRewrites(saved, 3) });
           return true;
         }
+        if (spec.workshop === "bedtime") {
+          const saved = pf.saveBedtimeClosure(effects.bedtimeClosure);
+          pf.appendPracticeLog(effects.practiceLog);
+          this.setData({ recentBedtimeClosures: ws.formatRecentBedtimeClosures(saved, 3) });
+          return true;
+        }
         pf.saveCoolDownNote(effects.coolDownNote);
         pf.appendPracticeLog(effects.practiceLog);
         return true;
@@ -887,7 +923,7 @@ Page({
     const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     const payload = this.buildWorkshopSubmissionPayload();
     if (!payload) {
-      toastNone(workshop === "rule" ? (this.data.ruleSubMode === "error" ? "请先写下客观发生的小事" : "请先写下或点选一条死规条") : "请先写一件安全低后果小事");
+      toastNone(workshop === "rule" ? (this.data.ruleSubMode === "error" ? "请先写下客观发生的小事" : "请先写下或点选一条死规条") : (workshop === "bedtime" ? "请先选或写一件今晚小事或做稳的事" : "请先写一件安全低后果小事"));
       return;
     }
     this.setData({ submittingFeedback: true });

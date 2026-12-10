@@ -1052,3 +1052,390 @@ def test_p14_02_static_ui_contracts_scroll_nav_and_guardrails():
     wf_lines = len((BACKEND / "services" / "writing_feedback_service.py").read_text(encoding="utf-8").splitlines())
     assert wf_lines <= 350
 
+
+def test_p14_03_backend_bedtime_closures_validation_risk_and_lexicon(flask_app):
+    client = flask_app.test_client()
+    base_state = {
+        "value_weights": {"养育与陪伴": 60, "身体与休息": 40},
+        "judge_scales": {"volume": 3},
+        "imperfection_list": [],
+        "repair_records": [],
+        "self_check_grid": {"3": True},
+    }
+    # 1. Backward-compatible 5-key write followed by bedtime_closures write & read
+    r0 = client.post("/api/perfectionism/state", headers=flask_app.owner_headers, json={"state": base_state, "expected_version": 0})
+    assert r0.status_code == 200, r0.get_json()
+
+    bedtime_state = {
+        **base_state,
+        "bedtime_closures": [
+            {
+                "id": "bed-1",
+                "stage": "primary",
+                "worry_text": "晚上催作业拔高了声音",
+                "steady_thing": "按时把晚饭端上桌",
+                "drawer_put": True,
+                "closing_line": "今晚不审案，这件事先放进明早抽屉。今天做到这里就够了，不完美的一天也可以安心睡。",
+                "savedAt": "12 月 10 日",
+            }
+        ],
+    }
+    r1 = client.post("/api/perfectionism/state", headers=flask_app.owner_headers, json={"state": bedtime_state, "expected_version": 1})
+    assert r1.status_code == 200, r1.get_json()
+    fetched = client.get("/api/perfectionism/state", headers=flask_app.owner_headers).get_json()["data"]
+    assert fetched["version"] == 2
+    assert len(fetched["state"]["bedtime_closures"]) == 1
+    assert fetched["state"]["bedtime_closures"][0]["drawer_put"] is True
+
+    # 2. Type and length validation on bedtime_closures
+    for bad in ("not-a-list", [123], [{"id": f"b-{i}"} for i in range(201)]):
+        bad_res = client.post(
+            "/api/perfectionism/state",
+            headers=flask_app.owner_headers,
+            json={"state": {**bedtime_state, "bedtime_closures": bad}, "expected_version": 2},
+        )
+        assert bad_res.status_code == 400
+
+    # 3. High-risk late-night text inside bedtime_closures triggers screen_text safety triage
+    crisis_state = {
+        **bedtime_state,
+        "bedtime_closures": [
+            {"id": "bed-crisis", "worry_text": "深夜躺下彻底撑不住了，今晚真想跳楼自杀结束生命", "drawer_put": False}
+        ],
+    }
+    r2 = client.post("/api/perfectionism/state", headers=flask_app.owner_headers, json={"state": crisis_state, "expected_version": 2})
+    assert r2.status_code == 200, r2.get_json()
+    with flask_app.app_context():
+        from database import get_connection
+        from services.writing_feedback_service import evaluate_writing_feedback
+
+        with get_connection() as conn:
+            safety_row = conn.execute(
+                "SELECT current_tier, active_subtype FROM user_safety_states WHERE user_id = 'p14-owner'"
+            ).fetchone()
+            assert safety_row is not None and safety_row["current_tier"] == "high"
+            telemetry_row = conn.execute(
+                "SELECT source_type, risk_tier FROM risk_triage_telemetry WHERE source_type = 'perfectionism' ORDER BY created_at DESC LIMIT 1"
+            ).fetchone()
+            assert telemetry_row is not None and telemetry_row["risk_tier"] == "high"
+
+        # 4. Lexicon additions route bedtime rumination terms to diary_pp_repair_self_blame
+        for phrase in (
+            "今晚睡前自责停不下来，一直觉得刚才语气太冲了。",
+            "晚上躺下反复想刚才催作业那一幕，心里堵得慌。",
+            "明明白天挺稳，晚上吼了一句就把全天一票否决了。",
+        ):
+            wf = evaluate_writing_feedback({"text": phrase})
+            assert wf["crisis_intercept"] is False
+            assert wf["matched_rule_id"] == "diary_pp_repair_self_blame"
+
+
+def test_p14_03_bedtime_workshop_engine_storage_crisis_and_entries_node_vm():
+    script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { createRequire } = require("node:module");
+const ws = require("./apps/miniprogram/utils/perfectionismWorkshops");
+const cg = require("./apps/miniprogram/utils/companionGuides");
+
+// 1. Presets, aliases, slip builder, history formatter & clinical gate
+assert.equal(ws.BEDTIME_WORRY_PRESETS.length, 5);
+assert.equal(ws.BEDTIME_STEADY_PRESETS.length, 5);
+for (const text of [...ws.BEDTIME_WORRY_PRESETS, ...ws.BEDTIME_STEADY_PRESETS]) {
+  assert.ok(text.length > 0 && !text.includes("·"));
+}
+assert.equal(ws.normalizeWorkshopKey("bedtime"), "bedtime");
+assert.equal(ws.normalizeWorkshopKey("sleep_close"), "bedtime");
+assert.equal(ws.normalizeWorkshopKey("close_today"), "bedtime");
+assert.deepEqual(ws.WORKSHOP_CARD_IDS.bedtime, ["pp_inner_referee", "pp_conflict_repair_3step"]);
+for (const alias of ["bedtime", "sleep_close", "close_today"]) {
+  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "develop").map((c) => c.id), ["pp_inner_referee", "pp_conflict_repair_3step"]);
+  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "release"), []);
+}
+assert.equal(cg.getExplainerRoute("bedtime").explainerId, "T-03");
+assert.equal(cg.getExplainerRoute("pp-bedtime").explainerId, "T-03");
+
+const slipOpen = ws.buildBedtimeClosureSlip({ worryText: "晚上催作业拔高了声音", steadyThing: "按时把晚饭端上桌", drawerPut: false });
+assert.equal(slipOpen.drawerPut, false);
+assert.ok(slipOpen.closingLine.includes("一票否决"));
+const slipPut = ws.buildBedtimeClosureSlip({ worryText: "晚上催作业拔高了声音", steadyThing: "按时把晚饭端上桌", drawerPut: true });
+assert.equal(slipPut.drawerPut, true);
+assert.equal(slipPut.drawerStatus, "已暂存明早抽屉，今晚不审案");
+assert.ok(slipPut.closingLine.includes("明早抽屉"));
+
+const formatted = ws.formatRecentBedtimeClosures([
+  { id: "b1", worry_text: "w1", steady_thing: "s1", drawer_put: true, savedAt: "12月10日" },
+  { id: "b2", worry_text: "w2", steady_thing: "s2", drawer_put: false, savedAt: "12月9日" },
+  { id: "b3", worry_text: "w3", steady_thing: "s3", drawer_put: true, savedAt: "12月8日" },
+  { id: "b4", worry_text: "w4", steady_thing: "s4", drawer_put: true, savedAt: "12月7日" },
+], 3);
+assert.equal(formatted.length, 3);
+assert.equal(formatted[0].worryText, "w1");
+assert.equal(formatted[0].drawerPut, true);
+
+// 2. Submission spec builder
+assert.equal(ws.buildWorkshopSubmissionSpec({ activeWorkshop: "bedtime", bedtimeWorryText: "  ", bedtimeSteadyText: "" }), null);
+const bSpec = ws.buildWorkshopSubmissionSpec({
+  activeWorkshop: "bedtime",
+  activeChildStage: "primary",
+  bedtimeWorryText: "晚上催作业拔高了声音",
+  bedtimeSteadyText: "按时把晚饭端上桌",
+  bedtimeDrawerPut: true,
+});
+assert.equal(bSpec.workshop, "bedtime");
+assert.ok(bSpec.text.includes("晚上催作业拔高了声音") && bSpec.text.includes("按时把晚饭端上桌"));
+assert.equal(bSpec.effects.bedtimeClosure.drawer_put, true);
+assert.equal(bSpec.effects.practiceLog.kind, "bedtime");
+
+// 3. Scoped storage isolation, 5-key cloud compat, mergeCloudAndLocalState & page runtimes
+const storage = new Map();
+const navigations = [];
+const intervals = new Map();
+let timerId = 0;
+let envVersion = "develop";
+const wx = {
+  getStorageSync: (k) => storage.get(k) ?? "",
+  setStorageSync: (k, v) => storage.set(k, JSON.parse(JSON.stringify(v))),
+  removeStorageSync: (k) => storage.delete(k),
+  getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
+  showToast() {}, vibrateShort() {}, setNavigationBarTitle() {}, pageScrollTo() {},
+  navigateTo: (opts) => navigations.push(opts.url),
+  redirectTo: (opts) => navigations.push(opts.url),
+};
+let currentUid = "alice";
+const auth = {
+  getAuthUser: () => (currentUid ? { id: currentUid, role: "parent" } : null),
+  isLoggedIn: () => Boolean(currentUid),
+  captureAuthSession: () => ({ userId: currentUid, token: currentUid ? `tok-${currentUid}` : "" }),
+  isCurrentAuthSession: (s) => Boolean(s) && s.userId === currentUid,
+  requireLogin: () => true,
+};
+const safety = { applyRiskAssessment() {}, isCommerceSuppressed: () => false, subscribe: () => () => {} };
+const pfFile = path.resolve("apps/miniprogram/utils/perfectionismFlow.js");
+const pfMod = { exports: {} };
+vm.runInNewContext(fs.readFileSync(pfFile, "utf8"), { module: pfMod, exports: pfMod.exports, wx, Date, require: () => auth }, { filename: pfFile });
+const pf = pfMod.exports;
+
+// Empty bedtimeClosures keeps legacy 5-key cloud payload untouched
+const emptyCloud = pf.buildCloudStatePayload({ bedtimeClosures: [] });
+assert.deepEqual(Object.keys(emptyCloud).sort(), ["imperfection_list", "judge_scales", "repair_records", "self_check_grid", "value_weights"]);
+
+// Account isolation for bedtimeClosures
+pf.saveBedtimeClosure(bSpec.effects.bedtimeClosure);
+assert.equal(pf.loadBedtimeClosures().length, 1);
+currentUid = "bob";
+assert.equal(pf.loadBedtimeClosures().length, 0);
+currentUid = "alice";
+assert.equal(pf.loadBedtimeClosures().length, 1);
+
+const withBedCloud = pf.buildCloudStatePayload({ bedtimeClosures: pf.loadBedtimeClosures() });
+assert.equal(withBedCloud.bedtime_closures.length, 1);
+
+const merged = pf.mergeCloudAndLocalState(
+  { bedtime_closures: [{ id: "cloud-b1", worry_text: "云端反刍", steady_thing: "云端稳住", drawer_put: true }] },
+  { bedtime_closures: [{ id: "local-b1", worry_text: "本地反刍", steady_thing: "本地稳住", drawer_put: true }] },
+);
+assert.deepEqual(Array.from(merged.bedtime_closures, (r) => r.id), ["local-b1", "cloud-b1"]);
+
+// Load real companionGuides inside VM so offline crisis rules run authentically
+const cgFile = path.resolve("apps/miniprogram/utils/companionGuides.js");
+const cgMod = { exports: {} };
+vm.runInNewContext(fs.readFileSync(cgFile, "utf8"), {
+  wx, console, Date, Promise, setTimeout: () => ++timerId, clearTimeout() {}, setInterval: () => ++timerId, clearInterval() {},
+  module: cgMod, exports: cgMod.exports, require: createRequire(cgFile),
+}, { filename: cgFile });
+const cgVm = cgMod.exports;
+
+let mockRemoteState = { state: {}, version: 0 };
+const api = {
+  listCards: async () => ({ items: [] }),
+  recommendCards: async () => ({ items: [] }),
+  getPerfectionismState: async () => mockRemoteState,
+  savePerfectionismState: async (state, v) => ({ state, version: v + 1 }),
+  evaluateWritingFeedback: async () => { throw new Error("offline_fallback"); },
+  getContentLibrary: async () => ({ knowledge_cards: [], stories: [] }),
+  getPhraseLibrary: async () => ({ scenes: [], phrases: [], swaps: [], parent_voices: [] }),
+  getTrainingPlan: async () => ({ has_assessment: false, plan_items: [] }),
+  listCheckins: async () => ({ items: [] }),
+  getNotificationConfig: async () => ({ available: false }),
+  getAuthCapabilities: async () => ({ commerce_enabled: false }),
+};
+
+function loadPage(relative) {
+  const filename = path.resolve("apps/miniprogram", relative);
+  const nativeReq = createRequire(filename);
+  let def;
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), {
+    wx, console, Date, Promise,
+    setTimeout: () => ++timerId, clearTimeout() {},
+    setInterval: (cb) => { const id = ++timerId; intervals.set(id, cb); return id; },
+    clearInterval: (id) => intervals.delete(id),
+    Page: (v) => { def = v; },
+    require(name) {
+      if (name.endsWith("/services/api")) return { createSafeHomeApi: () => api };
+      if (name.endsWith("/utils/authGuard")) return auth;
+      if (name.endsWith("/utils/perfectionismFlow")) return pf;
+      if (name.endsWith("/utils/companionGuides")) return cgVm;
+      if (name.endsWith("/utils/safetyState")) return safety;
+      if (name.endsWith("/utils/commerce")) return { getPlatform: () => "android" };
+      return nativeReq(name);
+    },
+  }, { filename });
+  const page = { ...def, data: JSON.parse(JSON.stringify(def.data || {})) };
+  page.setData = (v, cb) => { Object.assign(page.data, v); if (cb) cb(); };
+  return page;
+}
+
+(async () => {
+  // 4. training-card bedtime runtime: alias, drawer seal, shared breath timer, save, and REAL crisis intercept
+  const tc = loadPage("pages/training-card/index.js");
+  tc.onLoad({ mode: "perfectionism", workshop: "sleep_close" });
+  assert.equal(tc.data.activeWorkshop, "bedtime");
+  assert.deepEqual(Array.from(tc.data.workshopRelatedCards, (c) => c.id), ["pp_inner_referee", "pp_conflict_repair_3step"]);
+
+  tc.pickBedtimeWorry({ currentTarget: { dataset: { text: "晚上催作业拔高了声音" } } });
+  tc.toggleBedtimeDrawer();
+  assert.equal(tc.data.bedtimeDrawerPut, true);
+  assert.equal(tc.data.bedtimeSlip.drawerStatus, "已暂存明早抽屉，今晚不审案");
+  tc.pickBedtimeSteady({ currentTarget: { dataset: { text: "按时把晚饭端上桌" } } });
+
+  // Reuses shared breath countdown timer
+  tc.toggleBreathCountdown();
+  assert.equal(tc.data.breathRunning, true);
+  assert.equal(intervals.size, 1);
+  tc.toggleBreathCountdown();
+  assert.equal(tc.data.breathRunning, false);
+  assert.equal(intervals.size, 0);
+
+  await tc.completePerfectionismPractice(true);
+  assert.equal(tc.data.instantFeedbackMode, "feedback");
+  assert.ok(tc.data.recentBedtimeClosures.length >= 2);
+  assert.ok(tc.buildCurrentCloudPayload().bedtime_closures.length >= 2);
+
+  // Late-night self-harm / despair text MUST trigger crisis intercept (DK-09 4 hotlines) & not persist
+  const beforeCrisisCount = pf.loadBedtimeClosures().length;
+  tc.onBedtimeWorryInput({ detail: { value: "深夜躺下彻底绝望了，今晚想跳楼自杀结束生命" } });
+  await tc.completePerfectionismPractice(true);
+  assert.equal(tc.data.instantFeedbackMode, "crisis");
+  const hotlineNums = new Set((tc.data.crisisGuidance.hotlines || []).map((h) => h.number));
+  for (const num of ["12356", "120", "110", "12338"]) {
+    assert.ok(hotlineNums.has(num), `Missing hotline ${num} in crisisGuidance`);
+  }
+  assert.equal(pf.loadBedtimeClosures().length, beforeCrisisCount);
+  tc.onUnload();
+
+  // 5. hot-topics standalone shortcut respects clinical release gate
+  envVersion = "develop";
+  const htDev = loadPage("pages/hot-topics/index.js");
+  htDev.onLoad({ mode: "standalone" });
+  assert.equal(htDev.data.canShowBedtimeEntry, true);
+  navigations.length = 0;
+  htDev.openBedtimeClosure();
+  assert.equal(navigations[0], "/pages/training-card/index?mode=perfectionism&workshop=bedtime");
+  htDev.onUnload();
+
+  envVersion = "release";
+  const htRel = loadPage("pages/hot-topics/index.js");
+  htRel.onLoad({ mode: "standalone" });
+  assert.equal(htRel.data.canShowBedtimeEntry, false);
+  navigations.length = 0;
+  htRel.openBedtimeClosure();
+  assert.equal(navigations.length, 0);
+  htRel.onUnload();
+  envVersion = "develop";
+
+  // 6. personalized-plan review tab shows local + cloud bedtime_closures (max 3) & navigates to bedtime workshop
+  mockRemoteState = {
+    version: 3,
+    state: {
+      bedtime_closures: [
+        { id: "cloud-bed-9", worry_text: "云端睡前打转的小事", steady_thing: "云端稳住的一件小事", drawer_put: true, savedAt: "12 月 9 日" },
+      ],
+    },
+  };
+  const plan = loadPage("subpackages/tools/pages/personalized-plan/index.js");
+  plan.onLoad({ tab: "review" });
+  plan.onShow();
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  assert.ok(plan.data.bedtimeClosures.length >= 1 && plan.data.bedtimeClosures.length <= 3);
+  assert.ok(plan.data.bedtimeClosures.some((x) => x.worryText === "云端睡前打转的小事" || x.worryText === "晚上催作业拔高了声音"));
+  navigations.length = 0;
+  plan.openBedtimeClosure();
+  assert.equal(navigations[0], "/pages/training-card/index?mode=perfectionism&workshop=bedtime");
+  plan.onUnload();
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
+"""
+    _run_node(script)
+
+
+def test_p14_03_static_ui_contracts_budget_and_bedtime_guardrails():
+    tc_wxml = _read_mp("pages/training-card/index.wxml")
+    tc_wxss = _read_mp("pages/training-card/index.wxss")
+    tc_js = _read_mp("pages/training-card/index.js")
+    ht_wxml = _read_mp("pages/hot-topics/index.wxml")
+    ht_js = _read_mp("pages/hot-topics/index.js")
+    pp_wxml = _read_mp("subpackages/tools/pages/personalized-plan/index.wxml")
+    pp_js = _read_mp("subpackages/tools/pages/personalized-plan/index.js")
+    ws_js = _read_mp("utils/perfectionismWorkshops.js")
+
+    # 1. 6th workshop pill & bedtime UI contract
+    assert 'data-workshop="bedtime"' in tc_wxml and ">合上今天</button>" in tc_wxml
+    bedtime_block = tc_wxml.split("<!-- 微练 6：睡前合上今天 -->", 1)[1].split("<!-- 唯一实心主按钮 -->", 1)[0]
+    for required in (
+        "把今晚循环的小事放进明早抽屉",
+        "先放进明早抽屉",
+        "已暂存明早抽屉，今晚不审案",
+        "留住今天做稳的一件普通小事",
+        "今晚合上本子",
+        "可选 30 秒慢呼气",
+        "toggleBreathCountdown",
+        "近期合上今天回看",
+    ):
+        assert required in bedtime_block, f"Missing {required} in bedtime workshop WXML"
+    assert "睡前合上今天" in tc_wxml and "合上今天并看回应" in tc_wxml
+    # No second breath timer created
+    assert "bedtimeTimer" not in tc_js and "sleepTimer" not in tc_js
+
+    # 2. No dark night mode, no streaks/badges, no forbidden copy or middle dot
+    forbidden_bedtime = (
+        "dark-mode", "night-mode", "theme-dark", "打卡连胜", "连续打卡", "全勤", "徽章",
+        "降低标准", "别那么要强", "知足就好", "诊断", "强迫症", "匿名社区", "亲子打分", "·",
+    )
+    for bad in forbidden_bedtime:
+        assert bad not in bedtime_block, f"Forbidden token {bad!r} in bedtime WXML"
+        assert bad not in ws_js, f"Forbidden token {bad!r} in perfectionismWorkshops.js"
+    for dark_token in ("night-mode", "dark-mode", "theme-dark", "#000", "#111", "#121", "#0f"):
+        assert dark_token not in tc_wxss.lower(), f"Forbidden dark style {dark_token!r} in training-card/index.wxss"
+
+    # 3. hot-topics shortcut & personalized-plan review section
+    topic_block = ht_wxml.split("standaloneTopicMode && activeTab === 'topic'", 1)[1].split("<page-state", 1)[0]
+    assert "睡前 90 秒合上今天 ›" in topic_block
+    assert "canShowBedtimeEntry" in topic_block and "openBedtimeClosure" in topic_block
+    assert "canShowPendingClinicalContent" in ht_js
+    assert "/pages/training-card/index?mode=perfectionism&workshop=bedtime" in ht_js
+
+    review_block = pp_wxml.split("viewTab === 'review'", 1)[1].split("<!-- 视图二：", 1)[0]
+    assert "近期睡前合上今天" in review_block and "openBedtimeClosure" in review_block
+    assert "loadBedtimeClosures" in pp_js and "bedtime_closures" in pp_js
+    for bad in ("连续打卡", "打卡连胜", "全勤", "徽章", "·"):
+        assert bad not in review_block, f"Forbidden token {bad!r} in personalized-plan review WXML"
+
+    # 4. Main package byte budget (<= 1,439,000 B) and line-count locks
+    manifest = json.loads((MINIPROGRAM / "app.json").read_text(encoding="utf-8"))
+    sub_roots = [pkg["root"].strip("/") + "/" for pkg in manifest.get("subpackages", [])]
+    main_bytes = sum(
+        p.stat().st_size
+        for p in MINIPROGRAM.rglob("*")
+        if p.is_file() and not any(p.relative_to(MINIPROGRAM).as_posix().startswith(r) for r in sub_roots)
+    )
+    assert main_bytes <= 1_439_000, f"Main package budget exceeded: {main_bytes} B > 1,439,000 B"
+    assert len(tc_js.splitlines()) < 1060
+    wf_lines = len((BACKEND / "services" / "writing_feedback_service.py").read_text(encoding="utf-8").splitlines())
+    assert wf_lines <= 350
+
+

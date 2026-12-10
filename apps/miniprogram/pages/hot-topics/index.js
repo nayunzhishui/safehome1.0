@@ -5,6 +5,7 @@ const { getUiThemeClass } = require("../../utils/uiTheme");
 const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
 const {
   FEATURED_CARDS_FALLBACK,
+  canShowPendingClinicalContent,
   loadTonightPhrases,
   saveTonightPhrase,
   replaceTonightPhrases,
@@ -308,6 +309,7 @@ Page({
     topicFeaturedCards: FEATURED_CARDS_FALLBACK,
     topicCardCount: 12,
     topicSceneName: "养育完美主义",
+    canShowBedtimeEntry: false,
     // 64 张知识卡画册 + 收藏 / 已读 / 搜索 / 连读
     cards: [],
     clusterTabs: buildClusterTabs(),
@@ -402,6 +404,7 @@ Page({
     this.setData({
       uiThemeClass: getUiThemeClass(),
       standaloneTopicMode,
+      canShowBedtimeEntry: Boolean(canShowPendingClinicalContent().allowed),
       topicCardReturnTarget: "topic",
       activeTab,
       requestedId,
@@ -443,6 +446,7 @@ Page({
     const readerNav = computeReaderNavState(visibleCards, this.data.selectedCard, savedMap);
     this.setData({
       uiThemeClass: getUiThemeClass(),
+      canShowBedtimeEntry: Boolean(canShowPendingClinicalContent().allowed),
       customWorkshopOpen: false,
       customRawPhrase: "",
       customBetterPhrase: "",
@@ -1374,6 +1378,11 @@ Page({
 
   openPerfectionismWorkshop() {
     navigateSafe("/pages/training-card/index?mode=perfectionism");
+  },
+
+  openBedtimeClosure() {
+    if (!canShowPendingClinicalContent().allowed) return;
+    navigateSafe("/pages/training-card/index?mode=perfectionism&workshop=bedtime");
   },
 
   openPerfectionismReview() {

@@ -8,8 +8,10 @@ const {
   loadPracticeLogs,
   filterExperimentLogs,
   resolveRecurringQuote,
+  loadBedtimeClosures,
+  replaceBedtimeClosures,
 } = require("../../../../utils/perfectionismFlow");
-const { formatExperimentEvidenceRow } = require("../../../../utils/perfectionismWorkshops");
+const { formatExperimentEvidenceRow, formatRecentBedtimeClosures } = require("../../../../utils/perfectionismWorkshops");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
@@ -222,6 +224,7 @@ Page({
     twoWeekRange: formatTwoWeekRange(new Date()),
     practiceLogs: [],
     evidenceLogs: [],
+    bedtimeClosures: [],
     showQuoteBlock: false,
     isExampleQuote: false,
     recurringQuote: resolveRecurringQuote(),
@@ -328,11 +331,13 @@ Page({
     const suppressed = safetyState.isCommerceSuppressed();
     const logs = loadPracticeLogs();
     const evidenceLogs = filterExperimentLogs(logs, 10).map(formatExperimentEvidenceRow);
+    const bedtimeClosures = formatRecentBedtimeClosures(loadBedtimeClosures(), 3);
     const quoteState = buildQuoteState(logs);
     const basePatch = {
       twoWeekRange: formatTwoWeekRange(new Date()),
       practiceLogs: logs,
       evidenceLogs,
+      bedtimeClosures,
       showQuoteBlock: quoteState.showQuoteBlock,
       isExampleQuote: quoteState.isExampleQuote,
       recurringQuote: quoteState.quote,
@@ -428,10 +433,16 @@ Page({
         this._cloudVersion = Number(res && res.version) || 0;
         const parsed = parseWeeklyPlanAnchors(remoteState.weekly_plan_anchors);
         writeLocalAnchors(authUser.id, parsed);
+        let bedtimeClosures = this.data.bedtimeClosures;
+        if (Array.isArray(remoteState.bedtime_closures) && remoteState.bedtime_closures.length) {
+          const mergedClosures = replaceBedtimeClosures([...loadBedtimeClosures(), ...remoteState.bedtime_closures]);
+          bedtimeClosures = formatRecentBedtimeClosures(mergedClosures, 3);
+        }
         this.setData({
           planAnchors: parsed,
           weekSlots: buildSlotViews(parsed.selectedCardIds, this._cardTitleMap),
           anchorsSyncLabel: "网页与小程序互通",
+          bedtimeClosures,
         });
       })
       .catch(() => {
@@ -605,10 +616,16 @@ Page({
       referee: "referee",
       repair: "up",
       cooldown: "up",
+      rule: "rule",
+      bedtime: "bedtime",
     };
     const workshop = workshopMap[kind] || "referee";
     const extra = kind === "experiment" && itemId ? `&editLogId=${encodeURIComponent(itemId)}` : "";
     navigateSafe(`/pages/training-card/index?mode=perfectionism&workshop=${encodeURIComponent(workshop)}${extra}`);
+  },
+
+  openBedtimeClosure() {
+    navigateSafe("/pages/training-card/index?mode=perfectionism&workshop=bedtime");
   },
 
   openEvidenceLog(event) {

@@ -13,7 +13,7 @@
 <text wx:if="{{cloudSyncNote}}" class="pp-sync-note">{{cloudSyncNote}}</text>
 </view>
 <view class="pp-practice-header__title-row">
-<text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? (guidedTitle || '内在裁判调音台') : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : activeWorkshop === 'rule' ? '规则松动与分层' : '先降温，再对自己说'}}</text>
+<text class="p3-serif-title pp-practice-header__title" role="heading" aria-level="1">{{activeWorkshop === 'referee' ? (guidedTitle || '内在裁判调音台') : activeWorkshop === 'pie' ? '自我价值饼图' : activeWorkshop === 'experiment' ? '微瑕小实验' : activeWorkshop === 'rule' ? '规则松动与分层' : activeWorkshop === 'bedtime' ? '睡前合上今天' : '先降温，再对自己说'}}</text>
 <button class="pp-stage-capsule" aria-expanded="{{stageDrawerOpen}}" aria-label="切换孩子学段，当前为{{activeStageProfile.shortLabel}}" bindtap="openStageDrawer">
 <text class="pp-stage-capsule__text">学段：{{activeStageProfile.shortLabel}}</text>
 <p3-icon name="chevron-down" size="20" tone="muted" />
@@ -28,6 +28,7 @@
 <button class="pp-workshop-tab {{activeWorkshop === 'experiment' ? 'pp-workshop-tab--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'experiment'}}" data-workshop="experiment" bindtap="switchWorkshop">实验</button>
 <button class="pp-workshop-tab {{activeWorkshop === 'up' ? 'pp-workshop-tab--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'up'}}" data-workshop="up" bindtap="switchWorkshop">降温</button>
 <button class="pp-workshop-tab {{activeWorkshop === 'rule' ? 'pp-workshop-tab--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'rule'}}" data-workshop="rule" bindtap="switchWorkshop">规则松动</button>
+<button class="pp-workshop-tab {{activeWorkshop === 'bedtime' ? 'pp-workshop-tab--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'bedtime'}}" data-workshop="bedtime" bindtap="switchWorkshop">合上今天</button>
 </view>
 </scroll-view>
 <button class="pp-tool-bridge" bindtap="openPhraseFlipTool">
@@ -462,10 +463,61 @@ bindtap="togglePieEditor"
 </view>
 <view wx:if="{{ruleSubMode === 'guide'}}" class="p3-notice p3-notice--warm"><text class="p3-notice__title">安全与照护底线</text><text class="p3-notice__body">仅用于日常低后果育儿琐事，绝不适用于儿童人身安全与基本照护底线。</text></view>
 </block>
+<!-- 微练 6：睡前合上今天 -->
+<block wx:elif="{{activeWorkshop === 'bedtime'}}">
+<view class="journal-slip pp-practice-steps">
+<view class="pp-practice-step">
+<safety-action-row marker="1" title="把今晚循环的小事放进明早抽屉" show-divider="{{false}}" />
+<view class="pp-chip-wrap" role="group" aria-label="今晚容易循环的小事">
+<button wx:for="{{bedtimeWorryPresets}}" wx:key="*this" class="p3-chip {{bedtimeWorryText === item ? 'p3-chip--selected' : ''}}" aria-pressed="{{bedtimeWorryText === item}}" data-text="{{item}}" bindtap="pickBedtimeWorry">{{item}}</button>
+</view>
+<textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="140" aria-label="写一句今晚打转的小事" placeholder-class="p3-field__placeholder" value="{{bedtimeWorryText}}" placeholder="或者自己写 1 句今晚绕不开的小事" bindinput="onBedtimeWorryInput" />
+<button class="p3-btn {{bedtimeDrawerPut ? 'p3-btn--quiet' : 'p3-btn--secondary'}}" bindtap="toggleBedtimeDrawer">{{bedtimeDrawerPut ? '从明早抽屉取出修改' : '先放进明早抽屉'}}</button>
+<view wx:if="{{bedtimeDrawerPut}}" class="journal-wash-block journal-wash-block--celadon" role="status" aria-live="polite">
+<view class="pp-compare-row"><text class="journal-pill journal-pill--celadon pp-rule-tag">已封存</text><text class="p3-body pp-compare-row__body">已暂存明早抽屉，今晚不审案</text></view>
+</view>
+</view>
+<view class="pp-practice-step pp-practice-step--spaced">
+<safety-action-row marker="2" title="留住今天做稳的一件普通小事" show-divider="{{false}}" />
+<view class="pp-chip-wrap" role="group" aria-label="今天做稳的普通小事">
+<button wx:for="{{bedtimeSteadyPresets}}" wx:key="*this" class="p3-chip {{bedtimeSteadyText === item ? 'p3-chip--selected' : ''}}" aria-pressed="{{bedtimeSteadyText === item}}" data-text="{{item}}" bindtap="pickBedtimeSteady">{{item}}</button>
+</view>
+<textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="140" aria-label="写一件今天做稳的小事" placeholder-class="p3-field__placeholder" value="{{bedtimeSteadyText}}" placeholder="或者写 1 件今天平稳做完的小事" bindinput="onBedtimeSteadyInput" />
+</view>
+<view class="pp-practice-step pp-practice-step--spaced">
+<safety-action-row marker="3" title="今晚合上本子" show-divider="{{false}}" />
+<view class="journal-wash-block journal-wash-block--celadon" role="region" aria-label="晚安手账笺">
+<view class="pp-compare-row"><text class="journal-pill {{bedtimeDrawerPut ? 'journal-pill--celadon' : 'journal-pill--clay'}} pp-rule-tag">{{bedtimeDrawerPut ? '明早抽屉' : '今晚打转'}}</text><text class="p3-body pp-compare-row__body">{{bedtimeWorryText || '点选或写一件放进明早抽屉的小事'}}</text></view>
+<view class="journal-slip__divider" aria-hidden="true"></view>
+<view class="pp-compare-row"><text class="journal-pill journal-pill--celadon pp-rule-tag">今天做稳</text><text class="p3-body pp-compare-row__body">{{bedtimeSteadyText || '留住今天平稳做完的一件普通小事'}}</text></view>
+<view class="journal-slip__divider" aria-hidden="true"></view>
+<text class="p3-body">{{bedtimeSlip.closingLine}}</text>
+</view>
+<view class="journal-wash-block journal-wash-block--warm pp-breath-card">
+<view class="pp-breath-head">
+<view class="pp-breath-ring {{breathPhaseKind === 'inhale' ? 'pp-breath-ring--inhale' : breathPhaseKind === 'exhale' ? 'pp-breath-ring--exhale' : ''}}" aria-hidden="true"><text class="p3-serif-number">{{breathLeft}}s</text></view>
+<view class="pp-breath-copy"><text class="p3-item-title">可选 30 秒慢呼气</text><text class="p3-meta">{{breathPhaseText}}（吸 4 秒 / 呼 6 秒）</text></view>
+</view>
+<button class="p3-btn p3-btn--secondary" bindtap="toggleBreathCountdown">{{breathRunning ? '暂停呼气' : breathLeft === 0 ? '再慢呼一次' : '陪我慢呼 30 秒'}}</button>
+</view>
+</view>
+<block wx:if="{{recentBedtimeClosures.length}}">
+<view class="journal-slip__divider" aria-hidden="true"></view>
+<button class="pp-fold-bar" aria-expanded="{{bedtimeHistoryOpen}}" bindtap="toggleBedtimeHistory"><text class="p3-meta">近期合上今天回看（{{recentBedtimeClosures.length}}）</text><text class="pp-guide-toggle__action">{{bedtimeHistoryOpen ? '收起' : '展开'}}</text></button>
+<view wx:if="{{bedtimeHistoryOpen}}" class="pp-history-list">
+<view wx:for="{{recentBedtimeClosures}}" wx:key="id" class="pp-history-row {{index > 0 ? 'pp-history-row--divided' : ''}}">
+<text class="p3-meta pp-history-row__meta">{{item.savedAt}}{{item.drawerPut ? ' / 已放明早抽屉' : ''}}</text>
+<text wx:if="{{item.worryText}}" class="pp-history-row__quote">明早抽屉：{{item.worryText}}</text>
+<text wx:if="{{item.steadyThing}}" class="pp-history-row__reply">今天做稳：{{item.steadyThing}}</text>
+</view>
+</view>
+</block>
+</view>
+</block>
 <!-- 唯一实心主按钮 -->
 <view wx:if="{{instantFeedbackMode !== 'crisis'}}" class="pp-practice-footer">
 <text wx:if="{{activeWorkshop === 'up' && groundingActive}}" class="p3-meta pp-practice-footer__hint">此刻先照顾身体稳下来，也可以直接记下这次着陆降温</text>
-<button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="completePerfectionismPractice">{{submittingFeedback ? '正在保存...' : (activeWorkshop === 'up' && groundingActive ? '记录本次先着陆降温' : (activeWorkshop === 'experiment' && !afterRecorded && !actualText && !editingExperimentLogId ? '立下小实验，稍后补记' : '保存并看回应'))}}</button>
+<button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="completePerfectionismPractice">{{submittingFeedback ? '正在保存...' : (activeWorkshop === 'up' && groundingActive ? '记录本次先着陆降温' : (activeWorkshop === 'bedtime' ? '合上今天并看回应' : (activeWorkshop === 'experiment' && !afterRecorded && !actualText && !editingExperimentLogId ? '立下小实验，稍后补记' : '保存并看回应')))}}</button>
 </view>
 <!-- 统一写后温柔质检 / 危机引导 / 三段式即时回应组件 -->
 <instant-feedback-card wx:if="{{instantFeedbackMode}}" mode="{{instantFeedbackMode}}" crisis-intercept="{{instantFeedbackMode === 'crisis'}}" safety-guidance="{{crisisGuidance}}" crisis-title="{{crisisGuidance.title}}" crisis-message="{{crisisGuidance.message}}" crisis-steps="{{crisisGuidance.steps}}" crisis-hotlines="{{crisisGuidance.hotlines}}" quality-title="{{qualityCheck.title}}" quality-message="{{qualityCheck.message}}" refine-label="{{qualityCheck.refineLabel}}" submit-anyway-label="{{qualityCheck.submitAnywayLabel}}" quote="{{instantFeedback.quote}}" mirror="{{instantFeedback.mirror}}" effort="{{instantFeedback.effort}}" micro-step="{{instantFeedback.microStep}}" primary-action-label="查看近期尝试记录" primary-button-style="secondary" boundary-note="{{feedbackBoundaryNote}}" bind:refine="dismissQualityPrompt" bind:submitanyway="submitForcePractice" bind:primaryaction="goReviewPage" />

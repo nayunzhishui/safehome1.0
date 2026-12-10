@@ -28,7 +28,11 @@ const WORKSHOP_CARD_IDS = {
   experiment: ["pp_safe_micro_experiment", "pp_rule_to_guide"],
   up: ["pp_conflict_repair_3step", "pp_six_part_slice"],
   rule: ["pp_rule_to_guide", "pp_error_three_layers"],
+  bedtime: ["pp_inner_referee", "pp_conflict_repair_3step"],
 };
+
+const BEDTIME_WORRY_PRESETS = ["晚上催作业拔高了声音", "没按计划陪读完", "陪娃时分心看手机", "对家人语气有点冲", "明天的安排还没理完"];
+const BEDTIME_STEADY_PRESETS = ["按时把晚饭端上桌", "发火前忍住停了三秒", "很累还是陪他洗漱完", "今天准时接送和沟通完", "睡前把明天物品放好了"];
 
 const RIGID_WORD_PATTERNS = ["必须", "应该", "绝不能", "绝对不能", "每天都要", "每次都", "满分", "否则就", "一点错都不能", "不能发火"];
 const RULE_WORKSHOP_PRESETS = {
@@ -92,7 +96,39 @@ const RULE_SOFTEN_PAIRS = [
 
 function normalizeWorkshopKey(w) {
   const r = String(w || "referee").trim().toLowerCase();
-  return r === "cooling" ? "up" : (r === "rule_to_guide" || r === "error_layers" ? "rule" : r);
+  if (r === "cooling") return "up";
+  if (r === "rule_to_guide" || r === "error_layers") return "rule";
+  if (r === "sleep_close" || r === "close_today") return "bedtime";
+  return r;
+}
+
+function buildBedtimeClosureSlip({ worryText = "", steadyThing = "", drawerPut = false } = {}) {
+  const worry = String(worryText || "").trim();
+  const steady = String(steadyThing || "").trim();
+  const put = Boolean(drawerPut);
+  const closingLine = put
+    ? "今晚不审案，这件事先放进明早抽屉。今天做到这里就够了，不完美的一天也可以安心睡。"
+    : "今天不必拿一次小插曲一票否决整天，做到这里就够了，不完美的一天也可以安心睡。";
+  const parts = [worry && `${put ? "已放进明早抽屉" : "今晚打转的小事"}：${worry}`, steady && `今天做稳的小事：${steady}`].filter(Boolean);
+  return {
+    worryText: worry, steadyThing: steady, drawerPut: put,
+    drawerStatus: put ? "已暂存明早抽屉，今晚不审案" : "点一下放进明早抽屉，今晚不审案",
+    closingLine, plainSummary: parts.length ? `${parts.join("；")}。` : closingLine,
+  };
+}
+
+function formatRecentBedtimeClosures(list, limit = 3) {
+  return (Array.isArray(list) ? list : [])
+    .filter((i) => i && typeof i === "object" && (String(i.worry_text || i.worryText || "").trim() || String(i.steady_thing || i.steadyThing || "").trim()))
+    .slice(0, limit)
+    .map((i, idx) => ({
+      id: String(i.id || `bed-${idx}`),
+      savedAt: String(i.savedAt || i.saved_at || "近期"),
+      worryText: String(i.worry_text || i.worryText || "").trim(),
+      steadyThing: String(i.steady_thing || i.steadyThing || "").trim(),
+      drawerPut: Boolean(i.drawer_put !== undefined ? i.drawer_put : i.drawerPut),
+      closingLine: String(i.closing_line || i.closingLine || "").trim(),
+    }));
 }
 
 function detectRigidWords(text) {
@@ -376,6 +412,22 @@ function buildWorkshopSubmissionSpec(state = {}) {
     };
   }
 
+  if (mode === "bedtime") {
+    const slip = buildBedtimeClosureSlip({ worryText: state.bedtimeWorryText, steadyThing: state.bedtimeSteadyText, drawerPut: state.bedtimeDrawerPut });
+    if (!slip.worryText && !slip.steadyThing) return null;
+    const text = [slip.worryText, slip.steadyThing].filter(Boolean).join("；");
+    return {
+      workshop: "bedtime", text,
+      hasUserFreeText: Boolean(state.userEditedBedtimeWorry || state.userEditedBedtimeSteady),
+      scene: stageScene, intensity: 4,
+      thought: slip.worryText, behavior: slip.steadyThing || (slip.drawerPut ? "已暂存明早抽屉" : "睡前合上今天"),
+      effects: {
+        bedtimeClosure: { stage: state.activeChildStage || "all", worry_text: slip.worryText, steady_thing: slip.steadyThing, drawer_put: slip.drawerPut, closing_line: slip.closingLine },
+        practiceLog: { kind: "bedtime", title: "睡前合上今天", body: slip.plainSummary, thought: slip.worryText },
+      },
+    };
+  }
+
   const partsList = Array.isArray(state.selectedBodyParts) ? state.selectedBodyParts : [];
   const parts = partsList.join("、");
   const upTemp = clampTen(state.upTemp, 6);
@@ -403,6 +455,7 @@ function buildWorkshopSubmissionSpec(state = {}) {
 
 module.exports = {
   PP_CARD_CATALOG, WORKSHOP_CARD_IDS, RIGID_WORD_PATTERNS, ERROR_LOAD_OPTIONS,
+  BEDTIME_WORRY_PRESETS, BEDTIME_STEADY_PRESETS, buildBedtimeClosureSlip, formatRecentBedtimeClosures,
   REFEREE_DIAL_TICKS, REFEREE_DIAL_PRESETS, refereeVolumeToDeg, normalizeWorkshopKey,
   detectRigidWords, getRuleWorkshopPresets, buildFlexibleGuidePreview, buildErrorThreeLayersSummary, formatRecentRuleRewrites,
   getWorkshopRelatedCards, getGridRelatedCards, normalizeExperimentEntry, formatExperimentEvidenceRow,

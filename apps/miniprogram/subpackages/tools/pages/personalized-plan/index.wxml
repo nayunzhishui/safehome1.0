@@ -78,6 +78,30 @@
       </view>
     </view>
 
+    <!-- 近期睡前合上今天：最多 3 条，单层宣纸卡无嵌套边框，点击直达 bedtime 工坊 -->
+    <view wx:if="{{bedtimeClosures.length}}" class="plan-review-section" role="region" aria-label="近期睡前合上今天">
+      <p3-section-header title="近期睡前合上今天" />
+      <view class="journal-slip plan-evidence-slip">
+        <button
+          wx:for="{{bedtimeClosures}}"
+          wx:key="id"
+          class="plan-evidence-row {{index > 0 ? 'plan-evidence-row--divided' : ''}}"
+          aria-label="打开睡前合上今天微练"
+          bindtap="openBedtimeClosure"
+        >
+          <view class="plan-evidence-row__head">
+            <text class="p3-meta plan-nums">{{item.savedAt}}</text>
+            <text wx:if="{{item.drawerPut}}" class="plan-evidence-pill plan-evidence-pill--done">已放明早抽屉</text>
+          </view>
+          <text wx:if="{{item.worryText}}" class="plan-evidence-row__line">放进抽屉：{{item.worryText}}</text>
+          <text wx:if="{{item.steadyThing}}" class="plan-evidence-row__line">今天做稳：{{item.steadyThing}}</text>
+          <view class="plan-evidence-row__foot">
+            <text class="plan-evidence-row__cta">去合上今天 ›</text>
+          </view>
+        </button>
+      </view>
+    </view>
+
     <!-- 仅当用户写过真实念头或有记录时展示；零记录时隐藏避免示例句冒充本人写的话 -->
     <view wx:if="{{showQuoteBlock}}" class="plan-review-section">
       <p3-section-header title="{{isExampleQuote ? '常见高标准内心独白' : '最常冒出来的一句'}}" />

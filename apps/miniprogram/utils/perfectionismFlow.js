@@ -17,6 +17,7 @@ const STORAGE_KEYS = {
   refereeRewrites: "safehome:perfectionismRefereeRewrites",
   coolDownNotes: "safehome:perfectionismCoolDownNotes",
   ruleRewrites: "safehome:perfectionismRuleRewrites",
+  bedtimeClosures: "safehome:perfectionismBedtimeClosures",
   tonightPhrases: "safehome:tonightPhrases",
   customSwapCards: "safehome:customSwapCards",
   savedKnowledgeCardIds: "safehome:savedKnowledgeCardIds",
@@ -341,6 +342,11 @@ const WORKSHOP_GUIDES = {
     "留住好初衷，补一条现实疲惫例外条款。",
     "日常小疏漏可切到失误三层拆解划掉多余定罪。",
   ], "我总是做不好。", "每天作业尽量盯完，今晚电量见底留一两道明早再看。", "先选一条日常非安全类死规条，补上疲惫例外余地。", "已了解，开始松动"),
+  bedtime: mkGuide("T-03", "guide_miniprogram_walkthrough", "看 95 秒动画示范：睡前温和收尾与自我关怀", "约 95 秒", [
+    "挑一件今晚反复回放的小事，放进明早抽屉。",
+    "留住今天做稳的一件普通小事，不被一次失误一票否决。",
+    "合上今天看一句晚安手账，可选做 30 秒慢呼气。",
+  ], "今晚又没做好。", "晚上催作业拔高了声音，先放进明早抽屉；今天按时把晚饭端上桌也算做稳了一件小事。", "单手点选或写 1 短句，90 秒把今天温和合上。", "已了解，合上今天"),
 };
 
 const DEFAULT_PRACTICE_ENTRIES = [
@@ -595,306 +601,148 @@ function resolveRecurringQuote() {
   return DEFAULT_RECURRING_QUOTE;
 }
 
+const clipStr = (v, n) => String(v || "").trim().slice(0, n);
+const clampInt = (v, lo, hi, fb) => Math.max(lo, Math.min(hi, Math.round(Number(v ?? fb) || 0)));
+const strList = (arr, n) => (Array.isArray(arr) ? arr.map((v) => String(v || "").trim()).filter(Boolean).slice(0, n) : []);
+const makeId = (p) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+function makeScopedList(key, norm, cloudPrefix, limit = 20) {
+  const load = () => { const s = readScopedStorage(key, []); return Array.isArray(s) ? s.slice(0, limit) : []; };
+  const save = (entry = {}) => {
+    const item = norm(entry, "");
+    if (!item) return load();
+    const next = [item, ...load().filter((r) => r && r.id !== item.id)].slice(0, limit);
+    writeScopedStorage(key, next);
+    return next;
+  };
+  const replace = (raw) => {
+    const seen = new Set(), items = [];
+    (Array.isArray(raw) ? raw : []).forEach((r, idx) => {
+      const item = r && typeof r === "object" ? norm(r, `${cloudPrefix}-${idx}`) : null;
+      if (item && !seen.has(item.id)) { seen.add(item.id); items.push(item); }
+    });
+    const sliced = items.slice(0, limit);
+    writeScopedStorage(key, sliced);
+    return sliced;
+  };
+  return { load, save, replace };
+}
+
 function loadPieSnapshots() {
   const saved = readScopedStorage(STORAGE_KEYS.pieSnapshots, []);
   return Array.isArray(saved) ? saved : [];
 }
-
 function savePieSnapshot(entry) {
   const list = loadPieSnapshots().slice(0, 19);
   const nowLabel = formatMonthDay(new Date());
-  const item = {
-    id: `pie-${Date.now()}`,
-    dateLabel: nowLabel,
-    savedAt: nowLabel,
-    modeLabel: entry.modeLabel || "现在的分配",
-    summary: String(entry.summary || "").slice(0, 160),
-    note: String(entry.note || "").slice(0, 140),
-  };
-  list.unshift(item);
+  list.unshift({ id: `pie-${Date.now()}`, dateLabel: nowLabel, savedAt: nowLabel, modeLabel: entry.modeLabel || "现在的分配", summary: String(entry.summary || "").slice(0, 160), note: String(entry.note || "").slice(0, 140) });
   writeScopedStorage(STORAGE_KEYS.pieSnapshots, list);
   return list;
 }
-
 function replacePieSnapshots(rawList) {
   const items = (Array.isArray(rawList) ? rawList : [])
-    .filter((item) => item && typeof item === "object" && String(item.summary || "").trim())
+    .filter((i) => i && typeof i === "object" && String(i.summary || "").trim())
     .slice(0, 20)
-    .map((item, idx) => ({
-      id: String(item.id || `pie-cloud-${idx}`),
-      dateLabel: String(item.dateLabel || item.savedAt || item.saved_at || "近期"),
-      savedAt: String(item.savedAt || item.saved_at || item.dateLabel || "近期"),
-      modeLabel: String(item.modeLabel || item.mode_label || "现在的分配"),
-      summary: String(item.summary || "").trim().slice(0, 160),
-      note: String(item.note || "").trim().slice(0, 140),
-    }));
+    .map((i, idx) => ({ id: String(i.id || `pie-cloud-${idx}`), dateLabel: String(i.dateLabel || i.savedAt || i.saved_at || "近期"), savedAt: String(i.savedAt || i.saved_at || i.dateLabel || "近期"), modeLabel: String(i.modeLabel || i.mode_label || "现在的分配"), summary: clipStr(i.summary, 160), note: clipStr(i.note, 140) }));
   writeScopedStorage(STORAGE_KEYS.pieSnapshots, items);
   return items;
 }
 
-function loadRefereeRewrites() {
-  const saved = readScopedStorage(STORAGE_KEYS.refereeRewrites, []);
-  return Array.isArray(saved) ? saved.slice(0, 20) : [];
-}
+const refereeStore = makeScopedList(STORAGE_KEYS.refereeRewrites, (i = {}, fb) => {
+  const quote = clipStr(i.quote, 120), reply = clipStr(i.reply, 160);
+  return quote || reply ? { id: String(i.id || fb || makeId("ref")), quote, volume: clampInt(i.volume, 0, 10, 4), reply, note: clipStr(i.note, 120), savedAt: String(i.savedAt || i.saved_at || (fb ? "近期" : formatMonthDay(new Date()))) } : null;
+}, "ref-cloud");
+const loadRefereeRewrites = refereeStore.load;
+const saveRefereeRewrite = refereeStore.save;
+const replaceRefereeRewrites = refereeStore.replace;
 
-function saveRefereeRewrite(entry = {}) {
-  const quote = String(entry.quote || "").trim().slice(0, 120);
-  const reply = String(entry.reply || "").trim().slice(0, 160);
-  if (!quote && !reply) return loadRefereeRewrites();
-  const item = {
-    id: entry.id || `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    quote,
-    volume: Math.max(0, Math.min(10, Math.round(Number(entry.volume ?? 4) || 0))),
-    reply,
-    note: String(entry.note || "").trim().slice(0, 120),
-    savedAt: entry.savedAt || formatMonthDay(new Date()),
-  };
-  const next = [item, ...loadRefereeRewrites().filter((row) => row && row.id !== item.id)].slice(0, 20);
-  writeScopedStorage(STORAGE_KEYS.refereeRewrites, next);
-  return next;
-}
+const coolDownStore = makeScopedList(STORAGE_KEYS.coolDownNotes, (i = {}, fb) => {
+  const self_notice = clipStr(i.self_notice, 140), self_kind = clipStr(i.self_kind, 160), note = clipStr(i.note, 120);
+  if (!self_notice && !self_kind && !note) return null;
+  return { id: String(i.id || fb || makeId("cool")), temp: clampInt(i.temp, 0, 10, 6), body_parts: Array.isArray(i.body_parts) ? i.body_parts.filter((p) => typeof p === "string").map((p) => p.trim()).filter(Boolean).slice(0, 8) : [], friend_text: clipStr(i.friend_text, 140), self_notice, self_common: clipStr(i.self_common, 140), self_kind, note, savedAt: String(i.savedAt || i.saved_at || (fb ? "近期" : formatMonthDay(new Date()))) };
+}, "cool-cloud");
+const loadCoolDownNotes = coolDownStore.load;
+const saveCoolDownNote = coolDownStore.save;
+const replaceCoolDownNotes = coolDownStore.replace;
 
-function replaceRefereeRewrites(rawList) {
-  const items = (Array.isArray(rawList) ? rawList : [])
-    .filter((item) => item && typeof item === "object" && (String(item.quote || "").trim() || String(item.reply || "").trim()))
-    .slice(0, 20)
-    .map((item, idx) => ({
-      id: String(item.id || `ref-cloud-${idx}`),
-      quote: String(item.quote || "").trim().slice(0, 120),
-      volume: Math.max(0, Math.min(10, Math.round(Number(item.volume ?? 4) || 0))),
-      reply: String(item.reply || "").trim().slice(0, 160),
-      note: String(item.note || "").trim().slice(0, 120),
-      savedAt: String(item.savedAt || item.saved_at || "近期"),
-    }));
-  writeScopedStorage(STORAGE_KEYS.refereeRewrites, items);
-  return items;
-}
-
-function loadCoolDownNotes() {
-  const saved = readScopedStorage(STORAGE_KEYS.coolDownNotes, []);
-  return Array.isArray(saved) ? saved.slice(0, 20) : [];
-}
-
-function saveCoolDownNote(entry = {}) {
-  const selfNotice = String(entry.self_notice || "").trim().slice(0, 140);
-  const selfCommon = String(entry.self_common || "").trim().slice(0, 140);
-  const selfKind = String(entry.self_kind || "").trim().slice(0, 160);
-  const note = String(entry.note || "").trim().slice(0, 120);
-  if (!selfNotice && !selfKind && !note) return loadCoolDownNotes();
-  const item = {
-    id: entry.id || `cool-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    temp: Math.max(0, Math.min(10, Math.round(Number(entry.temp ?? 6) || 0))),
-    body_parts: Array.isArray(entry.body_parts)
-      ? entry.body_parts.map((p) => String(p || "").trim()).filter(Boolean).slice(0, 8)
-      : [],
-    friend_text: String(entry.friend_text || "").trim().slice(0, 140),
-    self_notice: selfNotice,
-    self_common: selfCommon,
-    self_kind: selfKind,
-    note,
-    savedAt: entry.savedAt || formatMonthDay(new Date()),
-  };
-  const next = [item, ...loadCoolDownNotes().filter((row) => row && row.id !== item.id)].slice(0, 20);
-  writeScopedStorage(STORAGE_KEYS.coolDownNotes, next);
-  return next;
-}
-
-function replaceCoolDownNotes(rawList) {
-  const items = (Array.isArray(rawList) ? rawList : [])
-    .filter((item) => item && typeof item === "object" && (String(item.self_notice || "").trim() || String(item.self_kind || "").trim() || String(item.note || "").trim()))
-    .slice(0, 20)
-    .map((item, idx) => ({
-      id: String(item.id || `cool-cloud-${idx}`),
-      temp: Math.max(0, Math.min(10, Math.round(Number(item.temp ?? 6) || 0))),
-      body_parts: Array.isArray(item.body_parts) ? item.body_parts.filter((p) => typeof p === "string").slice(0, 8) : [],
-      friend_text: String(item.friend_text || "").trim().slice(0, 140),
-      self_notice: String(item.self_notice || "").trim().slice(0, 140),
-      self_common: String(item.self_common || "").trim().slice(0, 140),
-      self_kind: String(item.self_kind || "").trim().slice(0, 160),
-      note: String(item.note || "").trim().slice(0, 120),
-      savedAt: String(item.savedAt || item.saved_at || "近期"),
-    }));
-  writeScopedStorage(STORAGE_KEYS.coolDownNotes, items);
-  return items;
-}
-
-function normalizeRuleRewriteItem(i = {}, fbId = "") {
-  const id = String(i.id || fbId || `rule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-  const stage = String(i.stage || "all").trim() || "all";
-  const savedAt = String(i.savedAt || i.saved_at || formatMonthDay(new Date()));
-  const clip = (v, n) => String(v || "").trim().slice(0, n);
-  const strList = (arr, n) => (Array.isArray(arr) ? arr.map((v) => String(v || "").trim()).filter(Boolean).slice(0, n) : []);
+const ruleStore = makeScopedList(STORAGE_KEYS.ruleRewrites, (i = {}, fb) => {
+  const id = String(i.id || fb || makeId("rule")), stage = String(i.stage || "all").trim() || "all", savedAt = String(i.savedAt || i.saved_at || formatMonthDay(new Date()));
   if (i.kind === "error") {
-    const fact = clip(i.fact, 140), self_conviction = clip(i.self_conviction || i.selfConviction, 140), summary = clip(i.summary, 180);
-    return fact || self_conviction || summary ? { id, kind: "error", stage, fact, loads: strList(i.loads, 8), self_conviction, stripped: Boolean(i.stripped), next_step: clip(i.next_step || i.nextStep, 120), summary, savedAt } : null;
+    const fact = clipStr(i.fact, 140), self_conviction = clipStr(i.self_conviction || i.selfConviction, 140), summary = clipStr(i.summary, 180);
+    return fact || self_conviction || summary ? { id, kind: "error", stage, fact, loads: strList(i.loads, 8), self_conviction, stripped: Boolean(i.stripped), next_step: clipStr(i.next_step || i.nextStep, 120), summary, savedAt } : null;
   }
-  const rigid_rule = clip(i.rigid_rule || i.rigidRule, 160), flexible_guide = clip(i.flexible_guide || i.flexibleGuide, 200);
-  return rigid_rule || flexible_guide ? { id, kind: "guide", stage, rigid_rule, rigid_words: strList(i.rigid_words || i.rigidWords, 10), exception_clause: clip(i.exception_clause || i.exceptionClause, 140), flexible_guide, savedAt } : null;
-}
+  const rigid_rule = clipStr(i.rigid_rule || i.rigidRule, 160), flexible_guide = clipStr(i.flexible_guide || i.flexibleGuide, 200);
+  return rigid_rule || flexible_guide ? { id, kind: "guide", stage, rigid_rule, rigid_words: strList(i.rigid_words || i.rigidWords, 10), exception_clause: clipStr(i.exception_clause || i.exceptionClause, 140), flexible_guide, savedAt } : null;
+}, "rule-cloud");
+const loadRuleRewrites = ruleStore.load;
+const saveRuleRewrite = ruleStore.save;
+const replaceRuleRewrites = ruleStore.replace;
 
-function loadRuleRewrites() {
-  const saved = readScopedStorage(STORAGE_KEYS.ruleRewrites, []);
-  return Array.isArray(saved) ? saved.slice(0, 20) : [];
-}
+const bedtimeStore = makeScopedList(STORAGE_KEYS.bedtimeClosures, (i = {}, fb) => {
+  const worry_text = clipStr(i.worry_text || i.worryText, 140), steady_thing = clipStr(i.steady_thing || i.steadyThing, 140);
+  if (!worry_text && !steady_thing) return null;
+  return { id: String(i.id || fb || makeId("bed")), stage: String(i.stage || "all").trim() || "all", worry_text, steady_thing, drawer_put: Boolean(i.drawer_put !== undefined ? i.drawer_put : i.drawerPut), closing_line: clipStr(i.closing_line || i.closingLine, 160), savedAt: String(i.savedAt || i.saved_at || formatMonthDay(new Date())) };
+}, "bed-cloud");
+const loadBedtimeClosures = bedtimeStore.load;
+const saveBedtimeClosure = bedtimeStore.save;
+const replaceBedtimeClosures = bedtimeStore.replace;
 
-function saveRuleRewrite(entry = {}) {
-  const item = normalizeRuleRewriteItem(entry);
-  if (!item) return loadRuleRewrites();
-  const next = [item, ...loadRuleRewrites().filter((r) => r && r.id !== item.id)].slice(0, 20);
-  writeScopedStorage(STORAGE_KEYS.ruleRewrites, next);
-  return next;
-}
-
-function replaceRuleRewrites(rawList) {
-  const seen = new Set(), items = [];
-  (Array.isArray(rawList) ? rawList : []).forEach((raw, idx) => {
-    const item = raw && typeof raw === "object" ? normalizeRuleRewriteItem(raw, `rule-cloud-${idx}`) : null;
-    if (item && !seen.has(item.id)) { seen.add(item.id); items.push(item); }
-  });
-  const sliced = items.slice(0, 20);
-  writeScopedStorage(STORAGE_KEYS.ruleRewrites, sliced);
-  return sliced;
-}
-
-function loadTonightPhrases() {
-  const saved = readScopedStorage(STORAGE_KEYS.tonightPhrases, []);
-  return Array.isArray(saved) ? saved : [];
-}
-
+function loadTonightPhrases() { const s = readScopedStorage(STORAGE_KEYS.tonightPhrases, []); return Array.isArray(s) ? s : []; }
 function saveTonightPhrase(phrase) {
   const clean = String(phrase || "").trim();
   if (!clean) return loadTonightPhrases();
-  const existing = loadTonightPhrases().filter((item) => item !== clean);
-  const next = [clean, ...existing].slice(0, 20);
+  const next = [clean, ...loadTonightPhrases().filter((i) => i !== clean)].slice(0, 20);
   writeScopedStorage(STORAGE_KEYS.tonightPhrases, next);
   return next;
 }
-
 function replaceTonightPhrases(rawList) {
-  const seen = new Set();
-  const next = [];
-  (Array.isArray(rawList) ? rawList : []).forEach((item) => {
-    const clean = typeof item === "string"
-      ? item.trim()
-      : String((item && (item.text || item.phrase)) || "").trim();
-    if (clean && !seen.has(clean)) {
-      seen.add(clean);
-      next.push(clean);
-    }
+  const seen = new Set(), next = [];
+  (Array.isArray(rawList) ? rawList : []).forEach((i) => {
+    const clean = typeof i === "string" ? i.trim() : String((i && (i.text || i.phrase)) || "").trim();
+    if (clean && !seen.has(clean)) { seen.add(clean); next.push(clean); }
   });
   const sliced = next.slice(0, 20);
   writeScopedStorage(STORAGE_KEYS.tonightPhrases, sliced);
   return sliced;
 }
 
-function loadCustomSwapCards() {
-  const saved = readScopedStorage(STORAGE_KEYS.customSwapCards, []);
-  return Array.isArray(saved) ? saved.slice(0, 20) : [];
-}
-
-function saveCustomSwapCard(card = {}) {
-  const scene = String(card.scene || "").trim();
-  const rawPhrase = String(card.raw_phrase || "").trim().slice(0, 80);
-  const betterPhrase = String(card.better_phrase || "").trim().slice(0, 120);
-  if (!scene || !rawPhrase || !betterPhrase) return loadCustomSwapCards();
-  const savedCard = {
-    id: card.id || `custom-swap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    scene,
-    raw_phrase: rawPhrase,
-    better_phrase: betterPhrase,
-    isCustom: true,
-    createdAt: new Date().toISOString(),
-  };
-  const next = [savedCard, ...loadCustomSwapCards().filter((item) => item.id !== savedCard.id)].slice(0, 20);
-  writeScopedStorage(STORAGE_KEYS.customSwapCards, next);
-  return next;
-}
-
-function replaceCustomSwapCards(rawList) {
-  const seen = new Set();
-  const next = [];
-  (Array.isArray(rawList) ? rawList : []).forEach((item, idx) => {
-    if (!item || typeof item !== "object") return;
-    const scene = String(item.scene || "").trim();
-    const rawPhrase = String(item.raw_phrase || "").trim().slice(0, 80);
-    const betterPhrase = String(item.better_phrase || "").trim().slice(0, 120);
-    if (!scene || !rawPhrase || !betterPhrase) return;
-    const id = String(item.id || `custom-swap-cloud-${idx}`).trim();
-    if (seen.has(id)) return;
-    seen.add(id);
-    next.push({
-      id,
-      scene,
-      raw_phrase: rawPhrase,
-      better_phrase: betterPhrase,
-      isCustom: true,
-      createdAt: String(item.createdAt || item.created_at || new Date().toISOString()),
-    });
-  });
-  const sliced = next.slice(0, 20);
-  writeScopedStorage(STORAGE_KEYS.customSwapCards, sliced);
-  return sliced;
-}
-
+const customSwapStore = makeScopedList(STORAGE_KEYS.customSwapCards, (c = {}, fb) => {
+  const scene = String(c.scene || "").trim(), raw_phrase = clipStr(c.raw_phrase, 80), better_phrase = clipStr(c.better_phrase, 120);
+  if (!scene || !raw_phrase || !better_phrase) return null;
+  return { id: String(c.id || fb || `custom-swap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).trim(), scene, raw_phrase, better_phrase, isCustom: true, createdAt: String(c.createdAt || c.created_at || new Date().toISOString()) };
+}, "custom-swap-cloud");
+const loadCustomSwapCards = customSwapStore.load;
+const saveCustomSwapCard = customSwapStore.save;
+const replaceCustomSwapCards = customSwapStore.replace;
 function removeCustomSwapCard(id) {
-  const next = loadCustomSwapCards().filter((item) => item.id !== id);
+  const next = loadCustomSwapCards().filter((i) => i.id !== id);
   writeScopedStorage(STORAGE_KEYS.customSwapCards, next);
   return next;
 }
 
 function sanitizeCardIdList(rawList) {
-  const seen = new Set();
-  const out = [];
-  (Array.isArray(rawList) ? rawList : []).forEach((item) => {
-    const clean = typeof item === "string" ? item.trim() : "";
-    if (clean && clean.length <= 120 && !seen.has(clean)) {
-      seen.add(clean);
-      out.push(clean);
-    }
-  });
+  const seen = new Set(), out = [];
+  (Array.isArray(rawList) ? rawList : []).forEach((i) => { const c = typeof i === "string" ? i.trim() : ""; if (c && c.length <= 120 && !seen.has(c)) { seen.add(c); out.push(c); } });
   return out.slice(0, 200);
 }
-
-function loadSavedKnowledgeCardIds() {
-  const saved = readScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, []);
-  return sanitizeCardIdList(saved);
-}
-
+function loadSavedKnowledgeCardIds() { return sanitizeCardIdList(readScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, [])); }
 function toggleSavedKnowledgeCardId(cardId) {
-  const clean = String(cardId || "").trim();
-  const current = loadSavedKnowledgeCardIds();
-  if (!clean) return { ids: current, saved: false };
-  const exists = current.includes(clean);
-  const next = exists ? current.filter((id) => id !== clean) : [clean, ...current].slice(0, 200);
+  const clean = String(cardId || "").trim(), cur = loadSavedKnowledgeCardIds();
+  if (!clean) return { ids: cur, saved: false };
+  const exists = cur.includes(clean), next = exists ? cur.filter((id) => id !== clean) : [clean, ...cur].slice(0, 200);
   writeScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, next);
   return { ids: next, saved: !exists };
 }
-
-function replaceSavedKnowledgeCardIds(rawList) {
-  const next = sanitizeCardIdList(rawList);
-  writeScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, next);
-  return next;
-}
-
-function loadReadKnowledgeCardIds() {
-  const saved = readScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, []);
-  return sanitizeCardIdList(saved);
-}
-
+function replaceSavedKnowledgeCardIds(raw) { const next = sanitizeCardIdList(raw); writeScopedStorage(STORAGE_KEYS.savedKnowledgeCardIds, next); return next; }
+function loadReadKnowledgeCardIds() { return sanitizeCardIdList(readScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, [])); }
 function markKnowledgeCardRead(cardId) {
-  const clean = String(cardId || "").trim();
-  const current = loadReadKnowledgeCardIds();
-  if (!clean || current.includes(clean)) return current;
-  const next = [clean, ...current].slice(0, 200);
+  const clean = String(cardId || "").trim(), cur = loadReadKnowledgeCardIds();
+  if (!clean || cur.includes(clean)) return cur;
+  const next = [clean, ...cur].slice(0, 200);
   writeScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, next);
   return next;
 }
-
-function replaceReadKnowledgeCardIds(rawList) {
-  const next = sanitizeCardIdList(rawList);
-  writeScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, next);
-  return next;
-}
+function replaceReadKnowledgeCardIds(raw) { const next = sanitizeCardIdList(raw); writeScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, next); return next; }
 
 function distributeIntegerTotal(values, totalTarget, minEach = 1) {
   const count = values.length;
@@ -1152,122 +1000,49 @@ function slicesToWeightMap(slices) {
   return map;
 }
 
-// 严格对齐后端 POST /api/perfectionism/state 基础五键 + P7-02 九项扩展键契约（无数据时仅保留基础五键兼容旧单测）。
 function buildCloudStatePayload(snapshot = {}) {
-  const base = snapshot.baseCloudState && typeof snapshot.baseCloudState === "object"
-    ? snapshot.baseCloudState
-    : (loadCloudSyncMeta().state || null);
-  const valueWeights = slicesToWeightMap(snapshot.slices);
+  const base = snapshot.baseCloudState && typeof snapshot.baseCloudState === "object" ? snapshot.baseCloudState : (loadCloudSyncMeta().state || null);
   const judgeScales = {};
-  if (snapshot.refereeVolume !== undefined && snapshot.refereeVolume !== null) {
-    judgeScales.volume = Math.max(0, Math.min(10, Math.round(Number(snapshot.refereeVolume) || 0)));
-  }
-  const worryBefore = snapshot.expectedSeverity !== undefined && snapshot.expectedSeverity !== null
-    ? snapshot.expectedSeverity
-    : snapshot.worryScore;
-  if (worryBefore !== undefined && worryBefore !== null) {
-    judgeScales.worry_before = Math.max(0, Math.min(10, Math.round(Number(worryBefore) || 0)));
-  }
-  if (snapshot.expectedDistress !== undefined && snapshot.expectedDistress !== null) {
-    judgeScales.expected_distress = Math.max(0, Math.min(10, Math.round(Number(snapshot.expectedDistress) || 0)));
-  }
+  const setScale = (k, v) => { if (v !== undefined && v !== null) judgeScales[k] = clampInt(v, 0, 10, 0); };
+  setScale("volume", snapshot.refereeVolume);
+  setScale("worry_before", snapshot.expectedSeverity ?? snapshot.worryScore);
+  setScale("expected_distress", snapshot.expectedDistress);
   const afterRecorded = Boolean(snapshot.afterRecorded !== undefined ? snapshot.afterRecorded : snapshot.afterWorrySet);
-  const worryAfter = snapshot.actualSeverity !== undefined && snapshot.actualSeverity !== null
-    ? snapshot.actualSeverity
-    : snapshot.afterWorryScore;
-  if (afterRecorded && worryAfter !== undefined && worryAfter !== null) {
-    judgeScales.worry_after = Math.max(0, Math.min(10, Math.round(Number(worryAfter) || 0)));
-  }
-  if (afterRecorded && snapshot.actualDistress !== undefined && snapshot.actualDistress !== null) {
-    judgeScales.actual_distress = Math.max(0, Math.min(10, Math.round(Number(snapshot.actualDistress) || 0)));
-  }
-  if (snapshot.coolingTemp !== undefined && snapshot.coolingTemp !== null) {
-    judgeScales.cooling_temp = Math.max(0, Math.min(10, Math.round(Number(snapshot.coolingTemp) || 0)));
-  }
-  const grid = {};
-  const selectedIds = Array.isArray(snapshot.selfCheckIds) ? snapshot.selfCheckIds : loadSelfCheckSelection();
-  SELF_CHECK_TILES.forEach((tile, idx) => {
-    grid[String(idx + 1)] = selectedIds.includes(tile.id);
-  });
-  const imperfectionList = Array.isArray(snapshot.imperfectionList) ? snapshot.imperfectionList.slice(0, 20) : [];
-  const repairRecords = Array.isArray(snapshot.repairRecords) ? snapshot.repairRecords.slice(0, 20) : [];
+  if (afterRecorded) { setScale("worry_after", snapshot.actualSeverity ?? snapshot.afterWorryScore); setScale("actual_distress", snapshot.actualDistress); }
+  setScale("cooling_temp", snapshot.coolingTemp);
+  const grid = {}, selectedIds = Array.isArray(snapshot.selfCheckIds) ? snapshot.selfCheckIds : loadSelfCheckSelection();
+  SELF_CHECK_TILES.forEach((t, i) => { grid[String(i + 1)] = selectedIds.includes(t.id); });
   const payload = {
-    value_weights: valueWeights,
+    value_weights: slicesToWeightMap(snapshot.slices),
     judge_scales: judgeScales,
-    imperfection_list: imperfectionList,
-    repair_records: repairRecords,
+    imperfection_list: Array.isArray(snapshot.imperfectionList) ? snapshot.imperfectionList.slice(0, 20) : [],
+    repair_records: Array.isArray(snapshot.repairRecords) ? snapshot.repairRecords.slice(0, 20) : [],
     self_check_grid: grid,
   };
-
-  const desiredWeights = snapshot.desiredValueWeights && typeof snapshot.desiredValueWeights === "object"
+  const desired = snapshot.desiredValueWeights && typeof snapshot.desiredValueWeights === "object"
     ? snapshot.desiredValueWeights
     : (snapshot.easeEdited && Array.isArray(snapshot.desiredSlices) ? slicesToWeightMap(snapshot.desiredSlices) : null);
-  if (desiredWeights && Object.keys(desiredWeights).length > 0) {
-    payload.desired_value_weights = desiredWeights;
-  } else if (base && base.desired_value_weights && Object.keys(base.desired_value_weights).length > 0) {
-    payload.desired_value_weights = base.desired_value_weights;
-  }
-
-  const pieSnapshots = Array.isArray(snapshot.pieSnapshots) ? snapshot.pieSnapshots.slice(0, 20) : null;
-  if (pieSnapshots && pieSnapshots.length > 0) {
-    payload.pie_snapshots = pieSnapshots;
-  } else if (base && Array.isArray(base.pie_snapshots) && base.pie_snapshots.length > 0) {
-    payload.pie_snapshots = base.pie_snapshots.slice(0, 20);
-  }
-
-  const customSwaps = Array.isArray(snapshot.customSwaps) ? snapshot.customSwaps.slice(0, 20) : null;
-  if (customSwaps && (customSwaps.length > 0 || snapshot.includeEmptyCustomSwaps)) {
-    payload.custom_swaps = customSwaps;
-  } else if (base && Array.isArray(base.custom_swaps) && base.custom_swaps.length > 0) {
-    payload.custom_swaps = base.custom_swaps.slice(0, 20);
-  }
-
-  const tonightPhrases = Array.isArray(snapshot.tonightPhrases) ? snapshot.tonightPhrases.slice(0, 30) : null;
-  if (tonightPhrases && (tonightPhrases.length > 0 || snapshot.includeEmptyTonightPhrases)) {
-    payload.tonight_phrases = tonightPhrases;
-  } else if (base && Array.isArray(base.tonight_phrases) && base.tonight_phrases.length > 0) {
-    payload.tonight_phrases = base.tonight_phrases.slice(0, 30);
-  }
-
-  const refereeRewrites = Array.isArray(snapshot.refereeRewrites) ? snapshot.refereeRewrites.slice(0, 20) : null;
-  if (refereeRewrites && refereeRewrites.length > 0) {
-    payload.referee_rewrites = refereeRewrites;
-  } else if (base && Array.isArray(base.referee_rewrites) && base.referee_rewrites.length > 0) {
-    payload.referee_rewrites = base.referee_rewrites.slice(0, 20);
-  }
-
-  const coolDownNotes = Array.isArray(snapshot.coolDownNotes) ? snapshot.coolDownNotes.slice(0, 20) : null;
-  if (coolDownNotes && coolDownNotes.length > 0) {
-    payload.cool_down_notes = coolDownNotes;
-  } else if (base && Array.isArray(base.cool_down_notes) && base.cool_down_notes.length > 0) {
-    payload.cool_down_notes = base.cool_down_notes.slice(0, 20);
-  }
-
-  const ruleRewrites = Array.isArray(snapshot.ruleRewrites) ? snapshot.ruleRewrites.slice(0, 20) : null;
-  if (ruleRewrites && ruleRewrites.length > 0) {
-    payload.rule_rewrites = ruleRewrites;
-  } else if (base && Array.isArray(base.rule_rewrites) && base.rule_rewrites.length > 0) {
-    payload.rule_rewrites = base.rule_rewrites.slice(0, 20);
-  }
-
-  const savedCardIds = Array.isArray(snapshot.savedKnowledgeCardIds) ? sanitizeCardIdList(snapshot.savedKnowledgeCardIds) : null;
-  if (savedCardIds && (savedCardIds.length > 0 || snapshot.includeEmptySavedCards)) {
-    payload.saved_knowledge_card_ids = savedCardIds;
-  } else if (base && Array.isArray(base.saved_knowledge_card_ids) && base.saved_knowledge_card_ids.length > 0) {
-    payload.saved_knowledge_card_ids = sanitizeCardIdList(base.saved_knowledge_card_ids);
-  }
-
-  const readCardIds = Array.isArray(snapshot.readKnowledgeCardIds) ? sanitizeCardIdList(snapshot.readKnowledgeCardIds) : null;
-  if (readCardIds && readCardIds.length > 0) {
-    payload.read_knowledge_card_ids = readCardIds;
-  } else if (base && Array.isArray(base.read_knowledge_card_ids) && base.read_knowledge_card_ids.length > 0) {
-    payload.read_knowledge_card_ids = sanitizeCardIdList(base.read_knowledge_card_ids);
-  }
-
-  if (base && base.weekly_plan_anchors !== undefined && typeof base.weekly_plan_anchors === "object" && base.weekly_plan_anchors !== null) {
-    payload.weekly_plan_anchors = base.weekly_plan_anchors;
-  }
-
+  if (desired && Object.keys(desired).length) payload.desired_value_weights = desired;
+  else if (base && base.desired_value_weights && Object.keys(base.desired_value_weights).length) payload.desired_value_weights = base.desired_value_weights;
+  const copyList = (key, val, lim = 20, allowEmpty = false) => {
+    const arr = Array.isArray(val) ? val.slice(0, lim) : null;
+    if (arr && (arr.length || allowEmpty)) payload[key] = arr;
+    else if (base && Array.isArray(base[key]) && base[key].length) payload[key] = base[key].slice(0, lim);
+  };
+  copyList("pie_snapshots", snapshot.pieSnapshots);
+  copyList("custom_swaps", snapshot.customSwaps, 20, Boolean(snapshot.includeEmptyCustomSwaps));
+  copyList("tonight_phrases", snapshot.tonightPhrases, 30, Boolean(snapshot.includeEmptyTonightPhrases));
+  copyList("referee_rewrites", snapshot.refereeRewrites);
+  copyList("cool_down_notes", snapshot.coolDownNotes);
+  copyList("rule_rewrites", snapshot.ruleRewrites);
+  copyList("bedtime_closures", snapshot.bedtimeClosures);
+  const savedIds = Array.isArray(snapshot.savedKnowledgeCardIds) ? sanitizeCardIdList(snapshot.savedKnowledgeCardIds) : null;
+  if (savedIds && (savedIds.length || snapshot.includeEmptySavedCards)) payload.saved_knowledge_card_ids = savedIds;
+  else if (base && Array.isArray(base.saved_knowledge_card_ids) && base.saved_knowledge_card_ids.length) payload.saved_knowledge_card_ids = sanitizeCardIdList(base.saved_knowledge_card_ids);
+  const readIds = Array.isArray(snapshot.readKnowledgeCardIds) ? sanitizeCardIdList(snapshot.readKnowledgeCardIds) : null;
+  if (readIds && readIds.length) payload.read_knowledge_card_ids = readIds;
+  else if (base && Array.isArray(base.read_knowledge_card_ids) && base.read_knowledge_card_ids.length) payload.read_knowledge_card_ids = sanitizeCardIdList(base.read_knowledge_card_ids);
+  if (base && base.weekly_plan_anchors !== undefined && typeof base.weekly_plan_anchors === "object" && base.weekly_plan_anchors !== null) payload.weekly_plan_anchors = base.weekly_plan_anchors;
   return payload;
 }
 
@@ -1276,78 +1051,34 @@ function mergeCloudAndLocalState(cloudState = {}, localState = {}, overrideKeys 
   const local = localState && typeof localState === "object" ? localState : {};
   const overrides = new Set(Array.isArray(overrideKeys) ? overrideKeys : []);
   const mergeList = (a = [], b = [], limit = 20) => {
-    const seen = new Set();
-    const out = [];
+    const seen = new Set(), out = [];
     [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].forEach((item) => {
-      const key = item && typeof item === "object" && item.id
-        ? `id:${item.id}`
-        : (typeof item === "string" ? `s:${item.trim()}` : `j:${JSON.stringify(item)}`);
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(item);
-      }
+      const key = item && typeof item === "object" && item.id ? `id:${item.id}` : (typeof item === "string" ? `s:${item.trim()}` : `j:${JSON.stringify(item)}`);
+      if (!seen.has(key)) { seen.add(key); out.push(item); }
     });
     return out.slice(0, limit);
   };
-  const hasLocalWeights = local.value_weights && Object.keys(local.value_weights).length > 0;
+  const hasLocalW = local.value_weights && Object.keys(local.value_weights).length > 0;
   const merged = {
-    value_weights: hasLocalWeights ? local.value_weights : (cloud.value_weights || {}),
+    value_weights: hasLocalW ? local.value_weights : (cloud.value_weights || {}),
     judge_scales: { ...(cloud.judge_scales || {}), ...(local.judge_scales || {}) },
     imperfection_list: mergeList(cloud.imperfection_list, local.imperfection_list, 20),
     repair_records: mergeList(cloud.repair_records, local.repair_records, 20),
     self_check_grid: { ...(cloud.self_check_grid || {}), ...(local.self_check_grid || {}) },
   };
-
-  const hasLocalDesired = local.desired_value_weights && Object.keys(local.desired_value_weights).length > 0;
-  if (hasLocalDesired || (cloud.desired_value_weights && Object.keys(cloud.desired_value_weights).length > 0)) {
-    merged.desired_value_weights = hasLocalDesired ? local.desired_value_weights : cloud.desired_value_weights;
-  }
-  if (local.pie_snapshots || cloud.pie_snapshots) {
-    merged.pie_snapshots = overrides.has("pie_snapshots")
-      ? (local.pie_snapshots || [])
-      : mergeList(cloud.pie_snapshots, local.pie_snapshots, 20);
-  }
-  if (local.custom_swaps !== undefined || cloud.custom_swaps !== undefined) {
-    merged.custom_swaps = overrides.has("custom_swaps")
-      ? (Array.isArray(local.custom_swaps) ? local.custom_swaps : [])
-      : mergeList(cloud.custom_swaps, local.custom_swaps, 20);
-  }
-  if (local.tonight_phrases !== undefined || cloud.tonight_phrases !== undefined) {
-    merged.tonight_phrases = overrides.has("tonight_phrases")
-      ? (Array.isArray(local.tonight_phrases) ? local.tonight_phrases : [])
-      : mergeList(cloud.tonight_phrases, local.tonight_phrases, 30);
-  }
-  if (local.referee_rewrites || cloud.referee_rewrites) {
-    merged.referee_rewrites = overrides.has("referee_rewrites")
-      ? (local.referee_rewrites || [])
-      : mergeList(cloud.referee_rewrites, local.referee_rewrites, 20);
-  }
-  if (local.cool_down_notes || cloud.cool_down_notes) {
-    merged.cool_down_notes = overrides.has("cool_down_notes")
-      ? (local.cool_down_notes || [])
-      : mergeList(cloud.cool_down_notes, local.cool_down_notes, 20);
-  }
-  if (local.rule_rewrites || cloud.rule_rewrites) {
-    merged.rule_rewrites = overrides.has("rule_rewrites")
-      ? (local.rule_rewrites || [])
-      : mergeList(cloud.rule_rewrites, local.rule_rewrites, 20);
-  }
+  const hasLocalD = local.desired_value_weights && Object.keys(local.desired_value_weights).length > 0;
+  if (hasLocalD || (cloud.desired_value_weights && Object.keys(cloud.desired_value_weights).length > 0)) merged.desired_value_weights = hasLocalD ? local.desired_value_weights : cloud.desired_value_weights;
+  [["pie_snapshots", 20, 0], ["custom_swaps", 20, 1], ["tonight_phrases", 30, 1], ["referee_rewrites", 20, 0], ["cool_down_notes", 20, 0], ["rule_rewrites", 20, 0], ["bedtime_closures", 20, 0]].forEach(([k, lim, undef]) => {
+    const present = undef ? (local[k] !== undefined || cloud[k] !== undefined) : (local[k] || cloud[k]);
+    if (present) merged[k] = overrides.has(k) ? (Array.isArray(local[k]) ? local[k] : []) : mergeList(cloud[k], local[k], lim);
+  });
   if (local.saved_knowledge_card_ids !== undefined || cloud.saved_knowledge_card_ids !== undefined) {
-    merged.saved_knowledge_card_ids = overrides.has("saved_knowledge_card_ids")
-      ? sanitizeCardIdList(local.saved_knowledge_card_ids)
-      : sanitizeCardIdList([...(local.saved_knowledge_card_ids || []), ...(cloud.saved_knowledge_card_ids || [])]);
+    merged.saved_knowledge_card_ids = overrides.has("saved_knowledge_card_ids") ? sanitizeCardIdList(local.saved_knowledge_card_ids) : sanitizeCardIdList([...(local.saved_knowledge_card_ids || []), ...(cloud.saved_knowledge_card_ids || [])]);
   }
   if (local.read_knowledge_card_ids !== undefined || cloud.read_knowledge_card_ids !== undefined) {
-    merged.read_knowledge_card_ids = sanitizeCardIdList([
-      ...(local.read_knowledge_card_ids || []),
-      ...(cloud.read_knowledge_card_ids || []),
-    ]);
+    merged.read_knowledge_card_ids = sanitizeCardIdList([...(local.read_knowledge_card_ids || []), ...(cloud.read_knowledge_card_ids || [])]);
   }
-  if (local.weekly_plan_anchors !== undefined || cloud.weekly_plan_anchors !== undefined) {
-    merged.weekly_plan_anchors = local.weekly_plan_anchors !== undefined
-      ? local.weekly_plan_anchors
-      : cloud.weekly_plan_anchors;
-  }
+  if (local.weekly_plan_anchors !== undefined || cloud.weekly_plan_anchors !== undefined) merged.weekly_plan_anchors = local.weekly_plan_anchors !== undefined ? local.weekly_plan_anchors : cloud.weekly_plan_anchors;
   return merged;
 }
 
@@ -1456,80 +1187,21 @@ async function patchPerfectionismCloudFields(api, partialFields = {}, overrideKe
 }
 
 module.exports = {
-  scopedStorageKey,
-  PENDING_CLINICAL_BANNER_TEXT,
-  PENDING_CLINICAL_CARD_IDS,
-  SELF_CHECK_GRID_META,
-  SELF_CHECK_TILES,
-  CHILD_STAGE_OPTIONS,
-  CHILD_STAGE_PROFILES,
-  getChildStageProfile,
-  loadChildStage,
-  saveChildStage,
-  getMiniProgramEnvVersion,
-  canShowPendingClinicalContent,
-  isPendingClinicalCard,
-  FEATURED_CARDS_FALLBACK,
-  MICRO_EXPERIMENT_OPTIONS,
-  SAFE_EXPERIMENT_OPTIONS,
-  CUSTOM_SAFE_EXPERIMENT_ID,
-  PIE_PRESET_ROLES,
-  PIE_SLICE_COLORS,
-  PIE_INITIAL_NOW,
-  PIE_INITIAL_EASE,
-  PIE_MIN_SLICE_PCT,
-  BODY_TENSION_OPTIONS,
-  GROUNDING_STEPS,
-  WORKSHOP_GUIDES,
-  DEFAULT_PRACTICE_ENTRIES,
-  normalizePieSlices,
-  updatePieSlicePercent,
-  mergePieSlices,
-  computePieBoundaries,
-  hitTestPieBoundary,
-  dragPieBoundary,
-  describePieBalance,
-  buildCloudStatePayload,
-  mergeCloudAndLocalState,
-  loadCloudSyncMeta,
-  pullPerfectionismCloudState,
-  pushPerfectionismCloudState,
-  patchPerfectionismCloudFields,
-  formatMonthDay,
-  formatTwoWeekRange,
-  loadSelfCheckSelection,
-  saveSelfCheckSelection,
-  loadLatestThought,
-  saveLatestThought,
-  loadPracticeLogs,
-  appendPracticeLog,
-  filterExperimentLogs,
-  updateExperimentLogActual,
-  saveExperimentLogActual,
-  resolveRecurringQuote,
-  loadPieSnapshots,
-  savePieSnapshot,
-  replacePieSnapshots,
-  loadRefereeRewrites,
-  saveRefereeRewrite,
-  replaceRefereeRewrites,
-  loadCoolDownNotes,
-  saveCoolDownNote,
-  replaceCoolDownNotes,
-  loadRuleRewrites,
-  saveRuleRewrite,
-  replaceRuleRewrites,
-  loadTonightPhrases,
-  saveTonightPhrase,
-  replaceTonightPhrases,
-  loadCustomSwapCards,
-  saveCustomSwapCard,
-  replaceCustomSwapCards,
-  removeCustomSwapCard,
-  loadSavedKnowledgeCardIds,
-  toggleSavedKnowledgeCardId,
-  replaceSavedKnowledgeCardIds,
-  loadReadKnowledgeCardIds,
-  markKnowledgeCardRead,
-  replaceReadKnowledgeCardIds,
+  scopedStorageKey, PENDING_CLINICAL_BANNER_TEXT, PENDING_CLINICAL_CARD_IDS, SELF_CHECK_GRID_META, SELF_CHECK_TILES,
+  CHILD_STAGE_OPTIONS, CHILD_STAGE_PROFILES, getChildStageProfile, loadChildStage, saveChildStage,
+  getMiniProgramEnvVersion, canShowPendingClinicalContent, isPendingClinicalCard, FEATURED_CARDS_FALLBACK,
+  MICRO_EXPERIMENT_OPTIONS, SAFE_EXPERIMENT_OPTIONS, CUSTOM_SAFE_EXPERIMENT_ID, PIE_PRESET_ROLES, PIE_SLICE_COLORS,
+  PIE_INITIAL_NOW, PIE_INITIAL_EASE, PIE_MIN_SLICE_PCT, BODY_TENSION_OPTIONS, GROUNDING_STEPS, WORKSHOP_GUIDES,
+  DEFAULT_PRACTICE_ENTRIES, normalizePieSlices, updatePieSlicePercent, mergePieSlices, computePieBoundaries,
+  hitTestPieBoundary, dragPieBoundary, describePieBalance, buildCloudStatePayload, mergeCloudAndLocalState,
+  loadCloudSyncMeta, pullPerfectionismCloudState, pushPerfectionismCloudState, patchPerfectionismCloudFields,
+  formatMonthDay, formatTwoWeekRange, loadSelfCheckSelection, saveSelfCheckSelection, loadLatestThought,
+  saveLatestThought, loadPracticeLogs, appendPracticeLog, filterExperimentLogs, updateExperimentLogActual,
+  saveExperimentLogActual, resolveRecurringQuote, loadPieSnapshots, savePieSnapshot, replacePieSnapshots,
+  loadRefereeRewrites, saveRefereeRewrite, replaceRefereeRewrites, loadCoolDownNotes, saveCoolDownNote,
+  replaceCoolDownNotes, loadRuleRewrites, saveRuleRewrite, replaceRuleRewrites, loadBedtimeClosures,
+  saveBedtimeClosure, replaceBedtimeClosures, loadTonightPhrases, saveTonightPhrase, replaceTonightPhrases,
+  loadCustomSwapCards, saveCustomSwapCard, replaceCustomSwapCards, removeCustomSwapCard,
+  loadSavedKnowledgeCardIds, toggleSavedKnowledgeCardId, replaceSavedKnowledgeCardIds,
+  loadReadKnowledgeCardIds, markKnowledgeCardRead, replaceReadKnowledgeCardIds,
 };
