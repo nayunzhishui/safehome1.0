@@ -664,6 +664,7 @@ export async function getScaleExplainers(worksheetId?: string): Promise<ScaleExp
 export interface WritingFeedbackInput {
   text: string;
   scene?: string;
+  scene_cluster?: string;
   mood_score?: number;
   context?: string | Record<string, unknown>;
 }
@@ -683,10 +684,21 @@ export interface WritingSafetyGuidance {
   immediate_steps?: string[];
 }
 
+export interface WritingRiskAssessment {
+  risk_tier?: "low" | "medium" | "high" | string;
+  risk_level?: string;
+  risk_subtype?: string | null;
+  needs_confirmation?: boolean;
+  safe_response?: string;
+  hotlines_ordered?: Array<{ official_name?: string; name?: string; number: string }>;
+}
+
 export interface WritingFeedbackResponse {
   scene: string;
   mood_score?: number | null;
   crisis_intercept: boolean;
+  risk_level?: string;
+  risk_assessment?: WritingRiskAssessment | null;
   safety_guidance?: WritingSafetyGuidance | null;
   quality_check: WritingQualityCheck;
   response: {
@@ -731,7 +743,7 @@ export function buildLocalWritingFeedback(input: WritingFeedbackInput): WritingF
         message: "感受到此刻压力已经接近临界，请先确保你和孩子都在安全空间，立刻联系身边可信任的人或专业支持。",
         immediate_steps: [
           "把手机放稳，暂时离开当前冲突房间，确保你和孩子都在安全位置。",
-          "联系身边可信任的家人或朋友搭把手，或前往「安全支持」查看 24 小时免费援助热线。",
+          "联系身边可信任的家人或朋友搭把手，或前往「紧急求助」拨打官方援助热线（12356 / 120 / 110 / 12338）。",
         ],
       },
       quality_check: {

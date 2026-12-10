@@ -1,4 +1,5 @@
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
+import { motion } from "motion/react";
 import { AppLink, navigate, useLocationState } from "../router";
 import {
   clearAuthSession,
@@ -98,7 +99,17 @@ export function SiteHeader({ home: _home = false, staffLink }: { home?: boolean;
   const location = useLocationState();
   const user = getStoredAuthUser();
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const mobileNavRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const currentPath = location.pathname.replace(/\/$/, "") || "/";
   useEffect(() => {
@@ -140,21 +151,37 @@ export function SiteHeader({ home: _home = false, staffLink }: { home?: boolean;
   }
 
   return (
-    <header className="siteHeader">
+    <header className={`siteHeader${scrolled ? " is-scrolled" : ""}`}>
       <div className="siteHeaderInner">
         <SiteBrand />
 
-        <nav className="siteDesktopNav" aria-label="主导航">
+        <nav
+          className="siteDesktopNav"
+          aria-label="主导航"
+          onMouseLeave={() => setHoveredNav(null)}
+        >
           {PUBLIC_SITE_NAV_ITEMS.map((item) => {
             const active = isActive(item);
+            const showHighlight = hoveredNav ? hoveredNav === item.path : active;
             return (
               <AppLink
                 key={item.path}
                 to={item.path}
                 aria-current={active ? "page" : undefined}
                 className={`siteNavLink${active ? " is-active" : ""}${item.tone === "risk" ? " is-risk" : ""}`}
+                onMouseEnter={() => setHoveredNav(item.path)}
+                onFocus={() => setHoveredNav(item.path)}
+                onBlur={() => setHoveredNav(null)}
               >
-                {item.label}
+                {showHighlight ? (
+                  <motion.span
+                    layoutId="site-nav-pill"
+                    className={`siteNavPill${item.tone === "risk" ? " is-risk" : ""}${active ? " is-active-pill" : ""}`}
+                    transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="siteNavLabel">{item.label}</span>
               </AppLink>
             );
           })}

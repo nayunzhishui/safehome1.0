@@ -679,3 +679,32 @@ export function formatYuan(priceFen: number): string {
   const yuan = priceFen / 100;
   return Number.isInteger(yuan) ? `¥${yuan}` : `¥${yuan.toFixed(2)}`;
 }
+
+export interface HomePeerClusterCount {
+  cluster_id: string;
+  scene: string;
+  n: number | null;
+  resonance_count: number | null;
+  status: "available" | "insufficient_data";
+}
+
+export async function fetchHomePeerCounts(): Promise<Record<string, HomePeerClusterCount>> {
+  try {
+    const data = await requestDomainJson<{
+      peer_counts?: {
+        clusters?: HomePeerClusterCount[];
+      };
+    }>("/api/home/bootstrap");
+    const clusters = data?.peer_counts?.clusters;
+    if (!Array.isArray(clusters)) return {};
+    const mapped: Record<string, HomePeerClusterCount> = {};
+    for (const item of clusters) {
+      if (item && typeof item.cluster_id === "string") {
+        mapped[item.cluster_id] = item;
+      }
+    }
+    return mapped;
+  } catch {
+    return {};
+  }
+}

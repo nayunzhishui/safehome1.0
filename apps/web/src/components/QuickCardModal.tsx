@@ -1,6 +1,8 @@
 // Author: Antigravity | Date: 2026-11-24 | Tool created by Antigravity
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { AppLink, navigate } from "../router";
+import { BreathingCeladonOrb } from "./BreathingCeladonOrb";
 import { getUser } from "../services/authState";
 import {
   createCheckin,
@@ -284,16 +286,24 @@ export function QuickCardModal({
   };
 
   return (
-    <div
+    <motion.div
       className="cp-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-card-modal-title"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="cp-modal cp-qm-modal">
+      <motion.div
+        className="cp-modal cp-qm-modal"
+        initial={{ opacity: 0, scale: 0.965, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      >
         <div className="cp-row-between">
           <div>
             <span className="cp-kicker cp-kicker-warm">3 秒急救卡（免登录）</span>
@@ -466,12 +476,12 @@ export function QuickCardModal({
                       )}
                     </div>
                   ) : (
-                    <div
-                      className="cp-stack-sm cp-qm-breathing"
-                    >
-                      <div className={`cp-breath-ring is-${breathStage}`} aria-live="polite">
-                        {breathLabel}
-                      </div>
+                    <div className="cp-stack-sm cp-qm-breathing">
+                      <BreathingCeladonOrb
+                        stage={breathStage}
+                        label={breathLabel}
+                        running={timerRunning}
+                      />
                       <p className="cp-help">
                         温和文字陪伴，第 {activeStepIndex + 1} / {Math.max(1, currentCard.steps.length)} 步（本步还剩 {stepSecondsLeft} 秒）
                       </p>
@@ -678,7 +688,7 @@ export function QuickCardModal({
             )}
           </div>
         ) : null}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
