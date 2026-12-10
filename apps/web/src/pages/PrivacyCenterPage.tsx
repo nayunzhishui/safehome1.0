@@ -1,10 +1,10 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-// Web 隐私中心：公网 2C 模式采用青瓷米纸编辑部外壳（CompanionShell），聚焦数据最小化前置、账号安全与主动改密、
-// 个人数据摘要导出、已连接登录方式轻列表、底部默认折叠危险操作区（7 天冷静期自助注销）与非医疗热线条；
-// 仅在 internal-admin 模式下保留研究授权兼容视图（全量页内确认，零原生弹窗，隐藏原始 UUID）。
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// Web 隐私中心（Stage 13 · W13-11）：公网 2C 与统一构建均采用青瓷米纸编辑部外壳（CompanionShell），
+// 聚焦数据最小化前置、账号安全与主动改密、个人数据摘要导出、已连接登录方式轻列表、底部默认折叠危险操作区（7 天冷静期自助注销）与非医疗热线条；
+// 仅在 internal-admin 模式下以默认折叠卡保留研究授权撤回、受控删除申请记录与家庭绑定直达入口（零原生弹窗，隐藏原始 UUID）。
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { CompanionShell } from "../components/CompanionShell";
-import { PageHeader, PasswordInput, SectionNavigation } from "../components/WebUi";
+import { PasswordInput } from "../components/WebUi";
 import { AppLink, navigate } from "../router";
 import {
   clearAuthSession,
@@ -21,7 +21,6 @@ import {
   publicAccountApi,
   type SelfDeleteStatus,
 } from "../services/domains/publicAccountApi";
-import { getAnonymousUserId } from "../services/userIdentity";
 import type { IdentityStatus, PrivacyRequest } from "../../../../shared/types/api";
 
 const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
@@ -113,9 +112,13 @@ function formatRoleLabel(role?: string | null): string {
 }
 
 function formatLocalDateTime(iso?: string | null): string {
-  if (!iso) return "待系统确认";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso.slice(0, 16).replace("T", " ");
+  const raw = String(iso || "").trim();
+  if (!raw) return "待系统确认";
+  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+    ? `${raw.replace(" ", "T")}Z`
+    : raw;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return raw.slice(0, 16).replace("T", " ");
   return parsed.toLocaleString("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -675,6 +678,20 @@ function PublicPrivacyCenter2C() {
               </p>
             ) : null}
           </div>
+
+          {IS_INTERNAL_ADMIN && isLoggedIn && (authUser?.role === "parent" || authUser?.role === "student") ? (
+            <div className="cp-privacy-subblock">
+              <div className="cp-row-between">
+                <div className="cp-stack-xs">
+                  <strong className="cp-privacy-subtitle">家庭关联与 10 位绑定码</strong>
+                  <p className="cp-help">生成或输入一次性 10 位数字绑定码，随时可由任一方撤销关联。</p>
+                </div>
+                <AppLink to="/family" className="cp-btn cp-btn-outline">
+                  管理家庭绑定 →
+                </AppLink>
+              </div>
+            </div>
+          ) : null}
         </section>
 
         {/* ==================== ③ 已连接的登录方式（2 行轻列表，去双灰盒套娃） ==================== */}
@@ -784,6 +801,11 @@ function PublicPrivacyCenter2C() {
               </>
             ) : null}
           </section>
+        ) : null}
+
+        {/* ==================== 仅 internal-admin 可见：默认折叠「研究授权与受控删除申请记录」 ==================== */}
+        {IS_INTERNAL_ADMIN && isLoggedIn && authUserId ? (
+          <InternalResearchPrivacyPanel userId={authUserId} authToken={authToken} />
         ) : null}
 
         {/* ==================== ④ 底部默认折叠「危险操作区」 ==================== */}
@@ -956,7 +978,7 @@ function PublicPrivacyCenter2C() {
   );
 }
 
-/* ==================== Internal-Admin 兼容视图（仅 --mode internal-admin 构建保留） ==================== */
+/* ==================== Internal-Admin 折叠子卡（仅 --mode internal-admin 构建保留） ==================== */
 type ConsentItem = {
   user_id: string;
   consent_type: string;
@@ -992,18 +1014,22 @@ const REQUEST_STATUS_LABELS: Record<string, string> = {
   cancelled: "已取消",
 };
 
-function InternalAdminPrivacyCenter() {
+function InternalResearchPrivacyPanel({
+  userId,
+  authToken,
+}: {
+  userId: string;
+  authToken: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [loadedOnce, setLoadedOnce] = useState(false);
   const [status, setStatus] = useState<LoadStatus>("idle");
   const [message, setMessage] = useState("");
   const [data, setData] = useState<ConsentStatus | null>(null);
   const [revokeStatus, setRevokeStatus] = useState<LoadStatus>("idle");
   const [revokeMessage, setRevokeMessage] = useState("");
   const [privacyRequests, setPrivacyRequests] = useState<PrivacyRequest[]>([]);
-  const [identityStatus, setIdentityStatus] = useState<IdentityStatus | null>(null);
-  const [identityMessage, setIdentityMessage] = useState("");
 
-  // 页内确认状态（完全替代原生 confirm / prompt）
-  const [pendingUnbind, setPendingUnbind] = useState<"wechat" | "phone" | null>(null);
   const [pendingRevokeType, setPendingRevokeType] = useState<string | null>(null);
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [appealingId, setAppealingId] = useState<string | null>(null);
@@ -1012,44 +1038,10 @@ function InternalAdminPrivacyCenter() {
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
 
-  const authToken = getStoredAuthToken();
-  const authUser = getStoredAuthUser();
-  const userId = authUser?.id || getAnonymousUserId();
-  const accountDisplayLabel = authUser
-    ? `${authUser.nickname || authUser.username || "已登录账号"}（${formatRoleLabel(authUser.role)}）`
-    : "本机匿名访客";
-  const authHeaders: Record<string, string> = authToken ? { Authorization: `Bearer ${authToken}` } : {};
   const apiBase = getApiBaseUrl();
-  const didInitRef = useRef(false);
+  const authHeaders: Record<string, string> = authToken ? { Authorization: `Bearer ${authToken}` } : {};
 
-  useEffect(() => {
-    if (didInitRef.current) return;
-    didInitRef.current = true;
-    void loadStatus();
-    void loadPrivacyRequests();
-    if (authUser && ["parent", "student", "user"].includes(authUser.role)) {
-      void publicAccountApi
-        .getIdentityStatus()
-        .then(setIdentityStatus)
-        .catch(() => setIdentityMessage("登录方式状态暂时没有读取成功，请稍后刷新。"));
-    }
-  }, []);
-
-  async function confirmUnbindIdentity(identityType: "wechat" | "phone") {
-    if (!identityStatus) return;
-    setIdentityMessage("正在解除登录方式…");
-    try {
-      await publicAccountApi.unbindIdentity(identityType, identityStatus.auth_epoch);
-      clearSessionCache();
-      clearAuthSession();
-      navigate("/login");
-    } catch (error) {
-      setIdentityMessage(error instanceof Error ? error.message : "解除失败，请刷新后重试。");
-      setPendingUnbind(null);
-    }
-  }
-
-  async function loadPrivacyRequests() {
+  const loadPrivacyRequests = useCallback(async () => {
     try {
       const resp = await fetch(`${apiBase}${API_ENDPOINTS.privacyRequests}?page=1&page_size=20&user_id=${encodeURIComponent(userId)}`, {
         headers: authHeaders,
@@ -1059,11 +1051,11 @@ function InternalAdminPrivacyCenter() {
     } catch {
       setRevokeMessage("删除申请状态暂时没有读取成功，请稍后重试。");
     }
-  }
+  }, [apiBase, userId, authToken]);
 
-  async function loadStatus() {
+  const loadStatus = useCallback(async () => {
     setStatus("loading");
-    setMessage("正在读取授权状态…");
+    setMessage("正在读取研究授权状态…");
     try {
       const resp = await fetch(`${apiBase}${API_ENDPOINTS.privacyConsentStatus}?user_id=${encodeURIComponent(userId)}`, {
         headers: authHeaders,
@@ -1081,10 +1073,22 @@ function InternalAdminPrivacyCenter() {
       setStatus("error");
       setMessage("网络请求失败，请确认后端已启动。");
     }
-  }
+  }, [apiBase, userId, authToken]);
+
+  useEffect(() => {
+    setLoadedOnce(false);
+    setData(null);
+    setPrivacyRequests([]);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!expanded || loadedOnce) return;
+    setLoadedOnce(true);
+    void loadStatus();
+    void loadPrivacyRequests();
+  }, [expanded, loadedOnce, loadStatus, loadPrivacyRequests]);
 
   async function confirmRevoke(item: ConsentItem) {
-    const consentType = item.consent_type;
     setRevokeStatus("loading");
     setRevokeMessage("正在处理…");
     try {
@@ -1093,7 +1097,7 @@ function InternalAdminPrivacyCenter() {
         headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           user_id: userId,
-          consent_type: consentType,
+          consent_type: item.consent_type,
           consent_version: item.consent_version,
           expected_latest_id: item.current_record_id,
           purpose: item.purpose,
@@ -1104,7 +1108,7 @@ function InternalAdminPrivacyCenter() {
       const body = await resp.json();
       if (body.ok) {
         setRevokeStatus("success");
-        setRevokeMessage("已撤回授权。");
+        setRevokeMessage("已撤回研究授权，今后将不再进入研究导出。");
         setPendingRevokeType(null);
         await loadStatus();
       } else {
@@ -1132,7 +1136,7 @@ function InternalAdminPrivacyCenter() {
         return;
       }
       setRevokeStatus("success");
-      setRevokeMessage("删除申请已取消。");
+      setRevokeMessage("受控删除申请已取消。");
       setPendingCancelId(null);
       await loadPrivacyRequests();
     } catch {
@@ -1151,7 +1155,7 @@ function InternalAdminPrivacyCenter() {
     try {
       await publicAccountApi.appealPrivacyRequest(item.id, trimmed.slice(0, 500), `privacy-appeal-${item.id}-${Date.now()}`);
       setRevokeStatus("success");
-      setRevokeMessage("申请已重新提交。");
+      setRevokeMessage("补充说明已重新提交。");
       setAppealingId(null);
       setAppealReason("");
       await loadPrivacyRequests();
@@ -1171,7 +1175,7 @@ function InternalAdminPrivacyCenter() {
       const body = await resp.json();
       if (body.ok) {
         setRevokeStatus("success");
-        setRevokeMessage(body.data.already_active ? "已有一条删除申请正在处理中。" : "删除请求已提交。");
+        setRevokeMessage(body.data.already_active ? "已有一条删除申请正在处理中。" : "受控删除申请已提交。");
         setDeleteFormOpen(false);
         setDeleteConfirmStep(false);
         setDeleteReason("");
@@ -1187,349 +1191,242 @@ function InternalAdminPrivacyCenter() {
   }
 
   return (
-    <section className="dashboardShell privacyPage adminPrivacyPage" aria-label="隐私中心（内部兼容模式）">
-      <PageHeader className="dashboardHeader">
-        <div>
-          <h1>隐私中心</h1>
+    <section className="cp-card cp-privacy-section" aria-labelledby="privacy-sec-research">
+      <div className="cp-row-between cp-privacy-danger-head">
+        <div className="cp-stack-xs">
+          <h2 id="privacy-sec-research" className="cp-card-title">研究授权与受控删除记录（可选）</h2>
+          <p className="cp-help">查看或撤回研究授权，以及追踪经由研究队列处理的受控删除申请。</p>
         </div>
-        <p className="subtitle">当前账户：{accountDisplayLabel}</p>
-      </PageHeader>
-      <SectionNavigation
-        items={[
-          { id: "web-privacycenterpage-1", label: "隐私与授权状态" },
-          { id: "web-privacycenterpage-2", label: "删除申请进度" },
-          { id: "web-privacycenterpage-3", label: "边界说明" },
-        ]}
-      />
+        <button
+          type="button"
+          className="cp-btn cp-btn-outline"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? "收起" : "展开查看"}
+        </button>
+      </div>
 
-      <section className="guidanceBox adminPrivacyCard" aria-label="隐私说明" id="web-privacycenterpage-1" tabIndex={-1}>
-        <h2>关于你的隐私</h2>
-        <ul className="adminPrivacyList">
-          <li>本系统不要求填写姓名、手机号等强身份信息。</li>
-          <li>撤回研究授权后，数据将不再进入后续研究导出。</li>
-          <li>系统反馈不构成医学或心理诊断。</li>
-        </ul>
-      </section>
+      {expanded ? (
+        <div className="cp-stack cp-privacy-research-body">
+          {message ? (
+            <p className={`cp-privacy-status is-${status === "error" ? "error" : "info"}`} role={status === "error" ? "alert" : "status"}>
+              {message}
+            </p>
+          ) : null}
 
-      {identityStatus ? (
-        <section className="guidanceBox adminPrivacyCard" aria-labelledby="identity-status-title">
-          <h2 id="identity-status-title">已连接的登录方式</h2>
-          <p className="subtitle">{identityStatus.privacy_notice}</p>
-          <ul className="cp-privacy-identity-list">
-            {(["wechat", "phone"] as const).map((identityType) => {
-              const descriptor = identityStatus.identities[identityType];
-              const label = identityType === "wechat" ? "微信登录" : "手机号登录";
-              const connected = descriptor.state !== "unbound";
-              const confirming = pendingUnbind === identityType;
-              return (
-                <li className="cp-privacy-identity-row" key={identityType}>
-                  <div className="cp-privacy-identity-meta">
-                    <div className="cp-privacy-identity-title">
-                      <strong className="cp-privacy-identity-label">{label}</strong>
-                      <span className={`cp-privacy-identity-state${connected ? " is-connected" : ""}`}>
-                        {connected ? "已连接" : "未连接"}
-                      </span>
-                    </div>
-                    <p className="cp-help">系统不会在页面上明文显示微信号或手机号。</p>
-                  </div>
-                  {descriptor.can_unbind ? (
-                    <div className="cp-privacy-identity-action">
-                      {confirming ? (
-                        <div className="cp-row">
-                          <button
-                            className="secondaryButton adminDangerAction"
-                            type="button"
-                            onClick={() => void confirmUnbindIdentity(identityType)}
-                          >
-                            确认解除{label}
-                          </button>
-                          <button className="secondaryButton" type="button" onClick={() => setPendingUnbind(null)}>
-                            取消
-                          </button>
+          {revokeMessage ? (
+            <p
+              className={`cp-privacy-status is-${revokeStatus === "error" ? "error" : revokeStatus === "success" ? "success" : "info"}`}
+              role={revokeStatus === "error" ? "alert" : "status"}
+            >
+              {revokeMessage}
+            </p>
+          ) : null}
+
+          {data?.items?.length ? (
+            <div className="cp-stack-sm">
+              <strong className="cp-privacy-subtitle">各项协议与研究授权状态</strong>
+              <ul className="cp-privacy-consent-list">
+                {data.items.map((item) => {
+                  const label = CONSENT_LABELS[item.consent_type] ?? item.consent_type;
+                  const canRevoke =
+                    (item.consent_type === "anonymous_research" || item.consent_type === "research_authorization") &&
+                    item.agreed;
+                  const confirming = pendingRevokeType === item.consent_type;
+                  return (
+                    <li key={item.consent_type} className="cp-privacy-consent-row">
+                      <div className="cp-stack-xs">
+                        <div className="cp-privacy-identity-title">
+                          <strong>{label}</strong>
+                          <span className={`cp-privacy-identity-state${item.agreed ? " is-connected" : ""}`}>
+                            {item.verification_status === "provenance_unknown" ? "待本人确认" : item.agreed ? "已同意" : "未同意"}
+                          </span>
                         </div>
-                      ) : (
-                        <button
-                          className="secondaryButton"
-                          type="button"
-                          onClick={() => setPendingUnbind(identityType)}
-                        >
-                          解除连接
-                        </button>
-                      )}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          {identityMessage ? <div className="status compact" role="status" aria-live="polite">{identityMessage}</div> : null}
-        </section>
-      ) : null}
-
-      {message ? <div className={`status compact ${status}`}>{message}</div> : null}
-
-      {data ? (
-        <section className="metricGrid" aria-label="授权状态">
-          {data.items.map((item) => {
-            const label = CONSENT_LABELS[item.consent_type] ?? item.consent_type;
-            const canRevoke =
-              (item.consent_type === "anonymous_research" || item.consent_type === "research_authorization") &&
-              item.agreed;
-            const confirming = pendingRevokeType === item.consent_type;
-            return (
-              <div className="metricCard" key={item.consent_type}>
-                <span>{label}</span>
-                <strong>
-                  {item.verification_status === "provenance_unknown" ? "待本人确认" : item.agreed ? "已同意" : "未同意"}
-                </strong>
-                {item.agreed_at ? <small className="cp-tabular">同意时间：{item.agreed_at.slice(0, 10)}</small> : null}
-                {item.revoked_at ? <small className="cp-tabular">撤回时间：{item.revoked_at.slice(0, 10)}</small> : null}
-                {canRevoke ? (
-                  confirming ? (
-                    <div className="adminInlineConfirm">
-                      <small>撤回后将不再参与后续研究导出</small>
-                      <div className="cp-row">
-                        <button
-                          className="secondaryButton adminDangerAction"
-                          type="button"
-                          disabled={revokeStatus === "loading"}
-                          onClick={() => void confirmRevoke(item)}
-                        >
-                          确认撤回
-                        </button>
-                        <button className="secondaryButton" type="button" onClick={() => setPendingRevokeType(null)}>
-                          取消
-                        </button>
+                        {item.agreed_at ? (
+                          <span className="cp-help cp-tabular">同意时间：{formatLocalDateTime(item.agreed_at)}</span>
+                        ) : null}
+                        {item.revoked_at ? (
+                          <span className="cp-help cp-tabular">撤回时间：{formatLocalDateTime(item.revoked_at)}</span>
+                        ) : null}
                       </div>
-                    </div>
-                  ) : (
-                    <button
-                      className="secondaryButton"
-                      type="button"
-                      disabled={revokeStatus === "loading"}
-                      onClick={() => setPendingRevokeType(item.consent_type)}
-                    >
-                      撤回授权
-                    </button>
-                  )
-                ) : null}
-              </div>
-            );
-          })}
-        </section>
-      ) : null}
-
-      {revokeMessage ? (
-        <div className={`status compact ${revokeStatus}`} role={revokeStatus === "error" ? "alert" : "status"}>
-          {revokeMessage}
-        </div>
-      ) : null}
-
-      <section className="guidanceBox adminPrivacyCard" aria-label="数据操作">
-        <h2>数据导出与删除申请</h2>
-        <div className="adminPrivacyActionsGrid">
-          <div className="adminPrivacyActionItem">
-            <div>
-              <strong>导出我的摘要数据（JSON）</strong>
-              <p className="cp-help">不含自由文本原文和联系方式</p>
+                      {canRevoke ? (
+                        confirming ? (
+                          <div className="cp-row">
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-danger cp-btn-sm"
+                              disabled={revokeStatus === "loading"}
+                              onClick={() => void confirmRevoke(item)}
+                            >
+                              确认撤回
+                            </button>
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-ghost cp-btn-sm"
+                              onClick={() => setPendingRevokeType(null)}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-outline cp-btn-sm"
+                            disabled={revokeStatus === "loading"}
+                            onClick={() => setPendingRevokeType(item.consent_type)}
+                          >
+                            撤回授权
+                          </button>
+                        )
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-            <button
-              className="secondaryButton"
-              type="button"
-              onClick={async () => {
-                try {
-                  const summary = await publicAccountApi.exportMyPrivacyData(userId);
-                  const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-                  const blob = new Blob([JSON.stringify(summary, null, 2)], { type: "application/json" });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = `xinan-data-export-${dateStamp}.json`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                } catch (error) {
-                  setRevokeStatus("error");
-                  setRevokeMessage(formatAccountError(error, "导出失败"));
-                }
-              }}
-            >
-              下载摘要
-            </button>
-          </div>
+          ) : null}
 
-          <div className="adminPrivacyActionItem">
-            <div>
-              <strong>提交删除请求（受控处理）</strong>
-              <p className="cp-help">先预览范围；正式执行必须满足保存策略、权限和审计门禁</p>
-            </div>
-            <button
-              className="secondaryButton"
-              type="button"
-              aria-expanded={deleteFormOpen}
-              onClick={() => {
-                setDeleteFormOpen((open) => !open);
-                setDeleteConfirmStep(false);
-              }}
-            >
-              {deleteFormOpen ? "收起" : "发起删除请求"}
-            </button>
-          </div>
-        </div>
-
-        {deleteFormOpen ? (
-          <div className="adminInlineForm">
-            <label className="tokenField">
-              删除原因说明（可选）
-              <input
-                value={deleteReason}
-                maxLength={500}
-                onChange={(event) => setDeleteReason(event.target.value)}
-                placeholder="可简要说明原因或留空"
-              />
-            </label>
-            {!deleteConfirmStep ? (
-              <div className="cp-row">
-                <button className="secondaryButton adminDangerAction" type="button" onClick={() => setDeleteConfirmStep(true)}>
-                  下一步确认提交
-                </button>
-                <button
-                  className="secondaryButton"
-                  type="button"
-                  onClick={() => {
-                    setDeleteFormOpen(false);
-                    setDeleteReason("");
-                  }}
-                >
-                  取消
-                </button>
+          <div className="cp-privacy-subblock">
+            <div className="cp-row-between">
+              <div className="cp-stack-xs">
+                <strong className="cp-privacy-subtitle">研究数据受控删除申请</strong>
+                <p className="cp-help">若曾参与课题研究并希望单独申请从研究库中清理数据，可在此提交或查看进度。</p>
               </div>
-            ) : (
-              <div className="adminInlineConfirm">
-                <p>确认提交删除数据请求？此操作不会立即删除数据，请求将进入后台审核队列。</p>
-                <div className="cp-row">
-                  <button className="primaryButton" type="button" onClick={() => void submitDeleteRequest()}>
-                    确认提交删除请求
-                  </button>
-                  <button className="secondaryButton" type="button" onClick={() => setDeleteConfirmStep(false)}>
-                    返回修改
-                  </button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-outline cp-btn-sm"
+                aria-expanded={deleteFormOpen}
+                onClick={() => {
+                  setDeleteFormOpen((open) => !open);
+                  setDeleteConfirmStep(false);
+                }}
+              >
+                {deleteFormOpen ? "收起申请" : "提交研究删除申请"}
+              </button>
+            </div>
+
+            {deleteFormOpen ? (
+              <div className="cp-stack-sm">
+                <div className="cp-field">
+                  <label className="cp-label" htmlFor="research-delete-reason">原因说明（可选）</label>
+                  <input
+                    id="research-delete-reason"
+                    className="cp-input"
+                    value={deleteReason}
+                    maxLength={500}
+                    onChange={(event) => setDeleteReason(event.target.value)}
+                    placeholder="可简要说明原因或留空"
+                  />
                 </div>
+                {!deleteConfirmStep ? (
+                  <div className="cp-row">
+                    <button type="button" className="cp-btn cp-btn-secondary cp-btn-sm" onClick={() => setDeleteConfirmStep(true)}>
+                      下一步确认
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-ghost cp-btn-sm"
+                      onClick={() => {
+                        setDeleteFormOpen(false);
+                        setDeleteReason("");
+                      }}
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <div className="cp-privacy-confirm-box cp-stack-sm">
+                    <p className="cp-privacy-copy">确认提交受控删除申请？提交后将由管理员复核范围并保留处理存证。</p>
+                    <div className="cp-row">
+                      <button type="button" className="cp-btn cp-btn-danger cp-btn-sm" onClick={() => void submitDeleteRequest()}>
+                        确认提交申请
+                      </button>
+                      <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={() => setDeleteConfirmStep(false)}>
+                        返回修改
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
+            ) : null}
+
+            {privacyRequests.length > 0 ? (
+              <ul className="cp-privacy-consent-list">
+                {privacyRequests.map((item) => (
+                  <li key={item.id} className="cp-privacy-consent-row">
+                    <div className="cp-stack-xs">
+                      <div className="cp-privacy-identity-title">
+                        <strong>{REQUEST_STATUS_LABELS[item.status] ?? item.status}</strong>
+                        <span className="cp-help cp-tabular">
+                          提交于 {formatLocalDateTime(item.created_at)}
+                        </span>
+                      </div>
+                      {item.participant_notice ? <p className="cp-help">{item.participant_notice}</p> : null}
+                      {item.execution_proof_hash ? <span className="cp-help">已生成执行存证记录</span> : null}
+                      {appealingId === item.id ? (
+                        <div className="cp-stack-xs">
+                          <textarea
+                            className="cp-textarea cp-privacy-textarea"
+                            value={appealReason}
+                            maxLength={500}
+                            onChange={(event) => setAppealReason(event.target.value)}
+                            placeholder="请补充希望继续核对的内容（不超过 500 字）"
+                          />
+                          <div className="cp-row">
+                            <button type="button" className="cp-btn cp-btn-primary cp-btn-sm" onClick={() => void submitAppealPrivacyRequest(item)}>
+                              提交补充说明
+                            </button>
+                            <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={() => { setAppealingId(null); setAppealReason(""); }}>
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="cp-row">
+                      {item.status === "pending" ? (
+                        pendingCancelId === item.id ? (
+                          <>
+                            <button type="button" className="cp-btn cp-btn-danger cp-btn-sm" onClick={() => void confirmCancelPrivacyRequest(item)}>
+                              确认取消
+                            </button>
+                            <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={() => setPendingCancelId(null)}>
+                              保留
+                            </button>
+                          </>
+                        ) : (
+                          <button type="button" className="cp-btn cp-btn-outline cp-btn-sm" onClick={() => setPendingCancelId(item.id)}>
+                            取消申请
+                          </button>
+                        )
+                      ) : null}
+                      {item.status === "rejected" ? (
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-outline cp-btn-sm"
+                          onClick={() => {
+                            setAppealingId(appealingId === item.id ? null : item.id);
+                            setAppealReason("");
+                          }}
+                        >
+                          {appealingId === item.id ? "收起申诉" : "补充说明重提"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="cp-help">当前没有研究受控删除申请记录。</p>
             )}
           </div>
-        ) : null}
-      </section>
-
-      <section className="guidanceBox adminPrivacyCard" aria-label="删除申请状态" id="web-privacycenterpage-2" tabIndex={-1}>
-        <h2>删除申请进度</h2>
-        {privacyRequests.length ? (
-          <ul className="adminPrivacyList">
-            {privacyRequests.map((item) => (
-              <li key={item.id} className="adminPrivacyRequestRow">
-                <div className="adminPrivacyRequestHead">
-                  <div>
-                    <strong>{REQUEST_STATUS_LABELS[item.status] ?? item.status}</strong>
-                    <span className="cp-help cp-tabular">
-                      {` 提交于 ${item.created_at.slice(0, 10)}，更新于 ${item.updated_at.slice(0, 10)}`}
-                    </span>
-                  </div>
-                  <div className="cp-row">
-                    {item.status === "pending" ? (
-                      pendingCancelId === item.id ? (
-                        <>
-                          <button
-                            className="secondaryButton adminDangerAction"
-                            type="button"
-                            onClick={() => void confirmCancelPrivacyRequest(item)}
-                          >
-                            确认取消申请
-                          </button>
-                          <button className="secondaryButton" type="button" onClick={() => setPendingCancelId(null)}>
-                            保留申请
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          className="secondaryButton"
-                          type="button"
-                          onClick={() => setPendingCancelId(item.id)}
-                        >
-                          取消申请
-                        </button>
-                      )
-                    ) : null}
-                    {item.status === "rejected" ? (
-                      <button
-                        className="secondaryButton"
-                        type="button"
-                        onClick={() => {
-                          setAppealingId(appealingId === item.id ? null : item.id);
-                          setAppealReason("");
-                        }}
-                      >
-                        {appealingId === item.id ? "收起申诉" : "补充说明并重新提交"}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-                {item.participant_notice ? <p>{item.participant_notice}</p> : null}
-                {item.execution_proof_hash ? (
-                  <small className="cp-help">已生成执行存证记录</small>
-                ) : null}
-                {appealingId === item.id ? (
-                  <div className="adminInlineForm">
-                    <label className="tokenField">
-                      请补充希望继续核对的内容（必填，不超过 500 字）
-                      <textarea
-                        value={appealReason}
-                        maxLength={500}
-                        onChange={(event) => setAppealReason(event.target.value)}
-                      />
-                    </label>
-                    <div className="cp-row">
-                      <button
-                        className="primaryButton"
-                        type="button"
-                        onClick={() => void submitAppealPrivacyRequest(item)}
-                      >
-                        提交补充说明
-                      </button>
-                      <button
-                        className="secondaryButton"
-                        type="button"
-                        onClick={() => {
-                          setAppealingId(null);
-                          setAppealReason("");
-                        }}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="cp-help">当前没有删除申请。</p>
-        )}
-      </section>
-
-      <section className="guidanceBox adminPrivacyCard" aria-label="边界说明" id="web-privacycenterpage-3" tabIndex={-1}>
-        <h2>边界说明</h2>
-        <ul className="adminPrivacyList">
-          <li>撤回授权不影响已保存的数据，仅停止未来研究导出。</li>
-          <li>导出摘要不含自由文本原文、联系方式或私密备注。</li>
-          <li>如有安全风险或紧急情况，请优先联系线下专业支持或拨打 12356 / 120 / 110 / 12338。</li>
-        </ul>
-      </section>
+        </div>
+      ) : null}
     </section>
   );
 }
 
 export function PrivacyCenterPage() {
-  if (IS_INTERNAL_ADMIN) {
-    return <InternalAdminPrivacyCenter />;
-  }
   return <PublicPrivacyCenter2C />;
 }

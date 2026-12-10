@@ -148,7 +148,7 @@ const researcherWorkspaces = [
 const KNOWN_ADMIN_ROUTES = [
   "/dashboard", "/goals", "/diaries", "/feedback", "/checkins", "/reports", "/profiles", "/reviews", "/privacy-requests",
   "/supervision", "/content/review", "/content/scales", "/content/worksheets", "/content/cards", "/content/rules", "/export",
-  "/integration-test", "/family", "/research/benchmarks", "/research/methodology", "/research/analysis",
+  "/integration-test", "/research/benchmarks", "/research/methodology", "/research/analysis",
   "/research/therapeutic-assessment", "/research/therapeutic-assessment/quality", "/security/privacy", "/reliability/release",
   "/system/experience", "/system/operations-governance", "/commerce-orders",
 ];
@@ -173,7 +173,6 @@ const ADMIN_PAGES: ReadonlyArray<readonly [(path: string) => boolean, React.Comp
   [prefix("/profiles"), ProfilesManagement],
   [exact("/reviews"), ReviewManagement],
   [exact("/privacy-requests"), PrivacyRequestsManagement],
-  [prefix("/family"), FamilyBindPage],
   [exact("/research/benchmarks"), OfflineBenchmarkWorkbench],
   [exact("/research/methodology"), ResearchMethodologyWorkbench],
   [exact("/research/analysis"), ResearchAnalysisWorkbench],
@@ -278,6 +277,7 @@ function resolveDocumentTitle(path: string, matchedAdminLink?: AdminLink): strin
   if (clean === "/h5/triage") return "5 秒分诊｜心安处";
   if (clean === "/h5/checkout") return "个人养育压力模式图谱｜心安处";
   if (clean === "/privacy") return "隐私中心｜心安处";
+  if (clean === "/family" || clean.startsWith("/family/")) return "家庭绑定｜心安处";
   if (clean === "/login") return "登录｜心安处";
   if (clean === "/register") return "注册｜心安处";
   if (clean === "/assessment" || clean.startsWith("/assessment/report/")) return "支持性测评｜心安处";
@@ -315,7 +315,8 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     cleanPath.startsWith("/assessment/results/");
   const isEmergencyPath = cleanPath === "/emergency";
   const isH5Path = cleanPath === "/h5/triage" || cleanPath === "/h5/checkout";
-  const isPrivacyWithCompanionShell = cleanPath === "/privacy" && import.meta.env.MODE !== "internal-admin";
+  const isPrivacyWithCompanionShell = cleanPath === "/privacy";
+  const isFamilyWithCompanionShell = cleanPath === "/family" || cleanPath.startsWith("/family/");
   const isStudentEntryPath = cleanPath === "/student";
   const isAboutStudyPath = cleanPath === "/about-study";
   const isKnownAdminPath = KNOWN_ADMIN_ROUTES.some((route) => cleanPath === route || cleanPath.startsWith(`${route}/`));
@@ -435,6 +436,7 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
       {cleanPath === "/login" ? <LoginPage /> : null}
       {cleanPath === "/register" ? <RegisterPage /> : null}
       {cleanPath === "/privacy" ? <PrivacyCenterPage /> : null}
+      {isFamilyWithCompanionShell ? <FamilyBindPage /> : null}
       {isAssessmentCenterPath ? <AssessmentCenterPage /> : null}
       {cleanPath === "/assessment/comprehensive" ? <ParentAssessmentPage /> : null}
       {cleanPath.startsWith("/assessment/report/") ? <ParentReportPage /> : null}
@@ -452,7 +454,14 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     </ErrorBoundary>
   );
 
-  if (isCompanionPath || isAssessmentCenterPath || isEmergencyPath || isH5Path || isPrivacyWithCompanionShell) {
+  if (
+    isCompanionPath ||
+    isAssessmentCenterPath ||
+    isEmergencyPath ||
+    isH5Path ||
+    isPrivacyWithCompanionShell ||
+    isFamilyWithCompanionShell
+  ) {
     return (
       <>
         <a className="skipLink" href="#main-content">跳到主要内容</a>

@@ -1,8 +1,20 @@
-import { PageHeader } from "../components/WebUi";
-import { useEffect, useState } from "react";
-
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 家庭绑定页（/family，Stage 13 · W13-11）：迁回 CompanionShell 青瓷米纸陪伴外壳；
+// 支持响应式登录态、10 位绑定码 5-5 等宽分段与一键复制、本地时区日期格式化及二步页内撤销绑定。
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { CompanionShell } from "../components/CompanionShell";
+import { GentleReleaseParticles } from "../components/CompanionMotionFx";
+import { AppLink } from "../router";
 import { API_ENDPOINTS } from "../../../../shared/constants/api";
-import { getStoredAuthToken, getStoredAuthUser, type AuthUser } from "../services/authState";
+import {
+  getAuthSessionRevision,
+  getStoredAuthToken,
+  getStoredAuthUser,
+  subscribeAuthSession,
+  type AuthUser,
+} from "../services/authState";
+import { getApiBaseUrl } from "../services/domains/httpClient";
+import { copyTextSafely } from "../components/topic/WritingFeedbackPanel";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
 
@@ -20,18 +32,26 @@ interface FamilyMember {
 
 function authHeaders(): Record<string, string> {
   const token = getStoredAuthToken();
-  return token ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" };
+  return token
+    ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
+    : { "Content-Type": "application/json" };
 }
 
-async function apiCall(url: string, options: RequestInit = {}): Promise<{ ok: boolean; data?: unknown; error?: { message: string } }> {
-  const base = import.meta.env.VITE_SAFEHOME_API_BASE_URL ?? "";
-  const resp = await fetch(`${base}${url}`, { ...options, headers: { ...authHeaders(), ...(options.headers as Record<string, string> || {}) } });
+async function apiCall(
+  url: string,
+  options: RequestInit = {},
+): Promise<{ ok: boolean; data?: unknown; error?: { message: string } }> {
+  const base = getApiBaseUrl();
+  const resp = await fetch(`${base}${url}`, {
+    ...options,
+    headers: { ...authHeaders(), ...((options.headers as Record<string, string>) || {}) },
+  });
   return resp.json() as Promise<{ ok: boolean; data?: unknown; error?: { message: string } }>;
 }
 
 function localizeFamilyRole(role?: string | null): string {
-  if (role === "parent" || role === "user") return "家长";
-  if (role === "student") return "学生";
+  if (role === "parent" || role === "user") return "家长账号";
+  if (role === "student") return "学生账号";
   if (role === "researcher") return "研究者";
   if (role === "supervisor") return "督导";
   if (role === "admin") return "管理员";
@@ -46,39 +66,37 @@ function statusBadge(status: string): string {
   return status;
 }
 
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback below
-    }
+function formatBindCodeGrouped(code: string): string {
+  const digits = String(code || "").replace(/\D/g, "");
+  if (digits.length === 10) {
+    return `${digits.slice(0, 5)} ${digits.slice(5)}`;
   }
-  if (typeof document !== "undefined") {
-    try {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      textarea.setAttribute("readonly", "true");
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.select();
-      const copied = document.execCommand("copy");
-      textarea.remove();
-      return copied;
-    } catch {
-      return false;
-    }
+  return code;
+}
+
+function formatLocalDay(iso?: string | null): string {
+  const raw = String(iso || "").trim();
+  if (!raw) return "";
+  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+    ? `${raw.replace(" ", "T")}Z`
+    : raw;
+  const parsed = new Date(normalized);
+  if (Number.isFinite(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
-  return false;
+  return raw.slice(0, 10);
 }
 
 export function FamilyBindPage() {
-  const user: AuthUser | null = getStoredAuthUser();
+  useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
+  const user: AuthUser | null = getStoredAuthToken() ? getStoredAuthUser() : null;
+  const userId = user?.id || "";
   const isParent = user?.role === "parent";
   const isStudent = user?.role === "student";
-  const isLoggedIn = !!user && !!getStoredAuthToken();
+  const isLoggedIn = Boolean(user && userId);
 
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [membersStatus, setMembersStatus] = useState<LoadStatus>("idle");
@@ -88,6 +106,7 @@ export function FamilyBindPage() {
   const [codeStatus, setCodeStatus] = useState<LoadStatus>("idle");
   const [codeMessage, setCodeMessage] = useState("");
   const [copiedState, setCopiedState] = useState<"idle" | "copied" | "failed">("idle");
+  const [releaseSeq, setReleaseSeq] = useState(0);
 
   const [inputCode, setInputCode] = useState("");
   const [bindStatus, setBindStatus] = useState<LoadStatus>("idle");
@@ -97,11 +116,8 @@ export function FamilyBindPage() {
   const [unbindBusyId, setUnbindBusyId] = useState<string | null>(null);
   const [unbindFeedback, setUnbindFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
-  useEffect(() => {
-    if (isLoggedIn) void loadMembers();
-  }, []);
-
-  async function loadMembers() {
+  const loadMembers = useCallback(async () => {
+    if (!userId) return;
     setMembersStatus("loading");
     setMembersMessage("");
     try {
@@ -117,7 +133,22 @@ export function FamilyBindPage() {
       setMembersStatus("error");
       setMembersMessage("网络请求失败，请检查网络连接后重试。");
     }
-  }
+  }, [userId]);
+
+  useEffect(() => {
+    setBindCode("");
+    setCodeMessage("");
+    setInputCode("");
+    setBindMessage("");
+    setPendingUnbindId(null);
+    setUnbindFeedback(null);
+    if (isLoggedIn && (isParent || isStudent)) {
+      void loadMembers();
+    } else {
+      setMembers([]);
+      setMembersStatus("idle");
+    }
+  }, [isLoggedIn, isParent, isStudent, loadMembers]);
 
   async function createBindCode() {
     setCodeStatus("loading");
@@ -132,7 +163,9 @@ export function FamilyBindPage() {
         const data = body.data as { bind_code: string };
         setBindCode(data.bind_code);
         setCodeStatus("success");
-        setCodeMessage("10 位绑定码已生成，请分享给学生确认。");
+        setCodeMessage("10 位绑定码已生成，可复制发送给学生端确认。");
+        setReleaseSeq((s) => s + 1);
+        await loadMembers();
       } else {
         setCodeStatus("error");
         setCodeMessage(body.error?.message ?? "生成绑定码失败，请稍后重试。");
@@ -145,7 +178,7 @@ export function FamilyBindPage() {
 
   async function handleCopyCode() {
     if (!bindCode) return;
-    const ok = await copyTextToClipboard(bindCode);
+    const ok = await copyTextSafely(bindCode);
     setCopiedState(ok ? "copied" : "failed");
     if (ok) {
       window.setTimeout(() => setCopiedState("idle"), 2500);
@@ -169,6 +202,7 @@ export function FamilyBindPage() {
         setBindStatus("success");
         setBindMessage("家庭绑定已完成。");
         setInputCode("");
+        setReleaseSeq((s) => s + 1);
         await loadMembers();
       } else {
         setBindStatus("error");
@@ -185,11 +219,11 @@ export function FamilyBindPage() {
     setUnbindBusyId(linkId);
     setUnbindFeedback(null);
     try {
-      const body = await apiCall(`${API_ENDPOINTS.familyUnbind}`, {
+      const body = await apiCall(API_ENDPOINTS.familyUnbind, {
         method: "DELETE",
         body: JSON.stringify({ link_id: linkId }),
         headers: { "Content-Type": "application/json" },
-      } as RequestInit);
+      });
       if (body.ok) {
         setPendingUnbindId(null);
         setUnbindFeedback({ tone: "success", text: "已撤销该家庭绑定关系。" });
@@ -204,195 +238,236 @@ export function FamilyBindPage() {
     }
   }
 
-  if (!isLoggedIn) {
-    return (
-      <section className="dashboardShell familyPage" aria-label="家庭绑定">
-        <PageHeader className="dashboardHeader">
-          <div>
-            <h1>家庭绑定</h1>
-            <p className="summary">请先登录后生成或输入 10 位家庭绑定码。</p>
-          </div>
-        </PageHeader>
-        <section className="guidanceBox familyCard">
-          <p>仅家长账号与学生账号可建立家庭关联；绑定后可随时撤销。</p>
-          <div className="familyActionRow">
-            <a className="primaryButton" href="/login?next=%2Ffamily">登录账号</a>
-            <a className="secondaryButton" href="/register?next=%2Ffamily">注册新账号</a>
-          </div>
-        </section>
-      </section>
-    );
-  }
-
   const displayName = user?.nickname || user?.username || "当前账号";
   const roleLabel = localizeFamilyRole(user?.role);
 
   return (
-    <section className="dashboardShell familyPage" aria-label="家庭绑定">
-      <PageHeader className="dashboardHeader">
-        <div>
-          <h1>家庭绑定</h1>
-        </div>
-        <p className="subtitle">当前身份：{roleLabel}（{displayName}）</p>
-      </PageHeader>
-
-      <section className="guidanceBox familyCard" aria-label="绑定说明">
-        <h2>绑定规则与隐私边界</h2>
-        <ul className="familyRuleList">
-          <li>家长生成 10 位数字绑定码，学生输入确认后即建立关联。</li>
-          <li>家长默认仅查看授权后的支持性摘要，不查看学生的自由文本原文。</li>
-          <li>任意一方均可随时在下方撤销绑定，撤销后立即停止关联视图。</li>
-        </ul>
-      </section>
-
-      {isParent ? (
-        <section className="guidanceBox familyCard familySection">
-          <h2>生成绑定码</h2>
-          <p className="familyLead">点击下方按钮生成一个新的 10 位数字绑定码，发送给学生端输入确认。</p>
-          <div className="familyActionRow">
-            <button
-              className="primaryButton"
-              type="button"
-              onClick={() => { void createBindCode(); }}
-              disabled={codeStatus === "loading"}
-            >
-              {codeStatus === "loading" ? "正在生成…" : bindCode ? "重新生成绑定码" : "生成绑定码"}
-            </button>
+    <CompanionShell
+      title="家庭绑定"
+      subtitle="通过 10 位一次性绑定码建立家长与学生关联，任一方随时可撤销"
+      requireAuth
+      authPromptTitle="登录后管理家庭绑定"
+      authPromptDescription="仅家长账号与学生账号可生成或输入 10 位家庭绑定码；建立关联后仅共享授权摘要，不查看自由文本原文。"
+    >
+      <div className="cp-privacy-column">
+        <section className="cp-card cp-privacy-section" aria-labelledby="family-rules-heading">
+          <div className="cp-row-between">
+            <h2 id="family-rules-heading" className="cp-card-title">绑定规则与隐私边界</h2>
+            <span className="cp-help">{roleLabel}（{displayName}）</span>
           </div>
-          {bindCode ? (
-            <div className="bindCodeCard" role="region" aria-label="已生成的家庭绑定码">
-              <span className="bindCodeLabel">10 位家庭绑定码</span>
-              <div className="bindCodeRow">
-                <strong className="bindCodeValue">{bindCode}</strong>
-                <button
-                  type="button"
-                  className="secondaryButton bindCodeCopyBtn"
-                  onClick={() => { void handleCopyCode(); }}
-                >
-                  {copiedState === "copied" ? "已复制" : "复制绑定码"}
-                </button>
-              </div>
-              <small className="bindCodeHint">
-                有效期 24 小时；连续输错过多将暂时锁定。{copiedState === "failed" ? " 请手动长按或选中上方数字复制。" : ""}
-              </small>
-            </div>
-          ) : null}
-          {codeMessage ? (
-            <div className={`status compact ${codeStatus}`} role={codeStatus === "error" ? "alert" : "status"} aria-live="polite">
-              {codeMessage}
-            </div>
-          ) : null}
+          <ul className="cp-privacy-list">
+            <li>
+              <strong>一次性 10 位数字绑定码</strong>
+              <p>家长生成 10 位数字绑定码（24 小时内有效），学生端输入确认后即建立关联。</p>
+            </li>
+            <li>
+              <strong>严格保护学生书写隐私</strong>
+              <p>家长默认仅查看授权后的支持性摘要，不查看学生的自由文本原文。</p>
+            </li>
+            <li>
+              <strong>双方随时可单方撤销</strong>
+              <p>任意一方均可随时在下方撤销绑定，撤销后立即停止关联视图。</p>
+            </li>
+          </ul>
         </section>
-      ) : null}
 
-      {isStudent ? (
-        <section className="guidanceBox familyCard familySection">
-          <h2>输入绑定码</h2>
-          <div className="familyBindInputRow">
-            <label className="tokenField">
-              10 位数字绑定码
+        {!isParent && !isStudent ? (
+          <section className="cp-card cp-privacy-section">
+            <h2 className="cp-card-title">仅家长与学生账号支持家庭绑定</h2>
+            <p className="cp-help">
+              当前账号角色为「{roleLabel}」，无需使用家庭绑定码。如需查看参与者管理，请返回对应工作台。
+            </p>
+            <div className="cp-row">
+              <AppLink to="/privacy" className="cp-btn cp-btn-outline cp-btn-sm">
+                返回隐私中心
+              </AppLink>
+            </div>
+          </section>
+        ) : null}
+
+        {isParent ? (
+          <section className="cp-card cp-privacy-section cp-family-code-card" aria-labelledby="family-create-heading">
+            <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" />
+            <div className="cp-privacy-head">
+              <h2 id="family-create-heading" className="cp-card-title">生成 10 位家庭绑定码</h2>
+              <p className="cp-help">点击下方按钮生成一个新的绑定码，发送给学生端输入确认即可。</p>
+            </div>
+            <div className="cp-row">
+              <button
+                className="cp-btn cp-btn-primary"
+                type="button"
+                onClick={() => void createBindCode()}
+                disabled={codeStatus === "loading"}
+              >
+                {codeStatus === "loading" ? "正在生成…" : bindCode ? "重新生成绑定码" : "生成绑定码"}
+              </button>
+            </div>
+            {bindCode ? (
+              <div className="cp-family-code-box" role="region" aria-label="已生成的家庭绑定码">
+                <span className="cp-help">10 位家庭绑定码（24 小时有效）</span>
+                <div className="cp-row-between cp-family-code-row">
+                  <strong className="cp-family-code-digits cp-tabular-nums">
+                    {formatBindCodeGrouped(bindCode)}
+                  </strong>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary cp-btn-sm"
+                    onClick={() => void handleCopyCode()}
+                  >
+                    {copiedState === "copied" ? "已复制绑定码" : "复制绑定码"}
+                  </button>
+                </div>
+                <p className="cp-help cp-copy-flush">
+                  连续输错过多将暂时锁定。
+                  {copiedState === "failed" ? " 请手动选中上方数字复制。" : ""}
+                </p>
+              </div>
+            ) : null}
+            {codeMessage ? (
+              <p
+                className={`cp-privacy-status is-${codeStatus === "error" ? "error" : "success"}`}
+                role={codeStatus === "error" ? "alert" : "status"}
+                aria-live="polite"
+              >
+                {codeMessage}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {isStudent ? (
+          <section className="cp-card cp-privacy-section cp-family-code-card" aria-labelledby="family-input-heading">
+            <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" />
+            <div className="cp-privacy-head">
+              <h2 id="family-input-heading" className="cp-card-title">输入家长提供的绑定码</h2>
+              <p className="cp-help">输入 10 位数字绑定码并确认，即可与家长账号建立受边界保护的关联。</p>
+            </div>
+            <div className="cp-grw-goal-input-row">
               <input
-                className="bindCodeInput"
+                className="cp-input cp-family-code-input cp-tabular-nums"
                 value={inputCode}
                 onChange={(e) => setInputCode(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                placeholder="请输入 10 位数字"
+                placeholder="请输入 10 位数字绑定码"
                 inputMode="numeric"
                 maxLength={10}
+                aria-label="10 位数字绑定码"
               />
-            </label>
-            <button
-              className="primaryButton"
-              type="button"
-              onClick={() => { void bindWithCode(); }}
-              disabled={bindStatus === "loading"}
-            >
-              {bindStatus === "loading" ? "正在确认…" : "确认绑定"}
-            </button>
-          </div>
-          {bindMessage ? (
-            <div className={`status compact ${bindStatus}`} role={bindStatus === "error" ? "alert" : "status"} aria-live="polite">
-              {bindMessage}
+              <button
+                className="cp-btn cp-btn-primary"
+                type="button"
+                onClick={() => void bindWithCode()}
+                disabled={bindStatus === "loading"}
+              >
+                {bindStatus === "loading" ? "正在确认…" : "确认绑定"}
+              </button>
             </div>
-          ) : null}
-        </section>
-      ) : null}
+            {bindMessage ? (
+              <p
+                className={`cp-privacy-status is-${bindStatus === "error" ? "error" : "success"}`}
+                role={bindStatus === "error" ? "alert" : "status"}
+                aria-live="polite"
+              >
+                {bindMessage}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
 
-      <section className="guidanceBox familyCard familyRelations">
-        <h2>当前绑定关系</h2>
-        {membersMessage ? (
-          <div className={`status compact ${membersStatus}`} role={membersStatus === "error" ? "alert" : "status"} aria-live="polite">
-            {membersMessage}
-          </div>
-        ) : null}
-        {unbindFeedback ? (
-          <div className={`status compact ${unbindFeedback.tone}`} role={unbindFeedback.tone === "error" ? "alert" : "status"} aria-live="polite">
-            {unbindFeedback.text}
-          </div>
-        ) : null}
-        {members.length === 0 && membersStatus === "success" ? (
-          <p className="muted">暂无绑定关系。</p>
-        ) : (
-          <ul className="familyRelationList">
-            {members.map((m, index) => {
-              const canUnbind = m.status === "consumed" || m.status === "pending" || m.status === "locked";
-              const isConfirming = pendingUnbindId === m.id;
-              const isBusy = unbindBusyId === m.id;
-              return (
-                <li className="familyRelationItem" key={m.id}>
-                  <div className="familyRelationMeta">
-                    <div className="familyRelationTitle">
-                      <strong>{m.relation_label || `家庭关联 ${index + 1}`}</strong>
-                      <span className={`familyStatusTag is-${m.status}`}>{statusBadge(m.status)}</span>
-                    </div>
-                    <p className="familyRelationSub">
-                      {m.confirmed_at
-                        ? `确认日期：${m.confirmed_at.slice(0, 10)}`
-                        : `创建日期：${m.created_at.slice(0, 10)}`}
-                      {m.summary_boundary ? `（${m.summary_boundary}）` : ""}
-                    </p>
-                  </div>
-                  {canUnbind ? (
-                    <div className="familyRelationActions">
-                      {isConfirming ? (
-                        <div className="familyConfirmRow">
-                          <span className="familyConfirmPrompt">确认撤销此绑定？</span>
-                          <button
-                            className="secondaryButton familyDangerBtn"
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => { void confirmUnbind(m.id); }}
-                          >
-                            {isBusy ? "撤销中…" : "确认撤销"}
-                          </button>
-                          <button
-                            className="secondaryButton"
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => setPendingUnbindId(null)}
-                          >
-                            取消
-                          </button>
+        {isParent || isStudent ? (
+          <section className="cp-card cp-privacy-section" aria-labelledby="family-list-heading">
+            <div className="cp-row-between">
+              <h2 id="family-list-heading" className="cp-card-title">当前绑定关系</h2>
+              <span className="cp-help cp-tabular-nums">{members.length} 条</span>
+            </div>
+
+            {membersMessage ? (
+              <p className={`cp-privacy-status is-${membersStatus === "error" ? "error" : "info"}`} role={membersStatus === "error" ? "alert" : "status"}>
+                {membersMessage}
+              </p>
+            ) : null}
+
+            {unbindFeedback ? (
+              <p className={`cp-privacy-status is-${unbindFeedback.tone}`} role={unbindFeedback.tone === "error" ? "alert" : "status"}>
+                {unbindFeedback.text}
+              </p>
+            ) : null}
+
+            {membersStatus === "loading" && members.length === 0 ? (
+              <p className="cp-help">正在读取当前绑定关系…</p>
+            ) : members.length === 0 ? (
+              <p className="cp-help">暂无家庭绑定关系。上方生成或输入 10 位绑定码后，会显示在这里。</p>
+            ) : (
+              <ul className="cp-privacy-consent-list">
+                {members.map((m, index) => {
+                  const canUnbind = m.status === "consumed" || m.status === "pending" || m.status === "locked";
+                  const isConfirming = pendingUnbindId === m.id;
+                  const isBusy = unbindBusyId === m.id;
+                  return (
+                    <li className="cp-privacy-consent-row" key={m.id}>
+                      <div className="cp-stack-xs">
+                        <div className="cp-privacy-identity-title">
+                          <strong>{m.relation_label || `家庭关联 ${index + 1}`}</strong>
+                          <span className={`cp-privacy-identity-state${m.status === "consumed" ? " is-connected" : ""}`}>
+                            {statusBadge(m.status)}
+                          </span>
                         </div>
-                      ) : (
-                        <button
-                          className="secondaryButton familyUnbind"
-                          type="button"
-                          onClick={() => {
-                            setUnbindFeedback(null);
-                            setPendingUnbindId(m.id);
-                          }}
-                        >
-                          撤销绑定
-                        </button>
-                      )}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </section>
+                        <span className="cp-help cp-tabular-nums">
+                          {m.confirmed_at
+                            ? `确认日期：${formatLocalDay(m.confirmed_at)}`
+                            : `创建日期：${formatLocalDay(m.created_at)}`}
+                          {m.summary_boundary ? `（${m.summary_boundary}）` : ""}
+                        </span>
+                      </div>
+                      {canUnbind ? (
+                        isConfirming ? (
+                          <div className="cp-row">
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-danger cp-btn-sm"
+                              disabled={isBusy}
+                              onClick={() => void confirmUnbind(m.id)}
+                            >
+                              {isBusy ? "撤销中…" : "确认撤销"}
+                            </button>
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-ghost cp-btn-sm"
+                              disabled={isBusy}
+                              onClick={() => setPendingUnbindId(null)}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-outline cp-btn-sm"
+                            onClick={() => {
+                              setUnbindFeedback(null);
+                              setPendingUnbindId(m.id);
+                            }}
+                          >
+                            撤销绑定
+                          </button>
+                        )
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="cp-row">
+              <AppLink to="/privacy" className="cp-btn cp-btn-ghost cp-btn-sm">
+                ← 返回隐私中心
+              </AppLink>
+              <AppLink to="/companion" className="cp-btn cp-btn-ghost cp-btn-sm">
+                回到今日工作台
+              </AppLink>
+            </div>
+          </section>
+        ) : null}
+      </div>
+    </CompanionShell>
   );
 }

@@ -1,4 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { AmbientCeladonCanvas, resolveCircadianLight } from "../components/AmbientCeladonCanvas";
+import { InkBrushUnderline } from "../components/CompanionMotionFx";
 import { AuthIntro, PasswordInput } from "../components/WebUi";
 import { AppLink, navigate, useLocationState } from "../router";
 
@@ -59,6 +61,7 @@ export function RegisterPage() {
   const [switchBusy, setSwitchBusy] = useState(false);
   const [claimPreview, setClaimPreview] = useState<DataClaimPreview | null>(null);
   const [destination, setDestination] = useState("/companion");
+  const circadian = useMemo(() => resolveCircadianLight(), []);
 
   const showAlreadyLoggedIn = Boolean(currentUser && !claimPreview);
   const currentDisplayName = currentUser?.nickname || currentUser?.username || "当前账号";
@@ -151,20 +154,23 @@ export function RegisterPage() {
   }
 
   return (
-    <section className="dashboardShell authPage" aria-label="注册">
-      <AuthIntro registering />
-      <div className="dashboardHeader authFormHeader">
-        <nav className="authModeSwitch" aria-label="登录与注册切换">
-          <AppLink to={loginHref} className="authModeTab">
-            登录
-          </AppLink>
-          <AppLink to={registerHref} className="authModeTab is-active" aria-current="page">
-            注册
-          </AppLink>
-        </nav>
-        <div>
-          <h1>注册</h1>
-        </div>
+    <div className="authStageWrap">
+      <AmbientCeladonCanvas moodTone="calm" circadian={circadian} className="authAmbientBg" />
+      <section className="dashboardShell authPage" aria-label="注册">
+        <AuthIntro registering />
+        <div className="dashboardHeader authFormHeader">
+          <nav className="authModeSwitch" aria-label="登录与注册切换">
+            <AppLink to={loginHref} className="authModeTab">
+              登录
+            </AppLink>
+            <AppLink to={registerHref} className="authModeTab is-active" aria-current="page">
+              注册
+            </AppLink>
+          </nav>
+          <div className="cp-thermo-title-wrap">
+            <h1>注册</h1>
+            <InkBrushUnderline tone="celadon" className="cp-thermo-underline" />
+          </div>
         <p className="subtitle">
           注册后可在网页与小程序间互通你的练习记录。暂不想注册，也可以直接{" "}
           <AppLink className="authInlineLink" to="/h5/triage">免登录体验 5 秒分诊</AppLink>
@@ -261,19 +267,29 @@ export function RegisterPage() {
             </ul>
           </div>
           {IS_INTERNAL_ADMIN ? (
-            <>
-              <div className="tokenField">
-                <label htmlFor="register-role">角色</label>
-                <select id="register-role" value={role} onChange={(e) => setRole(e.target.value)}>
-                  {INTERNAL_ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>{r.label}</option>
-                  ))}
-                </select>
+            <div className="tokenField">
+              <span className="authRoleLabel">使用身份</span>
+              <div className="authRolePills" role="radiogroup" aria-label="选择注册身份">
+                {INTERNAL_ROLES.map((r) => {
+                  const active = role === r.value;
+                  return (
+                    <button
+                      key={r.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`authRoleBtn${active ? " is-active" : ""}`}
+                      onClick={() => setRole(r.value)}
+                    >
+                      {r.label}
+                    </button>
+                  );
+                })}
               </div>
               <p className="subtitle authHint">
-                研究者、督导和管理员账号由项目负责人单独开通。
+                日常 5 秒分诊与练习主要面向家长，学生入口用于阶段性画像试点；研究者、督导和管理员账号由项目负责人单独开通。
               </p>
-            </>
+            </div>
           ) : null}
           <div className="tokenField">
             <label htmlFor="register-nickname">昵称（可选）</label>
@@ -301,6 +317,7 @@ export function RegisterPage() {
         <span aria-hidden="true"> ｜ </span>
         <AppLink to="/privacy">隐私中心</AppLink>
       </p>
-    </section>
+      </section>
+    </div>
   );
 }

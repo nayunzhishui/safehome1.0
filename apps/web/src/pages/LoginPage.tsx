@@ -1,4 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { AmbientCeladonCanvas, resolveCircadianLight } from "../components/AmbientCeladonCanvas";
+import { InkBrushUnderline } from "../components/CompanionMotionFx";
 import { AuthIntro, PasswordInput } from "../components/WebUi";
 import { AppLink, navigate, useLocationState } from "../router";
 
@@ -55,6 +57,17 @@ export function LoginPage() {
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const circadian = useMemo(() => resolveCircadianLight(), []);
+
+  const mustLenOk = newPassword.length >= 12;
+  const mustClassesCount =
+    Number(/[A-Z]/.test(newPassword)) +
+    Number(/[a-z]/.test(newPassword)) +
+    Number(/[0-9]/.test(newPassword)) +
+    Number(/[^A-Za-z0-9]/.test(newPassword));
+  const mustClassesOk = mustClassesCount >= 3;
+  const mustMatchOk = confirmPassword.length > 0 && newPassword === confirmPassword;
+  const mustMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
 
   const showAlreadyLoggedIn = Boolean(currentUser && !mustChangePassword && !claimPreview);
   const currentDisplayName = currentUser?.nickname || currentUser?.username || "当前账号";
@@ -166,20 +179,23 @@ export function LoginPage() {
   }
 
   return (
-    <section className="dashboardShell authPage" aria-label="登录">
-      <AuthIntro />
-      <div className="dashboardHeader authFormHeader">
-        <nav className="authModeSwitch" aria-label="登录与注册切换">
-          <AppLink to={loginHref} className="authModeTab is-active" aria-current="page">
-            登录
-          </AppLink>
-          <AppLink to={registerHref} className="authModeTab">
-            注册
-          </AppLink>
-        </nav>
-        <div>
-          <h1>登录</h1>
-        </div>
+    <div className="authStageWrap">
+      <AmbientCeladonCanvas moodTone="calm" circadian={circadian} className="authAmbientBg" />
+      <section className="dashboardShell authPage" aria-label="登录">
+        <AuthIntro />
+        <div className="dashboardHeader authFormHeader">
+          <nav className="authModeSwitch" aria-label="登录与注册切换">
+            <AppLink to={loginHref} className="authModeTab is-active" aria-current="page">
+              登录
+            </AppLink>
+            <AppLink to={registerHref} className="authModeTab">
+              注册
+            </AppLink>
+          </nav>
+          <div className="cp-thermo-title-wrap">
+            <h1>登录</h1>
+            <InkBrushUnderline tone="celadon" className="cp-thermo-underline" />
+          </div>
         <p className="subtitle">
           {IS_INTERNAL_ADMIN
             ? "家长、学生使用已注册账号；研究者、督导和管理员使用项目负责人开通的账号。"
@@ -236,7 +252,22 @@ export function LoginPage() {
               placeholder="请再次输入新密码"
               autoComplete="new-password"
               disabled={status === "loading"}
+              ariaDescribedBy="login-new-password-checklist"
             />
+            <ul id="login-new-password-checklist" className="authChecklist" aria-live="polite">
+              <li className={mustLenOk ? "is-met" : ""}>
+                <span className="authCheckDot" aria-hidden="true">{mustLenOk ? "✓" : "○"}</span>
+                <span>密码长度至少 12 位</span>
+              </li>
+              <li className={mustClassesOk ? "is-met" : ""}>
+                <span className="authCheckDot" aria-hidden="true">{mustClassesOk ? "✓" : "○"}</span>
+                <span>包含大写字母、小写字母、数字、符号中的至少三类</span>
+              </li>
+              <li className={mustMatchOk ? "is-met" : mustMismatch ? "is-warn" : ""}>
+                <span className="authCheckDot" aria-hidden="true">{mustMatchOk ? "✓" : mustMismatch ? "!" : "○"}</span>
+                <span>{mustMismatch ? "两次输入的新密码不一致" : "两次输入的新密码一致"}</span>
+              </li>
+            </ul>
           </div>
           {message ? <div className={`status compact ${status}`} role={status === "error" ? "alert" : "status"}>{message}</div> : null}
           <button className="primaryButton authSubmit" type="submit" disabled={status === "loading"}>更新密码并继续</button>
@@ -319,6 +350,7 @@ export function LoginPage() {
         <span aria-hidden="true"> ｜ </span>
         <AppLink to="/privacy">隐私中心</AppLink>
       </p>
-    </section>
+      </section>
+    </div>
   );
 }

@@ -1,4 +1,6 @@
 import { PageHeader } from "../components/WebUi";
+import { InkBrushUnderline } from "../components/CompanionMotionFx";
+import { AppLink } from "../router";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import { safeHomeApi as api } from "../services/safehomeApi";
@@ -447,45 +449,133 @@ function SandplayBoard({
 
 export function AboutStudyPage() {
   return (
-    <div className="landingPage publicEntryPage">
-      <section className="landingHero">
-        <div className="heroText">
-          <h1>研究说明与使用边界</h1>
-          <p className="heroCopy">
-            心安处将学生阶段性压力反应画像、家长支持性测评与研究资料整理整合为统一的轻支持平台。所有报告仅用于自我理解、日常练习推荐与研究记录，不构成医学或心理诊断。
+    <div className="cp-entry-shell">
+      <section className="cp-card cp-entry-hero" aria-labelledby="about-study-title">
+        <div className="cp-stack-sm">
+          <span className="cp-kicker">研究参与与边界说明</span>
+          <div className="cp-thermo-title-wrap">
+            <h1 id="about-study-title" className="cp-entry-title">研究说明与使用边界</h1>
+            <InkBrushUnderline tone="celadon" className="cp-thermo-underline" />
+          </div>
+          <p className="cp-entry-lead">
+            心安处将学生阶段性压力反应画像、家长支持性测评与日常亲子轻练习整合为统一的温和支持平台。所有报告仅用于自我理解、日常微练习推荐与脱敏研究记录，不构成医学或心理诊断。
           </p>
-          <div className="heroActions">
-            <a className="primaryButton landingPrimary" href="/student/assessment">进入学生测评</a>
-            <a className="secondaryButton landingSecondary" href="/assessment">进入家长测评</a>
+          <div className="cp-row">
+            <AppLink className="cp-btn cp-btn-primary" to="/assessment">进入家长支持性测评</AppLink>
+            <AppLink className="cp-btn cp-btn-secondary" to="/student">了解学生阶段性画像</AppLink>
+            <AppLink className="cp-btn cp-btn-outline" to="/privacy">查看隐私中心</AppLink>
           </div>
         </div>
       </section>
-      <section className="landingSection ethicsSection" aria-label="伦理与数据边界">
-        <ul className="ethicsList">
-          <li className="ethicsItem">自由文本只作为辅助线索，不作为诊断依据。</li>
-          <li className="ethicsItem">聚类画像是阶段性支持参考，不代表固定特征。</li>
-          <li className="ethicsItem">高风险表达需要优先联系现实中的可信成年人或专业支持资源。</li>
-          <li className="ethicsItem">研究导出默认匿名化、脱敏，并保留审计记录。</li>
+
+      <section className="cp-card cp-stack" aria-labelledby="about-ethics-title">
+        <h2 id="about-ethics-title" className="cp-card-title">4 条伦理与数据边界</h2>
+        <ul className="cp-privacy-list">
+          <li>
+            <strong>自由文本仅作辅助线索</strong>
+            <p>书写记录只用于生成支持性提醒，绝不作为医学或临床心理诊断依据。</p>
+          </li>
+          <li>
+            <strong>聚类画像只反映阶段状态</strong>
+            <p>阶段性支持参考随生活节奏动态变化，不贴永久性格标签，也不作能力排名。</p>
+          </li>
+          <li>
+            <strong>安全红线永远优先于练习与研究</strong>
+            <p>如出现自伤、轻生或家庭暴力风险，请优先联系现实中可信的成年人或拨打 24 小时官方求助热线（12356 / 120 / 110 / 12338）。</p>
+          </li>
+          <li>
+            <strong>研究导出严格脱敏并可随时撤回</strong>
+            <p>研究分析默认匿名化处理、剥离强身份信息并保留完整审计记录；你可随时在隐私中心撤回研究授权。</p>
+          </li>
         </ul>
+        <div className="cp-row">
+          <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/emergency">
+            查看官方紧急求助热线
+          </AppLink>
+          <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/">
+            返回网站首页
+          </AppLink>
+        </div>
       </section>
     </div>
   );
 }
 
+const STUDENT_CLUE_PILLARS = [
+  {
+    title: "考试与学业压力",
+    desc: "看清考前紧绷、任务堆积时的身体与注意力信号，不作分数评判。",
+  },
+  {
+    title: "不确定性耐受",
+    desc: "了解面对未知结果或计划被打乱时，内心最容易被哪一步拉紧。",
+  },
+  {
+    title: "自我支持与关怀",
+    desc: "辨认卡住时是自我苛责更多，还是能够留出温和喘息的空间。",
+  },
+  {
+    title: "情绪调节灵活性",
+    desc: "找到顺手、做得到的 1–3 分钟微练习，而不是硬撑或独自压抑。",
+  },
+] as const;
+
 export function StudentEntryPage() {
   return (
-    <div className="landingPage publicEntryPage">
-      <section className="landingHero">
-        <div className="heroText">
-          <h1>学生阶段性压力反应画像</h1>
-          <p className="heroCopy">
-            通过考试压力、不确定性耐受、自我支持和情绪调节灵活性四类线索，生成非诊断的阶段性支持画像，并推荐一个小练习。
-          </p>
-          <div className="heroActions">
-            <a className="primaryButton landingPrimary" href="/student/assessment">开始填写</a>
-            <a className="secondaryButton landingSecondary" href="/relationship-assessment">关系探索试点测评</a>
-            <a className="secondaryButton landingSecondary" href="/about-study">先看边界</a>
+    <div className="cp-entry-shell">
+      <section className="cp-card cp-entry-hero" aria-labelledby="student-entry-title">
+        <div className="cp-stack-sm">
+          <span className="cp-kicker">学生自助支持试点</span>
+          <div className="cp-thermo-title-wrap">
+            <h1 id="student-entry-title" className="cp-entry-title">学生阶段性压力反应画像</h1>
+            <InkBrushUnderline tone="celadon" className="cp-thermo-underline" />
           </div>
+          <p className="cp-entry-lead">
+            通过考试压力、不确定性耐受、自我支持和情绪调节灵活性四类线索，生成非诊断的阶段性支持画像，并为你推荐一件当下能做得到的小练习。
+          </p>
+          <div className="cp-row">
+            <AppLink className="cp-btn cp-btn-primary" to="/student/assessment">开始填写画像</AppLink>
+            <AppLink className="cp-btn cp-btn-secondary" to="/relationship-assessment">大学生关系探索测评</AppLink>
+            <AppLink className="cp-btn cp-btn-outline" to="/about-study">先看研究边界</AppLink>
+          </div>
+        </div>
+      </section>
+
+      <section className="cp-card cp-stack" aria-labelledby="student-clues-title">
+        <h2 id="student-clues-title" className="cp-card-title">这份画像会陪你看清哪 4 类线索</h2>
+        <div className="cp-entry-grid-2">
+          {STUDENT_CLUE_PILLARS.map((item) => (
+            <div key={item.title} className="cp-entry-pillar">
+              <strong>{item.title}</strong>
+              <p className="cp-help cp-copy-flush">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="cp-card cp-stack-sm" aria-labelledby="student-boundary-title">
+        <h2 id="student-boundary-title" className="cp-card-title">开始前先了解的 3 件事</h2>
+        <ul className="cp-privacy-list">
+          <li>
+            <strong>不作诊断，也不打高低分</strong>
+            <p>结果仅用于自我理解与小练习匹配，不代表医学或心理诊断。</p>
+          </li>
+          <li>
+            <strong>可用匿名编号，不强制留真名</strong>
+            <p>自由文本原文仅本人可见；若与家长绑定，家长默认只看授权摘要，不看你的原文。</p>
+          </li>
+          <li>
+            <strong>随时可以停下来</strong>
+            <p>作答进度会自动暂存在本机草稿；若感到难以承受，请直接联系身边可信的成年人或打开官方紧急求助热线。</p>
+          </li>
+        </ul>
+        <div className="cp-row">
+          <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/emergency">
+            紧急求助（12356 / 120 / 110 / 12338）
+          </AppLink>
+          <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/family">
+            家庭绑定管理
+          </AppLink>
         </div>
       </section>
     </div>
