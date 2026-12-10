@@ -145,7 +145,21 @@ Component({
     onEmergencyAction() {
       this.triggerEvent("emergency");
       if (typeof wx !== "undefined" && typeof wx.navigateTo === "function") {
-        wx.navigateTo({ url: "/pages/emergency-guide/index" });
+        wx.navigateTo({
+          url: "/pages/emergency-guide/index",
+          fail: () => {
+            if (typeof wx.redirectTo === "function") {
+              wx.redirectTo({
+                url: "/pages/emergency-guide/index",
+                fail: () => {
+                  if (typeof wx.showToast === "function") {
+                    wx.showToast({ title: "请直接拨打 12356 / 120 / 110 / 12338", icon: "none" });
+                  }
+                },
+              });
+            }
+          },
+        });
       }
     },
   },

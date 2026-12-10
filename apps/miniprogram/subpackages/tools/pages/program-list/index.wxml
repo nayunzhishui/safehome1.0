@@ -15,7 +15,6 @@
         <image wx:if="{{!isMinimalTheme}}" class="hall-flagship__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
         <view class="hall-flagship__top">
           <view class="hall-flagship__copy">
-            <text class="hall-flagship__kicker">{{flagship.kicker}}</text>
             <text class="hall-flagship__title" role="heading" aria-level="2">{{flagship.title}}</text>
           </view>
           <journal-stamp text="{{flagship.stampText}}" size="sm" tone="celadon" />

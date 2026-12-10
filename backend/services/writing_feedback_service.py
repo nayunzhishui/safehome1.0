@@ -58,13 +58,18 @@ def _describe_mood_intensity(mood_score: int | None) -> tuple[str | None, str]:
     if mood_score >= 5: return "明显紧绷", "这会儿情绪明显紧绷，先缓一拍，不必急着马上把事情拉回正轨。"
     if mood_score >= 3: return "轻度波动", "趁着心里还有余地，现在停下来看一眼刚才卡住的地方最省力。"
     return "相对平稳", ""
-def _infer_writing_scene(raw_scene: str, text: str, lexicon: dict | None = None) -> str:
+def _infer_writing_scene(raw_scene: str, text: str, lexicon: dict | None = None, *, source: str = "", context: dict | None = None) -> str:
     scene = str(raw_scene or "").strip()
     if scene and scene != "其他": return scene
     pairs = lexicon or {"scene_inference_keywords": dict(SCENE_INFERENCE_KEYWORDS)}
+    program_id = str((context or {}).get("program_id") or "").strip()
+    mapped = str((pairs.get("program_scene_map") or {}).get(program_id) or "").strip() if program_id else ""
+    if mapped: return mapped
     for candidate_scene, keywords in (pairs.get("scene_inference_keywords") or {}).items():
         if any(keyword in text for keyword in keywords): return candidate_scene
-    return scene or "其他"
+    source_key = str(source or (context or {}).get("source") or "").strip()
+    default_scene = str((pairs.get("source_scene_defaults") or {}).get(source_key) or "").strip() if source_key else ""
+    return default_scene or scene or "其他"
 def _evaluate_writing_quality(text: str, scene: str, lexicon: dict | None = None) -> dict:
     values = lexicon or {}
     emotion_tokens = tuple(values.get("vague_emotion_tokens") or VAGUE_EMOTION_TOKENS)
@@ -119,30 +124,20 @@ def _match_phrase_support(scene: str, loader=None) -> dict | None:
         "text": str((phrase_item or {}).get("text") or "").strip(), "action_tip": action_tip,
     }
 def _collect_context_text_parts(value, *, depth: int = 0) -> list[str]:
-    if depth > 4:
-        raise ValueError("补充上下文嵌套层级过深。")
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, (int, float, bool)):
-        return [str(value)]
+    if depth > 4: raise ValueError("补充上下文嵌套层级过深。")
+    if value is None: return []
+    if isinstance(value, str): return [value]
+    if isinstance(value, (int, float, bool)): return [str(value)]
     if isinstance(value, dict):
-        if len(value) > WRITING_FEEDBACK_MAX_CONTEXT_KEYS:
-            raise ValueError("补充上下文字段数量过多。")
+        if len(value) > WRITING_FEEDBACK_MAX_CONTEXT_KEYS: raise ValueError("补充上下文字段数量过多。")
         parts = []
         for key, nested in value.items():
-            if len(str(key)) > WRITING_FEEDBACK_MAX_SCENE_CHARS:
-                raise ValueError("补充上下文字段名过长。")
+            if len(str(key)) > WRITING_FEEDBACK_MAX_SCENE_CHARS: raise ValueError("补充上下文字段名过长。")
             parts.extend(_collect_context_text_parts(nested, depth=depth + 1))
         return parts
     if isinstance(value, (list, tuple)):
-        if len(value) > WRITING_FEEDBACK_MAX_CONTEXT_KEYS:
-            raise ValueError("补充上下文条目数量过多。")
-        parts = []
-        for nested in value:
-            parts.extend(_collect_context_text_parts(nested, depth=depth + 1))
-        return parts
+        if len(value) > WRITING_FEEDBACK_MAX_CONTEXT_KEYS: raise ValueError("补充上下文条目数量过多。")
+        return [item for nested in value for item in _collect_context_text_parts(nested, depth=depth + 1)]
     return [str(value)]
 def _validate_writing_feedback_inputs(payload: dict) -> tuple[str, str, dict, str]:
     raw_text = "" if payload.get("text") is None else str(payload.get("text"))
@@ -188,19 +183,14 @@ def _validate_writing_feedback_inputs(payload: dict) -> tuple[str, str, dict, st
     if total_length > WRITING_FEEDBACK_MAX_TEXT_CHARS:
         raise ValueError("单次书写内容请控制在 2000 字以内。")
     return text, scene_input, context_dict, "\n".join(part for part in (top_note, context_note) if part)
-def evaluate_writing_feedback(
-    payload: dict,
-    *,
-    user_id=None,
-    loader: Callable[[str], dict] | None = None,
-) -> dict:
-    if not isinstance(payload, dict):
-        raise ValueError("请求体格式不正确。")
+def evaluate_writing_feedback(payload: dict, *, user_id=None, loader: Callable[[str], dict] | None = None) -> dict:
+    if not isinstance(payload, dict): raise ValueError("请求体格式不正确。")
     text, scene_input, context_dict, context_text = _validate_writing_feedback_inputs(payload)
     lexicon = load_writing_feedback_lexicon(loader)
     mood_score = _parse_mood_score(payload.get("mood_score"))
     mood_label, mood_note = _describe_mood_intensity(mood_score)
-    scene = _infer_writing_scene(scene_input, text, lexicon)
+    source_input = str(payload.get("source") or context_dict.get("source") or "").strip()
+    scene = _infer_writing_scene(scene_input, text, lexicon, source=source_input, context=context_dict)
     risk_payload = {"text": f"{text}\n{context_text}".strip(), "temperature": mood_score, "scene_cluster": payload.get("scene_cluster")}
     if user_id:
         from database import get_connection
@@ -234,7 +224,7 @@ def evaluate_writing_feedback(
             "response": {"mirror": mirror, "pattern": pattern, "micro_step": micro_step},
             "mirror": mirror, "pattern": pattern, "micro_step": micro_step, "matched_rule_id": matched_rule_id,
             "matched_rule_source": rule_source, "recommended_card_ids": [], "suggested_phrase": None,
-            "audit": {"matched_rule_id": matched_rule_id, "matched_rule_source": rule_source, "feedback_rule_ids": [], "assessment_rule_id": None, "perfectionism_cell_id": None, "phrase_scene": None, "phrase_id": None, "risk_level": "high", "safety_route": risk_result.get("safety_route") or "urgent_human_review", "extra_harm_keywords": risk_result["matched_rule_ids"]},
+            "audit": {"source": source_input or None, "matched_rule_id": matched_rule_id, "matched_rule_source": rule_source, "feedback_rule_ids": [], "assessment_rule_id": None, "perfectionism_cell_id": None, "phrase_scene": None, "phrase_id": None, "risk_level": "high", "safety_route": risk_result.get("safety_route") or "urgent_human_review", "extra_harm_keywords": risk_result["matched_rule_ids"]},
             "boundary_notice": WRITING_CRISIS_BOUNDARY_NOTICE,
         }
         return crisis
@@ -267,17 +257,10 @@ def evaluate_writing_feedback(
     if pp_rule_id and pp_rule_id in diary_by_id:
         matched_diary_rule, is_specific_match = diary_by_id[pp_rule_id], True
     elif feedback_ids:
-        for rule in diary_rules:
-            condition = rule.get("trigger_condition") or {}
-            if condition.get("feedback_rule_id") in feedback_ids and str(condition.get("scene") or "").strip() == scene:
-                matched_diary_rule, is_specific_match = rule, True
-                break
+        matched_diary_rule = next((r for r in diary_rules if (r.get("trigger_condition") or {}).get("feedback_rule_id") in feedback_ids and str((r.get("trigger_condition") or {}).get("scene") or "").strip() == scene), None)
         if matched_diary_rule is None:
-            for rule in diary_rules:
-                condition = rule.get("trigger_condition") or {}
-                if condition.get("feedback_rule_id") in feedback_ids and not condition.get("scene"):
-                    matched_diary_rule, is_specific_match = rule, True
-                    break
+            matched_diary_rule = next((r for r in diary_rules if (r.get("trigger_condition") or {}).get("feedback_rule_id") in feedback_ids and not (r.get("trigger_condition") or {}).get("scene")), None)
+        is_specific_match = matched_diary_rule is not None
     if matched_diary_rule is None:
         matched_diary_rule = next(
             (rule for rule in diary_rules if str((rule.get("trigger_condition") or {}).get("scene") or "").strip() == scene and not (rule.get("trigger_condition") or {}).get("feedback_rule_id")),
@@ -311,9 +294,11 @@ def evaluate_writing_feedback(
     elif fallback_pattern or primary_reason: pattern = fallback_pattern or primary_reason
     elif explanation: pattern = explanation
     else: pattern = scene_pattern or "累意和担心叠在一起时，人很容易下意识提高语速、想立刻把事情拉回正轨，反而让双方都绷得更紧。"
+    scene_alternative = str((lexicon.get("scene_alternative_by_scene") or {}).get(scene) or "").strip()
+    fallback_alternative = scene_alternative if matched_rule_id == "diary_scene_fallback_other" else ""
     suggestion = str(primary_rule.get("today_suggestion") or "").strip()
-    alternative = str((feedback_rules[0].get("alternative_response") if feedback_rules else "") or (lexicon.get("scene_alternative_by_scene") or {}).get(scene) or "").strip()
-    step_parts = [suggestion or alternative or "今晚先不做大改动，挑一个 3 分钟内能完成的小停顿，先把自己的呼吸放慢。"]
+    alternative = str((feedback_rules[0].get("alternative_response") if feedback_rules else "") or scene_alternative).strip()
+    step_parts = [fallback_alternative or suggestion or alternative or "今晚先不做大改动，挑一个 3 分钟内能完成的小停顿，先把自己的呼吸放慢。"]
     if phrase_support:
         step_parts.append(phrase_support["action_tip"] if phrase_support.get("action_tip") else f"顺口可以借用一句：“{phrase_support['text']}”")
     micro_step = "".join(step_parts)
@@ -343,7 +328,7 @@ def evaluate_writing_feedback(
         "quality_check": quality_check, "response": {"mirror": mirror, "pattern": pattern, "micro_step": micro_step},
         "mirror": mirror, "pattern": pattern, "micro_step": micro_step, "matched_rule_id": matched_rule_id,
         "matched_rule_source": matched_rule_source, "recommended_card_ids": recommended_card_ids, "suggested_phrase": phrase,
-        "audit": {"matched_rule_id": matched_rule_id, "matched_rule_source": matched_rule_source, "feedback_rule_ids": feedback_ids, "assessment_rule_id": str((assessment_rule or {}).get("rule_id") or "") or None, "perfectionism_cell_id": pp_cell_id, "phrase_scene": (phrase_support or {}).get("scene"), "phrase_id": (phrase_support or {}).get("phrase_id"), "risk_level": risk_result["risk_level"], "safety_route": risk_result["safety_route"]},
+        "audit": {"source": source_input or None, "matched_rule_id": matched_rule_id, "matched_rule_source": matched_rule_source, "feedback_rule_ids": feedback_ids, "assessment_rule_id": str((assessment_rule or {}).get("rule_id") or "") or None, "perfectionism_cell_id": pp_cell_id, "phrase_scene": (phrase_support or {}).get("scene"), "phrase_id": (phrase_support or {}).get("phrase_id"), "risk_level": risk_result["risk_level"], "safety_route": risk_result["safety_route"]},
         "boundary_notice": WRITING_FEEDBACK_BOUNDARY_NOTICE,
     }
     return result

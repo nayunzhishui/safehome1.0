@@ -54,7 +54,6 @@
       <button class="pd-fold-trigger" aria-expanded="{{prefaceOpen}}" bindtap="togglePreface">
         <view class="pd-fold-trigger__copy">
           <text class="p3-item-title">参与前说明与边界</text>
-          <text class="p3-meta">{{prefaceOpen ? '点击收起纳入与排除说明' : '适合条件、停止边界 / 点击查看'}}</text>
         </view>
         <view class="pd-chevron {{prefaceOpen ? 'pd-chevron--open' : ''}}" aria-hidden="true">
           <p3-icon name="chevron-down" size="20" tone="muted" />
@@ -185,7 +184,7 @@
       </view>
       <view wx:if="{{!previewMode}}" class="p3-field">
         <text class="p3-field__label">我的书写</text>
-        <textarea class="draft-input" maxlength="2000" aria-label="本节书写内容，草稿只保存在本机" placeholder-class="p3-field__placeholder" value="{{draftText}}" placeholder="可以先写在这里。输入会自动暂存在本机；点击正式提交后才会上传。" bindinput="onDraftInput" />
+        <textarea class="draft-input" maxlength="2000" focus="{{draftFocus}}" aria-label="本节书写内容，草稿只保存在本机" placeholder-class="p3-field__placeholder" value="{{draftText}}" placeholder="可以先写在这里。输入会自动暂存在本机；点击正式提交后才会上传。" bindinput="onDraftInput" bindblur="onDraftBlur" />
         <text class="p3-field__hint" aria-live="polite">{{draftSaveText}}</text>
       </view>
     </view>
@@ -290,14 +289,41 @@
       </view>
       <text wx:if="{{successMessage}}" class="p3-form-message p3-form-message--success" role="status">{{successMessage}}</text>
       <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
-      <button class="p3-btn p3-btn--primary" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submitEntry">正式提交</button>
+      <button wx:if="{{!instantFeedbackMode}}" class="p3-btn p3-btn--primary" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submitEntry">正式提交</button>
     </view>
   </view>
+
+  <instant-feedback-card
+    wx:if="{{!previewMode && instantFeedbackMode}}"
+    mode="{{instantFeedbackMode}}"
+    crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+    safety-guidance="{{crisisGuidance}}"
+    crisis-title="{{crisisGuidance.title || ''}}"
+    crisis-message="{{crisisGuidance.message || ''}}"
+    crisis-steps="{{crisisGuidance.steps || []}}"
+    crisis-hotlines="{{crisisGuidance.hotlines || []}}"
+    quality-title="{{qualityCheck.title || '愿意再多补一句具体小事吗？'}}"
+    quality-message="{{qualityCheck.message || ''}}"
+    refine-label="{{qualityCheck.refineLabel || '补一句'}}"
+    submit-anyway-label="{{qualityCheck.submitAnywayLabel || '先这样提交'}}"
+    kicker="本节写后回信"
+    quote="{{instantFeedback.quote || ''}}"
+    mirror="{{instantFeedback.mirror || ''}}"
+    effort="{{instantFeedback.effort || ''}}"
+    micro-step="{{instantFeedback.microStep || ''}}"
+    primary-action-label="{{feedbackPrimaryLabel}}"
+    primary-button-style="primary"
+    secondary-action-label="{{feedbackSecondaryLabel}}"
+    boundary-note="{{feedbackBoundaryNote}}"
+    bind:refine="onQualityRefine"
+    bind:submitanyway="onQualitySubmitAnyway"
+    bind:primaryaction="onFeedbackPrimaryAction"
+    bind:secondaryaction="onFeedbackSecondaryAction"
+  />
 
   <view wx:if="{{!previewMode && submittedEntries.length}}" class="journal-slip pd-card">
     <view class="pd-titles">
       <text class="p3-item-title">我已提交的项目记录</text>
-      <text class="p3-meta">提交内容仅保留在你的个人记录中，随时可回看。</text>
     </view>
     <view wx:for="{{submittedEntries}}" wx:key="id" class="pd-history">
       <view class="pd-history__copy">
@@ -313,7 +339,6 @@
     <button class="pd-fold-trigger pd-fold-trigger--full" aria-expanded="{{evidenceOpen}}" bindtap="toggleEvidence">
       <view class="pd-fold-trigger__copy">
         <text class="p3-item-title">查看循证依据（{{program.evidence.length}} 篇）</text>
-        <text class="p3-meta">了解练习方式参考的研究文献与使用边界</text>
       </view>
       <view class="pd-chevron {{evidenceOpen ? 'pd-chevron--open' : ''}}" aria-hidden="true">
         <p3-icon name="chevron-down" size="20" tone="muted" />

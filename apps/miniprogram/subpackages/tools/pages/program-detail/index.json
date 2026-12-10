@@ -2,6 +2,7 @@
   "navigationBarTitleText": "项目详情",
   "usingComponents": {
     "companion-guide-strip": "/components/companion-guide-strip/index",
+    "instant-feedback-card": "/components/instant-feedback-card/index",
     "service-consent": "/components/service-consent/index",
     "page-state": "/components/page-state/index",
     "p3-icon": "/components/p3-icon/index",

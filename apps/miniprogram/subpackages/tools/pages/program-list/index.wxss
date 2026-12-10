@@ -71,14 +71,6 @@ page {
   gap: 8rpx;
 }
 
-.hall-flagship__kicker {
-  display: block;
-  color: var(--p3-primary);
-  font-size: 26rpx;
-  line-height: 38rpx;
-  font-weight: 500;
-}
-
 .hall-flagship__title {
   display: block;
   color: var(--p3-ink);

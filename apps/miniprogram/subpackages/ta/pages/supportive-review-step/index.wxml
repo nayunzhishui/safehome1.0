@@ -48,7 +48,7 @@
     </view>
 
     <companion-guide-strip
-      wx:if="{{!(risk && risk.level === 'high')}}"
+      wx:if="{{!(risk && risk.level === 'high') && instantFeedbackMode !== 'crisis'}}"
       explainer-id="{{guideStrip.explainerId || 'T-02'}}"
       course-id="{{guideStrip.courseId || ''}}"
       section-id="{{guideStrip.sectionId || ''}}"
@@ -88,12 +88,14 @@
           wx:if="{{index === 0}}"
           class="journal-ruled-surface sr-textarea sr-textarea--multi"
           maxlength="{{item.maxLength}}"
+          focus="{{primaryFieldFocus}}"
           value="{{values[item.key]}}"
           placeholder="{{item.placeholder}}"
           placeholder-class="p3-field__placeholder"
           data-key="{{item.key}}"
           aria-label="{{item.label}}"
           bindinput="onFieldInput"
+          bindblur="onFieldBlur"
         />
         <textarea
           wx:else
@@ -257,9 +259,37 @@
       </view>
     </view>
 
+    <instant-feedback-card
+      wx:if="{{instantFeedbackMode}}"
+      mode="{{instantFeedbackMode}}"
+      crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
+      safety-guidance="{{crisisGuidance}}"
+      crisis-title="{{crisisGuidance.title || ''}}"
+      crisis-message="{{crisisGuidance.message || ''}}"
+      crisis-steps="{{crisisGuidance.steps || []}}"
+      crisis-hotlines="{{crisisGuidance.hotlines || []}}"
+      quality-title="{{qualityCheck.title || '愿意再多补一句具体小事吗？'}}"
+      quality-message="{{qualityCheck.message || ''}}"
+      refine-label="{{qualityCheck.refineLabel || '补一句'}}"
+      submit-anyway-label="{{qualityCheck.submitAnywayLabel || '先这样提交'}}"
+      kicker="这一步的写后回信"
+      quote="{{instantFeedback.quote || ''}}"
+      mirror="{{instantFeedback.mirror || ''}}"
+      effort="{{instantFeedback.effort || ''}}"
+      micro-step="{{instantFeedback.microStep || ''}}"
+      primary-action-label="{{feedbackPrimaryLabel}}"
+      primary-button-style="primary"
+      secondary-action-label="{{feedbackSecondaryLabel}}"
+      boundary-note="{{feedbackBoundaryNote}}"
+      bind:refine="onQualityRefine"
+      bind:submitanyway="onQualitySubmitAnyway"
+      bind:primaryaction="onFeedbackPrimaryAction"
+      bind:secondaryaction="onFeedbackSecondaryAction"
+    />
+
     <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
 
-    <view class="sr-actions">
+    <view wx:if="{{!instantFeedbackMode}}" class="sr-actions">
       <text wx:if="{{saveStatus && saveStatus !== '尚未填写'}}" class="p3-meta sr-save-status" role="status">{{saveStatus}}</text>
       <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="onSave">{{primaryLabel}}</button>
       <button wx:if="{{canSkip}}" class="p3-btn p3-btn--quiet" disabled="{{saving}}" bindtap="onSkip">这一步先跳过</button>

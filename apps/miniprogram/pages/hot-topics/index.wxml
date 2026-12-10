@@ -9,7 +9,6 @@
       <image class="pp-header__art" src="/assets/art/journal-botanical-corner.svg" mode="aspectFit" aria-hidden="true" />
       <view class="journal-folio-bar"><text class="journal-folio-bar__text">养育完美主义专题</text></view>
       <view class="pp-header__title-wrap"><text class="p3-greeting pp-header__title" role="heading" aria-level="1">保留用心，松动完美</text></view>
-      <text class="p3-body pp-header__desc">高标准本身没有错。真正让人累的，是把“我是不是好家长”押在每一件小事上。</text>
     </view>
     <view class="pp-section">
       <p3-section-header title="核心导读" />
@@ -24,7 +23,7 @@
       <view class="journal-slip pp-brief-card" role="region" aria-label="高标准与价值绑死的区别">
         <view class="pp-brief-card__head"><text class="journal-pill journal-pill--celadon">导读</text><text class="pp-brief-card__title">高标准和“价值绑死”，差在哪？</text></view>
         <view class="journal-slip__divider" aria-hidden="true"></view>
-        <text class="pp-brief-card__body">1. 想把孩子照顾好是珍贵的用心，不必否定高标准本身。\n2. 让人耗竭的，是把一次小岔子和“我不是好父母”直接划等号。\n3. 松动的第一步不是降低用心，而是先看见耳边那个苛责的声音。</text>
+        <text class="pp-brief-card__body">1. 想把孩子照顾好是珍贵的用心，不必否定高标准本身。\n2. 让人耗竭的，是把一次小岔子和“我不是好家长”直接划等号。\n3. 松动的第一步不是降低用心，而是先看见耳边那个苛责的声音。</text>
       </view>
     </view>
     <view class="pp-section">

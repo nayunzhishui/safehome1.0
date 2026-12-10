@@ -1329,12 +1329,6 @@
   letter-spacing: 1rpx;
 }
 
-.pp-header__desc {
-  position: relative;
-  z-index: 1;
-  color: var(--p3-journal-ink-soft);
-}
-
 .pp-brief-card {
   gap: 16rpx;
 }

@@ -3,7 +3,12 @@ const { createSafeHomeApi } = require("../../../../services/api");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const safetyState = require("../../../../utils/safetyState");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
-const { getExplainerRoute } = require("../../../../utils/companionGuides");
+const {
+  getExplainerRoute,
+  evaluateWritingAndBuildFeedback,
+  buildLocalSafetyGuidance,
+  stripInternalCodes,
+} = require("../../../../utils/companionGuides");
 
 const PROGRAM_EXPLAINER_MAP = {
   self_compassion_exam_anxiety: "T-03",
@@ -52,6 +57,88 @@ function removeStorageSafe(key) {
 
 const RESEARCH_ROLES = ["researcher", "supervisor", "admin"];
 const HELP_RESOURCES_URL = "/pages/emergency-resources/index";
+const EMERGENCY_GUIDE_URL = "/pages/emergency-guide/index";
+const PROGRAM_LIST_URL = "/subpackages/tools/pages/program-list/index";
+const DEFAULT_FEEDBACK_BOUNDARY = "这份即时回应仅用于日常陪伴与自我观察，不构成医学或心理诊断。";
+
+function navigateSafe(url, { fallbackRedirect = false, fallbackToast = "页面暂时未能打开，请稍后再试" } = {}) {
+  if (!url || typeof wx === "undefined") return;
+  const fallback = () => {
+    if (fallbackRedirect && typeof wx.redirectTo === "function") {
+      wx.redirectTo({
+        url,
+        fail: () => {
+          if (typeof wx.showToast === "function") {
+            wx.showToast({ title: fallbackToast, icon: "none" });
+          }
+        },
+      });
+      return;
+    }
+    if (typeof wx.showToast === "function") {
+      wx.showToast({ title: fallbackToast, icon: "none" });
+    }
+  };
+  if (typeof wx.navigateTo === "function") {
+    wx.navigateTo({ url, fail: fallback });
+    return;
+  }
+  fallback();
+}
+
+function mergeWritingFeedback(local, remote) {
+  if (!remote || typeof remote !== "object") return local;
+  const resolvedAssessment = (remote.risk_assessment && typeof remote.risk_assessment === "object")
+    ? remote.risk_assessment
+    : local.risk_assessment;
+  if (remote.crisis_intercept) {
+    return {
+      source: "remote",
+      crisisIntercept: true,
+      crisisCategories: (resolvedAssessment && Array.isArray(resolvedAssessment.matched_subtypes) && resolvedAssessment.matched_subtypes.length)
+        ? resolvedAssessment.matched_subtypes.slice()
+        : (local.crisisCategories || []),
+      safetyGuidance: buildLocalSafetyGuidance(remote.safety_guidance, resolvedAssessment),
+      qualityCheck: { needsDetail: false, title: "", message: "", refineLabel: "补一句", submitAnywayLabel: "先这样提交" },
+      feedback: null,
+      boundaryNote: stripInternalCodes(remote.boundary_notice) || local.boundaryNote,
+      risk_assessment: resolvedAssessment,
+    };
+  }
+  if (local.crisisIntercept) return local;
+  const rQuality = remote.quality_check || {};
+  const rResp = remote.response || {};
+  const qualityCheck = rQuality.needs_gentle_followup
+    ? {
+        needsDetail: true,
+        title: "愿意再多补一句具体小事吗？",
+        message: stripInternalCodes(rQuality.gentle_followup) || local.qualityCheck.message,
+        refineLabel: "补一句",
+        submitAnywayLabel: "先这样提交",
+      }
+    : {
+        needsDetail: false,
+        title: "",
+        message: "",
+        refineLabel: "补一句",
+        submitAnywayLabel: "先这样提交",
+      };
+  return {
+    source: "remote",
+    crisisIntercept: false,
+    crisisCategories: [],
+    safetyGuidance: null,
+    qualityCheck,
+    feedback: {
+      quote: local.feedback.quote,
+      mirror: stripInternalCodes(rResp.mirror || remote.mirror) || local.feedback.mirror,
+      effort: stripInternalCodes(rResp.pattern || remote.pattern) || local.feedback.effort,
+      microStep: stripInternalCodes(rResp.micro_step || remote.micro_step) || local.feedback.microStep,
+    },
+    boundaryNote: stripInternalCodes(remote.boundary_notice) || local.boundaryNote,
+    risk_assessment: resolvedAssessment,
+  };
+}
 const PARTICIPATION_OPTIONS = [
   { value: "completed", label: "完成了这一节" },
   { value: "skipped", label: "这一节先跳过" },
@@ -137,6 +224,8 @@ Page({
   isDraftOwner() { return !!this._draftOwner && String((readStorageSafe("auth_user", null) || {}).id || "") === this._draftOwner; },
   onUnload() {
     this._consentDisposed = true;
+    this._disposed = true;
+    this._submitReqId = (this._submitReqId || 0) + 1;
     if (this._draftTimer) {
       clearTimeout(this._draftTimer);
       this._draftTimer = null;
@@ -192,9 +281,19 @@ Page({
     safetyMessage: "",
     loading: true,
     errorMessage: "",
+    draftFocus: false,
+    instantFeedbackMode: "",
+    crisisGuidance: {},
+    qualityCheck: {},
+    instantFeedback: {},
+    feedbackBoundaryNote: DEFAULT_FEEDBACK_BOUNDARY,
+    feedbackPrimaryLabel: "返回专项陪伴大厅",
+    feedbackSecondaryLabel: "",
+    nextSessionNo: null,
   },
 
   onLoad(query = {}) {
+    this._disposed = false;
     this.syncUiTheme();
     this._entryOptions = query;
     this._userToggledPreface = false;
@@ -223,6 +322,7 @@ Page({
         stepCheckedMap: {}, participationStatus: "completed", statusNote: "", analysisConsent: false,
         distressBefore: 5, distressAfter: 5, distressNotice: "", adverseResponse: false,
         successMessage: "", safetyMessage: "", serviceReady: false, submitting: false,
+        instantFeedbackMode: "", crisisGuidance: {}, qualityCheck: {}, instantFeedback: {}, nextSessionNo: null,
       });
       return this.onLoad(this._entryOptions || {});
     }
@@ -342,6 +442,7 @@ Page({
     if (!selectedSession) return;
     vibrateLight();
     this.flushDraftSilently();
+    this._submitReqId = (this._submitReqId || 0) + 1;
     const shouldFoldPreface = Number(selectedSession.session_no) >= 2 || this.data.completedNos.length > 0;
     this.setData({
       selectedSession,
@@ -349,31 +450,45 @@ Page({
       prefaceOpen: this._userToggledPreface ? this.data.prefaceOpen : !shouldFoldPreface,
       stepCheckedMap: {},
       draftText: "",
+      draftFocus: false,
       reflectionAnswers: {},
       participationStatus: "completed",
       statusNote: "",
       successMessage: "",
       safetyMessage: "",
       errorMessage: "",
+      instantFeedbackMode: "",
+      crisisGuidance: {},
+      qualityCheck: {},
+      instantFeedback: {},
+      nextSessionNo: null,
     }, () => this.loadDraft());
   },
 
   openHelpResources() {
-    wx.navigateTo({
-      url: HELP_RESOURCES_URL,
-      fail: () => {
-        if (typeof wx.redirectTo === "function") {
-          wx.redirectTo({
-            url: HELP_RESOURCES_URL,
-            fail: () => {
-              if (typeof wx.showToast === "function") {
-                wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
-              }
-            },
-          });
-        }
-      },
+    navigateSafe(HELP_RESOURCES_URL, {
+      fallbackRedirect: true,
+      fallbackToast: "请直接联系身边可信赖的人或拨打官方热线",
     });
+  },
+
+  openEmergencyGuide() {
+    navigateSafe(EMERGENCY_GUIDE_URL, {
+      fallbackRedirect: true,
+      fallbackToast: "请直接拨打 12356 / 120 / 110 / 12338",
+    });
+  },
+
+  openProgramHall() {
+    const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
+    const targetRoute = PROGRAM_LIST_URL.replace(/^\//, "");
+    for (let idx = pages.length - 2; idx >= 0; idx -= 1) {
+      if (pages[idx] && pages[idx].route === targetRoute && typeof wx.navigateBack === "function") {
+        wx.navigateBack({ delta: pages.length - 1 - idx });
+        return;
+      }
+    }
+    navigateSafe(PROGRAM_LIST_URL, { fallbackRedirect: true });
   },
 
   loadDraft() {
@@ -425,20 +540,52 @@ Page({
   },
 
   onDraftInput(event) {
-    this.setData({ draftText: event.detail.value, successMessage: "", errorMessage: "" }, () => {
+    const patch = { draftText: event.detail.value, successMessage: "", errorMessage: "" };
+    if (this.data.instantFeedbackMode) patch.instantFeedbackMode = "";
+    this.setData(patch, () => {
       this.scheduleDraftAutoSave();
     });
   },
 
+  onDraftBlur() {
+    if (this.data.draftFocus) this.setData({ draftFocus: false });
+  },
+
   onReflectionInput(event) {
     const index = Number(event.currentTarget.dataset.index);
-    this.setData({
+    const patch = {
       [`reflectionAnswers.${index}`]: event.detail.value,
       successMessage: "",
       errorMessage: "",
-    }, () => {
+    };
+    if (this.data.instantFeedbackMode) patch.instantFeedbackMode = "";
+    this.setData(patch, () => {
       this.scheduleDraftAutoSave();
     });
+  },
+
+  onQualityRefine() {
+    this.setData({ instantFeedbackMode: "", draftFocus: true });
+  },
+
+  onQualitySubmitAnyway() {
+    return this.submitEntry(true);
+  },
+
+  onFeedbackPrimaryAction() {
+    const nextNo = this.data.nextSessionNo;
+    if (nextNo) {
+      this.selectSession({ currentTarget: { dataset: { sessionNo: nextNo } } });
+      if (typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
+        wx.pageScrollTo({ scrollTop: 0, duration: 240 });
+      }
+      return;
+    }
+    this.openProgramHall();
+  },
+
+  onFeedbackSecondaryAction() {
+    this.openProgramHall();
   },
 
   onAnalysisConsentChange(event) {
@@ -446,7 +593,9 @@ Page({
   },
 
   onParticipationChange(event) {
-    this.setData({ participationStatus: event.detail.value || "completed", successMessage: "", errorMessage: "" });
+    const patch = { participationStatus: event.detail.value || "completed", successMessage: "", errorMessage: "" };
+    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
+    this.setData(patch);
   },
 
   pickParticipation(event) {
@@ -455,7 +604,9 @@ Page({
   },
 
   onStatusNoteInput(event) {
-    this.setData({ statusNote: event.detail.value });
+    const patch = { statusNote: event.detail.value };
+    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
+    this.setData(patch);
   },
 
   onDistressBeforeChange(event) {
@@ -528,10 +679,49 @@ Page({
     }
   },
 
-  async submitEntry() {
-    if (this.data.previewMode || this.data.submitting || this._hidden || this._consentDisposed || !this.isDraftOwner() || !isCurrentAuthSession(this._readSession)) return;
+  async evaluateProgramWriting(text, { scene, programId, sessionNo, intensity }) {
+    const local = evaluateWritingAndBuildFeedback({
+      kind: "program_detail",
+      text,
+      scene,
+      intensity,
+    });
+    if (!text || !api || typeof api.evaluateWritingFeedback !== "function") {
+      return local;
+    }
+    try {
+      const clippedText = text.length > 1700 ? text.slice(0, 1700) : text;
+      const remote = await api.evaluateWritingFeedback({
+        text: clippedText,
+        scene,
+        source: "program_detail",
+        mood_score: intensity > 0 ? intensity : undefined,
+        context: {
+          program_id: programId,
+          session_no: sessionNo,
+        },
+      });
+      return mergeWritingFeedback(local, remote);
+    } catch (_error) {
+      return local;
+    }
+  },
+
+  findNextSessionNo(currentSessionNo) {
+    const list = this.data.sessions || [];
+    const idx = list.findIndex((item) => Number(item.session_no) === Number(currentSessionNo));
+    if (idx >= 0 && idx < list.length - 1) {
+      return Number(list[idx + 1].session_no);
+    }
+    return null;
+  },
+
+  async submitEntry(skipQualityArg = false) {
+    const forceSubmit = skipQualityArg === true;
+    if (this.data.previewMode || this.data.submitting || this._hidden || this._consentDisposed || this._disposed || !this.isDraftOwner() || !isCurrentAuthSession(this._readSession)) return;
     const authSession = captureAuthSession();
-    const isCurrent = () => !this._hidden && !this._consentDisposed && this.isDraftOwner() && isCurrentAuthSession(authSession);
+    const reqId = this._submitReqId = (this._submitReqId || 0) + 1;
+    const isCurrent = () => !this._hidden && !this._consentDisposed && !this._disposed && reqId === this._submitReqId && this.isDraftOwner() && isCurrentAuthSession(authSession);
     const session = this.data.selectedSession;
     if (!this.data.programId || !session) {
       this.setData({ errorMessage: "缺少项目信息，请返回重新打开。" });
@@ -549,8 +739,44 @@ Page({
       this.setData({ errorMessage: "请先填写书写内容或至少一个反思问题；不想写的话，可以选择“这一节先跳过”。" });
       return;
     }
-    this.setData({ submitting: true, successMessage: "", safetyMessage: "", errorMessage: "" });
+    const combinedText = [draftText, ...answeredReflections.map((item) => item.answer), statusNote]
+      .filter(Boolean)
+      .join("\n");
+    const programTitle = (this.data.program && this.data.program.title) || "自我关怀书写";
+
+    this.setData({ submitting: true, successMessage: "", safetyMessage: "", errorMessage: "", draftFocus: false });
     try {
+      let review = null;
+      if (combinedText) {
+        review = await this.evaluateProgramWriting(combinedText, {
+          scene: programTitle,
+          programId: this.data.programId,
+          sessionNo: session.session_no,
+          intensity: this.data.distressAfter,
+        });
+        if (!isCurrent()) return;
+        if (review.crisisIntercept && review.safetyGuidance) {
+          safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high" });
+          this.setData({
+            instantFeedbackMode: "crisis",
+            crisisGuidance: review.safetyGuidance,
+            qualityCheck: {},
+            instantFeedback: {},
+            feedbackBoundaryNote: review.boundaryNote || DEFAULT_FEEDBACK_BOUNDARY,
+            nextSessionNo: null,
+          });
+          return;
+        }
+        if (!forceSubmit && participationStatus === "completed" && review.qualityCheck && review.qualityCheck.needsDetail) {
+          this.setData({
+            instantFeedbackMode: "quality",
+            qualityCheck: review.qualityCheck,
+            instantFeedback: {},
+          });
+          return;
+        }
+      }
+
       const result = await api.createProgramEntry(this.data.programId, {
         session_no: session.session_no,
         answers: {
@@ -568,6 +794,12 @@ Page({
         adverse_response: this.data.adverseResponse,
         boundary_notice: this.data.program ? this.data.program.boundary_notice : "",
       });
+      const resultHighRisk = Boolean(
+        result && (
+          result.risk_level === "high"
+          || (result.risk_assessment && (result.risk_assessment.risk_tier === "high" || result.risk_assessment.risk_level === "high"))
+        ),
+      );
       if (result && result.risk_assessment) {
         safetyState.applyRiskAssessment(result.risk_assessment);
       } else if (result && (result.risk_level === "high" || result.requires_review)) {
@@ -575,9 +807,32 @@ Page({
           risk_tier: result.risk_level === "high" ? "high" : "medium",
           needs_confirmation: Boolean(result.requires_review),
         });
+      } else if (review && review.risk_assessment) {
+        safetyState.applyRiskAssessment(review.risk_assessment);
       }
       if (!isCurrent()) return;
       if (this.isDraftOwner()) removeStorageSafe(draftKey(this.data.programId, session.session_no, this._draftOwner));
+
+      if (resultHighRisk) {
+        this.setData({
+          draftText: "",
+          draftSaveText: "已提交，本机草稿已清除",
+          reflectionAnswers: {},
+          participationStatus: "completed",
+          statusNote: "",
+          safetyMessage: result && result.risk_safe_response ? result.risk_safe_response : "",
+          instantFeedbackMode: "crisis",
+          crisisGuidance: buildLocalSafetyGuidance({ message: (result && result.risk_safe_response) || "" }, result && result.risk_assessment),
+          qualityCheck: {},
+          instantFeedback: {},
+          nextSessionNo: null,
+        });
+        await this.loadSubmittedEntries();
+        return;
+      }
+
+      const nextNo = participationStatus === "completed" ? this.findNextSessionNo(session.session_no) : null;
+      const hasFeedback = Boolean(review && review.feedback);
       this.setData({
         draftText: "",
         draftSaveText: "已提交，本机草稿已清除",
@@ -586,6 +841,14 @@ Page({
         statusNote: "",
         successMessage: SUBMITTED_TEXT[participationStatus] || SUBMITTED_TEXT.completed,
         safetyMessage: result && result.requires_review ? result.risk_safe_response || "" : "",
+        instantFeedbackMode: hasFeedback ? "feedback" : "",
+        instantFeedback: hasFeedback ? review.feedback : {},
+        qualityCheck: {},
+        crisisGuidance: {},
+        feedbackBoundaryNote: (review && review.boundaryNote) || DEFAULT_FEEDBACK_BOUNDARY,
+        nextSessionNo: nextNo,
+        feedbackPrimaryLabel: nextNo ? "进入下一节" : "返回专项陪伴大厅",
+        feedbackSecondaryLabel: nextNo ? "返回专项陪伴大厅" : "",
       });
       await this.loadSubmittedEntries();
     } catch (error) {
@@ -594,7 +857,9 @@ Page({
         errorMessage: error.message || "暂时没能提交，请登录后再试一次。",
       });
     } finally {
-      if (isCurrentAuthSession(authSession) && !this._consentDisposed) this.setData({ submitting: false });
+      if (isCurrentAuthSession(authSession) && !this._consentDisposed && !this._disposed && reqId === this._submitReqId) {
+        this.setData({ submitting: false });
+      }
     }
   },
 });

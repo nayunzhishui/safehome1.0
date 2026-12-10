@@ -1,8 +1,20 @@
 // Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
 const { createTaApi } = require("../../services/taApi");
-const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
+const {
+  captureAuthSession,
+  getAuthUser,
+  isCurrentAuthSession,
+  isLoggedIn,
+  requireLogin,
+} = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
-const { getPageGuide } = require("../../../../utils/companionGuides");
+const {
+  getPageGuide,
+  evaluateWritingAndBuildFeedback,
+  buildLocalSafetyGuidance,
+  stripInternalCodes,
+} = require("../../../../utils/companionGuides");
+const safetyState = require("../../../../utils/safetyState");
 const { getUiThemeClass, subscribeUiTheme } = require("../../../../utils/uiTheme");
 const {
   FLOW_STEPS,
@@ -18,6 +30,86 @@ const api = createTaApi();
 const OPTIONAL_STEPS = ["guess", "episode", "exceptions", "scales", "inquiry"];
 const RECENT_DAYS = 30;
 const SECTION_BY_STEP = { followup: "followup" };
+const DEFAULT_FEEDBACK_BOUNDARY = "这份即时回应仅用于日常陪伴与自我观察，不构成医学或心理诊断。";
+
+function navigateSafe(url, { fallbackRedirect = false, fallbackToast = "页面暂时未能打开，请稍后再试" } = {}) {
+  if (!url || typeof wx === "undefined") return;
+  const fallback = () => {
+    if (fallbackRedirect && typeof wx.redirectTo === "function") {
+      wx.redirectTo({
+        url,
+        fail: () => {
+          if (typeof wx.showToast === "function") {
+            wx.showToast({ title: fallbackToast, icon: "none" });
+          }
+        },
+      });
+      return;
+    }
+    if (typeof wx.showToast === "function") {
+      wx.showToast({ title: fallbackToast, icon: "none" });
+    }
+  };
+  if (typeof wx.navigateTo === "function") {
+    wx.navigateTo({ url, fail: fallback });
+    return;
+  }
+  fallback();
+}
+
+function mergeWritingFeedback(local, remote) {
+  if (!remote || typeof remote !== "object") return local;
+  const resolvedAssessment = (remote.risk_assessment && typeof remote.risk_assessment === "object")
+    ? remote.risk_assessment
+    : local.risk_assessment;
+  if (remote.crisis_intercept) {
+    return {
+      source: "remote",
+      crisisIntercept: true,
+      crisisCategories: (resolvedAssessment && Array.isArray(resolvedAssessment.matched_subtypes) && resolvedAssessment.matched_subtypes.length)
+        ? resolvedAssessment.matched_subtypes.slice()
+        : (local.crisisCategories || []),
+      safetyGuidance: buildLocalSafetyGuidance(remote.safety_guidance, resolvedAssessment),
+      qualityCheck: { needsDetail: false, title: "", message: "", refineLabel: "补一句", submitAnywayLabel: "先这样提交" },
+      feedback: null,
+      boundaryNote: stripInternalCodes(remote.boundary_notice) || local.boundaryNote,
+      risk_assessment: resolvedAssessment,
+    };
+  }
+  if (local.crisisIntercept) return local;
+  const rQuality = remote.quality_check || {};
+  const rResp = remote.response || {};
+  const qualityCheck = rQuality.needs_gentle_followup
+    ? {
+        needsDetail: true,
+        title: "愿意再多补一句具体小事吗？",
+        message: stripInternalCodes(rQuality.gentle_followup) || local.qualityCheck.message,
+        refineLabel: "补一句",
+        submitAnywayLabel: "先这样提交",
+      }
+    : {
+        needsDetail: false,
+        title: "",
+        message: "",
+        refineLabel: "补一句",
+        submitAnywayLabel: "先这样提交",
+      };
+  return {
+    source: "remote",
+    crisisIntercept: false,
+    crisisCategories: [],
+    safetyGuidance: null,
+    qualityCheck,
+    feedback: {
+      quote: local.feedback.quote,
+      mirror: stripInternalCodes(rResp.mirror || remote.mirror) || local.feedback.mirror,
+      effort: stripInternalCodes(rResp.pattern || remote.pattern) || local.feedback.effort,
+      microStep: stripInternalCodes(rResp.micro_step || remote.micro_step) || local.feedback.microStep,
+    },
+    boundaryNote: stripInternalCodes(remote.boundary_notice) || local.boundaryNote,
+    risk_assessment: resolvedAssessment,
+  };
+}
 
 function vibrateLight() {
   try {
@@ -106,6 +198,16 @@ Page({
     primaryLabel: "保存，下一步",
     guideStrip: getPageGuide("supportive_review"),
     uiThemeClass: getUiThemeClass(),
+    primaryFieldFocus: false,
+    instantFeedbackMode: "",
+    crisisGuidance: {},
+    qualityCheck: {},
+    instantFeedback: {},
+    feedbackBoundaryNote: DEFAULT_FEEDBACK_BOUNDARY,
+    feedbackPrimaryLabel: "继续下一步",
+    feedbackSecondaryLabel: "回到目录",
+    pendingNextType: "",
+    pendingNextUrl: "",
   },
 
   syncUiTheme() {
@@ -124,6 +226,8 @@ Page({
   },
 
   onLoad(options = {}) {
+    this._disposed = false;
+    this._feedbackReqId = 0;
     this.syncUiTheme();
     this._entryOptions = options || {};
     const step = String(options.step || "question");
@@ -183,6 +287,8 @@ Page({
   },
 
   onUnload() {
+    this._disposed = true;
+    this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this.flushDraft();
     if (typeof this._unsubscribeUiTheme === "function") {
       this._unsubscribeUiTheme();
@@ -208,12 +314,14 @@ Page({
 
   async load() {
     const { step, reviewId } = this.data;
+    const loadId = this._loadReqId = (this._loadReqId || 0) + 1;
     this.setData({ loading: true, roleBlocked: false, loadError: "", errorMessage: "" });
     try {
       const [guide, review] = await Promise.all([
         api.getSupportiveReviewGuide(),
         reviewId ? api.getSupportiveReview(reviewId) : Promise.resolve(null),
       ]);
+      if (this._disposed || loadId !== this._loadReqId) return;
       if (!review && step !== "question") throw new Error("没有找到这次整理，请回到目录重新开始。");
       this.guide = guide;
       const config = (guide.steps || []).find((item) => item.id === step) || {};
@@ -238,10 +346,12 @@ Page({
       });
       this.setupStep(guide, config, review);
       if (step === "scales") await this.loadScales();
+      if (this._disposed || loadId !== this._loadReqId) return;
       this.restoreDraft();
       this.refreshSkip();
       this.loadedOnce = true;
     } catch (error) {
+      if (this._disposed || loadId !== this._loadReqId) return;
       const isForbidden = Boolean(
         error && (
           error.code === "forbidden"
@@ -255,7 +365,9 @@ Page({
       }
       this.setData({ loadError: (error && error.message) || "请检查网络后再试。" });
     } finally {
-      this.setData({ loading: false });
+      if (!this._disposed && loadId === this._loadReqId) {
+        this.setData({ loading: false });
+      }
     }
   },
 
@@ -375,6 +487,7 @@ Page({
         api.listAssessments(),
         api.listAssessmentResults({ page_size: 50 }),
       ]);
+      if (this._disposed) return;
       const available = new Map((catalog.items || []).map((item) => [item.id, item]));
       const order = topic ? topic.worksheet_ids || [] : [];
       const recommended = order.filter((id) => available.has(id));
@@ -417,15 +530,22 @@ Page({
       });
       this.refreshSkip();
     } catch (error) {
+      if (this._disposed) return;
       this.setData({ errorMessage: (error && error.message) || "问卷列表暂时没有读取成功。" });
     }
   },
 
   onFieldInput(event) {
     const key = event.currentTarget.dataset.key;
-    this.setData({ [`values.${key}`]: event.detail.value, errorMessage: "" });
+    const patch = { [`values.${key}`]: event.detail.value, errorMessage: "" };
+    if (this.data.instantFeedbackMode) patch.instantFeedbackMode = "";
+    this.setData(patch);
     this.refreshSkip();
     this.scheduleDraft();
+  },
+
+  onFieldBlur() {
+    if (this.data.primaryFieldFocus) this.setData({ primaryFieldFocus: false });
   },
 
   onTopicTap(event) {
@@ -442,7 +562,9 @@ Page({
       wx.showToast({ title: "已有内容，可直接修改", icon: "none" });
       return;
     }
-    this.setData({ "values.question": event.currentTarget.dataset.text });
+    const patch = { "values.question": event.currentTarget.dataset.text };
+    if (this.data.instantFeedbackMode) patch.instantFeedbackMode = "";
+    this.setData(patch);
     this.scheduleDraft();
   },
 
@@ -489,7 +611,9 @@ Page({
 
   onInquiryInput(event) {
     const { index, key } = event.currentTarget.dataset;
-    this.setData({ [`inquiryRows[${index}].${key}`]: event.detail.value, errorMessage: "" });
+    const patch = { [`inquiryRows[${index}].${key}`]: event.detail.value, errorMessage: "" };
+    if (this.data.instantFeedbackMode) patch.instantFeedbackMode = "";
+    this.setData(patch);
     this.refreshSkip();
     this.scheduleDraft();
   },
@@ -519,15 +643,128 @@ Page({
   },
 
   openEmergencyGuide() {
-    wx.navigateTo({ url: "/pages/emergency-guide/index" });
+    navigateSafe("/pages/emergency-guide/index", {
+      fallbackRedirect: true,
+      fallbackToast: "请直接拨打 12356 / 120 / 110 / 12338",
+    });
   },
 
   openEmergencyResources() {
-    wx.navigateTo({ url: "/pages/emergency-resources/index" });
+    navigateSafe("/pages/emergency-resources/index", {
+      fallbackRedirect: true,
+      fallbackToast: "请直接联系身边可信赖的人或拨打官方热线",
+    });
   },
 
   goHub() {
     backToHub();
+  },
+
+  onQualityRefine() {
+    this.setData({ instantFeedbackMode: "", primaryFieldFocus: true });
+  },
+
+  onQualitySubmitAnyway() {
+    return this.submitWithFeedback(true);
+  },
+
+  onFeedbackPrimaryAction() {
+    if (this.data.pendingNextType === "hub") {
+      backToHub();
+      return;
+    }
+    const url = this.data.pendingNextUrl;
+    if (!url) {
+      backToHub();
+      return;
+    }
+    if (typeof wx !== "undefined" && typeof wx.redirectTo === "function") {
+      wx.redirectTo({
+        url,
+        fail: () => navigateSafe(url, { fallbackRedirect: false }),
+      });
+      return;
+    }
+    navigateSafe(url, { fallbackRedirect: true });
+  },
+
+  onFeedbackSecondaryAction() {
+    backToHub();
+  },
+
+  collectWritingForFeedback() {
+    const step = this.data.step;
+    if (step === "scales") return { writingText: "", allText: "" };
+    if (step === "inquiry") {
+      const parts = (this.data.inquiryRows || [])
+        .reduce((acc, row) => {
+          const s = String((row && row.stood_out) || "").trim();
+          const f = String((row && row.fit) || "").trim();
+          if (s) acc.push(s);
+          if (f) acc.push(f);
+          return acc;
+        }, []);
+      const joined = parts.join("\n");
+      return { writingText: joined, allText: joined };
+    }
+    const values = this.data.values || {};
+    const fields = this.data.fields || [];
+    if (!fields.length) {
+      const rawParts = Object.keys(values).map((k) => String(values[k] || "").trim()).filter(Boolean);
+      const joined = rawParts.join("\n");
+      return { writingText: joined, allText: joined };
+    }
+    const allParts = [];
+    const userParts = [];
+    fields.forEach((field) => {
+      const val = String(values[field.key] || "").trim();
+      if (!val) return;
+      allParts.push(val);
+      const isUntouchedDefault = step === "experiment"
+        && field.defaultValue
+        && val === String(field.defaultValue).trim();
+      if (!isUntouchedDefault) userParts.push(val);
+    });
+    return {
+      writingText: userParts.join("\n"),
+      allText: allParts.join("\n"),
+    };
+  },
+
+  async evaluateStepWriting(writingText, allText) {
+    const step = this.data.step;
+    const intensity = step === "episode" && typeof this.data.intensity === "number" ? this.data.intensity : 0;
+    const crisisScan = evaluateWritingAndBuildFeedback({
+      kind: `supportive_${step}`,
+      text: allText || writingText,
+      scene: "支持性自助整理",
+      intensity,
+    });
+    const local = crisisScan.crisisIntercept
+      ? crisisScan
+      : evaluateWritingAndBuildFeedback({
+          kind: `supportive_${step}`,
+          text: writingText || allText,
+          scene: "支持性自助整理",
+          intensity,
+        });
+    const textForApi = writingText || allText;
+    if (!textForApi || !api || typeof api.evaluateWritingFeedback !== "function") {
+      return local;
+    }
+    try {
+      const clippedText = textForApi.length > 1700 ? textForApi.slice(0, 1700) : textForApi;
+      const remote = await api.evaluateWritingFeedback({
+        text: clippedText,
+        scene: "支持性自助整理",
+        source: "supportive_review",
+        mood_score: intensity > 0 ? intensity : undefined,
+        context: { step_key: step },
+      });
+      return mergeWritingFeedback(local, remote);
+    } catch (_error) {
+      return local;
+    }
   },
 
   validate() {
@@ -583,7 +820,11 @@ Page({
   },
 
   async submit(empty) {
+    if (this.data.saving || this._disposed || this.data.roleBlocked) return;
     const { step, reviewId } = this.data;
+    const authSession = captureAuthSession();
+    const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+    const isCurrent = () => !this._disposed && reqId === this._feedbackReqId && isCurrentAuthSession(authSession);
     this.setData({ saving: true, errorMessage: "" });
     try {
       let review;
@@ -596,9 +837,11 @@ Page({
           expected_version: this.data.review.version,
         });
       }
+      if (!isCurrent()) return;
       this.draftController.clear();
       this.afterSave(review);
     } catch (error) {
+      if (!isCurrent()) return;
       if (error && error.code === "version_conflict") {
         this.setData({ errorMessage: "这次整理在其他位置更新过，已为你重新读取，请再保存一次。" });
         this.load();
@@ -606,14 +849,160 @@ Page({
       }
       this.setData({ errorMessage: (error && error.message) || "暂时没有保存成功，内容还在，请稍后再试。" });
     } finally {
-      this.setData({ saving: false });
+      if (!this._disposed && reqId === this._feedbackReqId) {
+        this.setData({ saving: false });
+      }
+    }
+  },
+
+  async submitWithFeedback(skipQualityArg = false) {
+    const forceSubmit = skipQualityArg === true;
+    if (this.data.saving || this._disposed || this.data.roleBlocked) return;
+    const message = this.validate();
+    if (message) {
+      this.setData({ errorMessage: message });
+      return;
+    }
+    const { step, reviewId } = this.data;
+    const authSession = captureAuthSession();
+    const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+    const isCurrent = () => !this._disposed && reqId === this._feedbackReqId && isCurrentAuthSession(authSession);
+    const { writingText, allText } = this.collectWritingForFeedback();
+
+    this.setData({ saving: true, errorMessage: "", primaryFieldFocus: false });
+    try {
+      let reviewEval = null;
+      if (writingText || allText) {
+        reviewEval = await this.evaluateStepWriting(writingText, allText);
+        if (!isCurrent()) return;
+        if (reviewEval.crisisIntercept && reviewEval.safetyGuidance) {
+          safetyState.applyRiskAssessment(reviewEval.risk_assessment || { risk_tier: "high" });
+          this.setData({
+            instantFeedbackMode: "crisis",
+            crisisGuidance: reviewEval.safetyGuidance,
+            qualityCheck: {},
+            instantFeedback: {},
+            feedbackBoundaryNote: reviewEval.boundaryNote || DEFAULT_FEEDBACK_BOUNDARY,
+            pendingNextType: "",
+            pendingNextUrl: "",
+          });
+          return;
+        }
+        if (!forceSubmit && writingText && reviewEval.qualityCheck && reviewEval.qualityCheck.needsDetail) {
+          this.setData({
+            instantFeedbackMode: "quality",
+            qualityCheck: reviewEval.qualityCheck,
+            instantFeedback: {},
+          });
+          return;
+        }
+      }
+
+      let review;
+      if (step === "question" && !reviewId) {
+        review = await api.createSupportiveReview(this.sectionPayload(false), this.draftController.getSubmissionId());
+      } else {
+        review = await api.updateSupportiveReview(reviewId, {
+          section: SECTION_BY_STEP[step] || step,
+          data: this.sectionPayload(false),
+          expected_version: this.data.review ? this.data.review.version : undefined,
+        });
+      }
+      if (!isCurrent()) return;
+      if (this.draftController) this.draftController.clear();
+
+      if (review && review.risk && review.risk.level === "high") {
+        safetyState.applyRiskAssessment((review && review.risk_assessment) || {
+          risk_tier: "high",
+          safe_response: review.risk.message || "",
+        });
+        this.setData({
+          review,
+          reviewId: review.id || reviewId,
+          risk: review.risk,
+          saveStatus: "已保存",
+          instantFeedbackMode: "crisis",
+          crisisGuidance: buildLocalSafetyGuidance({ message: (review.risk && review.risk.message) || "" }, review.risk_assessment),
+          qualityCheck: {},
+          instantFeedback: {},
+          pendingNextType: "",
+          pendingNextUrl: "",
+        });
+        return;
+      }
+
+      if (reviewEval && reviewEval.risk_assessment) {
+        safetyState.applyRiskAssessment(reviewEval.risk_assessment);
+      }
+
+      if (reviewEval && reviewEval.feedback) {
+        let pendingNextType = "step";
+        let pendingNextUrl = "";
+        let feedbackPrimaryLabel = "继续下一步";
+        let feedbackSecondaryLabel = "回到目录";
+        if (step === "experiment" || step === "followup") {
+          pendingNextType = "hub";
+          feedbackPrimaryLabel = step === "experiment" ? "完成并返回支持性评估" : "完成回看，返回目录";
+          feedbackSecondaryLabel = "";
+        } else {
+          const next = nextStepAfter(step, review) || "letter";
+          pendingNextUrl = stepUrl(review.id, next);
+          feedbackPrimaryLabel = next === "letter" ? "生成并查看回看信" : "继续下一步";
+        }
+        this.setData({
+          review,
+          reviewId: review.id || reviewId,
+          risk: review ? review.risk : null,
+          stepDone: true,
+          saveStatus: "已保存",
+          instantFeedbackMode: "feedback",
+          instantFeedback: reviewEval.feedback,
+          qualityCheck: {},
+          crisisGuidance: {},
+          feedbackBoundaryNote: reviewEval.boundaryNote || DEFAULT_FEEDBACK_BOUNDARY,
+          feedbackPrimaryLabel,
+          feedbackSecondaryLabel,
+          pendingNextType,
+          pendingNextUrl,
+        });
+        if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+          wx.showToast({ title: "已保存", icon: "success" });
+        }
+        return;
+      }
+
+      this.afterSave(review);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error && error.code === "version_conflict") {
+        this.setData({ errorMessage: "这次整理在其他位置更新过，已为你重新读取，请再保存一次。" });
+        this.load();
+        return;
+      }
+      this.setData({ errorMessage: (error && error.message) || "暂时没有保存成功，内容还在，请稍后再试。" });
+    } finally {
+      if (!this._disposed && reqId === this._feedbackReqId) {
+        this.setData({ saving: false });
+      }
     }
   },
 
   afterSave(review) {
     const step = this.data.step;
     if (review.risk && review.risk.level === "high") {
-      wx.redirectTo({ url: stepUrl(review.id, "letter") });
+      safetyState.applyRiskAssessment((review && review.risk_assessment) || {
+        risk_tier: "high",
+        safe_response: review.risk.message || "",
+      });
+      this.setData({
+        review,
+        reviewId: review.id || this.data.reviewId,
+        risk: review.risk,
+        instantFeedbackMode: "crisis",
+        crisisGuidance: buildLocalSafetyGuidance({ message: (review.risk && review.risk.message) || "" }, review.risk_assessment),
+        qualityCheck: {},
+        instantFeedback: {},
+      });
       return;
     }
     if (step === "experiment" || step === "followup") {
@@ -626,12 +1015,7 @@ Page({
   },
 
   onSave() {
-    const message = this.validate();
-    if (message) {
-      this.setData({ errorMessage: message });
-      return;
-    }
-    this.submit(false);
+    return this.submitWithFeedback(false);
   },
 
   onSkip() {
