@@ -350,6 +350,15 @@ export interface CheckinRecord {
   created_at: string;
 }
 
+export interface CheckinListCounts {
+  total: number;
+  completed: number;
+  skipped: number;
+  avg_delta: number | null;
+  worsened_count: number;
+  completion_rate: number;
+}
+
 export interface InAppMessageItem {
   id: string;
   user_id?: string;
@@ -850,9 +859,11 @@ export function createCheckin(payload: CreateCheckinPayload): Promise<CheckinRec
   });
 }
 
-export function listCheckins(params: { limit?: number } = {}): Promise<{ items: CheckinRecord[] }> {
+export function listCheckins(
+  params: { limit?: number } = {},
+): Promise<{ items: CheckinRecord[]; total?: number; counts?: CheckinListCounts }> {
   const query = buildQuery(params);
-  return requestDomainJson<{ items: CheckinRecord[] }>(`/api/checkins${query}`);
+  return requestDomainJson<{ items: CheckinRecord[]; total?: number; counts?: CheckinListCounts }>(`/api/checkins${query}`);
 }
 
 export function createSupervisionRequest(payload: CreateSupervisionPayload): Promise<SupervisionRecord> {
