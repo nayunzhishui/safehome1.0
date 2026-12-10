@@ -477,14 +477,21 @@ export function getPosterImageUrl(edition: PosterEdition, filenameOrId: string):
   return buildApiUrl(`/api/content-map/posters/${edition}/${encodeURIComponent(normalized)}`);
 }
 
-// 公网 2C 只保留科普精读与松动完美工坊：卡片、短课、量表等内容统一回到科普精读，不再跳往已停更的镜像页。
+// 将后端 content-map 统一内容编号映射为家长 C 端有效路由（严守 2C 路由边界）。
 export function resolveContentRoute(contentId?: string | null): string {
   const raw = String(contentId || "").trim();
   if (!raw || !raw.includes(":")) return "/companion/library";
-  const [type, id] = raw.split(":", 2);
-  const encoded = encodeURIComponent(id.trim());
-  if (type.trim() === "article" || type.trim() === "video") return `/companion/library?card=${encoded}`;
-  if (type.trim() === "topic") return "/companion/topic";
+  const [typeRaw, idRaw] = raw.split(":", 2);
+  const type = typeRaw.trim();
+  const id = idRaw.trim();
+  if (!id) return "/companion/library";
+  const encoded = encodeURIComponent(id);
+  if (type === "card") return `/companion/training?card_id=${encoded}`;
+  if (type === "course") return `/companion/courses?course=${encoded}`;
+  if (type === "story") return `/companion/library?tab=stories&id=${encoded}`;
+  if (type === "article" || type === "video") return `/companion/library?card=${encoded}`;
+  if (type === "worksheet") return `/assessment/play/${encoded}`;
+  if (type === "topic") return "/companion/topic";
   return "/companion/library";
 }
 export async function getContentLibrary(scene?: string): Promise<ContentLibraryResponse> {
