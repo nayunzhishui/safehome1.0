@@ -1,8 +1,9 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-// 心安处变化与复盘（/companion/growth）：看见变化轻可视化与 28 天个人基线、周度复盘与同行计数、
-// 近 30 天深度规律报告（3/7 条阶梯门槛与中文标签映射）、4 周陪伴节奏（4 周阶段轨道、1–3 张周卡槽位、
-// Gollwitzer If-Then 情境锚点云同步）；按标签懒加载与请求去重，严守 COMMERCE_ENABLED=0 零 404 熔断。
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 心安处变化与复盘（/companion/growth · Stage 13 W13-09）：看见变化轻可视化（0–10 平滑贝塞尔丝带）与 28 天个人基线、
+// 周度复盘与同行计数（嵌 7 天迷你丝带）、近 30 天深度规律报告、4 周陪伴节奏（折叠排期配置 + /api/goals 目标闭环 + If-Then 锚点）、
+// L0 自助整理与回看信（同步小程序 /api/supportive-review + Stage 11 T-02 示范动画）；严守高危零装饰锁与 COMMERCE_ENABLED=0 零 404 熔断。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { motion } from "motion/react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
   getAuthSessionRevision,
@@ -39,24 +40,44 @@ import {
   type WeeklyReportResponse,
 } from "../../services/domains/growthCommerceApi";
 import {
+  createMyGoal,
+  DIARY_SCENE_OPTIONS,
   getEmotionThermometerTrend,
+  listMyGoals,
   listTrainingCards,
+  type CompanionGoalRecord,
   type EmotionThermometerDailySeriesItem,
   type EmotionThermometerTrendResponse,
   type TrainingCardItem,
 } from "../../services/domains/parentCompanionApi";
 import { useWeeklyPlanAnchorsSync } from "../../components/topic/perfectionismCloudSync";
 import { CompanionShell, triggerQuickCardModal } from "../../components/CompanionShell";
+import {
+  GentleReleaseParticles,
+  InkBrushUnderline,
+  resetOpticalSurface,
+  updateOpticalSurface,
+} from "../../components/CompanionMotionFx";
+import { SpringNumberTicker } from "../../components/SpringNumberTicker";
+import { SupportiveSelfReviewTab } from "../../components/SupportiveSelfReviewTab";
 import { DomainApiError } from "../../services/domains/httpClient";
 
-type GrowthTab = "overview" | "weekly" | "deep" | "plan";
+type GrowthTab = "overview" | "weekly" | "deep" | "plan" | "review";
 
 interface SuppressionFlag {
   suppressed?: boolean;
   reason?: string;
 }
 
-const ALLOWED_TABS: GrowthTab[] = ["overview", "weekly", "deep", "plan"];
+const ALLOWED_TABS: GrowthTab[] = ["overview", "weekly", "deep", "plan", "review"];
+
+const GROWTH_TAB_ITEMS: readonly { key: GrowthTab; label: string }[] = [
+  { key: "overview", label: "看见变化" },
+  { key: "weekly", label: "周度复盘" },
+  { key: "deep", label: "近 30 天规律" },
+  { key: "plan", label: "4 周陪伴节奏" },
+  { key: "review", label: "自助整理" },
+];
 
 const STABILITY_LABELS: Record<string, string> = {
   insufficient: "记录积累中",
@@ -327,9 +348,9 @@ function exportGrowthSummaryPng(params: {
 }
 
 function buildMiniTrendRibbon(series: EmotionThermometerDailySeriesItem[], days: number) {
-  const sliced = days === 14 ? series.slice(-14) : series;
+  const sliced = days === 14 ? series.slice(-14) : days === 7 ? series.slice(-7) : series;
   const width = 460;
-  const height = 124;
+  const height = 132;
   const padLeft = 32;
   const padRight = 18;
   const padTop = 14;
@@ -337,8 +358,9 @@ function buildMiniTrendRibbon(series: EmotionThermometerDailySeriesItem[], days:
   const usableW = width - padLeft - padRight;
   const usableH = height - padTop - padBottom;
   const mapY = (val: number) => {
-    const clamped = Math.max(1, Math.min(10, val));
-    return Math.round((padTop + ((10 - clamped) / 9) * usableH) * 10) / 10;
+    const num = Number(val);
+    const clamped = Number.isFinite(num) ? Math.max(0, Math.min(10, num)) : 0;
+    return Math.round((padTop + ((10 - clamped) / 10) * usableH) * 10) / 10;
   };
   const points = sliced.map((item, idx) => {
     const x =
@@ -354,7 +376,35 @@ function buildMiniTrendRibbon(series: EmotionThermometerDailySeriesItem[], days:
       label: formatMonthDay(item.date),
     };
   });
-  return { width, height, padLeft, padRight, padTop, padBottom, usableH, points };
+  const coords = points.map((p) => ({ x: p.x, y: p.yAvg }));
+  let linePath = "";
+  let areaPath = "";
+  if (coords.length === 1) {
+    linePath = `M ${coords[0].x} ${coords[0].y}`;
+  } else if (coords.length === 2) {
+    linePath = `M ${coords[0].x} ${coords[0].y} L ${coords[1].x} ${coords[1].y}`;
+  } else if (coords.length > 2) {
+    const minY = padTop;
+    const maxY = padTop + usableH;
+    const clampY = (y: number) => Math.round(Math.max(minY, Math.min(maxY, y)) * 10) / 10;
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const segs = [`M ${coords[0].x} ${coords[0].y}`];
+    for (let i = 0; i < coords.length - 1; i += 1) {
+      const a = coords[Math.max(0, i - 1)];
+      const b = coords[i];
+      const c = coords[i + 1];
+      const d = coords[Math.min(coords.length - 1, i + 2)];
+      segs.push(
+        `C ${r1(b.x + (c.x - a.x) / 6)} ${clampY(b.y + (c.y - a.y) / 6)}, ${r1(c.x - (d.x - b.x) / 6)} ${clampY(c.y - (d.y - b.y) / 6)}, ${c.x} ${c.y}`,
+      );
+    }
+    linePath = segs.join(" ");
+  }
+  if (coords.length >= 2) {
+    const baseline = padTop + usableH;
+    areaPath = `${linePath} L ${coords[coords.length - 1].x} ${baseline} L ${coords[0].x} ${baseline} Z`;
+  }
+  return { width, height, padLeft, padRight, padTop, padBottom, usableH, points, linePath, areaPath };
 }
 
 export function CompanionGrowthPage() {
@@ -429,6 +479,16 @@ export function CompanionGrowthPage() {
   const [thenAction, setThenAction] = useState("");
   const [anchorCardId, setAnchorCardId] = useState("");
   const [anchorFormNotice, setAnchorFormNotice] = useState("");
+  const [showScheduleConfig, setShowScheduleConfig] = useState(false);
+  const [selfReviewHighRisk, setSelfReviewHighRisk] = useState(false);
+
+  // Weekly companion goals (/api/goals -> /companion/diary?goal_id=)
+  const [myGoals, setMyGoals] = useState<CompanionGoalRecord[]>([]);
+  const [newGoalScene, setNewGoalScene] = useState<string>(DIARY_SCENE_OPTIONS[0]);
+  const [newGoalText, setNewGoalText] = useState("");
+  const [savingGoal, setSavingGoal] = useState(false);
+  const [goalNotice, setGoalNotice] = useState("");
+  const [goalReleaseSeq, setGoalReleaseSeq] = useState(0);
 
   const {
     planAnchors,
@@ -463,6 +523,7 @@ export function CompanionGrowthPage() {
     deepPreview: false,
     deepLatest: false,
     plan: false,
+    goals: false,
     commerce: false,
   });
   const cachedDeepPreviewRef = useRef<{ enabled: boolean; preview: DeepReportPreview | null } | null>(null);
@@ -489,9 +550,13 @@ export function CompanionGrowthPage() {
       deepPreview: false,
       deepLatest: false,
       plan: false,
+      goals: false,
       commerce: false,
     };
 
+    setMyGoals([]);
+    setGoalNotice("");
+    setSelfReviewHighRisk(false);
     setProgressSummary(null);
     setOverviewTrend(null);
     setBaseline(null);
@@ -832,6 +897,21 @@ export function CompanionGrowthPage() {
     }
   }, [loggedIn]);
 
+  const ensureGoalsLoaded = useCallback(async () => {
+    if (!loggedIn || staticLoadedRef.current.goals || inFlightRef.current.has("goals")) return;
+    inFlightRef.current.add("goals");
+    try {
+      const res = await listMyGoals({ limit: 8 });
+      if (!mountedRef.current) return;
+      staticLoadedRef.current.goals = true;
+      setMyGoals(res.items || []);
+    } catch {
+      // Non-fatal
+    } finally {
+      inFlightRef.current.delete("goals");
+    }
+  }, [loggedIn]);
+
   // Tab-scoped lazy effect — fetches ONLY what the active tab needs, zero duplicate fetches!
   useEffect(() => {
     if (!loggedIn) return;
@@ -844,6 +924,7 @@ export function CompanionGrowthPage() {
     } else if (activeTab === "weekly") {
       void ensureWeeklyReportLoaded(selectedWeekStart, true);
       void ensurePeerCountsLoaded(selectedWeekStart);
+      void ensureTrendLoaded("7d");
       void ensureCardsLoaded();
     } else if (activeTab === "deep") {
       void ensureCardsLoaded();
@@ -854,6 +935,7 @@ export function CompanionGrowthPage() {
       });
     } else if (activeTab === "plan") {
       void ensurePlanLoaded();
+      void ensureGoalsLoaded();
       void ensureCardsLoaded();
       void ensureSummaryLoaded("7d", false);
       void ensureWeeklyReportLoaded(currentMonday, false);
@@ -878,6 +960,7 @@ export function CompanionGrowthPage() {
     ensureDeepPreviewLoaded,
     ensureDeepLatestLoaded,
     ensurePlanLoaded,
+    ensureGoalsLoaded,
     ensureCommerceLoadedIfEnabled,
   ]);
 
@@ -912,6 +995,7 @@ export function CompanionGrowthPage() {
 
   // Compliance Iron Rule: global support-first / commerce suppression state
   const highRiskSupportFirst = useMemo(() => {
+    if (selfReviewHighRisk) return true;
     if (commerceSuppressedByServer) return true;
     if (deepPreview?.show_support_first) return true;
     if (deepReport?.safety?.show_support_first) return true;
@@ -920,7 +1004,7 @@ export function CompanionGrowthPage() {
     if ((currentWeekReport?.profile_trend?.high_risk_count || 0) > 0) return true;
     if (assignmentRiskAlert) return true;
     return false;
-  }, [commerceSuppressedByServer, deepPreview, deepReport, weeklyReport, currentWeekReport, assignmentRiskAlert]);
+  }, [selfReviewHighRisk, commerceSuppressedByServer, deepPreview, deepReport, weeklyReport, currentWeekReport, assignmentRiskAlert]);
 
   const hasPricedOnSaleSku = useMemo(
     () =>
@@ -1108,6 +1192,44 @@ export function CompanionGrowthPage() {
     setPlanMessage("已按近期记录为你填好本周陪练卡片，随时可以增减或替换。");
   };
 
+  const handleCreateGoal = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const cleanGoal = newGoalText.trim();
+    if (!cleanGoal) {
+      setGoalNotice("先写一句这周想轻试的小目标，越短越好坚持。");
+      return;
+    }
+    if (!loggedIn || savingGoal) return;
+    setSavingGoal(true);
+    setGoalNotice("");
+    try {
+      const created = await createMyGoal({
+        scene: newGoalScene || "亲子沟通",
+        smart_goal: cleanGoal,
+        start_date: todayIsoDate(),
+      });
+      if (!mountedRef.current) return;
+      setMyGoals((prev) => [created, ...prev.filter((g) => g.id !== created.id)]);
+      setNewGoalText("");
+      if (created.risk_level === "high") {
+        setAssignmentRiskAlert({
+          title: "先优先照顾好眼下的安全",
+          message:
+            created.safe_response ||
+            "目标文本中出现了需要优先关注的安全线索，请先联系身边可信赖的人或官方援助热线。",
+        });
+      } else {
+        setGoalNotice("已保存这条本周小目标，可直接带着它去记一件事。");
+        setGoalReleaseSeq((s) => s + 1);
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setGoalNotice(err instanceof Error ? err.message : "保存小目标失败，请稍后再试。");
+    } finally {
+      if (mountedRef.current) setSavingGoal(false);
+    }
+  };
+
   const handleSaveAssignment = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!loggedIn || savingAssignment) return;
@@ -1217,6 +1339,12 @@ export function CompanionGrowthPage() {
     return buildMiniTrendRibbon(series, daysNum);
   }, [overviewTrend, rangeKey]);
 
+  const weeklyRibbonChart = useMemo(() => {
+    const series = trendCacheRef.current["7d"]?.daily_series || overviewTrend?.daily_series || [];
+    if (series.length === 0) return null;
+    return buildMiniTrendRibbon(series, 7);
+  }, [overviewTrend]);
+
   const activityBars = useMemo(() => {
     if (!progressSummary) return [];
     const rows = [
@@ -1259,7 +1387,11 @@ export function CompanionGrowthPage() {
   }
 
   return (
-    <CompanionShell title="变化与复盘">
+    <CompanionShell
+      title="变化与复盘"
+      subtitle="把日常情绪丝带、周度复盘、陪伴节奏与自助回看信收在一处"
+      disableEffects={highRiskSupportFirst}
+    >
       <div className="cp-grw">
         {/* High-Risk Support-First Pinned Banner */}
         {highRiskSupportFirst ? (
@@ -1285,50 +1417,42 @@ export function CompanionGrowthPage() {
           </section>
         ) : null}
 
-        {/* Segmented Control Bar (eliminates double-underline stacking) */}
+        {/* Segmented Control Bar with layoutId pill */}
         <header className="cp-grw-bar">
-          <nav className="cp-grw-segmented" aria-label="成长复盘模块切换">
-            <button
-              type="button"
-              className={`cp-grw-seg-btn${activeTab === "overview" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "overview"}
-              onClick={() => switchTab("overview")}
-            >
-              看见变化
-            </button>
-            <button
-              type="button"
-              className={`cp-grw-seg-btn${activeTab === "weekly" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "weekly"}
-              onClick={() => switchTab("weekly")}
-            >
-              周度复盘
-            </button>
-            <button
-              type="button"
-              className={`cp-grw-seg-btn${activeTab === "deep" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "deep"}
-              onClick={() => switchTab("deep")}
-            >
-              近 30 天规律
-            </button>
-            <button
-              type="button"
-              className={`cp-grw-seg-btn${activeTab === "plan" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "plan"}
-              onClick={() => switchTab("plan")}
-            >
-              4 周陪伴节奏
-            </button>
+          <nav className="cp-grw-segmented cp-thermo-range-seg" aria-label="成长复盘模块切换">
+            {GROWTH_TAB_ITEMS.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  className={`cp-grw-seg-btn cp-thermo-range-btn${active ? " is-active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => switchTab(tab.key)}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="grw-main-tab-pill"
+                      className="cp-thermo-range-pill"
+                      transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="cp-thermo-range-label">{tab.label}</span>
+                </button>
+              );
+            })}
           </nav>
-          <button
-            type="button"
-            className="cp-btn cp-btn-ghost cp-btn-sm cp-grw-export-btn"
-            disabled={exportingImage}
-            onClick={handleExportReportLongImage}
-          >
-            {exportingImage ? "正在生成长图…" : "导出本页复盘长图"}
-          </button>
+          {activeTab !== "review" ? (
+            <button
+              type="button"
+              className="cp-btn cp-btn-ghost cp-btn-sm cp-grw-export-btn"
+              disabled={exportingImage}
+              onClick={handleExportReportLongImage}
+            >
+              {exportingImage ? "正在生成长图…" : "导出本页复盘长图"}
+            </button>
+          ) : null}
         </header>
 
         {exportNotice ? (
@@ -1373,25 +1497,39 @@ export function CompanionGrowthPage() {
                     {progressSummary.start_date} 至 {progressSummary.end_date}
                   </span>
                 </div>
-                <h2 className="cp-grw-synthesis">
-                  {buildSupportiveHeadline(progressSummary, validOverviewScenes)}
-                </h2>
+                <div className="cp-thermo-title-wrap">
+                  <h2 className="cp-grw-synthesis">
+                    {buildSupportiveHeadline(progressSummary, validOverviewScenes)}
+                  </h2>
+                  {!highRiskSupportFirst ? <InkBrushUnderline tone="celadon" className="cp-thermo-underline" /> : null}
+                </div>
                 <p className="cp-grw-next-line">
                   {buildSupportiveNextAction(progressSummary, validOverviewScenes)}
                 </p>
               </div>
-              <div className="cp-grw-range-seg" role="group" aria-label="切换统计窗口">
-                {(["7d", "14d", "30d"] as ProgressRangeKey[]).map((rk) => (
-                  <button
-                    key={rk}
-                    type="button"
-                    className={`cp-grw-range-btn${rangeKey === rk ? " is-active" : ""}`}
-                    aria-pressed={rangeKey === rk}
-                    onClick={() => setRangeKey(rk)}
-                  >
-                    近 {rk.replace("d", "")} 天
-                  </button>
-                ))}
+              <div className="cp-grw-range-seg cp-thermo-range-seg" role="group" aria-label="切换统计窗口">
+                {(["7d", "14d", "30d"] as ProgressRangeKey[]).map((rk) => {
+                  const active = rangeKey === rk;
+                  return (
+                    <button
+                      key={rk}
+                      type="button"
+                      className={`cp-grw-range-btn cp-thermo-range-btn${active ? " is-active" : ""}`}
+                      aria-pressed={active}
+                      onClick={() => setRangeKey(rk)}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="grw-range-pill"
+                          className="cp-thermo-range-pill"
+                          transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span className="cp-thermo-range-label">近 {rk.replace("d", "")} 天</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1399,7 +1537,9 @@ export function CompanionGrowthPage() {
             <div className="cp-grw-grid-4">
               <div className="cp-grw-kpi">
                 <span className="cp-grw-kpi__label">情绪日记</span>
-                <span className="cp-grw-kpi__num">{progressSummary.diaries.count} 次</span>
+                <span className="cp-grw-kpi__num">
+                  <SpringNumberTicker value={progressSummary.diaries.count} suffix=" 次" />
+                </span>
                 <span className="cp-help">
                   {validOverviewScenes.length > 0
                     ? validOverviewScenes.map(([s, c]) => `${s} ${c} 次`).join("，")
@@ -1423,7 +1563,9 @@ export function CompanionGrowthPage() {
               </div>
               <div className="cp-grw-kpi">
                 <span className="cp-grw-kpi__label">完成训练打卡</span>
-                <span className="cp-grw-kpi__num">{progressSummary.checkins.completed_count} 次</span>
+                <span className="cp-grw-kpi__num">
+                  <SpringNumberTicker value={progressSummary.checkins.completed_count} suffix=" 次" />
+                </span>
                 <span className="cp-help cp-tabular-nums">
                   {progressSummary.checkins.average_emotion_delta !== null
                     ? `练完平均变化 ${
@@ -1436,7 +1578,9 @@ export function CompanionGrowthPage() {
               </div>
               <div className="cp-grw-kpi">
                 <span className="cp-grw-kpi__label">支持性测评</span>
-                <span className="cp-grw-kpi__num">{progressSummary.assessment.count} 次</span>
+                <span className="cp-grw-kpi__num">
+                  <SpringNumberTicker value={progressSummary.assessment.count} suffix=" 次" />
+                </span>
                 <span className="cp-help">
                   {progressSummary.assessment.latest
                     ? `最近：${progressSummary.assessment.latest.title}`
@@ -1462,10 +1606,16 @@ export function CompanionGrowthPage() {
                         className="cp-grw-ribbon-svg"
                         viewBox={`0 0 ${ribbonChart.width} ${ribbonChart.height}`}
                         role="img"
-                        aria-label={`近 ${rangeKey.replace("d", "")} 天情绪温度趋势图`}
+                        aria-label={`近 ${rangeKey.replace("d", "")} 天情绪温度丝带图`}
                       >
-                        {[10, 5, 1].map((tick) => {
-                          const y = ribbonChart.padTop + ((10 - tick) / 9) * ribbonChart.usableH;
+                        <defs>
+                          <linearGradient id="cpGrwRibbonWash" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--cp-primary)" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="var(--cp-primary)" stopOpacity="0.02" />
+                          </linearGradient>
+                        </defs>
+                        {[10, 5, 0].map((tick) => {
+                          const y = ribbonChart.padTop + ((10 - tick) / 10) * ribbonChart.usableH;
                           return (
                             <g key={tick}>
                               <line
@@ -1474,7 +1624,7 @@ export function CompanionGrowthPage() {
                                 x2={ribbonChart.width - ribbonChart.padRight}
                                 y2={y}
                                 stroke="var(--cp-line)"
-                                strokeDasharray="3 3"
+                                strokeDasharray={tick === 0 ? undefined : "3 3"}
                               />
                               <text x="8" y={y + 4} fontSize="10.5" fill="var(--cp-muted)">
                                 {tick}
@@ -1482,6 +1632,9 @@ export function CompanionGrowthPage() {
                             </g>
                           );
                         })}
+                        {ribbonChart.areaPath ? (
+                          <path d={ribbonChart.areaPath} fill="url(#cpGrwRibbonWash)" />
+                        ) : null}
                         {ribbonChart.points.map((pt) =>
                           pt.item.max > pt.item.min ? (
                             <line
@@ -1497,13 +1650,13 @@ export function CompanionGrowthPage() {
                           ) : null,
                         )}
                         {ribbonChart.points.length > 1 ? (
-                          <polyline
+                          <path
+                            d={ribbonChart.linePath}
                             fill="none"
                             stroke="var(--cp-primary)"
-                            strokeWidth="2.2"
+                            strokeWidth="2.4"
                             strokeLinecap="round"
                             strokeLinejoin="round"
-                            points={ribbonChart.points.map((pt) => `${pt.x},${pt.yAvg}`).join(" ")}
                           />
                         ) : null}
                         {ribbonChart.points.map((pt, idx) => {
@@ -1511,13 +1664,22 @@ export function CompanionGrowthPage() {
                           const showLabel = idx === 0 || idx === ribbonChart.points.length - 1 || idx % step === 0;
                           return (
                             <g key={pt.item.date}>
+                              {ribbonChart.points.length === 1 ? (
+                                <circle
+                                  cx={pt.x}
+                                  cy={pt.yAvg}
+                                  r="11"
+                                  fill="var(--cp-primary)"
+                                  fillOpacity="0.14"
+                                />
+                              ) : null}
                               <circle
                                 cx={pt.x}
                                 cy={pt.yAvg}
-                                r="4"
+                                r="4.5"
                                 fill="var(--cp-surface)"
                                 stroke="var(--cp-primary)"
-                                strokeWidth="2"
+                                strokeWidth="2.2"
                               />
                               {showLabel ? (
                                 <text
@@ -1721,13 +1883,13 @@ export function CompanionGrowthPage() {
                   {overviewMoments.length > 0 ? (
                     <div className="cp-grw-hairline-list">
                       {overviewMoments.map((m, idx) => (
-                        <div key={idx} className="cp-grw-hairline-row">
+                        <AppLink key={idx} to="/companion/diary" className="cp-grw-hairline-row cp-grw-row-link">
                           <div>
                             <strong>{cleanSceneLabel(m.scene)}</strong>
                             <div className="cp-help cp-tabular-nums">{formatShortDate(m.event_time)}</div>
                           </div>
                           <span className="cp-grw-delta cp-grw-delta--warm">{m.intensity} / 10</span>
-                        </div>
+                        </AppLink>
                       ))}
                     </div>
                   ) : (
@@ -1761,18 +1923,29 @@ export function CompanionGrowthPage() {
                   {weeklyReport ? `${weeklyReport.week_start} 至 ${weeklyReport.week_end}` : "正在整理本周复盘…"}
                 </p>
               </div>
-              <div className="cp-grw-range-seg" role="group" aria-label="切换复盘周">
-                {weekOptions.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className={`cp-grw-range-btn${selectedWeekStart === opt.value ? " is-active" : ""}`}
-                    aria-pressed={selectedWeekStart === opt.value}
-                    onClick={() => setSelectedWeekStart(opt.value)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div className="cp-grw-range-seg cp-thermo-range-seg" role="group" aria-label="切换复盘周">
+                {weekOptions.map((opt) => {
+                  const active = selectedWeekStart === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`cp-grw-range-btn cp-thermo-range-btn${active ? " is-active" : ""}`}
+                      aria-pressed={active}
+                      onClick={() => setSelectedWeekStart(opt.value)}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="grw-week-pill"
+                          className="cp-thermo-range-pill"
+                          transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span className="cp-thermo-range-label">{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1783,7 +1956,7 @@ export function CompanionGrowthPage() {
                 <div className="cp-row">
                   {peerCounts.items.map((item) => (
                     <div key={item.scene} className="cp-grw-peer-chip cp-tabular-nums">
-                      还有 <strong>{item.n}</strong> 位家长同周也在练习应对「<strong>{cleanSceneLabel(item.scene)}</strong>」
+                      还有 <strong><SpringNumberTicker value={item.n} /></strong> 位家长同周也在练习应对「<strong>{cleanSceneLabel(item.scene)}</strong>」
                     </div>
                   ))}
                 </div>
@@ -1816,6 +1989,75 @@ export function CompanionGrowthPage() {
                           ? `（前半周中位数 ${weeklyReport.thermometer_summary.first_half_median} 分 → 后半周 ${weeklyReport.thermometer_summary.second_half_median} 分）`
                           : ""}
                       </div>
+                      {weeklyRibbonChart ? (
+                        <div className="cp-grw-viz-card">
+                          <svg
+                            className="cp-grw-ribbon-svg"
+                            viewBox={`0 0 ${weeklyRibbonChart.width} ${weeklyRibbonChart.height}`}
+                            role="img"
+                            aria-label="近 7 天迷你情绪温度丝带"
+                          >
+                            <defs>
+                              <linearGradient id="cpWeeklyRibbonWash" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="var(--cp-primary)" stopOpacity="0.2" />
+                                <stop offset="100%" stopColor="var(--cp-primary)" stopOpacity="0.02" />
+                              </linearGradient>
+                            </defs>
+                            {[10, 5, 0].map((tick) => {
+                              const y = weeklyRibbonChart.padTop + ((10 - tick) / 10) * weeklyRibbonChart.usableH;
+                              return (
+                                <g key={`wk-tk-${tick}`}>
+                                  <line
+                                    x1={weeklyRibbonChart.padLeft}
+                                    y1={y}
+                                    x2={weeklyRibbonChart.width - weeklyRibbonChart.padRight}
+                                    y2={y}
+                                    stroke="var(--cp-line)"
+                                    strokeDasharray={tick === 0 ? undefined : "3 3"}
+                                  />
+                                  <text x="8" y={y + 4} fontSize="10.5" fill="var(--cp-muted)">
+                                    {tick}
+                                  </text>
+                                </g>
+                              );
+                            })}
+                            {weeklyRibbonChart.areaPath ? (
+                              <path d={weeklyRibbonChart.areaPath} fill="url(#cpWeeklyRibbonWash)" />
+                            ) : null}
+                            {weeklyRibbonChart.points.length > 1 ? (
+                              <path
+                                d={weeklyRibbonChart.linePath}
+                                fill="none"
+                                stroke="var(--cp-primary)"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            ) : null}
+                            {weeklyRibbonChart.points.map((pt) => (
+                              <g key={`wk-pt-${pt.item.date}`}>
+                                <circle
+                                  cx={pt.x}
+                                  cy={pt.yAvg}
+                                  r="4.2"
+                                  fill="var(--cp-surface)"
+                                  stroke="var(--cp-primary)"
+                                  strokeWidth="2"
+                                />
+                                <text
+                                  x={pt.x}
+                                  y={weeklyRibbonChart.height - 6}
+                                  textAnchor="middle"
+                                  fontSize="10.5"
+                                  fill="var(--cp-muted)"
+                                >
+                                  {pt.label}
+                                </text>
+                              </g>
+                            ))}
+                          </svg>
+                        </div>
+                      ) : null}
                     </div>
                   </section>
 
@@ -1840,7 +2082,11 @@ export function CompanionGrowthPage() {
                         {weeklyReport.practice_pairs.map((pair, idx) => {
                           const diff = pair.after - pair.before;
                           return (
-                            <div key={`${pair.card_id}-${idx}`} className="cp-grw-hairline-row">
+                            <AppLink
+                              key={`${pair.card_id}-${idx}`}
+                              to={`/companion/training?card_id=${encodeURIComponent(pair.card_id)}`}
+                              className="cp-grw-hairline-row cp-grw-row-link"
+                            >
                               <div>
                                 <strong>{resolveCardTitle(pair.card_id, pair.title)}</strong>
                                 <div className="cp-help cp-tabular-nums">{formatShortDate(pair.created_at)}</div>
@@ -1853,7 +2099,7 @@ export function CompanionGrowthPage() {
                                 {pair.before} → {pair.after} 分（
                                 {diff < 0 ? `降 ${Math.abs(diff)}` : diff > 0 ? `升 ${diff}` : "持平"}）
                               </span>
-                            </div>
+                            </AppLink>
                           );
                         })}
                       </div>
@@ -1867,13 +2113,17 @@ export function CompanionGrowthPage() {
                     {weeklyReport.top_intensity_moments.length > 0 ? (
                       <div className="cp-grw-hairline-list">
                         {weeklyReport.top_intensity_moments.map((m, idx) => (
-                          <div key={idx} className="cp-grw-hairline-row">
+                          <AppLink
+                            key={idx}
+                            to="/companion/diary"
+                            className="cp-grw-hairline-row cp-grw-row-link"
+                          >
                             <div>
                               <strong>{cleanSceneLabel(m.scene)}</strong>
                               <div className="cp-help cp-tabular-nums">{formatShortDate(m.event_time)}</div>
                             </div>
                             <span className="cp-grw-delta cp-grw-delta--warm">{m.intensity} / 10</span>
-                          </div>
+                          </AppLink>
                         ))}
                       </div>
                     ) : (
@@ -2199,8 +2449,12 @@ export function CompanionGrowthPage() {
                       type="button"
                       role="radio"
                       aria-checked={isCurrent}
-                      className={`cp-grw-week-step${isCurrent ? " is-current" : ""}${isPassed ? " is-passed" : ""}`}
+                      className={`cp-grw-week-step${isCurrent ? " is-current" : ""}${isPassed ? " is-passed" : ""}${highRiskSupportFirst ? "" : " cp-optical-card"}`}
                       onClick={() => setWeekStep(item.step)}
+                      onPointerMove={(e) => {
+                        if (!highRiskSupportFirst) updateOpticalSurface(e, 1.8);
+                      }}
+                      onPointerLeave={(e) => resetOpticalSurface(e)}
                     >
                       <div className="cp-row-between">
                         <span className="cp-grw-week-num cp-tabular-nums">{item.weekLabel}</span>
@@ -2363,107 +2617,127 @@ export function CompanionGrowthPage() {
                   )}
                 </section>
 
-                {/* Cadence & Schedule Form */}
-                <form className="cp-grw-card" onSubmit={(e) => void handleSaveAssignment(e)}>
-                  <h3>配置 4 周心安处陪伴节奏</h3>
-                  {trainingPlan?.assignment?.due_reason ? (
-                    <div className="cp-banner cp-banner-info">
-                      当前排期：{trainingPlan.assignment.cadence_label ? `${trainingPlan.assignment.cadence_label}，` : ""}
-                      {trainingPlan.assignment.due_reason}
-                    </div>
-                  ) : null}
-
-                  <div className="cp-field">
-                    <span className="cp-label">当前所处阶段</span>
-                    <div className="cp-stack-sm">
-                      {PHASE_OPTIONS.map((opt) => (
-                        <label
-                          key={opt.value}
-                          className={`cp-grw-radio-card${phase === opt.value ? " is-selected" : ""}`}
-                        >
-                          <input
-                            type="radio"
-                            name="plan-phase"
-                            checked={phase === opt.value}
-                            onChange={() => setPhase(opt.value)}
-                          />
-                          <div className="cp-stack-xs">
-                            <strong>{opt.label}</strong>
-                            <span className="cp-help">{opt.hint}</span>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="cp-grw-form-row">
-                    <label className="cp-field">
-                      <span className="cp-label">练习频次</span>
-                      <select
-                        className="cp-select"
-                        value={cadence}
-                        onChange={(e) => setCadence(e.target.value as TrainingPlanCadence)}
-                      >
-                        {CADENCE_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="cp-field">
-                      <span className="cp-label">方案状态</span>
-                      <select
-                        className="cp-select"
-                        value={planStatus}
-                        onChange={(e) => setPlanStatus(e.target.value as TrainingPlanStatus)}
-                      >
-                        {STATUS_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="cp-field">
-                      <span className="cp-label">开始日期</span>
-                      <input
-                        type="date"
-                        className="cp-input"
-                        value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
-                        required
-                      />
-                    </label>
-                  </div>
-
-                  <label className="cp-field">
-                    <span className="cp-label cp-tabular-nums">
-                      本阶段微目标（{goalText.length}/200 字，越具体越容易做到）
+                {/* Collapsible Cadence & Schedule Form (Collapsed by default to keep both columns visually balanced) */}
+                <section className="cp-grw-card cp-stack-sm">
+                  <button
+                    type="button"
+                    className="cp-thermo-disclosure-btn"
+                    aria-expanded={showScheduleConfig}
+                    onClick={() => setShowScheduleConfig((v) => !v)}
+                  >
+                    <span>
+                      {showScheduleConfig
+                        ? "− 收起阶段与频次排期配置"
+                        : "＋ 调整阶段、频次与开始日期（可选）"}
                     </span>
-                    <textarea
-                      className="cp-textarea cp-textarea--compact"
-                      maxLength={200}
-                      value={goalText}
-                      onChange={(e) => setGoalText(e.target.value)}
-                      placeholder="例如：这周作业时间先练 3 次「开口前停三秒」，不求满分，先稳住第一句。"
-                    />
-                  </label>
+                    <span className="cp-badge cp-badge-green">
+                      {PHASE_OPTIONS.find((p) => p.value === phase)?.label || "起步阶段"} /{" "}
+                      {CADENCE_OPTIONS.find((c) => c.value === cadence)?.label || "每日 1 次"}
+                    </span>
+                  </button>
 
-                  <div>
-                    <button type="submit" className="cp-btn cp-btn-primary" disabled={savingAssignment}>
-                      {savingAssignment ? "保存中…" : "保存 4 周练习节奏"}
-                    </button>
-                  </div>
+                  {showScheduleConfig ? (
+                    <form className="cp-stack-sm" onSubmit={(e) => void handleSaveAssignment(e)}>
+                      {trainingPlan?.assignment?.due_reason ? (
+                        <div className="cp-banner cp-banner-info">
+                          当前排期：{trainingPlan.assignment.cadence_label ? `${trainingPlan.assignment.cadence_label}，` : ""}
+                          {trainingPlan.assignment.due_reason}
+                        </div>
+                      ) : null}
 
-                  {planMessage ? (
-                    <p className="cp-help cp-copy-success" role="status">
-                      {planMessage}
-                    </p>
+                      <div className="cp-field">
+                        <span className="cp-label">当前所处阶段</span>
+                        <div className="cp-stack-sm">
+                          {PHASE_OPTIONS.map((opt) => (
+                            <label
+                              key={opt.value}
+                              className={`cp-grw-radio-card${phase === opt.value ? " is-selected" : ""}`}
+                            >
+                              <input
+                                type="radio"
+                                name="plan-phase"
+                                checked={phase === opt.value}
+                                onChange={() => setPhase(opt.value)}
+                              />
+                              <div className="cp-stack-xs">
+                                <strong>{opt.label}</strong>
+                                <span className="cp-help">{opt.hint}</span>
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="cp-grw-form-row">
+                        <label className="cp-field">
+                          <span className="cp-label">练习频次</span>
+                          <select
+                            className="cp-select"
+                            value={cadence}
+                            onChange={(e) => setCadence(e.target.value as TrainingPlanCadence)}
+                          >
+                            {CADENCE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label className="cp-field">
+                          <span className="cp-label">方案状态</span>
+                          <select
+                            className="cp-select"
+                            value={planStatus}
+                            onChange={(e) => setPlanStatus(e.target.value as TrainingPlanStatus)}
+                          >
+                            {STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label className="cp-field">
+                          <span className="cp-label">开始日期</span>
+                          <input
+                            type="date"
+                            className="cp-input"
+                            value={startDate}
+                            onChange={(e) => setStartDate(e.target.value)}
+                            required
+                          />
+                        </label>
+                      </div>
+
+                      <label className="cp-field">
+                        <span className="cp-label cp-tabular-nums">
+                          本阶段微目标（{goalText.length}/200 字，越具体越容易做到）
+                        </span>
+                        <textarea
+                          className="cp-textarea cp-textarea--compact"
+                          maxLength={200}
+                          value={goalText}
+                          onChange={(e) => setGoalText(e.target.value)}
+                          placeholder="例如：这周作业时间先练 3 次「开口前停三秒」，不求满分，先稳住第一句。"
+                        />
+                      </label>
+
+                      <div>
+                        <button type="submit" className="cp-btn cp-btn-primary" disabled={savingAssignment}>
+                          {savingAssignment ? "保存中…" : "保存 4 周练习节奏"}
+                        </button>
+                      </div>
+
+                      {planMessage ? (
+                        <p className="cp-help cp-copy-success" role="status">
+                          {planMessage}
+                        </p>
+                      ) : null}
+                    </form>
                   ) : null}
-                </form>
+                </section>
               </div>
 
               {/* Right Column: This Week's 1-3 Companion Card Slots + Quiet Sample Preview */}
@@ -2604,6 +2878,86 @@ export function CompanionGrowthPage() {
                       ) : null}
                     </section>
 
+                    {/* Weekly Companion Goals Card (/api/goals -> /companion/diary?goal_id=) */}
+                    <section className="cp-grw-card cp-grw-goals-card cp-stack-sm" aria-labelledby="weekly-goals-heading">
+                      {!highRiskSupportFirst ? (
+                        <GentleReleaseParticles triggerSeq={goalReleaseSeq} tone="celadon" />
+                      ) : null}
+                      <div className="cp-row-between">
+                        <div>
+                          <h3 id="weekly-goals-heading">本周陪伴小目标</h3>
+                          <p className="cp-help cp-meta-offset">
+                            定一条极小、可做到的目标，写日记时可直接关联追踪。
+                          </p>
+                        </div>
+                        <span className="cp-help cp-tabular-nums">{myGoals.length} 条</span>
+                      </div>
+
+                      <form className="cp-stack-sm" onSubmit={(e) => void handleCreateGoal(e)}>
+                        <div className="cp-pills">
+                          {DIARY_SCENE_OPTIONS.map((sc) => (
+                            <button
+                              key={`goal-sc-${sc}`}
+                              type="button"
+                              className={`cp-pill cp-pill--compact${newGoalScene === sc ? " is-active" : ""}`}
+                              aria-pressed={newGoalScene === sc}
+                              onClick={() => setNewGoalScene(sc)}
+                            >
+                              {sc}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="cp-grw-goal-input-row">
+                          <input
+                            type="text"
+                            maxLength={140}
+                            className="cp-input"
+                            value={newGoalText}
+                            onChange={(e) => {
+                              setNewGoalText(e.target.value);
+                              setGoalNotice("");
+                            }}
+                            placeholder="例如：这周催作业前先停三秒，把第一句话说短一点"
+                            aria-label="写一条本周陪伴小目标"
+                          />
+                          <button
+                            type="submit"
+                            className="cp-btn cp-btn-secondary cp-btn-sm"
+                            disabled={savingGoal}
+                          >
+                            {savingGoal ? "保存中…" : "保存目标"}
+                          </button>
+                        </div>
+                      </form>
+
+                      {goalNotice ? (
+                        <p className="cp-help cp-copy-success" role="status">
+                          {goalNotice}
+                        </p>
+                      ) : null}
+
+                      {myGoals.length > 0 ? (
+                        <div className="cp-grw-hairline-list">
+                          {myGoals.slice(0, 4).map((g) => (
+                            <div key={g.id} className="cp-grw-goal-row">
+                              <div className="cp-stack-xs">
+                                <span className="cp-grw-tag">{g.scene}</span>
+                                <p className="cp-copy-soft cp-copy-flush">{g.smart_goal}</p>
+                              </div>
+                              <AppLink
+                                to={`/companion/diary?goal_id=${encodeURIComponent(g.id)}`}
+                                className="cp-text-link cp-meta-nowrap"
+                              >
+                                带着目标记一件事 →
+                              </AppLink>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="cp-help">还没有设本周目标，选个常见场景写一句就行。</p>
+                      )}
+                    </section>
+
                     {/* System-Matched Cards (only shown when plan_items exist) */}
                     {trainingPlan && trainingPlan.plan_items.length > 0 ? (
                       <section className="cp-grw-card">
@@ -2710,6 +3064,13 @@ export function CompanionGrowthPage() {
               </div>
             </div>
           </section>
+        ) : null}
+        {/* TAB 5: L0 Supportive Self-Review & Reflection Letter (/api/supportive-review + T-02) */}
+        {activeTab === "review" ? (
+          <SupportiveSelfReviewTab
+            userRole={String(user?.role || "").toLowerCase()}
+            onRiskChange={setSelfReviewHighRisk}
+          />
         ) : null}
       </div>
     </CompanionShell>

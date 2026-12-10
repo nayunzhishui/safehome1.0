@@ -18623,3 +18623,383 @@ h2.cp-card-title {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Stage 13 · W13-09 变化与复盘（5 Tab + 自助整理回看信 + 陪伴目标）+ 督导补充支持
+   ========================================================================== */
+
+.cp-grw-bar {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cp-grw-segmented.cp-thermo-range-seg,
+.cp-grw-range-seg.cp-thermo-range-seg {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cp-grw-seg-btn.cp-thermo-range-btn,
+.cp-grw-range-btn.cp-thermo-range-btn {
+  min-height: 44px;
+  border-color: transparent;
+}
+
+.cp-grw-seg-btn.cp-thermo-range-btn.is-active,
+.cp-grw-range-btn.cp-thermo-range-btn.is-active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.cp-grw-row-link {
+  text-decoration: none;
+  color: inherit;
+  min-height: 44px;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-radius: 10px;
+  transition: background-color 0.16s ease;
+}
+
+.cp-grw-row-link:hover {
+  background: var(--cp-mist);
+}
+
+.cp-grw-row-link:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.cp-grw-week-step {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.2s ease;
+}
+
+.cp-grw-week-step:hover {
+  transform: perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-2px);
+}
+
+.cp-grw-goals-card {
+  position: relative;
+  overflow: clip;
+}
+
+.cp-grw-goal-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cp-grw-goal-input-row .cp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cp-grw-goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--cp-line);
+  min-width: 0;
+}
+
+.cp-grw-goal-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+/* L0 自助整理与回看信（SupportiveSelfReviewTab） */
+.cp-sr-layout {
+  display: grid;
+  grid-template-columns: minmax(256px, 0.36fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cp-sr-sidebar,
+.cp-sr-main {
+  min-width: 0;
+  max-width: 100%;
+  position: relative;
+  overflow: clip;
+}
+
+.cp-sr-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cp-sr-list-item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.cp-sr-list-item:hover {
+  border-color: var(--cp-control);
+}
+
+.cp-sr-list-item.is-selected {
+  background: var(--cp-teal-soft);
+  border-color: var(--cp-teal-line);
+}
+
+.cp-sr-list-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 5px;
+  font: inherit;
+  color: var(--cp-ink);
+  min-width: 0;
+}
+
+.cp-sr-list-q {
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cp-sr-list-ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.cp-sr-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: var(--cp-fw-medium);
+  white-space: nowrap;
+}
+
+.cp-sr-status.is-progress {
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+}
+
+.cp-sr-status.is-due {
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
+}
+
+.cp-sr-status.is-done {
+  background: var(--cp-teal-soft);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-sr-step-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+.cp-sr-step-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.cp-sr-letter-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--cp-line);
+  display: grid;
+  gap: 10px;
+}
+
+.cp-sr-letter-sec-title {
+  margin: 0;
+  font-family: var(--cp-font-serif);
+  font-size: 16.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+  line-height: 1.45;
+}
+
+.cp-sr-letter-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-line);
+}
+
+.cp-sr-letter-label {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary-deep);
+}
+
+.cp-sr-letter-closing {
+  margin: 8px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--cp-line);
+}
+
+/* 督导补充支持（CompanionSupervisionPage） */
+.cp-sup-composer-card {
+  position: relative;
+  overflow: clip;
+}
+
+.cp-sup-textarea-meta {
+  align-items: flex-start;
+}
+
+.cp-sup-textarea-meta > span:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.cp-sup-starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-sup-starter-chip {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--cp-primary-deep);
+  background: var(--cp-mist);
+  border-color: var(--cp-mist-line);
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.cp-sup-starter-chip:hover {
+  background: var(--cp-teal-soft);
+  border-color: var(--cp-teal-line);
+}
+
+.cp-sup-empty-stream {
+  border-style: solid;
+  border-color: var(--cp-line);
+}
+
+.cp-sup-empty-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.cp-sup-empty-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding-top: 10px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-sup-empty-step strong {
+  display: block;
+  font-size: 14px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+  margin-bottom: 2px;
+}
+
+.cp-sup-empty-step-num {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+  padding-top: 2px;
+}
+
+.cp-sup-reply-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+.cp-sup-item-ops {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cp-sup-withdraw-btn {
+  min-height: 44px;
+  padding: 0 4px;
+}
+
+@media (max-width: 900px) {
+  .cp-sr-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .cp-grw-segmented {
+    justify-content: flex-start;
+  }
+
+  .cp-grw-seg-btn.cp-thermo-range-btn {
+    min-height: 44px;
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+
+  .cp-grw-goal-input-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cp-grw-goal-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .cp-sup-starter-chip {
+    font-size: 12.5px;
+    padding: 6px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-grw-week-step,
+  .cp-grw-week-step:hover,
+  .cp-grw-row-link,
+  .cp-sr-list-item,
+  .cp-sup-starter-chip {
+    transform: none;
+    transition: none;
+  }
+}

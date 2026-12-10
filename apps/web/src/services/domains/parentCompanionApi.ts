@@ -885,6 +885,57 @@ export function createSupervisionRequest(payload: CreateSupervisionPayload): Pro
   });
 }
 
+export function withdrawSupervisionRequest(requestId: string): Promise<SupervisionRecord> {
+  return requestDomainJson<SupervisionRecord>(
+    `/api/supervision/${encodeURIComponent(requestId)}/withdraw`,
+    {
+      method: "POST",
+      body: {},
+      fallbackMessage: "这条督导留言暂时没能撤回，请稍后再试。",
+    },
+  );
+}
+
+export interface CompanionGoalRecord {
+  id: string;
+  user_id: string;
+  scene: string;
+  smart_goal: string;
+  motivation?: string | null;
+  start_date?: string | null;
+  status: "active" | "paused" | "completed" | string;
+  created_at: string;
+  updated_at?: string | null;
+  risk_level?: string;
+  safe_response?: string;
+}
+
+export function listMyGoals(params: { status?: string; limit?: number } = {}): Promise<{
+  items: CompanionGoalRecord[];
+  total: number;
+  counts?: { total: number; active: number; completed: number; paused: number };
+}> {
+  const query = buildQuery({ status: params.status, limit: params.limit ?? 20 });
+  return requestDomainJson(`/api/goals${query}`, {
+    fallbackMessage: "陪伴目标暂时未能读取。",
+  });
+}
+
+export function createMyGoal(payload: {
+  scene: string;
+  smart_goal: string;
+  motivation?: string;
+  start_date?: string;
+}): Promise<CompanionGoalRecord> {
+  const key = createIdempotencyKey("goal");
+  return requestDomainJson<CompanionGoalRecord>("/api/goals", {
+    method: "POST",
+    body: { ...payload, client_submission_id: key },
+    idempotencyKey: key,
+    fallbackMessage: "保存陪伴目标失败，请稍后再试。",
+  });
+}
+
 export async function listMySupervisionRequests(
   params: { limit?: number; offset?: number } = {},
 ): Promise<MySupervisionListResult> {

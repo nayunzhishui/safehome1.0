@@ -650,6 +650,202 @@ export async function mockPayOrder(orderId: string): Promise<MockPayOrderRespons
   });
 }
 
+export interface SupportiveReviewTopic {
+  id: string;
+  title: string;
+  hint: string;
+  worksheet_ids: string[];
+  examples: string[];
+}
+
+export interface SupportiveReviewGuide {
+  version: string;
+  display_name: string;
+  service_level: string;
+  boundary: {
+    summary?: string;
+    not_for?: string[];
+    privacy?: string;
+    followup_reminder?: string;
+  };
+  question_guide: {
+    starters?: string[];
+    tips?: string[];
+    rewrites?: Array<{ from: string; to: string }>;
+  };
+  topics: SupportiveReviewTopic[];
+  check_options: Array<{ value: string; label: string }>;
+  followup_days?: number;
+}
+
+export interface SupportiveReviewSummary {
+  id: string;
+  version: number;
+  question: string;
+  topic_id: string;
+  topic_title: string;
+  next_step: string;
+  status: "in_progress" | "followup_due" | "completed" | string;
+  followup_due_on: string;
+  risk_level: string;
+  created_on: string;
+  updated_on: string;
+}
+
+export interface SupportiveReviewLetterItem {
+  id: string;
+  kind: "quote" | "clue" | "fact" | "prompt" | "note" | string;
+  label?: string;
+  text: string;
+  checkable?: boolean;
+}
+
+export interface SupportiveReviewLetterSection {
+  id: string;
+  level?: number;
+  collapsed?: boolean;
+  title?: string;
+  intro?: string;
+  items: SupportiveReviewLetterItem[];
+}
+
+export interface SupportiveReviewDetail extends SupportiveReviewSummary {
+  question_history: string;
+  guess: string;
+  hoped_change: string;
+  episode: {
+    situation?: string;
+    body_feeling?: string;
+    thought?: string;
+    action?: string;
+    after?: string;
+    intensity?: number | null;
+  };
+  exceptions: {
+    exception?: string;
+    resources?: string;
+  };
+  linked_results: Array<{
+    id: string;
+    worksheet_id: string;
+    worksheet_title: string;
+    created_on: string;
+    risk_level: string;
+  }>;
+  inquiry: Record<string, { stood_out?: string; fit?: string }>;
+  letter_checks: Record<string, { fit?: string; note?: string }>;
+  experiment: {
+    own_idea?: string;
+    obstacle?: string;
+    plan_b?: string;
+    stop_condition?: string;
+    card_id?: string;
+    planned_date?: string;
+    saved_at?: string;
+  };
+  followup: {
+    question_now?: string;
+    next?: string;
+    noticed?: string;
+    learned?: string;
+    completed_at?: string;
+  };
+  steps_done: string[];
+  risk: {
+    level: string;
+    message?: string | null;
+    show_emergency_resources: boolean;
+  };
+  boundary_notice: string;
+  letter?: {
+    title: string;
+    opening?: string;
+    check_options?: Array<{ value: string; label: string }>;
+    sections: SupportiveReviewLetterSection[];
+    closing?: string;
+    safety_only?: boolean;
+  };
+  card_options?: Array<{
+    id: string;
+    title: string;
+    purpose?: string;
+    duration_minutes?: number | null;
+  }>;
+}
+
+export async function getSupportiveReviewGuide(): Promise<SupportiveReviewGuide> {
+  return requestDomainJson<SupportiveReviewGuide>("/api/supportive-review/guide", {
+    fallbackMessage: "自助整理引导暂时无法读取。",
+  });
+}
+
+export async function listSupportiveReviews(): Promise<{
+  items: SupportiveReviewSummary[];
+  count: number;
+  boundary_notice: string;
+}> {
+  return requestDomainJson("/api/supportive-review/reviews", {
+    fallbackMessage: "自助整理记录暂时无法读取。",
+  });
+}
+
+export async function createSupportiveReview(payload: {
+  question: string;
+  question_history?: string;
+  topic_id?: string;
+}): Promise<SupportiveReviewDetail> {
+  return requestDomainJson<SupportiveReviewDetail>("/api/supportive-review/reviews", {
+    method: "POST",
+    body: payload,
+    idempotencyKey: createIdempotencyKey("support-review"),
+    fallbackMessage: "创建自助整理失败，请稍后重试。",
+  });
+}
+
+export async function getSupportiveReview(reviewId: string): Promise<SupportiveReviewDetail> {
+  return requestDomainJson<SupportiveReviewDetail>(
+    `/api/supportive-review/reviews/${encodeURIComponent(reviewId)}`,
+    { fallbackMessage: "这份自助整理暂时无法打开。" },
+  );
+}
+
+export async function updateSupportiveReview(
+  reviewId: string,
+  payload: {
+    section:
+      | "question"
+      | "guess"
+      | "episode"
+      | "exceptions"
+      | "scales"
+      | "inquiry"
+      | "letter_checks"
+      | "experiment"
+      | "followup";
+    expected_version: number;
+    data: Record<string, unknown>;
+  },
+): Promise<SupportiveReviewDetail> {
+  return requestDomainJson<SupportiveReviewDetail>(
+    `/api/supportive-review/reviews/${encodeURIComponent(reviewId)}`,
+    {
+      method: "PATCH",
+      body: payload,
+      fallbackMessage: "保存这次整理失败，请稍后重试。",
+    },
+  );
+}
+
+export async function deleteSupportiveReview(reviewId: string): Promise<{ id: string; deleted: boolean }> {
+  return requestDomainJson<{ id: string; deleted: boolean }>(
+    `/api/supportive-review/reviews/${encodeURIComponent(reviewId)}`,
+    {
+      method: "DELETE",
+      fallbackMessage: "删除这份整理失败，请稍后重试。",
+    },
+  );
+}
+
 export const growthCommerceApi = {
   getProgressSummary,
   getPersonalBaseline,
@@ -665,4 +861,10 @@ export const growthCommerceApi = {
   getMyEntitlements,
   createCommerceOrder,
   mockPayOrder,
+  getSupportiveReviewGuide,
+  listSupportiveReviews,
+  createSupportiveReview,
+  getSupportiveReview,
+  updateSupportiveReview,
+  deleteSupportiveReview,
 };

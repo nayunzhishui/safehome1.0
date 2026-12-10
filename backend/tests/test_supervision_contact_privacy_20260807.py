@@ -129,3 +129,64 @@ def test_state_transitions_do_not_implicitly_disclose_contact(tmp_path, monkeypa
             ).fetchone()["count"]
 
     assert raw_contact_reads == 1
+
+
+def test_participant_can_withdraw_pending_supervision_request(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    owner = _register(client, "withdraw-owner")
+    other = _register(client, "withdraw-other")
+    reviewer = _register(client, "withdraw-reviewer")
+    _promote(app, reviewer["user"]["id"], "supervisor")
+
+    created = client.post(
+        "/api/supervision",
+        headers=_headers(owner["token"]),
+        json={"message": "想请老师帮我看看昨天晚上的沟通片段。", "contact": "13900139000"},
+    )
+    assert created.status_code == 201
+    req_id = created.get_json()["data"]["id"]
+
+    # Unauthenticated -> 401
+    unauth = client.post(f"/api/supervision/{req_id}/withdraw")
+    assert unauth.status_code == 401
+
+    # Another participant -> 403
+    forbidden = client.post(f"/api/supervision/{req_id}/withdraw", headers=_headers(other["token"]))
+    assert forbidden.status_code == 403
+
+    # Nonexistent -> 404
+    missing = client.post("/api/supervision/missing-id/withdraw", headers=_headers(owner["token"]))
+    assert missing.status_code == 404
+
+    # Owner withdraws pending request -> 200 closed + user_withdrawn + contact masked
+    withdrawn = client.post(f"/api/supervision/{req_id}/withdraw", headers=_headers(owner["token"]))
+    assert withdrawn.status_code == 200
+    wdata = withdrawn.get_json()["data"]
+    assert wdata["status"] == "closed"
+    assert wdata["resolution_code"] == "user_withdrawn"
+    assert "contact" not in wdata
+    assert wdata["contact_masked"] == "139****9000"
+
+    # Second withdraw on already closed request -> 409
+    again = client.post(f"/api/supervision/{req_id}/withdraw", headers=_headers(owner["token"]))
+    assert again.status_code == 409
+
+    # Already acknowledged request cannot be withdrawn -> 409
+    second = client.post(
+        "/api/supervision",
+        headers=_headers(owner["token"]),
+        json={"message": "第二条需要老师回看的互动记录。"},
+    )
+    second_id = second.get_json()["data"]["id"]
+    ack = client.post(f"/api/supervision/{second_id}/acknowledge", headers=_headers(reviewer["token"]), json={})
+    assert ack.status_code == 200
+    blocked = client.post(f"/api/supervision/{second_id}/withdraw", headers=_headers(owner["token"]))
+    assert blocked.status_code == 409
+
+    # Appears in GET /api/supervision/mine with resolution_reason = user_withdrawn
+    mine = client.get("/api/supervision/mine", headers=_headers(owner["token"]))
+    assert mine.status_code == 200
+    by_id = {item["id"]: item for item in mine.get_json()["data"]["items"]}
+    assert by_id[req_id]["status"] == "closed"
+    assert by_id[req_id]["resolution_reason"] == "user_withdrawn"

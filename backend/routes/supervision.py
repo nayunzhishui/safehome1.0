@@ -570,3 +570,53 @@ def resolve_supervision_request(request_id: str):
         conn.commit()
         updated = conn.execute("SELECT * FROM supervision_requests WHERE id = ?", (request_id,)).fetchone()
     return ok(_public_item(row_to_dict(updated)))
+
+
+@bp.post("/<request_id>/withdraw")
+def withdraw_own_supervision_request(request_id: str):
+    """Allow the owning participant to withdraw a still-pending supervision request."""
+    try:
+        actor = require_role("parent", "student", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    timestamp = now_iso()
+    with get_connection() as conn:
+        apply_pending_schema_migrations(conn)
+        row = conn.execute("SELECT * FROM supervision_requests WHERE id = ?", (request_id,)).fetchone()
+        if row is None:
+            return fail("not_found", "没有找到对应督导请求。", status=404)
+        before = row_to_dict(row)
+        if str(before["user_id"]) != str(actor["id"]):
+            return fail("forbidden", "只能撤回自己的人工支持留言。", status=403)
+        if before["status"] != "pending":
+            return fail("invalid_status_transition", "仅待查看状态的留言可以撤回。", status=409)
+        conn.execute(
+            """
+            UPDATE supervision_requests
+            SET status = 'closed', resolved_at = ?, resolved_by = ?,
+                resolution_code = 'user_withdrawn', last_actor_id = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (timestamp, str(actor["id"]), str(actor["id"]), request_id, str(actor["id"])),
+        )
+        _event(
+            conn,
+            request_id,
+            str(actor["id"]),
+            str(actor.get("role") or "parent"),
+            "withdrawn",
+            before["status"],
+            "closed",
+            {"resolution_code": "user_withdrawn"},
+        )
+        write_audit_log(
+            conn,
+            "supervision_withdrawn",
+            str(actor["id"]),
+            "supervision_request",
+            request_id,
+            {"previous_status": before["status"]},
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM supervision_requests WHERE id = ?", (request_id,)).fetchone()
+    return ok(_public_item(row_to_dict(updated), include_contact=False))

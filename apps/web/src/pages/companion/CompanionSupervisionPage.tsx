@@ -1,6 +1,7 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-// 心安处人工督导补充（/companion/supervision）：提前探测通道状态 + 左右双栏支持台 +
-// 紧凑可折叠关联记录选择器（精确日期时间与 15 字摘要）+ 我的督导留言与老师回复流（对接 GET /api/supervision/mine）。
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 心安处督导补充支持（/companion/supervision，Stage 13 · W13-09）：
+// 提前探测通道状态 + 左右双栏支持台 + 温和起笔短句芯片 + 本地时区关联记录选择器 +
+// 我的督导留言与老师回复流（支持待查看 2 步撤回、老师回复一键复制与轻声听、高危零装饰安全锁）。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink, useLocationState } from "../../router";
 import { useResilientDraft } from "../../hooks/useResilientDraft";
@@ -17,10 +18,14 @@ import {
   listAssessmentResults,
   listDiaries,
   listMySupervisionRequests,
+  withdrawSupervisionRequest,
   type MySupervisionRequestItem,
   type SupervisionRecord,
 } from "../../services/domains/parentCompanionApi";
 import { CompanionShell } from "../../components/CompanionShell";
+import { GentleReleaseParticles, InkBrushUnderline } from "../../components/CompanionMotionFx";
+import { copyTextSafely } from "../../components/topic/WritingFeedbackPanel";
+import { useGentleSpeech } from "../../components/topic/voiceSpeech";
 
 interface ContextOption {
   type: "" | "diary" | "assessment";
@@ -44,6 +49,24 @@ type ChannelProbeStatus = "probing" | "open" | "closed";
 
 const MAX_MESSAGE_CHARS = 5000;
 
+const STARTER_PROMPTS: readonly { id: string; label: string; text: string }[] = [
+  {
+    id: "stuck-dialogue",
+    label: "卡住的亲子对话",
+    text: "想请老师帮我看看这段反复卡住的亲子对话：",
+  },
+  {
+    id: "exhaustion-first-step",
+    label: "耗竭时先减负",
+    text: "最近觉得有些耗竭，想梳理最先能减负的一件事：",
+  },
+  {
+    id: "assessment-question",
+    label: "测评结果疑惑",
+    text: "对刚做的支持性测评维度有点疑惑，想请老师帮我理一理：",
+  },
+];
+
 const INITIAL_DRAFT: SupervisionDraft = {
   sourceType: "",
   sourceId: "",
@@ -64,6 +87,22 @@ const DEFAULT_OPTION: ContextOption = {
 
 function formatDateTime(iso?: string | null): string {
   const raw = String(iso || "").trim();
+  if (!raw) return "近期";
+  const dayOnlyExact = raw.match(/^\d{4}-(\d{2})-(\d{2})$/);
+  if (dayOnlyExact) {
+    return `${dayOnlyExact[1]}-${dayOnlyExact[2]}`;
+  }
+  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+    ? `${raw.replace(" ", "T")}Z`
+    : raw;
+  const parsed = new Date(normalized);
+  if (Number.isFinite(parsed.getTime())) {
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    const hh = String(parsed.getHours()).padStart(2, "0");
+    const mm = String(parsed.getMinutes()).padStart(2, "0");
+    return `${m}-${d} ${hh}:${mm}`;
+  }
   const full = raw.match(/^\d{4}-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
   if (full) {
     return `${full[1]}-${full[2]} ${full[3]}:${full[4]}`;
@@ -108,7 +147,7 @@ function formatResolutionReason(code?: string | null): string {
   if (!clean) return "本次留言已结案";
   if (clean === "support_completed") return "本次人工支持已完成";
   if (clean === "referred_offline") return "已建议结合线下专业资源跟进";
-  if (clean === "user_withdrawn") return "留言已撤销";
+  if (clean === "user_withdrawn") return "你已主动撤回这条留言";
   return "本次留言已结案";
 }
 
@@ -158,6 +197,16 @@ export function CompanionSupervisionPage() {
   const [messageError, setMessageError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submittedRecord, setSubmittedRecord] = useState<SupervisionRecord | null>(null);
+  const [submitReleaseSeq, setSubmitReleaseSeq] = useState(0);
+
+  const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
+  const [withdrawNotice, setWithdrawNotice] = useState("");
+  const [withdrawError, setWithdrawError] = useState("");
+  const [copiedReplyId, setCopiedReplyId] = useState<string | null>(null);
+
+  const speech = useGentleSpeech();
+  const { stop: stopSpeech } = speech;
 
   const mountedRef = useRef(true);
   const sourcesReqSeqRef = useRef(0);
@@ -168,8 +217,9 @@ export function CompanionSupervisionPage() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      stopSpeech();
     };
-  }, []);
+  }, [stopSpeech]);
 
   const draft = useResilientDraft<SupervisionDraft>({
     storageKey: "safehome:resilientDraft:supervision",
@@ -181,11 +231,17 @@ export function CompanionSupervisionPage() {
 
   // Reset per-account state when switching account / logging out
   useEffect(() => {
+    stopSpeech();
     setSubmittedRecord(null);
     setSubmitError("");
     setMessageError("");
     setSourceError("");
     setMyRequestsError("");
+    setConfirmWithdrawId(null);
+    setWithdrawingId(null);
+    setWithdrawNotice("");
+    setWithdrawError("");
+    setCopiedReplyId(null);
     setStaffPreview(false);
     setPickerOpen(false);
     if (!userId) {
@@ -194,7 +250,7 @@ export function CompanionSupervisionPage() {
       setSourceOptions([DEFAULT_OPTION]);
       setForm(INITIAL_DRAFT);
     }
-  }, [userId, isParticipantRole]);
+  }, [userId, isParticipantRole, stopSpeech]);
 
   // Proactive channel availability probe + user supervision request history (GET /api/supervision/mine)
   const loadMyRequests = useCallback((isInitialProbe = false) => {
@@ -355,6 +411,11 @@ export function CompanionSupervisionPage() {
       setSubmittedRecord(res);
       setForm(INITIAL_DRAFT);
       setPickerOpen(false);
+      setWithdrawNotice("");
+      setWithdrawError("");
+      if (!isHighRiskTriggered(res) && res.risk_level !== "high") {
+        setSubmitReleaseSeq((s) => s + 1);
+      }
       // Auto-refresh right-hand "我的督导留言与老师回复" stream immediately on submit
       loadMyRequests(false);
     } catch (err: unknown) {
@@ -371,6 +432,79 @@ export function CompanionSupervisionPage() {
     }
   };
 
+  const handleApplyStarterPrompt = (promptText: string) => {
+    setForm((prev) => {
+      const current = prev.message.trim();
+      const isExistingStarter = STARTER_PROMPTS.some((p) => p.text === current);
+      if (!current || isExistingStarter) {
+        return { ...prev, message: promptText };
+      }
+      if (current.includes(promptText)) {
+        return prev;
+      }
+      return { ...prev, message: `${current}\n${promptText}` };
+    });
+    if (messageError) setMessageError("");
+    window.requestAnimationFrame(() => {
+      const el = messageTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  };
+
+  const handleCopyReply = async (itemId: string, replyText: string) => {
+    const clean = replyText.trim();
+    if (!clean) return;
+    const ok = await copyTextSafely(clean);
+    if (!ok || !mountedRef.current) return;
+    setCopiedReplyId(itemId);
+    window.setTimeout(() => {
+      if (mountedRef.current) {
+        setCopiedReplyId((prev) => (prev === itemId ? null : prev));
+      }
+    }, 2200);
+  };
+
+  const handleSpeakReply = (itemId: string, replyText: string) => {
+    const clean = replyText.trim();
+    if (!clean) return;
+    const clipId = `sup-reply-${itemId}`;
+    if (speech.isPlaying && speech.activeClipId === clipId) {
+      speech.togglePause();
+      return;
+    }
+    speech.speak(clean.replace(/\n+/g, "。"), {
+      clipId,
+      rate: 0.88,
+      volume: 0.9,
+      pitch: 1.0,
+    });
+  };
+
+  const handleWithdrawRequest = async (requestId: string) => {
+    if (withdrawingId) return;
+    setWithdrawingId(requestId);
+    setWithdrawError("");
+    setWithdrawNotice("");
+    try {
+      await withdrawSupervisionRequest(requestId);
+      if (!mountedRef.current) return;
+      setConfirmWithdrawId(null);
+      setSubmittedRecord((prev) => (prev?.id === requestId ? null : prev));
+      setWithdrawNotice("已撤回这条待查看留言。");
+      loadMyRequests(false);
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      setWithdrawError(
+        err instanceof Error ? err.message : "这条留言暂时无法撤回，可能已被老师受理或已结案。",
+      );
+    } finally {
+      if (mountedRef.current) setWithdrawingId(null);
+    }
+  };
+
   const highRiskResult = Boolean(
     isHighRiskTriggered(submittedRecord) || submittedRecord?.risk_level === "high",
   );
@@ -382,11 +516,12 @@ export function CompanionSupervisionPage() {
 
   return (
     <CompanionShell
-      title="人工督导与支持申请"
+      title="督导补充支持"
       subtitle="当你觉得卡住、需要专业团队老师温和看看这段互动时，可以在这里留言"
+      disableEffects={highRiskResult}
       requireAuth
-      authPromptTitle="登录后提交人工督导请求"
-      authPromptDescription="人工督导回复会安全发送到你的账号内。如遇到紧急安全情况，无需登录即可直接打开紧急求助页面。"
+      authPromptTitle="登录后提交督导补充留言"
+      authPromptDescription="督导回复会安全发送到你的账号内。如遇到紧急安全情况，无需登录即可直接打开紧急求助页面。"
     >
       {/* Gentle single-line turnaround notice strip (hidden on channel-closed or high-risk receipt to prevent dual-red overlap) */}
       {showTopTurnaroundStrip ? (
@@ -484,10 +619,19 @@ export function CompanionSupervisionPage() {
       {channelStatus === "open" ? (
         <div className="cp-sup-desk">
           {/* Left: Calm Message Composer */}
-          <form className="cp-card cp-stack" onSubmit={handleSubmit} noValidate>
+          <form className="cp-card cp-stack cp-sup-composer-card" onSubmit={handleSubmit} noValidate>
+            {!highRiskResult ? (
+              <GentleReleaseParticles triggerSeq={submitReleaseSeq} tone="celadon" />
+            ) : null}
+
             <div className="cp-row-between">
-              <div>
-                <h2 className="cp-card-title">写给督导老师的留言</h2>
+              <div className="cp-stack-xs">
+                <div className="cp-thermo-title-wrap">
+                  <h2 className="cp-card-title">写给督导老师的留言</h2>
+                  {!highRiskResult ? (
+                    <InkBrushUnderline tone="celadon" className="cp-thermo-underline" />
+                  ) : null}
+                </div>
                 <p className="cp-card-subtitle">
                   把让你卡住的那一小段互动写出来，可选附带一条日记或测评作为上下文。
                 </p>
@@ -606,11 +750,23 @@ export function CompanionSupervisionPage() {
               ) : null}
             </div>
 
-            {/* Main Message with Inline Required Validation & Gentle Char Count */}
+            {/* Main Message with Starter Prompt Chips, Inline Validation & Privacy Notice */}
             <div className="cp-field">
               <label className="cp-label" htmlFor="sup-message">
                 想请督导老师帮你看看什么
               </label>
+              <div className="cp-sup-starter-chips" role="group" aria-label="低压力起笔参考">
+                {STARTER_PROMPTS.map((starter) => (
+                  <button
+                    key={starter.id}
+                    type="button"
+                    className="cp-chip cp-sup-starter-chip"
+                    onClick={() => handleApplyStarterPrompt(starter.text)}
+                  >
+                    + {starter.label}
+                  </button>
+                ))}
+              </div>
               <textarea
                 ref={messageTextareaRef}
                 id="sup-message"
@@ -632,7 +788,9 @@ export function CompanionSupervisionPage() {
                     {messageError}
                   </span>
                 ) : (
-                  <span className="cp-help">不需要写得很完整，几句真实的片段就足够。</span>
+                  <span className="cp-help">
+                    不需要写得很完整，几句真实的片段就足够；请勿填写孩子全名、学校或证件号等可直接识别身份的信息。
+                  </span>
                 )}
                 <span id="sup-message-count" className="cp-help cp-tabular-nums cp-meta-nowrap">
                   {form.message.length} / {MAX_MESSAGE_CHARS} 字
@@ -709,6 +867,18 @@ export function CompanionSupervisionPage() {
               ) : null}
             </div>
 
+            {withdrawNotice ? (
+              <p className="cp-help cp-copy-success cp-copy-flush" role="status">
+                {withdrawNotice}
+              </p>
+            ) : null}
+
+            {withdrawError ? (
+              <div className="cp-banner cp-banner-warn" role="alert">
+                {withdrawError}
+              </div>
+            ) : null}
+
             {staffPreview ? (
               <p className="cp-help">
                 当前为团队成员预览视图。使用家长或学生本人账号登录后，可在这里查看自己提交过的督导留言进度与老师回复。
@@ -731,17 +901,47 @@ export function CompanionSupervisionPage() {
                 </div>
               </div>
             ) : myRequests.length === 0 ? (
-              <div className="cp-sup-empty-stream">
+              <div className="cp-sup-empty-stream cp-stack-sm">
                 <p className="cp-help cp-copy-flush">
-                  你还没有提交过人工督导留言。提交后，处理进度（待查看、已受理、老师已回复）和老师的温和建议都会直接呈现在这里。
+                  你还没有提交过督导留言。提交后，处理进度和老师的温和建议都会直接呈现在这里：
                 </p>
+                <ol className="cp-sup-empty-steps">
+                  <li className="cp-sup-empty-step">
+                    <span className="cp-sup-empty-step-num cp-tabular-nums">01</span>
+                    <div>
+                      <strong>提交留言，待查看</strong>
+                      <p className="cp-help cp-copy-flush">老师受理前，你可以随时在这里撤回留言。</p>
+                    </div>
+                  </li>
+                  <li className="cp-sup-empty-step">
+                    <span className="cp-sup-empty-step-num cp-tabular-nums">02</span>
+                    <div>
+                      <strong>团队老师已受理</strong>
+                      <p className="cp-help cp-copy-flush">结合你附带的日记或测评线索理解事情脉络。</p>
+                    </div>
+                  </li>
+                  <li className="cp-sup-empty-step">
+                    <span className="cp-sup-empty-step-num cp-tabular-nums">03</span>
+                    <div>
+                      <strong>5 个工作日内温和回复</strong>
+                      <p className="cp-help cp-copy-flush">回复会以信笺形式留在下方，支持复制或轻声听。</p>
+                    </div>
+                  </li>
+                </ol>
               </div>
             ) : (
               <div className="cp-sup-stream">
                 {myRequests.map((item) => {
                   const statusMeta = getStatusMeta(item.status);
                   const linkedTitle = sanitizeSourceTitle(item.source_title);
-                  const hasReply = Boolean(String(item.reply_text || "").trim());
+                  const replyText = String(item.reply_text || "").trim();
+                  const hasReply = Boolean(replyText);
+                  const isPending = String(item.status || "").trim().toLowerCase() === "pending";
+                  const confirmingWithdraw = confirmWithdrawId === item.id;
+                  const isWithdrawing = withdrawingId === item.id;
+                  const replyClipId = `sup-reply-${item.id}`;
+                  const isSpeakingThis = speech.isPlaying && speech.activeClipId === replyClipId;
+
                   return (
                     <article key={item.id} className="cp-sup-stream-item">
                       <div className="cp-row-between">
@@ -769,16 +969,77 @@ export function CompanionSupervisionPage() {
                               </span>
                             ) : null}
                           </div>
-                          <p className="cp-sup-reply-text">{item.reply_text}</p>
+                          <p className="cp-sup-reply-text">{replyText}</p>
+                          <div className="cp-sup-reply-actions">
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-outline cp-btn-sm"
+                              onClick={() => handleSpeakReply(item.id, replyText)}
+                            >
+                              {isSpeakingThis
+                                ? speech.isPaused
+                                  ? "继续播报"
+                                  : "暂停播报"
+                                : "轻声听回复"}
+                            </button>
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-outline cp-btn-sm"
+                              onClick={() => void handleCopyReply(item.id, replyText)}
+                            >
+                              {copiedReplyId === item.id ? "已复制回复" : "复制回复"}
+                            </button>
+                          </div>
                         </div>
                       ) : statusMeta.tone === "closed" ? (
                         <p className="cp-help cp-copy-flush">
                           {formatResolutionReason(item.resolution_reason)}
                         </p>
                       ) : (
-                        <p className="cp-help cp-copy-flush">
-                          老师查看后会把温和建议直接回复在这里。
-                        </p>
+                        <div className="cp-stack-xs">
+                          <div className="cp-sup-item-ops">
+                            <span className="cp-help">
+                              老师查看后会把温和建议直接回复在这里。
+                            </span>
+                            {isPending && !confirmingWithdraw ? (
+                              <button
+                                type="button"
+                                className="cp-diary-item-link is-danger cp-sup-withdraw-btn"
+                                onClick={() => {
+                                  setConfirmWithdrawId(item.id);
+                                  setWithdrawError("");
+                                }}
+                              >
+                                撤回留言
+                              </button>
+                            ) : null}
+                          </div>
+                          {isPending && confirmingWithdraw ? (
+                            <div className="cp-thermo-del-confirm" role="alert">
+                              <span className="cp-help">
+                                撤回后将不再进入老师回复队列，确认撤回这条待查看留言吗？
+                              </span>
+                              <div className="cp-row cp-row-tight">
+                                <button
+                                  type="button"
+                                  className="cp-btn cp-btn-danger cp-btn-sm cp-sup-withdraw-confirm-btn"
+                                  disabled={isWithdrawing}
+                                  onClick={() => void handleWithdrawRequest(item.id)}
+                                >
+                                  {isWithdrawing ? "撤回中…" : "确认撤回"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cp-btn cp-btn-outline cp-btn-sm"
+                                  disabled={isWithdrawing}
+                                  onClick={() => setConfirmWithdrawId(null)}
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
                       )}
                     </article>
                   );
