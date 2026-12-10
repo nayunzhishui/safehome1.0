@@ -1,6 +1,8 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 import React, { useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
+import { AppLink } from "../../router";
+import { SpringNumberTicker } from "../SpringNumberTicker";
 
 export interface PieSlice {
   id: string;
@@ -521,133 +523,119 @@ export function ValuePieWorkshop({
 
       <div className="cp-pie-stage">
         <div className="cp-pie-svg-wrap">
-          <svg
-            ref={svgRef}
-            viewBox="0 0 240 240"
-            className="cp-pie-svg"
-            role="img"
-            aria-label="可拖拽调节与拉出的自我价值角色饼图"
-            onPointerMove={handleSvgPointerMove}
-            onPointerUp={handleSvgPointerUp}
-            onPointerCancel={handleSvgPointerUp}
-          >
-            {/* Subtle base rim */}
-            <circle cx="120" cy="120" r="102" fill="none" stroke="var(--cp-line)" strokeDasharray="3 4" />
-            <g className="cp-pie-disk is-steady">
-              {pieGeometry.map((slice) => {
-                const isMergePicked = mergeSelectedIds.includes(slice.id);
-                const isPulled = pulledSliceId === slice.id;
-                const isHovered = hoveredSliceId === slice.id;
-                const hoverExtra = isHovered && !isPulled && !dragRef.current ? 5 : 0;
-                const targetX = slice.dx + Math.cos(slice.midRad) * hoverExtra;
-                const targetY = slice.dy + Math.sin(slice.midRad) * hoverExtra;
-                return (
-                  <motion.g
-                    key={slice.id}
-                    initial={false}
-                    animate={{ x: targetX, y: targetY }}
-                    transition={
-                      dragRef.current
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 280, damping: 24 }
-                    }
-                    style={{ cursor: mergeMode ? "pointer" : "grab" }}
-                    onMouseEnter={() => setHoveredSliceId(slice.id)}
-                    onMouseLeave={() => setHoveredSliceId((prev) => (prev === slice.id ? null : prev))}
-                    onPointerDown={(e) => handleSlicePointerDown(e, slice.id, slice.midRad)}
-                  >
-                    <path
-                      d={slice.d}
-                      fill={slice.color}
-                      stroke={isMergePicked ? "var(--cp-ink)" : "var(--cp-surface)"}
-                      strokeWidth={isMergePicked ? "3.5" : "2.5"}
-                      opacity={
-                        mergeMode
-                          ? isMergePicked
-                            ? 1
-                            : 0.55
-                          : hoveredSliceId
-                            ? isHovered
-                              ? 1
-                              : 0.72
-                            : pulledSliceId && !isPulled
-                              ? 0.86
-                              : 1
+          <div className="cp-pie-canvas-box">
+            <svg
+              ref={svgRef}
+              viewBox="0 0 240 240"
+              className="cp-pie-svg"
+              role="img"
+              aria-label="可拖拽调节与拉出的自我价值角色饼图"
+              onPointerMove={handleSvgPointerMove}
+              onPointerUp={handleSvgPointerUp}
+              onPointerCancel={handleSvgPointerUp}
+            >
+              {/* Subtle base rim */}
+              <circle cx="120" cy="120" r="102" fill="none" stroke="var(--cp-line)" strokeDasharray="3 4" />
+              <g className="cp-pie-disk is-steady">
+                {pieGeometry.map((slice) => {
+                  const isMergePicked = mergeSelectedIds.includes(slice.id);
+                  const isPulled = pulledSliceId === slice.id;
+                  const isHovered = hoveredSliceId === slice.id;
+                  const hoverExtra = isHovered && !isPulled && !dragRef.current ? 5 : 0;
+                  const targetX = slice.dx + Math.cos(slice.midRad) * hoverExtra;
+                  const targetY = slice.dy + Math.sin(slice.midRad) * hoverExtra;
+                  return (
+                    <motion.g
+                      key={slice.id}
+                      initial={false}
+                      animate={{ x: targetX, y: targetY }}
+                      transition={
+                        dragRef.current
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 280, damping: 24 }
                       }
+                      className={mergeMode ? "cp-pie-slice-g is-merge" : "cp-pie-slice-g"}
+                      onMouseEnter={() => setHoveredSliceId(slice.id)}
+                      onMouseLeave={() => setHoveredSliceId((prev) => (prev === slice.id ? null : prev))}
+                      onPointerDown={(e) => handleSlicePointerDown(e, slice.id, slice.midRad)}
+                    >
+                      <path
+                        d={slice.d}
+                        fill={slice.color}
+                        stroke={isMergePicked ? "var(--cp-ink)" : "var(--cp-surface)"}
+                        strokeWidth={isMergePicked ? "3.5" : "2.5"}
+                        opacity={
+                          mergeMode
+                            ? isMergePicked
+                              ? 1
+                              : 0.55
+                            : hoveredSliceId
+                              ? isHovered
+                                ? 1
+                                : 0.72
+                              : pulledSliceId && !isPulled
+                                ? 0.86
+                                : 1
+                        }
+                      />
+                      {slice.pct >= 14 && focusedSlice?.id !== slice.id && (
+                        <text
+                          x={slice.lx}
+                          y={slice.ly}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fill="var(--cp-surface-pure)"
+                          fontSize="12.5"
+                          fontWeight="600"
+                          className="cp-svg-no-pointer"
+                        >
+                          {slice.pct}%
+                        </text>
+                      )}
+                    </motion.g>
+                  );
+                })}
+
+                {/* 中心瓷白读数盘底座 */}
+                <circle
+                  cx="120"
+                  cy="120"
+                  r="41"
+                  fill="var(--cp-surface)"
+                  stroke="var(--cp-line)"
+                  strokeWidth="1.5"
+                  className="cp-svg-no-pointer"
+                />
+
+                {/* Interactive seam handles for direct pointer resizing */}
+                {!mergeMode &&
+                  currentSlices.length >= 2 &&
+                  pieGeometry.map((slice) => (
+                    <circle
+                      key={`handle-${slice.id}`}
+                      className="cp-pie-handle"
+                      cx={slice.handleX}
+                      cy={slice.handleY}
+                      r={6.5}
+                      fill="var(--cp-surface)"
+                      stroke="var(--cp-primary)"
+                      strokeWidth="2"
+                      aria-hidden="true"
+                      onPointerDown={(e) => handleBoundaryPointerDown(e, slice.index)}
                     />
-                    {slice.pct >= 14 && focusedSlice?.id !== slice.id && (
-                      <text
-                        x={slice.lx}
-                        y={slice.ly}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill="var(--cp-surface-pure)"
-                        fontSize="12.5"
-                        fontWeight="600"
-                        style={{ pointerEvents: "none" }}
-                      >
-                        {slice.pct}%
-                      </text>
-                    )}
-                  </motion.g>
-                );
-              })}
+                  ))}
+              </g>
+            </svg>
 
-              {/* 中心读数盘：聚焦切片唯一读数，避免与扇区数字重复 */}
-              <circle
-                cx="120"
-                cy="120"
-                r="39"
-                fill="var(--cp-surface)"
-                stroke="var(--cp-line)"
-                strokeWidth="1.5"
-                style={{ pointerEvents: "none" }}
-              />
-              {focusedSlice ? (
-                <g style={{ pointerEvents: "none" }}>
-                  <text
-                    x="120"
-                    y="112"
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="var(--cp-ink)"
-                    fontSize="17.5"
-                    fontWeight="600"
-                  >
-                    {focusedSlice.pct}%
-                  </text>
-                  <text
-                    x="120"
-                    y="132"
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="var(--cp-muted)"
-                    fontSize="11.5"
-                  >
-                    {focusedSlice.label.slice(0, 5)}
-                  </text>
-                </g>
-              ) : null}
-
-              {/* Interactive seam handles for direct pointer resizing */}
-              {!mergeMode &&
-                currentSlices.length >= 2 &&
-                pieGeometry.map((slice) => (
-                  <circle
-                    key={`handle-${slice.id}`}
-                    className="cp-pie-handle"
-                    cx={slice.handleX}
-                    cy={slice.handleY}
-                    r={6.5}
-                    fill="var(--cp-surface)"
-                    stroke="var(--cp-primary)"
-                    strokeWidth="2"
-                    aria-hidden="true"
-                    onPointerDown={(e) => handleBoundaryPointerDown(e, slice.index)}
-                  />
-                ))}
-            </g>
-          </svg>
+            {focusedSlice ? (
+              <div className="cp-pie-center-readout" aria-hidden="true">
+                <strong className="cp-pie-center-pct cp-tabular">
+                  <SpringNumberTicker value={focusedSlice.pct} suffix="%" />
+                </strong>
+                <span className="cp-pie-center-label">{focusedSlice.label.slice(0, 5)}</span>
+              </div>
+            ) : null}
+          </div>
           <span className="cp-help cp-pie-svg-hint">
             {mergeMode
               ? `合并模式：请点选 2 块（已选 ${mergeSelectedIds.length} / 2）`
@@ -667,16 +655,14 @@ export function ValuePieWorkshop({
                 onMouseLeave={() => setHoveredSliceId((prev) => (prev === slice.id ? null : prev))}
               >
                 <div className="cp-row-between">
-                  <div className="cp-row" style={{ gap: 8 }}>
+                  <div className="cp-row cp-pie-row-main">
                     <span
                       className="cp-pie-swatch"
                       style={{ background: slice.color }}
                       aria-hidden="true"
                     />
-                    <strong style={{ fontSize: "var(--cp-text-body)", fontWeight: 500 }}>{slice.label}</strong>
-                    <span className="cp-help" style={{ color: "var(--cp-primary)", fontWeight: 600 }}>
-                      {slice.pct}%
-                    </span>
+                    <strong className="cp-pie-row-label">{slice.label}</strong>
+                    <span className="cp-pie-row-pct cp-tabular">{slice.pct}%</span>
                   </div>
                   <div className="cp-row cp-pie-slice-actions">
                     {mergeMode ? (
@@ -736,7 +722,11 @@ export function ValuePieWorkshop({
               已拉出「{pulledSlice.label}」（当前占 {pulledSlice.pct}%）
             </strong>
             <p className="cp-help">
-              其余 {Math.max(0, 100 - pulledSlice.pct)}% 分布在另外 {Math.max(0, currentSlices.length - 1)} 块。如果今天这里出现一点小起伏，你此刻心里是什么感受？
+              {pulledSlice.pct >= 60
+                ? `当超过六成的分量都压在「${pulledSlice.label}」这一块上时，这里哪怕出现一点小波动，就很容易牵动你一整天的心情。试着切出 5% 到 10% 给休息或自己，不是少爱孩子，而是多加几根撑住自己的柱子。`
+                : pulledSlice.pct >= 40
+                  ? `「${pulledSlice.label}」目前占了接近一半的分量，其余 ${Math.max(0, 100 - pulledSlice.pct)}% 分布在另外 ${Math.max(0, currentSlices.length - 1)} 块。如果今天这里有点小起伏，看看另外几块能不能先替你托一下底。`
+                  : `目前你的生活重心已经分散在 ${currentSlices.length} 块支点上，「${pulledSlice.label}」占 ${pulledSlice.pct}%。保留这份多元支点，心里会稳当很多。`}
             </p>
           </div>
         )}
@@ -805,8 +795,7 @@ export function ValuePieWorkshop({
             <div className="cp-row">
               <input
                 type="text"
-                className="cp-input"
-                style={{ maxWidth: 260 }}
+                className="cp-input cp-pie-inline-input"
                 maxLength={12}
                 placeholder="合并后的名称（如：休息与独处）"
                 value={mergeName}
@@ -848,8 +837,7 @@ export function ValuePieWorkshop({
             <div className="cp-row">
               <input
                 type="text"
-                className="cp-input"
-                style={{ maxWidth: 260 }}
+                className="cp-input cp-pie-inline-input"
                 maxLength={12}
                 placeholder="或输入自定义角色（如：散步）"
                 value={customSliceName}
@@ -873,6 +861,17 @@ export function ValuePieWorkshop({
           </div>
         )}
         {sliceNotice && <p className="cp-topic-slice-notice" role="status">{sliceNotice}</p>}
+      </div>
+
+      {/* Matching Perfectionism Evidence Card Bridge */}
+      <div className="cp-ws-card-bridge">
+        <span className="cp-help">配套循证练习卡</span>
+        <AppLink
+          className="cp-btn cp-btn-outline cp-btn-sm cp-ws-bridge-link"
+          to="/companion/training?card_id=pp_value_basket"
+        >
+          别把全部自我价值都押在育儿一个篮子里 →
+        </AppLink>
       </div>
     </section>
   );

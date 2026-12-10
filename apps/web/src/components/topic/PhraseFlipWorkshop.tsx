@@ -1,5 +1,6 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 import React, { useMemo, useState } from "react";
+import { AppLink } from "../../router";
 import type { PhraseSwapItem } from "../../services/domains/contentLibraryApi";
 import { normalizePhraseSceneLabel, normalizePhraseText } from "./perfectionismCloudSync";
 import { useGentleSpeech } from "./voiceSpeech";
@@ -29,12 +30,12 @@ export function normalizeUnifiedPhraseScene(raw?: string | null): string {
 
 export const UNIFIED_PHRASE_SCENES = [
   "作业拖延",
-  "睡前冲突",
-  "手机使用",
-  "出门准备",
-  "亲子沟通",
-  "养育耗竭",
   "考试出分",
+  "养育耗竭",
+  "睡前冲突",
+  "出门准备",
+  "手机使用",
+  "亲子沟通",
   "周日返校",
   "伴侣温差",
   "专业求助",
@@ -271,7 +272,8 @@ export function PhraseFlipWorkshop({
   const [swapIndex, setSwapIndex] = useState<number>(0);
   const [swapFlipped, setSwapFlipped] = useState<boolean>(false);
 
-  // Custom flip-card composer state (uses the EXACT same unified scene names as top filter!)
+  // Custom flip-card composer state (folded by default to avoid double 10-chip stack)
+  const [composerOpen, setComposerOpen] = useState<boolean>(false);
   const [draftScene, setDraftScene] = useState<string>(UNIFIED_PHRASE_SCENES[0]);
   const [draftRaw, setDraftRaw] = useState<string>("");
   const [draftBetter, setDraftBetter] = useState<string>(CUSTOM_REPLY_PRESETS["作业拖延"][0].text);
@@ -461,11 +463,14 @@ export function PhraseFlipWorkshop({
                 setSwapFlipped((prev) => !prev);
               }}
             >
-              {/* FRONT FACE: Raw impatient phrase */}
-              <div className="cp-flip-face cp-flip-face--front" aria-hidden={swapFlipped}>
+              {/* FRONT FACE: Raw impatient phrase (Warm clay hand-journal face) */}
+              <div className="cp-flip-face cp-flip-face--front cp-flip-face--phrase-front" aria-hidden={swapFlipped}>
                 <div className="cp-row-between">
-                  <span className="cp-help cp-flip-face-label">
-                    急躁脱口版（{currentSwap.scene}）
+                  <span className="cp-row cp-row-tight">
+                    <span className="cp-phrase-face-pill is-clay">少说</span>
+                    <span className="cp-help cp-flip-face-label">
+                      急躁脱口版（{currentSwap.scene}）
+                    </span>
                   </span>
                   <span className="cp-help cp-flip-face-hint">
                     点击卡片翻看换法 ↻
@@ -510,11 +515,14 @@ export function PhraseFlipWorkshop({
                 </div>
               </div>
 
-              {/* BACK FACE: Calm rephrased version */}
-              <div className="cp-flip-face cp-flip-face--back" aria-hidden={!swapFlipped}>
+              {/* BACK FACE: Calm rephrased version (Celadon hand-journal face) */}
+              <div className="cp-flip-face cp-flip-face--back cp-flip-face--phrase-back" aria-hidden={!swapFlipped}>
                 <div className="cp-row-between">
-                  <span className="cp-help cp-flip-face-label cp-flip-face-label--back">
-                    稳住重说版（{currentSwap.scene}）
+                  <span className="cp-row cp-row-tight">
+                    <span className="cp-phrase-face-pill is-celadon">换说</span>
+                    <span className="cp-help cp-flip-face-label cp-flip-face-label--back">
+                      稳住重说版（{currentSwap.scene}）
+                    </span>
                   </span>
                   <span className="cp-help cp-flip-face-hint">
                     点击卡片翻回正面 ↻
@@ -614,98 +622,125 @@ export function PhraseFlipWorkshop({
         <p className="cp-help">正在读取气话换法库…</p>
       )}
 
-      {/* Custom Phrase Flip Card Composer (Unified scene labels, flat hairline style, cloud synced) */}
+      {/* Collapsible Custom Phrase Flip Card Composer */}
       <div className="cp-section-divider cp-phrase-composer" aria-label="自定义气话翻卡">
-        <div className="cp-row-between">
-          <h4 className="cp-phrase-composer-title">写一张我自己的气话翻卡</h4>
-          <span className="cp-help">自建翻卡会自动同步到你的清单</span>
-        </div>
-
-        <div className="cp-pills cp-phrase-scene-pills" role="group" aria-label="选择自定义翻卡场景">
-          {unifiedScenes.map((scene) => (
-            <button
-              key={scene}
-              type="button"
-              className={`cp-pill${draftScene === scene ? " is-active" : ""}`}
-              aria-pressed={draftScene === scene}
-              onClick={() => handleSelectDraftScene(scene)}
-            >
-              {scene}
-            </button>
-          ))}
-        </div>
-
-        <div className="cp-field">
-          <label className="cp-label" htmlFor="custom-phrase-raw">
-            我容易脱口而出的气话（正面）
-          </label>
-          <input
-            id="custom-phrase-raw"
-            type="text"
-            className="cp-input"
-            value={draftRaw}
-            onChange={(e) => {
-              setDraftRaw(e.target.value);
-              if (composerHint) setComposerHint("");
-            }}
-            placeholder="例如：说了一百遍还是不听，非要等我发火才肯动吗？"
-          />
-        </div>
-
-        <div className="cp-stack-sm">
-          <span className="cp-label">选一句翻卡后的稳住回应（点击带入下方，也可自己改写）</span>
-          <div className="cp-phrase-reply-options">
-            {replyCandidates.map((cand) => {
-              const selected = stripOuterQuotes(draftBetter) === cand.text;
-              return (
-                <button
-                  key={`${draftScene}-${cand.title}`}
-                  type="button"
-                  className={`cp-phrase-reply-option${selected ? " is-selected" : ""}`}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    setDraftBetter(cand.text);
-                    setComposerHint("");
-                  }}
-                >
-                  <div className="cp-row-between">
-                    <strong>{cand.title}</strong>
-                    {selected ? <span className="cp-ws-picked-tag">已选用</span> : null}
-                  </div>
-                  <span>{cand.text}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="cp-field">
-          <label className="cp-label" htmlFor="custom-phrase-better">
-            翻开背面时我想对自己和孩子说（可微调）
-          </label>
-          <textarea
-            id="custom-phrase-better"
-            className="cp-textarea cp-phrase-composer-textarea"
-            value={draftBetter}
-            onChange={(e) => setDraftBetter(e.target.value)}
-            placeholder="写下你更顺口、稳住底线又不伤关系的一句回应"
-          />
-        </div>
-
         <div className="cp-row-between">
           <button
             type="button"
-            className="cp-btn cp-btn-secondary"
-            onClick={handleCreateCustomCard}
+            className="cp-phrase-composer-toggle"
+            aria-expanded={composerOpen}
+            onClick={() => setComposerOpen((prev) => !prev)}
           >
-            生成专属翻卡并翻面看看
-          </button>
-          {composerHint ? (
-            <span className="cp-help" role="status">
-              {composerHint}
+            <span>
+              {composerOpen ? "收起专属气话翻卡编辑" : "+ 定制你家专属气话翻卡"}
             </span>
+            <span className="cp-help">{composerOpen ? "▴" : "▾"}</span>
+          </button>
+          {normalizedCustomSwaps.length > 0 ? (
+            <span className="cp-help cp-tabular">已建 {normalizedCustomSwaps.length} 张</span>
           ) : null}
         </div>
+
+        {composerOpen ? (
+          <div className="cp-stack-sm cp-phrase-composer-body">
+            <div className="cp-pills cp-phrase-scene-pills" role="group" aria-label="选择自定义翻卡场景">
+              {unifiedScenes.map((scene) => (
+                <button
+                  key={scene}
+                  type="button"
+                  className={`cp-pill${draftScene === scene ? " is-active" : ""}`}
+                  aria-pressed={draftScene === scene}
+                  onClick={() => handleSelectDraftScene(scene)}
+                >
+                  {scene}
+                </button>
+              ))}
+            </div>
+
+            <div className="cp-field">
+              <label className="cp-label" htmlFor="custom-phrase-raw">
+                我容易脱口而出的气话（正面）
+              </label>
+              <input
+                id="custom-phrase-raw"
+                type="text"
+                className="cp-input"
+                value={draftRaw}
+                onChange={(e) => {
+                  setDraftRaw(e.target.value);
+                  if (composerHint) setComposerHint("");
+                }}
+                placeholder="例如：说了一百遍还是不听，非要等我发火才肯动吗？"
+              />
+            </div>
+
+            <div className="cp-stack-sm">
+              <span className="cp-label">选一句翻卡后的稳住回应（点击带入下方，也可自己改写）</span>
+              <div className="cp-phrase-reply-options">
+                {replyCandidates.map((cand) => {
+                  const selected = stripOuterQuotes(draftBetter) === cand.text;
+                  return (
+                    <button
+                      key={`${draftScene}-${cand.title}`}
+                      type="button"
+                      className={`cp-phrase-reply-option${selected ? " is-selected" : ""}`}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setDraftBetter(cand.text);
+                        setComposerHint("");
+                      }}
+                    >
+                      <div className="cp-row-between">
+                        <strong>{cand.title}</strong>
+                        {selected ? <span className="cp-ws-picked-tag">已选用</span> : null}
+                      </div>
+                      <span>{cand.text}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="cp-field">
+              <label className="cp-label" htmlFor="custom-phrase-better">
+                翻开背面时我想对自己和孩子说（可微调）
+              </label>
+              <textarea
+                id="custom-phrase-better"
+                className="cp-textarea cp-phrase-composer-textarea"
+                value={draftBetter}
+                onChange={(e) => setDraftBetter(e.target.value)}
+                placeholder="写下你更顺口、稳住底线又不伤关系的一句回应"
+              />
+            </div>
+
+            <div className="cp-row-between">
+              <button
+                type="button"
+                className="cp-btn cp-btn-secondary"
+                onClick={handleCreateCustomCard}
+              >
+                生成专属翻卡并翻面看看
+              </button>
+              {composerHint ? (
+                <span className="cp-help" role="status">
+                  {composerHint}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Matching Perfectionism Evidence Card Bridge */}
+      <div className="cp-ws-card-bridge">
+        <span className="cp-help">配套循证练习卡</span>
+        <AppLink
+          className="cp-btn cp-btn-outline cp-btn-sm cp-ws-bridge-link"
+          to="/companion/training?card_id=pp_rule_to_guide"
+        >
+          把「必须做到满分」改成灵活指南 →
+        </AppLink>
       </div>
     </section>
   );

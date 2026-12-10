@@ -10,6 +10,8 @@ export interface BreathingCeladonOrbProps {
   stage: BreathOrbStage;
   label: string;
   running: boolean;
+  compact?: boolean;
+  cueText?: string;
 }
 
 const STAGE_CUE: Record<BreathOrbStage, string> = {
@@ -62,7 +64,13 @@ function drawOrganicInkRing(
   }
 }
 
-export function BreathingCeladonOrb({ stage, label, running }: BreathingCeladonOrbProps) {
+export function BreathingCeladonOrb({
+  stage,
+  label,
+  running,
+  compact = false,
+  cueText,
+}: BreathingCeladonOrbProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<BreathOrbStage>(stage);
   const runningRef = useRef<boolean>(running);
@@ -241,11 +249,14 @@ export function BreathingCeladonOrb({ stage, label, running }: BreathingCeladonO
   }, []);
 
   return (
-    <div className={`cp-breath-orb is-${stage}${running ? "" : " is-paused"}`} aria-live="polite">
+    <div
+      className={`cp-breath-orb is-${stage}${running ? "" : " is-paused"}${compact ? " cp-breath-orb--compact" : ""}`}
+      aria-live="polite"
+    >
       <canvas ref={canvasRef} className="cp-breath-orb-canvas" aria-hidden="true" />
       <div className="cp-breath-orb-center">
         <span className="cp-breath-orb-label">{label}</span>
-        <span className="cp-breath-orb-cue">{running ? STAGE_CUE[stage] : "已暂停"}</span>
+        <span className="cp-breath-orb-cue">{cueText || (running ? STAGE_CUE[stage] : "已暂停")}</span>
       </div>
     </div>
   );

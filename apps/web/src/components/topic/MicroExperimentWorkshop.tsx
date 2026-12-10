@@ -1,5 +1,7 @@
-// Author: Antigravity | Date: 2026-12-04 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 import React from "react";
+import { AppLink } from "../../router";
+import { SpringNumberTicker } from "../SpringNumberTicker";
 
 export const SAFE_EXPERIMENTS = [
   {
@@ -24,13 +26,13 @@ export const SAFE_EXPERIMENTS = [
   },
   {
     id: "wechat",
-    label: "消息只检查一遍就发",
-    defaultWorry: "漏了个字，对方会觉得我不靠谱。",
+    label: "家长群接龙晚回半小时，不反复道歉",
+    defaultWorry: "回复慢了半拍，老师和家长会觉得我不上心。",
   },
   {
     id: "stain",
-    label: "衣服留一点小褶皱，不反复重理",
-    defaultWorry: "别人看见会觉得我不够体面。",
+    label: "错题留一两道明早再改，今晚准点睡",
+    defaultWorry: "今晚不全部订正完，明天上课肯定跟不上。",
   },
 ] as const;
 
@@ -196,7 +198,7 @@ export function MicroExperimentWorkshop({
             事前：有多担心会出事（0–10）
           </label>
           <span className="cp-help cp-experiment-scale-val cp-tabular">
-            担心 {worryScale} / 10
+            担心 <SpringNumberTicker value={worryScale} suffix=" / 10" />
           </span>
         </div>
         <input
@@ -224,7 +226,13 @@ export function MicroExperimentWorkshop({
           </label>
           <div className="cp-row cp-row-tight">
             <span className="cp-help cp-experiment-actual-val cp-tabular">
-              {actualScale === null ? "尚未标记" : `实际 ${actualScale} / 10`}
+              {actualScale === null ? (
+                "尚未标记"
+              ) : (
+                <>
+                  实际 <SpringNumberTicker value={actualScale} suffix=" / 10" />
+                </>
+              )}
             </span>
             {actualScale === null ? (
               <button
@@ -289,11 +297,15 @@ export function MicroExperimentWorkshop({
               scaleGap !== null && scaleGap > 0 ? " is-relief" : ""
             }`}
           >
-            {scaleGap !== null && scaleGap > 0
-              ? `比预期轻 ${scaleGap} 分`
-              : actualScale !== null
-                ? `担心 ${worryScale} → 实际 ${actualScale}`
-                : `担心 ${worryScale} → 待体验`}
+            {scaleGap !== null && scaleGap > 0 ? (
+              <>
+                比预期轻 <SpringNumberTicker value={scaleGap} suffix=" 分" />
+              </>
+            ) : actualScale !== null ? (
+              `担心 ${worryScale} → 实际 ${actualScale}`
+            ) : (
+              `担心 ${worryScale} → 待体验`
+            )}
           </span>
         </div>
 
@@ -338,6 +350,25 @@ export function MicroExperimentWorkshop({
               {actualText.trim() || "试做完回来补写这一行，看看落差有多大"}
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* Matching Perfectionism Evidence Card Bridges */}
+      <div className="cp-ws-card-bridge">
+        <span className="cp-help">配套循证练习卡</span>
+        <div className="cp-row cp-row-tight">
+          <AppLink
+            className="cp-btn cp-btn-outline cp-btn-sm cp-ws-bridge-link"
+            to="/companion/training?card_id=pp_safe_micro_experiment"
+          >
+            挑一件绝对安全的小事做微瑕实验 →
+          </AppLink>
+          <AppLink
+            className="cp-btn cp-btn-ghost cp-btn-sm cp-ws-bridge-link"
+            to="/companion/training?card_id=pp_error_three_layers"
+          >
+            把育儿小失误拆成三层 →
+          </AppLink>
         </div>
       </div>
     </section>

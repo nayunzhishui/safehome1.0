@@ -1,5 +1,8 @@
-// Author: Antigravity | Date: 2026-12-04 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 import React, { useMemo, useRef, useState } from "react";
+import { AppLink } from "../../router";
+import { SpringNumberTicker } from "../SpringNumberTicker";
+import { InkVaporizeEffect } from "./InkVaporizeEffect";
 import { useGentleSpeech } from "./voiceSpeech";
 
 export interface RefereePresetOption {
@@ -84,6 +87,14 @@ export function RefereeMixerWorkshop({
   const [draggingCard, setDraggingCard] = useState(false);
   const [dragDelta, setDragDelta] = useState({ x: 0, y: 0 });
   const [dropHover, setDropHover] = useState(false);
+  const [vaporizeSeq, setVaporizeSeq] = useState(0);
+  const [vaporizeDir, setVaporizeDir] = useState<"right" | "up">("right");
+
+  const triggerExternalize = () => {
+    setExternalized(true);
+    setVaporizeDir("right");
+    setVaporizeSeq((seq) => seq + 1);
+  };
 
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const radioZoneRef = useRef<HTMLDivElement | null>(null);
@@ -128,7 +139,7 @@ export function RefereeMixerWorkshop({
   function handleCardPointerUp() {
     if (!draggingCard) return;
     if (dropHover || dragDelta.x > 72) {
-      setExternalized(true);
+      triggerExternalize();
     }
     setDraggingCard(false);
     setDragDelta({ x: 0, y: 0 });
@@ -265,12 +276,13 @@ export function RefereeMixerWorkshop({
         </div>
       </div>
 
-      {/* Step 2: Externalize into corner radio + volume fader */}
-      <div className="cp-referee-zones" aria-label="外化苛责声音区域">
+      {/* Step 2: Externalize into corner radio + Particle Vaporize Ink Dissolve */}
+      <div className="cp-referee-zones cp-referee-zones--stage" aria-label="外化苛责声音区域">
+        <InkVaporizeEffect triggerSeq={vaporizeSeq} direction={vaporizeDir} />
         <div className={`cp-referee-zone${!externalized ? " is-occupied" : ""}`}>
           <div className="cp-row-between">
             <strong className="cp-referee-zone-title">脑海里</strong>
-            <span className="cp-help">{externalized ? "已腾出空间" : "拖向右方"}</span>
+            <span className="cp-help">{externalized ? "已腾出空间" : "拖向右方或轻点化散"}</span>
           </div>
 
           {!externalized ? (
@@ -291,7 +303,7 @@ export function RefereeMixerWorkshop({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    setExternalized(true);
+                    triggerExternalize();
                   }
                 }}
               >
@@ -303,9 +315,9 @@ export function RefereeMixerWorkshop({
                 <button
                   type="button"
                   className="cp-btn cp-btn-outline cp-btn-sm"
-                  onClick={() => setExternalized(true)}
+                  onClick={triggerExternalize}
                 >
-                  放进收音机
+                  化散并放进收音机
                 </button>
               </div>
             </>
@@ -318,11 +330,11 @@ export function RefereeMixerWorkshop({
 
         <div
           ref={radioZoneRef}
-          className={`cp-referee-zone${dropHover ? " is-drop-ready" : ""}${externalized ? " is-occupied" : ""}`}
+          className={`cp-referee-zone${dropHover ? " is-drop-ready" : ""}${externalized ? " is-occupied" : ""}${externalized && volume <= 3 ? " is-softened" : ""}`}
         >
           <div className="cp-row-between">
             <strong className="cp-referee-zone-title is-accent">屋角收音机</strong>
-            <span className="cp-help">音量 {volume} / 10</span>
+            <span className="cp-help cp-tabular">音量 {volume} / 10</span>
           </div>
 
           {externalized ? (
@@ -338,15 +350,34 @@ export function RefereeMixerWorkshop({
               </blockquote>
               <div className="cp-row-between">
                 <span className="cp-help">
-                  {volume <= 3 ? "已退为轻声背景" : "拖动下方推子调小音量"}
+                  {volume <= 3 ? "已退为轻声背景音" : "拖动下方推子调小音量"}
                 </span>
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-ghost cp-btn-sm"
-                  onClick={() => setExternalized(false)}
-                >
-                  移回
-                </button>
+                <div className="cp-row cp-row-tight">
+                  {volume > 3 ? (
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-outline cp-btn-sm"
+                      onClick={() => {
+                        const prev = volume;
+                        onChangeVolume(3);
+                        if (!reply.trim() || reply.trim() === generateRefereeReply(prev)) {
+                          onChangeReply(generateRefereeReply(3));
+                        }
+                        setVaporizeDir("up");
+                        setVaporizeSeq((s) => s + 1);
+                      }}
+                    >
+                      调到 3 格背景音
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost cp-btn-sm"
+                    onClick={() => setExternalized(false)}
+                  >
+                    移回
+                  </button>
+                </div>
               </div>
             </>
           ) : (
@@ -363,7 +394,9 @@ export function RefereeMixerWorkshop({
           <label className="cp-label" htmlFor="referee-vol">
             音量推子（试着从高处慢慢调到 3 格附近）
           </label>
-          <span className="cp-referee-vol-readout">{volume} / 10</span>
+          <span className="cp-referee-vol-readout cp-tabular">
+            <SpringNumberTicker value={volume} suffix=" / 10" />
+          </span>
         </div>
         <input
           id="referee-vol"
@@ -375,19 +408,24 @@ export function RefereeMixerWorkshop({
           className="cp-range"
           onChange={(e) => {
             const next = Number(e.target.value);
+            const prev = volume;
             onChangeVolume(next);
             if (!externalized && next <= 6) {
-              setExternalized(true);
+              triggerExternalize();
+            } else if (prev > 3 && next <= 3) {
+              setVaporizeDir("up");
+              setVaporizeSeq((s) => s + 1);
             }
-            if (!reply.trim() || reply.trim() === generateRefereeReply(volume)) {
+            if (!reply.trim() || reply.trim() === generateRefereeReply(prev)) {
               onChangeReply(generateRefereeReply(next));
             }
           }}
         />
         <div className="cp-row-between cp-help">
           <span>0 静音</span>
-          <span className="cp-referee-vol-sweet">3 背景音</span>
-          <span>10 刺耳</span>
+          <span className="cp-referee-vol-sweet">3 轻柔背景音</span>
+          <span>5 减半</span>
+          <span>10 震耳刺耳</span>
         </div>
       </div>
 
@@ -424,6 +462,17 @@ export function RefereeMixerWorkshop({
             );
           })}
         </div>
+      </div>
+
+      {/* Matching Perfectionism Evidence Card Bridge */}
+      <div className="cp-ws-card-bridge">
+        <span className="cp-help">配套循证练习卡</span>
+        <AppLink
+          className="cp-btn cp-btn-outline cp-btn-sm cp-ws-bridge-link"
+          to="/companion/training?card_id=pp_inner_referee"
+        >
+          给耳边的「育儿裁判」拧低音量 →
+        </AppLink>
       </div>
     </section>
   );

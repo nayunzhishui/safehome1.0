@@ -246,7 +246,11 @@ function writeMeta(meta: CloudMeta, broadcast = true): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(metaKey(meta.owner_user_id), JSON.stringify(meta));
-    if (broadcast) {
+    if (
+      broadcast &&
+      typeof window.dispatchEvent === "function" &&
+      typeof CustomEvent === "function"
+    ) {
       window.dispatchEvent(new CustomEvent(SYNC_BROADCAST_EVENT, { detail: { owner_user_id: meta.owner_user_id } }));
     }
   } catch {
@@ -392,6 +396,7 @@ function parseExperimentRecords(raw: Array<Record<string, unknown> | string> | u
       continue;
     }
     if (!item || typeof item !== "object") continue;
+    if (item.id === "web-draft" || item.source === "web_draft") continue;
     const expId = String(item.exp_id || "custom");
     const preset = SAFE_EXPERIMENTS.find((e) => e.id === expId);
     const label = String(item.label || preset?.label || "低后果小实验").trim();
@@ -517,61 +522,94 @@ function slicesToWeights(slices: PieSlice[]): Record<string, number> {
 
 export function buildCloudState(local: WorkshopLocalState, base: PerfectionismCloudState | null): PerfectionismCloudState {
   const prev = sanitizeCloudState(base);
-  const valueWeights = slicesToWeights(local.nowSlices);
-  const desiredWeights = local.easeEdited ? slicesToWeights(local.easeSlices) : prev.desired_value_weights;
+  const nowSlices = Array.isArray(local.nowSlices) ? local.nowSlices : [];
+  const easeSlices = Array.isArray(local.easeSlices) ? local.easeSlices : [];
+  const pieSnapshots = Array.isArray(local.pieSnapshots) ? local.pieSnapshots : [];
+  const refereeRewrites = Array.isArray(local.refereeRewrites) ? local.refereeRewrites : [];
+  const experimentRecords = Array.isArray(local.experimentRecords) ? local.experimentRecords : [];
+  const coolDownNotes = Array.isArray(local.coolDownNotes) ? local.coolDownNotes : [];
+  const customSwaps = Array.isArray(local.customSwaps) ? local.customSwaps : [];
+  const tonightPhrases = Array.isArray(local.tonightPhrases) ? local.tonightPhrases : [];
+
+  const valueWeights = slicesToWeights(nowSlices);
+  const desiredWeights = local.easeEdited ? slicesToWeights(easeSlices) : prev.desired_value_weights;
 
   const judgeScales: Record<string, number> = {
     ...prev.judge_scales,
-    volume: clamp(local.refereeVolume, 0, 10),
-    worry_before: clamp(local.worryScale, 0, 10),
-    cooling_temp: clamp(local.upTemp, 0, 10),
+    volume: clamp(local.refereeVolume ?? 4, 0, 10),
+    worry_before: clamp(local.worryScale ?? 7, 0, 10),
+    cooling_temp: clamp(local.upTemp ?? prev.judge_scales?.cooling_temp ?? 6, 0, 10),
   };
-  if (local.actualScale !== null) {
+  if (local.actualScale !== null && local.actualScale !== undefined) {
     judgeScales.worry_after = clamp(local.actualScale, 0, 10);
   } else {
     delete judgeScales.worry_after;
   }
 
-  const normalizedPhrases = local.tonightPhrases
+  const normalizedPhrases = tonightPhrases
     .map((p) => normalizePhraseText(p))
     .filter(Boolean)
     .slice(0, PHRASE_LIST_LIMIT);
 
   const keptRepairObjects = (prev.repair_records || []).filter((item) => typeof item !== "string");
-  const coolRepairSummaries = local.coolDownNotes.slice(0, 10).map((note) => ({
+  const coolRepairSummaries = coolDownNotes.slice(0, 10).map((note) => ({
     id: note.id,
     source: "web_cooling",
     temp: note.temp,
-    self_kind: note.self_kind.slice(0, 120),
+    self_kind: String(note.self_kind || "").slice(0, 120),
     savedAt: note.savedAt,
   }));
+
+  const serializedExperiments: Array<Record<string, unknown>> = experimentRecords
+    .filter((rec) => rec && rec.id !== "web-draft")
+    .slice(0, WORKSHOP_LIST_LIMIT - 1)
+    .map((rec) => ({
+      id: rec.id,
+      source: rec.source || "web",
+      exp_id: rec.exp_id,
+      label: String(rec.label || "").slice(0, 60),
+      worry: String(rec.worry || "").slice(0, 120),
+      actual: String(rec.actual || "").slice(0, 120),
+      worry_scale: clamp(rec.worry_scale, 0, 10),
+      actual_scale: rec.actual_scale === null ? null : clamp(rec.actual_scale, 0, 10),
+      note: String(rec.note || "").slice(0, 120),
+      savedAt: rec.savedAt,
+    }));
+
+  const cleanActualDraft = String(local.actualText || "").trim();
+  const cleanWorryDraft = String(local.worryText || "").trim();
+  const presetDefaultWorry =
+    SAFE_EXPERIMENTS.find((item) => item.id === local.expId)?.defaultWorry || "";
+  if (cleanActualDraft || (cleanWorryDraft && cleanWorryDraft !== presetDefaultWorry)) {
+    serializedExperiments.unshift({
+      id: "web-draft",
+      source: "web_draft",
+      exp_id: String(local.expId || "custom"),
+      worry: cleanWorryDraft.slice(0, 120),
+      actual: cleanActualDraft.slice(0, 120),
+      worry_scale: clamp(local.worryScale ?? 7, 0, 10),
+      actual_scale:
+        local.actualScale === null || local.actualScale === undefined
+          ? null
+          : clamp(local.actualScale, 0, 10),
+    });
+  }
 
   const next: PerfectionismCloudState = {
     ...prev,
     value_weights: valueWeights,
     judge_scales: judgeScales,
-    imperfection_list: local.experimentRecords.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
-      id: rec.id,
-      source: rec.source || "web",
-      exp_id: rec.exp_id,
-      label: rec.label.slice(0, 60),
-      worry: rec.worry.slice(0, 120),
-      actual: rec.actual.slice(0, 120),
-      worry_scale: clamp(rec.worry_scale, 0, 10),
-      actual_scale: rec.actual_scale === null ? null : clamp(rec.actual_scale, 0, 10),
-      note: (rec.note || "").slice(0, 120),
-      savedAt: rec.savedAt,
-    })),
+    imperfection_list: serializedExperiments.slice(0, WORKSHOP_LIST_LIMIT),
     repair_records: mergeList<Record<string, unknown> | string>(coolRepairSummaries, keptRepairObjects, WORKSHOP_LIST_LIMIT),
     self_check_grid: { ...prev.self_check_grid },
-    pie_snapshots: local.pieSnapshots.slice(0, WORKSHOP_LIST_LIMIT).map((snap) => ({
+    pie_snapshots: pieSnapshots.slice(0, WORKSHOP_LIST_LIMIT).map((snap) => ({
       id: snap.id,
       savedAt: snap.savedAt,
       modeLabel: snap.modeLabel,
-      summary: snap.summary.slice(0, 160),
-      note: snap.note.slice(0, 140),
+      summary: String(snap.summary || "").slice(0, 160),
+      note: String(snap.note || "").slice(0, 140),
     })),
-    custom_swaps: local.customSwaps.slice(0, WORKSHOP_LIST_LIMIT).map((swap) => ({
+    custom_swaps: customSwaps.slice(0, WORKSHOP_LIST_LIMIT).map((swap) => ({
       id: swap.id,
       scene: normalizePhraseSceneLabel(swap.scene),
       raw_phrase: normalizePhraseText(swap.raw_phrase).slice(0, 120),
@@ -579,23 +617,23 @@ export function buildCloudState(local: WorkshopLocalState, base: PerfectionismCl
       better_phrase: normalizePhraseText(swap.better_phrase).slice(0, 160),
     })),
     tonight_phrases: normalizedPhrases,
-    referee_rewrites: local.refereeRewrites.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
+    referee_rewrites: refereeRewrites.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
       id: rec.id,
-      quote: rec.quote.slice(0, 120),
+      quote: String(rec.quote || "").slice(0, 120),
       volume: clamp(rec.volume, 0, 10),
-      reply: rec.reply.slice(0, 160),
-      note: (rec.note || "").slice(0, 120),
+      reply: String(rec.reply || "").slice(0, 160),
+      note: String(rec.note || "").slice(0, 120),
       savedAt: rec.savedAt,
     })),
-    cool_down_notes: local.coolDownNotes.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
+    cool_down_notes: coolDownNotes.slice(0, WORKSHOP_LIST_LIMIT).map((rec) => ({
       id: rec.id,
       temp: clamp(rec.temp, 0, 10),
-      body_parts: rec.body_parts.slice(0, 8),
-      friend_text: rec.friend_text.slice(0, 140),
-      self_notice: rec.self_notice.slice(0, 140),
-      self_common: rec.self_common.slice(0, 140),
-      self_kind: rec.self_kind.slice(0, 160),
-      note: (rec.note || "").slice(0, 120),
+      body_parts: (Array.isArray(rec.body_parts) ? rec.body_parts : []).slice(0, 8),
+      friend_text: String(rec.friend_text || "").slice(0, 140),
+      self_notice: String(rec.self_notice || "").slice(0, 140),
+      self_common: String(rec.self_common || "").slice(0, 140),
+      self_kind: String(rec.self_kind || "").slice(0, 160),
+      note: String(rec.note || "").slice(0, 120),
       savedAt: rec.savedAt,
     })),
   };
@@ -627,6 +665,21 @@ export function patchFromCloud(state: PerfectionismCloudState, currentSlices: Pi
     patch.pieSnapshots = parsePieSnapshots(clean.pie_snapshots);
   }
   if (clean.imperfection_list.length > 0) {
+    const draftItem = clean.imperfection_list.find(
+      (item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === "object" && (item.id === "web-draft" || item.source === "web_draft")),
+    );
+    if (draftItem) {
+      if (typeof draftItem.exp_id === "string" && draftItem.exp_id.trim()) {
+        patch.expId = draftItem.exp_id.trim();
+      }
+      if (typeof draftItem.worry === "string") {
+        patch.worryText = draftItem.worry;
+      }
+      if (typeof draftItem.actual === "string") {
+        patch.actualText = draftItem.actual;
+      }
+    }
     patch.experimentRecords = parseExperimentRecords(clean.imperfection_list);
   }
   if (clean.referee_rewrites !== undefined) {
@@ -776,18 +829,21 @@ export function usePerfectionismCloudSync(
   }, [userId, revision]);
 
   const fingerprint = JSON.stringify([
-    local.nowSlices.map((s) => [s.label, s.pct]),
-    local.easeEdited ? local.easeSlices.map((s) => [s.label, s.pct]) : null,
-    local.pieSnapshots,
-    local.refereeVolume,
-    local.refereeRewrites,
-    local.worryScale,
-    local.actualScale,
-    local.experimentRecords,
-    local.upTemp,
-    local.coolDownNotes,
-    local.customSwaps,
-    local.tonightPhrases,
+    (Array.isArray(local.nowSlices) ? local.nowSlices : []).map((s) => [s.label, s.pct]),
+    local.easeEdited && Array.isArray(local.easeSlices) ? local.easeSlices.map((s) => [s.label, s.pct]) : null,
+    local.pieSnapshots || [],
+    local.refereeVolume ?? 4,
+    local.refereeRewrites || [],
+    local.worryScale ?? 7,
+    local.actualScale ?? null,
+    local.expId || "",
+    local.worryText || "",
+    local.actualText || "",
+    local.experimentRecords || [],
+    local.upTemp ?? 6,
+    local.coolDownNotes || [],
+    local.customSwaps || [],
+    local.tonightPhrases || [],
   ]);
 
   useEffect(() => {

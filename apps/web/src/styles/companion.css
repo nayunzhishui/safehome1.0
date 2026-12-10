@@ -2880,6 +2880,25 @@ h2.cp-card-title {
   letter-spacing: 0.06em;
 }
 
+.cp-breath-orb--compact {
+  width: 152px;
+  height: 152px;
+  margin: 0;
+}
+
+.cp-breath-orb--compact .cp-breath-orb-canvas {
+  width: 152px;
+  height: 152px;
+}
+
+.cp-breath-orb--compact .cp-breath-orb-label {
+  font-size: 16px;
+}
+
+.cp-breath-orb--compact .cp-breath-orb-cue {
+  font-size: 11.5px;
+}
+
 /* Phrase Swap Flip Card */
 
 /* Hand-Journal Letter Feedback (手账信笺体, ZERO nested grey-green card soup, ZERO vertical accent rails) */
@@ -14153,13 +14172,352 @@ h2.cp-card-title {
   font-variant-numeric: tabular-nums;
 }
 
-/* Slim single-row workshop switcher + inline right sync badge */
+/* Slim single-row workshop switcher + inline right sync badge + state routing hint (Stage 13 W13-04) */
+.cp-topic-header-wrap {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .cp-topic-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
   flex-wrap: wrap;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cp-topic-routing-hint {
+  margin: 0;
+  font-size: var(--cp-text-kicker);
+  line-height: 1.5;
+  color: var(--cp-muted);
+}
+
+.cp-workshop-tab-cue {
+  display: none;
+  font-size: 11.5px;
+  font-weight: var(--cp-fw-medium);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cp-surface);
+  color: var(--cp-primary);
+  border: 1px solid var(--cp-teal-line);
+}
+
+.cp-workshop-tab.is-active .cp-workshop-tab-cue {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Value Pie centered SpringNumberTicker & inline-style cleanup */
+.cp-pie-canvas-box {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  margin: 0 auto;
+}
+
+.cp-pie-canvas-box .cp-pie-svg {
+  width: 224px;
+  height: 224px;
+  display: block;
+}
+
+.cp-pie-center-readout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.cp-pie-center-pct {
+  font-size: 18px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+  line-height: 1.15;
+}
+
+.cp-pie-center-label {
+  font-size: 11.5px;
+  color: var(--cp-muted);
+  line-height: 1.2;
+}
+
+.cp-pie-slice-g {
+  cursor: grab;
+}
+
+.cp-pie-slice-g.is-merge {
+  cursor: pointer;
+}
+
+.cp-svg-no-pointer {
+  pointer-events: none;
+}
+
+.cp-pie-row-main {
+  gap: 8px;
+}
+
+.cp-pie-row-label {
+  font-size: var(--cp-text-body);
+  font-weight: var(--cp-fw-medium);
+}
+
+.cp-pie-row-pct {
+  font-size: var(--cp-text-meta);
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.cp-pie-inline-input {
+  max-width: 260px;
+}
+
+/* Referee Ink Vaporize Stage & Softened Radio Glow */
+.cp-referee-zones--stage {
+  position: relative;
+}
+
+.cp-ink-vaporize-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.cp-referee-zone.is-softened {
+  background: linear-gradient(180deg, var(--cp-mist) 0%, var(--cp-surface) 100%);
+  border-color: var(--cp-teal-line);
+}
+
+/* Phrase Flip Hand-Journal Clay / Celadon Faces & Collapsible Composer */
+.cp-flip-face--phrase-front {
+  background: linear-gradient(160deg, var(--cp-surface) 0%, var(--cp-warm-bg) 100%);
+  border-color: var(--cp-warm-line);
+}
+
+.cp-flip-face--phrase-back {
+  background: linear-gradient(160deg, var(--cp-surface) 0%, var(--cp-mist) 100%);
+  border-color: var(--cp-teal-line);
+}
+
+.cp-phrase-face-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: var(--cp-fw-semibold);
+  white-space: nowrap;
+}
+
+.cp-phrase-face-pill.is-clay {
+  background: var(--cp-danger-soft);
+  color: var(--cp-danger-ink);
+}
+
+.cp-phrase-face-pill.is-celadon {
+  background: var(--cp-teal-soft);
+  color: var(--cp-primary-deep);
+}
+
+.cp-phrase-composer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px dashed var(--cp-teal-line);
+  background: var(--cp-paper);
+  color: var(--cp-primary);
+  font: inherit;
+  font-size: var(--cp-text-meta);
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.cp-phrase-composer-toggle:hover {
+  background: var(--cp-mist);
+  border-style: solid;
+}
+
+.cp-phrase-composer-body {
+  padding-top: 10px;
+}
+
+/* Matching Perfectionism Evidence Card Bridge */
+.cp-ws-card-bridge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-ws-bridge-link {
+  white-space: normal;
+  text-align: left;
+  height: auto;
+  padding: 8px 14px;
+  line-height: 1.4;
+}
+
+/* Right Sticky Inspector: Ink Brush, Pure-CSS Release Particles, Empty Glyph & Quad Extension Strip */
+.cp-topic-aside-host {
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .cp-topic-aside-host {
+    position: relative;
+  }
+}
+
+.cp-topic-aside-title-wrap {
+  display: inline-grid;
+  gap: 2px;
+}
+
+.cp-topic-brush-line {
+  width: 92px;
+  height: 8px;
+  color: var(--cp-primary);
+  opacity: 0.44;
+  display: block;
+}
+
+.cp-topic-empty-glyph {
+  color: var(--cp-primary);
+  opacity: 0.86;
+  display: block;
+}
+
+.cp-topic-release-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+
+@keyframes cpTopicReleaseRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  28% {
+    opacity: 0.85;
+    transform: translate3d(var(--dx, 0px), -22px, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 0px), -68px, 0) scale(0.35);
+  }
+}
+
+.cp-topic-release-dot {
+  position: absolute;
+  bottom: 42%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cp-primary);
+  animation: cpTopicReleaseRise 1.12s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cp-topic-release-dot.d1 { left: 16%; --dx: -12px; animation-delay: 0s; background: var(--cp-warm-ink); }
+.cp-topic-release-dot.d2 { left: 26%; --dx: 8px; animation-delay: 0.06s; }
+.cp-topic-release-dot.d3 { left: 38%; --dx: -6px; animation-delay: 0.12s; background: var(--cp-warm-ink); }
+.cp-topic-release-dot.d4 { left: 50%; --dx: 14px; animation-delay: 0.04s; }
+.cp-topic-release-dot.d5 { left: 60%; --dx: -10px; animation-delay: 0.16s; background: var(--cp-warm-ink); }
+.cp-topic-release-dot.d6 { left: 72%; --dx: 9px; animation-delay: 0.09s; }
+.cp-topic-release-dot.d7 { left: 82%; --dx: -8px; animation-delay: 0.18s; background: var(--cp-warm-ink); }
+.cp-topic-release-dot.d8 { left: 44%; --dx: 5px; animation-delay: 0.22s; }
+
+.cp-topic-assess-list--quad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
+}
+
+.cp-topic-assess-tag {
+  display: inline-block;
+  width: fit-content;
+  margin-bottom: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cp-mist);
+  color: var(--cp-primary);
+  font-size: 11.5px;
+  font-weight: var(--cp-fw-medium);
+}
+
+@media (max-width: 960px) {
+  .cp-topic-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .cp-workshop-switcher {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .cp-workshop-switcher::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cp-workshop-tab {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    white-space: nowrap;
+    padding: 8px 14px;
+  }
+
+  .cp-workshop-tab-cue,
+  .cp-workshop-tab.is-active .cp-workshop-tab-cue {
+    display: none;
+  }
+
+  .cp-topic-sync-badge {
+    align-self: flex-start;
+    min-height: 30px;
+    padding: 2px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .cp-topic-assess-list--quad {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .cp-topic-sync-badge {
@@ -16055,7 +16413,8 @@ h2.cp-card-title {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-reading-ribbon {
+  .cp-reading-ribbon,
+  .cp-topic-release-burst {
     display: none;
   }
 

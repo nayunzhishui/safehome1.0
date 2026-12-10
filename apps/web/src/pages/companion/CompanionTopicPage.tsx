@@ -1,4 +1,4 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getAuthSessionRevision, getToken, getUser, subscribeAuthSession } from "../../services/authState";
 import { CompanionShell } from "../../components/CompanionShell";
@@ -145,6 +145,77 @@ const SYNC_STATUS_SHORT: Record<CloudSyncStatus, string> = {
   offline: "暂存本机",
 };
 
+const WORKSHOP_TONE_TAG: Record<WorkshopKey, string> = {
+  pie: "平稳复盘",
+  referee: "自责发紧",
+  experiment: "松动高标准",
+  up: "先给身体降温",
+  phrases: "换句顺口话",
+};
+
+function safeNormalizePhraseText(raw?: unknown): string {
+  if (typeof normalizePhraseText === "function") {
+    return normalizePhraseText(raw);
+  }
+  return String(raw || "")
+    .trim()
+    .replace(/^[“"「『]+|[”"」』]+$/g, "")
+    .trim();
+}
+
+function safeNormalizePhraseScene(raw?: string | null): string {
+  if (typeof normalizeUnifiedPhraseScene === "function") {
+    return normalizeUnifiedPhraseScene(raw);
+  }
+  return String(raw || "").trim() || "亲子沟通";
+}
+
+function EmptyHistoryGlyph({ workshop }: { workshop: WorkshopKey }) {
+  if (workshop === "pie") {
+    return (
+      <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <circle cx="18" cy="18" r="13" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.5 2.5" />
+        <path d="M18 18V5A13 13 0 0 1 30.2 22.5L18 18Z" fill="var(--cp-teal-soft)" stroke="currentColor" strokeWidth="1.4" />
+        <circle cx="18" cy="18" r="4.5" fill="var(--cp-surface)" stroke="currentColor" strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (workshop === "referee") {
+    return (
+      <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect x="6" y="10" width="24" height="17" rx="4" fill="var(--cp-mist)" stroke="currentColor" strokeWidth="1.4" />
+        <circle cx="13.5" cy="18.5" r="3.5" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M21 15.5H26M21 18.5H26M21 21.5H24.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (workshop === "experiment") {
+    return (
+      <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="M7 13H29" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M7 23H21" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        <circle cx="25" cy="13" r="3" fill="var(--cp-warm-soft)" stroke="currentColor" strokeWidth="1.3" />
+        <circle cx="14" cy="23" r="3" fill="var(--cp-teal-soft)" stroke="currentColor" strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (workshop === "up") {
+    return (
+      <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <circle cx="18" cy="18" r="12" fill="var(--cp-mist)" stroke="currentColor" strokeWidth="1.3" strokeDasharray="3 3" />
+        <circle cx="18" cy="18" r="6.5" fill="var(--cp-surface)" stroke="currentColor" strokeWidth="1.4" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect x="6" y="9" width="16" height="19" rx="3" fill="var(--cp-warm-bg)" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="14" y="8" width="16" height="19" rx="3" fill="var(--cp-mist)" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M18 15H26M18 19H24" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function scopedStorageKey(key: string, ownerUserId: string): string {
   return key + (ownerUserId ? ":user:" + encodeURIComponent(ownerUserId) : ":guest");
 }
@@ -184,13 +255,13 @@ function loadLegacyCustomSwaps(): PhraseSwapItem[] {
       .filter((item) => item && typeof item.raw_phrase === "string" && typeof item.better_phrase === "string")
       .map((item, idx) => ({
         id: String(item.id || `custom-legacy-${idx}`),
-        scene: normalizeUnifiedPhraseScene(item.scene),
-        raw_phrase: normalizePhraseText(item.raw_phrase),
+        scene: safeNormalizePhraseScene(item.scene),
+        raw_phrase: safeNormalizePhraseText(item.raw_phrase),
         child_reaction:
           typeof item.child_reaction === "string" && item.child_reaction.trim()
             ? item.child_reaction.trim()
             : "你为自己定制的气话换法翻卡，可随时翻面回看或收藏。",
-        better_phrase: normalizePhraseText(item.better_phrase),
+        better_phrase: safeNormalizePhraseText(item.better_phrase),
       }))
       .slice(0, 30);
   } catch {
@@ -322,6 +393,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   const [feedbackResult, setFeedbackResult] = useState<WritingFeedbackResponse | null>(null);
   const [feedbackSavedAt, setFeedbackSavedAt] = useState("");
   const [qualityGateActive, setQualityGateActive] = useState(false);
+  const [releasePulseSeq, setReleasePulseSeq] = useState(0);
   const [copiedKey, setCopiedKey] = useState("");
   const copyTimerRef = useRef<number | null>(null);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -364,7 +436,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         setCustomSwaps(
           patch.customSwaps.map((item) => ({
             ...item,
-            scene: normalizeUnifiedPhraseScene(item.scene),
+            scene: safeNormalizePhraseScene(item.scene),
           })),
         );
       }
@@ -478,10 +550,12 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     if (next === "pie") params.delete("workshop");
     else params.set("workshop", next);
     const search = params.toString();
-    navigate(`${location.pathname}${search ? `?${search}` : ""}${location.hash}`, {
-      replace: true,
-      preserveScroll: true,
-    });
+    if (typeof navigate === "function") {
+      navigate(`${location.pathname || "/companion/topic"}${search ? `?${search}` : ""}${location.hash || ""}`, {
+        replace: true,
+        preserveScroll: true,
+      });
+    }
   }
 
   function handleWorkshopKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, key: WorkshopKey) {
@@ -534,9 +608,9 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   function handleAddCustomSwap(item: PhraseSwapItem) {
     const normalized: PhraseSwapItem = {
       ...item,
-      scene: normalizeUnifiedPhraseScene(item.scene),
-      raw_phrase: normalizePhraseText(item.raw_phrase),
-      better_phrase: normalizePhraseText(item.better_phrase),
+      scene: safeNormalizePhraseScene(item.scene),
+      raw_phrase: safeNormalizePhraseText(item.raw_phrase),
+      better_phrase: safeNormalizePhraseText(item.better_phrase),
     };
     setCustomSwaps((prev) => [normalized, ...prev.filter((s) => s.id !== normalized.id)].slice(0, 30));
   }
@@ -546,19 +620,19 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   }
 
   function saveTonightPhrase(phrase: string) {
-    const clean = normalizePhraseText(phrase);
+    const clean = safeNormalizePhraseText(phrase);
     if (!clean) return;
-    const exists = tonightPhrases.some((p) => normalizePhraseText(p) === clean);
+    const exists = tonightPhrases.some((p) => safeNormalizePhraseText(p) === clean);
     const next = exists
-      ? tonightPhrases.filter((p) => normalizePhraseText(p) !== clean)
+      ? tonightPhrases.filter((p) => safeNormalizePhraseText(p) !== clean)
       : [clean, ...tonightPhrases].slice(0, 30);
     setTonightPhrases(next);
     saveJsonStorage(TONIGHT_PHRASE_KEY, next, ownerUserId);
   }
 
   function removeTonightPhrase(phrase: string) {
-    const clean = normalizePhraseText(phrase);
-    const next = tonightPhrases.filter((p) => normalizePhraseText(p) !== clean);
+    const clean = safeNormalizePhraseText(phrase);
+    const next = tonightPhrases.filter((p) => safeNormalizePhraseText(p) !== clean);
     setTonightPhrases(next);
     saveJsonStorage(TONIGHT_PHRASE_KEY, next, ownerUserId);
   }
@@ -687,6 +761,9 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       const savedAt = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
       setFeedbackResult(res);
       setFeedbackSavedAt(savedAt);
+      if (!res.crisis_intercept && !(submittedWorkshop === "up" && upTemp >= 8)) {
+        setReleasePulseSeq((seq) => seq + 1);
+      }
       setQualityGateActive(
         !forceBypassQuality &&
           !res.crisis_intercept &&
@@ -792,39 +869,45 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
 
   return (
     <CompanionShell title="松动完美工坊">
-      {/* Slim Single-Row Header: 5 Workshop Tabs + Right Sync Status Badge */}
-      <div className="cp-topic-bar">
-        <div className="cp-workshop-switcher" role="tablist" aria-label="切换松动完美交互工坊">
-          {WORKSHOP_KEYS.map((key) => {
-            const meta = WORKSHOP_META[key];
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                id={`cp-ws-tab-${key}`}
-                aria-controls="cp-ws-tabpanel"
-                aria-selected={activeWorkshop === key}
-                tabIndex={activeWorkshop === key ? 0 : -1}
-                className={`cp-workshop-tab${activeWorkshop === key ? " is-active" : ""}`}
-                onClick={() => switchWorkshop(key)}
-                onKeyDown={(event) => handleWorkshopKeyDown(event, key)}
-              >
-                <span>{meta.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Slim Single-Row Scrollable Workshop Bar + State Routing Hint */}
+      <div className="cp-topic-header-wrap">
+        <div className="cp-topic-bar">
+          <div className="cp-workshop-switcher" role="tablist" aria-label="切换松动完美交互工坊">
+            {WORKSHOP_KEYS.map((key) => {
+              const meta = WORKSHOP_META[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  id={`cp-ws-tab-${key}`}
+                  aria-controls="cp-ws-tabpanel"
+                  aria-selected={activeWorkshop === key}
+                  tabIndex={activeWorkshop === key ? 0 : -1}
+                  className={`cp-workshop-tab${activeWorkshop === key ? " is-active" : ""}`}
+                  onClick={() => switchWorkshop(key)}
+                  onKeyDown={(event) => handleWorkshopKeyDown(event, key)}
+                >
+                  <span>{meta.label}</span>
+                  <span className="cp-workshop-tab-cue">{WORKSHOP_TONE_TAG[key]}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        <div className={`cp-topic-sync-badge is-${syncStatus}`} role="status" aria-live="polite">
-          <span className="cp-topic-sync-dot" aria-hidden="true" />
-          <span>{SYNC_STATUS_SHORT[syncStatus]}</span>
-          {syncStatus === "guest" ? (
-            <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-topic-sync-login">
-              去登录
-            </AppLink>
-          ) : null}
+          <div className={`cp-topic-sync-badge is-${syncStatus}`} role="status" aria-live="polite">
+            <span className="cp-topic-sync-dot" aria-hidden="true" />
+            <span>{SYNC_STATUS_SHORT[syncStatus]}</span>
+            {syncStatus === "guest" ? (
+              <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-topic-sync-login">
+                去登录
+              </AppLink>
+            ) : null}
+          </div>
         </div>
+        <p className="cp-topic-routing-hint">
+          此刻发紧先选「先降温」或「调音台」，平稳时再试「饼图」「微瑕实验」与「气话翻卡」
+        </p>
       </div>
 
       {/* Dual-Pane Workspace */}
@@ -921,9 +1004,40 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         </div>
 
         {/* RIGHT PANE: Sticky Inspector Panel (Write + Instant Feedback + Tonight Phrases + Recent 5 History) */}
-        <aside className="cp-card cp-stack cp-topic-aside-sticky" aria-label="记下此刻与记录回看">
+        <aside className="cp-card cp-stack cp-topic-aside-sticky cp-topic-aside-host" aria-label="记下此刻与记录回看">
+          {allowEmptySpotArt && releasePulseSeq > 0 ? (
+            <div key={releasePulseSeq} className="cp-topic-release-burst" aria-hidden="true">
+              <span className="cp-topic-release-dot d1" />
+              <span className="cp-topic-release-dot d2" />
+              <span className="cp-topic-release-dot d3" />
+              <span className="cp-topic-release-dot d4" />
+              <span className="cp-topic-release-dot d5" />
+              <span className="cp-topic-release-dot d6" />
+              <span className="cp-topic-release-dot d7" />
+              <span className="cp-topic-release-dot d8" />
+            </div>
+          ) : null}
+
           <div className="cp-topic-aside-head">
-            <h3 className="cp-card-title">记下此刻</h3>
+            <div className="cp-topic-aside-title-wrap">
+              <h3 className="cp-card-title">记下此刻</h3>
+              {allowEmptySpotArt ? (
+                <svg
+                  className="cp-topic-brush-line"
+                  viewBox="0 0 140 10"
+                  fill="none"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 6.5 C34 2.8, 86 2.6, 136 5.6"
+                    stroke="currentColor"
+                    strokeWidth="3.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              ) : null}
+            </div>
             <div className="cp-topic-live-sync cp-tabular" aria-live="polite">
               {activeWorkshop === "pie" && (
                 <span>
@@ -1085,7 +1199,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 <div className="cp-topic-tonight-list">
                   {tonightPhrases.slice(0, 8).map((phrase, idx) => {
                     const key = `tonight-${idx}-${phrase.slice(0, 12)}`;
-                    const clean = normalizePhraseText(phrase);
+                    const clean = safeNormalizePhraseText(phrase);
                     return (
                       <div key={`${idx}-${clean}`} className="cp-topic-tonight-item">
                         <p className="cp-topic-tonight-text">“{clean}”</p>
@@ -1125,11 +1239,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
 
             {activeHistoryCount === 0 ? (
               <div className="cp-topic-history-empty">
-                {allowEmptySpotArt ? (
-                  <figure className="cp-topic-history-art" aria-hidden="true">
-                    <img src="/media/home/card-workshop.jpg" alt="" loading="lazy" />
-                  </figure>
-                ) : null}
+                {allowEmptySpotArt ? <EmptyHistoryGlyph workshop={activeWorkshop} /> : null}
                 <p className="cp-help">{activeMeta.emptyHistoryCopy}</p>
               </div>
             ) : (
@@ -1229,12 +1339,12 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 {activeWorkshop === "phrases" &&
                   customSwaps.slice(0, 5).map((swap) => {
                     const key = `hist-swap-${swap.id}`;
-                    const cleanBetter = normalizePhraseText(swap.better_phrase);
+                    const cleanBetter = safeNormalizePhraseText(swap.better_phrase);
                     return (
                       <div key={swap.id} className="cp-topic-history-item">
                         <div className="cp-row-between">
                           <strong className="cp-topic-snapshot-title">
-                            {normalizeUnifiedPhraseScene(swap.scene)}
+                            {safeNormalizePhraseScene(swap.scene)}
                           </strong>
                           <button
                             type="button"
@@ -1245,7 +1355,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                           </button>
                         </div>
                         <p className="cp-help cp-topic-snapshot-summary">
-                          原话：{normalizePhraseText(swap.raw_phrase)}
+                          原话：{safeNormalizePhraseText(swap.raw_phrase)}
                         </p>
                         <p className="cp-topic-snapshot-note">重说：{cleanBetter}</p>
                       </div>
@@ -1257,25 +1367,51 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         </aside>
       </div>
 
-      {/* 底部无框编辑部延伸自评目录 */}
-      <section className="cp-topic-assess-strip" aria-label="相关支持性自评">
+      {/* 底部无框编辑部延伸科普动画与自评目录 */}
+      <section className="cp-topic-assess-strip" aria-label="延伸科普动画与支持性自评">
         <div className="cp-topic-assess-head">
-          <h2>延伸自评</h2>
-          <AppLink className="cp-text-link" to="/assessment">
-            全部 33 份量表
-          </AppLink>
+          <h2>延伸科普动画与自评</h2>
+          <div className="cp-row cp-row-tight">
+            <AppLink className="cp-text-link" to="/companion/training">
+              84 张练习卡
+            </AppLink>
+            <AppLink className="cp-text-link" to="/companion/courses?explainer=SA-10">
+              24 支科普动画
+            </AppLink>
+            <AppLink className="cp-text-link" to="/assessment">
+              全部 33 份量表
+            </AppLink>
+          </div>
         </div>
-        <div className="cp-topic-assess-list">
+        <div className="cp-topic-assess-list cp-topic-assess-list--quad">
+          <AppLink to="/companion/courses?explainer=SA-10" className="cp-topic-assess-row">
+            <div>
+              <span className="cp-topic-assess-tag">75 秒科普动画</span>
+              <strong>完美主义高标准与不一致感</strong>
+              <span>看清「追求用心」与「总觉得差一点」之间的消耗落差</span>
+            </div>
+            <span className="cp-topic-assess-go" aria-hidden="true">看动画 →</span>
+          </AppLink>
+          <AppLink to="/companion/courses?explainer=T-03" className="cp-topic-assess-row">
+            <div>
+              <span className="cp-topic-assess-tag">95 秒书写示范</span>
+              <strong>自我关怀双步书写示范</strong>
+              <span>跟着示范走一遍从安慰好朋友到稳稳留给自己</span>
+            </div>
+            <span className="cp-topic-assess-go" aria-hidden="true">看示范 →</span>
+          </AppLink>
           <AppLink to="/assessment/play/parental_burnout_pba" className="cp-topic-assess-row">
             <div>
-              <strong>父母养育倦怠自评</strong>
+              <span className="cp-topic-assess-tag">支持性自评</span>
+              <strong>父母养育倦怠自评（PBA）</strong>
               <span>23 题，约 5 分钟，观察长期带娃后的消耗与疏离感</span>
             </div>
             <span className="cp-topic-assess-go" aria-hidden="true">去自评 →</span>
           </AppLink>
           <AppLink to="/assessment/play/self_compassion_scs_cn" className="cp-topic-assess-row">
             <div>
-              <strong>自我关怀自评</strong>
+              <span className="cp-topic-assess-tag">支持性自评</span>
+              <strong>自我关怀自评（SCS）</strong>
               <span>26 题，约 5 分钟，留意出错或发火后你习惯怎样对自己说话</span>
             </div>
             <span className="cp-topic-assess-go" aria-hidden="true">去自评 →</span>

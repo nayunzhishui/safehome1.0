@@ -1,6 +1,24 @@
-// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AppLink } from "../../router";
+import { BreathingCeladonOrb, type BreathOrbStage } from "../BreathingCeladonOrb";
 import { triggerQuickCardModal } from "../CompanionShell";
+import { SpringNumberTicker } from "../SpringNumberTicker";
+
+export const COMMON_HUMANITY_PRESETS = [
+  {
+    label: "带娃耗竭",
+    text: "很多正在带娃的家长，累到傍晚也会绷不住。",
+  },
+  {
+    label: "两头承压",
+    text: "工作和家务两头压过来时，换作谁都会有电量见底的时候。",
+  },
+  {
+    label: "盯作业急火",
+    text: "辅导作业时突然心慌发火，是很多家长都会卡住的共同时刻。",
+  },
+] as const;
 
 export const FRIEND_PRESET_OPTIONS = [
   {
@@ -39,6 +57,13 @@ export function flipFriendSentenceToSelf(raw: string): string {
   if (!text) return "我今天已经撑了很久了，刚才绷紧一下不代表我不够用心，先给自己缓一口气。";
   return text
     .replace(/换作谁/g, "很多正在带娃的家长遇到这样")
+    .replace(/你别再/g, "我不用再")
+    .replace(/你别/g, "我不用")
+    .replace(/你不要/g, "我不用")
+    .replace(/你先别/g, "我先不用")
+    .replace(/你完全可以/g, "我完全允许自己")
+    .replace(/你可以/g, "我允许自己")
+    .replace(/你已经/g, "我已经")
     .replace(/你/g, "我")
     .replace(/她|他/g, "我自己");
 }
@@ -113,6 +138,13 @@ export function CoolingCompassionWorkshop({
     if (breathRunning && breathLeft === 0) setBreathRunning(false);
   }, [breathRunning, breathLeft]);
 
+  // Safety lock: when heat >= 8, pause 30s breathing so only the calm 1-minute grounding timer runs
+  useEffect(() => {
+    if (upTemp >= 8 && breathRunning) {
+      setBreathRunning(false);
+    }
+  }, [upTemp, breathRunning]);
+
   useEffect(() => {
     if (!groundRunning) {
       if (groundTimerRef.current !== null) {
@@ -136,19 +168,34 @@ export function CoolingCompassionWorkshop({
     if (groundRunning && groundLeft === 0) setGroundRunning(false);
   }, [groundRunning, groundLeft]);
 
-  const breathPhase = useMemo(() => {
+  const breathPhase = useMemo<{
+    cls: string;
+    orbStage: BreathOrbStage;
+    label: string;
+    sub: string;
+  }>(() => {
     if (!breathRunning && breathLeft === 30) {
-      return { cls: "", label: "准备开始", sub: "吸 4 秒，呼 6 秒" };
+      return { cls: "", orbStage: "hold", label: "准备开始", sub: "吸 4 秒，呼 6 秒" };
     }
     if (breathLeft === 0) {
-      return { cls: "", label: "已完成 30 秒", sub: "感受肩膀落下来一点" };
+      return { cls: "", orbStage: "hold", label: "已完成 30 秒", sub: "感受肩膀落下来一点" };
     }
     const elapsed = 30 - breathLeft;
     const cycle = elapsed % 10;
     if (cycle < 4) {
-      return { cls: "is-inhale", label: "慢慢吸气", sub: `吸气 ${4 - cycle} 秒，胸廓展开` };
+      return {
+        cls: "is-inhale",
+        orbStage: "inhale",
+        label: "慢慢吸气",
+        sub: `吸气 ${4 - cycle} 秒，胸廓展开`,
+      };
     }
-    return { cls: "is-exhale", label: "舒缓呼气", sub: `呼气 ${10 - cycle} 秒，肩膀下沉` };
+    return {
+      cls: "is-exhale",
+      orbStage: "exhale",
+      label: "舒缓呼气",
+      sub: `呼气 ${10 - cycle} 秒，肩膀下沉`,
+    };
   }, [breathRunning, breathLeft]);
 
   function handleTriggerFlipToSelf() {
@@ -186,7 +233,9 @@ export function CoolingCompassionWorkshop({
           <label className="cp-label" htmlFor="up-temp">
             此刻情绪温度
           </label>
-          <strong className="cp-referee-vol-readout cp-tabular">{upTemp} / 10</strong>
+          <strong className="cp-referee-vol-readout cp-tabular">
+            <SpringNumberTicker value={upTemp} suffix=" / 10" />
+          </strong>
         </div>
         <input
           id="up-temp"
@@ -235,6 +284,9 @@ export function CoolingCompassionWorkshop({
             >
               打开 3 秒急救卡
             </button>
+            <AppLink className="cp-btn cp-btn-ghost is-risk cp-btn-sm" to="/emergency">
+              紧急求助
+            </AppLink>
           </div>
         </div>
       )}
@@ -330,45 +382,48 @@ export function CoolingCompassionWorkshop({
         </div>
       </div>
 
-      {/* Dynamic Breathing Ring (30s Countdown: 4s Inhale Expand / 6s Exhale Contract) */}
-      <div className="cp-breath-stage">
-        <div className={`cp-breath-ring ${breathPhase.cls}`} aria-live="polite">
-          <div>
-            <div className="cp-cool-breath-sec cp-tabular">{breathLeft}s</div>
-            <div className="cp-cool-breath-label">{breathPhase.label}</div>
-          </div>
-        </div>
-        <div className="cp-stack-sm cp-cool-breath-copy">
-          <strong>30 秒呼吸引导（{breathPhase.sub}）</strong>
-          <p className="cp-help">
-            吸气 4 秒让圆环轻轻胀开，呼气 6 秒让圆环舒缓收拢，肩膀顺着呼气松下来。
-          </p>
-          <div className="cp-row">
-            <button
-              type="button"
-              className="cp-btn cp-btn-secondary cp-btn-sm"
-              onClick={() => {
-                if (breathLeft === 0) setBreathLeft(30);
-                setBreathRunning((prev) => !prev);
-              }}
-            >
-              {breathRunning ? "暂停呼吸" : breathLeft === 0 ? "再做 30 秒" : "开始 30 秒呼吸"}
-            </button>
-            {breathLeft < 30 && (
+      {/* Dynamic Particle Breathing Orb (Hidden when temp >= 8 to prevent dual-timer conflict & enforce zero-particle safety lock) */}
+      {upTemp < 8 ? (
+        <div className="cp-breath-stage">
+          <BreathingCeladonOrb
+            compact
+            stage={breathPhase.orbStage}
+            label={`${breathLeft}s`}
+            cueText={breathPhase.label}
+            running={breathRunning}
+          />
+          <div className="cp-stack-sm cp-cool-breath-copy">
+            <strong>30 秒呼吸引导（{breathPhase.sub}）</strong>
+            <p className="cp-help">
+              吸气 4 秒让青瓷光环轻轻胀开，呼气 6 秒让光环舒缓收拢，肩膀顺着呼气松下来。
+            </p>
+            <div className="cp-row">
               <button
                 type="button"
-                className="cp-btn cp-btn-ghost cp-btn-sm"
+                className="cp-btn cp-btn-secondary cp-btn-sm"
                 onClick={() => {
-                  setBreathRunning(false);
-                  setBreathLeft(30);
+                  if (breathLeft === 0) setBreathLeft(30);
+                  setBreathRunning((prev) => !prev);
                 }}
               >
-                重置
+                {breathRunning ? "暂停呼吸" : breathLeft === 0 ? "再做 30 秒" : "开始 30 秒呼吸"}
               </button>
-            )}
+              {breathLeft < 30 && (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost cp-btn-sm"
+                  onClick={() => {
+                    setBreathRunning(false);
+                    setBreathLeft(30);
+                  }}
+                >
+                  重置
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      ) : null}
 
       {/* MSC 3-Step Self-Compassion Flip Card (Friend Perspective -> 3-Sentence Self-Compassion) */}
       <div className="cp-stack-sm">
@@ -471,6 +526,20 @@ export function CoolingCompassionWorkshop({
                   <span className="cp-cool-step-index cp-tabular">02</span>
                   <span>共通人性：提醒自己不是只有我这样</span>
                 </label>
+                <div className="cp-pills" role="group" aria-label="共通人性快捷参考">
+                  {COMMON_HUMANITY_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      disabled={!flippedToSelf}
+                      className={`cp-pill${selfCommon.trim() === preset.text ? " is-active" : ""}`}
+                      aria-pressed={selfCommon.trim() === preset.text}
+                      onClick={() => onChangeSelfCommon(preset.text)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
                 <input
                   id="up-card-common"
                   disabled={!flippedToSelf}
@@ -498,6 +567,17 @@ export function CoolingCompassionWorkshop({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Matching Perfectionism Evidence Card Bridge */}
+      <div className="cp-ws-card-bridge">
+        <span className="cp-help">降温后配套练习卡</span>
+        <AppLink
+          className="cp-btn cp-btn-outline cp-btn-sm cp-ws-bridge-link"
+          to="/companion/training?card_id=pp_conflict_repair_3step"
+        >
+          发火降温后三句话温和修复不求孩子哄 →
+        </AppLink>
       </div>
     </section>
   );
