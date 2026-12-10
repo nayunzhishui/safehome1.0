@@ -52,6 +52,32 @@
       </view>
     </view>
 
+    <!-- 我的现实证据本：微瑕实验跨日回填，点击任意条目直达对应实验记录 -->
+    <view wx:if="{{evidenceLogs.length}}" class="plan-review-section" role="region" aria-label="我的现实证据本">
+      <p3-section-header title="我的现实证据本" />
+      <view class="journal-slip plan-evidence-slip">
+        <button
+          wx:for="{{evidenceLogs}}"
+          wx:key="id"
+          class="plan-evidence-row {{index > 0 ? 'plan-evidence-row--divided' : ''}}"
+          data-id="{{item.id}}"
+          aria-label="回填或修改实验记录：{{item.title}}"
+          bindtap="openEvidenceLog"
+        >
+          <view class="plan-evidence-row__head">
+            <text class="p3-meta plan-nums">{{item.dateLabel}}</text>
+            <text class="plan-evidence-pill {{item.afterRecorded ? 'plan-evidence-pill--done' : 'plan-evidence-pill--pending'}}">{{item.scoreSummary}}</text>
+          </view>
+          <text class="plan-evidence-row__title">{{item.title}}</text>
+          <text class="plan-evidence-row__line">担心：{{item.worryLine}}</text>
+          <text class="plan-evidence-row__line">实际：{{item.actualLine}}</text>
+          <view class="plan-evidence-row__foot">
+            <text class="plan-evidence-row__cta">{{item.afterRecorded ? '修改事后结果 ›' : '补记事后结果 ›'}}</text>
+          </view>
+        </button>
+      </view>
+    </view>
+
     <!-- 仅当用户写过真实念头或有记录时展示；零记录时隐藏避免示例句冒充本人写的话 -->
     <view wx:if="{{showQuoteBlock}}" class="plan-review-section">
       <p3-section-header title="{{isExampleQuote ? '常见高标准内心独白' : '最常冒出来的一句'}}" />
@@ -175,7 +201,6 @@
       </view>
 
       <view wx:if="{{slotPickerOpen}}" class="plan-slot-picker">
-        <text class="p3-meta">点选加入或移出（最多 3 张）</text>
         <view class="plan-chips">
           <button
             wx:for="{{slotCatalog}}"

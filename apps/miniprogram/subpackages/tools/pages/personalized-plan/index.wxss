@@ -601,3 +601,79 @@ page {
   line-height: 40rpx;
   white-space: nowrap;
 }
+
+/* 我的现实证据本（单层宣纸卡 + 虚线分隔 + 等宽小字数字） */
+.plan-evidence-slip {
+  gap: 0;
+  padding: 6rpx 28rpx;
+}
+
+.plan-evidence-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 22rpx 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.plan-evidence-row--divided {
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+.plan-evidence-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8rpx 12rpx;
+}
+
+.plan-evidence-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-evidence-pill--done {
+  background: var(--p3-soft);
+  color: var(--p3-primary);
+}
+
+.plan-evidence-pill--pending {
+  background: var(--p3-warm-soft);
+  color: var(--p3-warm-ink);
+}
+
+.plan-evidence-row__title {
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.plan-evidence-row__line {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.plan-evidence-row__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4rpx;
+}
+
+.plan-evidence-row__cta {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}

@@ -11,6 +11,7 @@ const {
   loadSelfCheckSelection,
   saveSelfCheckSelection,
 } = require("../../../../utils/perfectionismFlow");
+const { getGridRelatedCards } = require("../../../../utils/perfectionismWorkshops");
 const { getPageGuide, evaluateWritingAndBuildFeedback } = require("../../../../utils/companionGuides");
 
 const baseConfig = createTherapeuticAssessmentStepPageConfig("issue");
@@ -56,6 +57,7 @@ Page({
     selectedSelfCheckIds: [],
     selectedSelfCheckCount: 0,
     selectedSelfCheckTiles: [],
+    gridRelatedCards: [],
     selfCheckGuide: getPageGuide("ta_issue_self_check"),
     issueGuide: getPageGuide("ta_issue"),
     instantFeedbackMode: "",
@@ -99,6 +101,7 @@ Page({
         selectedSelfCheckIds: selectedIds,
         selectedSelfCheckCount: selectedIds.length,
         selectedSelfCheckTiles: collectSelectedTiles(selectedIds),
+        gridRelatedCards: getGridRelatedCards(selectedIds),
         selfCheckTiles: decorateTiles(selectedIds),
       });
       if (typeof wx.setNavigationBarTitle === "function") {
@@ -255,7 +258,18 @@ Page({
       selectedSelfCheckIds: current,
       selectedSelfCheckCount: current.length,
       selectedSelfCheckTiles: collectSelectedTiles(current),
+      gridRelatedCards: getGridRelatedCards(current),
       selfCheckTiles: decorateTiles(current),
+    });
+  },
+
+  openGridRelatedCard(event) {
+    const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
+    const cardId = String(dataset.id || "").trim();
+    const title = String(dataset.title || "").trim();
+    if (!cardId) return;
+    wx.navigateTo({
+      url: `/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}&card_title=${encodeURIComponent(title)}`,
     });
   },
 

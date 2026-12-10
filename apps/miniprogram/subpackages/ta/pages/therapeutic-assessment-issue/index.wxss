@@ -67,13 +67,6 @@ page {
   line-height: 60rpx;
 }
 
-.self-check-header__subtitle {
-  display: block;
-  color: var(--p3-journal-ink-soft);
-  font-size: 28rpx;
-  line-height: 46rpx;
-}
-
 /* 顶部单行轻胶囊 */
 .self-check-capsule-bar {
   display: flex;
@@ -233,6 +226,72 @@ page {
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 42rpx;
+}
+
+.self-check-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.self-check-cards__slip {
+  gap: 0;
+  padding: 6rpx 28rpx;
+}
+
+.self-check-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 22rpx 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.self-check-card-row--divided {
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+.self-check-card-row__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.self-check-card-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.self-check-card-row__title {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.self-check-card-row__meta {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.self-check-card-row__hint {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
 }
 
 .self-check-footer {

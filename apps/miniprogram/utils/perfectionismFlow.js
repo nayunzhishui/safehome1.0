@@ -661,20 +661,41 @@ function loadPracticeLogs() {
   return Array.isArray(saved) && saved.length ? saved : DEFAULT_PRACTICE_ENTRIES;
 }
 
+function clampExpScore(v, fb = 0) {
+  if (v === undefined || v === null || v === "") return fb;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : fb;
+}
+
+function syncExperimentFields(e = {}) {
+  const expectedSeverity = clampExpScore(e.expectedSeverity !== undefined ? e.expectedSeverity : e.worryScore, 7);
+  const expectedDistress = clampExpScore(e.expectedDistress, expectedSeverity);
+  const afterRecorded = Boolean(e.afterRecorded !== undefined ? e.afterRecorded : e.afterWorrySet);
+  const actualSeverity = afterRecorded ? clampExpScore(e.actualSeverity !== undefined ? e.actualSeverity : e.afterWorryScore, 0) : 0;
+  const actualDistress = afterRecorded ? clampExpScore(e.actualDistress, actualSeverity) : 0;
+  return { expectedSeverity, expectedDistress, actualSeverity, actualDistress, afterRecorded, worryScore: expectedSeverity, afterWorrySet: afterRecorded, afterWorryScore: actualSeverity };
+}
+
 function filterExperimentLogs(logs, limit = 3) {
-  return (Array.isArray(logs) ? logs : [])
-    .filter((item) => item && item.kind === "experiment")
-    .slice(0, limit);
+  return (Array.isArray(logs) ? logs : []).filter((item) => item && item.kind === "experiment").slice(0, limit);
 }
 
 function formatExperimentLogBody(entry) {
-  return `担心 ${entry.worryScore} → 实际 ${entry.afterWorrySet ? entry.afterWorryScore : "待补"}：${entry.worryText || "未填"} / ${entry.actualText || "待补充"}`;
+  const s = syncExperimentFields(entry);
+  return s.afterRecorded
+    ? `后果 ${s.expectedSeverity} → 实际 ${s.actualSeverity} / 难受 ${s.expectedDistress} → 实际 ${s.actualDistress}：${entry.worryText || "未填"} / ${entry.actualText || "待补充"}`
+    : `后果 ${s.expectedSeverity} / 难受 ${s.expectedDistress} → 实际待补：${entry.worryText || "未填"} / ${entry.actualText || "待补充"}`;
 }
 
 function updateExperimentLogActual(logs, id, changes) {
   return (Array.isArray(logs) ? logs : []).map((item) => {
     if (!item || item.kind !== "experiment" || item.id !== id) return item;
-    const record = { ...item, ...changes, id: item.id, dateLabel: item.dateLabel, kind: "experiment" };
+    const p = { ...(changes || {}) };
+    if (p.worryScore !== undefined && p.expectedSeverity === undefined) p.expectedSeverity = p.worryScore;
+    if (p.afterWorrySet !== undefined && p.afterRecorded === undefined) p.afterRecorded = Boolean(p.afterWorrySet);
+    if (p.afterWorryScore !== undefined && p.actualSeverity === undefined) p.actualSeverity = p.afterWorryScore;
+    const merged = { ...item, ...p, id: item.id, dateLabel: item.dateLabel, kind: "experiment" };
+    const record = { ...merged, ...syncExperimentFields(merged) };
     record.body = formatExperimentLogBody(record);
     return record;
   });
@@ -691,7 +712,7 @@ function saveExperimentLogActual(id, changes) {
 
 function appendPracticeLog(entry) {
   const existing = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
-  const list = Array.isArray(existing) ? existing.slice(0, 9) : DEFAULT_PRACTICE_ENTRIES.slice();
+  const list = Array.isArray(existing) ? existing.slice(0, 19) : DEFAULT_PRACTICE_ENTRIES.slice();
   const record = {
     id: `pp-log-${Date.now()}`,
     dateLabel: formatMonthDay(new Date()),
@@ -702,18 +723,19 @@ function appendPracticeLog(entry) {
     volumeTo: entry.volumeTo,
   };
   if (entry.kind === "experiment") {
+    const scores = syncExperimentFields(entry);
     Object.assign(record, {
       kind: "experiment",
       experimentId: entry.experimentId,
       childStage: entry.childStage,
       isCustomExperiment: Boolean(entry.isCustomExperiment),
-      worryScore: entry.worryScore,
-      afterWorrySet: Boolean(entry.afterWorrySet),
-      afterWorryScore: entry.afterWorryScore,
+      ...scores,
       worryText: entry.worryText || "",
       actualText: entry.actualText || "",
     });
     record.body = formatExperimentLogBody(record);
+  } else if (entry.kind) {
+    record.kind = entry.kind;
   }
   const baseId = record.id;
   let suffix = 1;
@@ -1268,11 +1290,24 @@ function buildCloudStatePayload(snapshot = {}) {
   if (snapshot.refereeVolume !== undefined && snapshot.refereeVolume !== null) {
     judgeScales.volume = Math.max(0, Math.min(10, Math.round(Number(snapshot.refereeVolume) || 0)));
   }
-  if (snapshot.worryScore !== undefined && snapshot.worryScore !== null) {
-    judgeScales.worry_before = Math.max(0, Math.min(10, Math.round(Number(snapshot.worryScore) || 0)));
+  const worryBefore = snapshot.expectedSeverity !== undefined && snapshot.expectedSeverity !== null
+    ? snapshot.expectedSeverity
+    : snapshot.worryScore;
+  if (worryBefore !== undefined && worryBefore !== null) {
+    judgeScales.worry_before = Math.max(0, Math.min(10, Math.round(Number(worryBefore) || 0)));
   }
-  if (snapshot.afterWorrySet && snapshot.afterWorryScore !== undefined) {
-    judgeScales.worry_after = Math.max(0, Math.min(10, Math.round(Number(snapshot.afterWorryScore) || 0)));
+  if (snapshot.expectedDistress !== undefined && snapshot.expectedDistress !== null) {
+    judgeScales.expected_distress = Math.max(0, Math.min(10, Math.round(Number(snapshot.expectedDistress) || 0)));
+  }
+  const afterRecorded = Boolean(snapshot.afterRecorded !== undefined ? snapshot.afterRecorded : snapshot.afterWorrySet);
+  const worryAfter = snapshot.actualSeverity !== undefined && snapshot.actualSeverity !== null
+    ? snapshot.actualSeverity
+    : snapshot.afterWorryScore;
+  if (afterRecorded && worryAfter !== undefined && worryAfter !== null) {
+    judgeScales.worry_after = Math.max(0, Math.min(10, Math.round(Number(worryAfter) || 0)));
+  }
+  if (afterRecorded && snapshot.actualDistress !== undefined && snapshot.actualDistress !== null) {
+    judgeScales.actual_distress = Math.max(0, Math.min(10, Math.round(Number(snapshot.actualDistress) || 0)));
   }
   if (snapshot.coolingTemp !== undefined && snapshot.coolingTemp !== null) {
     judgeScales.cooling_temp = Math.max(0, Math.min(10, Math.round(Number(snapshot.coolingTemp) || 0)));

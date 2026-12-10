@@ -6,8 +6,10 @@ const safetyState = require("../../../../utils/safetyState");
 const {
   formatTwoWeekRange,
   loadPracticeLogs,
+  filterExperimentLogs,
   resolveRecurringQuote,
 } = require("../../../../utils/perfectionismFlow");
+const { formatExperimentEvidenceRow } = require("../../../../utils/perfectionismWorkshops");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
 
 const api = createSafeHomeApi();
@@ -219,6 +221,7 @@ Page({
     viewTab: "rhythm", // rhythm (default) | review (explicit ?tab=review)
     twoWeekRange: formatTwoWeekRange(new Date()),
     practiceLogs: [],
+    evidenceLogs: [],
     showQuoteBlock: false,
     isExampleQuote: false,
     recurringQuote: resolveRecurringQuote(),
@@ -324,10 +327,12 @@ Page({
     this.syncUiTheme();
     const suppressed = safetyState.isCommerceSuppressed();
     const logs = loadPracticeLogs();
+    const evidenceLogs = filterExperimentLogs(logs, 10).map(formatExperimentEvidenceRow);
     const quoteState = buildQuoteState(logs);
     const basePatch = {
       twoWeekRange: formatTwoWeekRange(new Date()),
       practiceLogs: logs,
+      evidenceLogs,
       showQuoteBlock: quoteState.showQuoteBlock,
       isExampleQuote: quoteState.isExampleQuote,
       recurringQuote: quoteState.quote,
@@ -591,7 +596,9 @@ Page({
 
   openPracticeLog(event) {
     const dataset = (event.currentTarget && event.currentTarget.dataset) || {};
+    const detail = (event && event.detail) || {};
     const kind = String(dataset.kind || "");
+    const itemId = String(detail.id || dataset.id || "").trim();
     const workshopMap = {
       experiment: "experiment",
       pie: "pie",
@@ -600,7 +607,14 @@ Page({
       cooldown: "up",
     };
     const workshop = workshopMap[kind] || "referee";
-    navigateSafe(`/pages/training-card/index?mode=perfectionism&workshop=${encodeURIComponent(workshop)}`);
+    const extra = kind === "experiment" && itemId ? `&editLogId=${encodeURIComponent(itemId)}` : "";
+    navigateSafe(`/pages/training-card/index?mode=perfectionism&workshop=${encodeURIComponent(workshop)}${extra}`);
+  },
+
+  openEvidenceLog(event) {
+    const id = String((event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id) || "").trim();
+    const extra = id ? `&editLogId=${encodeURIComponent(id)}` : "";
+    navigateSafe(`/pages/training-card/index?mode=perfectionism&workshop=experiment${extra}`);
   },
 
   loadCommerceState() {

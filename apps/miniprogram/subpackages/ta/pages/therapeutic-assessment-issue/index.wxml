@@ -11,7 +11,6 @@
 
     <view class="self-check-header">
       <text class="p3-serif-title p3-serif-title--open self-check-header__title" role="heading" aria-level="1">{{gridMeta.openingTitle}}</text>
-      <text class="self-check-header__subtitle">{{gridMeta.focusPrompt || '不需要一次全改，先圈出此刻最耗神的 1 到 2 个格子。'}}</text>
     </view>
 
     <!-- 顶部单行轻胶囊：收折学段选择与做法指引，让 3×3 九宫格直接落在首屏中央 -->
@@ -84,6 +83,31 @@
         <text class="self-check-note-card__prompt">{{item.prompt}}</text>
         <view wx:if="{{item.normalizedNote}}" class="journal-slip__divider" aria-hidden="true"></view>
         <text wx:if="{{item.normalizedNote}}" class="self-check-note-card__hint">{{item.normalizedNote}}</text>
+      </view>
+    </view>
+
+    <!-- 对应的 4 步练习卡（仅已勾选且非 release 正式版时展示，直达 task-detail） -->
+    <view wx:if="{{gridRelatedCards.length}}" class="self-check-cards" role="region" aria-label="对应的 4 步练习卡">
+      <text class="p3-section-label">对应的 4 步练习卡</text>
+      <view class="journal-slip self-check-cards__slip">
+        <button
+          wx:for="{{gridRelatedCards}}"
+          wx:key="id"
+          class="self-check-card-row {{index > 0 ? 'self-check-card-row--divided' : ''}}"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          aria-label="打开练习卡：{{item.title}}"
+          bindtap="openGridRelatedCard"
+        >
+          <view class="self-check-card-row__copy">
+            <view class="self-check-card-row__head">
+              <text class="self-check-card-row__title">{{item.title}}</text>
+              <text class="self-check-card-row__meta">{{item.durationText}}</text>
+            </view>
+            <text class="self-check-card-row__hint">{{item.shortHint}}</text>
+          </view>
+          <p3-icon name="chevron-right" size="18" tone="muted" />
+        </button>
       </view>
     </view>
 

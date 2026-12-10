@@ -1,432 +1,175 @@
-// Author: Antigravity | Date: 2026-11-25 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 const { createSafeHomeApi } = require("../../services/api");
 const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { joinRules, firstSentence, sanitizeTheorySource } = require("../../utils/card-text");
 const { getUiThemeClass } = require("../../utils/uiTheme");
-const {
-  CHILD_STAGE_OPTIONS,
-  getChildStageProfile,
-  loadChildStage,
-  saveChildStage,
-  canShowPendingClinicalContent,
-  isPendingClinicalCard,
-  MICRO_EXPERIMENT_OPTIONS,
-  SAFE_EXPERIMENT_OPTIONS,
-  CUSTOM_SAFE_EXPERIMENT_ID,
-  PIE_PRESET_ROLES,
-  PIE_SLICE_COLORS,
-  PIE_INITIAL_NOW,
-  PIE_MIN_SLICE_PCT,
-  BODY_TENSION_OPTIONS,
-  GROUNDING_STEPS,
-  WORKSHOP_GUIDES,
-  normalizePieSlices,
-  updatePieSlicePercent,
-  mergePieSlices,
-  computePieBoundaries,
-  hitTestPieBoundary,
-  dragPieBoundary,
-  describePieBalance,
-  buildCloudStatePayload,
-  pullPerfectionismCloudState,
-  pushPerfectionismCloudState,
-  loadLatestThought,
-  saveLatestThought,
-  loadPracticeLogs,
-  appendPracticeLog,
-  filterExperimentLogs,
-  saveExperimentLogActual,
-  loadPieSnapshots,
-  savePieSnapshot,
-  replacePieSnapshots,
-  loadRefereeRewrites,
-  saveRefereeRewrite,
-  replaceRefereeRewrites,
-  loadCoolDownNotes,
-  saveCoolDownNote,
-  replaceCoolDownNotes,
-} = require("../../utils/perfectionismFlow");
-const {
-  fetchWorkshopVideoUrl,
-  requestWritingFeedback,
-  createGentleSpeaker,
-} = require("../../utils/companionGuides");
+const pf = require("../../utils/perfectionismFlow");
+const pieCanvas = require("../../utils/perfectionismPieCanvas");
+const ws = require("../../utils/perfectionismWorkshops");
+const { fetchWorkshopVideoUrl, requestWritingFeedback, createGentleSpeaker } = require("../../utils/companionGuides");
 
 const api = createSafeHomeApi();
+const LATEST_REC_KEY = "safehome:latestTrainingRecommendation";
+const INTERNAL_TOKEN_RE = /(^|_)(SCS|RSCA|HPLP|PRFQ|RFQ|PSSS|student|self|scs|rsca|hplp|prfq|rfq|psss)(_|$)|^[a-z]+_[a-z0-9_]+$/;
+const TYPE_LABELS = { emotion_awareness: "情绪觉察", behavior_substitution: "行为替代", cognitive_flexibility: "想法调整", nonjudgmental_response: "非评判回应" };
 
 function vibrateLight() {
-  try {
-    if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
-      wx.vibrateShort({ type: "light" });
-    }
-  } catch (error) {}
+  try { if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") wx.vibrateShort({ type: "light" }); } catch (e) {}
 }
-
 function safeDecode(raw) {
   if (!raw) return "";
-  try {
-    return decodeURIComponent(String(raw));
-  } catch (error) {
-    return String(raw);
-  }
+  try { return decodeURIComponent(String(raw)); } catch (e) { return String(raw); }
 }
-
+function toastNone(title) {
+  if (typeof wx !== "undefined" && typeof wx.showToast === "function") wx.showToast({ title, icon: "none" });
+}
 function navigateSafe(url) {
   if (!url || typeof wx.navigateTo !== "function") return;
-  wx.navigateTo({
-    url,
-    fail: () => {
-      if (typeof wx.showToast === "function") {
-        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
-      }
-    },
-  });
+  wx.navigateTo({ url, fail: () => toastNone("页面暂时未能打开，请稍后再试") });
 }
-const LATEST_TRAINING_RECOMMENDATION_KEY = "safehome:latestTrainingRecommendation";
-const INTERNAL_TOKEN_RE = /(^|_)(SCS|RSCA|HPLP|PRFQ|RFQ|PSSS|student|self|scs|rsca|hplp|prfq|rfq|psss)(_|$)|^[a-z]+_[a-z0-9_]+$/;
-const PIE_CANVAS_SIZE = 240;
-const PIE_CENTER = 120;
-const PIE_RADIUS = 86;
-const REFEREE_DIAL_TICKS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => ({
-  value: v,
-  deg: -120 + v * 24,
-  major: v % 5 === 0,
-}));
-const REFEREE_DIAL_PRESETS = [0, 3, 5, 8, 10];
-
-function refereeVolumeToDeg(vol) {
-  const clamped = Math.max(0, Math.min(10, Math.round(Number(vol) || 0)));
-  return -120 + clamped * 24;
-}
-
-function getDevicePixelRatio() {
+function getDpr() {
   try {
-    if (typeof wx !== "undefined" && typeof wx.getWindowInfo === "function") {
-      const info = wx.getWindowInfo();
-      if (info && Number(info.pixelRatio) > 0) return Number(info.pixelRatio);
-    }
-    if (typeof wx !== "undefined" && typeof wx.getSystemInfoSync === "function") {
-      const sys = wx.getSystemInfoSync();
-      if (sys && Number(sys.pixelRatio) > 0) return Number(sys.pixelRatio);
-    }
-  } catch (error) {
-    // fallback below
-  }
+    const info = (typeof wx !== "undefined" && typeof wx.getWindowInfo === "function" && wx.getWindowInfo())
+      || (typeof wx !== "undefined" && typeof wx.getSystemInfoSync === "function" && wx.getSystemInfoSync());
+    if (info && Number(info.pixelRatio) > 0) return Number(info.pixelRatio);
+  } catch (e) {}
   return 2;
 }
-
 function isUserFacingTag(tag) {
-  if (!tag || typeof tag !== "string") return false;
-  if (INTERNAL_TOKEN_RE.test(tag)) return false;
-  return /[\u4e00-\u9fa5]/.test(tag);
+  return Boolean(tag && typeof tag === "string" && !INTERNAL_TOKEN_RE.test(tag) && /[\u4e00-\u9fa5]/.test(tag));
 }
-
-function formatRecommendationSource(tags, cardIds, topic) {
-  if (topic) {
-    return `${topic}练习：按自己的节奏挑一张，不必全部做完。`;
-  }
-  if (cardIds && cardIds.length) {
-    return "来自本次测评结果，先推荐一张最容易完成的小练习。";
-  }
-  const visibleTags = (tags || []).filter(isUserFacingTag).slice(0, 3);
-  if (visibleTags.length) {
-    return `来自这次记录中的${visibleTags.join("、")}线索。`;
-  }
-  return "来自这次记录或测评结果中的可练习线索。";
+function formatRecSource(tags, cardIds, topic) {
+  if (topic) return `${topic}练习：按自己的节奏挑一张，不必全部做完。`;
+  if (cardIds && cardIds.length) return "来自本次测评结果，先推荐一张最容易完成的小练习。";
+  const vis = (tags || []).filter(isUserFacingTag).slice(0, 3);
+  return vis.length ? `来自这次记录中的${vis.join("、")}线索。` : "来自这次记录或测评结果中的可练习线索。";
 }
-
-function formatDose(frequency, minutes) {
+function formatDose(freq, min) {
   const parts = [];
-  if (minutes) parts.push(`每次约 ${minutes} 分钟`);
-  if (frequency) parts.push(String(frequency).replace(/([一-龥])(\d)/g, "$1 $2").replace(/(\d)([一-龥])/g, "$1 $2"));
+  if (min) parts.push(`每次约 ${min} 分钟`);
+  if (freq) parts.push(String(freq).replace(/([一-龥])(\d)/g, "$1 $2").replace(/(\d)([一-龥])/g, "$1 $2"));
   return parts.length ? parts.join("，") : "按个人节奏练习";
 }
-
 function splitCards(cards) {
-  return {
-    cards,
-    primaryCard: cards[0] || null,
-    alternativeCards: cards.slice(1),
-  };
+  return { cards, primaryCard: cards[0] || null, alternativeCards: cards.slice(1) };
 }
-
 function storedAssessmentReason(cardIds) {
   let stored = null;
-  try {
-    stored = wx.getStorageSync(LATEST_TRAINING_RECOMMENDATION_KEY);
-  } catch (error) {
-    stored = null;
-  }
-  if (!stored || !stored.reason || !Array.isArray(stored.cardIds)) return "";
-  if (!cardIds.some((cardId) => stored.cardIds.includes(cardId))) return "";
+  try { stored = wx.getStorageSync(LATEST_REC_KEY); } catch (e) {}
+  if (!stored || !stored.reason || !Array.isArray(stored.cardIds) || !cardIds.some((id) => stored.cardIds.includes(id))) return "";
   const lead = String(stored.reason).split("。")[0].trim();
   return lead ? `测一测结果：${lead}。` : "";
 }
-
-function cloneSlices(list) {
-  return (list || []).map((item) => ({ ...item }));
+function cloneSlices(list) { return (list || []).map((item) => ({ ...item })); }
+function buildSelectedMap(list) { const m = {}; (list || []).forEach((item) => { m[item] = true; }); return m; }
+function loadRecentEvidenceLogs(limit = 3) { return pf.filterExperimentLogs(pf.loadPracticeLogs(), limit).map(ws.formatExperimentEvidenceRow); }
+function hydrateWeights(map, prefix) {
+  if (!map || typeof map !== "object") return null;
+  const keys = Object.keys(map).filter((k) => Number(map[k]) > 0);
+  if (keys.length < 2) return null;
+  return pf.normalizePieSlices(keys.map((label, i) => ({
+    id: `${prefix}-${i}`, label, weight: Number(map[label]) || 10, pct: Number(map[label]) || 10, color: pf.PIE_SLICE_COLORS[i % pf.PIE_SLICE_COLORS.length],
+  })));
 }
 
-function buildSelectedMap(list) {
-  const map = {};
-  (list || []).forEach((item) => {
-    map[item] = true;
-  });
-  return map;
-}
-
-function buildRefereeReply(volume) {
-  if (volume <= 2) {
-    return "这个声音还在背景里，但此刻它不用替我做决定。我今晚确实累了，先缓一口气。";
-  }
-  if (volume <= 5) {
-    return "我知道你怕我把孩子带歪。但我今晚确实累了，先降半度，等会儿再温和地补一句。";
-  }
-  return "这会儿脑子里的苛责声有点大，先不急着跟它争辩，把它当成提醒我“太绷紧了”的信号。";
-}
-
-function flipFriendToSelf(text) {
-  const clean = String(text || "").trim();
-  if (!clean) {
-    return "我今天已经撑了很久了，刚才绷紧一下不代表我不够用心，先给自己缓一口气。";
-  }
-  return clean.replace(/你/g, "我").replace(/她/g, "我自己");
-}
-
-function computePieAngles(slices) {
-  let start = -Math.PI / 2;
-  return (slices || []).map((slice) => {
-    const sweep = (slice.pct / 100) * Math.PI * 2;
-    const end = start + sweep;
-    const mid = start + sweep / 2;
-    const geom = { id: slice.id, start, end, mid };
-    start = end;
-    return geom;
-  });
-}
-
-function hitTestPieSlice(geoms, x, y) {
-  const dx = x - PIE_CENTER;
-  const dy = y - PIE_CENTER;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-  if (dist > PIE_RADIUS + 26) return null;
-  let angle = Math.atan2(dy, dx);
-  if (angle < -Math.PI / 2) angle += Math.PI * 2;
-  return geoms.find((g) => angle >= g.start && angle <= g.end) || geoms[0] || null;
-}
-
-const initialNowBalance = describePieBalance(PIE_INITIAL_NOW, "mother");
-const initialStageProfile = getChildStageProfile("all");
+const initNowBal = pf.describePieBalance(pf.PIE_INITIAL_NOW, "mother");
+const initStage = pf.getChildStageProfile("all");
 
 Page({
   data: {
-    uiThemeClass: getUiThemeClass(),
-    loading: true,
-    errorMessage: "",
-    errorDetail: "",
-    diaryId: "",
-    tags: [],
-    tagsText: "",
-    librarySource: false,
-    cardIds: [],
-    cards: [],
-    primaryCard: null,
-    alternativeCards: [],
-    practiceMessage: "",
-    expandedCardId: "",
-    feedbackEvaluationSaving: false,
+    uiThemeClass: getUiThemeClass(), loading: true, errorMessage: "", errorDetail: "", diaryId: "",
+    tags: [], tagsText: "", librarySource: false, cardIds: [], cards: [], primaryCard: null, alternativeCards: [],
+    expandedCardId: "", feedbackEvaluationSaving: false,
 
-    // 松动完美四套交互微练（UIproduct3 零违规）
-    perfectionismGuidedMode: false,
-    cohortLabel: "家长自我苛责专题",
-    cloudSyncNote: "",
-    showPendingPreviewBanner: false,
-    pendingPreviewBannerText: "",
-    pendingReviewBlocked: false,
-    pendingReviewBlockedNotice: "",
-    childStageOptions: CHILD_STAGE_OPTIONS,
-    activeChildStage: initialStageProfile.id,
-    activeStageProfile: initialStageProfile,
-    stageDrawerOpen: false,
-    userEditedRefereeThought: false,
-    userEditedFriendComfort: false,
-    activeWorkshop: "referee", // referee | pie | experiment | up
-    guideStripExpanded: false,
-    currentGuide: WORKSHOP_GUIDES.referee,
-    currentGuideVideoUrl: "",
-    guidedTitle: "内在裁判调音台",
-    guidedDuration: 3,
+    perfectionismGuidedMode: false, cohortLabel: "家长自我苛责专题", cloudSyncNote: "",
+    showPendingPreviewBanner: false, pendingPreviewBannerText: "", pendingReviewBlocked: false, pendingReviewBlockedNotice: "",
+    childStageOptions: pf.CHILD_STAGE_OPTIONS, activeChildStage: initStage.id, activeStageProfile: initStage, stageDrawerOpen: false,
+    userEditedRefereeThought: false, userEditedRefereeReply: false, userEditedFriendComfort: false,
+    activeWorkshop: "referee", workshopRelatedCards: [], guideStripExpanded: false,
+    currentGuide: pf.WORKSHOP_GUIDES.referee, currentGuideVideoUrl: "", guidedTitle: "内在裁判调音台", guidedDuration: 3,
 
-    // 1. 内在裁判调音台（含真实刻度盘指针）
-    refereeThought: initialStageProfile.refereeThought,
-    editingThought: false,
-    thoughtExternalized: false,
-    refereeSpeaking: false,
-    refereeSubtitle: "",
-    refereeInitialVolume: 10,
-    refereeVolume: 10,
-    refereeDialDeg: refereeVolumeToDeg(10),
-    refereeDialTicks: REFEREE_DIAL_TICKS,
-    refereeDialPresets: REFEREE_DIAL_PRESETS,
-    refereeKindReply: buildRefereeReply(10),
-    experimentOptions: initialStageProfile.microExperiments,
-    selectedExperimentId: initialStageProfile.microExperiments[0].id,
-    refereeNote: "",
+    refereeThought: initStage.refereeThought, editingThought: false, thoughtExternalized: false, refereeSpeaking: false, refereeSubtitle: "",
+    refereeInitialVolume: 10, refereeVolume: 10, refereeDialDeg: ws.refereeVolumeToDeg(10),
+    refereeDialTicks: ws.REFEREE_DIAL_TICKS, refereeDialPresets: ws.REFEREE_DIAL_PRESETS,
+    refereeKindReply: ws.buildRefereeReply(10), experimentOptions: initStage.microExperiments,
+    selectedExperimentId: initStage.microExperiments[0].id, refereeNote: "", recentRefereeRewrites: [], refereeHistoryOpen: false,
 
-    // 2. 自我价值饼图（触摸拉出/推回 + 百分比滑块联动 + 切开 + 两块合并 + 双态对照）
-    pieMode: "now", // now | ease
-    nowSlices: cloneSlices(initialNowBalance.normalized),
-    easeSlices: cloneSlices(initialNowBalance.normalized),
-    easePreviewSlices: cloneSlices(initialNowBalance.normalized),
-    easeEdited: false,
-    pieEditorOpen: false,
-    pieEditorTab: "split",
-    activeSlices: initialNowBalance.normalized,
-    pulledSliceId: "mother",
-    pulledSliceSummary: initialNowBalance.pulledSummary,
-    pieNowSummary: initialNowBalance.compactSummary,
-    pieEaseSummary: "切换后将从当前分配开始微调",
-    piePresetRoles: PIE_PRESET_ROLES,
-    customRoleInput: "",
-    mergeMode: false,
-    mergeSelectedIds: [],
-    mergeSelectedMap: {},
-    mergeCustomLabel: "",
-    pieNote: "",
-    pieSnapshots: [],
+    pieMode: "now", nowSlices: cloneSlices(initNowBal.normalized), easeSlices: cloneSlices(initNowBal.normalized),
+    easePreviewSlices: cloneSlices(initNowBal.normalized), easeEdited: false, pieDeltaRows: [], exportingPiePoster: false,
+    pieEditorOpen: false, pieEditorTab: "split", activeSlices: initNowBal.normalized, pulledSliceId: "mother",
+    pulledSliceSummary: initNowBal.pulledSummary, pieNowSummary: initNowBal.compactSummary, pieEaseSummary: "切换后将从当前分配开始微调",
+    piePresetRoles: pf.PIE_PRESET_ROLES, customRoleInput: "", mergeMode: false, mergeSelectedIds: [], mergeSelectedMap: {},
+    mergeCustomLabel: "", pieNote: "", pieSnapshots: [],
 
-    // 3. 微瑕小实验
-    safeExperimentOptions: initialStageProfile.safeExperiments,
-    selectedSafeExpId: initialStageProfile.safeExperiments[0].id,
-    customSafeExpLabel: "",
-    recentExperimentLogs: [],
-    editingExperimentLogId: "",
-    worryScore: 7,
-    afterWorryScore: 0,
-    afterWorrySet: false,
-    worryText: initialStageProfile.safeExperiments[0].worry,
-    actualText: "",
+    safeExperimentOptions: initStage.safeExperiments, selectedSafeExpId: initStage.safeExperiments[0].id, customSafeExpLabel: "",
+    recentExperimentLogs: [], editingExperimentLogId: "",
+    expectedSeverity: 7, expectedDistress: 7, actualSeverity: 0, actualDistress: 0, afterRecorded: false,
+    worryScore: 7, afterWorryScore: 0, afterWorrySet: false, worryText: initStage.safeExperiments[0].worry, actualText: "",
 
-    // 4. 先降温再书写（≥8 分着陆暂停 + 身体紧绷部位 + 30 秒呼吸 + 翻转给自己）
-    upTemp: 6,
-    groundingActive: false,
-    groundingRunning: false,
-    groundingLeft: 60,
-    groundingSteps: GROUNDING_STEPS,
-    bodyTensionOptions: BODY_TENSION_OPTIONS,
-    selectedBodyParts: ["胸口发紧"],
-    selectedBodyMap: buildSelectedMap(["胸口发紧"]),
-    breathRunning: false,
-    breathLeft: 30,
-    breathPhaseKind: "", // "" | "inhale" | "exhale"
-    breathPhaseText: "准备开始",
+    upTemp: 6, groundingActive: false, groundingRunning: false, groundingLeft: 60, groundingCompletedNotice: false,
+    groundingSteps: pf.GROUNDING_STEPS, bodyTensionOptions: pf.BODY_TENSION_OPTIONS,
+    selectedBodyParts: ["胸口发紧"], selectedBodyMap: buildSelectedMap(["胸口发紧"]),
+    breathRunning: false, breathLeft: 30, breathPhaseKind: "", breathPhaseText: "准备开始",
     friendComfortText: "你今天已经撑了一整天了，刚才急了一下，不代表你不是好家长。",
-    flippedToSelf: false,
-    flipTransitioning: false,
-    selfNoticeText: "",
-    selfCommonText: "很多正在带娃的家长，累到傍晚也会绷不住。",
-    selfKindText: "",
+    flippedToSelf: false, flipTransitioning: false, selfNoticeText: "",
+    selfCommonText: "很多正在带娃的家长，累到傍晚也会绷不住。", selfKindText: "",
 
-    // 统一写后温柔质检 / 危机引导 / 三段式即时回应
-    submittingFeedback: false,
-    instantFeedbackMode: "", // "" | "quality" | "feedback" | "crisis"
-    crisisGuidance: { title: "", message: "", steps: [] },
-    qualityCheck: {},
-    instantFeedback: {},
-    feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不构成医学或心理诊断。",
+    submittingFeedback: false, instantFeedbackMode: "", crisisGuidance: { title: "", message: "", steps: [] },
+    qualityCheck: {}, instantFeedback: {}, feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不构成医学或心理诊断。",
   },
 
-  breathTimer: null,
-  groundingTimer: null,
-  flipTimer: null,
-  refereeSpeaker: null,
-  pieGeoms: [],
-  pieDrag: null,
-  pieCanvasRect: null,
-  pieCanvasNode: null,
-  pieCanvasCtx: null,
-  pieCanvasSize: { width: PIE_CANVAS_SIZE, height: PIE_CANVAS_SIZE },
-  cloudSyncTimer: null,
+  breathTimer: null, groundingTimer: null, flipTimer: null, refereeSpeaker: null,
+  pieGeoms: [], pieDrag: null, pieCanvasRect: null, pieCanvasNode: null, pieCanvasCtx: null,
+  pieCanvasSize: { width: pieCanvas.PIE_CANVAS_SIZE, height: pieCanvas.PIE_CANVAS_SIZE }, cloudSyncTimer: null,
 
   onLoad(options = {}) {
     this._disposed = false;
-    const rawCardIdsText = safeDecode(options.card_ids || "");
-    const rawCardIds = rawCardIdsText ? rawCardIdsText.split(",").filter(Boolean) : [];
-    const wantsPerfectionismRoute = options.mode === "perfectionism"
-      || rawCardIds.some((id) => isPendingClinicalCard(id));
-    // 兼容历史消息与旧书签：非《松动完美》工坊的普通训练卡入口在微信真实环境中一步直达统一 4 步手账卡页
-    if (!wantsPerfectionismRoute && typeof wx !== "undefined" && typeof wx.redirectTo === "function") {
-      const queryParts = Object.keys(options || {})
-        .filter((key) => options[key] !== undefined && options[key] !== null && options[key] !== "")
-        .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(safeDecode(options[key]))}`);
-      const query = queryParts.join("&");
-      wx.redirectTo({
-        url: `/pages/task-detail/index${query ? `?${query}` : ""}`,
-      });
+    const rawCardIds = safeDecode(options.card_ids || "").split(",").filter(Boolean);
+    const editLogId = safeDecode(options.editLogId || "").trim();
+    const wantsPerfectionism = options.mode === "perfectionism" || Boolean(editLogId) || rawCardIds.some((id) => pf.isPendingClinicalCard(id));
+    if (!wantsPerfectionism && typeof wx !== "undefined" && typeof wx.redirectTo === "function") {
+      const q = Object.keys(options || {}).filter((k) => options[k] !== undefined && options[k] !== null && options[k] !== "")
+        .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(safeDecode(options[k]))}`).join("&");
+      wx.redirectTo({ url: `/pages/task-detail/index${q ? `?${q}` : ""}` });
       return;
     }
+
     this.refereeSpeaker = createGentleSpeaker();
-    const pendingGate = canShowPendingClinicalContent();
-    const tagsText = safeDecode(options.tags || "");
-    const tags = tagsText ? tagsText.split(",").filter(Boolean) : [];
-    const pendingBlocked = wantsPerfectionismRoute && !pendingGate.allowed;
-    const isPerfectionismRoute = wantsPerfectionismRoute && pendingGate.allowed;
-    const cardIds = pendingGate.allowed
-      ? rawCardIds
-      : rawCardIds.filter((id) => !isPendingClinicalCard(id));
+    const gate = pf.canShowPendingClinicalContent();
+    const tags = safeDecode(options.tags || "").split(",").filter(Boolean);
+    const pendingBlocked = wantsPerfectionism && !gate.allowed;
+    const isGuided = wantsPerfectionism && gate.allowed;
+    const cardIds = gate.allowed ? rawCardIds : rawCardIds.filter((id) => !pf.isPendingClinicalCard(id));
     const librarySource = options.source === "library" && cardIds.length > 0;
     const topic = librarySource ? safeDecode(options.topic || "") || "全部练习" : "";
     const reasonText = !librarySource && cardIds.length ? storedAssessmentReason(cardIds) : "";
-    const rawWorkshop = String(options.workshop || "").trim().toLowerCase();
-    const mappedWorkshop = rawWorkshop === "cooling" ? "up" : rawWorkshop;
-    const allowedWorkshops = ["referee", "pie", "experiment", "up"];
-    const workshop = allowedWorkshops.includes(mappedWorkshop) ? mappedWorkshop : "referee";
-    const cohortParam = safeDecode(options.cohortLabel || options.cohort || "").trim();
-    const cohortLabel = cohortParam || "家长自我苛责专题";
-    const resolvedStageId = options.stage ? saveChildStage(options.stage).id : loadChildStage();
-    const stageProfile = getChildStageProfile(resolvedStageId);
-    const savedThought = loadLatestThought();
-    const isDefaultSeedThought = savedThought === "你又没忍住吼他，你根本不是个合格的妈妈。";
-    const initialThought = isDefaultSeedThought ? stageProfile.refereeThought : savedThought;
+    const rawW = String(options.workshop || "").trim().toLowerCase();
+    const mappedW = rawW === "cooling" ? "up" : rawW;
+    const workshop = editLogId ? "experiment" : (["referee", "pie", "experiment", "up"].includes(mappedW) ? mappedW : "referee");
+    const stageProfile = pf.getChildStageProfile(options.stage ? pf.saveChildStage(options.stage).id : pf.loadChildStage());
+    const savedThought = pf.loadLatestThought();
 
     this.setData({
-      uiThemeClass: getUiThemeClass(),
-      tags,
-      tagsText: pendingBlocked
-        ? "该专项练习审校中，已为你优先展示已审校的常规小练习。"
-        : (reasonText || formatRecommendationSource(tags, cardIds, topic)),
-      librarySource,
-      cardIds,
-      diaryId: safeDecode(options.diary_id || ""),
-      perfectionismGuidedMode: isPerfectionismRoute,
-      cohortLabel,
-      showPendingPreviewBanner: isPerfectionismRoute && pendingGate.showPreviewBanner,
-      pendingPreviewBannerText: isPerfectionismRoute ? pendingGate.previewBannerText : "",
-      pendingReviewBlocked: pendingBlocked,
-      pendingReviewBlockedNotice: pendingBlocked ? "该专项练习审校中，敬请期待。" : "",
-      activeChildStage: stageProfile.id,
-      activeStageProfile: stageProfile,
-      experimentOptions: stageProfile.microExperiments,
-      selectedExperimentId: stageProfile.microExperiments[0].id,
-      safeExperimentOptions: stageProfile.safeExperiments,
-      selectedSafeExpId: stageProfile.safeExperiments[0].id,
-      worryText: stageProfile.safeExperiments[0].worry,
-      friendComfortText: stageProfile.friendComfort,
-      activeWorkshop: workshop,
-      currentGuide: WORKSHOP_GUIDES[workshop] || WORKSHOP_GUIDES.referee,
-      guidedTitle: "内在裁判调音台",
-      refereeThought: initialThought,
-      pieSnapshots: loadPieSnapshots(),
-      recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()),
+      uiThemeClass: getUiThemeClass(), tags, librarySource, cardIds, diaryId: safeDecode(options.diary_id || ""),
+      tagsText: pendingBlocked ? "该专项练习审校中，已为你优先展示已审校的常规小练习。" : (reasonText || formatRecSource(tags, cardIds, topic)),
+      perfectionismGuidedMode: isGuided, cohortLabel: safeDecode(options.cohortLabel || options.cohort || "").trim() || "家长自我苛责专题",
+      showPendingPreviewBanner: isGuided && gate.showPreviewBanner, pendingPreviewBannerText: isGuided ? gate.previewBannerText : "",
+      pendingReviewBlocked: pendingBlocked, pendingReviewBlockedNotice: pendingBlocked ? "该专项练习审校中，敬请期待。" : "",
+      activeChildStage: stageProfile.id, activeStageProfile: stageProfile,
+      experimentOptions: stageProfile.microExperiments, selectedExperimentId: stageProfile.microExperiments[0].id,
+      safeExperimentOptions: stageProfile.safeExperiments, selectedSafeExpId: stageProfile.safeExperiments[0].id,
+      worryText: stageProfile.safeExperiments[0].worry, friendComfortText: stageProfile.friendComfort,
+      activeWorkshop: workshop, workshopRelatedCards: isGuided ? ws.getWorkshopRelatedCards(workshop) : [],
+      currentGuide: pf.WORKSHOP_GUIDES[workshop] || pf.WORKSHOP_GUIDES.referee, guidedTitle: "内在裁判调音台",
+      refereeThought: savedThought === "你又没忍住吼他，你根本不是个合格的妈妈。" ? stageProfile.refereeThought : savedThought,
+      recentRefereeRewrites: ws.formatRecentRefereeRewrites(pf.loadRefereeRewrites(), 3),
+      pieSnapshots: pf.loadPieSnapshots(), recentExperimentLogs: loadRecentEvidenceLogs(3),
     }, () => {
-      if (this._disposed) return;
-      if (isPerfectionismRoute) {
-        this.loadWorkshopGuideVideo(workshop);
-        if (workshop === "pie") {
-          this.refreshPieView();
-        }
-        this.syncPerfectionismFromCloud();
-      }
+      if (this._disposed || !isGuided) return;
+      if (editLogId) this.loadExperimentLogById(editLogId, { scroll: true });
+      this.loadWorkshopGuideVideo(workshop);
+      if (workshop === "pie") this.refreshPieView();
+      this.syncPerfectionismFromCloud();
     });
     this.loadCards(tags, cardIds);
   },
@@ -434,98 +177,62 @@ Page({
   onShow() {
     this.setData({
       uiThemeClass: getUiThemeClass(),
-      recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()),
+      recentExperimentLogs: loadRecentEvidenceLogs(3),
+      recentRefereeRewrites: ws.formatRecentRefereeRewrites(pf.loadRefereeRewrites(), 3),
     });
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
-    if (this.data.perfectionismGuidedMode && isLoggedIn()) {
-      this.syncPerfectionismFromCloud();
-    }
+    if (this.data.perfectionismGuidedMode && isLoggedIn()) this.syncPerfectionismFromCloud();
   },
-
-  onHide() {
-    this.cleanupTimersAndAudio();
-  },
-
+  onHide() { this.cleanupTimersAndAudio(); },
   onPageScroll(event) {
-    const scrollTop = Number(event.scrollTop) || 0;
-    if (this.pieCanvasRect) this.pieCanvasRect.top -= scrollTop - (this._pieScrollTop || 0);
-    this._pieScrollTop = scrollTop;
+    const top = Number(event.scrollTop) || 0;
+    if (this.pieCanvasRect) this.pieCanvasRect.top -= top - (this._pieScrollTop || 0);
+    this._pieScrollTop = top;
     if (!this.pieCanvasRect || this._pieRectTimer) return;
-    this._pieRectTimer = setTimeout(() => {
-      this._pieRectTimer = null;
-      this.refreshPieCanvasRect();
-    }, 100);
+    this._pieRectTimer = setTimeout(() => { this._pieRectTimer = null; this.refreshPieCanvasRect(); }, 100);
   },
-
   refreshPieCanvasRect() {
     if (typeof wx.createSelectorQuery !== "function") return;
     const scrollTop = this._pieScrollTop || 0;
     wx.createSelectorQuery().in(this).select("#valuePieCanvas").boundingClientRect().exec((res) => {
-      const rect = res && res[0];
-      if (!rect || this._disposed) return;
-      this.pieCanvasRect = { left: rect.left, top: rect.top - ((this._pieScrollTop || 0) - scrollTop), width: rect.width, height: rect.height };
+      const r = res && res[0];
+      if (!r || this._disposed) return;
+      this.pieCanvasRect = { left: r.left, top: r.top - ((this._pieScrollTop || 0) - scrollTop), width: r.width, height: r.height };
     });
   },
-
   onUnload() {
     this._disposed = true;
     this._cardsLoadId = (this._cardsLoadId || 0) + 1;
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this.cleanupTimersAndAudio();
   },
-
   cleanupTimersAndAudio() {
-    if (this._pieRectTimer) clearTimeout(this._pieRectTimer);
-    this._pieRectTimer = null;
+    if (this._pieRectTimer) { clearTimeout(this._pieRectTimer); this._pieRectTimer = null; }
     this.stopBreathTimer();
     this.stopGroundingTimer();
-    if (this.cloudSyncTimer) {
-      clearTimeout(this.cloudSyncTimer);
-      this.cloudSyncTimer = null;
-    }
-    if (this.flipTimer) {
-      clearTimeout(this.flipTimer);
-      this.flipTimer = null;
-    }
+    if (this.cloudSyncTimer) { clearTimeout(this.cloudSyncTimer); this.cloudSyncTimer = null; }
+    if (this.flipTimer) { clearTimeout(this.flipTimer); this.flipTimer = null; }
     if (this.refereeSpeaker) {
-      if (this._disposed) {
-        this.refereeSpeaker.stop();
-        return;
-      }
-      this.refereeSpeaker.stop((state) => {
-        if (this._disposed) return;
-        this.setData({ refereeSpeaking: state.speaking, refereeSubtitle: state.subtitle });
-      });
+      if (this._disposed) { this.refereeSpeaker.stop(); return; }
+      this.refereeSpeaker.stop((s) => { if (!this._disposed) this.setData({ refereeSpeaking: s.speaking, refereeSubtitle: s.subtitle }); });
     }
   },
 
   buildCurrentCloudPayload() {
-    const logs = loadPracticeLogs().slice(0, 10);
-    const pieSnapshots = loadPieSnapshots();
-    const refereeRewrites = loadRefereeRewrites();
-    const coolDownNotes = loadCoolDownNotes();
-    const repairRecords = this.data.selfKindText
-      ? [{ kind_reply: this.data.selfKindText, temp: this.data.upTemp }]
-      : [];
-    return buildCloudStatePayload({
-      slices: this.data.nowSlices,
-      desiredSlices: this.data.easeSlices,
-      easeEdited: this.data.easeEdited,
-      pieSnapshots,
-      refereeRewrites,
-      coolDownNotes,
-      refereeVolume: this.data.refereeVolume,
-      worryScore: this.data.worryScore,
-      afterWorrySet: this.data.afterWorrySet,
-      afterWorryScore: this.data.afterWorryScore,
-      coolingTemp: this.data.activeWorkshop === "up" || coolDownNotes.length ? this.data.upTemp : undefined,
-      imperfectionList: logs.map((item) => ({
-        ...(item.kind === "experiment" ? item : {}),
-        title: item.title || "",
-        body: item.body || "",
-        date: item.dateLabel || "",
-      })),
-      repairRecords,
+    const d = this.data;
+    const logs = pf.loadPracticeLogs().slice(0, 10);
+    const coolDownNotes = pf.loadCoolDownNotes();
+    const worry = d.worryScore !== d.expectedSeverity ? d.worryScore : d.expectedSeverity;
+    const afterSet = Boolean(d.afterWorrySet) !== Boolean(d.afterRecorded) ? Boolean(d.afterWorrySet) : Boolean(d.afterRecorded);
+    const afterScore = d.afterWorryScore !== d.actualSeverity ? d.afterWorryScore : d.actualSeverity;
+    return pf.buildCloudStatePayload({
+      slices: d.nowSlices, desiredSlices: d.easeSlices, easeEdited: d.easeEdited,
+      pieSnapshots: pf.loadPieSnapshots(), refereeRewrites: pf.loadRefereeRewrites(), coolDownNotes,
+      refereeVolume: d.refereeVolume, worryScore: worry, expectedSeverity: worry, expectedDistress: d.expectedDistress,
+      afterWorrySet: afterSet, afterRecorded: afterSet, afterWorryScore: afterScore, actualSeverity: afterScore, actualDistress: d.actualDistress,
+      coolingTemp: d.activeWorkshop === "up" || coolDownNotes.length ? d.upTemp : undefined,
+      imperfectionList: logs.map((i) => ({ ...(i.kind === "experiment" ? i : {}), title: i.title || "", body: i.body || "", date: i.dateLabel || "" })),
+      repairRecords: d.selfKindText ? [{ kind_reply: d.selfKindText, temp: d.upTemp }] : [],
     });
   },
 
@@ -534,73 +241,37 @@ Page({
     const session = captureAuthSession();
     this._cloudPulling = true;
     try {
-      const result = await pullPerfectionismCloudState(api);
-      if (this._disposed || !isCurrentAuthSession(session) || !result || !result.state) return;
-      const remote = result.state;
-      const patch = { cloudSyncNote: result.synced ? "已与云端同步" : "暂存本机，联网后自动同步" };
-      const weights = remote.value_weights && typeof remote.value_weights === "object" ? remote.value_weights : null;
-      const weightKeys = weights ? Object.keys(weights).filter((k) => Number(weights[k]) > 0) : [];
-      if (weightKeys.length >= 2) {
-        const hydrated = normalizePieSlices(weightKeys.map((label, idx) => ({
-          id: `cloud-${idx}`,
-          label,
-          weight: Number(weights[label]) || 10,
-          pct: Number(weights[label]) || 10,
-          color: PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
-        })));
-        patch.nowSlices = hydrated;
-        if (!this.data.easeEdited) {
-          patch.easeSlices = cloneSlices(hydrated);
-          patch.easePreviewSlices = cloneSlices(hydrated);
-        }
+      const res = await pf.pullPerfectionismCloudState(api);
+      if (this._disposed || !isCurrentAuthSession(session) || !res || !res.state) return;
+      const r = res.state;
+      const patch = { cloudSyncNote: res.synced ? "已与云端同步" : "暂存本机，联网后自动同步" };
+      const nowS = hydrateWeights(r.value_weights, "cloud");
+      if (nowS) {
+        patch.nowSlices = nowS;
+        if (!this.data.easeEdited) { patch.easeSlices = cloneSlices(nowS); patch.easePreviewSlices = cloneSlices(nowS); }
       }
-      const desired = remote.desired_value_weights && typeof remote.desired_value_weights === "object"
-        ? remote.desired_value_weights
-        : null;
-      const desiredKeys = desired ? Object.keys(desired).filter((k) => Number(desired[k]) > 0) : [];
-      if (desiredKeys.length >= 2) {
-        const hydratedEase = normalizePieSlices(desiredKeys.map((label, idx) => ({
-          id: `cloud-ease-${idx}`,
-          label,
-          weight: Number(desired[label]) || 10,
-          pct: Number(desired[label]) || 10,
-          color: PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
-        })));
-        patch.easeSlices = hydratedEase;
-        patch.easePreviewSlices = hydratedEase;
-        patch.easeEdited = true;
+      const easeS = hydrateWeights(r.desired_value_weights, "cloud-ease");
+      if (easeS) { patch.easeSlices = easeS; patch.easePreviewSlices = easeS; patch.easeEdited = true; }
+      if (Array.isArray(r.pie_snapshots) && r.pie_snapshots.length) patch.pieSnapshots = pf.replacePieSnapshots([...pf.loadPieSnapshots(), ...r.pie_snapshots]);
+      if (Array.isArray(r.referee_rewrites) && r.referee_rewrites.length) {
+        const rewrites = pf.replaceRefereeRewrites([...pf.loadRefereeRewrites(), ...r.referee_rewrites]);
+        patch.recentRefereeRewrites = ws.formatRecentRefereeRewrites(rewrites, 3);
+        if (!this.data.userEditedRefereeThought && rewrites[0] && rewrites[0].quote) patch.refereeThought = rewrites[0].quote;
       }
-      if (Array.isArray(remote.pie_snapshots) && remote.pie_snapshots.length) {
-        patch.pieSnapshots = replacePieSnapshots([...loadPieSnapshots(), ...remote.pie_snapshots]);
+      if (Array.isArray(r.cool_down_notes) && r.cool_down_notes.length) {
+        const notes = pf.replaceCoolDownNotes([...pf.loadCoolDownNotes(), ...r.cool_down_notes]);
+        if (notes[0] && !this.data.selfKindText && notes[0].self_kind) patch.selfKindText = notes[0].self_kind;
       }
-      if (Array.isArray(remote.referee_rewrites) && remote.referee_rewrites.length) {
-        const rewrites = replaceRefereeRewrites([...loadRefereeRewrites(), ...remote.referee_rewrites]);
-        if (!this.data.userEditedRefereeThought && rewrites[0] && rewrites[0].quote) {
-          patch.refereeThought = rewrites[0].quote;
-        }
-      }
-      if (Array.isArray(remote.cool_down_notes) && remote.cool_down_notes.length) {
-        const notes = replaceCoolDownNotes([...loadCoolDownNotes(), ...remote.cool_down_notes]);
-        if (notes[0] && !this.data.selfKindText && notes[0].self_kind) {
-          patch.selfKindText = notes[0].self_kind;
-        }
-      }
-      if (remote.judge_scales && typeof remote.judge_scales.volume === "number") {
-        const vol = Math.max(0, Math.min(10, Math.round(remote.judge_scales.volume)));
+      if (r.judge_scales && typeof r.judge_scales.volume === "number") {
+        const vol = Math.max(0, Math.min(10, Math.round(r.judge_scales.volume)));
         patch.refereeVolume = vol;
-        patch.refereeDialDeg = refereeVolumeToDeg(vol);
-        patch.refereeKindReply = buildRefereeReply(vol);
+        patch.refereeDialDeg = ws.refereeVolumeToDeg(vol);
+        patch.refereeKindReply = ws.resolveRefereeReplyAfterVolumeChange({ volume: vol, currentReply: this.data.refereeKindReply, userEdited: this.data.userEditedRefereeReply });
       }
-      this.setData(patch, () => {
-        if (!this._disposed && this.data.activeWorkshop === "pie") this.refreshPieView();
-      });
-    } catch (error) {
-      if (!this._disposed && isCurrentAuthSession(session)) {
-        this.setData({ cloudSyncNote: "暂存本机，稍后自动同步" });
-      }
-    } finally {
-      this._cloudPulling = false;
-    }
+      this.setData(patch, () => { if (!this._disposed && this.data.activeWorkshop === "pie") this.refreshPieView(); });
+    } catch (e) {
+      if (!this._disposed && isCurrentAuthSession(session)) this.setData({ cloudSyncNote: "暂存本机，稍后自动同步" });
+    } finally { this._cloudPulling = false; }
   },
 
   schedulePerfectionismSync() {
@@ -613,23 +284,16 @@ Page({
       const payload = this.buildCurrentCloudPayload();
       try {
         if (!isLoggedIn()) {
-          await pushPerfectionismCloudState(null, payload);
-          if (!this._disposed && isCurrentAuthSession(session)) {
-            this.setData({ cloudSyncNote: "已暂存本机，登录后自动同步云端" });
-          }
+          await pf.pushPerfectionismCloudState(null, payload);
+          if (!this._disposed && isCurrentAuthSession(session)) this.setData({ cloudSyncNote: "已暂存本机，登录后自动同步云端" });
           return;
         }
-        const res = await pushPerfectionismCloudState(api, payload);
-        if (this._disposed || !isCurrentAuthSession(session)) return;
-        this.setData({
-          cloudSyncNote: res && res.synced
-            ? (res.merged ? "已自动合并并同步至云端" : "已同步至云端")
-            : "暂存本机，联网后自动同步",
-        });
-      } catch (error) {
+        const res = await pf.pushPerfectionismCloudState(api, payload);
         if (!this._disposed && isCurrentAuthSession(session)) {
-          this.setData({ cloudSyncNote: "暂存本机，联网后自动同步" });
+          this.setData({ cloudSyncNote: res && res.synced ? (res.merged ? "已自动合并并同步至云端" : "已同步至云端") : "暂存本机，联网后自动同步" });
         }
+      } catch (e) {
+        if (!this._disposed && isCurrentAuthSession(session)) this.setData({ cloudSyncNote: "暂存本机，联网后自动同步" });
       }
     }, 900);
   },
@@ -637,211 +301,114 @@ Page({
   async loadWorkshopGuideVideo(workshop) {
     if (this._disposed) return;
     const url = await fetchWorkshopVideoUrl(api, workshop).catch(() => "");
-    if (this._disposed) return;
-    if (this.data.activeWorkshop === workshop) {
-      this.setData({ currentGuideVideoUrl: url });
-    }
+    if (!this._disposed && this.data.activeWorkshop === workshop) this.setData({ currentGuideVideoUrl: url });
   },
 
   async loadCards(tags, cardIds = []) {
     const loadId = this._cardsLoadId = (this._cardsLoadId || 0) + 1;
     if (this._disposed) return;
-    const pendingGate = canShowPendingClinicalContent();
-    this.setData({ loading: true, errorMessage: "", errorDetail: "", practiceMessage: "" });
-
+    const gate = pf.canShowPendingClinicalContent();
+    this.setData({ loading: true, errorMessage: "", errorDetail: "" });
     try {
       const result = cardIds.length ? await api.listCards() : await api.recommendCards({ tags, limit: 3 });
       if (this._disposed || loadId !== this._cardsLoadId) return;
-      const rawAllCards = result.items || [];
-      const hadBlockedCardInResult = !pendingGate.allowed && rawAllCards.some((card) => isPendingClinicalCard(card));
-      const allCards = pendingGate.allowed
-        ? rawAllCards
-        : rawAllCards.filter((card) => !isPendingClinicalCard(card));
-      const cardMap = {};
-      allCards.forEach((card) => {
-        cardMap[card.id] = card;
-      });
-      const selectedCards = cardIds.length
-        ? cardIds.map((cardId) => cardMap[cardId]).filter(Boolean)
-        : allCards.slice(0, 3);
-      const fallbackCards = selectedCards.length ? selectedCards : (pendingGate.allowed ? [] : allCards.slice(0, 3));
-      const cards = fallbackCards.map((card, index) => this.formatCard(card, index, this.data.librarySource ? "library" : cardIds.length ? "assessment_rule" : "tag_match"));
-      const firstCard = cards[0] || null;
-      const isPendingFirstCard = Boolean(firstCard && isPendingClinicalCard(firstCard));
-      const containsPendingCard = cards.some((card) => isPendingClinicalCard(card));
-      const shouldUseGuided = pendingGate.allowed && (
-        this.data.perfectionismGuidedMode
-        || isPendingFirstCard
-      );
-      const showBanner = pendingGate.allowed && pendingGate.showPreviewBanner && (shouldUseGuided || containsPendingCard);
-      const pendingBlocked = !pendingGate.allowed && (this.data.pendingReviewBlocked || hadBlockedCardInResult);
-
+      const rawAll = result.items || [];
+      const hadBlocked = !gate.allowed && rawAll.some((c) => pf.isPendingClinicalCard(c));
+      const allCards = gate.allowed ? rawAll : rawAll.filter((c) => !pf.isPendingClinicalCard(c));
+      const byId = {};
+      allCards.forEach((c) => { byId[c.id] = c; });
+      const selected = cardIds.length ? cardIds.map((id) => byId[id]).filter(Boolean) : allCards.slice(0, 3);
+      const list = selected.length ? selected : (gate.allowed ? [] : allCards.slice(0, 3));
+      const recSrc = this.data.librarySource ? "library" : (cardIds.length ? "assessment_rule" : "tag_match");
+      const cards = list.map((c, idx) => this.formatCard(c, idx, recSrc));
+      const first = cards[0] || null;
+      const isPendingFirst = Boolean(first && pf.isPendingClinicalCard(first));
+      const shouldGuide = gate.allowed && (this.data.perfectionismGuidedMode || isPendingFirst);
+      const showBanner = gate.allowed && gate.showPreviewBanner && (shouldGuide || cards.some((c) => pf.isPendingClinicalCard(c)));
+      const blocked = !gate.allowed && (this.data.pendingReviewBlocked || hadBlocked);
       this.setData({
-        ...splitCards(cards),
-        expandedCardId: firstCard ? firstCard.id : "",
-        perfectionismGuidedMode: Boolean(shouldUseGuided),
-        showPendingPreviewBanner: Boolean(showBanner),
-        pendingPreviewBannerText: showBanner ? pendingGate.previewBannerText : "",
-        pendingReviewBlocked: pendingBlocked,
-        pendingReviewBlockedNotice: pendingBlocked ? "该专项练习审校中，敬请期待。" : "",
-        guidedTitle: shouldUseGuided ? "内在裁判调音台" : ((firstCard && (firstCard.user_facing_title || firstCard.title)) || this.data.guidedTitle),
-        guidedDuration: (isPendingFirstCard && firstCard.duration_minutes) || this.data.guidedDuration || 3,
-        loading: false,
+        ...splitCards(cards), expandedCardId: first ? first.id : "", perfectionismGuidedMode: Boolean(shouldGuide),
+        workshopRelatedCards: shouldGuide ? ws.getWorkshopRelatedCards(this.data.activeWorkshop) : [],
+        showPendingPreviewBanner: Boolean(showBanner), pendingPreviewBannerText: showBanner ? gate.previewBannerText : "",
+        pendingReviewBlocked: blocked, pendingReviewBlockedNotice: blocked ? "该专项练习审校中，敬请期待。" : "",
+        guidedTitle: shouldGuide ? "内在裁判调音台" : ((first && (first.user_facing_title || first.title)) || this.data.guidedTitle),
+        guidedDuration: (isPendingFirst && first.duration_minutes) || this.data.guidedDuration || 3, loading: false,
       }, () => {
-        if (this._disposed || loadId !== this._cardsLoadId) return;
-        if (shouldUseGuided) {
-          this.loadWorkshopGuideVideo(this.data.activeWorkshop);
-          if (this.data.activeWorkshop === "pie") {
-            this.refreshPieView();
-          }
-        }
+        if (this._disposed || loadId !== this._cardsLoadId || !shouldGuide) return;
+        this.loadWorkshopGuideVideo(this.data.activeWorkshop);
+        if (this.data.activeWorkshop === "pie") this.refreshPieView();
       });
-    } catch (error) {
+    } catch (err) {
       if (this._disposed || loadId !== this._cardsLoadId) return;
-      this.setData({
-        loading: false,
-        errorMessage: (this.data.perfectionismGuidedMode || this.data.pendingReviewBlocked) ? "" : "训练卡暂时没有加载成功",
-        errorDetail: (this.data.perfectionismGuidedMode || this.data.pendingReviewBlocked) ? "" : (error.message || "请检查网络后再试一次。"),
-      });
+      const suppress = this.data.perfectionismGuidedMode || this.data.pendingReviewBlocked;
+      this.setData({ loading: false, errorMessage: suppress ? "" : "训练卡暂时没有加载成功", errorDetail: suppress ? "" : (err.message || "请检查网络后再试一次。") });
     }
   },
 
   formatCard(card, index, recommendationSource) {
     const dose = card.minimum_dose || {};
-    const firstStep = (card.steps || [])[0] || "完成一个最容易开始的小动作。";
-    const durationShort = card.duration_minutes ? `约 ${card.duration_minutes} 分钟` : "1 次小练习";
+    const durShort = card.duration_minutes ? `约 ${card.duration_minutes} 分钟` : "1 次小练习";
     const scenarioText = card.suitable_scene || (card.suitable_for || [])[0] || "适合这次记录中的互动线索";
     return {
-      ...card,
-      isPrimary: index === 0,
-      typeLabel: this.getTypeLabel(card.type),
+      ...card, isPrimary: index === 0, typeLabel: TYPE_LABELS[card.type] || "陪伴练习",
       tagsText: (card.tags || []).filter(isUserFacingTag).slice(0, 3).join("、"),
       durationText: card.duration_minutes ? `${card.duration_minutes} 分钟` : "1 次小练习",
       stampText: card.duration_minutes ? `约${card.duration_minutes}分钟` : "轻起步",
-      scenarioText,
-      metaText: `${durationShort}，${scenarioText}`,
-      altMetaText: `${recommendationSource === "library" ? "可选" : "备选"}，${durationShort}`,
-      altScene: firstSentence(card.purpose),
-      todayGoal: card.today_goal || firstStep,
-      anchor15s: card.anchor_15s || "",
-      ifThen: card.if_then || "",
-      hotPhrase: card.hot_phrase || "",
-      calmPhrase: card.calm_phrase || "",
-      planB: card.plan_b || "",
-      ageBandsText: Array.isArray(card.age_bands) ? card.age_bands.join("、") : "",
-      theorySource: sanitizeTheorySource(card.theory_source || ""),
-      examplePhrase: card.example_phrase || card.example || "",
-      beforePrompt: card.before_note_prompt || card.pre_practice_prompt || "",
-      afterPrompt: card.after_note_prompt || card.post_practice_prompt || "",
-      boundaryNotice: card.boundary_notice || "这张卡只是陪伴练习建议，不替代专业咨询或紧急帮助。",
-      doseText: formatDose(dose.suggested_frequency, card.duration_minutes),
-      completionText: card.completion_criteria || "完成一个核心步骤，并记录一句练习后的观察。",
-      stopText: joinRules(card.stop_rules || card.not_suitable_for || []),
-      recommendationSource,
-      sourceRecommendationId: `${recommendationSource}:${card.id}`,
-      stepsList: (card.steps || []).map((step, stepIndex) => ({
-        text: step,
-        numberText: `${stepIndex + 1}`,
-      })),
-      reflectionPrompt: (card.reflection_questions || [])[0] || "练习后可以简单记一句：这次我先做了什么，情绪有没有一点变化？",
-      feedbackEvaluation: "",
+      scenarioText, metaText: `${durShort}，${scenarioText}`,
+      altMetaText: `${recommendationSource === "library" ? "可选" : "备选"}，${durShort}`, altScene: firstSentence(card.purpose),
+      todayGoal: card.today_goal || (card.steps || [])[0] || "完成一个最容易开始的小动作。",
+      anchor15s: card.anchor_15s || "", ifThen: card.if_then || "", hotPhrase: card.hot_phrase || "", calmPhrase: card.calm_phrase || "", planB: card.plan_b || "",
+      ageBandsText: Array.isArray(card.age_bands) ? card.age_bands.join("、") : "", theorySource: sanitizeTheorySource(card.theory_source || ""),
+      examplePhrase: card.example_phrase || card.example || "", beforePrompt: card.before_note_prompt || card.pre_practice_prompt || "",
+      afterPrompt: card.after_note_prompt || card.post_practice_prompt || "", boundaryNotice: card.boundary_notice || "这张卡只是陪伴练习建议，不替代专业咨询或紧急帮助。",
+      doseText: formatDose(dose.suggested_frequency, card.duration_minutes), completionText: card.completion_criteria || "完成一个核心步骤，并记录一句练习后的观察。",
+      stopText: joinRules(card.stop_rules || card.not_suitable_for || []), recommendationSource, sourceRecommendationId: `${recommendationSource}:${card.id}`,
+      stepsList: (card.steps || []).map((text, i) => ({ text, numberText: `${i + 1}` })),
+      reflectionPrompt: (card.reflection_questions || [])[0] || "练习后可以简单记一句：这次我先做了什么，情绪有没有一点变化？", feedbackEvaluation: "",
     };
-  },
-
-  getTypeLabel(type) {
-    const labels = {
-      emotion_awareness: "情绪觉察",
-      behavior_substitution: "行为替代",
-      cognitive_flexibility: "想法调整",
-      nonjudgmental_response: "非评判回应",
-    };
-    return labels[type] || "陪伴练习";
   },
 
   choosePractice(event) {
     const detail = event.detail || {};
     const cardId = detail.id || event.currentTarget.dataset.id || "";
     const title = detail.title || event.currentTarget.dataset.title || "这张训练卡";
-    const selectedCard = this.data.cards.find((card) => card.id === cardId);
-    if (selectedCard) {
-      try {
-        wx.setStorageSync("safehome:selectedTrainingCard", selectedCard);
-      } catch (error) {
-        // 忽略本机存储限额异常，继续跳转练习详情
-      }
-    }
+    const card = this.data.cards.find((c) => c.id === cardId);
+    if (card) { try { wx.setStorageSync("safehome:selectedTrainingCard", card); } catch (e) {} }
     navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}&card_title=${encodeURIComponent(title)}&diary_id=${encodeURIComponent(this.data.diaryId)}`);
   },
-
-  toggleCardDetails(event) {
-    const cardId = event.currentTarget.dataset.id || "";
-    this.setData({ expandedCardId: this.data.expandedCardId === cardId ? "" : cardId });
+  openRelatedPpCard(event) {
+    const ds = (event && event.currentTarget && event.currentTarget.dataset) || {};
+    if (ds.id) navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(ds.id)}&card_title=${encodeURIComponent(ds.title || "")}`);
   },
-
-  retryLoadCards() {
-    this.loadCards(this.data.tags, this.data.cardIds);
-  },
-
-  /* ---------- 孩子学段抽屉与切换 ---------- */
+  toggleCardDetails(e) { const id = e.currentTarget.dataset.id || ""; this.setData({ expandedCardId: this.data.expandedCardId === id ? "" : id }); },
+  retryLoadCards() { this.loadCards(this.data.tags, this.data.cardIds); },
   noop() {},
-
-  openStageDrawer() {
-    this.setData({ stageDrawerOpen: true });
-  },
-
-  closeStageDrawer() {
-    this.setData({ stageDrawerOpen: false });
-  },
-
-  openPhraseFlipTool() {
-    navigateSafe("/pages/hot-topics/index?tab=phrases");
-  },
-
-  applyStageThoughtAndClose() {
-    this.applyStageThoughtExample();
-    this.setData({ stageDrawerOpen: false });
-  },
+  openStageDrawer() { this.setData({ stageDrawerOpen: true }); },
+  closeStageDrawer() { this.setData({ stageDrawerOpen: false }); },
+  openPhraseFlipTool() { navigateSafe("/pages/hot-topics/index?tab=phrases"); },
+  applyStageThoughtAndClose() { this.applyStageThoughtExample(); this.setData({ stageDrawerOpen: false }); },
 
   selectChildStage(event) {
-    const stageId = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.stage) || "all";
-    const profile = saveChildStage(stageId);
+    const profile = pf.saveChildStage((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.stage) || "all");
     const patch = {
-      activeChildStage: profile.id,
-      activeStageProfile: profile,
-      experimentOptions: profile.microExperiments,
-      selectedExperimentId: profile.microExperiments[0].id,
-      safeExperimentOptions: profile.safeExperiments,
+      activeChildStage: profile.id, activeStageProfile: profile, experimentOptions: profile.microExperiments,
+      selectedExperimentId: profile.microExperiments[0].id, safeExperimentOptions: profile.safeExperiments,
     };
-    if (this.data.selectedSafeExpId !== CUSTOM_SAFE_EXPERIMENT_ID) {
-      patch.selectedSafeExpId = profile.safeExperiments[0].id;
-      patch.worryText = profile.safeExperiments[0].worry;
-      patch.editingExperimentLogId = "";
-      patch.afterWorrySet = false;
-      patch.afterWorryScore = 0;
-      patch.actualText = "";
+    if (this.data.selectedSafeExpId !== pf.CUSTOM_SAFE_EXPERIMENT_ID) {
+      Object.assign(patch, {
+        selectedSafeExpId: profile.safeExperiments[0].id, worryText: profile.safeExperiments[0].worry,
+        editingExperimentLogId: "", afterWorrySet: false, afterRecorded: false, afterWorryScore: 0, actualSeverity: 0, actualDistress: 0, actualText: "",
+      });
     }
-    if (!this.data.userEditedRefereeThought) {
-      patch.refereeThought = profile.refereeThought;
-    }
-    if (!this.data.userEditedFriendComfort) {
-      patch.friendComfortText = profile.friendComfort;
-    }
+    if (!this.data.userEditedRefereeThought) patch.refereeThought = profile.refereeThought;
+    if (!this.data.userEditedFriendComfort) patch.friendComfortText = profile.friendComfort;
     this.setData(patch);
   },
-
   applyStageThoughtExample() {
-    const profile = this.data.activeStageProfile || getChildStageProfile(this.data.activeChildStage);
-    this.setData({
-      refereeThought: profile.refereeThought,
-      userEditedRefereeThought: false,
-      editingThought: false,
-    });
+    const p = this.data.activeStageProfile || pf.getChildStageProfile(this.data.activeChildStage);
+    this.setData({ refereeThought: p.refereeThought, userEditedRefereeThought: false, editingThought: false });
   },
-
-  /* ---------- 四套交互微练切换 ---------- */
-  toggleGuideStrip() {
-    this.setData({ guideStripExpanded: !this.data.guideStripExpanded });
-  },
+  toggleGuideStrip() { this.setData({ guideStripExpanded: !this.data.guideStripExpanded }); },
 
   switchWorkshop(event) {
     const raw = String(event.currentTarget.dataset.workshop || "referee").trim().toLowerCase();
@@ -849,964 +416,400 @@ Page({
     if (workshop === this.data.activeWorkshop) return;
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this.cleanupTimersAndAudio();
-    if (this.data.activeWorkshop === "pie") {
-      this.pieCanvasNode = null;
-      this.pieCanvasCtx = null;
-      this.pieCanvasRect = null;
-    }
+    if (this.data.activeWorkshop === "pie") { this.pieCanvasNode = null; this.pieCanvasCtx = null; this.pieCanvasRect = null; }
     this.setData({
-      activeWorkshop: workshop,
-      guideStripExpanded: false,
-      currentGuide: WORKSHOP_GUIDES[workshop] || WORKSHOP_GUIDES.referee,
-      currentGuideVideoUrl: "",
-      submittingFeedback: false,
-      instantFeedbackMode: "",
-      qualityCheck: {},
-      instantFeedback: {},
+      activeWorkshop: workshop, workshopRelatedCards: this.data.perfectionismGuidedMode ? ws.getWorkshopRelatedCards(workshop) : [],
+      guideStripExpanded: false, groundingCompletedNotice: false, currentGuide: pf.WORKSHOP_GUIDES[workshop] || pf.WORKSHOP_GUIDES.referee,
+      currentGuideVideoUrl: "", submittingFeedback: false, instantFeedbackMode: "", qualityCheck: {}, instantFeedback: {},
     }, () => {
       if (this._disposed) return;
       this.loadWorkshopGuideVideo(workshop);
-      if (workshop === "pie") {
-        this.refreshPieView();
-      }
+      if (workshop === "pie") this.refreshPieView();
     });
   },
 
   /* ---------- 微练 1：内在裁判调音台 ---------- */
   toggleThoughtEditor() {
     if (this.data.editingThought) {
-      saveLatestThought(this.data.refereeThought);
-      saveRefereeRewrite({
-        quote: this.data.refereeThought,
-        volume: this.data.refereeVolume,
-        reply: this.data.refereeKindReply,
-        note: this.data.refereeNote,
-      });
+      pf.saveLatestThought(this.data.refereeThought);
+      const saved = pf.saveRefereeRewrite({ quote: this.data.refereeThought, volume: this.data.refereeVolume, reply: this.data.refereeKindReply, note: this.data.refereeNote });
+      this.setData({ recentRefereeRewrites: ws.formatRecentRefereeRewrites(saved, 3) });
       this.schedulePerfectionismSync();
     }
     this.setData({ editingThought: !this.data.editingThought });
   },
-
   toggleExternalizeThought() {
     const next = !this.data.thoughtExternalized;
-    if (next) {
-      saveLatestThought(this.data.refereeThought);
-    }
-    this.setData({
-      thoughtExternalized: next,
-      editingThought: false,
-    });
+    if (next) pf.saveLatestThought(this.data.refereeThought);
+    this.setData({ thoughtExternalized: next, editingThought: false });
   },
-
   toggleRefereeSpeech() {
     if (this._disposed) return;
     if (!this.refereeSpeaker) this.refereeSpeaker = createGentleSpeaker();
     if (this.data.refereeSpeaking) {
-      this.refereeSpeaker.stop((state) => {
-        if (this._disposed) return;
-        this.setData({ refereeSpeaking: state.speaking, refereeSubtitle: state.subtitle });
-      });
+      this.refereeSpeaker.stop((s) => { if (!this._disposed) this.setData({ refereeSpeaking: s.speaking, refereeSubtitle: s.subtitle }); });
       return;
     }
-    const spokenText = this.data.thoughtExternalized
+    const text = this.data.thoughtExternalized
       ? `听见内在裁判在说：${this.data.refereeThought}。现在把音量慢慢拧低。${this.data.refereeKindReply}`
       : `${this.data.refereeThought}。${this.data.refereeKindReply}`;
     this.refereeSpeaker.play({
-      audioUrl: "",
-      text: spokenText,
-      onStateChange: (state) => {
-        if (this._disposed) return;
-        this.setData({
-          refereeSpeaking: Boolean(state.speaking),
-          refereeSubtitle: state.subtitle || "",
-        });
-      },
+      audioUrl: "", text,
+      onStateChange: (s) => { if (!this._disposed) this.setData({ refereeSpeaking: Boolean(s.speaking), refereeSubtitle: s.subtitle || "" }); },
     });
   },
-
-  onRefereeThoughtInput(event) {
-    this.setData({
-      refereeThought: event.detail.value,
-      userEditedRefereeThought: true,
-    });
-  },
-
-  onRefereeVolumeChange(event) {
-    const vol = Math.max(0, Math.min(10, Math.round(Number(event.detail.value) || 0)));
-    if (vol !== this.data.refereeVolume) vibrateLight();
-    this.setData({
-      refereeVolume: vol,
-      refereeDialDeg: refereeVolumeToDeg(vol),
-      refereeKindReply: buildRefereeReply(vol),
-    });
-    this.schedulePerfectionismSync();
-  },
-
-  setRefereeDialValue(event) {
-    const vol = Math.max(0, Math.min(10, Math.round(Number(event.currentTarget.dataset.value) || 0)));
-    vibrateLight();
-    this.setData({
-      thoughtExternalized: true,
-      refereeVolume: vol,
-      refereeDialDeg: refereeVolumeToDeg(vol),
-      refereeKindReply: buildRefereeReply(vol),
-    });
-    this.schedulePerfectionismSync();
-  },
-
-  tuneRefereeToThree() {
-    vibrateLight();
-    this.setData({
-      thoughtExternalized: true,
-      refereeVolume: 3,
-      refereeDialDeg: refereeVolumeToDeg(3),
-      refereeKindReply: buildRefereeReply(3),
-    });
-    this.schedulePerfectionismSync();
-  },
-
-  selectExperimentOption(event) {
-    const id = event.currentTarget.dataset.id || "";
-    if (!id) return;
-    this.setData({ selectedExperimentId: id });
-  },
-
-  onRefereeNoteInput(event) {
-    const patch = { refereeNote: event.detail.value };
-    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
-    this.setData(patch);
-  },
-
-  /* ---------- 微练 2：自我价值饼图（触摸拉出/推回 + 百分比滑块联动 + 切开 + 两块合并 + 双态对照） ---------- */
-  switchPieMode(event) {
-    const mode = event.currentTarget.dataset.mode === "ease" ? "ease" : "now";
-    if (mode === this.data.pieMode) return;
+  onRefereeThoughtInput(e) { this.setData({ refereeThought: e.detail.value, userEditedRefereeThought: true }); },
+  onRefereeKindReplyInput(e) { const v = e.detail.value; this.setData({ refereeKindReply: v, userEditedRefereeReply: Boolean(String(v || "").trim()) }); },
+  resetRefereeKindReply() { this.setData({ userEditedRefereeReply: false, refereeKindReply: ws.buildRefereeReply(this.data.refereeVolume) }); },
+  toggleRefereeHistory() { this.setData({ refereeHistoryOpen: !this.data.refereeHistoryOpen }); },
+  applyRefereeVolume(vol, externalize = false) {
+    const clamped = Math.max(0, Math.min(10, Math.round(Number(vol) || 0)));
     const patch = {
-      pieMode: mode,
-      mergeMode: false,
-      mergeSelectedIds: [],
-      mergeSelectedMap: {},
-      mergeCustomLabel: "",
+      refereeVolume: clamped, refereeDialDeg: ws.refereeVolumeToDeg(clamped),
+      refereeKindReply: ws.resolveRefereeReplyAfterVolumeChange({ volume: clamped, currentReply: this.data.refereeKindReply, userEdited: this.data.userEditedRefereeReply }),
     };
-    if (mode === "ease" && !this.data.easeEdited) {
-      // 首次进入“想松动一点”时，从用户当前的“现在的分配”深拷贝起调，不硬套预设标准比例。
-      patch.easeSlices = cloneSlices(normalizePieSlices(this.data.nowSlices));
-    }
+    if (externalize) patch.thoughtExternalized = true;
+    this.setData(patch);
+    this.schedulePerfectionismSync();
+  },
+  onRefereeVolumeChange(e) {
+    const vol = Math.max(0, Math.min(10, Math.round(Number(e.detail.value) || 0)));
+    if (vol !== this.data.refereeVolume) vibrateLight();
+    this.applyRefereeVolume(vol, false);
+  },
+  setRefereeDialValue(e) { vibrateLight(); this.applyRefereeVolume(e.currentTarget.dataset.value, true); },
+  tuneRefereeToThree() { vibrateLight(); this.applyRefereeVolume(3, true); },
+  selectExperimentOption(e) { if (e.currentTarget.dataset.id) this.setData({ selectedExperimentId: e.currentTarget.dataset.id }); },
+  onRefereeNoteInput(e) { this.setData({ refereeNote: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+
+  /* ---------- 微练 2：自我价值饼图 ---------- */
+  switchPieMode(e) {
+    const mode = e.currentTarget.dataset.mode === "ease" ? "ease" : "now";
+    if (mode === this.data.pieMode) return;
+    const patch = { pieMode: mode, mergeMode: false, mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" };
+    if (mode === "ease" && !this.data.easeEdited) patch.easeSlices = cloneSlices(pf.normalizePieSlices(this.data.nowSlices));
     this.setData(patch, () => this.refreshPieView());
   },
-
   refreshPieView() {
-    const nowBal = describePieBalance(this.data.nowSlices, this.data.pieMode === "now" ? this.data.pulledSliceId : "");
-    const effectiveEaseSlices = this.data.easeEdited || this.data.pieMode === "ease"
-      ? this.data.easeSlices
-      : nowBal.normalized;
-    const easeBal = describePieBalance(effectiveEaseSlices, this.data.pieMode === "ease" ? this.data.pulledSliceId : "");
-    const activeBal = this.data.pieMode === "ease" ? easeBal : nowBal;
-    const pulledExists = activeBal.normalized.some((item) => item.id === this.data.pulledSliceId);
-    const pulledId = pulledExists ? this.data.pulledSliceId : "";
-    const finalBal = describePieBalance(activeBal.normalized, pulledId);
-
-    this.pieGeoms = computePieAngles(finalBal.normalized);
+    const d = this.data;
+    const nowBal = pf.describePieBalance(d.nowSlices, d.pieMode === "now" ? d.pulledSliceId : "");
+    const easeBal = pf.describePieBalance(d.easeEdited || d.pieMode === "ease" ? d.easeSlices : nowBal.normalized, d.pieMode === "ease" ? d.pulledSliceId : "");
+    const activeBal = d.pieMode === "ease" ? easeBal : nowBal;
+    const pulledId = activeBal.normalized.some((i) => i.id === d.pulledSliceId) ? d.pulledSliceId : "";
+    const finalBal = pf.describePieBalance(activeBal.normalized, pulledId);
+    this.pieGeoms = pieCanvas.computePieAngles(finalBal.normalized);
     this.setData({
-      activeSlices: finalBal.normalized,
-      easePreviewSlices: easeBal.normalized,
-      pulledSliceId: pulledId,
-      pulledSliceSummary: finalBal.pulledSummary,
-      pieNowSummary: nowBal.compactSummary,
-      pieEaseSummary: this.data.easeEdited || this.data.pieMode === "ease"
-        ? easeBal.compactSummary
-        : "切换后将从当前分配开始微调",
-    }, () => {
-      this.ensurePieCanvas2D(() => this.drawPieCanvas());
-    });
+      activeSlices: finalBal.normalized, easePreviewSlices: easeBal.normalized,
+      pieDeltaRows: ws.computePieDeltaRows(nowBal.normalized, easeBal.normalized, d.easeEdited),
+      pulledSliceId: pulledId, pulledSliceSummary: finalBal.pulledSummary, pieNowSummary: nowBal.compactSummary,
+      pieEaseSummary: d.easeEdited || d.pieMode === "ease" ? easeBal.compactSummary : "切换后将从当前分配开始微调",
+    }, () => this.ensurePieCanvas2D(() => this.drawPieCanvas()));
   },
-
-  togglePieEditor(event) {
-    const tab = event.currentTarget.dataset.tab === "merge" ? "merge" : "split";
+  applyPieSliceMutation(nextSlices, extraPatch = {}, toastTitle = "") {
+    const isEase = this.data.pieMode === "ease";
+    const patch = { [isEase ? "easeSlices" : "nowSlices"]: nextSlices, ...extraPatch, ...(isEase ? { easeEdited: true } : {}) };
+    this.setData(patch, () => { this.refreshPieView(); this.schedulePerfectionismSync(); if (toastTitle) toastNone(toastTitle); });
+  },
+  togglePieEditor(e) {
+    const tab = e.currentTarget.dataset.tab === "merge" ? "merge" : "split";
     const closing = this.data.pieEditorOpen && this.data.pieEditorTab === tab;
-    this.setData({
-      pieEditorOpen: !closing,
-      pieEditorTab: tab,
-      mergeMode: !closing && tab === "merge",
-      mergeSelectedIds: [],
-      mergeSelectedMap: {},
-      mergeCustomLabel: "",
-    });
+    this.setData({ pieEditorOpen: !closing, pieEditorTab: tab, mergeMode: !closing && tab === "merge", mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" });
   },
-
-  closePieEditor() {
-    this.setData({
-      pieEditorOpen: false,
-      mergeMode: false,
-      mergeSelectedIds: [],
-      mergeSelectedMap: {},
-      mergeCustomLabel: "",
-    });
-  },
-
-  ensurePieCanvas2D(callback) {
+  closePieEditor() { this.setData({ pieEditorOpen: false, mergeMode: false, mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" }); },
+  ensurePieCanvas2D(cb) {
     if (this._disposed || this.data.activeWorkshop !== "pie") return;
-    if (this.pieCanvasNode && this.pieCanvasCtx && this.pieCanvasRect) {
-      if (typeof callback === "function") callback();
-      return;
-    }
+    if (this.pieCanvasNode && this.pieCanvasCtx && this.pieCanvasRect) { if (typeof cb === "function") cb(); return; }
     if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") return;
-    wx.createSelectorQuery()
-      .in(this)
-      .select("#valuePieCanvas")
-      .fields({ node: true, size: true, rect: true })
-      .exec((res) => {
-        if (this._disposed || this.data.activeWorkshop !== "pie") return;
-        const entry = res && res[0];
-        if (!entry || !entry.node) return;
-        const width = Math.max(120, Math.round(entry.width || PIE_CANVAS_SIZE));
-        const height = Math.max(120, Math.round(entry.height || PIE_CANVAS_SIZE));
-        const dpr = getDevicePixelRatio();
-        const canvas = entry.node;
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        this.pieCanvasNode = canvas;
-        this.pieCanvasCtx = ctx;
-        this.pieCanvasSize = { width, height };
-        this.pieCanvasRect = { left: entry.left || 0, top: entry.top || 0, width, height };
-        if (typeof callback === "function") callback();
-      });
+    wx.createSelectorQuery().in(this).select("#valuePieCanvas").fields({ node: true, size: true, rect: true }).exec((res) => {
+      const entry = res && res[0];
+      if (this._disposed || this.data.activeWorkshop !== "pie" || !entry || !entry.node) return;
+      const w = Math.max(120, Math.round(entry.width || pieCanvas.PIE_CANVAS_SIZE));
+      const h = Math.max(120, Math.round(entry.height || pieCanvas.PIE_CANVAS_SIZE));
+      const dpr = getDpr();
+      entry.node.width = Math.round(w * dpr);
+      entry.node.height = Math.round(h * dpr);
+      const ctx = entry.node.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.pieCanvasNode = entry.node; this.pieCanvasCtx = ctx;
+      this.pieCanvasSize = { width: w, height: h };
+      this.pieCanvasRect = { left: entry.left || 0, top: entry.top || 0, width: w, height: h };
+      if (typeof cb === "function") cb();
+    });
   },
-
-  resolveCanvasTouchPoint(event) {
-    const touch = (event && event.touches && event.touches[0])
-      || (event && event.changedTouches && event.changedTouches[0]);
-    if (!touch) return null;
-    if (typeof touch.x === "number" && typeof touch.y === "number") {
-      return { x: touch.x, y: touch.y };
-    }
-    if (this.pieCanvasRect && typeof touch.clientX === "number" && typeof touch.clientY === "number") {
-      return {
-        x: touch.clientX - this.pieCanvasRect.left,
-        y: touch.clientY - this.pieCanvasRect.top,
-      };
+  resolveCanvasTouchPoint(e) {
+    const t = (e && e.touches && e.touches[0]) || (e && e.changedTouches && e.changedTouches[0]);
+    if (!t) return null;
+    if (typeof t.x === "number" && typeof t.y === "number") return { x: t.x, y: t.y };
+    if (this.pieCanvasRect && typeof t.clientX === "number" && typeof t.clientY === "number") {
+      return { x: t.clientX - this.pieCanvasRect.left, y: t.clientY - this.pieCanvasRect.top };
     }
     this.refreshPieCanvasRect();
     return null;
   },
-
-  onPieTouchStart(event) {
-    const pt = this.resolveCanvasTouchPoint(event);
+  onPieTouchStart(e) {
+    const pt = this.resolveCanvasTouchPoint(e);
     const slices = this.data.activeSlices || [];
     if (!pt || !slices.length) return;
-    const size = Math.min(this.pieCanvasSize.width || PIE_CANVAS_SIZE, this.pieCanvasSize.height || PIE_CANVAS_SIZE);
+    const size = Math.min(this.pieCanvasSize.width || pieCanvas.PIE_CANVAS_SIZE, this.pieCanvasSize.height || pieCanvas.PIE_CANVAS_SIZE);
     const center = size / 2;
-    const radius = Math.round(size * (PIE_RADIUS / PIE_CANVAS_SIZE));
-
-    // 优先检测相邻扇区边界线拖动（总和 = 100 守恒）
-    const boundaryHit = hitTestPieBoundary(slices, pt.x, pt.y, center, radius, 0.28);
-    if (boundaryHit) {
-      this.pieDrag = {
-        mode: "boundary",
-        boundaryIndex: boundaryHit.boundaryIndex,
-        center,
-        radius,
-        moved: false,
-      };
-      this.drawPieCanvas("", null, boundaryHit.boundaryIndex);
+    const radius = Math.round(size * (pieCanvas.PIE_RADIUS / pieCanvas.PIE_CANVAS_SIZE));
+    const bHit = pf.hitTestPieBoundary(slices, pt.x, pt.y, center, radius, 0.28);
+    if (bHit) {
+      this.pieDrag = { mode: "boundary", boundaryIndex: bHit.boundaryIndex, center, radius, moved: false };
+      this.drawPieCanvas("", null, bHit.boundaryIndex);
       return;
     }
-
     if (!this.pieGeoms.length) return;
-    const scale = PIE_CANVAS_SIZE / size;
-    const hit = hitTestPieSlice(this.pieGeoms, pt.x * scale, pt.y * scale);
-    if (!hit) {
-      this.pieDrag = null;
-      return;
-    }
+    const scale = pieCanvas.PIE_CANVAS_SIZE / size;
+    const hit = pieCanvas.hitTestPieSlice(this.pieGeoms, pt.x * scale, pt.y * scale);
+    if (!hit) { this.pieDrag = null; return; }
     const baseOffset = this.data.pulledSliceId === hit.id ? 12 : 0;
-    this.pieDrag = {
-      mode: "slice",
-      sliceId: hit.id,
-      midAngle: hit.mid,
-      startX: pt.x,
-      startY: pt.y,
-      baseOffset,
-      currentOffset: baseOffset,
-      moved: false,
-    };
+    this.pieDrag = { mode: "slice", sliceId: hit.id, midAngle: hit.mid, startX: pt.x, startY: pt.y, baseOffset, currentOffset: baseOffset, moved: false };
   },
-
-  onPieTouchMove(event) {
+  onPieTouchMove(e) {
     if (!this.pieDrag) return;
-    const pt = this.resolveCanvasTouchPoint(event);
+    const pt = this.resolveCanvasTouchPoint(e);
     if (!pt) return;
     if (this.pieDrag.mode === "boundary") {
       const theta = Math.atan2(pt.y - this.pieDrag.center, pt.x - this.pieDrag.center);
       const isEase = this.data.pieMode === "ease";
       const key = isEase ? "easeSlices" : "nowSlices";
-      const prevSlices = this.data[key] || this.data.activeSlices || [];
-      const nextSlices = dragPieBoundary(prevSlices, this.pieDrag.boundaryIndex, theta, PIE_MIN_SLICE_PCT);
-      const leftIdx = this.pieDrag.boundaryIndex % Math.max(1, nextSlices.length);
-      const prevBucket = prevSlices[leftIdx] ? Math.floor(Number(prevSlices[leftIdx].pct) / 5) : -1;
-      const nextBucket = nextSlices[leftIdx] ? Math.floor(Number(nextSlices[leftIdx].pct) / 5) : -1;
-      if (prevBucket !== nextBucket) vibrateLight();
+      const prev = this.data[key] || this.data.activeSlices || [];
+      const next = pf.dragPieBoundary(prev, this.pieDrag.boundaryIndex, theta, pf.PIE_MIN_SLICE_PCT);
+      const idx = this.pieDrag.boundaryIndex % Math.max(1, next.length);
+      if (Math.floor(Number((prev[idx] || {}).pct) / 5) !== Math.floor(Number((next[idx] || {}).pct) / 5)) vibrateLight();
       this.pieDrag.moved = true;
-      this.pieGeoms = computePieAngles(nextSlices);
-      const patch = {
-        [key]: nextSlices,
-        activeSlices: nextSlices,
-        pulledSliceId: "",
-      };
-      if (isEase) {
-        patch.easeEdited = true;
-        patch.easePreviewSlices = nextSlices;
-      } else if (!this.data.easeEdited) {
-        patch.easePreviewSlices = nextSlices;
-      }
-      this.setData(patch, () => {
-        this.drawPieCanvas("", null, this.pieDrag ? this.pieDrag.boundaryIndex : -1);
-      });
+      this.pieGeoms = pieCanvas.computePieAngles(next);
+      const patch = { [key]: next, activeSlices: next, pulledSliceId: "" };
+      if (isEase) { patch.easeEdited = true; patch.easePreviewSlices = next; } else if (!this.data.easeEdited) patch.easePreviewSlices = next;
+      this.setData(patch, () => this.drawPieCanvas("", null, this.pieDrag ? this.pieDrag.boundaryIndex : -1));
       return;
     }
     const dx = pt.x - this.pieDrag.startX;
     const dy = pt.y - this.pieDrag.startY;
     if (Math.hypot(dx, dy) >= 5) this.pieDrag.moved = true;
-    const radialDelta = dx * Math.cos(this.pieDrag.midAngle) + dy * Math.sin(this.pieDrag.midAngle);
-    const nextOffset = Math.max(0, Math.min(20, this.pieDrag.baseOffset + radialDelta));
-    this.pieDrag.currentOffset = nextOffset;
-    this.drawPieCanvas(this.pieDrag.sliceId, nextOffset, -1);
+    this.pieDrag.currentOffset = Math.max(0, Math.min(20, this.pieDrag.baseOffset + dx * Math.cos(this.pieDrag.midAngle) + dy * Math.sin(this.pieDrag.midAngle)));
+    this.drawPieCanvas(this.pieDrag.sliceId, this.pieDrag.currentOffset, -1);
   },
-
   onPieTouchEnd() {
     if (!this.pieDrag) return;
     const drag = this.pieDrag;
     this.pieDrag = null;
-    if (drag.mode === "boundary") {
-      this.refreshPieView();
-      this.schedulePerfectionismSync();
-      return;
-    }
-    let nextPulledId = this.data.pulledSliceId;
-    if (!drag.moved) {
-      nextPulledId = this.data.pulledSliceId === drag.sliceId ? "" : drag.sliceId;
-    } else {
-      nextPulledId = drag.currentOffset >= 8 ? drag.sliceId : "";
-    }
-    this.setData({ pulledSliceId: nextPulledId }, () => this.refreshPieView());
+    if (drag.mode === "boundary") { this.refreshPieView(); this.schedulePerfectionismSync(); return; }
+    const nextPulled = !drag.moved ? (this.data.pulledSliceId === drag.sliceId ? "" : drag.sliceId) : (drag.currentOffset >= 8 ? drag.sliceId : "");
+    this.setData({ pulledSliceId: nextPulled }, () => this.refreshPieView());
   },
-
   drawPieCanvas(dragSliceId = "", dragOffset = null, activeBoundaryIdx = -1) {
-    const ctx = this.pieCanvasCtx;
-    const slices = this.data.activeSlices || [];
-    if (!ctx || !slices.length) return;
-    const width = this.pieCanvasSize.width || PIE_CANVAS_SIZE;
-    const height = this.pieCanvasSize.height || PIE_CANVAS_SIZE;
-    const size = Math.min(width, height);
-    const cx = width / 2;
-    const cy = height / 2;
-    const radius = Math.round(size * (PIE_RADIUS / PIE_CANVAS_SIZE));
-    const labelRadius = Math.round(radius * 0.62);
-
-    ctx.clearRect(0, 0, width, height);
-
-    let startAngle = -Math.PI / 2;
-    slices.forEach((slice, idx) => {
-      const sweep = (slice.pct / 100) * Math.PI * 2;
-      const endAngle = startAngle + sweep;
-      const midAngle = startAngle + sweep / 2;
-      const offset = dragSliceId === slice.id && dragOffset !== null
-        ? dragOffset
-        : this.data.pulledSliceId === slice.id
-          ? 12
-          : 0;
-      const dx = Math.cos(midAngle) * offset;
-      const dy = Math.sin(midAngle) * offset;
-
-      ctx.beginPath();
-      ctx.moveTo(cx + dx, cy + dy);
-      ctx.arc(cx + dx, cy + dy, radius, startAngle, endAngle);
-      ctx.closePath();
-      ctx.fillStyle = slice.color || PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length];
-      ctx.fill();
-      ctx.strokeStyle = "#FFFDF9";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      if (slice.pct >= 10) {
-        const lx = cx + dx + Math.cos(midAngle) * labelRadius;
-        const ly = cy + dy + Math.sin(midAngle) * labelRadius;
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "500 12px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(`${slice.pct}%`, lx, ly);
-      }
-      startAngle = endAngle;
+    pieCanvas.drawInteractivePieCanvas(this.pieCanvasCtx, {
+      width: this.pieCanvasSize.width || pieCanvas.PIE_CANVAS_SIZE, height: this.pieCanvasSize.height || pieCanvas.PIE_CANVAS_SIZE,
+      slices: this.data.activeSlices || [], pulledSliceId: this.data.pulledSliceId, dragSliceId, dragOffset, activeBoundaryIdx,
     });
-
-    // 绘制相邻扇区边界拖动手柄圆点（总和 = 100 守恒拖动提示）
-    if (slices.length >= 2) {
-      const boundaries = computePieBoundaries(slices);
-      boundaries.forEach((b) => {
-        const hx = cx + Math.cos(b.angle) * radius;
-        const hy = cy + Math.sin(b.angle) * radius;
-        const isActive = b.boundaryIndex === activeBoundaryIdx;
-        ctx.beginPath();
-        ctx.arc(hx, hy, isActive ? 8 : 6, 0, Math.PI * 2);
-        ctx.fillStyle = isActive ? "#23666E" : "#FFFDF9";
-        ctx.fill();
-        ctx.strokeStyle = "#23666E";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      });
-    }
   },
-
-  stepPieSlicePercent(event) {
-    const id = event.currentTarget.dataset.id;
-    const delta = Number(event.currentTarget.dataset.delta) || 0;
-    const isEase = this.data.pieMode === "ease";
-    const key = isEase ? "easeSlices" : "nowSlices";
-    const current = (this.data[key] || []).find((item) => item.id === id);
-    if (!current) return;
+  exportPiePosterToAlbum() {
+    if (this.data.exportingPiePoster || this._disposed) return;
+    if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") { toastNone("当前环境暂不支持保存图片"); return; }
+    this.setData({ exportingPiePoster: true });
+    wx.createSelectorQuery().in(this).select("#valuePieExportCanvas").fields({ node: true, size: true }).exec(async (res) => {
+      try {
+        const entry = res && res[0];
+        if (!entry || !entry.node) { toastNone("画布尚未就绪，请稍后再试"); return; }
+        await pieCanvas.savePiePosterToAlbum({
+          canvas: entry.node, modeLabel: this.data.pieMode === "ease" ? "想松动一点" : "现在的分配",
+          nowSlices: this.data.nowSlices, easeSlices: this.data.easePreviewSlices, easeEdited: this.data.easeEdited,
+          note: this.data.pieNote, deltaRows: this.data.pieDeltaRows, page: this,
+        });
+      } finally { if (!this._disposed) this.setData({ exportingPiePoster: false }); }
+    });
+  },
+  stepPieSlicePercent(e) {
+    const id = e.currentTarget.dataset.id;
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    const cur = (this.data[key] || []).find((i) => i.id === id);
+    if (!cur) return;
     vibrateLight();
-    const targetPct = Math.max(PIE_MIN_SLICE_PCT, Math.min(95, Number(current.pct) + delta));
-    const nextSlices = updatePieSlicePercent(this.data[key] || [], id, targetPct);
-    const patch = { [key]: nextSlices };
-    if (isEase) patch.easeEdited = true;
-    this.setData(patch, () => {
-      this.refreshPieView();
-      this.schedulePerfectionismSync();
-    });
+    const pct = Math.max(pf.PIE_MIN_SLICE_PCT, Math.min(95, Number(cur.pct) + (Number(e.currentTarget.dataset.delta) || 0)));
+    this.applyPieSliceMutation(pf.updatePieSlicePercent(this.data[key] || [], id, pct));
   },
-
-  onPieSliceWeightChange(event) {
-    const id = event.currentTarget.dataset.id;
-    const targetPct = Math.max(PIE_MIN_SLICE_PCT, Math.min(95, Math.round(Number(event.detail.value) || PIE_MIN_SLICE_PCT)));
-    const isEase = this.data.pieMode === "ease";
-    const key = isEase ? "easeSlices" : "nowSlices";
-    const prev = (this.data[key] || []).find((item) => item.id === id);
-    if (prev && Math.floor(Number(prev.pct) / 5) !== Math.floor(targetPct / 5)) {
-      vibrateLight();
-    }
-    const nextSlices = updatePieSlicePercent(this.data[key] || [], id, targetPct);
-    const patch = { [key]: nextSlices };
-    if (isEase) patch.easeEdited = true;
-    this.setData(patch, () => {
-      this.refreshPieView();
-      this.schedulePerfectionismSync();
-    });
+  onPieSliceWeightChange(e) {
+    const id = e.currentTarget.dataset.id;
+    const pct = Math.max(pf.PIE_MIN_SLICE_PCT, Math.min(95, Math.round(Number(e.detail.value) || pf.PIE_MIN_SLICE_PCT)));
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    const prev = (this.data[key] || []).find((i) => i.id === id);
+    if (prev && Math.floor(Number(prev.pct) / 5) !== Math.floor(pct / 5)) vibrateLight();
+    this.applyPieSliceMutation(pf.updatePieSlicePercent(this.data[key] || [], id, pct));
   },
-
-  togglePullPieSlice(event) {
-    const id = event.currentTarget.dataset.id || "";
-    this.setData({ pulledSliceId: this.data.pulledSliceId === id ? "" : id }, () => {
-      this.refreshPieView();
-    });
-  },
-
-  addPieRoleSlice(event) {
-    const label = String(event.currentTarget.dataset.role || "").trim();
-    this.appendRoleSliceByLabel(label);
-  },
-
-  onCustomRoleInput(event) {
-    this.setData({ customRoleInput: event.detail.value });
-  },
-
+  togglePullPieSlice(e) { const id = e.currentTarget.dataset.id || ""; this.setData({ pulledSliceId: this.data.pulledSliceId === id ? "" : id }, () => this.refreshPieView()); },
+  addPieRoleSlice(e) { this.appendRoleSliceByLabel(String(e.currentTarget.dataset.role || "").trim()); },
+  onCustomRoleInput(e) { this.setData({ customRoleInput: e.detail.value }); },
   addCustomPieRole() {
     const label = String(this.data.customRoleInput || "").trim();
-    if (!label) {
-      wx.showToast({ title: "先写一个角色名称", icon: "none" });
-      return;
-    }
-    if (this.appendRoleSliceByLabel(label)) {
-      this.setData({ customRoleInput: "" });
-    }
+    if (!label) { toastNone("先写一个角色名称"); return; }
+    if (this.appendRoleSliceByLabel(label)) this.setData({ customRoleInput: "" });
   },
-
   appendRoleSliceByLabel(label) {
     if (!label) return false;
-    const isEase = this.data.pieMode === "ease";
-    const key = isEase ? "easeSlices" : "nowSlices";
-    const list = normalizePieSlices(this.data[key] || []);
-    if (list.length >= 7) {
-      wx.showToast({ title: "最多切分 7 块角色，可先合并两块", icon: "none" });
-      return false;
-    }
-    if (list.some((item) => item.label === label)) {
-      wx.showToast({ title: "圆盘里已有这一块", icon: "none" });
-      return false;
-    }
-    const next = normalizePieSlices(list.concat({
-      id: `role-${Date.now()}-${list.length}`,
-      label,
-      weight: 10,
-      pct: 10,
-      color: PIE_SLICE_COLORS[list.length % PIE_SLICE_COLORS.length],
-    }));
-    const patch = { [key]: next };
-    if (isEase) patch.easeEdited = true;
-    this.setData(patch, () => {
-      this.refreshPieView();
-      this.schedulePerfectionismSync();
-    });
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    const list = pf.normalizePieSlices(this.data[key] || []);
+    if (list.length >= 7) { toastNone("最多切分 7 块角色，可先合并两块"); return false; }
+    if (list.some((i) => i.label === label)) { toastNone("圆盘里已有这一块"); return false; }
+    this.applyPieSliceMutation(pf.normalizePieSlices(list.concat({ id: `role-${Date.now()}-${list.length}`, label, weight: 10, pct: 10, color: pf.PIE_SLICE_COLORS[list.length % pf.PIE_SLICE_COLORS.length] })));
     return true;
   },
-
-  togglePieMergeMode() {
-    const next = !this.data.mergeMode;
-    this.setData({
-      mergeMode: next,
-      mergeSelectedIds: [],
-      mergeSelectedMap: {},
-      mergeCustomLabel: "",
-    });
-  },
-
-  toggleMergeSlicePick(event) {
-    const id = event.currentTarget.dataset.id || "";
+  togglePieMergeMode() { this.setData({ mergeMode: !this.data.mergeMode, mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" }); },
+  toggleMergeSlicePick(e) {
+    const id = e.currentTarget.dataset.id || "";
     if (!id) return;
-    const selected = (this.data.mergeSelectedIds || []).slice();
-    const idx = selected.indexOf(id);
-    if (idx >= 0) {
-      selected.splice(idx, 1);
-    } else if (selected.length < 2) {
-      selected.push(id);
-    } else {
-      selected.shift();
-      selected.push(id);
-    }
-    let suggested = "";
-    if (selected.length === 2) {
-      const slices = this.data.activeSlices || [];
-      const first = slices.find((s) => s.id === selected[0]);
-      const second = slices.find((s) => s.id === selected[1]);
-      if (first && second) suggested = `${first.label}与${second.label}`;
-    }
-    this.setData({
-      mergeSelectedIds: selected,
-      mergeSelectedMap: buildSelectedMap(selected),
-      mergeCustomLabel: suggested,
-    });
+    const sel = (this.data.mergeSelectedIds || []).slice();
+    const idx = sel.indexOf(id);
+    if (idx >= 0) sel.splice(idx, 1); else if (sel.length < 2) sel.push(id); else { sel.shift(); sel.push(id); }
+    const slices = this.data.activeSlices || [];
+    const first = sel.length === 2 ? slices.find((s) => s.id === sel[0]) : null;
+    const second = sel.length === 2 ? slices.find((s) => s.id === sel[1]) : null;
+    this.setData({ mergeSelectedIds: sel, mergeSelectedMap: buildSelectedMap(sel), mergeCustomLabel: first && second ? `${first.label}与${second.label}` : "" });
   },
-
-  onMergeLabelInput(event) {
-    this.setData({ mergeCustomLabel: event.detail.value });
-  },
-
+  onMergeLabelInput(e) { this.setData({ mergeCustomLabel: e.detail.value }); },
   confirmMergePieSlices() {
-    const selected = this.data.mergeSelectedIds || [];
-    if (selected.length !== 2) return;
-    const isEase = this.data.pieMode === "ease";
-    const key = isEase ? "easeSlices" : "nowSlices";
-    const result = mergePieSlices(this.data[key], selected[0], selected[1], this.data.mergeCustomLabel);
-    const patch = {
-      [key]: result.slices,
-      pulledSliceId: result.mergedId,
-      pieEditorOpen: false,
-      mergeMode: false,
-      mergeSelectedIds: [],
-      mergeSelectedMap: {},
-      mergeCustomLabel: "",
-    };
-    if (isEase) patch.easeEdited = true;
-    this.setData(patch, () => {
-      this.refreshPieView();
-      this.schedulePerfectionismSync();
-      wx.showToast({ title: "已合并为一块", icon: "none" });
-    });
+    const sel = this.data.mergeSelectedIds || [];
+    if (sel.length !== 2) return;
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    const res = pf.mergePieSlices(this.data[key], sel[0], sel[1], this.data.mergeCustomLabel);
+    this.applyPieSliceMutation(res.slices, { pulledSliceId: res.mergedId, pieEditorOpen: false, mergeMode: false, mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" }, "已合并为一块");
   },
-
-  onPieNoteInput(event) {
-    const patch = { pieNote: event.detail.value };
-    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
-    this.setData(patch);
-  },
+  onPieNoteInput(e) { this.setData({ pieNote: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
 
   /* ---------- 微练 3：微瑕小实验 ---------- */
-  selectSafeExperiment(event) {
-    const id = event.currentTarget.dataset.id || "";
+  selectSafeExperiment(e) {
+    const id = e.currentTarget.dataset.id || "";
     if (id === this.data.selectedSafeExpId) return;
-    const options = Array.isArray(this.data.safeExperimentOptions) && this.data.safeExperimentOptions.length
-      ? this.data.safeExperimentOptions
-      : SAFE_EXPERIMENT_OPTIONS;
-    const matched = options.find((item) => item.id === id);
-    if (!matched && id !== CUSTOM_SAFE_EXPERIMENT_ID) return;
-    const isDefaultWorry = [...options, ...SAFE_EXPERIMENT_OPTIONS]
-      .some((item) => item.worry === this.data.worryText);
+    const opts = Array.isArray(this.data.safeExperimentOptions) && this.data.safeExperimentOptions.length ? this.data.safeExperimentOptions : pf.SAFE_EXPERIMENT_OPTIONS;
+    const matched = opts.find((i) => i.id === id);
+    if (!matched && id !== pf.CUSTOM_SAFE_EXPERIMENT_ID) return;
+    const isDef = [...opts, ...pf.SAFE_EXPERIMENT_OPTIONS].some((i) => i.worry === this.data.worryText);
     this.setData({
-      selectedSafeExpId: id,
-      worryText: matched ? matched.worry : (isDefaultWorry ? "" : this.data.worryText),
-      editingExperimentLogId: "",
-      afterWorrySet: false,
-      afterWorryScore: 0,
-      actualText: "",
-      instantFeedbackMode: "",
+      selectedSafeExpId: id, worryText: matched ? matched.worry : (isDef ? "" : this.data.worryText),
+      editingExperimentLogId: "", afterRecorded: false, afterWorrySet: false, actualSeverity: 0, actualDistress: 0, afterWorryScore: 0, actualText: "", instantFeedbackMode: "",
     });
   },
-
-  onCustomSafeExpLabelInput(event) {
-    this.setData({ customSafeExpLabel: event.detail.value, instantFeedbackMode: "" });
-  },
-
-  editExperimentLogActual(event) {
-    if (this.data.submittingFeedback) return;
-    const record = filterExperimentLogs(loadPracticeLogs(), 10)
-      .find((item) => item.id === event.currentTarget.dataset.id);
-    if (!record) return;
-    this.selectChildStage({ currentTarget: { dataset: { stage: record.childStage || "all" } } });
+  onCustomSafeExpLabelInput(e) { this.setData({ customSafeExpLabel: e.detail.value, instantFeedbackMode: "" }); },
+  loadExperimentLogById(logId, { scroll = false } = {}) {
+    if (!logId) return false;
+    const raw = pf.filterExperimentLogs(pf.loadPracticeLogs(), 20).find((i) => i.id === logId);
+    if (!raw) return false;
+    const rec = ws.normalizeExperimentEntry(raw);
+    this.selectChildStage({ currentTarget: { dataset: { stage: rec.childStage || "all" } } });
     this.setData({
-      editingExperimentLogId: record.id,
-      selectedSafeExpId: record.isCustomExperiment ? CUSTOM_SAFE_EXPERIMENT_ID : record.experimentId,
-      customSafeExpLabel: record.isCustomExperiment ? record.title : "",
-      worryScore: record.worryScore,
-      worryText: record.worryText || "",
-      afterWorrySet: Boolean(record.afterWorrySet),
-      afterWorryScore: record.afterWorryScore || 0,
-      actualText: record.actualText || "",
-      instantFeedbackMode: "",
-    }, () => {
-      wx.pageScrollTo({ selector: "#safe-experiment-form", duration: 0 });
-    });
+      editingExperimentLogId: rec.id, selectedSafeExpId: rec.isCustomExperiment ? pf.CUSTOM_SAFE_EXPERIMENT_ID : rec.experimentId,
+      customSafeExpLabel: rec.isCustomExperiment ? rec.title : "",
+      expectedSeverity: rec.expectedSeverity, expectedDistress: rec.expectedDistress, worryScore: rec.worryScore, worryText: rec.worryText || "",
+      afterRecorded: rec.afterRecorded, afterWorrySet: rec.afterWorrySet, actualSeverity: rec.actualSeverity, actualDistress: rec.actualDistress,
+      afterWorryScore: rec.afterWorryScore, actualText: rec.actualText || "", instantFeedbackMode: "",
+    }, () => { if (scroll && typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") wx.pageScrollTo({ selector: "#safe-experiment-form", duration: 0 }); });
+    return true;
   },
-
-  onWorryScoreChange(event) {
-    this.setData({ worryScore: Number(event.detail.value) });
+  editExperimentLogActual(e) {
+    if (!this.data.submittingFeedback) this.loadExperimentLogById(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id, { scroll: true });
   },
-
-  onAfterWorryScoreChange(event) {
-    this.setData({ afterWorryScore: Number(event.detail.value), afterWorrySet: true });
-  },
-
-  onWorryTextInput(event) {
-    const patch = { worryText: event.detail.value };
-    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
-    this.setData(patch);
-  },
-
-  onActualTextInput(event) {
-    const patch = { actualText: event.detail.value };
-    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
-    this.setData(patch);
-  },
+  onExpectedSeverityChange(e) { const v = Number(e.detail.value); this.setData({ expectedSeverity: v, worryScore: v }); },
+  onWorryScoreChange(e) { this.onExpectedSeverityChange(e); },
+  onExpectedDistressChange(e) { this.setData({ expectedDistress: Number(e.detail.value) }); },
+  onActualSeverityChange(e) { const v = Number(e.detail.value); this.setData({ actualSeverity: v, afterWorryScore: v, afterRecorded: true, afterWorrySet: true }); },
+  onAfterWorryScoreChange(e) { this.onActualSeverityChange(e); },
+  onActualDistressChange(e) { this.setData({ actualDistress: Number(e.detail.value), afterRecorded: true, afterWorrySet: true }); },
+  onWorryTextInput(e) { this.setData({ worryText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  onActualTextInput(e) { this.setData({ actualText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
 
   /* ---------- 微练 4：先降温再书写 ---------- */
-  onUpTempChange(event) {
-    const val = Number(event.detail.value);
+  onUpTempChange(e) {
+    const val = Number(e.detail.value);
     const shouldGround = val >= 8;
-    if (shouldGround) {
-      this.stopBreathTimer();
-    } else {
-      this.stopGroundingTimer();
-    }
-    this.setData({
-      upTemp: val,
-      groundingActive: shouldGround,
-      groundingLeft: shouldGround ? 60 : this.data.groundingLeft,
-    });
+    if (shouldGround) this.stopBreathTimer(); else this.stopGroundingTimer();
+    this.setData({ upTemp: val, groundingActive: shouldGround, groundingLeft: shouldGround ? 60 : this.data.groundingLeft, groundingCompletedNotice: shouldGround ? false : this.data.groundingCompletedNotice });
   },
-
   stopGroundingTimer() {
-    if (this.groundingTimer) {
-      clearInterval(this.groundingTimer);
-      this.groundingTimer = null;
-    }
-    if (!this._disposed && this.data.groundingRunning) {
-      this.setData({ groundingRunning: false });
-    }
+    if (this.groundingTimer) { clearInterval(this.groundingTimer); this.groundingTimer = null; }
+    if (!this._disposed && this.data.groundingRunning) this.setData({ groundingRunning: false });
   },
-
   toggleGroundingTimer() {
-    if (this.data.groundingRunning) {
-      this.stopGroundingTimer();
-      return;
-    }
-    const startSec = this.data.groundingLeft <= 0 ? 60 : this.data.groundingLeft;
-    this.setData({ groundingRunning: true, groundingLeft: startSec });
+    if (this.data.groundingRunning) { this.stopGroundingTimer(); return; }
+    this.setData({ groundingRunning: true, groundingLeft: this.data.groundingLeft <= 0 ? 60 : this.data.groundingLeft });
     this.groundingTimer = setInterval(() => {
-      if (this._disposed) {
-        clearInterval(this.groundingTimer);
-        this.groundingTimer = null;
-        return;
-      }
+      if (this._disposed) { clearInterval(this.groundingTimer); this.groundingTimer = null; return; }
       const next = this.data.groundingLeft - 1;
-      if (next <= 0) {
-        this.stopGroundingTimer();
-        this.setData({ groundingLeft: 0 });
-        return;
-      }
+      if (next <= 0) { this.stopGroundingTimer(); this.setData({ groundingLeft: 0, groundingActive: false, groundingCompletedNotice: true }); return; }
       this.setData({ groundingLeft: next });
     }, 1000);
   },
-
-  dismissGroundingPause() {
-    this.stopGroundingTimer();
-    this.setData({ groundingActive: false });
-  },
-
-  toggleBodyPart(event) {
-    const part = event.currentTarget.dataset.part || "";
+  dismissGroundingPause() { this.stopGroundingTimer(); this.setData({ groundingActive: false, groundingCompletedNotice: true }); },
+  toggleBodyPart(e) {
+    const part = e.currentTarget.dataset.part || "";
     if (!part) return;
-    const current = this.data.selectedBodyParts || [];
-    const next = current.includes(part)
-      ? current.filter((item) => item !== part)
-      : current.concat(part);
-    this.setData({
-      selectedBodyParts: next,
-      selectedBodyMap: buildSelectedMap(next),
-    });
+    const cur = this.data.selectedBodyParts || [];
+    const next = cur.includes(part) ? cur.filter((i) => i !== part) : cur.concat(part);
+    this.setData({ selectedBodyParts: next, selectedBodyMap: buildSelectedMap(next) });
   },
-
   stopBreathTimer() {
-    if (this.breathTimer) {
-      clearInterval(this.breathTimer);
-      this.breathTimer = null;
-    }
-    if (!this._disposed && this.data.breathRunning) {
-      this.setData({ breathRunning: false, breathPhaseKind: "" });
-    }
+    if (this.breathTimer) { clearInterval(this.breathTimer); this.breathTimer = null; }
+    if (!this._disposed && this.data.breathRunning) this.setData({ breathRunning: false, breathPhaseKind: "" });
   },
-
   toggleBreathCountdown() {
-    if (this.data.breathRunning) {
-      this.stopBreathTimer();
-      return;
-    }
-    const startSec = this.data.breathLeft <= 0 ? 30 : this.data.breathLeft;
-    this.setData({
-      breathRunning: true,
-      breathLeft: startSec,
-      breathPhaseKind: "inhale",
-      breathPhaseText: "慢慢吸气（4 秒）",
-    });
+    if (this.data.breathRunning) { this.stopBreathTimer(); return; }
+    this.setData({ breathRunning: true, breathLeft: this.data.breathLeft <= 0 ? 30 : this.data.breathLeft, breathPhaseKind: "inhale", breathPhaseText: "慢慢吸气（4 秒）" });
     this.breathTimer = setInterval(() => {
-      if (this._disposed) {
-        clearInterval(this.breathTimer);
-        this.breathTimer = null;
-        return;
-      }
+      if (this._disposed) { clearInterval(this.breathTimer); this.breathTimer = null; return; }
       const next = this.data.breathLeft - 1;
-      if (next <= 0) {
-        this.stopBreathTimer();
-        this.setData({ breathLeft: 0, breathPhaseKind: "", breathPhaseText: "已完成 30 秒呼吸" });
-        return;
-      }
-      const elapsed = 30 - next;
-      const cycle = elapsed % 10;
-      const isInhale = cycle < 4;
-      this.setData({
-        breathLeft: next,
-        breathPhaseKind: isInhale ? "inhale" : "exhale",
-        breathPhaseText: isInhale ? "慢慢吸气（4 秒）" : "拉长呼气（6 秒）",
-      });
+      if (next <= 0) { this.stopBreathTimer(); this.setData({ breathLeft: 0, breathPhaseKind: "", breathPhaseText: "已完成 30 秒呼吸" }); return; }
+      const inhale = (30 - next) % 10 < 4;
+      this.setData({ breathLeft: next, breathPhaseKind: inhale ? "inhale" : "exhale", breathPhaseText: inhale ? "慢慢吸气（4 秒）" : "拉长呼气（6 秒）" });
     }, 1000);
   },
-
-  onFriendComfortInput(event) {
-    this.setData({
-      friendComfortText: event.detail.value,
-      userEditedFriendComfort: true,
-    });
-  },
-
+  onFriendComfortInput(e) { this.setData({ friendComfortText: e.detail.value, userEditedFriendComfort: true }); },
   flipComfortToSelf() {
     if (this.flipTimer) clearTimeout(this.flipTimer);
     const parts = this.data.selectedBodyParts || [];
-    const autoNotice = parts.length
-      ? `此刻情绪在 ${this.data.upTemp} 分，${parts.join("、")}，我确实觉得不好受。`
-      : `此刻情绪在 ${this.data.upTemp} 分，我心里确实绷得很紧。`;
-    this.setData({
-      flippedToSelf: true,
-      flipTransitioning: true,
-      selfNoticeText: this.data.selfNoticeText || autoNotice,
-      selfKindText: flipFriendToSelf(this.data.friendComfortText),
-    });
-    this.flipTimer = setTimeout(() => {
-      this.flipTimer = null;
-      if (this._disposed) return;
-      this.setData({ flipTransitioning: false });
-    }, 180);
+    const auto = parts.length ? `此刻情绪在 ${this.data.upTemp} 分，${parts.join("、")}，我确实觉得不好受。` : `此刻情绪在 ${this.data.upTemp} 分，我心里确实绷得很紧。`;
+    this.setData({ flippedToSelf: true, flipTransitioning: true, selfNoticeText: this.data.selfNoticeText || auto, selfKindText: ws.flipFriendToSelf(this.data.friendComfortText) });
+    this.flipTimer = setTimeout(() => { this.flipTimer = null; if (!this._disposed) this.setData({ flipTransitioning: false }); }, 180);
   },
+  onSelfNoticeInput(e) { this.setData({ selfNoticeText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  onSelfCommonInput(e) { this.setData({ selfCommonText: e.detail.value }); },
+  onSelfKindInput(e) { this.setData({ selfKindText: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
 
-  onSelfNoticeInput(event) {
-    const patch = { selfNoticeText: event.detail.value };
-    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
-    this.setData(patch);
-  },
-
-  onSelfCommonInput(event) {
-    this.setData({ selfCommonText: event.detail.value });
-  },
-
-  onSelfKindInput(event) {
-    const patch = { selfKindText: event.detail.value };
-    if (this.data.instantFeedbackMode === "quality") patch.instantFeedbackMode = "";
-    this.setData(patch);
-  },
-
-  /* ---------- 统一写后温柔质检与三段式实时反馈（优先后端 rules API + 本地兜底） ---------- */
-  dismissQualityPrompt() {
-    this.setData({ instantFeedbackMode: "" });
-  },
-
-  submitForcePractice() {
-    this.completePerfectionismPractice(true);
-  },
+  /* ---------- 提交与即时反馈 ---------- */
+  dismissQualityPrompt() { this.setData({ instantFeedbackMode: "" }); },
+  submitForcePractice() { this.completePerfectionismPractice(true); },
 
   buildWorkshopSubmissionPayload() {
-    const mode = this.data.activeWorkshop;
-    const stageProfile = this.data.activeStageProfile || getChildStageProfile(this.data.activeChildStage);
-    const stageScene = `养育完美主义（${stageProfile.label}）`;
-    if (mode === "referee") {
-      const chosen = (this.data.experimentOptions || []).find((item) => item.id === this.data.selectedExperimentId)
-        || (stageProfile.microExperiments && stageProfile.microExperiments[0])
-        || MICRO_EXPERIMENT_OPTIONS[0];
-      const text = String(this.data.refereeNote || "").trim() || this.data.refereeThought;
-      return {
-        text,
-        hasUserFreeText: Boolean(String(this.data.refereeNote || "").trim()),
-        scene: stageScene,
-        intensity: this.data.refereeVolume,
-        thought: this.data.refereeThought,
-        behavior: chosen.label,
-        saveLocal: () => {
-          saveLatestThought(this.data.refereeThought);
-          saveRefereeRewrite({
-            quote: this.data.refereeThought,
-            volume: this.data.refereeVolume,
-            reply: this.data.refereeKindReply,
-            note: this.data.refereeNote,
-          });
-          appendPracticeLog({
-            title: chosen.label,
-            body: `${chosen.worry} 音量从 ${this.data.refereeInitialVolume} 调到 ${this.data.refereeVolume}。`,
-            thought: this.data.refereeThought,
-            volumeFrom: this.data.refereeInitialVolume,
-            volumeTo: this.data.refereeVolume,
-          });
-        },
-      };
-    }
-    if (mode === "pie") {
-      const slices = this.data.activeSlices || [];
-      const summary = slices.map((s) => `${s.label} ${s.pct}%`).join("、");
-      const text = String(this.data.pieNote || "").trim() || summary;
-      return {
-        text,
-        hasUserFreeText: Boolean(String(this.data.pieNote || "").trim()),
-        scene: stageScene,
-        intensity: 5,
-        thought: summary,
-        behavior: this.data.pieMode === "ease" ? "想松动一点" : "现在的分配",
-        saveLocal: () => {
-          const snapshots = savePieSnapshot({
-            modeLabel: this.data.pieMode === "ease" ? "想松动一点" : "现在的分配",
-            summary,
-            note: this.data.pieNote,
-          });
-          appendPracticeLog({
-            title: `自我价值饼图（${this.data.pieMode === "ease" ? "想松动一点" : "现在的分配"}）`,
-            body: this.data.pieNote || summary,
-          });
-          this.setData({ pieSnapshots: snapshots });
-        },
-      };
-    }
-    if (mode === "experiment") {
-      const expPool = Array.isArray(this.data.safeExperimentOptions) && this.data.safeExperimentOptions.length
-        ? this.data.safeExperimentOptions
-        : SAFE_EXPERIMENT_OPTIONS;
-      const isCustomExperiment = this.data.selectedSafeExpId === CUSTOM_SAFE_EXPERIMENT_ID;
-      const chosen = isCustomExperiment
-        ? { id: CUSTOM_SAFE_EXPERIMENT_ID, label: String(this.data.customSafeExpLabel || "").trim() }
-        : (expPool.find((item) => item.id === this.data.selectedSafeExpId) || expPool[0]);
-      if (!chosen.label) return null;
-      const entry = {
-        kind: "experiment",
-        experimentId: chosen.id,
-        childStage: this.data.activeChildStage,
-        title: chosen.label,
-        isCustomExperiment,
-        worryScore: this.data.worryScore,
-        afterWorrySet: this.data.afterWorrySet,
-        afterWorryScore: this.data.afterWorryScore,
-        worryText: this.data.worryText,
-        actualText: this.data.actualText,
-      };
-      const editingId = this.data.editingExperimentLogId;
-      const text = [isCustomExperiment ? chosen.label : "", entry.worryText, entry.actualText]
-        .map((value) => String(value || "").trim()).filter(Boolean).join(" ");
-      return {
-        text: text || chosen.label,
-        hasUserFreeText: Boolean(text),
-        scene: stageScene,
-        intensity: this.data.afterWorrySet ? this.data.afterWorryScore : this.data.worryScore,
-        thought: this.data.worryText,
-        behavior: this.data.actualText || chosen.label,
-        saveLocal: () => {
-          const record = editingId ? saveExperimentLogActual(editingId, entry) : appendPracticeLog(entry);
-          if (!record) {
-            wx.showToast({ title: "这条记录已不在近期记录中，请重新选择", icon: "none" });
-            return false;
-          }
-          this.setData({
-            recentExperimentLogs: filterExperimentLogs(loadPracticeLogs()),
-            editingExperimentLogId: "",
-          });
-        },
-      };
-    }
-    const parts = (this.data.selectedBodyParts || []).join("、");
-    if (this.data.groundingActive) {
-      const groundingSummary = `情绪到 ${this.data.upTemp}/10${parts ? `（${parts}）` : ""}，先完成 1 分钟着陆降温。`;
-      return {
-        text: groundingSummary,
-        hasUserFreeText: false,
-        scene: stageScene,
-        intensity: this.data.upTemp,
-        thought: groundingSummary,
-        behavior: "先着陆降温 1 分钟",
-        saveLocal: () => {
-          saveCoolDownNote({
-            temp: this.data.upTemp,
-            body_parts: this.data.selectedBodyParts || [],
-            friend_text: "",
-            self_notice: groundingSummary,
-            self_common: "",
-            self_kind: "先照顾身体稳下来，再慢慢处理后面的事。",
-            note: "1 分钟着陆降温",
-          });
-          appendPracticeLog({
-            title: "先着陆降温 1 分钟",
-            body: groundingSummary,
-          });
-        },
-      };
-    }
-    const text = [this.data.selfNoticeText, this.data.selfKindText, this.data.friendComfortText]
-      .map((s) => String(s || "").trim())
-      .filter(Boolean)
-      .join(" ");
+    const spec = ws.buildWorkshopSubmissionSpec(this.data);
+    if (!spec) return null;
+    const { effects } = spec;
     return {
-      text,
-      hasUserFreeText: Boolean(String(this.data.selfNoticeText || "").trim() || String(this.data.selfKindText || "").trim()),
-      scene: "养育完美主义",
-      intensity: this.data.upTemp,
-      thought: this.data.selfNoticeText,
-      behavior: this.data.selfKindText || this.data.friendComfortText,
+      text: spec.text, hasUserFreeText: spec.hasUserFreeText, scene: spec.scene, intensity: spec.intensity, thought: spec.thought, behavior: spec.behavior,
       saveLocal: () => {
-        saveCoolDownNote({
-          temp: this.data.upTemp,
-          body_parts: this.data.selectedBodyParts || [],
-          friend_text: this.data.friendComfortText,
-          self_notice: this.data.selfNoticeText,
-          self_common: this.data.selfCommonText,
-          self_kind: this.data.selfKindText || this.data.friendComfortText,
-        });
-        appendPracticeLog({
-          title: "先降温，再对自己说",
-          body: `温度 ${this.data.upTemp}/10${parts ? `（${parts}）` : ""}。对自己说：${this.data.selfKindText || this.data.friendComfortText}`,
-        });
+        if (spec.workshop === "referee") {
+          pf.saveLatestThought(effects.latestThought);
+          const rewrites = pf.saveRefereeRewrite(effects.refereeRewrite);
+          pf.appendPracticeLog(effects.practiceLog);
+          this.setData({ recentRefereeRewrites: ws.formatRecentRefereeRewrites(rewrites, 3) });
+          return true;
+        }
+        if (spec.workshop === "pie") {
+          const snapshots = pf.savePieSnapshot(effects.pieSnapshot);
+          pf.appendPracticeLog(effects.practiceLog);
+          this.setData({ pieSnapshots: snapshots });
+          return true;
+        }
+        if (spec.workshop === "experiment") {
+          const record = effects.editingExperimentLogId
+            ? pf.saveExperimentLogActual(effects.editingExperimentLogId, effects.experimentEntry)
+            : pf.appendPracticeLog(effects.experimentEntry);
+          if (!record) { toastNone("这条记录已不在近期记录中，请重新选择"); return false; }
+          this.setData({ recentExperimentLogs: loadRecentEvidenceLogs(3), editingExperimentLogId: "" });
+          return true;
+        }
+        pf.saveCoolDownNote(effects.coolDownNote);
+        pf.appendPracticeLog(effects.practiceLog);
+        return true;
       },
     };
   },
@@ -1818,68 +821,34 @@ Page({
     const session = captureAuthSession();
     const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     const payload = this.buildWorkshopSubmissionPayload();
-    if (!payload) {
-      wx.showToast({ title: "请先写一件安全低后果小事", icon: "none" });
-      return;
-    }
+    if (!payload) { toastNone("请先写一件安全低后果小事"); return; }
     this.setData({ submittingFeedback: true });
-
     try {
       const review = await requestWritingFeedback(api, {
-        kind: `pp_${workshop}`,
-        text: payload.text,
-        scene: payload.scene,
-        intensity: payload.intensity,
-        thought: payload.thought,
-        behavior: payload.behavior,
+        kind: `pp_${workshop}`, text: payload.text, scene: payload.scene, intensity: payload.intensity, thought: payload.thought, behavior: payload.behavior,
       });
       if (this._disposed || reqId !== this._feedbackReqId || this.data.activeWorkshop !== workshop || !isCurrentAuthSession(session)) return;
-
       if (review.crisisIntercept && review.safetyGuidance) {
-        this.setData({
-          instantFeedbackMode: "crisis",
-          crisisGuidance: review.safetyGuidance,
-          feedbackBoundaryNote: review.boundaryNote,
-        });
+        this.setData({ instantFeedbackMode: "crisis", crisisGuidance: review.safetyGuidance, feedbackBoundaryNote: review.boundaryNote });
         return;
       }
-
       if (!force && payload.hasUserFreeText && review.qualityCheck && review.qualityCheck.needsDetail) {
-        this.setData({
-          instantFeedbackMode: "quality",
-          qualityCheck: review.qualityCheck,
-        });
+        this.setData({ instantFeedbackMode: "quality", qualityCheck: review.qualityCheck });
         return;
       }
-
       if (payload.saveLocal() === false) return;
       this.schedulePerfectionismSync();
-      this.setData({
-        instantFeedbackMode: "feedback",
-        instantFeedback: review.feedback,
-        feedbackBoundaryNote: review.boundaryNote,
-      });
-      wx.showToast({ title: "已记下这次尝试", icon: "none" });
-    } catch (error) {
-      if (!this._disposed && reqId === this._feedbackReqId && this.data.activeWorkshop === workshop) {
-        if (typeof wx.showToast === "function") {
-          wx.showToast({ title: (error && error.message) || "回应暂时未能生成，请稍后再试", icon: "none" });
-        }
-      }
+      this.setData({ instantFeedbackMode: "feedback", instantFeedback: review.feedback, feedbackBoundaryNote: review.boundaryNote });
+      toastNone("已记下这次尝试");
+    } catch (err) {
+      if (!this._disposed && reqId === this._feedbackReqId && this.data.activeWorkshop === workshop) toastNone((err && err.message) || "回应暂时未能生成，请稍后再试");
     } finally {
-      if (!this._disposed && reqId === this._feedbackReqId) {
-        this.setData({ submittingFeedback: false });
-      }
+      if (!this._disposed && reqId === this._feedbackReqId) this.setData({ submittingFeedback: false });
     }
   },
 
-  goReviewPage() {
-    navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=review");
-  },
-
-  goDiary() {
-    navigateSafe("/pages/diary-form/index");
-  },
+  goReviewPage() { navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=review"); },
+  goDiary() { navigateSafe("/pages/diary-form/index"); },
 
   async submitTrainingFeedback(event) {
     const cardId = event.currentTarget.dataset.id || "";
@@ -1889,35 +858,22 @@ Page({
     this.setData({ feedbackEvaluationSaving: true });
     try {
       await api.createFeedbackLedgerEntry({
-        source_type: "training_recommendation",
-        source_id: cardId,
-        content_version: card.version || card.sourceRecommendationId || cardId,
-        evaluation,
-        idempotency_key: `training:${cardId}:${Date.now()}`,
+        source_type: "training_recommendation", source_id: cardId, content_version: card.version || card.sourceRecommendationId || cardId,
+        evaluation, idempotency_key: `training:${cardId}:${Date.now()}`,
       });
       if (this._disposed) return;
-      let cards = this.data.cards.map((item) => ({
-        ...item,
-        feedbackEvaluation: item.id === cardId ? evaluation : item.feedbackEvaluation,
-      }));
+      let cards = this.data.cards.map((item) => ({ ...item, feedbackEvaluation: item.id === cardId ? evaluation : item.feedbackEvaluation }));
       let expandedCardId = this.data.expandedCardId;
       if (["does_not_match", "uncomfortable"].includes(evaluation) && cards.length > 1 && cards[0].id === cardId) {
         cards = [...cards.slice(1), cards[0]].map((item, index) => ({ ...item, isPrimary: index === 0 }));
         if (expandedCardId === cardId) expandedCardId = cards[0].id;
       }
       this.setData({ ...splitCards(cards), expandedCardId });
-      wx.showToast({
-        title: evaluation === "uncomfortable" ? "已停止优先推荐并等待人工复核" : "已记录你的核对",
-        icon: "none",
-      });
+      toastNone(evaluation === "uncomfortable" ? "已停止优先推荐并等待人工复核" : "已记录你的核对");
     } catch (error) {
-      if (!this._disposed) {
-        wx.showToast({ title: error.message || "暂时没能保存", icon: "none" });
-      }
+      if (!this._disposed) toastNone(error.message || "暂时没能保存");
     } finally {
-      if (!this._disposed) {
-        this.setData({ feedbackEvaluationSaving: false });
-      }
+      if (!this._disposed) this.setData({ feedbackEvaluationSaving: false });
     }
   },
 });
