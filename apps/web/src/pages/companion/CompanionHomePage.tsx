@@ -1,7 +1,9 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// 心安处今日工作台（/companion）：网页与小程序互通工作台，按阶段三标准加固登录态同步、
-// 异步竞态保护、高紧绷/高危直达紧急求助，并接入「5 秒快速分诊」与「松动完美工坊」单点清晰入口。
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 心安处今日工作台（/companion · Stage 13 W13-02）：
+// 昼夜自适应焦点卡（手绘水彩笔触自绘制 + 温茶轻烟 + 光学微光）+ 10 秒原地情绪温度快记（渐变色阶轨 + 弹簧翻牌 + 仪式微光粒子）+
+// 松动完美工坊与 9 门音视频短课衔接 + 光学微倾 3 秒急救卡 + 接入 /api/home/bootstrap 统一风控/图谱进度/未读消息闭环。
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { motion } from "motion/react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
   getAuthSessionRevision,
@@ -11,10 +13,12 @@ import {
 import {
   buildCompanionGreeting,
   CHANNEL_WELCOME_LABELS,
+  createEmotionThermometer,
   displayStoredEmotion,
   formatLocalDateKey,
   getCachedQuickCards,
   getEmotionThermometerDay,
+  getHomeBootstrap,
   getQuickCardsMerged,
   getSavedChannelAttribution,
   getTodayJourney,
@@ -27,11 +31,24 @@ import {
   type CheckinRecord,
   type DiaryRecord,
   type EmotionThermometerDayResponse,
+  type HomeBootstrapResponse,
   type MergedQuickCard,
   type MergedQuickCardsBundle,
   type TodayJourneyResponse,
 } from "../../services/domains/parentCompanionApi";
-import { CompanionShell, triggerQuickCardModal } from "../../components/CompanionShell";
+import {
+  GentleReleaseParticles,
+  InkBrushUnderline,
+  resetOpticalSurface,
+  spawnWatercolorRipple,
+  updateOpticalSurface,
+} from "../../components/CompanionMotionFx";
+import {
+  CompanionShell,
+  triggerInboxDrawer,
+  triggerQuickCardModal,
+} from "../../components/CompanionShell";
+import { SpringNumberTicker } from "../../components/SpringNumberTicker";
 
 const DIARY_DRAFT_STORAGE_PREFIX = "safehome:resilientDraft:diary:general";
 
@@ -39,6 +56,14 @@ interface LocalDiaryDraftSummary {
   savedAt: string;
   scenePreview: string;
 }
+
+const THERMO_QUICK_TICKS = [
+  { value: 0, label: "平静" },
+  { value: 3, label: "轻微" },
+  { value: 5, label: "偏紧" },
+  { value: 8, label: "较高" },
+  { value: 10, label: "临界" },
+] as const;
 
 function detectLocalDiaryDraft(userId?: string): LocalDiaryDraftSummary | null {
   if (!userId || typeof window === "undefined") return null;
@@ -69,6 +94,12 @@ function formatShortTime(iso?: string | null): string {
   return String(iso).slice(0, 16).replace("T", " ");
 }
 
+function resolveTemperatureBand(level: number): "calm" | "mid" | "high" {
+  if (level <= 3) return "calm";
+  if (level <= 7) return "mid";
+  return "high";
+}
+
 function describeTemperature(level: number): string {
   if (level <= 3) return "相对平稳，可以按自己的节奏挑一个小练习。";
   if (level <= 6) return "有点绷紧，先停一拍再决定要不要回应。";
@@ -89,6 +120,53 @@ function getQuickCardSubtitle(card: MergedQuickCard): string {
   return card.group === "heat" ? "在气头上，先稳住身体" : "冲突过后，温和修复";
 }
 
+function HomeTeaSteam() {
+  return (
+    <svg
+      className="cp-home-tea-steam"
+      viewBox="0 0 110 96"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        className="lp-steam-strand lp-steam-strand--a"
+        d="M40 90 C34 70, 50 56, 42 36 C36 22, 48 12, 44 2"
+        stroke="currentColor"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <path
+        className="lp-steam-strand lp-steam-strand--b"
+        d="M60 92 C68 72, 52 54, 62 34 C68 20, 58 10, 62 2"
+        stroke="currentColor"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function RightArrowIcon() {
+  return (
+    <svg
+      className="cp-row-arrow"
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M5 12h14m-5-5 5 5-5 5" />
+    </svg>
+  );
+}
+
 export function CompanionHomePage() {
   useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
   const location = useLocationState();
@@ -99,12 +177,17 @@ export function CompanionHomePage() {
   const [quickBundle, setQuickBundle] = useState<MergedQuickCardsBundle | null>(() => getCachedQuickCards());
   const [intensity, setIntensity] = useState<number>(5);
   const [sliderTouched, setSliderTouched] = useState(false);
+  const [thermoSaving, setThermoSaving] = useState(false);
+  const [thermoSaveNotice, setThermoSaveNotice] = useState("");
+  const [thermoSaveError, setThermoSaveError] = useState("");
+  const [thermoSaveSeq, setThermoSaveSeq] = useState(0);
 
   const [journey, setJourney] = useState<TodayJourneyResponse | null>(null);
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [journeyError, setJourneyError] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
 
+  const [bootstrap, setBootstrap] = useState<HomeBootstrapResponse | null>(null);
   const [thermoDay, setThermoDay] = useState<EmotionThermometerDayResponse | null>(null);
   const [recentDiaries, setRecentDiaries] = useState<DiaryRecord[]>([]);
   const [recentCheckins, setRecentCheckins] = useState<CheckinRecord[]>([]);
@@ -176,6 +259,7 @@ export function CompanionHomePage() {
   const loadOverview = useCallback(() => {
     const seq = ++overviewReqSeqRef.current;
     if (!userId) {
+      setBootstrap(null);
       setThermoDay(null);
       setRecentDiaries([]);
       setRecentCheckins([]);
@@ -189,6 +273,7 @@ export function CompanionHomePage() {
 
     let failedCount = 0;
     Promise.all([
+      getHomeBootstrap().catch(() => null),
       getEmotionThermometerDay(today).catch(() => {
         failedCount += 1;
         return null;
@@ -201,8 +286,9 @@ export function CompanionHomePage() {
         failedCount += 1;
         return { items: [] as CheckinRecord[] };
       }),
-    ]).then(([thermo, diariesRes, checkinsRes]) => {
+    ]).then(([bootRes, thermo, diariesRes, checkinsRes]) => {
       if (!mountedRef.current || seq !== overviewReqSeqRef.current) return;
+      setBootstrap(bootRes);
       setThermoDay(thermo);
       setRecentDiaries(diariesRes.items || []);
       setRecentCheckins(checkinsRes.items || []);
@@ -218,22 +304,76 @@ export function CompanionHomePage() {
     loadOverview();
   }, [loadJourney, loadOverview]);
 
+  // Refresh journey & bootstrap count automatically after user reads a message in Inbox Drawer
+  useEffect(() => {
+    if (!userId) return;
+    const onMessagesUpdated = (event: Event) => {
+      const nextCount = (event as CustomEvent<{ unreadCount?: number }>).detail?.unreadCount;
+      if (typeof nextCount === "number") {
+        setBootstrap((prev) => (prev ? { ...prev, unread_messages_count: nextCount } : prev));
+      }
+      loadJourney();
+    };
+    window.addEventListener("safehome:messages-updated", onMessagesUpdated);
+    return () => window.removeEventListener("safehome:messages-updated", onMessagesUpdated);
+  }, [userId, loadJourney]);
+
   const handlePrimaryJourneyAction = () => {
     if (actionBusy || !journey?.primary_action) return;
     setActionBusy(true);
     try {
       const actionType = journey.primary_action.type || "continue";
-      const targetUrl = mapMiniprogramUrlToWeb(journey.primary_action.url || "/companion/diary");
+      const rawUrl = journey.primary_action.url || "/companion/diary";
+      const targetUrl = mapMiniprogramUrlToWeb(rawUrl);
       trackProductEvent(
         "journey_action_clicked",
         { action: actionType, stage: "journey", status: "clicked", source: "today_journey" },
         `journey_action_clicked:${actionType}:${formatLocalDateKey()}`,
       ).catch(() => {});
+
+      // Directly open Inbox Drawer when primary action points to a message detail
+      if (actionType === "read_message" || actionType === "read_feedback" || targetUrl.includes("?message=")) {
+        const queryIdx = targetUrl.indexOf("?");
+        const sp = new URLSearchParams(queryIdx >= 0 ? targetUrl.slice(queryIdx) : "");
+        const messageId = sp.get("message") || journey.primary_action.source_id || undefined;
+        triggerInboxDrawer({ messageId });
+        return;
+      }
+
       navigate(targetUrl);
     } finally {
       if (mountedRef.current) setActionBusy(false);
     }
   };
+
+  async function handleQuickSaveThermometer() {
+    if (!userId) {
+      navigate(sliderTouched ? `/companion/thermometer?intensity=${intensity}` : "/companion/thermometer");
+      return;
+    }
+    if (thermoSaving) return;
+    setThermoSaving(true);
+    setThermoSaveError("");
+    setThermoSaveNotice("");
+    try {
+      const saved = await createEmotionThermometer({ intensity_level: intensity });
+      if (!mountedRef.current) return;
+      const seq = saved.receipt?.sequence_today;
+      setThermoSaveNotice(
+        seq ? `已记下 ${intensity} 分，今日第 ${seq} 次记录。` : `已记下此刻的 ${intensity} 分。`,
+      );
+      setSliderTouched(false);
+      if (intensity < 8 && !isHighRiskTriggered(saved)) {
+        setThermoSaveSeq((prev) => prev + 1);
+      }
+      loadOverview();
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      setThermoSaveError(err instanceof Error ? err.message : "这次温度记录暂时没保存成功，请稍后再试。");
+    } finally {
+      if (mountedRef.current) setThermoSaving(false);
+    }
+  }
 
   const protectedJourneyTypes = new Set([
     "read_feedback",
@@ -247,24 +387,54 @@ export function CompanionHomePage() {
 
   const latestThermo = thermoDay?.items?.length
     ? thermoDay.items[thermoDay.items.length - 1]
-    : null;
+    : bootstrap?.today_thermometer?.latest || null;
+
+  const bootstrapSafety = bootstrap?.safety_state;
+  const bootstrapHighRisk = Boolean(
+    bootstrapSafety &&
+      (bootstrapSafety.risk_tier === "high" ||
+        bootstrapSafety.risk_level === "high" ||
+        bootstrapSafety.safety_route === "crisis_intercept" ||
+        bootstrapSafety.allow_recommended_training_cards === false),
+  );
 
   const hasHighRiskSignal = Boolean(
-    isHighRiskTriggered(latestThermo) ||
+    bootstrapHighRisk ||
+      isHighRiskTriggered(latestThermo) ||
       isHighRiskTriggered(recentDiaries[0]) ||
       journey?.state === "high_risk",
   );
   const isHighTension = intensity >= 8 || hasHighRiskSignal;
+  const thermoBand = resolveTemperatureBand(intensity);
+  const thermoPct = `${(intensity / 10) * 100}%`;
+
+  const patternProgress = bootstrap?.pattern_progress;
+  const showPatternProgress = Boolean(
+    user &&
+      !hasHighRiskSignal &&
+      patternProgress &&
+      patternProgress.record_count > 0 &&
+      patternProgress.record_count < patternProgress.deepened_threshold,
+  );
+  const nextPatternGoal =
+    patternProgress && patternProgress.record_count < patternProgress.initial_threshold
+      ? patternProgress.initial_threshold
+      : patternProgress?.deepened_threshold || 7;
 
   const quickCardsFlat = useMemo(() => {
     if (!quickBundle) return [];
     return [...quickBundle.groups.heat, ...quickBundle.groups.after].slice(0, 4);
   }, [quickBundle]);
 
+  const unreadOverride =
+    typeof bootstrap?.unread_messages_count === "number" ? bootstrap.unread_messages_count : null;
+
   return (
     <CompanionShell
       title={`${greeting}，${user?.nickname || user?.username || "先照顾好此刻的自己"}`}
       subtitle={`${dateText}，挑一件最顺手的小步开始`}
+      disableEffects={hasHighRiskSignal}
+      unreadCountOverride={unreadOverride}
     >
       {channelInfo ? (
         <div className="cp-banner cp-banner-info" role="status">
@@ -272,12 +442,13 @@ export function CompanionHomePage() {
         </div>
       ) : null}
 
-      {/* High-risk / High-tension gentle grounding notice */}
+      {/* High-risk / High-tension gentle grounding notice (strict zero-decoration safety lock) */}
       {hasHighRiskSignal ? (
         <section className="cp-banner-safety" role="alert">
           <h3>此刻先放慢脚步，把现实里的安全放在第一位</h3>
           <p>
-            {latestThermo?.safe_response ||
+            {bootstrapSafety?.safe_response ||
+              latestThermo?.safe_response ||
               recentDiaries[0]?.safe_response ||
               "你近期的记录包含需要优先关注安全的线索。现在不必勉强做常规练习，可以先稳住呼吸，或随时联系官方求助热线。"}
           </p>
@@ -297,18 +468,31 @@ export function CompanionHomePage() {
       ) : null}
 
       {/* Primary Action Card: Today's One Small Step */}
-      <section
-        className={`cp-card cp-home-hero${hasHighRiskSignal ? " is-plain" : ""}`}
+      <motion.section
+        className={`cp-card cp-home-hero${hasHighRiskSignal ? " is-plain" : " cp-home-hero--atmospheric lp-spotlight-card lp-border-beam"}`}
         aria-labelledby="home-journey-heading"
+        initial={{ opacity: 0.92, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+        onPointerMove={hasHighRiskSignal ? undefined : (event) => updateOpticalSurface(event, 0, true)}
+        onPointerLeave={hasHighRiskSignal ? undefined : resetOpticalSurface}
       >
+        {!hasHighRiskSignal ? (
+          <>
+            <span className="cp-home-hero-ambient" aria-hidden="true" />
+            <span className="lp-border-beam-ring" aria-hidden="true" />
+          </>
+        ) : null}
+
         <div className="cp-home-hero-main">
-          <div>
+          <div className="cp-home-hero-heading-block">
             <h2 id="home-journey-heading" className="cp-home-hero-title">
               {showDraftFirst && localDraft
                 ? "继续刚才停下的情绪记录"
                 : journey?.primary_action?.title || "给耳边的苛责声音，松一点绑"}
             </h2>
-            <p className="cp-card-subtitle">
+            {!hasHighRiskSignal ? <InkBrushUnderline tone="celadon" className="cp-home-hero-brush" /> : null}
+            <p className="cp-card-subtitle cp-home-hero-desc">
               {showDraftFirst && localDraft
                 ? `上次写到「${localDraft.scenePreview}」，接着补一两句即可。`
                 : journey?.primary_action?.description ||
@@ -333,59 +517,115 @@ export function CompanionHomePage() {
               </div>
             </div>
           ) : showDraftFirst && localDraft ? (
-            <div className="cp-row">
-              <AppLink to="/companion/diary" className="cp-btn cp-btn-primary">
+            <div className="cp-home-hero-actions">
+              <AppLink
+                to="/companion/diary"
+                className="cp-btn cp-btn-primary lp-ripple-host"
+                onClick={(event) => spawnWatercolorRipple(event, "warm")}
+              >
                 继续记录
               </AppLink>
-              <AppLink to="/h5/triage" className="cp-btn cp-btn-secondary">
-                5 秒快速分诊
-              </AppLink>
-              <AppLink to="/companion/library" className="cp-btn cp-btn-ghost">
-                翻看内容库
-              </AppLink>
+              <div className="cp-home-hero-sub-actions">
+                <AppLink
+                  to="/h5/triage"
+                  className="cp-btn cp-btn-secondary lp-ripple-host"
+                  onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+                >
+                  5 秒快速分诊
+                </AppLink>
+                <AppLink to="/companion/library" className="cp-btn cp-btn-ghost">
+                  翻看内容库
+                </AppLink>
+              </div>
             </div>
           ) : journey?.primary_action ? (
-            <div className="cp-row">
+            <div className="cp-home-hero-actions">
               <button
                 type="button"
-                className="cp-btn cp-btn-primary"
+                className="cp-btn cp-btn-primary lp-ripple-host"
                 disabled={actionBusy}
-                onClick={handlePrimaryJourneyAction}
+                onClick={(event) => {
+                  spawnWatercolorRipple(event, "warm");
+                  handlePrimaryJourneyAction();
+                }}
               >
                 {actionBusy ? "正在前往…" : journey.primary_action.button_label || "开始这一步"}
               </button>
-              <AppLink to="/h5/triage" className="cp-btn cp-btn-secondary">
-                5 秒快速分诊
-              </AppLink>
-              <AppLink to="/companion/diary" className="cp-btn cp-btn-ghost">
-                记一件小事
-              </AppLink>
+              <div className="cp-home-hero-sub-actions">
+                <AppLink
+                  to="/h5/triage"
+                  className="cp-btn cp-btn-secondary lp-ripple-host"
+                  onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+                >
+                  5 秒快速分诊
+                </AppLink>
+                <AppLink to="/companion/diary" className="cp-btn cp-btn-ghost">
+                  记一件小事
+                </AppLink>
+              </div>
             </div>
           ) : (
-            <div className="cp-row">
-              <AppLink to="/h5/triage" className="cp-btn cp-btn-primary">
+            <div className="cp-home-hero-actions">
+              <AppLink
+                to="/h5/triage"
+                className="cp-btn cp-btn-primary lp-ripple-host"
+                onClick={(event) => spawnWatercolorRipple(event, "warm")}
+              >
                 5 秒快速分诊
               </AppLink>
-              <AppLink to="/companion/diary" className="cp-btn cp-btn-secondary">
-                记一件小事
-              </AppLink>
-              <AppLink to="/companion/library" className="cp-btn cp-btn-ghost">
-                翻看内容库
-              </AppLink>
+              <div className="cp-home-hero-sub-actions">
+                <AppLink
+                  to="/companion/diary"
+                  className="cp-btn cp-btn-secondary lp-ripple-host"
+                  onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+                >
+                  记一件小事
+                </AppLink>
+                <AppLink to="/companion/library" className="cp-btn cp-btn-ghost">
+                  翻看内容库
+                </AppLink>
+              </div>
             </div>
           )}
+
+          {showPatternProgress && patternProgress ? (
+            <p className="cp-home-progress-whisper">
+              <span>
+                已积累 <SpringNumberTicker value={patternProgress.record_count} className="cp-home-progress-num" /> / {nextPatternGoal} 条记录，
+                {patternProgress.record_count < patternProgress.initial_threshold
+                  ? "满 3 条即可整理初版个人压力模式图谱"
+                  : "满 7 条即可生成深化版压力模式图谱"}
+              </span>
+              <AppLink to="/companion/growth" className="cp-home-progress-link">
+                查看复盘
+              </AppLink>
+            </p>
+          ) : null}
         </div>
 
         {!hasHighRiskSignal ? (
           <figure className="cp-home-hero-art" aria-hidden="true">
+            <span className="cp-home-hero-art-aura" />
+            <HomeTeaSteam />
             <img src="/media/home/hero-tea.jpg" alt="" loading="eager" />
           </figure>
         ) : null}
-      </section>
+      </motion.section>
 
-      {/* Split Row: Continuous Emotion Temperature Slider + Workshop Index */}
+      {/* Split Row: Inline 10s Emotion Thermometer + Workshop & Courses Index */}
       <div className="cp-grid-2 cp-home-split">
-        <section className="cp-card cp-stack cp-home-thermo-card" aria-labelledby="home-thermo-heading">
+        <section
+          className={`cp-card cp-stack cp-home-thermo-card lp-spotlight-card is-band-${thermoBand}`}
+          aria-labelledby="home-thermo-heading"
+          data-no-brush-trail="true"
+          onPointerMove={(event) => updateOpticalSurface(event, 0, true)}
+          onPointerLeave={resetOpticalSurface}
+        >
+          <GentleReleaseParticles
+            triggerSeq={thermoSaveSeq}
+            tone={thermoBand === "calm" ? "celadon" : "warm"}
+          />
+
           <div className="cp-row-between">
             <div>
               <h2 id="home-thermo-heading" className="cp-card-title">
@@ -394,12 +634,15 @@ export function CompanionHomePage() {
               <p className="cp-help cp-meta-tight">
                 {user
                   ? latestThermo
-                    ? `今日已记 ${thermoDay?.summary?.count ?? 0} 次，最近一次 ${latestThermo.intensity_level} / 10`
-                    : "拖动滑轨标出此刻的紧绷程度（0 平静 — 10 快压不住）"
-                  : "拖动滑轨感受此刻状态，登录后可保存每日变化"}
+                    ? `今日已记 ${thermoDay?.summary?.count ?? bootstrap?.today_thermometer?.summary?.count ?? 1} 次，最近一次 ${latestThermo.intensity_level} / 10`
+                    : "滑动或点选刻度，10 秒留住此刻紧绷程度"
+                  : "滑动或点选刻度感受此刻状态，登录后可保存变化"}
               </p>
             </div>
-            <strong className="cp-thermo-readout">{intensity} / 10</strong>
+            <strong className={`cp-thermo-readout cp-home-thermo-readout is-band-${thermoBand}`}>
+              <SpringNumberTicker value={intensity} />
+              <span className="cp-home-thermo-max"> / 10</span>
+            </strong>
           </div>
 
           <div className="cp-field">
@@ -409,17 +652,39 @@ export function CompanionHomePage() {
               max={10}
               step={1}
               value={intensity}
-              className="cp-range"
+              className={`cp-range cp-home-thermo-range is-band-${thermoBand}`}
+              style={{ "--thermo-pct": thermoPct } as React.CSSProperties}
               aria-label="选择 0 到 10 的情绪温度"
               onChange={(event) => {
                 setIntensity(Number(event.target.value));
                 setSliderTouched(true);
+                setThermoSaveNotice("");
+                setThermoSaveError("");
               }}
             />
-            <div className="cp-row-between cp-help cp-tabular-nums">
-              <span>0 平静</span>
-              <span>5 有点紧绷</span>
-              <span>10 快压不住</span>
+
+            <div className="cp-home-thermo-ticks" role="group" aria-label="快捷情绪温度刻度">
+              {THERMO_QUICK_TICKS.map((tick) => {
+                const active = intensity === tick.value;
+                return (
+                  <button
+                    key={tick.value}
+                    type="button"
+                    aria-pressed={active}
+                    className={`cp-home-thermo-tick lp-ripple-host${active ? " is-active" : ""}${tick.value >= 8 ? " is-high-tick" : ""}`}
+                    onClick={(event) => {
+                      spawnWatercolorRipple(event, tick.value >= 5 ? "warm" : "celadon");
+                      setIntensity(tick.value);
+                      setSliderTouched(true);
+                      setThermoSaveNotice("");
+                      setThermoSaveError("");
+                    }}
+                  >
+                    <span className="cp-home-thermo-tick-num">{tick.value}</span>
+                    <span className="cp-home-thermo-tick-label">{tick.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -435,8 +700,11 @@ export function CompanionHomePage() {
               <div className="cp-row">
                 <button
                   type="button"
-                  className="cp-btn cp-btn-warm cp-btn-sm"
-                  onClick={() => triggerQuickCardModal({ group: "heat" })}
+                  className="cp-btn cp-btn-warm cp-btn-sm lp-ripple-host"
+                  onClick={(event) => {
+                    spawnWatercolorRipple(event, "warm");
+                    triggerQuickCardModal({ group: "heat" });
+                  }}
                 >
                   先用 3 秒急救降温
                 </button>
@@ -447,24 +715,52 @@ export function CompanionHomePage() {
             </div>
           ) : null}
 
-          <div className="cp-row">
+          {thermoSaveNotice ? (
+            <p className="cp-home-thermo-receipt" role="status" aria-live="polite">
+              {thermoSaveNotice}
+            </p>
+          ) : null}
+
+          {thermoSaveError ? (
+            <p className="cp-home-thermo-error" role="alert">
+              {thermoSaveError}
+            </p>
+          ) : null}
+
+          <div className="cp-home-thermo-actions">
             <button
               type="button"
-              className="cp-btn cp-btn-secondary cp-btn-sm"
-              onClick={() =>
-                navigate(
-                  sliderTouched
-                    ? `/companion/thermometer?intensity=${intensity}`
-                    : "/companion/thermometer",
-                )
-              }
+              className={`cp-btn ${user ? "cp-btn-tonal" : "cp-btn-secondary"} cp-btn-sm lp-ripple-host`}
+              disabled={thermoSaving}
+              onClick={(event) => {
+                spawnWatercolorRipple(event, thermoBand === "calm" ? "celadon" : "warm");
+                void handleQuickSaveThermometer();
+              }}
             >
-              {sliderTouched ? `记下 ${intensity} 分` : "打开温度计"}
+              {thermoSaving
+                ? "正在保存…"
+                : user
+                  ? `记下此刻 ${intensity} 分`
+                  : sliderTouched
+                    ? `带着 ${intensity} 分打开温度计`
+                    : "打开温度计"}
             </button>
+            <AppLink
+              to={sliderTouched ? `/companion/thermometer?intensity=${intensity}` : "/companion/thermometer"}
+              className="cp-home-workshop-link"
+            >
+              <span>看趋势与详细记录</span>
+              <RightArrowIcon />
+            </AppLink>
           </div>
         </section>
 
-        <section className="cp-card cp-stack" aria-labelledby="home-topic-heading">
+        <section
+          className="cp-card cp-stack cp-home-workshop-card lp-spotlight-card"
+          aria-labelledby="home-topic-heading"
+          onPointerMove={(event) => updateOpticalSurface(event, 0, true)}
+          onPointerLeave={resetOpticalSurface}
+        >
           <div className="cp-row-between cp-home-workshop-head">
             <div>
               <h2 id="home-topic-heading" className="cp-card-title">
@@ -476,49 +772,83 @@ export function CompanionHomePage() {
             </div>
             <AppLink to="/companion/topic" className="cp-home-workshop-link">
               <span>进入工坊</span>
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path d="M5 12h14m-5-5 5 5-5 5" />
-              </svg>
+              <RightArrowIcon />
             </AppLink>
           </div>
 
           <div className="cp-hairline-list">
-            <AppLink to="/companion/topic?workshop=pie" className="cp-hairline-row">
-              <span>自我价值饼图</span>
-              <span className="cp-help">拖动切分</span>
+            <AppLink
+              to="/companion/topic?workshop=pie"
+              className="cp-hairline-row cp-home-workshop-row lp-ripple-host"
+              onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+            >
+              <span className="cp-home-workshop-row-title">自我价值饼图</span>
+              <span className="cp-home-workshop-row-meta">
+                <span>拖动切分</span>
+                <RightArrowIcon />
+              </span>
             </AppLink>
-            <AppLink to="/companion/topic?workshop=referee" className="cp-hairline-row">
-              <span>内在裁判调音台</span>
-              <span className="cp-help">调小音量</span>
+            <AppLink
+              to="/companion/topic?workshop=referee"
+              className="cp-hairline-row cp-home-workshop-row lp-ripple-host"
+              onClick={(event) => spawnWatercolorRipple(event, "warm")}
+            >
+              <span className="cp-home-workshop-row-title">内在裁判调音台</span>
+              <span className="cp-home-workshop-row-meta">
+                <span>调小音量</span>
+                <RightArrowIcon />
+              </span>
             </AppLink>
-            <AppLink to="/companion/topic?workshop=experiment" className="cp-hairline-row">
-              <span>微瑕实验对照尺</span>
-              <span className="cp-help">担心与实际</span>
+            <AppLink
+              to="/companion/topic?workshop=experiment"
+              className="cp-hairline-row cp-home-workshop-row lp-ripple-host"
+              onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+            >
+              <span className="cp-home-workshop-row-title">微瑕实验对照尺</span>
+              <span className="cp-home-workshop-row-meta">
+                <span>担心与实际</span>
+                <RightArrowIcon />
+              </span>
             </AppLink>
-            <AppLink to="/companion/topic?workshop=up" className="cp-hairline-row">
-              <span>先降温，再对自己说</span>
-              <span className="cp-help">呼吸与翻转</span>
+            <AppLink
+              to="/companion/topic?workshop=up"
+              className="cp-hairline-row cp-home-workshop-row lp-ripple-host"
+              onClick={(event) => spawnWatercolorRipple(event, "warm")}
+            >
+              <span className="cp-home-workshop-row-title">先降温，再对自己说</span>
+              <span className="cp-home-workshop-row-meta">
+                <span>呼吸与翻转</span>
+                <RightArrowIcon />
+              </span>
             </AppLink>
-            <AppLink to="/companion/topic?workshop=phrases" className="cp-hairline-row">
-              <span>气话换法翻卡</span>
-              <span className="cp-help cp-tabular-nums">80 组换法</span>
+            <AppLink
+              to="/companion/topic?workshop=phrases"
+              className="cp-hairline-row cp-home-workshop-row lp-ripple-host"
+              onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+            >
+              <span className="cp-home-workshop-row-title">气话换法翻卡</span>
+              <span className="cp-home-workshop-row-meta cp-tabular-nums">
+                <span>80 组换法</span>
+                <RightArrowIcon />
+              </span>
             </AppLink>
           </div>
+
+          <AppLink
+            to="/companion/courses"
+            className="cp-home-courses-bridge lp-ripple-host"
+            onClick={(event) => spawnWatercolorRipple(event, "warm")}
+          >
+            <span className="cp-home-courses-bridge-main">
+              <span className="cp-home-courses-badge">24 支科普动画</span>
+              <span className="cp-home-courses-title">9 门音视频短课</span>
+            </span>
+            <RightArrowIcon />
+          </AppLink>
         </section>
       </div>
 
-      {/* Compact Quick Pause List */}
+      {/* Optical Quick Pause Grid */}
       <section className="cp-section-divider cp-stack-sm" aria-labelledby="home-quick-heading">
         <div className="cp-row-between">
           <h2 id="home-quick-heading" className="cp-card-title">
@@ -526,8 +856,11 @@ export function CompanionHomePage() {
           </h2>
           <button
             type="button"
-            className="cp-btn cp-btn-outline cp-btn-sm"
-            onClick={() => triggerQuickCardModal({ group: "heat" })}
+            className="cp-btn cp-btn-outline cp-btn-sm lp-ripple-host"
+            onClick={(event) => {
+              spawnWatercolorRipple(event, "celadon");
+              triggerQuickCardModal({ group: "heat" });
+            }}
           >
             打开全部急救卡
           </button>
@@ -535,20 +868,34 @@ export function CompanionHomePage() {
 
         {quickCardsFlat.length > 0 ? (
           <div className="cp-grid-2">
-            {quickCardsFlat.map((card) => (
-              <button
-                key={card.id}
-                type="button"
-                className="cp-quick-card-btn"
-                onClick={() => triggerQuickCardModal({ group: card.group, cardId: card.id })}
-              >
-                <div className="cp-row-between">
-                  <strong>{card.title}</strong>
-                  <span className="cp-quick-card-duration">约 {card.duration_minutes} 分钟</span>
+            {quickCardsFlat.map((card) => {
+              const isHeat = card.group === "heat";
+              return (
+                <div key={card.id} className="lp-tilt-perspective">
+                  <button
+                    type="button"
+                    className={`cp-quick-card-btn cp-quick-card-btn--optical lp-spotlight-card lp-tilt-card lp-ripple-host${isHeat ? " is-heat" : " is-after"}`}
+                    onPointerMove={(event) => updateOpticalSurface(event, 2.4)}
+                    onPointerLeave={resetOpticalSurface}
+                    onClick={(event) => {
+                      spawnWatercolorRipple(event, isHeat ? "celadon" : "warm");
+                      triggerQuickCardModal({ group: card.group, cardId: card.id });
+                    }}
+                  >
+                    <div className="cp-row-between">
+                      <span className="cp-quick-card-title-group">
+                        <span className={`cp-quick-card-tag${isHeat ? " is-heat" : " is-after"}`}>
+                          {isHeat ? "稳住身体" : "温和修复"}
+                        </span>
+                        <strong>{card.title}</strong>
+                      </span>
+                      <span className="cp-quick-card-duration">约 {card.duration_minutes} 分钟</span>
+                    </div>
+                    <span className="cp-quick-card-desc">{getQuickCardSubtitle(card)}</span>
+                  </button>
                 </div>
-                <span className="cp-quick-card-desc">{getQuickCardSubtitle(card)}</span>
-              </button>
-            ))}
+              );
+            })}
           </div>
         ) : null}
       </section>
@@ -583,8 +930,12 @@ export function CompanionHomePage() {
               ) : (
                 <div className="cp-timeline">
                   {recentDiaries.map((item) => (
-                    <div key={item.id} className="cp-timeline-item">
-                      <div>
+                    <AppLink
+                      key={item.id}
+                      to="/companion/diary"
+                      className="cp-timeline-item cp-timeline-item--interactive"
+                    >
+                      <div className="cp-timeline-main">
                         <strong>{item.scene || "亲子互动"}</strong>
                         <p className="cp-help cp-meta-tight">
                           {displayStoredEmotion(item.parent_emotion)}
@@ -595,10 +946,10 @@ export function CompanionHomePage() {
                           {item.event_description.length > 60 ? "…" : ""}
                         </p>
                       </div>
-                      <span className="cp-help cp-meta-nowrap">
+                      <span className="cp-help cp-meta-nowrap cp-tabular-nums">
                         {formatShortTime(item.created_at).slice(5, 16)}
                       </span>
-                    </div>
+                    </AppLink>
                   ))}
                 </div>
               )}
@@ -620,9 +971,13 @@ export function CompanionHomePage() {
               ) : (
                 <div className="cp-timeline">
                   {recentCheckins.map((item) => (
-                    <div key={item.id} className="cp-timeline-item">
-                      <div>
-                        <strong>完成一次陪伴练习</strong>
+                    <AppLink
+                      key={item.id}
+                      to={item.card_id ? `/companion/training?card=${encodeURIComponent(item.card_id)}` : "/companion/training"}
+                      className="cp-timeline-item cp-timeline-item--interactive"
+                    >
+                      <div className="cp-timeline-main">
+                        <strong>{item.card_title?.trim() || "陪伴练习"}</strong>
                         <p className="cp-help cp-meta-tight">
                           {item.emotion_before != null || item.emotion_after != null
                             ? `练习前 ${item.emotion_before ?? "-"} → 练习后 ${item.emotion_after ?? "-"}${item.emotion_after === 0 ? "（平静）" : ""}`
@@ -635,10 +990,10 @@ export function CompanionHomePage() {
                           </p>
                         ) : null}
                       </div>
-                      <span className="cp-help cp-meta-nowrap">
+                      <span className="cp-help cp-meta-nowrap cp-tabular-nums">
                         {formatShortTime(item.created_at).slice(5, 16)}
                       </span>
-                    </div>
+                    </AppLink>
                   ))}
                 </div>
               )}

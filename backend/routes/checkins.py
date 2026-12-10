@@ -260,7 +260,7 @@ def list_checkins():
                 "pre_intensity": row.get("emotion_before"),
                 "post_intensity": row.get("emotion_after"),
                 "intensity_delta": row["emotion_after"] - row["emotion_before"] if isinstance(row.get("emotion_before"), int) and isinstance(row.get("emotion_after"), int) else None,
-                "card_title": card.get("title") or row.get("card_id"),
+                "card_title": str(card.get("user_facing_title") or "").strip() or str(card.get("title") or "").strip() or row.get("card_id"),
                 "card_duration_minutes": card.get("duration_minutes"),
                 "card_safety_level": card.get("safety_level"),
             }

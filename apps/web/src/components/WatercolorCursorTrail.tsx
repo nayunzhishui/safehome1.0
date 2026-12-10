@@ -30,6 +30,10 @@ const SUPPRESS_SELECTOR = [
   ".lp-checkin-card",
   ".lp-live-response--crisis",
   ".lp-faq-list",
+  ".cp-sidebar",
+  ".cp-topbar",
+  ".cp-banner-safety",
+  ".cp-inbox-drawer",
   ".cp-modal",
   "[data-no-brush-trail]",
 ].join(",");

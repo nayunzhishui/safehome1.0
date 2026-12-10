@@ -30,6 +30,10 @@ def get_home_bootstrap():
         progress = effective_record_progress(user_id, conn=conn)
         peers = count_peers_by_scene(conn=conn)
         safety = get_user_safety_state(user_id, conn=conn)
+        unread_messages_count = int(conn.execute(
+            "SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread'",
+            (user_id,),
+        ).fetchone()["count"]) if user_id else 0
     return ok({
         "triage_clusters": triage_cluster_config(),
         "today_thermometer": {"date": today, "summary": _summary(items), "latest": items[-1] if items else None},
@@ -37,4 +41,5 @@ def get_home_bootstrap():
         "pattern_progress": progress,
         "peer_counts": peers,
         "safety_state": safety,
+        "unread_messages_count": unread_messages_count,
     })

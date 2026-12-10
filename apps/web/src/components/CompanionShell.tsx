@@ -1,7 +1,10 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
-// 心安处家长工作台统一外壳：左侧固定栏 + 顶部页眉 + 二级子导航 + 移动端 6 项底栏，
-// 融入阶段三实时登录态同步（useSyncExternalStore）、?next= 回跳、全站统一「心安处」品牌与紧急求助直达。
+// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// 心安处家长工作台统一外壳（Stage 13 · W13-02）：
+// 左侧固定栏（layoutId 丝滑青瓷选中底块）+ 滚动感知米纸毛玻璃页眉 + 站内消息宣纸信笺抽屉 +
+// 桌面端克制水彩水痕光标拖尾 + 昼夜自适应宣纸肌理 + 移动端 6 项底栏，
+// 融入登录态同步（useSyncExternalStore）、?next= 回跳、?message= 直达与紧急求助直达。
 import React, { useEffect, useState, useSyncExternalStore } from "react";
+import { motion } from "motion/react";
 import { AppLink, navigate, useLocationState } from "../router";
 import {
   clearAuthSession,
@@ -13,12 +16,17 @@ import {
 } from "../services/authState";
 import {
   flushChannelAttribution,
+  listMyMessages,
   rememberChannelFromSearch,
   syncPendingGuestQuickCheckins,
   type QuickCardGroupKey,
 } from "../services/domains/parentCompanionApi";
 import { logout as logoutAccount } from "../services/domains/publicAccountApi";
+import { resolveCircadianLight } from "./AmbientCeladonCanvas";
+import { spawnWatercolorRipple } from "./CompanionMotionFx";
+import { MessageInboxDrawer } from "./MessageInboxDrawer";
 import { QuickCardModal } from "./QuickCardModal";
+import { WatercolorCursorTrail } from "./WatercolorCursorTrail";
 import "../styles/companion.css";
 
 export interface CompanionNavItem {
@@ -92,10 +100,16 @@ const GROWTH_SUBNAV = [
 ] as const;
 
 export const OPEN_QUICK_CARD_EVENT = "safehome:open-quick-card";
+export const OPEN_INBOX_DRAWER_EVENT = "safehome:open-inbox-drawer";
 
 export function triggerQuickCardModal(detail?: { group?: QuickCardGroupKey; cardId?: string }): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(OPEN_QUICK_CARD_EVENT, { detail: detail || {} }));
+}
+
+export function triggerInboxDrawer(detail?: { messageId?: string }): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(OPEN_INBOX_DRAWER_EVENT, { detail: detail || {} }));
 }
 
 function BrandRoofMark({ size = 22 }: { size?: number }) {
@@ -149,6 +163,26 @@ function CompanionIcon({ name, size = 18 }: { name: string; size?: number }) {
   );
 }
 
+function InboxEnvelopeIcon({ size = 17 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="m4.5 7 7.5 5.4L19.5 7" />
+    </svg>
+  );
+}
+
 export interface CompanionShellProps {
   title: string;
   subtitle?: string;
@@ -156,6 +190,8 @@ export interface CompanionShellProps {
   authPromptTitle?: string;
   authPromptDescription?: string;
   headerActions?: React.ReactNode;
+  disableEffects?: boolean;
+  unreadCountOverride?: number | null;
   children: React.ReactNode;
 }
 
@@ -166,6 +202,8 @@ export function CompanionShell({
   authPromptTitle = "登录后继续这段记录",
   authPromptDescription = "情绪温度、事件记录与复盘会按账号隔离保存，网页与小程序互通。未登录时，你仍可以免登录体验「松动完美」工坊、3 秒急救卡与内容库。",
   headerActions,
+  disableEffects = false,
+  unreadCountOverride = null,
   children,
 }: CompanionShellProps) {
   useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
@@ -174,7 +212,28 @@ export function CompanionShell({
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickGroup, setQuickGroup] = useState<QuickCardGroupKey>("heat");
   const [quickCardId, setQuickCardId] = useState<string | undefined>(undefined);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxMessageId, setInboxMessageId] = useState<string | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [topbarScrolled, setTopbarScrolled] = useState(false);
+  const [circadian, setCircadian] = useState(() => resolveCircadianLight());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCircadian(resolveCircadianLight());
+    }, 600_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setTopbarScrolled(window.scrollY > 10);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     rememberChannelFromSearch(location.search);
@@ -184,15 +243,61 @@ export function CompanionShell({
     }
   }, [location.search, user?.id]);
 
+  // Sync unread count from parent override (e.g. /api/home/bootstrap) or quiet fallback fetch
   useEffect(() => {
-    const handler = (event: Event) => {
+    if (!user) {
+      setUnreadCount(0);
+      return;
+    }
+    if (typeof unreadCountOverride === "number") {
+      setUnreadCount(Math.max(0, unreadCountOverride));
+      return;
+    }
+    let alive = true;
+    listMyMessages({ page: 1, page_size: 1 })
+      .then((res) => {
+        if (!alive) return;
+        setUnreadCount(typeof res.unread_count === "number" ? res.unread_count : 0);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [user?.id, unreadCountOverride]);
+
+  // Deep link support for ?message=<id> or ?inbox=1 (fixes /pages/message-detail/index?id=... mapping)
+  useEffect(() => {
+    if (!user) return;
+    const sp = new URLSearchParams(location.search || "");
+    const messageParam = (sp.get("message") || "").trim();
+    const inboxParam = (sp.get("inbox") || "").trim();
+    if (messageParam) {
+      setInboxMessageId(messageParam);
+      setInboxOpen(true);
+    } else if (inboxParam === "1" || inboxParam === "true") {
+      setInboxMessageId(null);
+      setInboxOpen(true);
+    }
+  }, [location.search, user?.id]);
+
+  useEffect(() => {
+    const quickHandler = (event: Event) => {
       const detail = (event as CustomEvent<{ group?: QuickCardGroupKey; cardId?: string }>).detail || {};
       setQuickGroup(detail.group || "heat");
       setQuickCardId(detail.cardId);
       setQuickOpen(true);
     };
-    window.addEventListener(OPEN_QUICK_CARD_EVENT, handler);
-    return () => window.removeEventListener(OPEN_QUICK_CARD_EVENT, handler);
+    const inboxHandler = (event: Event) => {
+      const detail = (event as CustomEvent<{ messageId?: string }>).detail || {};
+      setInboxMessageId(detail.messageId || null);
+      setInboxOpen(true);
+    };
+    window.addEventListener(OPEN_QUICK_CARD_EVENT, quickHandler);
+    window.addEventListener(OPEN_INBOX_DRAWER_EVENT, inboxHandler);
+    return () => {
+      window.removeEventListener(OPEN_QUICK_CARD_EVENT, quickHandler);
+      window.removeEventListener(OPEN_INBOX_DRAWER_EVENT, inboxHandler);
+    };
   }, []);
 
   const currentPath = location.pathname.replace(/\/$/, "") || "/";
@@ -209,6 +314,18 @@ export function CompanionShell({
     setQuickGroup(group);
     setQuickCardId(undefined);
     setQuickOpen(true);
+  };
+
+  const closeInboxDrawer = () => {
+    setInboxOpen(false);
+    setInboxMessageId(null);
+    const sp = new URLSearchParams(location.search || "");
+    if (sp.has("message") || sp.has("inbox")) {
+      sp.delete("message");
+      sp.delete("inbox");
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ""}`, { replace: true });
+    }
   };
 
   async function handleLogout() {
@@ -237,7 +354,14 @@ export function CompanionShell({
   const displayName = user?.nickname || user?.username || (user ? "心安家长" : "");
 
   return (
-    <div className="cp-shell">
+    <div className={`cp-shell is-circadian-${circadian.phase}${disableEffects ? " is-fx-quiet" : ""}`}>
+      <div className="cp-shell-grain" aria-hidden="true" />
+      <WatercolorCursorTrail
+        tone="calm"
+        circadianPhase={circadian.phase}
+        disabled={disableEffects || quickOpen || inboxOpen}
+      />
+
       <aside className="cp-sidebar" aria-label="心安处家长工作台导航">
         <AppLink to="/" className="cp-brand" aria-label="返回心安处首页">
           <BrandRoofMark size={22} />
@@ -252,10 +376,21 @@ export function CompanionShell({
                 key={item.path}
                 to={item.path}
                 aria-current={active ? "page" : undefined}
-                className={`cp-nav-item${active ? " is-active" : ""}`}
+                className={`cp-nav-item lp-ripple-host${active ? " is-active" : ""}`}
+                onClick={(event) => spawnWatercolorRipple(event, "celadon")}
               >
-                <CompanionIcon name={item.icon} size={18} />
-                <span>{item.label}</span>
+                {active ? (
+                  <motion.span
+                    layoutId="cp-sidebar-active-pill"
+                    className="cp-nav-active-plate"
+                    transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="cp-nav-item-inner">
+                  <CompanionIcon name={item.icon} size={18} />
+                  <span>{item.label}</span>
+                </span>
               </AppLink>
             );
           })}
@@ -302,7 +437,7 @@ export function CompanionShell({
       </aside>
 
       <div className="cp-main-wrap">
-        <header className="cp-topbar">
+        <header className={`cp-topbar${topbarScrolled ? " is-scrolled" : ""}`}>
           <div className="cp-topbar-brand-row cp-topbar-mobile-only">
             <AppLink to="/" className="cp-topbar-brand" aria-label="返回心安处首页">
               <BrandRoofMark size={20} />
@@ -310,6 +445,22 @@ export function CompanionShell({
             </AppLink>
 
             <div className="cp-topbar-mobile-pills">
+              {user ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-outline cp-btn-sm cp-topbar-pill cp-inbox-trigger-mobile"
+                  aria-label={unreadCount > 0 ? `站内消息，${unreadCount} 条未读` : "站内消息"}
+                  onClick={() => {
+                    setInboxMessageId(null);
+                    setInboxOpen(true);
+                  }}
+                >
+                  <InboxEnvelopeIcon size={16} />
+                  {unreadCount > 0 ? (
+                    <span className="cp-inbox-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
+                  ) : null}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="cp-btn cp-btn-warm cp-btn-sm cp-topbar-pill"
@@ -333,7 +484,7 @@ export function CompanionShell({
           </div>
 
           <div className="cp-topbar-left">
-            <div>
+            <div className="cp-topbar-heading-group">
               <h1 className="cp-topbar-title">{title}</h1>
               {subtitle ? <p className="cp-topbar-subtitle">{subtitle}</p> : null}
             </div>
@@ -341,10 +492,31 @@ export function CompanionShell({
 
           <div className={`cp-topbar-actions${headerActions ? " has-extra-actions" : ""}`}>
             {headerActions}
+            {user ? (
+              <button
+                type="button"
+                className="cp-btn cp-btn-outline cp-btn-sm cp-topbar-desktop-only cp-inbox-trigger lp-ripple-host"
+                aria-label={unreadCount > 0 ? `站内消息，${unreadCount} 条未读` : "站内消息"}
+                onClick={(event) => {
+                  spawnWatercolorRipple(event, "celadon");
+                  setInboxMessageId(null);
+                  setInboxOpen(true);
+                }}
+              >
+                <InboxEnvelopeIcon size={16} />
+                <span>消息</span>
+                {unreadCount > 0 ? (
+                  <span className="cp-inbox-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
+                ) : null}
+              </button>
+            ) : null}
             <button
               type="button"
-              className="cp-btn cp-btn-warm cp-btn-sm cp-topbar-desktop-only"
-              onClick={() => openQuickNow("heat")}
+              className="cp-btn cp-btn-warm cp-btn-sm cp-topbar-desktop-only lp-ripple-host"
+              onClick={(event) => {
+                spawnWatercolorRipple(event, "warm");
+                openQuickNow("heat");
+              }}
             >
               3 秒急救
             </button>
@@ -363,7 +535,15 @@ export function CompanionShell({
                     aria-current={active ? "page" : undefined}
                     className={`cp-subnav-link${active ? " is-active" : ""}`}
                   >
-                    {sub.label}
+                    <span>{sub.label}</span>
+                    {active ? (
+                      <motion.span
+                        layoutId="cp-subnav-underline"
+                        className="cp-subnav-underline"
+                        transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                   </AppLink>
                 );
               })}
@@ -415,6 +595,15 @@ export function CompanionShell({
         initialGroup={quickGroup}
         initialCardId={quickCardId}
       />
+
+      {user ? (
+        <MessageInboxDrawer
+          open={inboxOpen}
+          initialMessageId={inboxMessageId}
+          onClose={closeInboxDrawer}
+          onUnreadChange={(nextCount) => setUnreadCount(nextCount)}
+        />
+      ) : null}
     </div>
   );
 }

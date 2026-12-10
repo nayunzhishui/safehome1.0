@@ -1,5 +1,9 @@
+import importlib
 import json
+from contextlib import contextmanager
 from pathlib import Path
+
+import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -84,3 +88,95 @@ def test_home_cluster_and_footer_touch_targets_do_not_clip():
     assert "border-radius: 16rpx" in cluster_block
     footer_link_block = wxss.split(".home-footer__link {", 1)[1].split("}", 1)[0]
     assert "min-height: 88rpx" in footer_link_block
+
+
+@pytest.fixture
+def home_contract_client(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(PROJECT_ROOT / "backend"))
+    config = {
+        "APP_ENV": "development",
+        "DB_PROVIDER": "sqlite",
+        "DATABASE_PATH": str(tmp_path / "home-contract.sqlite3"),
+        "CONTENT_DIR": str(PROJECT_ROOT / "content"),
+        "CONTENT_GOVERNANCE_PUBLISH_ENABLED": False,
+        "TESTING": True,
+    }
+    for name in ("APP_ENV", "DB_PROVIDER", "DATABASE_PATH", "CONTENT_DIR"):
+        monkeypatch.setenv(name, config[name])
+    monkeypatch.setenv("CONTENT_GOVERNANCE_PUBLISH_ENABLED", "0")
+    app = importlib.import_module("app").create_app(config_overrides=config)
+    database = importlib.import_module("database")
+    with app.app_context(), database.get_connection() as conn:
+        database.ensure_user(conn, "home-contract-owner")
+        user = dict(conn.execute("SELECT * FROM users WHERE id = ?", ("home-contract-owner",)).fetchone())
+        conn.commit()
+        token = importlib.import_module("routes.auth_utils").generate_auth_token(user)
+    return app.test_client(), database, {"Authorization": "Bearer " + token}
+
+
+def test_home_bootstrap_unread_messages_anonymous_owner_and_read(home_contract_client, monkeypatch):
+    client, database, headers = home_contract_client
+    messages = importlib.import_module("services.message_service")
+    with client.application.app_context(), database.get_connection() as conn:
+        database.ensure_user(conn, "home-contract-other")
+        for user_id in ("home-contract-owner", "home-contract-owner", "home-contract-other"):
+            messages.create_message(conn, user_id, "Test message")
+        read_message = messages.create_message(conn, "home-contract-owner", "Already read")
+        conn.execute("UPDATE messages SET status = 'read' WHERE id = ?", (read_message["id"],))
+        conn.commit()
+
+    statements = []
+    connections = []
+
+    @contextmanager
+    def traced_connection():
+        with database.get_connection() as conn:
+            connections.append(conn)
+            conn.set_trace_callback(statements.append)
+            try:
+                yield conn
+            finally:
+                conn.set_trace_callback(None)
+
+    monkeypatch.setattr(importlib.import_module("routes.home"), "get_connection", traced_connection)
+    preview = client.get("/api/home/bootstrap?user_id=home-contract-owner")
+    assert preview.status_code == 200
+    count = preview.get_json()["data"]["unread_messages_count"]
+    assert type(count) is int and count == 0
+    assert len(connections) == 1
+    assert not any("messages" in sql.lower() for sql in statements)
+
+    response = client.get("/api/home/bootstrap", headers=headers)
+    assert response.status_code == 200
+    count = response.get_json()["data"]["unread_messages_count"]
+    assert type(count) is int and count == 2
+    assert len(connections) == 2
+    assert any("from messages" in sql.lower() for sql in statements)
+    assert client.post("/api/messages/read-all", headers=headers).status_code == 200
+    response = client.get("/api/home/bootstrap", headers=headers)
+    assert response.status_code == 200
+    assert response.get_json()["data"]["unread_messages_count"] == 0
+
+
+def test_checkins_card_title_prefers_user_facing_title(home_contract_client, monkeypatch):
+    client, database, headers = home_contract_client
+    cards = [
+        {"id": "display-title", "user_facing_title": "  Friendly title  ", "title": "Internal title"},
+        {"id": "legacy-title", "user_facing_title": "  ", "title": "  Legacy title  "},
+        {"id": "missing-title", "user_facing_title": None, "title": "  "},
+    ]
+    monkeypatch.setattr(importlib.import_module("routes.checkins"), "load_content_json", lambda _: {"cards": cards})
+    with client.application.app_context(), database.get_connection() as conn:
+        for card in cards:
+            conn.execute(
+                "INSERT INTO checkins (id, user_id, card_id, completed, created_at) VALUES (?, ?, ?, 1, ?)",
+                (database.new_id("checkin"), "home-contract-owner", card["id"], database.now_iso()),
+            )
+        conn.commit()
+    response = client.get("/api/checkins", headers=headers)
+    assert response.status_code == 200
+    assert {item["card_id"]: item["card_title"] for item in response.get_json()["data"]["items"]} == {
+        "display-title": "Friendly title",
+        "legacy-title": "Legacy title",
+        "missing-title": "missing-title",
+    }

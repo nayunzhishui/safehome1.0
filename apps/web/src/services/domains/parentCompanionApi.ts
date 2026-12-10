@@ -338,14 +338,70 @@ export interface CreateCheckinPayload {
 export interface CheckinRecord {
   id: string;
   card_id: string;
+  card_title?: string;
   diary_id?: string | null;
   completed: boolean;
   emotion_before?: number | null;
   emotion_after?: number | null;
+  intensity_delta?: number | null;
   reflection?: string | null;
   helpfulness_rating?: string | null;
   skip_reason?: string | null;
   created_at: string;
+}
+
+export interface InAppMessageItem {
+  id: string;
+  user_id?: string;
+  message_type?: string;
+  title: string;
+  body?: string | null;
+  source_type?: string | null;
+  source_id?: string | null;
+  sender_role?: string | null;
+  status: "unread" | "read" | "withdrawn" | string;
+  is_unread?: boolean;
+  is_withdrawn?: boolean;
+  created_at: string;
+  read_at?: string | null;
+}
+
+export interface InAppMessageListResponse {
+  items: InAppMessageItem[];
+  count: number;
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  unread_count: number;
+}
+
+export interface HomePatternProgress {
+  record_count: number;
+  initial_threshold: number;
+  deepened_threshold: number;
+  unlock_stage: string;
+}
+
+export interface HomeBootstrapSafetyState {
+  risk_level?: string;
+  risk_tier?: string;
+  safety_route?: string;
+  safe_response?: string;
+  ui_action?: string;
+  allow_recommended_training_cards?: boolean;
+}
+
+export interface HomeBootstrapResponse {
+  today_thermometer?: {
+    date?: string;
+    summary?: EmotionThermometerDaySummary;
+    latest?: EmotionThermometerRecord | null;
+  };
+  recent_entry?: DiaryRecord | null;
+  pattern_progress?: HomePatternProgress;
+  safety_state?: HomeBootstrapSafetyState;
+  unread_messages_count?: number;
 }
 
 export interface CreateSupervisionPayload {
@@ -627,6 +683,43 @@ export function formatLocalDateKey(date: Date = new Date()): string {
 
 export function getTodayJourney(): Promise<TodayJourneyResponse> {
   return requestDomainJson<TodayJourneyResponse>("/api/journey/today");
+}
+
+export function getHomeBootstrap(): Promise<HomeBootstrapResponse> {
+  return requestDomainJson<HomeBootstrapResponse>("/api/home/bootstrap");
+}
+
+export function listMyMessages(
+  params: { page?: number; page_size?: number; status?: "" | "unread" | "read" } = {},
+): Promise<InAppMessageListResponse> {
+  const query = buildQuery({
+    page: params.page ?? 1,
+    page_size: params.page_size ?? 20,
+    status: params.status || undefined,
+  });
+  return requestDomainJson<InAppMessageListResponse>(`/api/messages${query}`, {
+    fallbackMessage: "消息列表暂时未能加载，请稍后再试。",
+  });
+}
+
+export function getMyMessageDetail(messageId: string): Promise<InAppMessageItem> {
+  return requestDomainJson<InAppMessageItem>(`/api/messages/${encodeURIComponent(messageId)}`, {
+    fallbackMessage: "这条消息暂时没打开，请稍后再试。",
+  });
+}
+
+export function markMyMessageRead(messageId: string): Promise<InAppMessageItem> {
+  return requestDomainJson<InAppMessageItem>(`/api/messages/${encodeURIComponent(messageId)}/read`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export function markAllMyMessagesRead(): Promise<{ updated?: number }> {
+  return requestDomainJson<{ updated?: number }>("/api/messages/read-all", {
+    method: "POST",
+    body: {},
+  });
 }
 
 export function createEmotionThermometer(payload: {
@@ -1123,6 +1216,12 @@ export function mapMiniprogramUrlToWeb(rawUrl: string): string {
   }
   const [pathPart, queryPart] = url.split("?");
   const suffix = queryPart ? `?${queryPart}` : "";
+  if (pathPart.includes("message-detail")) {
+    const sp = new URLSearchParams(queryPart || "");
+    const msgId = (sp.get("id") || "").trim();
+    return msgId ? `/companion?message=${encodeURIComponent(msgId)}` : "/companion?inbox=1";
+  }
+  if (pathPart.includes("message")) return "/companion?inbox=1";
   if (pathPart.includes("diary")) return `/companion/diary${suffix}`;
   if (pathPart.includes("thermometer")) return `/companion/thermometer${suffix}`;
   if (pathPart.includes("training") || pathPart.includes("checkin") || pathPart.includes("task-detail")) return `/companion/training${suffix}`;
