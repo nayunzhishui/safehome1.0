@@ -31,6 +31,13 @@
 <button class="pp-workshop-tab {{activeWorkshop === 'bedtime' ? 'pp-workshop-tab--active' : ''}}" role="tab" aria-selected="{{activeWorkshop === 'bedtime'}}" data-workshop="bedtime" bindtap="switchWorkshop">合上今天</button>
 </view>
 </scroll-view>
+<button class="pp-tool-bridge" bindtap="openWorkshopHub">
+<text class="pp-tool-bridge__text">打开三阶深化工坊</text>
+<view class="pp-tool-bridge__right">
+<text class="pp-tool-bridge__cta">入门 / 深化 / 沉淀</text>
+<p3-icon name="chevron-right" size="18" tone="muted" />
+</view>
+</button>
 <button class="pp-tool-bridge" bindtap="openPhraseFlipTool">
 <text class="pp-tool-bridge__text">急话换法翻卡 / 冷脸修复</text>
 <view class="pp-tool-bridge__right">

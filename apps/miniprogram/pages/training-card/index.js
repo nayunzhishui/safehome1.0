@@ -423,6 +423,7 @@ Page({
   openStageDrawer() { this.setData({ stageDrawerOpen: true }); },
   closeStageDrawer() { this.setData({ stageDrawerOpen: false }); },
   openPhraseFlipTool() { navigateSafe("/pages/hot-topics/index?tab=phrases"); },
+  openWorkshopHub() { navigateSafe(`/subpackages/workshops/pages/workshop-hub/index?workshop=${encodeURIComponent(this.data.activeWorkshop || "referee")}`); },
   applyStageThoughtAndClose() { this.applyStageThoughtExample(); this.setData({ stageDrawerOpen: false }); },
 
   selectChildStage(event) {

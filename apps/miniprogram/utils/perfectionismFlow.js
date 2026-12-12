@@ -23,6 +23,12 @@ const STORAGE_KEYS = {
   savedKnowledgeCardIds: "safehome:savedKnowledgeCardIds",
   readKnowledgeCardIds: "safehome:readKnowledgeCardIds",
   childStage: "safehome:perfectionismChildStage",
+  workshopMastery: "safehome:perfectionismWorkshopMastery",
+  ifThenAnchors: "safehome:perfectionismIfThenAnchors",
+  effectivePhrases: "safehome:perfectionismEffectivePhrases",
+  preventionNotes: "safehome:perfectionismPreventionNotes",
+  selfCheckHistory: "safehome:perfectionismSelfCheckHistory",
+  customScenes: "safehome:perfectionismCustomScenes",
   cloudVersion: "safehome:perfectionismCloudVersion",
   cloudDirty: "safehome:perfectionismCloudDirty",
   cloudState: "safehome:perfectionismCloudState",
@@ -608,7 +614,7 @@ const clampInt = (v, lo, hi, fb) => Math.max(lo, Math.min(hi, Math.round(Number(
 const strList = (arr, n) => (Array.isArray(arr) ? arr.map((v) => String(v || "").trim()).filter(Boolean).slice(0, n) : []);
 const makeId = (p) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-function makeScopedList(key, norm, cloudPrefix, limit = 20) {
+function makeScopedList(key, norm, cloudPrefix, limit = 20, acceptStr = false) {
   const load = () => { const s = readScopedStorage(key, []); return Array.isArray(s) ? s.slice(0, limit) : []; };
   const save = (entry = {}) => {
     const item = norm(entry, "");
@@ -620,7 +626,7 @@ function makeScopedList(key, norm, cloudPrefix, limit = 20) {
   const replace = (raw) => {
     const seen = new Set(), items = [];
     (Array.isArray(raw) ? raw : []).forEach((r, idx) => {
-      const item = r && typeof r === "object" ? norm(r, `${cloudPrefix}-${idx}`) : null;
+      const item = ((r && typeof r === "object") || (acceptStr && typeof r === "string")) ? norm(r, `${cloudPrefix}-${idx}`) : null;
       if (item && !seen.has(item.id)) { seen.add(item.id); items.push(item); }
     });
     const sliced = items.slice(0, limit);
@@ -650,25 +656,18 @@ function replacePieSnapshots(rawList) {
   return items;
 }
 
+const savedDt = (o, fb) => String(o.savedAt || o.saved_at || (fb ? "近期" : formatMonthDay(new Date())));
 const refereeStore = makeScopedList(STORAGE_KEYS.refereeRewrites, (i = {}, fb) => {
   const quote = clipStr(i.quote, 120), reply = clipStr(i.reply, 160);
-  return quote || reply ? { id: String(i.id || fb || makeId("ref")), quote, volume: clampInt(i.volume, 0, 10, 4), reply, note: clipStr(i.note, 120), savedAt: String(i.savedAt || i.saved_at || (fb ? "近期" : formatMonthDay(new Date()))) } : null;
+  return quote || reply ? { id: String(i.id || fb || makeId("ref")), quote, volume: clampInt(i.volume, 0, 10, 4), reply, note: clipStr(i.note, 120), savedAt: savedDt(i, fb) } : null;
 }, "ref-cloud");
-const loadRefereeRewrites = refereeStore.load;
-const saveRefereeRewrite = refereeStore.save;
-const replaceRefereeRewrites = refereeStore.replace;
-
 const coolDownStore = makeScopedList(STORAGE_KEYS.coolDownNotes, (i = {}, fb) => {
   const self_notice = clipStr(i.self_notice, 140), self_kind = clipStr(i.self_kind, 160), note = clipStr(i.note, 120);
   if (!self_notice && !self_kind && !note) return null;
-  return { id: String(i.id || fb || makeId("cool")), temp: clampInt(i.temp, 0, 10, 6), body_parts: Array.isArray(i.body_parts) ? i.body_parts.filter((p) => typeof p === "string").map((p) => p.trim()).filter(Boolean).slice(0, 8) : [], friend_text: clipStr(i.friend_text, 140), self_notice, self_common: clipStr(i.self_common, 140), self_kind, note, savedAt: String(i.savedAt || i.saved_at || (fb ? "近期" : formatMonthDay(new Date()))) };
+  return { id: String(i.id || fb || makeId("cool")), temp: clampInt(i.temp, 0, 10, 6), body_parts: Array.isArray(i.body_parts) ? i.body_parts.filter((p) => typeof p === "string").map((p) => p.trim()).filter(Boolean).slice(0, 8) : [], friend_text: clipStr(i.friend_text, 140), self_notice, self_common: clipStr(i.self_common, 140), self_kind, note, savedAt: savedDt(i, fb) };
 }, "cool-cloud");
-const loadCoolDownNotes = coolDownStore.load;
-const saveCoolDownNote = coolDownStore.save;
-const replaceCoolDownNotes = coolDownStore.replace;
-
 const ruleStore = makeScopedList(STORAGE_KEYS.ruleRewrites, (i = {}, fb) => {
-  const id = String(i.id || fb || makeId("rule")), stage = String(i.stage || "all").trim() || "all", savedAt = String(i.savedAt || i.saved_at || formatMonthDay(new Date()));
+  const id = String(i.id || fb || makeId("rule")), stage = String(i.stage || "all").trim() || "all", savedAt = savedDt(i, "");
   if (i.kind === "error") {
     const fact = clipStr(i.fact, 140), self_conviction = clipStr(i.self_conviction || i.selfConviction, 140), summary = clipStr(i.summary, 180);
     return fact || self_conviction || summary ? { id, kind: "error", stage, fact, loads: strList(i.loads, 8), self_conviction, stripped: Boolean(i.stripped), next_step: clipStr(i.next_step || i.nextStep, 120), summary, savedAt } : null;
@@ -676,18 +675,11 @@ const ruleStore = makeScopedList(STORAGE_KEYS.ruleRewrites, (i = {}, fb) => {
   const rigid_rule = clipStr(i.rigid_rule || i.rigidRule, 160), flexible_guide = clipStr(i.flexible_guide || i.flexibleGuide, 200);
   return rigid_rule || flexible_guide ? { id, kind: "guide", stage, rigid_rule, rigid_words: strList(i.rigid_words || i.rigidWords, 10), exception_clause: clipStr(i.exception_clause || i.exceptionClause, 140), flexible_guide, savedAt } : null;
 }, "rule-cloud");
-const loadRuleRewrites = ruleStore.load;
-const saveRuleRewrite = ruleStore.save;
-const replaceRuleRewrites = ruleStore.replace;
-
 const bedtimeStore = makeScopedList(STORAGE_KEYS.bedtimeClosures, (i = {}, fb) => {
   const worry_text = clipStr(i.worry_text || i.worryText, 140), steady_thing = clipStr(i.steady_thing || i.steadyThing, 140);
   if (!worry_text && !steady_thing) return null;
-  return { id: String(i.id || fb || makeId("bed")), stage: String(i.stage || "all").trim() || "all", worry_text, steady_thing, drawer_put: Boolean(i.drawer_put !== undefined ? i.drawer_put : i.drawerPut), closing_line: clipStr(i.closing_line || i.closingLine, 160), savedAt: String(i.savedAt || i.saved_at || formatMonthDay(new Date())) };
+  return { id: String(i.id || fb || makeId("bed")), stage: String(i.stage || "all").trim() || "all", worry_text, steady_thing, drawer_put: Boolean(i.drawer_put !== undefined ? i.drawer_put : i.drawerPut), closing_line: clipStr(i.closing_line || i.closingLine, 160), savedAt: savedDt(i, "") };
 }, "bed-cloud");
-const loadBedtimeClosures = bedtimeStore.load;
-const saveBedtimeClosure = bedtimeStore.save;
-const replaceBedtimeClosures = bedtimeStore.replace;
 
 function loadTonightPhrases() { const s = readScopedStorage(STORAGE_KEYS.tonightPhrases, []); return Array.isArray(s) ? s : []; }
 function saveTonightPhrase(phrase) {
@@ -713,11 +705,8 @@ const customSwapStore = makeScopedList(STORAGE_KEYS.customSwapCards, (c = {}, fb
   if (!scene || !raw_phrase || !better_phrase) return null;
   return { id: String(c.id || fb || `custom-swap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).trim(), scene, raw_phrase, better_phrase, isCustom: true, createdAt: String(c.createdAt || c.created_at || new Date().toISOString()) };
 }, "custom-swap-cloud");
-const loadCustomSwapCards = customSwapStore.load;
-const saveCustomSwapCard = customSwapStore.save;
-const replaceCustomSwapCards = customSwapStore.replace;
 function removeCustomSwapCard(id) {
-  const next = loadCustomSwapCards().filter((i) => i.id !== id);
+  const next = customSwapStore.load().filter((i) => i.id !== id);
   writeScopedStorage(STORAGE_KEYS.customSwapCards, next);
   return next;
 }
@@ -745,6 +734,39 @@ function markKnowledgeCardRead(cardId) {
   return next;
 }
 function replaceReadKnowledgeCardIds(raw) { const next = sanitizeCardIdList(raw); writeScopedStorage(STORAGE_KEYS.readKnowledgeCardIds, next); return next; }
+
+const ANCHOR_ST = new Set(["worked", "adjusted", "not_triggered", ""]);
+const nnInt = (v) => (typeof v !== "boolean" && Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.floor(Number(v)) : 0);
+function mergeWorkshopMastery(a, b) {
+  const out = {}, ob = (r) => (r && typeof r === "object" && !Array.isArray(r) ? r : {}), ca = ob(a), cb = ob(b);
+  [...new Set([...Object.keys(ca), ...Object.keys(cb)])].slice(0, 20).forEach((k) => {
+    const key = clipStr(k, 64), m = {};
+    if (!key) return;
+    [ob(ca[k]), ob(cb[k])].forEach((s) => Object.keys(s).forEach((mk) => {
+      const v = s[mk];
+      if (/^(?:l[1-3]|count|practice_count)$/.test(mk)) m[mk] = Math.max(nnInt(m[mk]), nnInt(v));
+      else if (typeof v === "number" && Number.isFinite(v) && (v >= 0 || /delta|change|drop/.test(mk))) m[mk] = v;
+      else if (typeof v === "string" && v.trim()) m[mk] = !m[mk] || (mk.startsWith("last_") && v.trim() > m[mk]) ? v.trim().slice(0, 64) : m[mk];
+    }));
+    if ("l1" in m || "l2" in m || "l3" in m) {
+      m.l1 = nnInt(m.l1); m.l2 = nnInt(m.l2); m.l3 = nnInt(m.l3);
+      m.count = Math.max(nnInt(m.count), m.l1 + m.l2 + m.l3);
+    }
+    if (Object.keys(m).length) out[key] = m;
+  });
+  return out;
+}
+const loadWorkshopMastery = () => mergeWorkshopMastery(readScopedStorage(STORAGE_KEYS.workshopMastery, {}), null);
+const saveWorkshopMastery = (m) => { const n = mergeWorkshopMastery(loadWorkshopMastery(), m); writeScopedStorage(STORAGE_KEYS.workshopMastery, n); return n; };
+const replaceWorkshopMastery = (r) => { const n = mergeWorkshopMastery(r, null); writeScopedStorage(STORAGE_KEYS.workshopMastery, n); return n; };
+const anchorStore = makeScopedList(STORAGE_KEYS.ifThenAnchors, (i = {}, fb) => {
+  const o = typeof i === "string" ? { action: i } : i, trigger = clipStr(o.trigger, 140), action = clipStr(o.action, 160), rs = String(o.review_status || "").trim();
+  return trigger || action ? { id: String(o.id || fb || makeId("anc")), trigger, action, plan_b: clipStr(o.plan_b || o.planB, 140), cadence: clipStr(o.cadence, 40), review_status: ANCHOR_ST.has(rs) ? rs : "", source: clipStr(o.source, 40), role: clipStr(o.role, 32), day_label: clipStr(o.day_label || o.dayLabel, 32), savedAt: savedDt(o, fb) } : null;
+}, "anc-c", 50, true);
+const epStore = makeScopedList(STORAGE_KEYS.effectivePhrases, (i = {}, fb) => {
+  const o = typeof i === "string" ? { text: i } : i, text = clipStr(o.text || o.better_phrase, 160);
+  return text ? { id: String(o.id || fb || makeId("ep")), scene: clipStr(o.scene, 40) || "亲子沟通", text, raw_phrase: clipStr(o.raw_phrase || o.rawPhrase, 120), source: clipStr(o.source, 40), savedAt: savedDt(o, fb) } : null;
+}, "ep-c", 50, true);
 
 function distributeIntegerTotal(values, totalTarget, minEach = 1) {
   const count = values.length;
@@ -1002,6 +1024,14 @@ function slicesToWeightMap(slices) {
   return map;
 }
 
+const CLOUD_LIST_KEYS = [
+  ["pie_snapshots", "pieSnapshots", 20, 0], ["custom_swaps", "customSwaps", 20, 1, "includeEmptyCustomSwaps"],
+  ["tonight_phrases", "tonightPhrases", 30, 1, "includeEmptyTonightPhrases"], ["referee_rewrites", "refereeRewrites", 20, 0],
+  ["cool_down_notes", "coolDownNotes", 20, 0], ["rule_rewrites", "ruleRewrites", 20, 0], ["bedtime_closures", "bedtimeClosures", 20, 0],
+  ["if_then_anchors", "ifThenAnchors", 50, 1], ["effective_phrases", "effectivePhrases", 50, 1],
+  ["prevention_notes", "preventionNotes", 30, 0], ["self_check_history", "selfCheckHistory", 30, 0], ["custom_scenes", "customScenes", 12, 1],
+];
+
 function buildCloudStatePayload(snapshot = {}) {
   const base = snapshot.baseCloudState && typeof snapshot.baseCloudState === "object" ? snapshot.baseCloudState : (loadCloudSyncMeta().state || null);
   const judgeScales = {};
@@ -1031,13 +1061,9 @@ function buildCloudStatePayload(snapshot = {}) {
     if (arr && (arr.length || allowEmpty)) payload[key] = arr;
     else if (base && Array.isArray(base[key]) && base[key].length) payload[key] = base[key].slice(0, lim);
   };
-  copyList("pie_snapshots", snapshot.pieSnapshots);
-  copyList("custom_swaps", snapshot.customSwaps, 20, Boolean(snapshot.includeEmptyCustomSwaps));
-  copyList("tonight_phrases", snapshot.tonightPhrases, 30, Boolean(snapshot.includeEmptyTonightPhrases));
-  copyList("referee_rewrites", snapshot.refereeRewrites);
-  copyList("cool_down_notes", snapshot.coolDownNotes);
-  copyList("rule_rewrites", snapshot.ruleRewrites);
-  copyList("bedtime_closures", snapshot.bedtimeClosures);
+  CLOUD_LIST_KEYS.forEach(([k, c, l, _u, e]) => copyList(k, snapshot[c] || snapshot[k], l, Boolean(e && snapshot[e])));
+  const wm = mergeWorkshopMastery(base && base.workshop_mastery, snapshot.workshopMastery || snapshot.workshop_mastery);
+  if (Object.keys(wm).length) payload.workshop_mastery = wm;
   const savedIds = Array.isArray(snapshot.savedKnowledgeCardIds) ? sanitizeCardIdList(snapshot.savedKnowledgeCardIds) : null;
   if (savedIds && (savedIds.length || snapshot.includeEmptySavedCards)) payload.saved_knowledge_card_ids = savedIds;
   else if (base && Array.isArray(base.saved_knowledge_card_ids) && base.saved_knowledge_card_ids.length) payload.saved_knowledge_card_ids = sanitizeCardIdList(base.saved_knowledge_card_ids);
@@ -1070,10 +1096,13 @@ function mergeCloudAndLocalState(cloudState = {}, localState = {}, overrideKeys 
   };
   const hasLocalD = local.desired_value_weights && Object.keys(local.desired_value_weights).length > 0;
   if (hasLocalD || (cloud.desired_value_weights && Object.keys(cloud.desired_value_weights).length > 0)) merged.desired_value_weights = hasLocalD ? local.desired_value_weights : cloud.desired_value_weights;
-  [["pie_snapshots", 20, 0], ["custom_swaps", 20, 1], ["tonight_phrases", 30, 1], ["referee_rewrites", 20, 0], ["cool_down_notes", 20, 0], ["rule_rewrites", 20, 0], ["bedtime_closures", 20, 0]].forEach(([k, lim, undef]) => {
+  CLOUD_LIST_KEYS.forEach(([k, _c, lim, undef]) => {
     const present = undef ? (local[k] !== undefined || cloud[k] !== undefined) : (local[k] || cloud[k]);
     if (present) merged[k] = overrides.has(k) ? (Array.isArray(local[k]) ? local[k] : []) : mergeList(cloud[k], local[k], lim);
   });
+  if (local.workshop_mastery !== undefined || cloud.workshop_mastery !== undefined) {
+    merged.workshop_mastery = mergeWorkshopMastery(cloud.workshop_mastery, local.workshop_mastery);
+  }
   if (local.saved_knowledge_card_ids !== undefined || cloud.saved_knowledge_card_ids !== undefined) {
     merged.saved_knowledge_card_ids = overrides.has("saved_knowledge_card_ids") ? sanitizeCardIdList(local.saved_knowledge_card_ids) : sanitizeCardIdList([...(local.saved_knowledge_card_ids || []), ...(cloud.saved_knowledge_card_ids || [])]);
   }
@@ -1200,10 +1229,15 @@ module.exports = {
   formatMonthDay, formatTwoWeekRange, loadSelfCheckSelection, saveSelfCheckSelection, loadLatestThought,
   saveLatestThought, loadPracticeLogs, appendPracticeLog, filterExperimentLogs, updateExperimentLogActual,
   saveExperimentLogActual, resolveRecurringQuote, loadPieSnapshots, savePieSnapshot, replacePieSnapshots,
-  loadRefereeRewrites, saveRefereeRewrite, replaceRefereeRewrites, loadCoolDownNotes, saveCoolDownNote,
-  replaceCoolDownNotes, loadRuleRewrites, saveRuleRewrite, replaceRuleRewrites, loadBedtimeClosures,
-  saveBedtimeClosure, replaceBedtimeClosures, loadTonightPhrases, saveTonightPhrase, replaceTonightPhrases,
-  loadCustomSwapCards, saveCustomSwapCard, replaceCustomSwapCards, removeCustomSwapCard,
+  loadRefereeRewrites: refereeStore.load, saveRefereeRewrite: refereeStore.save, replaceRefereeRewrites: refereeStore.replace,
+  loadCoolDownNotes: coolDownStore.load, saveCoolDownNote: coolDownStore.save, replaceCoolDownNotes: coolDownStore.replace,
+  loadRuleRewrites: ruleStore.load, saveRuleRewrite: ruleStore.save, replaceRuleRewrites: ruleStore.replace,
+  loadBedtimeClosures: bedtimeStore.load, saveBedtimeClosure: bedtimeStore.save, replaceBedtimeClosures: bedtimeStore.replace,
+  loadTonightPhrases, saveTonightPhrase, replaceTonightPhrases,
+  loadCustomSwapCards: customSwapStore.load, saveCustomSwapCard: customSwapStore.save, replaceCustomSwapCards: customSwapStore.replace, removeCustomSwapCard,
   loadSavedKnowledgeCardIds, toggleSavedKnowledgeCardId, replaceSavedKnowledgeCardIds,
   loadReadKnowledgeCardIds, markKnowledgeCardRead, replaceReadKnowledgeCardIds,
+  STORAGE_KEYS, mergeWorkshopMastery, loadWorkshopMastery, saveWorkshopMastery, replaceWorkshopMastery,
+  loadIfThenAnchors: anchorStore.load, saveIfThenAnchor: anchorStore.save, replaceIfThenAnchors: anchorStore.replace,
+  loadEffectivePhrases: epStore.load, saveEffectivePhrase: epStore.save, replaceEffectivePhrases: epStore.replace,
 };

@@ -78,6 +78,13 @@
         "pages/course/index",
         "pages/course-detail/index"
       ]
+    },
+    {
+      "root": "subpackages/workshops",
+      "name": "workshops",
+      "pages": [
+        "pages/workshop-hub/index"
+      ]
     }
   ],
   "window": {

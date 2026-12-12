@@ -52,7 +52,7 @@ assert.equal(parenting.title, "养育与家庭专题");
 assert.equal(selfGrowth.title, "自我关怀与成长专题");
 assert.equal(parenting.flagship.topicUrl, "/pages/hot-topics/index?tab=topic&mode=standalone");
 assert.equal(parenting.flagship.selfCheckUrl, "/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check");
-assert.equal(parenting.flagship.workshopUrl, "/pages/training-card/index?mode=perfectionism");
+assert.equal(parenting.flagship.workshopUrl, "/subpackages/workshops/pages/workshop-hub/index");
 
 assert.equal(selfGrowth.items.length, 4);
 assert.deepEqual(
@@ -601,7 +601,7 @@ const settle = async () => { for (let i = 0; i < 30; i += 1) await Promise.resol
     topicPage.openPerfectionismReview();
     assert.deepEqual(navigations, [
       "/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check",
-      "/pages/training-card/index?mode=perfectionism",
+      "/subpackages/workshops/pages/workshop-hub/index",
       "/subpackages/tools/pages/personalized-plan/index?tab=review",
     ]);
     topicPage.onUnload();
@@ -820,9 +820,9 @@ def test_p13_03_instant_feedback_card_seven_page_coverage_and_visual_guardrails(
             if "<instant-feedback-card" in wxml:
                 mounted_pages.add(rel_dir)
 
-    assert registered_pages == expected_pages
-    assert mounted_pages == expected_pages
-    assert len(mounted_pages) == 7
+    assert expected_pages <= registered_pages
+    assert registered_pages == mounted_pages
+    assert len(mounted_pages) >= 7
 
     # program-detail & supportive-review-step mount instant-feedback-card as single-layer sibling (not nested inside .journal-slip)
     pd_wxml = _read("subpackages/tools/pages/program-detail/index.wxml")

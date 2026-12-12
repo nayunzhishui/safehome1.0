@@ -1,0 +1,1659 @@
+// Author: Antigravity | Date: 2026-12-12 | Tool created by Antigravity
+// 独立工坊分包核心页：承载五大核心工坊（裁判 / 饼图 / 实验 / 降温 / 翻卡）三阶深度系列化（入门 / 深化 / 沉淀）。
+
+const { createSafeHomeApi } = require("../../../../services/api");
+const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
+const { getUiThemeClass } = require("../../../../utils/uiTheme");
+const pf = require("../../../../utils/perfectionismFlow");
+const ws = require("../../../../utils/perfectionismWorkshops");
+const { requestWritingFeedback, createGentleSpeaker } = require("../../../../utils/companionGuides");
+const engine = require("../../utils/workshopSeriesEngine");
+const visuals = require("../../utils/workshopVisuals");
+
+const api = createSafeHomeApi();
+const PINNED_SOOTHE_KEY = "safehome:perfectionismPinnedSootheId";
+
+function vibrateLight() {
+  try { if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") wx.vibrateShort({ type: "light" }); } catch (e) {}
+}
+function safeDecode(raw) {
+  if (!raw) return "";
+  try { return decodeURIComponent(String(raw)); } catch (e) { return String(raw); }
+}
+function toastNone(title) {
+  if (typeof wx !== "undefined" && typeof wx.showToast === "function") wx.showToast({ title, icon: "none" });
+}
+function navigateSafe(url) {
+  if (!url || typeof wx === "undefined" || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({ url, fail: () => toastNone("页面暂时未能打开，请稍后再试") });
+}
+function getDpr() {
+  try {
+    const info = (typeof wx !== "undefined" && typeof wx.getWindowInfo === "function" && wx.getWindowInfo())
+      || (typeof wx !== "undefined" && typeof wx.getSystemInfoSync === "function" && wx.getSystemInfoSync());
+    if (info && Number(info.pixelRatio) > 0) return Number(info.pixelRatio);
+  } catch (e) {}
+  return 2;
+}
+function cloneSlices(list) { return (list || []).map((item) => ({ ...item })); }
+function buildSelectedMap(list) { const m = {}; (list || []).forEach((item) => { m[item] = true; }); return m; }
+function loadRecentEvidenceLogs(limit = 5) { return pf.filterExperimentLogs(pf.loadPracticeLogs(), limit).map(ws.formatExperimentEvidenceRow); }
+function hydrateWeights(map, prefix) {
+  if (!map || typeof map !== "object") return null;
+  const keys = Object.keys(map).filter((k) => Number(map[k]) > 0);
+  if (keys.length < 2) return null;
+  return pf.normalizePieSlices(keys.map((label, i) => ({
+    id: `${prefix}-${i}`, label, weight: Number(map[label]) || 10, pct: Number(map[label]) || 10, color: pf.PIE_SLICE_COLORS[i % pf.PIE_SLICE_COLORS.length],
+  })));
+}
+function readPinnedSootheId() {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
+      return String(wx.getStorageSync(pf.scopedStorageKey(PINNED_SOOTHE_KEY)) || "");
+    }
+  } catch (e) {}
+  return "";
+}
+function writePinnedSootheId(id) {
+  try {
+    if (typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
+      wx.setStorageSync(pf.scopedStorageKey(PINNED_SOOTHE_KEY), String(id || ""));
+    }
+  } catch (e) {}
+}
+
+function computePrimarySubmitState(data) {
+  const w = data.activeWorkshop;
+  const t = data.activeTier;
+  if (t === "l3") return { showPrimarySubmit: false, primarySubmitLabel: "" };
+  if (w === "experiment" && t === "l2") return { showPrimarySubmit: false, primarySubmitLabel: "" };
+  if (w === "referee") {
+    return { showPrimarySubmit: true, primarySubmitLabel: t === "l2" ? "保存保护初衷拆解并看回应" : "保存并看回应" };
+  }
+  if (w === "pie") {
+    return { showPrimarySubmit: true, primarySubmitLabel: t === "l2" ? "保存 15 分钟微预算并看回应" : "保存这张价值饼图并看回应" };
+  }
+  if (w === "experiment") {
+    const label = !data.afterRecorded && !data.actualText && !data.editingExperimentLogId ? "立下小实验，稍后补记" : "保存并看回应";
+    return { showPrimarySubmit: true, primarySubmitLabel: label };
+  }
+  if (w === "up") {
+    if (t === "l2") return { showPrimarySubmit: true, primarySubmitLabel: "保存身体刹车信号卡并看回应" };
+    return { showPrimarySubmit: true, primarySubmitLabel: data.groundingActive ? "记录本次先着陆降温" : "保存并看回应" };
+  }
+  if (w === "phrases") {
+    return { showPrimarySubmit: true, primarySubmitLabel: t === "l2" ? "生成专属翻卡并看回应" : "记下这次翻卡练习并看回应" };
+  }
+  return { showPrimarySubmit: true, primarySubmitLabel: "保存并看回应" };
+}
+
+const initStage = pf.getChildStageProfile("all");
+const initNowBal = pf.describePieBalance(pf.PIE_INITIAL_NOW, "mother");
+const initPieObs = engine.describePieTierObservation(initNowBal.normalized, "mother");
+const initPieCandidates = engine.extractNonParentingCandidates(initNowBal.normalized, initNowBal.normalized, false);
+const initBudgetRole = initPieCandidates[0].label;
+const initBudgetSuggestions = engine.getMicroBudgetSuggestionsForRole(initBudgetRole);
+const initLadder = engine.getExperimentLadderByStage(initStage.id, "mild");
+
+Page({
+  data: {
+    uiThemeClass: getUiThemeClass(),
+    showPendingPreviewBanner: false,
+    pendingPreviewBannerText: "",
+    pendingReviewBlocked: false,
+    pendingReviewBlockedNotice: "",
+    cloudSyncNote: "",
+
+    childStageOptions: pf.CHILD_STAGE_OPTIONS,
+    activeChildStage: initStage.id,
+    activeStageProfile: initStage,
+    stageDrawerOpen: false,
+
+    workshopCatalog: engine.WORKSHOP_CATALOG,
+    bridgeWorkshops: engine.BRIDGE_WORKSHOPS,
+    tierOptions: engine.TIER_OPTIONS,
+    activeWorkshop: "referee",
+    activeTier: "l1",
+    workshopTitle: "内在裁判调音台",
+    workshopDuration: 3,
+    guideStripExpanded: false,
+    currentGuide: pf.WORKSHOP_GUIDES.referee,
+    workshopRelatedCards: [],
+
+    workshopMastery: {},
+    currentMasterySummary: engine.formatMasterySummary({}, "referee"),
+    showPrimarySubmit: true,
+    primarySubmitLabel: "保存并看回应",
+
+    // 工坊 1：内在裁判调音台
+    refereePresetOptions: engine.REFEREE_PRESET_OPTIONS,
+    refereeKindReplyOptions: engine.REFEREE_KIND_REPLY_OPTIONS,
+    refereeThought: initStage.refereeThought,
+    userEditedRefereeThought: false,
+    editingThought: false,
+    thoughtExternalized: false,
+    refereeSpeaking: false,
+    refereeSubtitle: "",
+    refereeInitialVolume: 10,
+    refereeVolume: 10,
+    refereeDialDeg: ws.refereeVolumeToDeg(10),
+    refereeDialTicks: ws.REFEREE_DIAL_TICKS,
+    refereeDialPresets: ws.REFEREE_DIAL_PRESETS,
+    refereeKindReply: ws.buildRefereeReply(10),
+    userEditedRefereeReply: false,
+    experimentOptions: initStage.microExperiments,
+    selectedExperimentId: initStage.microExperiments[0].id,
+    refereeNote: "",
+    cftWorryPresets: engine.CFT_WORRY_PRESETS,
+    cftThankPresets: engine.CFT_THANK_PRESETS,
+    cftDecisionPresets: engine.CFT_DECISION_PRESETS,
+    cftWorryText: engine.CFT_WORRY_PRESETS[0],
+    cftThankText: engine.CFT_THANK_PRESETS[0],
+    cftDecisionText: engine.CFT_DECISION_PRESETS[0],
+    cftSynthesizedReply: engine.buildCftProtectiveResponse({
+      worry: engine.CFT_WORRY_PRESETS[0],
+      thanks: engine.CFT_THANK_PRESETS[0],
+      decision: engine.CFT_DECISION_PRESETS[0],
+    }),
+    recentRefereeRewrites: [],
+    refereeThemesSummary: engine.summarizeRecurringCriticThemes([]),
+
+    // 工坊 2：自我价值饼图
+    pieMode: "now",
+    pieTemplates: engine.PIE_BASELINE_TEMPLATES,
+    nowSlices: cloneSlices(initNowBal.normalized),
+    easeSlices: cloneSlices(initNowBal.normalized),
+    easePreviewSlices: cloneSlices(initNowBal.normalized),
+    easeEdited: false,
+    pieDeltaRows: [],
+    activeSlices: initNowBal.normalized,
+    pulledSliceId: "mother",
+    pieObservationText: initPieObs.text,
+    pieNowSummary: initNowBal.compactSummary,
+    pieEaseSummary: "切换后将从当前分配开始微调",
+    pieEditorOpen: false,
+    pieEditorTab: "split",
+    piePresetRoles: pf.PIE_PRESET_ROLES,
+    customRoleInput: "",
+    mergeMode: false,
+    mergeSelectedIds: [],
+    mergeSelectedMap: {},
+    mergeCustomLabel: "",
+    pieNote: "",
+    exportingPiePoster: false,
+    pieBudgetCandidates: initPieCandidates,
+    pieBudgetRole: initBudgetRole,
+    pieBudgetSuggestions: initBudgetSuggestions,
+    pieBudgetActivity: initBudgetSuggestions[0],
+    pieBudgetDays: engine.PIE_MICRO_BUDGET_DAYS,
+    pieBudgetDay: engine.PIE_MICRO_BUDGET_DAYS[0],
+    pieBudgetSyncAnchor: true,
+    pieBudgetAnchors: [],
+    pieSnapshots: [],
+    pieCompareBaseIndex: null,
+    pieComparison: engine.buildPieSnapshotComparison([]),
+    pieComparisonBars: visuals.buildPieComparisonBarData(null),
+
+    // 工坊 3：微瑕小实验
+    safeExperimentOptions: engine.W13_SAFE_EXPERIMENTS,
+    selectedSafeExpId: engine.W13_SAFE_EXPERIMENTS[0].id,
+    customSafeExpLabel: "",
+    editingExperimentLogId: "",
+    expectedSeverity: 7,
+    expectedDistress: 7,
+    actualSeverity: 0,
+    actualDistress: 0,
+    afterRecorded: false,
+    worryScore: 7,
+    afterWorryScore: 0,
+    afterWorrySet: false,
+    worryText: engine.W13_SAFE_EXPERIMENTS[0].worry,
+    actualText: "",
+    expGapBars: visuals.buildExperimentGapBarData({ expectedSeverity: 7, expectedDistress: 7, afterRecorded: false }),
+    recentExperimentLogs: [],
+    expLadderBand: "mild",
+    expLadder: initLadder,
+    selectedLadderItemId: initLadder.items[0] ? initLadder.items[0].id : "",
+    expGapSummary: engine.summarizeExperimentExpectancyGap([]),
+    expAvgBars: visuals.buildExperimentGapBarData({ expectedSeverity: 0, expectedDistress: 0, afterRecorded: false }),
+
+    // 工坊 4：先降温再对自己说
+    upTemp: 6,
+    groundingActive: false,
+    groundingRunning: false,
+    groundingLeft: 60,
+    groundingCompletedNotice: false,
+    groundingSteps: pf.GROUNDING_STEPS,
+    bodyTensionOptions: pf.BODY_TENSION_OPTIONS,
+    selectedBodyParts: ["胸口发紧"],
+    selectedBodyMap: buildSelectedMap(["胸口发紧"]),
+    breathRunning: false,
+    breathLeft: 30,
+    breathPhaseKind: "",
+    breathPhaseText: "准备开始",
+    friendComfortPresets: engine.FRIEND_COMFORT_PRESETS,
+    commonHumanityChips: engine.COMMON_HUMANITY_CHIPS,
+    friendComfortText: engine.FRIEND_COMFORT_PRESETS[0].text,
+    userEditedFriendComfort: false,
+    flippedToSelf: false,
+    flipTransitioning: false,
+    selfNoticeText: "",
+    selfCommonText: engine.COMMON_HUMANITY_CHIPS[0].text,
+    selfKindText: "",
+    brakeSignalOptions: engine.BRAKE_SIGNAL_OPTIONS,
+    brakeActionOptions: engine.BRAKE_ACTION_OPTIONS,
+    brakePlanBOptions: engine.BRAKE_PLAN_B_OPTIONS,
+    brakeSignalText: engine.BRAKE_SIGNAL_OPTIONS[0],
+    brakeActionText: engine.BRAKE_ACTION_OPTIONS[0],
+    brakePlanBText: engine.BRAKE_PLAN_B_OPTIONS[0],
+    upBrakeAnchors: [],
+    pinnedSootheId: "",
+    soothingLibrary: [],
+    sootheSpeaking: false,
+    sootheSubtitle: "",
+    sootheActiveText: "",
+
+    // 工坊 5：气话换法翻卡
+    phraseScenesMeta: engine.FALLBACK_PHRASE_SCENES,
+    phraseScenes: engine.FALLBACK_PHRASE_SCENES.map((s) => s.scene),
+    phraseFilterScenes: ["全部", ...engine.FALLBACK_PHRASE_SCENES.map((s) => s.scene)],
+    activePhraseScene: "全部",
+    phrasesSavedOnly: false,
+    allSwaps: engine.FALLBACK_PHRASE_SWAPS,
+    allPhrases: [],
+    customSwapCards: [],
+    sceneSwaps: [],
+    swapIndex: 0,
+    swapIndexDisplay: "01",
+    swapTotalDisplay: "01",
+    currentSwap: null,
+    swapFlipped: false,
+    swapFlipping: false,
+    swapSpeaking: false,
+    swapSubtitle: "",
+    tonightPhrases: [],
+    currentSwapSaved: false,
+    sceneReplyGuides: engine.collectSceneReplyGuides(engine.FALLBACK_PHRASE_SCENES, "全部"),
+    recentDiarySnippets: [],
+    diarySnippetsNotice: "登录后可一键带入近期日记里的原话，现在也可以直接写下常脱口而出的那一句。",
+    customPhraseScene: engine.FALLBACK_PHRASE_SCENES[0].scene,
+    customRawPhrase: "",
+    customBetterPhrase: "",
+    customPhraseSuggestions: [],
+    phraseFollowupItems: [],
+    effectivePhrases: [],
+
+    // 提交与即时回应
+    submittingFeedback: false,
+    instantFeedbackMode: "",
+    crisisGuidance: { title: "", message: "", steps: [], hotlines: [] },
+    qualityCheck: {},
+    instantFeedback: {},
+    feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不替代专业心理评估或医疗服务。",
+  },
+
+  breathTimer: null,
+  groundingTimer: null,
+  flipTimer: null,
+  swapFlipTimer: null,
+  cloudSyncTimer: null,
+  pieRectTimer: null,
+  refereeSpeaker: null,
+  swapSpeaker: null,
+  sootheSpeaker: null,
+  pieGeoms: [],
+  pieDrag: null,
+  pieCanvasRect: null,
+  pieCanvasNode: null,
+  pieCanvasCtx: null,
+  pieCanvasSize: { width: visuals.PIE_CANVAS_SIZE, height: visuals.PIE_CANVAS_SIZE },
+
+  onLoad(options = {}) {
+    this._disposed = false;
+    const gate = pf.canShowPendingClinicalContent();
+    if (!gate.allowed) {
+      this.setData({
+        uiThemeClass: getUiThemeClass(),
+        pendingReviewBlocked: true,
+        pendingReviewBlockedNotice: gate.blockedNotice || "该专项练习审校中，敬请期待。",
+        showPendingPreviewBanner: false,
+        pendingPreviewBannerText: "",
+      });
+      return;
+    }
+
+    const editLogId = safeDecode(options.editLogId || "").trim();
+    const rawWorkshop = editLogId ? "experiment" : safeDecode(options.workshop || "referee");
+    const route = engine.resolveHubWorkshopRoute(rawWorkshop);
+    if (route.mode === "bridge" && route.url) {
+      if (typeof wx !== "undefined" && typeof wx.redirectTo === "function") {
+        wx.redirectTo({ url: route.url, fail: () => navigateSafe(route.url) });
+      } else {
+        navigateSafe(route.url);
+      }
+      return;
+    }
+
+    this.refereeSpeaker = createGentleSpeaker();
+    this.swapSpeaker = createGentleSpeaker();
+    this.sootheSpeaker = createGentleSpeaker();
+
+    const workshop = route.workshop;
+    const tier = editLogId ? "l1" : engine.normalizeTierKey(safeDecode(options.tier || "l1"));
+    const meta = engine.getWorkshopMeta(workshop);
+    const stageProfile = pf.getChildStageProfile(options.stage ? pf.saveChildStage(options.stage).id : pf.loadChildStage());
+    const savedThought = pf.loadLatestThought();
+    const mastery = pf.loadWorkshopMastery();
+    const ladder = engine.getExperimentLadderByStage(stageProfile.id, "mild");
+
+    const basePatch = {
+      uiThemeClass: getUiThemeClass(),
+      pendingReviewBlocked: false,
+      showPendingPreviewBanner: Boolean(gate.showPreviewBanner),
+      pendingPreviewBannerText: gate.previewBannerText || "",
+      activeChildStage: stageProfile.id,
+      activeStageProfile: stageProfile,
+      activeWorkshop: workshop,
+      activeTier: tier,
+      workshopTitle: meta.title,
+      workshopDuration: meta.duration,
+      currentGuide: pf.WORKSHOP_GUIDES[meta.guideKey] || pf.WORKSHOP_GUIDES.referee,
+      workshopRelatedCards: ws.getWorkshopRelatedCards(workshop === "phrases" ? "rule" : workshop),
+      workshopMastery: mastery,
+      currentMasterySummary: engine.formatMasterySummary(mastery, workshop),
+      experimentOptions: stageProfile.microExperiments,
+      selectedExperimentId: stageProfile.microExperiments[0].id,
+      refereeThought: savedThought === "你又没忍住吼他，你根本不是个合格的妈妈。" ? stageProfile.refereeThought : savedThought,
+      expLadder: ladder,
+      selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "",
+      pinnedSootheId: readPinnedSootheId(),
+    };
+    Object.assign(basePatch, computePrimarySubmitState({ ...this.data, ...basePatch }));
+
+    this.setData(basePatch, () => {
+      if (this._disposed) return;
+      this.refreshAllDerivedCollections();
+      if (editLogId) this.loadExperimentLogById(editLogId, { scroll: true });
+      if (workshop === "pie" && tier === "l1") this.refreshPieView();
+      this.loadPhraseLibraryData();
+      this.loadRecentDiarySnippets();
+      this.syncFromCloud();
+    });
+  },
+
+  onShow() {
+    if (this.data.pendingReviewBlocked || this._disposed) return;
+    this.setData({ uiThemeClass: getUiThemeClass() });
+    this.refreshAllDerivedCollections();
+    if (this.pieCanvasRect) this.refreshPieCanvasRect();
+    if (isLoggedIn()) this.syncFromCloud();
+  },
+
+  onHide() { this.cleanupTimersAndAudio(); },
+
+  onUnload() {
+    this._disposed = true;
+    this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+    this._phraseLoadId = (this._phraseLoadId || 0) + 1;
+    this._diaryLoadId = (this._diaryLoadId || 0) + 1;
+    this.cleanupTimersAndAudio();
+  },
+
+  onPageScroll(event) {
+    const top = Number(event.scrollTop) || 0;
+    if (this.pieCanvasRect) this.pieCanvasRect.top -= top - (this._pieScrollTop || 0);
+    this._pieScrollTop = top;
+    if (!this.pieCanvasRect || this.pieRectTimer) return;
+    this.pieRectTimer = setTimeout(() => { this.pieRectTimer = null; this.refreshPieCanvasRect(); }, 100);
+  },
+
+  cleanupTimersAndAudio() {
+    if (this.pieRectTimer) { clearTimeout(this.pieRectTimer); this.pieRectTimer = null; }
+    this.stopBreathTimer();
+    this.stopGroundingTimer();
+    if (this.cloudSyncTimer) { clearTimeout(this.cloudSyncTimer); this.cloudSyncTimer = null; }
+    if (this.flipTimer) { clearTimeout(this.flipTimer); this.flipTimer = null; }
+    if (this.swapFlipTimer) { clearTimeout(this.swapFlipTimer); this.swapFlipTimer = null; }
+    if (this.refereeSpeaker) {
+      if (this._disposed) this.refereeSpeaker.stop();
+      else this.refereeSpeaker.stop((s) => { if (!this._disposed) this.setData({ refereeSpeaking: s.speaking, refereeSubtitle: s.subtitle }); });
+    }
+    if (this.swapSpeaker) {
+      if (this._disposed) this.swapSpeaker.stop();
+      else this.swapSpeaker.stop((s) => { if (!this._disposed) this.setData({ swapSpeaking: s.speaking, swapSubtitle: s.subtitle }); });
+    }
+    if (this.sootheSpeaker) {
+      if (this._disposed) this.sootheSpeaker.stop();
+      else this.sootheSpeaker.stop((s) => { if (!this._disposed) this.setData({ sootheSpeaking: s.speaking, sootheSubtitle: s.subtitle, sootheActiveText: "" }); });
+    }
+  },
+
+  refreshAllDerivedCollections() {
+    if (this._disposed) return;
+    const rewrites = pf.loadRefereeRewrites();
+    const snapshots = pf.loadPieSnapshots();
+    const logs = pf.loadPracticeLogs();
+    const anchors = pf.loadIfThenAnchors();
+    const coolDowns = pf.loadCoolDownNotes();
+    const mastery = pf.loadWorkshopMastery();
+    const tonight = pf.loadTonightPhrases();
+    const customSwaps = pf.loadCustomSwapCards();
+    const effective = pf.loadEffectivePhrases();
+    const pieComp = engine.buildPieSnapshotComparison(snapshots, this.data.pieCompareBaseIndex, 0);
+    const expSummary = engine.summarizeExperimentExpectancyGap(logs);
+
+    this.setData({
+      workshopMastery: mastery,
+      currentMasterySummary: engine.formatMasterySummary(mastery, this.data.activeWorkshop),
+      recentRefereeRewrites: ws.formatRecentRefereeRewrites(rewrites, 8),
+      refereeThemesSummary: engine.summarizeRecurringCriticThemes(rewrites),
+      pieSnapshots: snapshots,
+      pieComparison: pieComp,
+      pieComparisonBars: visuals.buildPieComparisonBarData(pieComp),
+      pieBudgetAnchors: anchors.filter((a) => a && a.source === "pie_l2_budget").slice(0, 6),
+      upBrakeAnchors: anchors.filter((a) => a && a.source === "up_l2_brake").slice(0, 6),
+      recentExperimentLogs: loadRecentEvidenceLogs(5),
+      expGapSummary: expSummary,
+      expAvgBars: visuals.buildExperimentGapBarData({
+        expectedSeverity: expSummary.avgExpectedSeverity || 0,
+        actualSeverity: expSummary.avgActualSeverity || 0,
+        expectedDistress: expSummary.avgExpectedDistress || 0,
+        actualDistress: expSummary.avgActualDistress || 0,
+        afterRecorded: expSummary.completedCount > 0,
+      }),
+      soothingLibrary: engine.buildPersonalSoothingLibrary(coolDowns, this.data.pinnedSootheId),
+      tonightPhrases: tonight,
+      customSwapCards: customSwaps,
+      effectivePhrases: effective,
+      phraseFollowupItems: engine.buildPhraseFollowupItems(tonight, customSwaps, effective),
+    }, () => {
+      if (!this._disposed) this.refreshPhraseDeckState(false);
+    });
+  },
+
+  /* ---------- 云同步 ---------- */
+  buildCurrentCloudPayload() {
+    const d = this.data;
+    const logs = pf.loadPracticeLogs().slice(0, 12);
+    const coolDownNotes = pf.loadCoolDownNotes();
+    return pf.buildCloudStatePayload({
+      slices: d.nowSlices,
+      desiredSlices: d.easeSlices,
+      easeEdited: d.easeEdited,
+      pieSnapshots: pf.loadPieSnapshots(),
+      refereeRewrites: pf.loadRefereeRewrites(),
+      coolDownNotes,
+      ruleRewrites: pf.loadRuleRewrites(),
+      bedtimeClosures: pf.loadBedtimeClosures(),
+      customSwaps: pf.loadCustomSwapCards(),
+      tonightPhrases: pf.loadTonightPhrases(),
+      workshopMastery: pf.loadWorkshopMastery(),
+      ifThenAnchors: pf.loadIfThenAnchors(),
+      effectivePhrases: pf.loadEffectivePhrases(),
+      refereeVolume: d.refereeVolume,
+      expectedSeverity: d.expectedSeverity,
+      expectedDistress: d.expectedDistress,
+      afterRecorded: d.afterRecorded,
+      actualSeverity: d.actualSeverity,
+      actualDistress: d.actualDistress,
+      coolingTemp: d.activeWorkshop === "up" || coolDownNotes.length ? d.upTemp : undefined,
+      imperfectionList: logs.map((i) => ({ ...(i.kind === "experiment" ? i : {}), title: i.title || "", body: i.body || "", date: i.dateLabel || "" })),
+      repairRecords: d.selfKindText ? [{ kind_reply: d.selfKindText, temp: d.upTemp }] : [],
+    });
+  },
+
+  async syncFromCloud() {
+    if (!isLoggedIn() || this._cloudPulling || this._disposed) return;
+    const session = captureAuthSession();
+    this._cloudPulling = true;
+    try {
+      const res = await pf.pullPerfectionismCloudState(api);
+      if (this._disposed || !isCurrentAuthSession(session) || !res || !res.state) return;
+      const r = res.state;
+      const patch = { cloudSyncNote: res.synced ? "已与云端同步" : "暂存本机，联网后自动同步" };
+      const nowS = hydrateWeights(r.value_weights, "cloud");
+      if (nowS) {
+        patch.nowSlices = nowS;
+        if (!this.data.easeEdited) { patch.easeSlices = cloneSlices(nowS); patch.easePreviewSlices = cloneSlices(nowS); }
+      }
+      const easeS = hydrateWeights(r.desired_value_weights, "cloud-ease");
+      if (easeS) { patch.easeSlices = easeS; patch.easePreviewSlices = easeS; patch.easeEdited = true; }
+      if (Array.isArray(r.pie_snapshots) && r.pie_snapshots.length) pf.replacePieSnapshots([...pf.loadPieSnapshots(), ...r.pie_snapshots]);
+      if (Array.isArray(r.referee_rewrites) && r.referee_rewrites.length) pf.replaceRefereeRewrites([...pf.loadRefereeRewrites(), ...r.referee_rewrites]);
+      if (Array.isArray(r.cool_down_notes) && r.cool_down_notes.length) pf.replaceCoolDownNotes([...pf.loadCoolDownNotes(), ...r.cool_down_notes]);
+      if (Array.isArray(r.custom_swaps) && r.custom_swaps.length) pf.replaceCustomSwapCards([...pf.loadCustomSwapCards(), ...r.custom_swaps]);
+      if (Array.isArray(r.tonight_phrases) && r.tonight_phrases.length) pf.replaceTonightPhrases([...pf.loadTonightPhrases(), ...r.tonight_phrases]);
+      if (Array.isArray(r.if_then_anchors) && r.if_then_anchors.length) pf.replaceIfThenAnchors([...pf.loadIfThenAnchors(), ...r.if_then_anchors]);
+      if (Array.isArray(r.effective_phrases) && r.effective_phrases.length) pf.replaceEffectivePhrases([...pf.loadEffectivePhrases(), ...r.effective_phrases]);
+      if (r.workshop_mastery && typeof r.workshop_mastery === "object") {
+        pf.replaceWorkshopMastery(pf.mergeWorkshopMastery(r.workshop_mastery, pf.loadWorkshopMastery()));
+      }
+      if (r.judge_scales && typeof r.judge_scales.volume === "number") {
+        const vol = Math.max(0, Math.min(10, Math.round(r.judge_scales.volume)));
+        patch.refereeVolume = vol;
+        patch.refereeDialDeg = ws.refereeVolumeToDeg(vol);
+        patch.refereeKindReply = ws.resolveRefereeReplyAfterVolumeChange({ volume: vol, currentReply: this.data.refereeKindReply, userEdited: this.data.userEditedRefereeReply });
+      }
+      this.setData(patch, () => {
+        if (this._disposed) return;
+        this.refreshAllDerivedCollections();
+        if (this.data.activeWorkshop === "pie" && this.data.activeTier === "l1") this.refreshPieView();
+      });
+    } catch (e) {
+      if (!this._disposed && isCurrentAuthSession(session)) this.setData({ cloudSyncNote: "暂存本机，稍后自动同步" });
+    } finally {
+      this._cloudPulling = false;
+    }
+  },
+
+  scheduleCloudSync() {
+    if (this._disposed || this.data.pendingReviewBlocked) return;
+    if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
+    this.cloudSyncTimer = setTimeout(async () => {
+      this.cloudSyncTimer = null;
+      if (this._disposed) return;
+      const session = captureAuthSession();
+      const payload = this.buildCurrentCloudPayload();
+      try {
+        if (!isLoggedIn()) {
+          await pf.pushPerfectionismCloudState(null, payload);
+          if (!this._disposed && isCurrentAuthSession(session)) this.setData({ cloudSyncNote: "已暂存本机，登录后自动同步云端" });
+          return;
+        }
+        const res = await pf.pushPerfectionismCloudState(api, payload);
+        if (!this._disposed && isCurrentAuthSession(session)) {
+          this.setData({ cloudSyncNote: res && res.synced ? "已同步至云端" : "暂存本机，联网后自动同步" });
+        }
+      } catch (e) {
+        if (!this._disposed && isCurrentAuthSession(session)) this.setData({ cloudSyncNote: "暂存本机，联网后自动同步" });
+      }
+    }, 600);
+  },
+
+  recordMastery(workshopKey, tierKey) {
+    const bumped = engine.bumpWorkshopMastery(pf.loadWorkshopMastery(), workshopKey, tierKey);
+    const saved = pf.saveWorkshopMastery(bumped.masteryMap);
+    this.setData({
+      workshopMastery: saved,
+      currentMasterySummary: engine.formatMasterySummary(saved, this.data.activeWorkshop),
+    });
+    return saved;
+  },
+
+  /* ---------- 顶栏导航、三阶切换、学段抽屉 ---------- */
+  noop() {},
+  goDiary() { navigateSafe("/pages/diary-form/index"); },
+  goReviewPage() { navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=review"); },
+  openStageDrawer() { this.setData({ stageDrawerOpen: true }); },
+  closeStageDrawer() { this.setData({ stageDrawerOpen: false }); },
+  toggleGuideStrip() { this.setData({ guideStripExpanded: !this.data.guideStripExpanded }); },
+  openRelatedPpCard(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
+    if (ds.id) navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(ds.id)}&card_title=${encodeURIComponent(ds.title || "")}`);
+  },
+  openBridgeWorkshop(e) {
+    const url = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.url) || "");
+    if (url) navigateSafe(url);
+  },
+
+  selectChildStage(e) {
+    const stageId = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.stage) || "all";
+    const profile = pf.saveChildStage(stageId);
+    const ladder = engine.getExperimentLadderByStage(profile.id, this.data.expLadderBand);
+    const patch = {
+      activeChildStage: profile.id,
+      activeStageProfile: profile,
+      experimentOptions: profile.microExperiments,
+      selectedExperimentId: profile.microExperiments[0].id,
+      expLadder: ladder,
+      selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "",
+    };
+    if (!this.data.userEditedRefereeThought) patch.refereeThought = profile.refereeThought;
+    if (!this.data.userEditedFriendComfort) patch.friendComfortText = profile.friendComfort;
+    this.setData(patch);
+  },
+
+  switchWorkshop(e) {
+    const nextW = engine.resolveHubWorkshopRoute(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.workshop).workshop;
+    if (nextW === this.data.activeWorkshop) return;
+    this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+    this.cleanupTimersAndAudio();
+    if (this.data.activeWorkshop === "pie") { this.pieCanvasNode = null; this.pieCanvasCtx = null; this.pieCanvasRect = null; }
+    const meta = engine.getWorkshopMeta(nextW);
+    const patch = {
+      activeWorkshop: nextW,
+      workshopTitle: meta.title,
+      workshopDuration: meta.duration,
+      currentGuide: pf.WORKSHOP_GUIDES[meta.guideKey] || pf.WORKSHOP_GUIDES.referee,
+      workshopRelatedCards: ws.getWorkshopRelatedCards(nextW === "phrases" ? "rule" : nextW),
+      currentMasterySummary: engine.formatMasterySummary(pf.loadWorkshopMastery(), nextW),
+      guideStripExpanded: false,
+      submittingFeedback: false,
+      instantFeedbackMode: "",
+      qualityCheck: {},
+      instantFeedback: {},
+    };
+    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    this.setData(patch, () => {
+      if (this._disposed) return;
+      if (nextW === "pie" && this.data.activeTier === "l1") this.refreshPieView();
+      if (nextW === "pie" && this.data.activeTier === "l2") this.syncPieBudgetCandidates();
+      if (nextW === "phrases") { this.refreshPhraseDeckState(false); this.loadRecentDiarySnippets(); }
+    });
+  },
+
+  switchTier(e) {
+    const nextTier = engine.normalizeTierKey(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tier);
+    if (nextTier === this.data.activeTier) return;
+    this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+    this.cleanupTimersAndAudio();
+    if (this.data.activeWorkshop === "pie" && this.data.activeTier === "l1") {
+      this.pieCanvasNode = null; this.pieCanvasCtx = null; this.pieCanvasRect = null;
+    }
+    const patch = { activeTier: nextTier, instantFeedbackMode: "", qualityCheck: {}, instantFeedback: {} };
+    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    this.setData(patch, () => {
+      if (this._disposed) return;
+      if (this.data.activeWorkshop === "pie" && nextTier === "l1") this.refreshPieView();
+      if (this.data.activeWorkshop === "pie" && nextTier === "l2") this.syncPieBudgetCandidates();
+      if (nextTier === "l3") this.refreshAllDerivedCollections();
+      if (this.data.activeWorkshop === "phrases" && nextTier === "l2") this.loadRecentDiarySnippets();
+    });
+  },
+
+  /* ---------- 工坊 1：内在裁判调音台 ---------- */
+  pickRefereePreset(e) {
+    const quote = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.quote) || "").trim();
+    if (quote) this.setData({ refereeThought: quote, userEditedRefereeThought: true, editingThought: false });
+  },
+  applyStageThoughtExample() {
+    const p = this.data.activeStageProfile || pf.getChildStageProfile(this.data.activeChildStage);
+    this.setData({ refereeThought: p.refereeThought, userEditedRefereeThought: false, editingThought: false });
+  },
+  toggleThoughtEditor() {
+    if (this.data.editingThought) pf.saveLatestThought(this.data.refereeThought);
+    this.setData({ editingThought: !this.data.editingThought });
+  },
+  toggleExternalizeThought() {
+    const next = !this.data.thoughtExternalized;
+    if (next) pf.saveLatestThought(this.data.refereeThought);
+    this.setData({ thoughtExternalized: next, editingThought: false });
+  },
+  toggleRefereeSpeech() {
+    if (this._disposed) return;
+    if (!this.refereeSpeaker) this.refereeSpeaker = createGentleSpeaker();
+    if (this.data.refereeSpeaking) {
+      this.refereeSpeaker.stop((s) => { if (!this._disposed) this.setData({ refereeSpeaking: s.speaking, refereeSubtitle: s.subtitle }); });
+      return;
+    }
+    const text = this.data.thoughtExternalized
+      ? `听见屋角收音机在重复：${this.data.refereeThought}。现在把音量慢慢拧低。${this.data.refereeKindReply}`
+      : `${this.data.refereeThought}。${this.data.refereeKindReply}`;
+    this.refereeSpeaker.play({
+      audioUrl: "", text,
+      onStateChange: (s) => { if (!this._disposed) this.setData({ refereeSpeaking: Boolean(s.speaking), refereeSubtitle: s.subtitle || "" }); },
+    });
+  },
+  onRefereeThoughtInput(e) { this.setData({ refereeThought: e.detail.value, userEditedRefereeThought: true }); },
+  pickRefereeKindReply(e) {
+    const text = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
+    if (text) this.setData({ refereeKindReply: text, userEditedRefereeReply: true });
+  },
+  onRefereeKindReplyInput(e) { const v = e.detail.value; this.setData({ refereeKindReply: v, userEditedRefereeReply: Boolean(String(v || "").trim()) }); },
+  resetRefereeKindReply() { this.setData({ userEditedRefereeReply: false, refereeKindReply: ws.buildRefereeReply(this.data.refereeVolume) }); },
+  applyRefereeVolume(vol, externalize = false) {
+    const clamped = Math.max(0, Math.min(10, Math.round(Number(vol) || 0)));
+    const patch = {
+      refereeVolume: clamped,
+      refereeDialDeg: ws.refereeVolumeToDeg(clamped),
+      refereeKindReply: ws.resolveRefereeReplyAfterVolumeChange({ volume: clamped, currentReply: this.data.refereeKindReply, userEdited: this.data.userEditedRefereeReply }),
+    };
+    if (externalize) patch.thoughtExternalized = true;
+    this.setData(patch);
+    this.scheduleCloudSync();
+  },
+  onRefereeVolumeChange(e) {
+    const vol = Math.max(0, Math.min(10, Math.round(Number(e.detail.value) || 0)));
+    if (vol !== this.data.refereeVolume) vibrateLight();
+    this.applyRefereeVolume(vol, false);
+  },
+  setRefereeDialValue(e) { vibrateLight(); this.applyRefereeVolume(e.currentTarget.dataset.value, true); },
+  tuneRefereeToThree() { vibrateLight(); this.applyRefereeVolume(3, true); },
+  selectExperimentOption(e) { if (e.currentTarget.dataset.id) this.setData({ selectedExperimentId: e.currentTarget.dataset.id }); },
+  onRefereeNoteInput(e) { this.setData({ refereeNote: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
+  updateCftSynthesis(patch) {
+    const next = {
+      worry: patch.cftWorryText !== undefined ? patch.cftWorryText : this.data.cftWorryText,
+      thanks: patch.cftThankText !== undefined ? patch.cftThankText : this.data.cftThankText,
+      decision: patch.cftDecisionText !== undefined ? patch.cftDecisionText : this.data.cftDecisionText,
+    };
+    this.setData({ ...patch, cftSynthesizedReply: engine.buildCftProtectiveResponse(next) });
+  },
+  pickCftWorry(e) { this.updateCftSynthesis({ cftWorryText: String(e.currentTarget.dataset.text || "") }); },
+  onCftWorryInput(e) { this.updateCftSynthesis({ cftWorryText: e.detail.value }); },
+  pickCftThank(e) { this.updateCftSynthesis({ cftThankText: String(e.currentTarget.dataset.text || "") }); },
+  onCftThankInput(e) { this.updateCftSynthesis({ cftThankText: e.detail.value }); },
+  pickCftDecision(e) { this.updateCftSynthesis({ cftDecisionText: String(e.currentTarget.dataset.text || "") }); },
+  onCftDecisionInput(e) { this.updateCftSynthesis({ cftDecisionText: e.detail.value }); },
+  applyCftReplyToL1() {
+    if (!this.data.cftSynthesizedReply) return;
+    this.setData({ refereeKindReply: this.data.cftSynthesizedReply, userEditedRefereeReply: true });
+    toastNone("已带入调音台温和回应");
+  },
+
+  /* ---------- 工坊 2：自我价值饼图 ---------- */
+  switchPieMode(e) {
+    const mode = e.currentTarget.dataset.mode === "ease" ? "ease" : "now";
+    if (mode === this.data.pieMode) return;
+    const patch = { pieMode: mode, mergeMode: false, mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" };
+    if (mode === "ease" && !this.data.easeEdited) patch.easeSlices = cloneSlices(pf.normalizePieSlices(this.data.nowSlices));
+    this.setData(patch, () => this.refreshPieView());
+  },
+  applyPieTemplate(e) {
+    const id = e.currentTarget.dataset.id;
+    const tpl = engine.PIE_BASELINE_TEMPLATES.find((t) => t.id === id);
+    if (!tpl) return;
+    this.applyPieSliceMutation(pf.normalizePieSlices(cloneSlices(tpl.slices)), { pulledSliceId: tpl.slices[0].id });
+  },
+  refreshPieView() {
+    const d = this.data;
+    const nowBal = pf.describePieBalance(d.nowSlices, d.pieMode === "now" ? d.pulledSliceId : "");
+    const easeBal = pf.describePieBalance(d.easeEdited || d.pieMode === "ease" ? d.easeSlices : nowBal.normalized, d.pieMode === "ease" ? d.pulledSliceId : "");
+    const activeBal = d.pieMode === "ease" ? easeBal : nowBal;
+    const pulledId = activeBal.normalized.some((i) => i.id === d.pulledSliceId) ? d.pulledSliceId : "";
+    const obs = engine.describePieTierObservation(activeBal.normalized, pulledId);
+    this.pieGeoms = visuals.computePieAngles(activeBal.normalized);
+    this.setData({
+      activeSlices: activeBal.normalized,
+      easePreviewSlices: easeBal.normalized,
+      pieDeltaRows: ws.computePieDeltaRows(nowBal.normalized, easeBal.normalized, d.easeEdited),
+      pulledSliceId: pulledId,
+      pieObservationText: obs.text,
+      pieNowSummary: nowBal.compactSummary,
+      pieEaseSummary: d.easeEdited || d.pieMode === "ease" ? easeBal.compactSummary : "切换后将从当前分配开始微调",
+    }, () => this.ensurePieCanvas2D(() => this.drawPieCanvas()));
+  },
+  applyPieSliceMutation(nextSlices, extraPatch = {}, toastTitle = "") {
+    const isEase = this.data.pieMode === "ease";
+    const patch = { [isEase ? "easeSlices" : "nowSlices"]: nextSlices, ...extraPatch, ...(isEase ? { easeEdited: true } : {}) };
+    this.setData(patch, () => {
+      this.refreshPieView();
+      this.syncPieBudgetCandidates();
+      this.scheduleCloudSync();
+      if (toastTitle) toastNone(toastTitle);
+    });
+  },
+  refreshPieCanvasRect() {
+    if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") return;
+    const scrollTop = this._pieScrollTop || 0;
+    wx.createSelectorQuery().in(this).select("#valuePieCanvas").boundingClientRect().exec((res) => {
+      const r = res && res[0];
+      if (!r || this._disposed) return;
+      this.pieCanvasRect = { left: r.left, top: r.top - ((this._pieScrollTop || 0) - scrollTop), width: r.width, height: r.height };
+    });
+  },
+  ensurePieCanvas2D(cb) {
+    if (this._disposed || this.data.activeWorkshop !== "pie" || this.data.activeTier !== "l1") return;
+    if (this.pieCanvasNode && this.pieCanvasCtx && this.pieCanvasRect) { if (typeof cb === "function") cb(); return; }
+    if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") return;
+    wx.createSelectorQuery().in(this).select("#valuePieCanvas").fields({ node: true, size: true, rect: true }).exec((res) => {
+      const entry = res && res[0];
+      if (this._disposed || this.data.activeWorkshop !== "pie" || !entry || !entry.node) return;
+      const w = Math.max(120, Math.round(entry.width || visuals.PIE_CANVAS_SIZE));
+      const h = Math.max(120, Math.round(entry.height || visuals.PIE_CANVAS_SIZE));
+      const dpr = getDpr();
+      entry.node.width = Math.round(w * dpr);
+      entry.node.height = Math.round(h * dpr);
+      const ctx = entry.node.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.pieCanvasNode = entry.node;
+      this.pieCanvasCtx = ctx;
+      this.pieCanvasSize = { width: w, height: h };
+      this.pieCanvasRect = { left: entry.left || 0, top: entry.top || 0, width: w, height: h };
+      if (typeof cb === "function") cb();
+    });
+  },
+  resolveCanvasTouchPoint(e) {
+    const t = (e && e.touches && e.touches[0]) || (e && e.changedTouches && e.changedTouches[0]);
+    if (!t) return null;
+    if (typeof t.x === "number" && typeof t.y === "number") return { x: t.x, y: t.y };
+    if (this.pieCanvasRect && typeof t.clientX === "number" && typeof t.clientY === "number") {
+      return { x: t.clientX - this.pieCanvasRect.left, y: t.clientY - this.pieCanvasRect.top };
+    }
+    this.refreshPieCanvasRect();
+    return null;
+  },
+  onPieTouchStart(e) {
+    const pt = this.resolveCanvasTouchPoint(e);
+    const slices = this.data.activeSlices || [];
+    if (!pt || !slices.length) return;
+    const size = Math.min(this.pieCanvasSize.width || visuals.PIE_CANVAS_SIZE, this.pieCanvasSize.height || visuals.PIE_CANVAS_SIZE);
+    const center = size / 2;
+    const radius = Math.round(size * (visuals.PIE_RADIUS / visuals.PIE_CANVAS_SIZE));
+    const bHit = pf.hitTestPieBoundary(slices, pt.x, pt.y, center, radius, 0.28);
+    if (bHit) {
+      this.pieDrag = { mode: "boundary", boundaryIndex: bHit.boundaryIndex, center, radius, moved: false };
+      this.drawPieCanvas("", null, bHit.boundaryIndex);
+      return;
+    }
+    if (!this.pieGeoms.length) return;
+    const scale = visuals.PIE_CANVAS_SIZE / size;
+    const hit = visuals.hitTestPieSlice(this.pieGeoms, pt.x * scale, pt.y * scale);
+    if (!hit) { this.pieDrag = null; return; }
+    const baseOffset = this.data.pulledSliceId === hit.id ? 12 : 0;
+    this.pieDrag = { mode: "slice", sliceId: hit.id, midAngle: hit.mid, startX: pt.x, startY: pt.y, baseOffset, currentOffset: baseOffset, moved: false };
+  },
+  onPieTouchMove(e) {
+    if (!this.pieDrag) return;
+    const pt = this.resolveCanvasTouchPoint(e);
+    if (!pt) return;
+    if (this.pieDrag.mode === "boundary") {
+      const theta = Math.atan2(pt.y - this.pieDrag.center, pt.x - this.pieDrag.center);
+      const isEase = this.data.pieMode === "ease";
+      const key = isEase ? "easeSlices" : "nowSlices";
+      const prev = this.data[key] || this.data.activeSlices || [];
+      const next = pf.dragPieBoundary(prev, this.pieDrag.boundaryIndex, theta, pf.PIE_MIN_SLICE_PCT);
+      this.pieDrag.moved = true;
+      this.pieGeoms = visuals.computePieAngles(next);
+      const patch = { [key]: next, activeSlices: next, pulledSliceId: "" };
+      if (isEase) { patch.easeEdited = true; patch.easePreviewSlices = next; } else if (!this.data.easeEdited) patch.easePreviewSlices = next;
+      this.setData(patch, () => this.drawPieCanvas("", null, this.pieDrag ? this.pieDrag.boundaryIndex : -1));
+      return;
+    }
+    const dx = pt.x - this.pieDrag.startX;
+    const dy = pt.y - this.pieDrag.startY;
+    if (Math.hypot(dx, dy) >= 5) this.pieDrag.moved = true;
+    this.pieDrag.currentOffset = Math.max(0, Math.min(20, this.pieDrag.baseOffset + dx * Math.cos(this.pieDrag.midAngle) + dy * Math.sin(this.pieDrag.midAngle)));
+    this.drawPieCanvas(this.pieDrag.sliceId, this.pieDrag.currentOffset, -1);
+  },
+  onPieTouchEnd() {
+    if (!this.pieDrag) return;
+    const drag = this.pieDrag;
+    this.pieDrag = null;
+    if (drag.mode === "boundary") { this.refreshPieView(); this.syncPieBudgetCandidates(); this.scheduleCloudSync(); return; }
+    const nextPulled = !drag.moved ? (this.data.pulledSliceId === drag.sliceId ? "" : drag.sliceId) : (drag.currentOffset >= 8 ? drag.sliceId : "");
+    this.setData({ pulledSliceId: nextPulled }, () => this.refreshPieView());
+  },
+  drawPieCanvas(dragSliceId = "", dragOffset = null, activeBoundaryIdx = -1) {
+    visuals.drawInteractivePieCanvas(this.pieCanvasCtx, {
+      width: this.pieCanvasSize.width || visuals.PIE_CANVAS_SIZE,
+      height: this.pieCanvasSize.height || visuals.PIE_CANVAS_SIZE,
+      slices: this.data.activeSlices || [],
+      pulledSliceId: this.data.pulledSliceId,
+      dragSliceId,
+      dragOffset,
+      activeBoundaryIdx,
+    });
+  },
+  exportPiePosterToAlbum() {
+    if (this.data.exportingPiePoster || this._disposed) return;
+    if (typeof wx === "undefined" || typeof wx.createSelectorQuery !== "function") { toastNone("当前环境暂不支持保存图片"); return; }
+    this.setData({ exportingPiePoster: true });
+    wx.createSelectorQuery().in(this).select("#valuePieExportCanvas").fields({ node: true, size: true }).exec(async (res) => {
+      try {
+        const entry = res && res[0];
+        if (!entry || !entry.node) { toastNone("画布尚未就绪，请稍后再试"); return; }
+        await visuals.savePiePosterToAlbum({
+          canvas: entry.node,
+          modeLabel: this.data.pieMode === "ease" ? "想松动一点" : "现在的分配",
+          nowSlices: this.data.nowSlices,
+          easeSlices: this.data.easePreviewSlices,
+          easeEdited: this.data.easeEdited,
+          note: this.data.pieNote,
+          deltaRows: this.data.pieDeltaRows,
+          page: this,
+        });
+      } finally { if (!this._disposed) this.setData({ exportingPiePoster: false }); }
+    });
+  },
+  togglePieEditor(e) {
+    const tab = e.currentTarget.dataset.tab === "merge" ? "merge" : "split";
+    const closing = this.data.pieEditorOpen && this.data.pieEditorTab === tab;
+    this.setData({ pieEditorOpen: !closing, pieEditorTab: tab, mergeMode: !closing && tab === "merge", mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" });
+  },
+  closePieEditor() { this.setData({ pieEditorOpen: false, mergeMode: false, mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" }); },
+  stepPieSlicePercent(e) {
+    const id = e.currentTarget.dataset.id;
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    const cur = (this.data[key] || []).find((i) => i.id === id);
+    if (!cur) return;
+    vibrateLight();
+    const pct = Math.max(pf.PIE_MIN_SLICE_PCT, Math.min(95, Number(cur.pct) + (Number(e.currentTarget.dataset.delta) || 0)));
+    this.applyPieSliceMutation(pf.updatePieSlicePercent(this.data[key] || [], id, pct));
+  },
+  onPieSliceWeightChange(e) {
+    const id = e.currentTarget.dataset.id;
+    const pct = Math.max(pf.PIE_MIN_SLICE_PCT, Math.min(95, Math.round(Number(e.detail.value) || pf.PIE_MIN_SLICE_PCT)));
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    this.applyPieSliceMutation(pf.updatePieSlicePercent(this.data[key] || [], id, pct));
+  },
+  togglePullPieSlice(e) { const id = e.currentTarget.dataset.id || ""; this.setData({ pulledSliceId: this.data.pulledSliceId === id ? "" : id }, () => this.refreshPieView()); },
+  addPieRoleSlice(e) { this.appendRoleSliceByLabel(String(e.currentTarget.dataset.role || "").trim()); },
+  onCustomRoleInput(e) { this.setData({ customRoleInput: e.detail.value }); },
+  addCustomPieRole() {
+    const label = String(this.data.customRoleInput || "").trim();
+    if (!label) { toastNone("先写一个角色名称"); return; }
+    if (this.appendRoleSliceByLabel(label)) this.setData({ customRoleInput: "" });
+  },
+  appendRoleSliceByLabel(label) {
+    if (!label) return false;
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    const list = pf.normalizePieSlices(this.data[key] || []);
+    if (list.length >= 7) { toastNone("最多切分 7 块角色，可先合并两块"); return false; }
+    if (list.some((i) => i.label === label)) { toastNone("圆盘里已有这一块"); return false; }
+    this.applyPieSliceMutation(pf.normalizePieSlices(list.concat({ id: `role-${Date.now()}-${list.length}`, label, weight: 10, pct: 10, color: pf.PIE_SLICE_COLORS[list.length % pf.PIE_SLICE_COLORS.length] })));
+    return true;
+  },
+  toggleMergeSlicePick(e) {
+    const id = e.currentTarget.dataset.id || "";
+    if (!id) return;
+    const sel = (this.data.mergeSelectedIds || []).slice();
+    const idx = sel.indexOf(id);
+    if (idx >= 0) sel.splice(idx, 1); else if (sel.length < 2) sel.push(id); else { sel.shift(); sel.push(id); }
+    const slices = this.data.activeSlices || [];
+    const first = sel.length === 2 ? slices.find((s) => s.id === sel[0]) : null;
+    const second = sel.length === 2 ? slices.find((s) => s.id === sel[1]) : null;
+    this.setData({ mergeSelectedIds: sel, mergeSelectedMap: buildSelectedMap(sel), mergeCustomLabel: first && second ? `${first.label}与${second.label}` : "" });
+  },
+  onMergeLabelInput(e) { this.setData({ mergeCustomLabel: e.detail.value }); },
+  confirmMergePieSlices() {
+    const sel = this.data.mergeSelectedIds || [];
+    if (sel.length !== 2) return;
+    const key = this.data.pieMode === "ease" ? "easeSlices" : "nowSlices";
+    const res = pf.mergePieSlices(this.data[key], sel[0], sel[1], this.data.mergeCustomLabel);
+    this.applyPieSliceMutation(res.slices, { pulledSliceId: res.mergedId, pieEditorOpen: false, mergeMode: false, mergeSelectedIds: [], mergeSelectedMap: {}, mergeCustomLabel: "" }, "已合并为一块");
+  },
+  onPieNoteInput(e) { this.setData({ pieNote: e.detail.value }); },
+  syncPieBudgetCandidates() {
+    const candidates = engine.extractNonParentingCandidates(this.data.nowSlices, this.data.easeSlices, this.data.easeEdited);
+    const keep = candidates.some((c) => c.label === this.data.pieBudgetRole);
+    const role = keep ? this.data.pieBudgetRole : candidates[0].label;
+    const suggestions = engine.getMicroBudgetSuggestionsForRole(role);
+    this.setData({
+      pieBudgetCandidates: candidates,
+      pieBudgetRole: role,
+      pieBudgetSuggestions: suggestions,
+      pieBudgetActivity: keep && this.data.pieBudgetActivity ? this.data.pieBudgetActivity : suggestions[0],
+    });
+  },
+  selectPieBudgetRole(e) {
+    const role = String(e.currentTarget.dataset.role || "").trim();
+    if (!role) return;
+    const suggestions = engine.getMicroBudgetSuggestionsForRole(role);
+    this.setData({ pieBudgetRole: role, pieBudgetSuggestions: suggestions, pieBudgetActivity: suggestions[0] });
+  },
+  pickPieBudgetActivity(e) { this.setData({ pieBudgetActivity: String(e.currentTarget.dataset.text || "") }); },
+  onPieBudgetActivityInput(e) { this.setData({ pieBudgetActivity: e.detail.value }); },
+  selectPieBudgetDay(e) { this.setData({ pieBudgetDay: String(e.currentTarget.dataset.day || "") }); },
+  togglePieBudgetSyncAnchor() { this.setData({ pieBudgetSyncAnchor: !this.data.pieBudgetSyncAnchor }); },
+  selectPieCompareBase(e) {
+    const idx = Number(e.currentTarget.dataset.index);
+    const comp = engine.buildPieSnapshotComparison(this.data.pieSnapshots, idx, 0);
+    this.setData({ pieCompareBaseIndex: comp.baseIndex, pieComparison: comp, pieComparisonBars: visuals.buildPieComparisonBarData(comp) });
+  },
+
+  /* ---------- 工坊 3：微瑕小实验 ---------- */
+  refreshExpGapBars(patch = {}) {
+    const d = { ...this.data, ...patch };
+    const next = {
+      ...patch,
+      expGapBars: visuals.buildExperimentGapBarData({
+        expectedSeverity: d.expectedSeverity,
+        actualSeverity: d.actualSeverity,
+        expectedDistress: d.expectedDistress,
+        actualDistress: d.actualDistress,
+        afterRecorded: d.afterRecorded,
+      }),
+    };
+    Object.assign(next, computePrimarySubmitState({ ...d, ...next }));
+    this.setData(next);
+  },
+  selectSafeExperiment(e) {
+    const id = e.currentTarget.dataset.id || "";
+    if (id === this.data.selectedSafeExpId) return;
+    const opts = this.data.safeExperimentOptions || engine.W13_SAFE_EXPERIMENTS;
+    const matched = opts.find((i) => i.id === id);
+    if (!matched && id !== pf.CUSTOM_SAFE_EXPERIMENT_ID) return;
+    this.refreshExpGapBars({
+      selectedSafeExpId: id,
+      worryText: matched ? matched.worry : "",
+      editingExperimentLogId: "",
+      afterRecorded: false,
+      afterWorrySet: false,
+      actualSeverity: 0,
+      actualDistress: 0,
+      afterWorryScore: 0,
+      actualText: "",
+      instantFeedbackMode: "",
+    });
+  },
+  onCustomSafeExpLabelInput(e) { this.setData({ customSafeExpLabel: e.detail.value, instantFeedbackMode: "" }); },
+  onExpectedSeverityChange(e) { const v = Number(e.detail.value); this.refreshExpGapBars({ expectedSeverity: v, worryScore: v }); },
+  onExpectedDistressChange(e) { this.refreshExpGapBars({ expectedDistress: Number(e.detail.value) }); },
+  markActualZero() { vibrateLight(); this.refreshExpGapBars({ actualSeverity: 0, actualDistress: 0, afterWorryScore: 0, afterRecorded: true, afterWorrySet: true }); },
+  onActualSeverityChange(e) { const v = Number(e.detail.value); this.refreshExpGapBars({ actualSeverity: v, afterWorryScore: v, afterRecorded: true, afterWorrySet: true }); },
+  onActualDistressChange(e) { this.refreshExpGapBars({ actualDistress: Number(e.detail.value), afterRecorded: true, afterWorrySet: true }); },
+  onWorryTextInput(e) { this.setData({ worryText: e.detail.value }); },
+  onActualTextInput(e) { this.refreshExpGapBars({ actualText: e.detail.value }); },
+  loadExperimentLogById(logId, { scroll = false } = {}) {
+    if (!logId) return false;
+    const raw = pf.filterExperimentLogs(pf.loadPracticeLogs(), 20).find((i) => i.id === logId);
+    if (!raw) return false;
+    const rec = ws.normalizeExperimentEntry(raw);
+    const matchedPreset = (this.data.safeExperimentOptions || []).some((o) => o.id === rec.experimentId);
+    const isCustom = rec.isCustomExperiment || !matchedPreset;
+    this.refreshExpGapBars({
+      activeWorkshop: "experiment",
+      activeTier: "l1",
+      editingExperimentLogId: rec.id,
+      selectedSafeExpId: isCustom ? pf.CUSTOM_SAFE_EXPERIMENT_ID : rec.experimentId,
+      customSafeExpLabel: isCustom ? rec.title : "",
+      expectedSeverity: rec.expectedSeverity,
+      expectedDistress: rec.expectedDistress,
+      worryScore: rec.worryScore,
+      worryText: rec.worryText || "",
+      afterRecorded: rec.afterRecorded,
+      afterWorrySet: rec.afterWorrySet,
+      actualSeverity: rec.actualSeverity,
+      actualDistress: rec.actualDistress,
+      afterWorryScore: rec.afterWorryScore,
+      actualText: rec.actualText || "",
+      instantFeedbackMode: "",
+    });
+    if (scroll && typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
+      wx.pageScrollTo({ selector: "#safe-experiment-form", duration: 0 });
+    }
+    return true;
+  },
+  editExperimentLogActual(e) {
+    if (!this.data.submittingFeedback) this.loadExperimentLogById(e.currentTarget.dataset.id, { scroll: true });
+  },
+  jumpFillPendingExperiment(e) {
+    this.loadExperimentLogById(e.currentTarget.dataset.id, { scroll: true });
+  },
+  switchExpLadderBand(e) {
+    const band = e.currentTarget.dataset.band === "moderate" ? "moderate" : "mild";
+    const ladder = engine.getExperimentLadderByStage(this.data.activeChildStage, band);
+    this.setData({ expLadderBand: band, expLadder: ladder, selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "" });
+  },
+  pickLadderExperiment(e) {
+    const id = String(e.currentTarget.dataset.id || "");
+    if (id) this.setData({ selectedLadderItemId: id });
+  },
+  applyLadderToExperimentForm() {
+    const item = (this.data.expLadder.items || []).find((i) => i.id === this.data.selectedLadderItemId) || (this.data.expLadder.items || [])[0];
+    if (!item) return;
+    this.recordMastery("experiment", "l2");
+    this.scheduleCloudSync();
+    this.refreshExpGapBars({
+      activeTier: "l1",
+      selectedSafeExpId: pf.CUSTOM_SAFE_EXPERIMENT_ID,
+      customSafeExpLabel: item.label,
+      worryText: item.worry,
+      expectedSeverity: item.defaultSeverity,
+      worryScore: item.defaultSeverity,
+      expectedDistress: item.defaultDistress,
+      afterRecorded: false,
+      afterWorrySet: false,
+      actualSeverity: 0,
+      actualDistress: 0,
+      actualText: "",
+      editingExperimentLogId: "",
+    });
+    toastNone("已带入分龄微瑕实验，试试看吧");
+  },
+
+  /* ---------- 工坊 4：先降温再对自己说 ---------- */
+  onUpTempChange(e) {
+    const val = Number(e.detail.value);
+    const shouldGround = val >= 8;
+    if (shouldGround) this.stopBreathTimer(); else this.stopGroundingTimer();
+    const patch = {
+      upTemp: val,
+      groundingActive: shouldGround,
+      groundingLeft: shouldGround ? 60 : this.data.groundingLeft,
+      groundingCompletedNotice: shouldGround ? false : this.data.groundingCompletedNotice,
+    };
+    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    this.setData(patch);
+  },
+  stopGroundingTimer() {
+    if (this.groundingTimer) { clearInterval(this.groundingTimer); this.groundingTimer = null; }
+    if (!this._disposed && this.data.groundingRunning) this.setData({ groundingRunning: false });
+  },
+  toggleGroundingTimer() {
+    if (this.data.groundingRunning) { this.stopGroundingTimer(); return; }
+    this.setData({ groundingRunning: true, groundingLeft: this.data.groundingLeft <= 0 ? 60 : this.data.groundingLeft });
+    this.groundingTimer = setInterval(() => {
+      if (this._disposed) { clearInterval(this.groundingTimer); this.groundingTimer = null; return; }
+      const next = this.data.groundingLeft - 1;
+      if (next <= 0) {
+        this.stopGroundingTimer();
+        const patch = { groundingLeft: 0, groundingActive: false, groundingCompletedNotice: true };
+        Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+        this.setData(patch);
+        return;
+      }
+      this.setData({ groundingLeft: next });
+    }, 1000);
+  },
+  dismissGroundingPause() {
+    this.stopGroundingTimer();
+    const patch = { groundingActive: false, groundingCompletedNotice: true };
+    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    this.setData(patch);
+  },
+  toggleBodyPart(e) {
+    const part = e.currentTarget.dataset.part || "";
+    if (!part) return;
+    const cur = this.data.selectedBodyParts || [];
+    const next = cur.includes(part) ? cur.filter((i) => i !== part) : cur.concat(part);
+    this.setData({ selectedBodyParts: next, selectedBodyMap: buildSelectedMap(next) });
+  },
+  stopBreathTimer() {
+    if (this.breathTimer) { clearInterval(this.breathTimer); this.breathTimer = null; }
+    if (!this._disposed && this.data.breathRunning) this.setData({ breathRunning: false, breathPhaseKind: "" });
+  },
+  toggleBreathCountdown() {
+    if (this.data.breathRunning) { this.stopBreathTimer(); return; }
+    this.setData({ breathRunning: true, breathLeft: this.data.breathLeft <= 0 ? 30 : this.data.breathLeft, breathPhaseKind: "inhale", breathPhaseText: "慢慢吸气（4 秒）" });
+    this.breathTimer = setInterval(() => {
+      if (this._disposed) { clearInterval(this.breathTimer); this.breathTimer = null; return; }
+      const next = this.data.breathLeft - 1;
+      if (next <= 0) { this.stopBreathTimer(); this.setData({ breathLeft: 0, breathPhaseKind: "", breathPhaseText: "已完成 30 秒呼吸" }); return; }
+      const inhale = (30 - next) % 10 < 4;
+      this.setData({ breathLeft: next, breathPhaseKind: inhale ? "inhale" : "exhale", breathPhaseText: inhale ? "慢慢吸气（4 秒）" : "拉长呼气（6 秒）" });
+    }, 1000);
+  },
+  pickFriendComfortPreset(e) { this.setData({ friendComfortText: String(e.currentTarget.dataset.text || ""), userEditedFriendComfort: true }); },
+  onFriendComfortInput(e) { this.setData({ friendComfortText: e.detail.value, userEditedFriendComfort: true }); },
+  flipComfortToSelf() {
+    if (this.flipTimer) clearTimeout(this.flipTimer);
+    const parts = this.data.selectedBodyParts || [];
+    const auto = parts.length ? `此刻情绪在 ${this.data.upTemp} 分，${parts.join("、")}，我确实觉得不好受。` : `此刻情绪在 ${this.data.upTemp} 分，我心里确实绷得很紧。`;
+    this.setData({
+      flippedToSelf: true,
+      flipTransitioning: true,
+      selfNoticeText: this.data.selfNoticeText || auto,
+      selfKindText: engine.flipFriendSentenceToSelf(this.data.friendComfortText),
+    });
+    this.flipTimer = setTimeout(() => { this.flipTimer = null; if (!this._disposed) this.setData({ flipTransitioning: false }); }, 180);
+  },
+  onSelfNoticeInput(e) { this.setData({ selfNoticeText: e.detail.value }); },
+  pickCommonHumanityChip(e) { this.setData({ selfCommonText: String(e.currentTarget.dataset.text || "") }); },
+  onSelfCommonInput(e) { this.setData({ selfCommonText: e.detail.value }); },
+  onSelfKindInput(e) { this.setData({ selfKindText: e.detail.value }); },
+  pickBrakeSignal(e) { this.setData({ brakeSignalText: String(e.currentTarget.dataset.text || "") }); },
+  onBrakeSignalInput(e) { this.setData({ brakeSignalText: e.detail.value }); },
+  pickBrakeAction(e) { this.setData({ brakeActionText: String(e.currentTarget.dataset.text || "") }); },
+  onBrakeActionInput(e) { this.setData({ brakeActionText: e.detail.value }); },
+  pickBrakePlanB(e) { this.setData({ brakePlanBText: String(e.currentTarget.dataset.text || "") }); },
+  onBrakePlanBInput(e) { this.setData({ brakePlanBText: e.detail.value }); },
+  togglePinSoothingQuote(e) {
+    const id = String(e.currentTarget.dataset.id || "");
+    const nextPinned = this.data.pinnedSootheId === id ? "" : id;
+    writePinnedSootheId(nextPinned);
+    this.setData({
+      pinnedSootheId: nextPinned,
+      soothingLibrary: engine.buildPersonalSoothingLibrary(pf.loadCoolDownNotes(), nextPinned),
+    });
+    if (nextPinned) {
+      this.recordMastery("up", "l3");
+      this.scheduleCloudSync();
+    }
+    toastNone(nextPinned ? "已置顶这句急救安抚话" : "已取消置顶");
+  },
+  copyTextToClipboard(e) {
+    const text = String(e.currentTarget.dataset.text || "").trim();
+    if (!text) return;
+    vibrateLight();
+    if (typeof wx !== "undefined" && typeof wx.setClipboardData === "function") {
+      wx.setClipboardData({ data: text, success: () => toastNone("已复制这句话") });
+    }
+  },
+  speakQuoteLine(e) {
+    const text = String(e.currentTarget.dataset.text || "").trim();
+    if (!text || this._disposed) return;
+    if (!this.sootheSpeaker) this.sootheSpeaker = createGentleSpeaker();
+    if (this.data.sootheSpeaking && this.data.sootheActiveText === text) {
+      this.sootheSpeaker.stop((s) => { if (!this._disposed) this.setData({ sootheSpeaking: s.speaking, sootheSubtitle: s.subtitle, sootheActiveText: "" }); });
+      return;
+    }
+    this.setData({ sootheActiveText: text });
+    this.sootheSpeaker.play({
+      audioUrl: "", text,
+      onStateChange: (s) => { if (!this._disposed) this.setData({ sootheSpeaking: Boolean(s.speaking), sootheSubtitle: s.subtitle || "", ...(s.speaking ? {} : { sootheActiveText: "" }) }); },
+    });
+  },
+
+  /* ---------- 工坊 5：气话换法翻卡 ---------- */
+  async loadPhraseLibraryData() {
+    if (this._disposed || typeof api.getPhraseLibrary !== "function") return;
+    const reqId = this._phraseLoadId = (this._phraseLoadId || 0) + 1;
+    try {
+      const payload = await api.getPhraseLibrary();
+      if (this._disposed || reqId !== this._phraseLoadId || !payload) return;
+      const scenesMeta = Array.isArray(payload.scenes) && payload.scenes.length ? payload.scenes : engine.FALLBACK_PHRASE_SCENES;
+      const phraseScenes = scenesMeta.map((s) => (typeof s === "string" ? s.trim() : String((s && s.scene) || "").trim())).filter(Boolean);
+      const allSwaps = Array.isArray(payload.swaps) && payload.swaps.length ? payload.swaps : engine.FALLBACK_PHRASE_SWAPS;
+      const allPhrases = Array.isArray(payload.phrases) ? payload.phrases : [];
+      const customScene = phraseScenes.includes(this.data.customPhraseScene) ? this.data.customPhraseScene : (phraseScenes[0] || "作业拖延");
+      this.setData({
+        phraseScenesMeta: scenesMeta,
+        phraseScenes,
+        allSwaps,
+        allPhrases,
+        customPhraseScene: customScene,
+        customPhraseSuggestions: this.buildCustomPhraseSuggestions(customScene, allPhrases, allSwaps),
+      }, () => this.refreshPhraseDeckState(false));
+    } catch (e) {
+      this.refreshPhraseDeckState(false);
+    }
+  },
+
+  async loadRecentDiarySnippets() {
+    if (this._disposed) return;
+    if (!isLoggedIn() || typeof api.listDiaries !== "function") {
+      this.setData({
+        recentDiarySnippets: [],
+        diarySnippetsNotice: "登录后可一键带入近期日记里的原话，现在也可以直接写下常脱口而出的那一句。",
+      });
+      return;
+    }
+    const session = captureAuthSession();
+    const reqId = this._diaryLoadId = (this._diaryLoadId || 0) + 1;
+    try {
+      const res = await api.listDiaries({ limit: 5 });
+      if (this._disposed || reqId !== this._diaryLoadId || !isCurrentAuthSession(session)) return;
+      const snippets = engine.extractDiarySnippetsForPhrases(res, 5);
+      this.setData({
+        recentDiarySnippets: snippets,
+        diarySnippetsNotice: snippets.length ? "" : "近期还没有日记片段，先直接写下最近容易脱口而出的那一句气话即可。",
+      });
+    } catch (e) {
+      if (!this._disposed && reqId === this._diaryLoadId && isCurrentAuthSession(session)) {
+        this.setData({
+          recentDiarySnippets: [],
+          diarySnippetsNotice: "暂时未能读取近期日记，你可以直接手写容易脱口而出的气话。",
+        });
+      }
+    }
+  },
+
+  buildCustomPhraseSuggestions(scene, allPhrases, allSwaps) {
+    const pList = (Array.isArray(allPhrases) ? allPhrases : this.data.allPhrases || []).filter((i) => i && i.scene === scene).map((i) => engine.stripOuterQuotes(i.text));
+    const sList = (Array.isArray(allSwaps) ? allSwaps : this.data.allSwaps || []).filter((i) => i && i.scene === scene).map((i) => engine.stripOuterQuotes(i.better_phrase));
+    const merged = [...new Set([...sList, ...pList].filter(Boolean))].slice(0, 4);
+    return merged.length ? merged : ["我看你现在有点累，我们先一起开个头再歇五分钟好吗？", "我刚才太急了，先停三秒，我们慢慢把这件事说清楚。"];
+  },
+
+  refreshPhraseDeckState(resetIndex = true) {
+    if (this._disposed) return;
+    const customSwaps = pf.loadCustomSwapCards();
+    const tonight = pf.loadTonightPhrases();
+    const filterScenes = ["全部", ...(customSwaps.length ? ["我写的"] : []), ...(this.data.phraseScenes || [])];
+    const activeScene = filterScenes.includes(this.data.activePhraseScene) ? this.data.activePhraseScene : "全部";
+    const deck = engine.buildPhraseDeck({
+      allSwaps: this.data.allSwaps,
+      customSwaps,
+      scene: activeScene,
+      savedOnly: this.data.phrasesSavedOnly,
+      tonightPhrases: tonight,
+    });
+    const nextIdx = resetIndex || this.data.swapIndex >= deck.length ? 0 : this.data.swapIndex;
+    const current = deck[nextIdx] || null;
+    const savedSet = new Set(tonight.map(engine.stripOuterQuotes));
+    const suggestions = this.buildCustomPhraseSuggestions(this.data.customPhraseScene);
+    this.setData({
+      phraseFilterScenes: filterScenes,
+      activePhraseScene: activeScene,
+      customSwapCards: customSwaps,
+      tonightPhrases: tonight,
+      sceneSwaps: deck,
+      swapIndex: nextIdx,
+      swapIndexDisplay: String(Math.max(1, nextIdx + 1)).padStart(2, "0"),
+      swapTotalDisplay: String(Math.max(1, deck.length)).padStart(2, "0"),
+      currentSwap: current,
+      swapFlipped: resetIndex ? false : this.data.swapFlipped,
+      currentSwapSaved: Boolean(current && savedSet.has(current.better_phrase)),
+      sceneReplyGuides: engine.collectSceneReplyGuides(this.data.phraseScenesMeta, activeScene),
+      customPhraseSuggestions: suggestions,
+    });
+  },
+
+  selectPhraseScene(e) {
+    const scene = String(e.currentTarget.dataset.scene || "全部");
+    this.cleanupTimersAndAudio();
+    this.setData({ activePhraseScene: scene }, () => this.refreshPhraseDeckState(true));
+  },
+  togglePhrasesSavedOnly() {
+    this.cleanupTimersAndAudio();
+    this.setData({ phrasesSavedOnly: !this.data.phrasesSavedOnly }, () => this.refreshPhraseDeckState(true));
+  },
+  toggleSwapFlip() {
+    if (this.data.swapFlipping || this._disposed) return;
+    if (this.swapSpeaker) this.swapSpeaker.stop((s) => { if (!this._disposed) this.setData({ swapSpeaking: s.speaking, swapSubtitle: s.subtitle }); });
+    vibrateLight();
+    const target = !this.data.swapFlipped;
+    this.setData({ swapFlipping: true });
+    this.swapFlipTimer = setTimeout(() => {
+      if (this._disposed) { this.swapFlipTimer = null; return; }
+      this.setData({ swapFlipped: target }, () => {
+        this.swapFlipTimer = setTimeout(() => {
+          this.swapFlipTimer = null;
+          if (!this._disposed) this.setData({ swapFlipping: false });
+        }, 30);
+      });
+    }, 150);
+  },
+  prevSwap() {
+    const list = this.data.sceneSwaps || [];
+    if (list.length <= 1) return;
+    const nextIdx = (this.data.swapIndex - 1 + list.length) % list.length;
+    this.jumpSwapIndex(nextIdx);
+  },
+  nextSwap() {
+    const list = this.data.sceneSwaps || [];
+    if (list.length <= 1) return;
+    const nextIdx = (this.data.swapIndex + 1) % list.length;
+    this.jumpSwapIndex(nextIdx);
+  },
+  jumpSwapIndex(idx) {
+    if (this.swapSpeaker) this.swapSpeaker.stop((s) => { if (!this._disposed) this.setData({ swapSpeaking: s.speaking, swapSubtitle: s.subtitle }); });
+    const swap = (this.data.sceneSwaps || [])[idx] || null;
+    const savedSet = new Set((this.data.tonightPhrases || []).map(engine.stripOuterQuotes));
+    this.setData({
+      swapIndex: idx,
+      swapIndexDisplay: String(idx + 1).padStart(2, "0"),
+      currentSwap: swap,
+      swapFlipped: false,
+      swapFlipping: false,
+      currentSwapSaved: Boolean(swap && savedSet.has(swap.better_phrase)),
+    });
+  },
+  toggleSwapReadAlong() {
+    const swap = this.data.currentSwap;
+    if (!swap || !swap.better_phrase || this._disposed) return;
+    if (!this.swapSpeaker) this.swapSpeaker = createGentleSpeaker();
+    if (this.data.swapSpeaking) {
+      this.swapSpeaker.stop((s) => { if (!this._disposed) this.setData({ swapSpeaking: s.speaking, swapSubtitle: s.subtitle }); });
+      return;
+    }
+    if (!this.data.swapFlipped) this.setData({ swapFlipped: true });
+    const audioUrl = swap.audio_url && typeof api.buildMediaUrl === "function" ? api.buildMediaUrl(swap.audio_url) : (swap.audio_url || "");
+    this.swapSpeaker.play({
+      audioUrl,
+      text: `先停三秒，放轻语气试着这样说。${swap.better_phrase}`,
+      onStateChange: (s) => { if (!this._disposed) this.setData({ swapSpeaking: Boolean(s.speaking), swapSubtitle: s.subtitle || "" }); },
+    });
+  },
+  saveCurrentSwapTonight() {
+    const swap = this.data.currentSwap;
+    if (!swap || !swap.better_phrase) return;
+    vibrateLight();
+    const next = pf.saveTonightPhrase(swap.better_phrase);
+    this.setData({
+      tonightPhrases: next,
+      currentSwapSaved: true,
+      phraseFollowupItems: engine.buildPhraseFollowupItems(next, pf.loadCustomSwapCards(), pf.loadEffectivePhrases()),
+    });
+    this.scheduleCloudSync();
+    toastNone("已收藏为今晚想试的一句");
+  },
+  deleteCurrentCustomSwap() {
+    const swap = this.data.currentSwap;
+    if (!swap || !swap.isCustom) return;
+    pf.removeCustomSwapCard(swap.id);
+    this.refreshAllDerivedCollections();
+    this.scheduleCloudSync();
+    toastNone("已删除这张自建翻卡");
+  },
+  applyDiarySnippetToPhrase(e) {
+    const text = String(e.currentTarget.dataset.text || "").trim();
+    const scene = String(e.currentTarget.dataset.scene || "").trim();
+    const patch = { customRawPhrase: text };
+    if (scene && (this.data.phraseScenes || []).includes(scene)) {
+      patch.customPhraseScene = scene;
+      patch.customPhraseSuggestions = this.buildCustomPhraseSuggestions(scene);
+    }
+    this.setData(patch);
+    toastNone("已带入这条日记原话");
+  },
+  selectCustomPhraseScene(e) {
+    const scene = String(e.currentTarget.dataset.scene || "");
+    if (!scene) return;
+    this.setData({ customPhraseScene: scene, customPhraseSuggestions: this.buildCustomPhraseSuggestions(scene) });
+  },
+  onCustomRawPhraseInput(e) { this.setData({ customRawPhrase: e.detail.value }); },
+  pickCustomBetterSuggestion(e) { this.setData({ customBetterPhrase: String(e.currentTarget.dataset.text || "") }); },
+  onCustomBetterPhraseInput(e) { this.setData({ customBetterPhrase: e.detail.value }); },
+  markPhraseEffective(e) {
+    const ds = e.currentTarget.dataset || {};
+    const text = engine.stripOuterQuotes(ds.text || "");
+    if (!text) return;
+    vibrateLight();
+    pf.saveEffectivePhrase({ scene: ds.scene || "亲子沟通", text, raw_phrase: ds.raw || "", source: "phrases_l3_followup" });
+    this.recordMastery("phrases", "l3");
+    this.refreshAllDerivedCollections();
+    this.scheduleCloudSync();
+    toastNone("已记入我家实测管用库");
+  },
+  tweakPhraseInL2(e) {
+    const ds = e.currentTarget.dataset || {};
+    const scene = (this.data.phraseScenes || []).includes(ds.scene) ? ds.scene : (this.data.phraseScenes[0] || "作业拖延");
+    const patch = {
+      activeTier: "l2",
+      customPhraseScene: scene,
+      customRawPhrase: ds.raw || this.data.customRawPhrase,
+      customBetterPhrase: ds.text || "",
+      customPhraseSuggestions: this.buildCustomPhraseSuggestions(scene),
+    };
+    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    this.setData(patch);
+  },
+
+  /* ---------- 统一提交、风控分诊与即时反馈 ---------- */
+  dismissQualityPrompt() { this.setData({ instantFeedbackMode: "" }); },
+  submitForceWorkshop() { this.submitCurrentWorkshop(true); },
+
+  buildSubmissionSpec() {
+    const d = this.data;
+    const w = d.activeWorkshop;
+    const t = d.activeTier;
+    const stageScene = `养育完美主义（${(d.activeStageProfile && d.activeStageProfile.label) || "通用养育"}）`;
+
+    if (w === "referee" && t === "l2") {
+      const reply = engine.buildCftProtectiveResponse({ worry: d.cftWorryText, thanks: d.cftThankText, decision: d.cftDecisionText });
+      if (!reply) return { error: "请先完成至少一步保护初衷拆解" };
+      return {
+        kind: "pp_referee",
+        text: reply,
+        hasUserFreeText: true,
+        scene: stageScene,
+        intensity: d.refereeVolume,
+        thought: d.refereeThought,
+        behavior: d.cftDecisionText || reply,
+        saveLocal: () => {
+          pf.saveRefereeRewrite({ quote: d.refereeThought, volume: d.refereeVolume, reply, note: `保护初衷：${d.cftWorryText}` });
+          pf.appendPracticeLog({ kind: "referee", title: "听懂裁判保护初衷", body: reply, thought: d.refereeThought });
+          this.setData({ refereeKindReply: reply, userEditedRefereeReply: true });
+          return true;
+        },
+      };
+    }
+
+    if (w === "pie" && t === "l2") {
+      const anchor = engine.buildPieMicroBudgetAnchor({ role: d.pieBudgetRole, activity: d.pieBudgetActivity, dayLabel: d.pieBudgetDay });
+      if (!anchor) return { error: "请先填写一件 15 分钟非育儿小事" };
+      const text = `${anchor.trigger}：${anchor.action}`;
+      return {
+        kind: "pp_pie",
+        text,
+        hasUserFreeText: true,
+        scene: stageScene,
+        intensity: 4,
+        thought: anchor.trigger,
+        behavior: anchor.action,
+        saveLocal: () => {
+          if (d.pieBudgetSyncAnchor) pf.saveIfThenAnchor(anchor);
+          pf.appendPracticeLog({ kind: "pie", title: `15 分钟微预算（${anchor.role}）`, body: text });
+          return true;
+        },
+      };
+    }
+
+    if (w === "up" && t === "l2") {
+      const anchor = engine.buildBodyBrakeAnchor({ signal: d.brakeSignalText, action: d.brakeActionText, planB: d.brakePlanBText });
+      if (!anchor) return { error: "请先填写最早冒头的身体前兆和 10 秒停顿动作" };
+      const text = `当${anchor.trigger}时，立刻${anchor.action}`;
+      return {
+        kind: "pp_up",
+        text,
+        hasUserFreeText: true,
+        scene: stageScene,
+        intensity: d.upTemp,
+        thought: anchor.trigger,
+        behavior: anchor.action,
+        saveLocal: () => {
+          pf.saveIfThenAnchor(anchor);
+          pf.appendPracticeLog({ kind: "cooldown", title: "早 10 秒身体刹车信号卡", body: text });
+          return true;
+        },
+      };
+    }
+
+    if (w === "phrases") {
+      if (t === "l2") {
+        const raw = engine.stripOuterQuotes(d.customRawPhrase);
+        const better = engine.stripOuterQuotes(d.customBetterPhrase);
+        if (!raw || !better) return { error: "请先写下容易脱口而出的气话和想换成的说法" };
+        const scene = d.customPhraseScene || (d.phraseScenes && d.phraseScenes[0]) || "作业拖延";
+        return {
+          kind: "pp_phrases",
+          text: `少说：${raw}；换说：${better}`,
+          hasUserFreeText: true,
+          scene,
+          intensity: 5,
+          thought: raw,
+          behavior: better,
+          saveLocal: () => {
+            pf.saveCustomSwapCard({ scene, raw_phrase: raw, better_phrase: better });
+            pf.appendPracticeLog({ kind: "phrases", title: `自建气话翻卡（${scene}）`, body: `换说：${better}`, thought: raw });
+            this.setData({ customRawPhrase: "", customBetterPhrase: "", activePhraseScene: "我写的" });
+            return true;
+          },
+        };
+      }
+      const swap = d.currentSwap;
+      if (!swap) return { error: "请先选择一张翻卡" };
+      return {
+        kind: "pp_phrases",
+        text: `在${swap.scene}场景练习气话换法：${swap.better_phrase}`,
+        hasUserFreeText: false,
+        scene: swap.scene || stageScene,
+        intensity: 4,
+        thought: swap.raw_phrase,
+        behavior: swap.better_phrase,
+        saveLocal: () => {
+          pf.appendPracticeLog({ kind: "phrases", title: `气话换法翻卡（${swap.scene}）`, body: `换说：${swap.better_phrase}`, thought: swap.raw_phrase });
+          return true;
+        },
+      };
+    }
+
+    // 默认入门层复用既有 perfectionismWorkshops 提交规范（referee / pie / experiment / up）
+    const spec = ws.buildWorkshopSubmissionSpec(d);
+    if (!spec) return { error: "请先填写一件安全低后果小事" };
+    const { effects } = spec;
+    return {
+      kind: `pp_${spec.workshop}`,
+      text: spec.text,
+      hasUserFreeText: spec.hasUserFreeText,
+      scene: spec.scene,
+      intensity: spec.intensity,
+      thought: spec.thought,
+      behavior: spec.behavior,
+      saveLocal: () => {
+        if (spec.workshop === "referee") {
+          pf.saveLatestThought(effects.latestThought);
+          pf.saveRefereeRewrite(effects.refereeRewrite);
+          pf.appendPracticeLog(effects.practiceLog);
+          return true;
+        }
+        if (spec.workshop === "pie") {
+          pf.savePieSnapshot(effects.pieSnapshot);
+          pf.appendPracticeLog(effects.practiceLog);
+          return true;
+        }
+        if (spec.workshop === "experiment") {
+          const record = effects.editingExperimentLogId
+            ? pf.saveExperimentLogActual(effects.editingExperimentLogId, effects.experimentEntry)
+            : pf.appendPracticeLog(effects.experimentEntry);
+          if (!record) { toastNone("这条记录已不在近期记录中，请重新选择"); return false; }
+          this.setData({ editingExperimentLogId: "" });
+          return true;
+        }
+        pf.saveCoolDownNote(effects.coolDownNote);
+        pf.appendPracticeLog(effects.practiceLog);
+        return true;
+      },
+    };
+  },
+
+  async submitCurrentWorkshop(forceArg) {
+    const force = forceArg === true;
+    if (this.data.submittingFeedback || this._disposed || this.data.pendingReviewBlocked) return;
+    const workshop = this.data.activeWorkshop;
+    const tier = this.data.activeTier;
+    const session = captureAuthSession();
+    const reqId = this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+
+    const spec = this.buildSubmissionSpec();
+    if (!spec || spec.error) {
+      toastNone((spec && spec.error) || "请先补充当前内容再保存");
+      return;
+    }
+
+    this.setData({ submittingFeedback: true });
+    try {
+      const review = await requestWritingFeedback(api, {
+        kind: spec.kind,
+        text: spec.text,
+        scene: spec.scene,
+        intensity: spec.intensity,
+        thought: spec.thought,
+        behavior: spec.behavior,
+      });
+      if (this._disposed || reqId !== this._feedbackReqId || this.data.activeWorkshop !== workshop || !isCurrentAuthSession(session)) return;
+      if (review.crisisIntercept && review.safetyGuidance) {
+        this.setData({
+          instantFeedbackMode: "crisis",
+          crisisGuidance: review.safetyGuidance,
+          feedbackBoundaryNote: "安全放在第一位，请优先联系身边可信赖的成年人或直接拨打下方官方求助热线。",
+        });
+        return;
+      }
+      if (!force && spec.hasUserFreeText && review.qualityCheck && review.qualityCheck.needsDetail) {
+        this.setData({ instantFeedbackMode: "quality", qualityCheck: review.qualityCheck });
+        return;
+      }
+      if (spec.saveLocal() === false) return;
+      this.recordMastery(workshop, tier);
+      this.refreshAllDerivedCollections();
+      this.scheduleCloudSync();
+      this.setData({
+        instantFeedbackMode: "feedback",
+        instantFeedback: review.feedback,
+        feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不替代专业心理评估或医疗服务。",
+      });
+      toastNone("已记下这次练习");
+    } catch (err) {
+      if (!this._disposed && reqId === this._feedbackReqId && this.data.activeWorkshop === workshop) {
+        toastNone((err && err.message) || "回应暂时未能生成，请稍后再试");
+      }
+    } finally {
+      if (!this._disposed && reqId === this._feedbackReqId) this.setData({ submittingFeedback: false });
+    }
+  },
+});

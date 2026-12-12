@@ -1306,6 +1306,29 @@
       "draft_required": false
     },
     {
+      "platform": "miniprogram",
+      "path": "subpackages/workshops/pages/workshop-hub/index",
+      "title": "workshop-hub",
+      "workspace": "档案",
+      "goal": "完成workshop-hub的单一主要任务",
+      "primary_action": "查看或继续",
+      "data_source": "api_or_local_state",
+      "states": [
+        "loading",
+        "empty",
+        "error",
+        "retry",
+        "success",
+        "permission_denied"
+      ],
+      "roles": [
+        "parent"
+      ],
+      "sensitivity": "low",
+      "owner": "participant_experience",
+      "draft_required": false
+    },
+    {
       "platform": "web",
       "path": "/",
       "title": "项目首页",

@@ -27,7 +27,7 @@ const FLAGSHIP_SPECIALTY = {
   duration: "共 4 周节奏，每次 3–10 分钟",
   topicUrl: "/pages/hot-topics/index?tab=topic&mode=standalone",
   selfCheckUrl: "/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check",
-  workshopUrl: "/pages/training-card/index?mode=perfectionism",
+  workshopUrl: "/subpackages/workshops/pages/workshop-hub/index",
   url: "/pages/hot-topics/index?tab=topic&mode=standalone",
   requiresClinicalGate: true,
 };

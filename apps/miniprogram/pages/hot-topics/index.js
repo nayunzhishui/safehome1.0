@@ -1377,7 +1377,7 @@ Page({
   },
 
   openPerfectionismWorkshop() {
-    navigateSafe("/pages/training-card/index?mode=perfectionism");
+    navigateSafe("/subpackages/workshops/pages/workshop-hub/index");
   },
 
   openBedtimeClosure() {
