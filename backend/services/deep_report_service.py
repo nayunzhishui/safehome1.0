@@ -34,6 +34,7 @@ from database import (
 )
 from services.progress_summary_service import assessments_comparable
 from services.field_crypto_service import decrypt_diary_fields
+from services.research_text_export_service import mask_identifiers
 from services.risk_review_service import has_high_risk_review
 
 
@@ -960,7 +961,9 @@ def _top_cooling_cards(checkins: list[dict], cards: dict[str, dict], *, limit: i
     return ranked[:limit]
 
 
-def _worksheet_compare(results: list[dict]) -> dict:
+def _worksheet_compare(results: list[dict]) -> tuple[dict, list[dict]]:
+    """只判定一次可比性；原报告仍展示第一组，工坊按量表分别展示全部可比组。"""
+    comparisons: list[dict] = []
     by_worksheet: dict[str, list[dict]] = {}
     for item in results:
         by_worksheet.setdefault(str(item.get("worksheet_id")), []).append(item)
@@ -982,7 +985,7 @@ def _worksheet_compare(results: list[dict]) -> dict:
             continue
         if earliest.get("total_score") is None or latest.get("total_score") is None:
             continue
-        return {
+        comparisons.append({
             "available": True,
             "worksheet_id": worksheet_id,
             "worksheet_title": latest.get("worksheet_title") or worksheet_id,
@@ -992,13 +995,12 @@ def _worksheet_compare(results: list[dict]) -> dict:
             "earliest_at": earliest.get("created_at"),
             "latest_at": latest.get("created_at"),
             "days_apart": days_apart,
-        }
-    if incomparable_seen:
-        return {
-            "available": False,
-            "reason": "同一份问卷的版本或量尺不同，本次不比较分数变化。",
-        }
-    return {"available": False, "reason": "同一份问卷还没有间隔 14 天的两次填写"}
+        })
+    if comparisons:
+        return comparisons[0], comparisons
+    reason = ("同一份问卷的版本或量尺不同，本次不比较分数变化。" if incomparable_seen
+              else "同一份问卷还没有间隔 14 天的两次填写")
+    return {"available": False, "reason": reason}, []
 
 
 def _vs_previous(current_levels: list[int], previous_levels: list[int], *, window_days: int = WINDOW_DAYS) -> dict:
@@ -1754,11 +1756,156 @@ def _build_self_check_diff(state: dict, conn=None) -> dict:
     }
 
 
+def _workshop_excerpt(value, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    masked, _ = mask_identifiers(value)
+    return " ".join(masked.split())[:limit]
+
+
+def _workshop_entries(state: dict, key: str) -> list[dict]:
+    """兼容旧版纯文本记录与两种保存时间拼写；不从自由文本推断复盘结果。"""
+    raw = state.get(key)
+    entries = []
+    for item in raw if isinstance(raw, list) else ():
+        if isinstance(item, str) and item.strip():
+            item = {"text": item}
+        if not isinstance(item, dict) or not item:
+            continue
+        saved = item.get("saved_at") or item.get("savedAt") or item.get("created_at") or item.get("date")
+        entries.append({**item, "saved_at": _workshop_excerpt(saved, 40)})
+    return _chronological_order(entries)
+
+
+def _marked(item: dict, *keys: str) -> bool:
+    return any(item.get(key) is True for key in keys)
+
+
+def _has_nonempty_list(item: dict, *keys: str) -> bool:
+    for key in keys:
+        val = item.get(key)
+        if isinstance(val, list) and any(str(v or "").strip() for v in val):
+            return True
+    return False
+
+
+def _has_nonempty_str(item: dict, *keys: str) -> bool:
+    return any(isinstance(item.get(key), str) and item.get(key).strip() for key in keys)
+
+
+def _build_prevention_summary(state: dict) -> dict:
+    entries = _workshop_entries(state, "prevention_notes")
+    comparisons = [e for e in entries if e.get("kind") in ("comparison", "compare")]
+    handoffs = [e for e in entries if e.get("kind") == "handoff"]
+    drops = []
+    for entry in comparisons:
+        before = _first_numeric(entry, ("before", "before_temp", "beforeTemp"))
+        after = _first_numeric(entry, ("after", "after_temp", "afterTemp"))
+        if before is not None and after is not None:
+            drops.append(before - after)
+    worked_statuses = {"worked", "held_line", "rested_ten_min"}
+    return {
+        "available": bool(entries),
+        "total_count": len(entries),
+        "comparison_count": len(comparisons),
+        "comparison_avg_drop": round(sum(drops) / len(drops), 1) if drops else None,
+        "handoff_count": len(handoffs),
+        "handoff_worked_count": sum(
+            _marked(e, "worked", "handoff_worked", "handoffWorked", "bottom_line_kept", "bottomLineKept",
+                    "rested_more", "restedMore")
+            or (e.get("review_status") in worked_statuses)
+            or (e.get("reviewStatus") in worked_statuses)
+            for e in handoffs
+        ),
+        "latest_saved_at": entries[-1]["saved_at"] if entries else "",
+    }
+
+
+def _build_repair_summary(state: dict) -> dict:
+    entries = _workshop_entries(state, "repair_records")
+    latest = entries[-1] if entries else {}
+    sentence = (
+        latest.get("sentence")
+        or latest.get("repair_sentence")
+        or latest.get("repairSentence")
+        or latest.get("full_phrase")
+        or latest.get("fullPhrase")
+        or latest.get("step1_ack")
+        or latest.get("step1Ack")
+        or latest.get("kind_reply")
+        or latest.get("text")
+    )
+    return {
+        "available": bool(entries),
+        "total_count": len(entries),
+        "warmth_count": sum(
+            _marked(e, "warmth", "warmed", "no_self_blame", "noSelfBlame", "stopped_blame", "stoppedBlame")
+            or _has_nonempty_list(e, "warmth_tags", "warmthTags")
+            or _has_nonempty_str(e, "warmth_note", "warmthNote")
+            for e in entries
+        ),
+        "latest_sentence": _workshop_excerpt(sentence, 60),
+        "latest_saved_at": latest.get("saved_at", ""),
+    }
+
+
+def _build_bedtime_summary(state: dict) -> dict:
+    entries = _workshop_entries(state, "bedtime_closures")
+    steady = []
+    for entry in reversed(entries):
+        excerpt = _workshop_excerpt(entry.get("steady_thing") or entry.get("steadyThing"), 60)
+        if excerpt:
+            steady.append(excerpt)
+            if len(steady) == 3:
+                break
+    return {
+        "available": bool(entries),
+        "total_count": len(entries),
+        "drawer_put_count": sum(_marked(e, "drawer_put", "drawerPut") for e in entries),
+        "morning_checked_count": sum(
+            _marked(e, "morning_checked", "morningChecked")
+            or _has_nonempty_str(e, "morning_status", "morningStatus")
+            for e in entries
+        ),
+        "recent_steady_things": steady,
+    }
+
+
+def _build_rule_summary(state: dict) -> dict:
+    entries = _workshop_entries(state, "rule_rewrites")
+    guides = [e for e in entries if e.get("kind") == "guide"]
+    latest = guides[-1] if guides else {}
+    return {
+        "available": bool(entries),
+        "total_count": len(entries),
+        "guide_count": len(guides),
+        "error_layer_count": sum(e.get("kind") in ("error", "error_layer") for e in entries),
+        "latest_guide": _workshop_excerpt(latest.get("flexible_guide") or latest.get("flexibleGuide") or latest.get("guide"), 80),
+    }
+
+
+def _assessment_longitudinal_diff(comparisons: list[dict]) -> dict:
+    scales = []
+    for pair in comparisons:
+        delta = pair["score_delta"]
+        scales.append({
+            "worksheet_id": pair["worksheet_id"],
+            "scale_title": pair["worksheet_title"],
+            "latest_score": pair["latest_score"],
+            "previous_score": pair["earliest_score"],
+            "delta": delta,
+            "days_apart": pair["days_apart"],
+            "direction_label": "分数上升" if delta > 0 else "分数下降" if delta < 0 else "分数持平",
+        })
+    return {"available": bool(scales), "comparable_count": len(scales), "scales": scales}
+
+
 def _build_workshop_reflection_summary(
     perfectionism_state: dict,
     checkins: list[dict],
     cards: dict[str, dict],
     *,
+    comparisons: list[dict] | None = None,
     conn=None,
 ) -> dict:
     state = perfectionism_state if isinstance(perfectionism_state, dict) else {}
@@ -1768,6 +1915,11 @@ def _build_workshop_reflection_summary(
         "referee_volume_trend": _build_referee_volume_trend(state),
         "self_check_diff": _build_self_check_diff(state, conn=conn),
         "top_effective_cards": _top_cooling_cards(checkins, cards, limit=3),
+        "prevention_summary": _build_prevention_summary(state),
+        "repair_summary": _build_repair_summary(state),
+        "bedtime_summary": _build_bedtime_summary(state),
+        "rule_summary": _build_rule_summary(state),
+        "assessment_longitudinal_diff": _assessment_longitudinal_diff(comparisons or []),
     }
 
 
@@ -1947,7 +2099,7 @@ def _load_window_bundle(
         elif previous_start <= d <= previous_end:
             previous_checkins.append(item)
 
-    assessments = _load_assessments(user_id, conn=conn)
+    worksheet_compare, comparisons = _worksheet_compare(_load_assessments(user_id, conn=conn))
     cards = _cards(conn=conn)
     routing = get_routing_model(conn=conn)
     perfectionism_state = _load_perfectionism_state(conn, user_id)
@@ -1990,7 +2142,8 @@ def _load_window_bundle(
         "effective_records": effective_records,
         "previous_effective_records": previous_effective_records,
         "checkins": checkins,
-        "assessments": assessments,
+        "worksheet_compare": worksheet_compare,
+        "worksheet_comparisons": comparisons,
         "cards": cards,
         "routing": routing,
         "perfectionism_state": perfectionism_state,
@@ -2007,7 +2160,6 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
     previous_records = bundle.get("previous_effective_records") or bundle["previous_diaries"]
     diaries = bundle["diaries"]
     checkins = bundle["checkins"]
-    assessments = bundle["assessments"]
     cards = bundle["cards"]
     diaries_by_id = {item["id"]: item for item in diaries if item.get("id")}
 
@@ -2025,7 +2177,7 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
         sections_available.append("scene_words")
     if _scene_cards(checkins, diaries_by_id, cards)["available"]:
         sections_available.append("scene_cards")
-    if _worksheet_compare(assessments)["available"]:
+    if bundle["worksheet_compare"]["available"]:
         sections_available.append("worksheet_compare")
     if record_count >= INITIAL_PREVIEW_THRESHOLD and len(previous_records) >= SECTION_THRESHOLDS["vs_previous"]["min_records_previous_window"]:
         sections_available.append("vs_previous")
@@ -2106,7 +2258,6 @@ def _snapshot_from_bundle(bundle: dict, *, conn=None) -> dict:
     effective_records = bundle["effective_records"]
     previous_effective_records = bundle.get("previous_effective_records") or []
     checkins = bundle["checkins"]
-    assessments = bundle["assessments"]
     cards = bundle["cards"]
     routing = bundle.get("routing") or get_routing_model(conn=conn)
     perfectionism_state = bundle.get("perfectionism_state") or {}
@@ -2130,7 +2281,7 @@ def _snapshot_from_bundle(bundle: dict, *, conn=None) -> dict:
     sections["scene_time"] = _scene_time(effective_records)
     sections["scene_words"] = _scene_words(effective_records)
     sections["scene_cards"] = scene_cards
-    sections["worksheet_compare"] = _worksheet_compare(assessments)
+    sections["worksheet_compare"] = bundle["worksheet_compare"]
     sections["vs_previous"] = _vs_previous(current_levels, previous_levels, window_days=window_days)
     sections["own_words"] = _own_words(diaries)
 
@@ -2155,6 +2306,7 @@ def _snapshot_from_bundle(bundle: dict, *, conn=None) -> dict:
         perfectionism_state,
         checkins,
         cards,
+        comparisons=bundle["worksheet_comparisons"],
         conn=conn,
     )
     plan_seed = [item["card_id"] for item in scene_cards.get("items", [])[:2]]

@@ -192,6 +192,15 @@ def create_emotion_thermometer_record():
     if len(brief_text) > 200:
         return fail("brief_text_too_long", "简短备注不能超过 200 字", status=400)
 
+    scene_label = payload.get("scene_label")
+    if scene_label is not None and not isinstance(scene_label, str):
+        return fail("validation_error", "场景名称必须是文本。", status=400)
+    scene_label = (scene_label or "").strip()
+    if len(scene_label) > 40:
+        return fail("validation_error", "场景名称不能超过 40 字。", status=400)
+    if re.search(r"(?:CL|K)-\d+", scene_label, re.IGNORECASE):
+        return fail("validation_error", "请填写场景名称，不要使用编码。", status=400)
+
     created_at = str(payload.get("created_at") or now_iso())
     try:
         created_at = _local_datetime(created_at).astimezone(timezone.utc).isoformat()
@@ -206,6 +215,7 @@ def create_emotion_thermometer_record():
                 "arousal_level": arousal_level, "control_level": control_level,
                 "emotion_label": emotion_label, "brief_text": brief_text,
                 "scene_cluster": payload.get("scene_cluster"),
+                **({"scene_label": scene_label} if scene_label else {}),
                 "created_at": created_at if payload.get("created_at") else None,
             },
         ) if submission_id else None
@@ -230,9 +240,12 @@ def create_emotion_thermometer_record():
                     return fail("idempotency_state_conflict", "原提交结果不可用。", status=409)
                 return ok(reservation.response)
         risk_result = evaluate_and_persist(conn, user_id, {
-            "text": [emotion_label, brief_text], "temperature": level,
+            "text": [emotion_label, brief_text, scene_label], "temperature": level,
             "scene_cluster": payload.get("scene_cluster"),
         }, source_type="temperature")
+        # Hash and screen the complete note before clipping only the stored display text.
+        if scene_label and scene_label not in brief_text:
+            brief_text = (f"【{scene_label}】{brief_text}" if brief_text else scene_label)[:200]
         conn.execute(
             """
             INSERT INTO emotion_thermometer (
