@@ -54,7 +54,7 @@
       <view class="pp-action-card__divider" aria-hidden="true"></view>
       <view class="pp-action-card__actions">
         <button class="p3-btn p3-btn--primary" bindtap="startPerfectionismSelfCheck">开始 2 分钟九宫格自查</button>
-        <button class="p3-btn p3-btn--secondary pp-action-card__secondary" bindtap="openPerfectionismWorkshop">直接进入互动工坊</button>
+        <button class="p3-btn p3-btn--secondary pp-action-card__secondary" bindtap="openPerfectionismWorkshop">直接进入互动工坊（完整 10 套）</button>
         <button wx:if="{{canShowBedtimeEntry}}" class="p3-btn p3-btn--quiet pp-action-card__review-link" bindtap="openBedtimeClosure">睡前 90 秒合上今天 ›</button>
         <button class="p3-btn p3-btn--quiet pp-action-card__review-link" bindtap="openPerfectionismReview">查看这两周专题复盘 ›</button>
       </view>

@@ -28,24 +28,30 @@
     </view>
 
     <view class="wh-nav-block">
-      <scroll-view scroll-x enable-flex enhanced show-scrollbar="{{false}}" class="wh-tab-scroll" role="tablist" aria-label="切换五大核心工坊">
+      <view class="wh-cap-row" role="tablist" aria-label="按核心能力筛选 10 套工坊">
+        <button
+          wx:for="{{capabilityFilters}}"
+          wx:key="key"
+          class="wh-cap-pill {{activeCapability === item.key ? 'wh-cap-pill--active' : ''}}"
+          role="tab"
+          aria-selected="{{activeCapability === item.key}}"
+          data-capability="{{item.key}}"
+          bindtap="selectCapabilityFilter"
+        >{{item.label}}</button>
+      </view>
+
+      <scroll-view scroll-x enable-flex enhanced show-scrollbar="{{false}}" scroll-into-view="{{'ws-tab-' + activeWorkshop}}" scroll-with-animation class="wh-tab-scroll" role="tablist" aria-label="切换完整 10 套循证工坊">
         <view class="wh-tab-row">
           <button
-            wx:for="{{workshopCatalog}}"
+            wx:for="{{visibleWorkshops}}"
             wx:key="key"
+            id="ws-tab-{{item.key}}"
             class="wh-tab {{activeWorkshop === item.key ? 'wh-tab--active' : ''}}"
             role="tab"
             aria-selected="{{activeWorkshop === item.key}}"
             data-workshop="{{item.key}}"
             bindtap="switchWorkshop"
           >{{item.shortLabel}}</button>
-          <button
-            wx:for="{{bridgeWorkshops}}"
-            wx:key="key"
-            class="wh-tab wh-tab--bridge"
-            data-url="{{item.url}}"
-            bindtap="openBridgeWorkshop"
-          >{{item.shortLabel}} ›</button>
         </view>
       </scroll-view>
 
@@ -1034,6 +1040,9 @@
             </view>
           </view>
         </view>
+        <view wx:elif="{{activePhraseScene !== '全部' && activePhraseScene !== '我写的'}}" class="journal-wash-block journal-wash-block--celadon" role="note">
+          <text class="p3-meta">通用 3 秒接话提示：当前「{{activePhraseScene}}」场景暂无专属顶嘴接话条目，开口前先停 3 秒、压低音量并只谈眼前这一小步，也可切回「全部」参考其他场景接话。</text>
+        </view>
       </block>
 
       <block wx:elif="{{activeTier === 'l2'}}">
@@ -1132,9 +1141,12 @@
       </block>
     </block>
 
-    <!-- 唯一实心主按钮（高危熔断时及纯沉淀回看态隐藏） -->
+    <!-- 扩展工坊 6 到 10（规则松动 / 合上今天 / 断比较 / 放手分工 / 温和修复） -->
+    <include src="./extension.wxml" />
+
+    <!-- 唯一实心主按钮（高危熔断时、守卫锁定时及纯沉淀回看态隐藏） -->
     <view wx:if="{{instantFeedbackMode !== 'crisis' && showPrimarySubmit}}" class="wh-footer">
-      <text wx:if="{{activeWorkshop === 'up' && activeTier === 'l1' && groundingActive}}" class="p3-meta wh-footer__hint">此刻先照顾身体稳下来，也可以直接记下这次着陆降温</text>
+      <text wx:if="{{(activeWorkshop === 'up' && activeTier === 'l1' && groundingActive) || (activeWorkshop === 'compare' && activeTier === 'l1' && compareGroundingActive)}}" class="p3-meta wh-footer__hint">此刻先照顾身体稳下来，也可以直接记下这次着陆降温</text>
       <button class="p3-btn p3-btn--primary" loading="{{submittingFeedback}}" disabled="{{submittingFeedback}}" bindtap="submitCurrentWorkshop">{{submittingFeedback ? '正在保存...' : primarySubmitLabel}}</button>
     </view>
 

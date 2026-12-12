@@ -1,5 +1,5 @@
 // Author: Antigravity | Date: 2026-12-12 | Tool created by Antigravity
-// 独立工坊分包核心页：承载五大核心工坊（裁判 / 饼图 / 实验 / 降温 / 翻卡）三阶深度系列化（入门 / 深化 / 沉淀）。
+// 独立工坊分包核心页：承载完整 10 套循证互动工坊三阶深度系列化（入门 / 深化 / 沉淀）。
 
 const { createSafeHomeApi } = require("../../../../services/api");
 const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
@@ -8,7 +8,9 @@ const pf = require("../../../../utils/perfectionismFlow");
 const ws = require("../../../../utils/perfectionismWorkshops");
 const { requestWritingFeedback, createGentleSpeaker } = require("../../../../utils/companionGuides");
 const engine = require("../../utils/workshopSeriesEngine");
+const ext = require("../../utils/workshopExtensionEngine");
 const visuals = require("../../utils/workshopVisuals");
+const extHandlers = require("./extensionHandlers");
 
 const api = createSafeHomeApi();
 const PINNED_SOOTHE_KEY = "safehome:perfectionismPinnedSootheId";
@@ -63,6 +65,8 @@ function writePinnedSootheId(id) {
 }
 
 function computePrimarySubmitState(data) {
+  const extState = extHandlers.computeExtensionPrimarySubmitState(data);
+  if (extState) return extState;
   const w = data.activeWorkshop;
   const t = data.activeTier;
   if (t === "l3") return { showPrimarySubmit: false, primarySubmitLabel: "" };
@@ -283,6 +287,9 @@ Page({
     phraseFollowupItems: [],
     effectivePhrases: [],
 
+    // 扩展工坊（6 到 10 号）初始状态
+    ...extHandlers.createExtensionInitialData(initStage),
+
     // 提交与即时回应
     submittingFeedback: false,
     instantFeedbackMode: "",
@@ -292,11 +299,12 @@ Page({
     feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不替代专业心理评估或医疗服务。",
   },
 
-  breathTimer: null,
-  groundingTimer: null,
+  activeCountdownTimer: null,
+  activeCountdownKind: "",
   flipTimer: null,
   swapFlipTimer: null,
   cloudSyncTimer: null,
+  _cloudSyncPending: false,
   pieRectTimer: null,
   refereeSpeaker: null,
   swapSpeaker: null,
@@ -308,8 +316,13 @@ Page({
   pieCanvasCtx: null,
   pieCanvasSize: { width: visuals.PIE_CANVAS_SIZE, height: visuals.PIE_CANVAS_SIZE },
 
+  computePrimarySubmitPatch(nextData) {
+    return computePrimarySubmitState(nextData);
+  },
+
   onLoad(options = {}) {
     this._disposed = false;
+    this._cloudSyncPending = false;
     const gate = pf.canShowPendingClinicalContent();
     if (!gate.allowed) {
       this.setData({
@@ -324,15 +337,7 @@ Page({
 
     const editLogId = safeDecode(options.editLogId || "").trim();
     const rawWorkshop = editLogId ? "experiment" : safeDecode(options.workshop || "referee");
-    const route = engine.resolveHubWorkshopRoute(rawWorkshop);
-    if (route.mode === "bridge" && route.url) {
-      if (typeof wx !== "undefined" && typeof wx.redirectTo === "function") {
-        wx.redirectTo({ url: route.url, fail: () => navigateSafe(route.url) });
-      } else {
-        navigateSafe(route.url);
-      }
-      return;
-    }
+    const route = ext.resolveFullWorkshopRoute(rawWorkshop);
 
     this.refereeSpeaker = createGentleSpeaker();
     this.swapSpeaker = createGentleSpeaker();
@@ -340,11 +345,12 @@ Page({
 
     const workshop = route.workshop;
     const tier = editLogId ? "l1" : engine.normalizeTierKey(safeDecode(options.tier || "l1"));
-    const meta = engine.getWorkshopMeta(workshop);
+    const meta = ext.getFullWorkshopMeta(workshop);
     const stageProfile = pf.getChildStageProfile(options.stage ? pf.saveChildStage(options.stage).id : pf.loadChildStage());
     const savedThought = pf.loadLatestThought();
     const mastery = pf.loadWorkshopMastery();
     const ladder = engine.getExperimentLadderByStage(stageProfile.id, "mild");
+    const extStagePatch = extHandlers.buildExtensionStagePatch(this.data, stageProfile);
 
     const basePatch = {
       uiThemeClass: getUiThemeClass(),
@@ -353,12 +359,15 @@ Page({
       pendingPreviewBannerText: gate.previewBannerText || "",
       activeChildStage: stageProfile.id,
       activeStageProfile: stageProfile,
+      activeCapability: "all",
+      visibleWorkshops: ext.ALL_WORKSHOPS,
       activeWorkshop: workshop,
       activeTier: tier,
+      ruleSubMode: route.ruleSubMode || "guide",
       workshopTitle: meta.title,
       workshopDuration: meta.duration,
-      currentGuide: pf.WORKSHOP_GUIDES[meta.guideKey] || pf.WORKSHOP_GUIDES.referee,
-      workshopRelatedCards: ws.getWorkshopRelatedCards(workshop === "phrases" ? "rule" : workshop),
+      currentGuide: ext.getFullWorkshopGuide(workshop),
+      workshopRelatedCards: ext.getFullWorkshopRelatedCards(workshop),
       workshopMastery: mastery,
       currentMasterySummary: engine.formatMasterySummary(mastery, workshop),
       experimentOptions: stageProfile.microExperiments,
@@ -367,6 +376,7 @@ Page({
       expLadder: ladder,
       selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "",
       pinnedSootheId: readPinnedSootheId(),
+      ...extStagePatch,
     };
     Object.assign(basePatch, computePrimarySubmitState({ ...this.data, ...basePatch }));
 
@@ -389,14 +399,18 @@ Page({
     if (isLoggedIn()) this.syncFromCloud();
   },
 
-  onHide() { this.cleanupTimersAndAudio(); },
+  onHide() {
+    this.cleanupInteractionTimers();
+    this.flushCloudSyncNow();
+  },
 
   onUnload() {
     this._disposed = true;
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this._phraseLoadId = (this._phraseLoadId || 0) + 1;
     this._diaryLoadId = (this._diaryLoadId || 0) + 1;
-    this.cleanupTimersAndAudio();
+    this.cleanupInteractionTimers();
+    this.flushCloudSyncNow();
   },
 
   onPageScroll(event) {
@@ -407,13 +421,7 @@ Page({
     this.pieRectTimer = setTimeout(() => { this.pieRectTimer = null; this.refreshPieCanvasRect(); }, 100);
   },
 
-  cleanupTimersAndAudio() {
-    if (this.pieRectTimer) { clearTimeout(this.pieRectTimer); this.pieRectTimer = null; }
-    this.stopBreathTimer();
-    this.stopGroundingTimer();
-    if (this.cloudSyncTimer) { clearTimeout(this.cloudSyncTimer); this.cloudSyncTimer = null; }
-    if (this.flipTimer) { clearTimeout(this.flipTimer); this.flipTimer = null; }
-    if (this.swapFlipTimer) { clearTimeout(this.swapFlipTimer); this.swapFlipTimer = null; }
+  stopAllAudio() {
     if (this.refereeSpeaker) {
       if (this._disposed) this.refereeSpeaker.stop();
       else this.refereeSpeaker.stop((s) => { if (!this._disposed) this.setData({ refereeSpeaking: s.speaking, refereeSubtitle: s.subtitle }); });
@@ -426,6 +434,79 @@ Page({
       if (this._disposed) this.sootheSpeaker.stop();
       else this.sootheSpeaker.stop((s) => { if (!this._disposed) this.setData({ sootheSpeaking: s.speaking, sootheSubtitle: s.subtitle, sootheActiveText: "" }); });
     }
+  },
+
+  stopActiveCountdown() {
+    if (this.activeCountdownTimer) {
+      clearInterval(this.activeCountdownTimer);
+      this.activeCountdownTimer = null;
+    }
+    this.activeCountdownKind = "";
+    if (this._disposed) return;
+    const patch = {};
+    if (this.data.breathRunning) { patch.breathRunning = false; patch.breathPhaseKind = ""; }
+    if (this.data.groundingRunning) patch.groundingRunning = false;
+    if (this.data.compareGroundingRunning) patch.compareGroundingRunning = false;
+    if (this.data.compareBreathRunning) { patch.compareBreathRunning = false; patch.compareBreathPhaseKind = ""; }
+    if (this.data.repairGroundingRunning) patch.repairGroundingRunning = false;
+    if (Object.keys(patch).length) this.setData(patch);
+  },
+
+  startManagedCountdown(kind, onTick, initialPatch = null) {
+    this.stopActiveCountdown();
+    this.stopAllAudio();
+    if (!this._disposed && initialPatch && Object.keys(initialPatch).length) this.setData(initialPatch);
+    this.activeCountdownKind = kind;
+    this.activeCountdownTimer = setInterval(() => {
+      if (this._disposed) {
+        clearInterval(this.activeCountdownTimer);
+        this.activeCountdownTimer = null;
+        this.activeCountdownKind = "";
+        return;
+      }
+      if (typeof onTick === "function") onTick();
+    }, 1000);
+  },
+
+  cleanupInteractionTimers() {
+    if (this.pieRectTimer) { clearTimeout(this.pieRectTimer); this.pieRectTimer = null; }
+    this.stopActiveCountdown();
+    if (this.flipTimer) { clearTimeout(this.flipTimer); this.flipTimer = null; }
+    if (this.swapFlipTimer) { clearTimeout(this.swapFlipTimer); this.swapFlipTimer = null; }
+    this.stopAllAudio();
+    if (!this._disposed) {
+      const resetPatch = {};
+      if (this.data.swapFlipping) resetPatch.swapFlipping = false;
+      if (this.data.flipTransitioning) resetPatch.flipTransitioning = false;
+      if (this.data.submittingFeedback) resetPatch.submittingFeedback = false;
+      if (Object.keys(resetPatch).length) this.setData(resetPatch);
+    }
+  },
+
+  cleanupTimersAndAudio() {
+    this.cleanupInteractionTimers();
+  },
+
+  persistDirtyCloudSnapshotSync() {
+    if (this.data.pendingReviewBlocked) return;
+    try {
+      const payload = this.buildCurrentCloudPayload();
+      pf.pushPerfectionismCloudState(null, payload);
+    } catch (e) {}
+  },
+
+  flushCloudSyncNow() {
+    const hadTimer = Boolean(this.cloudSyncTimer);
+    if (this.cloudSyncTimer) {
+      clearTimeout(this.cloudSyncTimer);
+      this.cloudSyncTimer = null;
+    }
+    if (!hadTimer && !this._cloudSyncPending) return;
+    this._cloudSyncPending = false;
+    if (this.data.pendingReviewBlocked) return;
+    const payload = this.buildCurrentCloudPayload();
+    const targetApi = isLoggedIn() ? api : null;
+    pf.pushPerfectionismCloudState(targetApi, payload).catch(() => null);
   },
 
   refreshAllDerivedCollections() {
@@ -466,6 +547,7 @@ Page({
       customSwapCards: customSwaps,
       effectivePhrases: effective,
       phraseFollowupItems: engine.buildPhraseFollowupItems(tonight, customSwaps, effective),
+      ...extHandlers.buildExtensionDerivedPatch(this.data),
     }, () => {
       if (!this._disposed) this.refreshPhraseDeckState(false);
     });
@@ -485,6 +567,7 @@ Page({
       coolDownNotes,
       ruleRewrites: pf.loadRuleRewrites(),
       bedtimeClosures: pf.loadBedtimeClosures(),
+      preventionNotes: pf.loadPreventionNotes(),
       customSwaps: pf.loadCustomSwapCards(),
       tonightPhrases: pf.loadTonightPhrases(),
       workshopMastery: pf.loadWorkshopMastery(),
@@ -498,7 +581,7 @@ Page({
       actualDistress: d.actualDistress,
       coolingTemp: d.activeWorkshop === "up" || coolDownNotes.length ? d.upTemp : undefined,
       imperfectionList: logs.map((i) => ({ ...(i.kind === "experiment" ? i : {}), title: i.title || "", body: i.body || "", date: i.dateLabel || "" })),
-      repairRecords: d.selfKindText ? [{ kind_reply: d.selfKindText, temp: d.upTemp }] : [],
+      repairRecords: pf.loadRepairRecords(),
     });
   },
 
@@ -521,6 +604,10 @@ Page({
       if (Array.isArray(r.pie_snapshots) && r.pie_snapshots.length) pf.replacePieSnapshots([...pf.loadPieSnapshots(), ...r.pie_snapshots]);
       if (Array.isArray(r.referee_rewrites) && r.referee_rewrites.length) pf.replaceRefereeRewrites([...pf.loadRefereeRewrites(), ...r.referee_rewrites]);
       if (Array.isArray(r.cool_down_notes) && r.cool_down_notes.length) pf.replaceCoolDownNotes([...pf.loadCoolDownNotes(), ...r.cool_down_notes]);
+      if (Array.isArray(r.rule_rewrites) && r.rule_rewrites.length) pf.replaceRuleRewrites([...pf.loadRuleRewrites(), ...r.rule_rewrites]);
+      if (Array.isArray(r.bedtime_closures) && r.bedtime_closures.length) pf.replaceBedtimeClosures([...pf.loadBedtimeClosures(), ...r.bedtime_closures]);
+      if (Array.isArray(r.prevention_notes) && r.prevention_notes.length) pf.replacePreventionNotes([...pf.loadPreventionNotes(), ...r.prevention_notes]);
+      if (Array.isArray(r.repair_records) && r.repair_records.length) pf.replaceRepairRecords([...pf.loadRepairRecords(), ...r.repair_records]);
       if (Array.isArray(r.custom_swaps) && r.custom_swaps.length) pf.replaceCustomSwapCards([...pf.loadCustomSwapCards(), ...r.custom_swaps]);
       if (Array.isArray(r.tonight_phrases) && r.tonight_phrases.length) pf.replaceTonightPhrases([...pf.loadTonightPhrases(), ...r.tonight_phrases]);
       if (Array.isArray(r.if_then_anchors) && r.if_then_anchors.length) pf.replaceIfThenAnchors([...pf.loadIfThenAnchors(), ...r.if_then_anchors]);
@@ -548,9 +635,11 @@ Page({
 
   scheduleCloudSync() {
     if (this._disposed || this.data.pendingReviewBlocked) return;
+    this._cloudSyncPending = true;
     if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
     this.cloudSyncTimer = setTimeout(async () => {
       this.cloudSyncTimer = null;
+      this._cloudSyncPending = false;
       if (this._disposed) return;
       const session = captureAuthSession();
       const payload = this.buildCurrentCloudPayload();
@@ -607,6 +696,7 @@ Page({
       selectedExperimentId: profile.microExperiments[0].id,
       expLadder: ladder,
       selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "",
+      ...extHandlers.buildExtensionStagePatch(this.data, profile),
     };
     if (!this.data.userEditedRefereeThought) patch.refereeThought = profile.refereeThought;
     if (!this.data.userEditedFriendComfort) patch.friendComfortText = profile.friendComfort;
@@ -614,21 +704,28 @@ Page({
   },
 
   switchWorkshop(e) {
-    const nextW = engine.resolveHubWorkshopRoute(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.workshop).workshop;
+    const rawW = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.workshop;
+    const route = ext.resolveFullWorkshopRoute(rawW);
+    const nextW = route.workshop;
     if (nextW === this.data.activeWorkshop) return;
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
-    this.cleanupTimersAndAudio();
+    if (this._cloudSyncPending) this.persistDirtyCloudSnapshotSync();
+    this.cleanupInteractionTimers();
     if (this.data.activeWorkshop === "pie") { this.pieCanvasNode = null; this.pieCanvasCtx = null; this.pieCanvasRect = null; }
-    const meta = engine.getWorkshopMeta(nextW);
+    const meta = ext.getFullWorkshopMeta(nextW);
+    const inCurrentFilter = (this.data.visibleWorkshops || []).some((item) => item.key === nextW);
     const patch = {
       activeWorkshop: nextW,
+      ...(inCurrentFilter ? {} : { activeCapability: "all", visibleWorkshops: ext.ALL_WORKSHOPS }),
       workshopTitle: meta.title,
       workshopDuration: meta.duration,
-      currentGuide: pf.WORKSHOP_GUIDES[meta.guideKey] || pf.WORKSHOP_GUIDES.referee,
-      workshopRelatedCards: ws.getWorkshopRelatedCards(nextW === "phrases" ? "rule" : nextW),
+      currentGuide: ext.getFullWorkshopGuide(nextW),
+      workshopRelatedCards: ext.getFullWorkshopRelatedCards(nextW),
       currentMasterySummary: engine.formatMasterySummary(pf.loadWorkshopMastery(), nextW),
       guideStripExpanded: false,
       submittingFeedback: false,
+      swapFlipping: false,
+      flipTransitioning: false,
       instantFeedbackMode: "",
       qualityCheck: {},
       instantFeedback: {},
@@ -636,6 +733,7 @@ Page({
     Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
     this.setData(patch, () => {
       if (this._disposed) return;
+      this.refreshAllDerivedCollections();
       if (nextW === "pie" && this.data.activeTier === "l1") this.refreshPieView();
       if (nextW === "pie" && this.data.activeTier === "l2") this.syncPieBudgetCandidates();
       if (nextW === "phrases") { this.refreshPhraseDeckState(false); this.loadRecentDiarySnippets(); }
@@ -646,17 +744,26 @@ Page({
     const nextTier = engine.normalizeTierKey(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tier);
     if (nextTier === this.data.activeTier) return;
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
-    this.cleanupTimersAndAudio();
+    if (this._cloudSyncPending) this.persistDirtyCloudSnapshotSync();
+    this.cleanupInteractionTimers();
     if (this.data.activeWorkshop === "pie" && this.data.activeTier === "l1") {
       this.pieCanvasNode = null; this.pieCanvasCtx = null; this.pieCanvasRect = null;
     }
-    const patch = { activeTier: nextTier, instantFeedbackMode: "", qualityCheck: {}, instantFeedback: {} };
+    const patch = {
+      activeTier: nextTier,
+      submittingFeedback: false,
+      swapFlipping: false,
+      flipTransitioning: false,
+      instantFeedbackMode: "",
+      qualityCheck: {},
+      instantFeedback: {},
+    };
     Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
     this.setData(patch, () => {
       if (this._disposed) return;
       if (this.data.activeWorkshop === "pie" && nextTier === "l1") this.refreshPieView();
       if (this.data.activeWorkshop === "pie" && nextTier === "l2") this.syncPieBudgetCandidates();
-      if (nextTier === "l3") this.refreshAllDerivedCollections();
+      if (nextTier === "l2" || nextTier === "l3") this.refreshAllDerivedCollections();
       if (this.data.activeWorkshop === "phrases" && nextTier === "l2") this.loadRecentDiarySnippets();
     });
   },
@@ -686,6 +793,8 @@ Page({
       this.refereeSpeaker.stop((s) => { if (!this._disposed) this.setData({ refereeSpeaking: s.speaking, refereeSubtitle: s.subtitle }); });
       return;
     }
+    this.stopActiveCountdown();
+    this.stopAllAudio();
     const text = this.data.thoughtExternalized
       ? `听见屋角收音机在重复：${this.data.refereeThought}。现在把音量慢慢拧低。${this.data.refereeKindReply}`
       : `${this.data.refereeThought}。${this.data.refereeKindReply}`;
@@ -1119,27 +1228,24 @@ Page({
     this.setData(patch);
   },
   stopGroundingTimer() {
-    if (this.groundingTimer) { clearInterval(this.groundingTimer); this.groundingTimer = null; }
-    if (!this._disposed && this.data.groundingRunning) this.setData({ groundingRunning: false });
+    this.stopActiveCountdown();
   },
   toggleGroundingTimer() {
-    if (this.data.groundingRunning) { this.stopGroundingTimer(); return; }
-    this.setData({ groundingRunning: true, groundingLeft: this.data.groundingLeft <= 0 ? 60 : this.data.groundingLeft });
-    this.groundingTimer = setInterval(() => {
-      if (this._disposed) { clearInterval(this.groundingTimer); this.groundingTimer = null; return; }
+    if (this.data.groundingRunning) { this.stopActiveCountdown(); return; }
+    this.startManagedCountdown("grounding", () => {
       const next = this.data.groundingLeft - 1;
       if (next <= 0) {
-        this.stopGroundingTimer();
+        this.stopActiveCountdown();
         const patch = { groundingLeft: 0, groundingActive: false, groundingCompletedNotice: true };
         Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
         this.setData(patch);
         return;
       }
       this.setData({ groundingLeft: next });
-    }, 1000);
+    }, { groundingRunning: true, groundingLeft: this.data.groundingLeft <= 0 ? 60 : this.data.groundingLeft });
   },
   dismissGroundingPause() {
-    this.stopGroundingTimer();
+    this.stopActiveCountdown();
     const patch = { groundingActive: false, groundingCompletedNotice: true };
     Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
     this.setData(patch);
@@ -1152,19 +1258,16 @@ Page({
     this.setData({ selectedBodyParts: next, selectedBodyMap: buildSelectedMap(next) });
   },
   stopBreathTimer() {
-    if (this.breathTimer) { clearInterval(this.breathTimer); this.breathTimer = null; }
-    if (!this._disposed && this.data.breathRunning) this.setData({ breathRunning: false, breathPhaseKind: "" });
+    this.stopActiveCountdown();
   },
   toggleBreathCountdown() {
-    if (this.data.breathRunning) { this.stopBreathTimer(); return; }
-    this.setData({ breathRunning: true, breathLeft: this.data.breathLeft <= 0 ? 30 : this.data.breathLeft, breathPhaseKind: "inhale", breathPhaseText: "慢慢吸气（4 秒）" });
-    this.breathTimer = setInterval(() => {
-      if (this._disposed) { clearInterval(this.breathTimer); this.breathTimer = null; return; }
+    if (this.data.breathRunning) { this.stopActiveCountdown(); return; }
+    this.startManagedCountdown("breath", () => {
       const next = this.data.breathLeft - 1;
-      if (next <= 0) { this.stopBreathTimer(); this.setData({ breathLeft: 0, breathPhaseKind: "", breathPhaseText: "已完成 30 秒呼吸" }); return; }
+      if (next <= 0) { this.stopActiveCountdown(); this.setData({ breathLeft: 0, breathPhaseKind: "", breathPhaseText: "已完成 30 秒呼吸" }); return; }
       const inhale = (30 - next) % 10 < 4;
       this.setData({ breathLeft: next, breathPhaseKind: inhale ? "inhale" : "exhale", breathPhaseText: inhale ? "慢慢吸气（4 秒）" : "拉长呼气（6 秒）" });
-    }, 1000);
+    }, { breathRunning: true, breathLeft: this.data.breathLeft <= 0 ? 30 : this.data.breathLeft, breathPhaseKind: "inhale", breathPhaseText: "慢慢吸气（4 秒）" });
   },
   pickFriendComfortPreset(e) { this.setData({ friendComfortText: String(e.currentTarget.dataset.text || ""), userEditedFriendComfort: true }); },
   onFriendComfortInput(e) { this.setData({ friendComfortText: e.detail.value, userEditedFriendComfort: true }); },
@@ -1220,6 +1323,8 @@ Page({
       this.sootheSpeaker.stop((s) => { if (!this._disposed) this.setData({ sootheSpeaking: s.speaking, sootheSubtitle: s.subtitle, sootheActiveText: "" }); });
       return;
     }
+    this.stopActiveCountdown();
+    this.stopAllAudio();
     this.setData({ sootheActiveText: text });
     this.sootheSpeaker.play({
       audioUrl: "", text,
@@ -1380,6 +1485,8 @@ Page({
       this.swapSpeaker.stop((s) => { if (!this._disposed) this.setData({ swapSpeaking: s.speaking, swapSubtitle: s.subtitle }); });
       return;
     }
+    this.stopActiveCountdown();
+    this.stopAllAudio();
     if (!this.data.swapFlipped) this.setData({ swapFlipped: true });
     const audioUrl = swap.audio_url && typeof api.buildMediaUrl === "function" ? api.buildMediaUrl(swap.audio_url) : (swap.audio_url || "");
     this.swapSpeaker.play({
@@ -1453,11 +1560,16 @@ Page({
     this.setData(patch);
   },
 
+  /* ---------- 扩展工坊（6 到 10 号）事件处理 ---------- */
+  ...extHandlers.EXTENSION_PAGE_METHODS,
+
   /* ---------- 统一提交、风控分诊与即时反馈 ---------- */
   dismissQualityPrompt() { this.setData({ instantFeedbackMode: "" }); },
   submitForceWorkshop() { this.submitCurrentWorkshop(true); },
 
   buildSubmissionSpec() {
+    const extSpec = extHandlers.buildExtensionSubmissionSpec(this);
+    if (extSpec) return extSpec;
     const d = this.data;
     const w = d.activeWorkshop;
     const t = d.activeTier;

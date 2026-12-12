@@ -1,0 +1,865 @@
+<!-- ==================== 工坊 6：规则松动与失误三层拆解 ==================== -->
+<block wx:if="{{activeWorkshop === 'rule'}}">
+  <block wx:if="{{activeTier === 'l1'}}">
+    <view class="journal-slip wh-slip">
+      <view class="p3-segment wh-tier-bar" role="tablist" aria-label="切换规则松动或失误三层拆解">
+        <button class="p3-segment__item wh-tier-btn {{ruleSubMode === 'guide' ? 'wh-tier-btn--active' : ''}}" role="tab" aria-selected="{{ruleSubMode === 'guide'}}" data-mode="guide" bindtap="switchRuleSubMode">必须 → 指南</button>
+        <button class="p3-segment__item wh-tier-btn {{ruleSubMode === 'error' ? 'wh-tier-btn--active' : ''}}" role="tab" aria-selected="{{ruleSubMode === 'error'}}" data-mode="error" bindtap="switchRuleSubMode">失误三层拆解</button>
+      </view>
+
+      <block wx:if="{{ruleSubMode === 'guide'}}">
+        <view class="wh-step">
+          <safety-action-row marker="1" title="写下或点选一条死规条" show-divider="{{false}}" />
+          <view class="wh-options" role="group" aria-label="常见僵化规条快捷点选">
+            <button
+              wx:for="{{rulePresets.rigidRules}}"
+              wx:key="*this"
+              class="wh-option-row {{ruleRigidText === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{ruleRigidText === item}}"
+              data-text="{{item}}"
+              bindtap="pickRulePreset"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="140" aria-label="写下死规条" placeholder-class="p3-field__placeholder" value="{{ruleRigidText}}" placeholder="写下最近总压着你的一条「必须 / 绝不能」" bindinput="onRuleRigidInput" />
+          <view wx:if="{{ruleDetectedWords.length}}" class="wh-stack" role="status" aria-live="polite">
+            <text class="p3-meta">识别到高压绝对词</text>
+            <view class="wh-chip-wrap">
+              <text wx:for="{{ruleDetectedWords}}" wx:key="*this" class="journal-pill journal-pill--clay">{{item}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="2" title="补一条现实疲惫例外条款" show-divider="{{false}}" />
+          <view class="wh-options" role="group" aria-label="现实疲惫例外条款">
+            <button
+              wx:for="{{rulePresets.exceptionClauses}}"
+              wx:key="*this"
+              class="wh-option-row {{ruleExceptionText === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{ruleExceptionText === item}}"
+              data-text="{{item}}"
+              bindtap="pickRuleException"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="填写现实疲惫例外条款" placeholder-class="p3-field__placeholder" value="{{ruleExceptionText}}" placeholder="或者自己补一条精力见底时的例外余地" bindinput="onRuleExceptionInput" />
+        </view>
+
+        <view class="wh-step wh-step--divided" role="region" aria-label="旧死规条与灵活指南对照">
+          <view class="journal-wash-block journal-wash-block--warm">
+            <view class="wh-compare-row">
+              <text class="journal-pill journal-pill--clay">旧死规条</text>
+              <text class="p3-body wh-compare-row__body">{{ruleRigidText || '先写下或点选一条死规条'}}</text>
+            </view>
+          </view>
+          <view class="journal-wash-block journal-wash-block--celadon">
+            <view class="wh-compare-row">
+              <text class="journal-pill journal-pill--celadon">灵活指南</text>
+              <text class="p3-body wh-compare-row__body">{{rulePreviewText || '补上例外条款后生成灵活指南'}}</text>
+            </view>
+          </view>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="wh-step">
+          <safety-action-row marker="1" title="事实发生了什么" show-divider="{{false}}" />
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="事实发生了什么" placeholder-class="p3-field__placeholder" value="{{errorFactText}}" placeholder="只写客观小事，例如：忘装水彩笔，或晚饭烧咸了" bindinput="onErrorFactInput" />
+          <text class="p3-meta">当时的真实负荷（可多选）</text>
+          <view class="wh-chip-wrap" role="group" aria-label="选择当时的真实负荷">
+            <button
+              wx:for="{{errorLoadOptions}}"
+              wx:key="*this"
+              class="p3-chip {{errorSelectedLoadsMap[item] ? 'p3-chip--selected' : ''}}"
+              aria-pressed="{{errorSelectedLoadsMap[item] ? true : false}}"
+              data-load="{{item}}"
+              bindtap="toggleErrorLoad"
+            >{{item}}</button>
+          </view>
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="2" title="划掉多余定罪，写下次怎么微调" show-divider="{{false}}" />
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="脑子里多加的那句定罪" placeholder-class="p3-field__placeholder" value="{{errorConvictionText}}" placeholder="例如：我真粗心，连这点小事都办不好" bindinput="onErrorConvictionInput" />
+          <button class="p3-btn {{errorConvictionStripped ? 'p3-btn--quiet' : 'p3-btn--secondary'}}" bindtap="toggleStripErrorConviction">{{errorConvictionStripped ? '取消划掉，重新修改' : '划掉多余定罪'}}</button>
+          <input class="p3-field__input" aria-label="下次怎么微调" maxlength="80" value="{{errorNextStepText}}" placeholder="下次怎么微调（例如：放学顺路买回或晚饭前清点一次）" placeholder-class="p3-field__placeholder" bindinput="onErrorNextStepInput" />
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="3" title="孩子依然被接纳" show-divider="{{false}}" />
+          <view class="wh-options" role="group" aria-label="孩子依然被接纳参考句">
+            <button
+              wx:for="{{errorChildAcceptedPresets}}"
+              wx:key="*this"
+              class="wh-option-row {{errorChildAcceptedText === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{errorChildAcceptedText === item}}"
+              data-text="{{item}}"
+              bindtap="pickErrorChildAccepted"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="孩子依然被接纳" placeholder-class="p3-field__placeholder" value="{{errorChildAcceptedText}}" placeholder="写一句提醒自己：这一次小疏漏不改变孩子依然被接纳" bindinput="onErrorChildAcceptedInput" />
+          <view wx:if="{{errorFactText || errorConvictionText || errorNextStepText}}" class="journal-wash-block journal-wash-block--celadon" role="region" aria-label="失误三层拆解预览">
+            <view wx:if="{{errorConvictionText}}" class="wh-compare-row">
+              <text class="journal-pill journal-pill--clay">{{errorConvictionStripped ? '已划掉' : '附加定罪'}}</text>
+              <text class="p3-body wh-compare-row__body {{errorConvictionStripped ? 'wh-text-struck' : ''}}">{{errorConvictionText}}</text>
+            </view>
+            <view wx:if="{{errorConvictionText}}" class="journal-slip__divider" aria-hidden="true"></view>
+            <view class="wh-compare-row">
+              <text class="journal-pill journal-pill--celadon">事实小事</text>
+              <text class="p3-body wh-compare-row__body">{{errorFactText || '尚未填写'}}</text>
+            </view>
+            <view wx:if="{{errorNextStepText}}" class="wh-compare-row">
+              <text class="journal-pill journal-pill--celadon">下次微调</text>
+              <text class="p3-body wh-compare-row__body">{{errorNextStepText}}</text>
+            </view>
+            <view wx:if="{{errorChildAcceptedText}}" class="wh-compare-row">
+              <text class="journal-pill journal-pill--celadon">依然接纳</text>
+              <text class="p3-body wh-compare-row__body">{{errorChildAcceptedText}}</text>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+    <view class="p3-notice p3-notice--warm">
+      <text class="p3-notice__title">安全与基本照护红线</text>
+      <text class="p3-notice__body">仅用于日常低后果育儿琐事，绝不适用于儿童人身安全、按时接送、医疗与基本照护底线。</text>
+    </view>
+  </block>
+
+  <block wx:elif="{{activeTier === 'l2'}}">
+    <view class="journal-slip wh-slip">
+      <view class="wh-step">
+        <safety-action-row marker="1" title="按日常场景切换疲惫例外库" show-divider="{{false}}" />
+        <view class="wh-chip-wrap" role="tablist" aria-label="按场景筛选疲惫例外库">
+          <button
+            wx:for="{{ruleExceptionScenes}}"
+            wx:key="*this"
+            class="p3-chip {{activeRuleExceptionScene === item ? 'p3-chip--selected' : ''}}"
+            role="tab"
+            aria-selected="{{activeRuleExceptionScene === item}}"
+            data-scene="{{item}}"
+            bindtap="selectRuleExceptionScene"
+          >{{item}}</button>
+        </view>
+        <view class="wh-stack">
+          <view wx:for="{{ruleExceptionLibrary.items}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+            <view class="wh-row-between">
+              <text class="journal-pill {{item.isCustom ? 'journal-pill--celadon' : 'journal-pill--clay'}}">{{item.isCustom ? '我存的例外' : '参考例外'}}</text>
+              <text class="p3-meta">{{item.scene}} / {{item.savedAt}}</text>
+            </view>
+            <text class="p3-body">{{item.text}}</text>
+            <view class="wh-btn-row">
+              <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="applyExceptionToRuleL1">带入入门复用</button>
+              <button wx:if="{{item.isCustom}}" class="wh-inline-link wh-inline-link--danger" data-id="{{item.id}}" bindtap="deleteCustomRuleException">删除</button>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="wh-step wh-step--divided">
+        <safety-action-row marker="2" title="新增一条属于我家的疲惫例外" show-divider="{{false}}" />
+        <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="140" aria-label="新增一条自定义疲惫例外条款" placeholder-class="p3-field__placeholder" value="{{ruleCustomExceptionInput}}" placeholder="例如：{{activeRuleExceptionScene}}时实在头疼或电量见底，允许我先稳住自己再简短收尾" bindinput="onRuleCustomExceptionInput" />
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="journal-slip wh-slip">
+      <view class="wh-row-between">
+        <text class="p3-item-title">我的弹性家规页</text>
+        <text class="wh-delta-pill wh-delta-pill--done">已沉淀 {{flexibleGuideBook.guideCount}} 条</text>
+      </view>
+      <view wx:if="{{!flexibleGuideBook.guides.length && !flexibleGuideBook.exceptions.length}}" class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-body">在「入门」松动过死规条或在「深化」存下疲惫例外条款后，这里会自动汇集成你的弹性家规页，随时一键复制留用。</text>
+      </view>
+      <block wx:else>
+        <view wx:if="{{flexibleGuideBook.guides.length}}" class="wh-stack">
+          <view wx:for="{{flexibleGuideBook.guides}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+            <text class="p3-meta">{{item.savedAt}}</text>
+            <text wx:if="{{item.rigidRule}}" class="wh-list-item__body">原死规条：{{item.rigidRule}}</text>
+            <text class="p3-quote p3-quote--open">{{item.flexibleGuide}}</text>
+            <view class="wh-btn-row">
+              <button class="wh-pill-btn" data-text="{{item.flexibleGuide}}" bindtap="copyTextToClipboard">复制这一条</button>
+            </view>
+          </view>
+        </view>
+        <block wx:if="{{flexibleGuideBook.exceptions.length}}">
+          <view class="journal-slip__divider" aria-hidden="true"></view>
+          <text class="p3-item-title">已存下的疲惫例外（{{flexibleGuideBook.exceptionCount}}）</text>
+          <view class="wh-stack">
+            <view wx:for="{{flexibleGuideBook.exceptions}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+              <text class="p3-meta">{{item.scene}} / {{item.savedAt}}</text>
+              <text class="p3-body">{{item.text}}</text>
+            </view>
+          </view>
+        </block>
+        <button class="p3-btn p3-btn--secondary" bindtap="copyFlexibleRulesBook">一键复制整页弹性家规</button>
+      </block>
+    </view>
+    <view class="p3-notice p3-notice--warm">
+      <text class="p3-notice__title">安全与基本照护红线</text>
+      <text class="p3-notice__body">儿童人身安全、按时接送、医疗与基本营养照护不适用弹性例外；其余日常琐事允许按真实精力留出余地。</text>
+    </view>
+  </block>
+</block>
+
+<!-- ==================== 工坊 7：睡前 90 秒合上今天 ==================== -->
+<block wx:elif="{{activeWorkshop === 'bedtime'}}">
+  <block wx:if="{{activeTier === 'l1'}}">
+    <view class="journal-slip wh-slip">
+      <view class="wh-step">
+        <safety-action-row marker="1" title="把今晚打转的小事放进明早抽屉" show-divider="{{false}}" />
+        <view class="wh-chip-wrap" role="group" aria-label="今晚容易循环的小事">
+          <button
+            wx:for="{{bedtimeWorryPresets}}"
+            wx:key="*this"
+            class="p3-chip {{bedtimeWorryText === item ? 'p3-chip--selected' : ''}}"
+            aria-pressed="{{bedtimeWorryText === item}}"
+            data-text="{{item}}"
+            bindtap="pickBedtimeWorry"
+          >{{item}}</button>
+        </view>
+        <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="140" aria-label="写一句今晚打转的小事" placeholder-class="p3-field__placeholder" value="{{bedtimeWorryText}}" placeholder="或者自己写 1 句今晚没做完的担心" bindinput="onBedtimeWorryInput" />
+        <text class="p3-meta">放进哪个具体时间抽屉</text>
+        <view class="wh-chip-wrap" role="group" aria-label="选择明早抽屉具体时间">
+          <button
+            wx:for="{{bedtimeDrawerTimes}}"
+            wx:key="*this"
+            class="p3-chip {{bedtimeDrawerTime === item ? 'p3-chip--selected' : ''}}"
+            aria-pressed="{{bedtimeDrawerTime === item}}"
+            data-time="{{item}}"
+            bindtap="selectBedtimeDrawerTime"
+          >{{item}}</button>
+        </view>
+        <button class="p3-btn {{bedtimeDrawerPut ? 'p3-btn--quiet' : 'p3-btn--secondary'}}" bindtap="toggleBedtimeDrawer">{{bedtimeDrawerPut ? '从明早抽屉取出修改' : '放进「' + bedtimeDrawerTime + '」抽屉'}}</button>
+        <view wx:if="{{bedtimeDrawerPut}}" class="journal-wash-block journal-wash-block--celadon" role="status" aria-live="polite">
+          <view class="wh-compare-row">
+            <text class="journal-pill journal-pill--celadon">已封存</text>
+            <text class="p3-body wh-compare-row__body">已暂存「{{bedtimeDrawerTime}}」抽屉，今晚不审案</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="wh-step wh-step--divided">
+        <safety-action-row marker="2" title="留住今天做稳的一件普通小事" show-divider="{{false}}" />
+        <view class="wh-chip-wrap" role="group" aria-label="今天做稳的普通小事">
+          <button
+            wx:for="{{bedtimeSteadyPresets}}"
+            wx:key="*this"
+            class="p3-chip {{bedtimeSteadyText === item ? 'p3-chip--selected' : ''}}"
+            aria-pressed="{{bedtimeSteadyText === item}}"
+            data-text="{{item}}"
+            bindtap="pickBedtimeSteady"
+          >{{item}}</button>
+        </view>
+        <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="140" aria-label="写一件今天做稳的小事" placeholder-class="p3-field__placeholder" value="{{bedtimeSteadyText}}" placeholder="或者写 1 件今天平稳做完的小事" bindinput="onBedtimeSteadyInput" />
+      </view>
+
+      <view class="wh-step wh-step--divided">
+        <safety-action-row marker="3" title="今晚合上本子与可选慢呼气" show-divider="{{false}}" />
+        <view class="journal-wash-block journal-wash-block--celadon" role="region" aria-label="晚安手账笺">
+          <view class="wh-compare-row">
+            <text class="journal-pill {{bedtimeDrawerPut ? 'journal-pill--celadon' : 'journal-pill--clay'}}">{{bedtimeDrawerPut ? bedtimeDrawerTime : '今晚打转'}}</text>
+            <text class="p3-body wh-compare-row__body">{{bedtimeWorryText || '点选或写一件放进明早抽屉的小事'}}</text>
+          </view>
+          <view class="journal-slip__divider" aria-hidden="true"></view>
+          <view class="wh-compare-row">
+            <text class="journal-pill journal-pill--celadon">今天做稳</text>
+            <text class="p3-body wh-compare-row__body">{{bedtimeSteadyText || '留住今天平稳做完的一件普通小事'}}</text>
+          </view>
+          <view class="journal-slip__divider" aria-hidden="true"></view>
+          <text class="p3-body">{{bedtimeSlip.closingLine}}</text>
+        </view>
+
+        <view class="journal-wash-block journal-wash-block--warm">
+          <view class="wh-breath-head">
+            <view class="wh-breath-ring {{breathPhaseKind === 'inhale' ? 'wh-breath-ring--inhale' : breathPhaseKind === 'exhale' ? 'wh-breath-ring--exhale' : ''}}" aria-hidden="true">
+              <text class="p3-serif-number">{{breathLeft}}s</text>
+            </view>
+            <view class="wh-grounding-copy">
+              <text class="p3-item-title">可选 30 秒慢呼气</text>
+              <text class="p3-meta">{{breathPhaseText}}（吸 4 秒 / 呼 6 秒）</text>
+            </view>
+          </view>
+          <button class="p3-btn p3-btn--secondary" bindtap="toggleBreathCountdown">{{breathRunning ? '暂停呼气' : breathLeft === 0 ? '再慢呼一次' : '陪我慢呼 30 秒'}}</button>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{activeTier === 'l2'}}">
+    <view class="journal-slip wh-slip">
+      <view class="wh-stat-grid">
+        <view class="wh-stat-cell">
+          <text class="wh-stat-cell__label">放进明早抽屉</text>
+          <text class="wh-stat-cell__val">{{morningDrawerReview.totalCount}} 件</text>
+        </view>
+        <view class="wh-stat-cell">
+          <text class="wh-stat-cell__label">次日已轻回看</text>
+          <text class="wh-stat-cell__val">{{morningDrawerReview.reviewedCount}} 件</text>
+        </view>
+      </view>
+      <view wx:if="{{!morningDrawerReview.items.length}}" class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-body">在「入门」里把睡前打转的小事放进明早抽屉并保存后，次日白天可以在这里一键轻回看真实后续。</text>
+      </view>
+      <view wx:else class="wh-stack">
+        <view wx:for="{{morningDrawerReview.items}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+          <view class="wh-row-between">
+            <text class="p3-meta">{{item.savedAt}} / {{item.drawerTime}}</text>
+            <text class="wh-delta-pill {{item.morningStatus ? 'wh-delta-pill--done' : 'wh-delta-pill--pending'}}">{{item.morningStatusLabel}}</text>
+          </view>
+          <text class="wh-list-item__title">{{item.worryText}}</text>
+          <view class="wh-chip-wrap" role="group" aria-label="标注次日晨间抽屉状态">
+            <button
+              wx:for="{{morningReviewStatuses}}"
+              wx:for-item="st"
+              wx:key="key"
+              class="p3-chip {{item.morningStatus === st.key ? 'p3-chip--selected' : ''}}"
+              aria-pressed="{{item.morningStatus === st.key}}"
+              data-id="{{item.id}}"
+              data-status="{{st.key}}"
+              bindtap="markMorningDrawerStatus"
+            >{{st.label}}</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="journal-slip wh-slip">
+      <view class="wh-row-between">
+        <text class="p3-item-title">做稳小事摘录墙</text>
+        <text class="wh-delta-pill wh-delta-pill--done">共 {{steadyThingsWall.length}} 条</text>
+      </view>
+      <view wx:if="{{sootheSpeaking && sootheSubtitle}}" class="wh-caption-strip" role="status" aria-live="polite">
+        <text class="wh-caption-strip__label">轻声回听</text>
+        <text class="wh-caption-strip__text">{{sootheSubtitle}}</text>
+      </view>
+      <view wx:if="{{!steadyThingsWall.length}}" class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-body">每晚在「入门」留下一件今天做稳的小事，它们会温柔地汇集在这面摘录墙里，提醒你平凡的稳定一直都在。</text>
+      </view>
+      <view wx:else class="wh-stack">
+        <view wx:for="{{steadyThingsWall}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+          <text class="p3-meta">{{item.savedAt}}</text>
+          <text class="p3-quote p3-quote--open">{{item.text}}</text>
+          <view class="wh-btn-row">
+            <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="copyTextToClipboard">复制</button>
+            <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="speakQuoteLine">{{sootheSpeaking && sootheActiveText === item.text ? '停止回听' : '轻声回听'}}</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</block>
+
+<!-- ==================== 工坊 8：刷群 60 秒降温断比较 ==================== -->
+<block wx:elif="{{activeWorkshop === 'compare'}}">
+  <block wx:if="{{activeTier === 'l1'}}">
+    <view class="journal-slip wh-slip">
+      <view class="wh-step">
+        <safety-action-row marker="1" title="刚才是什么触发了心慌比较" show-divider="{{false}}" />
+        <view class="wh-chip-wrap" role="group" aria-label="选择比较触发源">
+          <button
+            wx:for="{{compareTriggerSources}}"
+            wx:key="*this"
+            class="p3-chip {{compareTriggerSource === item ? 'p3-chip--selected' : ''}}"
+            aria-pressed="{{compareTriggerSource === item}}"
+            data-source="{{item}}"
+            bindtap="pickCompareTrigger"
+          >{{item}}</button>
+        </view>
+        <text class="p3-body">此刻刷屏后紧绷温度 {{compareTemp}} / 10</text>
+        <p3-intensity-slider min="0" max="10" value="{{compareTemp}}" aria-label="此刻刷屏后紧绷温度" bind:change="onCompareTempChange" />
+
+        <view wx:if="{{compareGroundingActive}}" class="p3-notice p3-notice--warm" role="region" aria-label="刷群高紧绷 1 分钟着陆暂停">
+          <view class="wh-grounding-head">
+            <view class="wh-grounding-copy">
+              <text class="p3-notice__title">此刻紧绷已到 {{compareTemp}} 分，先扣屏着陆 1 分钟</text>
+              <text class="p3-notice__body">先不急着比较或回消息，把手机反扣，跟着下面三步让身体稳下来。</text>
+            </view>
+            <text class="p3-serif-number">{{compareGroundingLeft}}s</text>
+          </view>
+          <view class="wh-stack">
+            <text wx:for="{{groundingSteps}}" wx:key="*this" class="p3-body">{{index + 1}}. {{item}}</text>
+          </view>
+          <button class="p3-btn p3-btn--secondary" bindtap="toggleCompareGrounding">{{compareGroundingRunning ? '暂停着陆计时' : compareGroundingLeft === 0 ? '再稳 1 分钟' : '开始 1 分钟着陆'}}</button>
+          <button class="p3-btn p3-btn--quiet" bindtap="dismissCompareGrounding">我稳下来一点了，继续核对现实</button>
+        </view>
+      </view>
+
+      <block wx:if="{{!compareGroundingActive}}">
+        <view class="wh-step wh-step--divided">
+          <view wx:if="{{compareGroundingCompletedNotice}}" class="journal-wash-block journal-wash-block--celadon" role="status" aria-live="polite">
+            <text class="p3-body">已先扣屏稳住身体，现在慢慢把视线拉回自己家里</text>
+          </view>
+          <safety-action-row marker="2" title="60 秒扣屏慢呼气（可随时跳过）" show-divider="{{false}}" />
+          <view class="journal-wash-block journal-wash-block--celadon">
+            <view class="wh-breath-head">
+              <view class="wh-breath-ring {{compareBreathPhaseKind === 'inhale' ? 'wh-breath-ring--inhale' : compareBreathPhaseKind === 'exhale' ? 'wh-breath-ring--exhale' : ''}}" aria-hidden="true">
+                <text class="p3-serif-number">{{compareBreathLeft}}s</text>
+              </view>
+              <view class="wh-grounding-copy">
+                <text class="p3-item-title">60 秒扣屏慢呼</text>
+                <text class="p3-meta">{{compareBreathPhaseText}}（吸 4 秒 / 呼 6 秒）</text>
+              </view>
+            </view>
+            <view class="wh-btn-row">
+              <button class="wh-pill-btn wh-btn-row__grow" bindtap="toggleCompareBreath">{{compareBreathRunning ? '暂停呼吸' : compareBreathLeft === 0 ? '再做 60 秒' : '开始 60 秒慢呼'}}</button>
+              <button class="wh-inline-link" bindtap="skipCompareBreath">提前跳过</button>
+            </view>
+          </view>
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="3" title="现实切片核对与分层消息降噪" show-divider="{{false}}" />
+          <view class="wh-options" role="group" aria-label="现实切片核对句">
+            <button
+              wx:for="{{compareRealityPresets}}"
+              wx:key="*this"
+              class="wh-option-row {{compareRealityNote === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{compareRealityNote === item}}"
+              data-text="{{item}}"
+              bindtap="pickCompareReality"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="140" aria-label="写一句现实切片核对" placeholder-class="p3-field__placeholder" value="{{compareRealityNote}}" placeholder="写一句帮自己退回现实的话" bindinput="onCompareRealityInput" />
+
+          <view class="wh-stack" role="region" aria-label="分层消息降噪提示">
+            <view wx:for="{{compareNoiseLayers}}" wx:key="title" class="journal-wash-block {{item.tone === 'celadon' ? 'journal-wash-block--celadon' : 'journal-wash-block--warm'}}">
+              <view class="wh-compare-row">
+                <text class="journal-pill {{item.tone === 'celadon' ? 'journal-pill--celadon' : 'journal-pill--clay'}}">{{item.tag}}</text>
+                <view class="wh-compare-row__body wh-stack">
+                  <text class="p3-item-title">{{item.title}}</text>
+                  <text class="p3-meta">{{item.detail}}</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="4" title="退回自家今晚一小步" show-divider="{{false}}" />
+          <view class="wh-options" role="group" aria-label="退回自家今晚一小步">
+            <button
+              wx:for="{{compareNextStepPresets}}"
+              wx:key="*this"
+              class="wh-option-row {{compareNextStep === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{compareNextStep === item}}"
+              data-text="{{item}}"
+              bindtap="pickCompareNextStep"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="写下自家今晚一小步" placeholder-class="p3-field__placeholder" value="{{compareNextStep}}" placeholder="写下今晚只照顾自家节奏的一小步" bindinput="onCompareNextStepInput" />
+        </view>
+      </block>
+    </view>
+  </block>
+
+  <block wx:elif="{{activeTier === 'l2'}}">
+    <view class="journal-slip wh-slip">
+      <view class="wh-step">
+        <safety-action-row marker="1" title="勾选我的消息环境减噪边界" show-divider="{{false}}" />
+        <view class="wh-options" role="group" aria-label="消息环境减噪边界清单">
+          <button
+            wx:for="{{compareBoundaryPresets}}"
+            wx:key="*this"
+            class="wh-option-row {{compareSelectedBoundaryMap[item] ? 'wh-option-row--selected' : ''}}"
+            aria-pressed="{{compareSelectedBoundaryMap[item] ? true : false}}"
+            data-text="{{item}}"
+            bindtap="toggleCompareBoundary"
+          >
+            <text class="wh-option-row__label">{{item}}</text>
+          </button>
+        </view>
+        <text class="p3-meta">提醒：保留老师硬通知，只折叠静音闲聊和焦虑帖，不建议盲目退班群。</text>
+      </view>
+
+      <view class="wh-step wh-step--divided">
+        <safety-action-row marker="2" title="自定义 1 条看群时间或免打扰边界" show-divider="{{false}}" />
+        <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="自定义看群时间或免打扰边界" placeholder-class="p3-field__placeholder" value="{{compareCustomBoundary}}" placeholder="例如：晚上九点后不再点开任何家长群和育儿号" bindinput="onCompareCustomBoundaryInput" />
+        <button class="wh-pill-btn {{compareSyncAnchor ? 'wh-pill-btn--active' : ''}}" aria-pressed="{{compareSyncAnchor}}" bindtap="toggleCompareSyncAnchor">
+          <p3-icon wx:if="{{compareSyncAnchor}}" name="check" size="18" tone="primary" />
+          <text>{{compareSyncAnchor ? '已勾选：同步写入「如果就」行动锚点' : '未勾选：仅留存在减噪记录'}}</text>
+        </button>
+      </view>
+
+      <block wx:if="{{compareBoundaryAnchors.length}}">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
+        <text class="p3-item-title">已同步的减噪边界锚点（{{compareBoundaryAnchors.length}}）</text>
+        <view class="wh-stack">
+          <view wx:for="{{compareBoundaryAnchors}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+            <text class="p3-meta">{{item.savedAt}} / {{item.cadence || '日常边界'}}</text>
+            <text class="p3-body">{{item.action}}</text>
+          </view>
+        </view>
+      </block>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="journal-slip wh-slip">
+      <view class="wh-stat-grid">
+        <view class="wh-stat-cell">
+          <text class="wh-stat-cell__label">已对照降温</text>
+          <text class="wh-stat-cell__val">{{compareDropSummary.completedCount}} 次</text>
+        </view>
+        <view class="wh-stat-cell">
+          <text class="wh-stat-cell__label">平均心慌降温</text>
+          <text class="wh-stat-cell__val">{{compareDropSummary.avgDrop !== null ? compareDropSummary.avgDrop + ' 分' : '待补记'}}</text>
+        </view>
+      </view>
+      <view class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-body">{{compareDropSummary.summaryText}}</text>
+      </view>
+      <block wx:if="{{compareDropSummary.items.length}}">
+        <view class="journal-slip__divider" aria-hidden="true"></view>
+        <text class="p3-item-title">历次断比较心慌落差（可就地补记含 0 分）</text>
+        <view class="wh-stack">
+          <view wx:for="{{compareDropSummary.items}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+            <view class="wh-row-between">
+              <text class="p3-meta">{{item.savedAt}} / {{item.triggerSource}}</text>
+              <text class="wh-delta-pill {{item.hasAfterTemp ? 'wh-delta-pill--done' : 'wh-delta-pill--pending'}}">{{item.dropLabel}}</text>
+            </view>
+            <text wx:if="{{item.nextStep}}" class="p3-body">今晚一小步：{{item.nextStep}}</text>
+            <text class="p3-meta">轻点补记降温后心慌分值（0 到 10）</text>
+            <view class="wh-chip-wrap" role="group" aria-label="补记降温后心慌分值">
+              <button
+                wx:for="{{compareAfterScoreChoices}}"
+                wx:for-item="sc"
+                wx:key="*this"
+                class="p3-chip {{item.hasAfterTemp && item.afterTemp === sc ? 'p3-chip--selected' : ''}}"
+                aria-pressed="{{item.hasAfterTemp && item.afterTemp === sc}}"
+                data-id="{{item.id}}"
+                data-score="{{sc}}"
+                bindtap="recordCompareAfterTemp"
+              >{{sc === 0 ? '0 分 平复' : sc + ' 分'}}</button>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+  </block>
+</block>
+
+<!-- ==================== 工坊 9：低风险放手分工小约定 ==================== -->
+<block wx:elif="{{activeWorkshop === 'handoff'}}">
+  <block wx:if="{{activeTier === 'l1'}}">
+    <view wx:if="{{!handoffSafetyConfirmed}}" class="journal-slip wh-slip" role="region" aria-label="低风险放手分工安全硬排除确认">
+      <view class="p3-notice p3-notice--warm">
+        <text class="p3-notice__title">开始前安全与边界确认（全程单人私密）</text>
+        <text class="p3-notice__body">本练习仅由你单人私密整理，绝不向伴侣发送消息，也不给任何人打分。若家中存在持续言语辱骂、躯体冲突、胁迫控制或人身安全隐患，请立刻停止家务分工协商，优先保护自己与孩子安全（可拨打 12356 / 12338 / 110 / 120）。</text>
+      </view>
+      <button class="p3-btn p3-btn--secondary" bindtap="openEmergencySafetyGuide">查看紧急安全指引（官方 4 热线）</button>
+      <view class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-body">若当前处于安全、无暴力与无胁迫的家庭环境，确认后可开始挑选低风险交接小事；若今晚暂无人可交接，也支持一键启用单人减负兜底。</text>
+      </view>
+      <button class="p3-btn p3-btn--secondary" bindtap="confirmHandoffSafety">确认当前环境安全、无家暴与胁迫，继续整理</button>
+    </view>
+
+    <view wx:else class="journal-slip wh-slip">
+      <view class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-meta">全程单人私密整理，绝不推送伴侣，也不给伴侣或自己打分。</text>
+      </view>
+
+      <button class="p3-btn {{handoffSoloFallback ? 'p3-btn--secondary' : 'p3-btn--quiet'}}" aria-pressed="{{handoffSoloFallback}}" bindtap="toggleHandoffSoloFallback">{{handoffSoloFallback ? '已启用单人兜底：点击切回家人分工交接' : handoffSoloFallbackLabel}}</button>
+
+      <block wx:if="{{handoffSoloFallback}}">
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="1" title="今晚先放下一件非必需家务，延到明天" show-divider="{{false}}" />
+          <view class="wh-options" role="group" aria-label="今晚延到明天的非必需家务">
+            <button
+              wx:for="{{handoffSoloDeferOptions}}"
+              wx:key="*this"
+              class="wh-option-row {{handoffTaskTitle === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{handoffTaskTitle === item}}"
+              data-text="{{item}}"
+              bindtap="pickHandoffCandidate"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="100" aria-label="自填今晚延到明天的非必需家务" placeholder-class="p3-field__placeholder" value="{{handoffTaskTitle}}" placeholder="写一件不涉安全的非必需家务，安心延到明天" bindinput="onHandoffTaskInput" />
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="1" title="按学段挑一件低风险可交接小事" show-divider="{{false}}" />
+          <text class="p3-meta">当前学段：{{activeStageProfile.label}}（仅限非安全底线日常琐事）</text>
+          <view class="wh-options" role="group" aria-label="分学段低风险候选小事">
+            <button
+              wx:for="{{handoffCandidates}}"
+              wx:key="*this"
+              class="wh-option-row {{handoffTaskTitle === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{handoffTaskTitle === item}}"
+              data-text="{{item}}"
+              bindtap="pickHandoffCandidate"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="100" aria-label="自填低风险交接小事" placeholder-class="p3-field__placeholder" value="{{handoffTaskTitle}}" placeholder="或者自己写一件不涉安全底线的日常小事" bindinput="onHandoffTaskInput" />
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <safety-action-row marker="2" title="只定 1 条底线，容许不同做法" show-divider="{{false}}" />
+          <view class="wh-options" role="group" aria-label="唯一底线参考">
+            <button
+              wx:for="{{handoffBottomLinePresets}}"
+              wx:key="*this"
+              class="wh-option-row {{handoffBottomLine === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{handoffBottomLine === item}}"
+              data-text="{{item}}"
+              bindtap="pickHandoffBottomLine"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="100" aria-label="只定一条底线" placeholder-class="p3-field__placeholder" value="{{handoffBottomLine}}" placeholder="写下唯一一条最低底线，不附带一长串步骤清单" bindinput="onHandoffBottomLineInput" />
+          <view class="wh-options" role="group" aria-label="容许不同做法参考">
+            <button
+              wx:for="{{handoffAllowDiffPresets}}"
+              wx:key="*this"
+              class="wh-option-row {{handoffAllowDiff === item ? 'wh-option-row--selected' : ''}}"
+              aria-pressed="{{handoffAllowDiff === item}}"
+              data-text="{{item}}"
+              bindtap="pickHandoffAllowDiff"
+            >
+              <text class="wh-option-row__label">{{item}}</text>
+            </button>
+          </view>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="100" aria-label="容许不同做法" placeholder-class="p3-field__placeholder" value="{{handoffAllowDiff}}" placeholder="写一句提醒自己：交出后不中途指点也不返工" bindinput="onHandoffAllowDiffInput" />
+        </view>
+      </block>
+
+      <view class="wh-step wh-step--divided">
+        <safety-action-row marker="{{handoffSoloFallback ? '2' : '3'}}" title="锁定自己 15 到 30 分钟喘息事" show-divider="{{false}}" />
+        <view class="wh-options" role="group" aria-label="锁定自己喘息小事">
+          <button
+            wx:for="{{handoffRestPresets}}"
+            wx:key="*this"
+            class="wh-option-row {{handoffRestPlan === item ? 'wh-option-row--selected' : ''}}"
+            aria-pressed="{{handoffRestPlan === item}}"
+            data-text="{{item}}"
+            bindtap="pickHandoffRestPlan"
+          >
+            <text class="wh-option-row__label">{{item}}</text>
+          </button>
+        </view>
+        <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="100" aria-label="锁定自己15到30分钟喘息事" placeholder-class="p3-field__placeholder" value="{{handoffRestPlan}}" placeholder="写下交接出去后留给自己的 15 到 30 分钟喘息事" bindinput="onHandoffRestPlanInput" />
+      </view>
+
+      <view class="wh-step wh-step--divided">
+        <safety-action-row marker="{{handoffSoloFallback ? '3' : '4'}}" title="{{handoffSoloFallback ? '今晚对自己的温和约定' : '非指责交接一句话（可一键复制）'}}" show-divider="{{false}}" />
+        <view class="journal-wash-block journal-wash-block--celadon">
+          <view class="wh-row-between">
+            <text class="journal-pill journal-pill--celadon">{{handoffSoloFallback ? '自我降级' : '非指责交接'}}</text>
+            <view class="wh-btn-row">
+              <button wx:if="{{userEditedHandoffPhrase}}" class="wh-inline-link" bindtap="resetHandoffPhrase">恢复参考句</button>
+              <button class="wh-inline-link" data-text="{{handoffPhrase}}" bindtap="copyTextToClipboard">复制这句话</button>
+            </view>
+          </view>
+          <textarea class="wh-reframe-input" auto-height maxlength="180" aria-label="非指责交接一句话" placeholder-class="p3-field__placeholder" value="{{handoffPhrase}}" placeholder="可直接按你的口吻微调这一句" bindinput="onHandoffPhraseInput" />
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{activeTier === 'l2'}}">
+    <view class="journal-slip wh-slip">
+      <text class="p3-item-title">事后一键轻复盘</text>
+      <view wx:if="{{!handoffBookSummary.items.length}}" class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-body">先在「入门」存下 1 条低风险放手小约定或单人兜底，试完后在这里一键轻点复盘真实体验。</text>
+      </view>
+      <view wx:else class="wh-stack">
+        <view wx:for="{{handoffBookSummary.items}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+          <view class="wh-row-between">
+            <text class="p3-meta">{{item.savedAt}} / {{item.soloFallback ? '单人兜底' : '低风险分工'}}</text>
+            <text class="wh-delta-pill {{item.reviewStatus ? 'wh-delta-pill--done' : 'wh-delta-pill--pending'}}">{{item.reviewLabel}}</text>
+          </view>
+          <text class="wh-list-item__title">{{item.taskTitle}}</text>
+          <text wx:if="{{item.restPlan}}" class="wh-list-item__body">我的喘息：{{item.restPlan}}</text>
+          <view class="wh-chip-wrap" role="group" aria-label="放手分工事后轻复盘">
+            <button
+              wx:for="{{handoffReviewStatuses}}"
+              wx:for-item="st"
+              wx:key="key"
+              class="p3-chip {{item.reviewStatus === st.key ? 'p3-chip--selected' : ''}}"
+              aria-pressed="{{item.reviewStatus === st.key}}"
+              data-id="{{item.id}}"
+              data-status="{{st.key}}"
+              bindtap="markHandoffReviewStatus"
+            >{{st.label}}</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="journal-slip wh-slip">
+      <view class="wh-stat-grid">
+        <view class="wh-stat-cell">
+          <text class="wh-stat-cell__label">已验证小约定</text>
+          <text class="wh-stat-cell__val">{{handoffBookSummary.verifiedCount}} 条</text>
+        </view>
+        <view class="wh-stat-cell">
+          <text class="wh-stat-cell__label">喘息记录</text>
+          <text class="wh-stat-cell__val">{{handoffBookSummary.restCount}} 次</text>
+        </view>
+      </view>
+      <view wx:if="{{!handoffBookSummary.items.length}}" class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-body">每次试过低风险放手或单人延后家务，这里会替你收进「家庭分工弹性小册」，只留可行做法与喘息记录。</text>
+      </view>
+      <view wx:else class="wh-stack">
+        <view wx:for="{{handoffBookSummary.items}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+          <view class="wh-row-between">
+            <text class="wh-list-item__title">{{item.taskTitle}}</text>
+            <text class="journal-pill journal-pill--celadon">{{item.reviewLabel}}</text>
+          </view>
+          <text wx:if="{{item.bottomLine}}" class="wh-list-item__body">唯一底线：{{item.bottomLine}}</text>
+          <text wx:if="{{item.restPlan}}" class="wh-list-item__body">喘息安排：{{item.restPlan}}</text>
+          <text wx:if="{{item.handoffPhrase}}" class="p3-body">交接话术：{{item.handoffPhrase}}</text>
+          <view wx:if="{{item.handoffPhrase}}" class="wh-btn-row">
+            <button class="wh-pill-btn" data-text="{{item.handoffPhrase}}" bindtap="copyTextToClipboard">复制交接话术</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</block>
+
+<!-- ==================== 工坊 10：失控后 3 步去羞耻修复 ==================== -->
+<block wx:elif="{{activeWorkshop === 'repair'}}">
+  <block wx:if="{{activeTier === 'l1'}}">
+    <view class="journal-slip wh-slip">
+      <view class="wh-step">
+        <safety-action-row marker="1" title="先测此刻紧绷温度（7 分及以下再写）" show-divider="{{false}}" />
+        <text class="p3-body">此刻紧绷温度：{{repairTemp === null ? '尚未选择（请先点选 0 到 10 分）' : repairTemp + ' / 10'}}</text>
+        <view class="wh-chip-wrap" role="group" aria-label="快捷选择此刻紧绷温度">
+          <button
+            wx:for="{{repairTempPresets}}"
+            wx:key="value"
+            class="p3-chip {{repairTemp === item.value ? 'p3-chip--selected' : ''}}"
+            aria-pressed="{{repairTemp === item.value}}"
+            data-value="{{item.value}}"
+            bindtap="pickRepairTempPreset"
+          >{{item.label}}</button>
+        </view>
+        <p3-intensity-slider min="0" max="10" value="{{repairTemp === null ? 0 : repairTemp}}" unset="{{repairTemp === null}}" aria-label="选择修复前此刻紧绷温度" bind:change="onRepairTempChange" />
+
+        <view wx:if="{{repairGuard.blocked}}" class="p3-notice p3-notice--warm" role="region" aria-label="修复前降温守卫与 1 分钟着陆暂停">
+          <view class="wh-grounding-head">
+            <view class="wh-grounding-copy">
+              <text class="p3-notice__title">{{repairGuard.reason === 'overheated' ? '此刻已在 ' + repairTemp + ' 分，只降温不硬写修复' : '先确认温度已降到 7 分及以下'}}</text>
+              <text class="p3-notice__body">{{repairGuard.message}}</text>
+            </view>
+            <text class="p3-serif-number">{{repairGroundingLeft}}s</text>
+          </view>
+          <view class="wh-stack">
+            <text wx:for="{{groundingSteps}}" wx:key="*this" class="p3-body">{{index + 1}}. {{item}}</text>
+          </view>
+          <button class="p3-btn p3-btn--secondary" bindtap="toggleRepairGrounding">{{repairGroundingRunning ? '暂停着陆计时' : repairGroundingLeft === 0 ? '再稳 1 分钟' : '先做 1 分钟着陆暂停'}}</button>
+        </view>
+      </view>
+
+      <block wx:if="{{!repairGuard.blocked}}">
+        <view class="p3-notice p3-notice--warm" role="note" aria-label="修复两条心理边界提醒">
+          <text class="p3-notice__title">修复前先守住两条心理边界</text>
+          <text wx:for="{{repairBoundaryReminders}}" wx:key="*this" class="p3-notice__body">{{index + 1}}. {{item}}</text>
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <view class="wh-row-between">
+            <safety-action-row marker="2" title="四学段 3 步去羞耻修复话术" show-divider="{{false}}" />
+            <button class="wh-inline-link" bindtap="applyStageRepairTemplate">套用{{activeStageProfile.shortLabel}}例句</button>
+          </view>
+          <text class="p3-meta">第一步：认急了（只认刚才语气太冲，不自我羞辱）</text>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="第一步认急了" placeholder-class="p3-field__placeholder" value="{{repairStep1Ack}}" placeholder="例如：刚才我语气太冲了，是我自己那会儿太急了" bindinput="onRepairStep1Input" />
+          <text class="p3-meta">第二步：不是孩子不好（把卡壳的事和孩子本身分开）</text>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="第二步不是孩子不好" placeholder-class="p3-field__placeholder" value="{{repairStep2Separate}}" placeholder="例如：这不是你不好，你依然是被认真爱着的" bindinput="onRepairStep2Input" />
+          <text class="p3-meta">第三步：下一步轻量约定（约定下次先停一下）</text>
+          <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="第三步下一步轻量约定" placeholder-class="p3-field__placeholder" value="{{repairStep3Next}}" placeholder="例如：下次我要急起来时先去喝口水停三分钟" bindinput="onRepairStep3Input" />
+        </view>
+
+        <view class="wh-step wh-step--divided">
+          <view class="journal-wash-block journal-wash-block--celadon" role="region" aria-label="三步修复完整话术预览">
+            <view class="wh-row-between">
+              <text class="journal-pill journal-pill--celadon">完整修复句</text>
+              <view class="wh-btn-row">
+                <button class="wh-inline-link" data-text="{{repairFullPhrase}}" bindtap="copyTextToClipboard">复制</button>
+                <button class="wh-inline-link" data-text="{{repairFullPhrase}}" bindtap="speakQuoteLine">{{sootheSpeaking && sootheActiveText === repairFullPhrase ? '停止跟读' : '轻声跟读'}}</button>
+              </view>
+            </view>
+            <text class="p3-quote p3-quote--open">{{repairFullPhrase}}</text>
+          </view>
+          <view wx:if="{{sootheSpeaking && sootheSubtitle}}" class="wh-caption-strip" role="status" aria-live="polite">
+            <text class="wh-caption-strip__label">轻声跟读</text>
+            <text class="wh-caption-strip__text">{{sootheSubtitle}}</text>
+          </view>
+        </view>
+      </block>
+    </view>
+  </block>
+
+  <block wx:elif="{{activeTier === 'l2'}}">
+    <view class="journal-slip wh-slip">
+      <view class="wh-step">
+        <safety-action-row marker="1" title="把修复句存进今晚试一句" show-divider="{{false}}" />
+        <view class="journal-wash-block journal-wash-block--celadon">
+          <text class="p3-quote p3-quote--open">{{repairLatestSavedPhrase || repairFullPhrase}}</text>
+        </view>
+        <button class="p3-btn p3-btn--secondary" data-text="{{repairLatestSavedPhrase || repairFullPhrase}}" bindtap="saveRepairPhraseTonight">一键存入「今晚试一句」</button>
+      </view>
+
+      <view class="wh-step wh-step--divided">
+        <safety-action-row marker="2" title="情绪平稳后，按六步拆开复盘这一刻" show-divider="{{false}}" />
+        <text class="p3-body">若此刻已彻底缓下来，可以把这次卡壳按「事件、想法、身心、行为、短长期结果、下次缺口」轻量拆开记进情绪日记。</text>
+        <button class="p3-btn p3-btn--secondary" bindtap="openSixStepDiary">按六步拆开记一件事</button>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="journal-slip wh-slip">
+      <view class="wh-row-between">
+        <text class="p3-item-title">修复后亲子回暖轻回看</text>
+        <text class="wh-delta-pill wh-delta-pill--done">共 {{repairHistory.length}} 次</text>
+      </view>
+      <view class="journal-wash-block journal-wash-block--celadon">
+        <text class="p3-meta">这里只做温和的回暖观察，绝不对家长或孩子打分；哪怕只是少了一点反复自责，也是真实的修复。</text>
+      </view>
+      <view wx:if="{{!repairHistory.length}}" class="journal-wash-block journal-wash-block--warm">
+        <text class="p3-body">在「入门」保存过 3 步去羞耻修复后，这里会替你记录每一次温和修复，并支持轻点记录之后的回暖变化。</text>
+      </view>
+      <view wx:else class="wh-stack">
+        <view wx:for="{{repairHistory}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+          <text class="p3-meta">{{item.savedAt}} / {{item.tempLabel}}</text>
+          <text class="p3-body">{{item.fullPhrase}}</text>
+          <view class="wh-chip-wrap" role="group" aria-label="记录修复后回暖标记">
+            <button
+              wx:for="{{repairWarmthTags}}"
+              wx:for-item="tag"
+              wx:key="*this"
+              class="p3-chip {{item.warmthTagMap[tag] ? 'p3-chip--selected' : ''}}"
+              aria-pressed="{{item.warmthTagMap[tag] ? true : false}}"
+              data-id="{{item.id}}"
+              data-tag="{{tag}}"
+              bindtap="toggleRepairWarmthTag"
+            >{{tag}}</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</block>

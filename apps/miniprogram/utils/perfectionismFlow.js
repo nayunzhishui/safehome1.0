@@ -27,6 +27,7 @@ const STORAGE_KEYS = {
   ifThenAnchors: "safehome:perfectionismIfThenAnchors",
   effectivePhrases: "safehome:perfectionismEffectivePhrases",
   preventionNotes: "safehome:perfectionismPreventionNotes",
+  repairRecords: "safehome:ppRepairRecords",
   selfCheckHistory: "safehome:perfectionismSelfCheckHistory",
   customScenes: "safehome:perfectionismCustomScenes",
   cloudVersion: "safehome:perfectionismCloudVersion",
@@ -668,18 +669,20 @@ const coolDownStore = makeScopedList(STORAGE_KEYS.coolDownNotes, (i = {}, fb) =>
 }, "cool-cloud");
 const ruleStore = makeScopedList(STORAGE_KEYS.ruleRewrites, (i = {}, fb) => {
   const id = String(i.id || fb || makeId("rule")), stage = String(i.stage || "all").trim() || "all", savedAt = savedDt(i, "");
+  if (i.kind === "exception") { const ec = clipStr(i.exception_clause || i.exceptionClause, 140); return ec ? { id, kind: "exception", stage, scene: clipStr(i.scene, 32) || "作业", exception_clause: ec, savedAt } : null; }
   if (i.kind === "error") {
     const fact = clipStr(i.fact, 140), self_conviction = clipStr(i.self_conviction || i.selfConviction, 140), summary = clipStr(i.summary, 180);
-    return fact || self_conviction || summary ? { id, kind: "error", stage, fact, loads: strList(i.loads, 8), self_conviction, stripped: Boolean(i.stripped), next_step: clipStr(i.next_step || i.nextStep, 120), summary, savedAt } : null;
+    return fact || self_conviction || summary ? { id, kind: "error", stage, fact, loads: strList(i.loads, 8), self_conviction, stripped: Boolean(i.stripped), next_step: clipStr(i.next_step || i.nextStep, 120), child_accepted: clipStr(i.child_accepted || i.childAccepted, 120), summary, savedAt } : null;
   }
   const rigid_rule = clipStr(i.rigid_rule || i.rigidRule, 160), flexible_guide = clipStr(i.flexible_guide || i.flexibleGuide, 200);
   return rigid_rule || flexible_guide ? { id, kind: "guide", stage, rigid_rule, rigid_words: strList(i.rigid_words || i.rigidWords, 10), exception_clause: clipStr(i.exception_clause || i.exceptionClause, 140), flexible_guide, savedAt } : null;
 }, "rule-cloud");
 const bedtimeStore = makeScopedList(STORAGE_KEYS.bedtimeClosures, (i = {}, fb) => {
   const worry_text = clipStr(i.worry_text || i.worryText, 140), steady_thing = clipStr(i.steady_thing || i.steadyThing, 140);
-  if (!worry_text && !steady_thing) return null;
-  return { id: String(i.id || fb || makeId("bed")), stage: String(i.stage || "all").trim() || "all", worry_text, steady_thing, drawer_put: Boolean(i.drawer_put !== undefined ? i.drawer_put : i.drawerPut), closing_line: clipStr(i.closing_line || i.closingLine, 160), savedAt: savedDt(i, "") };
+  return worry_text || steady_thing ? { id: String(i.id || fb || makeId("bed")), stage: String(i.stage || "all").trim() || "all", worry_text, steady_thing, drawer_put: Boolean(i.drawer_put ?? i.drawerPut), drawer_time: clipStr(i.drawer_time || i.drawerTime, 32), morning_status: clipStr(i.morning_status || i.morningStatus, 32), closing_line: clipStr(i.closing_line || i.closingLine, 160), savedAt: savedDt(i, "") } : null;
 }, "bed-cloud");
+const pass = (k, p, c, n) => makeScopedList(k, (i, fb) => { const o = typeof i === "string" ? { note: i } : i; return o && typeof o === "object" && Object.keys(o).length ? { ...o, id: String(o.id || fb || makeId(p)), savedAt: savedDt(o, fb) } : null; }, c, n, true);
+const prevS = pass(STORAGE_KEYS.preventionNotes, "prev", "prev-c", 30), repS = pass(STORAGE_KEYS.repairRecords, "rep", "rep-c", 20);
 
 function loadTonightPhrases() { const s = readScopedStorage(STORAGE_KEYS.tonightPhrases, []); return Array.isArray(s) ? s : []; }
 function saveTonightPhrase(phrase) {
@@ -1032,6 +1035,15 @@ const CLOUD_LIST_KEYS = [
   ["prevention_notes", "preventionNotes", 30, 0], ["self_check_history", "selfCheckHistory", 30, 0], ["custom_scenes", "customScenes", 12, 1],
 ];
 
+function mergeIdList(a = [], b = [], lim = 20) {
+  const seen = new Set(), out = [];
+  [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].forEach((it) => {
+    const k = it && typeof it === "object" && it.id ? `id:${it.id}` : (typeof it === "string" ? `s:${it.trim()}` : `j:${JSON.stringify(it)}`);
+    if (!seen.has(k)) { seen.add(k); out.push(it); }
+  });
+  return out.slice(0, lim);
+}
+
 function buildCloudStatePayload(snapshot = {}) {
   const base = snapshot.baseCloudState && typeof snapshot.baseCloudState === "object" ? snapshot.baseCloudState : (loadCloudSyncMeta().state || null);
   const judgeScales = {};
@@ -1048,7 +1060,7 @@ function buildCloudStatePayload(snapshot = {}) {
     value_weights: slicesToWeightMap(snapshot.slices),
     judge_scales: judgeScales,
     imperfection_list: Array.isArray(snapshot.imperfectionList) ? snapshot.imperfectionList.slice(0, 20) : [],
-    repair_records: Array.isArray(snapshot.repairRecords) ? snapshot.repairRecords.slice(0, 20) : [],
+    repair_records: mergeIdList(base && base.repair_records, snapshot.repairRecords || snapshot.repair_records, 20),
     self_check_grid: grid,
   };
   const desired = snapshot.desiredValueWeights && typeof snapshot.desiredValueWeights === "object"
@@ -1058,19 +1070,17 @@ function buildCloudStatePayload(snapshot = {}) {
   else if (base && base.desired_value_weights && Object.keys(base.desired_value_weights).length) payload.desired_value_weights = base.desired_value_weights;
   const copyList = (key, val, lim = 20, allowEmpty = false) => {
     const arr = Array.isArray(val) ? val.slice(0, lim) : null;
+    if (key === "prevention_notes") { const m = mergeIdList(base && base[key], arr, lim); if (m.length) payload[key] = m; return; }
     if (arr && (arr.length || allowEmpty)) payload[key] = arr;
     else if (base && Array.isArray(base[key]) && base[key].length) payload[key] = base[key].slice(0, lim);
   };
   CLOUD_LIST_KEYS.forEach(([k, c, l, _u, e]) => copyList(k, snapshot[c] || snapshot[k], l, Boolean(e && snapshot[e])));
   const wm = mergeWorkshopMastery(base && base.workshop_mastery, snapshot.workshopMastery || snapshot.workshop_mastery);
   if (Object.keys(wm).length) payload.workshop_mastery = wm;
-  const savedIds = Array.isArray(snapshot.savedKnowledgeCardIds) ? sanitizeCardIdList(snapshot.savedKnowledgeCardIds) : null;
-  if (savedIds && (savedIds.length || snapshot.includeEmptySavedCards)) payload.saved_knowledge_card_ids = savedIds;
-  else if (base && Array.isArray(base.saved_knowledge_card_ids) && base.saved_knowledge_card_ids.length) payload.saved_knowledge_card_ids = sanitizeCardIdList(base.saved_knowledge_card_ids);
-  const readIds = Array.isArray(snapshot.readKnowledgeCardIds) ? sanitizeCardIdList(snapshot.readKnowledgeCardIds) : null;
-  if (readIds && readIds.length) payload.read_knowledge_card_ids = readIds;
-  else if (base && Array.isArray(base.read_knowledge_card_ids) && base.read_knowledge_card_ids.length) payload.read_knowledge_card_ids = sanitizeCardIdList(base.read_knowledge_card_ids);
-  if (base && base.weekly_plan_anchors !== undefined && typeof base.weekly_plan_anchors === "object" && base.weekly_plan_anchors !== null) payload.weekly_plan_anchors = base.weekly_plan_anchors;
+  const setCardIds = (k, v, ae) => { const a = Array.isArray(v) ? sanitizeCardIdList(v) : null; if (a && (a.length || ae)) payload[k] = a; else if (base && Array.isArray(base[k]) && base[k].length) payload[k] = sanitizeCardIdList(base[k]); };
+  setCardIds("saved_knowledge_card_ids", snapshot.savedKnowledgeCardIds, snapshot.includeEmptySavedCards);
+  setCardIds("read_knowledge_card_ids", snapshot.readKnowledgeCardIds, false);
+  if (base && base.weekly_plan_anchors && typeof base.weekly_plan_anchors === "object") payload.weekly_plan_anchors = base.weekly_plan_anchors;
   return payload;
 }
 
@@ -1078,27 +1088,19 @@ function mergeCloudAndLocalState(cloudState = {}, localState = {}, overrideKeys 
   const cloud = cloudState && typeof cloudState === "object" ? cloudState : {};
   const local = localState && typeof localState === "object" ? localState : {};
   const overrides = new Set(Array.isArray(overrideKeys) ? overrideKeys : []);
-  const mergeList = (a = [], b = [], limit = 20) => {
-    const seen = new Set(), out = [];
-    [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].forEach((item) => {
-      const key = item && typeof item === "object" && item.id ? `id:${item.id}` : (typeof item === "string" ? `s:${item.trim()}` : `j:${JSON.stringify(item)}`);
-      if (!seen.has(key)) { seen.add(key); out.push(item); }
-    });
-    return out.slice(0, limit);
-  };
   const hasLocalW = local.value_weights && Object.keys(local.value_weights).length > 0;
   const merged = {
     value_weights: hasLocalW ? local.value_weights : (cloud.value_weights || {}),
     judge_scales: { ...(cloud.judge_scales || {}), ...(local.judge_scales || {}) },
-    imperfection_list: mergeList(cloud.imperfection_list, local.imperfection_list, 20),
-    repair_records: mergeList(cloud.repair_records, local.repair_records, 20),
+    imperfection_list: mergeIdList(cloud.imperfection_list, local.imperfection_list, 20),
+    repair_records: mergeIdList(cloud.repair_records, local.repair_records, 20),
     self_check_grid: { ...(cloud.self_check_grid || {}), ...(local.self_check_grid || {}) },
   };
   const hasLocalD = local.desired_value_weights && Object.keys(local.desired_value_weights).length > 0;
   if (hasLocalD || (cloud.desired_value_weights && Object.keys(cloud.desired_value_weights).length > 0)) merged.desired_value_weights = hasLocalD ? local.desired_value_weights : cloud.desired_value_weights;
   CLOUD_LIST_KEYS.forEach(([k, _c, lim, undef]) => {
     const present = undef ? (local[k] !== undefined || cloud[k] !== undefined) : (local[k] || cloud[k]);
-    if (present) merged[k] = overrides.has(k) ? (Array.isArray(local[k]) ? local[k] : []) : mergeList(cloud[k], local[k], lim);
+    if (present) merged[k] = overrides.has(k) ? (Array.isArray(local[k]) ? local[k] : []) : mergeIdList(cloud[k], local[k], lim);
   });
   if (local.workshop_mastery !== undefined || cloud.workshop_mastery !== undefined) {
     merged.workshop_mastery = mergeWorkshopMastery(cloud.workshop_mastery, local.workshop_mastery);
@@ -1240,4 +1242,6 @@ module.exports = {
   STORAGE_KEYS, mergeWorkshopMastery, loadWorkshopMastery, saveWorkshopMastery, replaceWorkshopMastery,
   loadIfThenAnchors: anchorStore.load, saveIfThenAnchor: anchorStore.save, replaceIfThenAnchors: anchorStore.replace,
   loadEffectivePhrases: epStore.load, saveEffectivePhrase: epStore.save, replaceEffectivePhrases: epStore.replace,
+  loadPreventionNotes: prevS.load, savePreventionNote: prevS.save, replacePreventionNotes: prevS.replace,
+  loadRepairRecords: repS.load, saveRepairRecord: repS.save, replaceRepairRecords: repS.replace,
 };

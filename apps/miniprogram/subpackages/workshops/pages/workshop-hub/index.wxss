@@ -12,6 +12,9 @@
 .wh-stage-capsule { display: inline-flex; align-items: center; gap: 6rpx; flex: 0 0 auto; width: auto; min-height: 88rpx; margin: 0; padding: 0 22rpx; border: 1rpx solid var(--p3-primary-soft-border); border-radius: var(--p3-radius-capsule); background: var(--p3-secondary-bg); color: var(--p3-ink); font-size: 26rpx; line-height: 38rpx; font-weight: 500; white-space: nowrap; }
 
 .wh-nav-block { display: flex; flex-direction: column; gap: 16rpx; }
+.wh-cap-row { display: flex; align-items: center; gap: 10rpx; width: 100%; }
+.wh-cap-pill { flex: 1 0 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 88rpx; margin: 0; padding: 0 10rpx; border: 1rpx solid var(--p3-hairline); border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; white-space: nowrap; }
+.wh-cap-pill--active { border-color: var(--p3-choice-active-border); background: var(--p3-journal-celadon-card); color: var(--p3-primary); font-weight: 500; }
 .wh-tab-scroll { width: 100%; white-space: nowrap; }
 .wh-tab-row { display: inline-flex; align-items: center; gap: 12rpx; padding: 4rpx 0; }
 .wh-tab { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; min-height: 88rpx; margin: 0; padding: 0 26rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-capsule); background: var(--p3-choice-bg); color: var(--p3-journal-ink-soft); font-size: 28rpx; line-height: 40rpx; white-space: nowrap; }
@@ -116,6 +119,7 @@
 .wh-delta-pill--pending { background: var(--p3-warm-soft); color: var(--p3-warm-ink); }
 .wh-compare-row { display: flex; align-items: flex-start; gap: 14rpx; }
 .wh-compare-row__body { flex: 1 0 0; min-width: 0; }
+.wh-text-struck { text-decoration: line-through; color: var(--p3-journal-ink-soft); }
 
 /* 降温与呼吸 */
 .wh-grounding-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18rpx; }

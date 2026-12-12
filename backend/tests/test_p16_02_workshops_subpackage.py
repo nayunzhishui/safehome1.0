@@ -395,14 +395,16 @@ async function settle() {{
   assert.equal(blockedPage.data.showPendingPreviewBanner, false);
   blockedPage.onUnload();
 
-  // 2. Bridge redirect for rule & bedtime
+  // 2. Native in-hub loading for rule & bedtime (P16-03 full 10-workshop hub; legacy engine bridge verified in unit test above)
   envVersion = "develop";
-  const bridgeRule = createPageInstance();
-  bridgeRule.onLoad({{ workshop: "rule" }});
-  assert.equal(redirected.at(-1), "/pages/training-card/index?mode=perfectionism&workshop=rule");
-  const bridgeBed = createPageInstance();
-  bridgeBed.onLoad({{ workshop: "bedtime" }});
-  assert.equal(redirected.at(-1), "/pages/training-card/index?mode=perfectionism&workshop=bedtime");
+  const hubRule = createPageInstance();
+  hubRule.onLoad({{ workshop: "rule" }});
+  assert.equal(hubRule.data.activeWorkshop, "rule");
+  hubRule.onUnload();
+  const hubBed = createPageInstance();
+  hubBed.onLoad({{ workshop: "bedtime" }});
+  assert.equal(hubBed.data.activeWorkshop, "bedtime");
+  hubBed.onUnload();
 
   // 3. Logged-in full 5 workshops x 3 tiers flow
   storage.set("auth_token", "tok-p1602");
@@ -596,7 +598,12 @@ def test_p16_02_static_redlines_main_package_budget_and_routes():
             assert not re.search(r"\bL[0-3]\b", text), f"Exposed L0-L3 level token in {rel}"
 
         if file_path.suffix == ".wxml":
-            assert text.count("p3-btn--primary") == 1, f"Expected single primary button in {rel}"
+            if rel == "subpackages/workshops/pages/workshop-hub/index.wxml":
+                ext_path = file_path.parent / "extension.wxml"
+                combined_wxml = text + (ext_path.read_text(encoding="utf-8") if ext_path.is_file() else "")
+                assert combined_wxml.count("p3-btn--primary") == 1, f"Expected single primary button in composite {rel}"
+            else:
+                assert text.count("p3-btn--primary") == 0, f"Included partial {rel} must not declare extra primary buttons"
 
         if file_path.suffix == ".wxss":
             styles = re.sub(r"/\*.*?\*/", "", text, flags=re.S)

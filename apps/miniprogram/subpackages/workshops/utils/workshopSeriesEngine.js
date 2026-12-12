@@ -846,8 +846,7 @@ function collectSceneReplyGuides(scenesList = [], activeScene = "全部") {
     });
   });
   if (!activeScene || activeScene === "全部" || activeScene === "我写的") return all;
-  const matched = all.filter((item) => item.scene === activeScene);
-  return matched.length ? matched : all;
+  return all.filter((item) => item.scene === activeScene);
 }
 
 function extractDiarySnippetsForPhrases(diaries, limit = 5) {

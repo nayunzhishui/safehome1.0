@@ -1376,8 +1376,10 @@ Page({
     navigateSafe("/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check");
   },
 
-  openPerfectionismWorkshop() {
-    navigateSafe("/subpackages/workshops/pages/workshop-hub/index");
+  openPerfectionismWorkshop(e) {
+    const w = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.workshop;
+    const base = "/subpackages/workshops/pages/workshop-hub/index";
+    navigateSafe(w ? `${base}?workshop=${encodeURIComponent(w)}` : base);
   },
 
   openBedtimeClosure() {

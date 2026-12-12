@@ -261,7 +261,7 @@ Page({
       afterWorrySet: afterSet, afterRecorded: afterSet, afterWorryScore: afterScore, actualSeverity: afterScore, actualDistress: d.actualDistress,
       coolingTemp: d.activeWorkshop === "up" || coolDownNotes.length ? d.upTemp : undefined,
       imperfectionList: logs.map((i) => ({ ...(i.kind === "experiment" ? i : {}), title: i.title || "", body: i.body || "", date: i.dateLabel || "" })),
-      repairRecords: d.selfKindText ? [{ kind_reply: d.selfKindText, temp: d.upTemp }] : [],
+      repairRecords: pf.loadRepairRecords(),
     });
   },
 
@@ -299,6 +299,7 @@ Page({
         const closures = pf.replaceBedtimeClosures([...pf.loadBedtimeClosures(), ...r.bedtime_closures]);
         patch.recentBedtimeClosures = ws.formatRecentBedtimeClosures(closures, 3);
       }
+      if (Array.isArray(r.repair_records) && r.repair_records.length) pf.replaceRepairRecords([...pf.loadRepairRecords(), ...r.repair_records]);
       if (r.judge_scales && typeof r.judge_scales.volume === "number") {
         const vol = Math.max(0, Math.min(10, Math.round(r.judge_scales.volume)));
         patch.refereeVolume = vol;
