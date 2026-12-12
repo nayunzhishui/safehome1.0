@@ -22,6 +22,30 @@ from services.relationship_enrollment_service import (
 )
 
 
+_REPORT_COLUMNS = (
+    "id, enrollment_id, user_id, assessment_result_id, status, version, report_json, "
+    "confirmed_by, confirmed_at, created_at, updated_at"
+)
+
+
+def _report_for_write(conn, actor: dict, report_id: str):
+    if actor.get("role") not in RESEARCH_ROLES:
+        raise RelationshipPilotError("forbidden", "仅研究人员可修改报告。", 403)
+    lock = " FOR UPDATE" if getattr(conn, "provider", "") == "mysql" else ""
+    if not lock and not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    row = conn.execute(
+        f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE id = ?" + lock, (report_id,),
+    ).fetchone()
+    if not row:
+        raise RelationshipPilotError("not_found", "没有找到报告。", 404)
+    enrollment = enrollment_by_id(conn, row["enrollment_id"])
+    if not enrollment or enrollment["user_id"] != row["user_id"]:
+        raise RelationshipPilotError("not_found", "没有找到报告。", 404)
+    ensure_researcher_assignment(conn, actor, enrollment)
+    return row, enrollment
+
+
 def create_report(actor: dict, enrollment_id: str) -> ServiceResult:
     with get_connection() as conn:
         enrollment = enrollment_by_id(conn, enrollment_id)
@@ -29,15 +53,13 @@ def create_report(actor: dict, enrollment_id: str) -> ServiceResult:
             raise RelationshipPilotError("not_found", "没有找到报名记录。", 404)
         if not own_or_researcher(actor, enrollment["user_id"]):
             raise RelationshipPilotError("forbidden", "无权生成该报告。", 403)
+        enrollment = ensure_researcher_assignment(conn, actor, enrollment)
         existing = conn.execute(
-            "SELECT * FROM relationship_screening_reports WHERE enrollment_id = ? AND version = ? LIMIT 1",
+            f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE enrollment_id = ? AND version = ? LIMIT 1",
             (enrollment_id, REPORT_VERSION),
         ).fetchone()
         if existing:
-            ensure_researcher_access(actor, enrollment)
             return ServiceResult(expand_report(row_to_dict(existing)))
-        if actor.get("role") == "researcher":
-            enrollment = ensure_researcher_assignment(conn, actor, enrollment)
         expanded = expand_enrollment(enrollment)
         profile = expanded["profile"]
         report_payload = {
@@ -72,7 +94,8 @@ def create_report(actor: dict, enrollment_id: str) -> ServiceResult:
             )
         except Exception:
             existing = conn.execute(
-                "SELECT * FROM relationship_screening_reports WHERE enrollment_id = ? AND version = ? LIMIT 1",
+                f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE enrollment_id = ? AND version = ? LIMIT 1"
+                + (" FOR UPDATE" if getattr(conn, "provider", "") == "mysql" else ""),
                 (enrollment_id, REPORT_VERSION),
             ).fetchone()
             if existing:
@@ -80,20 +103,22 @@ def create_report(actor: dict, enrollment_id: str) -> ServiceResult:
             raise
         write_audit_log(conn, "relationship_report_generated", actor["id"], "relationship_screening_report", report_id, {"enrollment_id": enrollment_id, "status": enrollment["review_status"]})
         conn.commit()
-        row = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
+        row = conn.execute(f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
     return ServiceResult(expand_report(row_to_dict(row)), 201)
 
 
 def get_report(actor: dict, report_id: str, download: bool = False) -> ServiceResult:
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
+        row = conn.execute(f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
         if not row:
             raise RelationshipPilotError("not_found", "没有找到报告。", 404)
         item = expand_report(row_to_dict(row))
         if not own_or_researcher(actor, item["user_id"]):
             raise RelationshipPilotError("not_found", "没有找到可访问的报告。", 404)
         enrollment = enrollment_by_id(conn, item["enrollment_id"])
-        ensure_researcher_access(actor, enrollment)
+        if not enrollment or enrollment["user_id"] != item["user_id"]:
+            raise RelationshipPilotError("not_found", "没有找到可访问的报告。", 404)
+        ensure_researcher_access(actor, enrollment, conn=conn)
         is_researcher = actor.get("role") in RESEARCH_ROLES
         if not is_researcher and item["status"] != "sent":
             if download:
@@ -143,7 +168,7 @@ def save_hypothesis_feedback(actor: dict, report_id: str, hypothesis_index: int,
     if response not in {"matches", "does_not_match", "uncertain"}:
         raise RelationshipPilotError("validation_error", "请选择符合、不符合或不确定。")
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
+        row = conn.execute(f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
         if not row:
             raise RelationshipPilotError("not_found", "没有找到报告。", 404)
         item = expand_report(row_to_dict(row))
@@ -186,18 +211,14 @@ def save_hypothesis_feedback(actor: dict, report_id: str, hypothesis_index: int,
 def confirm_report(actor: dict, report_id: str) -> ServiceResult:
     timestamp = now_iso()
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
-        if not row:
-            raise RelationshipPilotError("not_found", "没有找到报告。", 404)
-        enrollment = enrollment_by_id(conn, row["enrollment_id"])
-        ensure_researcher_assignment(conn, actor, enrollment)
-        if row["status"] in {"sent", "updated"}:
+        row, enrollment = _report_for_write(conn, actor, report_id)
+        if row["status"] in {"confirmed", "sent", "updated"}:
             conn.commit()
             return ServiceResult(expand_report(row_to_dict(row)))
         conn.execute("UPDATE relationship_screening_reports SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? WHERE id = ?", (actor["id"], timestamp, timestamp, report_id))
         write_audit_log(conn, "relationship_report_confirmed", actor["id"], "relationship_screening_report", report_id)
         conn.commit()
-        updated = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
+        updated = conn.execute(f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
     return ServiceResult(expand_report(row_to_dict(updated)))
 
 
@@ -236,13 +257,9 @@ def update_report(actor: dict, report_id: str, payload: dict) -> ServiceResult:
     if risk.get("risk_level") == "high" and actor.get("role") == "researcher":
         raise RelationshipPilotError("report_requires_supervisor_review", "阶段性反馈包含需要督导复核的高风险表述。", 409)
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
-        if not row:
-            raise RelationshipPilotError("not_found", "没有找到报告。", 404)
+        row, enrollment = _report_for_write(conn, actor, report_id)
         if row["status"] not in {"confirmed", "sent", "updated"}:
             raise RelationshipPilotError("report_not_confirmed", "报告需先完成人工确认才能更新。", 409)
-        enrollment = enrollment_by_id(conn, row["enrollment_id"])
-        ensure_researcher_assignment(conn, actor, enrollment)
         if version == row["version"]:
             raise RelationshipPilotError("version_conflict", "请使用新的报告版本号。", 409)
         report = expand_report(row_to_dict(row))["report"]
@@ -282,17 +299,13 @@ def update_report(actor: dict, report_id: str, payload: dict) -> ServiceResult:
             {"base_report_id": report_id, "version": version, "updated_fields": sorted(changes), "risk_level": risk.get("risk_level")},
         )
         conn.commit()
-        updated = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (updated_report_id,)).fetchone()
+        updated = conn.execute(f"SELECT {_REPORT_COLUMNS} FROM relationship_screening_reports WHERE id = ?", (updated_report_id,)).fetchone()
     return ServiceResult(expand_report(row_to_dict(updated)))
 
 
 def send_report(actor: dict, report_id: str) -> ServiceResult:
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM relationship_screening_reports WHERE id = ?", (report_id,)).fetchone()
-        if not row:
-            raise RelationshipPilotError("not_found", "没有找到报告。", 404)
-        enrollment = enrollment_by_id(conn, row["enrollment_id"])
-        ensure_researcher_assignment(conn, actor, enrollment)
+        row, enrollment = _report_for_write(conn, actor, report_id)
         existing = conn.execute(
             "SELECT * FROM messages WHERE user_id = ? AND source_type = 'relationship_screening_report' AND source_id = ? ORDER BY created_at DESC LIMIT 1",
             (row["user_id"], report_id),

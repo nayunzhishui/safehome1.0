@@ -4,6 +4,8 @@ import importlib
 import sys
 from pathlib import Path
 
+import pytest
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
@@ -17,6 +19,7 @@ def _fresh_app(tmp_path, monkeypatch):
         if name in {"app", "config", "database", "models"} or name.startswith("routes.") or name.startswith("services."):
             sys.modules.pop(name, None)
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DB_PROVIDER", "sqlite")
     monkeypatch.delenv("WECHAT_APPID", raising=False)
     monkeypatch.delenv("WECHAT_SECRET", raising=False)
     monkeypatch.setenv("OWNER_CLAIM_CODE", OWNER_CODE)
@@ -76,6 +79,12 @@ def test_researcher_sends_a_catalog_scale_and_reads_the_answers(tmp_path, monkey
 
     state = client.get(invitations, headers=owner).get_json()["data"]["items"][0]
     assert state["state"] == "completed" and state["result_id"]
+    withdrawal = f"{invitations}/{message['id']}/withdraw"
+    denied = client.post(withdrawal, headers={**bystander_headers, **WORKSPACE}, json={})
+    assert denied.status_code == 403 and denied.get_json()["error"]["code"] == "formal_role_required"
+    rejected = client.post(withdrawal, headers={"Authorization": owner["Authorization"]}, json={})
+    assert rejected.status_code == 409
+    assert rejected.get_json()["error"]["code"] == "assessment_invitation_completed"
     detail = client.get(f"/api/research/participants/{participant['id']}/assessments/{state['result_id']}", headers=owner).get_json()["data"]
     assert len(detail["answers"]) == len(worksheet["questions"])
     assert all(item["prompt"] and item["answer"] for item in detail["answers"])
@@ -133,3 +142,105 @@ def test_researcher_sends_a_catalog_scale_and_reads_the_answers(tmp_path, monkey
     assert "13800000000" not in diary_csv and participant["id"] not in diary_csv
     typed_csv = client.get("/api/admin/export?type=texts&source=assessment_answers&confirm_raw_text=1", headers=owner).get_data(as_text=True)
     assert typed_cause in typed_csv
+
+
+def _submit(conn, user_id, worksheet_id):
+    from database import now_iso
+    conn.execute(
+        """INSERT INTO assessment_results
+           (id, user_id, worksheet_id, worksheet_title, answers_json, scores_json, created_at)
+           VALUES (?, ?, ?, '合成量表', '[]', '{}', ?)""",
+        (f"result-{worksheet_id}", user_id, worksheet_id, now_iso()),
+    )
+
+
+def test_withdrawal_binding_authority_and_audit(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    from database import get_connection
+    from services.message_service import create_message
+    from services import research_assessment_service as invitations
+
+    sender = {"id": "staff", "role": "researcher"}
+    supervisor = {"id": "reviewer", "role": "supervisor"}
+    withdraw = invitations.withdraw_assessment_invitation
+    with app.app_context(), get_connection() as conn:
+        mid = invitations.send_assessment_invitation(conn, sender, "person", {"id": "sheet"})["id"]
+        other = create_message(conn, "person", "其它消息", sender_id=sender["id"])["id"]
+        for actor, uid, message, reason, status, code in [
+            (sender, "other", mid, "", 404, "not_found"),
+            (sender, "person", other, "", 404, "not_found"),
+            ({"id": "peer", "role": "researcher"}, "person", mid, "", 403, "forbidden"),
+            ({**sender, "original_role": "parent"}, "person", mid, "", 403, "forbidden"),
+            (sender, "person", mid, "测" * 501, 400, "validation_error"),
+        ]:
+            with pytest.raises(invitations.ResearchAssessmentError) as error:
+                withdraw(conn, actor, uid, message, reason=reason)
+            assert (error.value.status, error.value.code) == (status, code)
+        first = withdraw(conn, supervisor, "person", mid, reason="合成私密原因")
+        assert first["state"] == "withdrawn" and first["already_withdrawn"] is False
+        _submit(conn, "person", "sheet")
+        # A concurrent older message reader might overwrite status after withdrawal.
+        conn.execute("UPDATE messages SET status = 'read' WHERE id = ?", (mid,))
+        second = withdraw(conn, sender, "person", mid)
+        assert second["already_withdrawn"] is True
+        item, = invitations.list_assessment_invitations(conn, "person")
+        for record in (first, second, item):
+            assert record["state"] == "withdrawn"
+            assert record["result_id"] is None and record["completed_at"] is None
+        audit, = conn.execute(
+            "SELECT metadata_json FROM audit_logs WHERE action = 'research_assessment_invitation_withdrawn'"
+        ).fetchall()
+        assert "合成私密原因" not in audit["metadata_json"]
+        assert conn.execute("SELECT withdrawn_at FROM messages WHERE id = ?", (mid,)).fetchone()["withdrawn_at"]
+
+
+def test_completion_between_lookup_and_conditional_update_wins(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    from database import get_connection
+    from services import research_assessment_service as invitations
+
+    actor = {"id": "admin", "role": "admin"}
+    with app.app_context(), get_connection() as conn:
+        mid = invitations.send_assessment_invitation(conn, actor, "person", {"id": "sheet"})["id"]
+        conn.commit()
+
+        class SubmitBeforeUpdate:
+            def execute(self, sql, params):
+                if sql.strip().startswith("UPDATE messages"):
+                    with get_connection() as participant:
+                        _submit(participant, "person", "sheet")
+                return conn.execute(sql, params)
+
+        with pytest.raises(invitations.ResearchAssessmentError) as error:
+            invitations.withdraw_assessment_invitation(SubmitBeforeUpdate(), actor, "person", mid)
+        assert (error.value.status, error.value.code) == (409, "assessment_invitation_completed")
+        item, = invitations.list_assessment_invitations(conn, "person")
+        assert item["state"] == "completed" and item["result_id"] == "result-sheet"
+        assert not conn.execute("SELECT 1 FROM audit_logs WHERE action = 'research_assessment_invitation_withdrawn'").fetchone()
+
+
+def test_concurrent_withdrawals_commit_only_one_audit(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    app = _fresh_app(tmp_path, monkeypatch)
+    from database import get_connection
+    from services import research_assessment_service as invitations
+
+    actor = {"id": "staff", "role": "researcher"}
+    with app.app_context(), get_connection() as conn:
+        mid = invitations.send_assessment_invitation(conn, actor, "person", {"id": "sheet"})["id"]
+    barrier = Barrier(2)
+
+    def request():
+        with app.app_context(), get_connection() as db:
+            barrier.wait(timeout=5)
+            return invitations.withdraw_assessment_invitation(db, actor, "person", mid)["already_withdrawn"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(request) for _ in range(2)]
+        assert sorted(f.result(timeout=10) for f in futures) == [False, True]
+    with app.app_context(), get_connection() as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'research_assessment_invitation_withdrawn'"
+        ).fetchone()["n"] == 1

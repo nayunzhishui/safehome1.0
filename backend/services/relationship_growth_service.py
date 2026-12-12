@@ -9,7 +9,7 @@ from services.relationship_enrollment_service import (
     dimension_lookup,
     enrollment_by_id,
     expand_enrollment,
-    ensure_researcher_access,
+    RESEARCH_ROLES,
     four_layer_profile,
     minimize_claimable_enrollment,
 )
@@ -102,7 +102,28 @@ def get_growth(actor: dict, requested_user_id: str = "") -> ServiceResult:
     else:
         user_id = str(actor["id"])
     with get_connection() as conn:
-        enrollment_rows = rows_to_dicts(conn.execute("SELECT * FROM relationship_pilot_enrollments WHERE user_id = ? ORDER BY created_at", (user_id,)).fetchall())
+        # Growth spans all rounds. Fail closed if any round lacks active scope;
+        # a single scope check avoids per-round connections and access lookups.
+        if getattr(conn, "provider", "") != "mysql" and not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        check_scope = actor.get("role") in RESEARCH_ROLES and not sees_all_participants(actor)
+        if check_scope:
+            missing = conn.execute(
+                """SELECT 1 FROM relationship_pilot_enrollments e
+                   WHERE e.user_id = ? AND NOT EXISTS (
+                       SELECT 1 FROM research_scope_assignments a WHERE a.enrollment_id = e.id
+                         AND a.actor_id = ? AND a.assignment_role = ? AND a.status = 'active'
+                         AND (a.expires_at IS NULL OR a.expires_at > ?)
+                   ) LIMIT 1""",
+                (user_id, actor["id"], actor["role"], now_iso()),
+            ).fetchone()
+            if missing:
+                raise RelationshipPilotError("not_found", "没有找到可访问的参与者资料。", 404)
+        enrollment_rows = rows_to_dicts(conn.execute(
+            """SELECT id, dimensions_json, radar_features_json, profile_json, created_at
+               FROM relationship_pilot_enrollments WHERE user_id = ? ORDER BY created_at, id""",
+            (user_id,),
+        ).fetchall())
         if actor.get("role") in {"researcher", "supervisor"} and requested_user_id and not enrollment_rows:
             raise RelationshipPilotError(
                 "not_found",
@@ -110,16 +131,23 @@ def get_growth(actor: dict, requested_user_id: str = "") -> ServiceResult:
                 404,
                 {"required_capability": "research.report.read"},
             )
-        for enrollment in enrollment_rows:
-            ensure_researcher_access(actor, enrollment)
         task_rows = rows_to_dicts(conn.execute("SELECT id, enrollment_id, task_type, risk_level, review_status, created_at FROM relationship_pilot_tasks WHERE user_id = ? ORDER BY created_at", (user_id,)).fetchall())
         report_rows = rows_to_dicts(conn.execute("SELECT id, enrollment_id, status, version, created_at FROM relationship_screening_reports WHERE user_id = ? ORDER BY created_at", (user_id,)).fetchall())
-        long_rows = rows_to_dicts(conn.execute("SELECT * FROM relationship_longitudinal_entries WHERE user_id = ? ORDER BY event_at, created_at", (user_id,)).fetchall())
-        message_rows = rows_to_dicts(conn.execute("SELECT id, source_id, title, body, message_type, created_at FROM messages WHERE user_id = ? AND message_type = 'relationship_stage_feedback' ORDER BY created_at", (user_id,)).fetchall())
+        long_rows = rows_to_dicts(conn.execute(
+            """SELECT id, entry_type, measures_json, narratives_json, event_at, created_at, risk_level
+               FROM relationship_longitudinal_entries WHERE user_id = ? ORDER BY event_at, created_at""",
+            (user_id,),
+        ).fetchall())
+        message_rows = rows_to_dicts(conn.execute(
+            """SELECT id, title, created_at FROM messages
+               WHERE user_id = ? AND message_type = 'relationship_stage_feedback'
+                 AND status != 'withdrawn' AND withdrawn_at IS NULL ORDER BY created_at""",
+            (user_id,),
+        ).fetchall())
         therapeutic_rows = rows_to_dicts(
             conn.execute(
                 """
-                SELECT c.id, c.assessment_question, c.created_at, f.participant_content,
+                SELECT c.id, c.assessment_question, c.created_at,
                        f.sent_at, f.version_no
                 FROM therapeutic_assessment_cases c
                 JOIN therapeutic_assessment_feedback_versions f ON f.case_id = c.id
@@ -131,7 +159,7 @@ def get_growth(actor: dict, requested_user_id: str = "") -> ServiceResult:
         )
         therapeutic_actions = rows_to_dicts(
             conn.execute(
-                "SELECT id, case_id, action_text, status, followup_note, created_at FROM therapeutic_assessment_actions WHERE participant_user_id = ? ORDER BY created_at",
+                "SELECT id, action_text, status, created_at FROM therapeutic_assessment_actions WHERE participant_user_id = ? ORDER BY created_at",
                 (user_id,),
             ).fetchall()
         )
@@ -163,7 +191,7 @@ def get_growth(actor: dict, requested_user_id: str = "") -> ServiceResult:
             if isinstance(measures.get(key), (int, float)):
                 curves.setdefault(key, []).append({"round": len(curves.get(key, [])) + 1, "value": measures[key], "created_at": row.get("event_at") or row["created_at"]})
     for message in message_rows:
-        timeline.append({"id": message["id"], "type": "researcher_feedback", "title": message["title"], "created_at": message["created_at"], "summary": message.get("body") or "研究者已发送阶段性反馈"})
+        timeline.append({"id": message["id"], "type": "researcher_feedback", "title": "阶段性反馈", "created_at": message["created_at"], "summary": "研究者已发送阶段性反馈"})
     for item in therapeutic_rows:
         timeline.append({
             "id": item["id"],
@@ -224,58 +252,106 @@ def get_growth(actor: dict, requested_user_id: str = "") -> ServiceResult:
     )
 
 
-def researcher_dashboard(actor: dict) -> ServiceResult:
-    sees_all = sees_all_participants(actor)
+def researcher_dashboard(
+    actor: dict, *, limit: int = 100, offset: int = 0, status: str = "", q: str = "",
+) -> ServiceResult:
+    role = actor.get("role")
+    if role not in RESEARCH_ROLES or not actor.get("id"):
+        raise RelationshipPilotError("forbidden", "无权访问研究者工作台。", 403)
+    try:
+        limit = min(100, max(1, int(limit)))
+        offset = min(2_147_483_647, max(0, int(offset)))
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise RelationshipPilotError("validation_error", "分页参数无效。") from exc
+    status, q = str(status or "").strip(), str(q or "").strip()
+    if len(q) > 128 or len(status) > 64:
+        raise RelationshipPilotError("validation_error", "筛选条件过长。")
+
+    params = []
+    # assigned_researcher_id is a denormalized pointer, not an authorization
+    # grant. In particular, it can outlive an expired/revoked assignment.
+    access = "1"
+    unrestricted = sees_all_participants(actor)
+    if not unrestricted:
+        access = """EXISTS (
+            SELECT 1 FROM research_scope_assignments a
+            WHERE a.enrollment_id = e.id AND a.actor_id = ? AND a.assignment_role = ?
+              AND a.status = 'active' AND (a.expires_at IS NULL OR a.expires_at > ?)
+        )"""
+        params.extend([actor["id"], role, now_iso()])
+    conditions = ["COALESCE(u.status, 'active') != 'deleted'", """NOT EXISTS (
+        SELECT 1 FROM consent_records c
+        WHERE c.user_id = e.user_id AND c.consent_type IN ('anonymous_research', 'research_authorization')
+          AND c.agreed = 0 AND c.created_at = (
+              SELECT MAX(c2.created_at) FROM consent_records c2
+              WHERE c2.user_id = c.user_id AND c2.consent_type = c.consent_type
+          )
+    )"""]
+    if status:
+        conditions.append("e.status = ?")
+        params.append(status)
+    if q:
+        # Escape wildcards; a claimable row may only be found by visible metadata.
+        term = q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        conditions.append("(LOWER(u.nickname) LIKE LOWER(?) ESCAPE '!' OR e.id = ?)")
+        params.extend([f"%{term}%", q])
+    visible = "scoped.has_scope = 1"
+    if role == "researcher" and not unrestricted:
+        visible += """ OR (
+            scoped.assigned_researcher_id IS NULL AND scoped.status IN ('enrolled', 'active')
+            AND NOT EXISTS (
+                SELECT 1 FROM research_scope_assignments reserved_scope
+                WHERE reserved_scope.enrollment_id = scoped.id AND reserved_scope.assignment_role = 'researcher'
+                  AND reserved_scope.status = 'active'
+            )
+        )"""
+    source = f"""
+        FROM (
+            SELECT e.id, e.assigned_researcher_id, e.status, e.review_status, e.created_at, e.updated_at,
+                   u.nickname, {access} AS has_scope
+            FROM relationship_pilot_enrollments e
+            JOIN users u ON u.id = e.user_id
+            WHERE {' AND '.join(conditions)}
+        ) scoped
+        WHERE ({visible})
+    """
     with get_connection() as conn:
-        where_clause = ""
-        params: tuple = ()
-        if sees_all:
-            pass
-        elif actor.get("role") == "researcher":
-            where_clause = """
-            WHERE (
-                (e.assigned_researcher_id IS NULL AND e.status IN ('enrolled', 'active'))
-                OR e.assigned_researcher_id = ?
-                OR EXISTS (
-                    SELECT 1 FROM research_scope_assignments a
-                    WHERE a.enrollment_id = e.id AND a.actor_id = ?
-                      AND a.assignment_role = 'researcher' AND a.status = 'active'
-                )
-            )
-            """
-            params = (str(actor["id"]), str(actor["id"]))
-        elif actor.get("role") == "supervisor":
-            where_clause = """
-            WHERE EXISTS (
-                SELECT 1 FROM research_scope_assignments a
-                WHERE a.enrollment_id = e.id AND a.actor_id = ?
-                  AND a.assignment_role = 'supervisor' AND a.status = 'active'
-            )
-            """
-            params = (str(actor["id"]),)
+        if getattr(conn, "provider", "") != "mysql" and not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        total = int(conn.execute(f"SELECT COUNT(*) AS n {source}", tuple(params)).fetchone()["n"])
         rows = conn.execute(
             f"""
-            SELECT e.*, u.nickname,
+            SELECT p.id, p.nickname, p.status, p.review_status, p.created_at, p.updated_at, p.has_scope,
+                   e.user_id, e.assessment_result_id, e.worksheet_id, e.profile_model_id, e.profile_cluster_id,
+                   e.dimensions_json, e.radar_features_json, e.profile_json, e.consent_scope, e.assigned_researcher_id,
                    (SELECT COUNT(*) FROM relationship_pilot_tasks t WHERE t.enrollment_id = e.id) AS tasks_count,
-                   (SELECT id FROM relationship_screening_reports r WHERE r.enrollment_id = e.id ORDER BY created_at DESC LIMIT 1) AS report_id,
-                   (SELECT status FROM relationship_screening_reports r WHERE r.enrollment_id = e.id ORDER BY created_at DESC LIMIT 1) AS report_status,
+                   r.id AS report_id, r.status AS report_status,
                    (SELECT COUNT(*) FROM relationship_research_notes n WHERE n.enrollment_id = e.id) AS notes_count,
-                   (SELECT MAX(CASE WHEN t.risk_level IN ('medium', 'high') THEN 1 ELSE 0 END) FROM relationship_pilot_tasks t WHERE t.enrollment_id = e.id) AS has_priority_risk
-            FROM relationship_pilot_enrollments e
-            LEFT JOIN users u ON u.id = e.user_id
-            {where_clause}
-            ORDER BY e.created_at DESC
+                   (SELECT MAX(CASE WHEN t.risk_level IN ('medium', 'high') THEN 1 ELSE 0 END)
+                    FROM relationship_pilot_tasks t WHERE t.enrollment_id = e.id) AS has_priority_risk
+            FROM (
+                SELECT scoped.id, scoped.nickname, scoped.status, scoped.review_status,
+                       scoped.created_at, scoped.updated_at, scoped.has_scope
+                {source} ORDER BY scoped.created_at DESC, scoped.id DESC LIMIT ? OFFSET ?
+            ) p
+            LEFT JOIN relationship_pilot_enrollments e ON e.id = p.id AND p.has_scope = 1
+            LEFT JOIN relationship_screening_reports r ON r.id = (
+                SELECT latest.id FROM relationship_screening_reports latest
+                WHERE latest.enrollment_id = e.id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
+            )
+            ORDER BY p.created_at DESC, p.id DESC
             """,
-            params,
+            (*params, limit, offset),
         ).fetchall()
-        write_audit_log(conn, "relationship_research_dashboard_viewed", actor["id"], "relationship_pilot_dashboard", "all", {"records_count": len(rows)})
+        write_audit_log(conn, "relationship_research_dashboard_viewed", actor["id"],
+                        "relationship_pilot_dashboard", "all", {"records_count": len(rows)})
         conn.commit()
-    items = [expand_enrollment(item) for item in rows_to_dicts(rows)]
-    if actor.get("role") == "researcher" and not sees_all:
-        items = [
-            item
-            if str(item.get("assigned_researcher_id") or "") == str(actor["id"])
-            else minimize_claimable_enrollment(item)
-            for item in items
-        ]
-    return ServiceResult({"items": items, "count": len(items), "boundary_notice": "洞察提示只作为访谈探索线索，不构成诊断或人格判断。"})
+    items = [
+        expand_enrollment(item) if item.pop("has_scope") else minimize_claimable_enrollment(item)
+        for item in rows_to_dicts(rows)
+    ]
+    return ServiceResult({
+        "items": items, "count": len(items), "total": total, "limit": limit, "offset": offset,
+        "has_more": offset + len(items) < total,
+        "boundary_notice": "洞察提示只作为访谈探索线索，不构成诊断或人格判断。",
+    })

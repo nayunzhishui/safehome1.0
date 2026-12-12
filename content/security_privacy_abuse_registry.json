@@ -5102,6 +5102,422 @@
       }
     },
     {
+      "operation_id": "relationship_pilot.list_enrollments_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/enrollments",
+      "object_type": "relationship_pilot",
+      "action": "read",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_enrollment_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments",
+      "object_type": "relationship_pilot",
+      "action": "create",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.get_enrollment_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>",
+      "object_type": "relationship_pilot",
+      "action": "read",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_longitudinal_entry_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/longitudinal",
+      "object_type": "relationship_pilot",
+      "action": "create",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": true,
+        "required": false,
+        "header": "Idempotency-Key",
+        "max_length": 120
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_narrative_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/narrative",
+      "object_type": "relationship_pilot",
+      "action": "create",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_note_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/notes",
+      "object_type": "relationship_pilot",
+      "action": "create",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_report_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/report",
+      "object_type": "relationship_pilot",
+      "action": "create",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_task_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/tasks",
+      "object_type": "relationship_pilot",
+      "action": "create",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": true,
+        "required": false,
+        "header": "Idempotency-Key",
+        "max_length": 120
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.relationship_growth_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/growth",
+      "object_type": "relationship_pilot",
+      "action": "read",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.get_narrative_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/narratives/<narrative_id>",
+      "object_type": "relationship_pilot",
+      "action": "read",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.confirm_narrative_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/narratives/<narrative_id>/confirm",
+      "object_type": "relationship_pilot",
+      "action": "update",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.get_report_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/reports/<report_id>",
+      "object_type": "relationship_pilot",
+      "action": "read",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.update_report_route.patch",
+      "method": "PATCH",
+      "path": "/api/relationship-pilot/reports/<report_id>",
+      "object_type": "relationship_pilot",
+      "action": "update",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.confirm_report_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/reports/<report_id>/confirm",
+      "object_type": "relationship_pilot",
+      "action": "update",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.save_hypothesis_feedback_route.put",
+      "method": "PUT",
+      "path": "/api/relationship-pilot/reports/<report_id>/hypotheses/<int:hypothesis_index>",
+      "object_type": "relationship_pilot",
+      "action": "update",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.send_report_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/reports/<report_id>/send",
+      "object_type": "relationship_pilot",
+      "action": "send",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.researcher_dashboard_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/researcher/dashboard",
+      "object_type": "relationship_pilot",
+      "action": "read",
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": true,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "reliability.get_computation_error_categories.get",
       "method": "GET",
       "path": "/api/reliability/computation-harness/error-categories",
@@ -7579,6 +7995,31 @@
       }
     },
     {
+      "operation_id": "research_workspace.withdraw_participant_assessment_invitation.post",
+      "method": "POST",
+      "path": "/api/research/participants/<user_id>/assessment-invitations/<invitation_id>/withdraw",
+      "object_type": "research_workspace",
+      "action": "create",
+      "object_scope": "active_unexpired_assignment_for_researcher_supervisor_full_for_admin",
+      "allowed_roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "research_workspace.get_participant_assessment_result.get",
       "method": "GET",
       "path": "/api/research/participants/<user_id>/assessments/<result_id>",
@@ -7645,6 +8086,31 @@
         "student"
       ],
       "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "research_workspace.get_staff_directory.get",
+      "method": "GET",
+      "path": "/api/research/staff-directory",
+      "object_type": "research_workspace",
+      "action": "read",
+      "object_scope": "active_staff_directory_without_pii_for_supervisor_admin",
+      "allowed_roles": [
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher"
+      ],
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,

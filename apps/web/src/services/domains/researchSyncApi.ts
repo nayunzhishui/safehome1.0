@@ -407,6 +407,23 @@ export async function sendParticipantAssessmentInvitation(
   );
 }
 
+export async function withdrawParticipantAssessmentInvitation(
+  userId: string,
+  invitationId: string,
+  reason = "",
+): Promise<AssessmentInvitationItem> {
+  const safeUserId = encodeURIComponent(userId.trim());
+  const safeInvitationId = encodeURIComponent(invitationId.trim());
+  return requestDomainJson<AssessmentInvitationItem>(
+    `/api/research/participants/${safeUserId}/assessment-invitations/${safeInvitationId}/withdraw`,
+    {
+      method: "POST",
+      body: reason.trim() ? { reason: reason.trim() } : {},
+      fallbackMessage: "撤回定向量表邀请失败，请稍后重试。",
+    },
+  );
+}
+
 export function buildResearchExportUrl(params: ResearchExportParams): string {
   const query = new URLSearchParams();
   query.set("type", params.type);
@@ -734,6 +751,7 @@ export const researchSyncApi = {
   getParticipantAssessmentDetail,
   listParticipantAssessmentInvitations,
   sendParticipantAssessmentInvitation,
+  withdrawParticipantAssessmentInvitation,
   buildResearchExportUrl,
   fetchResearchExport,
   triggerBlobDownload,

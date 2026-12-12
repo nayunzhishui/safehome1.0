@@ -5,8 +5,15 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from database import get_connection, rows_to_dicts, write_audit_log
-from services.research_access_service import participant_scope_clause
-from services.research_work_item_service import WORK_ITEM_STATUSES, WorkItemError, ensure_work_item, reconcile_resolved_work_items
+from services.research_access_service import participant_scope_clause, sees_all_participants
+from services.research_work_item_service import (
+    ITEM_COLUMNS,
+    WORK_ITEM_STATUSES,
+    WorkItemError,
+    ensure_work_items,
+    reconcile_resolved_work_items,
+    research_authorized_column as _research_authorized_column,
+)
 
 
 QUEUE_CONFIG = {
@@ -30,90 +37,107 @@ def _wait_minutes(created_at: object) -> int:
         return 0
 
 
-def _scoped_user_column(actor: dict, column: str) -> tuple[str, list[str]]:
-    return participant_scope_clause(actor, column)
-
-
-def _research_authorized_column(column: str) -> str:
-    return f"""NOT EXISTS (
-        SELECT 1 FROM consent_records consent_latest
-        WHERE consent_latest.user_id = {column}
-          AND consent_latest.consent_type IN ('anonymous_research', 'research_authorization')
-          AND consent_latest.created_at = (
-              SELECT MAX(consent_inner.created_at) FROM consent_records consent_inner
-              WHERE consent_inner.user_id = consent_latest.user_id
-                AND consent_inner.consent_type = consent_latest.consent_type
-          ) AND consent_latest.agreed = 0
-    )"""
+def _sync_queue(conn, actor: dict, queue_name: str, config: dict) -> bool:
+    # Only discover *missing* shells, so a large backlog cannot starve later rows.
+    if getattr(conn, "provider", None) != "mysql" and not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    scope, params = participant_scope_clause(actor, "src.user_id")
+    where = f"({scope}) AND ({config['where']})"
+    if config.get("requires_research_authorization"):
+        where += f" AND ({_research_authorized_column('src.user_id')})"
+    rows = conn.execute(
+        f"""SELECT src.id, src.user_id, src.created_at, {config['extra']}
+            FROM {config['table']} src
+            WHERE {where} AND NOT EXISTS (
+                SELECT 1 FROM research_work_items existing
+                WHERE existing.queue_type = ? AND existing.source_type = ? AND existing.source_id = src.id
+            ) ORDER BY src.created_at, src.id LIMIT 5001""",
+        (*params, queue_name, config["table"]),
+    ).fetchall()
+    ensure_work_items(conn, queue_name, config["table"], rows_to_dicts(rows[:5000]))
+    reconciled = reconcile_resolved_work_items(conn, queue_name, actor, config)
+    return len(rows) > 5000 or reconciled == 5000
 
 
 def sync_all_work_item_sources(conn, actor: dict) -> dict[str, bool]:
-    truncation: dict[str, bool] = {}
-    for queue_name, config in QUEUE_CONFIG.items():
-        if config.get("roles") and actor.get("role") not in config["roles"]:
-            continue
-        scope_clause, params = _scoped_user_column(actor, "user_id")
-        where = f"({scope_clause}) AND ({config['where']})"
-        if config.get("requires_research_authorization"):
-            where += f" AND ({_research_authorized_column('user_id')})"
-        rows = conn.execute(f"SELECT id, user_id, {config['status_column']} AS status, created_at, {config['extra']} FROM {config['table']} WHERE {where} ORDER BY created_at ASC, id ASC LIMIT 5001", tuple(params)).fetchall()
-        sources = rows_to_dicts(rows[:5000])
-        truncation[queue_name] = len(rows) > 5000
-        for source in sources:
-            ensure_work_item(conn, queue_name, config["table"], source)
-        if not truncation[queue_name]:
-            reconcile_resolved_work_items(conn, queue_name, actor, [str(source["id"]) for source in sources])
-    return truncation
+    if actor.get("showcase_access"):
+        return {}
+    return {
+        name: _sync_queue(conn, actor, name, config)
+        for name, config in QUEUE_CONFIG.items()
+        if not config.get("roles") or actor.get("role") in config["roles"]
+    }
 
 
 def list_research_queue(actor: dict, *, queue_name: str, page: int, page_size: int, requested_status: str) -> dict:
+    if actor.get("showcase_access"):
+        # A preview must not inherit an elevated admin's participant scope.
+        actor = {**actor, "role": actor.get("original_role") or ""}
     config = QUEUE_CONFIG.get(queue_name)
     if config is None:
         raise WorkItemError("validation_error", "不支持的队列类型。", 400)
     if config.get("roles") and actor.get("role") not in config["roles"]:
         raise WorkItemError("forbidden", "当前角色不能查看该队列。", 403)
+    if requested_status not in WORK_ITEM_STATUSES | {"active", "all"}:
+        raise WorkItemError("validation_error", "工作项状态不在允许范围内。", 400)
+    if page < 1 or not 1 <= page_size <= 100 or (page - 1) * page_size > 2**63 - 1:
+        raise WorkItemError("validation_error", "分页参数无效。", 400)
     offset = (page - 1) * page_size
-    scope_clause, params = _scoped_user_column(actor, "user_id")
-    where = f"({scope_clause}) AND ({config['where']})"
+    scope, params = participant_scope_clause(actor, "w.user_id")
+    where = ["w.queue_type = ?", "w.source_type = ?", f"({scope})"]
+    item_params = [queue_name, config["table"], *params]
     if config.get("requires_research_authorization"):
-        where += f" AND ({_research_authorized_column('user_id')})"
+        where.append(_research_authorized_column("w.user_id"))
+    if requested_status == "active":
+        placeholders = ",".join("?" for _ in ACTIVE_WORK_ITEM_STATUSES)
+        where.append(f"w.status IN ({placeholders})")
+        item_params.extend(sorted(ACTIVE_WORK_ITEM_STATUSES))
+        where.append(f"""EXISTS (
+            SELECT 1 FROM {config['table']} src
+            WHERE src.id = w.source_id AND src.user_id = w.user_id AND ({config['where']})
+        )""")
+    elif requested_status != "all":
+        where.append("w.status = ?")
+        item_params.append(requested_status)
+    predicate = " AND ".join(where)
     with get_connection() as conn:
-        source_rows = conn.execute(f"SELECT id, user_id, {config['status_column']} AS status, created_at, {config['extra']} FROM {config['table']} WHERE {where} ORDER BY created_at ASC, id ASC LIMIT 5001", tuple(params)).fetchall()
-        sync_truncated = len(source_rows) > 5000
-        sources = rows_to_dicts(source_rows[:5000])
-        source_by_id = {str(source["id"]): source for source in sources}
-        work_item_ids = [ensure_work_item(conn, queue_name, config["table"], source)["id"] for source in sources]
-        if not sync_truncated:
-            reconcile_resolved_work_items(conn, queue_name, actor, list(source_by_id))
-        item_where = ["queue_type = ?"]
-        item_params: list = [queue_name]
-        item_scope, item_scope_params = _scoped_user_column(actor, "user_id")
-        item_where.append(item_scope)
-        item_params.extend(item_scope_params)
-        if requested_status == "active":
-            placeholders = ",".join("?" for _ in ACTIVE_WORK_ITEM_STATUSES)
-            item_where.append(f"status IN ({placeholders})")
-            item_params.extend(sorted(ACTIVE_WORK_ITEM_STATUSES))
-        elif requested_status != "all":
-            if requested_status not in WORK_ITEM_STATUSES:
-                raise WorkItemError("validation_error", "工作项状态不在允许范围内。", 400)
-            item_where.append("status = ?")
-            item_params.append(requested_status)
-        if work_item_ids:
-            placeholders = ",".join("?" for _ in work_item_ids)
-            item_where.append(f"id IN ({placeholders})")
-            item_params.extend(work_item_ids)
-        else:
-            item_where.append("1 = 0")
-        total_row = conn.execute(f"SELECT COUNT(*) AS count FROM research_work_items WHERE {' AND '.join(item_where)}", tuple(item_params)).fetchone()
-        work_rows = conn.execute(f"SELECT * FROM research_work_items WHERE {' AND '.join(item_where)} ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'attention' THEN 1 ELSE 2 END, created_at ASC, id ASC LIMIT ? OFFSET ?", tuple([*item_params, page_size, offset])).fetchall()
+        sync_truncated = _sync_queue(conn, actor, queue_name, config)
+        total_row = conn.execute(
+            f"SELECT COUNT(*) AS count FROM research_work_items w WHERE {predicate}",
+            tuple(item_params),
+        ).fetchone()
+        work_rows = conn.execute(
+            f"""SELECT {ITEM_COLUMNS} FROM research_work_items w WHERE {predicate}
+                ORDER BY CASE w.priority WHEN 'urgent' THEN 0 WHEN 'attention' THEN 1 ELSE 2 END,
+                         w.created_at, w.id LIMIT ? OFFSET ?""",
+            (*item_params, page_size, offset),
+        ).fetchall()
+        # The existing researcher risk list is a read-only queue stub. It
+        # exposes neither participant/source identifiers nor risk details.
+        stub_only = queue_name == "risk_review" and actor["role"] == "researcher"
+        source_by_id = {}
+        if work_rows and not stub_only:
+            placeholders = ",".join("?" for _ in work_rows)
+            extras = conn.execute(
+                f"SELECT id, user_id, {config['extra']} FROM {config['table']} WHERE id IN ({placeholders})",
+                tuple(row["source_id"] for row in work_rows),
+            ).fetchall()
+            source_by_id = {(row["id"], row["user_id"]): dict(row) for row in extras}
         items = []
-        for work_item in rows_to_dicts(work_rows):
-            source = source_by_id.get(str(work_item["source_id"]), {})
-            safe_source = {key: value for key, value in source.items() if key not in {"id", "user_id", "status", "created_at", "error_message"}}
-            items.append({**safe_source, "id": work_item["id"], "work_item_id": work_item["id"], "user_id": work_item["user_id"], "source_record_id": work_item["source_id"], "source_type": work_item["source_type"], "source_id": work_item["source_id"], "priority": work_item["priority"], "status": work_item["status"], "assignee_id": work_item.get("assignee_id"), "lease_expires_at": work_item.get("lease_expires_at"), "due_at": work_item.get("due_at"), "version": int(work_item.get("version") or 0), "resolution_code": work_item.get("resolution_code"), "created_at": work_item["created_at"]})
+        for row in rows_to_dicts(work_rows):
+            item = {key: row[key] for key in ("id", "status", "created_at", "version")}
+            item["work_item_id"] = row["id"]
+            if not stub_only:
+                extra = source_by_id.get((row["source_id"], row["user_id"]), {})
+                item.update({key: value for key, value in extra.items() if key not in {"id", "user_id"}})
+                item.update({key: row[key] for key in (
+                    "user_id", "source_type", "source_id", "priority", "assignee_id", "lease_expires_at",
+                    "due_at", "resolution_code",
+                )})
+                item["source_record_id"] = row["source_id"]
+            items.append(item)
         write_audit_log(conn, "research_queue_viewed", actor["id"], "research_queue", queue_name, {"page": page, "page_size": page_size})
         conn.commit()
     items = [{**item, "title": config["title"], "wait_minutes": _wait_minutes(item.get("created_at"))} for item in items]
     total = int(total_row["count"] if total_row else 0)
-    return {"queue": queue_name, "items": items, "page": page, "page_size": page_size, "total": total, "has_more": offset + len(items) < total, "sync_truncated": sync_truncated, "scope": "assigned_participants" if actor.get("role") in {"researcher", "supervisor"} else "all_participants", "boundary_notice": "队列只返回必要状态和来源标识，不返回填写原文、消息正文或内部复核备注。"}
+    return {"queue": queue_name, "items": items, "page": page, "page_size": page_size, "total": total, "has_more": offset + len(items) < total, "sync_truncated": sync_truncated, "scope": "all_participants" if sees_all_participants(actor) else "assigned_participants", "boundary_notice": "队列只返回必要状态和来源标识，不返回填写原文、消息正文或内部复核备注。"}

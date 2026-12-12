@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, timedelta
 
-from database import json_loads, list_database_columns, list_database_tables, rows_to_dicts
+from database import json_loads, list_database_columns, list_database_tables, load_content_json, rows_to_dicts
 from services.participant_exploratory_analysis_service import build_participant_exploratory_analysis
 from services.field_crypto_service import anonymized_digest, decrypt_diary_fields
 
@@ -75,6 +76,54 @@ def anonymous_id(user_id: str) -> str:
     return f"anon_{anonymized_digest(user_id)[:12]}"
 
 
+def resolve_anonymous_search_user_ids(conn, query: str) -> list[str]:
+    """Exact matches only; callers must intersect these candidates with their SQL scope."""
+    target = str(query or "").strip().casefold()
+    if not target.startswith("anon_") or target == "anon_":
+        return []
+    # Historical IDs need not equal the current keyed digest. Avoid SQL-specific
+    # hash functions, and never use LIKE (an underscore is literal here).
+    rows = conn.execute("SELECT id, anonymous_id FROM users WHERE COALESCE(status, 'active') != 'deleted'")
+    return [
+        str(row["id"]) for row in rows
+        if str(row["anonymous_id"] or "").casefold() == target or anonymous_id(str(row["id"])).casefold() == target
+    ]
+
+
+def _date_bounds(clauses: list[str], params: list, date_from: str, date_to: str) -> None:
+    if date_from:
+        clauses.append("created_at >= ?")
+        params.append(date_from)
+    if date_to:
+        if len(date_to) == 10:
+            try:
+                # The ISO date prefix sorts before any timestamp on that day.
+                following = date.fromisoformat(date_to) + timedelta(days=1)
+            except (ValueError, OverflowError):
+                pass
+            else:
+                clauses.append("created_at < ?")
+                params.append(following.isoformat())
+                return
+        clauses.append("created_at <= ?")
+        params.append(date_to)
+
+
+def _card_titles(conn) -> dict[str, str]:
+    titles = {}
+    for card in load_content_json("training_cards.json", conn=conn).get("cards", []):
+        if not isinstance(card, dict) or not card.get("id"):
+            continue
+        if card.get("review_status") == "pending_clinical_review" or card.get("enabled_for_production") is False:
+            continue
+        for field in ("user_facing_title", "title"):
+            title = str(card.get(field) or "").strip()
+            if any(0x4E00 <= ord(char) <= 0x9FFF for char in title):
+                titles[str(card["id"])] = title
+                break
+    return titles
+
+
 def _table_columns(conn, table: str) -> set[str]:
     return {str(row["name"]) for row in list_database_columns(conn, table)}
 
@@ -83,24 +132,22 @@ def _table_exists(conn, table: str) -> bool:
     return table in {str(row["name"]) for row in list_database_tables(conn)}
 
 
-def _available_fields(conn, spec: ModuleSpec) -> list[str]:
-    columns = _table_columns(conn, spec.table)
-    return [field for field in spec.fields if field in columns]
-
-
 def module_catalog(conn, user_id: str) -> list[dict]:
-    items = []
+    tables = {row["name"] for row in list_database_tables(conn)}
+    counts = []
+    params = []
     for key, spec in MODULE_SPECS.items():
-        if not _table_exists(conn, spec.table):
-            count = 0
-        else:
-            clauses = ["user_id = ?"]
-            params: list[object] = [user_id]
-            if spec.fixed_where:
-                clauses.append(spec.fixed_where)
-                params.extend(spec.fixed_params)
-            count = int(conn.execute(f"SELECT COUNT(*) AS count FROM {spec.table} WHERE {' AND '.join(clauses)}", tuple(params)).fetchone()["count"])
-        items.append({"key": key, "label": spec.label, "count": count, "sensitive": spec.sensitive})
+        if spec.table not in tables:
+            continue
+        where = "user_id = ?" + (f" AND {spec.fixed_where}" if spec.fixed_where else "")
+        counts.append(f"SELECT '{key}' AS module_key, COUNT(*) AS n FROM {spec.table} WHERE {where}")
+        params.extend((user_id, *spec.fixed_params))
+    rows = conn.execute(" UNION ALL ".join(counts), tuple(params)).fetchall() if counts else []
+    totals = {row["module_key"]: int(row["n"]) for row in rows}
+    items = [
+        {"key": key, "label": spec.label, "count": totals.get(key, 0), "sensitive": spec.sensitive}
+        for key, spec in MODULE_SPECS.items()
+    ]
     timeline_count = sum(item["count"] for item in items)
     items.append({"key": "exploratory_analysis", "label": "情绪与互动线索", "count": 1, "sensitive": True})
     items.append({"key": "timeline", "label": "时间线", "count": timeline_count, "sensitive": False})
@@ -183,19 +230,15 @@ def list_module(
         raise KeyError(module_key)
     if not _table_exists(conn, spec.table):
         return _page_payload(module_key, spec.label, [], 0, page, page_size, spec.sensitive)
-    fields = _available_fields(conn, spec)
     clauses = ["user_id = ?"]
     params: list[object] = [user_id]
     if spec.fixed_where:
         clauses.append(spec.fixed_where)
         params.extend(spec.fixed_params)
     columns = _table_columns(conn, spec.table)
-    if date_from and "created_at" in columns:
-        clauses.append("created_at >= ?")
-        params.append(date_from)
-    if date_to and "created_at" in columns:
-        clauses.append("created_at <= ?")
-        params.append(date_to)
+    fields = [field for field in spec.fields if field in columns]
+    if "created_at" in columns:
+        _date_bounds(clauses, params, date_from, date_to)
     if item_type and spec.type_field and spec.type_field in columns:
         clauses.append(f"{spec.type_field} = ?")
         params.append(item_type)
@@ -220,41 +263,70 @@ def list_module(
         f"SELECT {', '.join(fields)} FROM {spec.table} WHERE {where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
         tuple([*params, page_size, offset]),
     ).fetchall())
+    if module_key == "training" and rows:
+        titles = _card_titles(conn)
+        for row in rows:
+            row["card_title"] = titles.get(row.get("card_id"), "训练卡")
     if spec.table == "emotion_diaries":
         rows = [decrypt_diary_fields(row) for row in rows]
     return _page_payload(module_key, spec.label, _normalize_rows(rows, spec.json_fields), total, page, page_size, spec.sensitive)
 
 
 def _timeline(conn, user_id: str, *, page: int, page_size: int, date_from: str, date_to: str, item_type: str) -> dict:
-    events = []
+    # Merge only a narrow, safe projection in SQL. No notes, bodies, answers,
+    # event descriptions or participant-provided titles enter this result set.
+    modules = []
+    page_params: list[object] = []
+    counts = []
+    params: list[object] = []
+    tables = {row["name"] for row in list_database_tables(conn)}
     for key, spec in MODULE_SPECS.items():
-        if item_type and key != item_type:
-            continue
-        if not _table_exists(conn, spec.table):
+        if (item_type and key != item_type) or spec.table not in tables:
             continue
         columns = _table_columns(conn, spec.table)
         if not {"id", "user_id", "created_at"}.issubset(columns):
             continue
         clauses = ["user_id = ?"]
-        params: list[object] = [user_id]
+        start = len(params)
+        params.append(user_id)
         if spec.fixed_where:
             clauses.append(spec.fixed_where)
             params.extend(spec.fixed_params)
-        if date_from:
-            clauses.append("created_at >= ?")
-            params.append(date_from)
-        if date_to:
-            clauses.append("created_at <= ?")
-            params.append(date_to)
-        rows = conn.execute(
-            f"SELECT id, created_at FROM {spec.table} WHERE {' AND '.join(clauses)} ORDER BY created_at DESC LIMIT 500",
-            tuple(params),
-        ).fetchall()
-        events.extend({"id": row["id"], "module": key, "module_label": spec.label, "created_at": row["created_at"]} for row in rows)
-    events.sort(key=lambda item: (str(item.get("created_at") or ""), str(item.get("id") or "")), reverse=True)
-    total = len(events)
+        _date_bounds(clauses, params, date_from, date_to)
+        page_params.extend(params[start:])
+        page_params.append(page * page_size)
+        source = f"FROM {spec.table} WHERE {' AND '.join(clauses)}"
+        counts.append(f"SELECT COUNT(*) AS n {source}")
+        detail = {"assessments": "worksheet_title", "training": "card_id"}.get(key)
+        if detail is None or detail not in columns:
+            detail = "NULL"
+        modules.append(f"SELECT id, created_at, '{key}' AS module_key, {detail} AS detail {source}")
     offset = (page - 1) * page_size
-    return _page_payload("timeline", "时间线", events[offset:offset + page_size], total, page, page_size, False)
+    total = 0
+    events = []
+    if counts:
+        count_sql = " UNION ALL ".join(counts)
+        total = int(conn.execute(f"SELECT SUM(n) AS n FROM ({count_sql}) totals", tuple(params)).fetchone()["n"])
+    if offset < total:
+        # A row ranked below the window in its own module cannot enter this page.
+        streams = [
+            f"SELECT id, created_at, module_key, detail FROM ({sql} ORDER BY created_at DESC, id DESC LIMIT ?) chunk"
+            for sql in modules
+        ]
+        rows = conn.execute(
+            " UNION ALL ".join(streams) + " ORDER BY created_at DESC, id DESC, module_key ASC LIMIT ? OFFSET ?",
+            (*page_params, page_size, offset),
+        ).fetchall()
+        titles = _card_titles(conn) if any(row["module_key"] == "training" for row in rows) else {}
+        for row in rows:
+            key = row["module_key"]
+            label = MODULE_SPECS[key].label
+            detail = titles.get(row["detail"], "训练卡") if key == "training" else row["detail"]
+            events.append({
+                "id": row["id"], "module": key, "module_label": label, "created_at": row["created_at"],
+                "summary": f"{label} · {detail}" if detail else label,
+            })
+    return _page_payload("timeline", "时间线", events, total, page, page_size, False)
 
 
 def _page_payload(module_key: str, label: str, items: list[dict], total: int, page: int, page_size: int, sensitive: bool) -> dict:

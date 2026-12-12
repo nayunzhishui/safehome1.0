@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
-from database import json_loads, new_id, row_to_dict, rows_to_dicts, write_audit_log
+from database import json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.assessment_execution_service import effective_item_score
 from services.message_service import create_message, public_message
 
@@ -284,21 +284,23 @@ def person_wide_export_rows(rows, worksheet_order: list[str], lookup: WorksheetL
 def list_assessment_invitations(conn, user_id: str, limit: int = 30) -> list[dict]:
     rows = conn.execute(
         f"""
-        SELECT m.id, m.source_id AS worksheet_id, m.title, m.status, m.created_at, m.read_at,
-            ({_ANSWERED_AFTER_INVITATION.format(column="a.id")} ORDER BY a.created_at ASC LIMIT 1) AS result_id,
+        SELECT m.id, m.source_id AS worksheet_id, m.title, m.status, m.created_at, m.read_at, m.withdrawn_at,
+            ({_ANSWERED_AFTER_INVITATION.format(column="a.id")} ORDER BY a.created_at ASC, a.id ASC LIMIT 1) AS result_id,
             ({_ANSWERED_AFTER_INVITATION.format(column="MIN(a.created_at)")}) AS completed_at
         FROM messages m
         WHERE m.user_id = ? AND m.message_type = ?
-        ORDER BY m.created_at DESC
+        ORDER BY m.created_at DESC, m.id DESC
         LIMIT ?
         """,
         (user_id, INVITATION_MESSAGE_TYPE, limit),
     ).fetchall()
     items = []
     for item in rows_to_dicts(rows):
-        if item.get("result_id"):
+        if item.pop("withdrawn_at", None) or item.get("status") == "withdrawn":
+            item.update(status="withdrawn", state="withdrawn", result_id=None, completed_at=None)
+        elif item.get("result_id"):
             item["state"] = "completed"
-        elif item.get("status") in {"read", "withdrawn"}:
+        elif item.get("status") == "read":
             item["state"] = item["status"]
         else:
             item["state"] = "sent"
@@ -306,12 +308,71 @@ def list_assessment_invitations(conn, user_id: str, limit: int = 30) -> list[dic
     return items
 
 
+def withdraw_assessment_invitation(
+    conn, actor: dict, user_id: str, invitation_id: str, *, reason: str = "",
+) -> dict:
+    """Participant scope is checked by the route. Mutation and audit share its transaction."""
+    if not user_id or not invitation_id or not isinstance(reason, str) or len(reason) > 500:
+        raise ResearchAssessmentError("validation_error", "请核对邀请编号，撤回原因不能超过500字。", 400)
+    role = actor.get("original_role") or actor.get("role")
+    actor_id = str(actor.get("id") or "")
+    if not actor_id or role not in INVITATION_SENDER_ROLES or actor.get("role") not in INVITATION_SENDER_ROLES:
+        raise ResearchAssessmentError("forbidden", "仅限正式研究人员撤回邀请。", 403)
+
+    # Use a current read, even if MySQL has a pre-existing repeatable-read snapshot.
+    lock = " FOR UPDATE" if getattr(conn, "provider", "") == "mysql" else ""
+    key = (invitation_id, user_id, INVITATION_MESSAGE_TYPE)
+
+    def load_invitation():
+        row = conn.execute(
+            """SELECT id, sender_id, source_id AS worksheet_id, title, status, created_at, read_at, withdrawn_at
+               FROM messages WHERE id = ? AND user_id = ? AND message_type = ?""" + lock,
+            key,
+        ).fetchone()
+        if not row:
+            raise ResearchAssessmentError("not_found", "未找到此量表邀请。", 404)
+        item = dict(row)
+        if item.pop("sender_id") != actor_id and role not in {"supervisor", "admin"}:
+            raise ResearchAssessmentError("forbidden", "只能撤回自己发送的邀请。", 403)
+        if item.pop("withdrawn_at", None):
+            item["status"] = "withdrawn"
+        return item
+
+    item = load_invitation()
+    already = item["status"] == "withdrawn"
+    if not already:
+        # messages has withdrawn_at, not updated_at. Check completion in the write,
+        # not just in a previous SELECT: a submission can race this request.
+        changed = conn.execute(
+            """UPDATE messages SET status = 'withdrawn', withdrawn_at = ?
+               WHERE id = ? AND user_id = ? AND message_type = ? AND status != 'withdrawn' AND withdrawn_at IS NULL
+                 AND NOT EXISTS (
+                    SELECT 1 FROM assessment_results a
+                    WHERE a.user_id = messages.user_id AND a.worksheet_id = messages.source_id
+                      AND a.created_at >= messages.created_at
+                 )""",
+            (now_iso(), *key),
+        ).rowcount
+        if not changed:
+            item = load_invitation()
+            if item["status"] != "withdrawn":
+                raise ResearchAssessmentError("assessment_invitation_completed", "量表已完成，无法撤回。", 409)
+            already = True
+        else:
+            write_audit_log(
+                conn, "research_assessment_invitation_withdrawn", actor_id, "user", user_id,
+                {"message_id": invitation_id, "worksheet_id": item["worksheet_id"], "has_reason": bool(reason.strip())},
+            )
+    return {**item, "status": "withdrawn", "state": "withdrawn", "already_withdrawn": already,
+            "result_id": None, "completed_at": None}
+
+
 def send_assessment_invitation(conn, actor: dict, user_id: str, worksheet: dict) -> dict:
     worksheet_id = str(worksheet.get("id") or "")
     pending = conn.execute(
         f"""
         SELECT m.id FROM messages m
-        WHERE m.user_id = ? AND m.message_type = ? AND m.source_id = ? AND m.status != 'withdrawn'
+        WHERE m.user_id = ? AND m.message_type = ? AND m.source_id = ? AND m.status != 'withdrawn' AND m.withdrawn_at IS NULL
           AND NOT EXISTS ({_ANSWERED_AFTER_INVITATION.format(column="1")})
         LIMIT 1
         """,

@@ -124,6 +124,12 @@ def test_research_operations_are_role_scoped_and_redacted(tmp_path):
     assert data["notification_deliveries"]["failed"] == 1
     assert data["backlog"] == {"stage_feedback": 1, "supervision": 1, "risk_review": 1, "privacy_requests": 0}
     assert data["privacy_management_available"] is False
+    assert data["operations_write_enabled"] is bool(app.config.get("RESEARCH_OPERATIONS_WRITE_ENABLED"))
+    assert data["activity_summary"] == {
+        "today_diaries": 0, "today_high_risk": 0, "weekly_checkins": 0, "active_goals": 0,
+        "enrolled_participants": 1, "total_diaries": 0, "total_checkins": 0, "total_assessments": 0,
+        "pending_risk_reviews": 1, "pending_profile_reviews": 0, "pending_feedback_reviews": 0,
+    }
     assert data["content_health"]["ok"] is True
     assert data["content_health"]["missing_count"] == 0
     assert data["recent_exports"]["total_count"] == 0

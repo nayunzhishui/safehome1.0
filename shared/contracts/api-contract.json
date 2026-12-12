@@ -6206,10 +6206,14 @@
         "path_parameters": [],
         "query_parameters": [
           "date",
+          "date_from",
+          "date_to",
           "diary_id",
+          "emotion",
           "id",
           "limit",
           "offset",
+          "q",
           "scene",
           "scope",
           "user_id"
@@ -6483,6 +6487,7 @@
           "intensity_level",
           "nickname",
           "scene_cluster",
+          "scene_label",
           "valence_level"
         ],
         "headers": [
@@ -12521,6 +12526,1034 @@
         "http_error",
         "internal_error",
         "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.list_enrollments_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/enrollments",
+      "handler": "relationship_pilot.list_enrollments_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.list_enrollments_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_enrollment_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments",
+      "handler": "relationship_pilot.create_enrollment_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.create_enrollment_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.get_enrollment_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>",
+      "handler": "relationship_pilot.get_enrollment_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "enrollment_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.get_enrollment_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_longitudinal_entry_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/longitudinal",
+      "handler": "relationship_pilot.create_longitudinal_entry_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "enrollment_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.create_longitudinal_entry_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_narrative_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/narrative",
+      "handler": "relationship_pilot.create_narrative_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "enrollment_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.create_narrative_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_note_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/notes",
+      "handler": "relationship_pilot.create_note_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "enrollment_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.create_note_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_report_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/report",
+      "handler": "relationship_pilot.create_report_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "enrollment_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.create_report_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.create_task_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/enrollments/<enrollment_id>/tasks",
+      "handler": "relationship_pilot.create_task_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "enrollment_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [
+          "Idempotency-Key"
+        ],
+        "pagination": null,
+        "idempotency": {
+          "supported": true,
+          "required": false,
+          "header": "Idempotency-Key",
+          "max_length": 120
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.create_task_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.relationship_growth_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/growth",
+      "handler": "relationship_pilot.relationship_growth_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "user_id"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.relationship_growth_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.get_narrative_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/narratives/<narrative_id>",
+      "handler": "relationship_pilot.get_narrative_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "narrative_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.get_narrative_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.confirm_narrative_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/narratives/<narrative_id>/confirm",
+      "handler": "relationship_pilot.confirm_narrative_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "narrative_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.confirm_narrative_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.get_report_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/reports/<report_id>",
+      "handler": "relationship_pilot.get_report_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [
+          "report_id"
+        ],
+        "query_parameters": [
+          "download"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard_or_download",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.get_report_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.update_report_route.patch",
+      "method": "PATCH",
+      "path": "/api/relationship-pilot/reports/<report_id>",
+      "handler": "relationship_pilot.update_report_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "report_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.update_report_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.confirm_report_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/reports/<report_id>/confirm",
+      "handler": "relationship_pilot.confirm_report_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "report_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.confirm_report_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.save_hypothesis_feedback_route.put",
+      "method": "PUT",
+      "path": "/api/relationship-pilot/reports/<report_id>/hypotheses/<int:hypothesis_index>",
+      "handler": "relationship_pilot.save_hypothesis_feedback_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "authenticated",
+        "roles": [
+          "parent",
+          "student",
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "hypothesis_index",
+          "report_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.save_hypothesis_feedback_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.send_report_route.post",
+      "method": "POST",
+      "path": "/api/relationship-pilot/reports/<report_id>/send",
+      "handler": "relationship_pilot.send_report_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "report_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.send_report_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "relationship_pilot.researcher_dashboard_route.get",
+      "method": "GET",
+      "path": "/api/relationship-pilot/researcher/dashboard",
+      "handler": "relationship_pilot.researcher_dashboard_route",
+      "module": "routes.relationship_pilot_routes",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": true
+      },
+      "object_scope": "self_or_explicit_active_unexpired_assignment_or_admin_capability",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "limit",
+          "offset",
+          "q",
+          "status"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.relationship_pilot_routes.researcher_dashboard_route.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
       ],
       "enum_refs": [],
       "deprecation": {
@@ -18763,7 +19796,72 @@
       },
       "error_codes": [
         "forbidden",
-        "formal_role_required",
+        "http_error",
+        "internal_error",
+        "not_found",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [
+        "assessment_status"
+      ],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "research_workspace.withdraw_participant_assessment_invitation.post",
+      "method": "POST",
+      "path": "/api/research/participants/<user_id>/assessment-invitations/<invitation_id>/withdraw",
+      "handler": "research_workspace.withdraw_participant_assessment_invitation",
+      "module": "routes.research_workspace",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "researcher",
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": true,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "active_unexpired_assignment_for_researcher_supervisor_full_for_admin",
+      "request": {
+        "content_type": "application/json",
+        "path_parameters": [
+          "invitation_id",
+          "user_id"
+        ],
+        "query_parameters": [],
+        "body_fields": [
+          "reason"
+        ],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.research_workspace.withdraw_participant_assessment_invitation.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
         "http_error",
         "internal_error",
         "not_found",
@@ -18976,6 +20074,67 @@
         "envelope": "standard",
         "request_id": true,
         "data_contract": "routes.research_workspace.get_research_queue.data"
+      },
+      "error_envelope": {
+        "ok": false,
+        "error": {
+          "code": "string",
+          "message": "string"
+        },
+        "request_id": "string"
+      },
+      "error_codes": [
+        "forbidden",
+        "http_error",
+        "internal_error",
+        "unauthorized",
+        "validation_error"
+      ],
+      "enum_refs": [],
+      "deprecation": {
+        "status": "active",
+        "remove_after": null,
+        "replacement": null
+      }
+    },
+    {
+      "operation_id": "research_workspace.get_staff_directory.get",
+      "method": "GET",
+      "path": "/api/research/staff-directory",
+      "handler": "research_workspace.get_staff_directory",
+      "module": "routes.research_workspace",
+      "access": {
+        "mode": "role",
+        "roles": [
+          "supervisor",
+          "admin"
+        ],
+        "legacy_admin_token": false,
+        "showcase_read_bypass": false
+      },
+      "object_scope": "active_staff_directory_without_pii_for_supervisor_admin",
+      "request": {
+        "content_type": null,
+        "path_parameters": [],
+        "query_parameters": [
+          "limit",
+          "q",
+          "role"
+        ],
+        "body_fields": [],
+        "headers": [],
+        "pagination": null,
+        "idempotency": {
+          "supported": false,
+          "required": false,
+          "header": null,
+          "max_length": null
+        }
+      },
+      "response": {
+        "envelope": "standard",
+        "request_id": true,
+        "data_contract": "routes.research_workspace.get_staff_directory.data"
       },
       "error_envelope": {
         "ok": false,

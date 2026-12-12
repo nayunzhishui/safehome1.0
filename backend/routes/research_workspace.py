@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from datetime import datetime, timedelta, timezone
+
 from flask import Blueprint, current_app, request
 
 from database import get_connection, now_iso, rows_to_dicts, write_audit_log
@@ -19,8 +22,16 @@ from services.research_delivery_service import (
     send_delivery,
     withdraw_delivery,
 )
-from services.research_work_item_service import WorkItemError, get_work_item_detail, get_work_item_metrics, perform_work_item_action
-from services.research_participant_service import anonymous_id, list_module, participant_summary
+from services.research_work_item_service import (
+    WorkItemError,
+    get_work_item_detail,
+    get_work_item_metrics,
+    perform_work_item_action,
+    research_authorized_column as _research_authorized_column,
+)
+from services.research_participant_service import (
+    anonymous_id, list_module, participant_summary, resolve_anonymous_search_user_ids,
+)
 from services.research_group_insights_service import build_group_insights, normalize_window
 from services.research_access_service import sees_all_participants
 from services.research_assessment_service import (
@@ -32,6 +43,7 @@ from services.research_assessment_service import (
     list_assessment_invitations,
     load_assessment_result,
     send_assessment_invitation,
+    withdraw_assessment_invitation,
 )
 from routes.assessments import user_visible_worksheets, worksheets_by_id
 from routes.admin import build_content_health_summary, query_recent_export_history
@@ -48,11 +60,31 @@ def _scope_label(actor: dict) -> str:
     return "assigned_participants" if _assigned_only(actor) else "all_participants"
 
 
+def _formal_staff_scope(actor: dict) -> dict:
+    # A preview header cannot turn a real scoped researcher into an administrator.
+    original = actor.get("original_role")
+    if original in INVITATION_SENDER_ROLES:
+        return {**actor, "role": original, "showcase_access": False, "showcase_full_access": False}
+    return actor
+
+
 def _actor():
     try:
-        return require_role("researcher", "supervisor", "admin", allow_legacy_admin=False), None
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        return actor, None
     except AuthError as exc:
         return None, auth_error_response(exc)
+
+
+def _formal_actor():
+    """Writes and work-item metrics must use the signed-in staff role, never preview access."""
+    actor, error = _actor()
+    if error:
+        return None, error
+    actor = _formal_staff_scope(actor)
+    if actor.get("showcase_access") or actor.get("role") not in INVITATION_SENDER_ROLES:
+        return None, fail("formal_role_required", "请使用正式研究人员账号。", status=403)
+    return actor, None
 
 
 def _delivery_error(exc: ResearchDeliveryError):
@@ -83,7 +115,7 @@ def get_research_deliveries():
 
 @bp.post("/deliveries")
 def create_research_delivery():
-    actor, error = _actor()
+    actor, error = _formal_actor()
     if error:
         return error
     payload = request.get_json(silent=True) or {}
@@ -107,7 +139,7 @@ def get_research_delivery(workflow_id: str):
 
 @bp.patch("/deliveries/<workflow_id>")
 def update_research_delivery(workflow_id: str):
-    actor, error = _actor()
+    actor, error = _formal_actor()
     if error:
         return error
     payload = request.get_json(silent=True) or {}
@@ -118,7 +150,7 @@ def update_research_delivery(workflow_id: str):
 
 
 def _delivery_action(workflow_id: str, action):
-    actor, error = _actor()
+    actor, error = _formal_actor()
     if error:
         return error
     payload = request.get_json(silent=True) or {}
@@ -153,17 +185,7 @@ def withdraw_research_delivery(workflow_id: str):
 
 
 def _allowed_user_clause(actor: dict, alias: str = "u") -> tuple[str, list[str]]:
-    consent_clause = f"""NOT EXISTS (
-        SELECT 1 FROM consent_records consent_latest
-        WHERE consent_latest.user_id = {alias}.id
-          AND consent_latest.consent_type IN ('anonymous_research', 'research_authorization')
-          AND consent_latest.created_at = (
-              SELECT MAX(consent_inner.created_at) FROM consent_records consent_inner
-              WHERE consent_inner.user_id = consent_latest.user_id
-                AND consent_inner.consent_type = consent_latest.consent_type
-          )
-          AND consent_latest.agreed = 0
-    )"""
+    consent_clause = _research_authorized_column(f"{alias}.id")
     if not _assigned_only(actor):
         return consent_clause, []
     return (
@@ -209,26 +231,52 @@ def _participant_in_scope(conn, actor: dict, user_id: str):
     ).fetchone()
 
 
-def _research_authorized_column(column: str) -> str:
-    return f"""NOT EXISTS (
-        SELECT 1 FROM consent_records consent_latest
-        WHERE consent_latest.user_id = {column}
-          AND consent_latest.consent_type IN ('anonymous_research', 'research_authorization')
-          AND consent_latest.created_at = (
-              SELECT MAX(consent_inner.created_at) FROM consent_records consent_inner
-              WHERE consent_inner.user_id = consent_latest.user_id
-                AND consent_inner.consent_type = consent_latest.consent_type
-          )
-          AND consent_latest.agreed = 0
-    )"""
-
-
 def _status_counts(conn, table: str, scope_clause: str, params: list[str]) -> dict[str, int]:
     rows = conn.execute(
         f"SELECT status, COUNT(*) AS count FROM {table} WHERE {scope_clause} GROUP BY status",
         tuple(params),
     ).fetchall()
     return {str(row["status"]): int(row["count"]) for row in rows}
+
+
+@bp.get("/staff-directory")
+def get_staff_directory():
+    try:
+        actor = _formal_staff_scope(require_role("supervisor", "admin", allow_legacy_admin=False))
+    except AuthError as exc:
+        return auth_error_response(exc)
+    if actor.get("showcase_access") or actor.get("role") not in {"supervisor", "admin"}:
+        return fail("forbidden", "仅限正式督导和管理员查看。", status=403)
+    role = request.args.get("role", "").strip()
+    query = request.args.get("q", "").strip().lower()
+    limit = parse_int(request.args.get("limit", "50"))
+    if (role and role not in INVITATION_SENDER_ROLES) or limit is None or not 1 <= limit <= 100 or len(query) > 100:
+        return fail("validation_error", "角色或检索条件无效，limit 需为 1 至 100。", status=400)
+    filters = ["status = 'active'", "role IN ('researcher', 'supervisor', 'admin')"]
+    params = []
+    if role:
+        filters.append("role = ?")
+        params.append(role)
+    if query:
+        filters.append("(INSTR(LOWER(id), ?) > 0 OR INSTR(LOWER(COALESCE(nickname, '')), ?) > 0)")
+        params.extend((query, query))
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"""SELECT id, nickname, role FROM users WHERE {' AND '.join(filters)}
+                ORDER BY role, nickname, id LIMIT ?""",
+            (*params, limit),
+        ).fetchall()
+        items = []
+        for staff in rows_to_dicts(rows):
+            # A nickname can itself contain a phone number or an email.
+            nickname = str(staff["nickname"] or "")
+            if "@" in nickname or re.search(r"(?:\d[\s()+-]*){7,}", nickname):
+                staff["nickname"] = "工作人员"
+            items.append(staff)
+        write_audit_log(conn, "research_staff_directory_viewed", actor["id"], "staff_directory", role or "all",
+                        {"count": len(items), "query_used": bool(query)})
+        conn.commit()
+    return ok({"items": items, "count": len(items)})
 
 
 @bp.get("/participants")
@@ -247,10 +295,6 @@ def list_participants():
         return fail("validation_error", "page 需大于等于1，page_size 需为1至100。", status=400)
     worksheet_id = str(request.args.get("worksheet_id") or "").strip()
     allowed_clause, params = _allowed_user_clause(actor)
-    search_clause = ""
-    if query:
-        search_clause = "AND (LOWER(u.id) LIKE ? OR LOWER(COALESCE(u.nickname, '')) LIKE ?)"
-        params.extend([f"%{query}%", f"%{query}%"])
     # Browsing hides empty accounts; a search also finds new users who have no
     # records yet, so a researcher can send them a first scale.
     activity_clause = "" if query else """
@@ -267,16 +311,27 @@ def list_participants():
     if worksheet_id:
         worksheet_clause = "AND EXISTS (SELECT 1 FROM assessment_results wf WHERE wf.user_id = u.id AND wf.worksheet_id = ?)"
         params.append(worksheet_id)
-    participant_clause = f"""
-        u.role IN ('parent', 'student', 'user')
-        AND COALESCE(u.status, 'active') != 'deleted'
-        AND ({allowed_clause})
-        {search_clause}
-        {activity_clause}
-        {worksheet_clause}
-    """
     offset = (page - 1) * page_size
     with get_connection() as conn:
+        search_clause = ""
+        if query.startswith("anon_"):
+            user_ids = resolve_anonymous_search_user_ids(conn, query)
+            if user_ids:
+                search_clause = "AND u.id IN (" + ",".join("?" for _ in user_ids) + ")"
+                params.extend(user_ids)
+            else:
+                search_clause = "AND 1 = 0"
+        elif query:
+            search_clause = "AND (LOWER(u.id) LIKE ? OR LOWER(COALESCE(u.nickname, '')) LIKE ?)"
+            params.extend([f"%{query}%", f"%{query}%"])
+        participant_clause = f"""
+            u.role IN ('parent', 'student', 'user')
+            AND COALESCE(u.status, 'active') != 'deleted'
+            AND ({allowed_clause})
+            {activity_clause}
+            {worksheet_clause}
+            {search_clause}
+        """
         total = int(
             conn.execute(
                 f"SELECT COUNT(*) AS count FROM users u WHERE {participant_clause}",
@@ -453,13 +508,9 @@ def list_participant_assessment_invitations(user_id: str):
 
 @bp.post("/participants/<user_id>/assessment-invitations")
 def create_participant_assessment_invitation(user_id: str):
-    actor, error = _actor()
+    actor, error = _formal_actor()
     if error:
         return error
-    # Showcase mode only previews the workbench; writing to a real user's
-    # message center needs a formally granted staff role.
-    if (actor.get("original_role") or actor.get("role")) not in INVITATION_SENDER_ROLES:
-        return fail("formal_role_required", "发送量表需要正式的研究人员账号；展示模式下只能查看。", status=403)
     payload = request.get_json(silent=True) or {}
     worksheet_id = str(payload.get("worksheet_id") or "").strip()
     worksheet = next((item for item in user_visible_worksheets() if item.get("id") == worksheet_id), None)
@@ -475,6 +526,78 @@ def create_participant_assessment_invitation(user_id: str):
             return fail(exc.code, str(exc), status=exc.status)
         conn.commit()
     return ok(message, status=201)
+
+
+@bp.post("/participants/<user_id>/assessment-invitations/<invitation_id>/withdraw")
+def withdraw_participant_assessment_invitation(user_id: str, invitation_id: str):
+    actor, error = _formal_actor()
+    if error:
+        return error
+    payload = request.get_json(silent=True) if request.get_data() else {}
+    if not isinstance(payload, dict) or not isinstance(payload.get("reason", ""), str):
+        return fail("validation_error", "请提供有效的撤回说明。", status=400)
+    try:
+        with get_connection() as conn:
+            if getattr(conn, "provider", None) != "mysql" and not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+            target = _participant_in_scope(conn, actor, user_id)
+            if target is None or target["role"] not in PARTICIPANT_ROLES:
+                return fail("not_found", "没有找到可访问的参与者档案。", status=404)
+            result = withdraw_assessment_invitation(
+                conn, actor, user_id, invitation_id, reason=payload.get("reason", ""),
+            )
+            conn.commit()
+    except ResearchAssessmentError as exc:
+        return fail(exc.code, str(exc), status=exc.status)
+    return ok(result)
+
+
+def _beijing_windows(timestamp: str) -> tuple[str, str, str, str]:
+    local = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8)))
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    monday = midnight - timedelta(days=midnight.weekday())
+    return tuple(
+        point.astimezone(timezone.utc).isoformat()
+        for point in (midnight, midnight + timedelta(days=1), monday, monday + timedelta(days=7))
+    )
+
+
+def _activity_summary(conn, actor: dict, timestamp: str, pending_risk_reviews: int) -> dict:
+    today, tomorrow, monday, next_monday = _beijing_windows(timestamp)
+
+    def aggregate(table: str, columns: str, bounds: tuple = (), *, require_consent: bool = True) -> dict:
+        scope, params = _scoped_user_column(actor, "src.user_id")
+        if require_consent:
+            scope += f" AND ({_research_authorized_column('src.user_id')})"
+        row = conn.execute(
+            f"SELECT {columns} FROM {table} src WHERE {scope}", (*bounds, *params),
+        ).fetchone()
+        return {key: int(value) for key, value in dict(row).items()}
+
+    # Match the profile queue: only the latest review can clear a flagged profile.
+    pending_profiles = """COUNT(CASE WHEN (
+        src.requires_review = 1 OR src.risk_level = 'high' OR src.confidence < 0.5
+    ) AND COALESCE((
+        SELECT pr.review_status FROM profile_reviews pr WHERE pr.profile_id = src.id
+        ORDER BY pr.created_at DESC, pr.id DESC LIMIT 1
+    ), 'pending') NOT IN ('reviewed', 'closed') THEN 1 END) AS pending_profile_reviews"""
+    in_window = "COUNT(CASE WHEN src.created_at >= ? AND src.created_at < ? THEN 1 END)"
+    return {
+        **aggregate("emotion_diaries", f"COUNT(*) AS total_diaries, {in_window} AS today_diaries", (today, tomorrow)),
+        **aggregate("checkins", f"COUNT(*) AS total_checkins, {in_window} AS weekly_checkins", (monday, next_monday)),
+        **aggregate("goals", "COUNT(CASE WHEN src.status = 'active' THEN 1 END) AS active_goals"),
+        **aggregate("relationship_pilot_enrollments",
+                    "COUNT(DISTINCT CASE WHEN src.status IN ('enrolled', 'active') THEN src.user_id END) AS enrolled_participants"),
+        **aggregate("assessment_results", "COUNT(*) AS total_assessments"),
+        **aggregate("student_profiles", pending_profiles),
+        **aggregate("feedback_ledger", """COUNT(CASE WHEN src.review_status = 'pending_review'
+                        AND src.status = 'active' THEN 1 END) AS pending_feedback_reviews"""),
+        # Safety operations retain their own role scope independently of research consent.
+        **aggregate("risk_review_records", """COUNT(CASE WHEN src.risk_level = 'high'
+                        AND src.created_at >= ? AND src.created_at < ? THEN 1 END) AS today_high_risk""",
+                    (today, tomorrow), require_consent=False),
+        "pending_risk_reviews": int(pending_risk_reviews),
+    }
 
 
 @bp.get("/operations")
@@ -527,13 +650,14 @@ def get_research_operations():
             """,
             tuple(params),
         ).fetchall()
+        report_scope, report_params = _scoped_user_column(actor, "rsr.user_id")
         stage_feedback_count = conn.execute(
             f"""
-            SELECT COUNT(*) AS count FROM relationship_screening_reports
-            WHERE {scope_clause} AND ({_research_authorized_column('user_id')})
+            SELECT COUNT(*) AS count FROM relationship_screening_reports rsr
+            WHERE {report_scope} AND ({_research_authorized_column('rsr.user_id')})
               AND status IN ('pending_review', 'ready', 'confirmed', 'updated')
             """,
-            tuple(params),
+            tuple(report_params),
         ).fetchone()["count"]
         supervision_count = conn.execute(
             f"SELECT COUNT(*) AS count FROM supervision_requests WHERE {scope_clause} AND status = 'pending'",
@@ -544,10 +668,16 @@ def get_research_operations():
             tuple(params),
         ).fetchone()["count"]
         privacy_request_count = 0
-        if actor.get("role") == "admin":
+        privacy_actor = _formal_staff_scope(actor)
+        privacy_available = privacy_actor["role"] in {"admin", "supervisor"} and not privacy_actor.get("showcase_access")
+        if privacy_available:
+            privacy_scope, privacy_params = _scoped_user_column(privacy_actor, "pr.user_id")
             privacy_request_count = conn.execute(
-                "SELECT COUNT(*) AS count FROM privacy_requests WHERE status IN ('pending', 'processing')"
+                f"""SELECT COUNT(*) AS count FROM privacy_requests pr
+                    WHERE ({privacy_scope}) AND pr.status IN ('pending', 'processing')""",
+                tuple(privacy_params),
             ).fetchone()["count"]
+        activity_summary = _activity_summary(conn, actor, timestamp, risk_review_count)
         recent_exports = query_recent_export_history(conn, limit=10)
         write_audit_log(
             conn,
@@ -594,7 +724,9 @@ def get_research_operations():
             },
             "recent_exports": recent_exports,
             "content_health": content_health,
-            "privacy_management_available": actor.get("role") == "admin",
+            "privacy_management_available": privacy_available,
+            "operations_write_enabled": bool(current_app.config.get("RESEARCH_OPERATIONS_WRITE_ENABLED", False)),
+            "activity_summary": activity_summary,
             "boundary_notice": "仅展示脱敏数量和错误代码，不返回 OpenID、模板密钥、联系方式或填写原文。",
         }
     )
@@ -627,12 +759,14 @@ def get_research_queue():
 
 @bp.post("/work-items/<work_item_id>/actions")
 def act_on_research_work_item(work_item_id: str):
-    actor, error = _actor()
+    actor, error = _formal_actor()
     if error:
         return error
     if not bool(current_app.config.get("RESEARCH_OPERATIONS_WRITE_ENABLED", False)):
         return fail("operations_write_disabled", "研究运营写操作尚未启用。", status=503)
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求正文必须为 JSON 对象。", status=400)
     action = str(payload.get("action") or "").strip()
     idempotency_key = str(request.headers.get("Idempotency-Key") or payload.get("idempotency_key") or "").strip()
     expected_version = parse_int(payload.get("expected_version"), None)
@@ -679,7 +813,7 @@ def get_research_work_item(work_item_id: str):
 
 @bp.get("/work-items/metrics")
 def get_research_work_item_metric_snapshot():
-    actor, error = _actor()
+    actor, error = _formal_actor()
     if error:
         return error
     window_days = parse_int(request.args.get("window_days"), 7) or 7

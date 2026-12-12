@@ -718,6 +718,124 @@
       ]
     },
     {
+      "route": "/api/relationship-pilot/enrollments/<enrollment_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "enrollment_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/longitudinal",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "enrollment_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/narrative",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "enrollment_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/notes",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "enrollment_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/report",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "enrollment_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/enrollments/<enrollment_id>/tasks",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "enrollment_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/narratives/<narrative_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "narrative_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/narratives/<narrative_id>/confirm",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "narrative_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/reports/<report_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "report_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/reports/<report_id>",
+      "methods": [
+        "PATCH"
+      ],
+      "parameters": [
+        "report_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/reports/<report_id>/confirm",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "report_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/reports/<report_id>/hypotheses/<int:hypothesis_index>",
+      "methods": [
+        "PUT"
+      ],
+      "parameters": [
+        "hypothesis_index",
+        "report_id"
+      ]
+    },
+    {
+      "route": "/api/relationship-pilot/reports/<report_id>/send",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "report_id"
+      ]
+    },
+    {
       "route": "/api/reliability/computation-harness/jobs/<job_id>/cancel",
       "methods": [
         "POST"
@@ -1038,6 +1156,16 @@
         "POST"
       ],
       "parameters": [
+        "user_id"
+      ]
+    },
+    {
+      "route": "/api/research/participants/<user_id>/assessment-invitations/<invitation_id>/withdraw",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "invitation_id",
         "user_id"
       ]
     },
@@ -1839,12 +1967,12 @@
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 339,
+      "line": 352,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 384,
+      "line": 397,
       "parameter": "user_id"
     },
     {
@@ -1965,6 +2093,11 @@
     {
       "file": "backend/routes/progress_summary.py",
       "line": 39,
+      "parameter": "user_id"
+    },
+    {
+      "file": "backend/routes/relationship_pilot_routes.py",
+      "line": 258,
       "parameter": "user_id"
     },
     {

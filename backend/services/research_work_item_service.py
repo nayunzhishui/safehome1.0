@@ -5,12 +5,45 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from database import json_dumps, new_id, now_iso, row_to_dict, write_audit_log
-from services.research_access_service import has_participant_scope, participant_scope_clause
+from services.research_access_service import has_participant_scope, participant_scope_clause, sees_all_participants
 
 
 LEASE_MINUTES = 15
 WORK_ITEM_STATUSES = {"open", "claimed", "processing", "waiting", "completed", "closed", "dead_letter"}
 PRIORITIES = {"routine", "attention", "urgent"}
+PRIVILEGED_QUEUES = {"privacy_request", "risk_review"}
+RESEARCH_QUEUES = {"stage_feedback", "feedback_review"}
+ITEM_COLUMNS = (
+    "id, queue_type, source_type, source_id, user_id, priority, status, assignee_id, "
+    "lease_expires_at, due_at, version, resolution_code, closed_at, last_action_at, created_at, updated_at"
+)
+
+
+def research_authorized_column(column: str) -> str:
+    """Require a correlated outer-column reference, never a bare user_id."""
+    if "." not in column:
+        raise ValueError("Research authorization requires an outer table alias")
+    return f"""NOT EXISTS (
+        SELECT 1 FROM consent_records consent_latest
+        WHERE consent_latest.user_id = {column}
+          AND consent_latest.consent_type IN ('anonymous_research', 'research_authorization')
+          AND consent_latest.created_at = (
+              SELECT MAX(consent_inner.created_at) FROM consent_records consent_inner
+              WHERE consent_inner.user_id = consent_latest.user_id
+                AND consent_inner.consent_type = consent_latest.consent_type
+          ) AND consent_latest.agreed = 0
+    )"""
+
+
+def work_item_scope(actor: dict) -> tuple[str, list[str]]:
+    scope, params = participant_scope_clause(actor, "w.user_id")
+    if actor.get("role") not in {"supervisor", "admin"}:
+        scope += " AND w.queue_type NOT IN ('privacy_request', 'risk_review')"
+    return (
+        f"({scope}) AND (w.queue_type NOT IN ('stage_feedback', 'feedback_review') "
+        f"OR {research_authorized_column('w.user_id')})",
+        params,
+    )
 
 
 class WorkItemError(RuntimeError):
@@ -32,53 +65,59 @@ def _priority_for(queue_type: str, source: dict) -> str:
     return "routine"
 
 
-def ensure_work_item(conn, queue_type: str, source_type: str, source: dict) -> dict:
-    """Create the operational shell once, without copying participant raw text."""
-
-    existing = conn.execute(
-        "SELECT * FROM research_work_items WHERE queue_type = ? AND source_type = ? AND source_id = ?",
-        (queue_type, source_type, source["id"]),
-    ).fetchone()
-    if existing:
-        return row_to_dict(existing) or {}
+def ensure_work_items(conn, queue_type: str, source_type: str, sources: list[dict]) -> None:
+    """Bound the number of SQL parameters, never overwrite a concurrently claimed shell."""
     timestamp = now_iso()
-    work_item_id = new_id("work_item")
-    initial_status = "dead_letter" if queue_type == "notification_failed" and source.get("dead_lettered_at") else "open"
-    conn.execute(
-        """
-        INSERT INTO research_work_items (
-            id, queue_type, source_type, source_id, user_id, priority, status,
-            assignee_id, lease_expires_at, due_at, version, resolution_code,
-            closed_at, last_action_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, 0, NULL, NULL, NULL, ?, ?)
-        """,
-        (
-            work_item_id,
-            queue_type,
-            source_type,
-            source["id"],
-            source["user_id"],
-            _priority_for(queue_type, source),
-            initial_status,
-            source.get("due_at") or source.get("scheduled_for"),
-            source.get("created_at") or timestamp,
-            timestamp,
-        ),
+    conflict = (
+        "ON DUPLICATE KEY UPDATE id = id" if getattr(conn, "provider", None) == "mysql"
+        else "ON CONFLICT(queue_type, source_type, source_id) DO NOTHING"
     )
-    return row_to_dict(conn.execute("SELECT * FROM research_work_items WHERE id = ?", (work_item_id,)).fetchone()) or {}
+    for start in range(0, len(sources), 90):
+        batch = sources[start:start + 90]
+        values = ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"] * len(batch))
+        params = []
+        for source in batch:
+            dead_letter = queue_type == "notification_failed" and source.get("dead_lettered_at")
+            params.extend((
+                new_id("work_item"), queue_type, source_type, source["id"], source["user_id"],
+                _priority_for(queue_type, source), "dead_letter" if dead_letter else "open",
+                source.get("due_at") or source.get("scheduled_for"), source.get("created_at") or timestamp,
+                timestamp,
+            ))
+        conn.execute(
+            f"""INSERT INTO research_work_items
+                (id, queue_type, source_type, source_id, user_id, priority, status, due_at, created_at, updated_at)
+                VALUES {values} {conflict}""",
+            tuple(params),
+        )
+
+
+def ensure_work_item(conn, queue_type: str, source_type: str, source: dict) -> dict:
+    ensure_work_items(conn, queue_type, source_type, [source])
+    return row_to_dict(conn.execute(
+        f"SELECT {ITEM_COLUMNS} FROM research_work_items WHERE queue_type = ? AND source_type = ? AND source_id = ?",
+        (queue_type, source_type, source["id"]),
+    ).fetchone()) or {}
 
 
 def _load_accessible(conn, work_item_id: str, actor: dict) -> dict:
-    row = conn.execute("SELECT * FROM research_work_items WHERE id = ?", (work_item_id,)).fetchone()
-    item = row_to_dict(row)
+    role = actor.get("role")
+    if role not in {"researcher", "supervisor", "admin"} or actor.get("original_role", role) != role:
+        raise WorkItemError("forbidden", "当前角色不能处理研究运营工作项。", 403)
+    item = row_to_dict(conn.execute(
+        f"SELECT {ITEM_COLUMNS} FROM research_work_items WHERE id = ?", (work_item_id,),
+    ).fetchone())
     if not item:
         raise WorkItemError("not_found", "没有找到该工作项。", 404)
-    role = str(actor.get("role") or "")
-    if role in {"researcher", "supervisor"}:
-        if not has_participant_scope(conn, actor, item["user_id"]):
-            raise WorkItemError("forbidden", "该工作项不在你的参与者范围内。", 403)
-    elif role not in {"supervisor", "admin"}:
-        raise WorkItemError("forbidden", "当前角色不能处理研究运营工作项。", 403)
+    if item["queue_type"] in PRIVILEGED_QUEUES and role not in {"supervisor", "admin"}:
+        raise WorkItemError("forbidden", "该工作项仅限督导或管理员访问。", 403)
+    if role != "admin" and not has_participant_scope(conn, actor, item["user_id"]):
+        raise WorkItemError("forbidden", "该工作项不在你的参与者范围内。", 403)
+    if item["queue_type"] in RESEARCH_QUEUES and not conn.execute(
+        f"SELECT 1 FROM research_work_items w WHERE w.id = ? AND {research_authorized_column('w.user_id')}",
+        (work_item_id,),
+    ).fetchone():
+        raise WorkItemError("forbidden", "该参与者的研究授权已撤回。", 403)
     return item
 
 
@@ -95,13 +134,18 @@ def perform_work_item_action(
     payload = payload or {}
     if not idempotency_key or len(idempotency_key) > 120:
         raise WorkItemError("validation_error", "请提供不超过120字符的幂等键。", 400)
+    # Serialize concurrent requests by actor before reading replay state.
+    if getattr(conn, "provider", None) == "mysql":
+        conn.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", (actor["id"],)).fetchone()
+    elif not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     previous = conn.execute(
-        "SELECT work_item_id FROM research_work_item_actions WHERE actor_id = ? AND idempotency_key = ?",
+        "SELECT work_item_id, action FROM research_work_item_actions WHERE actor_id = ? AND idempotency_key = ?",
         (actor["id"], idempotency_key),
     ).fetchone()
     if previous:
-        if previous["work_item_id"] != work_item_id:
-            raise WorkItemError("idempotency_conflict", "该幂等键已用于另一工作项。", 409)
+        if previous["work_item_id"] != work_item_id or previous["action"] != action:
+            raise WorkItemError("idempotency_conflict", "该幂等键已用于其他工作项或操作。", 409)
         replay = _load_accessible(conn, work_item_id, actor)
         return {"work_item": replay, "already_processed": True}
 
@@ -121,11 +165,6 @@ def perform_work_item_action(
     note_content = ""
     message_id = None
     metadata: dict = {}
-
-    if item["queue_type"] == "risk_review" and not privileged:
-        raise WorkItemError("forbidden", "风险复核仅由督导或管理员处理。", 403)
-    if item["queue_type"] == "privacy_request" and not privileged:
-        raise WorkItemError("forbidden", "隐私申请仅由督导或管理员处理。", 403)
 
     if action == "claim":
         if assignee_id and lease_expires_at and str(lease_expires_at) > now and assignee_id != actor["id"]:
@@ -157,6 +196,10 @@ def perform_work_item_action(
         target_row = conn.execute("SELECT id, role, status FROM users WHERE id = ?", (target,)).fetchone()
         if not target_row or target_row["status"] != "active" or target_row["role"] not in {"researcher", "supervisor", "admin"}:
             raise WorkItemError("validation_error", "请选择有效的研究处理人员。", 400)
+        if item["queue_type"] in PRIVILEGED_QUEUES and target_row["role"] == "researcher":
+            raise WorkItemError("forbidden", "该工作项只能转交给督导或管理员。", 403)
+        if old_status in {"completed", "closed"}:
+            raise WorkItemError("invalid_work_item_transition", "已完成或已关闭的工作项不能转交。", 409)
         if target_row["role"] in {"researcher", "supervisor"}:
             if not has_participant_scope(conn, dict(target_row), item["user_id"]):
                 raise WorkItemError("forbidden", "目标研究者未获该参与者授权。", 403)
@@ -316,21 +359,32 @@ def perform_work_item_action(
     else:
         raise WorkItemError("unsupported_action", "不支持的工作项动作。", 400)
 
+    # Re-evaluate scope in the compare-and-set itself. A participant or a
+    # transfer recipient may have lost authorization since the initial read.
+    scope, scope_args = participant_scope_clause(actor, "research_work_items.user_id")
+    if item["queue_type"] in RESEARCH_QUEUES:
+        scope += f" AND ({research_authorized_column('research_work_items.user_id')})"
+    if action == "transfer":
+        recipient_scope, recipient_args = participant_scope_clause(dict(target_row), "research_work_items.user_id")
+        scope += f""" AND ({recipient_scope}) AND EXISTS (
+            SELECT 1 FROM users recipient WHERE recipient.id = ? AND recipient.role = ? AND recipient.status = 'active'
+        )"""
+        scope_args.extend([*recipient_args, assignee_id, target_row["role"]])
     cursor = conn.execute(
-        """
+        f"""
         UPDATE research_work_items
         SET status = ?, assignee_id = ?, lease_expires_at = ?, resolution_code = ?,
             closed_at = ?, last_action_at = ?, updated_at = ?, version = version + 1
-        WHERE id = ? AND version = ?
+        WHERE id = ? AND version = ? AND ({scope})
         """,
         (
             new_status, assignee_id, lease_expires_at, resolution_code, closed_at,
-            now, now, work_item_id, expected_version,
+            now, now, work_item_id, expected_version, *scope_args,
         ),
     )
     if int(cursor.rowcount or 0) != 1:
         raise WorkItemError("work_item_conflict", "工作项已被其他处理人更新，请刷新后重试。", 409)
-    updated = row_to_dict(conn.execute("SELECT * FROM research_work_items WHERE id = ?", (work_item_id,)).fetchone()) or {}
+    updated = _load_accessible(conn, work_item_id, actor)
     if note_type:
         conn.execute(
             """
@@ -366,8 +420,31 @@ def perform_work_item_action(
     return result
 
 
+def _source_summary(conn, item: dict) -> dict:
+    # SQL identifiers come only from the queue adapter allowlist, not persisted values.
+    from services.research_queue_service import QUEUE_CONFIG
+
+    config = QUEUE_CONFIG.get(item["queue_type"])
+    summary = {"source_type": item["source_type"], "created_at": item["created_at"], "status": None}
+    if config and config["table"] == item["source_type"]:
+        risk = ", risk_level" if item["queue_type"] in {"supervision", "risk_review"} else ""
+        row = conn.execute(
+            f"""SELECT created_at, {config['status_column']} AS status{risk}
+                FROM {config['table']} WHERE id = ? AND user_id = ?""",
+            (item["source_id"], item["user_id"]),
+        ).fetchone()
+        if row:
+            summary.update(dict(row))
+    return summary
+
+
 def get_work_item_detail(conn, work_item_id: str, actor: dict) -> dict:
     item = _load_accessible(conn, work_item_id, actor)
+    assignee_label = None
+    if item.get("assignee_id"):
+        staff = conn.execute("SELECT role FROM users WHERE id = ?", (item["assignee_id"],)).fetchone()
+        labels = {"admin": "管理员", "supervisor": "督导", "researcher": "研究员"}
+        assignee_label = labels.get(staff["role"] if staff else "", "工作人员")
     notes = [dict(row) for row in conn.execute(
         """
         SELECT id, actor_id, actor_role, note_type, content, created_at
@@ -383,7 +460,9 @@ def get_work_item_detail(conn, work_item_id: str, actor: dict) -> dict:
         (work_item_id,),
     ).fetchall()]
     return {
-        "work_item": item,
+        "work_item": {**item, "assignee_label": assignee_label},
+        "assignee_label": assignee_label,
+        "source_summary": _source_summary(conn, item),
         "source": {
             "source_type": item["source_type"],
             "source_id": item["source_id"],
@@ -399,9 +478,9 @@ def get_work_item_detail(conn, work_item_id: str, actor: dict) -> dict:
 def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
     now = datetime.now(timezone.utc)
     start = (now - timedelta(days=window_days)).isoformat()
-    scope, params = participant_scope_clause(actor, "user_id")
+    scope, params = work_item_scope(actor)
     status_rows = conn.execute(
-        f"SELECT status, COUNT(*) AS count FROM research_work_items WHERE {scope} GROUP BY status",
+        f"SELECT status, COUNT(*) AS count FROM research_work_items w WHERE {scope} GROUP BY status",
         tuple(params),
     ).fetchall()
     totals = {status: 0 for status in sorted(WORK_ITEM_STATUSES)}
@@ -409,7 +488,7 @@ def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
         totals[str(row["status"])] = int(row["count"])
     overdue = conn.execute(
         f"""
-        SELECT COUNT(*) AS count FROM research_work_items
+        SELECT COUNT(*) AS count FROM research_work_items w
         WHERE {scope} AND status IN ('open', 'claimed', 'processing', 'waiting', 'dead_letter')
           AND due_at IS NOT NULL AND due_at <= ?
         """,
@@ -417,7 +496,7 @@ def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
     ).fetchone()["count"]
     expired_leases = conn.execute(
         f"""
-        SELECT COUNT(*) AS count FROM research_work_items
+        SELECT COUNT(*) AS count FROM research_work_items w
         WHERE {scope} AND status IN ('claimed', 'processing', 'waiting')
           AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?
         """,
@@ -426,23 +505,23 @@ def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
     close_rows = conn.execute(
         f"""
         SELECT COALESCE(resolution_code, 'unspecified') AS resolution_code, COUNT(*) AS count
-        FROM research_work_items WHERE {scope} AND status = 'closed'
+        FROM research_work_items w WHERE {scope} AND status = 'closed'
         GROUP BY COALESCE(resolution_code, 'unspecified') ORDER BY count DESC, resolution_code ASC
         """,
         tuple(params),
     ).fetchall()
     opened_rows = conn.execute(
         f"""
-        SELECT DATE(created_at) AS day, COUNT(*) AS count FROM research_work_items
-        WHERE {scope} AND created_at >= ? GROUP BY DATE(created_at) ORDER BY day ASC
+        SELECT SUBSTR(created_at, 1, 10) AS day, COUNT(*) AS count FROM research_work_items w
+        WHERE {scope} AND created_at >= ? GROUP BY SUBSTR(created_at, 1, 10) ORDER BY day ASC
         """,
         tuple([*params, start]),
     ).fetchall()
     closed_rows = conn.execute(
         f"""
-        SELECT DATE(closed_at) AS day, COUNT(*) AS count FROM research_work_items
+        SELECT SUBSTR(closed_at, 1, 10) AS day, COUNT(*) AS count FROM research_work_items w
         WHERE {scope} AND closed_at IS NOT NULL AND closed_at >= ?
-        GROUP BY DATE(closed_at) ORDER BY day ASC
+        GROUP BY SUBSTR(closed_at, 1, 10) ORDER BY day ASC
         """,
         tuple([*params, start]),
     ).fetchall()
@@ -451,7 +530,7 @@ def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
         trend_by_day[str(row["day"])] = {"day": str(row["day"]), "opened": int(row["count"]), "closed": 0}
     for row in closed_rows:
         trend_by_day.setdefault(str(row["day"]), {"day": str(row["day"]), "opened": 0, "closed": 0})["closed"] = int(row["count"])
-    action_scope, action_params = participant_scope_clause(actor, "w.user_id")
+    action_scope, action_params = scope, params
     workload_rows = conn.execute(
         f"""
         SELECT a.actor_id, a.actor_role, a.action, COUNT(*) AS count
@@ -464,7 +543,7 @@ def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
         tuple([*action_params, start]),
     ).fetchall()
     return {
-        "scope": "assigned_participants" if actor.get("role") in {"researcher", "supervisor"} else "all_participants",
+        "scope": "all_participants" if sees_all_participants(actor) else "assigned_participants",
         "generated_at": now.isoformat(),
         "window_days": window_days,
         "totals": totals,
@@ -476,58 +555,50 @@ def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
     }
 
 
-def reconcile_resolved_work_items(conn, queue_type: str, actor: dict, active_source_ids: list[str]) -> int:
-    """Close operational shells whose source adapter no longer reports pending work."""
-
-    where = ["queue_type = ?", "status IN ('open', 'claimed', 'processing', 'waiting', 'dead_letter')"]
-    params: list = [queue_type]
-    scope, scope_params = participant_scope_clause(actor, "user_id")
-    where.append(scope)
-    params.extend(scope_params)
-    if active_source_ids:
-        placeholders = ",".join("?" for _ in active_source_ids)
-        where.append(f"source_id NOT IN ({placeholders})")
-        params.extend(active_source_ids)
+def reconcile_resolved_work_items(conn, queue_type: str, actor: dict, config: dict) -> int:
+    """Reconcile under row locks (SQLite: caller holds the writer transaction)."""
+    scope, params = work_item_scope(actor)
+    lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
     rows = conn.execute(
-        f"SELECT * FROM research_work_items WHERE {' AND '.join(where)}",
-        tuple(params),
+        f"""SELECT w.id, w.status, w.version FROM research_work_items w
+            WHERE w.queue_type = ? AND w.source_type = ? AND {scope}
+              AND w.status IN ('open', 'claimed', 'processing', 'waiting', 'dead_letter')
+              AND NOT EXISTS (
+                  SELECT 1 FROM {config['table']} src
+                  WHERE src.id = w.source_id AND src.user_id = w.user_id AND ({config['where']})
+              )
+            ORDER BY w.id LIMIT 5000{lock}""",
+        (queue_type, config["table"], *params),
     ).fetchall()
     timestamp = now_iso()
-    changed = 0
-    for row in rows:
-        item = row_to_dict(row) or {}
+    for start in range(0, len(rows), 100):
+        batch = rows[start:start + 100]
+        ids = [row["id"] for row in batch]
+        placeholders = ",".join("?" for _ in ids)
         cursor = conn.execute(
-            """
-            UPDATE research_work_items
-            SET status = 'completed', assignee_id = NULL, lease_expires_at = NULL,
-                resolution_code = 'source_resolved', last_action_at = ?, updated_at = ?, version = version + 1
-            WHERE id = ? AND version = ?
-            """,
-            (timestamp, timestamp, item["id"], item["version"]),
+            f"""UPDATE research_work_items
+                SET status = 'completed', assignee_id = NULL, lease_expires_at = NULL,
+                    resolution_code = 'source_resolved', last_action_at = ?, updated_at = ?, version = version + 1
+                WHERE id IN ({placeholders})""",
+            (timestamp, timestamp, *ids),
         )
-        if int(cursor.rowcount or 0) != 1:
-            continue
+        if cursor.rowcount != len(batch):
+            raise WorkItemError("work_item_conflict", "工作项状态已变化，请刷新重试。", 409)
+        values = ", ".join(["(?, ?, 'system', 'system', 'complete', ?, 'completed', ?, ?, ?)"] * len(batch))
+        action_params = []
+        for row in batch:
+            action_params.extend((
+                new_id("work_action"), row["id"], row["status"], json_dumps({"reason": "source_resolved"}),
+                f"source_resolved:{row['id']}:{row['version']}", timestamp,
+            ))
         conn.execute(
-            """
-            INSERT INTO research_work_item_actions (
-                id, work_item_id, actor_id, actor_role, action, from_status, to_status,
-                metadata_json, idempotency_key, created_at
-            ) VALUES (?, ?, 'system', 'system', 'complete', ?, 'completed', ?, ?, ?)
-            """,
-            (
-                new_id("work_action"), item["id"], item["status"],
-                json_dumps({"reason": "source_resolved"}),
-                f"source_resolved:{item['id']}:{item['version']}", timestamp,
-            ),
+            f"""INSERT INTO research_work_item_actions (
+                    id, work_item_id, actor_id, actor_role, action, from_status, to_status,
+                    metadata_json, idempotency_key, created_at
+                ) VALUES {values}""",
+            tuple(action_params),
         )
-        changed += 1
-    if changed:
-        write_audit_log(
-            conn,
-            "research_work_items_source_reconciled",
-            "system",
-            "research_work_item_queue",
-            queue_type,
-            {"completed_count": changed},
-        )
-    return changed
+    if rows:
+        write_audit_log(conn, "research_work_items_source_reconciled", "system",
+                        "research_work_item_queue", queue_type, {"completed_count": len(rows)})
+    return len(rows)

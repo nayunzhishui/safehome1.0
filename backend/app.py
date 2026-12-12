@@ -187,6 +187,7 @@ INTERNAL_ADMIN_BLUEPRINT_MODULES = [
     "showcase_access",
     "text_analysis",
     "task37_contracts",
+    "relationship_pilot",
 ]
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")

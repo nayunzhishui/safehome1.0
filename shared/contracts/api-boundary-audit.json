@@ -123,7 +123,7 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/checkins.py:27",
+      "location": "backend/routes/checkins.py:26",
       "handler": "create_checkin"
     },
     {
@@ -165,7 +165,7 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/diaries.py:280",
+      "location": "backend/routes/diaries.py:285",
       "handler": "update_own_diary"
     },
     {

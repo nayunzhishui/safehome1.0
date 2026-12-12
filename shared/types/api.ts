@@ -253,6 +253,26 @@ export interface ContentHealthSummary {
   content_versions: Record<string, string>;
 }
 
+export interface ResearchActivitySummary {
+  today_diaries: number;
+  today_high_risk: number;
+  weekly_checkins: number;
+  active_goals: number;
+  enrolled_participants: number;
+  total_diaries: number;
+  total_checkins: number;
+  total_assessments: number;
+  pending_risk_reviews: number;
+  pending_profile_reviews: number;
+  pending_feedback_reviews: number;
+}
+
+export interface ResearchStaffDirectoryItem {
+  id: ID;
+  nickname: string;
+  role: "researcher" | "supervisor" | "admin" | string;
+}
+
 export interface ResearchOperationsSnapshot {
   scope: "assigned_participants" | "all_participants";
   generated_at: string;
@@ -260,6 +280,8 @@ export interface ResearchOperationsSnapshot {
   notification_deliveries: { pending: number; sending: number; sent: number; failed: number; retry_queue: number; exhausted: number; overdue: number };
   failure_reasons: Array<{ error_code: string; retry_category?: string; count: number }>;
   backlog: { stage_feedback: number; supervision: number; risk_review: number; privacy_requests: number };
+  activity_summary?: ResearchActivitySummary;
+  operations_write_enabled?: boolean;
   recent_exports?: RecentExportsSummary;
   content_health?: ContentHealthSummary;
   privacy_management_available: boolean;
@@ -1551,6 +1573,7 @@ export interface ResearchWorkItem {
   priority: ResearchWorkItemPriority;
   status: ResearchWorkItemStatus;
   assignee_id?: ID | null;
+  assignee_label?: string | null;
   lease_expires_at?: ISODateTime | null;
   due_at?: ISODateTime | null;
   version: number;
@@ -1580,8 +1603,17 @@ export interface ResearchWorkItemActionRecord {
   created_at: ISODateTime;
 }
 
+export interface ResearchWorkItemSourceSummary {
+  source_type: string;
+  created_at?: ISODateTime | null;
+  status?: string | null;
+  risk_level?: string | null;
+}
+
 export interface ResearchWorkItemDetail {
   work_item: ResearchWorkItem;
+  assignee_label?: string | null;
+  source_summary?: ResearchWorkItemSourceSummary;
   source: { source_type: string; source_id: ID; user_id: ID; read_only: true };
   notes: ResearchWorkItemNote[];
   actions: ResearchWorkItemActionRecord[];

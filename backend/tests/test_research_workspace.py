@@ -14,6 +14,7 @@ def _fresh_app(tmp_path, monkeypatch):
         if name in {"app", "config", "database", "models"} or name.startswith("routes.") or name.startswith("services."):
             sys.modules.pop(name, None)
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DB_PROVIDER", "sqlite")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "safehome-test.sqlite3"))
     monkeypatch.setenv("CONTENT_DIR", str(PROJECT_ROOT / "content"))
     return importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "internal_admin"})
@@ -81,6 +82,9 @@ def test_research_workspace_lists_and_reads_multi_module_participant(tmp_path, m
     detail = dossier.get_json()["data"]
     assert detail["participant"]["user_id"] == user_id
     assert detail["participant"]["anonymous_id"].startswith("anon_")
+    lookup = client.get("/api/research/participants", query_string={"q": detail["participant"]["anonymous_id"].upper()},
+                        headers=_admin_headers(app)[1])
+    assert [row["user_id"] for row in lookup.get_json()["data"]["items"]] == [user_id]
     assert next(item for item in detail["modules"] if item["key"] == "diaries")["count"] == 1
     assert "contact" not in detail["participant"]
 
@@ -152,3 +156,53 @@ def test_miniprogram_physically_excludes_researcher_dashboard_and_web_owns_analy
     registry = json.loads((PROJECT_ROOT / "content/researcher_capability_registry.json").read_text(encoding="utf-8"))
     analysis_capability = next(item for item in registry["capabilities"] if item["id"] == "research.analysis.read")
     assert "GET /api/research/benchmarks/runs" in analysis_capability["operations"]
+
+
+def test_dossier_search_and_full_day_timeline_windows(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    from database import get_connection
+    from services import research_participant_service as dossier
+
+    def cards(filename, *, conn):
+        assert conn is db and filename == "training_cards.json"
+        return {"cards": [{"id": "K-01", "title": "内部标题", "user_facing_title": "照顾自己"}]}
+
+    monkeypatch.setattr(dossier, "load_content_json", cards)
+    with app.app_context(), get_connection() as db:
+        day = "2026-12-01"
+        end = day + "T23:59:59.999999+00:00"
+        db.execute(
+            """INSERT INTO users (id, nickname, anonymous_id, created_at, updated_at)
+               VALUES ('subject', '合成', 'anon_History', ?, ?)""", (day, day),
+        )
+        resolve = dossier.resolve_anonymous_search_user_ids
+        assert resolve(db, " ANON_history ") == ["subject"]
+        assert resolve(db, dossier.anonymous_id("subject").upper()) == ["subject"]
+        assert resolve(db, "anon_%") == resolve(db, "subject") == []
+        db.executemany(
+            """INSERT INTO messages (id, user_id, message_type, title, body, created_at)
+               VALUES (?, ?, 'fixture', '私密消息标题', '私密正文', ?)""",
+            [(f"m{i:04}", "subject", end) for i in range(505)]
+            + [("later", "subject", "2026-12-02T00:00:00"), ("foreign", "other", end)],
+        )
+        db.execute(
+            """INSERT INTO checkins (id, user_id, card_id, completed, reflection, created_at)
+               VALUES ('z', 'subject', 'K-01', 1, '私密反思', ?)""", (end,),
+        )
+
+        def page(module, number=1, **filters):
+            return dossier.list_module(db, "subject", module, page=number, page_size=10,
+                                       date_from=day, date_to=day, **filters)
+
+        assert page("training")["items"][0]["card_title"] == "照顾自己"
+        assert page("messages")["total"] == 505
+        first = page("timeline")
+        assert first["total"] == 506 and first["has_more"]
+        assert "照顾自己" in first["items"][0]["summary"]
+        assert all(item["summary"] for item in first["items"])
+        assert "私密" not in json.dumps(first, ensure_ascii=False)
+        tail = page("timeline", 51)
+        assert tail["total"] == 506 and not tail["has_more"]
+        assert [item["id"] for item in tail["items"]] == [f"m{i:04}" for i in range(5, -1, -1)]
+        assert page("timeline", 51, item_type="messages")["count"] == 5
+        assert page("timeline", 52)["items"] == []

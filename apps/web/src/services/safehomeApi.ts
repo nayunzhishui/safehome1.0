@@ -100,6 +100,7 @@ import type {
   ResearchDeliveryWorkflow,
   ResearchScopeAssignment,
   ResearchScopeAssignmentInput,
+  ResearchStaffDirectoryItem,
   SecurityPublicStatus,
   SecurityScanResult,
   SecurityWorkbench,
@@ -717,12 +718,23 @@ export class SafeHomeApiClient {
     );
   }
 
-  getRelationshipResearchDashboard(): Promise<ListResponse<RelationshipPilotEnrollment> & { boundary_notice?: string }> {
-    return Promise.resolve({
-      items: [],
-      count: 0,
-      boundary_notice: "大学生人际关系试点模块已于 W6-01 退役下线。",
-    });
+  getRelationshipResearchDashboard(
+    params: { limit?: number; offset?: number; status?: string; q?: string } = {},
+  ): Promise<
+    ListResponse<RelationshipPilotEnrollment> & {
+      total?: number;
+      has_more?: boolean;
+      boundary_notice?: string;
+    }
+  > {
+    return this.requestData(
+      this.withQuery("/api/relationship-pilot/researcher/dashboard", {
+        limit: params.limit,
+        offset: params.offset,
+        status: params.status || undefined,
+        q: params.q?.trim() || undefined,
+      }),
+    );
   }
 
   getResearchCapabilities(): Promise<ResearchCapabilitySummary> {
@@ -808,7 +820,7 @@ export class SafeHomeApiClient {
   }
 
   listResearchParticipants(
-    params: { q?: string; limit?: number; page?: number; page_size?: number } = {}
+    params: { q?: string; worksheet_id?: string; limit?: number; page?: number; page_size?: number } = {}
   ): Promise<ResearchParticipantPage> {
     return this.requestData(this.withQuery(API_ENDPOINTS.researchParticipants, params));
   }
@@ -831,6 +843,10 @@ export class SafeHomeApiClient {
     return this.requestData(API_ENDPOINTS.researchOperations);
   }
 
+  getResearchStaffDirectory(): Promise<ListResponse<ResearchStaffDirectoryItem>> {
+    return this.requestData("/api/research/staff-directory");
+  }
+
   getExportHistory(
     params: number | { limit?: number; offset?: number; type?: string; q?: string } = 10,
   ): Promise<NonNullable<ResearchOperationsSnapshot["recent_exports"]>> {
@@ -844,7 +860,7 @@ export class SafeHomeApiClient {
 
   getResearchQueue(
     queue: ResearchQueueType,
-    params: { page?: number; page_size?: number } = {}
+    params: { page?: number; page_size?: number; status?: string } = {}
   ): Promise<ResearchQueuePage> {
     return this.requestData(this.withQuery(API_ENDPOINTS.researchQueues, { queue, ...params }));
   }
@@ -929,21 +945,52 @@ export class SafeHomeApiClient {
     });
   }
 
-  getRelationshipEnrollment(_id: string): Promise<RelationshipPilotEnrollment> {
-    return this.retiredEndpoint("relationship-pilot.enrollment");
+  getRelationshipEnrollment(id: string): Promise<RelationshipPilotEnrollment> {
+    return this.requestData(`/api/relationship-pilot/enrollments/${encodeURIComponent(id)}`);
   }
 
-  getRelationshipReport(_id: string): Promise<RelationshipScreeningReport> {
-    return this.retiredEndpoint("relationship-pilot.report");
+  createRelationshipReport(enrollmentId: string): Promise<RelationshipScreeningReport> {
+    return this.requestData(`/api/relationship-pilot/enrollments/${encodeURIComponent(enrollmentId)}/report`, {
+      method: "POST",
+      body: {},
+    });
   }
 
-  confirmRelationshipReport(_id: string): Promise<RelationshipScreeningReport> {
-    return this.retiredEndpoint("relationship-pilot.report-confirm");
+  getRelationshipReport(id: string): Promise<RelationshipScreeningReport> {
+    return this.requestData(`/api/relationship-pilot/reports/${encodeURIComponent(id)}`);
+  }
+
+  async downloadRelationshipReportJson(id: string): Promise<string> {
+    const url = `${this.baseUrl}/api/relationship-pilot/reports/${encodeURIComponent(id)}?download=1`;
+    const headers: Record<string, string> = { Accept: "application/json" };
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(url, { method: "GET", headers });
+    const rawText = await response.text();
+    if (!response.ok) {
+      let parsed: ApiResponse<unknown> | null = null;
+      try {
+        parsed = JSON.parse(rawText) as ApiResponse<unknown>;
+      } catch {
+        parsed = null;
+      }
+      const msg = parsed && !parsed.ok ? parsed.error.message : "下载初筛报告失败，请稍后重试。";
+      const code = parsed && !parsed.ok ? parsed.error.code : `http_${response.status}`;
+      throw new SafeHomeApiError(msg, code, response.status, { clientVersion: this.clientVersion });
+    }
+    return rawText;
+  }
+
+  confirmRelationshipReport(id: string): Promise<RelationshipScreeningReport> {
+    return this.requestData(`/api/relationship-pilot/reports/${encodeURIComponent(id)}/confirm`, {
+      method: "POST",
+      body: {},
+    });
   }
 
   updateRelationshipReport(
-    _id: string,
-    _input: {
+    id: string,
+    input: {
       version: string;
       profile_description?: string;
       personalized_interpretation?: string;
@@ -952,15 +999,24 @@ export class SafeHomeApiClient {
       boundary_notice?: string;
     }
   ): Promise<RelationshipScreeningReport> {
-    return this.retiredEndpoint("relationship-pilot.report-update");
+    return this.requestData(`/api/relationship-pilot/reports/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: input,
+    });
   }
 
-  sendRelationshipReport(_id: string): Promise<UserMessage> {
-    return this.retiredEndpoint("relationship-pilot.report-send");
+  sendRelationshipReport(id: string): Promise<UserMessage> {
+    return this.requestData(`/api/relationship-pilot/reports/${encodeURIComponent(id)}/send`, {
+      method: "POST",
+      body: {},
+    });
   }
 
-  createRelationshipResearchNote(_id: string, _note: string): Promise<Record<string, unknown>> {
-    return this.retiredEndpoint("relationship-pilot.research-note");
+  createRelationshipResearchNote(id: string, note: string): Promise<Record<string, unknown>> {
+    return this.requestData(`/api/relationship-pilot/enrollments/${encodeURIComponent(id)}/notes`, {
+      method: "POST",
+      body: { note },
+    });
   }
 
   createCheckin(input: CheckinInput): Promise<Checkin> {

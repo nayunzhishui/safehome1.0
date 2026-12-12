@@ -139,8 +139,11 @@ def test_formal_participant_cannot_open_researcher_dashboard(tmp_path, monkeypat
     body = response.get_json()
     assert body["error"]["code"] == "forbidden"
     assert body["request_id"]
-    # Retired W6-01 relationship-pilot routes stay unmounted (404).
-    assert app.test_client().get("/api/relationship-pilot/researcher/dashboard", headers=headers["parent-a"]).status_code == 404
+    path = "/api/relationship-pilot/researcher/dashboard"
+    assert app.test_client().get(path, headers=headers["parent-a"]).status_code == 403
+    public = importlib.import_module("app").create_app(config_overrides={"DEPLOYMENT_CHANNEL": "public_2c"})
+    assert public.test_client().get(path, headers=headers["admin-a"]).status_code == 404
+    assert not any(rule.rule.startswith("/api/relationship-pilot/") for rule in public.url_map.iter_rules())
 
 
 def test_admin_assignment_enforces_researcher_and_supervisor_object_scope(tmp_path, monkeypatch):

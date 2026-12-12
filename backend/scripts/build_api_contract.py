@@ -157,6 +157,8 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
         return {"mode": "authenticated", "roles": ALL_AUTHENTICATED_ROLES, "legacy_admin_token": False, "showcase_read_bypass": False}
     if module.endswith("routes.admin"):
         return {"mode": "admin", "roles": ["admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
+    if path == "/api/research/staff-directory":
+        return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
     if path.startswith("/api/research/"):
         roles = ["researcher", "supervisor", "admin"]
         return {"mode": "role", "roles": roles, "legacy_admin_token": True, "showcase_read_bypass": False}
@@ -302,6 +304,10 @@ def _object_scope(path: str, method: str, access: dict[str, Any], source: str) -
         return "researcher_explicit_enrollment_claim_without_implicit_write_claim"
     if path.startswith("/api/research/analysis/"):
         return "analysis_job_or_artifact_bound_to_authorized_snapshot_or_admin_operation"
+    if path.startswith("/api/relationship-pilot"):
+        return "self_or_explicit_active_unexpired_assignment_or_admin_capability"
+    if path == "/api/research/staff-directory":
+        return "active_staff_directory_without_pii_for_supervisor_admin"
     if path.startswith("/api/research/deliveries"):
         return "relationship_delivery_bound_to_active_unexpired_enrollment_assignment"
     if path.startswith("/api/research/"):

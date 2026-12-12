@@ -1,9 +1,15 @@
-// Author: Antigravity | Date: 2026-12-02 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-12 | Tool created by Antigravity
 // 方案 B 统一全量构建入口（默认 `vite build` → dist/；`vite build --mode internal-admin` → dist-admin/）。
 // 完整挂载首页、全部 9 个家长工作台与安全支持页（含 7 个恢复精修页）、5 秒分诊与图谱样张、隐私/登录、测评以及 28 个内部后台与科研工作台页面。
 // 新入口只经由 services/domainApi 分域 facade 调用旧 client，不直接依赖 services/safehomeApi。
-import React, { Suspense, useEffect, useMemo, useState } from "react";
-import { AdminCommandPalette, type CommandPaletteItem } from "../components/admin/AdminCommandPalette";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  AdminCommandPalette,
+  type CommandPaletteAction,
+  type CommandPaletteItem,
+} from "../components/admin/AdminCommandPalette";
+import { isEditableKeyboardTarget } from "../components/admin/WorkbenchPrimitives";
 import { ErrorBoundary, lazyWithRetry as lazy } from "../components/ErrorBoundary";
 import { PageSkeleton, SiteBrand, SiteFooter, SiteHeader, UiIcon, type SiteStaffLink } from "../components/WebUi";
 import { navigate, usePathname } from "../router";
@@ -23,6 +29,9 @@ import "../styles/companion.css";
 import "../styles/admin-workbench.css";
 
 export const APP_MODE: AppMode = "internal-admin";
+
+const SIDEBAR_COLLAPSE_KEY = "safehome:admin-sidebar-collapsed";
+const ADMIN_REFRESH_EVENT = "safehome:admin-refresh";
 
 const AdminDashboard = lazy(() => import("../pages/AdminDashboard").then((module) => ({ default: module.AdminDashboard })));
 const CardsManagement = lazy(() => import("../pages/CardsManagement").then((module) => ({ default: module.CardsManagement })));
@@ -186,7 +195,7 @@ const ADMIN_PAGES: ReadonlyArray<readonly [(path: string) => boolean, React.Comp
   [exact("/integration-test"), IntegrationSmokeTest],
   [prefix("/diaries"), AdminDashboard],
 ];
-// 后台侧栏图标映射（原 WebUi.navigationIcon，迁入内部入口，避免公网产物携带后台路径）。
+
 function navigationIcon(path: string) {
   if (path === "/dashboard") return "overview";
   if (path.includes("privacy") || path.includes("security") || path === "/reviews") return "shield";
@@ -224,6 +233,41 @@ function canAccessPath(link: AdminLink | undefined, user: AuthUser | null, showc
   return Boolean(user?.role && link.roles.includes(user.role));
 }
 
+function readStoredSidebarCollapsed(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function recentRoutesStorageKey(userId?: string | null): string {
+  return `safehome:admin-recent:${userId ? String(userId) : "guest"}`;
+}
+
+function readRecentRoutes(userId?: string | null): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(recentRoutesStorageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string" && item.startsWith("/")).slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentRoutes(userId: string | null | undefined, routes: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(recentRoutesStorageKey(userId), JSON.stringify(routes.slice(0, 4)));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
 function AccessDeniedPage({ path, allowedRoles, user }: { path: string; allowedRoles: string[]; user: AuthUser | null }) {
   return (
     <section className="dashboardShell" aria-label="权限不足">
@@ -245,6 +289,85 @@ function AccessDeniedPage({ path, allowedRoles, user }: { path: string; allowedR
         <p>后台账号由项目负责人单独开通，不能通过普通注册获得。可执行的操作还取决于账号授权、数据归属及页面当前状态。</p>
       </section>
     </section>
+  );
+}
+
+function KeyboardShortcutsModal({
+  open,
+  shortcutLabel,
+  onClose,
+}: {
+  open: boolean;
+  shortcutLabel: string;
+  onClose: () => void;
+}) {
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  const rows: ReadonlyArray<{ keys: string; desc: string }> = [
+    { keys: shortcutLabel, desc: "打开或关闭工作台快速跳转命令面板" },
+    { keys: "[", desc: "折叠或展开左侧导航栏（桌面端）" },
+    { keys: "?", desc: "打开或关闭快捷键说明面板" },
+    { keys: "J / K", desc: "在总览待处理队列中快速切换上一条 / 下一条工单" },
+    { keys: "/", desc: "快速聚焦当前工作台的参与者搜索框" },
+    { keys: "Esc", desc: "关闭当前抽屉、命令面板或弹窗" },
+  ];
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          className="adminCmdBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="工作台快捷键说明"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reducedMotion ? 0.01 : 0.14 }}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            className="adminCmdDialog adminShortcutDialog"
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.985 }}
+            animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
+            transition={{ duration: reducedMotion ? 0.01 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="adminShortcutHead">
+              <div>
+                <h2>工作台快捷键</h2>
+                <p>在非输入框状态下可直接使用以下键盘导航。</p>
+              </div>
+              <button type="button" className="wbGhostBtn" onClick={onClose} aria-label="关闭快捷键说明">
+                关闭
+              </button>
+            </div>
+            <div className="adminShortcutList">
+              {rows.map((row) => (
+                <div className="adminShortcutRow" key={row.keys}>
+                  <span>{row.desc}</span>
+                  <kbd className="adminCmdHintKey">{row.keys}</kbd>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -291,16 +414,32 @@ function resolveDocumentTitle(path: string, matchedAdminLink?: AdminLink): strin
 export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   const [authUser, setAuthUser] = useState<AuthUser | null>(initialAuthUser);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readStoredSidebarCollapsed);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [pendingCounts, setPendingCounts] = useState<Record<string, number>>({});
+  const [recentPaths, setRecentPaths] = useState<string[]>(() => readRecentRoutes(initialAuthUser?.id));
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
     内容: true,
     "研究/导出": true,
     系统状态: true,
   });
+  const reducedMotion = useReducedMotion();
   const path = usePathname();
   const cleanPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
+
+  const toggleSidebarRail = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     setAuthUser(getStoredAuthUser());
@@ -330,6 +469,19 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   }, [cleanPath, matchedAdminLink]);
 
   useEffect(() => {
+    setRecentPaths(readRecentRoutes(authUser?.id));
+  }, [authUser?.id]);
+
+  useEffect(() => {
+    if (!isKnownAdminPath || !matchedAdminLink || shouldBlockAdminPath || !isStaffUser) return;
+    setRecentPaths((prev) => {
+      const next = [matchedAdminLink.href, ...prev.filter((item) => item !== matchedAdminLink.href)].slice(0, 4);
+      writeRecentRoutes(authUser?.id, next);
+      return next;
+    });
+  }, [authUser?.id, isKnownAdminPath, isStaffUser, matchedAdminLink, shouldBlockAdminPath]);
+
+  const syncSidebarCounts = useCallback(() => {
     if (!isKnownAdminPath || !isStaffUser) return;
     let active = true;
     researchApi
@@ -349,24 +501,49 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     return () => {
       active = false;
     };
-  }, [isKnownAdminPath, isStaffUser, cleanPath]);
+  }, [isKnownAdminPath, isStaffUser]);
+
+  useEffect(() => {
+    const cleanup = syncSidebarCounts();
+    return cleanup;
+  }, [syncSidebarCounts, cleanPath]);
 
   useEffect(() => {
     if (!isKnownAdminPath) return;
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setShortcutsOpen(false);
         setCmdPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isEditableKeyboardTarget(event.target)) return;
+      if (cmdPaletteOpen) return;
+
+      if (event.key === "[") {
+        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+        event.preventDefault();
+        toggleSidebarRail();
+      } else if (event.key === "?" || (event.shiftKey && event.key === "/")) {
+        if (!shortcutsOpen && document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+        event.preventDefault();
+        setShortcutsOpen((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onGlobalKeyDown);
     return () => window.removeEventListener("keydown", onGlobalKeyDown);
-  }, [isKnownAdminPath]);
+  }, [cmdPaletteOpen, isKnownAdminPath, shortcutsOpen, toggleSidebarRail]);
 
   const navGroups = useMemo(
     () => groupedVisibleLinks(authUser, showcaseEnabled),
     [authUser, showcaseEnabled],
   );
+
+  const activeWorkspaceLabel = useMemo(() => {
+    const matched = navGroups.find((group) => group.links.some((link) => link.match(cleanPath)));
+    return matched?.label || "";
+  }, [cleanPath, navGroups]);
 
   const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
     const items: CommandPaletteItem[] = [];
@@ -392,6 +569,38 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     });
     return items;
   }, [navGroups, pendingCounts]);
+
+  const commandPaletteActions = useMemo<CommandPaletteAction[]>(
+    () => [
+      {
+        id: "toggle-sidebar",
+        label: sidebarCollapsed ? "展开左侧导航栏" : "折叠左侧导航栏",
+        icon: "menu",
+        shortcut: "[",
+        keywords: "sidebar rail 侧栏 折叠 展开",
+        onSelect: toggleSidebarRail,
+      },
+      {
+        id: "refresh-workbench",
+        label: "刷新当前工作台数据",
+        icon: "clock",
+        keywords: "refresh reload 刷新 重载",
+        onSelect: () => {
+          syncSidebarCounts();
+          window.dispatchEvent(new CustomEvent(ADMIN_REFRESH_EVENT));
+        },
+      },
+      {
+        id: "open-shortcuts",
+        label: "查看工作台快捷键说明",
+        icon: "settings",
+        shortcut: "?",
+        keywords: "shortcut keyboard help 快捷键 帮助",
+        onSelect: () => setShortcutsOpen(true),
+      },
+    ],
+    [sidebarCollapsed, syncSidebarCounts, toggleSidebarRail],
+  );
 
   const shortcutLabel =
     typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || "")
@@ -497,7 +706,11 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
   return (
     <>
       <a className="skipLink" href="#main-content">跳到主要内容</a>
-      <main className="adminWorkspace" id="main-content" data-web-ui>
+      <main
+        className={`adminWorkspace${sidebarCollapsed ? " isSidebarCollapsed" : ""}`}
+        id="main-content"
+        data-web-ui
+      >
         <aside
           className="adminSidebar"
           aria-label="后台导航"
@@ -509,12 +722,39 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
             }
           }}
         >
-          <SiteBrand href="/dashboard" workspace />
+          <div className="adminSidebarHead">
+            <SiteBrand href="/dashboard" workspace compact={sidebarCollapsed} />
+            <button
+              type="button"
+              className="adminRailToggleBtn"
+              onClick={toggleSidebarRail}
+              aria-label={sidebarCollapsed ? "展开左侧导航栏" : "折叠左侧导航栏"}
+              aria-pressed={sidebarCollapsed}
+              title={sidebarCollapsed ? "展开侧栏 ([)" : "折叠侧栏 ([)"}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+                {sidebarCollapsed ? <path d="m13 9 3 3-3 3" /> : <path d="m16 9-3 3 3 3" />}
+              </svg>
+            </button>
+          </div>
           <button
             type="button"
             className="adminQuickSearchBtn"
             onClick={() => setCmdPaletteOpen(true)}
             aria-label="打开工作台页面快搜"
+            title={`快速跳转 (${shortcutLabel})`}
           >
             <svg
               width="14"
@@ -530,8 +770,8 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
             </svg>
-            <span>快速跳转页面</span>
-            <kbd>{shortcutLabel}</kbd>
+            <span className="adminRailText">快速跳转页面</span>
+            <kbd className="adminRailText">{shortcutLabel}</kbd>
           </button>
           <button
             className="adminNavToggle"
@@ -550,11 +790,12 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
               const foldedLinks = workspace.links.filter((link) => foldedSet.has(link.href));
               const foldedActive = foldedLinks.some((link) => link.match(cleanPath));
               const groupHasActive = workspace.links.some((link) => link.match(cleanPath));
-              const isExpanded = groupHasActive || !collapsedGroups[workspace.label];
+              const isExpanded = sidebarCollapsed || groupHasActive || !collapsedGroups[workspace.label];
               const groupPendingSum = workspace.links.reduce(
                 (sum, link) => sum + (pendingCounts[link.href] || 0),
                 0,
               );
+              const linksToRender = sidebarCollapsed ? workspace.links : primaryLinks;
               return (
                 <section className="adminNavGroup" aria-label={workspace.label} key={workspace.label}>
                   <button
@@ -580,9 +821,12 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
                   </button>
                   {isExpanded ? (
                     <>
-                      {primaryLinks.map((link) => {
+                      {linksToRender.map((link) => {
+                        const isActive = link.match(cleanPath);
                         const badgeVal = pendingCounts[link.href];
-                        const showBadge = typeof badgeVal === "number" && (badgeVal > 0 || ["/supervision", "/reviews", "/privacy-requests"].includes(link.href));
+                        const showBadge =
+                          typeof badgeVal === "number" &&
+                          (badgeVal > 0 || ["/supervision", "/reviews", "/privacy-requests"].includes(link.href));
                         const badgeClass =
                           badgeVal > 0
                             ? link.href === "/feedback"
@@ -591,30 +835,73 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
                             : "adminNavBadge adminNavBadge--muted";
                         return (
                           <a
-                            className={link.match(cleanPath) ? "active" : ""}
-                            aria-current={link.match(cleanPath) ? "page" : undefined}
+                            className={`adminNavLink${isActive ? " active" : ""}`}
+                            aria-current={isActive ? "page" : undefined}
                             href={link.href}
                             key={link.href}
+                            title={sidebarCollapsed ? `${link.label}${badgeVal ? ` (${badgeVal})` : ""}` : undefined}
                           >
-                            <UiIcon name={navigationIcon(link.href)} size={16} />
+                            {isActive ? (
+                              <motion.span
+                                layoutId="admin-sidebar-active"
+                                className="adminNavActiveBg"
+                                transition={
+                                  reducedMotion
+                                    ? { duration: 0.01 }
+                                    : { type: "spring", stiffness: 520, damping: 40, mass: 0.7 }
+                                }
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <span className="adminNavIconWrap">
+                              <UiIcon name={navigationIcon(link.href)} size={16} />
+                              {sidebarCollapsed && typeof badgeVal === "number" && badgeVal > 0 ? (
+                                <span
+                                  className={`adminRailBadgeDot ${link.href === "/feedback" ? "isTeal" : "isAlert"}`}
+                                  aria-hidden="true"
+                                />
+                              ) : null}
+                            </span>
                             <span className="adminNavLabel">{link.label}</span>
                             {showBadge ? <span className={badgeClass}>{badgeVal}</span> : null}
                           </a>
                         );
                       })}
-                      {foldedLinks.length ? (
+                      {!sidebarCollapsed && foldedLinks.length ? (
                         <details className="adminNavFold" open={foldedActive} key={`${workspace.label}-${foldedActive ? "open" : "closed"}`}>
                           <summary className="adminNavFoldSummary">
                             <span>{workspace.foldedLabel || "更多工程工具"}</span>
                             <span className="adminNavFoldCount wbTabular">{foldedLinks.length}</span>
                           </summary>
                           <div className="adminNavFoldList">
-                            {foldedLinks.map((link) => (
-                              <a className={link.match(cleanPath) ? "active" : ""} aria-current={link.match(cleanPath) ? "page" : undefined} href={link.href} key={link.href}>
-                                <UiIcon name={navigationIcon(link.href)} size={15} />
-                                <span className="adminNavLabel">{link.label}</span>
-                              </a>
-                            ))}
+                            {foldedLinks.map((link) => {
+                              const isActive = link.match(cleanPath);
+                              return (
+                                <a
+                                  className={`adminNavLink${isActive ? " active" : ""}`}
+                                  aria-current={isActive ? "page" : undefined}
+                                  href={link.href}
+                                  key={link.href}
+                                >
+                                  {isActive ? (
+                                    <motion.span
+                                      layoutId="admin-sidebar-active"
+                                      className="adminNavActiveBg"
+                                      transition={
+                                        reducedMotion
+                                          ? { duration: 0.01 }
+                                          : { type: "spring", stiffness: 520, damping: 40, mass: 0.7 }
+                                      }
+                                      aria-hidden="true"
+                                    />
+                                  ) : null}
+                                  <span className="adminNavIconWrap">
+                                    <UiIcon name={navigationIcon(link.href)} size={15} />
+                                  </span>
+                                  <span className="adminNavLabel">{link.label}</span>
+                                </a>
+                              );
+                            })}
                           </div>
                         </details>
                       ) : null}
@@ -623,8 +910,10 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
                 </section>
               );
             })}
-            <a className="adminNavHomeLink" href="/">
-              <UiIcon name="home" size={16} />
+            <a className="adminNavLink adminNavHomeLink" href="/" title={sidebarCollapsed ? "网站首页" : undefined}>
+              <span className="adminNavIconWrap">
+                <UiIcon name="home" size={16} />
+              </span>
               <span className="adminNavLabel">网站首页</span>
             </a>
           </nav>
@@ -636,10 +925,36 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
           <header className="adminTopbar">
             <div className="workspaceBreadcrumb">
               <span className="workspaceBreadcrumbRoot">工作台</span>
+              {activeWorkspaceLabel ? (
+                <>
+                  <span className="workspaceBreadcrumbSep" aria-hidden="true">/</span>
+                  <span className="workspaceBreadcrumbGroup">{activeWorkspaceLabel}</span>
+                </>
+              ) : null}
               <span className="workspaceBreadcrumbSep" aria-hidden="true">/</span>
               <strong>{matchedAdminLink?.label || "工作台"}</strong>
             </div>
             <div className="workspaceAccount">
+              <button
+                type="button"
+                className="adminTopbarIconBtn"
+                onClick={() => setCmdPaletteOpen(true)}
+                aria-label="打开命令面板"
+                title={`快速跳转 (${shortcutLabel})`}
+              >
+                <span className="adminTopbarSearchLabel">跳转</span>
+                <kbd>{shortcutLabel}</kbd>
+              </button>
+              <button
+                type="button"
+                className="adminTopbarIconBtn adminTopbarHelpBtn"
+                onClick={() => setShortcutsOpen(true)}
+                aria-label="打开快捷键说明"
+                title="快捷键说明 (?)"
+              >
+                ?
+              </button>
+              {authUser?.nickname ? <span className="workspaceUserName">{authUser.nickname}</span> : null}
               <span className="workspaceRole">{authUser ? displayActorRole(authUser.role) : "未登录"}</span>
               {authUser ? (
                 <button className="secondaryButton" type="button" disabled={logoutBusy} onClick={() => { void handleLogout(); }}>
@@ -654,8 +969,15 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
       <AdminCommandPalette
         open={cmdPaletteOpen}
         items={commandPaletteItems}
+        actions={commandPaletteActions}
+        recentPaths={recentPaths}
         currentPath={cleanPath}
         onClose={() => setCmdPaletteOpen(false)}
+      />
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        shortcutLabel={shortcutLabel}
+        onClose={() => setShortcutsOpen(false)}
       />
     </>
   );

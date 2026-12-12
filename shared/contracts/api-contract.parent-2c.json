@@ -3387,6 +3387,7 @@
           "intensity_level",
           "nickname",
           "scene_cluster",
+          "scene_label",
           "valence_level"
         ],
         "headers": [
