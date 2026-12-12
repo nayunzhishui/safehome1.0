@@ -10,15 +10,10 @@ import re
 from flask import Blueprint, current_app, request
 
 from database import (
-    get_connection,
-    json_dumps,
-    json_loads,
-    load_content_json,
-    new_id,
-    now_iso,
-    row_to_dict,
-    rows_to_dicts,
-    write_audit_log,
+    get_connection, load_content_json, write_audit_log,
+    json_dumps, json_loads,
+    new_id, now_iso,
+    row_to_dict, rows_to_dicts,
 )
 from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
@@ -47,7 +42,8 @@ bp = Blueprint("training_plan", __name__, url_prefix="/api/training-plan")
 ASSIGNMENT_MODULE_TYPE = "training_plan_assignment"
 ASSIGNMENT_SOURCE_ID = "current"
 ASSIGNMENT_PHASES = {"start", "practice", "consolidate"}
-ASSIGNMENT_CADENCES = {"daily", "every_other_day", "three_per_week", "weekly"}
+ASSIGNMENT_CADENCES = {"daily", "every_other_day", "three_per_week", "weekly", "as_needed"}
+ASSIGNMENT_FOCUS_CAPABILITIES = {"body", "thought", "flexibility", "repair"}
 ASSIGNMENT_STATUSES = {"active", "paused", "completed"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 RECOMMENDATION_COOLDOWN_DAYS = 7
@@ -215,6 +211,7 @@ def _latest_assignment(user_id: str, conn=None) -> dict | None:
 def _normalize_assignment(payload: dict) -> tuple[dict | None, tuple[str, str] | None]:
     phase = str(payload.get("phase") or "").strip()
     cadence = str(payload.get("cadence") or "").strip()
+    focus_capability = str(payload.get("focus_capability", "")).strip()
     status = str(payload.get("status") or "active").strip()
     start_date = str(payload.get("start_date") or "").strip()
     goal_text = str(payload.get("goal_text") or "").strip()
@@ -222,6 +219,8 @@ def _normalize_assignment(payload: dict) -> tuple[dict | None, tuple[str, str] |
         return None, ("invalid_training_phase", "训练阶段不在允许范围内")
     if cadence not in ASSIGNMENT_CADENCES:
         return None, ("invalid_training_cadence", "练习频率不在允许范围内")
+    if focus_capability and focus_capability not in ASSIGNMENT_FOCUS_CAPABILITIES:
+        return None, ("invalid_focus_capability", "关注能力方向不在允许范围内")
     if status not in ASSIGNMENT_STATUSES:
         return None, ("invalid_training_status", "训练计划状态不在允许范围内")
     if not DATE_RE.match(start_date):
@@ -231,6 +230,7 @@ def _normalize_assignment(payload: dict) -> tuple[dict | None, tuple[str, str] |
     return {
         "phase": phase,
         "cadence": cadence,
+        "focus_capability": focus_capability,
         "status": status,
         "start_date": start_date,
         "goal_text": goal_text,

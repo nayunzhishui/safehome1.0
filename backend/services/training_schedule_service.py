@@ -9,6 +9,7 @@ CADENCE_LABELS = {
     "every_other_day": "隔日",
     "three_per_week": "每周3次",
     "weekly": "每周1次",
+    "as_needed": "按需随时",
 }
 
 
@@ -48,11 +49,19 @@ def assignment_schedule(
 ) -> dict | None:
     if not assignment:
         return None
+    cadence = str(assignment.get("cadence") or "daily")
+    status = str(assignment.get("status") or "active")
+    if cadence == "as_needed" and status == "active":
+        return {
+            **assignment,
+            "cadence_label": CADENCE_LABELS[cadence],
+            "is_due_today": False,
+            "next_practice_date": None,
+            "due_reason": "按需随时练习，需要时打开即可，不设打卡期限。",
+        }
     current_day = today or current_local_day()
     start_day = parse_day(assignment.get("start_date")) or current_day
     completed_day = parse_day(latest_completed_at)
-    cadence = str(assignment.get("cadence") or "daily")
-    status = str(assignment.get("status") or "active")
     if completed_day and completed_day >= start_day:
         if cadence == "every_other_day":
             next_day = completed_day + timedelta(days=2)

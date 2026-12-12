@@ -3,7 +3,6 @@
 from flask import Blueprint, current_app, request
 
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
-
 from database import ensure_user, get_connection, load_content_json, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
 from services.research_access_service import participant_scope_clause
@@ -180,14 +179,16 @@ def create_checkin():
 
 @bp.get("")
 def list_checkins():
+    scope_all = str(request.args.get("scope") or "").lower() == "all"
     try:
-        if str(request.args.get("scope") or "").lower() == "all":
+        if scope_all:
             actor = require_role("admin", "researcher", "supervisor", allow_legacy_admin=False)
             if actor.get("role") not in {"admin", "researcher", "supervisor"}:
                 raise AuthError("当前角色没有权限访问该接口", status=403)
             scope, scope_params = participant_scope_clause(actor, "c.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
         else:
-            scope, scope_params = "c.user_id = ?", [resolve_actor_user_id(request.args.get("user_id"))]
+            user_id = resolve_actor_user_id(request.args.get("user_id"))
+            scope, scope_params = "c.user_id = ?", [user_id]
     except AuthError as exc:
         return auth_error_response(exc)
     page = max(1, parse_int(request.args.get("page"), 1) or 1)
@@ -204,7 +205,7 @@ def list_checkins():
         where_sql += " AND c.completed = ?"
         query_params.append(completed_filter)
     for field in ("user_id", "diary_id"):
-        if field == "user_id" and str(request.args.get("scope") or "").lower() != "all":
+        if field == "user_id" and not scope_all:
             continue
         if request.args.get(field):
             where_sql += f" AND c.{field} = ?"
@@ -244,12 +245,17 @@ def list_checkins():
             """,
             (*query_params, page_size, offset),
         ).fetchall()
+        effective_cards = [] if scope_all else _effective_cards(conn, user_id)
 
     cards = {
         card.get("id"): card
         for card in load_content_json("training_cards.json").get("cards", [])
         if card.get("id")
     }
+    for entry in effective_cards:
+        entry["card_title"] = _card_title(cards.get(entry["card_id"], {}), entry["card_id"])
+        if entry["avg_cooling_delta"] is not None:
+            entry["avg_cooling_delta"] = float(entry["avg_cooling_delta"])
     items = []
     for row in rows_to_dicts(rows):
         row = public_idempotent_resource(row)
@@ -260,7 +266,7 @@ def list_checkins():
                 "pre_intensity": row.get("emotion_before"),
                 "post_intensity": row.get("emotion_after"),
                 "intensity_delta": row["emotion_after"] - row["emotion_before"] if isinstance(row.get("emotion_before"), int) and isinstance(row.get("emotion_after"), int) else None,
-                "card_title": str(card.get("user_facing_title") or "").strip() or str(card.get("title") or "").strip() or row.get("card_id"),
+                "card_title": _card_title(card, row.get("card_id")),
                 "card_duration_minutes": card.get("duration_minutes"),
                 "card_safety_level": card.get("safety_level"),
             }
@@ -273,7 +279,34 @@ def list_checkins():
             "page_size": page_size,
             "total": total,
             "counts": summary,
+            **({} if scope_all else {"effective_cards": effective_cards}),
             "offset": offset,
             "has_more": offset + len(items) < total,
         }
     )
+
+
+def _effective_cards(conn, user_id):
+    # MySQL enforces the INTEGER columns. SQLite can also hold legacy non-integer values.
+    delta = "emotion_before - emotion_after"
+    if getattr(conn, "provider", "sqlite") == "sqlite":
+        delta = f"CASE WHEN typeof(emotion_before) = 'integer' AND typeof(emotion_after) = 'integer' THEN {delta} END"
+    rows = conn.execute(f"""
+        SELECT card_id, COUNT(*) AS completed_count, COUNT(cooling) AS measured_count,
+               ROUND(AVG(cooling), 2) AS avg_cooling_delta,
+               COUNT(CASE WHEN cooling > 0 THEN 1 END) AS improved_count,
+               MAX(created_at) AS last_completed_at
+        FROM (
+            SELECT card_id, created_at, {delta} AS cooling
+            FROM checkins WHERE user_id = ? AND completed = 1
+        ) AS completed_cards
+        GROUP BY card_id
+        ORDER BY (improved_count > 0) DESC, COALESCE(avg_cooling_delta, -999) DESC,
+                 completed_count DESC, last_completed_at DESC
+        LIMIT 10
+    """, (user_id,)).fetchall()
+    return rows_to_dicts(rows)
+
+
+def _card_title(card, card_id):
+    return str(card.get("user_facing_title") or "").strip() or str(card.get("title") or "").strip() or card_id

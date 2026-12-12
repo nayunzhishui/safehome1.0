@@ -192,29 +192,67 @@ def list_diaries():
     if date_filter and (len(date_filter) != 10 or date_filter[4:5] != "-" or date_filter[7:8] != "-"):
         return fail("validation_error", "date 必须使用 YYYY-MM-DD 格式。", status=400)
 
+    emotion_filter = request.args.get("emotion", "").strip()
+    date_from = str(request.args.get("date_from") or "").strip()
+    date_to = str(request.args.get("date_to") or "").strip()
+    for field, value in (("date_from", date_from), ("date_to", date_to)):
+        if value and not _valid_diary_date(value):
+            return fail("validation_error", f"{field} 必须是有效的 YYYY-MM-DD 日期。", status=400)
+    if date_from and date_to and date_from > date_to:
+        return fail("validation_error", "开始日期不能晚于结束日期。", status=400)
+    keyword = request.args.get("q", "").strip()[:60].casefold()
+
+    if admin_actor:
+        base_scope, base_params = (
+            participant_scope_clause(staff_actor, "user_id")
+            if staff_actor["role"] == "researcher"
+            else ("1 = 1", [])
+        )
+    else:
+        base_scope, base_params = "user_id = ?", [user_id]
+    where_clauses = [base_scope]
+    params = list(base_params)
+    if admin_actor and requested_user_id:
+        where_clauses.append("user_id = ?")
+        params.append(requested_user_id)
+    for column, value in (("id", diary_id_filter), ("scene", scene_filter), ("parent_emotion", emotion_filter)):
+        if value:
+            where_clauses.append(f"{column} = ?")
+            params.append(value)
+    for operator, value in (("=", date_filter), (">=", date_from), ("<=", date_to)):
+        if value:
+            where_clauses.append(f"substr(COALESCE(event_time, created_at), 1, 10) {operator} ?")
+            params.append(value)
+    where_sql = " AND ".join(where_clauses)
+    select_sql = f"SELECT * FROM emotion_diaries WHERE {where_sql} ORDER BY created_at DESC, id DESC"
+
     with get_connection() as conn:
+        if keyword:
+            # Scope before decryption. Count matches within the latest 500 candidates before paging.
+            fields = ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS)
+            rows = conn.execute(f"{select_sql} LIMIT 500", params).fetchall()
+            matches = [
+                item for item in map(decrypt_diary_fields, rows)
+                if any(keyword in (item.get(field) or "").casefold() for field in fields)
+            ]
+            total = len(matches)
+            items = matches[offset:offset + limit]
+        else:
+            total = conn.execute(
+                f"SELECT COUNT(*) AS count FROM emotion_diaries WHERE {where_sql}",
+                params,
+            ).fetchone()["count"]
+            rows = conn.execute(f"{select_sql} LIMIT ? OFFSET ?", [*params, limit, offset]).fetchall()
+            items = [decrypt_diary_fields(row) for row in rows]
+
+        result = {
+            "items": [public_idempotent_resource(item) for item in items],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
         if admin_actor:
-            base_scope, base_params = (
-                participant_scope_clause(staff_actor, "user_id")
-                if staff_actor["role"] == "researcher"
-                else ("1 = 1", [])
-            )
-            where_clauses = [base_scope]
-            params = list(base_params)
-            if requested_user_id:
-                where_clauses.append("user_id = ?")
-                params.append(requested_user_id)
-            if diary_id_filter:
-                where_clauses.append("id = ?")
-                params.append(diary_id_filter)
-            if scene_filter:
-                where_clauses.append("scene = ?")
-                params.append(scene_filter)
-            if date_filter:
-                where_clauses.append("substr(COALESCE(event_time, created_at), 1, 10) = ?")
-                params.append(date_filter)
-            where_sql = " AND ".join(where_clauses)
-            counts = dict(conn.execute(
+            result["counts"] = dict(conn.execute(
                 f"""
                 SELECT COUNT(*) AS total,
                        COUNT(CASE WHEN parent_emotion_intensity >= 7 THEN 1 END) AS high_intensity,
@@ -223,57 +261,24 @@ def list_diaries():
                 """,
                 base_params,
             ).fetchone())
-            total = conn.execute(
-                f"SELECT COUNT(*) AS count FROM emotion_diaries WHERE {where_sql}",
-                params,
-            ).fetchone()["count"]
-            rows = conn.execute(
-                f"SELECT * FROM emotion_diaries WHERE {where_sql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                [*params, limit, offset],
-            ).fetchall()
             write_audit_log(
                 conn,
                 action="list_diaries_admin",
                 actor_id=admin_actor,
                 target_type="emotion_diaries",
                 target_id="all",
-                metadata={"route": "/api/diaries", "limit": limit, "offset": offset, "date": date_filter or None, "row_count": len(rows)},
+                metadata={"route": "/api/diaries", "limit": limit, "offset": offset, "date": date_filter or None, "row_count": len(items)},
             )
-            return ok({
-                "items": [public_idempotent_resource(decrypt_diary_fields(item)) for item in rows],
-                "total": total,
-                "counts": counts,
-                "limit": limit,
-                "offset": offset,
-            })
+    return ok(result)
 
-        where_clauses = ["user_id = ?"]
-        params = [user_id]
-        if diary_id_filter:
-            where_clauses.append("id = ?")
-            params.append(diary_id_filter)
-        if scene_filter:
-            where_clauses.append("scene = ?")
-            params.append(scene_filter)
-        if date_filter:
-            where_clauses.append("substr(COALESCE(event_time, created_at), 1, 10) = ?")
-            params.append(date_filter)
-        where_sql = " AND ".join(where_clauses)
-        total = conn.execute(
-            f"SELECT COUNT(*) AS count FROM emotion_diaries WHERE {where_sql}",
-            params,
-        ).fetchone()["count"]
-        rows = conn.execute(
-            f"SELECT * FROM emotion_diaries WHERE {where_sql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-            [*params, limit, offset],
-        ).fetchall()
 
-    return ok({
-        "items": [public_idempotent_resource(decrypt_diary_fields(item)) for item in rows],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    })
+def _valid_diary_date(value: str) -> bool:
+    from datetime import date
+
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
 
 
 @bp.patch("/<diary_id>")
