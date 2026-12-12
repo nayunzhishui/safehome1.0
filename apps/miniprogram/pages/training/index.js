@@ -10,7 +10,7 @@ const { getAuthUser, isLoggedIn } = require("../../utils/authGuard");
 const { navMetrics } = require("../../utils/nav-metrics");
 const { getUiThemeClass } = require("../../utils/uiTheme");
 const { groupTrainingLibrary } = require("../../utils/training-library");
-const { canShowPendingClinicalContent } = require("../../utils/perfectionismFlow");
+const { getPerfectionismTopicReleaseState } = require("../../utils/perfectionismFlow");
 const { FLAGSHIP_SPECIALTY, PROGRAM_LIST_URL } = require("../../utils/specialtyRegistry");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
@@ -463,18 +463,15 @@ Page({
   },
 
   openPerfectionismTopic() {
-    const clinical = canShowPendingClinicalContent();
-    navigateSafe(clinical && clinical.allowed ? FLAGSHIP_SPECIALTY.topicUrl : PROGRAM_LIST_URL);
+    navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.topicUrl : PROGRAM_LIST_URL);
   },
 
   openPerfectionismWorkshop() {
-    const clinical = canShowPendingClinicalContent();
-    navigateSafe(clinical && clinical.allowed ? FLAGSHIP_SPECIALTY.workshopUrl : PROGRAM_LIST_URL);
+    navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.workshopUrl : PROGRAM_LIST_URL);
   },
 
   openPerfectionismSelfCheck() {
-    const clinical = canShowPendingClinicalContent();
-    navigateSafe(clinical && clinical.allowed ? FLAGSHIP_SPECIALTY.selfCheckUrl : PROGRAM_LIST_URL);
+    navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.selfCheckUrl : PROGRAM_LIST_URL);
   },
 
   openHotTopicsCards() {

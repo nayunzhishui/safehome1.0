@@ -5,7 +5,7 @@ const { getUiThemeClass } = require("../../utils/uiTheme");
 const { wrapText, drawAndExportLongImage } = require("../../utils/longImage");
 const {
   FEATURED_CARDS_FALLBACK,
-  canShowPendingClinicalContent,
+  getPerfectionismTopicReleaseState,
   loadTonightPhrases,
   saveTonightPhrase,
   replaceTonightPhrases,
@@ -404,7 +404,7 @@ Page({
     this.setData({
       uiThemeClass: getUiThemeClass(),
       standaloneTopicMode,
-      canShowBedtimeEntry: Boolean(canShowPendingClinicalContent().allowed),
+      canShowBedtimeEntry: Boolean(getPerfectionismTopicReleaseState().allowed),
       topicCardReturnTarget: "topic",
       activeTab,
       requestedId,
@@ -446,7 +446,7 @@ Page({
     const readerNav = computeReaderNavState(visibleCards, this.data.selectedCard, savedMap);
     this.setData({
       uiThemeClass: getUiThemeClass(),
-      canShowBedtimeEntry: Boolean(canShowPendingClinicalContent().allowed),
+      canShowBedtimeEntry: Boolean(getPerfectionismTopicReleaseState().allowed),
       customWorkshopOpen: false,
       customRawPhrase: "",
       customBetterPhrase: "",
@@ -1383,7 +1383,7 @@ Page({
   },
 
   openBedtimeClosure() {
-    if (!canShowPendingClinicalContent().allowed) return;
+    if (!getPerfectionismTopicReleaseState().allowed) return;
     navigateSafe("/pages/training-card/index?mode=perfectionism&workshop=bedtime");
   },
 

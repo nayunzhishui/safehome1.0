@@ -1,18 +1,4 @@
 <view class="p3-page wh-page {{uiThemeClass}}" role="main" aria-label="松动完美三阶深化工坊">
-  <view wx:if="{{showPendingPreviewBanner}}" class="wh-preview-banner" role="status" aria-live="polite">
-    <text class="wh-preview-banner__text">{{pendingPreviewBannerText}}</text>
-  </view>
-
-  <page-state
-    wx:if="{{pendingReviewBlocked}}"
-    kind="empty"
-    title="{{pendingReviewBlockedNotice || '该专项练习审校中，敬请期待'}}"
-    description="该专项内容正在由专业人员进行审校，正式开放前暂不展示。你现在可以先去记录一件具体小事。"
-    action-label="去记录一件事"
-    bind:action="goDiary"
-  />
-
-  <block wx:else>
     <view class="wh-header">
       <view class="journal-folio-bar wh-header__folio">
         <text class="journal-folio-bar__text wh-header__kicker">松动完美 ｜ 互动工坊（约 {{workshopDuration}} 分钟）</text>
@@ -1224,5 +1210,4 @@
         </view>
       </view>
     </view>
-  </block>
 </view>

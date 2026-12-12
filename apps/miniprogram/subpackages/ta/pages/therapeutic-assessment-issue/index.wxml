@@ -4,11 +4,6 @@
       <text class="journal-folio-bar__text">养育完美主义手账 | 2 分钟自查</text>
     </view>
 
-    <!-- 开发版 / 体验版：待临床审校内容顶部克制横幅 -->
-    <view wx:if="{{showPendingPreviewBanner}}" class="self-check-preview-banner" role="status" aria-live="polite">
-      <text class="self-check-preview-banner__text">{{pendingPreviewBannerText}}</text>
-    </view>
-
     <view class="self-check-header">
       <text class="p3-serif-title p3-serif-title--open self-check-header__title" role="heading" aria-level="1">{{gridMeta.openingTitle}}</text>
     </view>
@@ -86,7 +81,7 @@
       </view>
     </view>
 
-    <!-- 对应的 4 步练习卡（仅已勾选且非 release 正式版时展示，直达 task-detail） -->
+    <!-- 对应的 4 步练习卡（直达 task-detail） -->
     <view wx:if="{{gridRelatedCards.length}}" class="self-check-cards" role="region" aria-label="对应的 4 步练习卡">
       <text class="p3-section-label">对应的 4 步练习卡</text>
       <view class="journal-slip self-check-cards__slip">

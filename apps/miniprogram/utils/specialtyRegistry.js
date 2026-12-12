@@ -1,9 +1,9 @@
 // Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 // 特异性专题单源注册表与可审计静态桥接引擎：
 // 1. 统一维护《松动完美》4 周节奏与两大全员可见专题分区（养育与家庭专题 / 自我关怀与成长专题）；
-// 2. 首页单卡与桥接规则严格遵循 pending_clinical_review 临床门控及高危硬熔断，零黑盒推断。
+// 2. 首页单卡与桥接规则遵循正式发布状态与高危硬熔断，零黑盒推断。
 
-const { canShowPendingClinicalContent } = require("./perfectionismFlow");
+const { getPerfectionismTopicReleaseState } = require("./perfectionismFlow");
 const triageBundle = require("./generatedTriageClusters");
 
 const PROGRAM_LIST_URL = "/subpackages/tools/pages/program-list/index";
@@ -29,7 +29,7 @@ const FLAGSHIP_SPECIALTY = {
   selfCheckUrl: "/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check",
   workshopUrl: "/subpackages/workshops/pages/workshop-hub/index",
   url: "/pages/hot-topics/index?tab=topic&mode=standalone",
-  requiresClinicalGate: true,
+  requiresClinicalGate: false,
 };
 
 const SELF_GROWTH_PROGRAMS = [
@@ -134,8 +134,8 @@ function isReadableChineseLabel(value) {
 }
 
 function resolveHomeSpecialtyCard(envVersionOverride) {
-  const clinical = canShowPendingClinicalContent(envVersionOverride);
-  if (clinical && clinical.allowed) {
+  const releaseState = getPerfectionismTopicReleaseState(envVersionOverride);
+  if (releaseState && releaseState.allowed) {
     return {
       id: FLAGSHIP_SPECIALTY.id,
       kicker: "养育与家庭旗舰专题",
@@ -178,7 +178,7 @@ function resolveSpecialtyBridge(input) {
     return null;
   }
 
-  const clinicalAllowed = Boolean(canShowPendingClinicalContent(envVersion).allowed);
+  const topicAllowed = Boolean(getPerfectionismTopicReleaseState(envVersion).allowed);
   const normWorksheetId = String(worksheetId || "").trim().toLowerCase();
   const normClusterId = String(clusterId || "").trim().toUpperCase();
   const normScene = String(scene || "").trim();
@@ -186,7 +186,7 @@ function resolveSpecialtyBridge(input) {
 
   // 1. 测评量表静态规则匹配（精确 worksheetId 优先）
   if (normWorksheetId && PP_ASSESSMENT_IDS.has(normWorksheetId)) {
-    if (!clinicalAllowed) return null;
+    if (!topicAllowed) return null;
     return {
       ruleId: "bridge_pp_assessment",
       badge: "养育与家庭专题",
@@ -232,7 +232,7 @@ function resolveSpecialtyBridge(input) {
 
   // 2. 首页画面分诊静态规则匹配（真实 clusterId）
   if (normClusterId && PP_TRIAGE_CLUSTERS.has(normClusterId)) {
-    if (!clinicalAllowed) return null;
+    if (!topicAllowed) return null;
     const label = CLUSTER_LABEL_MAP[normClusterId] || "当前高紧绷画面";
     return {
       ruleId: "bridge_pp_triage",
@@ -274,7 +274,7 @@ function resolveSpecialtyBridge(input) {
       normScene.includes("发火") ||
       normScene.includes("养育完美主义")
     ) {
-      if (!clinicalAllowed) return null;
+      if (!topicAllowed) return null;
       return {
         ruleId: "bridge_pp_diary",
         badge: "养育与家庭专题",

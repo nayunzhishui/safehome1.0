@@ -1,64 +1,82 @@
-<view wx:if="{{!serviceReady}}" class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持知情说明">
+<view class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持留言">
   <view class="journal-folio-bar" aria-label="人工支持留言">
     <text class="journal-folio-bar__text">人工支持留言</text>
   </view>
-  <view wx:if="{{isStaff}}" class="supervision-staff-bar">
+
+  <view wx:if="{{isStaff}}" class="supervision-staff-bar" role="region" aria-label="督导待办快捷入口">
     <view class="supervision-staff-bar__copy">
       <text class="supervision-staff-bar__title">督导与管理员快捷入口</text>
     </view>
     <button class="supervision-staff-bar__btn" bindtap="openStaffDashboard">进入待办队列</button>
   </view>
-  <page-state
-    wx:if="{{needsLogin}}"
-    kind="empty"
-    title="登录后提交人工支持留言"
-    description="登录后，你的留言草稿与支持老师回复会保存在你的账号中。"
-    action-label="去登录"
-    bind:action="retryServiceEntry"
-  />
-  <block wx:else>
+
+  <!-- 高危安全信号优先显著呈现：纯净高对比，零水彩装饰，直达紧急安全指引 -->
+  <view wx:if="{{highRiskAlert}}" id="supervision-high-risk-card" class="supervision-risk-box supervision-risk-box--elevated" role="alert">
+    <view class="supervision-risk-box__head">
+      <p3-icon name="alert" size="24" tone="risk" />
+      <text class="supervision-risk-box__title">请先保护安全，不要在这里等待回复</text>
+    </view>
+    <text class="supervision-risk">{{highRiskResponse}}</text>
+    <text wx:if="{{highRiskBoundary}}" class="supervision-risk__meta">{{highRiskBoundary}}</text>
+    <button class="p3-btn p3-btn--risk supervision-risk-box__btn" bindtap="openEmergencyGuide">立即前往紧急安全指引（{{hotlinesText}}）</button>
+  </view>
+
+  <block wx:if="{{needsLogin}}">
     <page-state
-      kind="error"
-      title="使用前请阅读人工支持说明"
-      description="{{errorMessage || '确认数据用途后即可写下想请支持老师看的内容；暂不同意可随时返回。'}}"
-      action-label="重新确认"
+      kind="empty"
+      title="登录后提交人工支持留言"
+      description="登录后，你的留言草稿与支持老师回复会保存在你的账号中。"
+      action-label="去登录"
       bind:action="retryServiceEntry"
     />
-    <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读说明</button>
   </block>
-</view>
 
-<block wx:if="{{serviceReady}}">
-  <view class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持申请">
-    <view class="journal-folio-bar" aria-label="人工支持留言">
-      <text class="journal-folio-bar__text">人工支持留言</text>
+  <block wx:elif="{{isStaff}}">
+    <view class="journal-slip supervision-agreement" role="note">
+      <text class="supervision-agreement__title">当前为督导与研究视角</text>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+      <text class="supervision-agreement__body">参与者留言表单与个人历史记录仅向家长和学生账号开放。请通过上方入口前往督导待办队列查看与回复支持申请。</text>
     </view>
+  </block>
 
-    <view wx:if="{{isStaff}}" class="supervision-staff-bar" role="region" aria-label="督导待办快捷入口">
-      <view class="supervision-staff-bar__copy">
-        <text class="supervision-staff-bar__title">督导与研究视角</text>
-      </view>
-      <button class="supervision-staff-bar__btn" bindtap="openStaffDashboard">进入待办队列</button>
+  <block wx:elif="{{!isParticipant}}">
+    <view class="journal-slip supervision-agreement" role="note">
+      <text class="supervision-agreement__title">当前账号暂不支持参与者留言</text>
+      <view class="journal-slip__divider" aria-hidden="true"></view>
+      <text class="supervision-agreement__body">请使用家长或学生账号登录后再提交或查看本人人工支持留言。</text>
     </view>
+  </block>
 
+  <block wx:else>
     <view class="supervision-boundary">
       <view class="journal-slip supervision-agreement" role="note">
         <text class="supervision-agreement__title">先和你对齐一个小约定</text>
         <view class="journal-slip__divider" aria-hidden="true"></view>
-        <text class="supervision-agreement__body">这里由项目支持老师阅读并补充建议，通常在 5 个工作日内回复。这里不是心理咨询，也无法提供实时危机处置。</text>
+        <text class="supervision-agreement__body">{{agreementCopy}}</text>
       </view>
-      <!-- 危机紧急安全指引：严格保持纯净高对比，零水彩与印章装饰 -->
-      <view class="supervision-risk-box" role="alert">
+      <!-- 常驻紧急安全指引：严格保持纯净高对比，零水彩与印章装饰 -->
+      <view wx:if="{{!highRiskAlert}}" class="supervision-risk-box" role="alert">
         <view class="supervision-risk-box__head">
           <p3-icon name="alert" size="24" tone="risk" />
           <text class="supervision-risk-box__title">遇到紧急安全情况请不要在这里等待</text>
         </view>
         <text class="supervision-risk">如果你或孩子此刻正在经历自伤、轻生念头、家庭暴力、情绪失控或其他人身安全风险，请先联系身边可信赖的成年人、当地紧急服务或直接拨打官方热线。</text>
-        <button class="p3-btn p3-btn--risk supervision-risk-box__btn" bindtap="openEmergencyGuide">紧急安全指引（12356 / 120 / 110 / 12338）</button>
+        <button class="p3-btn p3-btn--risk supervision-risk-box__btn" bindtap="openEmergencyGuide">紧急安全指引（{{hotlinesText}}）</button>
       </view>
     </view>
 
-    <view class="journal-slip supervision-form">
+    <block wx:if="{{!serviceReady}}">
+      <page-state
+        kind="error"
+        title="使用前请阅读人工支持说明"
+        description="{{errorMessage || '确认数据用途后即可写下想请支持老师看的内容；暂不同意可随时返回。若你之前提交过待处理留言，仍可在下方直接查看或撤回。'}}"
+        action-label="重新确认"
+        bind:action="retryServiceEntry"
+      />
+      <button class="p3-btn p3-btn--primary" bindtap="returnToPrivacyHome">返回首页阅读说明</button>
+    </block>
+
+    <view wx:else class="journal-slip supervision-form">
       <view class="supervision-sources" role="radiogroup" aria-label="选择想附上的近期记录">
         <text class="p3-field__label">想附上哪一条最近的记录（可选）</text>
         <text wx:if="{{loadingSources}}" class="p3-meta" aria-live="polite">正在读取近期可附上的记录…</text>
@@ -147,12 +165,12 @@
       <button class="p3-btn p3-btn--secondary" bindtap="goHome">先回到此刻</button>
     </view>
 
-    <!-- 仅面向参与者角色展示历史申请与老师回复（对接 GET /api/supervision/mine，避免 staff 403） -->
-    <view wx:if="{{canViewHistory}}" class="journal-slip supervision-history" role="region" aria-label="我的历史申请与老师回复">
+    <!-- 仅面向已登录参与者（parent / student）展示本人历史留言与撤回操作，不受新提交知情同意阻断 -->
+    <view wx:if="{{canViewHistory}}" class="journal-slip supervision-history" role="region" aria-label="我的历史留言与老师回复">
       <view class="supervision-history__head">
         <view class="supervision-history__titles">
-          <text class="p3-item-title">我的历史申请与老师回复</text>
-          <text class="supervision-history__count">共 {{historyTotal}} 条</text>
+          <text class="p3-item-title">我的历史留言与老师回复</text>
+          <text wx:if="{{historyState === 'list' || historyState === 'empty'}}" class="supervision-history__count">共 {{historyTotal}} 条</text>
         </view>
         <button class="supervision-history__toggle" bindtap="toggleHistory">
           {{historyExpanded ? '收起列表' : '展开查看'}}
@@ -161,8 +179,19 @@
 
       <block wx:if="{{historyExpanded}}">
         <view class="journal-slip__divider" aria-hidden="true"></view>
-        <text wx:if="{{historyLoading}}" class="p3-meta">正在读取你的历史申请…</text>
-        <view wx:elif="{{historyError}}" class="supervision-source-error">
+        <text wx:if="{{historyNotice}}" class="p3-form-message p3-form-message--success" role="status">{{historyNotice}}</text>
+        <text wx:if="{{historyLoading}}" class="p3-meta" aria-live="polite">正在读取你的历史留言…</text>
+        <view wx:elif="{{historyState === 'auth_role'}}" class="supervision-history__state" role="status">
+          <text class="supervision-history__state-title">{{historyStateTitle}}</text>
+          <text class="p3-meta">{{historyError}}</text>
+          <button class="p3-btn p3-btn--quiet" bindtap="loadOwnHistory">重新检查权限</button>
+        </view>
+        <view wx:elif="{{historyState === 'unavailable'}}" class="supervision-history__state" role="status">
+          <text class="supervision-history__state-title">{{historyStateTitle}}</text>
+          <text class="p3-meta">{{historyError}}</text>
+          <button class="p3-btn p3-btn--quiet" bindtap="loadOwnHistory">重新尝试读取</button>
+        </view>
+        <view wx:elif="{{historyState === 'error'}}" class="supervision-source-error">
           <text class="p3-form-message p3-form-message--error">{{historyError}}</text>
           <button class="p3-btn p3-btn--quiet" bindtap="loadOwnHistory">重新读取历史记录</button>
         </view>
@@ -183,18 +212,27 @@
                 </view>
                 <text class="supervision-history__reply-body">{{item.reply_text}}</text>
               </view>
-              <text wx:else class="p3-meta">老师查阅后会在这里和站内消息中同步回复。</text>
+              <text wx:else class="p3-meta">{{item.emptyReplyHint}}</text>
+              <view wx:if="{{item.canWithdraw}}" class="supervision-history__actions">
+                <button
+                  class="supervision-history__withdraw"
+                  data-id="{{item.id}}"
+                  disabled="{{withdrawingId === item.id}}"
+                  bindtap="withdrawRequest"
+                >{{withdrawingId === item.id ? '正在撤回…' : '撤回这条申请'}}</button>
+              </view>
             </view>
           </block>
         </view>
         <view wx:else class="supervision-history__empty">
-          <text class="p3-meta">你还没有发过人工支持申请；发给老师后，进展与回复会保留在这里。</text>
+          <text class="supervision-history__state-title">暂无留言记录</text>
+          <text class="p3-meta">你还没有发过人工支持留言；发给老师后，进展与补充回复会留在这里。</text>
         </view>
       </block>
     </view>
 
     <button class="p3-btn p3-btn--quiet" bindtap="openSupportAssistant">先自行把眼前的事理一理 ›</button>
+  </block>
 
-    <text class="journal-colophon">心安处人工支持信笺 — 仅用于项目支持老师查阅与沟通</text>
-  </view>
-</block>
+  <text class="journal-colophon">心安处人工支持信笺 — 仅用于项目支持老师查阅与沟通</text>
+</view>

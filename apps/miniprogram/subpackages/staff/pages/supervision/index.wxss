@@ -116,6 +116,16 @@ page {
   line-height: 44rpx;
 }
 
+.supervision-risk-box--elevated {
+  border-width: 2rpx;
+}
+
+.supervision-risk__meta {
+  color: var(--p3-muted);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
 .supervision-risk-box__btn {
   margin-top: 8rpx;
   font-size: 28rpx;
@@ -151,7 +161,7 @@ page {
   width: 100%;
   min-height: 88rpx;
   padding: 26rpx 30rpx;
-  border-radius: 20rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-choice-bg);
   border: 2rpx solid var(--p3-choice-border);
   text-align: left;
@@ -296,7 +306,7 @@ page {
   gap: 8rpx;
   padding: 22rpx 24rpx;
   border: none;
-  border-radius: 20rpx;
+  border-radius: var(--p3-radius-control);
   background: var(--p3-journal-celadon-card);
 }
 
@@ -321,6 +331,41 @@ page {
   overflow-wrap: anywhere;
 }
 
-.supervision-history__empty {
+.supervision-history__empty,
+.supervision-history__state {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
   padding: 16rpx 0;
+}
+
+.supervision-history__state-title {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.supervision-history__actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6rpx;
+}
+
+.supervision-history__withdraw {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 28rpx;
+  border: 1rpx solid var(--p3-primary-soft-border);
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+  white-space: nowrap;
 }

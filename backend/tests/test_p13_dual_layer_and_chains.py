@@ -69,7 +69,7 @@ for (const item of selfGrowth.items) {
   assert.ok(!JSON.stringify(item).includes("·"));
 }
 
-// 3. Home specialty card clinical gate & release fallback
+// 3. Home specialty card formally open in develop / trial / release
 const devCard = registry.resolveHomeSpecialtyCard("develop");
 assert.equal(devCard.stampText, "4周专题");
 assert.equal(devCard.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
@@ -80,9 +80,9 @@ assert.equal(trialCard.stampText, "4周专题");
 assert.equal(trialCard.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
 
 const releaseCard = registry.resolveHomeSpecialtyCard("release");
-assert.equal(releaseCard.title, "专项陪伴大厅");
-assert.equal(releaseCard.url, "/subpackages/tools/pages/program-list/index");
-assert.equal(releaseCard.isFallbackHall, true);
+assert.equal(releaseCard.stampText, "4周专题");
+assert.equal(releaseCard.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
+assert.equal(releaseCard.isFallbackHall, false);
 
 // 4. All 6 auditable bridge rules
 const requiredFields = ["ruleId", "badge", "title", "reason", "ctaLabel", "url"];
@@ -96,33 +96,29 @@ function assertBridgeShape(bridge, expectedRuleId) {
   }
 }
 
-// bridge_pp_triage
+// bridge_pp_triage (open in develop & release)
 for (const cid of ["CL-01", "CL-05", "CL-07"]) {
-  const b = registry.resolveSpecialtyBridge({ source: "triage", clusterId: cid, riskLevel: "low", envVersion: "develop" });
-  assertBridgeShape(b, "bridge_pp_triage");
-  assert.equal(b.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
-  assert.equal(
-    registry.resolveSpecialtyBridge({ source: "triage", clusterId: cid, riskLevel: "low", envVersion: "release" }),
-    null,
-  );
+  for (const env of ["develop", "release"]) {
+    const b = registry.resolveSpecialtyBridge({ source: "triage", clusterId: cid, riskLevel: "low", envVersion: env });
+    assertBridgeShape(b, "bridge_pp_triage");
+    assert.equal(b.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
+  }
 }
 assert.equal(registry.resolveSpecialtyBridge({ source: "triage", clusterId: "CL-02", riskLevel: "low", envVersion: "develop" }), null);
 
-// bridge_pp_assessment
+// bridge_pp_assessment (open in trial & release)
 for (const wid of [
   "parental_burnout_pba",
   "self_compassion_scs_cn",
   "parent_reflective_functioning_prfq",
   "rfq8_reflective_functioning",
 ]) {
-  const b = registry.resolveSpecialtyBridge({ source: "assessment", worksheetId: wid, dimension: "自我友善", riskLevel: "low", envVersion: "trial" });
-  assertBridgeShape(b, "bridge_pp_assessment");
-  assert.ok(b.reason.includes("自我友善"));
-  assert.equal(b.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
-  assert.equal(
-    registry.resolveSpecialtyBridge({ source: "assessment", worksheetId: wid, riskLevel: "low", envVersion: "release" }),
-    null,
-  );
+  for (const env of ["trial", "release"]) {
+    const b = registry.resolveSpecialtyBridge({ source: "assessment", worksheetId: wid, dimension: "自我友善", riskLevel: "low", envVersion: env });
+    assertBridgeShape(b, "bridge_pp_assessment");
+    assert.ok(b.reason.includes("自我友善"));
+    assert.equal(b.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
+  }
 }
 
 // bridge_sleep (worksheet + scene, open in release)
@@ -160,25 +156,26 @@ for (const env of ["develop", "release"]) {
   }
 }
 
-// bridge_pp_diary (scenes + clinical gate)
+// bridge_pp_diary (scenes open in develop & release)
 for (const scene of ["作业拖延", "忍不住自责", "又发火了"]) {
-  const b = registry.resolveSpecialtyBridge({ source: "diary", scene, riskLevel: "low", envVersion: "develop" });
-  assertBridgeShape(b, "bridge_pp_diary");
-  assert.equal(b.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
-  assert.equal(
-    registry.resolveSpecialtyBridge({ source: "diary", scene, riskLevel: "low", envVersion: "release" }),
-    null,
-  );
+  for (const env of ["develop", "release"]) {
+    const b = registry.resolveSpecialtyBridge({ source: "diary", scene, riskLevel: "low", envVersion: env });
+    assertBridgeShape(b, "bridge_pp_diary");
+    assert.equal(b.url, "/pages/hot-topics/index?tab=topic&mode=standalone");
+  }
 }
 
-// 5. High-risk hard fuse across ALL rules
+// 5. High-risk hard fuse across ALL rules (both develop & release)
 const sampleInputs = [
   { source: "triage", clusterId: "CL-07", envVersion: "develop" },
+  { source: "triage", clusterId: "CL-07", envVersion: "release" },
   { source: "assessment", worksheetId: "parental_burnout_pba", envVersion: "develop" },
+  { source: "assessment", worksheetId: "parental_burnout_pba", envVersion: "release" },
   { source: "assessment", worksheetId: "sleep_isi_psqi", envVersion: "develop" },
   { source: "assessment", worksheetId: "academic_buoyancy_4", envVersion: "develop" },
   { source: "assessment", worksheetId: "regulatory_focus_relationship_18", envVersion: "develop" },
   { source: "diary", scene: "作业拖延", envVersion: "develop" },
+  { source: "diary", scene: "作业拖延", envVersion: "release" },
 ];
 for (const riskLevel of ["high", "crisis", "elevated_crisis", "HIGH"]) {
   for (const payload of sampleInputs) {

@@ -127,7 +127,7 @@ function hydrateFullPpCard(cardId) {
 }
 
 function getFullWorkshopRelatedCards(workshopKey, envVersion) {
-  if (!pf.canShowPendingClinicalContent(envVersion).allowed) return [];
+  if (!pf.getPerfectionismTopicReleaseState(envVersion).allowed) return [];
   return resolveWorkshopCardIds(workshopKey).map(hydrateFullPpCard).filter(Boolean);
 }
 

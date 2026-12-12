@@ -323,7 +323,7 @@ Page({
   onLoad(options = {}) {
     this._disposed = false;
     this._cloudSyncPending = false;
-    const gate = pf.canShowPendingClinicalContent();
+    const gate = pf.getPerfectionismTopicReleaseState();
     if (!gate.allowed) {
       this.setData({
         uiThemeClass: getUiThemeClass(),
@@ -355,8 +355,8 @@ Page({
     const basePatch = {
       uiThemeClass: getUiThemeClass(),
       pendingReviewBlocked: false,
-      showPendingPreviewBanner: Boolean(gate.showPreviewBanner),
-      pendingPreviewBannerText: gate.previewBannerText || "",
+      showPendingPreviewBanner: false,
+      pendingPreviewBannerText: "",
       activeChildStage: stageProfile.id,
       activeStageProfile: stageProfile,
       activeCapability: "all",

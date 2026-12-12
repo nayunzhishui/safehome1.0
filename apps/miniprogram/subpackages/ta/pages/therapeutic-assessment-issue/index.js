@@ -7,7 +7,7 @@ const {
   getChildStageProfile,
   loadChildStage,
   saveChildStage,
-  canShowPendingClinicalContent,
+  getPerfectionismTopicReleaseState,
   loadSelfCheckSelection,
   saveSelfCheckSelection,
 } = require("../../../../utils/perfectionismFlow");
@@ -69,12 +69,11 @@ Page({
 
   onLoad(options = {}) {
     this.syncUiTheme();
-    const pendingGate = canShowPendingClinicalContent();
+    const topicRelease = getPerfectionismTopicReleaseState();
     const isGridEnabledInProd = SELF_CHECK_GRID_META.enabledForProduction === true;
 
     if (options.mode === "self_check") {
-      if (!isGridEnabledInProd && !pendingGate.allowed) {
-        // 正式发布版严格保持 pending_clinical_review 门禁，安全回退常规问题整理输入。
+      if (!isGridEnabledInProd && !topicRelease.allowed) {
         this.setData({
           selfCheckMode: false,
           showPendingPreviewBanner: false,
@@ -95,8 +94,8 @@ Page({
         activeStageProfile: getChildStageProfile(stageId),
         stagePickerOpen: false,
         guideTipOpen: false,
-        showPendingPreviewBanner: Boolean(pendingGate.showPreviewBanner),
-        pendingPreviewBannerText: pendingGate.previewBannerText || "",
+        showPendingPreviewBanner: false,
+        pendingPreviewBannerText: "",
         loading: false,
         selectedSelfCheckIds: selectedIds,
         selectedSelfCheckCount: selectedIds.length,
@@ -278,9 +277,9 @@ Page({
   },
 
   saveSelfCheckAndPractice() {
-    const pendingGate = canShowPendingClinicalContent();
+    const topicRelease = getPerfectionismTopicReleaseState();
     const saved = saveSelfCheckSelection(this.data.selectedSelfCheckIds);
-    if (!pendingGate.allowed) {
+    if (!topicRelease.allowed) {
       wx.navigateTo({ url: "/pages/task-detail/index?source=ta" });
       return;
     }

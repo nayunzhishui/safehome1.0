@@ -1,11 +1,4 @@
 <view class="p3-page training-card-page {{uiThemeClass}}" role="main" aria-label="小练习">
-<view wx:if="{{showPendingPreviewBanner}}" class="pp-preview-banner" role="status" aria-live="polite">
-<text class="pp-preview-banner__text">{{pendingPreviewBannerText}}</text>
-</view>
-<view wx:if="{{pendingReviewBlocked && primaryCard && !perfectionismGuidedMode}}" class="p3-notice p3-notice--warm" role="status">
-<text class="p3-notice__title">{{pendingReviewBlockedNotice || '该专项练习审校中，敬请期待'}}</text>
-<text class="p3-notice__body">以下为你展示已审校开放的常规小练习，按自己舒服的节奏挑选即可。</text>
-</view>
 <block wx:if="{{perfectionismGuidedMode}}">
 <view class="pp-practice-header">
 <view class="journal-folio-bar pp-practice-header__folio">
@@ -528,16 +521,10 @@ bindtap="togglePieEditor"
 </view>
 <!-- 统一写后温柔质检 / 危机引导 / 三段式即时回应组件 -->
 <instant-feedback-card wx:if="{{instantFeedbackMode}}" mode="{{instantFeedbackMode}}" crisis-intercept="{{instantFeedbackMode === 'crisis'}}" safety-guidance="{{crisisGuidance}}" crisis-title="{{crisisGuidance.title}}" crisis-message="{{crisisGuidance.message}}" crisis-steps="{{crisisGuidance.steps}}" crisis-hotlines="{{crisisGuidance.hotlines}}" quality-title="{{qualityCheck.title}}" quality-message="{{qualityCheck.message}}" refine-label="{{qualityCheck.refineLabel}}" submit-anyway-label="{{qualityCheck.submitAnywayLabel}}" quote="{{instantFeedback.quote}}" mirror="{{instantFeedback.mirror}}" effort="{{instantFeedback.effort}}" micro-step="{{instantFeedback.microStep}}" primary-action-label="查看近期尝试记录" primary-button-style="secondary" boundary-note="{{feedbackBoundaryNote}}" bind:refine="dismissQualityPrompt" bind:submitanyway="submitForcePractice" bind:primaryaction="goReviewPage" />
-<!-- 配套 4 步微卡（受 pending_clinical_review 门控，单层宣纸卡直达 task-detail） -->
 <view wx:if="{{workshopRelatedCards.length}}" class="pp-related-section" role="region" aria-label="配套 4 步微卡">
 <p3-section-header title="配套 4 步微卡" />
 <view class="journal-slip pp-related-slip">
-<button wx:for="{{workshopRelatedCards}}" wx:key="id" class="pp-related-row {{index> 0 ? 'pp-related-row--divided' : ''}}"
-data-id="{{item.id}}"
-data-title="{{item.title}}"
-aria-label="打开配套练习卡：{{item.title}}"
-bindtap="openRelatedPpCard"
->
+<button wx:for="{{workshopRelatedCards}}" wx:key="id" class="pp-related-row {{index> 0 ? 'pp-related-row--divided' : ''}}" data-id="{{item.id}}" data-title="{{item.title}}" aria-label="打开配套练习卡：{{item.title}}" bindtap="openRelatedPpCard">
 <view class="pp-related-row__copy">
 <view class="pp-related-row__head">
 <text class="pp-related-row__title">{{item.title}}</text>
@@ -661,6 +648,5 @@ bindtap="openRelatedPpCard"
 </view>
 <text class="journal-colophon">心安处  家庭情绪陪伴手账（{{primaryCard.boundaryNotice}}）</text>
 </block>
-<page-state wx:elif="{{pendingReviewBlocked}}" kind="empty" title="该专项练习审校中，敬请期待" description="该专项内容正在由专业人员进行审校，正式开放前暂不展示。你现在可以先去记录一件具体小事。" action-label="去记录一件事" bind:action="goDiary" />
-<page-state wx:else kind="empty" title="暂时没有可用的训练卡" description="训练卡开放后会显示在这里，可以先继续记录具体事件。" action-label="去记录一件事" bind:action="goDiary" />
+<page-state wx:else kind="empty" title="{{pendingReviewBlocked ? '该专项练习审校中，敬请期待' : '暂时没有可用的训练卡'}}" description="{{pendingReviewBlocked ? '该专项内容正在由专业人员进行审校，正式开放前暂不展示。你现在可以先去记录一件具体小事。' : '训练卡开放后会显示在这里，可以先继续记录具体事件。'}}" action-label="去记录一件事" bind:action="goDiary" />
 </view>

@@ -2,7 +2,7 @@
 // 《松动完美》四套工坊纯函数领域引擎：8 张 pp_* 微卡直挂、双维度微瑕实验兼容、饼图差值、裁判防覆盖与提交规整。
 
 const {
-  SELF_CHECK_TILES, canShowPendingClinicalContent, getChildStageProfile,
+  SELF_CHECK_TILES, getPerfectionismTopicReleaseState, getChildStageProfile,
   MICRO_EXPERIMENT_OPTIONS, SAFE_EXPERIMENT_OPTIONS, CUSTOM_SAFE_EXPERIMENT_ID, normalizePieSlices,
 } = require("./perfectionismFlow");
 
@@ -204,14 +204,14 @@ function hydratePpCard(cardId) {
 }
 
 function getWorkshopRelatedCards(workshop, envVersion) {
-  if (!canShowPendingClinicalContent(envVersion).allowed) return [];
+  if (!getPerfectionismTopicReleaseState(envVersion).allowed) return [];
   const key = normalizeWorkshopKey(workshop);
   const ids = WORKSHOP_CARD_IDS[key] || WORKSHOP_CARD_IDS.referee;
   return ids.map(hydratePpCard).filter(Boolean);
 }
 
 function getGridRelatedCards(selectedTileIds, envVersion, limit = 3) {
-  if (!canShowPendingClinicalContent(envVersion).allowed || !Array.isArray(selectedTileIds) || !selectedTileIds.length) return [];
+  if (!getPerfectionismTopicReleaseState(envVersion).allowed || !Array.isArray(selectedTileIds) || !selectedTileIds.length) return [];
   const byId = {};
   SELF_CHECK_TILES.forEach((t) => { byId[t.id] = t; });
   const seen = new Set();

@@ -330,9 +330,10 @@ Page({
           cardMap[item.id] = item;
         });
         const matched = requestedIds.map((id) => cardMap[id]).filter(Boolean);
+        const requestedBlocked = !pendingGate.allowed && rawAll.some((item) => requestedIds.includes(item.id) && isPendingClinicalCard(item));
         if (matched.length) {
           resolvedCards = matched;
-        } else if (!pendingGate.allowed && requestedIds.some((id) => isPendingClinicalCard(id)) && allowedCards.length) {
+        } else if (requestedBlocked && allowedCards.length) {
           resolvedCards = allowedCards.slice(0, 3);
         } else {
           throw new Error("这张训练卡当前未开放，请返回选择可用练习。");

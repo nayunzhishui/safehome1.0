@@ -152,6 +152,14 @@ function createStaffApi(options = {}) {
       return request(`${STAFF_ENDPOINTS.supervisionMine}${queryString(params)}`, { requiresAuth: true });
     },
 
+    withdrawSupervisionRequest(requestId) {
+      return request(`${STAFF_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/withdraw`, {
+        method: "POST",
+        data: {},
+        requiresAuth: true,
+      });
+    },
+
     getSupervisionForReviewer(requestId) {
       return request(`${STAFF_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/reviewer`, { requiresAuth: true });
     },

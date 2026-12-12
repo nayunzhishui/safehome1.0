@@ -85,7 +85,7 @@ Page({
     expandedCardId: "", feedbackEvaluationSaving: false,
 
     perfectionismGuidedMode: false, cohortLabel: "家长自我苛责专题", cloudSyncNote: "",
-    showPendingPreviewBanner: false, pendingPreviewBannerText: "", pendingReviewBlocked: false, pendingReviewBlockedNotice: "",
+    pendingReviewBlocked: false,
     childStageOptions: pf.CHILD_STAGE_OPTIONS, activeChildStage: initStage.id, activeStageProfile: initStage, stageDrawerOpen: false,
     userEditedRefereeThought: false, userEditedRefereeReply: false, userEditedFriendComfort: false,
     activeWorkshop: "referee", workshopRelatedCards: [], guideStripExpanded: false,
@@ -144,7 +144,7 @@ Page({
     this._disposed = false;
     const rawCardIds = safeDecode(options.card_ids || "").split(",").filter(Boolean);
     const editLogId = safeDecode(options.editLogId || "").trim();
-    const wantsPerfectionism = options.mode === "perfectionism" || Boolean(editLogId) || rawCardIds.some((id) => pf.isPendingClinicalCard(id));
+    const wantsPerfectionism = options.mode === "perfectionism" || Boolean(editLogId) || rawCardIds.some((id) => pf.isPerfectionismCard(id));
     if (!wantsPerfectionism && typeof wx !== "undefined" && typeof wx.redirectTo === "function") {
       const q = Object.keys(options || {}).filter((k) => options[k] !== undefined && options[k] !== null && options[k] !== "")
         .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(safeDecode(options[k]))}`).join("&");
@@ -153,11 +153,11 @@ Page({
     }
 
     this.refereeSpeaker = createGentleSpeaker();
-    const gate = pf.canShowPendingClinicalContent();
+    const topicRelease = pf.getPerfectionismTopicReleaseState();
     const tags = safeDecode(options.tags || "").split(",").filter(Boolean);
-    const pendingBlocked = wantsPerfectionism && !gate.allowed;
-    const isGuided = wantsPerfectionism && gate.allowed;
-    const cardIds = gate.allowed ? rawCardIds : rawCardIds.filter((id) => !pf.isPendingClinicalCard(id));
+    const pendingBlocked = wantsPerfectionism && !topicRelease.allowed;
+    const isGuided = wantsPerfectionism && topicRelease.allowed;
+    const cardIds = rawCardIds;
     const librarySource = options.source === "library" && cardIds.length > 0;
     const topic = librarySource ? safeDecode(options.topic || "") || "全部练习" : "";
     const reasonText = !librarySource && cardIds.length ? storedAssessmentReason(cardIds) : "";
@@ -173,10 +173,9 @@ Page({
 
     this.setData({
       uiThemeClass: getUiThemeClass(), tags, librarySource, cardIds, diaryId: safeDecode(options.diary_id || ""),
-      tagsText: pendingBlocked ? "该专项练习审校中，已为你优先展示已审校的常规小练习。" : (reasonText || formatRecSource(tags, cardIds, topic)),
+      tagsText: reasonText || formatRecSource(tags, cardIds, topic),
       perfectionismGuidedMode: isGuided, cohortLabel: safeDecode(options.cohortLabel || options.cohort || "").trim() || "家长自我苛责专题",
-      showPendingPreviewBanner: isGuided && gate.showPreviewBanner, pendingPreviewBannerText: isGuided ? gate.previewBannerText : "",
-      pendingReviewBlocked: pendingBlocked, pendingReviewBlockedNotice: pendingBlocked ? "该专项练习审校中，敬请期待。" : "",
+      pendingReviewBlocked: pendingBlocked,
       activeChildStage: stageProfile.id, activeStageProfile: stageProfile,
       experimentOptions: stageProfile.microExperiments, selectedExperimentId: stageProfile.microExperiments[0].id,
       safeExperimentOptions: stageProfile.safeExperiments, selectedSafeExpId: stageProfile.safeExperiments[0].id,
@@ -345,32 +344,33 @@ Page({
   async loadCards(tags, cardIds = []) {
     const loadId = this._cardsLoadId = (this._cardsLoadId || 0) + 1;
     if (this._disposed) return;
-    const gate = pf.canShowPendingClinicalContent();
+    const pendingGate = pf.canShowPendingClinicalContent();
+    const topicRelease = pf.getPerfectionismTopicReleaseState();
     this.setData({ loading: true, errorMessage: "", errorDetail: "" });
     try {
       const result = cardIds.length ? await api.listCards() : await api.recommendCards({ tags, limit: 3 });
       if (this._disposed || loadId !== this._cardsLoadId) return;
       const rawAll = result.items || [];
-      const hadBlocked = !gate.allowed && rawAll.some((c) => pf.isPendingClinicalCard(c));
-      const allCards = gate.allowed ? rawAll : rawAll.filter((c) => !pf.isPendingClinicalCard(c));
+      const hadBlocked = !pendingGate.allowed && (cardIds.length
+        ? rawAll.some((c) => cardIds.includes(c.id) && pf.isPendingClinicalCard(c))
+        : rawAll.some((c) => pf.isPendingClinicalCard(c)));
+      const allCards = pendingGate.allowed ? rawAll : rawAll.filter((c) => !pf.isPendingClinicalCard(c));
       const byId = {};
       allCards.forEach((c) => { byId[c.id] = c; });
       const selected = cardIds.length ? cardIds.map((id) => byId[id]).filter(Boolean) : allCards.slice(0, 3);
-      const list = selected.length ? selected : (gate.allowed ? [] : allCards.slice(0, 3));
+      const list = selected.length ? selected : (pendingGate.allowed ? [] : allCards.slice(0, 3));
       const recSrc = this.data.librarySource ? "library" : (cardIds.length ? "assessment_rule" : "tag_match");
       const cards = list.map((c, idx) => this.formatCard(c, idx, recSrc));
       const first = cards[0] || null;
-      const isPendingFirst = Boolean(first && pf.isPendingClinicalCard(first));
-      const shouldGuide = gate.allowed && (this.data.perfectionismGuidedMode || isPendingFirst);
-      const showBanner = gate.allowed && gate.showPreviewBanner && (shouldGuide || cards.some((c) => pf.isPendingClinicalCard(c)));
-      const blocked = !gate.allowed && (this.data.pendingReviewBlocked || hadBlocked);
+      const isPerfectionismFirst = Boolean(first && pf.isPerfectionismCard(first));
+      const shouldGuide = topicRelease.allowed && (this.data.perfectionismGuidedMode || isPerfectionismFirst);
+      const blocked = !pendingGate.allowed && (this.data.pendingReviewBlocked || (hadBlocked && !selected.length));
       this.setData({
         ...splitCards(cards), expandedCardId: first ? first.id : "", perfectionismGuidedMode: Boolean(shouldGuide),
         workshopRelatedCards: shouldGuide ? ws.getWorkshopRelatedCards(this.data.activeWorkshop) : [],
-        showPendingPreviewBanner: Boolean(showBanner), pendingPreviewBannerText: showBanner ? gate.previewBannerText : "",
-        pendingReviewBlocked: blocked, pendingReviewBlockedNotice: blocked ? "该专项练习审校中，敬请期待。" : "",
+        pendingReviewBlocked: blocked,
         guidedTitle: shouldGuide ? "内在裁判调音台" : ((first && (first.user_facing_title || first.title)) || this.data.guidedTitle),
-        guidedDuration: (isPendingFirst && first.duration_minutes) || this.data.guidedDuration || 3, loading: false,
+        guidedDuration: (isPerfectionismFirst && first.duration_minutes) || this.data.guidedDuration || 3, loading: false,
       }, () => {
         if (this._disposed || loadId !== this._cardsLoadId || !shouldGuide) return;
         this.loadWorkshopGuideVideo(this.data.activeWorkshop);

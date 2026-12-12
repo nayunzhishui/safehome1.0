@@ -114,22 +114,24 @@ async function beginSupervisionEntry(page, api, options, route) {
     redirectUrl: route + (query ? `?${query}` : ""),
     message: "请先登录，再确认本人的知情选择。",
   })) {
-    return;
+    return false;
   }
   try {
     if (!(await ensureSupervisionConsent(page, api))) {
       if (!page._consentDisposed) {
         page.setData({ errorMessage: "尚未同意本功能的数据处理说明，本页草稿尚未恢复或保存。" });
       }
-      return;
+      return false;
     }
-    if (page._consentDisposed) return;
+    if (page._consentDisposed) return false;
     page.setData({ serviceReady: true, errorMessage: "" });
-    return page.loadAfterConsent(options || {});
+    await page.loadAfterConsent(options || {});
+    return true;
   } catch (error) {
     if (!page._consentDisposed) {
       page.setData({ errorMessage: error.message || "知情说明暂时无法确认，请稍后重试。" });
     }
+    return false;
   }
 }
 

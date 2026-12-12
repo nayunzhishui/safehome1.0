@@ -106,8 +106,10 @@ assert.deepEqual(ext.resolveWorkshopCardIds("repair"), ["pp_conflict_repair_3ste
 assert.deepEqual(ext.getFullWorkshopRelatedCards("compare", "develop").map((c) => c.id), ["pp_comparison_cooldown", "pp_inner_referee"]);
 assert.deepEqual(ext.getFullWorkshopRelatedCards("handoff", "develop").map((c) => c.id), ["pp_low_risk_handoff", "pp_safe_micro_experiment"]);
 assert.deepEqual(ext.getFullWorkshopRelatedCards("repair", "develop").map((c) => c.id), ["pp_conflict_repair_3step", "pp_six_part_slice"]);
-for (const w of ["rule", "bedtime", "compare", "handoff", "repair"]) {{
-  assert.deepEqual(ext.getFullWorkshopRelatedCards(w, "release"), []);
+for (const w of ["referee", "pie", "experiment", "up", "phrases", "rule", "bedtime", "compare", "handoff", "repair"]) {{
+  const relCards = ext.getFullWorkshopRelatedCards(w, "release");
+  assert.ok(relCards.length >= 2, `Expected release related cards for ${{w}}`);
+  assert.deepEqual(relCards.map((c) => c.id), ext.resolveWorkshopCardIds(w));
 }}
 
 // 3. P1 fix: reply_guides empty scene must NOT dump all 15 guides
@@ -640,3 +642,295 @@ def test_p16_03_static_redlines_main_package_and_ui_contracts():
             for m in re.finditer(r"font-weight\s*:\s*(bold(?:er)?|[\d.]+)\b", styles, re.I):
                 val = m.group(1).lower()
                 assert not val.startswith("bold") and float(val) < 700, f"Heavy font {m.group(0)} in {rel}"
+
+
+def test_p16_03b_supervision_participant_withdraw_risk_and_guardrails():
+    script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { createRequire } = require("node:module");
+
+// 1. Verify staffApi.withdrawSupervisionRequest calls POST /api/supervision/<id>/withdraw with requiresAuth
+const apiRequests = [];
+const staffApiFile = path.resolve("apps/miniprogram/subpackages/staff/services/staffApi.js");
+const staffApiMod = { exports: {} };
+vm.runInNewContext(fs.readFileSync(staffApiFile, "utf8"), {
+  module: staffApiMod,
+  exports: staffApiMod.exports,
+  encodeURIComponent,
+  require(name) {
+    if (name.endsWith("services/api")) {
+      return {
+        createSafeHomeApi: () => ({
+          request: async (url, opts) => {
+            apiRequests.push({ url, opts });
+            return { ok: true };
+          },
+        }),
+      };
+    }
+    if (name.endsWith("services/userIdentity")) {
+      return { getAnonymousUserId: () => "anon-1" };
+    }
+    return createRequire(staffApiFile)(name);
+  },
+}, { filename: staffApiFile });
+
+(async () => {
+  const sApi = staffApiMod.exports.createStaffApi();
+  await sApi.withdrawSupervisionRequest("sup/req 01");
+  assert.equal(apiRequests.length, 1);
+  assert.equal(apiRequests[0].url, "/api/supervision/sup%2Freq%2001/withdraw");
+  assert.equal(apiRequests[0].opts.method, "POST");
+  assert.equal(apiRequests[0].opts.requiresAuth, true);
+
+  // 2. Runtime tests for subpackages/staff/pages/supervision/index.js
+  const supPath = path.resolve("apps/miniprogram/subpackages/staff/pages/supervision/index.js");
+  const nativeReq = createRequire(supPath);
+
+  let currentUser = { id: "u-parent", role: "parent" };
+  let loggedIn = true;
+  let consentResult = true;
+  let consentCallCount = 0;
+  let modalConfirm = true;
+  const modals = [];
+  const toasts = [];
+  const navigated = [];
+  const scrolled = [];
+  const createdPayloads = [];
+  const withdrawCalls = [];
+  let historyCalls = 0;
+  let historyMode = "list";
+  let withdrawMode = "ok";
+  let createResponse = { id: "sup-new", risk_level: "low", risk: { risk_level: "low", safety_route: "standard", safe_response: "当前文本未命中需要人工安全复核的配置词。该结果不代表安全评估结论。" } };
+  let historyDataset = [
+    { id: "sup-1", status: "pending", message: "作业拉扯后很焦虑", created_at: "2026-12-12T10:00:00Z" },
+    { id: "sup-2", status: "replied", message: "上次沟通卡壳", reply_text: "可以先从三秒暂停开始", created_at: "2026-12-10T09:00:00Z", replied_at: "2026-12-11T08:00:00Z" },
+  ];
+
+  const mockStaffApi = {
+    listDiaries: async () => ({ items: [] }),
+    listAssessmentResults: async () => ({ items: [] }),
+    listOwnSupervisionRequests: async () => {
+      historyCalls += 1;
+      if (historyMode === "empty") return { items: [], total: 0 };
+      if (historyMode === "403") throw { status: 403, code: "forbidden", message: "forbidden" };
+      if (historyMode === "404") throw { status: 404, code: "not_found", message: "not_found" };
+      return { items: JSON.parse(JSON.stringify(historyDataset)), total: historyDataset.length };
+    },
+    createSupervision: async (payload) => {
+      createdPayloads.push(payload);
+      return createResponse;
+    },
+    withdrawSupervisionRequest: async (requestId) => {
+      withdrawCalls.push(requestId);
+      if (withdrawMode === "409") {
+        historyDataset = historyDataset.map((item) => (item.id === requestId ? { ...item, status: "acknowledged" } : item));
+        throw { status: 409, code: "invalid_status_transition", message: "仅待查看状态的留言可以撤回。" };
+      }
+      historyDataset = historyDataset.map((item) => (
+        item.id === requestId ? { ...item, status: "closed", resolution_reason: "user_withdrawn" } : item
+      ));
+      return { id: requestId, status: "closed", resolution_code: "user_withdrawn" };
+    },
+  };
+
+  const wx = {
+    showModal: (opts) => { modals.push(opts); if (opts.success) opts.success({ confirm: modalConfirm }); },
+    showToast: (opts) => toasts.push(opts),
+    navigateTo: (opts) => navigated.push(opts.url),
+    redirectTo: (opts) => navigated.push(opts.url),
+    switchTab: (opts) => navigated.push(opts.url),
+    pageScrollTo: (opts) => scrolled.push(opts),
+    getStorageSync: () => "",
+    setStorageSync() {},
+  };
+
+  function loadSupervisionPage() {
+    let def;
+    vm.runInNewContext(fs.readFileSync(supPath, "utf8"), {
+      Page: (cfg) => { def = cfg; },
+      wx, console, Date, Promise, setTimeout, clearTimeout, encodeURIComponent, decodeURIComponent,
+      require(name) {
+        if (name.endsWith("services/staffApi")) return { createStaffApi: () => mockStaffApi };
+        if (name.endsWith("utils/staffConsent")) {
+          return {
+            beginSupervisionEntry: async (page, _api, options) => {
+              consentCallCount += 1;
+              if (!consentResult) {
+                page.setData({ serviceReady: false, errorMessage: "尚未同意本功能的数据处理说明。" });
+                return false;
+              }
+              page.setData({ serviceReady: true, errorMessage: "" });
+              await page.loadAfterConsent(options || {});
+              return true;
+            },
+            finishServiceConsent() {},
+          };
+        }
+        if (name.endsWith("utils/authGuard")) {
+          return {
+            getAuthUser: () => currentUser,
+            isLoggedIn: () => loggedIn,
+            requireLogin: () => loggedIn,
+          };
+        }
+        if (name.endsWith("utils/resilientForm")) {
+          return {
+            createResilientForm: () => ({
+              restore: () => null,
+              flush: () => ({ saveStatus: "已保存" }),
+              schedule() {},
+              clear() {},
+              getSubmissionId: () => "sub-sup-1",
+            }),
+          };
+        }
+        if (name.endsWith("utils/safetyState")) return { applyRiskAssessment() {} };
+        return nativeReq(name);
+      },
+    }, { filename: supPath });
+    const page = Object.create(def);
+    page.data = JSON.parse(JSON.stringify(def.data));
+    page.setData = (patch, cb) => { Object.assign(page.data, patch); if (typeof cb === "function") cb(); };
+    return page;
+  }
+
+  // 2a. Staff role sees staff entry only, NOT participant form or own history
+  currentUser = { id: "u-sup", role: "supervisor" };
+  historyCalls = 0;
+  const staffPage = loadSupervisionPage();
+  await staffPage.onLoad({});
+  assert.equal(staffPage.data.isStaff, true);
+  assert.equal(staffPage.data.isParticipant, false);
+  assert.equal(staffPage.data.canViewHistory, false);
+  assert.equal(historyCalls, 0);
+  staffPage.onUnload();
+
+  // 2b. Participant role: history empty / 403 / 404 strictly differentiated (no silent swallow)
+  currentUser = { id: "u-parent", role: "parent" };
+  const page = loadSupervisionPage();
+  historyMode = "empty";
+  await page.onLoad({});
+  assert.equal(page.data.isParticipant, true);
+  assert.equal(page.data.isStaff, false);
+  assert.equal(page.data.historyState, "empty");
+  assert.equal(page.data.historyStateTitle, "暂无留言记录");
+
+  historyMode = "403";
+  await page.loadOwnHistory();
+  assert.equal(page.data.historyState, "auth_role");
+  assert.notEqual(page.data.historyState, "empty");
+  assert.ok(page.data.historyError.includes("权限") || page.data.historyError.includes("角色"));
+
+  historyMode = "404";
+  await page.loadOwnHistory();
+  assert.equal(page.data.historyState, "unavailable");
+  assert.notEqual(page.data.historyState, "empty");
+  assert.ok(page.data.historyStateTitle.includes("未开放"));
+
+  // 2c. Submit message does NOT hardcode risk_level: "low" & consumes backend high-risk safe_response
+  historyMode = "list";
+  await page.loadOwnHistory();
+  assert.equal(page.data.historyState, "list");
+  assert.equal(page.data.historyItems[0].canWithdraw, true);
+  assert.equal(page.data.historyItems[1].canWithdraw, false);
+
+  page.onTextInput({ currentTarget: { dataset: { key: "message" } }, detail: { value: "今晚情绪很低落想请老师看看" } });
+  createResponse = {
+    id: "sup-hi",
+    risk_level: "high",
+    safe_response: "请立刻联系身边可信赖的成年人或拨打紧急热线求助。",
+    risk: { risk_level: "high", safety_route: "urgent_human_review", safe_response: "请立刻联系身边可信赖的成年人或拨打紧急热线求助。" },
+  };
+  await page.submitSupervision();
+  assert.equal(createdPayloads.length, 1);
+  assert.equal("risk_level" in createdPayloads[0], false, "Must NOT hardcode risk_level in createSupervision payload");
+  assert.equal(page.data.highRiskAlert, true);
+  assert.ok(page.data.highRiskResponse.includes("请立刻联系身边可信赖的成年人"));
+  assert.ok(!page.data.successMessage.includes("5 个工作日"));
+  navigated.length = 0;
+  page.openEmergencyGuide();
+  assert.equal(navigated[0], "/pages/emergency-guide/index");
+
+  // 2d. Withdraw 409 concurrency conflict refreshes latest history gracefully
+  const consentCountBeforeWithdraw = consentCallCount;
+  withdrawMode = "409";
+  modalConfirm = true;
+  modals.length = 0;
+  await page.withdrawRequest({ currentTarget: { dataset: { id: "sup-1" } } });
+  assert.equal(modals.length, 1);
+  assert.ok(modals[0].content.includes("不会删除账户数据"));
+  assert.equal(consentCallCount, consentCountBeforeWithdraw, "Withdraw must NOT trigger consent re-check");
+  assert.equal(page.data.historyItems[0].status, "acknowledged");
+  assert.equal(page.data.historyItems[0].canWithdraw, false);
+  assert.ok(page.data.historyNotice.includes("刷新"));
+
+  // 2e. Withdraw pending succeeds & shows 已撤回 even when serviceReady is false (not blocked by consent!)
+  historyDataset[0].status = "pending";
+  delete historyDataset[0].resolution_reason;
+  withdrawMode = "ok";
+  consentResult = false;
+  const noConsentPage = loadSupervisionPage();
+  await noConsentPage.onLoad({});
+  assert.equal(noConsentPage.data.serviceReady, false);
+  assert.equal(noConsentPage.data.historyItems.length, 2);
+  assert.equal(noConsentPage.data.historyItems[0].canWithdraw, true);
+  const consentBefore = consentCallCount;
+  await noConsentPage.withdrawRequest({ currentTarget: { dataset: { id: "sup-1" } } });
+  assert.equal(consentCallCount, consentBefore, "Withdraw under !serviceReady must NOT re-prompt consent");
+  assert.equal(noConsentPage.data.historyItems[0].statusLabel, "已撤回");
+  assert.equal(noConsentPage.data.historyItems[0].canWithdraw, false);
+  page.onUnload();
+  noConsentPage.onUnload();
+
+  console.log("OK_SUPERVISION_RUNTIME");
+})().catch((err) => { console.error(err); process.exit(1); });
+"""
+    out = _run_node(script)
+    assert "OK_SUPERVISION_RUNTIME" in out
+
+    # 3. Static copy, DK-09 hotlines & anti-slop guardrails on supervision page
+    sup_dir = MINIPROGRAM / "subpackages" / "staff" / "pages" / "supervision"
+    sup_js = (sup_dir / "index.js").read_text(encoding="utf-8")
+    sup_wxml = (sup_dir / "index.wxml").read_text(encoding="utf-8")
+    sup_wxss = (sup_dir / "index.wxss").read_text(encoding="utf-8")
+
+    assert "5 个工作日" not in sup_js and "5 个工作日" not in sup_wxml
+    assert 'risk_level: "low"' not in sup_js
+    assert "留言不会实时处理，暂不承诺具体回复时间" in sup_js
+    assert "12356 / 120 / 110 / 12338" in sup_js
+    assert "/pages/emergency-guide/index" in sup_js
+    assert "撤回这条申请" in sup_wxml
+    assert "withdrawSupervisionRequest" in sup_js
+
+    for rel, text in (("supervision/index.js", sup_js), ("supervision/index.wxml", sup_wxml)):
+        assert "·" not in text, f"Forbidden middle-dot in {rel}"
+        for bad in ("降低标准", "别那么要强", "知足就好", "诊断", "灾难分", "打卡连胜", "徽章", "免费紧急", "免费热线"):
+            assert bad not in text, f"Forbidden word {bad!r} in {rel}"
+
+    # Zero nested journal-slip cards (track exact <view> stack, excluding BEM elements like journal-slip__divider)
+    slip_stack: list[bool] = []
+    for token in re.finditer(r"<view\b([^>]*)>|</view>", sup_wxml):
+        if token.group(0).startswith("<view"):
+            attrs = token.group(1) or ""
+            cls_match = re.search(r'class="([^"]*)"', attrs)
+            classes = set((cls_match.group(1) if cls_match else "").split())
+            is_slip = "journal-slip" in classes
+            if is_slip:
+                assert not any(slip_stack), "Nested journal-slip card detected in supervision/index.wxml"
+            slip_stack.append(is_slip)
+        elif slip_stack:
+            slip_stack.pop()
+
+    styles = re.sub(r"/\*.*?\*/", "", sup_wxss, flags=re.S)
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", styles), "Raw hex color in supervision/index.wxss"
+    assert not re.search(r"(?:linear|radial)-gradient\s*\(", styles, re.I), "Gradient in supervision/index.wxss"
+    for m in re.finditer(r"font-size\s*:\s*(-?[\d.]+)rpx\b", styles, re.I):
+        assert float(m.group(1)) >= 26, f"Small font {m.group(0)} in supervision/index.wxss"
+    for m in re.finditer(r"font-weight\s*:\s*(bold(?:er)?|[\d.]+)\b", styles, re.I):
+        val = m.group(1).lower()
+        assert not val.startswith("bold") and float(val) < 700, f"Heavy font {m.group(0)} in supervision/index.wxss"
+

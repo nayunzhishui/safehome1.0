@@ -1,7 +1,5 @@
 /* 训练卡与松动完美四套交互微练（博物学手账水彩风 V2，兼容简洁清雅版）：彻底清零 border-left、严格 3 档圆角（16/28/999rpx）、零裸色、零渐变字面量、最小 26rpx、最高字重 600。 */
 .training-card-page { display: flex; flex-direction: column; gap: 32rpx; padding-top: 20rpx; padding-bottom: calc(80rpx + env(safe-area-inset-bottom)); }
-.pp-preview-banner { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; padding: 14rpx 24rpx; border: 1rpx solid var(--p3-warm-line); border-radius: var(--p3-radius-control); background: var(--p3-warm-soft); }
-.pp-preview-banner__text { display: block; color: var(--p3-warm-ink); font-size: 26rpx; line-height: 40rpx; font-weight: 500; text-align: center; letter-spacing: 1rpx; }
 .card-basis { display: flex; flex-direction: column; gap: 10rpx; }
 .card-basis__text { color: var(--p3-journal-ink-soft); font-size: 28rpx; line-height: 44rpx; }
 .card-main { flex-direction: column; align-items: stretch; gap: 22rpx; padding: 30rpx 30rpx 28rpx; box-shadow: var(--p3-shadow-card); }

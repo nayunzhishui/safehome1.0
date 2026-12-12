@@ -66,8 +66,30 @@ def test_perfectionism_workshops_domain_engine_node_vm():
 
     script = f"""
 const assert = require("node:assert/strict");
+const pf = require("./apps/miniprogram/utils/perfectionismFlow");
 const ws = require("./apps/miniprogram/utils/perfectionismWorkshops");
 const contentCards = {pp_cards_json};
+
+// 0. Topic membership vs pending clinical review separation (formal open + future pending gate preserved)
+assert.equal("PENDING_CLINICAL_CARD_IDS" in pf, false, "Deprecated hardcoded PENDING_CLINICAL_CARD_IDS must be removed");
+assert.equal(pf.isPerfectionismCard("pp_inner_referee"), true);
+assert.equal(pf.isPerfectionismCard({{ id: "pp_value_basket" }}), true);
+assert.equal(pf.isPerfectionismCard({{ id: "custom_x", type: "parent_perfectionism" }}), true);
+assert.equal(pf.isPerfectionismCard({{ id: "custom_y", type: "perfectionism" }}), true);
+assert.equal(pf.isPerfectionismCard("three_second_pause"), false);
+assert.equal(pf.isPendingClinicalCard("pp_inner_referee"), false);
+assert.equal(pf.isPendingClinicalCard({{ id: "pp_inner_referee", review_status: "approved", enabled_for_production: true }}), false);
+assert.equal(pf.isPendingClinicalCard({{ id: "future_pending_card", review_status: "pending_clinical_review" }}), true);
+assert.equal(pf.isPendingClinicalCard({{ id: "future_disabled_card", enabled_for_production: false }}), true);
+assert.equal(pf.canShowPendingClinicalContent("release").allowed, false);
+assert.equal(pf.canShowPendingClinicalContent("develop").allowed, true);
+for (const env of ["develop", "trial", "release"]) {{
+  const rel = pf.getPerfectionismTopicReleaseState(env);
+  assert.equal(rel.allowed, true);
+  assert.equal(rel.showPreviewBanner, false);
+}}
+assert.equal(pf.SELF_CHECK_GRID_META.enabledForProduction, true);
+assert.equal(pf.SELF_CHECK_GRID_META.reviewStatus, "approved");
 
 // 1. All 8 pp_* cards match content/training_cards.json exactly
 const expectedIds = [
@@ -87,17 +109,20 @@ for (const id of expectedIds) {{
   assert.ok(!ws.PP_CARD_CATALOG[id].shortHint.includes("·"));
 }}
 
-// 2. Workshop -> pp_* mapping covers all 8 cards and respects release clinical gate
+// 2. Workshop -> pp_* mapping covers all 8 cards and is open in develop / trial / release
 assert.deepEqual(ws.getWorkshopRelatedCards("referee", "develop").map((c) => c.id), ["pp_inner_referee", "pp_error_three_layers"]);
 assert.deepEqual(ws.getWorkshopRelatedCards("pie", "develop").map((c) => c.id), ["pp_value_basket", "pp_grid_checkin"]);
 assert.deepEqual(ws.getWorkshopRelatedCards("experiment", "develop").map((c) => c.id), ["pp_safe_micro_experiment", "pp_rule_to_guide"]);
 assert.deepEqual(ws.getWorkshopRelatedCards("up", "develop").map((c) => c.id), ["pp_conflict_repair_3step", "pp_six_part_slice"]);
 assert.deepEqual(ws.getWorkshopRelatedCards("cooling", "trial").map((c) => c.id), ["pp_conflict_repair_3step", "pp_six_part_slice"]);
 for (const w of ["referee", "pie", "experiment", "up"]) {{
-  assert.deepEqual(ws.getWorkshopRelatedCards(w, "release"), []);
+  assert.deepEqual(
+    ws.getWorkshopRelatedCards(w, "release").map((c) => c.id),
+    ws.getWorkshopRelatedCards(w, "develop").map((c) => c.id),
+  );
 }}
 
-// 3. Grid -> pp_* deduplicated max 3 & release gate
+// 3. Grid -> pp_* deduplicated max 3 & formally open in release
 assert.deepEqual(ws.getGridRelatedCards([], "develop"), []);
 const gridCards = ws.getGridRelatedCards(
   ["pp_cell_01_outcome_self_worth", "pp_cell_02_public_crying_shame", "pp_cell_03_bedtime_self_replay"],
@@ -106,7 +131,10 @@ const gridCards = ws.getGridRelatedCards(
 assert.equal(gridCards.length, 3);
 assert.equal(new Set(gridCards.map((c) => c.id)).size, 3);
 assert.ok(gridCards[0].url.startsWith("/pages/task-detail/index?card_id="));
-assert.deepEqual(ws.getGridRelatedCards(["pp_cell_01_outcome_self_worth"], "release"), []);
+assert.deepEqual(
+  ws.getGridRelatedCards(["pp_cell_01_outcome_self_worth"], "release").map((c) => c.id),
+  ["pp_grid_checkin", "pp_error_three_layers"],
+);
 
 // 4. Dual-dimension micro-experiment normalization & legacy backward compatibility
 const legacyPending = ws.normalizeExperimentEntry({{ id: "e1", title: "不重誊便笺", worryScore: 6, afterWorrySet: false, afterWorryScore: 0 }});
@@ -514,15 +542,52 @@ function loadPage(relative) {
   assert.equal(tc.data.groundingLeft, 0);
   assert.equal(tc.data.groundingCompletedNotice, true);
 
-  // 4. Self-check grid shows deduplicated pp_* cards & navigates to task-detail
+  // 4. Self-check grid shows deduplicated pp_* cards & navigates to task-detail (open in release too, zero preview banner)
+  wx.getAccountInfoSync = () => ({ miniProgram: { envVersion: "release" } });
   const ta = loadPage("subpackages/ta/pages/therapeutic-assessment-issue/index.js");
   ta.onLoad({ mode: "self_check" });
+  assert.equal(ta.data.selfCheckMode, true);
+  assert.equal(ta.data.showPendingPreviewBanner, false);
   assert.equal(ta.data.gridRelatedCards.length, 0);
   ta.toggleSelfCheckTile({ currentTarget: { dataset: { id: "pp_cell_01_outcome_self_worth" } } });
   assert.equal(ta.data.gridRelatedCards.length, 2);
   navigations.length = 0;
   ta.openGridRelatedCard({ currentTarget: { dataset: { id: ta.data.gridRelatedCards[0].id, title: ta.data.gridRelatedCards[0].title } } });
   assert.ok(navigations[0].startsWith("/pages/task-detail/index?card_id="));
+  navigations.length = 0;
+  ta.saveSelfCheckAndPractice();
+  assert.ok(navigations[0].startsWith("/pages/training-card/index?mode=perfectionism&card_ids="));
+
+  // 5. Release env: card_ids=pp_inner_referee stays in perfectionism guided mode via isPerfectionismCard (no redirect to task-detail),
+  //    while task-detail allows approved pp_* cards and still blocks synthetic pending_clinical_review cards!
+  navigations.length = 0;
+  const tcRel = loadPage("pages/training-card/index.js");
+  tcRel.onLoad({ card_ids: "pp_inner_referee" });
+  assert.equal(navigations.length, 0, "pp_* card_id must not redirect to ordinary task-detail");
+  assert.equal(tcRel.data.perfectionismGuidedMode, true);
+  assert.equal(tcRel.data.pendingReviewBlocked, false);
+  assert.equal(tcRel.data.workshopRelatedCards.length, 2);
+  tcRel.onUnload();
+
+  api.listCards = async () => ({
+    items: [
+      { id: "pp_inner_referee", title: "给耳边的「育儿裁判」拧低音量", review_status: "approved", enabled_for_production: true, steps: ["步骤1"] },
+      { id: "future_pending_card", title: "未来待审卡", review_status: "pending_clinical_review", enabled_for_production: false, steps: ["步骤1"] },
+      { id: "three_second_pause", title: "三秒暂停", review_status: "approved", enabled_for_production: true, steps: ["步骤1"] },
+    ],
+  });
+  const tdApproved = loadPage("pages/task-detail/index.js");
+  tdApproved.onLoad({ card_id: "pp_inner_referee" });
+  await tdApproved.onShow();
+  assert.equal(tdApproved.data.task.cardId, "pp_inner_referee");
+  tdApproved.onUnload();
+
+  const tdPending = loadPage("pages/task-detail/index.js");
+  tdPending.onLoad({ card_id: "future_pending_card" });
+  await tdPending.onShow();
+  assert.notEqual(tdPending.data.task.cardId, "future_pending_card", "Release env must still block future pending_clinical_review card");
+  tdPending.onUnload();
+
   tc.onUnload();
   tcEdit.onUnload();
   plan.onUnload();
@@ -858,11 +923,11 @@ assert.ok(errSum.plainSummary.includes("已划掉多余定罪"));
 assert.ok(errSum.reframedSentence.includes("周一忘装水彩笔"));
 assert.ok(errSum.reframedSentence.includes("放学顺路买回"));
 
-// 5. WORKSHOP_CARD_IDS & clinical gate for rule + aliases
+// 5. WORKSHOP_CARD_IDS & release open state for rule + aliases
 assert.deepEqual(ws.WORKSHOP_CARD_IDS.rule, ["pp_rule_to_guide", "pp_error_three_layers"]);
 for (const alias of ["rule", "rule_to_guide", "error_layers"]) {
   assert.deepEqual(ws.getWorkshopRelatedCards(alias, "develop").map((c) => c.id), ["pp_rule_to_guide", "pp_error_three_layers"]);
-  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "release"), []);
+  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "release").map((c) => c.id), ["pp_rule_to_guide", "pp_error_three_layers"]);
 }
 
 // 6. buildWorkshopSubmissionSpec for both rule sub-modes
@@ -1152,7 +1217,7 @@ assert.equal(ws.normalizeWorkshopKey("close_today"), "bedtime");
 assert.deepEqual(ws.WORKSHOP_CARD_IDS.bedtime, ["pp_inner_referee", "pp_conflict_repair_3step"]);
 for (const alias of ["bedtime", "sleep_close", "close_today"]) {
   assert.deepEqual(ws.getWorkshopRelatedCards(alias, "develop").map((c) => c.id), ["pp_inner_referee", "pp_conflict_repair_3step"]);
-  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "release"), []);
+  assert.deepEqual(ws.getWorkshopRelatedCards(alias, "release").map((c) => c.id), ["pp_inner_referee", "pp_conflict_repair_3step"]);
 }
 assert.equal(cg.getExplainerRoute("bedtime").explainerId, "T-03");
 assert.equal(cg.getExplainerRoute("pp-bedtime").explainerId, "T-03");
@@ -1339,10 +1404,10 @@ function loadPage(relative) {
   envVersion = "release";
   const htRel = loadPage("pages/hot-topics/index.js");
   htRel.onLoad({ mode: "standalone" });
-  assert.equal(htRel.data.canShowBedtimeEntry, false);
+  assert.equal(htRel.data.canShowBedtimeEntry, true);
   navigations.length = 0;
   htRel.openBedtimeClosure();
-  assert.equal(navigations.length, 0);
+  assert.equal(navigations[0], "/pages/training-card/index?mode=perfectionism&workshop=bedtime");
   htRel.onUnload();
   envVersion = "develop";
 
@@ -1416,7 +1481,7 @@ def test_p14_03_static_ui_contracts_budget_and_bedtime_guardrails():
     topic_block = ht_wxml.split("standaloneTopicMode && activeTab === 'topic'", 1)[1].split("<page-state", 1)[0]
     assert "睡前 90 秒合上今天 ›" in topic_block
     assert "canShowBedtimeEntry" in topic_block and "openBedtimeClosure" in topic_block
-    assert "canShowPendingClinicalContent" in ht_js
+    assert "getPerfectionismTopicReleaseState" in ht_js
     assert "/pages/training-card/index?mode=perfectionism&workshop=bedtime" in ht_js
 
     review_block = pp_wxml.split("viewTab === 'review'", 1)[1].split("<!-- 视图二：", 1)[0]

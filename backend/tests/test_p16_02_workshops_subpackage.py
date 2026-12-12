@@ -387,13 +387,15 @@ async function settle() {{
 }}
 
 (async () => {{
-  // 1. Release env clinical gate blocks page
+  // 1. Release env formally opens workshop-hub with zero preview banner & real related pp_* cards
   envVersion = "release";
-  const blockedPage = createPageInstance();
-  blockedPage.onLoad({{ workshop: "referee" }});
-  assert.equal(blockedPage.data.pendingReviewBlocked, true);
-  assert.equal(blockedPage.data.showPendingPreviewBanner, false);
-  blockedPage.onUnload();
+  const releasePage = createPageInstance();
+  releasePage.onLoad({{ workshop: "referee" }});
+  assert.equal(releasePage.data.pendingReviewBlocked, false);
+  assert.equal(releasePage.data.showPendingPreviewBanner, false);
+  assert.equal(releasePage.data.activeWorkshop, "referee");
+  assert.equal(releasePage.data.workshopRelatedCards.length, 2);
+  releasePage.onUnload();
 
   // 2. Native in-hub loading for rule & bedtime (P16-03 full 10-workshop hub; legacy engine bridge verified in unit test above)
   envVersion = "develop";
@@ -413,7 +415,7 @@ async function settle() {{
   page.onLoad({{ workshop: "referee", tier: "l1" }});
   await settle();
   assert.equal(page.data.pendingReviewBlocked, false);
-  assert.equal(page.data.showPendingPreviewBanner, true);
+  assert.equal(page.data.showPendingPreviewBanner, false);
   assert.equal(page.data.sceneReplyGuides.length, 15);
   assert.equal(page.data.recentDiarySnippets.length, 1);
 

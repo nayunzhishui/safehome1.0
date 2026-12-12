@@ -37,27 +37,14 @@ const STORAGE_KEYS = {
 
 const PENDING_CLINICAL_BANNER_TEXT = "内部访谈预览（待临床审校）";
 
-const PENDING_CLINICAL_CARD_IDS = [
-  "pp_grid_checkin",
-  "pp_value_basket",
-  "pp_inner_referee",
-  "pp_six_part_slice",
-  "pp_error_three_layers",
-  "pp_safe_micro_experiment",
-  "pp_rule_to_guide",
-  "pp_conflict_repair_3step",
-  "pp_comparison_cooldown",
-  "pp_low_risk_handoff",
-];
-
 const SELF_CHECK_GRID_META = {
   schema: "safehome.parenting-perfectionism-grid.v1",
   version: "2026.11-l0-grid-v1",
   serviceLevel: "L0",
   displayName: "养育完美主义九宫格自检（非计分）",
-  reviewStatus: "pending_clinical_review",
-  governanceReviewStatus: "manual_review_required",
-  enabledForProduction: false,
+  reviewStatus: "approved",
+  governanceReviewStatus: "approved",
+  enabledForProduction: true,
   openingTitle: "保留用心，松动完美",
   openingCopy: "想把孩子照顾好，本身是一份很珍贵的用心。下面 9 个画面不是给你打分，也不是给你贴“完美主义父母”标签；请只勾选最近让你觉得紧绷或消耗的日常瞬间，再选出 1–2 格作为本周最想松动的一小步。",
   focusPrompt: "不需要一次全改，先圈出此刻最耗神、最想先松动一点的 1–2 个格子。",
@@ -77,7 +64,7 @@ const SELF_CHECK_TILES = [
   ["pp_cell_09_family_handoff_fear", 3, 3, "标准不同不敢放手", "觉得伴侣或长辈带得不够细致、怕出岔子，最后把事全揽在自己手里又累又孤单。", "分工温差常夹着真实照护压力与社会期待，不必把全家的担子都归因成自己心态不够好。", ["pp_safe_micro_experiment", "pp_value_basket"]],
 ].map(([id, row, col, title, prompt, normalizedNote, mappedCardIds]) => ({
   id, row, col, title, shortTitle: title, label: title, prompt, normalizedNote,
-  mappedCardIds, cardId: mappedCardIds[0], reviewStatus: "pending_clinical_review", enabledForProduction: false,
+  mappedCardIds, cardId: mappedCardIds[0], reviewStatus: "approved", enabledForProduction: true,
 }));
 
 function getMiniProgramEnvVersion(envVersionOverride) {
@@ -98,6 +85,20 @@ function getMiniProgramEnvVersion(envVersionOverride) {
   return "develop";
 }
 
+// 已正式开放的养育完美主义专题（10 张 pp_* 卡、10 套工坊、九宫格、睡前合上今天）在 develop / trial / release 三环境全部开放，无预览横幅。
+function getPerfectionismTopicReleaseState(envVersionOverride) {
+  const envVersion = getMiniProgramEnvVersion(envVersionOverride);
+  return {
+    envVersion,
+    allowed: true,
+    released: true,
+    showPreviewBanner: false,
+    previewBannerText: "",
+    blockedNotice: "",
+  };
+}
+
+// 保留对未来新待临床审校条目的门控：release 环境下仍严格拦截，develop / trial 可预览并展示横幅。
 function canShowPendingClinicalContent(envVersionOverride) {
   const envVersion = getMiniProgramEnvVersion(envVersionOverride);
   if (envVersion === "release") {
@@ -118,26 +119,30 @@ function canShowPendingClinicalContent(envVersionOverride) {
   };
 }
 
-function isPendingClinicalCard(cardOrId) {
+// 专题归属判断：识别是否属于养育完美主义专题（与是否待临床审校彻底解耦）。
+function isPerfectionismCard(cardOrId) {
   if (!cardOrId) return false;
   if (typeof cardOrId === "string") {
     const id = cardOrId.trim();
-    return Boolean(id) && (PENDING_CLINICAL_CARD_IDS.includes(id) || id.startsWith("pp_"));
+    return Boolean(id) && id.startsWith("pp_");
   }
   if (typeof cardOrId === "object") {
     const id = String(cardOrId.id || "").trim();
-    if (cardOrId.review_status === "pending_clinical_review" || cardOrId.reviewStatus === "pending_clinical_review") {
-      return true;
-    }
-    if (cardOrId.enabled_for_production === false || cardOrId.enabledForProduction === false) {
-      return true;
-    }
-    if (cardOrId.type === "parent_perfectionism") {
-      return true;
-    }
-    return Boolean(id) && (PENDING_CLINICAL_CARD_IDS.includes(id) || id.startsWith("pp_"));
+    const type = String(cardOrId.type || "").trim();
+    return (Boolean(id) && id.startsWith("pp_")) || type === "parent_perfectionism" || type === "perfectionism";
   }
   return false;
+}
+
+// 临床待审状态判断：仅依据对象真实发布状态字段判断，不再硬编码已正式开放的 pp_* 卡。
+function isPendingClinicalCard(card) {
+  if (!card || typeof card !== "object") return false;
+  return (
+    card.review_status === "pending_clinical_review"
+    || card.reviewStatus === "pending_clinical_review"
+    || card.enabled_for_production === false
+    || card.enabledForProduction === false
+  );
 }
 
 // 高投入养育群体全年龄段学段切换（覆盖 0–18 岁全年龄段，不限制孩子年龄）
@@ -380,135 +385,43 @@ const DEFAULT_RECURRING_QUOTE = {
 
 const MISSING_STORAGE_SENTINEL = Symbol("missing_storage");
 
-function hasWxStorage() {
-  return typeof wx !== "undefined" && typeof wx.getStorageSync === "function";
-}
-
-function isCurrentUserSignedIn() {
-  if (!hasWxStorage()) return false;
-  try {
-    return Boolean(isLoggedIn());
-  } catch (error) {
-    return false;
-  }
-}
-
-function resolveCurrentUserId() {
-  if (!hasWxStorage()) return "";
-  try {
-    if (!isLoggedIn()) return "";
-    const user = getAuthUser();
-    return String((user && user.id) || "").trim();
-  } catch (error) {
-    return "";
-  }
-}
-
-function safeCaptureAuthSession() {
-  if (!hasWxStorage()) return { userId: "", token: "" };
-  try {
-    return captureAuthSession();
-  } catch (error) {
-    return { userId: "", token: "" };
-  }
-}
-
-function safeIsCurrentAuthSession(session) {
-  if (!session) return false;
-  if (!hasWxStorage()) return session.userId === "" && session.token === "";
-  try {
-    return Boolean(isCurrentAuthSession(session));
-  } catch (error) {
-    return false;
-  }
-}
-
+const hasWxStorage = () => typeof wx !== "undefined" && typeof wx.getStorageSync === "function";
+const isCurrentUserSignedIn = () => { if (!hasWxStorage()) return false; try { return Boolean(isLoggedIn()); } catch (e) { return false; } };
+const resolveCurrentUserId = () => { if (!hasWxStorage()) return ""; try { return isLoggedIn() ? String((getAuthUser() || {}).id || "").trim() : ""; } catch (e) { return ""; } };
+const safeCaptureAuthSession = () => { if (!hasWxStorage()) return { userId: "", token: "" }; try { return captureAuthSession(); } catch (e) { return { userId: "", token: "" }; } };
+const safeIsCurrentAuthSession = (s) => { if (!s) return false; if (!hasWxStorage()) return s.userId === "" && s.token === ""; try { return Boolean(isCurrentAuthSession(s)); } catch (e) { return false; } };
 function scopedStorageKey(baseKey) {
-  if (isCurrentUserSignedIn()) {
-    const userId = resolveCurrentUserId();
-    return userId ? `${baseKey}:user:${userId}` : `${baseKey}:user:authenticated`;
-  }
-  return `${baseKey}:guest`;
+  if (!isCurrentUserSignedIn()) return `${baseKey}:guest`;
+  const uid = resolveCurrentUserId();
+  return uid ? `${baseKey}:user:${uid}` : `${baseKey}:user:authenticated`;
 }
-
 function readStorage(key, fallback) {
   if (!hasWxStorage()) return fallback;
-  try {
-    const val = wx.getStorageSync(key);
-    return val === "" || val === undefined || val === null ? fallback : val;
-  } catch (error) {
-    return fallback;
-  }
+  try { const v = wx.getStorageSync(key); return v === "" || v === undefined || v === null ? fallback : v; } catch (e) { return fallback; }
 }
-
 function writeStorage(key, value) {
   if (typeof wx === "undefined" || typeof wx.setStorageSync !== "function") return;
-  try {
-    wx.setStorageSync(key, value);
-  } catch (error) {
-    // 忽略本机存储限额异常，保证界面流程不中断。
-  }
+  try { wx.setStorageSync(key, value); } catch (e) {}
 }
-
 function readScopedStorage(baseKey, fallback) {
-  const scopedKey = scopedStorageKey(baseKey);
-  const val = readStorage(scopedKey, MISSING_STORAGE_SENTINEL);
+  const val = readStorage(scopedStorageKey(baseKey), MISSING_STORAGE_SENTINEL);
   if (val !== MISSING_STORAGE_SENTINEL) return val;
-  // 仅游客态兼容回读历史无后缀键；已登录账号绝不回读其他账号或无后缀旧键，彻底阻断换号串号。
-  if (!isCurrentUserSignedIn()) {
-    return readStorage(baseKey, fallback);
-  }
-  return fallback;
+  return isCurrentUserSignedIn() ? fallback : readStorage(baseKey, fallback);
 }
-
-function writeScopedStorage(baseKey, value) {
-  writeStorage(scopedStorageKey(baseKey), value);
-}
-
-function formatMonthDay(date) {
-  const d = date instanceof Date ? date : new Date();
-  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
-}
-
-function formatTwoWeekRange(nowDate) {
-  const end = nowDate instanceof Date ? nowDate : new Date();
-  const start = new Date(end.getTime() - 13 * 24 * 60 * 60 * 1000);
-  return `${formatMonthDay(start)} — ${formatMonthDay(end)}`;
-}
-
-function loadSelfCheckSelection() {
-  const saved = readScopedStorage(STORAGE_KEYS.selfCheck, null);
-  return Array.isArray(saved && saved.selectedIds) ? saved.selectedIds : [];
-}
-
+const writeScopedStorage = (baseKey, value) => writeStorage(scopedStorageKey(baseKey), value);
+const formatMonthDay = (date) => { const d = date instanceof Date ? date : new Date(); return `${d.getMonth() + 1} 月 ${d.getDate()} 日`; };
+const formatTwoWeekRange = (now) => { const end = now instanceof Date ? now : new Date(); return `${formatMonthDay(new Date(end.getTime() - 13 * 86400000))} — ${formatMonthDay(end)}`; };
+function loadSelfCheckSelection() { const s = readScopedStorage(STORAGE_KEYS.selfCheck, null); return Array.isArray(s && s.selectedIds) ? s.selectedIds : []; }
 function saveSelfCheckSelection(selectedIds) {
   const list = Array.isArray(selectedIds) ? selectedIds : [];
-  const firstTile = SELF_CHECK_TILES.find((item) => list.includes(item.id));
-  const payload = {
-    selectedIds: list,
-    recommendedCardId: firstTile ? firstTile.cardId : "pp_inner_referee",
-    updatedAt: new Date().toISOString(),
-  };
+  const firstTile = SELF_CHECK_TILES.find((i) => list.includes(i.id));
+  const payload = { selectedIds: list, recommendedCardId: firstTile ? firstTile.cardId : "pp_inner_referee", updatedAt: new Date().toISOString() };
   writeScopedStorage(STORAGE_KEYS.selfCheck, payload);
   return payload;
 }
-
-function loadLatestThought() {
-  const saved = readScopedStorage(STORAGE_KEYS.latestThought, "");
-  return typeof saved === "string" && saved.trim()
-    ? saved.trim()
-    : "你又没忍住吼他，你根本不是个合格的妈妈。";
-}
-
-function saveLatestThought(text) {
-  const cleaned = String(text || "").trim();
-  if (cleaned) writeScopedStorage(STORAGE_KEYS.latestThought, cleaned);
-}
-
-function loadPracticeLogs() {
-  const saved = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
-  return Array.isArray(saved) && saved.length ? saved : DEFAULT_PRACTICE_ENTRIES;
-}
+function loadLatestThought() { const s = readScopedStorage(STORAGE_KEYS.latestThought, ""); return typeof s === "string" && s.trim() ? s.trim() : "你又没忍住吼他，你根本不是个合格的妈妈。"; }
+function saveLatestThought(text) { const c = String(text || "").trim(); if (c) writeScopedStorage(STORAGE_KEYS.latestThought, c); }
+function loadPracticeLogs() { const s = readScopedStorage(STORAGE_KEYS.practiceLogs, null); return Array.isArray(s) && s.length ? s : DEFAULT_PRACTICE_ENTRIES; }
 
 function clampExpScore(v, fb = 0) {
   if (v === undefined || v === null || v === "") return fb;
@@ -772,258 +685,111 @@ const epStore = makeScopedList(STORAGE_KEYS.effectivePhrases, (i = {}, fb) => {
 }, "ep-c", 50, true);
 
 function distributeIntegerTotal(values, totalTarget, minEach = 1) {
-  const count = values.length;
-  if (!count) return [];
-  if (count === 1) return [totalTarget];
-  const safeValues = values.map((v) => (Number(v) > 0 ? Number(v) : 1));
-  const sum = safeValues.reduce((acc, v) => acc + v, 0) || count;
-  const exact = safeValues.map((v) => (v / sum) * totalTarget);
+  const n = values.length;
+  if (!n) return [];
+  if (n === 1) return [totalTarget];
+  const safe = values.map((v) => (Number(v) > 0 ? Number(v) : 1));
+  const sum = safe.reduce((a, v) => a + v, 0) || n;
+  const exact = safe.map((v) => (v / sum) * totalTarget);
   const floors = exact.map((val) => Math.max(minEach, Math.floor(val)));
-  let remaining = totalTarget - floors.reduce((acc, v) => acc + v, 0);
-
-  if (remaining > 0) {
-    const order = exact
-      .map((val, idx) => ({ idx, frac: val - Math.floor(val) }))
-      .sort((a, b) => b.frac - a.frac);
-    for (let i = 0; i < remaining; i += 1) {
-      floors[order[i % order.length].idx] += 1;
-    }
-  } else if (remaining < 0) {
-    const order = floors
-      .map((val, idx) => ({ idx, val }))
-      .sort((a, b) => b.val - a.val);
-    let idx = 0;
-    while (remaining < 0 && idx < order.length * 100) {
-      const target = order[idx % order.length].idx;
-      if (floors[target] > minEach) {
-        floors[target] -= 1;
-        remaining += 1;
-      }
-      idx += 1;
+  let rem = totalTarget - floors.reduce((a, v) => a + v, 0);
+  if (rem > 0) {
+    const order = exact.map((val, idx) => ({ idx, frac: val - Math.floor(val) })).sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < rem; i += 1) floors[order[i % order.length].idx] += 1;
+  } else if (rem < 0) {
+    const order = floors.map((val, idx) => ({ idx, val })).sort((a, b) => b.val - a.val);
+    for (let idx = 0; rem < 0 && idx < order.length * 100; idx += 1) {
+      const t = order[idx % order.length].idx;
+      if (floors[t] > minEach) { floors[t] -= 1; rem += 1; }
     }
   }
   return floors;
 }
-
-// 严格归一化为总和 = 100%（最大余数法 + 每块至少 1%，无权重截断上限）。
 function normalizePieSlices(slices) {
-  const source = Array.isArray(slices) && slices.length ? slices : PIE_INITIAL_NOW;
-  const list = source.map((item, idx) => {
-    const hasPct = Number(item.pct) > 0;
-    const hasWeight = Number(item.weight) > 0;
-    const basis = hasPct && (!hasWeight || Number(item.weight) === Number(item.pct))
-      ? Number(item.pct)
-      : (hasWeight ? Number(item.weight) : (hasPct ? Number(item.pct) : 1));
-    return {
-      ...item,
-      _basis: Math.max(1, basis),
-      color: item.color || PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length],
-    };
+  const src = Array.isArray(slices) && slices.length ? slices : PIE_INITIAL_NOW;
+  const list = src.map((item, idx) => {
+    const hp = Number(item.pct) > 0, hw = Number(item.weight) > 0;
+    const basis = hp && (!hw || Number(item.weight) === Number(item.pct)) ? Number(item.pct) : (hw ? Number(item.weight) : (hp ? Number(item.pct) : 1));
+    return { ...item, _basis: Math.max(1, basis), color: item.color || PIE_SLICE_COLORS[idx % PIE_SLICE_COLORS.length] };
   });
-  const pcts = distributeIntegerTotal(list.map((item) => item._basis), 100, 1);
-
-  return list.map((item, idx) => {
-    const next = { ...item };
-    delete next._basis;
-    next.pct = pcts[idx];
-    next.weight = pcts[idx];
-    return next;
-  });
+  const pcts = distributeIntegerTotal(list.map((i) => i._basis), 100, 1);
+  return list.map((item, idx) => { const next = { ...item, pct: pcts[idx], weight: pcts[idx] }; delete next._basis; return next; });
 }
-
-// 拖动某块百分比滑块时，目标块保持目标百分比，其余扇区按原相对比例联动缩放，全盘总和严格 = 100%。
 function updatePieSlicePercent(slices, targetId, targetPct) {
-  const normalized = normalizePieSlices(slices);
-  if (normalized.length <= 1) return normalized;
-  const targetIdx = normalized.findIndex((item) => item.id === targetId);
-  if (targetIdx < 0) return normalized;
-
-  const otherCount = normalized.length - 1;
-  const maxAllowed = Math.max(1, 100 - otherCount);
-  const clampedTarget = Math.max(1, Math.min(maxAllowed, Math.round(Number(targetPct) || 1)));
-  const remainingTotal = 100 - clampedTarget;
-
-  const otherIndices = [];
-  const otherBases = [];
-  normalized.forEach((item, idx) => {
-    if (idx !== targetIdx) {
-      otherIndices.push(idx);
-      otherBases.push(item.pct);
-    }
-  });
-  const scaledOthers = distributeIntegerTotal(otherBases, remainingTotal, 1);
-
-  const next = normalized.map((item) => ({ ...item }));
-  next[targetIdx].pct = clampedTarget;
-  next[targetIdx].weight = clampedTarget;
-  otherIndices.forEach((origIdx, pos) => {
-    next[origIdx].pct = scaledOthers[pos];
-    next[origIdx].weight = scaledOthers[pos];
-  });
+  const norm = normalizePieSlices(slices);
+  if (norm.length <= 1) return norm;
+  const tIdx = norm.findIndex((i) => i.id === targetId);
+  if (tIdx < 0) return norm;
+  const clamped = Math.max(1, Math.min(Math.max(1, 100 - (norm.length - 1)), Math.round(Number(targetPct) || 1)));
+  const oIdx = [], oBases = [];
+  norm.forEach((item, idx) => { if (idx !== tIdx) { oIdx.push(idx); oBases.push(item.pct); } });
+  const scaled = distributeIntegerTotal(oBases, 100 - clamped, 1);
+  const next = norm.map((i) => ({ ...i }));
+  next[tIdx].pct = next[tIdx].weight = clamped;
+  oIdx.forEach((orig, pos) => { next[orig].pct = next[orig].weight = scaled[pos]; });
   return next;
 }
-
-// 任选两块无缝合并为新一块并支持自定义命名：新块 pct 严格等于原两块占比之和，无权重截断，总和严格 = 100%。
 function mergePieSlices(slices, idA, idB, customLabel = "") {
-  const normalized = normalizePieSlices(Array.isArray(slices) ? slices : []);
-  if (!idA || !idB || idA === idB || normalized.length < 2) {
-    return { slices: normalized, mergedId: "" };
-  }
-  const idxA = normalized.findIndex((item) => item.id === idA);
-  const idxB = normalized.findIndex((item) => item.id === idB);
-  if (idxA < 0 || idxB < 0) {
-    return { slices: normalized, mergedId: "" };
-  }
-  const firstIdx = Math.min(idxA, idxB);
-  const sliceA = normalized[idxA];
-  const sliceB = normalized[idxB];
-  const mergedLabel = String(customLabel || "").trim() || `${sliceA.label}与${sliceB.label}`;
-  const mergedId = `merged-${Date.now()}`;
-  const combinedPct = sliceA.pct + sliceB.pct;
-  const mergedSlice = {
-    id: mergedId,
-    label: mergedLabel,
-    weight: combinedPct,
-    pct: combinedPct,
-    color: sliceA.color || PIE_SLICE_COLORS[firstIdx % PIE_SLICE_COLORS.length],
-  };
+  const norm = normalizePieSlices(Array.isArray(slices) ? slices : []);
+  if (!idA || !idB || idA === idB || norm.length < 2) return { slices: norm, mergedId: "" };
+  const idxA = norm.findIndex((i) => i.id === idA), idxB = norm.findIndex((i) => i.id === idB);
+  if (idxA < 0 || idxB < 0) return { slices: norm, mergedId: "" };
+  const firstIdx = Math.min(idxA, idxB), sA = norm[idxA], sB = norm[idxB];
+  const mergedId = `merged-${Date.now()}`, pct = sA.pct + sB.pct;
+  const merged = { id: mergedId, label: String(customLabel || "").trim() || `${sA.label}与${sB.label}`, weight: pct, pct, color: sA.color || PIE_SLICE_COLORS[firstIdx % PIE_SLICE_COLORS.length] };
   const next = [];
-  normalized.forEach((item, index) => {
-    if (index === firstIdx) {
-      next.push(mergedSlice);
-    } else if (item.id !== idA && item.id !== idB) {
-      next.push({ ...item });
-    }
-  });
-  return {
-    slices: next,
-    mergedId,
-  };
+  norm.forEach((item, i) => { if (i === firstIdx) next.push(merged); else if (item.id !== idA && item.id !== idB) next.push({ ...item }); });
+  return { slices: next, mergedId };
 }
-
-// 客观复述当前分布（绝不设任何隐性健康阈值或标准比例）。
 function describePieBalance(slices, pulledSliceId) {
   const normalized = normalizePieSlices(slices);
   const largest = normalized.slice().sort((a, b) => b.pct - a.pct)[0] || null;
   const otherCount = Math.max(0, normalized.length - 1);
-  const pulled = normalized.find((item) => item.id === pulledSliceId) || null;
-  const focus = pulled || largest;
-  const restPct = focus ? Math.max(0, 100 - focus.pct) : 0;
-
-  let pulledSummary = "点选或拖动任意一块，感受怎样的排布让你今天喘得过气。";
-  if (pulled) {
-    pulledSummary = otherCount > 0
-      ? `当前「${pulled.label}」占 ${pulled.pct}%，其余 ${otherCount} 块共占 ${restPct}%；点选或拖动任意一块，感受怎样的排布让你今天喘得过气。`
-      : `当前「${pulled.label}」占 ${pulled.pct}%；可以切开新一块，感受怎样的排布让你今天喘得过气。`;
-  } else if (largest) {
-    pulledSummary = otherCount > 0
-      ? `当前「${largest.label}」占 ${largest.pct}%，其余 ${otherCount} 块共占 ${restPct}%；点选或拖动任意一块，感受怎样的排布让你今天喘得过气。`
-      : `当前「${largest.label}」占 ${largest.pct}%；可以切开新一块，感受怎样的排布让你今天喘得过气。`;
-  }
-
-  const compactSummary = normalized.map((item) => `${item.label} ${item.pct}%`).join("、");
-  return {
-    normalized,
-    dominantSlice: largest,
-    imbalanceHint: "",
-    pulledSummary,
-    compactSummary,
-  };
+  const focus = normalized.find((i) => i.id === pulledSliceId) || largest;
+  const tail = "感受怎样的排布让你今天喘得过气。";
+  const pulledSummary = focus
+    ? (otherCount > 0 ? `当前「${focus.label}」占 ${focus.pct}%，其余 ${otherCount} 块共占 ${Math.max(0, 100 - focus.pct)}%；点选或拖动任意一块，${tail}` : `当前「${focus.label}」占 ${focus.pct}%；可以切开新一块，${tail}`)
+    : `点选或拖动任意一块，${tail}`;
+  return { normalized, dominantSlice: largest, imbalanceHint: "", pulledSummary, compactSummary: normalized.map((i) => `${i.label} ${i.pct}%`).join("、") };
 }
-
-const PIE_MIN_SLICE_PCT = 5;
-const TWO_PI = Math.PI * 2;
-const PIE_START_ANGLE = -Math.PI / 2;
-
-function normalizeAngleDiff(diff) {
-  let d = ((diff + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI;
-  if (d < -Math.PI) d += TWO_PI;
-  return d;
-}
-
-// 计算相邻扇区之间的边界射线角度（从 -PI/2 顺时针排列）。
+const PIE_MIN_SLICE_PCT = 5, TWO_PI = Math.PI * 2, PIE_START_ANGLE = -Math.PI / 2;
+function normalizeAngleDiff(diff) { let d = ((diff + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI; return d < -Math.PI ? d + TWO_PI : d; }
 function computePieBoundaries(slices) {
-  const normalized = normalizePieSlices(slices);
-  const count = normalized.length;
-  if (count < 2) return [];
-  const boundaries = [];
+  const norm = normalizePieSlices(slices), n = norm.length;
+  if (n < 2) return [];
+  const out = [];
   let angle = PIE_START_ANGLE;
-  for (let i = 0; i < count; i += 1) {
-    const startAngle = angle;
-    const endAngle = startAngle + (normalized[i].pct / 100) * TWO_PI;
-    boundaries.push({
-      boundaryIndex: i,
-      leftIndex: i,
-      rightIndex: (i + 1) % count,
-      leftStartAngle: startAngle,
-      angle: endAngle,
-    });
-    angle = endAngle;
+  for (let i = 0; i < n; i += 1) {
+    const end = angle + (norm[i].pct / 100) * TWO_PI;
+    out.push({ boundaryIndex: i, leftIndex: i, rightIndex: (i + 1) % n, leftStartAngle: angle, angle: end });
+    angle = end;
   }
-  return boundaries;
+  return out;
 }
-
-// 命中检测：手指坐标 (x, y) 是否落在相邻两扇区边界线附近。
 function hitTestPieBoundary(slices, x, y, center = 120, radius = 86, toleranceRad = 0.24) {
-  const dx = Number(x) - center;
-  const dy = Number(y) - center;
-  const dist = Math.hypot(dx, dy);
+  const dx = Number(x) - center, dy = Number(y) - center, dist = Math.hypot(dx, dy);
   if (!Number.isFinite(dist) || dist < 14 || dist > radius + 34) return null;
   const theta = Math.atan2(dy, dx);
-  const boundaries = computePieBoundaries(slices);
-  let best = null;
-  let bestDiff = Infinity;
-  boundaries.forEach((b) => {
-    const diff = Math.abs(normalizeAngleDiff(theta - b.angle));
-    if (diff <= toleranceRad && diff < bestDiff) {
-      bestDiff = diff;
-      best = b;
-    }
-  });
+  let best = null, bestDiff = Infinity;
+  computePieBoundaries(slices).forEach((b) => { const d = Math.abs(normalizeAngleDiff(theta - b.angle)); if (d <= toleranceRad && d < bestDiff) { bestDiff = d; best = b; } });
   return best;
 }
-
-// 拖动相邻两扇区边界线：仅调整 boundaryIndex 与 (boundaryIndex+1)%n 两项占比，
-// 严格保持总和 = 100 守恒且每项不低于 minPct（默认 5%）。
 function dragPieBoundary(slices, boundaryIndex, targetAngle, minPct = PIE_MIN_SLICE_PCT) {
-  const normalized = normalizePieSlices(slices);
-  const count = normalized.length;
-  if (count < 2) return normalized;
-  const leftIdx = ((Number(boundaryIndex) % count) + count) % count;
-  const rightIdx = (leftIdx + 1) % count;
-  const boundaries = computePieBoundaries(normalized);
-  const boundary = boundaries[leftIdx];
-  const pairPct = normalized[leftIdx].pct + normalized[rightIdx].pct;
-  const effectiveMin = Math.max(1, Math.min(Math.round(Number(minPct) || PIE_MIN_SLICE_PCT), Math.floor(pairPct / 2)));
-  const maxLeft = pairPct - effectiveMin;
-
-  const deltaRad = (((Number(targetAngle) - boundary.leftStartAngle) % TWO_PI) + TWO_PI) % TWO_PI;
-  const rawLeftPct = (deltaRad / TWO_PI) * 100;
-  let clampedLeft;
-  if (rawLeftPct > pairPct) {
-    // 越过上界或下界时就近钳位，避免跨界跳变到另一侧极限。
-    const distToRight = rawLeftPct - pairPct;
-    const distToLeft = 100 - rawLeftPct;
-    clampedLeft = distToRight <= distToLeft ? maxLeft : effectiveMin;
-  } else {
-    clampedLeft = Math.max(effectiveMin, Math.min(maxLeft, Math.round(rawLeftPct)));
-  }
-
-  const next = normalized.map((item) => ({ ...item }));
-  next[leftIdx].pct = clampedLeft;
-  next[leftIdx].weight = clampedLeft;
-  next[rightIdx].pct = pairPct - clampedLeft;
-  next[rightIdx].weight = pairPct - clampedLeft;
+  const norm = normalizePieSlices(slices), n = norm.length;
+  if (n < 2) return norm;
+  const lIdx = ((Number(boundaryIndex) % n) + n) % n, rIdx = (lIdx + 1) % n;
+  const b = computePieBoundaries(norm)[lIdx], pair = norm[lIdx].pct + norm[rIdx].pct;
+  const effMin = Math.max(1, Math.min(Math.round(Number(minPct) || PIE_MIN_SLICE_PCT), Math.floor(pair / 2)));
+  const maxL = pair - effMin, raw = ((((Number(targetAngle) - b.leftStartAngle) % TWO_PI) + TWO_PI) % TWO_PI / TWO_PI) * 100;
+  const clamped = raw > pair ? (raw - pair <= 100 - raw ? maxL : effMin) : Math.max(effMin, Math.min(maxL, Math.round(raw)));
+  const next = norm.map((i) => ({ ...i }));
+  next[lIdx].pct = next[lIdx].weight = clamped;
+  next[rIdx].pct = next[rIdx].weight = pair - clamped;
   return next;
 }
-
 function slicesToWeightMap(slices) {
   const map = {};
-  const list = Array.isArray(slices) && slices.length ? normalizePieSlices(slices) : [];
-  list.forEach((item) => {
-    const key = String(item.label || item.id || "").trim();
-    if (key) map[key] = Math.max(0, Math.min(100, Math.round(Number(item.pct) || 0)));
-  });
+  (Array.isArray(slices) && slices.length ? normalizePieSlices(slices) : []).forEach((i) => { const k = String(i.label || i.id || "").trim(); if (k) map[k] = clampInt(i.pct, 0, 100, 0); });
   return map;
 }
 
@@ -1220,9 +986,10 @@ async function patchPerfectionismCloudFields(api, partialFields = {}, overrideKe
 }
 
 module.exports = {
-  scopedStorageKey, PENDING_CLINICAL_BANNER_TEXT, PENDING_CLINICAL_CARD_IDS, SELF_CHECK_GRID_META, SELF_CHECK_TILES,
+  scopedStorageKey, PENDING_CLINICAL_BANNER_TEXT, SELF_CHECK_GRID_META, SELF_CHECK_TILES,
   CHILD_STAGE_OPTIONS, CHILD_STAGE_PROFILES, getChildStageProfile, loadChildStage, saveChildStage,
-  getMiniProgramEnvVersion, canShowPendingClinicalContent, isPendingClinicalCard, FEATURED_CARDS_FALLBACK,
+  getMiniProgramEnvVersion, getPerfectionismTopicReleaseState, canShowPendingClinicalContent,
+  isPerfectionismCard, isPendingClinicalCard, FEATURED_CARDS_FALLBACK,
   MICRO_EXPERIMENT_OPTIONS, SAFE_EXPERIMENT_OPTIONS, CUSTOM_SAFE_EXPERIMENT_ID, PIE_PRESET_ROLES, PIE_SLICE_COLORS,
   PIE_INITIAL_NOW, PIE_INITIAL_EASE, PIE_MIN_SLICE_PCT, BODY_TENSION_OPTIONS, GROUNDING_STEPS, WORKSHOP_GUIDES,
   DEFAULT_PRACTICE_ENTRIES, normalizePieSlices, updatePieSlicePercent, mergePieSlices, computePieBoundaries,

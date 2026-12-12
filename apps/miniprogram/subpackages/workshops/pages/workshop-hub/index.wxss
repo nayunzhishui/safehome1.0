@@ -1,7 +1,5 @@
 /* 松动完美三阶深化工坊（博物学手账水彩风 V2）：零裸色、零渐变、最小 26rpx、最高字重 600、单层宣纸卡、触控区 >= 88rpx。 */
 .wh-page { display: flex; flex-direction: column; gap: 30rpx; padding-top: 20rpx; padding-bottom: calc(80rpx + env(safe-area-inset-bottom)); }
-.wh-preview-banner { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; padding: 14rpx 24rpx; border: 1rpx solid var(--p3-warm-line); border-radius: var(--p3-radius-control); background: var(--p3-warm-soft); }
-.wh-preview-banner__text { display: block; color: var(--p3-warm-ink); font-size: 26rpx; line-height: 40rpx; font-weight: 500; text-align: center; letter-spacing: 1rpx; }
 
 .wh-header { display: flex; flex-direction: column; gap: 14rpx; }
 .wh-header__folio { flex-wrap: wrap; }
