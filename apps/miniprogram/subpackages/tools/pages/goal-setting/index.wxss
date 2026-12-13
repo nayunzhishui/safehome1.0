@@ -17,6 +17,54 @@ page {
   overflow-x: hidden;
 }
 
+.goal-saved {
+  gap: 20rpx;
+}
+
+.goal-saved__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.goal-saved__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.goal-saved__summary {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.goal-saved__anchor {
+  gap: 16rpx;
+  padding: 24rpx 26rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-celadon-card);
+  box-shadow: none;
+}
+
+.goal-saved__kicker {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.goal-saved__preview {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
 .goal-ledger {
   gap: 26rpx;
 }

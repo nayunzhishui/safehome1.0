@@ -1,8 +1,10 @@
+// Author: Antigravity | Date: 2026-12-13 | Tool created by Antigravity
 const { createSafeHomeApi } = require("../../../../services/api");
 const { getAuthUser, isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { firstSentence } = require("../../../../utils/card-text");
 const { getPlatform } = require("../../../../utils/commerce");
 const safetyState = require("../../../../utils/safetyState");
+const { evaluateOfflineRisk } = require("../../../../utils/generatedRiskRules");
 const {
   formatTwoWeekRange,
   loadPracticeLogs,
@@ -10,9 +12,35 @@ const {
   resolveRecurringQuote,
   loadBedtimeClosures,
   replaceBedtimeClosures,
+  loadChildStage,
+  getChildStageProfile,
+  loadWorkshopMastery,
+  replaceWorkshopMastery,
+  loadIfThenAnchors,
+  replaceIfThenAnchors,
+  pullPerfectionismCloudState,
+  patchPerfectionismCloudFields,
 } = require("../../../../utils/perfectionismFlow");
 const { formatExperimentEvidenceRow, formatRecentBedtimeClosures } = require("../../../../utils/perfectionismWorkshops");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+const {
+  CAPABILITY_CATALOG,
+  CADENCE_OPTIONS,
+  ANTI_STREAK_NOTE,
+  ANCHOR_REVIEW_OPTIONS,
+  DEFAULT_ACTION_CHIPS,
+  DEFAULT_PLAN_B_CHIPS,
+  DEFAULT_CARD_TITLES,
+  DEFAULT_SLOT_CATALOG,
+  normalizeCapabilityKey,
+  buildCapabilityWorkshops,
+  normalizeAnchorItem,
+  migrateAndMergeAnchors,
+  extractTriggerChipsFromDeepReport,
+  buildGroupedSlotPicker,
+  reminderView,
+  normalizeLegacyMiniProgramUrl,
+} = require("../../utils/capabilityWorkbench");
 
 const api = createSafeHomeApi();
 const ANCHORS_LOCAL_PREFIX = "safehome:weeklyPlanAnchors:user:";
@@ -26,7 +54,7 @@ function vibrateLight() {
 }
 
 function navigateSafe(url) {
-  if (!url || typeof wx.navigateTo !== "function") return;
+  if (!url || typeof wx === "undefined" || typeof wx.navigateTo !== "function") return;
   wx.navigateTo({
     url,
     fail: () => {
@@ -37,11 +65,34 @@ function navigateSafe(url) {
   });
 }
 
+function navigateCrisis() {
+  if (typeof wx === "undefined") return;
+  if (typeof wx.navigateTo === "function") {
+    wx.navigateTo({
+      url: "/pages/emergency-guide/index",
+      fail: () => {
+        if (typeof wx.redirectTo === "function") {
+          wx.redirectTo({ url: "/pages/emergency-guide/index" });
+        }
+      },
+    });
+    return;
+  }
+  if (typeof wx.redirectTo === "function") {
+    wx.redirectTo({ url: "/pages/emergency-guide/index" });
+  }
+}
+
 function todayKey() {
   const now = new Date();
   const month = `${now.getMonth() + 1}`.padStart(2, "0");
   const day = `${now.getDate()}`.padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function formatMonthDayLabel(date) {
+  const d = date instanceof Date ? date : new Date();
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
 }
 
 const PHASE_OPTIONS = [
@@ -50,33 +101,28 @@ const PHASE_OPTIONS = [
   { value: "consolidate", label: "巩固" },
 ];
 
-const CADENCE_OPTIONS = [
-  { value: "daily", label: "每日" },
-  { value: "every_other_day", label: "隔日" },
-  { value: "three_per_week", label: "每周 3 次" },
-  { value: "weekly", label: "每周 1 次" },
-];
-
 const STATUS_OPTIONS = [
   { value: "active", label: "进行中" },
   { value: "paused", label: "暂缓" },
   { value: "completed", label: "已完成" },
 ];
 
-const WEEK_NODES = [
-  { step: 1, label: "第 1 周", theme: "先稳住当下" },
-  { step: 2, label: "第 2 周", theme: "看见旧惯性" },
-  { step: 3, label: "第 3 周", theme: "轻量微实验" },
-  { step: 4, label: "第 4 周", theme: "温和固节奏" },
-];
+const VALID_PHASES = new Set(PHASE_OPTIONS.map((item) => item.value));
+const VALID_CADENCES = new Set(CADENCE_OPTIONS.map((item) => item.value));
+const VALID_STATUSES = new Set(STATUS_OPTIONS.map((item) => item.value));
+const VALID_CAPABILITIES = new Set(["", ...CAPABILITY_CATALOG.map((item) => item.key)]);
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const DEFAULT_SLOT_CATALOG = [
-  { id: "three_second_pause", title: "开口前停三秒" },
-  { id: "emotion_naming", title: "给情绪起一个名字" },
-  { id: "validation_before_advice", title: "先回应感受，再讨论办法" },
-  { id: "one_open_question", title: "一次只问一个开放问题" },
-  { id: "nonjudgmental_response", title: "减少评判，先描述事实" },
-];
+function defaultAssignment() {
+  return {
+    phase: "start",
+    cadence: "daily",
+    focus_capability: "",
+    status: "active",
+    start_date: todayKey(),
+    goal_text: "",
+  };
+}
 
 function optionLabel(options, value, fallback) {
   const found = options.find((item) => item.value === value);
@@ -88,64 +134,52 @@ function dateText(value) {
   return matched ? `${matched[1]}年${Number(matched[2])}月${Number(matched[3])}日` : "选择开始日期";
 }
 
-function reminderView(notification) {
-  const status = notification && notification.preference ? notification.preference.consent_status : "unknown";
-  if (!notification || !notification.available) {
-    return { title: "暂未开放", text: "微信提醒功能筹备中，开放后即可在此按需开启。", accepted: false, showRequest: false, showSettings: false };
-  }
-  if (status === "accepted") {
-    return { title: "已预约提醒", text: "到达下一次练习日期后发送；一次性授权使用后需要重新开启。", accepted: true, showRequest: false, showSettings: false };
-  }
-  if (status === "consumed") {
-    return { title: "上次授权已使用", text: "如需下一次提醒，请再次主动开启。", accepted: false, showRequest: true, showSettings: false };
-  }
-  if (status === "banned") {
-    return { title: "微信设置中已关闭", text: "如需恢复，请前往小程序设置调整订阅消息权限。", accepted: false, showRequest: false, showSettings: true };
-  }
-  return { title: "需要时再开启", text: "建议在保存好练习节奏后，开启一次微信提醒。", accepted: false, showRequest: true, showSettings: false };
-}
-
 function assignmentView(assignment) {
-  const phaseLabel = optionLabel(PHASE_OPTIONS, assignment.phase, "起步");
-  const cadenceLabel = optionLabel(CADENCE_OPTIONS, assignment.cadence, "每日");
-  const statusLabel = optionLabel(STATUS_OPTIONS, assignment.status, "进行中");
+  const safe = { ...defaultAssignment(), ...(assignment || {}) };
+  const phaseLabel = optionLabel(PHASE_OPTIONS, safe.phase, "起步");
+  const cadenceLabel = optionLabel(CADENCE_OPTIONS, safe.cadence, "每日轻练");
+  const statusLabel = optionLabel(STATUS_OPTIONS, safe.status, "进行中");
   return {
-    assignment,
-    startDateText: dateText(assignment.start_date),
-    goalCount: String(assignment.goal_text || "").length,
+    assignment: safe,
+    startDateText: dateText(safe.start_date),
+    goalCount: String(safe.goal_text || "").length,
     rhythmSummaryText: `${phaseLabel} / ${cadenceLabel} / ${statusLabel}`,
   };
 }
 
-function normalizeWeekStep(raw) {
-  const n = Math.round(Number(raw));
-  return n >= 1 && n <= 4 ? n : 1;
+function buildValidAssignmentPayload(current, overrides = {}) {
+  const merged = { ...defaultAssignment(), ...(current || {}), ...(overrides || {}) };
+  const phase = VALID_PHASES.has(merged.phase) ? merged.phase : "start";
+  const cadence = VALID_CADENCES.has(merged.cadence) ? merged.cadence : "daily";
+  const status = VALID_STATUSES.has(merged.status) ? merged.status : "active";
+  const rawFocus = String(merged.focus_capability || "").trim().toLowerCase();
+  const focusCapability = VALID_CAPABILITIES.has(rawFocus) ? rawFocus : "";
+  const startDate = DATE_KEY_RE.test(String(merged.start_date || "").trim())
+    ? String(merged.start_date).trim()
+    : todayKey();
+  const goalText = String(merged.goal_text || "").trim().slice(0, 200);
+  return {
+    phase,
+    cadence,
+    focus_capability: focusCapability,
+    status,
+    start_date: startDate,
+    goal_text: goalText,
+  };
 }
 
 function parseWeeklyPlanAnchors(raw) {
-  const fallback = { weekStep: 1, selectedCardIds: [], anchors: [] };
+  const fallback = { selectedCardIds: [], anchors: [], updatedAt: "" };
   if (!raw || typeof raw !== "object") return fallback;
   if (Array.isArray(raw)) {
-    const anchors = raw.slice(0, 6).map((item, idx) => ({
-      id: String((item && item.id) || `ifthen-${idx}`),
-      situation: String((item && item.situation) || "").trim().slice(0, 80),
-      action: String((item && item.action) || "").trim().slice(0, 80),
-    })).filter((item) => item.situation && item.action);
-    return { weekStep: 1, selectedCardIds: [], anchors };
+    return { selectedCardIds: [], anchors: raw.slice(0, 20), updatedAt: "" };
   }
   const rawCards = Array.isArray(raw.selectedCardIds)
     ? raw.selectedCardIds
     : (Array.isArray(raw.selected_card_ids) ? raw.selected_card_ids : []);
   const selectedCardIds = [...new Set(rawCards.map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 3);
-  const rawAnchors = Array.isArray(raw.anchors) ? raw.anchors : [];
-  const anchors = rawAnchors.slice(0, 6).map((item, idx) => ({
-    id: String((item && item.id) || `ifthen-${idx}`),
-    situation: String((item && item.situation) || "").trim().slice(0, 80),
-    action: String((item && item.action) || "").trim().slice(0, 80),
-    cardId: item && item.cardId ? String(item.cardId).trim() : "",
-  })).filter((item) => item.situation && item.action);
+  const anchors = Array.isArray(raw.anchors) ? raw.anchors.slice(0, 20) : [];
   return {
-    weekStep: normalizeWeekStep(raw.weekStep != null ? raw.weekStep : raw.week_step),
     selectedCardIds,
     anchors,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
@@ -153,12 +187,12 @@ function parseWeeklyPlanAnchors(raw) {
 }
 
 function readLocalAnchors(userId) {
-  if (!userId) return { weekStep: 1, selectedCardIds: [], anchors: [] };
+  if (!userId) return { selectedCardIds: [], anchors: [], updatedAt: "" };
   try {
     const raw = wx.getStorageSync(`${ANCHORS_LOCAL_PREFIX}${userId}`);
     return parseWeeklyPlanAnchors(raw);
   } catch (error) {
-    return { weekStep: 1, selectedCardIds: [], anchors: [] };
+    return { selectedCardIds: [], anchors: [], updatedAt: "" };
   }
 }
 
@@ -176,7 +210,7 @@ function buildSlotViews(selectedCardIds = [], titleMap = {}) {
       slotNo: idx + 1,
       cardId,
       filled: Boolean(cardId),
-      title: cardId ? (titleMap[cardId] || "已选微练卡") : `第 ${idx + 1} 格微练卡位`,
+      title: cardId ? (titleMap[cardId] || DEFAULT_CARD_TITLES[cardId] || "已选微练卡") : `第 ${idx + 1} 格顺手卡位`,
     };
   });
 }
@@ -216,11 +250,15 @@ function buildQuoteState(logs = []) {
   };
 }
 
+const initialCapabilityView = buildCapabilityWorkshops("body", {});
+const initialSlotPicker = buildGroupedSlotPicker([], "body", [], DEFAULT_SLOT_CATALOG, []);
+const initialTriggerSuggestions = extractTriggerChipsFromDeepReport(null, "all");
+
 Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
-    viewTab: "rhythm", // rhythm (default) | review (explicit ?tab=review)
+    viewTab: "rhythm",
     twoWeekRange: formatTwoWeekRange(new Date()),
     practiceLogs: [],
     evidenceLogs: [],
@@ -238,28 +276,46 @@ Page({
     needsLogin: false,
     plan: null,
     planItems: [],
+    nextActionUrl: "",
     cardCountMap: {},
-    weekNodes: WEEK_NODES,
-    planAnchors: { weekStep: 1, selectedCardIds: [], anchors: [] },
-    weekSlots: buildSlotViews(),
-    slotCatalog: DEFAULT_SLOT_CATALOG,
-    slotPickerOpen: false,
-    anchorSituationInput: "",
-    anchorActionInput: "",
+    effectiveCards: [],
+
+    capabilityOptions: CAPABILITY_CATALOG.map((item) => ({
+      key: item.key,
+      title: item.title,
+      shortHint: item.shortHint,
+    })),
+    activeCapability: initialCapabilityView.capability.key,
+    activeCapabilityTitle: initialCapabilityView.capability.title,
+    capabilityWorkshops: initialCapabilityView.workshops,
+    workshopMastery: {},
+    savingQuickAssignment: false,
+    antiStreakNote: ANTI_STREAK_NOTE,
+
+    ifThenAnchors: [],
+    anchorReviewOptions: ANCHOR_REVIEW_OPTIONS,
+    triggerSuggestions: initialTriggerSuggestions,
+    actionChips: DEFAULT_ACTION_CHIPS,
+    planBChips: DEFAULT_PLAN_B_CHIPS,
     anchorFormOpen: false,
+    editingAnchorId: "",
+    anchorTriggerInput: "",
+    anchorActionInput: "",
+    anchorPlanBInput: "",
+    safetyNotice: null,
+
+    planAnchors: { selectedCardIds: [], anchors: [], updatedAt: "" },
+    weekSlots: buildSlotViews([], DEFAULT_CARD_TITLES),
+    slotGroups: initialSlotPicker.groups,
+    slotPickerOpen: false,
     anchorsSyncLabel: "",
+
     rhythmSettingsOpen: false,
-    rhythmSummaryText: "起步 / 每日 / 进行中",
+    rhythmSummaryText: "起步 / 每日轻练 / 进行中",
     phaseOptions: PHASE_OPTIONS,
     cadenceOptions: CADENCE_OPTIONS,
     statusOptions: STATUS_OPTIONS,
-    assignment: {
-      phase: "start",
-      cadence: "daily",
-      status: "active",
-      start_date: todayKey(),
-      goal_text: "",
-    },
+    assignment: defaultAssignment(),
     startDateText: dateText(todayKey()),
     goalCount: 0,
     savingAssignment: false,
@@ -267,6 +323,7 @@ Page({
     reminder: reminderView(null),
     notification: {
       available: false,
+      send_enabled: false,
       template_id: "",
       subscription_mode: "once",
       preference: { consent_status: "unknown" },
@@ -286,8 +343,7 @@ Page({
     this.syncUiTheme();
     this._cloudState = null;
     this._cloudVersion = 0;
-    this._cardTitleMap = {};
-    DEFAULT_SLOT_CATALOG.forEach((c) => { this._cardTitleMap[c.id] = c.title; });
+    this._cardTitleMap = { ...DEFAULT_CARD_TITLES };
     if (this._unsubSafety) this._unsubSafety();
     this._unsubSafety = safetyState.subscribe((snap) => {
       if (this._disposed) return;
@@ -312,18 +368,24 @@ Page({
     }
   },
 
+  invalidateRequests() {
+    this._planReqId = (this._planReqId || 0) + 1;
+    this._commerceReqId = (this._commerceReqId || 0) + 1;
+    this._notifReqId = (this._notifReqId || 0) + 1;
+    this._saveReqId = (this._saveReqId || 0) + 1;
+    this._quickSaveReqId = (this._quickSaveReqId || 0) + 1;
+    this._reminderReqId = (this._reminderReqId || 0) + 1;
+    this._anchorsReqId = (this._anchorsReqId || 0) + 1;
+    this._deepReportReqId = (this._deepReportReqId || 0) + 1;
+  },
+
   onUnload() {
     this._disposed = true;
     if (this._unsubSafety) {
       this._unsubSafety();
       this._unsubSafety = null;
     }
-    this._planReqId = (this._planReqId || 0) + 1;
-    this._commerceReqId = (this._commerceReqId || 0) + 1;
-    this._notifReqId = (this._notifReqId || 0) + 1;
-    this._saveReqId = (this._saveReqId || 0) + 1;
-    this._reminderReqId = (this._reminderReqId || 0) + 1;
-    this._anchorsReqId = (this._anchorsReqId || 0) + 1;
+    this.invalidateRequests();
   },
 
   onShow() {
@@ -348,45 +410,113 @@ Page({
       basePatch.commerceAvailable = false;
     }
     this.setData(basePatch);
+
     const authUser = getAuthUser();
     if (!authUser || !isLoggedIn()) {
+      this.invalidateRequests();
+      this._cloudState = null;
+      this._cloudVersion = 0;
+      this._cardTitleMap = { ...DEFAULT_CARD_TITLES };
       this._lastSession = captureAuthSession();
+      const guestCap = buildCapabilityWorkshops("body", {});
+      const guestSlots = buildGroupedSlotPicker([], "body", [], DEFAULT_SLOT_CATALOG, []);
       this.setData({
         loading: false,
         needsLogin: true,
         plan: null,
         planItems: [],
+        nextActionUrl: "",
+        cardCountMap: {},
+        effectiveCards: [],
+        ifThenAnchors: [],
+        workshopMastery: {},
+        activeCapability: guestCap.capability.key,
+        activeCapabilityTitle: guestCap.capability.title,
+        capabilityWorkshops: guestCap.workshops,
+        planAnchors: { selectedCardIds: [], anchors: [], updatedAt: "" },
+        weekSlots: buildSlotViews([], this._cardTitleMap),
+        slotGroups: guestSlots.groups,
+        slotPickerOpen: false,
+        anchorFormOpen: false,
+        editingAnchorId: "",
+        safetyNotice: null,
         commerceAvailable: false,
         paywallSkus: [],
         hasFourWeekEntitlement: false,
         paywallShow: false,
         errorMessage: "",
+        ...assignmentView(defaultAssignment()),
       });
       return;
     }
+
     this.setData({ needsLogin: false });
-    if (this._lastSession && !isCurrentAuthSession(this._lastSession)) {
+    const sessionSwitched = Boolean(this._lastSession && !isCurrentAuthSession(this._lastSession));
+    if (sessionSwitched) {
+      this.invalidateRequests();
       this._cloudState = null;
       this._cloudVersion = 0;
+      this._cardTitleMap = { ...DEFAULT_CARD_TITLES };
       this.setData({
         plan: null,
         planItems: [],
+        nextActionUrl: "",
         cardCountMap: {},
+        effectiveCards: [],
+        ifThenAnchors: [],
+        workshopMastery: {},
+        activeCapability: "body",
+        activeCapabilityTitle: "稳住身体",
+        slotPickerOpen: false,
+        anchorFormOpen: false,
+        editingAnchorId: "",
+        anchorTriggerInput: "",
+        anchorActionInput: "",
+        anchorPlanBInput: "",
+        safetyNotice: null,
+        anchorsSyncLabel: "",
         commerceAvailable: false,
         paywallSkus: [],
         hasFourWeekEntitlement: false,
         paywallShow: false,
         errorMessage: "",
+        ...assignmentView(defaultAssignment()),
       });
     }
     this._lastSession = captureAuthSession();
-    const localAnchors = readLocalAnchors(authUser.id);
+
+    const childStageId = loadChildStage();
+    const stageProfile = getChildStageProfile(childStageId);
+    const localSlotState = readLocalAnchors(authUser.id);
+    const localIfThen = loadIfThenAnchors();
+    const localMastery = loadWorkshopMastery();
+    const { anchors: mergedLocalAnchors } = migrateAndMergeAnchors([], localSlotState.anchors, localIfThen);
+    const activeCapKey = sessionSwitched ? "body" : normalizeCapabilityKey(this.data.activeCapability);
+    const capView = buildCapabilityWorkshops(activeCapKey, localMastery);
+    const grouped = buildGroupedSlotPicker(
+      sessionSwitched ? [] : this.data.effectiveCards,
+      capView.capability.key,
+      sessionSwitched ? [] : this.data.planItems,
+      DEFAULT_SLOT_CATALOG,
+      localSlotState.selectedCardIds,
+    );
+    Object.assign(this._cardTitleMap, grouped.titleMap);
+
     this.setData({
-      planAnchors: localAnchors,
-      weekSlots: buildSlotViews(localAnchors.selectedCardIds, this._cardTitleMap),
+      planAnchors: { ...localSlotState, anchors: [] },
+      ifThenAnchors: mergedLocalAnchors,
+      workshopMastery: localMastery,
+      activeCapability: capView.capability.key,
+      activeCapabilityTitle: capView.capability.title,
+      capabilityWorkshops: capView.workshops,
+      weekSlots: buildSlotViews(localSlotState.selectedCardIds, this._cardTitleMap),
+      slotGroups: grouped.groups,
+      triggerSuggestions: extractTriggerChipsFromDeepReport(null, childStageId, stageProfile),
     });
+
     this.loadPlan();
-    this.loadWeeklyPlanAnchors();
+    this.loadWorkbenchCloudState();
+    this.loadTriggerSuggestions();
     this.loadNotificationConfig();
     this.loadCommerceState();
   },
@@ -412,38 +542,93 @@ Page({
       }
       if (!this.data.plan) {
         this.loadPlan();
-        this.loadWeeklyPlanAnchors();
+        this.loadWorkbenchCloudState();
+        this.loadTriggerSuggestions();
         this.loadNotificationConfig();
         this.loadCommerceState();
       }
     }
   },
 
-  loadWeeklyPlanAnchors() {
+  refreshSlotViews(overrides = {}) {
+    const effectiveCards = overrides.effectiveCards !== undefined ? overrides.effectiveCards : this.data.effectiveCards;
+    const focusCapability = overrides.activeCapability !== undefined ? overrides.activeCapability : this.data.activeCapability;
+    const planItems = overrides.planItems !== undefined ? overrides.planItems : this.data.planItems;
+    const selectedCardIds = overrides.selectedCardIds !== undefined
+      ? overrides.selectedCardIds
+      : (this.data.planAnchors && this.data.planAnchors.selectedCardIds) || [];
+    const grouped = buildGroupedSlotPicker(effectiveCards, focusCapability, planItems, DEFAULT_SLOT_CATALOG, selectedCardIds);
+    Object.assign(this._cardTitleMap, grouped.titleMap);
+    return {
+      slotGroups: grouped.groups,
+      weekSlots: buildSlotViews(selectedCardIds, this._cardTitleMap),
+    };
+  },
+
+  loadWorkbenchCloudState() {
     if (this._disposed || typeof api.getPerfectionismState !== "function") return;
     const authUser = getAuthUser();
     if (!authUser || !authUser.id) return;
     const session = captureAuthSession();
     const reqId = this._anchorsReqId = (this._anchorsReqId || 0) + 1;
-    api.getPerfectionismState()
-      .then((res) => {
+    pullPerfectionismCloudState(api)
+      .then((pulled) => {
         if (this._disposed || reqId !== this._anchorsReqId || !isCurrentAuthSession(session)) return;
-        const remoteState = (res && res.state && typeof res.state === "object") ? res.state : {};
+        const remoteState = (pulled && pulled.state && typeof pulled.state === "object") ? pulled.state : {};
         this._cloudState = remoteState;
-        this._cloudVersion = Number(res && res.version) || 0;
-        const parsed = parseWeeklyPlanAnchors(remoteState.weekly_plan_anchors);
-        writeLocalAnchors(authUser.id, parsed);
+        this._cloudVersion = Number(pulled && pulled.version) || 0;
+
+        const remoteWeekly = parseWeeklyPlanAnchors(remoteState.weekly_plan_anchors);
+        const currentSelected = (this.data.planAnchors && this.data.planAnchors.selectedCardIds) || [];
+        const selectedCardIds = remoteWeekly.selectedCardIds.length ? remoteWeekly.selectedCardIds : currentSelected;
+        const localSlotState = readLocalAnchors(authUser.id);
+        const { anchors, migratedFromLegacy } = migrateAndMergeAnchors(
+          remoteState.if_then_anchors,
+          remoteWeekly.anchors.length ? remoteWeekly.anchors : localSlotState.anchors,
+          loadIfThenAnchors(),
+        );
+        replaceIfThenAnchors(anchors);
+        const nextWeekly = {
+          selectedCardIds,
+          anchors: [],
+          updatedAt: remoteWeekly.updatedAt || "",
+        };
+        writeLocalAnchors(authUser.id, nextWeekly);
+
+        const nextMastery = remoteState.workshop_mastery && typeof remoteState.workshop_mastery === "object"
+          ? replaceWorkshopMastery(remoteState.workshop_mastery)
+          : loadWorkshopMastery();
+        const capView = buildCapabilityWorkshops(this.data.activeCapability, nextMastery);
+
         let bedtimeClosures = this.data.bedtimeClosures;
         if (Array.isArray(remoteState.bedtime_closures) && remoteState.bedtime_closures.length) {
           const mergedClosures = replaceBedtimeClosures([...loadBedtimeClosures(), ...remoteState.bedtime_closures]);
           bedtimeClosures = formatRecentBedtimeClosures(mergedClosures, 3);
         }
+
+        const slotViews = this.refreshSlotViews({ selectedCardIds });
         this.setData({
-          planAnchors: parsed,
-          weekSlots: buildSlotViews(parsed.selectedCardIds, this._cardTitleMap),
+          planAnchors: nextWeekly,
+          ifThenAnchors: anchors,
+          workshopMastery: nextMastery,
+          activeCapability: capView.capability.key,
+          activeCapabilityTitle: capView.capability.title,
+          capabilityWorkshops: capView.workshops,
+          ...slotViews,
           anchorsSyncLabel: "网页与小程序互通",
           bedtimeClosures,
         });
+
+        if (migratedFromLegacy && typeof api.savePerfectionismState === "function") {
+          patchPerfectionismCloudFields(api, { if_then_anchors: anchors }, ["if_then_anchors"])
+            .then((saved) => {
+              if (!this._disposed && isCurrentAuthSession(session) && saved && saved.state) {
+                this._cloudState = saved.state;
+                this._cloudVersion = Number(saved.version) || this._cloudVersion;
+              }
+            })
+            .catch(() => {});
+        }
       })
       .catch(() => {
         if (this._disposed || reqId !== this._anchorsReqId || !isCurrentAuthSession(session)) return;
@@ -451,23 +636,48 @@ Page({
       });
   },
 
-  async persistWeeklyPlanAnchors(nextAnchors) {
+  loadTriggerSuggestions() {
+    if (this._disposed || typeof api.getLatestDeepReport !== "function") return;
+    if (safetyState.isCommerceSuppressed()) return;
     const authUser = getAuthUser();
-    const normalized = {
-      weekStep: normalizeWeekStep(nextAnchors.weekStep),
-      selectedCardIds: [...new Set((nextAnchors.selectedCardIds || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 3),
-      anchors: (nextAnchors.anchors || []).slice(0, 6).map((item) => ({
-        id: item.id,
-        situation: String(item.situation || "").trim().slice(0, 80),
-        action: String(item.action || "").trim().slice(0, 80),
-        ...(item.cardId ? { cardId: String(item.cardId).trim() } : {}),
-      })),
-      updatedAt: new Date().toISOString(),
-    };
-    if (authUser && authUser.id) writeLocalAnchors(authUser.id, normalized);
+    if (!authUser || !authUser.id) return;
+    const session = captureAuthSession();
+    const reqId = this._deepReportReqId = (this._deepReportReqId || 0) + 1;
+    const childStageId = loadChildStage();
+    const stageProfile = getChildStageProfile(childStageId);
+    api.getLatestDeepReport()
+      .then((report) => {
+        if (this._disposed || reqId !== this._deepReportReqId || !isCurrentAuthSession(session)) return;
+        this.setData({
+          triggerSuggestions: extractTriggerChipsFromDeepReport(report, childStageId, stageProfile),
+        });
+      })
+      .catch(() => {
+        if (this._disposed || reqId !== this._deepReportReqId || !isCurrentAuthSession(session)) return;
+        this.setData({
+          triggerSuggestions: extractTriggerChipsFromDeepReport(null, childStageId, stageProfile),
+        });
+      });
+  },
+
+  async ensureCloudHydrated() {
+    if (this._cloudState || typeof api.getPerfectionismState !== "function") return;
+    const pulled = await pullPerfectionismCloudState(api).catch(() => null);
+    if (pulled && pulled.state && typeof pulled.state === "object") {
+      this._cloudState = pulled.state;
+      this._cloudVersion = Number(pulled.version) || 0;
+    }
+  },
+
+  async persistIfThenAnchors(nextAnchors) {
+    const authUser = getAuthUser();
+    const normalized = (Array.isArray(nextAnchors) ? nextAnchors : [])
+      .map((item, idx) => normalizeAnchorItem(item, `anc-${idx}`))
+      .filter(Boolean)
+      .slice(0, 50);
+    replaceIfThenAnchors(normalized);
     this.setData({
-      planAnchors: normalized,
-      weekSlots: buildSlotViews(normalized.selectedCardIds, this._cardTitleMap),
+      ifThenAnchors: normalized,
       anchorsSyncLabel: "正在同步...",
     });
     if (!authUser || !authUser.id || typeof api.savePerfectionismState !== "function") {
@@ -475,49 +685,189 @@ Page({
       return;
     }
     const session = captureAuthSession();
-    const commitOnce = async (baseState, version) => {
-      const nextState = { ...(baseState || {}), weekly_plan_anchors: normalized };
-      const saved = await api.savePerfectionismState(nextState, version);
-      this._cloudState = (saved && saved.state) || nextState;
-      this._cloudVersion = Number(saved && saved.version) || (version + 1);
-    };
     try {
-      if (!this._cloudState && typeof api.getPerfectionismState === "function") {
-        const latest = await api.getPerfectionismState().catch(() => null);
-        if (latest && latest.state) {
-          this._cloudState = latest.state;
-          this._cloudVersion = Number(latest.version) || 0;
-        }
-      }
-      await commitOnce(this._cloudState || {}, this._cloudVersion || 0);
-      if (!this._disposed && isCurrentAuthSession(session)) {
+      await this.ensureCloudHydrated();
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      const result = await patchPerfectionismCloudFields(
+        api,
+        { if_then_anchors: normalized },
+        ["if_then_anchors"],
+      );
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      if (result && result.synced) {
+        this._cloudState = result.state || this._cloudState;
+        this._cloudVersion = Number(result.version) || this._cloudVersion;
         this.setData({ anchorsSyncLabel: "已同步" });
+      } else {
+        this.setData({ anchorsSyncLabel: "已存本机，联网后同步" });
       }
     } catch (error) {
-      if (error && (error.code === "version_conflict" || error.status === 409) && typeof api.getPerfectionismState === "function") {
-        try {
-          const refreshed = await api.getPerfectionismState();
-          await commitOnce((refreshed && refreshed.state) || {}, Number(refreshed && refreshed.version) || 0);
-          if (!this._disposed && isCurrentAuthSession(session)) {
-            this.setData({ anchorsSyncLabel: "已同步" });
-          }
-          return;
-        } catch (retryErr) {}
-      }
       if (!this._disposed && isCurrentAuthSession(session)) {
         this.setData({ anchorsSyncLabel: "已存本机，联网后同步" });
       }
     }
   },
 
-  selectWeekStep(event) {
-    const step = normalizeWeekStep(event.currentTarget.dataset.step);
-    if (step === this.data.planAnchors.weekStep) return;
-    vibrateLight();
-    this.persistWeeklyPlanAnchors({
-      ...this.data.planAnchors,
-      weekStep: step,
+  async persistSelectedCardIds(nextSelectedCardIds) {
+    const authUser = getAuthUser();
+    const selectedCardIds = [...new Set((nextSelectedCardIds || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 3);
+    const existingWeekly = (this._cloudState && this._cloudState.weekly_plan_anchors && typeof this._cloudState.weekly_plan_anchors === "object" && !Array.isArray(this._cloudState.weekly_plan_anchors))
+      ? this._cloudState.weekly_plan_anchors
+      : {};
+    const nextWeekly = {
+      ...existingWeekly,
+      selectedCardIds,
+      anchors: [],
+      updatedAt: new Date().toISOString(),
+    };
+    if (authUser && authUser.id) writeLocalAnchors(authUser.id, nextWeekly);
+    const slotViews = this.refreshSlotViews({ selectedCardIds });
+    this.setData({
+      planAnchors: nextWeekly,
+      ...slotViews,
+      anchorsSyncLabel: "正在同步...",
     });
+    if (!authUser || !authUser.id || typeof api.savePerfectionismState !== "function") {
+      this.setData({ anchorsSyncLabel: "本机已保存" });
+      return;
+    }
+    const session = captureAuthSession();
+    try {
+      await this.ensureCloudHydrated();
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      const result = await patchPerfectionismCloudFields(
+        api,
+        { weekly_plan_anchors: nextWeekly },
+        [],
+      );
+      if (this._disposed || !isCurrentAuthSession(session)) return;
+      if (result && result.synced) {
+        this._cloudState = result.state || this._cloudState;
+        this._cloudVersion = Number(result.version) || this._cloudVersion;
+        this.setData({ anchorsSyncLabel: "已同步" });
+      } else {
+        this.setData({ anchorsSyncLabel: "已存本机，联网后同步" });
+      }
+    } catch (error) {
+      if (!this._disposed && isCurrentAuthSession(session)) {
+        this.setData({ anchorsSyncLabel: "已存本机，联网后同步" });
+      }
+    }
+  },
+
+  selectFocusCapability(event) {
+    const rawKey = (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.capability) || "";
+    const nextCap = normalizeCapabilityKey(rawKey);
+    vibrateLight();
+    const capView = buildCapabilityWorkshops(nextCap, this.data.workshopMastery);
+    const nextAssignment = { ...this.data.assignment, focus_capability: nextCap };
+    const slotViews = this.refreshSlotViews({ activeCapability: nextCap });
+    this.setData({
+      activeCapability: capView.capability.key,
+      activeCapabilityTitle: capView.capability.title,
+      capabilityWorkshops: capView.workshops,
+      ...assignmentView(nextAssignment),
+      ...slotViews,
+    });
+    this.saveQuickAssignment(
+      { focus_capability: nextCap },
+      `已切到「${capView.capability.title}」`,
+    );
+  },
+
+  selectQuickCadence(event) {
+    const nextCadence = String(
+      (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.cadence) || "",
+    ).trim();
+    if (!VALID_CADENCES.has(nextCadence)) return;
+    vibrateLight();
+    const cadenceOpt = CADENCE_OPTIONS.find((item) => item.value === nextCadence);
+    const nextAssignment = {
+      ...this.data.assignment,
+      cadence: nextCadence,
+      cadence_label: cadenceOpt ? cadenceOpt.shortLabel : nextCadence,
+    };
+    this.setData(assignmentView(nextAssignment));
+    this.saveQuickAssignment(
+      { cadence: nextCadence },
+      `已切到「${cadenceOpt ? cadenceOpt.shortLabel : nextCadence}」节奏`,
+    );
+  },
+
+  saveQuickAssignment(patch, successToast) {
+    if (this._disposed || typeof api.saveTrainingPlanAssignment !== "function") return;
+    if (!getAuthUser() || !isLoggedIn()) return;
+    const session = captureAuthSession();
+    const reqId = this._quickSaveReqId = (this._quickSaveReqId || 0) + 1;
+    const payload = buildValidAssignmentPayload(this.data.assignment, patch);
+    this.setData({ savingQuickAssignment: true });
+    api.saveTrainingPlanAssignment(payload)
+      .then((saved) => {
+        if (this._disposed || reqId !== this._quickSaveReqId || !isCurrentAuthSession(session)) return;
+        if (saved && saved.risk_level === "high") {
+          this.setData({ savingQuickAssignment: false });
+          this.handleHighRiskResponse(saved);
+          return;
+        }
+        const nextCap = saved && saved.focus_capability
+          ? normalizeCapabilityKey(saved.focus_capability)
+          : this.data.activeCapability;
+        const capView = buildCapabilityWorkshops(nextCap, this.data.workshopMastery);
+        const slotViews = this.refreshSlotViews({ activeCapability: nextCap });
+        this.setData({
+          ...assignmentView(saved || payload),
+          activeCapability: capView.capability.key,
+          activeCapabilityTitle: capView.capability.title,
+          capabilityWorkshops: capView.workshops,
+          ...slotViews,
+          savingQuickAssignment: false,
+        });
+        if (successToast && typeof wx !== "undefined" && typeof wx.showToast === "function") {
+          wx.showToast({ title: successToast, icon: "none" });
+        }
+      })
+      .catch((error) => {
+        if (this._disposed || reqId !== this._quickSaveReqId || !isCurrentAuthSession(session)) return;
+        this.setData({ savingQuickAssignment: false });
+        if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+          wx.showToast({ title: (error && error.message) || "保存失败，请稍后再试", icon: "none" });
+        }
+      });
+  },
+
+  handleHighRiskResponse(payload) {
+    safetyState.applyRiskAssessment({
+      risk_tier: "high",
+      risk_level: "high",
+      safe_response: payload && payload.safe_response,
+    });
+    this.setData({
+      commerceSuppressed: true,
+      commerceAvailable: false,
+      paywallShow: false,
+    });
+    if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+      wx.showToast({ title: "已为你优先打开安全支持指引", icon: "none" });
+    }
+    navigateCrisis();
+  },
+
+  openWorkshop(event) {
+    const url = String(
+      (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.url) || "",
+    ).trim();
+    if (!url) return;
+    vibrateLight();
+    navigateSafe(url);
+  },
+
+  openPatternMap() {
+    vibrateLight();
+    navigateSafe("/pages/weekly-report/index?tab=pattern");
+  },
+
+  openEmergencyGuide() {
+    navigateCrisis();
   },
 
   toggleSlotPicker() {
@@ -535,15 +885,12 @@ Page({
       current.splice(idx, 1);
     } else {
       if (current.length >= 3) {
-        wx.showToast({ title: "本周最多放 3 张卡，轻装更容易坚持", icon: "none" });
+        wx.showToast({ title: "手边最多放 3 张顺手卡，轻装更容易用上", icon: "none" });
         return;
       }
       current.push(cardId);
     }
-    this.persistWeeklyPlanAnchors({
-      ...this.data.planAnchors,
-      selectedCardIds: current,
-    });
+    this.persistSelectedCardIds(current);
   },
 
   onSlotTap(event) {
@@ -557,47 +904,172 @@ Page({
 
   toggleAnchorForm() {
     vibrateLight();
-    this.setData({ anchorFormOpen: !this.data.anchorFormOpen });
+    const nextOpen = !this.data.anchorFormOpen;
+    this.setData({
+      anchorFormOpen: nextOpen,
+      ...(nextOpen ? {} : {
+        editingAnchorId: "",
+        anchorTriggerInput: "",
+        anchorActionInput: "",
+        anchorPlanBInput: "",
+      }),
+    });
   },
 
-  onAnchorSituationInput(event) {
-    this.setData({ anchorSituationInput: event.detail.value });
+  cancelAnchorForm() {
+    vibrateLight();
+    this.setData({
+      anchorFormOpen: false,
+      editingAnchorId: "",
+      anchorTriggerInput: "",
+      anchorActionInput: "",
+      anchorPlanBInput: "",
+    });
+  },
+
+  onAnchorTriggerInput(event) {
+    this.setData({ anchorTriggerInput: event.detail.value });
   },
 
   onAnchorActionInput(event) {
     this.setData({ anchorActionInput: event.detail.value });
   },
 
-  addIfThenAnchor() {
-    const situation = String(this.data.anchorSituationInput || "").trim().slice(0, 80);
-    const action = String(this.data.anchorActionInput || "").trim().slice(0, 80);
-    if (!situation || !action) {
+  onAnchorPlanBInput(event) {
+    this.setData({ anchorPlanBInput: event.detail.value });
+  },
+
+  pickTriggerChip(event) {
+    const text = String((event.currentTarget.dataset && event.currentTarget.dataset.text) || "").trim();
+    if (!text) return;
+    vibrateLight();
+    this.setData({ anchorTriggerInput: text });
+  },
+
+  pickActionChip(event) {
+    const text = String((event.currentTarget.dataset && event.currentTarget.dataset.text) || "").trim();
+    if (!text) return;
+    vibrateLight();
+    this.setData({ anchorActionInput: text });
+  },
+
+  pickPlanBChip(event) {
+    const text = String((event.currentTarget.dataset && event.currentTarget.dataset.text) || "").trim();
+    if (!text) return;
+    vibrateLight();
+    this.setData({ anchorPlanBInput: text });
+  },
+
+  editIfThenAnchor(event) {
+    const id = String((event.currentTarget.dataset && event.currentTarget.dataset.id) || "");
+    if (!id) return;
+    const found = (this.data.ifThenAnchors || []).find((item) => item && item.id === id);
+    if (!found) return;
+    vibrateLight();
+    this.setData({
+      anchorFormOpen: true,
+      editingAnchorId: found.id,
+      anchorTriggerInput: found.trigger || "",
+      anchorActionInput: found.action || "",
+      anchorPlanBInput: found.plan_b || "",
+    });
+  },
+
+  saveIfThenAnchor() {
+    const trigger = String(this.data.anchorTriggerInput || "").trim().slice(0, 120);
+    const action = String(this.data.anchorActionInput || "").trim().slice(0, 140);
+    const planB = String(this.data.anchorPlanBInput || "").trim().slice(0, 120);
+    if (!trigger || !action) {
       wx.showToast({ title: "请填写触发情境和准备先做的微动作", icon: "none" });
       return;
     }
+
+    const risk = evaluateOfflineRisk(
+      { text: [trigger, action, planB].filter(Boolean) },
+      { state: safetyState.getEngineState() },
+    );
+    if (risk && risk.risk_tier === "high") {
+      safetyState.applyRiskAssessment(risk);
+      this.setData({
+        commerceSuppressed: true,
+        commerceAvailable: false,
+        paywallShow: false,
+      });
+      wx.showToast({ title: "已为你优先打开安全支持指引", icon: "none" });
+      navigateCrisis();
+      return;
+    }
+    if (risk && (risk.needs_confirmation || risk.risk_tier === "medium")) {
+      safetyState.applyRiskAssessment(risk);
+      this.setData({
+        commerceSuppressed: true,
+        commerceAvailable: false,
+        paywallShow: false,
+        safetyNotice: {
+          title: "先照顾好此刻的自己",
+          text: "如果你正觉得扛不住或很煎熬，可以随时拨打全国统一心理援助热线 12356，或查看安全支持指引。",
+        },
+      });
+    }
+
     vibrateLight();
-    const nextAnchor = {
-      id: `ifthen-${Date.now()}`,
-      situation,
-      action,
-    };
-    const nextList = [nextAnchor, ...(this.data.planAnchors.anchors || [])].slice(0, 6);
-    this.setData({ anchorSituationInput: "", anchorActionInput: "", anchorFormOpen: false });
-    this.persistWeeklyPlanAnchors({
-      ...this.data.planAnchors,
-      anchors: nextList,
+    const editingId = String(this.data.editingAnchorId || "").trim();
+    const existingList = Array.isArray(this.data.ifThenAnchors) ? this.data.ifThenAnchors : [];
+    let nextList;
+    if (editingId) {
+      nextList = existingList.map((item) => {
+        if (!item || item.id !== editingId) return item;
+        return normalizeAnchorItem({
+          ...item,
+          trigger,
+          action,
+          plan_b: planB,
+          savedAt: formatMonthDayLabel(new Date()),
+        }, editingId);
+      }).filter(Boolean);
+    } else {
+      const created = normalizeAnchorItem({
+        id: `anc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        trigger,
+        action,
+        plan_b: planB,
+        cadence: this.data.assignment.cadence || "",
+        review_status: "",
+        source: "workbench",
+        savedAt: formatMonthDayLabel(new Date()),
+      });
+      nextList = created ? [created, ...existingList].slice(0, 50) : existingList;
+    }
+
+    this.setData({
+      anchorTriggerInput: "",
+      anchorActionInput: "",
+      anchorPlanBInput: "",
+      editingAnchorId: "",
+      anchorFormOpen: false,
     });
+    this.persistIfThenAnchors(nextList);
+  },
+
+  setAnchorReviewStatus(event) {
+    const id = String((event.currentTarget.dataset && event.currentTarget.dataset.id) || "");
+    const status = String((event.currentTarget.dataset && event.currentTarget.dataset.status) || "");
+    if (!id || !status) return;
+    vibrateLight();
+    const nextList = (this.data.ifThenAnchors || []).map((item) => {
+      if (!item || item.id !== id) return item;
+      const nextStatus = item.review_status === status ? "" : status;
+      return { ...item, review_status: nextStatus };
+    });
+    this.persistIfThenAnchors(nextList);
   },
 
   removeIfThenAnchor(event) {
     const id = String((event.currentTarget.dataset && event.currentTarget.dataset.id) || "");
     if (!id) return;
     vibrateLight();
-    const nextList = (this.data.planAnchors.anchors || []).filter((item) => item.id !== id);
-    this.persistWeeklyPlanAnchors({
-      ...this.data.planAnchors,
-      anchors: nextList,
-    });
+    const nextList = (this.data.ifThenAnchors || []).filter((item) => item && item.id !== id);
+    this.persistIfThenAnchors(nextList);
   },
 
   toggleRhythmSettings() {
@@ -721,13 +1193,13 @@ Page({
 
   onPlanPurchased() {
     this.setData({ hasFourWeekEntitlement: true, paywallShow: false });
-    wx.showToast({ title: "已解锁 4 周方案", icon: "success" });
+    wx.showToast({ title: "已解锁进阶练习方案", icon: "success" });
     this.loadCommerceState();
     this.loadPlan();
   },
 
   loadNotificationConfig() {
-    if (this._disposed) return;
+    if (this._disposed || typeof api.getNotificationConfig !== "function") return;
     const session = captureAuthSession();
     const reqId = this._notifReqId = (this._notifReqId || 0) + 1;
     api
@@ -735,8 +1207,9 @@ Page({
       .then((notification) => {
         if (this._disposed || reqId !== this._notifReqId || !isCurrentAuthSession(session)) return;
         const next = {
+          send_enabled: false,
           ...notification,
-          preference: notification.preference || { consent_status: "unknown" },
+          preference: (notification && notification.preference) || { consent_status: "unknown" },
         };
         this.setData({ notification: next, reminder: reminderView(next) });
       })
@@ -747,16 +1220,17 @@ Page({
   },
 
   loadPlan() {
-    if (this._disposed) return;
+    if (this._disposed || typeof api.getTrainingPlan !== "function") return;
     const session = captureAuthSession();
     const reqId = this._planReqId = (this._planReqId || 0) + 1;
     this.setData({ loading: true, errorMessage: "" });
     Promise.all([
       api.getTrainingPlan(),
-      api.listCheckins().catch(() => null),
+      typeof api.listCheckins === "function" ? api.listCheckins().catch(() => null) : Promise.resolve(null),
     ])
       .then(([plan, checkinsRes]) => {
         if (this._disposed || reqId !== this._planReqId || !isCurrentAuthSession(session)) return;
+        const safePlan = plan && typeof plan === "object" ? plan : { has_assessment: false, plan_items: [] };
         const cardCountMap = {};
         const checkinRows = Array.isArray(checkinsRes && checkinsRes.items)
           ? checkinsRes.items
@@ -769,11 +1243,18 @@ Page({
             cardCountMap[cid] = (cardCountMap[cid] || 0) + 1;
           }
         });
-        const catalogMap = {};
-        DEFAULT_SLOT_CATALOG.forEach((item) => { catalogMap[item.id] = item; });
-        const rawItems = plan.assignment
-          ? (plan.assignment.is_due_today ? plan.today_plan_items || [] : plan.plan_items || [])
-          : (plan.plan_items || []);
+        const effectiveCards = Array.isArray(checkinsRes && checkinsRes.effective_cards)
+          ? checkinsRes.effective_cards
+          : [];
+        effectiveCards.forEach((entry) => {
+          if (entry && entry.card_id && entry.card_title) {
+            this._cardTitleMap[String(entry.card_id)] = entry.card_title;
+          }
+        });
+
+        const rawItems = safePlan.assignment
+          ? (safePlan.assignment.is_due_today ? safePlan.today_plan_items || [] : safePlan.plan_items || [])
+          : (safePlan.plan_items || []);
         const planItems = rawItems.map((item) => ({
           ...item,
           sourceLabel: item.source_type === "profile_cluster" ? "画像推荐" : "测一测推荐",
@@ -782,7 +1263,6 @@ Page({
             const cid = String(card.id || "");
             if (cid && card.title) {
               this._cardTitleMap[cid] = card.title;
-              catalogMap[cid] = { id: cid, title: card.title };
             }
             const doneCount = cardCountMap[cid] || 0;
             return {
@@ -794,15 +1274,32 @@ Page({
             };
           }),
         }));
-        const assignment = plan.assignment || this.data.assignment;
-        const slotCatalog = Object.values(catalogMap).slice(0, 10);
+
+        const assignment = safePlan.assignment || this.data.assignment;
+        const activeCapKey = assignment && assignment.focus_capability
+          ? normalizeCapabilityKey(assignment.focus_capability)
+          : this.data.activeCapability;
+        const capView = buildCapabilityWorkshops(activeCapKey, this.data.workshopMastery);
+        const slotViews = this.refreshSlotViews({
+          effectiveCards,
+          activeCapability: capView.capability.key,
+          planItems,
+        });
         const firstCard = planItems[0] && planItems[0].cards && planItems[0].cards[0];
+        const nextActionUrl = normalizeLegacyMiniProgramUrl(
+          safePlan.next_action && safePlan.next_action.url,
+        );
+
         this.setData({
           loading: false,
-          plan,
+          plan: safePlan,
+          nextActionUrl,
           cardCountMap,
-          slotCatalog,
-          weekSlots: buildSlotViews(this.data.planAnchors.selectedCardIds, this._cardTitleMap),
+          effectiveCards,
+          activeCapability: capView.capability.key,
+          activeCapabilityTitle: capView.capability.title,
+          capabilityWorkshops: capView.workshops,
+          ...slotViews,
           ...(firstCard
             ? {
                 nextRecommendedCard: {
@@ -814,16 +1311,16 @@ Page({
             : {}),
           ...assignmentView(assignment),
           planItems,
-          boundaryNotice: plan.boundary_notice || this.data.boundaryNotice,
+          boundaryNotice: safePlan.boundary_notice || this.data.boundaryNotice,
         });
       })
       .catch((error) => {
         if (this._disposed || reqId !== this._planReqId || !isCurrentAuthSession(session)) return;
         this.setData({
           loading: false,
-          errorMessage: error.message || "训练方案暂时没能读取，请检查网络后再试一次。",
+          errorMessage: (error && error.message) || "训练方案暂时没能读取，请检查网络后再试一次。",
         });
-        wx.showToast({ title: error.message || "读取失败", icon: "none" });
+        wx.showToast({ title: (error && error.message) || "读取失败", icon: "none" });
       });
   },
 
@@ -846,13 +1343,36 @@ Page({
 
   saveAssignment() {
     if (this.data.savingAssignment || this._disposed) return;
+    const goalText = String((this.data.assignment && this.data.assignment.goal_text) || "").trim();
+    if (goalText) {
+      const risk = evaluateOfflineRisk({ text: goalText }, { state: safetyState.getEngineState() });
+      if (risk && risk.risk_tier === "high") {
+        safetyState.applyRiskAssessment(risk);
+        this.setData({ commerceSuppressed: true, commerceAvailable: false, paywallShow: false });
+        wx.showToast({ title: "已为你优先打开安全支持指引", icon: "none" });
+        navigateCrisis();
+        return;
+      }
+      if (risk && (risk.needs_confirmation || risk.risk_tier === "medium")) {
+        safetyState.applyRiskAssessment(risk);
+      }
+    }
+
     const session = captureAuthSession();
     const reqId = this._saveReqId = (this._saveReqId || 0) + 1;
+    const payload = buildValidAssignmentPayload(this.data.assignment, {
+      focus_capability: this.data.assignment.focus_capability || this.data.activeCapability,
+    });
     this.setData({ savingAssignment: true });
     api
-      .saveTrainingPlanAssignment(this.data.assignment)
+      .saveTrainingPlanAssignment(payload)
       .then((assignment) => {
         if (this._disposed || reqId !== this._saveReqId || !isCurrentAuthSession(session)) return;
+        if (assignment && assignment.risk_level === "high") {
+          this.setData({ savingAssignment: false });
+          this.handleHighRiskResponse(assignment);
+          return;
+        }
         vibrateLight();
         this.setData({ ...assignmentView(assignment), savingAssignment: false, rhythmSettingsOpen: false });
         wx.showToast({ title: "练习节奏已保存", icon: "success" });
@@ -862,7 +1382,7 @@ Page({
       .catch((error) => {
         if (this._disposed || reqId !== this._saveReqId || !isCurrentAuthSession(session)) return;
         this.setData({ savingAssignment: false });
-        wx.showToast({ title: error.message || "保存失败", icon: "none" });
+        wx.showToast({ title: (error && error.message) || "保存失败", icon: "none" });
       });
   },
 
@@ -887,20 +1407,22 @@ Page({
           .then(({ preference }) => {
             if (this._disposed || reqId !== this._reminderReqId || !isCurrentAuthSession(session)) return;
             if (decision === "accept") vibrateLight();
+            const nextNotification = { ...this.data.notification, preference };
             this.setData({
               "notification.preference": preference,
-              reminder: reminderView({ ...this.data.notification, preference }),
+              reminder: reminderView(nextNotification),
               requestingReminder: false,
             });
+            const acceptTitle = nextNotification.send_enabled ? "已预约一次微信提醒" : "已记录提醒偏好";
             wx.showToast({
-              title: decision === "accept" ? "已预约一次微信提醒" : "未开启提醒",
+              title: decision === "accept" ? acceptTitle : "未开启提醒",
               icon: "none",
             });
           })
           .catch((error) => {
             if (this._disposed || reqId !== this._reminderReqId || !isCurrentAuthSession(session)) return;
             this.setData({ requestingReminder: false });
-            wx.showToast({ title: error.message || "授权状态保存失败", icon: "none" });
+            wx.showToast({ title: (error && error.message) || "授权状态保存失败", icon: "none" });
           });
       },
       fail: () => {
@@ -926,6 +1448,13 @@ Page({
 
   openAssessment() {
     navigateSafe("/pages/assessment/index");
+  },
+
+  openNextAction() {
+    const url = this.data.nextActionUrl
+      || normalizeLegacyMiniProgramUrl(this.data.plan && this.data.plan.next_action && this.data.plan.next_action.url);
+    if (!url) return;
+    navigateSafe(url);
   },
 
   openGoalSetting() {

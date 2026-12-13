@@ -1,8 +1,22 @@
+// Author: Antigravity | Date: 2026-12-13 | Tool created by Antigravity
 const { createSafeHomeApi } = require("../../../../services/api");
-const { isLoggedIn } = require("../../../../utils/authGuard");
+const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/serviceConsent");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+const safetyState = require("../../../../utils/safetyState");
+const { evaluateOfflineRisk } = require("../../../../utils/generatedRiskRules");
+const {
+  pullPerfectionismCloudState,
+  patchPerfectionismCloudFields,
+  loadIfThenAnchors,
+  replaceIfThenAnchors,
+} = require("../../../../utils/perfectionismFlow");
+const {
+  parseGoalToAnchor,
+  normalizeAnchorItem,
+  migrateAndMergeAnchors,
+} = require("../../utils/capabilityWorkbench");
 
 const api = createSafeHomeApi();
 
@@ -12,6 +26,41 @@ function vibrateLight() {
       wx.vibrateShort({ type: "light" });
     }
   } catch (error) {}
+}
+
+function navigateSafe(url) {
+  if (!url || typeof wx === "undefined" || typeof wx.navigateTo !== "function") return;
+  wx.navigateTo({
+    url,
+    fail: () => {
+      if (typeof wx.showToast === "function") {
+        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
+      }
+    },
+  });
+}
+
+function navigateCrisis() {
+  if (typeof wx === "undefined") return;
+  if (typeof wx.navigateTo === "function") {
+    wx.navigateTo({
+      url: "/pages/emergency-guide/index",
+      fail: () => {
+        if (typeof wx.redirectTo === "function") {
+          wx.redirectTo({ url: "/pages/emergency-guide/index" });
+        }
+      },
+    });
+    return;
+  }
+  if (typeof wx.redirectTo === "function") {
+    wx.redirectTo({ url: "/pages/emergency-guide/index" });
+  }
+}
+
+function formatMonthDayLabel(date) {
+  const d = date instanceof Date ? date : new Date();
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
 }
 
 const sceneOptions = ["作业拖延", "考试成绩", "睡前冲突", "手机使用", "亲子沟通"];
@@ -58,6 +107,14 @@ Page({
     saveStatus: "尚未填写",
     draftRestored: false,
     slowSubmitting: false,
+    showSavedHandoff: false,
+    savedGoalId: "",
+    savedGoalScene: "",
+    anchorPreview: { trigger: "", action: "" },
+    anchorPlanBInput: "",
+    savingAnchor: false,
+    anchorSaved: false,
+    anchorSaveError: "",
   },
 
   onLoad(options = {}) {
@@ -70,6 +127,7 @@ Page({
     }
     return beginServiceEntry(this, api, "goal", options, "/subpackages/tools/pages/goal-setting/index");
   },
+
   onShow() {
     this.syncUiTheme();
     if (!isLoggedIn()) {
@@ -81,6 +139,7 @@ Page({
       this.onLoad(this._entryOptions || {});
     }
   },
+
   syncUiTheme() {
     const uiThemeClass = getUiThemeClass();
     const isMinimalTheme = getUiTheme() === THEME_MINIMAL;
@@ -88,6 +147,7 @@ Page({
       this.setData({ uiThemeClass, isMinimalTheme });
     }
   },
+
   loadAfterConsent() {
     this.draftController = createResilientForm({
       storageKey: "safehome:resilientDraft:goal",
@@ -113,6 +173,7 @@ Page({
   },
 
   onHide() { if (this.draftController && !this.data.submitting) this.setData(this.draftController.flush(this.data)); },
+
   onUnload() {
     this._consentDisposed = true;
     if (this.slowTimer) {
@@ -194,6 +255,84 @@ Page({
     this.setData(patch, () => this.scheduleDraftSave());
   },
 
+  onAnchorPlanBInput(event) {
+    this.setData({ anchorPlanBInput: event.detail.value, anchorSaveError: "" });
+  },
+
+  openDiaryWithGoal() {
+    const goalId = String(this.data.savedGoalId || "").trim();
+    if (!goalId) return;
+    vibrateLight();
+    navigateSafe(`/pages/diary-form/index?goal_id=${encodeURIComponent(goalId)}`);
+  },
+
+  openWorkbench() {
+    vibrateLight();
+    navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=rhythm");
+  },
+
+  async saveGoalAsAnchor() {
+    if (this.data.savingAnchor || this.data.anchorSaved || this._consentDisposed) return;
+    const preview = this.data.anchorPreview || {};
+    const trigger = String(preview.trigger || "").trim();
+    const action = String(preview.action || "").trim();
+    const planB = String(this.data.anchorPlanBInput || "").trim().slice(0, 120);
+    if (!trigger && !action) return;
+
+    const risk = evaluateOfflineRisk(
+      { text: [trigger, action, planB].filter(Boolean) },
+      { state: safetyState.getEngineState() },
+    );
+    if (risk && risk.risk_tier === "high") {
+      safetyState.applyRiskAssessment(risk);
+      if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+        wx.showToast({ title: "已为你优先打开安全支持指引", icon: "none" });
+      }
+      navigateCrisis();
+      return;
+    }
+    if (risk && (risk.needs_confirmation || risk.risk_tier === "medium")) {
+      safetyState.applyRiskAssessment(risk);
+    }
+
+    const session = captureAuthSession();
+    this.setData({ savingAnchor: true, anchorSaveError: "" });
+    try {
+      const newAnchor = normalizeAnchorItem({
+        id: `goal-anc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        trigger,
+        action,
+        plan_b: planB,
+        source: "goal_setting",
+        savedAt: formatMonthDayLabel(new Date()),
+      });
+      const pulled = await pullPerfectionismCloudState(api).catch(() => null);
+      if (this._consentDisposed || !isCurrentAuthSession(session)) return;
+      const cloudAnchors = pulled && pulled.state && Array.isArray(pulled.state.if_then_anchors)
+        ? pulled.state.if_then_anchors
+        : [];
+      const { anchors: nextList } = migrateAndMergeAnchors(
+        [newAnchor, ...cloudAnchors],
+        null,
+        loadIfThenAnchors(),
+      );
+      replaceIfThenAnchors(nextList);
+      await patchPerfectionismCloudFields(api, { if_then_anchors: nextList }, []);
+      if (this._consentDisposed || !isCurrentAuthSession(session)) return;
+      vibrateLight();
+      this.setData({ savingAnchor: false, anchorSaved: true, anchorSaveError: "" });
+      if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+        wx.showToast({ title: "已存入情境锚点库", icon: "success" });
+      }
+    } catch (error) {
+      if (this._consentDisposed || !isCurrentAuthSession(session)) return;
+      this.setData({
+        savingAnchor: false,
+        anchorSaveError: (error && error.message) || "锚点暂时没能同步，已保存在本机。",
+      });
+    }
+  },
+
   async submitGoal() {
     const scene = (this.data.customScene.trim() || this.data.selectedScene).trim();
     const smartGoal = this.data.smartGoal.trim();
@@ -209,6 +348,21 @@ Page({
     }
 
     if (this.data.submitting || this._consentDisposed) return;
+
+    const offlineRisk = evaluateOfflineRisk(
+      { text: [scene, smartGoal] },
+      { state: safetyState.getEngineState() },
+    );
+    if (offlineRisk && offlineRisk.risk_tier === "high") {
+      safetyState.applyRiskAssessment(offlineRisk);
+      if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+        wx.showToast({ title: "已为你优先打开安全支持指引", icon: "none" });
+      }
+      navigateCrisis();
+      return;
+    }
+
+    const session = captureAuthSession();
     if (this.draftController) this.setData(this.draftController.flush(this.data));
     this.setData({ submitting: true, slowSubmitting: false, errorMessage: "" });
     if (this.slowTimer) clearTimeout(this.slowTimer);
@@ -227,27 +381,53 @@ Page({
       });
 
       if (this.draftController) this.draftController.clear();
-      if (this._consentDisposed) return;
+      if (this._consentDisposed || !isCurrentAuthSession(session)) return;
 
-      wx.showToast({
-        title: "目标已保存",
-        icon: "success",
-      });
+      if (goal && goal.risk_level === "high") {
+        safetyState.applyRiskAssessment({
+          risk_tier: "high",
+          risk_level: "high",
+          safe_response: goal.safe_response,
+        });
+        if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+          wx.showToast({ title: "已为你优先打开安全支持指引", icon: "none" });
+        }
+        navigateCrisis();
+        return;
+      }
 
-      if (goal && goal.id) {
-        wx.navigateTo({
-          url: `/pages/diary-form/index?goal_id=${encodeURIComponent(goal.id)}`,
-          fail: () => {
-            if (typeof wx.showToast === "function") {
-              wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
-            }
-          },
+      if (offlineRisk && (offlineRisk.needs_confirmation || offlineRisk.risk_tier === "medium")) {
+        safetyState.applyRiskAssessment(offlineRisk);
+      }
+
+      if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+        wx.showToast({
+          title: "目标已保存",
+          icon: "success",
         });
       }
+
+      if (goal && goal.id) {
+        const anchorPreview = parseGoalToAnchor(scene, this.data.oldReaction, this.data.newReaction, smartGoal);
+        this.setData({
+          showSavedHandoff: true,
+          savedGoalId: String(goal.id),
+          savedGoalScene: scene,
+          anchorPreview,
+          anchorPlanBInput: "",
+          savingAnchor: false,
+          anchorSaved: false,
+          anchorSaveError: "",
+          saveStatus: "目标已保存",
+        });
+        if (typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
+          wx.pageScrollTo({ scrollTop: 0, duration: 240, fail: () => {} });
+        }
+      }
     } catch (error) {
-      if (this._consentDisposed) return;
+      if (this._consentDisposed || !isCurrentAuthSession(session)) return;
       this.setData({
-        errorMessage: error.message || "目标暂时没能保存，请检查网络后再试一次。",
+        errorMessage: (error && error.message) || "目标暂时没能保存，请检查网络后再试一次。",
       });
     } finally {
       if (this.slowTimer) {

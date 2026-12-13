@@ -25,6 +25,38 @@
 
   <text class="p3-serif-title" role="heading" aria-level="1">设定本周小目标</text>
 
+  <view wx:if="{{showSavedHandoff}}" class="journal-slip goal-saved" role="region" aria-label="目标已保存后续引导">
+    <view class="goal-saved__head">
+      <text class="goal-saved__title">目标已记下</text>
+      <journal-stamp text="已记下" size="sm" tone="celadon" />
+    </view>
+    <text class="goal-saved__summary">目标已记下，接下来可以继续记一件事，或顺手存成情境锚点。</text>
+    <button class="p3-btn p3-btn--primary" bindtap="openDiaryWithGoal">继续去记一件事</button>
+
+    <view class="journal-slip__divider" aria-hidden="true"></view>
+
+    <view class="journal-wash-block journal-wash-block--celadon goal-saved__anchor">
+      <text class="goal-saved__kicker">可选：存进我的长期情境锚点库</text>
+      <text class="goal-saved__preview">如果「{{anchorPreview.trigger}}」，我就先「{{anchorPreview.action}}」。</text>
+      <input
+        class="p3-field__input"
+        placeholder-class="p3-field__placeholder"
+        aria-label="忙乱时备选 Plan B，可选"
+        maxlength="120"
+        value="{{anchorPlanBInput}}"
+        placeholder="忙乱时备选 Plan B（可选，如：直接说我先去透口气）"
+        bindinput="onAnchorPlanBInput"
+      />
+      <text wx:if="{{anchorSaveError}}" class="p3-form-message p3-form-message--error" role="alert">{{anchorSaveError}}</text>
+      <button
+        class="p3-btn p3-btn--secondary"
+        bindtap="saveGoalAsAnchor"
+        disabled="{{savingAnchor || anchorSaved}}"
+      >{{anchorSaved ? '已存入情境锚点库' : (savingAnchor ? '正在存入...' : '同时存进我的情境锚点库')}}</button>
+      <button wx:if="{{anchorSaved}}" class="p3-btn p3-btn--quiet" bindtap="openWorkbench">去个人工具台查看 ›</button>
+    </view>
+  </view>
+
   <view class="journal-slip goal-ledger">
     <view class="goal-step">
       <view class="goal-step__head">

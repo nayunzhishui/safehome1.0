@@ -1,4 +1,4 @@
-/* 个人陪伴计划：博物学 4 周手账、宣纸四角水彩画布、无边框淡青瓷/暖杏水彩卡槽与虚线 If-Then 执行意图锚。 */
+/* 个人能力与情境工具台：宣纸四角水彩画布、4 能力工坊面板、5 档自主节奏、情境锚点工具箱与三组顺手卡。 */
 page {
   background-color: var(--p3-journal-paper);
 }
@@ -135,43 +135,8 @@ page {
   background: var(--p3-journal-celadon-card);
 }
 
-/* 视图二：今日状态条 */
-.plan-today-banner {
-  padding: 26rpx 30rpx;
-}
-
-.plan-today-banner__body {
-  gap: 12rpx;
-}
-
-.plan-today-banner__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12rpx;
-  flex-wrap: wrap;
-}
-
-.plan-today-banner__title {
-  color: var(--p3-ink);
-  font-family: var(--p3-font-serif-open);
-  font-size: 34rpx;
-  line-height: 46rpx;
-  font-weight: 500;
-}
-
-.plan-today-banner__text {
-  color: var(--p3-ink);
-  font-size: 28rpx;
-  line-height: 44rpx;
-}
-
-/* 4 周可视化轨道 + 卡槽 + 执行意图锚 */
-.plan-track {
-  gap: 22rpx;
-}
-
-.plan-track__head,
+/* 通用单层卡片头与内嵌胶囊按钮 */
+.plan-section-head,
 .plan-slots-head {
   display: flex;
   align-items: center;
@@ -179,69 +144,23 @@ page {
   gap: 12rpx;
 }
 
-.plan-weeks-rail {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10rpx;
-}
-
-.plan-week-node {
+.plan-section-head__copy {
+  flex: 1 0 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 4rpx;
-  width: 100%;
-  min-height: 108rpx;
-  padding: 12rpx 8rpx;
-  border: none;
-  border-radius: 20rpx;
-  background: var(--p3-journal-paper);
-}
-
-.plan-week-node--done {
-  border: none;
-  background: var(--p3-journal-warm-card);
-}
-
-.plan-week-node--active {
-  border: none;
-  background: var(--p3-journal-celadon-card);
-}
-
-.plan-week-node__num {
-  color: var(--p3-primary);
-  font-family: var(--p3-font-serif-open);
-  font-size: 28rpx;
-  line-height: 36rpx;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.plan-week-node--done .plan-week-node__num {
-  color: var(--p3-journal-warm-ink);
-}
-
-.plan-week-node__theme {
-  color: var(--p3-journal-ink-soft);
-  font-size: 26rpx;
-  line-height: 34rpx;
-  text-align: center;
-}
-
-.plan-week-node--active .plan-week-node__theme {
-  color: var(--p3-journal-celadon-ink);
-  font-weight: 500;
 }
 
 .plan-inline-btn {
+  flex: 0 0 auto;
   width: auto;
   min-height: 88rpx;
   padding: 0 24rpx;
   border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-primary-soft-border);
+  border: none;
   background: var(--p3-secondary-bg);
-  color: var(--p3-ink);
+  color: var(--p3-primary);
   font-size: 26rpx;
   line-height: 38rpx;
   font-weight: 500;
@@ -249,6 +168,332 @@ page {
   align-items: center;
   justify-content: center;
   white-space: nowrap;
+}
+
+/* 块 1：当前关注能力（2x2 无边框水彩格）与对应工坊列表 */
+.plan-workbench-card {
+  gap: 20rpx;
+}
+
+.plan-cap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx;
+}
+
+.plan-cap-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 112rpx;
+  padding: 18rpx 20rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-paper);
+  text-align: left;
+}
+
+.plan-cap-pill--active {
+  background: var(--p3-journal-celadon-card);
+}
+
+.plan-cap-pill__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 30rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.plan-cap-pill--active .plan-cap-pill__title {
+  color: var(--p3-primary);
+}
+
+.plan-cap-pill__hint {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
+.plan-cap-pill--active .plan-cap-pill__hint {
+  color: var(--p3-journal-celadon-ink);
+}
+
+.plan-ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.plan-ws-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  width: 100%;
+  min-height: 96rpx;
+  padding: 20rpx 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.plan-ws-row--divided {
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+.plan-ws-row__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.plan-ws-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.plan-ws-row__title {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 30rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+}
+
+.plan-ws-row__meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx 18rpx;
+}
+
+.plan-ws-row__duration {
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
+.plan-ws-row__tier {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+
+/* 块 2：自主练习节奏（单行 5 档无换行 + 反连胜温和说明） */
+.plan-rhythm-card {
+  gap: 18rpx;
+}
+
+.plan-rhythm-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.plan-rhythm-head__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  font-weight: 500;
+}
+
+.plan-rhythm-head__reason {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.plan-cadence-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8rpx;
+  width: 100%;
+}
+
+.plan-cadence-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 88rpx;
+  padding: 0 4rpx;
+  border: none;
+  border-radius: 18rpx;
+  background: var(--p3-journal-paper);
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+
+.plan-cadence-pill--active {
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+}
+
+.plan-antistreak-note {
+  display: block;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+/* 块 3：情境锚点工具箱（单层无边框纸面底 + 虚线分隔 + 非惩罚回顾胶囊） */
+.plan-anchors-card {
+  gap: 18rpx;
+}
+
+.plan-safety-notice {
+  gap: 14rpx;
+}
+
+.plan-anchor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 6rpx 22rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-paper);
+}
+
+.plan-anchor-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 20rpx 0;
+  border: none;
+  background: transparent;
+}
+
+.plan-anchor-item--divided {
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+.plan-anchor-item__text {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.plan-anchor-item__planb {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.plan-anchor-item__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 4rpx;
+}
+
+.plan-review-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.plan-review-pill {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 20rpx;
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-sheet);
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.plan-review-pill--active {
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+}
+
+.plan-anchor-ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12rpx;
+}
+
+.plan-op-btn {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 22rpx;
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-secondary-bg);
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.plan-anchor-empty {
+  padding: 20rpx 22rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-paper);
+}
+
+.plan-anchor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding: 22rpx;
+  border: none;
+  border-radius: 20rpx;
+  background: var(--p3-journal-paper);
+}
+
+.plan-chip-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.plan-form-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+/* 块 4：手边 1-3 张顺手卡与三分组选卡抽屉 */
+.plan-slots-card {
+  gap: 18rpx;
 }
 
 .plan-slots {
@@ -300,82 +545,58 @@ page {
 .plan-slot-picker {
   display: flex;
   flex-direction: column;
-  gap: 14rpx;
-  padding: 20rpx 22rpx;
-  border: none;
-  border-radius: 20rpx;
-  background: var(--p3-journal-paper);
-}
-
-.plan-anchors {
-  display: flex;
-  flex-direction: column;
-  gap: 14rpx;
-  padding-top: 18rpx;
-  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
-}
-
-.plan-anchor-list {
-  display: flex;
-  flex-direction: column;
   gap: 0;
-  padding: 6rpx 22rpx;
+  padding: 8rpx 22rpx;
   border: none;
   border-radius: 20rpx;
   background: var(--p3-journal-paper);
 }
 
-.plan-anchor-row {
+.plan-slot-group {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14rpx;
-  padding: 16rpx 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 18rpx 0;
 }
 
-.plan-anchor-row--divided {
+.plan-slot-group--divided {
   border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
-.plan-anchor-empty {
-  padding: 20rpx 22rpx;
-  border: none;
-  border-radius: 20rpx;
-  background: var(--p3-journal-paper);
-}
-
-.plan-anchor-row__text {
-  flex: 1 0 0;
-  min-width: 0;
-  color: var(--p3-ink);
+.plan-slot-group__title {
+  color: var(--p3-primary);
   font-size: 26rpx;
-  line-height: 40rpx;
-}
-
-.plan-anchor-row__del {
-  flex: 0 0 auto;
-  width: auto;
-  min-height: 88rpx;
-  padding: 0 22rpx;
-  border-radius: var(--p3-radius-capsule);
-  border: 1rpx solid var(--p3-primary-soft-border);
-  background: var(--p3-secondary-bg);
-  color: var(--p3-ink);
-  font-size: 26rpx;
+  line-height: 38rpx;
   font-weight: 500;
+}
+
+.plan-slot-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6rpx 12rpx;
+  max-width: 100%;
+  min-height: 88rpx;
+  height: auto;
+  padding: 12rpx 22rpx;
+  text-align: left;
+}
+
+.plan-slot-chip__title {
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.plan-slot-chip__badge {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  padding: 2rpx 12rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-warm-card);
+  color: var(--p3-journal-warm-ink);
+  font-size: 26rpx;
+  line-height: 34rpx;
   white-space: nowrap;
-}
-
-.plan-anchor-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14rpx;
 }
 
 /* 推荐方案卡行与「已练 N 次」等宽徽章 */
