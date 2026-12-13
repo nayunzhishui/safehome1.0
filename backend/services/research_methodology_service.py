@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from flask import current_app
 
 from database import get_connection, json_dumps, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
-from scripts.generate_task30_methodology_registry import _measure_entry
+from services.methodologymeasure import _measure_entry
 
 
 SIMULATION_VERSION = "t30-feasibility-sensitivity-v1"

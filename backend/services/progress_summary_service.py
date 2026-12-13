@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from contextlib import nullcontext
+from datetime import date, datetime, time, timedelta, timezone
 from math import isfinite, sqrt
+from zoneinfo import ZoneInfo
 
 from database import get_connection, json_loads, rows_to_dicts
 from services.card_service import get_card
@@ -12,6 +14,7 @@ from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.risk_review_service import has_high_risk_review
 
 
+BEIJING = ZoneInfo("Asia/Shanghai")
 RANGE_DAYS = {"7d": 7, "14d": 14, "30d": 30}
 BOUNDARY_NOTICE = "阶段性反馈只用于整理近期记录和练习线索，不构成诊断、筛查、治疗评价或人格判断。"
 MIN_SIGNAL_COUNT = 3
@@ -22,11 +25,49 @@ STABLE_RANGE_THRESHOLD = 2
 FLUCTUATING_RANGE_THRESHOLD = 5
 
 
-def _date_window(range_key: str) -> tuple[str, str, int]:
+def _beijing_utc_bounds(start: date, end: date) -> tuple[str, str]:
+    start_utc = datetime.combine(start, time.min, BEIJING).astimezone(timezone.utc).isoformat()
+    end_utc = datetime.combine(end + timedelta(days=1), time.min, BEIJING).astimezone(timezone.utc).isoformat()
+    return start_utc, end_utc
+
+
+def _row_beijing_date(value: object) -> date | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if len(text) == 10 and text[4:5] == "-" and text[7:8] == "-":
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(BEIJING).date()
+
+
+def _in_beijing_window(value: object, start: date, end: date) -> bool:
+    day = _row_beijing_date(value)
+    return day is not None and start <= day <= end
+
+
+def _date_window(range_key: str, *, end_date: date | str | None = None) -> tuple[str, str, int]:
     days = RANGE_DAYS.get(range_key, 7)
-    now = datetime.now(timezone.utc)
-    start = now - timedelta(days=days - 1)
-    return start.date().isoformat(), now.date().isoformat(), days
+    if end_date is None:
+        anchor_end = datetime.now(BEIJING).date()
+    elif isinstance(end_date, datetime):
+        anchor_end = (end_date if end_date.tzinfo else end_date.replace(tzinfo=BEIJING)).astimezone(BEIJING).date()
+    elif isinstance(end_date, date):
+        anchor_end = end_date
+    else:
+        anchor_end = date.fromisoformat(str(end_date))
+    start = anchor_end - timedelta(days=days - 1)
+    return start.isoformat(), anchor_end.isoformat(), days
 
 
 def _historical_object(value: str | None) -> dict | None:
@@ -355,53 +396,56 @@ def _summary_text(status: str, diary_summary: dict, assessment_summary: dict) ->
 
 def build_progress_summary(user_id: str, range_key: str = "7d") -> dict:
     start_iso, end_iso, days = _date_window(range_key)
-    risk_end = datetime.fromisoformat(end_iso).replace(tzinfo=timezone.utc) + timedelta(days=1)
+    start_day = date.fromisoformat(start_iso)
+    end_day = date.fromisoformat(end_iso)
+    risk_start, risk_end = _beijing_utc_bounds(start_day, end_day)
+    sql_start, sql_end = _beijing_utc_bounds(start_day - timedelta(days=1), end_day + timedelta(days=1))
     with get_connection() as conn:
-        needs_support = has_high_risk_review(conn, user_id, f"{start_iso}T00:00:00+00:00", risk_end.isoformat())
+        needs_support = has_high_risk_review(conn, user_id, risk_start, risk_end)
         assessment_rows = conn.execute(
             """
             SELECT id, worksheet_id, worksheet_title, scores_json, total_score,
                    profile_model_id, profile_cluster_id, profile_confidence, created_at,
                    worksheet_version, scoring_version, raw_scale_json
             FROM assessment_results
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         checkin_rows = conn.execute(
             """
             SELECT id, card_id, completed, emotion_before, emotion_after,
                    helpfulness_rating, skip_reason, created_at
             FROM checkins
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         thermometer_rows = conn.execute(
             """
             SELECT id, intensity_level, created_at
             FROM emotion_thermometer
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at ASC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         diary_rows = conn.execute(
             """
             SELECT id, scene, parent_emotion, parent_emotion_intensity, created_at
             FROM emotion_diaries
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
 
-    assessments = rows_to_dicts(assessment_rows)
-    checkins = rows_to_dicts(checkin_rows)
-    thermometers = rows_to_dicts(thermometer_rows)
-    diaries = rows_to_dicts(diary_rows)
+    assessments = [item for item in rows_to_dicts(assessment_rows) if _in_beijing_window(item.get("created_at"), start_day, end_day)]
+    checkins = [item for item in rows_to_dicts(checkin_rows) if _in_beijing_window(item.get("created_at"), start_day, end_day)]
+    thermometers = [item for item in rows_to_dicts(thermometer_rows) if _in_beijing_window(item.get("created_at"), start_day, end_day)]
+    diaries = [item for item in rows_to_dicts(diary_rows) if _in_beijing_window(item.get("created_at"), start_day, end_day)]
     assessment = _assessment_summary(assessments)
     thermometer = _thermometer_summary(thermometers)
     checkin = _checkin_summary(checkins)
@@ -435,10 +479,19 @@ def build_progress_summary(user_id: str, range_key: str = "7d") -> dict:
     }
 
 
-def build_training_effectiveness(user_id: str, range_key: str = "30d") -> dict:
-    start_iso, end_iso, days = _date_window(range_key)
-    with get_connection() as conn:
-        rows = conn.execute(
+def build_training_effectiveness(
+    user_id: str,
+    range_key: str = "30d",
+    *,
+    end_date: date | str | None = None,
+    conn=None,
+) -> dict:
+    start_iso, end_iso, days = _date_window(range_key, end_date=end_date)
+    start_day = date.fromisoformat(start_iso)
+    end_day = date.fromisoformat(end_iso)
+    sql_start, sql_end = _beijing_utc_bounds(start_day - timedelta(days=1), end_day + timedelta(days=1))
+    with nullcontext(conn) if conn is not None else get_connection() as active_conn:
+        rows = active_conn.execute(
             """
             SELECT c.id, c.card_id, c.completed, c.emotion_before, c.emotion_after,
                    c.helpfulness_rating, c.skip_reason,
@@ -450,12 +503,12 @@ def build_training_effectiveness(user_id: str, range_key: str = "30d") -> dict:
               ON before_t.id = c.before_thermometer_id AND before_t.user_id = c.user_id
             LEFT JOIN emotion_thermometer after_t
               ON after_t.id = c.after_thermometer_id AND after_t.user_id = c.user_id
-            WHERE c.user_id = ? AND substr(c.created_at, 1, 10) BETWEEN ? AND ?
+            WHERE c.user_id = ? AND c.created_at >= ? AND c.created_at < ?
             ORDER BY c.created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
-    checkins = rows_to_dicts(rows)
+    checkins = [item for item in rows_to_dicts(rows) if _in_beijing_window(item.get("created_at"), start_day, end_day)]
     summary = _checkin_summary(checkins)
     per_card = _training_effectiveness_by_card(checkins)
     next_action = "先完成一张容易执行的训练卡，再记录一点练习后感受。"

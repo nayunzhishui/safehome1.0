@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-from flask import current_app, has_app_context
+from flask import current_app, g, has_app_context, has_request_context
 
 from config import Config
 from models import (
@@ -875,7 +875,21 @@ def _parse_index_target(target: str) -> tuple[str, list[str]] | None:
     return table, columns
 
 
-def get_connection(database_path: str | Path | None = None):
+def get_active_connection():
+    """Return the current thread's active transactional connection if open, else None."""
+    active = getattr(_ACTIVE_CONNECTION, "connection", None)
+    if active is None:
+        return None
+    if getattr(active, "_connection", True) is None:
+        return None
+    return active
+
+
+def get_connection(database_path: str | Path | None = None, *, reuse_active: bool = False):
+    if reuse_active and database_path is None:
+        active = get_active_connection()
+        if active is not None:
+            return nullcontext(active)
     if database_path is None and is_mysql_enabled():
         return MySQLConnection()
     path = str(database_path or _runtime_config().DATABASE_PATH)
@@ -1729,16 +1743,14 @@ def json_loads(value: str | None, fallback=None):
     return json.loads(value)
 
 
-def ensure_user(conn, user_id: str, nickname: str | None = None) -> None:
+def ensure_user_exists(conn, user_id: str, nickname: str | None = None) -> None:
+    """Ensure a minimal user row exists without mutating an existing user's profile."""
     timestamp = now_iso()
     if _connection_provider(conn) == "mysql":
         conn.execute(
             """
-            INSERT INTO users (id, nickname, role, source, created_at, updated_at)
+            INSERT IGNORE INTO users (id, nickname, role, source, created_at, updated_at)
             VALUES (?, ?, 'parent', 'mvp', ?, ?)
-            ON DUPLICATE KEY UPDATE
-                nickname = COALESCE(VALUES(nickname), nickname),
-                updated_at = VALUES(updated_at)
             """,
             (user_id, nickname, timestamp, timestamp),
         )
@@ -1747,12 +1759,26 @@ def ensure_user(conn, user_id: str, nickname: str | None = None) -> None:
             """
             INSERT INTO users (id, nickname, role, source, created_at, updated_at)
             VALUES (?, ?, 'parent', 'mvp', ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                nickname = COALESCE(excluded.nickname, users.nickname),
-                updated_at = excluded.updated_at
+            ON CONFLICT(id) DO NOTHING
             """,
             (user_id, nickname, timestamp, timestamp),
         )
+
+
+def update_user_nickname(conn, user_id: str, nickname: str | None) -> None:
+    """Update an existing user's nickname only when explicitly provided."""
+    if nickname is None:
+        return
+    conn.execute(
+        "UPDATE users SET nickname = ?, updated_at = ? WHERE id = ?",
+        (nickname, now_iso(), user_id),
+    )
+
+
+def ensure_user(conn, user_id: str, nickname: str | None = None, *, update_nickname: bool = True) -> None:
+    ensure_user_exists(conn, user_id, nickname)
+    if update_nickname and nickname is not None:
+        update_user_nickname(conn, user_id, nickname)
 
 
 def pseudonymize_audit_identifier(identifier: str | None, *, secret: str | None = None) -> str | None:
@@ -1987,30 +2013,88 @@ def clear_content_artifact_cache() -> None:
     with _CONTENT_CACHE_LOCK:
         _CONTENT_ARTIFACT_CACHE.clear()
         _CONTENT_FILE_CACHE.clear()
+    if has_request_context() and hasattr(g, "_safehome_prefetched_content_artifacts"):
+        delattr(g, "_safehome_prefetched_content_artifacts")
+
+
+def prefetch_content_artifacts(conn, filenames) -> dict[str, dict | None]:
+    """Prefetch active governed content artifacts for multiple filenames in a single query."""
+    from services.content_loader import governance_publish_enabled
+
+    names = list(dict.fromkeys(str(name) for name in filenames if name))
+    if not names or not governance_publish_enabled():
+        return {}
+    cache = None
+    if has_request_context():
+        cache = getattr(g, "_safehome_prefetched_content_artifacts", None)
+        if not isinstance(cache, dict):
+            cache = {}
+            g._safehome_prefetched_content_artifacts = cache
+        missing = [name for name in names if name not in cache]
+    else:
+        missing = names
+    if missing:
+        active = conn if conn is not None else get_active_connection()
+        placeholders = ", ".join("?" for _ in missing)
+        fetched: dict[str, dict | None] = {name: None for name in missing}
+        try:
+            with nullcontext(active) if active is not None else get_connection() as connection:
+                rows = connection.execute(
+                    f"""
+                    SELECT p.filename, a.payload_text, a.artifact_hash, a.status
+                    FROM content_active_artifacts p
+                    JOIN content_release_artifacts a ON a.id = p.artifact_id
+                    WHERE p.filename IN ({placeholders})
+                    """,
+                    tuple(missing),
+                ).fetchall()
+            for row in rows:
+                fetched[str(row["filename"])] = {
+                    "payload_text": str(row["payload_text"]),
+                    "artifact_hash": str(row["artifact_hash"]),
+                    "status": str(row["status"]),
+                }
+        except Exception as exc:
+            message = str(exc).lower()
+            if "no such table" not in message and "doesn't exist" not in message:
+                raise
+        if cache is not None:
+            cache.update(fetched)
+        else:
+            return fetched
+    return {name: cache.get(name) for name in names} if cache is not None else {}
 
 
 def load_content_text(filename: str, conn=None) -> str:
     from services.content_loader import governance_publish_enabled
 
     if conn is None:
-        conn = getattr(_ACTIVE_CONNECTION, "connection", None)
+        conn = get_active_connection()
     row = None
     if governance_publish_enabled():
-        try:
-            with nullcontext(conn) if conn is not None else get_connection() as connection:
-                row = connection.execute(
-                    """
-                    SELECT a.payload_text, a.artifact_hash, a.status
-                    FROM content_active_artifacts p
-                    JOIN content_release_artifacts a ON a.id = p.artifact_id
-                    WHERE p.filename = ?
-                    """,
-                    (filename,),
-                ).fetchone()
-        except Exception as exc:
-            message = str(exc).lower()
-            if "no such table" not in message and "doesn't exist" not in message:
-                raise
+        prefetched = (
+            getattr(g, "_safehome_prefetched_content_artifacts", None)
+            if has_request_context()
+            else None
+        )
+        if isinstance(prefetched, dict) and filename in prefetched:
+            row = prefetched[filename]
+        else:
+            try:
+                with nullcontext(conn) if conn is not None else get_connection() as connection:
+                    row = connection.execute(
+                        """
+                        SELECT a.payload_text, a.artifact_hash, a.status
+                        FROM content_active_artifacts p
+                        JOIN content_release_artifacts a ON a.id = p.artifact_id
+                        WHERE p.filename = ?
+                        """,
+                        (filename,),
+                    ).fetchone()
+            except Exception as exc:
+                message = str(exc).lower()
+                if "no such table" not in message and "doesn't exist" not in message:
+                    raise
     if row is not None:
         payload_text = str(row["payload_text"])
         artifact_hash = str(row["artifact_hash"])

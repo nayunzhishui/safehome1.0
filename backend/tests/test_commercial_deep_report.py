@@ -229,13 +229,25 @@ def test_deep_report_routes_auth_eligibility_and_production_gate(tmp_path):
 
     app.config["APP_ENV"] = "production"
     app.config["COMMERCE_ENABLED"] = False
-    assert client.get("/api/deep-report/preview", headers=headers).status_code == 404
+    free_preview = client.get("/api/deep-report/preview", headers=headers)
+    assert free_preview.status_code == 200
+    assert free_preview.get_json()["data"]["commerce_enabled"] is False
+    assert free_preview.get_json()["data"]["eligible"] is True
+    free_gen = client.post("/api/deep-report", headers=headers, json={})
+    assert free_gen.status_code == 200
+    assert free_gen.get_json()["data"]["eligibility"]["records"] == 8
+    free_latest = client.get("/api/deep-report/latest", headers=headers)
+    assert free_latest.status_code == 200
+    assert free_latest.get_json()["data"]["eligibility"]["records"] == 8
 
     app.config["COMMERCE_ENABLED"] = True
     assert client.get("/api/deep-report/preview", headers=headers).status_code == 200
     blocked = client.post("/api/deep-report", headers=headers, json={})
     assert blocked.status_code == 403
     assert blocked.get_json()["error"]["code"] == "entitlement_required"
+    blocked_latest = client.get("/api/deep-report/latest", headers=headers)
+    assert blocked_latest.status_code == 403
+    assert blocked_latest.get_json()["error"]["code"] == "entitlement_required"
 
 
 def test_deep_report_worksheet_compare_skips_incomparable_and_checks_feedback_risk(tmp_path):

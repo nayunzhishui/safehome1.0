@@ -36,6 +36,42 @@ def _read(path: Path) -> str:
         return ""
 
 
+_REQUIREMENT_INCLUDE_RE = re.compile(r"^(?:-r|--requirement)(?:\s+|=)(.+)$")
+
+
+def _collect_requirement_pins(req_path: Path, *, seen: set[Path] | None = None) -> tuple[list[str], list[str]]:
+    """Recursively resolve `-r/--requirement` includes and collect pinned vs unpinned specs."""
+    visited = seen if seen is not None else set()
+    resolved = req_path.resolve()
+    if resolved in visited:
+        return [], []
+    visited.add(resolved)
+    if not resolved.exists():
+        return [], [str(req_path.name)]
+
+    dependencies: list[str] = []
+    unpinned: list[str] = []
+    for raw_line in _read(resolved).splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        include_match = _REQUIREMENT_INCLUDE_RE.match(line)
+        if include_match:
+            include_target = include_match.group(1).strip().strip("'\"")
+            target_path = (resolved.parent / include_target).resolve()
+            if not target_path.exists():
+                unpinned.append(line)
+                continue
+            nested_deps, nested_unpinned = _collect_requirement_pins(target_path, seen=visited)
+            dependencies.extend(nested_deps)
+            unpinned.extend(nested_unpinned)
+            continue
+        dependencies.append(line)
+        if "==" not in line:
+            unpinned.append(line)
+    return dependencies, unpinned
+
+
 def run_scan(root: Path = ROOT) -> dict:
     tracked = _tracked_files(root)
     source_files = [
@@ -51,9 +87,7 @@ def run_scan(root: Path = ROOT) -> dict:
         if any(pattern.search(text) for pattern in SECRET_PATTERNS):
             secret_hits.append(relative)
 
-    requirements = _read(root / "backend" / "requirements.txt").splitlines()
-    dependencies = [line.strip() for line in requirements if line.strip() and not line.lstrip().startswith("#")]
-    unpinned = [line for line in dependencies if "==" not in line]
+    _dependencies, unpinned = _collect_requirement_pins(root / "backend" / "requirements.txt")
     docker = _read(root / "Dockerfile")
     container_runs_as_non_root = re.search(
         r"(?m)^USER\s+(?:safehome|nonroot|65532(?::65532)?)\s*$", docker

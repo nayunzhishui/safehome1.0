@@ -190,8 +190,8 @@ def enqueue_quality_review(conn, feedback: dict, case: dict) -> dict | None:
         """
         INSERT INTO therapeutic_assessment_quality_reviews (
             id, case_id, feedback_id, service_level, sample_reason,
-            status, due_at, version, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, 1, ?, ?)
+            status, due_at, dimensions_json, version, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, '{}', 1, ?, ?)
         """,
         (
             review_id,
@@ -536,9 +536,9 @@ def complete_quality_review(
                 INSERT INTO therapeutic_assessment_quality_incidents (
                     id, case_id, feedback_id, quality_review_id, reporter_user_id,
                     source_type, category, description, requested_resolution,
-                    status, idempotency_key, version, created_at, updated_at
+                    status, impact_analysis_json, idempotency_key, version, created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, 'quality_sample', 'quality_review', ?,
-                          '请完成影响分析、修复、通知与独立复核', 'reported', ?, 1, ?, ?)
+                          '请完成影响分析、修复、通知与独立复核', 'reported', '{}', ?, 1, ?, ?)
                 """,
                 (
                     incident_id,
@@ -672,8 +672,8 @@ def create_quality_incident(
             INSERT INTO therapeutic_assessment_quality_incidents (
                 id, case_id, feedback_id, reporter_user_id, source_type,
                 category, description, requested_resolution, status,
-                idempotency_key, version, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reported', ?, 1, ?, ?)
+                impact_analysis_json, idempotency_key, version, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reported', '{}', ?, 1, ?, ?)
             """,
             (
                 incident_id,

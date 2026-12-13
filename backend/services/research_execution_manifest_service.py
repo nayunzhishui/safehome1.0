@@ -214,9 +214,9 @@ def prepare_execution_manifest(
            (id, job_id, attempt_number, source_object_id, source_hash, code_commit,
             execution_environment, execution_image_ref, runtime_version, dependency_hash,
             algorithm_version, model_version, dictionary_hash, thresholds_hash,
-            input_snapshot_hash, random_seed, parameters_json, reproducibility_key,
-            status, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?, ?)""",
+            input_snapshot_hash, random_seed, parameters_json, log_summary_json,
+            reproducibility_key, status, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, 'prepared', ?, ?)""",
         (
             manifest_id,
             job["id"],

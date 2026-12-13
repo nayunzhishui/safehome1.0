@@ -12,13 +12,14 @@ versus 14 or over.
 from __future__ import annotations
 
 import hashlib
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from flask import current_app, has_app_context
 
 from config import Config
-from database import get_connection, new_id, now_iso, row_to_dict, write_audit_log
+from database import get_active_connection, get_connection, new_id, now_iso, row_to_dict, write_audit_log
 from services.consent_service import ConsentError, append_consent_event, latest_consent_event
 from services.schema_migration_service import apply_pending_schema_migrations
 
@@ -489,9 +490,10 @@ def eligibility_for(conn, user_id: str, capability: str) -> Eligibility:
     return Eligibility(True, "minor_safeguards_active", status)
 
 
-def assert_participant_capability(user_id: str, capability: str) -> dict:
-    with get_connection() as conn:
-        result = eligibility_for(conn, user_id, capability)
+def assert_participant_capability(user_id: str, capability: str, *, conn=None) -> dict:
+    active = conn if conn is not None else get_active_connection()
+    with nullcontext(active) if active is not None else get_connection() as active_conn:
+        result = eligibility_for(active_conn, user_id, capability)
     if result.allowed:
         return result.status
     messages = {

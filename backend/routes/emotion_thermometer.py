@@ -8,7 +8,16 @@ from flask import Blueprint, request
 
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 
-from database import ensure_user, get_connection, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import (
+    ensure_user_exists,
+    get_connection,
+    new_id,
+    now_iso,
+    row_to_dict,
+    rows_to_dicts,
+    update_user_nickname,
+    write_audit_log,
+)
 from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
 from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
@@ -248,7 +257,6 @@ def create_emotion_thermometer_record():
         return fail(exc.code, exc.message, status=400)
     record_id = new_id("thermo")
     with get_connection() as conn:
-        ensure_user(conn, user_id, payload.get("nickname"))
         if submission_id:
             try:
                 reservation = reserve_idempotency(
@@ -264,6 +272,8 @@ def create_emotion_thermometer_record():
                 if reservation.response is None:
                     return fail("idempotency_state_conflict", "原提交结果不可用。", status=409)
                 return ok(reservation.response)
+        ensure_user_exists(conn, user_id, payload.get("nickname"))
+        update_user_nickname(conn, user_id, payload.get("nickname"))
         risk_result = evaluate_and_persist(conn, user_id, {
             "text": [emotion_label, brief_text, scene_label], "temperature": level,
             "scene_cluster": payload.get("scene_cluster"),

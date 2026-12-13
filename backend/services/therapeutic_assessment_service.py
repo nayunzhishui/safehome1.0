@@ -321,6 +321,19 @@ def _assert_researcher(conn, actor: dict, case: dict) -> None:
         raise TherapeuticAssessmentError("not_found", "没有找到该协作记录。", 404)
 
 
+def _is_integrity_error(exc: Exception) -> bool:
+    if isinstance(exc, sqlite3.IntegrityError):
+        return True
+    if exc.__class__.__name__ != "IntegrityError":
+        return False
+    args = getattr(exc, "args", ())
+    if not args:
+        return True
+    if isinstance(args[0], int):
+        return args[0] == 1062
+    return str(args[0]) == "1062" or not str(args[0]).isdigit()
+
+
 def _event(conn, case_id: str, actor: dict, action: str, key: str, before: int | None, after: int | None, metadata: dict) -> None:
     try:
         conn.execute(
@@ -332,9 +345,12 @@ def _event(conn, case_id: str, actor: dict, action: str, key: str, before: int |
             """,
             (new_id("ta_event"), case_id, str(actor["id"]), action, before, after, key, json_dumps(metadata), now_iso()),
         )
-    except sqlite3.IntegrityError as exc:
+    except Exception as exc:
+        if not _is_integrity_error(exc):
+            raise
+        lock_suffix = " FOR SHARE" if getattr(conn, "provider", "sqlite") == "mysql" else ""
         existing = conn.execute(
-            "SELECT case_id, action FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?",
+            "SELECT case_id, action FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?" + lock_suffix,
             (str(actor["id"]), key),
         ).fetchone()
         if existing and existing["case_id"] == case_id and existing["action"] == action:
@@ -504,12 +520,12 @@ def create_case(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
             """
             INSERT INTO therapeutic_assessment_cases (
                 id, participant_user_id, enrollment_id, assessment_question,
-                working_question,
+                working_question, question_candidates_json, question_quality_json,
                 shared_scope_json, consent_status, status, risk_level,
                 workflow_state, hypothesis_state, safety_state,
                 complexity_scope, readiness_level, assigned_researcher_id,
                 version, created_by, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, 'submitted', 'observations_only', ?,
+            ) VALUES (?, ?, ?, ?, ?, '[]', '{}', ?, 'active', ?, ?, 'submitted', 'observations_only', ?,
                       ?, 'L0', ?, 1, ?, ?, ?)
             """,
             (

@@ -1,5 +1,7 @@
 """Weekly report endpoints."""
 
+from datetime import datetime, timezone
+
 from flask import Blueprint, request
 
 from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict
@@ -37,8 +39,39 @@ def _report_values(report: dict) -> tuple:
     )
 
 
-def _persist_weekly_report(user_id: str, report: dict) -> tuple[dict, bool]:
+def _parse_ts(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _merge_stored_snapshot(report: dict, row: dict) -> dict:
+    return {
+        **report,
+        "id": row["id"],
+        "week_end": row.get("week_end") or report["week_end"],
+        "frequent_scenes": json_loads(row.get("frequent_scenes_json"), report["frequent_scenes"]),
+        "frequent_emotions": json_loads(row.get("frequent_emotions_json"), report["frequent_emotions"]),
+        "common_patterns": json_loads(row.get("common_patterns_json"), report["common_patterns"]),
+        "completed_cards": json_loads(row.get("completed_cards_json"), report["completed_cards"]),
+        "assessment_summary": json_loads(row.get("assessment_summary_json"), report.get("assessment_summary", {})),
+        "thermometer_summary": json_loads(row.get("thermometer_summary_json"), report.get("thermometer_summary", {})),
+        "training_effectiveness_summary": json_loads(
+            row.get("training_effectiveness_summary_json"),
+            report.get("training_effectiveness_summary", {}),
+        ),
+        "next_week_suggestion": row.get("next_week_suggestion") or report["next_week_suggestion"],
+    }
+
+
+def _persist_weekly_report(user_id: str, report: dict, *, computed_at: str | None = None) -> tuple[dict, bool]:
     report_values = _report_values(report)
+    effective_computed_at = computed_at or now_iso()
+    computed_dt = _parse_ts(effective_computed_at)
     with get_connection() as conn:
         provider = getattr(conn, "provider", "sqlite")
         if provider == "sqlite":
@@ -49,30 +82,63 @@ def _persist_weekly_report(user_id: str, report: dict) -> tuple[dict, bool]:
             lock_clause = " FOR UPDATE"
         existing = conn.execute(
             """
-            SELECT id
+            SELECT id, week_end, frequent_scenes_json, frequent_emotions_json,
+                   common_patterns_json, completed_cards_json, assessment_summary_json,
+                   thermometer_summary_json, training_effectiveness_summary_json,
+                   next_week_suggestion, created_at
             FROM weekly_reports
             WHERE user_id = ? AND week_start = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT 1
             """ + lock_clause,
             (user_id, report["week_start"]),
         ).fetchone()
         if existing is not None:
-            report_id = existing["id"]
-            conn.execute(
+            existing_dict = row_to_dict(existing)
+            report_id = existing_dict["id"]
+            existing_ts = existing_dict.get("created_at")
+            existing_dt = _parse_ts(existing_ts)
+            if existing_dt is not None and computed_dt is not None and existing_dt > computed_dt:
+                return {**_merge_stored_snapshot(report, existing_dict), "idempotency_replayed": True}, True
+            now_ts = now_iso()
+            now_dt = _parse_ts(now_ts)
+            write_ts = now_ts
+            if computed_dt is not None and (now_dt is None or computed_dt > now_dt):
+                write_ts = effective_computed_at
+            updated = conn.execute(
                 """
                 UPDATE weekly_reports
                 SET week_end = ?, frequent_scenes_json = ?, frequent_emotions_json = ?,
                     common_patterns_json = ?, completed_cards_json = ?,
                     assessment_summary_json = ?, thermometer_summary_json = ?,
-                    training_effectiveness_summary_json = ?, next_week_suggestion = ?
-                WHERE id = ?
+                    training_effectiveness_summary_json = ?, next_week_suggestion = ?,
+                    created_at = ?
+                WHERE id = ? AND created_at = ?
                 """,
-                (*report_values, report_id),
+                (*report_values, write_ts, report_id, existing_ts),
             )
+            if updated.rowcount != 1:
+                latest = conn.execute(
+                    """
+                    SELECT id, week_end, frequent_scenes_json, frequent_emotions_json,
+                           common_patterns_json, completed_cards_json, assessment_summary_json,
+                           thermometer_summary_json, training_effectiveness_summary_json,
+                           next_week_suggestion, created_at
+                    FROM weekly_reports
+                    WHERE id = ?
+                    """,
+                    (report_id,),
+                ).fetchone()
+                if latest is not None:
+                    return {**_merge_stored_snapshot(report, row_to_dict(latest)), "idempotency_replayed": True}, True
             replayed = True
         else:
             report_id = new_id("weekly")
+            now_ts = now_iso()
+            now_dt = _parse_ts(now_ts)
+            write_ts = now_ts
+            if computed_dt is not None and (now_dt is None or computed_dt > now_dt):
+                write_ts = effective_computed_at
             conn.execute(
                 """
                 INSERT INTO weekly_reports (
@@ -89,12 +155,12 @@ def _persist_weekly_report(user_id: str, report: dict) -> tuple[dict, bool]:
                     user_id,
                     report["week_start"],
                     *report_values,
-                    now_iso(),
+                    write_ts,
                 ),
             )
             replayed = False
         conn.commit()
-    return {"id": report_id, **report, "idempotency_replayed": replayed}, replayed
+    return {**report, "id": report_id, "idempotency_replayed": replayed}, replayed
 
 
 @bp.get("/weekly-report")
@@ -118,13 +184,14 @@ def save_weekly_report():
         user_id = resolve_actor_user_id(request.args.get("user_id"), payload=payload)
     except AuthError as exc:
         return auth_error_response(exc)
+    computed_at = now_iso()
     report, error_response = _build_report(
         user_id,
         payload.get("week_start") or request.args.get("week_start"),
     )
     if error_response:
         return error_response
-    saved, replayed = _persist_weekly_report(user_id, report)
+    saved, replayed = _persist_weekly_report(user_id, report, computed_at=computed_at)
     return ok(saved, status=200 if replayed else 201)
 
 

@@ -2,7 +2,16 @@
 
 from dataclasses import dataclass
 
-from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict
+from database import (
+    ensure_user_exists,
+    get_connection,
+    json_dumps,
+    json_loads,
+    new_id,
+    now_iso,
+    row_to_dict,
+    update_user_nickname,
+)
 from services.assessment_item_safety_service import evaluate_item_safety
 from services.assessment_profile_position_store import backfill_profile_position
 from services.assessment_profile_service import ProfilePositionUnavailable, build_assessment_profile_position
@@ -87,7 +96,6 @@ def submit_assessment(
 
     replayed = False
     with get_connection() as conn:
-        ensure_user(conn, user_id, nickname)
         reservation = None
         if client_submission_id:
             try:
@@ -123,6 +131,8 @@ def submit_assessment(
                     )
                 replayed = True
         if not replayed:
+            ensure_user_exists(conn, user_id, nickname)
+            update_user_nickname(conn, user_id, nickname)
             risk_result = evaluate_and_persist(conn, user_id, risk_payload, source_type="assessment")
             scores["risk"] = risk_result
             # Only this decision includes current state and supplemental categories.

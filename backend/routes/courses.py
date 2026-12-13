@@ -116,23 +116,32 @@ def list_course_progress():
         user_id = resolve_actor_user_id(request.args.get("user_id"))
     except AuthError as exc:
         return auth_error_response(exc)
+    limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
     with get_connection() as conn:
         rows = conn.execute(
             """
-            SELECT * FROM records
-            WHERE user_id = ? AND module_type = 'course_progress'
-            ORDER BY created_at DESC
+            SELECT id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed
+            FROM (
+                SELECT id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY source_id
+                           ORDER BY created_at DESC, id DESC
+                       ) AS rn
+                FROM records
+                WHERE user_id = ? AND module_type = 'course_progress'
+            ) ranked
+            WHERE rn = 1
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
             """,
-            (user_id,),
+            (user_id, limit),
         ).fetchall()
-    latest = {}
+    items = []
     for row in rows:
         item = row_to_dict(row)
-        if item["source_id"] in latest:
-            continue
         item["progress"] = json_loads(item.get("data_json"), {})
-        latest[item["source_id"]] = item
-    return ok({"user_id": user_id, "items": list(latest.values())})
+        items.append(item)
+    return ok({"user_id": user_id, "items": items})
 
 
 @bp.get("/<course_id>/progress")
@@ -199,6 +208,7 @@ def save_course_progress(course_id: str):
     if progress["transfer_task_status"] not in {"not_started", "planned", "attempted", "skipped"}:
         return fail("invalid_transfer_task_status", "迁移任务状态不在允许范围内。", status=400)
     timestamp = now_iso()
+    record_id = new_id("record")
     with get_connection() as conn:
         ensure_user(conn, user_id, body.get("nickname"))
         conn.execute(
@@ -206,13 +216,10 @@ def save_course_progress(course_id: str):
             INSERT INTO records (id, user_id, module_type, source_id, data_json, created_at, updated_at, export_allowed)
             VALUES (?, ?, 'course_progress', ?, ?, ?, ?, 0)
             """,
-            (new_id("record"), user_id, course_id, json.dumps(progress, ensure_ascii=False), timestamp, timestamp),
+            (record_id, user_id, course_id, json.dumps(progress, ensure_ascii=False), timestamp, timestamp),
         )
         conn.commit()
-        row = conn.execute(
-            "SELECT * FROM records WHERE user_id = ? AND module_type = 'course_progress' AND source_id = ? ORDER BY created_at DESC LIMIT 1",
-            (user_id, course_id),
-        ).fetchone()
+        row = conn.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
     item = row_to_dict(row)
     item["progress"] = progress
     return ok({"record": item, "progress": progress}, status=201)

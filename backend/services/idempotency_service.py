@@ -205,20 +205,42 @@ def reserve_idempotency(
     except Exception as exc:
         if not _is_integrity_error(exc):
             raise
-        existing = conn.execute(
-            f"""
-            SELECT receipt.id, receipt.actor_id, receipt.endpoint, receipt.idempotency_key,
-                   receipt.request_hash, receipt.resource_type, receipt.resource_id,
-                   receipt.response_status, {_receipt_projection(resource_type)}
-            FROM core_idempotency_records receipt
-            WHERE receipt.actor_id = ? AND receipt.endpoint = ? AND receipt.idempotency_key = ?
-            """,
-            (str(actor_id), str(endpoint), key),
-        ).fetchone()
+        is_mysql = getattr(conn, "provider", "sqlite") == "mysql"
+        if is_mysql:
+            existing = conn.execute(
+                """
+                SELECT receipt.id, receipt.actor_id, receipt.endpoint, receipt.idempotency_key,
+                       receipt.request_hash, receipt.resource_type, receipt.resource_id,
+                       receipt.response_status, receipt.response_json
+                FROM core_idempotency_records receipt
+                WHERE receipt.actor_id = ? AND receipt.endpoint = ? AND receipt.idempotency_key = ?
+                FOR SHARE
+                """,
+                (str(actor_id), str(endpoint), key),
+            ).fetchone()
+        else:
+            existing = conn.execute(
+                f"""
+                SELECT receipt.id, receipt.actor_id, receipt.endpoint, receipt.idempotency_key,
+                       receipt.request_hash, receipt.resource_type, receipt.resource_id,
+                       receipt.response_status, {_receipt_projection(resource_type)}
+                FROM core_idempotency_records receipt
+                WHERE receipt.actor_id = ? AND receipt.endpoint = ? AND receipt.idempotency_key = ?
+                """,
+                (str(actor_id), str(endpoint), key),
+            ).fetchone()
         if existing is None:
             raise
         if str(existing["request_hash"]) != str(request_hash):
             raise IdempotencyConflictError("该提交标识已用于另一份请求。") from exc
+        if is_mysql and resource_type in _PARTICIPANT_RECEIPT_TABLES and existing["response_json"] is not None:
+            table = _PARTICIPANT_RECEIPT_TABLES[resource_type]
+            src_row = conn.execute(
+                f"SELECT 1 FROM {table} WHERE id = ? AND user_id = ? FOR SHARE",
+                (str(existing["resource_id"]), str(existing["actor_id"])),
+            ).fetchone()
+            if src_row is None:
+                existing = {**dict(existing), "response_json": None}
         return IdempotencyReservation(
             str(existing["id"]),
             False,
@@ -293,11 +315,12 @@ def record_side_effect(
     except Exception as exc:
         if not _is_integrity_error(exc):
             raise
+        lock_suffix = " FOR SHARE" if getattr(conn, "provider", "sqlite") == "mysql" else ""
         existing = conn.execute(
             """
             SELECT id FROM core_side_effect_ledger
             WHERE idempotency_record_id = ? AND effect_type = ? AND effect_key = ?
-            """,
+            """ + lock_suffix,
             (str(idempotency_record_id), str(effect_type), str(effect_key)),
         ).fetchone()
         if existing is None:

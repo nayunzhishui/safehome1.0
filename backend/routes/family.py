@@ -35,37 +35,34 @@ def _new_bind_code() -> str:
 
 
 def _allocate_unique_bind_code(conn) -> tuple[str, str]:
-    candidates: list[tuple[str, str]] = []
-    seen_hashes: set[str] = set()
-    for _ in range(8):
-        code = _new_bind_code()
-        code_hash = hash_bind_code(code)
-        if code_hash not in seen_hashes:
-            seen_hashes.add(code_hash)
-            candidates.append((code, code_hash))
-    placeholders = ", ".join("?" for _ in candidates)
-    existing_hashes = {
-        row["bind_code_hash"]
-        for row in conn.execute(
-            f"SELECT bind_code_hash FROM family_links WHERE bind_code_hash IN ({placeholders})",
-            tuple(code_hash for _, code_hash in candidates),
-        ).fetchall()
-    }
-    for code, code_hash in candidates:
-        if code_hash not in existing_hashes:
-            return code, code_hash
-    all_existing = {
-        row["bind_code_hash"]
-        for row in conn.execute(
-            "SELECT bind_code_hash FROM family_links WHERE bind_code_hash IS NOT NULL"
-        ).fetchall()
-    }
-    for _ in range(32):
-        code = _new_bind_code()
-        code_hash = hash_bind_code(code)
-        if code_hash not in all_existing:
-            return code, code_hash
-    return candidates[0]
+    last_candidate: tuple[str, str] | None = None
+    for _batch in range(5):
+        candidates: list[tuple[str, str]] = []
+        seen_hashes: set[str] = set()
+        for _ in range(8):
+            code = _new_bind_code()
+            code_hash = hash_bind_code(code)
+            if code_hash not in seen_hashes:
+                seen_hashes.add(code_hash)
+                candidates.append((code, code_hash))
+                last_candidate = (code, code_hash)
+        if not candidates:
+            continue
+        placeholders = ", ".join("?" for _ in candidates)
+        existing_hashes = {
+            row["bind_code_hash"]
+            for row in conn.execute(
+                f"SELECT bind_code_hash FROM family_links WHERE bind_code_hash IN ({placeholders})",
+                tuple(code_hash for _, code_hash in candidates),
+            ).fetchall()
+        }
+        for code, code_hash in candidates:
+            if code_hash not in existing_hashes:
+                return code, code_hash
+    if last_candidate is not None:
+        return last_candidate
+    code = _new_bind_code()
+    return code, hash_bind_code(code)
 
 
 def _expires_at(timestamp: str) -> str:
@@ -270,6 +267,7 @@ def members():
                 SELECT * FROM family_links
                 WHERE parent_user_id = ? AND status IN ('pending', 'locked', 'consumed')
                 ORDER BY created_at DESC
+                LIMIT 100
                 """,
                 (actor["id"],),
             ).fetchall()
@@ -279,6 +277,7 @@ def members():
                 SELECT * FROM family_links
                 WHERE student_user_id = ? AND status = 'consumed'
                 ORDER BY created_at DESC
+                LIMIT 100
                 """,
                 (actor["id"],),
             ).fetchall()

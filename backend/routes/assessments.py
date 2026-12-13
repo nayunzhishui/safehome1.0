@@ -1,10 +1,11 @@
 """Assessment worksheet endpoints."""
 
+from contextlib import nullcontext
 import json
 
 from flask import Blueprint, current_app, request
 
-from database import get_connection, json_loads, load_content_json, row_to_dict, rows_to_dicts, write_audit_log
+from database import get_active_connection, get_connection, json_loads, load_content_json, row_to_dict, rows_to_dicts, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, get_current_actor, resolve_actor_user_id
 from routes.utils import fail, ok, parse_bool, parse_int, require_fields
 from services.assessment_execution_service import (
@@ -74,10 +75,11 @@ def _load_assessment_training_map() -> dict:
     return load_content_json("assessment_training_map.json")
 
 
-def _worksheets() -> list[dict]:
+def _worksheets(conn=None) -> list[dict]:
     try:
-        with get_connection() as conn:
-            worksheets = _worksheets_from_db(conn)
+        active = conn if conn is not None else get_active_connection()
+        with nullcontext(active) if active is not None else get_connection() as active_conn:
+            worksheets = _worksheets_from_db(active_conn)
             if worksheets:
                 return worksheets
     except Exception as exc:
@@ -182,11 +184,18 @@ def _expand_result_row(row: dict, *, include_replay: bool = False, catalog: dict
     return _public_training_links(row, catalog)
 
 
-def _find_worksheet(worksheet_id: str, include_disabled: bool = False, include_unapproved: bool = False) -> dict | None:
+def _find_worksheet(
+    worksheet_id: str,
+    include_disabled: bool = False,
+    include_unapproved: bool = False,
+    *,
+    conn=None,
+) -> dict | None:
     db_query_failed = False
     try:
-        with get_connection() as conn:
-            row = conn.execute(
+        active = conn if conn is not None else get_active_connection()
+        with nullcontext(active) if active is not None else get_connection() as active_conn:
+            row = active_conn.execute(
                 "SELECT * FROM assessment_worksheets WHERE id = ?",
                 (worksheet_id,),
             ).fetchone()
@@ -530,8 +539,10 @@ def get_assessment_result(result_id: str):
         ).fetchone()
         if row is None:
             return fail("not_found", "没有找到对应的测一测结果", status=404)
-        payload = _expand_result_row(row_to_dict(row), include_replay=True)
-        payload["history"] = _build_worksheet_history(conn, user_id, str(payload.get("worksheet_id") or ""))
+        raw_row = row_to_dict(row)
+        history = _build_worksheet_history(conn, user_id, str(raw_row.get("worksheet_id") or ""))
+    payload = _expand_result_row(raw_row, include_replay=True)
+    payload["history"] = history
     worksheet = _find_worksheet(payload.get("worksheet_id"), include_disabled=True, include_unapproved=True)
     if worksheet:
         payload["worksheet_title"] = worksheet.get("display_title") or worksheet.get("source_title")
@@ -564,7 +575,7 @@ def get_assessment_profile_position(result_id: str):
             return fail("not_found", "没有找到对应的测一测结果", status=404)
 
         result = row_to_dict(row)
-        worksheet = _find_worksheet(result.get("worksheet_id"))
+        worksheet = _find_worksheet(result.get("worksheet_id"), conn=conn)
         if worksheet is None:
             return ok(
                 {

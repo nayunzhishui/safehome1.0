@@ -1,8 +1,10 @@
 """Training card loading and recommendation service."""
 
+from contextlib import nullcontext
+
 from flask import current_app, has_app_context
 
-from database import get_connection, load_content_json
+from database import get_active_connection, get_connection, load_content_json
 from services.release_gate_service import (
     allow_pending_clinical_preview,
     filter_and_decorate_clinical_items,
@@ -16,11 +18,20 @@ from services.temporary_content_access import temporary_content_open, boundary_w
 APPROVED_REVIEW_STATUSES = {"pilot_approved", "production_approved", "enabled", "trial_enabled"}
 
 
+class CardCatalogUnavailableError(RuntimeError):
+    """Raised when production card visibility cannot be verified due to a database failure."""
+
+
 def _is_production() -> bool:
     return has_app_context() and str(current_app.config.get("APP_ENV", "development")).lower() == "production"
 
 
-def list_cards(enabled_only: bool = True, include_unapproved: bool = False) -> list[dict]:
+def list_cards(
+    enabled_only: bool = True,
+    include_unapproved: bool = False,
+    *,
+    raise_on_unavailable: bool = False,
+) -> list[dict]:
     payload = load_content_json("training_cards.json")
     cards = payload.get("cards", [])
     if enabled_only:
@@ -32,6 +43,10 @@ def list_cards(enabled_only: bool = True, include_unapproved: bool = False) -> l
     if _is_production():
         # A missing sync index cannot confirm availability for check-ins or feedback.
         synced_ids = _database_card_ids() if enabled_only else _database_card_ids(enabled_only=False)
+        if synced_ids is None:
+            if raise_on_unavailable:
+                raise CardCatalogUnavailableError("训练卡目录依赖数据库暂不可用")
+            synced_ids = set()
         cards = [card for card in cards if card.get("id") in synced_ids]
     return filter_and_decorate_clinical_items(
         cards,
@@ -39,33 +54,53 @@ def list_cards(enabled_only: bool = True, include_unapproved: bool = False) -> l
     )
 
 
-def get_card(card_id: str, *, enabled_only: bool = True, include_unapproved: bool = False) -> dict | None:
+def get_card(
+    card_id: str,
+    *,
+    enabled_only: bool = True,
+    include_unapproved: bool = False,
+    raise_on_unavailable: bool = False,
+) -> dict | None:
     target_id = str(card_id or "").strip()
     if not target_id:
         return None
-    for card in list_cards(enabled_only=enabled_only, include_unapproved=include_unapproved):
+    for card in list_cards(
+        enabled_only=enabled_only,
+        include_unapproved=include_unapproved,
+        raise_on_unavailable=raise_on_unavailable,
+    ):
         if str(card.get("id") or "") == target_id:
             return card
     return None
 
 
-def _database_card_ids(*, enabled_only: bool = True) -> set[str]:
+def _database_card_ids(*, enabled_only: bool = True) -> set[str] | None:
     try:
-        with get_connection() as conn:
+        active = get_active_connection()
+        with nullcontext(active) if active is not None else get_connection() as conn:
             sql = "SELECT id FROM training_cards"
             if enabled_only:
                 sql += " WHERE enabled = 1"
             rows = conn.execute(sql).fetchall()
-    except Exception:
+    except Exception as exc:
+        message = str(exc).lower()
+        if "no such table" in message or "doesn't exist" in message:
+            current_app.logger.warning("training_card_database_table_missing")
+            return set()
         current_app.logger.warning("training_card_database_ids_unavailable")
-        return set()
+        return None
     return {str(row["id"]) for row in rows}
 
 
-def recommend_cards(tags: list[str] | None = None, limit: int = 3) -> list[dict]:
+def recommend_cards(
+    tags: list[str] | None = None,
+    limit: int = 3,
+    *,
+    raise_on_unavailable: bool = False,
+) -> list[dict]:
     cards = [
         card
-        for card in list_cards(enabled_only=True)
+        for card in list_cards(enabled_only=True, raise_on_unavailable=raise_on_unavailable)
         if card.get("release_policy", "shared_choice_candidate") == "shared_choice_candidate"
     ]
     return rank_visible_cards(cards, tags, limit)

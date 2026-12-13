@@ -1,6 +1,7 @@
 """Weekly report service for the MVP backend."""
 
 from collections import Counter
+from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -10,12 +11,20 @@ from services.field_crypto_service import decrypt_diary_fields
 from services.progress_summary_service import assessments_comparable, build_training_effectiveness, practice_intensity_pair
 from services.risk_review_service import has_high_risk_review
 
+BEIJING = ZoneInfo("Asia/Shanghai")
+
 
 def _parse_date(value: str | None) -> date:
     if not value:
-        today = date.today()
+        today = datetime.now(BEIJING).date()
         return today - timedelta(days=today.weekday())
     return datetime.fromisoformat(value).date()
+
+
+def _beijing_utc_bounds(start: date, end: date) -> tuple[str, str]:
+    start_utc = datetime.combine(start, time.min, BEIJING).astimezone(timezone.utc).isoformat()
+    end_utc = datetime.combine(end + timedelta(days=1), time.min, BEIJING).astimezone(timezone.utc).isoformat()
+    return start_utc, end_utc
 
 
 def _direction(delta: float | None) -> str:
@@ -102,17 +111,32 @@ def _median(values: list[int]) -> float:
 
 
 def _row_date(value) -> date | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if len(text) == 10 and text[4:5] == "-" and text[7:8] == "-":
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            return None
     try:
-        return datetime.fromisoformat(str(value)).date()
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except (TypeError, ValueError):
         return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(BEIJING).date()
+
+
+def _in_beijing_range(value, start: date, end: date) -> bool:
+    day = _row_date(value)
+    return day is not None and start <= day <= end
 
 
 def _week_halves(thermometers: list[dict], week_start: date | None) -> tuple[list[dict], list[dict]]:
-    """按周的前 3 天 / 后 4 天分组；记录集中在一半时退回按时间顺序对半分。
-
-    周报查询本身仍用 created_at 的 UTC 日期切片（框架 1.4：旧口径先不改）。
-    """
+    """按北京时间前 3 天 / 后 4 天分组；记录集中在一半时退回按时间顺序对半分。"""
     if week_start is not None:
         midpoint = week_start + timedelta(days=3)
         first: list[dict] = []
@@ -173,10 +197,13 @@ def _build_thermometer_summary(thermometers: list[dict], week_start: date | None
     }
 
 
-def _build_practice_pairs(user_id: str, start_iso: str, end_iso: str) -> list[dict]:
-    """本周练完的前后分数；优先用关联温度计，没有再用练习页滑块。"""
-    with get_connection() as conn:
-        rows = conn.execute(
+def _build_practice_pairs(user_id: str, start: date | str, end: date | str, *, conn=None) -> list[dict]:
+    """本周练完的前后分数；优先用关联温度计，没有再用练习页滑块（统一北京时间半开区间）。"""
+    start_day = start if isinstance(start, date) else date.fromisoformat(str(start))
+    end_day = end if isinstance(end, date) else date.fromisoformat(str(end))
+    sql_start, sql_end = _beijing_utc_bounds(start_day - timedelta(days=1), end_day + timedelta(days=1))
+    with nullcontext(conn) if conn is not None else get_connection() as active_conn:
+        rows = active_conn.execute(
             """
             SELECT c.card_id, c.emotion_before, c.emotion_after, c.created_at,
                    c.before_thermometer_id, c.after_thermometer_id,
@@ -187,10 +214,10 @@ def _build_practice_pairs(user_id: str, start_iso: str, end_iso: str) -> list[di
               ON before_t.id = c.before_thermometer_id AND before_t.user_id = c.user_id
             LEFT JOIN emotion_thermometer after_t
               ON after_t.id = c.after_thermometer_id AND after_t.user_id = c.user_id
-            WHERE c.user_id = ? AND c.completed = 1 AND substr(c.created_at, 1, 10) BETWEEN ? AND ?
+            WHERE c.user_id = ? AND c.completed = 1 AND c.created_at >= ? AND c.created_at < ?
             ORDER BY c.created_at ASC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
     cards = {
         card["id"]: card
@@ -199,6 +226,8 @@ def _build_practice_pairs(user_id: str, start_iso: str, end_iso: str) -> list[di
     }
     pairs = []
     for row in rows_to_dicts(rows):
+        if not _in_beijing_range(row.get("created_at"), start_day, end_day):
+            continue
         pair = practice_intensity_pair(row)
         if pair is None:
             continue
@@ -240,82 +269,88 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
     end = start + timedelta(days=6)
     start_iso = start.isoformat()
     end_iso = end.isoformat()
-    beijing = ZoneInfo("Asia/Shanghai")
-    risk_start = datetime.combine(start, time.min, beijing).astimezone(timezone.utc).isoformat()
-    risk_end = datetime.combine(end + timedelta(days=1), time.min, beijing).astimezone(timezone.utc).isoformat()
+    risk_start, risk_end = _beijing_utc_bounds(start, end)
+    sql_start, sql_end = _beijing_utc_bounds(start - timedelta(days=1), end + timedelta(days=1))
+    today_beijing = datetime.now(BEIJING).date()
+    effectiveness_end = end if end < today_beijing else None
 
     with get_connection() as conn:
         diary_rows = conn.execute(
             """
             SELECT * FROM emotion_diaries
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         checkin_rows = conn.execute(
             """
             SELECT * FROM checkins
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         feedback_rows = conn.execute(
             """
             SELECT * FROM feedback_results
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         has_queued_high_risk = has_high_risk_review(conn, user_id, risk_start, risk_end)
         profile_rows = conn.execute(
             """
             SELECT * FROM student_profiles
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         assessment_rows = conn.execute(
             """
             SELECT * FROM assessment_results
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         thermometer_rows = conn.execute(
             """
             SELECT * FROM emotion_thermometer
-            WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at ASC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
         action_rows = conn.execute(
             """
             SELECT id, action_text, purpose_text, status, training_card_id, linked_checkin_id,
                    planned_date, created_at, completed_at
             FROM therapeutic_assessment_actions
-            WHERE participant_user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            WHERE participant_user_id = ? AND created_at >= ? AND created_at < ?
             ORDER BY created_at DESC
             """,
-            (user_id, start_iso, end_iso),
+            (user_id, sql_start, sql_end),
         ).fetchall()
+        practice_pairs = _build_practice_pairs(user_id, start, end, conn=conn)
+        training_effectiveness = build_training_effectiveness(
+            user_id, "30d", end_date=effectiveness_end, conn=conn
+        )
 
     diaries = [
         decrypted
         for row in rows_to_dicts(diary_rows)
-        if (decrypted := decrypt_diary_fields(row)) is not None
+        if _in_beijing_range(row.get("created_at"), start, end)
+        and (decrypted := decrypt_diary_fields(row)) is not None
     ]
-    checkins = rows_to_dicts(checkin_rows)
-    feedback = rows_to_dicts(feedback_rows)
-    profiles = rows_to_dicts(profile_rows)
-    assessments = rows_to_dicts(assessment_rows)
-    thermometers = rows_to_dicts(thermometer_rows)
-    therapeutic_actions = rows_to_dicts(action_rows)
+    checkins = [row for row in rows_to_dicts(checkin_rows) if _in_beijing_range(row.get("created_at"), start, end)]
+    feedback = [row for row in rows_to_dicts(feedback_rows) if _in_beijing_range(row.get("created_at"), start, end)]
+    profiles = [row for row in rows_to_dicts(profile_rows) if _in_beijing_range(row.get("created_at"), start, end)]
+    assessments = [row for row in rows_to_dicts(assessment_rows) if _in_beijing_range(row.get("created_at"), start, end)]
+    thermometers = [row for row in rows_to_dicts(thermometer_rows) if _in_beijing_range(row.get("created_at"), start, end)]
+    therapeutic_actions = [row for row in rows_to_dicts(action_rows) if _in_beijing_range(row.get("created_at"), start, end)]
 
     scene_counts = Counter(
         scene
@@ -333,9 +368,7 @@ def build_weekly_report(user_id: str, week_start: str | None = None) -> dict:
     completed_cards = [item["card_id"] for item in checkins if item.get("completed")]
     assessment_summary = _build_assessment_summary(assessments)
     thermometer_summary = _build_thermometer_summary(thermometers, start)
-    practice_pairs = _build_practice_pairs(user_id, start_iso, end_iso)
     top_intensity_moments = _build_top_intensity_moments(diaries)
-    training_effectiveness = build_training_effectiveness(user_id, "30d")
     training_effectiveness_summary = {
         "checkins": training_effectiveness.get("checkins", {}),
         "per_card_effectiveness": training_effectiveness.get("per_card_effectiveness", []),

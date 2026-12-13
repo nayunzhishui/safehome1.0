@@ -23,11 +23,6 @@ from services.participant_safeguard_service import (
 bp = Blueprint("deep_report", __name__, url_prefix="/api/deep-report")
 
 
-def _production_closed() -> bool:
-    is_production = str(current_app.config.get("APP_ENV", "development")).lower() == "production"
-    return is_production and not current_app.config.get("COMMERCE_ENABLED")
-
-
 def _actor():
     return require_login(allow_legacy_admin=False)
 
@@ -62,8 +57,6 @@ def _request_window_days(*, allow_body: bool = False) -> tuple[int | None, objec
 @bp.get("/preview")
 def get_preview():
     """能不能生成、处于 3/7 次哪一阶段、能生成哪几节、有没有权益。"""
-    if _production_closed():
-        return fail("not_found", "接口不存在", status=404)
     try:
         actor = _actor()
     except AuthError as exc:
@@ -80,8 +73,6 @@ def get_preview():
 @bp.post("")
 def generate_report():
     """单连接生成，或返回当天已有的《个人养育压力模式图谱》快照。"""
-    if _production_closed():
-        return fail("not_found", "接口不存在", status=404)
     try:
         actor = _actor()
     except AuthError as exc:
@@ -114,8 +105,6 @@ def generate_report():
 @bp.get("/latest")
 def get_latest_report():
     """最近一份快照；已买断历史快照即使期满仍永久可读，无快照时 data 为 null。"""
-    if _production_closed():
-        return fail("not_found", "接口不存在", status=404)
     try:
         actor = _actor()
     except AuthError as exc:

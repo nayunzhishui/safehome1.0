@@ -6,7 +6,7 @@ from flask import Blueprint, current_app, request
 
 from database import ensure_user, get_connection, json_loads, load_content_json, new_id, now_iso, row_to_dict, rows_to_dicts
 from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
-from routes.utils import fail, ok, parse_bool
+from routes.utils import fail, ok, parse_bool, parse_int
 from services.input_validation_service import InputValidationError, bounded_int
 from services.participant_safeguard_service import (
     ParticipantSafeguardError,
@@ -144,15 +144,27 @@ def list_program_entries(program_id: str):
         user_id = resolve_actor_user_id(request.args.get("user_id"))
     except AuthError as exc:
         return auth_error_response(exc)
+    limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
+    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
     with get_connection() as conn:
+        total_row = conn.execute(
+            """
+            SELECT COUNT(*) AS count
+            FROM records
+            WHERE user_id = ? AND module_type = 'program_entry' AND source_id = ?
+            """,
+            (user_id, program_id),
+        ).fetchone()
+        total = int(total_row["count"]) if total_row else 0
         rows = conn.execute(
             """
             SELECT id, user_id, source_id, data_json, created_at, updated_at
             FROM records
             WHERE user_id = ? AND module_type = 'program_entry' AND source_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
             """,
-            (user_id, program_id),
+            (user_id, program_id, limit, offset),
         ).fetchall()
     items = []
     for row in rows_to_dicts(rows):
@@ -172,7 +184,16 @@ def list_program_entries(program_id: str):
                 "boundary_notice": data.get("boundary_notice"),
             }
         )
-    return ok({"items": items, "count": len(items)})
+    return ok(
+        {
+            "items": items,
+            "count": len(items),
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "has_more": offset + len(items) < total,
+        }
+    )
 
 
 @bp.post("/<program_id>/entries")

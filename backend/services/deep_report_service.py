@@ -12,11 +12,13 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import sqlite3
 import threading
 import time as monotonic_time
+from collections import OrderedDict
 from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -48,6 +50,7 @@ DEEPENED_THRESHOLD = 7
 MIN_RECORDS_TO_SELL = INITIAL_PREVIEW_THRESHOLD
 SMALL_CHANGE_POINTS = 1
 PREVIEW_CACHE_TTL_SECONDS = 30.0
+PREVIEW_CACHE_MAX_ENTRIES = 512
 GENERIC_THERMOMETER_SCENE = "日常温度快记"
 DIRTY_THERMOMETER_LABELS = {"情绪温度计记录"}
 
@@ -209,9 +212,72 @@ PATTERN_BOUNDARY_NOTICE = (
 BEIJING = ZoneInfo(TIMEZONE)
 
 _PREVIEW_CACHE_LOCK = threading.RLock()
-_PREVIEW_CACHE: dict[str, tuple[float, tuple, dict]] = {}
+_PREVIEW_CACHE: OrderedDict[str, tuple[float, tuple, dict]] = OrderedDict()
 _ROUTING_CACHE_LOCK = threading.RLock()
 _ROUTING_CACHE: dict[str, tuple[object, dict]] = {}
+
+WORKSHOP_EFFECTIVE_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("prevention_notes", "刷班群与分工预案", "CL-05"),
+    ("repair_records", "冲突后温和修复", "CL-07"),
+    ("bedtime_closures", "睡前温和收尾", "CL-03"),
+    ("rule_rewrites", "松绑完美规则", "CL-01"),
+    ("referee_rewrites", "内疚裁判降噪", "CL-07"),
+    ("imperfection_list", "10% 不完美实验", "CL-07"),
+    ("cool_down_notes", "降温稳住当下", "CL-07"),
+    ("pie_snapshots", "精力责任饼图", "CL-06"),
+    ("self_check_history", "养育完美标准自检", "CL-07"),
+)
+_WORKSHOP_CN_DATE_RE = re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*日")
+_WORKSHOP_TEXT_KEYS = (
+    "sentence",
+    "repair_sentence",
+    "repairSentence",
+    "full_phrase",
+    "fullPhrase",
+    "step1_ack",
+    "step1Ack",
+    "kind_reply",
+    "note",
+    "text",
+    "steady_thing",
+    "steadyThing",
+    "flexible_guide",
+    "flexibleGuide",
+    "guide",
+    "fact",
+    "reply",
+    "quote",
+    "title",
+    "summary",
+    "after",
+)
+_WORKSHOP_INTENSITY_KEYS = (
+    "intensity",
+    "temperature",
+    "mood_score",
+    "before",
+    "before_temp",
+    "beforeTemp",
+    "volume",
+    "volume_to",
+    "volumeTo",
+    "expectedDistress",
+    "expected_distress",
+    "expectedSeverity",
+    "expected_severity",
+    "worryScore",
+    "worry_score",
+)
+_WORKSHOP_TIME_KEYS = (
+    "saved_at",
+    "savedAt",
+    "created_at",
+    "createdAt",
+    "updated_at",
+    "updatedAt",
+    "date",
+    "recorded_at",
+)
 
 
 def _active_content_dir_key() -> str:
@@ -607,21 +673,28 @@ def _cards(conn=None) -> dict[str, dict]:
     }
 
 
-def _load_perfectionism_state(conn, user_id: str) -> dict:
-    """复用调用方传入的单连接读取用户工坊状态，严禁嵌套调用 get_connection()。"""
+def _load_perfectionism_state_with_meta(conn, user_id: str) -> tuple[dict, str | None]:
+    """复用调用方传入的单连接读取用户工坊状态及更新时间，严禁嵌套调用 get_connection()。"""
     if conn is None or not user_id:
-        return {}
+        return {}, None
     try:
         row = conn.execute(
-            "SELECT state_json FROM perfectionism_states WHERE user_id = ? LIMIT 1",
+            "SELECT state_json, updated_at FROM perfectionism_states WHERE user_id = ? LIMIT 1",
             (user_id,),
         ).fetchone()
     except Exception:
-        return {}
+        return {}, None
     if row is None:
-        return {}
+        return {}, None
     parsed = json_loads(row["state_json"], {})
-    return parsed if isinstance(parsed, dict) else {}
+    updated_at = str(row["updated_at"]) if row["updated_at"] else None
+    return (parsed if isinstance(parsed, dict) else {}), updated_at
+
+
+def _load_perfectionism_state(conn, user_id: str) -> dict:
+    """复用调用方传入的单连接读取用户工坊状态，严禁嵌套调用 get_connection()。"""
+    state, _updated_at = _load_perfectionism_state_with_meta(conn, user_id)
+    return state
 
 
 def _extract_custom_scenes(perfectionism_state: dict | None, routing: dict | None = None) -> list[dict]:
@@ -680,17 +753,194 @@ def _ranking_records(effective_records: list[dict]) -> list[dict]:
     return non_generic if non_generic else effective_records
 
 
+def _parse_workshop_moment(
+    entry: dict,
+    *,
+    fallback_iso: str | None = None,
+    reference_end: date | None = None,
+) -> datetime | None:
+    for key in _WORKSHOP_TIME_KEYS:
+        raw = entry.get(key)
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        text = raw.strip()
+        if len(text) == 10 and text[4:5] == "-" and text[7:8] == "-":
+            try:
+                day = date.fromisoformat(text)
+                return datetime.combine(day, time(20, 0), tzinfo=BEIJING)
+            except ValueError:
+                pass
+        parsed = _parse_moment(text)
+        if parsed is not None:
+            return parsed.astimezone(BEIJING)
+        match = _WORKSHOP_CN_DATE_RE.search(text)
+        if match:
+            month, day_num = int(match.group(1)), int(match.group(2))
+            anchor = reference_end or _today()
+            for year in (anchor.year, anchor.year - 1):
+                try:
+                    candidate = date(year, month, day_num)
+                except ValueError:
+                    continue
+                if candidate <= anchor + timedelta(days=1):
+                    return datetime.combine(candidate, time(20, 0), tzinfo=BEIJING)
+    if fallback_iso:
+        parsed_fallback = _parse_moment(fallback_iso)
+        if parsed_fallback is not None:
+            return parsed_fallback.astimezone(BEIJING)
+    return None
+
+
+def _workshop_entry_text(entry: dict) -> str:
+    for key in _WORKSHOP_TEXT_KEYS:
+        val = entry.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _workshop_entry_fingerprint(entry: dict, text_summary: str) -> str:
+    if text_summary:
+        return " ".join(text_summary.split())[:120]
+    stable = {
+        k: v
+        for k, v in entry.items()
+        if k not in {"id", *_WORKSHOP_TIME_KEYS}
+    }
+    try:
+        return json.dumps(stable, ensure_ascii=False, sort_keys=True, separators=(",", ":"))[:160]
+    except (TypeError, ValueError):
+        return str(stable)[:160]
+
+
+def _extract_workshop_effective_records(
+    perfectionism_state: dict | None,
+    *,
+    window_start: date | None = None,
+    window_end: date | None = None,
+    state_updated_at: str | None = None,
+    routing: dict | None = None,
+    custom_scenes: list[dict] | None = None,
+    existing_grid_dates: set[str] | None = None,
+) -> list[dict]:
+    """从 perfectionism_states 提取窗口内用户真实沉淀的工坊练习记录（按 ID 与 日期+内容 去重，防重复膨胀）。"""
+    if not isinstance(perfectionism_state, dict) or not perfectionism_state:
+        return []
+    model = routing or get_routing_model()
+    grid_dates = existing_grid_dates or set()
+    extracted: list[dict] = []
+    seen_ids: set[tuple[str, str]] = set()
+    seen_day_content: set[tuple[str, str, str]] = set()
+
+    for workshop_key, default_scene, default_cluster in WORKSHOP_EFFECTIVE_SPECS:
+        raw_items = perfectionism_state.get(workshop_key)
+        if not isinstance(raw_items, list) or not raw_items:
+            continue
+        for raw_item in raw_items:
+            if isinstance(raw_item, str):
+                text_clean = raw_item.strip()
+                if not text_clean:
+                    continue
+                entry = {"text": text_clean}
+            elif isinstance(raw_item, dict) and raw_item:
+                entry = raw_item
+            else:
+                continue
+
+            moment = _parse_workshop_moment(
+                entry,
+                fallback_iso=state_updated_at,
+                reference_end=window_end,
+            )
+            if moment is None:
+                if window_start is not None or window_end is not None:
+                    continue
+                moment = datetime.now(BEIJING)
+
+            event_day = moment.astimezone(BEIJING).date()
+            if window_start is not None and event_day < window_start:
+                continue
+            if window_end is not None and event_day > window_end:
+                continue
+            event_date = event_day.isoformat()
+
+            if workshop_key == "self_check_history" and event_date in grid_dates:
+                continue
+
+            text_summary = _workshop_entry_text(entry)
+            content_fp = _workshop_entry_fingerprint(entry, text_summary)
+            if not content_fp or content_fp == "{}":
+                continue
+
+            entry_id = str(entry.get("id") or "").strip()
+            if entry_id:
+                id_key = (workshop_key, entry_id)
+                if id_key in seen_ids:
+                    continue
+                seen_ids.add(id_key)
+            content_key = (workshop_key, event_date, content_fp)
+            if content_key in seen_day_content:
+                continue
+            seen_day_content.add(content_key)
+
+            raw_intensity = _first_numeric(entry, _WORKSHOP_INTENSITY_KEYS)
+            intensity, _ = _parse_intensity(raw_intensity, default=5)
+            scene = _sanitize_scene_label(entry.get("scene"), default_scene)
+            explicit_cluster = str(entry.get("cluster_id") or entry.get("scene_cluster") or "").strip().upper()
+            if not explicit_cluster:
+                matched_custom = _match_custom_scene((scene, text_summary), custom_scenes)
+                if matched_custom and matched_custom["cluster_id"]:
+                    explicit_cluster = matched_custom["cluster_id"]
+            if not explicit_cluster:
+                if workshop_key == "prevention_notes" and entry.get("kind") == "handoff":
+                    explicit_cluster = "CL-06"
+                else:
+                    explicit_cluster = (
+                        _match_cluster_keyword(scene, "", text_summary, routing=model)
+                        or default_cluster
+                    )
+            emotion_text = str(entry.get("emotion") or entry.get("emotion_label") or "").strip()
+            extracted.append(
+                {
+                    "id": entry_id or f"ws:{workshop_key}:{event_date}:{len(extracted)}",
+                    "source_kind": f"workshop:{workshop_key}",
+                    "scene": scene,
+                    "intensity": intensity,
+                    "has_intensity": True,
+                    "emotions": _split_emotions(emotion_text),
+                    "emotion_text": emotion_text,
+                    "raw_text": text_summary,
+                    "slot": _slot_for_moment(moment),
+                    "event_date": event_date,
+                    "event_ts": moment.isoformat(),
+                    "is_generic_thermometer": False,
+                    "cluster_id": _classify_cluster(
+                        scene,
+                        emotion_text,
+                        text_summary,
+                        explicit_cluster_id=explicit_cluster,
+                        routing=model,
+                    ),
+                }
+            )
+    return extracted
+
+
 def _build_effective_records(
     diaries: list[dict],
     thermometers: list[dict],
     triage_records: list[dict],
     checkins: list[dict],
     *,
+    perfectionism_state: dict | None = None,
+    window_start: date | None = None,
+    window_end: date | None = None,
+    state_updated_at: str | None = None,
     routing: dict | None = None,
     custom_scenes: list[dict] | None = None,
     conn=None,
 ) -> list[dict]:
-    """合并日记、独立温度计与分诊/九宫格记录并去重，作为 3/7 次门槛与图谱基础记录集。"""
+    """合并日记、独立温度计、分诊/九宫格与有效工坊沉淀并去重，作为 3/7 次门槛与图谱基础记录集。"""
     model = routing or get_routing_model(conn=conn)
     clusters = model["scene_clusters"]
     records: list[dict] = []
@@ -846,6 +1096,24 @@ def _build_effective_records(
                     routing=model,
                 ),
             }
+        )
+
+    existing_grid_dates = {
+        rec["event_date"]
+        for rec in records
+        if rec.get("source_kind") == "perfectionism_grid" and rec.get("event_date")
+    }
+    if perfectionism_state:
+        records.extend(
+            _extract_workshop_effective_records(
+                perfectionism_state,
+                window_start=window_start,
+                window_end=window_end,
+                state_updated_at=state_updated_at,
+                routing=model,
+                custom_scenes=custom_scenes,
+                existing_grid_dates=existing_grid_dates,
+            )
         )
 
     return records
@@ -2096,7 +2364,7 @@ def _load_window_bundle(
     worksheet_compare, comparisons = _worksheet_compare(_load_assessments(user_id, conn=conn))
     cards = _cards(conn=conn)
     routing = get_routing_model(conn=conn)
-    perfectionism_state = _load_perfectionism_state(conn, user_id)
+    perfectionism_state, state_updated_at = _load_perfectionism_state_with_meta(conn, user_id)
     custom_scenes = _extract_custom_scenes(perfectionism_state, routing)
     support_first = _support_first(user_id, start, end, conn=conn)
     effective_records = _build_effective_records(
@@ -2104,6 +2372,10 @@ def _load_window_bundle(
         thermometers,
         triage_records,
         checkins,
+        perfectionism_state=perfectionism_state,
+        window_start=start,
+        window_end=end,
+        state_updated_at=state_updated_at,
         routing=routing,
         custom_scenes=custom_scenes,
         conn=conn,
@@ -2113,6 +2385,10 @@ def _load_window_bundle(
         previous_thermometers,
         previous_triage_records,
         previous_checkins,
+        perfectionism_state=perfectionism_state,
+        window_start=previous_start,
+        window_end=previous_end,
+        state_updated_at=state_updated_at,
         routing=routing,
         custom_scenes=custom_scenes,
         conn=conn,
@@ -2223,18 +2499,22 @@ def _preview_state_fingerprint(
             (SELECT COUNT(*) FROM emotion_thermometer WHERE user_id = ?) AS t_cnt,
             (SELECT MAX(updated_at) FROM emotion_thermometer WHERE user_id = ?) AS t_max,
             (SELECT COUNT(*) FROM checkins WHERE user_id = ? AND completed = 1) AS c_cnt,
+            (SELECT COUNT(*) FROM checkins WHERE user_id = ?) AS c_all_cnt,
+            (SELECT MAX(created_at) FROM checkins WHERE user_id = ?) AS c_max,
             (SELECT COUNT(*) FROM entitlements WHERE user_id = ? AND entitlement_type = 'deep_report') AS e_cnt,
             (SELECT MAX(updated_at) FROM entitlements WHERE user_id = ? AND entitlement_type = 'deep_report') AS e_max,
             (SELECT MAX(updated_at) FROM user_safety_states WHERE user_id = ?) AS s_max,
             (SELECT COUNT(*) FROM risk_review_records WHERE user_id = ?) AS r_cnt,
+            (SELECT MAX(updated_at) FROM risk_review_records WHERE user_id = ?) AS r_max,
             (SELECT COUNT(*) FROM student_profiles WHERE user_id = ? AND (risk_level = 'high' OR requires_review = 1)) AS p_cnt,
             (SELECT COUNT(*) FROM feedback_results WHERE user_id = ? AND risk_level = 'high') AS f_cnt,
             (SELECT COUNT(*) FROM records WHERE user_id = ? AND module_type IN ('perfectionism_grid', 'triage', 'home_triage')) AS tr_cnt,
             (SELECT MAX(updated_at) FROM records WHERE user_id = ? AND module_type IN ('perfectionism_grid', 'triage', 'home_triage')) AS tr_max,
-            (SELECT MAX(updated_at) FROM checkins WHERE user_id = ?) AS c_max,
-            (SELECT MAX(updated_at) FROM perfectionism_states WHERE user_id = ?) AS ps_max
+            (SELECT MAX(updated_at) FROM perfectionism_states WHERE user_id = ?) AS ps_max,
+            (SELECT COUNT(*) FROM assessment_results WHERE user_id = ?) AS a_cnt,
+            (SELECT MAX(created_at) FROM assessment_results WHERE user_id = ?) AS a_max
         """,
-        (user_id,) * 15,
+        (user_id,) * 19,
     ).fetchone()
     return (
         end.isoformat(),
@@ -2385,12 +2665,17 @@ def effective_record_progress(
             start, end = _window(end, days)
             with nullcontext(conn) if conn is not None else get_connection() as active_conn:
                 routing = get_routing_model(conn=active_conn)
-                custom_scenes = _extract_custom_scenes(_load_perfectionism_state(active_conn, user_id), routing)
+                perfectionism_state, state_updated_at = _load_perfectionism_state_with_meta(active_conn, user_id)
+                custom_scenes = _extract_custom_scenes(perfectionism_state, routing)
                 effective_records = _build_effective_records(
                     _load_diaries(user_id, start, end, conn=active_conn),
                     _load_thermometers(user_id, start, end, conn=active_conn),
                     _load_triage_records(user_id, start, end, conn=active_conn),
                     _load_checkins(user_id, start, end, conn=active_conn),
+                    perfectionism_state=perfectionism_state,
+                    window_start=start,
+                    window_end=end,
+                    state_updated_at=state_updated_at,
                     routing=routing,
                     custom_scenes=custom_scenes,
                     conn=active_conn,
@@ -2404,6 +2689,18 @@ def effective_record_progress(
     }
 
 
+def _prune_preview_cache(now_mono: float) -> None:
+    expired = [
+        key
+        for key, (cached_at, _fp, _val) in _PREVIEW_CACHE.items()
+        if now_mono - cached_at > PREVIEW_CACHE_TTL_SECONDS
+    ]
+    for key in expired:
+        _PREVIEW_CACHE.pop(key, None)
+    while len(_PREVIEW_CACHE) > PREVIEW_CACHE_MAX_ENTRIES:
+        _PREVIEW_CACHE.popitem(last=False)
+
+
 def build_preview(
     user_id: str,
     *,
@@ -2411,7 +2708,7 @@ def build_preview(
     bypass_cache: bool = False,
     window_days: int = WINDOW_DAYS,
 ) -> dict:
-    """单连接返回解锁进度、可用章节、权益状态与安全熔断状态（带 30 秒 TTL 进程内短缓存）。"""
+    """单连接返回解锁进度、可用章节、权益状态与安全熔断状态（带 30 秒 TTL 进程内有界 LRU 缓存）。"""
     days = parse_window_days(window_days)
     end = _today()
     commerce_flag = _commerce_enabled()
@@ -2431,7 +2728,10 @@ def build_preview(
                     if cached is not None:
                         cached_at, cached_fp, cached_val = cached
                         if now_mono - cached_at <= PREVIEW_CACHE_TTL_SECONDS and cached_fp == fingerprint:
-                            return dict(cached_val)
+                            _PREVIEW_CACHE.move_to_end(cache_key)
+                            return copy.deepcopy(cached_val)
+                        if now_mono - cached_at > PREVIEW_CACHE_TTL_SECONDS:
+                            _PREVIEW_CACHE.pop(cache_key, None)
 
         bundle = _load_window_bundle(
             active_conn,
@@ -2445,7 +2745,11 @@ def build_preview(
 
     if not bypass_cache and fingerprint is not None:
         with _PREVIEW_CACHE_LOCK:
-            _PREVIEW_CACHE[cache_key] = (now_mono, fingerprint, dict(preview))
+            _prune_preview_cache(now_mono)
+            _PREVIEW_CACHE[cache_key] = (now_mono, fingerprint, copy.deepcopy(preview))
+            _PREVIEW_CACHE.move_to_end(cache_key)
+            while len(_PREVIEW_CACHE) > PREVIEW_CACHE_MAX_ENTRIES:
+                _PREVIEW_CACHE.popitem(last=False)
     return preview
 
 
@@ -2581,11 +2885,29 @@ def generate_deep_report_for_request(
 def get_latest(user_id: str, *, conn=None, window_days: int = WINDOW_DAYS) -> dict | None:
     days = parse_window_days(window_days)
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
-        rows = active_conn.execute(
-            "SELECT data_json, source_id FROM records WHERE user_id = ? AND module_type = ? "
-            "ORDER BY created_at DESC LIMIT 30",
-            (user_id, RECORD_MODULE_TYPE),
-        ).fetchall()
+        if days == WINDOW_DAYS:
+            rows = active_conn.execute(
+                "SELECT data_json, source_id FROM records "
+                "WHERE user_id = ? AND module_type = ? "
+                "  AND (source_id IS NULL OR source_id NOT LIKE '%:w%' OR source_id LIKE '%:w30') "
+                "ORDER BY created_at DESC, id DESC LIMIT 20",
+                (user_id, RECORD_MODULE_TYPE),
+            ).fetchall()
+        else:
+            rows = active_conn.execute(
+                "SELECT data_json, source_id FROM records "
+                "WHERE user_id = ? AND module_type = ? AND source_id LIKE ? "
+                "ORDER BY created_at DESC, id DESC LIMIT 20",
+                (user_id, RECORD_MODULE_TYPE, f"%:w{days}"),
+            ).fetchall()
+            if not rows:
+                rows = active_conn.execute(
+                    "SELECT data_json, source_id FROM records "
+                    "WHERE user_id = ? AND module_type = ? "
+                    "  AND (source_id IS NULL OR source_id NOT LIKE '%:w%') "
+                    "ORDER BY created_at DESC, id DESC LIMIT 30",
+                    (user_id, RECORD_MODULE_TYPE),
+                ).fetchall()
     for row in rows:
         parsed = json_loads(row["data_json"], {})
         if not isinstance(parsed, dict) or not parsed:

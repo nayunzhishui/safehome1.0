@@ -6,7 +6,7 @@ import re
 from flask import Blueprint, request
 
 from database import (
-    get_connection, load_content_json, write_audit_log,
+    get_connection, load_content_json, prefetch_content_artifacts, write_audit_log,
     json_dumps,
     new_id, now_iso,
     row_to_dict, rows_to_dicts,
@@ -377,12 +377,21 @@ def get_training_plan():
     except AuthError as exc:
         return auth_error_response(exc)
 
-    worksheets = _worksheet_map()
-    cards_by_id = _card_map()
-    profile_models = _load_profile_models()
     plan_items: list[dict] = []
     high_risk_active = False
     with get_connection() as conn:
+        prefetch_content_artifacts(
+            conn,
+            (
+                "assessment_worksheets.json",
+                "training_cards.json",
+                "assessment_training_map.json",
+                "assessment_dimension_guides.json",
+            ),
+        )
+        worksheets = _worksheet_map()
+        cards_by_id = _card_map()
+        profile_models = _load_profile_models()
         safety_state = get_user_safety_state(user_id, conn=conn)
         high_risk_active = str(safety_state.get("risk_tier") or "") == "high"
         rows = conn.execute(
