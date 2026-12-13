@@ -120,7 +120,7 @@ def build_library(source):
     return {
         "version": "2026.11-phrase-library-v1", "updated_at": "2026-11-30",
         "boundary_notice": "说法库与家长原声仅用于家庭日常情绪理解与亲子沟通参考，不构成心理诊断、治疗方案或危机干预；如遇现实安全风险，请优先保护安全并寻求专业帮助。",
-        "voice_disclosure": "家长原声分为“文献质性访谈提炼”与“典型情境原声示例”两类，均已去识别化处理，不含任何真实个人隐私。",
+        "voice_disclosure": "家长原声分为“文献质性访谈提炼”与“典型情境原声示例”两类，均已隐去真实身份信息，不含任何个人隐私。",
         "stats": {"scenes": len(scenes), "phrases": len(phrases), "swaps": len(swaps), "parent_voices": len(voices)},
         "scenes": scenes, "phrases": phrases, "swaps": swaps, "parent_voices": voices, "authority_refs": authority,
     }
@@ -138,7 +138,7 @@ def main():
             return 1
         print("Phrase library checked: 250 phrases / 80 swaps / 60 voices")
         return 0
-    OUTPUT.write_text(rendered, encoding="utf-8")
+    OUTPUT.write_text(rendered, encoding="utf-8", newline="\n")
     print("Generated content/phrase_library.json: 250 phrases / 80 swaps / 60 voices")
     return 0
 

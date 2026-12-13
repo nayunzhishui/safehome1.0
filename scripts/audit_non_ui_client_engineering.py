@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,26 +14,43 @@ MINIPROGRAM = ROOT / "apps" / "miniprogram"
 ALLOWED_CONTAINER_CALLERS = {
     "services/api.js",
     "services/minorSafeguardsApi.js",
-    "pages/debug/index.js",
 }
 
+_SESSION_SET_RE = re.compile(
+    r"""(?:safeStorageSet\(\s*["']session["']\s*,\s*AUTH_TOKEN_KEY\b|window\.sessionStorage\.setItem\(\s*AUTH_TOKEN_KEY\b)"""
+)
+_LOCAL_SET_RE = re.compile(
+    r"""(?:safeStorageSet\(\s*["']local["']\s*,\s*AUTH_TOKEN_KEY\b|window\.localStorage\.setItem\(\s*AUTH_TOKEN_KEY\b)"""
+)
+_LOCAL_REMOVE_RE = re.compile(
+    r"""(?:safeStorageRemove\(\s*["']local["']\s*,\s*AUTH_TOKEN_KEY\b|window\.localStorage\.removeItem\(\s*AUTH_TOKEN_KEY\b)"""
+)
 
-def main() -> int:
+
+def check_web_auth_source(auth_source: str) -> list[str]:
+    failures: list[str] = []
+    if not _SESSION_SET_RE.search(auth_source):
+        failures.append("Web bearer token is no longer saved to sessionStorage")
+    if _LOCAL_SET_RE.search(auth_source):
+        failures.append("Web bearer token must not be persisted to localStorage")
+    if not _LOCAL_REMOVE_RE.search(auth_source):
+        failures.append("Web legacy localStorage token cleanup is missing")
+    return failures
+
+
+def run_audit(root: Path = ROOT) -> list[str]:
     failures: list[str] = []
 
-    auth = WEB_AUTH.read_text(encoding="utf-8")
-    if "window.sessionStorage.setItem(AUTH_TOKEN_KEY" not in auth:
-        failures.append("Web bearer token is no longer saved to sessionStorage")
-    if "window.localStorage.setItem(AUTH_TOKEN_KEY" in auth:
-        failures.append("Web bearer token must not be persisted with localStorage.setItem")
-    if "window.localStorage.removeItem(AUTH_TOKEN_KEY" not in auth:
-        failures.append("Web legacy localStorage token cleanup is missing")
+    web_auth = root / "apps" / "web" / "src" / "services" / "authState.ts"
+    miniprogram = root / "apps" / "miniprogram"
+
+    failures.extend(check_web_auth_source(web_auth.read_text(encoding="utf-8")))
 
     direct_callers = []
-    for path in MINIPROGRAM.rglob("*.js"):
+    for path in miniprogram.rglob("*.js"):
         if "wx.cloud.callContainer" not in path.read_text(encoding="utf-8", errors="ignore"):
             continue
-        relative = path.relative_to(MINIPROGRAM).as_posix()
+        relative = path.relative_to(miniprogram).as_posix()
         if relative not in ALLOWED_CONTAINER_CALLERS:
             direct_callers.append(relative)
     if direct_callers:
@@ -46,11 +64,16 @@ def main() -> int:
         "services/minorSafeguardsApi.js": ["X-Request-ID", "Authorization", "normalizeError", "callContainer", "clearAuthSession"],
     }
     for relative, required_values in transport_invariants.items():
-        source = (MINIPROGRAM / relative).read_text(encoding="utf-8")
+        source = (miniprogram / relative).read_text(encoding="utf-8")
         for required in required_values:
             if required not in source:
                 failures.append(f"Mini-program transport {relative} missing invariant: {required}")
 
+    return failures
+
+
+def main() -> int:
+    failures = run_audit(ROOT)
     if failures:
         print("Non-UI client engineering audit failed:")
         for failure in failures:

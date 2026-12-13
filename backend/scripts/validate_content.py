@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -29,7 +30,22 @@ FORBIDDEN_TERMS = [
     "孩子异常",
     "你有病",
     "高危患者",
+    "控制型人格",
+    "人格问题",
+    "病态互动",
+    "焦虑症",
+    "抑郁症",
 ]
+
+NEGATION_CONTEXT_RE = re.compile(r"(?:不构成|不是|不做|非|不替代|禁止|严禁|并非|避免)")
+NEGATION_WINDOW_CHARS = 8
+BIBLIOGRAPHIC_METADATA_KEYS = frozenset({
+    "source_file",
+    "source_files",
+    "source_folder",
+    "original_filename",
+    "file_path",
+})
 
 BOUNDARY_TERMS = ["不构成诊断", "不构成临床诊断", "不构成筛查", "非诊断", "不替代心理咨询", "不替代危机干预"]
 HIGH_RISK_BLOCK_TERMS = ["高风险", "危机", "安全", "现实支持"]
@@ -144,12 +160,25 @@ def iter_strings(value, path: str = ""):
             yield from iter_strings(item, f"{path}.{key}" if path else str(key))
 
 
+def _leaf_field_key(path: str) -> str:
+    segment = path.rsplit(".", 1)[-1]
+    return segment.split("[", 1)[0]
+
+
 def validate_forbidden_terms(filename: str, payload: dict) -> list[str]:
     errors = []
     for path, text in iter_strings(payload):
+        if _leaf_field_key(path) in BIBLIOGRAPHIC_METADATA_KEYS:
+            continue
         for term in FORBIDDEN_TERMS:
-            if term in text:
+            if term not in text:
+                continue
+            for match in re.finditer(re.escape(term), text):
+                prefix = text[max(0, match.start() - NEGATION_WINDOW_CHARS):match.start()]
+                if NEGATION_CONTEXT_RE.search(prefix):
+                    continue
                 errors.append(f"{filename}.{path} 含禁用语：{term}")
+                break
     return errors
 
 
@@ -235,6 +264,13 @@ def validate_cross_content_rules(content_dir: Path) -> list[str]:
         if not isinstance(card, dict):
             continue
         card_id = card.get("id", "unknown")
+        steps = card.get("steps")
+        if (
+            not isinstance(steps, list)
+            or not (3 <= len(steps) <= 4)
+            or any(not isinstance(step, str) or not step.strip() for step in steps)
+        ):
+            errors.append(f"training_cards.json.cards[{card_id}].steps 必须包含 3-4 条非空步骤")
         tags = card.get("tags", [])
         if len(tags) != len(set(tags)):
             errors.append(f"training_cards.json.cards[{card_id}].tags 不得包含重复值")

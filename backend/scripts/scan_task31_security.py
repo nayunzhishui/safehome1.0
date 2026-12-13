@@ -20,6 +20,53 @@ SECRET_PATTERNS = (
     re.compile(r"\bAKID[A-Za-z0-9]{12,}\b"),
 )
 SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".json", ".yaml", ".yml"}
+ACTIVE_ROOT_DOCS = ("AGENTS.md", "DESIGN.md", "ARCHITECTURE.md", "CONTEXT.md", "README.md")
+AGENTS_MAX_BYTES = 10240
+LOCAL_DOC_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_./\\:-])((?:apps|backend|content|docs|scripts|shared|config|design)[/\\][^\s`'\"()\[\]<>，。；：、）]+)"
+)
+LOCAL_PATH_LEAK_RE = re.compile(
+    r"(?:[A-Za-z]:[/\\]Users[/\\]|AppData[/\\]Local[/\\]Temp)",
+    re.IGNORECASE,
+)
+_TEMPLATE_MARKERS = ("*", "<", ">", "{", "}", "$", "...", "…")
+_TEMPLATE_PARAM_RE = re.compile(r"/:[A-Za-z_]")
+
+
+def check_root_docs_hygiene(root: Path = ROOT) -> dict:
+    dead_links: list[str] = []
+    local_path_leaks: list[str] = []
+    for doc_name in ACTIVE_ROOT_DOCS:
+        doc_path = root / doc_name
+        if not doc_path.is_file():
+            continue
+        text = _read(doc_path)
+        for match in LOCAL_DOC_PATH_RE.finditer(text):
+            raw = match.group(1).replace("\\", "/")
+            candidate = raw.split("#", 1)[0].rstrip(".,;:!?）”。’'")
+            if not candidate:
+                continue
+            if any(marker in candidate for marker in _TEMPLATE_MARKERS) or _TEMPLATE_PARAM_RE.search(candidate):
+                continue
+            if not (root / candidate).exists():
+                entry = f"{doc_name}:{candidate}"
+                if entry not in dead_links:
+                    dead_links.append(entry)
+        for leak in LOCAL_PATH_LEAK_RE.finditer(text):
+            entry = f"{doc_name}:{leak.group(0)}"
+            if entry not in local_path_leaks:
+                local_path_leaks.append(entry)
+
+    agents_path = root / "AGENTS.md"
+    agents_bytes = agents_path.stat().st_size if agents_path.is_file() else -1
+    agents_over_budget = agents_bytes < 0 or agents_bytes > AGENTS_MAX_BYTES
+    return {
+        "dead_links": dead_links,
+        "agents_bytes": agents_bytes,
+        "agents_max_bytes": AGENTS_MAX_BYTES,
+        "agents_over_budget": agents_over_budget,
+        "local_path_leaks": local_path_leaks,
+    }
 
 
 def _tracked_files(root: Path) -> list[Path]:
@@ -100,6 +147,8 @@ def run_scan(root: Path = ROOT) -> dict:
         if path.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".pem", ".key"}
         or any(part in {"node_modules", "__pycache__", ".venv", "dist"} for part in path.parts)
     ]
+    doc_hygiene = check_root_docs_hygiene(root)
+    docs_budget_ok = not doc_hygiene["dead_links"] and not doc_hygiene["agents_over_budget"]
     checks = [
         {"id": "tracked_secret_patterns", "status": "passed" if not secret_hits else "failed", "severity": "blocker", "count": len(secret_hits), "paths": secret_hits},
         {"id": "dependency_pins", "status": "passed" if not unpinned else "failed", "severity": "warning", "count": len(unpinned), "packages": unpinned},
@@ -108,6 +157,8 @@ def run_scan(root: Path = ROOT) -> dict:
         {"id": "production_default_secret_guards", "status": "passed" if ("生产环境禁止使用默认 SECRET_KEY" in config or ("非开发环境必须配置独立强密钥" in config and all(k in config for k in ("SESSION_SECRET_KEY", "PHONE_HASH_PEPPER", "ANONYMIZATION_SALT", "DATA_ENCRYPTION_KEY")))) and "生产环境禁止使用默认 ADMIN_EXPORT_TOKEN" in config else "failed", "severity": "blocker"},
         {"id": "api_security_headers", "status": "passed" if all(name in app for name in ("X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy")) else "failed", "severity": "blocker"},
         {"id": "tracked_runtime_artifacts", "status": "passed" if not forbidden_artifacts else "failed", "severity": "blocker", "count": len(forbidden_artifacts), "paths": forbidden_artifacts},
+        {"id": "root_docs_dead_links_and_budget", "status": "passed" if docs_budget_ok else "failed", "severity": "blocker", "dead_links": doc_hygiene["dead_links"], "agents_bytes": doc_hygiene["agents_bytes"], "agents_max_bytes": doc_hygiene["agents_max_bytes"]},
+        {"id": "root_docs_local_path_leak", "status": "passed" if not doc_hygiene["local_path_leaks"] else "failed", "severity": "blocker", "count": len(doc_hygiene["local_path_leaks"]), "leaks": doc_hygiene["local_path_leaks"]},
         {"id": "network_dependency_advisories", "status": "evidence_pending", "severity": "external_gate", "reason": "本地离线扫描不连接漏洞库，需CI或获批网络环境生成依赖告警证据。"},
     ]
     blockers = [item["id"] for item in checks if item["status"] == "failed" and item["severity"] == "blocker"]

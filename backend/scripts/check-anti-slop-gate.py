@@ -19,6 +19,30 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WEB_SRC = ROOT / "apps" / "web" / "src"
 MP_SRC = ROOT / "apps" / "miniprogram"
+CONTENT_SRC = ROOT / "content"
+CONTENT_TARGET_FILES = (
+    "training_cards.json",
+    "phrase_library.json",
+    "stories_and_cards.json",
+    "courses.json",
+)
+CONTENT_USER_VISIBLE_FIELDS = frozenset({
+    "title",
+    "user_facing_title",
+    "summary",
+    "steps",
+    "voice_disclosure",
+    "boundary_notice",
+})
+CONTENT_SKIP_FIELDS = frozenset({
+    "id",
+    "theory_source",
+    "source_file",
+    "source_files",
+    "reviewer_note",
+    "authority_refs",
+    "authority_references",
+})
 
 # Internal-only researcher/admin pages where statistical/clinical/audit terms are legitimate.
 WEB_INTERNAL_ONLY_FILES = {
@@ -71,7 +95,7 @@ FORBIDDEN_FREE_EMERGENCY = re.compile(
     r"免费紧急(?:求助|安全)?|免费拨打|免费安全红线|永久免费的?\s*(?:官方)?(?:紧急)?求助|永久免费|5\s*秒免费分诊|24\s*小时免费热线|免费热线"
 )
 FORBIDDEN_INTERNAL_JARGON = re.compile(
-    r"诚实进度说明|首批内测筹备中|均去识别化|镜映|模式命名|7\s*簇分诊|双端同步|Offline Research Lens|Operations pulse|L0\s*支持性评估|本九宫格"
+    r"诚实进度说明|首批内测筹备中|均已?去识别化|镜映|模式命名|7\s*簇分诊|双端同步|Offline Research Lens|Operations pulse|L0\s*支持性评估|本九宫格"
 )
 FORBIDDEN_MP_REDIRECT = re.compile(
     r"在微信小程序.{0,20}测一测|去微信小程序|在小程序里完成自评"
@@ -267,15 +291,81 @@ def scan_file(path: Path, platform: str) -> list[dict]:
     return findings
 
 
+def _iter_content_files() -> list[Path]:
+    files: list[Path] = []
+    for name in CONTENT_TARGET_FILES:
+        path = CONTENT_SRC / name
+        if path.is_file():
+            files.append(path)
+    return files
+
+
+def _iter_content_visible_strings(obj, path: str = "", current_key: str = ""):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if key in CONTENT_SKIP_FIELDS:
+                continue
+            child_path = f"{path}.{key}" if path else str(key)
+            yield from _iter_content_visible_strings(value, child_path, str(key))
+    elif isinstance(obj, list):
+        for index, item in enumerate(obj):
+            yield from _iter_content_visible_strings(item, f"{path}[{index}]", current_key)
+    elif isinstance(obj, str):
+        if current_key in CONTENT_USER_VISIBLE_FIELDS:
+            yield path, obj
+
+
+def scan_content_file(path: Path) -> list[dict]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    try:
+        rel = str(path.resolve().relative_to(ROOT.resolve())).replace("\\", "/")
+    except ValueError:
+        rel = path.name
+    findings: list[dict] = []
+    for field_path, text in _iter_content_visible_strings(payload):
+        for match in FORBIDDEN_FREE_EMERGENCY.finditer(text):
+            findings.append({
+                "platform": "content",
+                "rule": "forbidden-free-emergency",
+                "file": rel,
+                "field": field_path,
+                "match": match.group(0),
+                "snippet": text.strip()[:120],
+            })
+        for match in FORBIDDEN_INTERNAL_JARGON.finditer(text):
+            findings.append({
+                "platform": "content",
+                "rule": "forbidden-internal-jargon",
+                "file": rel,
+                "field": field_path,
+                "match": match.group(0),
+                "snippet": text.strip()[:120],
+            })
+        if "·" in text:
+            findings.append({
+                "platform": "content",
+                "rule": "forbidden-middle-dot",
+                "file": rel,
+                "field": field_path,
+                "match": "·",
+                "snippet": text.strip()[:120],
+            })
+    return findings
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check Web 2C & MiniProgram against DESIGN.md anti-AI-slop rules.")
-    parser.add_argument("--scope", choices=("all", "web", "miniprogram", "admin"), default="all")
+    parser = argparse.ArgumentParser(description="Check Web 2C, MiniProgram & content JSON against DESIGN.md anti-AI-slop rules.")
+    parser.add_argument("--scope", choices=("all", "web", "miniprogram", "admin", "content"), default="all")
+    parser.add_argument("--include-content", action="store_true", help="Also scan user-facing whitelist fields in content JSON files.")
     parser.add_argument("--report-only", action="store_true", help="Print JSON summary without non-zero exit.")
     parser.add_argument("--json", action="store_true", help="Emit full findings as JSON.")
     args = parser.parse_args()
 
     findings: list[dict] = []
-    scanned = {"web": 0, "miniprogram": 0, "admin": 0}
+    scanned = {"web": 0, "miniprogram": 0, "admin": 0, "content": 0}
     if args.scope in ("all", "web"):
         for f in _iter_web_files():
             scanned["web"] += 1
@@ -288,9 +378,13 @@ def main() -> int:
         for f in _iter_admin_files():
             scanned["admin"] += 1
             findings.extend(scan_admin_file(f))
+    if args.scope in ("all", "content") or args.include_content:
+        for f in _iter_content_files():
+            scanned["content"] += 1
+            findings.extend(scan_content_file(f))
 
     by_rule: dict[str, int] = {}
-    by_platform: dict[str, int] = {"web": 0, "miniprogram": 0, "admin": 0}
+    by_platform: dict[str, int] = {"web": 0, "miniprogram": 0, "admin": 0, "content": 0}
     by_file: dict[str, int] = {}
     for item in findings:
         by_rule[item["rule"]] = by_rule.get(item["rule"], 0) + 1

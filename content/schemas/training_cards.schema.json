@@ -16,6 +16,10 @@
         "reflection_questions",
         "review_status",
         "user_facing_title",
+        "suitable_scene",
+        "today_goal",
+        "example_phrase",
+        "plan_b",
         "mechanism_code",
         "target_constructs",
         "indications",
@@ -32,6 +36,7 @@
         "governance_review_status"
       ],
       "item_list_min_lengths": {
+        "steps": 3,
         "reflection_questions": 2,
         "not_suitable_for": 1,
         "target_constructs": 1,
