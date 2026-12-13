@@ -6,7 +6,7 @@ const { reportStatusLabel } = require("../../../../utils/relationshipStatus.gene
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
-const ALLOWED_ROLES = ["student"];
+const ALLOWED_ROLES = ["parent", "student", "researcher", "supervisor", "admin"];
 
 function isPilotScopeError(error) {
   if (!error) return false;

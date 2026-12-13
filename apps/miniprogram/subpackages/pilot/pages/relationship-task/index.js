@@ -5,7 +5,7 @@ const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/s
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
-const ALLOWED_ROLES = ["student", "admin"];
+const ALLOWED_ROLES = ["parent", "student", "researcher", "supervisor", "admin"];
 const CONTEXTS = ["表白", "争吵", "冷战", "靠近", "边界表达", "被拒绝", "真实表达"];
 const DRAFT_VERSION = 2;
 

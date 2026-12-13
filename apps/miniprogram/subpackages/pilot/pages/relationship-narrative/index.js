@@ -4,7 +4,7 @@ const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/aut
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
-const ALLOWED_ROLES = ["student", "researcher", "supervisor", "admin"];
+const ALLOWED_ROLES = ["parent", "student", "researcher", "supervisor", "admin"];
 const TASK_TYPE_LABELS = {
   relationship_drawing: "关系隐喻绘画",
   sentence_completion: "情境句子补全",

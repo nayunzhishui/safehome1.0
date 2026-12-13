@@ -6,7 +6,7 @@ const { wrapText, drawAndExportLongImage } = require("../../../../utils/longImag
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
-const ALLOWED_ROLES = ["student", "researcher", "supervisor", "admin"];
+const ALLOWED_ROLES = ["parent", "student", "researcher", "supervisor", "admin"];
 const FEEDBACK_LABELS = {
   matches: "符合",
   does_not_match: "不符合",

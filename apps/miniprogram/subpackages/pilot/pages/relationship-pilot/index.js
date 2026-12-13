@@ -5,6 +5,7 @@ const { reportStatusLabel } = require("../../../../utils/relationshipStatus.gene
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
 
 const api = createPilotApi();
+const ALLOWED_ROLES = ["parent", "student", "researcher", "supervisor", "admin"];
 const STAGES = [
   { key: "assessment", number: 1, title: "起点测评", description: "看见本次关系体验的位置", lead: "先完成一份关系探索测一测，看见本次关系体验的位置。" },
   { key: "report", number: 2, title: "阶段性报告", description: "阅读维度、边界与待讨论问题", lead: "阅读维度、边界与待讨论问题。报告由研究者核对后发送给你。" },
@@ -98,8 +99,7 @@ Page({
       return;
     }
     const user = getAuthUser();
-    // 严格守牢学生试点边界：仅受邀高校与青年学生试点账号可进入，非 student 账号直接展示范围说明
-    if (!user || user.role !== "student") {
+    if (!user || !ALLOWED_ROLES.includes(user.role)) {
       this.setData({ loading: false, needsLogin: false, roleBlocked: true, enrollment: null, errorMessage: "" });
       return;
     }
@@ -205,7 +205,7 @@ Page({
   },
 
   goAssessment() {
-    wx.navigateTo({ url: "/pages/assessment/index?audience_class=student&query=%E5%85%B3%E7%B3%BB" });
+    wx.navigateTo({ url: "/pages/assessment/index?query=%E5%85%B3%E7%B3%BB" });
   },
 
   async openReport() {
@@ -234,9 +234,11 @@ Page({
   },
 
   openGrowth() {
-    if (!this.data.enrollment) return;
+    const suffix = this.data.enrollment
+      ? `?detail=1&enrollment_id=${encodeURIComponent(this.data.enrollment.id)}`
+      : "?detail=1";
     wx.navigateTo({
-      url: `/subpackages/pilot/pages/relationship-growth/index?detail=1&enrollment_id=${encodeURIComponent(this.data.enrollment.id)}`,
+      url: `/subpackages/pilot/pages/relationship-growth/index${suffix}`,
     });
   },
 

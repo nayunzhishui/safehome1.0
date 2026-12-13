@@ -58,9 +58,15 @@ def make_app(tmp_path, monkeypatch):
 
 def test_public_2c_registers_only_core_and_internal_paths_are_404(make_app):
     app = make_app(COMMERCE_ENABLED=True)
-    participant_safe = {"supervision", "supportive_review", "feedback_ledger", "therapeutic_assessment"}
+    participant_safe = {
+        "supervision",
+        "supportive_review",
+        "feedback_ledger",
+        "therapeutic_assessment",
+        "relationship_pilot",
+    }
     assert set(app.blueprints) == CORE_BLUEPRINT_NAMES | participant_safe
-    assert len(app.blueprints) == 36
+    assert len(app.blueprints) == 37
     supervision_rules = {
         (rule.rule, method)
         for rule in app.url_map.iter_rules()
@@ -107,7 +113,7 @@ def test_public_2c_registers_only_core_and_internal_paths_are_404(make_app):
         if path == "/api/supportive-review/guide":
             assert client.get(path).status_code == 401, path
             continue
-        if path == "/api/therapeutic-assessment/cases":
+        if path in {"/api/therapeutic-assessment/cases", "/api/relationship-pilot/enrollments"}:
             assert client.get(path).status_code == 401, path
             assert client.post(path, json={}).status_code == 401, path
             continue
@@ -125,6 +131,13 @@ def test_public_2c_registers_only_core_and_internal_paths_are_404(make_app):
         "/api/therapeutic-assessment/work-queue",
         "/api/therapeutic-assessment/production-gate",
         "/api/therapeutic-assessment/duty-shifts",
+        "/api/relationship-pilot/researcher/dashboard",
+        "/api/relationship-pilot/enrollments/demo/report",
+        "/api/relationship-pilot/enrollments/demo/notes",
+        "/api/relationship-pilot/enrollments/demo/narrative",
+        "/api/relationship-pilot/reports/demo/confirm",
+        "/api/relationship-pilot/reports/demo/send",
+        "/api/relationship-pilot/narratives/demo/confirm",
     ):
         assert client.get(staff_internal_path).status_code == 404, staff_internal_path
         assert client.post(staff_internal_path, json={}).status_code == 404, staff_internal_path

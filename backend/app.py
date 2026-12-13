@@ -402,6 +402,7 @@ def create_app(
         app.register_blueprint(import_module("routes.supportive_review").bp)
         app.register_blueprint(import_module("routes.feedback_ledger_participant").participant_bp)
         app.register_blueprint(import_module("routes.therapeutic_assessment_participant").participant_bp)
+        app.register_blueprint(import_module("routes.relationship_pilot_participant").participant_bp)
     with app.app_context():
         load_compiled_rules()
 
