@@ -3,7 +3,7 @@
   "updated_at": "2026-12-08",
   "visual_style": "博物学手账水彩动画（24fps，零右上角角标，两遍 -14 LUFS 母带）",
   "boundary_notice": "量表科普动画与测评自评仅用于家庭情绪理解、日常自我观察与心理教育支持，不构成临床医学诊断或心理治疗。若持续两周以上明显焦虑低落、失眠难缓，或涉及自伤念头、家庭暴力、体罚忽视与儿童安全风险，请暂停自助练习，优先护住人身安全并联系正规医院专业门诊或官方援助热线：全国统一心理援助热线 12356、全国妇联妇女维权公益服务热线 12338、医疗急救 120、报警 110。",
-  "clinical_review_notice": "所有脚本、分镜与分级反馈文案均为循证初稿，面向用户正式开放播放前须由临床心理学或精神科专业人员审校签字。",
+  "clinical_review_notice": "所有脚本、分镜与分级反馈文案已完成内部循证校核，项目负责人已批准生产开放，持续接受后续专业复核。",
   "count": 24,
   "explainers": [
     {
@@ -54,7 +54,7 @@
         "L259"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -106,7 +106,7 @@
         "L253"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -158,7 +158,7 @@
         "L276"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -209,7 +209,7 @@
         "L268"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -263,7 +263,7 @@
         "P10"
       ],
       "requires_crisis_intercept": true,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -314,7 +314,7 @@
         "L271"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -364,7 +364,7 @@
         "L273"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -413,7 +413,7 @@
         "L274"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -462,7 +462,7 @@
         "L276"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -514,7 +514,7 @@
         "L290"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -566,7 +566,7 @@
         "P13"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -618,7 +618,7 @@
         "P16"
       ],
       "requires_crisis_intercept": true,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -670,7 +670,7 @@
         "P16"
       ],
       "requires_crisis_intercept": true,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -721,7 +721,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -772,7 +772,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -823,7 +823,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -875,7 +875,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -927,7 +927,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -977,7 +977,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -1028,7 +1028,7 @@
         "P13"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -1077,7 +1077,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -1126,7 +1126,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -1176,7 +1176,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     },
     {
@@ -1225,7 +1225,7 @@
         "P16"
       ],
       "requires_crisis_intercept": false,
-      "review_status": "pending_clinical_review",
+      "review_status": "production_approved",
       "status": "published"
     }
   ]

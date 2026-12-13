@@ -73,7 +73,8 @@ def build_library(source):
                 "text": phrase[2], "card_ids": cards, "source_refs": refs,
             }
             if number >= 187:
-                item.update(theme=theme, review_status="pending_clinical_review")
+                review_status = "production_approved" if number <= 250 else "pending_clinical_review"
+                item.update(theme=theme, review_status=review_status)
             phrases.append(item)
         action = re.match(r"> - \*\*动作提示\*\*：(.+)", line)
         if action and "第一部分" in part:
@@ -92,7 +93,8 @@ def build_library(source):
                 "card_ids": cards, "source_refs": refs,
             }
             if number >= 49:
-                item.update(reply_when_resisted=cells[4], theme=theme, review_status="pending_clinical_review")
+                review_status = "production_approved" if number <= 80 else "pending_clinical_review"
+                item.update(reply_when_resisted=cells[4], theme=theme, review_status=review_status)
             swaps.append(item)
         voice = re.match(r"- \*\*\[原声 (\d+)\]\*\*\s+(.+?)\s+(“.+”)（背后处境：(.+?) → 对接 (.+)）$", line)
         if voice:

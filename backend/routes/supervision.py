@@ -31,6 +31,11 @@ bp = Blueprint("supervision", __name__, url_prefix="/api/supervision")
 
 @bp.before_request
 def _enforce_channel_isolation():
+    return enforce_supervision_channel(participant_only=False)
+
+
+def enforce_supervision_channel(*, participant_only: bool):
+    """A downgraded 2B request must never enter through the public 2C gate."""
     if request.method == "OPTIONS":
         return "", 204
     channel_info = effective_deployment_channel(current_app.config)
@@ -47,7 +52,7 @@ def _enforce_channel_isolation():
                 },
             )
         return None
-    if requested == "internal_admin":
+    if requested == "internal_admin" or (participant_only and requested == "public_2c"):
         return None
 
     env = str(current_app.config.get("APP_ENV", "development")).strip().lower()
@@ -192,8 +197,8 @@ def list_supervision_requests_for_staff():
     return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items), "counts": counts})
 
 
-@bp.get("/mine")
-def list_own_supervision_requests():
+@bp.get("/mine", endpoint="list_own_supervision_requests")
+def list_my_supervision_requests():
     try:
         actor = require_role("parent", "student", allow_legacy_admin=False)
     except AuthError as exc:
@@ -213,9 +218,42 @@ def list_own_supervision_requests():
     return ok({"items": [dict(row) for row in rows], "total": total, "limit": limit, "offset": offset})
 
 
+def _async_risk(risk: dict) -> dict:
+    """Keep the clinical signal and DK-09 response, never a live queue promise."""
+    assessment = dict(risk.get("risk_assessment") or {})
+    route = assessment.get("safety_route") or risk.get("safety_route")
+    if risk.get("risk_level") == "high":
+        route = "deterministic_crisis_handoff"
+    elif route in {"urgent_human_review", "human_review"}:
+        route = "guided_grounding_and_hotline"
+    flags = {"requires_human_review": False, "requires_review": False, "safety_route": route}
+    return {
+        **risk, **flags,
+        "risk_assessment": {**assessment, **flags, "deployment_channel": "public_2c"},
+        "boundary_notice": "安全提示不构成诊断或实时人工复核。请勿等待留言回复再寻求紧急帮助。",
+    }
+
+
+def _participant_item(item: dict, *, public_2c: bool) -> dict:
+    # Reapply the channel boundary even to cached results from a previous deployment.
+    if public_2c:
+        item.update(priority="normal", due_at=None,
+                    sla_notice="这是非实时留言，不提供值班或限时回复。如有现实危险，请立即寻求当地紧急帮助。")
+        if item.get("risk"):
+            item["risk"] = _async_risk(item["risk"])
+            item["boundary_notice"] = item["risk"]["boundary_notice"]
+    return item
+
+
 @bp.post("")
 def create_supervision_request():
+    try:
+        require_role("parent", "student", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
     raw_payload = request.get_json(silent=True) or {}
+    if not isinstance(raw_payload, dict):
+        return fail("validation_error", "请提交有效的留言内容。", status=400)
     missing = require_fields(raw_payload, ["message"])
     if missing:
         return fail("missing_fields", f"缺少必填字段：{', '.join(missing)}")
@@ -238,17 +276,15 @@ def create_supervision_request():
     submission_id = str(request.headers.get("Idempotency-Key") or payload.get("client_submission_id") or "").strip()
     if len(submission_id) > 120:
         return fail("validation_error", "提交标识不能超过120个字符。", status=400)
-    source_type = str(payload.get("source_type") or "").strip()
+    source_type = str(payload.get("source_type") or ("diary" if payload.get("diary_id") else "")).strip()
     source_id = str(payload.get("source_id") or payload.get("diary_id") or "").strip()
     source_title = str(payload.get("source_title") or "").strip()[:120]
     if source_type not in {"", "diary", "assessment"}:
         return fail("invalid_source_type", "关联记录类型不受支持。", status=400)
 
-    risk_result = check_text_risk([payload.get("message"), payload.get("risk_hint")], source="supervision")
-    safety_route = str(risk_result.get("safety_route") or "standard")
-    stored_risk_level = str(risk_result.get("risk_level") or payload.get("risk_level") or "low")
-    priority = _priority(safety_route)
-    due_at = _due_at(safety_route, timestamp)
+    channel_info = effective_deployment_channel(current_app.config)
+    public_2c = channel_info["deployment_channel"] == "public_2c"
+    risk_text = [payload.get(key) for key in ("message", "risk_hint", "source_title", "contact")]
     idempotency_payload = {
         "message": payload["message"],
         "source_type": source_type,
@@ -288,7 +324,7 @@ def create_supervision_request():
                 if reservation.response is not None:
                     item = dict(reservation.response)
                     item["idempotency_replayed"] = True
-                    return ok(item)
+                    return ok(_participant_item(item, public_2c=public_2c))
                 existing = conn.execute(
                     "SELECT * FROM supervision_requests WHERE id = ? AND user_id = ?",
                     (reservation.resource_id, user_id),
@@ -296,10 +332,11 @@ def create_supervision_request():
                 if existing is None:
                     return fail("idempotency_state_conflict", "原提交结果不可用。", status=409)
                 item = _public_item(row_to_dict(existing))
+                risk_result = check_text_risk(risk_text, source="supervision")
                 item["risk"] = risk_result
                 item["boundary_notice"] = risk_result.get("boundary_notice")
                 item["idempotency_replayed"] = True
-                return ok(item)
+                return ok(_participant_item(item, public_2c=public_2c))
         if source_type == "diary":
             source_row = conn.execute(
                 "SELECT id, scene FROM emotion_diaries WHERE id = ? AND user_id = ?",
@@ -321,12 +358,14 @@ def create_supervision_request():
                 return fail("source_not_found", "没有找到可关联的测评记录。", status=404)
             source_title = source_title or f"测一测 · {source_row['worksheet_title'] or '支持性测评'}"
 
-        unified = evaluate_and_persist(conn, user_id, {"text": [payload.get("message"), payload.get("risk_hint"), payload.get("source_title"), payload.get("contact")]}, source_type="supervision")
-        risk_result = check_text_risk([payload.get("message"), payload.get("risk_hint"), payload.get("source_title"), payload.get("contact")], source="supervision", unified_result=unified)
+        unified = evaluate_and_persist(conn, user_id, {"text": risk_text}, source_type="supervision")
+        risk_result = check_text_risk(risk_text, source="supervision", unified_result=unified)
+        if public_2c:
+            risk_result = _async_risk(risk_result)
         safety_route = str(risk_result.get("safety_route") or "standard")
         stored_risk_level = str(risk_result.get("risk_level") or "low")
-        priority = _priority(safety_route)
-        due_at = _due_at(safety_route, timestamp)
+        priority = "normal" if public_2c else _priority(safety_route)
+        due_at = None if public_2c else _due_at(safety_route, timestamp)
         conn.execute(
             """
             INSERT INTO supervision_requests (
@@ -381,7 +420,8 @@ def create_supervision_request():
             status="committed" if should_create_risk_review(risk_result) else "not_required",
             metadata={"resource_id": request_id, "risk_level": stored_risk_level},
         ):
-            create_risk_review_record(conn, user_id, "supervision", request_id, risk_result)
+            if not public_2c:
+                create_risk_review_record(conn, user_id, "supervision", request_id, risk_result)
         if reservation is None or record_side_effect(
             conn,
             idempotency_record_id=reservation.id,
@@ -403,6 +443,7 @@ def create_supervision_request():
         item["risk"] = risk_result
         item["boundary_notice"] = risk_result.get("boundary_notice")
         item["idempotency_replayed"] = False
+        item = _participant_item(item, public_2c=public_2c)
         if reservation is not None:
             store_idempotency_response(
                 conn,
@@ -468,17 +509,19 @@ def acknowledge_supervision_request(request_id: str):
         if row is None:
             return fail("not_found", "没有找到对应督导请求。", status=404)
         before = row_to_dict(row)
-        if before["status"] in {"resolved", "closed"}:
-            return fail("invalid_status_transition", "已结束的人工支持请求不能重新确认接单。", status=409)
-        conn.execute(
+        if before["status"] != "pending":
+            return fail("invalid_status_transition", "仅待查看的留言可以接单。", status=409)
+        changed = conn.execute(
             """
             UPDATE supervision_requests
             SET status = 'acknowledged', acknowledged_at = ?, acknowledged_by = ?,
                 last_actor_id = ?
-            WHERE id = ?
+            WHERE id = ? AND status != 'closed' AND status = ?
             """,
-            (timestamp, str(actor["id"]), str(actor["id"]), request_id),
+            (timestamp, str(actor["id"]), str(actor["id"]), request_id, before["status"]),
         )
+        if changed.rowcount != 1:
+            return fail("invalid_status_transition", "留言状态已变更，请刷新后重试。", status=409)
         _event(conn, request_id, str(actor["id"]), str(actor.get("role") or "supervisor"), "acknowledged", before["status"], "acknowledged")
         write_audit_log(conn, "supervision_acknowledged", str(actor["id"]), "supervision_request", request_id, {"previous_status": before["status"]})
         conn.commit()
@@ -510,16 +553,18 @@ def reply_supervision_request(request_id: str):
         if row is None:
             return fail("not_found", "没有找到对应督导请求。", status=404)
         before = row_to_dict(row)
-        if before["status"] in {"resolved", "closed"}:
+        if before["status"] not in {"pending", "acknowledged", "in_review", "replied", "transferred"}:
             return fail("invalid_status_transition", "已结束的人工支持请求不能继续回复。", status=409)
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE supervision_requests
             SET supervisor_reply = ?, status = 'replied', replied_at = ?, last_actor_id = ?
-            WHERE id = ?
+            WHERE id = ? AND status != 'closed' AND status = ?
             """,
-            (reply, timestamp, str(actor["id"]), request_id),
+            (reply, timestamp, str(actor["id"]), request_id, before["status"]),
         )
+        if changed.rowcount != 1:
+            return fail("invalid_status_transition", "留言状态已变更，请刷新后重试。", status=409)
         _event(conn, request_id, str(actor["id"]), str(actor.get("role") or "supervisor"), "replied", before["status"], "replied")
         create_message(
             conn,
@@ -554,17 +599,19 @@ def resolve_supervision_request(request_id: str):
         if row is None:
             return fail("not_found", "没有找到对应督导请求。", status=404)
         before = row_to_dict(row)
-        if before["status"] == "closed":
+        if before["status"] not in {"pending", "acknowledged", "in_review", "replied", "transferred"}:
             return fail("invalid_status_transition", "请求已经关闭。", status=409)
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE supervision_requests
             SET status = 'resolved', resolved_at = ?, resolved_by = ?,
                 resolution_code = ?, last_actor_id = ?
-            WHERE id = ?
+            WHERE id = ? AND status != 'closed' AND status = ?
             """,
-            (timestamp, str(actor["id"]), resolution_code, str(actor["id"]), request_id),
+            (timestamp, str(actor["id"]), resolution_code, str(actor["id"]), request_id, before["status"]),
         )
+        if changed.rowcount != 1:
+            return fail("invalid_status_transition", "留言状态已变更，请刷新后重试。", status=409)
         _event(conn, request_id, str(actor["id"]), str(actor.get("role") or "supervisor"), "resolved", before["status"], "resolved", {"resolution_code": resolution_code})
         write_audit_log(conn, "supervision_resolved", str(actor["id"]), "supervision_request", request_id, {"resolution_code": resolution_code})
         conn.commit()
@@ -572,8 +619,8 @@ def resolve_supervision_request(request_id: str):
     return ok(_public_item(row_to_dict(updated)))
 
 
-@bp.post("/<request_id>/withdraw")
-def withdraw_own_supervision_request(request_id: str):
+@bp.post("/<request_id>/withdraw", endpoint="withdraw_own_supervision_request")
+def withdraw_my_supervision_request(request_id: str):
     """Allow the owning participant to withdraw a still-pending supervision request."""
     try:
         actor = require_role("parent", "student", allow_legacy_admin=False)
@@ -590,15 +637,17 @@ def withdraw_own_supervision_request(request_id: str):
             return fail("forbidden", "只能撤回自己的人工支持留言。", status=403)
         if before["status"] != "pending":
             return fail("invalid_status_transition", "仅待查看状态的留言可以撤回。", status=409)
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE supervision_requests
             SET status = 'closed', resolved_at = ?, resolved_by = ?,
                 resolution_code = 'user_withdrawn', last_actor_id = ?
-            WHERE id = ? AND user_id = ?
+            WHERE id = ? AND user_id = ? AND status = 'pending'
             """,
             (timestamp, str(actor["id"]), str(actor["id"]), request_id, str(actor["id"])),
         )
+        if changed.rowcount != 1:
+            return fail("invalid_status_transition", "仅待查看状态的留言可以撤回。", status=409)
         _event(
             conn,
             request_id,
@@ -619,4 +668,5 @@ def withdraw_own_supervision_request(request_id: str):
         )
         conn.commit()
         updated = conn.execute("SELECT * FROM supervision_requests WHERE id = ?", (request_id,)).fetchone()
-    return ok(_public_item(row_to_dict(updated), include_contact=False))
+    public_2c = effective_deployment_channel(current_app.config)["deployment_channel"] == "public_2c"
+    return ok(_participant_item(_public_item(row_to_dict(updated)), public_2c=public_2c))

@@ -14,6 +14,7 @@ from flask import current_app, has_app_context
 
 from config import Config, DEFAULT_CONTENT_DIR, is_non_dev_env
 from database import load_content_json
+from services.release_gate_service import content_release_gate, is_production_release_env
 
 
 SCALE_EXPLAINERS_MANIFEST_FILE = "scale_explainers_manifest.json"
@@ -107,9 +108,19 @@ def _safe_resolve_under_root(root: Path, rel_part: str) -> Path | None:
     return None
 
 
+def _explainer_available(item: dict) -> bool:
+    return (
+        isinstance(item, dict) and item.get("status") == "published"
+        and (not is_production_release_env() or item.get("review_status") == "production_approved")
+        and content_release_gate(item)["allowed"]
+    )
+
+
 def _resolve_explainer_video_from_item(item: dict, orientation: str = "landscape") -> Path | str | None:
     if orientation not in EXPLAINER_ORIENTATION_KEYS:
         raise ValueError("不支持的视频方向参数，请使用 landscape 或 portrait。")
+    if not _explainer_available(item):
+        return None
     videos = item.get("videos") or {}
     meta = videos.get(EXPLAINER_ORIENTATION_KEYS[orientation]) if isinstance(videos, dict) else None
     if not isinstance(meta, dict):
@@ -135,7 +146,7 @@ def resolve_scale_explainer_video(explainer_id: str, orientation: str = "landsca
     if not EXPLAINER_ID_RE.fullmatch(eid):
         return None
     for item in (loader or _load_content)(SCALE_EXPLAINERS_MANIFEST_FILE).get("explainers") or []:
-        if isinstance(item, dict) and item.get("status") == "published" and str(item.get("id") or "").strip().upper() == eid:
+        if _explainer_available(item) and str(item.get("id") or "").strip().upper() == eid:
             return _resolve_explainer_video_from_item(item, orientation)
     return None
 
@@ -145,7 +156,7 @@ def list_scale_explainers(worksheet_id: str | None = None, *, loader=None) -> di
     wid = str(worksheet_id or "").strip()
     enriched_items = []
     for item in payload.get("explainers") or []:
-        if not isinstance(item, dict) or item.get("status") != "published":
+        if not _explainer_available(item):
             continue
         if wid and wid not in (item.get("worksheet_ids") or []):
             continue
@@ -203,7 +214,7 @@ def enrich_course_sections_media(course: dict, *, loader=None) -> dict:
                 if explainers is None:
                     explainers = (loader or _load_content)(SCALE_EXPLAINERS_MANIFEST_FILE).get("explainers") or []
                 explainer = next((item for item in explainers
-                                  if isinstance(item, dict) and item.get("status") == "published"
+                                  if _explainer_available(item)
                                   and str(item.get("id") or "").strip().upper() == raw_eid), None)
                 if explainer is not None:
                     worksheet_ids = explainer.get("worksheet_ids")
@@ -215,6 +226,14 @@ def enrich_course_sections_media(course: dict, *, loader=None) -> dict:
                         value = explainer.get(field)
                         if isinstance(value, str) and value.strip():
                             video[field] = value.strip()
+            if (raw_eid and explainer is None) or not content_release_gate(raw_video)["allowed"]:
+                # 不保留既有 URL、外部播放槽或量表元数据，否则会绕过清单门禁。
+                video = {"video_url": "", "playable": False}
+                if raw_eid and not is_production_release_env():
+                    video["explainer_id"] = raw_eid
+                section_copy["video"] = video
+                enriched_sections.append(section_copy)
+                continue
             has_external_slot = bool(
                 str(video.get("feed_id") or "").strip() or str(video.get("file_id") or "").strip()
             )

@@ -124,8 +124,15 @@ def load_scale_explainers(worksheet_id: str | None = None) -> dict:
 list_scale_explainers = load_scale_explainers
 
 
+def _feedback_loader(filename: str, loader=None) -> dict:
+    source = loader or _safe_load_content
+    if filename == PHRASE_LIBRARY_FILE:
+        return _catalog.load_phrase_library(loader=source)
+    return source(filename)
+
+
 def evaluate_writing_feedback(payload: dict, *, user_id=None) -> dict:
-    return _writing.evaluate_writing_feedback(payload, user_id=user_id, loader=_safe_load_content)
+    return _writing.evaluate_writing_feedback(payload, user_id=user_id, loader=_feedback_loader)
 
 
 def validate_references(payload: dict | None = None) -> list[str]:
@@ -143,7 +150,12 @@ _describe_mood_intensity = _writing._describe_mood_intensity
 _infer_writing_scene = _writing._infer_writing_scene
 _evaluate_writing_quality = _writing._evaluate_writing_quality
 _match_assessment_rule = _writing._match_assessment_rule
-_match_phrase_support = _writing._match_phrase_support
+
+
+def _match_phrase_support(scene: str, loader=None) -> dict | None:
+    return _writing._match_phrase_support(scene, loader=lambda name: _feedback_loader(name, loader))
+
+
 _collect_context_text_parts = _writing._collect_context_text_parts
 _validate_writing_feedback_inputs = _writing._validate_writing_feedback_inputs
 

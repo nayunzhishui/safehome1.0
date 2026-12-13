@@ -14,6 +14,8 @@ from services import media_url_service
 from services.media_url_service import DEFAULT_MEDIA_ROOT, EXPLAINER_ID_RE, EXPLAINER_ORIENTATION_KEYS, EXPLAINER_TITLE_PREFIX_RE, INTERNAL_MEDIA_PATH_FIELDS, SCALE_EXPLAINERS_MANIFEST_FILE, _media_root_candidates
 from services.release_gate_service import (
     CLINICAL_PREVIEW_BANNER,
+    PRODUCTION_RELEASE_ENVS,
+    _effective_release_env,
     PENDING_CLINICAL_REVIEW_STATUS,
     allow_pending_clinical_preview,
     content_release_gate,
@@ -68,13 +70,37 @@ def load_content_map(loader: Callable[[str], dict] | None = None) -> dict:
     if not isinstance(payload.get("items"), list):
         raise ContentMapError("content_map_invalid", "内容地图缺少 items。")
     return payload
-def _published_items(payload: dict) -> dict[str, dict]:
-    return {
+def production_course_mode() -> bool:
+    # 展示模式和临床预览开关均不能改变正式站点的课程权限。
+    return _effective_release_env() in PRODUCTION_RELEASE_ENVS
+
+
+def course_available(course: dict) -> bool:
+    production = production_course_mode()
+    return (
+        isinstance(course, dict) and course.get("enabled", True) is True
+        and (not production or course.get("review_status") == "production_approved")
+        and content_release_gate(course, allow_preview=not production)["allowed"]
+    )
+
+
+def _published_items(payload: dict, loader=None) -> dict[str, dict]:
+    published = {
         str(item.get("id")): item
         for item in payload.get("items", [])
         if isinstance(item, dict) and item.get("id") and item.get("status") in PUBLISHED_STATUSES
         and content_release_gate(item)["allowed"]
     }
+    # 地图中的同名 course 节点仅是索引，不能替代 courses.json 的审批信息。
+    if production_course_mode() and any(key.startswith("course:") for key in published):
+        allowed_ids = {
+            f"course:{course['id']}" for course in _safe_load_content("courses.json", loader).get("courses", [])
+            if course_available(course) and course.get("id")
+        }
+        return {key: item for key, item in published.items() if not key.startswith("course:") or key in allowed_ids}
+    return published
+
+
 def _external_published_targets(loader: Callable[[str], dict] | None = None) -> dict[str, dict]:
     targets = {}
     for card in _safe_load_content("training_cards.json", loader).get("cards", []):
@@ -89,7 +115,7 @@ def _external_published_targets(loader: Callable[[str], dict] | None = None) -> 
                 "title": card.get("user_facing_title") or card.get("title") or content_id,
             }
     for course in _safe_load_content("courses.json", loader).get("courses", []):
-        if isinstance(course, dict) and course.get("id") and course.get("enabled") is True:
+        if course_available(course) and course.get("id"):
             content_id = f"course:{course['id']}"
             targets[content_id] = {"id": content_id, "type": "course", "title": course.get("title") or content_id}
     for worksheet in _safe_load_content("assessment_worksheets.json", loader).get("worksheets", []):
@@ -112,7 +138,7 @@ def get_item(
 ) -> dict | None:
     parse_content_id(content_id)
     payload = map_loader() if map_loader else load_content_map(content_loader)
-    return _published_items(payload).get(str(content_id))
+    return _published_items(payload, content_loader).get(str(content_id))
 def load_library(scene: str | None = None, loader: Callable[[str], dict] | None = None) -> dict:
     payload = _safe_load_content(STORIES_AND_CARDS_FILE, loader)
     if not payload:
@@ -182,19 +208,29 @@ def load_phrase_library(scene: str | None = None, loader: Callable[[str], dict] 
             "scenes": [], "phrases": [], "swaps": [], "parent_voices": [], "authority_refs": [],
         }
     scene_filter = str(scene or "").strip()
-    def by_scene(items) -> list[dict]:
-        if not isinstance(items, list):
-            return []
-        return [
-            item for item in items
-            if isinstance(item, dict) and (not scene_filter or str(item.get("scene") or "").strip() == scene_filter)
-        ]
+    def by_scene(items, legacy_ids=None) -> list[dict]:
+        selected = filter_and_decorate_clinical_items(items)
+        if legacy_ids is not None and not allow_pending_clinical_preview():
+            # 仅历史条目未设审校字段。新编号、草稿或未知状态不能隐式发布。
+            selected = [
+                item for item in selected
+                if item.get("review_status") == "production_approved"
+                or ("review_status" not in item and item.get("id") in legacy_ids)
+            ]
+        return [item for item in selected if not scene_filter or str(item.get("scene") or "").strip() == scene_filter]
+
+    phrases = by_scene(payload.get("phrases"), {f"P-{i:03d}" for i in range(1, 187)})
+    swaps = by_scene(payload.get("swaps"), {f"G-{i:02d}" for i in range(1, 49)})
+    scenes = by_scene(payload.get("scenes"))
+    for entry in scenes:
+        entry["phrase_count"] = sum(item.get("scene") == entry.get("scene") for item in phrases)
+        entry["swap_count"] = sum(item.get("scene") == entry.get("scene") for item in swaps)
     return {
         "version": payload.get("version") or "", "updated_at": payload.get("updated_at") or "",
         "boundary_notice": payload.get("boundary_notice") or LIBRARY_DEFAULT_BOUNDARY_NOTICE,
         "voice_disclosure": payload.get("voice_disclosure") or "",
-        "scenes": by_scene(payload.get("scenes")), "phrases": by_scene(payload.get("phrases")),
-        "swaps": by_scene(payload.get("swaps")), "parent_voices": by_scene(payload.get("parent_voices")),
+        "scenes": scenes, "phrases": phrases,
+        "swaps": swaps, "parent_voices": by_scene(payload.get("parent_voices")),
         "authority_refs": payload.get("authority_refs") or [],
     }
 def load_poster_manifest(loader: Callable[[str], dict] | None = None) -> dict:
@@ -232,7 +268,7 @@ def get_next_steps(
         return []
     parse_content_id(content_id)
     payload = map_loader() if map_loader else load_content_map(content_loader)
-    published = _published_items(payload)
+    published = _published_items(payload, content_loader)
     item = published.get(str(content_id))
     if item is None or not isinstance(item.get("next"), list):
         return []

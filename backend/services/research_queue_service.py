@@ -19,7 +19,7 @@ from services.research_work_item_service import (
 QUEUE_CONFIG = {
     "notification_failed": {"table": "notification_deliveries", "where": "status = 'failed'", "status_column": "status", "title": "订阅消息发送失败", "extra": "error_code, attempt_count, retry_category, next_attempt_at, max_attempts, dead_lettered_at"},
     "stage_feedback": {"table": "relationship_screening_reports", "where": "status IN ('pending_review', 'ready', 'confirmed', 'updated')", "status_column": "status", "title": "阶段性反馈待处理", "extra": "enrollment_id", "requires_research_authorization": True},
-    "supervision": {"table": "supervision_requests", "where": "status = 'pending'", "status_column": "status", "title": "人工支持待处理", "extra": "source_type, source_id, risk_level"},
+    "supervision": {"table": "supervision_requests", "where": "status = 'pending'", "status_column": "status", "title": "人工支持待处理", "extra": "source_type, source_id, risk_level", "roles": {"supervisor", "admin"}},
     "risk_review": {"table": "risk_review_records", "where": "review_status IN ('pending', 'priority_review')", "status_column": "review_status", "title": "风险信号待复核", "extra": "source_type, source_id, risk_level"},
     "feedback_review": {"table": "feedback_ledger", "where": "review_status = 'pending_review' AND status = 'active'", "status_column": "review_status", "title": "参与者不适反馈待复核", "extra": "source_type, source_id, evaluation", "requires_research_authorization": True},
     "privacy_request": {"table": "privacy_requests", "where": "status IN ('pending', 'processing')", "status_column": "status", "title": "隐私申请待处理", "extra": "request_type, version", "roles": {"supervisor", "admin"}},

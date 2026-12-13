@@ -9,11 +9,12 @@ from routes.auth_utils import AuthError, auth_error_response, get_current_actor,
 from routes.utils import fail, ok, parse_bool, parse_int
 from services.commerce_service import has_entitlement
 from services.media_url_service import enrich_course_sections_media
-from services.showcase_access_service import showcase_courses_open
+from services.content_catalog_service import course_available, production_course_mode
+from services.release_gate_service import content_release_gate
 
 
 bp = Blueprint("courses", __name__, url_prefix="/api/courses")
-APPROVED_REVIEW_STATUSES = {"pilot_approved", "production_approved", "enabled", "trial_enabled"}
+APPROVED_REVIEW_STATUSES = {"production_approved"}
 
 
 def _load_courses_payload() -> dict:
@@ -41,13 +42,7 @@ def _course_summary(course: dict) -> dict:
 
 
 def _is_course_available(course: dict) -> bool:
-    if not course.get("enabled", True):
-        return False
-    if showcase_courses_open():
-        return True
-    if str(current_app.config.get("APP_ENV", "development")).lower() != "production":
-        return True
-    return course.get("review_status") in APPROVED_REVIEW_STATUSES
+    return course_available(course)
 
 
 def _reviewer_preview_requested() -> tuple[bool, object | None]:
@@ -57,17 +52,22 @@ def _reviewer_preview_requested() -> tuple[bool, object | None]:
         require_role("researcher", "supervisor", "admin")
     except AuthError as exc:
         return False, auth_error_response(exc)
-    return True, None
+    # 生产站点不提供草案审校通道，显式预览也不能越过正式发布门禁。
+    return not production_course_mode(), None
 
 
-def _available_pathways(payload: dict, include_unapproved: bool = False) -> list[dict]:
+def _available_pathways(payload: dict) -> list[dict]:
     available_ids = {
         item.get("id")
         for item in payload.get("courses", [])
-        if include_unapproved or _is_course_available(item)
+        if _is_course_available(item)
     }
     pathways = []
     for pathway in payload.get("pathways", []):
+        if not content_release_gate(pathway)["allowed"] or (
+            production_course_mode() and pathway.get("review_status") not in APPROVED_REVIEW_STATUSES
+        ):
+            continue
         nodes = []
         for node in pathway.get("nodes", []):
             course_ids = [course_id for course_id in node.get("course_ids", []) if course_id in available_ids]
@@ -85,12 +85,12 @@ def list_courses():
     if error_response is not None:
         return error_response
     all_courses = payload.get("courses", [])
-    courses = [item for item in all_courses if include_unapproved or _is_course_available(item)]
+    courses = [item for item in all_courses if _is_course_available(item)]
     return ok(
         {
             "version": payload.get("version"),
             "boundary_notice": payload.get("boundary_notice"),
-            "pathways": _available_pathways(payload, include_unapproved),
+            "pathways": _available_pathways(payload),
             "items": [_course_summary(course) for course in courses],
             "preview_mode": include_unapproved,
             "pending_review_count": sum(1 for item in all_courses if item.get("review_status") not in APPROVED_REVIEW_STATUSES),
@@ -225,10 +225,10 @@ def get_course(course_id: str):
     if error_response is not None:
         return error_response
     for course in payload.get("courses", []):
-        if course.get("id") == course_id and (include_unapproved or _is_course_available(course)):
+        if course.get("id") == course_id and _is_course_available(course):
             sections = course.get("sections", [])
             commerce_enabled = current_app.config.get("COMMERCE_ENABLED")
-            is_production = current_app.config.get("APP_ENV") == "production"
+            is_production = production_course_mode()
             if not include_unapproved and (commerce_enabled or is_production) and any(
                 section.get("free_preview") is False for section in sections
             ):

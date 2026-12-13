@@ -30,7 +30,12 @@ from services.research_work_item_service import (
     research_authorized_column as _research_authorized_column,
 )
 from services.research_participant_service import (
-    anonymous_id, list_module, participant_summary, resolve_anonymous_search_user_ids,
+    ParticipantModulePermissionError,
+    anonymous_id,
+    can_read_module,
+    list_module,
+    participant_summary,
+    resolve_anonymous_search_user_ids,
 )
 from services.research_group_insights_service import build_group_insights, normalize_window
 from services.research_access_service import sees_all_participants
@@ -417,6 +422,8 @@ def get_participant_module(user_id: str, module_key: str):
     page_size = 20 if page_size is None else page_size
     if page < 1 or page_size < 1 or page_size > 100:
         return fail("validation_error", "page 需大于等于1，page_size 需为1至100。", status=400)
+    if not can_read_module(actor, module_key):
+        return fail("forbidden", "仅限督导或管理员查看人工支持留言明细。", status=403)
     with get_connection() as conn:
         if _participant_in_scope(conn, actor, user_id) is None:
             return fail("not_found", "没有找到可访问的参与者档案。", status=404)
@@ -432,7 +439,10 @@ def get_participant_module(user_id: str, module_key: str):
                 item_type=str(request.args.get("type") or "").strip(),
                 status=str(request.args.get("status") or "").strip(),
                 batch=str(request.args.get("batch") or "").strip(),
+                actor=actor,
             )
+        except ParticipantModulePermissionError as exc:
+            return fail("forbidden", str(exc), status=403)
         except KeyError:
             return fail("validation_error", "未知的参与者档案标签。", status=400)
         write_audit_log(

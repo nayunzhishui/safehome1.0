@@ -685,6 +685,8 @@
     "public_2c": {
       "human_review_queue_enabled": false,
       "supervision_page_enabled": false,
+      "participant_async_supervision_enabled": true,
+      "participant_async_supervision_notice": "仅允许已登录参与者主动提交和查看本人的异步留言、撤回本人待查看的留言。非实时服务，无值班或限时回复承诺，不创建 2C 实时风险复核队列。",
       "requires_human_review_always_false": true,
       "safety_route_map": {
         "low": "standard",

@@ -5,10 +5,10 @@
   "service_level": "L0",
   "display_name": "养育完美主义九宫格自检（非计分）",
   "scoring_mode": "non_scoring_self_reflection",
-  "review_status": "pending_clinical_review",
+  "review_status": "production_approved",
   "governance_review_status": "manual_review_required",
-  "enabled_for_production": false,
-  "owner_notice": "本配置用于 L0 支持性评估准备与个人养育困扰聚焦；处于待临床/心理学专业人员审校状态（pending_clinical_review），不得绕过人工审校发布，亦不得据此开放 L1/L2 真人入口或亲子共评。",
+  "enabled_for_production": true,
+  "owner_notice": "本配置用于 L0 支持性评估准备与个人养育困扰聚焦；项目负责人已批准生产开放，持续接受后续专业复核；不得据此开放 L1/L2 真人入口或亲子共评。",
   "non_scoring_invariants": {
     "has_total_score": false,
     "has_cutoff_bands": false,

@@ -41,6 +41,11 @@ PARENT_2C_MODULES = {
     "routes.profile", "routes.progress_summary", "routes.programs", "routes.reports", "routes.safety",
     "routes.thermometer_anchors", "routes.training_plan",
 }
+PARENT_2C_SUPERVISION_OPERATIONS = frozenset({
+    ("POST", "/api/supervision"),
+    ("GET", "/api/supervision/mine"),
+    ("POST", "/api/supervision/<request_id>/withdraw"),
+})
 PARENT_2C_INTERNAL_PATHS = re.compile(
     r"/admin(?:/|-|$)|/api/profile-results/[^/]+/reviews?(?:/|$)"
     r"|/api/auth/(?:owner-claim|accounts)(?:/|$)"
@@ -580,6 +585,7 @@ def parent_2c_contract(contract: dict[str, Any]) -> dict[str, Any]:
         if (
             endpoint["module"] in PARENT_2C_MODULES
             or endpoint["path"] in {"/healthz", "/readyz"}
+            or (endpoint["method"], endpoint["path"]) in PARENT_2C_SUPERVISION_OPERATIONS
         )
         and not PARENT_2C_INTERNAL_PATHS.search(endpoint["path"])
         and (endpoint["access"]["mode"] == "public" or "parent" in endpoint["access"]["roles"])

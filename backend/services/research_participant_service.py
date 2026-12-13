@@ -21,6 +21,11 @@ class ModuleSpec:
     fixed_where: str = ""
     fixed_params: tuple[str, ...] = ()
     json_fields: tuple[str, ...] = ()
+    roles: frozenset[str] | None = None
+
+
+class ParticipantModulePermissionError(PermissionError):
+    """Raised when an actor lacks formal role access to a privileged dossier module."""
 
 
 MODULE_SPECS: dict[str, ModuleSpec] = {
@@ -68,8 +73,22 @@ MODULE_SPECS: dict[str, ModuleSpec] = {
         "人工支持", "supervision_requests",
         ("id", "source_type", "source_id", "source_title", "message", "risk_hint", "risk_level", "status", "supervisor_reply", "created_at", "replied_at"),
         type_field="source_type", status_field="status", sensitive=True,
+        roles=frozenset({"supervisor", "admin"}),
     ),
 }
+
+
+def can_read_module(actor: dict | None, module_key: str) -> bool:
+    spec = MODULE_SPECS.get(module_key)
+    if spec is None or not spec.roles:
+        return True
+    if not isinstance(actor, dict):
+        return False
+    if actor.get("showcase_access") or actor.get("showcase_full_access"):
+        effective_role = str(actor.get("original_role") or "")
+    else:
+        effective_role = str(actor.get("role") or "")
+    return effective_role in spec.roles
 
 
 def anonymous_id(user_id: str) -> str:
@@ -211,6 +230,7 @@ def list_module(
     item_type: str = "",
     status: str = "",
     batch: str = "",
+    actor: dict | None = None,
 ) -> dict:
     if module_key == "timeline":
         return _timeline(conn, user_id, page=page, page_size=page_size, date_from=date_from, date_to=date_to, item_type=item_type)
@@ -228,6 +248,8 @@ def list_module(
     spec = MODULE_SPECS.get(module_key)
     if spec is None:
         raise KeyError(module_key)
+    if spec.roles and not can_read_module(actor, module_key):
+        raise ParticipantModulePermissionError("仅限督导或管理员查看人工支持留言明细。")
     if not _table_exists(conn, spec.table):
         return _page_payload(module_key, spec.label, [], 0, page, page_size, spec.sensitive)
     clauses = ["user_id = ?"]

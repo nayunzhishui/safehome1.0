@@ -1,6 +1,6 @@
 {
   "version": "2026.08-rc0810-f05",
-  "allowed_profiles": ["development", "testing", "validation", "production"],
+  "allowed_profiles": ["development", "testing", "validation"],
   "production_opened": "2026-10-13 负责人明确批准全权限展示模式在生产生效，用于实际测试；任何登录账号都能读写研究与评估数据，招募真实参与者或正式发布前必须移除 production。",
   "break_glass": {
     "implemented": false,

@@ -11,7 +11,7 @@ from services.research_access_service import has_participant_scope, participant_
 LEASE_MINUTES = 15
 WORK_ITEM_STATUSES = {"open", "claimed", "processing", "waiting", "completed", "closed", "dead_letter"}
 PRIORITIES = {"routine", "attention", "urgent"}
-PRIVILEGED_QUEUES = {"privacy_request", "risk_review"}
+PRIVILEGED_QUEUES = {"privacy_request", "risk_review", "supervision"}
 RESEARCH_QUEUES = {"stage_feedback", "feedback_review"}
 ITEM_COLUMNS = (
     "id, queue_type, source_type, source_id, user_id, priority, status, assignee_id, "
@@ -38,7 +38,7 @@ def research_authorized_column(column: str) -> str:
 def work_item_scope(actor: dict) -> tuple[str, list[str]]:
     scope, params = participant_scope_clause(actor, "w.user_id")
     if actor.get("role") not in {"supervisor", "admin"}:
-        scope += " AND w.queue_type NOT IN ('privacy_request', 'risk_review')"
+        scope += " AND w.queue_type NOT IN ('privacy_request', 'risk_review', 'supervision')"
     return (
         f"({scope}) AND (w.queue_type NOT IN ('stage_feedback', 'feedback_review') "
         f"OR {research_authorized_column('w.user_id')})",
@@ -152,6 +152,25 @@ def perform_work_item_action(
     item = _load_accessible(conn, work_item_id, actor)
     if int(item.get("version") or 0) != expected_version:
         raise WorkItemError("work_item_conflict", "工作项已被其他处理人更新，请刷新后重试。", 409)
+    if item["queue_type"] == "supervision" and action in {
+        "claim",
+        "renew",
+        "transfer",
+        "start_processing",
+        "wait",
+        "send_participant_message",
+        "reopen",
+    }:
+        src = conn.execute(
+            "SELECT status FROM supervision_requests WHERE id = ? AND user_id = ?",
+            (item["source_id"], item["user_id"]),
+        ).fetchone()
+        if src is None or str(src["status"]) == "closed":
+            raise WorkItemError(
+                "invalid_work_item_transition",
+                "该人工支持留言已撤回或关闭，不能继续作为待处理工单操作。",
+                409,
+            )
     now = now_iso()
     role = str(actor.get("role") or "")
     privileged = role in {"supervisor", "admin"}

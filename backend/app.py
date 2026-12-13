@@ -393,6 +393,8 @@ def create_app(
             app.register_blueprint(import_module(f"routes.{module_name}").bp)
     elif channel["supervision_enabled"]:
         app.register_blueprint(import_module("routes.supervision").bp)
+    elif channel["requested_channel"] == "public_2c":
+        app.register_blueprint(import_module("routes.supervision_participant").participant_bp)
     with app.app_context():
         load_compiled_rules()
 

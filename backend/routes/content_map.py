@@ -10,6 +10,8 @@ from flask import Blueprint, current_app, make_response, redirect, request, send
 from routes.utils import fail, ok
 from routes.auth_utils import AuthError, auth_error_response, get_current_actor
 from services.content_map_service import (
+    content_release_gate,
+    is_production_release_env,
     ContentMapError,
     evaluate_writing_feedback,
     get_item,
@@ -39,6 +41,21 @@ bp = Blueprint("content_map", __name__, url_prefix="/api/content-map")
 
 def triage_cluster_config():
     payload = load_required_content("scene_cluster_triage_routing.json")
+    # 路由未开放时仍保留紧急求助入口，不返回分诊建议或温度映射。
+    if not content_release_gate(payload)["allowed"] or (
+        is_production_release_env() and (
+            payload.get("review_status") != "production_approved"
+            or payload.get("enabled_for_production") is not True
+        )
+    ):
+        return {
+            "version": payload.get("version", ""),
+            "enabled_for_production": False,
+            "review_status": payload.get("review_status") or "pending_clinical_review",
+            "boundary_notice": payload["safety_redline_interceptor"].get("non_medical_disclaimer", ""),
+            "safety_redline_interceptor": payload["safety_redline_interceptor"],
+            "temperature_bands": [], "scene_clusters": [], "expanded_scenes": [],
+        }
     cluster_keys = (
         "cluster_id",
         "button_label",

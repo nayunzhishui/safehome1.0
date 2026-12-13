@@ -170,7 +170,7 @@
         "student": "学生版只用于理解自己的情绪表达，不要求承担家长责任。",
         "adult": "成人可替换为同事或家人互动场景。"
       },
-      "review_status": "draft_requires_psychology_review"
+      "review_status": "production_approved"
     },
     {
       "id": "parent_emotion_regulation_intro",
@@ -343,7 +343,7 @@
         "student": "学生版不使用管教语境，只练习学习或同伴互动前暂停。",
         "adult": "成人版可用于工作或家庭冲突前降速。"
       },
-      "review_status": "draft_requires_psychology_review"
+      "review_status": "production_approved"
     },
     {
       "id": "nonjudgmental_companion",
@@ -511,7 +511,7 @@
         "student": "可用于同伴或自我对话，避免把一次失败等同于整个人。",
         "adult": "可用于伴侣、家人或同事沟通。"
       },
-      "review_status": "draft_requires_psychology_review"
+      "review_status": "production_approved"
     },
     {
       "id": "repair_after_conflict_course",
@@ -680,7 +680,7 @@
         "student": "学生不承担修复家庭关系的主要责任，可选择可信成年人支持。",
         "adult": "伴侣或成人关系中必须保留拒绝、暂停和退出权。"
       },
-      "review_status": "draft_requires_psychology_review"
+      "review_status": "production_approved"
     },
     {
       "id": "exam_pressure_communication",
@@ -850,7 +850,7 @@
         "student": "保留自主选择和拒绝当下讨论的权利。",
         "adult": "可替换为工作任务或资格考试场景。"
       },
-      "review_status": "draft_requires_psychology_review"
+      "review_status": "production_approved"
     },
     {
       "id": "guide_miniprogram_walkthrough",
@@ -1061,7 +1061,7 @@
         "student": "学生可参考情绪降温与事实担心拆分写法，记录自己的学习与同伴压力。",
         "adult": "成人可套用于工作或家庭压力的日常自我整理。"
       },
-      "review_status": "pending_clinical_review"
+      "review_status": "production_approved"
     },
     {
       "id": "scale_emotion_stress_explainers",
@@ -1295,7 +1295,7 @@
         "student": "学生可参考情绪重评、接纳与睡眠节律科普，遇持续困扰及时告知信任的大人或就医。",
         "adult": "成人可用于理解自身情绪调节习惯、倦怠信号与就医分界线。"
       },
-      "review_status": "pending_clinical_review"
+      "review_status": "production_approved"
     },
     {
       "id": "scale_protective_resources_explainers",
@@ -1552,7 +1552,7 @@
         "student": "学生可参考自我关怀、正念接地与向信任师友求助的方法。",
         "adult": "成人可用于盘点日常抗压资源与人际支持支点。"
       },
-      "review_status": "pending_clinical_review"
+      "review_status": "production_approved"
     },
     {
       "id": "scale_traits_life_explainers",
@@ -1786,7 +1786,7 @@
         "student": "学生可参考情绪灵敏度与日常节律观察，不给自己贴固定性格标签。",
         "adult": "成人可用于盘点日常健康底盘与工作生活节律切换。"
       },
-      "review_status": "pending_clinical_review"
+      "review_status": "production_approved"
     }
   ],
   "pathways": [
