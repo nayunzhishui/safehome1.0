@@ -69,7 +69,9 @@ def post_snapshot():
 @bp.post("/quick-synthetic")
 def post_quick_synthetic():
     actor, error = _actor()
-    return error or _respond_payload(run_quick_synthetic_analysis, actor)
+    return error or _respond_payload(
+        run_quick_synthetic_analysis, actor, suffix=(request.headers.get("Idempotency-Key"),),
+    )
 
 
 @bp.get("/jobs")
@@ -77,13 +79,12 @@ def get_jobs():
     actor, error = _actor()
     if error:
         return error
-    limit = parse_int(request.args.get("limit") or "50", None)
-    if limit is None or not 1 <= limit <= 200:
-        return fail("validation_error", "limit 必须是1至200的整数。", status=400)
-    offset = parse_int(request.args.get("offset") or "0", None)
-    if offset is None:
-        return fail("validation_error", "offset 必须为整数。", status=400)
-    return _respond(list_jobs, actor, str(request.args.get("status") or ""), limit, max(0, offset))
+    return _respond(
+        list_jobs, actor, request.args.get("status", ""),
+        parse_int(request.args.get("limit", "50"), None),
+        parse_int(request.args.get("offset", "0"), None),
+        request.args.get("pipeline", ""), request.args.get("q", ""),
+    )
 
 
 @bp.post("/jobs")

@@ -97,6 +97,13 @@ def _write_content(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _request_object():
+    if not request.get_data(cache=True):
+        return {}
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else None
+
+
 @bp.post("/update")
 def update_content_review():
     current_actor, error = _actor("admin")
@@ -106,7 +113,9 @@ def update_content_review():
     if current_app.config.get("CONTENT_GOVERNANCE_ENFORCED", False):
         return fail("legacy_content_update_disabled", "当前环境已启用完整内容治理，请通过版本、审核和发布接口操作。", status=409)
 
-    payload = request.get_json(silent=True) or {}
+    payload = _request_object()
+    if payload is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
     content_type = str(payload.get("content_type") or "").strip()
     item_id = str(payload.get("item_id") or "").strip()
     review_status = str(payload.get("review_status") or "").strip()
@@ -151,7 +160,9 @@ def update_content_review():
                 if not approval_complete:
                     return fail("program_approval_incomplete", "研究、心理和伦理三方签字不完整。", status=409)
         if content_type in EVIDENCE_GOVERNED_TYPES and review_status in RELEASE_STATUSES:
-            approval = payload.get("approval") or {}
+            approval = payload.get("approval", {})
+            if not isinstance(approval, dict):
+                return fail("validation_error", "approval 必须是对象", status=400)
             approval_complete = all(str(approval.get(field) or "").strip() for field in ("reviewer", "reviewed_at", "evidence_path"))
             if not approval_complete:
                 return fail(
@@ -221,6 +232,8 @@ def content_inventory_register():
     current_actor, error = _actor("admin")
     if error:
         return error
+    if _request_object() is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
     return _governance_response(lambda: register_inventory(current_actor))
 
 
@@ -229,7 +242,20 @@ def content_versions():
     _current_actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _governance_response(lambda: {"items": list_versions(request.args.get("content_type"), request.args.get("item_id"))})
+    try:
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except ValueError:
+        return fail("validation_error", "limit 和 offset 必须为整数", status=400)
+    include = request.args.get("include_payload", "false").lower()
+    summary = request.args.get("summary", "false").lower()
+    flags = {"true", "false", "1", "0"}
+    if include not in flags or summary not in flags:
+        return fail("validation_error", "include_payload 和 summary 必须为布尔值", status=400)
+    return _governance_response(lambda: list_versions(
+        request.args.get("content_type"), request.args.get("item_id"), limit=limit, offset=offset,
+        include_payload=include in {"true", "1"} and summary not in {"true", "1"},
+    ))
 
 
 @bp.post("/versions")
@@ -237,7 +263,9 @@ def content_version_create():
     current_actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = _request_object()
+    if payload is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
     return _governance_response(lambda: create_draft(current_actor, payload))
 
 
@@ -262,6 +290,8 @@ def content_version_submit(version_id: str):
     current_actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
+    if _request_object() is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
     return _governance_response(lambda: submit_version(current_actor, version_id))
 
 
@@ -270,7 +300,9 @@ def content_version_review(version_id: str):
     current_actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = _request_object()
+    if payload is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
     return _governance_response(lambda: review_version(current_actor, version_id, payload))
 
 
@@ -279,7 +311,9 @@ def content_version_publish(version_id: str):
     current_actor, error = _actor("admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = _request_object()
+    if payload is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
     return _governance_response(lambda: publish_version(current_actor, version_id, payload))
 
 
@@ -288,7 +322,9 @@ def content_release_action(release_id: str, action: str):
     current_actor, error = _actor("admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = _request_object()
+    if payload is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
     return _governance_response(lambda: change_release_state(current_actor, release_id, action, payload))
 
 
@@ -297,5 +333,9 @@ def content_synthetic_replay():
     current_actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = _request_object()
+    if payload is None:
+        return fail("validation_error", "请求内容必须是 JSON 对象", status=400)
+    if payload.get("contains_real_data", False) is not False or ("cases" in payload and not isinstance(payload["cases"], list)):
+        return fail("validation_error", "请提供不含真实数据的合成案例数组", status=400)
     return _governance_response(lambda: run_synthetic_replay(current_actor, payload.get("cases")))

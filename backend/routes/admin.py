@@ -196,8 +196,8 @@ def _worksheet_db_values(payload: dict, timestamp: str, created_at: str | None =
         "instructions": payload.get("instructions"),
         "sensitive_category": str(payload.get("sensitive_category") or "none"),
         "profile_model_id": payload.get("profile_model_id"),
-        "enabled_for_user": 1 if payload.get("enabled_for_user", True) else 0,
-        "review_status": payload.get("review_status") or "approved",
+        "enabled_for_user": 1 if payload.get("enabled_for_user", False) else 0,
+        "review_status": payload.get("review_status") or "pilot_review_required",
         "review_note": payload.get("review_note"),
         "source_version": payload.get("source_version"),
         "source_type": payload.get("source_type"),
@@ -213,45 +213,113 @@ def _worksheet_db_values(payload: dict, timestamp: str, created_at: str | None =
     }
 
 
-def _save_worksheet(conn, payload: dict, created_at: str | None = None) -> dict:
-    timestamp = now_iso()
-    row = _worksheet_db_values(payload, timestamp, created_at=created_at)
-    columns = list(row.keys())
-    placeholders = ", ".join("?" for _ in columns)
-    column_sql = ", ".join(columns)
-    update_columns = [column for column in columns if column not in {"id", "created_at"}]
-    params = [row[column] for column in columns]
-    if getattr(conn, "provider", "sqlite") == "mysql":
-        updates = ", ".join(f"{column}=VALUES({column})" for column in update_columns)
-        conn.execute(
-            f"""
-            INSERT INTO assessment_worksheets ({column_sql})
-            VALUES ({placeholders})
-            ON DUPLICATE KEY UPDATE {updates}
-            """,
-            params,
-        )
+def _formal_admin_actor(*roles: str) -> dict:
+    """Administrative actions must use a named actor's actual role."""
+    actor = require_role(*roles, allow_legacy_admin=False)
+    if (actor.get("original_role") or actor.get("role")) not in roles:
+        raise AuthError("请使用具有相应权限的正式账号。", status=403)
+    return actor
+
+
+def _worksheet_payload(worksheet_id=None, *, disable=False):
+    if disable and not request.get_data():
+        payload = {}
     else:
-        updates = ", ".join(f"{column}=excluded.{column}" for column in update_columns)
-        conn.execute(
-            f"""
-            INSERT INTO assessment_worksheets ({column_sql})
-            VALUES ({placeholders})
-            ON CONFLICT(id) DO UPDATE SET {updates}
-            """,
-            params,
-        )
-    saved = conn.execute("SELECT * FROM assessment_worksheets WHERE id = ?", (payload["id"],)).fetchone()
-    return _worksheet_from_row(saved)
+        payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise ValueError("请提交 JSON 对象。")
+    allowed = {"expected_updated_at"} if disable else WORKSHEET_WRITABLE_FIELDS | {"id"}
+    if worksheet_id is not None:
+        allowed = allowed | {"expected_updated_at"}
+    if payload.keys() - allowed:
+        raise ValueError("请求包含不支持的字段。")
+    key = payload.get("id", worksheet_id)
+    if not isinstance(key, str) or not key.strip() or key != key.strip() or len(key) > 128 or "/" in key:
+        raise ValueError("测评 ID 不能为空、不能含路径分隔符或首尾空格，且最多 128 字。")
+    if worksheet_id is not None and key != worksheet_id:
+        raise ValueError("测评 ID 必须与路径一致。")
+    versions = request.args.getlist("expected_updated_at")
+    if "expected_updated_at" in payload:
+        versions.append(payload.pop("expected_updated_at"))
+    if versions and (
+        worksheet_id is None or len(versions) != 1 or not isinstance(versions[0], str)
+        or not versions[0].strip() or len(versions[0]) > 64
+    ):
+        raise ValueError("请提供一个有效的 expected_updated_at。")
+    for field, value in payload.items():
+        if field in {"questions", "sections"}:
+            valid = isinstance(value, list) and all(isinstance(item, dict) for item in value)
+        elif field in {"recommended_card_ids", "search_keywords"}:
+            valid = isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value)
+        elif field == "dimensions":
+            valid = isinstance(value, list) and all(isinstance(item, (str, dict)) for item in value)
+        elif field in {"_meta", "scoring_notes"}:
+            valid = isinstance(value, dict)
+        elif field == "pages":
+            valid = value is None or (type(value) is int and 0 <= value <= 2147483647)
+        elif field == "enabled_for_user":
+            valid = isinstance(value, bool)
+        elif field == "review_status":
+            valid = isinstance(value, str) and 0 < len(value) <= 64
+        else:
+            valid = value is None or isinstance(value, str)
+        if not valid:
+            raise ValueError(f"字段 {field} 的格式或取值无效。")
+    # Also reject non-finite numbers nested inside question/score definitions.
+    try:
+        json.dumps(payload, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError):
+        raise ValueError("请检查题库文本和计分值。") from None
+    return payload, versions[0] if versions else None
 
 
-def _requested_enabled_true(payload: dict) -> bool:
-    if "enabled_for_user" not in payload:
-        return False
-    value = payload.get("enabled_for_user")
-    if isinstance(value, str):
-        return value.strip().lower() in {"1", "true", "yes", "y", "是", "开放"}
-    return bool(value)
+def _worksheet_conflict():
+    return fail("worksheet_conflict", "测评已被修改，请刷新后重试。", status=409)
+
+
+def _change_worksheet(conn, current, changes):
+    """Even legacy clients must not overwrite a concurrent edit after our read."""
+    version = current["updated_at"]
+    timestamp = now_iso()
+    if timestamp == version:
+        from datetime import datetime
+
+        timestamp = (datetime.fromisoformat(version) + timedelta(microseconds=1)).isoformat()
+    row = _worksheet_db_values({**current, **changes}, timestamp)
+    # Only write fields explicitly changed, never normalize unrelated historical JSON.
+    fields = [key if key in row else f"{key}_json" for key in sorted(changes)]
+    fields.append("updated_at")
+    assignments = ", ".join(f"{field} = ?" for field in fields)
+    result = conn.execute(
+        f"UPDATE assessment_worksheets SET {assignments} WHERE id = ? AND updated_at = ?",
+        [*(row[field] for field in fields), current["id"], version],
+    )
+    if result.rowcount != 1:
+        return None
+    updated = conn.execute("SELECT * FROM assessment_worksheets WHERE id = ?", (current["id"],)).fetchone()
+    return _worksheet_from_row(updated)
+
+
+def _admin_list_query(default_limit):
+    """Cap filtered scans; the legacy unpaged worksheet list has no limit."""
+    for key in ("q", "offset", "limit"):
+        if len(request.args.getlist(key)) > 1:
+            raise ValueError("请勿重复提交查询参数。")
+    q = request.args.get("q", "")
+    if len(q) > 100:
+        raise ValueError("搜索词最多 100 字。")
+    try:
+        limit = int(request.args["limit"]) if "limit" in request.args else default_limit
+        offset = int(request.args.get("offset", "0"))
+    except ValueError:
+        raise ValueError("limit 和 offset 必须为整数。") from None
+    if (limit is not None and not 1 <= limit <= 100) or not 0 <= offset <= 10000:
+        raise ValueError("limit 需为 1 至 100，offset 需为 0 至 10000。")
+    return q.strip(), limit, offset
+
+
+def _literal_contains(value):
+    return "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
 
 
 def _parse_export_limit(value: str | None) -> tuple[int | None, tuple | None]:
@@ -826,42 +894,74 @@ def _codebook_rows() -> list[dict]:
 @bp.get("/worksheets")
 def list_admin_worksheets():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        _formal_admin_actor("admin")
+        q, limit, offset = _admin_list_query(50 if request.args else None)
     except AuthError as exc:
         return auth_error_response(exc)
+    except ValueError as exc:
+        return fail("validation_error", str(exc), status=400)
+    clauses, params = [], []
+    if q:
+        columns = ("id", "display_title", "source_title", "category")
+        clauses.append("(" + " OR ".join(f"{key} LIKE ? ESCAPE '!'" for key in columns) + ")")
+        params.extend([_literal_contains(q)] * len(columns))
+    for key in ("review_status", "category", "audience_class", "enabled_for_user"):
+        value = request.args.get(key, "").strip()
+        if len(value) > 100 or len(request.args.getlist(key)) > 1:
+            return fail("validation_error", "筛选项过长或重复。", status=400)
+        if not value:
+            continue
+        if key == "enabled_for_user":
+            value = {"1": 1, "0": 0, "true": 1, "false": 0}.get(value.lower())
+            if value is None:
+                return fail("validation_error", "开放状态无效。", status=400)
+        clauses.append(f"{key} = ?")
+        params.append(value)
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    query = f"SELECT * FROM assessment_worksheets{where} ORDER BY updated_at DESC, id ASC"
     with get_connection() as conn:
-        rows = conn.execute("SELECT * FROM assessment_worksheets ORDER BY updated_at DESC").fetchall()
-    return ok({"items": [_worksheet_from_row(row) for row in rows], "count": len(rows)})
+        if limit is not None:
+            total = conn.execute(f"SELECT COUNT(*) AS n FROM assessment_worksheets{where}", params).fetchone()["n"]
+            rows = conn.execute(query + " LIMIT ? OFFSET ?", [*params, limit, offset]).fetchall()
+        else:
+            rows = conn.execute(query, params).fetchall()
+            total = len(rows)
+    return ok({
+        "items": [_worksheet_from_row(row) for row in rows], "count": len(rows),
+        "total_count": total, "limit": limit, "offset": offset, "has_more": offset + len(rows) < total,
+    })
 
 
 @bp.post("/worksheets")
 def create_admin_worksheet():
     try:
-        actor = require_role("admin", allow_legacy_admin=False)
+        actor = _formal_admin_actor("admin")
+        payload, _ = _worksheet_payload()
     except AuthError as exc:
         return auth_error_response(exc)
-    payload = request.get_json(silent=True) or {}
-    if not payload.get("id"):
-        return fail("missing_fields", "缺少必填字段：id", status=400)
-    if _requested_enabled_true(payload):
-        return fail(
-            "review_required",
-            "测评题库管理不能直接开放用户端入口。请先保存为待复核，再通过内容审核流程开放。",
-            status=400,
-        )
-    payload = {**payload, "enabled_for_user": False, "review_status": payload.get("review_status") or "pilot_review_required"}
+    except ValueError as exc:
+        return fail("validation_error", str(exc), status=400)
+    if payload.get("enabled_for_user"):
+        return fail("review_required", "请先保存为待复核，再通过内容审核流程开放。", status=400)
+    payload.update(enabled_for_user=False, review_status="pilot_review_required")
+    row = _worksheet_db_values(payload, now_iso())
     with get_connection() as conn:
-        existing = conn.execute("SELECT id FROM assessment_worksheets WHERE id = ?", (payload["id"],)).fetchone()
-        if existing:
+        try:
+            conn.execute(
+                f"INSERT INTO assessment_worksheets ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",
+                list(row.values()),
+            )
+        except Exception as exc:
+            # SQLite extended primary-key/unique constraint codes and MySQL ER_DUP_ENTRY only.
+            if (getattr(exc, "sqlite_errorname", "") not in {"SQLITE_CONSTRAINT_PRIMARYKEY", "SQLITE_CONSTRAINT_UNIQUE"}
+                    and not (exc.args and exc.args[0] == 1062)):
+                raise
             return fail("worksheet_exists", "该测评 ID 已存在，请改用更新接口。", status=409)
-        saved = _save_worksheet(conn, payload)
+        saved = _worksheet_from_row(row)
         write_audit_log(
-            conn,
-            action="create_assessment_worksheet",
-            actor_id=actor["id"],
-            target_type="assessment_worksheet",
-            target_id=payload["id"],
-            metadata={"review_status": saved.get("review_status"), "enabled_for_user": saved.get("enabled_for_user")},
+            conn, action="create_assessment_worksheet", actor_id=actor["id"],
+            target_type="assessment_worksheet", target_id=payload["id"],
+            metadata={"review_status": saved["review_status"], "enabled_for_user": False},
         )
         conn.commit()
     return ok(saved, status=201)
@@ -870,32 +970,43 @@ def create_admin_worksheet():
 @bp.put("/worksheets/<worksheet_id>")
 def update_admin_worksheet(worksheet_id: str):
     try:
-        actor = require_role("admin", allow_legacy_admin=False)
+        actor = _formal_admin_actor("admin")
+        changes, expected = _worksheet_payload(worksheet_id)
     except AuthError as exc:
         return auth_error_response(exc)
-    payload = request.get_json(silent=True) or {}
-    update_payload = {key: value for key, value in payload.items() if key in WORKSHEET_WRITABLE_FIELDS}
-    if not update_payload:
+    except ValueError as exc:
+        return fail("validation_error", str(exc), status=400)
+    changes.pop("id", None)
+    if not changes:
         return fail("missing_fields", "没有可更新的字段", status=400)
-    if _requested_enabled_true(update_payload):
-        return fail(
-            "review_required",
-            "测评题库管理不能直接把测评开放到用户端。请通过内容审核流程开放。",
-            status=400,
-        )
+    if changes.get("enabled_for_user"):
+        return fail("review_required", "请通过内容审核流程开放测评。", status=400)
     with get_connection() as conn:
         existing = conn.execute("SELECT * FROM assessment_worksheets WHERE id = ?", (worksheet_id,)).fetchone()
         if existing is None:
             return fail("not_found", "没有找到对应测评。", status=404)
-        merged = {**_worksheet_from_row(existing), **update_payload, "id": worksheet_id}
-        saved = _save_worksheet(conn, merged, created_at=existing["created_at"])
+        current = _worksheet_from_row(existing)
+        if expected is not None and current["updated_at"] != expected:
+            return _worksheet_conflict()
+        # Compare typed JSON, not Python equality (true == 1). Only reviewer notes
+        # and explicit lifecycle controls are exempt from content re-review.
+        substantive = any(
+            json.dumps(changes[key], sort_keys=True) != json.dumps(current[key], sort_keys=True)
+            for key in changes.keys() - {"review_note", "review_status", "enabled_for_user"}
+        )
+        if substantive:
+            changes.update(enabled_for_user=False, review_status="pilot_review_required")
+        elif "review_status" in changes:
+            if changes["review_status"] not in {"pilot_review_required", "disabled"}:
+                return fail("review_required", "审核通过须经内容审核流程。", status=400)
+            changes["enabled_for_user"] = False
+        saved = _change_worksheet(conn, current, changes)
+        if saved is None:
+            return _worksheet_conflict()
         write_audit_log(
-            conn,
-            action="update_assessment_worksheet",
-            actor_id=actor["id"],
-            target_type="assessment_worksheet",
-            target_id=worksheet_id,
-            metadata={"fields": sorted(update_payload.keys())},
+            conn, action="update_assessment_worksheet", actor_id=actor["id"],
+            target_type="assessment_worksheet", target_id=worksheet_id,
+            metadata={"fields": sorted(changes), "review_reset": substantive},
         )
         conn.commit()
     return ok(saved)
@@ -904,33 +1015,28 @@ def update_admin_worksheet(worksheet_id: str):
 @bp.delete("/worksheets/<worksheet_id>")
 def disable_admin_worksheet(worksheet_id: str):
     try:
-        actor = require_role("admin", allow_legacy_admin=False)
+        actor = _formal_admin_actor("admin")
+        _, expected = _worksheet_payload(worksheet_id, disable=True)
     except AuthError as exc:
         return auth_error_response(exc)
-    timestamp = now_iso()
+    except ValueError as exc:
+        return fail("validation_error", str(exc), status=400)
     with get_connection() as conn:
         existing = conn.execute("SELECT * FROM assessment_worksheets WHERE id = ?", (worksheet_id,)).fetchone()
         if existing is None:
             return fail("not_found", "没有找到对应测评。", status=404)
-        conn.execute(
-            """
-            UPDATE assessment_worksheets
-            SET enabled_for_user = 0, review_status = 'disabled', updated_at = ?
-            WHERE id = ?
-            """,
-            (timestamp, worksheet_id),
-        )
+        if expected is not None and existing["updated_at"] != expected:
+            return _worksheet_conflict()
+        changes = {"enabled_for_user": False, "review_status": "disabled"}
+        saved = _change_worksheet(conn, _worksheet_from_row(existing), changes)
+        if saved is None:
+            return _worksheet_conflict()
         write_audit_log(
-            conn,
-            action="disable_assessment_worksheet",
-            actor_id=actor["id"],
-            target_type="assessment_worksheet",
-            target_id=worksheet_id,
-            metadata={"enabled_for_user": False, "review_status": "disabled"},
+            conn, action="disable_assessment_worksheet", actor_id=actor["id"],
+            target_type="assessment_worksheet", target_id=worksheet_id, metadata=changes,
         )
         conn.commit()
-        row = conn.execute("SELECT * FROM assessment_worksheets WHERE id = ?", (worksheet_id,)).fetchone()
-    return ok(_worksheet_from_row(row))
+    return ok(saved)
 
 
 @bp.get("/content-sync/plan")
@@ -943,8 +1049,11 @@ def content_sync_plan():
     return ok(plan_content_sync())
 
 
+_HISTORY_TYPES = set(EXPORT_TABLES) | {TEXT_EXPORT_TYPE, "codebook"}
+
+
 def query_recent_export_history(conn, limit: int = 10, offset: int = 0, export_type: str = "", q: str = "") -> dict:
-    """Return redacted export audit history without participant identifiers or raw text."""
+    """Only query visible summary fields; never search hidden audit metadata."""
     safe_limit = max(1, min(int(limit or 10), 100))
     offset = max(0, int(offset))
     clauses = ["a.target_type = 'export'"]
@@ -953,14 +1062,13 @@ def query_recent_export_history(conn, limit: int = 10, offset: int = 0, export_t
         clauses.append("a.target_id = ?")
         params.append(export_type)
     if q:
-        clauses.append("(a.target_id LIKE ? OR u.nickname LIKE ? OR a.metadata_json LIKE ?)")
-        params.extend([f"%{q}%"] * 3)
+        clauses.append("a.target_id LIKE ? ESCAPE '!'")
+        params.append(_literal_contains(q))
     source = "FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id WHERE " + " AND ".join(clauses)
-    total_row = conn.execute(f"SELECT COUNT(*) AS count {source}", params).fetchone()
+    total = conn.execute(f"SELECT COUNT(*) AS n {source}", params).fetchone()["n"]
     rows = conn.execute(
         f"""
-        SELECT a.id, a.action, a.target_id, a.metadata_json, a.created_at,
-               u.nickname AS actor_nickname, u.role AS actor_role
+        SELECT a.id, a.target_id, a.metadata_json, a.created_at, u.role AS actor_role
         {source}
         ORDER BY a.created_at DESC, a.sequence_no DESC
         LIMIT ? OFFSET ?
@@ -968,37 +1076,29 @@ def query_recent_export_history(conn, limit: int = 10, offset: int = 0, export_t
         [*params, safe_limit, offset],
     ).fetchall()
     items = []
+    roles = {"admin": "管理员", "supervisor": "督导", "researcher": "研究员"}
     for row in rows:
-        meta = json_loads(row["metadata_json"], {}) if row["metadata_json"] else {}
+        try:
+            meta = json_loads(row["metadata_json"], {})
+        except (TypeError, json.JSONDecodeError):
+            meta = {}
         if not isinstance(meta, dict):
             meta = {}
-        export_type = str(meta.get("type") or row["target_id"] or str(row["action"] or "").replace("export_", ""))
-        actor_role = str(row["actor_role"] or "staff")
-        role_fallback = {"admin": "管理员", "supervisor": "督导", "researcher": "研究员"}.get(actor_role, "研究成员")
-        actor_label = str(row["actor_nickname"] or "").strip() or role_fallback
-        items.append(
-            {
-                "id": str(row["id"]),
-                "export_type": export_type,
-                "actor_label": actor_label,
-                "actor_role": actor_role,
-                "row_count": int(meta.get("row_count_exported") or meta.get("row_count") or 0),
-                "raw_text_included": bool(meta.get("raw_text_included")),
-                "contains_high_risk": bool(meta.get("contains_high_risk")),
-                "created_at": str(row["created_at"] or ""),
-                "research_ethics_purpose": str(meta.get("research_ethics_purpose") or ""),
-                "format": meta.get("format") or "csv_bom",
-                "date_from": meta.get("date_from"),
-                "date_to": meta.get("date_to"),
-            }
-        )
+        role = row["actor_role"] if row["actor_role"] in roles else "staff"
+        count = meta.get("row_count_exported", meta.get("row_count"))
+        items.append({
+            "id": str(row["id"]),
+            "export_type": row["target_id"] if row["target_id"] in _HISTORY_TYPES else "other",
+            "actor_label": roles.get(role, "研究成员"),
+            "actor_role": role,
+            "row_count": count if type(count) is int and count >= 0 else 0,
+            "raw_text_included": bool(meta.get("raw_text_included")),
+            "contains_high_risk": bool(meta.get("contains_high_risk")),
+            "created_at": str(row["created_at"] or ""),
+        })
     return {
-        "total_count": int(total_row["count"]) if total_row else 0,
-        "latest_at": items[0]["created_at"] if items else None,
-        "items": items,
-        "limit": safe_limit,
-        "offset": offset,
-        "has_more": offset + len(items) < int(total_row["count"]),
+        "total_count": total, "latest_at": items[0]["created_at"] if items else None,
+        "items": items, "limit": safe_limit, "offset": offset, "has_more": offset + len(items) < total,
     }
 
 
@@ -1028,21 +1128,17 @@ def build_content_health_summary() -> dict:
 @bp.get("/export-history")
 def list_export_history():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        _formal_admin_actor("researcher", "supervisor", "admin")
+        q, limit, offset = _admin_list_query(10)
     except AuthError as exc:
         return auth_error_response(exc)
-    try:
-        limit = int(request.args.get("limit", "10"))
-        offset = int(request.args.get("offset", "0"))
-    except ValueError:
-        return fail("validation_error", "limit 和 offset 必须为整数。", status=400)
-    if not 1 <= limit <= 100 or offset < 0:
-        return fail("validation_error", "limit 需为 1 至 100，offset 不得小于 0。", status=400)
+    except ValueError as exc:
+        return fail("validation_error", str(exc), status=400)
+    kind = request.args.get("type", "")
+    if len(kind) > 64 or len(request.args.getlist("type")) > 1 or (kind and kind not in _HISTORY_TYPES):
+        return fail("validation_error", "导出类型无效。", status=400)
     with get_connection() as conn:
-        return ok(query_recent_export_history(
-            conn, limit=limit, offset=offset,
-            export_type=request.args.get("type", "").strip(), q=request.args.get("q", "").strip(),
-        ))
+        return ok(query_recent_export_history(conn, limit=limit, offset=offset, export_type=kind, q=q))
 
 
 @bp.get("/content-health")
@@ -1364,6 +1460,8 @@ def export_csv():
     export_type = request.args.get("type", "diaries")
     try:
         actor = require_capability("research.export", allow_legacy_admin=False)
+        if actor.get("showcase_access") or actor.get("showcase_full_access"):
+            raise AuthError("请使用具有导出权限的正式账号。", status=403)
     except AuthError as exc:
         return auth_error_response(exc)
     limit, limit_error = _parse_export_limit(request.args.get("limit"))
@@ -1380,7 +1478,19 @@ def export_csv():
     missing_value = request.args.get("missing_value", "blank")
     audience = request.args.get("audience", "all")
     study_batch = request.args.get("study_batch", "").strip()
-    purpose = (request.args.get("research_ethics_purpose") or request.args.get("purpose") or "").strip()[:300]
+    purpose_values = request.args.getlist("research_ethics_purpose") + request.args.getlist("purpose")
+    purpose = purpose_values[0].strip()[:300] if len(purpose_values) == 1 else ""
+    # Legacy local operations smoke checks request an empty goals report without
+    # purpose. Never allow a blank parameter, a real row, or a deployed profile.
+    allow_empty_smoke = (
+        not purpose_values and export_type == "goals"
+        and current_app.config.get("APP_ENV") in {"development", "testing", "test"}
+        and current_app.config.get("DB_PROVIDER") == "sqlite"
+        and current_app.config.get("DEPLOYMENT_CHANNEL") == "internal_admin"
+    )
+    if not purpose and not allow_empty_smoke:
+        return fail("validation_error", "请填写本次导出的伦理或研究用途。", status=400)
+    purpose = mask_context_value(purpose)[0]
     if export_format not in {"csv_bom", "csv", "tsv", "json", "codebook"}:
         return fail("invalid_export_format", "不支持的导出格式。", status=400)
     if missing_value not in {"blank", "NA", "-99"}:
@@ -1495,49 +1605,38 @@ def export_csv():
                 rows, row_count_before_limit = _fetch_export_rows(
                     conn, table, clauses, params, source_limit, by_person=export_type == "assessment_person_wide"
                 )
+            if not purpose:
+                if rows or getattr(conn, "provider", "sqlite") != "sqlite":
+                    return fail("validation_error", "请填写本次导出的伦理或研究用途。", status=400)
+                purpose = "本地空表验证（未导出记录）"
             snapshot = _export_source_snapshot(rows)
             risk_module = None
             selected_users = {row["user_id"] for row in rows if "user_id" in row.keys() and row["user_id"]}
 
-            if export_type == "diaries":
-                source_ids = [row["id"] for row in rows]
-                diary_risks = fetch_diary_risk_map(conn, source_ids)
+            risk_source = text_source if export_type == TEXT_EXPORT_TYPE else export_type
+            risk_lookup = {
+                "diaries": fetch_diary_risk_map, "checkins": fetch_checkin_risk_map, "goals": fetch_goal_risk_map,
+            }.get(risk_source)
+            if risk_lookup:
+                if export_type == TEXT_EXPORT_TYPE:
+                    # Rows without text are not exported. Check exactly the selected IDs.
+                    rows = record_text_rows(TEXT_SOURCES[text_source], rows, _anonymous_id)
+                    source_ids = [row["record_id"] for row in rows]
+                else:
+                    source_ids = [row["id"] for row in rows]
+                record_risks = risk_lookup(conn, source_ids)
                 contains_high_risk = any(
-                    item["risk_level"] == "high" or item["requires_review"] for item in diary_risks.values()
+                    item["risk_level"] == "high" or item["requires_review"] for item in record_risks.values()
                 )
                 if contains_high_risk and not confirmed_high_risk_export:
                     return fail(
                         "high_risk_export_confirmation_required",
-                        "本次导出包含高风险或需复核情绪记录，请确认高风险导出后重试。",
+                        "本次导出包含高风险或需复核记录，请确认高风险导出后重试。",
                         status=409,
                     )
-                rows = _diary_export_rows(rows)
-            elif export_type == "goals":
-                source_ids = [row["id"] for row in rows]
-                goal_risks = fetch_goal_risk_map(conn, source_ids)
-                contains_high_risk = any(
-                    item["risk_level"] == "high" or item["requires_review"] for item in goal_risks.values()
-                )
-                if contains_high_risk and not confirmed_high_risk_export:
-                    return fail(
-                        "high_risk_export_confirmation_required",
-                        "本次导出包含高风险或需复核目标记录，请确认高风险导出后重试。",
-                        status=409,
-                    )
-                rows = _goal_export_rows(rows)
-            elif export_type == "checkins":
-                source_ids = [row["id"] for row in rows]
-                checkin_risks = fetch_checkin_risk_map(conn, source_ids)
-                contains_high_risk = any(
-                    item["risk_level"] == "high" or item["requires_review"] for item in checkin_risks.values()
-                )
-                if contains_high_risk and not confirmed_high_risk_export:
-                    return fail(
-                        "high_risk_export_confirmation_required",
-                        "本次导出包含高风险或需复核练习记录，请确认高风险导出后重试。",
-                        status=409,
-                    )
-                rows = _checkin_export_rows(rows)
+                if export_type != TEXT_EXPORT_TYPE:
+                    rows = {"diaries": _diary_export_rows, "goals": _goal_export_rows,
+                            "checkins": _checkin_export_rows}[export_type](rows)
             elif export_type in PROFILE_EXPORT_TYPES:
                 contains_high_risk = _profile_rows_contain_high_risk(rows)
                 if contains_high_risk and not confirmed_high_risk_export:
@@ -1607,11 +1706,7 @@ def export_csv():
                 )
             # Linked triage can change during rendering without changing the source row.
             if (
-                export_type == "diaries" and fetch_diary_risk_map(conn, source_ids) != diary_risks
-            ) or (
-                export_type == "goals" and fetch_goal_risk_map(conn, source_ids) != goal_risks
-            ) or (
-                export_type == "checkins" and fetch_checkin_risk_map(conn, source_ids) != checkin_risks
+                risk_lookup and risk_lookup(conn, source_ids) != record_risks
             ) or (
                 risk_module and fetch_source_risk_map(conn, risk_module, source_ids) != source_risks
             ):

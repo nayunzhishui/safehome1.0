@@ -5,7 +5,9 @@ from flask import Blueprint, request
 from routes.auth_utils import AuthError, auth_error_response, elevate_actor_for_showcase_researcher_platform, require_login
 from routes.utils import fail, ok
 from services.therapeutic_assessment_service import (
+    FORMAL_ROLES,
     TherapeuticAssessmentError,
+    _formal_actor,
     assign_case,
     create_action,
     create_case,
@@ -146,13 +148,21 @@ from services.therapeutic_assessment_pilot_evidence_service import (
 bp = Blueprint("therapeutic_assessment", __name__, url_prefix="/api/therapeutic-assessment")
 
 
-def _actor():
+def _actor(*, staff_only=False):
     try:
-        return elevate_actor_for_showcase_researcher_platform(
+        actor = elevate_actor_for_showcase_researcher_platform(
             require_login(allow_legacy_admin=False)
-        ), None
+        )
     except AuthError as exc:
         return None, auth_error_response(exc)
+    if staff_only:
+        actor = _formal_actor(actor)
+        if actor.get("role") not in FORMAL_ROLES:
+            return None, fail("forbidden", "仅正式工作人员可以查看运行状态。", status=403)
+    if request.method in {"POST", "PUT", "PATCH"} and request.get_data(cache=True):
+        if not isinstance(request.get_json(silent=True), dict):
+            return None, fail("validation_error", "请求正文应为 JSON 对象。", status=400)
+    return actor, None
 
 
 def _respond(callable_, *args, **kwargs):
@@ -360,7 +370,7 @@ def post_production_contract_snapshot_route():
 
 @bp.get("/work-queue")
 def get_work_queue_route():
-    actor, error = _actor()
+    actor, error = _actor(staff_only=True)
     return error or _respond(list_work_items, actor, request.args.to_dict())
 
 
@@ -384,7 +394,7 @@ def post_work_queue_handoff_route(item_id: str):
 
 @bp.get("/work-queue/runtime")
 def get_work_queue_runtime_route():
-    actor, error = _actor()
+    actor, error = _actor(staff_only=True)
     return error or _respond(queue_runtime_status)
 
 
@@ -408,13 +418,16 @@ def post_duty_shift_route():
 
 @bp.get("/publication-candidates")
 def get_publication_candidates_route():
-    actor, error = _actor()
+    actor, error = _actor(staff_only=True)
     return error or _respond(
         list_candidates,
         actor,
         status=str(request.args.get("status") or ""),
         channel=str(request.args.get("channel") or ""),
-        limit=int(request.args.get("limit") or 50),
+        limit=request.args.get("limit", 50),
+        offset=request.args.get("offset", 0),
+        summary=request.args.get("summary", "0"),
+        count_only=request.args.get("count_only", "0"),
     )
 
 
@@ -445,7 +458,9 @@ def post_publication_candidate_withdraw_route(candidate_id: str):
 @bp.get("/cases")
 def get_cases_route():
     actor, error = _actor()
-    return error or _respond(list_cases, actor)
+    return error or _respond(
+        list_cases, actor, limit=request.args.get("limit", 50), offset=request.args.get("offset", 0)
+    )
 
 
 @bp.post("/cases")
@@ -774,13 +789,13 @@ def get_competency_effective_route():
 
 @bp.get("/quality/runtime")
 def get_quality_runtime_route():
-    actor, error = _actor()
+    actor, error = _actor(staff_only=True)
     return error or _respond(quality_runtime_status)
 
 
 @bp.get("/quality/reviews")
 def get_quality_reviews_route():
-    actor, error = _actor()
+    actor, error = _actor(staff_only=True)
     return error or _respond(list_quality_queue, actor, request.args.to_dict())
 
 

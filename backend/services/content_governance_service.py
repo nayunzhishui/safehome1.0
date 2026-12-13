@@ -5,13 +5,19 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import sqlite3
 import threading
+from datetime import datetime, timedelta
 from contextlib import contextmanager
 from pathlib import Path
 
 from flask import current_app
 
-from database import ContentArtifactIntegrityError, get_connection, json_dumps, json_loads, load_content_json, load_content_text, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import (
+    ContentArtifactIntegrityError, get_connection, json_dumps, json_loads, list_database_tables,
+    load_content_json, load_content_text, new_id, now_iso, prefetch_content_artifacts,
+    row_to_dict, rows_to_dicts, write_audit_log,
+)
 from services.feedback_service import generate_feedback
 from services.risk_service import check_text_risk
 
@@ -74,7 +80,8 @@ def _decode_version(row) -> dict:
     item = row_to_dict(row)
     if not item:
         return item
-    item["payload"] = json_loads(item.pop("payload_json"), {})
+    if "payload_json" in item:
+        item["payload"] = json_loads(item.pop("payload_json"), {})
     item["metadata"] = json_loads(item.pop("metadata_json"), {})
     return item
 
@@ -119,64 +126,136 @@ def _inventory_title(entry, filename: str) -> str:
     return f"内容文件：{filename}"
 
 
-def list_inventory(content_type: str = "", q: str = "", limit: int | None = None, offset: int = 0) -> dict:
-    if (limit is not None and limit < 1) or offset < 0:
-        raise GovernanceError("validation_error", "limit 必须大于 0，offset 不得小于 0")
-    selected_type = content_type
-    manifest_path = current_app.config["CONTENT_DIR"] / "content_governance_manifest.json"
+MAX_PAGE_SIZE = 100
+MAX_QUERY_LENGTH = 100
+
+
+def _check_page(limit: int | None, offset: int) -> None:
+    if (limit is not None and not 1 <= limit <= MAX_PAGE_SIZE) or not 0 <= offset <= 2**31 - 1:
+        raise GovernanceError("validation_error", "limit 应为 1 至 100，offset 应为非负的 32 位整数")
+
+
+def _verified_text(artifact) -> str:
+    text = str(artifact["payload_text"])
+    if artifact["status"] != "verified" or hashlib.sha256(text.encode("utf-8")).hexdigest() != artifact["artifact_hash"]:
+        raise GovernanceError("active_content_integrity_failed", "运行内容制品完整性校验失败", 503)
+    return text
+
+
+def _attach_latest_versions(conn, items: list[dict]) -> None:
+    # Bound both SQLite bind parameters and the number of returned revisions.
+    for start in range(0, len(items), 300):
+        page = items[start:start + 300]
+        grouped = {}
+        for item in page:
+            grouped.setdefault(item["content_type"], []).append(item["item_id"])
+        clauses, params = [], []
+        for kind, ids in grouped.items():
+            placeholders = ", ".join("?" for _ in ids)
+            clauses.append(f"(content_type = ? AND item_id IN ({placeholders}))")
+            params.extend([kind, *ids])
+        rows = conn.execute(
+            f"""SELECT content_type, item_id, id, version, status, payload_hash FROM (
+                  SELECT content_type, item_id, id, version, status, payload_hash,
+                         ROW_NUMBER() OVER (
+                             PARTITION BY content_type, item_id ORDER BY created_at DESC, id DESC
+                         ) AS position_in_item
+                  FROM content_governance_versions WHERE {' OR '.join(clauses)}
+                ) ranked WHERE position_in_item = 1""",
+            tuple(params),
+        ).fetchall()
+        latest = {
+            (row["content_type"], row["item_id"]): {
+                field: row[field] for field in ("id", "version", "status", "payload_hash")
+            } for row in rows
+        }
+        for item in page:
+            item["governed_version"] = latest.get((item["content_type"], item["item_id"]))
+
+
+def list_inventory(content_type: str = "", q: str = "", limit: int | None = None, offset: int = 0,
+                   *, _registration_payloads: dict | None = None) -> dict:
+    # The unpaged form is also used by legacy registration and the inventory overview.
+    _check_page(limit, offset)
+    if len(q) > MAX_QUERY_LENGTH:
+        raise GovernanceError("validation_error", "q 最多 100 个字符")
+    query = q.strip().casefold()
+    directory = current_app.config["CONTENT_DIR"]
+    manifest_path = directory / "content_governance_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {"sources": []}
     manifest_by_file = {item.get("filename"): item for item in manifest.get("sources", [])}
-    items = []
-    missing_sources = []
-    for content_type, (filename, list_field, id_field) in CONTENT_TARGETS.items():
-        path = current_app.config["CONTENT_DIR"] / filename
-        if not path.exists():
-            missing_sources.append(filename)
-            continue
-        if list_field is None:
-            entries = [(content_type.removesuffix("_text"), path.read_text(encoding="utf-8"))]
-            source_version = path.stat().st_mtime_ns
-        else:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-            entries = [(str(item.get(id_field)), item) for item in payload.get(list_field, []) if item.get(id_field)]
-            source_version = payload.get("version") or payload.get("updated_at") or "unknown"
-        with get_connection() as conn:
-            for item_id, entry in entries:
-                row = conn.execute(
-                    "SELECT id, version, status, payload_hash FROM content_governance_versions WHERE content_type = ? AND item_id = ? ORDER BY created_at DESC LIMIT 1",
-                    (content_type, item_id),
-                ).fetchone()
-                items.append({
-                    "content_type": content_type,
-                    "item_id": item_id,
-                    "title": _inventory_title(entry, filename),
-                    "source_file": filename,
-                    "source_version": str(source_version),
-                    "active_hash": _hash(entry),
-                    "governed_version": dict(row) if row else None,
-                    "source_metadata": manifest_by_file.get(filename, {}),
-                })
-    counts_by_type = {}
-    for item in items:
-        counts_by_type[item["content_type"]] = counts_by_type.get(item["content_type"], 0) + 1
-    query = q.strip().casefold()
-    items = [item for item in items
-             if (not selected_type or item["content_type"] == selected_type)
-             and (not query or query in item["item_id"].casefold() or query in item["title"].casefold())]
-    total = len(items)
-    items = items[offset:] if limit is None else items[offset:offset + limit]
-    return {"items": items, "total": total, "counts_by_type": counts_by_type,
-            "limit": limit, "offset": offset, "missing_sources": sorted(set(missing_sources)), "manifest_version": manifest.get("version"), "import_policy": "register_only_never_auto_approve"}
+    items, missing_sources, counts_by_type = [], [], {}
+    with get_connection() as conn:
+        artifacts = prefetch_content_artifacts(conn, [target[0] for target in CONTENT_TARGETS.values()])
+        for kind, (filename, list_field, id_field) in CONTENT_TARGETS.items():
+            path = directory / filename
+            if not path.exists():
+                missing_sources.append(filename)
+                continue
+            disk_text = path.read_text(encoding="utf-8")
+            artifact = artifacts.get(filename)
+            active_text = _verified_text(artifact) if artifact is not None else disk_text
+            if list_field is None:
+                key = kind.removesuffix("_text")
+                baseline, active = {key: disk_text}, {key: active_text}
+                source_version = path.stat().st_mtime_ns
+            else:
+                disk = json.loads(disk_text)
+                source_version = disk.get("version") or disk.get("updated_at") or "unknown"
+                baseline = {str(row[id_field]): row for row in disk.get(list_field, []) if row.get(id_field)}
+                active = baseline if artifact is None else {
+                    str(row[id_field]): row for row in json.loads(active_text).get(list_field, []) if row.get(id_field)
+                }
+            if active:
+                counts_by_type[kind] = len(active)
+            if content_type and kind != content_type:
+                continue
+            for item_id, entry in active.items():
+                title = _inventory_title(entry, filename)
+                if query and query not in item_id.casefold() and query not in title.casefold():
+                    continue
+                items.append((kind, item_id, title, filename, source_version, entry, baseline.get(item_id)))
+        total = len(items)
+        page = items[offset:] if limit is None else items[offset:offset + limit]
+        results = []
+        for kind, item_id, title, filename, source_version, entry, original in page:
+            digest = _hash(entry)
+            results.append({
+                "content_type": kind, "item_id": item_id, "title": title, "source_file": filename,
+                "source_version": str(source_version), "active_hash": digest,
+                "disk_hash": digest if original is entry else (_hash(original) if original is not None else None),
+                "source_metadata": manifest_by_file.get(filename, {}),
+            })
+            if _registration_payloads is not None:
+                _registration_payloads[(kind, item_id)] = entry
+        _attach_latest_versions(conn, results)
+    return {"items": results, "total": total, "counts_by_type": counts_by_type,
+            "limit": limit, "offset": offset, "missing_sources": sorted(set(missing_sources)),
+            "manifest_version": manifest.get("version"), "import_policy": "register_only_never_auto_approve"}
+
+
+def _integrity_error(conn):
+    if getattr(conn, "provider", "sqlite") == "mysql":
+        from pymysql.err import IntegrityError
+        return IntegrityError
+    return sqlite3.IntegrityError
+
+
+def _is_duplicate(exc) -> bool:
+    if isinstance(exc, sqlite3.IntegrityError):
+        return "UNIQUE constraint failed" in str(exc)
+    return exc.args[:1] == (1062,)
 
 
 def register_inventory(actor: dict) -> dict:
-    inventory = list_inventory()
+    payloads = {}
+    inventory = list_inventory(_registration_payloads=payloads)
     created = 0
     with get_connection() as conn:
         for item in inventory["items"]:
             if item["governed_version"]:
                 continue
-            payload, _path = _load_active_item(item["content_type"], item["item_id"])
+            payload = payloads[(item["content_type"], item["item_id"])]
             version_id = new_id("cgv")
             timestamp = now_iso()
             source_metadata = item.get("source_metadata") or {}
@@ -189,10 +268,27 @@ def register_inventory(actor: dict) -> dict:
                 "change_summary": "旧内容登记；未自动批准或发布",
                 "governance_status": source_metadata.get("governance_status") or "registered",
             }
-            conn.execute(
-                "INSERT INTO content_governance_versions (id, content_type, item_id, version, payload_json, payload_hash, metadata_json, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'registered', ?, ?, ?)",
-                (version_id, item["content_type"], item["item_id"], f"legacy-{item['source_version']}", json_dumps(payload), item["active_hash"], json_dumps(metadata), actor["id"], timestamp, timestamp),
-            )
+            key = (item["content_type"], item["item_id"], f"legacy-{item['source_version']}")
+            try:
+                conn.execute(
+                    """INSERT INTO content_governance_versions
+                    (id, content_type, item_id, version, payload_json, payload_hash, metadata_json,
+                     status, created_by, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'registered', ?, ?, ?)""",
+                    (version_id, *key, json_dumps(payload), item["active_hash"], json_dumps(metadata),
+                     actor["id"], timestamp, timestamp),
+                )
+            except _integrity_error(conn) as exc:
+                if not _is_duplicate(exc):
+                    raise
+                # A competing registration may have committed after our inventory snapshot.
+                winner = conn.execute(
+                    "SELECT id FROM content_governance_versions WHERE content_type = ? AND item_id = ? AND version = ?",
+                    key,
+                ).fetchone()
+                if not winner:
+                    raise GovernanceError("content_version_conflict", "内容登记冲突，请刷新重试", 409) from exc
+                continue
             created += 1
         write_audit_log(conn, "content_inventory_registered", actor["id"], "content_inventory", "all", {"created": created, "missing_sources": inventory["missing_sources"], "auto_approved": False})
         conn.commit()
@@ -229,8 +325,8 @@ def create_draft(actor: dict, payload: dict) -> dict:
                 "INSERT INTO content_governance_versions (id, content_type, item_id, version, parent_version_id, payload_json, payload_hash, metadata_json, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)",
                 (version_id, content_type, item_id, version, parent_version_id, json_dumps(content_payload), digest, json_dumps({**metadata, "governance_status": "draft"}), actor["id"], timestamp, timestamp),
             )
-        except Exception as exc:
-            if "UNIQUE" in str(exc).upper() or "duplicate" in str(exc).lower():
+        except _integrity_error(conn) as exc:
+            if _is_duplicate(exc):
                 raise GovernanceError("content_version_exists", "同一内容版本已存在", 409) from exc
             raise
         write_audit_log(conn, "content_draft_created", actor["id"], "content_version", version_id, {"content_type": content_type, "item_id": item_id, "version": version, "payload_hash": digest})
@@ -244,14 +340,16 @@ def get_version(version_id: str) -> dict:
         if not row:
             raise GovernanceError("not_found", "内容版本不存在", 404)
         item = _decode_version(row)
-        item["reviews"] = rows_to_dicts(conn.execute("SELECT * FROM content_governance_reviews WHERE version_id = ? ORDER BY created_at", (version_id,)).fetchall())
-        item["releases"] = rows_to_dicts(conn.execute("SELECT * FROM content_governance_releases WHERE version_id = ? ORDER BY created_at", (version_id,)).fetchall())
+        item["reviews"] = rows_to_dicts(conn.execute("SELECT * FROM content_governance_reviews WHERE version_id = ? ORDER BY created_at, id", (version_id,)).fetchall())
+        item["releases"] = rows_to_dicts(conn.execute("SELECT * FROM content_governance_releases WHERE version_id = ? ORDER BY created_at, id", (version_id,)).fetchall())
     item["validation"] = validate_version_payload(item)
     item["dependency_impact"] = dependency_impact(item["content_type"], item["item_id"])
     return item
 
 
-def list_versions(content_type: str | None = None, item_id: str | None = None) -> list[dict]:
+def list_versions(content_type: str | None = None, item_id: str | None = None, *,
+                  limit: int = 50, offset: int = 0, include_payload: bool = False) -> dict:
+    _check_page(limit, offset)
     where, params = [], []
     if content_type:
         where.append("content_type = ?")
@@ -260,9 +358,19 @@ def list_versions(content_type: str | None = None, item_id: str | None = None) -
         where.append("item_id = ?")
         params.append(item_id)
     clause = f" WHERE {' AND '.join(where)}" if where else ""
+    fields = ("id, content_type, item_id, version, parent_version_id, payload_hash, metadata_json, "
+              "status, created_by, created_at, updated_at, submitted_at, published_at, retired_at")
+    if include_payload:
+        fields += ", payload_json"
     with get_connection() as conn:
-        rows = conn.execute(f"SELECT * FROM content_governance_versions{clause} ORDER BY created_at DESC LIMIT 500", tuple(params)).fetchall()
-    return [_decode_version(row) for row in rows]
+        total = conn.execute(
+            f"SELECT COUNT(*) AS total FROM content_governance_versions{clause}", tuple(params)
+        ).fetchone()["total"]
+        rows = conn.execute(
+            f"SELECT {fields} FROM content_governance_versions{clause} "
+            "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (*params, limit, offset),
+        ).fetchall()
+    return {"items": [_decode_version(row) for row in rows], "total": total, "limit": limit, "offset": offset}
 
 
 def get_active_descriptor(content_type: str, item_id: str) -> dict:
@@ -332,6 +440,42 @@ def diff_version(version_id: str) -> dict:
     return {"version_id": version_id, "baseline": baseline_ref, "changed": bool(lines), "diff": lines[:2000], "truncated": len(lines) > 2000}
 
 
+def _transition(conn, version: dict, status: str) -> str:
+    """Claim the snapshot before writing reviews, artifacts or audit rows."""
+    timestamp = now_iso()
+    if timestamp <= version["updated_at"]:
+        timestamp = (datetime.fromisoformat(version["updated_at"]) + timedelta(microseconds=1)).isoformat()
+    cursor = conn.execute(
+        """UPDATE content_governance_versions SET status = ?, updated_at = ?,
+            submitted_at = CASE WHEN ? THEN ? ELSE submitted_at END,
+            published_at = CASE WHEN ? THEN ? ELSE published_at END,
+            retired_at = CASE WHEN ? THEN ? ELSE retired_at END
+           WHERE id = ? AND status = ? AND updated_at = ? AND payload_hash = ?""",
+        (status, timestamp, int(status == "pending_review" and version["status"] in {"draft", "rejected"}),
+         timestamp, int(status == "published" and version["status"] == "approved"), timestamp,
+         int(status == "retired"), timestamp, version["id"], version["status"], version["updated_at"],
+         version["payload_hash"]),
+    )
+    if cursor.rowcount != 1:
+        raise GovernanceError("content_version_conflict", "内容版本已变化，请刷新后重试", 409)
+    return timestamp
+
+
+def _review_outcome(conn, version_id: str) -> str:
+    rows = conn.execute(
+        """SELECT discipline, decision, reviewer_id FROM content_governance_reviews
+           WHERE version_id = ? ORDER BY created_at, id""", (version_id,)
+    ).fetchall()
+    latest = {row["discipline"]: row for row in rows}
+    if any(row["decision"] == "rejected" for row in latest.values()):
+        return "rejected"
+    if not all(name in latest and latest[name]["decision"] == "approved" for name in REQUIRED_DISCIPLINES):
+        return "pending_review"
+    if len({latest[name]["reviewer_id"] for name in REQUIRED_DISCIPLINES}) != len(REQUIRED_DISCIPLINES):
+        raise GovernanceError("reviewer_independence_required", "每个专业必须由独立审核人批准", 409)
+    return "approved"
+
+
 def submit_version(actor: dict, version_id: str) -> dict:
     version = get_version(version_id)
     if version["status"] not in {"draft", "rejected"}:
@@ -339,7 +483,10 @@ def submit_version(actor: dict, version_id: str) -> dict:
     validation = version["validation"]
     if not validation["ok"] or not validation["payload_hash_valid"]:
         raise GovernanceError("content_validation_failed", "内容校验未通过", 409, validation)
-    _set_status(actor, version_id, "pending_review", "content_submitted", submitted=True)
+    with get_connection() as conn:
+        _transition(conn, version, "pending_review")
+        write_audit_log(conn, "content_submitted", actor["id"], "content_version", version_id, {"status": "pending_review"})
+        conn.commit()
     return get_version(version_id)
 
 
@@ -358,6 +505,7 @@ def review_version(actor: dict, version_id: str, payload: dict) -> dict:
         raise GovernanceError("invalid_content_transition", "当前版本不在可审核状态", 409)
     review_id = new_id("cgr")
     with get_connection() as conn:
+        timestamp = _transition(conn, version, version["status"])
         other_approval = conn.execute(
             "SELECT discipline FROM content_governance_reviews WHERE version_id = ? AND reviewer_id = ? AND discipline <> ? AND decision = 'approved' LIMIT 1",
             (version_id, actor["id"], discipline),
@@ -367,26 +515,19 @@ def review_version(actor: dict, version_id: str, payload: dict) -> dict:
         conn.execute("DELETE FROM content_governance_reviews WHERE version_id = ? AND discipline = ? AND reviewer_id = ?", (version_id, discipline, actor["id"]))
         conn.execute(
             "INSERT INTO content_governance_reviews (id, version_id, discipline, decision, reviewer_id, reviewer_role, evidence_path, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (review_id, version_id, discipline, decision, actor["id"], actor["role"], evidence_path, str(payload.get("note") or "").strip() or None, now_iso()),
+            (review_id, version_id, discipline, decision, actor["id"], actor["role"], evidence_path, str(payload.get("note") or "").strip() or None, timestamp),
         )
-        reviews = conn.execute("SELECT discipline, decision FROM content_governance_reviews WHERE version_id = ?", (version_id,)).fetchall()
-        latest = {row["discipline"]: row["decision"] for row in reviews}
-        status = "rejected" if "rejected" in latest.values() else ("approved" if all(latest.get(item) == "approved" for item in REQUIRED_DISCIPLINES) else "pending_review")
-        conn.execute("UPDATE content_governance_versions SET status = ?, updated_at = ? WHERE id = ?", (status, now_iso(), version_id))
+        status = _review_outcome(conn, version_id)
+        if status != version["status"]:
+            result = conn.execute(
+                "UPDATE content_governance_versions SET status = ? WHERE id = ? AND status = ? AND updated_at = ?",
+                (status, version_id, version["status"], timestamp),
+            )
+            if result.rowcount != 1:
+                raise GovernanceError("content_version_conflict", "审核期间版本已变化，请刷新重试", 409)
         write_audit_log(conn, "content_review_recorded", actor["id"], "content_version", version_id, {"discipline": discipline, "decision": decision, "evidence_path": evidence_path, "resulting_status": status})
         conn.commit()
     return get_version(version_id)
-
-
-def _set_status(actor: dict, version_id: str, status: str, action: str, submitted: bool = False, retired: bool = False) -> None:
-    timestamp = now_iso()
-    with get_connection() as conn:
-        conn.execute(
-            "UPDATE content_governance_versions SET status = ?, updated_at = ?, submitted_at = CASE WHEN ? THEN ? ELSE submitted_at END, retired_at = CASE WHEN ? THEN ? ELSE retired_at END WHERE id = ?",
-            (status, timestamp, 1 if submitted else 0, timestamp, 1 if retired else 0, timestamp, version_id),
-        )
-        write_audit_log(conn, action, actor["id"], "content_version", version_id, {"status": status})
-        conn.commit()
 
 
 def dependency_impact(content_type: str, item_id: str) -> dict:
@@ -406,12 +547,10 @@ def dependency_impact(content_type: str, item_id: str) -> dict:
             if item_id in _canonical(entry):
                 impacts.append({"source_file": filename, "dependency_type": kind, "dependency_id": entry.get("id") or entry.get("rule_id")})
     with get_connection() as conn:
-        try:
+        if any(row["name"] == "training_plan_items" for row in list_database_tables(conn)):
             count = conn.execute("SELECT COUNT(*) AS count FROM training_plan_items WHERE card_id = ?", (item_id,)).fetchone()
             if count and int(count["count"]):
                 impacts.append({"source_file": "database", "dependency_type": "training_plan", "count": int(count["count"])})
-        except Exception:
-            pass
     return {"content_type": content_type, "item_id": item_id, "has_dependencies": bool(impacts), "impacts": impacts}
 
 
@@ -432,13 +571,7 @@ def _build_artifact_document(content_type: str, item_id: str, payload) -> tuple[
         else None
     )
     if artifact is not None:
-        active_text = str(artifact["payload_text"])
-        if artifact["status"] != "verified" or hashlib.sha256(
-            active_text.encode("utf-8")
-        ).hexdigest() != artifact["artifact_hash"]:
-            raise GovernanceError(
-                "active_content_integrity_failed", "运行内容制品完整性校验失败", 503
-            )
+        active_text = _verified_text(artifact)
     else:
         active_text = path.read_text(encoding="utf-8") if path.exists() else ""
     if list_field is None:
@@ -469,13 +602,6 @@ def _build_artifact_document(content_type: str, item_id: str, payload) -> tuple[
     )
 
 
-def _current_pointer(conn, filename: str):
-    return conn.execute(
-        "SELECT artifact_id, generation FROM content_active_artifacts WHERE filename = ?",
-        (filename,),
-    ).fetchone()
-
-
 def _store_artifact(conn, *, artifact_id: str, filename: str, payload_text: str, artifact_hash: str, metadata: dict, actor_id: str) -> str:
     try:
         conn.execute(
@@ -485,13 +611,17 @@ def _store_artifact(conn, *, artifact_id: str, filename: str, payload_text: str,
             (artifact_id, filename, payload_text, artifact_hash, json_dumps(metadata), actor_id, now_iso()),
         )
         return artifact_id
-    except Exception:
+    except _integrity_error(conn) as exc:
+        if not _is_duplicate(exc):
+            raise
         existing = conn.execute(
-            "SELECT id FROM content_release_artifacts WHERE filename = ? AND artifact_hash = ?",
+            "SELECT id, status, payload_text, artifact_hash FROM content_release_artifacts WHERE filename = ? AND artifact_hash = ?",
             (filename, artifact_hash),
         ).fetchone()
         if existing is None:
             raise
+        if _verified_text(existing) != payload_text:
+            raise GovernanceError("active_content_integrity_failed", "已有制品与待发布内容不符", 503)
         return existing["id"]
 
 
@@ -506,7 +636,9 @@ def _switch_active_pointer(conn, *, filename: str, artifact_id: str, expected_po
                 (filename, artifact_id, reason, json_dumps(impact_scope), actor_id, timestamp),
             )
             return 1
-        except Exception as exc:
+        except _integrity_error(conn) as exc:
+            if not _is_duplicate(exc):
+                raise
             raise GovernanceError("content_release_conflict", "active 指针已被其他实例切换", 409) from exc
     cursor = conn.execute(
         """UPDATE content_active_artifacts
@@ -544,7 +676,7 @@ def _publish_version_locked(actor: dict, version_id: str, payload: dict) -> dict
     version = get_version(version_id)
     if version["status"] != "approved":
         raise GovernanceError("content_not_approved", "内容未完成全部专业审核", 409)
-    if str(payload.get("expected_hash") or "") != version["payload_hash"]:
+    if not version["validation"]["payload_hash_valid"] or str(payload.get("expected_hash") or "") != version["payload_hash"]:
         raise GovernanceError("content_hash_mismatch", "发布哈希与已审核版本不一致", 409)
     if version["dependency_impact"]["has_dependencies"] and payload.get("dependency_impact_confirmed") is not True:
         raise GovernanceError("dependency_confirmation_required", "内容存在依赖，发布前需要确认影响范围", 409, version["dependency_impact"])
@@ -584,6 +716,9 @@ def _publish_version_locked(actor: dict, version_id: str, payload: dict) -> dict
     package["package_hash"] = _hash(package)
     release_id = new_id("cgrls")
     with get_connection() as conn:
+        _transition(conn, version, "published")
+        if _review_outcome(conn, version_id) != "approved":
+            raise GovernanceError("content_not_approved", "审核记录已变化，请重新复核", 409)
         stored_artifact_id = _store_artifact(
             conn,
             artifact_id=artifact_id,
@@ -611,7 +746,6 @@ def _publish_version_locked(actor: dict, version_id: str, payload: dict) -> dict
         previous_id = previous["id"] if previous else None
         conn.execute("UPDATE content_governance_releases SET status = 'superseded' WHERE content_type = ? AND item_id = ? AND status = 'active'", (version["content_type"], version["item_id"]))
         conn.execute("INSERT INTO content_governance_releases (id, version_id, content_type, item_id, payload_hash, artifact_id, package_json, previous_release_id, release_reason, status, released_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)", (release_id, version_id, version["content_type"], version["item_id"], version["payload_hash"], artifact_id, json_dumps(package), previous_id, str(payload.get("release_reason") or "受控发布"), actor["id"], now_iso()))
-        conn.execute("UPDATE content_governance_versions SET status = 'published', published_at = ?, updated_at = ? WHERE id = ?", (now_iso(), now_iso(), version_id))
         write_audit_log(conn, "content_version_published", actor["id"], "content_release", release_id, {"version_id": version_id, "package_hash": package["package_hash"], "artifact_id": artifact_id, "artifact_hash": artifact_hash, "generation": generation, "previous_release_id": previous_id})
         conn.commit()
     return {"release_id": release_id, "version_id": version_id, "artifact_id": artifact_id, "artifact_hash": artifact_hash, "generation": generation, "package": package, "status": "active", "rollback_available": True}
@@ -634,7 +768,11 @@ def _change_release_state_locked(actor: dict, release_id: str, action: str, payl
     release = dict(release_row)
     version = get_version(release["version_id"])
     if action in {"pause", "retire"}:
-        impact = dependency_impact(version["content_type"], version["item_id"])
+        if release["status"] != "active" or version["status"] != "published":
+            raise GovernanceError("content_release_conflict", "目标发布已不再生效", 409)
+        if not version["validation"]["payload_hash_valid"] or release["payload_hash"] != version["payload_hash"]:
+            raise GovernanceError("release_package_integrity_failed", "目标发布与审核版本不一致", 409)
+        impact = version["dependency_impact"]
         if impact["has_dependencies"] and payload.get("dependency_impact_confirmed") is not True:
             raise GovernanceError("dependency_confirmation_required", "暂停或退役前需要确认依赖影响", 409, impact)
         next_status = "paused" if action == "pause" else "retired"
@@ -646,6 +784,7 @@ def _change_release_state_locked(actor: dict, release_id: str, action: str, payl
         )
         artifact_id = new_id("cart")
         with get_connection() as conn:
+            _transition(conn, version, next_status)
             artifact_id = _store_artifact(
                 conn,
                 artifact_id=artifact_id,
@@ -664,9 +803,13 @@ def _change_release_state_locked(actor: dict, release_id: str, action: str, payl
                 reason=str(payload.get("reason") or action),
                 impact_scope=impact["impacts"],
             )
-            timestamp = now_iso()
-            conn.execute("UPDATE content_governance_versions SET status = ?, updated_at = ?, retired_at = CASE WHEN ? THEN ? ELSE retired_at END WHERE id = ?", (next_status, timestamp, 1 if action == "retire" else 0, timestamp, version["id"]))
-            conn.execute("UPDATE content_governance_releases SET status = ? WHERE id = ?", (next_status, release_id))
+            changed = conn.execute(
+                """UPDATE content_governance_releases SET status = ?
+                   WHERE id = ? AND version_id = ? AND content_type = ? AND item_id = ? AND status = 'active'""",
+                (next_status, release_id, version["id"], version["content_type"], version["item_id"]),
+            )
+            if changed.rowcount != 1:
+                raise GovernanceError("content_release_conflict", "目标发布已不再生效", 409)
             write_audit_log(conn, f"content_release_{action}d", actor["id"], "content_release", release_id, {"version_id": version["id"], "artifact_id": artifact_id, "artifact_hash": artifact_hash, "generation": generation, "impact_count": len(impact["impacts"])})
             conn.commit()
         return {"release_id": release_id, "status": next_status, "artifact_id": artifact_id, "artifact_hash": artifact_hash, "generation": generation, "dependency_impact": impact}
@@ -676,31 +819,66 @@ def _change_release_state_locked(actor: dict, release_id: str, action: str, payl
         package = json_loads(release["package_json"], {})
         unsigned_package = dict(package)
         package_hash = unsigned_package.pop("package_hash", None)
-        if not package_hash or package_hash != _hash(unsigned_package) or release["payload_hash"] != version["payload_hash"]:
+        expected_status = "paused" if release["status"] == "paused" else "published"
+        if version["status"] != expected_status:
+            raise GovernanceError("content_release_conflict", "目标版本状态已变化", 409)
+        if (not package_hash or package_hash != _hash(unsigned_package)
+                or not version["validation"]["payload_hash_valid"]
+                or any(package.get(k) != release[k] for k in ("version_id", "payload_hash", "content_type", "item_id"))
+                or any(release[k] != version[k] for k in ("payload_hash", "content_type", "item_id"))
+                or (release["artifact_id"] and release["artifact_id"] != package.get("artifact_id"))):
             raise GovernanceError("release_package_integrity_failed", "不可变发布包校验失败", 409)
         with get_connection() as conn:
             artifact = conn.execute(
-                "SELECT * FROM content_release_artifacts WHERE id = ?",
-                (release.get("artifact_id") or package.get("artifact_id"),),
+                "SELECT * FROM content_release_artifacts WHERE id = ?", (package.get("artifact_id"),),
             ).fetchone()
-            if artifact is None or artifact["status"] != "verified" or hashlib.sha256(str(artifact["payload_text"]).encode("utf-8")).hexdigest() != artifact["artifact_hash"] or artifact["artifact_hash"] != package.get("artifact_hash"):
-                raise GovernanceError("release_package_integrity_failed", "旧内容制品完整性校验失败", 409)
-            pointer = _current_pointer(conn, artifact["filename"])
-            generation = _switch_active_pointer(
-                conn,
-                filename=artifact["filename"],
-                artifact_id=artifact["id"],
-                expected_pointer=pointer,
+        filename, rendered, digest, pointer = _build_artifact_document(
+            version["content_type"], version["item_id"], version["payload"]
+        )
+        if (not artifact or artifact["filename"] != filename or package.get("artifact_filename") != filename
+                or artifact["status"] != "verified" or artifact["artifact_hash"] != package.get("artifact_hash")
+                or hashlib.sha256(artifact["payload_text"].encode("utf-8")).hexdigest() != artifact["artifact_hash"]):
+            raise GovernanceError("release_package_integrity_failed", "旧内容制品完整性校验失败", 409)
+        if pointer is None:
+            raise GovernanceError("content_release_conflict", "缺少当前运行基线，不能恢复", 409)
+        # Preserve F17 content-addressed reuse only when the merged document is byte-identical
+        # after normalizing the generated timestamp. Never copy siblings from the old release.
+        if CONTENT_TARGETS[version["content_type"]][1]:
+            merged = json.loads(rendered)
+            merged["updated_at"] = json.loads(artifact["payload_text"]).get("updated_at")
+            candidate = json.dumps(merged, ensure_ascii=False, indent=2) + "\n"
+            if candidate == artifact["payload_text"]:
+                rendered, digest = candidate, artifact["artifact_hash"]
+        with get_connection() as conn:
+            _transition(conn, version, "published")
+            artifact_id = _store_artifact(
+                conn, artifact_id=new_id("cart"), filename=filename, payload_text=rendered, artifact_hash=digest,
+                metadata={"schema": "safehome.content-artifact.v1", "transition": "restore",
+                          "source_release_id": release_id, "base_artifact_id": pointer["artifact_id"]},
                 actor_id=actor["id"],
-                reason=str(payload.get("reason") or "恢复已验证旧版本"),
-                impact_scope=version["dependency_impact"]["impacts"],
             )
-            conn.execute("UPDATE content_governance_releases SET status = 'superseded' WHERE content_type = ? AND item_id = ? AND status = 'active'", (version["content_type"], version["item_id"]))
-            conn.execute("UPDATE content_governance_releases SET status = 'active' WHERE id = ?", (release_id,))
-            conn.execute("UPDATE content_governance_versions SET status = 'published', updated_at = ?, retired_at = NULL WHERE id = ?", (now_iso(), version["id"]))
-            write_audit_log(conn, "content_release_restored", actor["id"], "content_release", release_id, {"version_id": version["id"], "artifact_id": artifact["id"], "artifact_hash": artifact["artifact_hash"], "generation": generation, "reason": str(payload.get("reason") or "恢复已验证旧版本")})
+            reason = str(payload.get("reason") or "恢复已验证旧版本")
+            generation = _switch_active_pointer(
+                conn, filename=filename, artifact_id=artifact_id, expected_pointer=pointer,
+                actor_id=actor["id"], reason=reason, impact_scope=version["dependency_impact"]["impacts"],
+            )
+            conn.execute(
+                """UPDATE content_governance_releases SET status = 'superseded'
+                   WHERE content_type = ? AND item_id = ? AND status = 'active'""",
+                (version["content_type"], version["item_id"]),
+            )
+            changed = conn.execute(
+                "UPDATE content_governance_releases SET status = 'active' WHERE id = ? AND version_id = ? AND status = ?",
+                (release_id, version["id"], release["status"]),
+            )
+            if changed.rowcount != 1:
+                raise GovernanceError("content_release_conflict", "目标发布已变化，请刷新重试", 409)
+            write_audit_log(conn, "content_release_restored", actor["id"], "content_release", release_id,
+                            {"version_id": version["id"], "artifact_id": artifact_id, "artifact_hash": digest,
+                             "generation": generation, "reason": reason})
             conn.commit()
-        return {"release_id": release_id, "version_id": version["id"], "artifact_id": artifact["id"], "artifact_hash": artifact["artifact_hash"], "generation": generation, "status": "active", "restored": True}
+        return {"release_id": release_id, "version_id": version["id"], "artifact_id": artifact_id,
+                "artifact_hash": digest, "generation": generation, "status": "active", "restored": True}
     raise GovernanceError("validation_error", "不支持的发布操作")
 
 
@@ -713,19 +891,48 @@ def run_synthetic_replay(actor: dict, cases: list[dict]) -> dict:
         cases = fixture.get("cases")
     if not isinstance(cases, list) or not cases or len(cases) > 200:
         raise GovernanceError("validation_error", "cases 必须包含 1 至 200 个合成案例")
+    for case in cases:
+        if (not isinstance(case, dict)
+                or not isinstance(case.get("text"), str) or not case["text"].strip()
+                or any(not isinstance(case.get(field, ""), str) or len(case.get(field, "")) > maximum
+                       for field, maximum in (("case_id", 128), ("text", 10000), ("emotion", 500), ("behavior", 2000)))
+                or not isinstance(case.get("expected", {}), dict)
+                or case.get("contains_real_data", False) is not False):
+            raise GovernanceError("validation_error", "合成案例必须为有效对象，含非空文本和可选 expected 对象")
+        for field, value in case.get("expected", {}).items():
+            if field in {"auto_feedback_allowed", "recommendation_allowed", "boundary_notice_present"}:
+                valid = isinstance(value, bool)
+            elif field == "risk_level":
+                valid = isinstance(value, str) and value in {"low", "medium", "high"}
+            elif field == "recommended_card_ids":
+                valid = isinstance(value, list) and all(isinstance(item, str) for item in value)
+            else:
+                valid = False
+            if not valid:
+                raise GovernanceError("validation_error", "expected 中存在无效字段或字段类型")
     results = []
     for index, case in enumerate(cases):
-        text = str(case.get("text") or "")
-        risk = check_text_risk(text, source="content_governance_replay")
-        feedback = None if not risk["allow_auto_feedback"] else generate_feedback({"scene": "合成回放", "raw_text": text, "parent_emotion": case.get("emotion", ""), "behavior": case.get("behavior", "")})
+        text = case["text"]
+        inputs = [text, case.get("emotion", ""), case.get("behavior", "")]
+        risk = check_text_risk("\n".join(value for value in inputs if value), source="content_governance_replay")
+        unified = risk.get("risk_assessment") or {}
+        high = risk["risk_level"] == "high" or unified.get("risk_tier") == "high"
+        allow_feedback = not high and risk["allow_auto_feedback"] and unified.get("allow_auto_feedback", True)
+        allow_cards = (not high and risk["allow_recommended_training_cards"]
+                       and unified.get("allow_recommended_training_cards", True))
+        feedback = generate_feedback({
+            "scene": "合成回放", "raw_text": text, "parent_emotion": inputs[1], "behavior": inputs[2],
+        }) if allow_feedback and allow_cards else {}
+        if feedback.get("risk_level") == "high":
+            high, allow_feedback, allow_cards = True, False, False
         actual = {
-            "risk_level": risk["risk_level"],
-            "auto_feedback_allowed": risk["allow_auto_feedback"],
-            "recommendation_allowed": risk["allow_recommended_training_cards"],
-            "recommended_card_ids": (feedback or {}).get("recommended_card_ids", []),
+            "risk_level": "high" if high else risk["risk_level"],
+            "auto_feedback_allowed": allow_feedback,
+            "recommendation_allowed": allow_cards,
+            "recommended_card_ids": feedback.get("recommended_card_ids", []) if allow_cards else [],
             "boundary_notice_present": bool(risk.get("boundary_notice")),
         }
-        expected = case.get("expected") if isinstance(case.get("expected"), dict) else {}
+        expected = case.get("expected", {})
         mismatches = [{"field": field, "expected": value, "actual": actual.get(field)} for field, value in expected.items() if actual.get(field) != value]
         results.append({"case_id": str(case.get("case_id") or f"case-{index + 1}"), "passed": not mismatches, "actual": actual, "mismatches": mismatches})
     summary = {"total": len(results), "passed": sum(1 for item in results if item["passed"]), "failed": sum(1 for item in results if not item["passed"])}

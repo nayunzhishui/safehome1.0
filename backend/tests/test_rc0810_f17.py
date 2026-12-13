@@ -206,3 +206,80 @@ def test_invalid_item_reference_is_rejected_before_active_switch(tmp_path, monke
         with database.get_connection() as conn:
             pointer = conn.execute("SELECT artifact_id FROM content_active_artifacts WHERE filename = 'training_cards.json'").fetchone()
             assert pointer["artifact_id"] == stable["artifact_id"]
+
+
+@pytest.mark.parametrize("state", ["superseded", "paused"])
+def test_restore_merges_with_latest_sibling_and_keeps_disk_baseline(tmp_path, monkeypatch, state):
+    app, content_dir = _fresh_app(tmp_path, monkeypatch)
+    disk = (content_dir / "training_cards.json").read_bytes()
+    service, database, first_id = _approved_version(app, "initial")
+    actor = {"id": "content-owner", "role": "admin"}
+    confirm = {"confirm_action": True, "dependency_impact_confirmed": True}
+    with app.app_context():
+        initial = _publish(service, first_id)
+        release_id = initial["release_id"]
+        if state == "paused":
+            service.change_release_state(actor, release_id, "pause", confirm)
+        else:
+            _, _, replacement_id = _approved_version(app, "replacement")
+            _publish(service, replacement_id)
+        for action in ("retire", "pause"):
+            with pytest.raises(service.GovernanceError) as exc:
+                service.change_release_state(actor, release_id, action, confirm)
+            assert exc.value.status == 409
+        _, _, other_id = _approved_version(app, "sibling", payload_id="three_second_pause")
+        with database.get_connection() as conn:
+            conn.execute("UPDATE content_governance_versions SET item_id = ? WHERE id = ?",
+                         ("three_second_pause", other_id))
+            conn.commit()
+        sibling = _publish(service, other_id)
+        restored = service.change_release_state(actor, release_id, "restore", confirm)
+        assert restored["artifact_id"] != initial["artifact_id"]
+        assert restored["generation"] == sibling["generation"] + 1
+        active = {item["id"]: item for item in database.load_content_json("training_cards.json")["cards"]}
+        assert active["emotion_naming"]["title"] == "不可变内容 initial"
+        assert active["three_second_pause"]["title"] == "不可变内容 sibling"
+        assert service.get_active_descriptor("training_card", "three_second_pause")["release_id"] == sibling["release_id"]
+        item = service.list_inventory(content_type="training_card", q="emotion_naming")["items"][0]
+        assert item["active_hash"] == service._hash(active["emotion_naming"])
+        assert item["active_hash"] != item["disk_hash"]
+        assert (content_dir / "training_cards.json").read_bytes() == disk
+
+
+def test_approval_rechecked_and_stale_pause_rolled_back(tmp_path, monkeypatch):
+    app, _ = _fresh_app(tmp_path, monkeypatch)
+    service, database, version_id = _approved_version(app, "race")
+    with app.app_context():
+        initial = _publish(service, version_id)
+        release_id = initial["release_id"]
+        build = service._build_artifact_document
+
+        def stale_release(*args):
+            document = build(*args)
+            with database.get_connection() as conn:
+                conn.execute("UPDATE content_governance_releases SET status = 'superseded' WHERE id = ?", (release_id,))
+                conn.commit()
+            return document
+
+        monkeypatch.setattr(service, "_build_artifact_document", stale_release)
+        with pytest.raises(service.GovernanceError) as exc:
+            service.change_release_state({"id": "owner", "role": "admin"}, release_id, "pause",
+                                         {"confirm_action": True, "dependency_impact_confirmed": True})
+        assert exc.value.status == 409
+        assert service.get_version(version_id)["status"] == "published"
+        _, _, second_id = _approved_version(app, "no-approval")
+
+        def change_review(*args):
+            document = build(*args)
+            with database.get_connection() as conn:
+                conn.execute("UPDATE content_governance_reviews SET decision = 'rejected' WHERE version_id = ?", (second_id,))
+                conn.commit()
+            return document
+
+        monkeypatch.setattr(service, "_build_artifact_document", change_review)
+        with pytest.raises(service.GovernanceError) as exc:
+            _publish(service, second_id)
+        assert exc.value.status == 409
+        with database.get_connection() as conn:
+            pointer = conn.execute("SELECT generation FROM content_active_artifacts WHERE filename = 'training_cards.json'").fetchone()
+        assert pointer["generation"] == initial["generation"]

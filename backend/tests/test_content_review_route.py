@@ -173,3 +173,43 @@ def test_program_cannot_skip_governed_state_transition(tmp_path, monkeypatch):
 
     assert response.status_code == 409
     assert response.get_json()["error"]["code"] == "invalid_program_transition"
+
+
+def test_invalid_objects_and_replay_cases_are_rejected(tmp_path, monkeypatch):
+    app, _ = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    headers = _admin_headers(app)
+    for path in ("update", "inventory/register", "versions", "versions/x/submit", "versions/x/reviews",
+                 "versions/x/publish", "releases/x/pause", "replay"):
+        for body in ("null", "[]", "[1]", '"invalid"', "{"):
+            response = client.post("/api/content-review/" + path, headers=headers, data=body, content_type="application/json")
+            assert response.status_code == 400, (path, body)
+    for cases in (None, [], {}, [None], [123], [{}], [{"text": 1}], [{"text": " "}],
+                  [{"text": "合成", "emotion": []}], [{"text": "合成", "expected": []}],
+                  [{"text": "合成", "expected": {"auto_feedback_allowed": "no"}}]):
+        response = client.post("/api/content-review/replay", headers=headers, json={"cases": cases})
+        assert response.status_code == 400
+
+
+def test_governance_pages_are_bounded_and_payload_is_opt_in(tmp_path, monkeypatch):
+    app, _ = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    headers = _admin_headers(app)
+    base = "/api/content-review/"
+    for path in ("versions", "inventory"):
+        for params in ({"limit": 101}, {"limit": 0}, {"offset": -1}, {"offset": "bad"}, {"offset": 2**65}):
+            assert client.get(base + path, headers=headers, query_string=params).status_code == 400
+    assert client.get(base + "inventory", headers=headers, query_string={"q": "甲" * 101}).status_code == 400
+    assert client.post(base + "inventory/register", headers=headers).status_code == 200
+    url = base + "versions?content_type=training_card&limit=2"
+    first = client.get(url, headers=headers).get_json()["data"]
+    second = client.get(url + "&offset=2", headers=headers).get_json()["data"]
+    assert first["total"] == second["total"] > 4
+    assert first["limit"] == second["limit"] == 2 and second["offset"] == 2
+    items = first["items"] + second["items"]
+    assert len({entry["id"] for entry in items}) == 4
+    assert all("payload" not in entry and "payload_json" not in entry and "metadata" in entry for entry in items)
+    full = client.get(url + "&include_payload=true", headers=headers).get_json()["data"]
+    assert full["items"][0]["payload"]["id"] == first["items"][0]["item_id"]
+    empty = client.get(url + f"&offset={first['total']}", headers=headers).get_json()["data"]
+    assert empty["items"] == [] and empty["total"] == first["total"]

@@ -228,3 +228,72 @@ def test_hidden_admin_worksheet_is_not_visible_or_submittable_to_users(tmp_path,
     )
     assert submit_response.status_code == 400
     assert submit_response.get_json()["error"]["code"] == "assessment_not_enabled"
+
+
+def test_admin_worksheet_review_reset_and_conditional_writes(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    headers = admin_bearer_headers(app)
+    from database import get_connection
+
+    route = "/api/admin/worksheets"
+    for index, change in enumerate((
+        {"questions": [{"id": "q", "prompt": "合成题项"}]}, {"scoring": "new rule"},
+        {"dimensions": [{"id": "synthetic"}]}, {"recommended_card_ids": ["synthetic"]},
+        {"dimension_score_method": "mean"}, {"scoring_notes": {"reverse": [1]}},
+    )):
+        key = f"synthetic-review-{index}"
+        endpoint = f"{route}/{key}"
+        created = client.post(route, headers=headers, json={"id": key, "review_status": "approved"})
+        assert created.status_code == 201
+        data = created.get_json()["data"]
+        assert data["review_status"] == "pilot_review_required" and not data["enabled_for_user"]
+        version = data["updated_at"]
+        with get_connection() as conn:
+            conn.execute(
+                "UPDATE assessment_worksheets SET review_status = 'approved', enabled_for_user = ? WHERE id = ?",
+                (index % 2, key),
+            )
+            conn.commit()
+        assert client.post(route, headers=headers, json={"id": key}).status_code == 409
+        updated = client.put(endpoint, headers=headers, json={
+            **change, "review_status": "approved", "expected_updated_at": version,
+        })
+        assert updated.status_code == 200, updated.get_json()
+        saved = updated.get_json()["data"]
+        assert saved["review_status"] == "pilot_review_required" and not saved["enabled_for_user"]
+        assert saved["updated_at"] != version
+        stale = {"expected_updated_at": version}
+        assert client.put(endpoint, headers=headers, json={**stale, "review_note": "旧版"}).status_code == 409
+        assert client.delete(endpoint, headers=headers, json=stale).status_code == 409
+        disabled = client.delete(endpoint, headers=headers, query_string={"expected_updated_at": saved["updated_at"]})
+        assert disabled.status_code == 200 and disabled.get_json()["data"]["review_status"] == "disabled"
+        with get_connection() as conn:
+            assert conn.execute(
+                "SELECT COUNT(*) FROM audit_logs WHERE target_type = 'assessment_worksheet' AND target_id = ?", (key,)
+            ).fetchone()[0] == 3
+
+
+def test_admin_worksheet_validation_paging_and_access(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    headers = admin_bearer_headers(app)
+    route = "/api/admin/worksheets"
+    for bad in ([], {"id": "a" * 129}, {"id": 1}, {"id": "x", "questions": "bad"},
+                {"id": "x", "sections": [[]]}, {"id": "x", "enabled_for_user": "false"}):
+        assert client.post(route, json=bad, headers=headers).status_code == 400
+    for key in ("a" * 128, "test-b"):
+        assert client.post(route, headers=headers, json={
+            "id": key, "display_title": "SYNTHETIC_TITLE", "category": "synthetic",
+        }).status_code == 201
+    assert client.put(route + "/test-b", json={"review_status": "approved"}, headers=headers).status_code == 400
+    assert client.delete(route + "/test-b", json=[], headers=headers).status_code == 400
+    for query in ({"limit": 101}, {"offset": -1}, {"q": "x" * 101}, {"enabled_for_user": "bad"}):
+        assert client.get(route, headers=headers, query_string=query).status_code == 400
+    page = client.get(route, headers=headers, query_string={
+        "q": "SYNTHETIC_", "category": "synthetic", "limit": 1, "offset": 1, "enabled_for_user": "0",
+    }).get_json()["data"]
+    assert page["count"] == 1 and page["total_count"] == 2 and not page["has_more"]
+    login = client.post("/api/auth/wechat-login", json={"code": "synthetic-parent"}).get_json()["data"]
+    parent = {"Authorization": "Bearer " + login["token"], "X-SafeHome-Researcher-Workspace": "1"}
+    assert client.get(route, headers=parent).status_code == 403

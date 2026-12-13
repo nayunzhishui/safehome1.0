@@ -1,5 +1,7 @@
 """Contract and state transitions for scoped research analysis jobs."""
 import importlib
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 
@@ -175,3 +177,80 @@ def test_cancel_during_synthetic_completion_leaves_no_artifact(tmp_path, monkeyp
         assert conn.execute("SELECT status FROM research_analysis_jobs WHERE id=?", (job_id,)).fetchone()[0] == "canceled"
         assert conn.execute("SELECT COUNT(*) FROM research_analysis_artifacts WHERE job_id=?", (job_id,)).fetchone()[0] == 0
         assert conn.execute("SELECT status FROM research_execution_manifests WHERE job_id=?", (job_id,)).fetchone()[0] == "failed"
+
+
+def test_job_limits_and_filtered_status_tabs(context):
+    client, headers, _, db = context
+    assert _enqueue(context, key="x" * 192).status_code == 400
+    assert _enqueue(context, analysis_version="v" * 192).status_code == 400
+    assert _enqueue(context, analysis_version=["v1"]).status_code == 400
+    assert _enqueue(context, key="x" * 191, analysis_version="v" * 191).status_code == 201
+    ids = [_enqueue(context, key=f"entry-{i}", analysis_version="Pilot_A").get_json()["data"]["id"]
+           for i in range(3)]
+    assert _enqueue(context, key="other", analysis_type="semantic_network", analysis_version="Pilot_A").status_code == 201
+    assert _enqueue(context, key="literal", analysis_version="PilotXA").status_code == 201
+    researcher = headers["researcher-f13"]
+    assert client.post(f"{BASE}/jobs/{ids[0]}/cancel", headers=researcher).status_code == 200
+    with db.get_connection() as conn:
+        conn.execute("UPDATE research_analysis_jobs SET created_at='2026-01-01T00:00:00+00:00'")
+        conn.commit()
+    params = {"pipeline": "affect_aggregate", "status": "queued", "q": "pilot_a", "limit": 1, "offset": 1}
+    data = client.get(BASE + "/jobs", headers=researcher, query_string=params).get_json()["data"]
+    assert [item["id"] for item in data["items"]] == [min(ids[1:])]
+    assert data["total"] == 2 and data["counts"]["total"] == 3 and data["counts"]["canceled"] == 1
+    for key, value in (("pipeline", "other"), ("status", "other"), ("q", "z" * 101),
+                       ("offset", -1), ("offset", 10001), ("limit", 0), ("limit", 201)):
+        assert client.get(BASE + "/jobs", headers=researcher, query_string={key: value}).status_code == 400
+
+
+def test_quick_retry_reuses_job_snapshot_and_execution(context):
+    client, headers, _, db = context
+
+    def quick(key, **changes):
+        return client.post(
+            BASE + "/quick-synthetic", headers={**headers["researcher-f13"], "Idempotency-Key": key},
+            json={"analysis_type": "affect_aggregate", **changes},
+        )
+
+    assert quick("k" * 192).status_code == 400
+    assert _enqueue(context, key="regular").status_code == 201
+    assert quick("regular").status_code == 409
+    first = quick("stable-key")
+    replay = quick("stable-key", random_seed=0)
+    assert first.status_code == 201 and replay.status_code == 200
+    assert first.get_json()["data"]["job"]["id"] == replay.get_json()["data"]["job"]["id"]
+    assert quick("stable-key", random_seed=1).status_code == 409
+    with db.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM research_analysis_snapshots").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM research_analysis_jobs").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM research_analysis_artifacts").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM research_analysis_events WHERE action='claim'").fetchone()[0] == 1
+
+
+def test_concurrent_artifact_deletes_are_a_single_audited_transition(context):
+    client, headers, _, db = context
+    result = client.post(BASE + "/quick-synthetic", headers=headers["researcher-f13"],
+                         json={"analysis_type": "affect_aggregate"})
+    artifact_id = result.get_json()["data"]["job"]["result_artifact_id"]
+    start = Barrier(2)
+
+    def delete(reason):
+        with client.application.test_client() as local:
+            start.wait(timeout=5)
+            response = local.delete(f"{BASE}/artifacts/{artifact_id}", headers=headers["admin-f13"],
+                                    json={"reason_code": reason})
+            assert response.status_code == 200
+            return reason, response.get_json()["data"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outputs = list(pool.map(delete, ("correction", "model_retired")))
+    assert sorted(data.get("idempotent", False) for _, data in outputs) == [False, True]
+    assert {data["status"] for _, data in outputs} == {"deleted"}
+    winner = next(reason for reason, data in outputs if not data.get("idempotent"))
+    with db.get_connection() as conn:
+        row = conn.execute("SELECT * FROM research_analysis_artifacts WHERE id=?", (artifact_id,)).fetchone()
+        assert row["metrics_json"] == "{}" and row["deletion_reason_code"] == winner
+        assert all(data["deleted_at"] == row["deleted_at"] for _, data in outputs)
+        assert conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE action='research_analysis_artifact_deleted'"
+        ).fetchone()[0] == 1

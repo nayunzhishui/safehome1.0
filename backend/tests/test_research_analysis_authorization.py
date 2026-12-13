@@ -81,3 +81,22 @@ def test_invalidated_snapshot_cannot_be_reused(analysis, reason):
     assert _job(client, headers, snapshot["id"]).status_code in (404, 409)
     if reason == "same_version_reconsent":
         assert _snapshot(client, headers).status_code == 201
+
+
+def test_creator_cannot_cancel_after_assignment_revocation(analysis):
+    client, headers, db = analysis
+    snapshot = _snapshot(client, headers).get_json()["data"]
+    job = _job(client, headers, snapshot["id"]).get_json()["data"]
+    with db.get_connection() as conn:
+        conn.execute("UPDATE research_scope_assignments SET status = 'revoked' WHERE id = 'assignment-f13'")
+        conn.commit()
+    base = "/api/research/analysis/jobs"
+    url = f"{base}/{job['id']}/cancel"
+    researcher = headers["researcher-f13"]
+    assert client.post(url, headers=researcher).status_code == 404
+    hidden = client.get(base, headers=researcher, query_string={"q": job["id"]}).get_json()["data"]
+    assert hidden["items"] == [] and hidden["total"] == hidden["counts"]["total"] == 0
+    with db.get_connection() as conn:
+        assert conn.execute("SELECT status FROM research_analysis_jobs").fetchone()[0] == "queued"
+        assert not conn.execute("SELECT id FROM research_analysis_events WHERE action='cancel'").fetchone()
+    assert client.post(url, headers=headers["admin-f13"]).status_code == 200

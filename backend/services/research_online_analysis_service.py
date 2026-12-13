@@ -26,6 +26,7 @@ from services.research_analysis_service import (
     _is_synthetic_snapshot,
     _lock_enqueue,
     _snapshot,
+    _validate_retry_key,
     get_job,
 )
 from services.synthetic_affect_fixture import (
@@ -233,10 +234,16 @@ def _topology_result(sample_size: int, minimum_count: int, suppressed: bool) -> 
     }
 
 
-def run_quick_synthetic_analysis(actor: dict, payload: dict) -> tuple[dict, int]:
+def run_quick_synthetic_analysis(
+    actor: dict, payload: dict, idempotency_key: str | None = None,
+) -> tuple[dict, int]:
     assert_capability(actor, "research.analysis.create")
     if not current_app.config.get("RESEARCH_ANALYSIS_JOB_EXECUTION_ENABLED", False):
         raise ResearchAnalysisError("analysis_execution_disabled", "当前环境未开启在线分析执行器。", 503)
+    if idempotency_key is not None:
+        _validate_retry_key(idempotency_key)
+    else:
+        idempotency_key = new_id("quick_synthetic")
     allowed = {"analysis_type", "synthetic_sample_size", "minimum_count", "random_seed"}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise ResearchAnalysisError("validation_error", "仅允许选择合成分析类型、样本量、最小计数和随机种子。")
@@ -256,6 +263,34 @@ def run_quick_synthetic_analysis(actor: dict, payload: dict) -> tuple[dict, int]
     fixture_bytes = _fixture_bytes()
     _fixture_cases(fixture_bytes)
     fixture_hash = hashlib.sha256(fixture_bytes).hexdigest()
+    with get_connection() as conn:
+        _lock_enqueue(conn, actor)
+        existing = conn.execute(
+            "SELECT snapshot_id FROM research_analysis_jobs WHERE created_by = ? AND idempotency_key = ?",
+            (actor["id"], idempotency_key),
+        ).fetchone()
+        if existing:
+            snapshot_id = existing["snapshot_id"]
+            snapshot = _snapshot(conn, snapshot_id)
+            if not _is_synthetic_snapshot(snapshot) or snapshot["consent_version"] != CATALOG_VERSION:
+                raise ResearchAnalysisError("idempotency_conflict", "该幂等键已用于其他分析任务。", 409)
+        else:
+            snapshot_id = _create_synthetic_snapshot(conn, actor, analysis_type, fixture_hash)
+        # Same transaction and identity check as explicit jobs, including parameters and fixture hash.
+        job, status = _enqueue_locked(conn, actor, {
+            "snapshot_id": snapshot_id,
+            "analysis_type": analysis_type,
+            "analysis_version": ALGORITHM_VERSIONS[analysis_type],
+            "resource_hash": fixture_hash,
+            "parameters": parameters,
+        }, idempotency_key)
+    # A retry may see a queued/running job. Only its creator dispatches the worker.
+    if status == 201:
+        _execute_synthetic_job(actor, job["id"])
+    return {"job": get_job(actor, job["id"])}, status
+
+
+def _create_synthetic_snapshot(conn, actor: dict, analysis_type: str, fixture_hash: str) -> str:
     snapshot_id = new_id("analysis_snapshot")
     timestamp = now_iso()
     purpose_code = {
@@ -263,37 +298,26 @@ def run_quick_synthetic_analysis(actor: dict, payload: dict) -> tuple[dict, int]
         "semantic_network": "semantic_network_research",
         "family_topology": "family_topology_research",
     }[analysis_type]
-    with get_connection() as conn:
-        _lock_enqueue(conn, actor)
-        conn.execute(
-            """INSERT INTO research_analysis_snapshots
-               (id, participant_user_id, enrollment_id, purpose_code, consent_type, consent_version,
-                authorization_status, source_count, snapshot_hash, expires_at, created_by, created_at)
-               VALUES (?, 'synthetic_benchmark_cohort', 'synthetic_benchmark_240', ?, 'synthetic_fixture', ?,
-                       'active', 1, ?, ?, ?, ?)""",
-            (snapshot_id, purpose_code, CATALOG_VERSION, fixture_hash,
-             (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(), actor["id"], timestamp),
-        )
-        conn.execute(
-            """INSERT INTO research_analysis_snapshot_links
-               (id, snapshot_id, source_type, source_id, source_version, source_hash, created_at)
-               VALUES (?, ?, 'synthetic_fixture', ?, ?, ?, ?)""",
-            (new_id("analysis_link"), snapshot_id, FIXTURE_ID, FIXTURE_VERSION, fixture_hash, timestamp),
-        )
-        write_audit_log(
-            conn, "research_analysis_snapshot_created", actor["id"], "research_analysis_snapshot", snapshot_id,
-            {"purpose_code": purpose_code, "source_count": 1, "real_participant_data_used": False},
-        )
-        job, _ = _enqueue_locked(conn, actor, {
-            "snapshot_id": snapshot_id,
-            "analysis_type": analysis_type,
-            "analysis_version": ALGORITHM_VERSIONS[analysis_type],
-            "resource_hash": fixture_hash,
-            "parameters": parameters,
-        }, new_id("quick_synthetic"))
-    # The worker uses its own connection only after snapshot and job both commit.
-    _execute_synthetic_job(actor, job["id"])
-    return {"job": get_job(actor, job["id"])}, 201
+    conn.execute(
+        """INSERT INTO research_analysis_snapshots
+           (id, participant_user_id, enrollment_id, purpose_code, consent_type, consent_version,
+            authorization_status, source_count, snapshot_hash, expires_at, created_by, created_at)
+           VALUES (?, 'synthetic_benchmark_cohort', 'synthetic_benchmark_240', ?, 'synthetic_fixture', ?,
+                   'active', 1, ?, ?, ?, ?)""",
+        (snapshot_id, purpose_code, CATALOG_VERSION, fixture_hash,
+         (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(), actor["id"], timestamp),
+    )
+    conn.execute(
+        """INSERT INTO research_analysis_snapshot_links
+           (id, snapshot_id, source_type, source_id, source_version, source_hash, created_at)
+           VALUES (?, ?, 'synthetic_fixture', ?, ?, ?, ?)""",
+        (new_id("analysis_link"), snapshot_id, FIXTURE_ID, FIXTURE_VERSION, fixture_hash, timestamp),
+    )
+    write_audit_log(
+        conn, "research_analysis_snapshot_created", actor["id"], "research_analysis_snapshot", snapshot_id,
+        {"purpose_code": purpose_code, "source_count": 1, "real_participant_data_used": False},
+    )
+    return snapshot_id
 
 
 def execute_synthetic_job(actor: dict, job_id: str) -> dict:

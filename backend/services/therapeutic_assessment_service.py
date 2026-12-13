@@ -40,6 +40,21 @@ class TherapeuticAssessmentError(ValueError):
         return self.message
 
 
+def _page_number(value, name: str, *, minimum: int = 0, maximum: int = 2147483647) -> int:
+    if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) <= 10:
+        value = int(value)
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise TherapeuticAssessmentError("validation_error", f"{name} 超出有效范围。")
+    return value
+
+
+def _expected_version(payload: dict, field: str) -> int:
+    value = payload.get(field)
+    if type(value) is not int or not 1 <= value <= 2147483647:
+        raise TherapeuticAssessmentError("validation_error", f"{field} 必须是有效的正整数版本号。")
+    return value
+
+
 def _required_text(payload: dict, key: str, limit: int) -> str:
     value = str(payload.get(key) or "").strip()
     if not value or len(value) > limit:
@@ -404,6 +419,17 @@ def _expand_case(conn, case: dict) -> dict:
 
 
 def _present_case(conn, case: dict, actor: dict) -> dict:
+    from services.therapeutic_assessment_safety_service import _is_withdrawn
+
+    if _is_withdrawn(case) or case.get("consent_status") != "active":
+        # A closed record is a receipt, not permission to fetch its private history.
+        return {
+            **{key: case[key] for key in (
+                "id", "status", "workflow_state", "consent_status", "version", "updated_at"
+            )},
+            "feedback_versions": [], "actions": [], "shared_scope": [],
+            "boundary_notice": BOUNDARY_NOTICE,
+        }
     item = _expand_case(conn, case)
     if str(actor.get("role") or "") in {"parent", "student"}:
         item["feedback_versions"] = [
@@ -569,53 +595,76 @@ def create_case(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
     return result, 201
 
 
-def list_cases(actor: dict) -> dict:
-    role = str(actor.get("role") or "")
+def _case_scope_clause(conn, actor: dict) -> tuple[str, tuple]:
+    """Scope alias c before counting or paging; competency alone never grants a case."""
+    role, uid = actor.get("role"), str(actor["id"])
+    if role in {"parent", "student"}:
+        return "c.participant_user_id = ?", (uid,)
+    if role == "researcher":
+        return "c.assigned_researcher_id = ?", (uid,)
+    if role == "admin":
+        return "1 = 1", ()
+    if role != "supervisor":
+        raise TherapeuticAssessmentError("forbidden", "当前角色不能查看协作记录。", 403)
+
+    # Scope snapshots have variable JSON shapes. Validate them with the same
+    # matcher used for individual reads, without loading question or feedback text.
+    now = now_iso()
+    grants = conn.execute(
+        """SELECT c.id, c.complexity_scope, c.readiness_level, a.scope_json
+           FROM therapeutic_assessment_authorizations a
+           JOIN users u ON u.id = a.user_id AND u.status = 'active'
+                AND u.role IN ('researcher','supervisor','admin')
+           JOIN therapeutic_assessment_cases c ON c.assigned_researcher_id = a.user_id
+           WHERE a.supervisor_user_id = ? AND a.status = 'active' AND a.evidence_ref <> ''
+             AND a.starts_at <= ? AND a.expires_at > ?""", (uid, now, now)
+    ).fetchall()
+    ids = sorted({
+        row["id"] for row in grants
+        if _authorization_scope_matches(_authorization_scope(row["scope_json"]), row)
+    })
+    claimed = """EXISTS (SELECT 1 FROM therapeutic_assessment_work_queue q
+                 WHERE q.case_id = c.id AND q.assigned_user_id = ? AND q.status = 'claimed')"""
+    if not ids:
+        return claimed, (uid,)
+    marks = ", ".join("?" for _ in ids)
+    return f"({claimed} OR c.id IN ({marks}))", (uid, *ids)
+
+
+def list_cases(actor: dict, *, limit=50, offset=0) -> dict:
+    actor = _formal_actor(actor)
+    limit = _page_number(limit, "limit", minimum=1, maximum=200)
+    offset = _page_number(offset, "offset")
     with get_connection() as conn:
-        if role in {"parent", "student"}:
-            rows = conn.execute("SELECT * FROM therapeutic_assessment_cases WHERE participant_user_id = ? ORDER BY created_at DESC", (str(actor["id"]),)).fetchall()
-        elif role == "researcher":
-            rows = conn.execute("SELECT * FROM therapeutic_assessment_cases WHERE assigned_researcher_id = ? ORDER BY created_at DESC", (str(actor["id"]),)).fetchall()
-        elif role == "supervisor":
-            rows = conn.execute(
-                """
-                SELECT DISTINCT c.*
-                FROM therapeutic_assessment_cases c
-                WHERE EXISTS (
-                    SELECT 1 FROM therapeutic_assessment_work_queue q
-                    WHERE q.case_id = c.id AND q.assigned_user_id = ? AND q.status = 'claimed'
-                ) OR EXISTS (
-                    SELECT 1 FROM therapeutic_assessment_authorizations a
-                    WHERE a.user_id = c.assigned_researcher_id
-                      AND a.supervisor_user_id = ? AND a.status = 'active'
-                      AND a.starts_at <= ? AND a.expires_at > ?
-                )
-                ORDER BY c.created_at DESC
-                """,
-                (str(actor["id"]), str(actor["id"]), now_iso(), now_iso()),
-            ).fetchall()
-            rows = [
-                row
-                for row in rows
-                if _can_read(conn, actor, row_to_dict(row))
-            ]
-        elif role == "admin":
-            rows = conn.execute("SELECT * FROM therapeutic_assessment_cases ORDER BY created_at DESC LIMIT 200").fetchall()
-        else:
-            raise TherapeuticAssessmentError("forbidden", "当前角色不能查看协作记录。", 403)
+        clause, params = _case_scope_clause(conn, actor)
+        source = f"""FROM therapeutic_assessment_cases c
+                     JOIN users u ON u.id = c.participant_user_id AND u.status = 'active'
+                     WHERE {clause}"""
+        total = conn.execute(f"SELECT COUNT(*) AS n {source}", params).fetchone()["n"]
+        rows = conn.execute(
+            f"SELECT c.* {source} ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?",
+            (*params, limit, offset),
+        ).fetchall()
         items = [_present_case(conn, row_to_dict(row), actor) for row in rows]
-        write_audit_log(conn, "therapeutic_assessment_cases_viewed", str(actor["id"]), "therapeutic_assessment_case", "list", {"count": len(items)})
+        write_audit_log(conn, "therapeutic_assessment_cases_viewed", str(actor["id"]),
+                        "therapeutic_assessment_case", "list", {"count": len(items)})
         conn.commit()
-    return {"items": items, "count": len(items), "boundary_notice": BOUNDARY_NOTICE}
+    return {"items": items, "count": len(items), "total": total, "limit": limit,
+            "offset": offset, "boundary_notice": BOUNDARY_NOTICE}
 
 
 def get_case(actor: dict, case_id: str) -> dict:
+    actor = _formal_actor(actor)
     with get_connection() as conn:
         case = _case_row(conn, case_id)
         _assert_read(conn, actor, case)
+        if not conn.execute("SELECT 1 FROM users WHERE id = ? AND status = 'active'",
+                            (case["participant_user_id"],)).fetchone():
+            raise TherapeuticAssessmentError("not_found", "没有找到该协作记录。", 404)
+        result = _present_case(conn, case, actor)
         write_audit_log(conn, "therapeutic_assessment_case_viewed", str(actor["id"]), "therapeutic_assessment_case", case_id, {})
         conn.commit()
-        return _present_case(conn, case, actor)
+        return result
 
 
 def _participant_case_for_update(conn, actor: dict, case_id: str, *, withdrawing: bool = False) -> dict:
@@ -877,6 +926,48 @@ def _draft_receipt(conn, actor: dict, key: str, case: dict, fields: dict, previo
     return row_to_dict(version)
 
 
+def _feedback_risk(fields: dict) -> dict:
+    return check_text_risk(
+        [fields["letter_title"], fields["participant_content"], fields["next_step"]],
+        source="therapeutic_assessment_feedback",
+    )
+
+
+def _route_feedback_risk(conn, actor: dict, case: dict, risk: dict) -> None:
+    """Run before any draft or delivery write. Only the human review is committed on denial."""
+    if not (risk["requires_review"] or risk.get("requires_human_review")
+            or risk["risk_level"] in {"medium", "high"}):
+        return
+    create_risk_review_record(
+        conn, str(case["participant_user_id"]), "therapeutic_assessment_feedback_attempt", case["id"],
+        {**risk, "requires_review": True, "requires_human_review": True},
+    )
+    write_audit_log(conn, "therapeutic_assessment_feedback_risk_queued", str(actor["id"]),
+                    "therapeutic_assessment_case", case["id"], {"risk_level": risk["risk_level"]})
+    conn.commit()
+    raise TherapeuticAssessmentError("risk_review_required", "反馈文本触发安全复核，不能进入普通发送流程。", 409)
+
+
+def _assert_current_delivery(conn, actor: dict, case: dict, feedback: dict) -> None:
+    from services.therapeutic_assessment_safety_service import _is_withdrawn
+
+    if _is_withdrawn(case) or not conn.execute(
+        "SELECT 1 FROM users WHERE id = ? AND status = 'active'", (case["participant_user_id"],)
+    ).fetchone():
+        raise TherapeuticAssessmentError("consent_withdrawn", "协作授权已失效，不能发送。", 409)
+    newer = conn.execute(
+        """SELECT 1 FROM therapeutic_assessment_feedback_versions
+           WHERE case_id = ? AND version_no > ? AND (feedback_layer = ? OR supersedes_feedback_id = ?)
+           LIMIT 1""",
+        (case["id"], feedback["version_no"], feedback["feedback_layer"], feedback["id"]),
+    ).fetchone()
+    if newer:
+        raise TherapeuticAssessmentError("version_conflict", "已有新版反馈，请重新复核。", 409)
+    if case.get("risk_level") in {"medium", "high"}:
+        raise TherapeuticAssessmentError("human_support_required", "当前记录需要真人复核。", 409)
+    _route_feedback_risk(conn, actor, case, _feedback_risk(feedback))
+
+
 def create_feedback(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> tuple[dict, int]:
     actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
@@ -885,36 +976,13 @@ def create_feedback(actor: dict, case_id: str, payload: dict, idempotency_key: s
         _assert_draft_allowed(conn, actor, case)
         fields = _feedback_fields(case, payload)
         _assert_feedback_evidence_authorized(conn, actor, case, fields["evidence"])
-    risk = check_text_risk(
-        [fields["participant_content"], fields["next_step"]],
-        source="therapeutic_assessment_feedback",
-    )
-    if risk["requires_review"] or risk["risk_level"] in {"medium", "high"}:
-        ta_risk = {**risk, "requires_review": True, "requires_human_review": True}
-        with get_connection() as conn:
-            case = _case_row(conn, case_id)
-            create_risk_review_record(
-                conn,
-                str(case["participant_user_id"]),
-                "therapeutic_assessment_feedback_attempt",
-                case_id,
-                ta_risk,
-            )
-            write_audit_log(
-                conn,
-                "therapeutic_assessment_feedback_risk_queued",
-                str(actor["id"]),
-                "therapeutic_assessment_case",
-                case_id,
-                {"risk_level": risk["risk_level"]},
-            )
-            conn.commit()
-        raise TherapeuticAssessmentError("risk_review_required", "反馈文本触发安全复核，不能进入普通发送流程。", 409)
+    risk = _feedback_risk(fields)
     with get_connection() as conn:
         _lock_actor(conn, actor)
         case = _case_row(conn, case_id, for_update=True)
         _assert_draft_allowed(conn, actor, case)
         _assert_feedback_evidence_authorized(conn, actor, case, fields["evidence"], for_update=True)
+        _route_feedback_risk(conn, actor, case, risk)
         version = _draft_receipt(conn, actor, key, case, fields)
         if version:
             return version, 200
@@ -1031,6 +1099,7 @@ def send_feedback(actor: dict, feedback_id: str, idempotency_key: str) -> dict:
         if case["consent_status"] != "active" or case["status"] == "withdrawn":
             raise TherapeuticAssessmentError("consent_withdrawn", "参与者已撤回，不能发送。", 409)
         _recheck_feedback_sources(conn, feedback, case)
+        _assert_current_delivery(conn, actor, case, feedback)
         from services.publication_gate_service import (
             PublicationGateError,
             assert_candidate_approved,
@@ -1190,7 +1259,7 @@ def revise_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_ke
     with get_connection() as conn:
         previous, case = _feedback_for_change(conn, actor, feedback_id)
         _assert_draft_allowed(conn, actor, case)
-        expected = int(payload.get("expected_lifecycle_version", -1))
+        expected = _expected_version(payload, "expected_lifecycle_version")
         if expected != int(previous.get("lifecycle_version") or 1):
             raise TherapeuticAssessmentError("version_conflict", "反馈版本已变化，请重新读取。", 409)
         merged = {
@@ -1211,6 +1280,7 @@ def revise_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_ke
         replay = _draft_receipt(conn, actor, key, case, fields, previous_id=feedback_id)
         if replay:
             return replay, 200
+        _route_feedback_risk(conn, actor, case, _feedback_risk(fields))
         revised = _insert_feedback_version(conn, case, actor, fields, supersedes_feedback_id=feedback_id)
         conn.execute(
             "UPDATE therapeutic_assessment_cases SET workflow_state = 'feedback_draft', updated_at = ? WHERE id = ?",
@@ -1241,7 +1311,7 @@ def withdraw_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_
         assert_task_authorized(conn, actor, case, task_code)
         if feedback["status"] == "sent" and str(actor.get("role") or "") not in REVIEW_ROLES:
             raise TherapeuticAssessmentError("forbidden", "已发送反馈只能由督导或管理员撤回。", 403)
-        expected = int(payload.get("expected_lifecycle_version", -1))
+        expected = _expected_version(payload, "expected_lifecycle_version")
         current = int(feedback.get("lifecycle_version") or 1)
         if expected != current:
             raise TherapeuticAssessmentError("version_conflict", "反馈版本已变化，请重新读取。", 409)
@@ -1302,6 +1372,7 @@ def resend_feedback(actor: dict, feedback_id: str, idempotency_key: str) -> dict
         if case["readiness_level"] != "L2":
             raise TherapeuticAssessmentError("readiness_gate", "当前记录不满足人工发送要求。", 409)
         _recheck_feedback_sources(conn, feedback, case)
+        _assert_current_delivery(conn, actor, case, feedback)
         delivery = _insert_feedback_delivery(conn, feedback, case, actor, key)
         _event(conn, case["id"], actor, "feedback_resent", key, feedback.get("lifecycle_version"), feedback.get("lifecycle_version"), {"feedback_id": feedback_id, "delivery_id": delivery["id"], "sequence_no": delivery["sequence_no"]})
         write_audit_log(conn, "therapeutic_assessment_feedback_resent", str(actor["id"]), "therapeutic_assessment_feedback", feedback_id, {"case_id": case["id"], "sequence_no": delivery["sequence_no"]})

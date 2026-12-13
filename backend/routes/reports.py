@@ -1,15 +1,19 @@
 """Weekly report endpoints."""
 
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
+from math import isfinite
 
-from flask import Blueprint, request
+from flask import Blueprint, current_app, request
 
-from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict
+from config import effective_deployment_channel
+from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
-from routes.utils import fail, ok, parse_int
+from routes.utils import fail, ok
 from services.field_crypto_service import anonymized_digest
+from services.goal_query_service import mask_goal_text
 from services.report_service import build_weekly_report
-from services.research_access_service import participant_scope_clause
+from services.research_access_service import staff_record_scope_clause
 
 bp = Blueprint("reports", __name__, url_prefix="/api")
 
@@ -195,63 +199,145 @@ def save_weekly_report():
     return ok(saved, status=200 if replayed else 201)
 
 
+def _staff_report_filters(args):
+    week = args.get("week_start", args.get("week"))
+    if week is not None:
+        try:
+            valid = date.fromisoformat(week).isoformat() == week == args.get("week", week)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("week_start 或 week 必须为一致的 YYYY-MM-DD 日期。")
+    keyword = args.get("q", "")
+    if len(keyword) > 100:
+        raise ValueError("q 最多 100 个字符。")
+    limit, offset = args.get("limit", "100"), args.get("offset", "0")
+    if not re.fullmatch(r"[0-9]{1,3}", limit) or not 1 <= int(limit) <= 200:
+        raise ValueError("limit 必须为 1 至 200 的整数。")
+    if not re.fullmatch(r"[0-9]{1,6}", offset) or int(offset) > 100_000:
+        raise ValueError("offset 必须为 0 至 100000 的整数。")
+    return week, keyword.strip(), int(limit), int(offset)
+
+
+def _snapshot(data, field, default):
+    try:
+        value = json_loads(data.get(field + "_json"), default)
+    except (TypeError, ValueError):
+        return default
+    return value if isinstance(value, type(default)) else default
+
+
+def _numeric_summary(source, *fields):
+    if not isinstance(source, dict):
+        return {}
+    return {key: source[key] for key in fields if key in source and (
+        source[key] is None or type(source[key]) is int
+        or (type(source[key]) is float and isfinite(source[key]))
+    )}
+
+
+def _staff_report_labels(data, field):
+    labels = []
+    for item in _snapshot(data, field, []):
+        if isinstance(item, str):
+            labels.append(mask_goal_text(item)[0])
+        elif (isinstance(item, list) and len(item) == 2
+              and isinstance(item[0], str) and type(item[1]) is int):
+            labels.append([mask_goal_text(item[0])[0], item[1]])
+    return labels
+
+
+def _staff_report_item(data):
+    # Stored training summaries may contain free-text skip reasons. Project only
+    # the numeric indicators; don't return the personal snapshot wholesale.
+    assessment = _snapshot(data, "assessment_summary", {})
+    thermometer = _snapshot(data, "thermometer_summary", {})
+    training = _snapshot(data, "training_effectiveness_summary", {})
+    assessment_view = _numeric_summary(assessment, "count", "profile_position_count", "requires_review_count")
+    thermometer_view = _numeric_summary(
+        thermometer, "count", "avg_intensity", "min_intensity", "max_intensity",
+        "avg_valence", "avg_arousal", "avg_control", "first_half_median", "second_half_median",
+    )
+    if thermometer.get("intensity_trend") in ("none", "single", "steady", "up", "down"):
+        thermometer_view["intensity_trend"] = thermometer["intensity_trend"]
+    checkins = _numeric_summary(training.get("checkins"), "count", "completed_count", "average_emotion_delta")
+    suggestion = data.get("next_week_suggestion") or ""
+    # Personal reports persist the safety message but not next_week_support.
+    # This is a historical routing hint, not a live risk assessment.
+    support_first = (
+        suggestion.startswith("这周的记录里有一些可能需要更多支持")
+        or any(s.get("support_first") is True or s.get("show_support_first") is True
+               for s in (assessment, thermometer, training))
+        or (assessment_view.get("requires_review_count") or 0) > 0
+    )
+    return {
+        "id": data["id"],
+        "anonymous_id": (data.get("anonymous_id") or "").strip() or f"anon_{anonymized_digest(data['user_id'])[:12]}",
+        "participant_nickname": "",
+        "week_start": data.get("week_start") or "",
+        "week_end": data.get("week_end") or "",
+        "frequent_scenes": _staff_report_labels(data, "frequent_scenes"),
+        "frequent_emotions": _staff_report_labels(data, "frequent_emotions"),
+        "common_patterns": _staff_report_labels(data, "common_patterns"),
+        "completed_cards": _staff_report_labels(data, "completed_cards"),
+        "support_first": support_first,
+        "assessment_summary": assessment_view,
+        "thermometer_summary": thermometer_view,
+        "training_effectiveness_summary": {"checkins": checkins} if checkins else {},
+        "next_week_suggestion": mask_goal_text(suggestion)[0],
+        "created_at": data.get("created_at") or "",
+    }
+
+
 @bp.get("/weekly-reports")
 def list_weekly_reports_for_staff():
     try:
         actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
+    role = actor.get("original_role") or actor["role"]
+    if role not in {"admin", "researcher", "supervisor"} or (
+        effective_deployment_channel(current_app.config)["deployment_channel"] != "internal_admin"
+    ):
+        return fail("forbidden", "仅限内部工作台工作人员查看周报。", status=403)
+    try:
+        week, keyword, limit, offset = _staff_report_filters(request.args)
+    except ValueError as exc:
+        return fail("validation_error", str(exc), status=400)
 
-    limit = max(1, min(parse_int(request.args.get("limit"), 100) or 100, 200))
-    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
-    scope, params = participant_scope_clause(actor, "r.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
+    scope, params = staff_record_scope_clause(actor, "r.user_id")
     where = [scope]
-    if request.args.get("week"):
+    if week:
         where.append("r.week_start = ?")
-        params.append(request.args["week"])
-    if request.args.get("q"):
-        where.append("(r.next_week_suggestion LIKE ? OR r.frequent_scenes_json LIKE ? OR u.nickname LIKE ?)")
-        params.extend([f"%{request.args['q']}%"] * 3)
-    where_sql = " AND ".join(where)
+        params.append(week)
+    if keyword:
+        # Search by anonymous number, never by the participant's real nickname.
+        pattern = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        where.append("(r.next_week_suggestion LIKE ? ESCAPE '!' OR r.frequent_scenes_json LIKE ? ESCAPE '!' "
+                     "OR u.anonymous_id LIKE ? ESCAPE '!')")
+        params.extend([f"%{pattern}%"] * 3)
+    source_sql = "FROM weekly_reports r JOIN users u ON u.id = r.user_id WHERE " + " AND ".join(where)
     with get_connection() as conn:
-        total_row = conn.execute(f"SELECT COUNT(*) AS count FROM weekly_reports r LEFT JOIN users u ON u.id = r.user_id WHERE {where_sql}", params).fetchone()
+        total_row = conn.execute(f"SELECT COUNT(*) AS count {source_sql}", params).fetchone()
         rows = conn.execute(
             f"""
-            SELECT r.id, r.user_id, r.week_start, r.week_end,
+            SELECT r.id, r.user_id, r.week_start, r.week_end, u.anonymous_id,
                    r.frequent_scenes_json, r.frequent_emotions_json,
                    r.common_patterns_json, r.completed_cards_json,
-                   r.next_week_suggestion, r.created_at,
-                   u.nickname AS participant_nickname
-            FROM weekly_reports r
-            LEFT JOIN users u ON u.id = r.user_id
-            WHERE {where_sql}
+                   r.assessment_summary_json, r.thermometer_summary_json,
+                   r.training_effectiveness_summary_json, r.next_week_suggestion, r.created_at
+            {source_sql}
             ORDER BY r.created_at DESC, r.id DESC
             LIMIT ? OFFSET ?
             """,
             (*params, limit, offset),
         ).fetchall()
-
-    items = []
-    for row in rows:
-        data = row_to_dict(row)
-        raw_user_id = str(data.get("user_id") or "")
-        scenes = json_loads(data.get("frequent_scenes_json"), [])
-        emotions = json_loads(data.get("frequent_emotions_json"), [])
-        patterns = json_loads(data.get("common_patterns_json"), [])
-        completed_cards = json_loads(data.get("completed_cards_json"), [])
-        items.append(
-            {
-                "id": data["id"],
-                "anonymous_id": f"anon_{anonymized_digest(raw_user_id)[:10]}" if raw_user_id else "匿名参与者",
-                "participant_nickname": data.get("participant_nickname") or "",
-                "week_start": data.get("week_start") or "",
-                "week_end": data.get("week_end") or "",
-                "frequent_scenes": scenes if isinstance(scenes, list) else [],
-                "frequent_emotions": emotions if isinstance(emotions, list) else [],
-                "common_patterns": patterns if isinstance(patterns, list) else [],
-                "completed_cards": completed_cards if isinstance(completed_cards, list) else [],
-                "next_week_suggestion": data.get("next_week_suggestion") or "",
-                "created_at": data.get("created_at") or "",
-            }
+        items = [_staff_report_item(row_to_dict(row)) for row in rows]
+        write_audit_log(
+            conn, action="list_weekly_reports_admin", actor_id=actor["id"],
+            target_type="weekly_reports", target_id="all",
+            metadata={"route": "/api/weekly-reports", "role": role, "limit": limit, "offset": offset,
+                      "row_count": len(items), "has_keyword": bool(keyword), "has_week": bool(week)},
         )
-    return ok({"items": items, "total": int(total_row["count"]) if total_row else len(items), "limit": limit, "offset": offset})
+        conn.commit()
+    return ok({"items": items, "total": int(total_row["count"]), "limit": limit, "offset": offset})

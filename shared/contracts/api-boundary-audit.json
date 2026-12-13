@@ -8,32 +8,26 @@
   ],
   "counts": {
     "blocker": 0,
-    "warning": 36
+    "warning": 35
   },
   "quality_boundary": "Static findings are engineering review signals, not participant or researcher quality scores.",
   "findings": [
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:827",
-      "handler": "list_admin_worksheets"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/admin.py:827",
+      "location": "backend/routes/admin.py:895",
       "handler": "list_admin_worksheets"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:871",
+      "location": "backend/routes/admin.py:971",
       "handler": "update_admin_worksheet"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:905",
+      "location": "backend/routes/admin.py:1016",
       "handler": "disable_admin_worksheet"
     },
     {

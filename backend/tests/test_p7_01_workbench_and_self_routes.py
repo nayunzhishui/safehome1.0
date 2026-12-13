@@ -136,14 +136,92 @@ def test_checkin_filters_and_intensity_fields(app, completed, expected):
     assert get_data(app, "/api/checkins?scope=all&worsened=1", "researcher")["total"] == 1
 
 
+def test_weekly_reports_follow_staff_assignment_consent_and_deletion(app):
+    url = "/api/weekly-reports"
+    assert get_data(app, url, "supervisor")["items"] == []
+    assert {item["id"] for item in get_data(app, url, "researcher")["items"]} == {"w0", "w1"}
+    with app.app_context():
+        from database import get_connection, now_iso
+
+        stamp = now_iso()
+        with get_connection() as conn:
+            insert(conn, "research_scope_assignments", id="weekly-supervisor", enrollment_id="en-p2",
+                   actor_id="supervisor", assignment_role="supervisor", status="active", assigned_by="admin",
+                   created_at=stamp, updated_at=stamp)
+        assert [item["id"] for item in get_data(app, url, "supervisor")["items"]] == ["w2"]
+        with get_connection() as conn:
+            insert(conn, "consent_records", id="weekly-refusal", user_id="p1", consent_type="research_authorization",
+                   consent_version="v1", agreed=0, agreed_at=stamp, created_at=stamp)
+            conn.execute("UPDATE users SET status = 'deleted' WHERE id = 'p2'")
+    for role in ("supervisor", "researcher"):
+        data = get_data(app, url, role)
+        assert data["total"] == 0 and data["items"] == []
+    admin = get_data(app, url)
+    assert admin["total"] == 1 and [item["id"] for item in admin["items"]] == ["w3"]
+
+
+def test_weekly_reports_channel_and_query_bounds(app):
+    url = "/api/weekly-reports"
+    client = app.test_client()
+    assert client.get(url).status_code == 401
+    for args in (
+        {"week_start": "2026-02-29"}, {"week": "20261130"}, {"week_start": "2026-1-05"},
+        {"week_start": "2026-11-30", "week": "2026-11-23"}, {"q": "字" * 101},
+        {"offset": "-1"}, {"offset": "x"}, {"offset": "100001"}, {"limit": "0"}, {"limit": "201"},
+        {"limit": "1.5"},
+    ):
+        response = client.get(url, query_string=args, headers=app.test_headers["admin"])
+        assert response.status_code == 400, args
+    assert get_data(app, url + "?week_start=2026-11-30&offset=0&limit=200")["total"] == 3
+    assert get_data(app, url + "?q=" + "x" * 100 + "&limit=1&offset=100000")["items"] == []
+    app.config["DEPLOYMENT_CHANNEL"] = "public_2c"
+    assert client.get(url, headers=app.test_headers["admin"]).status_code == 403
+
+
+def test_weekly_reports_masked_summaries_and_read_audit(app):
+    url = "/api/weekly-reports"
+    with app.app_context():
+        from database import get_connection, json_dumps, json_loads
+
+        with get_connection() as conn:
+            conn.execute("UPDATE users SET nickname='private-label' WHERE id='p1'")
+            conn.execute(
+                """UPDATE weekly_reports SET assessment_summary_json=?, thermometer_summary_json=?,
+                   training_effectiveness_summary_json=?, next_week_suggestion=? WHERE id='w0'""",
+                (json_dumps({"count": 2, "requires_review_count": 0, "note": "private-note"}),
+                 json_dumps({"count": 3, "avg_intensity": 0, "intensity_trend": "steady"}),
+                 json_dumps({"checkins": {"completed_count": 2, "skip_reasons": ["private-reason"]}}),
+                 "这周的记录里有一些可能需要更多支持。"),
+            )
+        data = get_data(app, url + "?week_start=2026-11-30&q=anon-p1", "researcher")
+        assert data["total"] == 1
+        item = data["items"][0]
+        assert item["anonymous_id"] == "anon-p1" and "user_id" not in item
+        assert not item["participant_nickname"] and "private-" not in str(item)
+        assert item["support_first"] is True
+        assert item["assessment_summary"] == {"count": 2, "requires_review_count": 0}
+        assert item["thermometer_summary"] == {"count": 3, "avg_intensity": 0, "intensity_trend": "steady"}
+        assert item["training_effectiveness_summary"] == {"checkins": {"completed_count": 2}}
+        with get_connection() as conn:
+            logs = conn.execute(
+                """SELECT actor_id, metadata_json FROM audit_logs WHERE action='list_weekly_reports_admin'
+                   AND target_type='weekly_reports'"""
+            ).fetchall()
+        assert len(logs) == 1 and logs[0]["actor_id"] == "researcher"
+        metadata = json_loads(logs[0]["metadata_json"])
+        assert metadata["row_count"] == 1 and metadata["role"] == "researcher" and metadata["has_keyword"]
+        assert "anon-p1" not in str(metadata) and "private-" not in str(metadata)
+    assert get_data(app, url + "?q=private-label", "researcher")["total"] == 0
+    assert get_data(app, url + "?week=2026-11-23", "researcher")["items"][0]["support_first"] is False
+
+
 def test_reports_profiles_and_diaries_scope(app):
     for path in ("/api/weekly-reports", "/api/profile-results"):
-        for role, total in (("admin", 4), ("supervisor", 4), ("researcher", 2)):
+        for role, total in (("admin", 4), ("supervisor", 0), ("researcher", 2)):
             data = get_data(app, path + "?limit=1&offset=1", role)
+            assert data["total"] == total and len(data["items"]) == (1 if total else 0)
             if role == "supervisor" and path == "/api/profile-results":
-                assert data["total"] == data["counts"]["total"] == 0 and data["items"] == []
-                continue
-            assert data["total"] == total and len(data["items"]) == 1
+                assert data["counts"]["total"] == 0
         assert app.test_client().get(path, headers=app.test_headers["p1"]).status_code == 403
     data = get_data(app, "/api/weekly-reports?week=2026-11-30&q=practice-0", "researcher")
     assert data["total"] == 1 and data["items"][0]["id"] == "w0"

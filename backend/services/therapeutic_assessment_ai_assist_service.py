@@ -24,6 +24,10 @@ from services.therapeutic_assessment_service import (
     _case_row,
     _event,
     _idempotency,
+    _expected_version,
+    _formal_actor,
+    _lock_actor,
+    _operation_receipt,
 )
 
 
@@ -105,6 +109,29 @@ def _assert_case_scope(case: dict) -> None:
             409,
             {"required_scope": required, "actual_scope": actual},
         )
+
+
+def _assert_available(conn, actor: dict, case: dict, *, writing: bool = False) -> None:
+    from services.therapeutic_assessment_evidence_service import _assert_evidence_available
+    from services.therapeutic_assessment_safety_service import _is_withdrawn, assert_normal_flow_allowed
+
+    _assert_researcher(conn, actor, case)
+    _assert_evidence_available(conn, actor, case, writing=writing)
+    if _is_withdrawn(case) or case["consent_status"] != "active":
+        raise TherapeuticAssessmentError("withdrawn", "当前协作已撤回。", 409 if writing else 404)
+    _assert_case_scope(case)
+    assert_normal_flow_allowed(conn, case)
+    shared = json_loads(case.get("shared_scope_json"), [])
+    if not isinstance(shared, list) or "question" not in shared or actor["role"] not in policy()["enabled_roles"]:
+        raise TherapeuticAssessmentError("ai_assist_gate_blocked", "当前资料未授权辅助整理。", 409)
+
+
+def _source_matches(item: dict, case: dict) -> bool:
+    field = item["source_field"]
+    text = str(case.get(field) or "").strip()
+    return field in SOURCE_FIELDS and bool(text) and (
+        hashlib.sha256(text.encode("utf-8")).hexdigest() == item["original_text_sha256"]
+    )
 
 
 def _normalize_formatting(text: str) -> str:
@@ -235,21 +262,28 @@ def create_candidates(
     if task_type not in set(policy()["allowed_tasks"]):
         raise TherapeuticAssessmentError("validation_error", "不支持的AI辅助任务。", 422)
     source_field = str(payload.get("source_field") or "")
+    actor = _formal_actor(actor)
+    expected = _expected_version(payload, "expected_case_version")
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
-        _assert_researcher(conn, actor, case)
-        existing = conn.execute(
-            "SELECT * FROM therapeutic_assessment_ai_assist_candidates "
-            "WHERE created_by = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if existing:
+        _lock_actor(conn, actor)
+        case = _case_row(conn, case_id, for_update=True)
+        _assert_available(conn, actor, case, writing=True)
+        text = _source_text(case, source_field)
+        receipt = _operation_receipt(
+            conn, actor, key, case, "ai_assist_candidates_created", before=expected, task_type=task_type,
+        )
+        if receipt is not None:
+            existing = conn.execute(
+                """SELECT * FROM therapeutic_assessment_ai_assist_candidates
+                   WHERE id = ? AND case_id = ? AND created_by = ? AND idempotency_key = ?
+                     AND source_field = ? AND task_type = ?""",
+                (receipt.get("candidate_id"), case_id, actor["id"], key, source_field, task_type),
+            ).fetchone()
+            if not existing or not _source_matches(existing, case):
+                raise TherapeuticAssessmentError("idempotency_conflict", "原始问题或候选已变化。", 409)
             return _present(row_to_dict(existing), case), 200
-        expected = int(payload.get("expected_case_version") or 0)
         if expected != int(case["version"]):
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新后重试。", 409)
-        _assert_case_scope(case)
-        text = _source_text(case, source_field)
         candidates = _candidate_payload(task_type, text, case)
         gate_results = _five_gate_results(actor, case, source_field, text, candidates)
         timestamp = now_iso()
@@ -303,18 +337,19 @@ def create_candidates(
                 "auto_publish": False,
             },
         )
-        conn.commit()
         row = conn.execute(
             "SELECT * FROM therapeutic_assessment_ai_assist_candidates WHERE id = ?",
             (candidate_id,),
         ).fetchone()
+        conn.commit()
     return _present(row_to_dict(row), case), 201
 
 
 def list_candidates(actor: dict, case_id: str) -> dict:
+    actor = _formal_actor(actor)
     with get_connection() as conn:
         case = _case_row(conn, case_id)
-        _assert_researcher(conn, actor, case)
+        _assert_available(conn, actor, case)
         rows = rows_to_dicts(
             conn.execute(
                 "SELECT * FROM therapeutic_assessment_ai_assist_candidates "
@@ -322,7 +357,11 @@ def list_candidates(actor: dict, case_id: str) -> dict:
                 (case_id,),
             ).fetchall()
         )
-    return {"items": [_present(item, case) for item in rows], "count": len(rows)}
+        items = [_present(item, case) for item in rows if _source_matches(item, case)]
+        write_audit_log(conn, "therapeutic_assessment_ai_candidates_viewed", str(actor["id"]),
+                        "therapeutic_assessment_case", case_id, {"count": len(items)})
+        conn.commit()
+    return {"items": items, "count": len(items)}
 
 
 def decide_candidate(
@@ -335,29 +374,25 @@ def decide_candidate(
     decision = str(payload.get("decision") or "")
     if decision not in DECISIONS:
         raise TherapeuticAssessmentError("validation_error", "不支持的人工决定。", 422)
+    actor = _formal_actor(actor)
+    expected = _expected_version(payload, "expected_version")
     with get_connection() as conn:
+        lock = _lock_actor(conn, actor)
         row = conn.execute(
-            "SELECT * FROM therapeutic_assessment_ai_assist_candidates WHERE id = ?",
+            "SELECT * FROM therapeutic_assessment_ai_assist_candidates WHERE id = ?" + lock,
             (candidate_id,),
         ).fetchone()
         if row is None:
             raise TherapeuticAssessmentError("not_found", "没有找到该AI候选。", 404)
         item = row_to_dict(row)
-        case = _case_row(conn, item["case_id"])
-        _assert_researcher(conn, actor, case)
-        replay = conn.execute(
-            "SELECT * FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if replay:
-            return _present(item, case)
-        expected = int(payload.get("expected_version") or 0)
-        if expected != int(item["version"]):
-            raise TherapeuticAssessmentError("version_conflict", "候选已更新，请刷新后重试。", 409)
+        case = _case_row(conn, item["case_id"], for_update=True)
+        _assert_available(conn, actor, case, writing=True)
+        if not _source_matches(item, case):
+            raise TherapeuticAssessmentError("version_conflict", "原始问题已更新，请重新整理。", 409)
         selected_index = payload.get("selected_candidate_index")
         candidates = json_loads(item["candidate_payload_json"], [])
         if decision in {"accepted", "modified"}:
-            if not isinstance(selected_index, int) or selected_index < 0 or selected_index >= len(candidates):
+            if type(selected_index) is not int or selected_index < 0 or selected_index >= len(candidates):
                 raise TherapeuticAssessmentError("validation_error", "请选择一个候选。", 422)
         reviewer_text = ""
         if decision == "accepted":
@@ -368,13 +403,25 @@ def decide_candidate(
                 raise TherapeuticAssessmentError("validation_error", "修改内容不能为空且不能超过1500字。", 422)
             if any(value in reviewer_text for value in BLOCKED_LANGUAGE):
                 raise TherapeuticAssessmentError("language_blocked", "修改内容包含诊断或保证式表达。", 422)
+        digest = hashlib.sha256(json.dumps(
+            [item["original_text_sha256"], selected_index, reviewer_text],
+            ensure_ascii=False, separators=(",", ":"),
+        ).encode("utf-8")).hexdigest()
+        replay = _operation_receipt(
+            conn, actor, key, case, "ai_assist_candidate_decided", before=expected,
+            candidate_id=candidate_id, decision=decision, decision_sha256=digest,
+        )
+        if replay is not None and item["version"] == expected + 1 and item["status"] == decision:
+            return _present(item, case)
+        if expected != item["version"] or item["status"] != "pending_human_decision":
+            raise TherapeuticAssessmentError("version_conflict", "候选已更新，请刷新后重试。", 409)
         timestamp = now_iso()
-        next_version = int(item["version"]) + 1
-        conn.execute(
+        next_version = expected + 1
+        changed = conn.execute(
             """UPDATE therapeutic_assessment_ai_assist_candidates
             SET status = ?, selected_candidate_index = ?, reviewer_text = ?,
                 reviewed_by = ?, version = ?, updated_at = ?
-            WHERE id = ?""",
+            WHERE id = ? AND case_id = ? AND version = ? AND status = 'pending_human_decision'""",
             (
                 decision,
                 selected_index if isinstance(selected_index, int) else None,
@@ -382,9 +429,11 @@ def decide_candidate(
                 str(actor["id"]),
                 next_version,
                 timestamp,
-                candidate_id,
+                candidate_id, case["id"], expected,
             ),
         )
+        if changed.rowcount != 1:
+            raise TherapeuticAssessmentError("version_conflict", "候选已更新，请刷新后重试。", 409)
         _event(
             conn,
             case["id"],
@@ -396,6 +445,7 @@ def decide_candidate(
             {
                 "candidate_id": candidate_id,
                 "decision": decision,
+                "decision_sha256": digest,
                 "auto_publish": False,
                 "human_review_completed": False,
             },
@@ -408,11 +458,11 @@ def decide_candidate(
             candidate_id,
             {"decision": decision, "auto_publish": False},
         )
-        conn.commit()
         updated = row_to_dict(
             conn.execute(
                 "SELECT * FROM therapeutic_assessment_ai_assist_candidates WHERE id = ?",
                 (candidate_id,),
             ).fetchone()
         )
+        conn.commit()
     return _present(updated, case)

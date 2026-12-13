@@ -49,7 +49,7 @@ def _admin_headers(app, username: str = "admin-privacy-test"):
 
 
 def _csv(client, export_type: str, query: str = "") -> str:
-    response = client.get(f"/api/admin/export?type={export_type}{query}", headers=_admin_headers(client.application))
+    response = client.get(f"/api/admin/export?purpose=synthetic&type={export_type}{query}", headers=_admin_headers(client.application))
     assert response.status_code == 200
     return response.get_data(as_text=True)
 
@@ -197,9 +197,9 @@ def test_high_risk_profile_and_records_export_confirmed_still_omits_raw_user_and
         conn.commit()
 
     admin_headers = _admin_headers(app)
-    blocked_profile = client.get("/api/admin/export?type=profile", headers=admin_headers)
+    blocked_profile = client.get("/api/admin/export?purpose=synthetic&type=profile", headers=admin_headers)
     assert blocked_profile.status_code == 409
-    blocked_records = client.get("/api/admin/export?type=records&module_type=student_profile", headers=admin_headers)
+    blocked_records = client.get("/api/admin/export?purpose=synthetic&type=records&module_type=student_profile", headers=admin_headers)
     assert blocked_records.status_code == 409
 
     profile_csv = _csv(client, "profile", "&confirm_high_risk=true")
@@ -279,3 +279,59 @@ def test_generic_diary_export_excludes_withdrawn_participant(tmp_path):
     assert ids[0] not in text
     assert ids[1] in text
     assert ids[0] not in _csv(client, "diaries", f"&user_id={revoked_id}")
+
+
+def test_text_exports_require_raw_and_high_risk_confirmations_and_audit_only_selected_rows(tmp_path):
+    import json
+
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    headers = _admin_headers(app)
+    from database import get_connection, now_iso
+
+    user, _ = _wechat_login(client, "synthetic-text-owner")
+    now = now_iso()
+    with get_connection() as conn:
+        conn.execute(
+            """INSERT INTO emotion_diaries
+               (id, user_id, scene, event_description, parent_emotion, parent_emotion_intensity, created_at, updated_at)
+               VALUES ('d-test', ?, '合成', 'SYNTHETIC_PRIVATE', '', 2, ?, ?)""", (user, now, now),
+        )
+        conn.execute(
+            """INSERT INTO checkins (id, user_id, card_id, completed, reflection, created_at)
+               VALUES ('c-test', ?, 'synthetic', 1, 'SYNTHETIC_PRIVATE', ?)""", (user, now),
+        )
+        for kind, key in (("diary", "d-test"), ("checkin", "c-test")):
+            conn.execute(
+                """INSERT INTO risk_review_records
+                   (id, user_id, source_type, source_id, risk_level, review_status, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, 'high', 'pending', ?, ?)""", (kind + "-risk", user, kind, key, now, now),
+            )
+        conn.commit()
+    for source in ("diaries", "checkins"):
+        def get(**confirmations):
+            return client.get("/api/admin/export", headers=headers, query_string={
+                "type": "texts", "source": source, "purpose": "合成验证", "format": "json", **confirmations,
+            })
+        assert get(confirm_high_risk=1).status_code == 409
+        denied = get(confirm_raw_text=1)
+        assert denied.status_code == 409 and "Content-Disposition" not in denied.headers
+        assert denied.get_json()["error"]["code"] == "high_risk_export_confirmation_required"
+        allowed = get(confirm_raw_text=1, confirm_high_risk=1)
+        assert allowed.status_code == 200 and allowed.get_json()["count"] == 1
+    with get_connection() as conn:
+        audits = conn.execute("SELECT metadata_json FROM audit_logs WHERE action = 'export_texts'").fetchall()
+        assert len(audits) == 2
+        for row in audits:
+            assert "SYNTHETIC_PRIVATE" not in row[0]
+            meta = json.loads(row[0])
+            assert meta["contains_high_risk"] and meta["confirmed_high_risk_export"] and meta["raw_text_included"]
+        conn.execute("UPDATE checkins SET reflection = '' WHERE id = 'c-test'")
+        conn.commit()
+    empty = get(confirm_raw_text=1)
+    assert empty.status_code == 200 and empty.get_json()["count"] == 0
+    with get_connection() as conn:
+        latest = conn.execute(
+            "SELECT metadata_json FROM audit_logs WHERE action = 'export_texts' ORDER BY sequence_no DESC LIMIT 1"
+        ).fetchone()
+        assert not json.loads(latest[0])["contains_high_risk"]

@@ -54,7 +54,7 @@ def test_admin_export_writes_audit_log_after_success(tmp_path):
     client = app.test_client()
 
     admin_id, admin_headers = _admin_headers(app)
-    response = client.get("/api/admin/export?type=diaries", headers=admin_headers)
+    response = client.get("/api/admin/export?purpose=synthetic&type=diaries", headers=admin_headers)
 
     assert response.status_code == 200
 
@@ -85,7 +85,7 @@ def test_unauthorized_admin_export_does_not_write_audit_log(tmp_path):
     app = _fresh_app(tmp_path)
     client = app.test_client()
 
-    response = client.get("/api/admin/export?type=diaries", headers={"X-Admin-Token": "wrong-token"})
+    response = client.get("/api/admin/export?purpose=synthetic&type=diaries", headers={"X-Admin-Token": "wrong-token"})
 
     assert response.status_code == 401
 
@@ -102,7 +102,7 @@ def test_admin_export_rejects_limit_over_max(tmp_path):
     client = app.test_client()
 
     response = client.get(
-        "/api/admin/export?type=diaries&limit=5001",
+        "/api/admin/export?purpose=synthetic&type=diaries&limit=5001",
         headers=_admin_headers(app)[1],
     )
 
@@ -122,7 +122,7 @@ def test_admin_export_limit_applies_and_audit_records_counts(tmp_path):
         assert create_response.status_code == 201
 
     response = client.get(
-        "/api/admin/export?type=goals&limit=1",
+        "/api/admin/export?purpose=synthetic&type=goals&limit=1",
         headers=_admin_headers(app)[1],
     )
 
@@ -194,7 +194,7 @@ def test_assessment_export_only_includes_active_assessment_ids(tmp_path):
         conn.commit()
 
     response = client.get(
-        "/api/admin/export?type=assessments",
+        "/api/admin/export?purpose=synthetic&type=assessments",
         headers=_admin_headers(app)[1],
     )
 
@@ -225,7 +225,7 @@ def test_admin_export_date_range_filters_rows_and_validates_bounds(tmp_path):
         conn.commit()
 
     in_range = client.get(
-        "/api/admin/export?type=goals&date_from=2026-03-01&date_to=2026-03-31",
+        "/api/admin/export?purpose=synthetic&type=goals&date_from=2026-03-01&date_to=2026-03-31",
         headers=admin_headers,
     )
     assert in_range.status_code == 200
@@ -234,22 +234,57 @@ def test_admin_export_date_range_filters_rows_and_validates_bounds(tmp_path):
     assert "2026-03-15" in lines[1]
 
     out_of_range = client.get(
-        "/api/admin/export?type=goals&date_from=2025-01-01&date_to=2025-01-31",
+        "/api/admin/export?purpose=synthetic&type=goals&date_from=2025-01-01&date_to=2025-01-31",
         headers=admin_headers,
     )
     assert out_of_range.status_code == 200
     assert out_of_range.get_data(as_text=True).lstrip("\ufeff").strip() == "empty"
 
     bad_format = client.get(
-        "/api/admin/export?type=goals&date_from=2026/01/01",
+        "/api/admin/export?purpose=synthetic&type=goals&date_from=2026/01/01",
         headers=admin_headers,
     )
     assert bad_format.status_code == 400
     assert bad_format.get_json()["error"]["code"] == "invalid_date_range"
 
     inverted = client.get(
-        "/api/admin/export?type=goals&date_from=2026-04-01&date_to=2026-03-01",
+        "/api/admin/export?purpose=synthetic&type=goals&date_from=2026-04-01&date_to=2026-03-01",
         headers=admin_headers,
     )
     assert inverted.status_code == 400
     assert inverted.get_json()["error"]["code"] == "invalid_date_range"
+
+
+def test_export_purpose_required_before_data_release(tmp_path):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    _, headers = _admin_headers(app)
+    for query in ({"type": "diaries"}, {"type": "goals", "purpose": "   "},
+                  {"type": "goals", "research_ethics_purpose": ""}):
+        denied = client.get("/api/admin/export", headers=headers, query_string=query)
+        assert denied.status_code == 400 and "Content-Disposition" not in denied.headers
+    app.config.update(APP_ENV="production")
+    assert client.get("/api/admin/export?type=goals", headers=headers).status_code == 400
+    import database
+
+    with database.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE target_type = 'export'").fetchone()[0] == 0
+
+
+def test_export_history_limits_and_minimal_summary(tmp_path):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    _, headers = _admin_headers(app, "synthetic-staff-name")
+    history = "/api/admin/export-history"
+    assert client.get("/api/admin/export?type=diaries&purpose=synthetic-private", headers=headers).status_code == 200
+    for query in ({"q": "x" * 101}, {"type": "x" * 65}, {"type": "unknown"}, {"limit": 0},
+                  {"limit": 101}, {"offset": 10001}, {"offset": -1}, {"limit": "abc"}):
+        assert client.get(history, headers=headers, query_string=query).status_code == 400
+    page = client.get(history + "?type=diaries&q=diar", headers=headers).get_json()["data"]
+    assert page["total_count"] == 1
+    item = page["items"][0]
+    assert item["export_type"] == "diaries" and item["actor_label"] == "管理员"
+    assert "research_ethics_purpose" not in item and "synthetic-" not in str(item)
+    for hidden in ("synthetic-private", "synthetic-staff-name"):
+        results = client.get(history, headers=headers, query_string={"q": hidden}).get_json()["data"]
+        assert results["total_count"] == 0

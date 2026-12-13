@@ -299,3 +299,70 @@ def test_enforced_governance_blocks_legacy_direct_json_update(tmp_path, monkeypa
 
     assert response.status_code == 409
     assert response.get_json()["error"]["code"] == "legacy_content_update_disabled"
+
+
+def test_stale_submission_and_review_cannot_override_version(tmp_path, monkeypatch):
+    app, _ = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    version = client.post("/api/content-review/versions", json=_draft_payload(), headers=ADMIN_HEADERS).get_json()["data"]
+    url = f"/api/content-review/versions/{version['id']}"
+    submitted = client.post(url + "/submit", headers=ADMIN_HEADERS).get_json()["data"]
+    service = importlib.import_module("services.content_governance_service")
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "get_version", lambda _: version)
+        assert client.post(url + "/submit", headers=ADMIN_HEADERS).status_code == 409
+    review = {"discipline": "research", "decision": "approved", "evidence_path": "evidence/research.md"}
+    assert client.post(url + "/reviews", headers=ADMIN_HEADERS, json=review).status_code == 200
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "get_version", lambda _: submitted)
+        assert client.post(url + "/reviews", headers=ADMIN_HEADERS, json={**review, "decision": "rejected"}).status_code == 409
+    current = client.get(url, headers=ADMIN_HEADERS).get_json()["data"]
+    assert current["status"] == "pending_review"
+    assert [row["decision"] for row in current["reviews"]] == ["approved"]
+
+
+def test_registration_skips_concurrent_winner_and_batches_lookups(tmp_path, monkeypatch):
+    app, _ = _fresh_app(tmp_path, monkeypatch)
+    service = importlib.import_module("services.content_governance_service")
+    with app.app_context():
+        actor = {"id": "admin-token", "role": "admin"}
+        snapshot = service.list_inventory
+        calls = []
+
+        def concurrent(**kwargs):
+            result = snapshot(**kwargs)
+            for item in result["items"]:
+                item["governed_version"] = None
+            return result
+
+        first = service.register_inventory(actor)
+        assert first["created"] > service.MAX_PAGE_SIZE
+        monkeypatch.setattr(service, "list_inventory", concurrent)
+        second = service.register_inventory(actor)
+        assert second["created"] == 0 and second["skipped"] == first["created"]
+        with service.get_connection() as conn:
+            class CountQueries:
+                def execute(self, sql, params):
+                    calls.append(sql)
+                    return conn.execute(sql, params)
+
+            page = snapshot(content_type="training_card", limit=20)["items"]
+            service._attach_latest_versions(CountQueries(), page)
+            assert len(calls) == 1
+            assert all(item["governed_version"]["status"] == "registered" for item in page)
+
+
+def test_high_risk_replay_never_emits_ordinary_cards(tmp_path, monkeypatch):
+    app, _ = _fresh_app(tmp_path, monkeypatch)
+    service = importlib.import_module("services.content_governance_service")
+    monkeypatch.setattr(service, "check_text_risk", lambda *a, **kw: {
+        "risk_level": "low", "risk_assessment": {"risk_tier": "high"},
+        "allow_auto_feedback": True, "allow_recommended_training_cards": True,
+    })
+    monkeypatch.setattr(service, "generate_feedback", lambda *_: pytest.fail("high risk must not generate ordinary feedback"))
+    response = app.test_client().post("/api/content-review/replay", headers=ADMIN_HEADERS,
+                                      json={"cases": [{"text": "合成安全分流样本"}]})
+    actual = response.get_json()["data"]["results"][0]["actual"]
+    assert actual["risk_level"] == "high"
+    assert actual["recommended_card_ids"] == []
+    assert not actual["auto_feedback_allowed"] and not actual["recommendation_allowed"]

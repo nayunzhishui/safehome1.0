@@ -318,9 +318,7 @@ export const GENERATED_API_ENDPOINTS = [
         "low_confidence",
         "missing_value",
         "module_type",
-        "purpose",
         "q",
-        "research_ethics_purpose",
         "review_only",
         "review_status",
         "risk_level",
@@ -398,9 +396,6 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": null,
       "path_parameters": [],
       "query_parameters": [
-        "limit",
-        "offset",
-        "q",
         "type"
       ],
       "body_fields": [],
@@ -596,7 +591,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -625,8 +621,8 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
-        "id",
-        "review_status"
+        "enabled_for_user",
+        "id"
       ],
       "headers": [],
       "pagination": null,
@@ -654,9 +650,9 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "missing_fields",
       "review_required",
       "unauthorized",
+      "validation_error",
       "worksheet_exists"
     ],
     "enum_refs": [],
@@ -715,7 +711,8 @@ export const GENERATED_API_ENDPOINTS = [
       "http_error",
       "internal_error",
       "not_found",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -775,7 +772,8 @@ export const GENERATED_API_ENDPOINTS = [
       "missing_fields",
       "not_found",
       "review_required",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5092,7 +5090,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5150,7 +5149,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5181,7 +5181,8 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [
-        "cases"
+        "cases",
+        "contains_real_data"
       ],
       "headers": [],
       "pagination": null,
@@ -5209,7 +5210,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5308,7 +5310,11 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "content_type",
-        "item_id"
+        "include_payload",
+        "item_id",
+        "limit",
+        "offset",
+        "summary"
       ],
       "body_fields": [],
       "headers": [],
@@ -5337,7 +5343,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5394,7 +5401,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5569,7 +5577,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5628,7 +5637,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5687,7 +5697,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -15951,6 +15962,8 @@ export const GENERATED_API_ENDPOINTS = [
       "query_parameters": [
         "limit",
         "offset",
+        "pipeline",
+        "q",
         "status"
       ],
       "body_fields": [],
@@ -15980,8 +15993,7 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized",
-      "validation_error"
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -16531,13 +16543,15 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [],
       "body_fields": [],
-      "headers": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {
@@ -23072,7 +23086,10 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [],
+      "query_parameters": [
+        "limit",
+        "offset"
+      ],
       "body_fields": [],
       "headers": [],
       "pagination": null,
@@ -27115,8 +27132,11 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "channel",
+        "count_only",
         "limit",
-        "status"
+        "offset",
+        "status",
+        "summary"
       ],
       "body_fields": [],
       "headers": [],
@@ -29501,12 +29521,7 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [
-        "limit",
-        "offset",
-        "q",
-        "week"
-      ],
+      "query_parameters": [],
       "body_fields": [],
       "headers": [],
       "pagination": null,
@@ -29534,7 +29549,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {

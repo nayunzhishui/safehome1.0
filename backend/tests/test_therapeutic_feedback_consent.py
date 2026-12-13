@@ -112,3 +112,56 @@ def test_withdrawn_case_blocks_feedback_revision_and_resend(collaboration):
     )
     assert revision.status_code == 409
     assert _delivery_count(client, case) == 1
+
+
+@pytest.mark.parametrize("stage", ["revise", "send", "resend"])
+def test_current_feedback_text_is_rechecked_before_mutation(collaboration, monkeypatch, stage):
+    client, headers, case, _ = collaboration
+    draft = _make(collaboration).get_json()["data"]
+    if stage != "revise":
+        assert _advance(collaboration, draft["id"], "review").status_code == 200
+    if stage == "resend":
+        assert _advance(collaboration, draft["id"], "send").status_code == 200
+    from services import therapeutic_assessment_service as workflow
+    original = workflow.check_text_risk
+    screened = []
+
+    def synthetic_review(text, **kwargs):
+        screened.append(text)
+        return {**original(text, **kwargs), "requires_review": True, "risk_level": "medium"}
+
+    monkeypatch.setattr(workflow, "check_text_risk", synthetic_review)
+    if stage == "revise":
+        response = client.post(
+            f"/api/therapeutic-assessment/feedback-versions/{draft['id']}/revise",
+            headers={**headers["r-f09"], "Idempotency-Key": "revision-screen"},
+            json={"expected_lifecycle_version": draft["lifecycle_version"],
+                  "revision_reason": "合成修订", "participant_content": "本次修订的合成正文"},
+        )
+        assert "本次修订的合成正文" in screened[0]
+    else:
+        response = _advance(collaboration, draft["id"], stage)
+        assert draft["participant_content"] in screened[0]
+    assert response.status_code == 409
+    assert response.get_json()["error"]["code"] == "risk_review_required"
+    assert _delivery_count(client, case) == int(stage == "resend")
+    with client.application.app_context():
+        from database import get_connection
+
+        with get_connection() as conn:
+            assert conn.execute(
+                "SELECT COUNT(*) AS n FROM therapeutic_assessment_feedback_versions WHERE case_id = ?",
+                (case["id"],),
+            ).fetchone()["n"] == 1
+
+
+def test_new_revision_blocks_delivery_of_previously_reviewed_version(collaboration):
+    client, headers, _, _ = collaboration
+    draft = _make(collaboration).get_json()["data"]
+    assert _advance(collaboration, draft["id"], "review").status_code == 200
+    url = f"/api/therapeutic-assessment/feedback-versions/{draft['id']}/revise"
+    options = {"headers": {**headers["r-f09"], "Idempotency-Key": "newer-version"}}
+    payload = {"revision_reason": "合成修订", "expected_lifecycle_version": draft["lifecycle_version"]}
+    assert client.post(url, json={**payload, "expected_lifecycle_version": []}, **options).status_code == 400
+    assert client.post(url, json=payload, **options).status_code == 201
+    assert _advance(collaboration, draft["id"], "send").status_code == 409

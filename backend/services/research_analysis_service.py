@@ -21,7 +21,9 @@ from database import (
     write_audit_log,
 )
 from services.consent_service import is_verified_participant_event
-from services.research_access_service import assert_capability, has_object_scope, require_object_scope
+from services.research_access_service import (
+    ASSIGNMENT_ROLES, assert_capability, require_object_scope, sees_all_participants,
+)
 from services.research_execution_manifest_service import (
     ResearchManifestError,
     consume_completion_manifest,
@@ -491,7 +493,7 @@ def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
     purpose_code = str(payload.get("purpose_code") or "").strip()
     refs = payload.get("source_refs")
     purposes = {"affect_research", "semantic_network_research", "family_topology_research"}
-    if not participant_user_id or not enrollment_id or purpose_code not in purposes:
+    if not (1 <= len(participant_user_id) <= 191 and 1 <= len(enrollment_id) <= 191 and purpose_code in purposes):
         raise ResearchAnalysisError("validation_error", "参与者、报名记录或研究用途无效。")
     if not isinstance(refs, list) or not refs or len(refs) > 500 or expires_in_days not in range(1, 91):
         raise ResearchAnalysisError("validation_error", "来源引用或有效期无效。")
@@ -503,7 +505,9 @@ def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
         source_type = str(ref.get("source_type") or "")
         source_id = str(ref.get("source_id") or "").strip()
         source_hash = str(ref.get("source_hash") or "")
-        if source_type not in SOURCE_TYPES or not source_id or not _is_sha256(source_hash):
+        source_version = str(ref.get("source_version") or "")
+        if (source_type not in SOURCE_TYPES or not 1 <= len(source_id) <= 191
+                or len(source_version) > 191 or not _is_sha256(source_hash)):
             raise ResearchAnalysisError("validation_error", "来源引用类型、ID或SHA256无效。")
         key = (source_type, source_id)
         if key in seen:
@@ -513,7 +517,7 @@ def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
             {
                 "source_type": source_type,
                 "source_id": source_id,
-                "source_version": str(ref.get("source_version") or ""),
+                "source_version": source_version,
                 "source_hash": source_hash.lower(),
             }
         )
@@ -575,6 +579,11 @@ def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
     return {**result, "raw_text_included": False}, 201
 
 
+def _validate_retry_key(key: str) -> None:
+    if not isinstance(key, str) or len(key.strip()) < 4 or len(key) > 191:
+        raise ResearchAnalysisError("validation_error", "幂等键长度应为 4 至 191 个字符。")
+
+
 def _lock_enqueue(conn, actor: dict) -> None:
     # Same lock order as work-item actions: actor first, audit chain last.
     if getattr(conn, "provider", None) == "mysql":
@@ -603,7 +612,7 @@ def _enqueue_locked(conn, actor: dict, payload: dict, idempotency_key: str) -> t
         )
     snapshot_id = str(payload.get("snapshot_id") or "")
     analysis_type = str(payload.get("analysis_type") or "")
-    analysis_version = str(payload.get("analysis_version") or "")
+    analysis_version = payload.get("analysis_version")
     resource_hash = str(payload.get("resource_hash") or "")
     parameters = payload.get("parameters", {})
     if not isinstance(parameters, dict):
@@ -620,10 +629,11 @@ def _enqueue_locked(conn, actor: dict, payload: dict, idempotency_key: str) -> t
             value = parameters[key]
             if type(value) is not int or not lower <= value <= upper:
                 raise ResearchAnalysisError("validation_error", f"{key} 超出允许的整数范围。")
+    _validate_retry_key(idempotency_key)
     if (
-        len(idempotency_key) < 4
+        not 1 <= len(snapshot_id) <= 191
         or analysis_type not in ANALYSIS_TYPES
-        or not analysis_version
+        or not isinstance(analysis_version, str) or not analysis_version.strip() or len(analysis_version) > 191
         or not _is_sha256(resource_hash)
         or max_attempts not in range(1, 11)
     ):
@@ -770,45 +780,57 @@ def _attach_artifact(item: dict, artifact: dict | None) -> None:
     item["artifact"] = artifact
 
 
+def _snapshot_scope(actor: dict) -> tuple[str, tuple]:
+    """Batch equivalent of _require_snapshot_scope, keyed by enrollment (not just user)."""
+    role = actor.get("role")
+    if sees_all_participants(actor):
+        allowed, params = "1 = 1", ()
+    elif role in ASSIGNMENT_ROLES:
+        allowed = """EXISTS (
+            SELECT 1 FROM research_scope_assignments a
+             WHERE a.enrollment_id = e.id AND a.actor_id = ? AND a.assignment_role = ?
+               AND a.status = 'active' AND (a.expires_at IS NULL OR a.expires_at > ?)
+        )"""
+        params = (actor["id"], role, now_iso())
+    else:
+        allowed, params = "e.user_id = ?", (actor["id"],)
+    return f"""((s.consent_type = 'synthetic_fixture' AND s.enrollment_id = 'synthetic_benchmark_240')
+        OR EXISTS (SELECT 1 FROM relationship_pilot_enrollments e
+                    WHERE e.id = s.enrollment_id AND e.user_id = s.participant_user_id AND {allowed}))""", params
+
+
 def _snapshot_visibility(
-    conn, actor: dict, *, read_only: bool = False, snapshot_ids: tuple[str, ...] | None = None
+    conn, actor: dict, *, read_only: bool = False, snapshot_ids: tuple[str, ...] | None = None,
+    job_filter: str = "1 = 1", filter_params: tuple = (),
 ) -> dict[str, bool]:
-    """Only scoped snapshots are keys; False keeps history visible but hides all results."""
+    """Check only matching snapshots, before computing counts affected by revocations."""
+    scope, params = _snapshot_scope(actor)
     if snapshot_ids is None:
-        condition = "s.id IN (SELECT snapshot_id FROM research_analysis_jobs)"
-        params = ()
+        # Probe the (snapshot_id, analysis_type, created_at) index per candidate
+        # instead of rebuilding a full list of matching jobs for every batch.
+        condition = f"""EXISTS (SELECT 1 FROM research_analysis_jobs j
+                                WHERE j.snapshot_id = s.id AND {job_filter})"""
+        params += filter_params
     elif snapshot_ids:
         condition = f"s.id IN ({', '.join('?' for _ in snapshot_ids)})"
-        params = snapshot_ids
+        params += snapshot_ids
     else:
         return {}
-    snapshots = conn.execute(
-        f"""SELECT s.id, s.enrollment_id, s.participant_user_id, s.consent_type, s.consent_version,
-                   s.authorization_status, s.created_at, s.expires_at, s.suspended_at, s.deleted_at,
-                   s.purpose_code, s.source_count, s.snapshot_hash, e.id AS matched_enrollment
-            FROM research_analysis_snapshots s
-            LEFT JOIN relationship_pilot_enrollments e
-              ON e.id = s.enrollment_id AND e.user_id = s.participant_user_id
-            WHERE {condition}""",
-        params,
-    ).fetchall()
-    scoped = []
-    scope = {}
-    for row in snapshots:
-        snapshot = row_to_dict(row)
-        if not _is_synthetic_snapshot(snapshot):
-            enrollment_id = snapshot["matched_enrollment"]
-            if not enrollment_id:
-                continue
-            if enrollment_id not in scope:
-                enrollment = {"id": enrollment_id, "user_id": snapshot["participant_user_id"]}
-                scope[enrollment_id] = has_object_scope(conn, actor, enrollment)
-            if not scope[enrollment_id]:
-                continue
-        scoped.append(snapshot)
     visibility = {}
-    for index in range(0, len(scoped), 100):
-        page = scoped[index:index + 100]
+    cursor = ""
+    while True:
+        rows = conn.execute(
+            f"""SELECT s.id, s.enrollment_id, s.participant_user_id, s.consent_type, s.consent_version,
+                       s.authorization_status, s.created_at, s.expires_at, s.suspended_at, s.deleted_at,
+                       s.purpose_code, s.source_count, s.snapshot_hash
+                FROM research_analysis_snapshots s
+                WHERE {scope} AND {condition} AND s.id > ?
+                ORDER BY s.id LIMIT 100""",
+            (*params, cursor),
+        ).fetchall()
+        if not rows:
+            break
+        page = [row_to_dict(row) for row in rows]
         now = _now()
         checks = _snapshot_checks(conn, page, now)
         for snapshot in page:
@@ -817,6 +839,9 @@ def _snapshot_visibility(
             visibility[sid] = check in _VALID_SNAPSHOT_CHECKS
             if not read_only:
                 _apply_snapshot_transition(conn, sid, now, check)
+        if len(page) < 100:
+            break
+        cursor = page[-1]["id"]
     return visibility
 
 
@@ -860,54 +885,58 @@ def visible_analysis_rates(conn, actor: dict) -> tuple[float, float]:
     return round(total_coverage / count, 4), round(total_unknown / count, 4)
 
 
-def _job_page(conn, page: dict[str, str], visibility: dict[str, bool]) -> list[dict]:
-    if not page:
-        return []
-    placeholders = ", ".join("?" for _ in page)
-    rows = conn.execute(
-        f"SELECT * FROM research_analysis_jobs WHERE id IN ({placeholders})",
-        tuple(page),
-    ).fetchall()
-    # Keep the original sort order; skip jobs that changed snapshots between reads.
-    jobs = {row["id"]: row for row in rows if page[row["id"]] == row["snapshot_id"]}
-    items = [_expand(row_to_dict(jobs[key])) for key in page if key in jobs]
-    artifacts = _visible_artifacts(conn, [
-        item["id"] for item in items if visibility[item["snapshot_id"]] and item["status"] == "succeeded"
-    ])
-    for item in items:
-        _attach_artifact(item, artifacts.get(item["id"]))
-    return items
-
-
-def list_jobs(actor: dict, status: str = "", limit: int = 50, offset: int = 0) -> dict:
+def list_jobs(
+    actor: dict, status: str = "", limit: int = 50, offset: int = 0, pipeline: str = "", q: str = "",
+) -> dict:
     assert_capability(actor, "research.analysis.read")
     if status and status not in JOB_STATUSES:
         raise ResearchAnalysisError("validation_error", "任务状态无效。")
-    limit = max(1, min(int(limit or 50), 200))
-    offset = max(0, int(offset or 0))
+    if pipeline and pipeline not in ANALYSIS_TYPES:
+        raise ResearchAnalysisError("validation_error", "分析管线无效。")
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise ResearchAnalysisError("validation_error", "limit 必须为 1 至 200 的整数。")
+    if type(offset) is not int or not 0 <= offset <= 10_000:
+        raise ResearchAnalysisError("validation_error", "offset 必须为 0 至 10000 的整数。")
+    if not isinstance(q, str) or len(q) > 100:
+        raise ResearchAnalysisError("validation_error", "q 最多为 100 个字符。")
+    clauses, params = [], []
+    if pipeline:
+        clauses.append("j.analysis_type = ?")
+        params.append(pipeline)
+    q = q.strip().lower()
+    if q:
+        # INSTR treats '%' and '_' as text. Do not search actor IDs, keys or payloads.
+        fields = ("j.id", "j.analysis_type", "j.analysis_version")
+        clauses.append("(" + " OR ".join(f"INSTR(LOWER({field}), ?) > 0" for field in fields) + ")")
+        params.extend([q] * len(fields))
+    filters = " AND ".join(clauses) or "1 = 1"
     counts = {state: 0 for state in JOB_STATUSES}
-    counts["total"] = 0
-    total = 0
+    items = []
     with get_connection() as conn:
-        visibility = _snapshot_visibility(conn, actor)
-        # Count only after revocations/expiry have frozen every affected job. Never
-        # load parameters or result metrics for jobs outside the requested page.
-        rows = conn.execute(
-            "SELECT id, snapshot_id, status FROM research_analysis_jobs ORDER BY created_at DESC, id DESC",
-        ).fetchall()
-        page = {}
-        for row in rows:
-            if row["snapshot_id"] not in visibility:
-                continue
-            state = row["status"]
-            counts["total"] += 1
-            counts[state] = counts.get(state, 0) + 1
-            if status and state != status:
-                continue
-            total += 1
-            if total > offset and len(page) < limit:
-                page[row["id"]] = row["snapshot_id"]
-        items = _job_page(conn, page, visibility)
+        visibility = _snapshot_visibility(conn, actor, job_filter=filters, filter_params=tuple(params))
+        scope, scope_params = _snapshot_scope(actor)
+        source = f"""FROM research_analysis_jobs j JOIN research_analysis_snapshots s ON s.id = j.snapshot_id
+                     WHERE {filters} AND {scope}"""
+        args = (*params, *scope_params)
+        # Status tabs share the same search results, including newly frozen jobs.
+        for row in conn.execute(f"SELECT j.status, COUNT(*) AS n {source} GROUP BY j.status", args):
+            counts[row["status"]] = int(row["n"])
+        counts["total"] = sum(counts.values())
+        total = counts[status or "total"]
+        if offset < total:
+            if status:
+                source += " AND j.status = ?"
+                args += (status,)
+            page = conn.execute(
+                f"SELECT j.* {source} ORDER BY j.created_at DESC, j.id DESC LIMIT ? OFFSET ?",
+                (*args, limit, offset),
+            ).fetchall()
+            items = [_expand(row_to_dict(row)) for row in page if row["snapshot_id"] in visibility]
+            artifacts = _visible_artifacts(conn, [
+                item["id"] for item in items if visibility[item["snapshot_id"]] and item["status"] == "succeeded"
+            ])
+            for item in items:
+                _attach_artifact(item, artifacts.get(item["id"]))
     return {
         "items": items, "count": len(items), "total": total, "counts": counts, "offset": offset,
         "raw_text_included": False, "boundary_notice": BOUNDARY_NOTICE,
@@ -1238,6 +1267,7 @@ def cancel_job(actor: dict, job_id: str) -> dict:
     timestamp = now_iso()
     with get_connection() as conn:
         item = _job(conn, job_id)
+        _require_snapshot_scope(conn, actor, _snapshot(conn, item["snapshot_id"]), "research.analysis.create")
         if item["status"] not in {"queued", "failed", "running", "suspended"}:
             raise ResearchAnalysisError("job_state_conflict", "该任务当前不能取消。", 409)
         if actor["role"] != "admin" and str(item["created_by"]) != str(actor["id"]):
@@ -1368,25 +1398,25 @@ def delete_artifact(actor: dict, artifact_id: str, payload: dict) -> dict:
         raise ResearchAnalysisError("validation_error", "需要选择受控的派生数据删除原因。")
     timestamp = now_iso()
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT * FROM research_analysis_artifacts WHERE id = ?",
-            (artifact_id,),
-        ).fetchone()
-        if not row:
-            raise ResearchAnalysisError("not_found", "没有找到分析结果。", 404)
-        item = row_to_dict(row)
-        if item["status"] == "deleted":
-            return {
-                "id": artifact_id,
-                "status": "deleted",
-                "deleted_at": item["deleted_at"],
-                "idempotent": True,
-            }
-        conn.execute(
+        # Update first: concurrent deletes serialize on the row. Only the winner
+        # writes the audit, and a retry reads the original deletion timestamp.
+        changed = conn.execute(
             """UPDATE research_analysis_artifacts SET status = 'deleted', metrics_json = '{}',
-               deleted_at = ?, deletion_reason_code = ? WHERE id = ?""",
+               deleted_at = ?, deletion_reason_code = ?
+               WHERE id = ? AND status <> 'deleted' AND deleted_at IS NULL""",
             (timestamp, reason, artifact_id),
         )
+        if changed.rowcount != 1:
+            row = conn.execute(
+                "SELECT status, deleted_at FROM research_analysis_artifacts WHERE id = ?", (artifact_id,),
+            ).fetchone()
+            if not row:
+                raise ResearchAnalysisError("not_found", "没有找到分析结果。", 404)
+            if row["status"] != "deleted":
+                raise ResearchAnalysisError("artifact_state_conflict", "产物状态已变更，请刷新。", 409)
+            return {
+                "id": artifact_id, "status": "deleted", "deleted_at": row["deleted_at"], "idempotent": True,
+            }
         write_audit_log(
             conn,
             "research_analysis_artifact_deleted",

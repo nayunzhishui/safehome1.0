@@ -697,40 +697,74 @@ def withdraw_candidate(
         )
 
 
+def _candidate_flag(value: bool | str) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.lower() in {"true", "false", "0", "1"}:
+        return value.lower() in {"true", "1"}
+    raise PublicationGateError("validation_error", "请使用有效的布尔参数。", 400)
+
+
 def list_candidates(
     actor: dict,
     *,
     status: str = "",
     channel: str = "",
-    limit: int = 50,
+    limit: int | str = 50,
+    offset: int | str = 0,
+    summary: bool | str = False,
+    count_only: bool | str = False,
 ) -> dict:
-    role = str(actor.get("role") or "")
-    if role not in {"researcher", "supervisor", "admin"}:
-        raise PublicationGateError(
-            "forbidden",
-            "当前账号不能查看正式发布候选。",
-            403,
-        )
-    where = ["1 = 1"]
-    params: list[Any] = []
-    if status:
-        where.append("status = ?")
-        params.append(status)
-    if channel:
-        where.append("channel = ?")
-        params.append(channel)
+    from services.therapeutic_assessment_service import (
+        FORMAL_ROLES, _case_scope_clause, _formal_actor, _page_number,
+    )
+
+    actor = _formal_actor(actor)
+    if actor.get("role") not in FORMAL_ROLES:
+        raise PublicationGateError("forbidden", "当前账号不能查看正式发布候选。", 403)
+    limit = _page_number(limit, "limit", minimum=1, maximum=100)
+    offset = _page_number(offset, "offset")
+    summary, count_only = _candidate_flag(summary), _candidate_flag(count_only)
     with get_connection() as conn:
-        rows = conn.execute(
-            f"""
-            SELECT * FROM publication_candidates
-            WHERE {' AND '.join(where)}
-            ORDER BY updated_at DESC LIMIT ?
-            """,
-            (*params, max(1, min(limit, 100))),
-        ).fetchall()
-    items = [_present(item) for item in rows_to_dicts(rows)]
+        clause, scope_args = _case_scope_clause(conn, actor)
+        # Only the feedback version proves which case a publication belongs to.
+        # Recipient IDs alone cannot distinguish two cases for the same person.
+        source = f"""
+            FROM publication_candidates p
+            JOIN therapeutic_assessment_feedback_versions f ON f.id = p.subject_id
+            JOIN therapeutic_assessment_cases c ON c.id = f.case_id
+            JOIN users u ON u.id = c.participant_user_id AND u.status = 'active'
+            WHERE p.channel = 'therapeutic_feedback'
+              AND p.subject_type = 'therapeutic_assessment_feedback'
+              AND p.recipient_user_id = c.participant_user_id
+              AND c.status <> 'withdrawn' AND c.workflow_state <> 'withdrawn'
+              AND c.withdrawn_at IS NULL AND c.consent_status = 'active'
+              AND {clause}"""
+        params = list(scope_args)
+        if channel:
+            source += " AND p.channel = ?"
+            params.append(channel)
+        if status:
+            source += " AND p.status = ?"
+            params.append(status)
+        total = conn.execute(f"SELECT COUNT(*) AS n {source}", params).fetchone()["n"]
+        items = []
+        if not count_only:
+            fields = "p.id, p.channel, p.status, p.version, p.updated_at" if summary else "p.*"
+            rows = conn.execute(
+                f"SELECT {fields} {source} ORDER BY p.updated_at DESC, p.id DESC LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
+            items = rows_to_dicts(rows)
+            if not summary:
+                items = [_present(item) for item in items]
+        write_audit_log(
+            conn, "therapeutic_assessment_publication_candidates_viewed", str(actor["id"]),
+            "publication_candidate", "list",
+            {"total": total, "returned": len(items), "summary": summary, "count_only": count_only},
+        )
+        conn.commit()
     return {
-        "items": items,
-        "count": len(items),
-        "production_release_approved": False,
+        "items": items, "count": total if count_only else len(items), "total": total,
+        "limit": limit, "offset": offset, "production_release_approved": False,
     }

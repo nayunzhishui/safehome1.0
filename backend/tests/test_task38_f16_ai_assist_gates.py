@@ -223,7 +223,7 @@ def test_migration_plan_apply_verify_and_rollback(tmp_path):
     script = BACKEND / "scripts" / "migrate_task38_f16_ai_assist_candidates.py"
     for action in ("plan", "apply", "verify", "rollback"):
         result = subprocess.run(
-            [sys.executable, str(script), action, "--database-path", str(database_path)],
+            [sys.executable, "-B", str(script), action, "--database-path", str(database_path)],
             cwd=str(ROOT),
             capture_output=True,
             text=True,
@@ -231,3 +231,84 @@ def test_migration_plan_apply_verify_and_rollback(tmp_path):
             check=False,
         )
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _decide(client, staff, cid, **changes):
+    return client.patch(
+        f"/api/therapeutic-assessment/ai-assist/candidates/{cid}",
+        headers={**staff, "Idempotency-Key": "f16-decide"},
+        json={"decision": "modified", "selected_candidate_index": 0, "expected_version": 1,
+              "modified_text": "合成记录甲", **changes},
+    )
+
+
+def test_assist_rechecks_consent_safety_and_account_before_read_and_replay(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    staff = _seed(app)["researcher-f16"]
+    client = app.test_client()
+    first = _create(client, staff).get_json()["data"]["id"]
+    second = _create(client, staff, key="second").get_json()["data"]["id"]
+    assert _decide(client, staff, first).status_code == 200
+    url = "/api/therapeutic-assessment/cases/case-f16/ai-assist/candidates"
+    assert client.get(url, headers=staff).get_json()["data"]["count"] == 2
+    with app.app_context():
+        from database import get_connection
+
+        for change, read_status, write_status in (
+            ("UPDATE therapeutic_assessment_cases SET safety_state = 'safety_path'", 409, 409),
+            ("UPDATE therapeutic_assessment_cases SET safety_state = 'low_risk', consent_status = 'withdrawn'", 404, 409),
+            ("UPDATE users SET status = 'deleted' WHERE id = 'participant-f16'", 404, 404),
+        ):
+            with get_connection() as conn:
+                conn.execute(change)
+                conn.commit()
+            assert client.get(url, headers=staff).status_code == read_status
+            assert _create(client, staff).status_code == write_status
+            assert _decide(client, staff, first).status_code == write_status
+            assert _decide(client, staff, second).status_code == write_status
+
+
+def test_assist_replay_identity_and_atomic_version_conflict(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    staff = _seed(app)["researcher-f16"]
+    client = app.test_client()
+    first = _create(client, staff).get_json()["data"]["id"]
+    second = _create(client, staff, key="second").get_json()["data"]["id"]
+    assert _create(client, staff, task_type="formatting").status_code == 409
+    assert _decide(client, staff, first, expected_version="abc").status_code == 400
+    assert _decide(client, staff, first).status_code == 200
+    assert _decide(client, staff, first).status_code == 200
+    assert _decide(client, staff, first, modified_text="合成记录乙").status_code == 409
+    assert _decide(client, staff, first, decision="rejected").status_code == 409
+    assert _decide(client, staff, second).status_code == 409
+    with app.app_context():
+        from database import get_connection
+
+        with get_connection() as conn:
+            conn.execute("""UPDATE therapeutic_assessment_cases
+                            SET risk_level = 'low', safety_state = 'low_risk', workflow_state = 'submitted'
+                            WHERE id = 'case-f16-risk'""")
+            conn.commit()
+            assert _create(client, staff, case_id="case-f16-risk").status_code == 409
+            # Simulate the losing UPDATE under a competing version without any schema changes.
+            from contextlib import nullcontext
+            from services import therapeutic_assessment_ai_assist_service as assist
+
+            class LosingUpdate:
+                def execute(self, sql, args=()):
+                    if sql.startswith("UPDATE therapeutic_assessment_ai_assist_candidates"):
+                        return conn.execute(sql, (*args[:-1], args[-1] + 1))
+                    return conn.execute(sql, args)
+
+            monkeypatch.setattr(assist, "get_connection", lambda: nullcontext(LosingUpdate()))
+            lost = client.patch(
+                f"/api/therapeutic-assessment/ai-assist/candidates/{second}",
+                headers={**staff, "Idempotency-Key": "f16-cas"},
+                json={"decision": "rejected", "expected_version": 1},
+            )
+            assert lost.status_code == 409
+            assert lost.get_json()["error"]["code"] == "version_conflict"
+            conn.rollback()
+            assert not conn.execute(
+                "SELECT 1 FROM therapeutic_assessment_events WHERE idempotency_key = 'f16-cas'"
+            ).fetchone()
