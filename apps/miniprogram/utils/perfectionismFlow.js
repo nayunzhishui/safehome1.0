@@ -2,49 +2,22 @@
 // 养育完美主义六屏与四套交互微练（Figma 8vocq2yUvjQavYpaxGotPs · 717:6）本地状态与共享文案配置。
 // 九宫格 9 格与待临床审校门禁与 content/parenting_perfectionism_grid.json、content/training_cards.json 保持同源一致。
 
-const {
-  isLoggedIn,
-  getAuthUser,
-  captureAuthSession,
-  isCurrentAuthSession,
-} = require("./authGuard");
-
+const { isLoggedIn, getAuthUser, captureAuthSession, isCurrentAuthSession } = require("./authGuard");
+const P = "safehome:perfectionism", S = "safehome:";
 const STORAGE_KEYS = {
-  selfCheck: "safehome:perfectionismSelfCheck",
-  practiceLogs: "safehome:perfectionismPracticeLogs",
-  latestThought: "safehome:perfectionismLatestThought",
-  pieSnapshots: "safehome:perfectionismPieSnapshots",
-  refereeRewrites: "safehome:perfectionismRefereeRewrites",
-  coolDownNotes: "safehome:perfectionismCoolDownNotes",
-  ruleRewrites: "safehome:perfectionismRuleRewrites",
-  bedtimeClosures: "safehome:perfectionismBedtimeClosures",
-  tonightPhrases: "safehome:tonightPhrases",
-  customSwapCards: "safehome:customSwapCards",
-  savedKnowledgeCardIds: "safehome:savedKnowledgeCardIds",
-  readKnowledgeCardIds: "safehome:readKnowledgeCardIds",
-  childStage: "safehome:perfectionismChildStage",
-  workshopMastery: "safehome:perfectionismWorkshopMastery",
-  ifThenAnchors: "safehome:perfectionismIfThenAnchors",
-  effectivePhrases: "safehome:perfectionismEffectivePhrases",
-  preventionNotes: "safehome:perfectionismPreventionNotes",
-  repairRecords: "safehome:ppRepairRecords",
-  selfCheckHistory: "safehome:perfectionismSelfCheckHistory",
-  customScenes: "safehome:perfectionismCustomScenes",
-  cloudVersion: "safehome:perfectionismCloudVersion",
-  cloudDirty: "safehome:perfectionismCloudDirty",
-  cloudState: "safehome:perfectionismCloudState",
+  selfCheck: P + "SelfCheck", practiceLogs: P + "PracticeLogs", latestThought: P + "LatestThought",
+  pieSnapshots: P + "PieSnapshots", refereeRewrites: P + "RefereeRewrites", coolDownNotes: P + "CoolDownNotes",
+  ruleRewrites: P + "RuleRewrites", bedtimeClosures: P + "BedtimeClosures", tonightPhrases: S + "tonightPhrases",
+  customSwapCards: S + "customSwapCards", savedKnowledgeCardIds: S + "savedKnowledgeCardIds", readKnowledgeCardIds: S + "readKnowledgeCardIds",
+  childStage: P + "ChildStage", workshopMastery: P + "WorkshopMastery", ifThenAnchors: P + "IfThenAnchors",
+  effectivePhrases: P + "EffectivePhrases", preventionNotes: P + "PreventionNotes", repairRecords: S + "ppRepairRecords",
+  selfCheckHistory: P + "SelfCheckHistory", customScenes: P + "CustomScenes",
+  cloudVersion: P + "CloudVersion", cloudDirty: P + "CloudDirty", cloudState: P + "CloudState",
 };
-
 const PENDING_CLINICAL_BANNER_TEXT = "内部访谈预览（待临床审校）";
-
 const SELF_CHECK_GRID_META = {
-  schema: "safehome.parenting-perfectionism-grid.v1",
-  version: "2026.11-l0-grid-v1",
-  serviceLevel: "L0",
-  displayName: "养育完美主义九宫格自检（非计分）",
-  reviewStatus: "approved",
-  governanceReviewStatus: "approved",
-  enabledForProduction: true,
+  schema: "safehome.parenting-perfectionism-grid.v1", version: "2026.11-l0-grid-v1", serviceLevel: "L0",
+  displayName: "养育完美主义九宫格自检（非计分）", reviewStatus: "approved", governanceReviewStatus: "approved", enabledForProduction: true,
   openingTitle: "保留用心，松动完美",
   openingCopy: "想把孩子照顾好，本身是一份很珍贵的用心。下面 9 个画面不是给你打分，也不是给你贴“完美主义父母”标签；请只勾选最近让你觉得紧绷或消耗的日常瞬间，再选出 1–2 格作为本周最想松动的一小步。",
   focusPrompt: "不需要一次全改，先圈出此刻最耗神、最想先松动一点的 1–2 个格子。",
@@ -68,262 +41,108 @@ const SELF_CHECK_TILES = [
 }));
 
 function getMiniProgramEnvVersion(envVersionOverride) {
-  if (typeof envVersionOverride === "string" && envVersionOverride.trim()) {
-    return envVersionOverride.trim().toLowerCase();
-  }
+  if (typeof envVersionOverride === "string" && envVersionOverride.trim()) return envVersionOverride.trim().toLowerCase();
   try {
-    if (typeof wx !== "undefined" && typeof wx.getAccountInfoSync === "function") {
-      const accountInfo = wx.getAccountInfoSync();
-      const envVersion = accountInfo && accountInfo.miniProgram && accountInfo.miniProgram.envVersion;
-      if (typeof envVersion === "string" && envVersion.trim()) {
-        return envVersion.trim().toLowerCase();
-      }
-    }
-  } catch (error) {
-    // 忽略非小程序或低版本基础库异常，回退为 develop
-  }
+    const info = typeof wx !== "undefined" && typeof wx.getAccountInfoSync === "function" ? wx.getAccountInfoSync() : null;
+    const v = info && info.miniProgram && info.miniProgram.envVersion;
+    if (typeof v === "string" && v.trim()) return v.trim().toLowerCase();
+  } catch (e) {}
   return "develop";
 }
-
-// 已正式开放的养育完美主义专题（10 张 pp_* 卡、10 套工坊、九宫格、睡前合上今天）在 develop / trial / release 三环境全部开放，无预览横幅。
-function getPerfectionismTopicReleaseState(envVersionOverride) {
-  const envVersion = getMiniProgramEnvVersion(envVersionOverride);
-  return {
-    envVersion,
-    allowed: true,
-    released: true,
-    showPreviewBanner: false,
-    previewBannerText: "",
-    blockedNotice: "",
-  };
+const getPerfectionismTopicReleaseState = (ov) => ({ envVersion: getMiniProgramEnvVersion(ov), allowed: true, released: true, showPreviewBanner: false, previewBannerText: "", blockedNotice: "" });
+function canShowPendingClinicalContent(ov) {
+  const envVersion = getMiniProgramEnvVersion(ov);
+  return envVersion === "release"
+    ? { envVersion, allowed: false, showPreviewBanner: false, previewBannerText: "", blockedNotice: "该专项练习审校中，敬请期待。" }
+    : { envVersion, allowed: true, showPreviewBanner: true, previewBannerText: PENDING_CLINICAL_BANNER_TEXT, blockedNotice: "" };
 }
-
-// 保留对未来新待临床审校条目的门控：release 环境下仍严格拦截，develop / trial 可预览并展示横幅。
-function canShowPendingClinicalContent(envVersionOverride) {
-  const envVersion = getMiniProgramEnvVersion(envVersionOverride);
-  if (envVersion === "release") {
-    return {
-      envVersion,
-      allowed: false,
-      showPreviewBanner: false,
-      previewBannerText: "",
-      blockedNotice: "该专项练习审校中，敬请期待。",
-    };
-  }
-  return {
-    envVersion,
-    allowed: true,
-    showPreviewBanner: true,
-    previewBannerText: PENDING_CLINICAL_BANNER_TEXT,
-    blockedNotice: "",
-  };
-}
-
-// 专题归属判断：识别是否属于养育完美主义专题（与是否待临床审校彻底解耦）。
-function isPerfectionismCard(cardOrId) {
-  if (!cardOrId) return false;
-  if (typeof cardOrId === "string") {
-    const id = cardOrId.trim();
-    return Boolean(id) && id.startsWith("pp_");
-  }
-  if (typeof cardOrId === "object") {
-    const id = String(cardOrId.id || "").trim();
-    const type = String(cardOrId.type || "").trim();
-    return (Boolean(id) && id.startsWith("pp_")) || type === "parent_perfectionism" || type === "perfectionism";
-  }
+function isPerfectionismCard(c) {
+  if (!c) return false;
+  if (typeof c === "string") { const id = c.trim(); return Boolean(id) && id.startsWith("pp_"); }
+  if (typeof c === "object") { const id = String(c.id || "").trim(), t = String(c.type || "").trim(); return (Boolean(id) && id.startsWith("pp_")) || t === "parent_perfectionism" || t === "perfectionism"; }
   return false;
 }
-
-// 临床待审状态判断：仅依据对象真实发布状态字段判断，不再硬编码已正式开放的 pp_* 卡。
-function isPendingClinicalCard(card) {
-  if (!card || typeof card !== "object") return false;
-  return (
-    card.review_status === "pending_clinical_review"
-    || card.reviewStatus === "pending_clinical_review"
-    || card.enabled_for_production === false
-    || card.enabledForProduction === false
-  );
+function isPendingClinicalCard(c) {
+  return Boolean(c && typeof c === "object" && (c.review_status === "pending_clinical_review" || c.reviewStatus === "pending_clinical_review" || c.enabled_for_production === false || c.enabledForProduction === false));
 }
-
-// 高投入养育群体全年龄段学段切换（覆盖 0–18 岁全年龄段，不限制孩子年龄）
 const CHILD_STAGE_OPTIONS = [
   { id: "all", shortLabel: "通用", label: "通用养育", ageRange: "全年龄段" },
   { id: "preschool", shortLabel: "学龄前", label: "学龄前 0–6 岁", ageRange: "0–6 岁" },
   { id: "primary", shortLabel: "小学", label: "小学阶段", ageRange: "小学" },
   { id: "teen", shortLabel: "初高中", label: "初高中青春期", ageRange: "初高中" },
 ];
-
 const toExps = (rows) => rows.map(([id, label, worry]) => ({ id, label, worry }));
+const mkStage = (opt, audienceNote, triggerScene, refereeThought, gentleReframe, friendComfort, selfCheckFocusNote, micro, safe) => ({
+  ...opt, audienceNote, triggerScene, refereeThought, gentleReframe, friendComfort, selfCheckFocusNote,
+  microExperiments: toExps(micro), safeExperiments: toExps(safe),
+});
 const CHILD_STAGE_PROFILES = {
-  all: {
-    id: "all", shortLabel: "通用", label: "通用养育", ageRange: "全年龄段",
-    audienceNote: "面向高教育投入、高责任感家长：想把孩子照顾好是珍贵的用心，不必把“是不是好父母”押在每一次情绪波动或小岔子上。",
-    triggerScene: "孩子突然哭闹、拖延或出现状态起伏时，心里转眼冒出“都是我没带好”，紧接着把所有小事都算成自己的失职。",
-    refereeThought: "刚才又没稳住语气，我怎么连这点小事都处理不好，真不是个合格的父母。",
-    gentleReframe: "刚才那一刻我确实累了、绷紧了，这只说明我此刻需要缓一口气，不抹掉我这一整天的用心照顾。",
-    friendComfort: "你今天已经连轴转了一整天，刚才急了一下很正常，缓过来再跟孩子补一句也完全来得及。",
-    selfCheckFocusNote: "覆盖全年龄段养育日常：不需要一次全改，先圈出最近最让你心里一紧的 1–2 个瞬间。",
-    microExperiments: toExps([
-      ["all_stain", "衣服上留一点小污渍，今晚不反复擦", "担心：会被觉得邋遢、没把家里打理周全。"],
-      ["all_dish", "今晚晚饭少做一个菜，给自己省二十分钟", "担心：家人会觉得我今天敷衍、没照顾周到。"],
-      ["all_repair", "跟孩子说一句“刚才我有点急了，现在慢慢来”", "担心：承认自己急了会让孩子觉得我没威信。"],
-    ]),
-    safeExperiments: toExps([
-      ["all_wechat", "给朋友的日常问候只检查一遍就发，不反复重读", "担心：漏了一个字，别人觉得我粗心不靠谱。"],
-      ["all_livingroom", "沙发靠垫不必摆齐，今晚保留随手放的样子", "担心：看着乱，像把整个生活都搞砸了。"],
-      ["all_meal", "今晚照常准备饭菜，只省去装饰摆盘", "担心：家人觉得我今天不够用心。"],
-      ["all_repair", "跟孩子温和说一句“刚才我急了，我们重来一次”", "担心：主动放软语气会让孩子不再听我的。"],
-      ["all_note", "自己的日常便笺有一处涂改，不重新誊写", "担心：便笺不整齐，显得自己做事不认真。"],
-      ["all_photo", "给自己留一张日常照片，不反复挑选角度", "担心：照片不够好看，这个瞬间就没记好。"],
-    ]),
-  },
-  preschool: {
-    id: "preschool", shortLabel: "学龄前", label: "学龄前 0–6 岁", ageRange: "0–6 岁",
-    audienceNote: "学龄前重在安全感与生活节律，绘本共读、精细作息与同龄对比，最容易让高投入家长连喘口气都觉得内疚。",
-    triggerScene: "绘本共读时孩子坐不住、辅食没按食谱吃、或入睡比计划表晚了半小时，想到别人家孩子习惯规律，心里转眼涌起“是不是耽误了启蒙黄金期”。",
-    refereeThought: "绘本没读完、睡觉又晚了半小时，别家娃生活习惯都养得那么好，我是不是把黄金期耽误了？",
-    gentleReframe: "0–6 岁孩子的节律本就是波浪式成长，少读两页绘本或晚睡二十分钟，不会抹掉他每天感受到的安稳陪伴。",
-    friendComfort: "带着这么小的孩子整天都在消耗体力，今天能把吃喝拉撒安稳接住，你已经做得足够用心了。",
-    selfCheckFocusNote: "学龄前常见消耗点：精细作息表破例、绘本/习惯养成对比焦虑，以及公共场合孩子哭闹带来的他人目光。",
-    microExperiments: toExps([
-      ["pre_toy", "睡前玩具只一起收进大筐，不按颜色大小分类", "担心：不按规矩归类，孩子以后会养成邋遢习惯。"],
-      ["pre_book", "今晚绘本只读孩子翻到的两页，不强求读完整本", "担心：没从头读完，今天的亲子阅读启蒙就白费了。"],
-      ["pre_outfit", "明天出门让孩子穿自己挑的混搭衣服，不反复劝换", "担心：出门遇到熟人，别人觉得我连穿衣都没打理好。"],
-    ]),
-    safeExperiments: toExps([
-      ["pre_toy", "玩具收到筐里即可，不再按颜色排列", "担心：玩具没有分类，说明我没把生活秩序带好。"],
-      ["pre_book", "绘本共读跳过孩子没兴趣的几页，顺着聊五分钟就收尾", "担心：没有按计划读满二十分钟，耽误了语言发展。"],
-      ["pre_meal", "照常准备孩子的饭菜，只不做卡通造型摆盘", "担心：没做精致造型，显得我不够用心。"],
-      ["pre_handoff", "一起讲故事时，让伴侣用自己的声音演一个角色", "担心：讲法和我不同，故事就不够生动。"],
-      ["pre_drawing", "亲子涂鸦画出线时，不擦掉重画", "担心：画面不整齐，今天的活动就没做好。"],
-      ["pre_singing", "一起唱熟悉的儿歌时，唱错一句也继续唱", "担心：唱得不准确，孩子会觉得我做得不好。"],
-    ]),
-  },
-  primary: {
-    id: "primary", shortLabel: "小学", label: "小学阶段", ageRange: "小学",
-    audienceNote: "小学阶段作业订正、书写工整和时间管理天天摆在眼前，高责任感家长最容易把“每道题都改对”扛成自己的考卷。",
-    triggerScene: "晚饭后陪写算术题，本子摊开半天只写了三行、讲过几遍的错题又写歪，手忍不住伸过去替他擦掉重写，语气越催越紧。",
-    refereeThought: "这么简单的题讲了三遍还错、字也写不工整，我要是不盯紧，以后学习习惯彻底垮了怎么办？",
-    gentleReframe: "作业是孩子练手和试错的过程，而不是我的家长考核表。今晚先守住关系不僵，比把每个字擦到完美更重要。",
-    friendComfort: "下班回家还要接着盯作业，谁到晚上九点都会心焦。刚才忍不住拔高声音，是因为你太累也太怕他掉队了。",
-    selfCheckFocusNote: "小学阶段常见消耗点：作业订正拉锯、忍不住伸手替孩子纠偏，以及对作息时间表的满分执念。",
-    microExperiments: toExps([
-      ["pri_handwriting", "普通家庭作业容许两个字不够工整，不擦掉让孩子重写", "担心：今天放过两个丑字，以后书写习惯就彻底散了。"],
-      ["pri_pause", "看到作业涂改或走神时，先退后半步默数五秒再开口", "担心：不当下提醒纠正，今晚作业要磨蹭到十一点。"],
-      ["pri_bag", "只提醒一次核对非必需文具，允许孩子自己整理书包顺序", "担心：我不亲自二次清点，明天漏带东西老师会怪家长。"],
-    ]),
-    safeExperiments: toExps([
-      ["pri_handwriting", "日常练习本里留下两处不够工整的字，不要求擦掉重写", "担心：老师看到字迹不够漂亮，觉得家长在家没管严。"],
-      ["pri_group", "在家长群分享一句日常趣事，只看一遍就发", "担心：措辞不够漂亮，显得自己不够仔细。"],
-      ["pri_plan", "自己的晚间随手清单写好即可，不反复美化排版", "担心：清单不够整齐，就像自己没有安排好生活。"],
-      ["pri_repair", "作业拉扯后跟孩子说一句“刚才我催太急了，歇两分钟再看这一道”", "担心：主动放软语气会让孩子更不把时间当回事。"],
-      ["pri_bookmark", "和孩子做一张自用书签，边缘略歪也保留下来", "担心：书签不够精致，这次手工就白做了。"],
-      ["pri_bookshelf", "休闲读物放回书架即可，不再按高矮重排", "担心：书架不够齐整，显得家里没有秩序。"],
-    ]),
-  },
-  teen: {
-    id: "teen", shortLabel: "初高中", label: "初高中青春期", ageRange: "初高中",
-    audienceNote: "青春期孩子追求自主节奏，电子产品拉锯与升学压力叠加，高投入家长常在“想托底”与“怕说错话”之间反复内耗。",
-    triggerScene: "孩子回房间关上门、周末多刷了一会儿手机或一次月考成绩波动，心里转眼涌起升学焦虑，想敲门讲道理又怕一句话闹僵。",
-    refereeThought: "都快中高考了他还这么不紧不慢，我现在管不住他、沟通也总谈崩，以后考不好全怪我没引导好。",
-    gentleReframe: "青春期的自主节奏本就会有摇摆，一次测验或一个周末的松懈定不了人生；留住能对话的门缝，比今晚当下说服他更有力量。",
-    friendComfort: "面对半大不小的孩子，既担心他未来又怕说重了伤感情，你夹在中间真的扛了太多无声的压力。",
-    selfCheckFocusNote: "初高中常见消耗点：把自我价值押在成绩起伏上、硬忍委屈后情绪爆发，以及对自主节奏与电子产品的不安。",
-    microExperiments: toExps([
-      ["teen_room", "孩子书桌略乱时，今晚不推门顺手替他整理桌面", "担心：不帮他收好桌面，他学习效率低、越来越散漫。"],
-      ["teen_listen", "聊天遇到不认同的小观点，先听完不急着给出“正确建议”", "担心：不急着点破问题，他会以为我默认了错误想法。"],
-      ["teen_dinner", "今晚餐桌上不主动提成绩或排名，只聊一件生活日常", "担心：不趁吃饭提醒紧迫感，他会彻底松懈下来。"],
-    ]),
-    safeExperiments: toExps([
-      ["teen_desk", "孩子书桌上的装饰按他喜欢的方式放，不替他对齐", "担心：摆放不整齐，就显得生活没有秩序。"],
-      ["teen_one_sentence", "给孩子分享一句轻松的日常见闻，不反复润色措辞", "担心：表达不够好，聊天就会冷场。"],
-      ["teen_chat", "刻意留出一顿不谈学习进度的晚饭，只聊彼此轻松的见闻", "担心：不抓住机会督促，进度一落千丈来不及补。"],
-      ["teen_repair", "发消息或当面补一句“刚才我焦虑成绩话重了，其实是担心你太累”", "担心：向青春期孩子解释自己的焦虑，以后更没法立规矩。"],
-      ["teen_doodle", "自己随手画的小涂鸦有一笔画歪，不重新画", "担心：画得不够好，就没有留下来的价值。"],
-      ["teen_album", "家庭相册留一张表情自然的照片，不要求重拍", "担心：照片没有人人都好看，回忆就记录得不够好。"],
-    ]),
-  },
+  all: mkStage(CHILD_STAGE_OPTIONS[0],
+    "面向高教育投入、高责任感家长：想把孩子照顾好是珍贵的用心，不必把“是不是好父母”押在每一次情绪波动或小岔子上。",
+    "孩子突然哭闹、拖延或出现状态起伏时，心里转眼冒出“都是我没带好”，紧接着把所有小事都算成自己的失职。",
+    "刚才又没稳住语气，我怎么连这点小事都处理不好，真不是个合格的父母。",
+    "刚才那一刻我确实累了、绷紧了，这只说明我此刻需要缓一口气，不抹掉我这一整天的用心照顾。",
+    "你今天已经连轴转了一整天，刚才急了一下很正常，缓过来再跟孩子补一句也完全来得及。",
+    "覆盖全年龄段养育日常：不需要一次全改，先圈出最近最让你心里一紧的 1–2 个瞬间。",
+    [["all_stain","衣服上留一点小污渍，今晚不反复擦","担心：会被觉得邋遢、没把家里打理周全。"],["all_dish","今晚晚饭少做一个菜，给自己省二十分钟","担心：家人会觉得我今天敷衍、没照顾周到。"],["all_repair","跟孩子说一句“刚才我有点急了，现在慢慢来”","担心：承认自己急了会让孩子觉得我没威信。"]],
+    [["all_wechat","给朋友的日常问候只检查一遍就发，不反复重读","担心：漏了一个字，别人觉得我粗心不靠谱。"],["all_livingroom","沙发靠垫不必摆齐，今晚保留随手放的样子","担心：看着乱，像把整个生活都搞砸了。"],["all_meal","今晚照常准备饭菜，只省去装饰摆盘","担心：家人觉得我今天不够用心。"],["all_repair","跟孩子温和说一句“刚才我急了，我们重来一次”","担心：主动放软语气会让孩子不再听我的。"],["all_note","自己的日常便笺有一处涂改，不重新誊写","担心：便笺不整齐，显得自己做事不认真。"],["all_photo","给自己留一张日常照片，不反复挑选角度","担心：照片不够好看，这个瞬间就没记好。"]]
+  ),
+  preschool: mkStage(CHILD_STAGE_OPTIONS[1],
+    "学龄前重在安全感与生活节律，绘本共读、精细作息与同龄对比，最容易让高投入家长连喘口气都觉得内疚。",
+    "绘本共读时孩子坐不住、辅食没按食谱吃、或入睡比计划表晚了半小时，想到别人家孩子习惯规律，心里转眼涌起“是不是耽误了启蒙黄金期”。",
+    "绘本没读完、睡觉又晚了半小时，别家娃生活习惯都养得那么好，我是不是把黄金期耽误了？",
+    "0–6 岁孩子的节律本就是波浪式成长，少读两页绘本或晚睡二十分钟，不会抹掉他每天感受到的安稳陪伴。",
+    "带着这么小的孩子整天都在消耗体力，今天能把吃喝拉撒安稳接住，你已经做得足够用心了。",
+    "学龄前常见消耗点：精细作息表破例、绘本/习惯养成对比焦虑，以及公共场合孩子哭闹带来的他人目光。",
+    [["pre_toy","睡前玩具只一起收进大筐，不按颜色大小分类","担心：不按规矩归类，孩子以后会养成邋遢习惯。"],["pre_book","今晚绘本只读孩子翻到的两页，不强求读完整本","担心：没从头读完，今天的亲子阅读启蒙就白费了。"],["pre_outfit","明天出门让孩子穿自己挑的混搭衣服，不反复劝换","担心：出门遇到熟人，别人觉得我连穿衣都没打理好。"]],
+    [["pre_toy","玩具收到筐里即可，不再按颜色排列","担心：玩具没有分类，说明我没把生活秩序带好。"],["pre_book","绘本共读跳过孩子没兴趣的几页，顺着聊五分钟就收尾","担心：没有按计划读满二十分钟，耽误了语言发展。"],["pre_meal","照常准备孩子的饭菜，只不做卡通造型摆盘","担心：没做精致造型，显得我不够用心。"],["pre_handoff","一起讲故事时，让伴侣用自己的声音演一个角色","担心：讲法和我不同，故事就不够生动。"],["pre_drawing","亲子涂鸦画出线时，不擦掉重画","担心：画面不整齐，今天的活动就没做好。"],["pre_singing","一起唱熟悉的儿歌时，唱错一句也继续唱","担心：唱得不准确，孩子会觉得我做得不好。"]]
+  ),
+  primary: mkStage(CHILD_STAGE_OPTIONS[2],
+    "小学阶段作业订正、书写工整和时间管理天天摆在眼前，高责任感家长最容易把“每道题都改对”扛成自己的考卷。",
+    "晚饭后陪写算术题，本子摊开半天只写了三行、讲过几遍的错题又写歪，手忍不住伸过去替他擦掉重写，语气越催越紧。",
+    "这么简单的题讲了三遍还错、字也写不工整，我要是不盯紧，以后学习习惯彻底垮了怎么办？",
+    "作业是孩子练手和试错的过程，而不是我的家长考核表。今晚先守住关系不僵，比把每个字擦到完美更重要。",
+    "下班回家还要接着盯作业，谁到晚上九点都会心焦。刚才忍不住拔高声音，是因为你太累也太怕他掉队了。",
+    "小学阶段常见消耗点：作业订正拉锯、忍不住伸手替孩子纠偏，以及对作息时间表的满分执念。",
+    [["pri_handwriting","普通家庭作业容许两个字不够工整，不擦掉让孩子重写","担心：今天放过两个丑字，以后书写习惯就彻底散了。"],["pri_pause","看到作业涂改或走神时，先退后半步默数五秒再开口","担心：不当下提醒纠正，今晚作业要磨蹭到十一点。"],["pri_bag","只提醒一次核对非必需文具，允许孩子自己整理书包顺序","担心：我不亲自二次清点，明天漏带东西老师会怪家长。"]],
+    [["pri_handwriting","日常练习本里留下两处不够工整的字，不要求擦掉重写","担心：老师看到字迹不够漂亮，觉得家长在家没管严。"],["pri_group","在家长群分享一句日常趣事，只看一遍就发","担心：措辞不够漂亮，显得自己不够仔细。"],["pri_plan","自己的晚间随手清单写好即可，不反复美化排版","担心：清单不够整齐，就像自己没有安排好生活。"],["pri_repair","作业拉扯后跟孩子说一句“刚才我催太急了，歇两分钟再看这一道”","担心：主动放软语气会让孩子更不把时间当回事。"],["pri_bookmark","和孩子做一张自用书签，边缘略歪也保留下来","担心：书签不够精致，这次手工就白做了。"],["pri_bookshelf","休闲读物放回书架即可，不再按高矮重排","担心：书架不够齐整，显得家里没有秩序。"]]
+  ),
+  teen: mkStage(CHILD_STAGE_OPTIONS[3],
+    "青春期孩子追求自主节奏，电子产品拉锯与升学压力叠加，高投入家长常在“想托底”与“怕说错话”之间反复内耗。",
+    "孩子回房间关上门、周末多刷了一会儿手机或一次月考成绩波动，心里转眼涌起升学焦虑，想敲门讲道理又怕一句话闹僵。",
+    "都快中高考了他还这么不紧不慢，我现在管不住他、沟通也总谈崩，以后考不好全怪我没引导好。",
+    "青春期的自主节奏本就会有摇摆，一次测验或一个周末的松懈定不了人生；留住能对话的门缝，比今晚当下说服他更有力量。",
+    "面对半大不小的孩子，既担心他未来又怕说重了伤感情，你夹在中间真的扛了太多无声的压力。",
+    "初高中常见消耗点：把自我价值押在成绩起伏上、硬忍委屈后情绪爆发，以及对自主节奏与电子产品的不安。",
+    [["teen_room","孩子书桌略乱时，今晚不推门顺手替他整理桌面","担心：不帮他收好桌面，他学习效率低、越来越散漫。"],["teen_listen","聊天遇到不认同的小观点，先听完不急着给出“正确建议”","担心：不急着点破问题，他会以为我默认了错误想法。"],["teen_dinner","今晚餐桌上不主动提成绩或排名，只聊一件生活日常","担心：不趁吃饭提醒紧迫感，他会彻底松懈下来。"]],
+    [["teen_desk","孩子书桌上的装饰按他喜欢的方式放，不替他对齐","担心：摆放不整齐，就显得生活没有秩序。"],["teen_one_sentence","给孩子分享一句轻松的日常见闻，不反复润色措辞","担心：表达不够好，聊天就会冷场。"],["teen_chat","刻意留出一顿不谈学习进度的晚饭，只聊彼此轻松的见闻","担心：不抓住机会督促，进度一落千丈来不及补。"],["teen_repair","发消息或当面补一句“刚才我焦虑成绩话重了，其实是担心你太累”","担心：向青春期孩子解释自己的焦虑，以后更没法立规矩。"],["teen_doodle","自己随手画的小涂鸦有一笔画歪，不重新画","担心：画得不够好，就没有留下来的价值。"],["teen_album","家庭相册留一张表情自然的照片，不要求重拍","担心：照片没有人人都好看，回忆就记录得不够好。"]]
+  ),
 };
-
-function getChildStageProfile(stageId) {
-  const key = String(stageId || "").trim().toLowerCase();
-  return CHILD_STAGE_PROFILES[key] || CHILD_STAGE_PROFILES.all;
-}
-
-function loadChildStage() {
-  const saved = readStorage(STORAGE_KEYS.childStage, "all");
-  return CHILD_STAGE_PROFILES[saved] ? saved : "all";
-}
-
-function saveChildStage(stageId) {
-  const profile = getChildStageProfile(stageId);
-  writeStorage(STORAGE_KEYS.childStage, profile.id);
-  return profile;
-}
-
+const getChildStageProfile = (stageId) => CHILD_STAGE_PROFILES[String(stageId || "").trim().toLowerCase()] || CHILD_STAGE_PROFILES.all;
+const loadChildStage = () => { const s = readScopedStorage(STORAGE_KEYS.childStage, "all"); return CHILD_STAGE_PROFILES[s] ? s : "all"; };
+const saveChildStage = (stageId) => { const p = getChildStageProfile(stageId); writeScopedStorage(STORAGE_KEYS.childStage, p.id); return p; };
 const FEATURED_CARDS_FALLBACK = [
   { id: "K-53", title: "总觉得自己不够好，算完美主义吗？", subtitle: "正常吗" },
   { id: "K-54", title: "为什么越逼自己完美，越容易发火？", subtitle: "为什么会这样" },
   { id: "K-55", title: "误解：松动完美就是放任不管", subtitle: "常见误解" },
 ];
-
-const MICRO_EXPERIMENT_OPTIONS = [
-  { id: "stain", label: "衣服上留一点小污渍，不反复擦", worry: "担心：会被说邋遢。" },
-  { id: "dish", label: "晚饭少做一个菜", worry: "担心：家人会觉得我没照顾好。" },
-  { id: "repair", label: "跟孩子说一句“刚才我急了”", worry: "担心：孩子会觉得我没威信。" },
-];
-
+const MICRO_EXPERIMENT_OPTIONS = toExps([["stain","衣服上留一点小污渍，不反复擦","担心：会被说邋遢。"],["dish","晚饭少做一个菜","担心：家人会觉得我没照顾好。"],["repair","跟孩子说一句“刚才我急了”","担心：孩子会觉得我没威信。"]]);
 const CUSTOM_SAFE_EXPERIMENT_ID = "custom_safe_exp";
-
-const SAFE_EXPERIMENT_OPTIONS = [
-  { id: "wechat", label: "给朋友的日常问候只检查一遍就发", worry: "担心漏字，对方觉得我不靠谱。" },
-  { id: "livingroom", label: "沙发靠垫随手放好，不必摆齐", worry: "担心看着乱，像把生活搞砸了。" },
-  { id: "meal", label: "晚饭照常准备，只省去装饰摆盘", worry: "担心家人觉得我今天敷衍。" },
-  { id: "stain", label: "自己的干净衣服有一点褶皱，不反复熨平", worry: "担心别人觉得我邋遢。" },
-  { id: "repair", label: "跟孩子说一句“刚才我急了”", worry: "担心孩子觉得我没威信。" },
-  { id: "note", label: "自己的日常便笺有一处涂改，不重新誊写", worry: "担心便笺不整齐，显得自己不认真。" },
-];
-
-const PIE_PRESET_ROLES = [
-  "职场与专业",
-  "朋友与人际",
-  "身体与休息",
-  "独处喘息",
-  "个人兴趣",
-];
-
-const PIE_SLICE_COLORS = [
-  "#23666E",
-  "#4C8B8F",
-  "#7AA9A3",
-  "#B59F7E",
-  "#C98A5B",
-  "#6D8394",
-];
-
+const SAFE_EXPERIMENT_OPTIONS = toExps([
+  ["wechat","给朋友的日常问候只检查一遍就发","担心漏字，对方觉得我不靠谱。"],["livingroom","沙发靠垫随手放好，不必摆齐","担心看着乱，像把生活搞砸了。"],
+  ["meal","晚饭照常准备，只省去装饰摆盘","担心家人觉得我今天敷衍。"],["stain","自己的干净衣服有一点褶皱，不反复熨平","担心别人觉得我邋遢。"],
+  ["repair","跟孩子说一句“刚才我急了”","担心孩子觉得我没威信。"],["note","自己的日常便笺有一处涂改，不重新誊写","担心便笺不整齐，显得自己不认真。"],
+]);
+const PIE_PRESET_ROLES = ["职场与专业", "朋友与人际", "身体与休息", "独处喘息", "个人兴趣"];
+const PIE_SLICE_COLORS = ["#23666E", "#4C8B8F", "#7AA9A3", "#B59F7E", "#C98A5B", "#6D8394"];
 const PIE_INITIAL_NOW = [
   { id: "mother", label: "养育与陪伴", weight: 65, pct: 65, color: PIE_SLICE_COLORS[0] },
   { id: "work", label: "工作与事务", weight: 20, pct: 20, color: PIE_SLICE_COLORS[1] },
   { id: "rest", label: "身体与休息", weight: 15, pct: 15, color: PIE_SLICE_COLORS[3] },
 ];
-
-// 保留导出以兼容旧引用；页面中“想松动一点”默认从用户当前的“现在的分配”克隆起调，不硬套标准比例。
-const PIE_INITIAL_EASE = PIE_INITIAL_NOW.map((item) => ({ ...item }));
-
-const BODY_TENSION_OPTIONS = [
-  "胸口发紧",
-  "喉咙发堵",
-  "胃部发沉",
-  "肩颈僵硬",
-  "太阳穴发胀",
-  "手心出汗",
-];
-
-const GROUNDING_STEPS = [
-  "先把双脚平放踩稳地面，感受鞋底或地面托住你。",
-  "轻轻垂下肩膀、松开咬紧的牙关，不用急着想接下来怎么说。",
-  "看看眼前三件颜色柔和的东西，再慢慢吐出一口长气。",
-];
+const PIE_INITIAL_EASE = PIE_INITIAL_NOW.map((i) => ({ ...i }));
+const BODY_TENSION_OPTIONS = ["胸口发紧", "喉咙发堵", "胃部发沉", "肩颈僵硬", "太阳穴发胀", "手心出汗"];
+const GROUNDING_STEPS = ["先把双脚平放踩稳地面，感受鞋底或地面托住你。", "轻轻垂下肩膀、松开咬紧的牙关，不用急着想接下来怎么说。", "看看眼前三件颜色柔和的东西，再慢慢吐出一口长气。"];
 
 const mkGuide = (explainerId, courseId, title, duration, stepsList, vague, concrete, prompt, dismissLabel) => ({
   explainerId, courseId, sectionId: explainerId,
@@ -423,104 +242,53 @@ function loadLatestThought() { const s = readScopedStorage(STORAGE_KEYS.latestTh
 function saveLatestThought(text) { const c = String(text || "").trim(); if (c) writeScopedStorage(STORAGE_KEYS.latestThought, c); }
 function loadPracticeLogs() { const s = readScopedStorage(STORAGE_KEYS.practiceLogs, null); return Array.isArray(s) && s.length ? s : DEFAULT_PRACTICE_ENTRIES; }
 
-function clampExpScore(v, fb = 0) {
-  if (v === undefined || v === null || v === "") return fb;
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : fb;
-}
-
+const clampExpScore = (v, fb = 0) => (v === undefined || v === null || v === "" ? fb : (Number.isFinite(Number(v)) ? Math.max(0, Math.min(10, Math.round(Number(v)))) : fb));
 function syncExperimentFields(e = {}) {
-  const expectedSeverity = clampExpScore(e.expectedSeverity !== undefined ? e.expectedSeverity : e.worryScore, 7);
-  const expectedDistress = clampExpScore(e.expectedDistress, expectedSeverity);
-  const afterRecorded = Boolean(e.afterRecorded !== undefined ? e.afterRecorded : e.afterWorrySet);
-  const actualSeverity = afterRecorded ? clampExpScore(e.actualSeverity !== undefined ? e.actualSeverity : e.afterWorryScore, 0) : 0;
-  const actualDistress = afterRecorded ? clampExpScore(e.actualDistress, actualSeverity) : 0;
-  return { expectedSeverity, expectedDistress, actualSeverity, actualDistress, afterRecorded, worryScore: expectedSeverity, afterWorrySet: afterRecorded, afterWorryScore: actualSeverity };
+  const es = clampExpScore(e.expectedSeverity !== undefined ? e.expectedSeverity : e.worryScore, 7);
+  const ed = clampExpScore(e.expectedDistress, es), ar = Boolean(e.afterRecorded !== undefined ? e.afterRecorded : e.afterWorrySet);
+  const as = ar ? clampExpScore(e.actualSeverity !== undefined ? e.actualSeverity : e.afterWorryScore, 0) : 0;
+  return { expectedSeverity: es, expectedDistress: ed, actualSeverity: as, actualDistress: ar ? clampExpScore(e.actualDistress, as) : 0, afterRecorded: ar, worryScore: es, afterWorrySet: ar, afterWorryScore: as };
 }
-
-function filterExperimentLogs(logs, limit = 3) {
-  return (Array.isArray(logs) ? logs : []).filter((item) => item && item.kind === "experiment").slice(0, limit);
-}
-
-function formatExperimentLogBody(entry) {
-  const s = syncExperimentFields(entry);
+const filterExperimentLogs = (logs, limit = 3) => (Array.isArray(logs) ? logs : []).filter((i) => i && i.kind === "experiment").slice(0, limit);
+function formatExperimentLogBody(e) {
+  const s = syncExperimentFields(e);
   return s.afterRecorded
-    ? `后果 ${s.expectedSeverity} → 实际 ${s.actualSeverity} / 难受 ${s.expectedDistress} → 实际 ${s.actualDistress}：${entry.worryText || "未填"} / ${entry.actualText || "待补充"}`
-    : `后果 ${s.expectedSeverity} / 难受 ${s.expectedDistress} → 实际待补：${entry.worryText || "未填"} / ${entry.actualText || "待补充"}`;
+    ? `后果 ${s.expectedSeverity} → 实际 ${s.actualSeverity} / 难受 ${s.expectedDistress} → 实际 ${s.actualDistress}：${e.worryText || "未填"} / ${e.actualText || "待补充"}`
+    : `后果 ${s.expectedSeverity} / 难受 ${s.expectedDistress} → 实际待补：${e.worryText || "未填"} / ${e.actualText || "待补充"}`;
 }
-
 function updateExperimentLogActual(logs, id, changes) {
-  return (Array.isArray(logs) ? logs : []).map((item) => {
-    if (!item || item.kind !== "experiment" || item.id !== id) return item;
+  return (Array.isArray(logs) ? logs : []).map((it) => {
+    if (!it || it.kind !== "experiment" || it.id !== id) return it;
     const p = { ...(changes || {}) };
     if (p.worryScore !== undefined && p.expectedSeverity === undefined) p.expectedSeverity = p.worryScore;
     if (p.afterWorrySet !== undefined && p.afterRecorded === undefined) p.afterRecorded = Boolean(p.afterWorrySet);
     if (p.afterWorryScore !== undefined && p.actualSeverity === undefined) p.actualSeverity = p.afterWorryScore;
-    const merged = { ...item, ...p, id: item.id, dateLabel: item.dateLabel, kind: "experiment" };
-    const record = { ...merged, ...syncExperimentFields(merged) };
-    record.body = formatExperimentLogBody(record);
-    return record;
+    const m = { ...it, ...p, id: it.id, dateLabel: it.dateLabel, kind: "experiment" }, rec = { ...m, ...syncExperimentFields(m) };
+    rec.body = formatExperimentLogBody(rec); return rec;
   });
 }
-
 function saveExperimentLogActual(id, changes) {
-  const existing = readScopedStorage(STORAGE_KEYS.practiceLogs, []);
-  const list = updateExperimentLogActual(existing, id, changes);
-  const record = list.find((item) => item && item.kind === "experiment" && item.id === id);
-  if (!record) return null;
-  writeScopedStorage(STORAGE_KEYS.practiceLogs, list);
-  return record;
+  const list = updateExperimentLogActual(readScopedStorage(STORAGE_KEYS.practiceLogs, []), id, changes);
+  const rec = list.find((i) => i && i.kind === "experiment" && i.id === id);
+  if (!rec) return null;
+  writeScopedStorage(STORAGE_KEYS.practiceLogs, list); return rec;
 }
 
 function appendPracticeLog(entry) {
-  const existing = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
-  const list = Array.isArray(existing) ? existing.slice(0, 19) : DEFAULT_PRACTICE_ENTRIES.slice();
-  const record = {
-    id: `pp-log-${Date.now()}`,
-    dateLabel: formatMonthDay(new Date()),
-    title: entry.title || "试了一个小的“不完美”",
-    body: entry.body || "已经记下这一次尝试，晚些时候再看看实际发生了什么。",
-    thought: entry.thought || "",
-    volumeFrom: entry.volumeFrom,
-    volumeTo: entry.volumeTo,
-  };
+  const existing = readScopedStorage(STORAGE_KEYS.practiceLogs, null), list = Array.isArray(existing) ? existing.slice(0, 19) : DEFAULT_PRACTICE_ENTRIES.slice();
+  const record = { id: `pp-log-${Date.now()}`, dateLabel: formatMonthDay(new Date()), title: entry.title || "试了一个小的“不完美”", body: entry.body || "已经记下这一次尝试，晚些时候再看看实际发生了什么。", thought: entry.thought || "", volumeFrom: entry.volumeFrom, volumeTo: entry.volumeTo };
   if (entry.kind === "experiment") {
-    const scores = syncExperimentFields(entry);
-    Object.assign(record, {
-      kind: "experiment",
-      experimentId: entry.experimentId,
-      childStage: entry.childStage,
-      isCustomExperiment: Boolean(entry.isCustomExperiment),
-      ...scores,
-      worryText: entry.worryText || "",
-      actualText: entry.actualText || "",
-    });
+    Object.assign(record, { kind: "experiment", experimentId: entry.experimentId, childStage: entry.childStage, isCustomExperiment: Boolean(entry.isCustomExperiment), ...syncExperimentFields(entry), worryText: entry.worryText || "", actualText: entry.actualText || "" });
     record.body = formatExperimentLogBody(record);
-  } else if (entry.kind) {
-    record.kind = entry.kind;
-  }
-  const baseId = record.id;
-  let suffix = 1;
-  while (list.some((item) => item && item.id === record.id)) {
-    record.id = `${baseId}-${suffix++}`;
-  }
-  list.unshift(record);
-  writeScopedStorage(STORAGE_KEYS.practiceLogs, list);
-  return record;
+  } else if (entry.kind) record.kind = entry.kind;
+  const baseId = record.id; let suffix = 1;
+  while (list.some((i) => i && i.id === record.id)) record.id = `${baseId}-${suffix++}`;
+  list.unshift(record); writeScopedStorage(STORAGE_KEYS.practiceLogs, list); return record;
 }
-
 function resolveRecurringQuote() {
-  const saved = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
-  if (Array.isArray(saved) && saved.length) {
-    const thoughts = saved.map((item) => String(item && item.thought || "").trim()).filter(Boolean);
-    if (thoughts.length) {
-      return {
-        label: `近期记录里记过 ${thoughts.length} 次`,
-        text: thoughts[0],
-      };
-    }
-  }
-  return DEFAULT_RECURRING_QUOTE;
+  const s = readScopedStorage(STORAGE_KEYS.practiceLogs, null);
+  const t = Array.isArray(s) ? s.map((i) => String(i && i.thought || "").trim()).filter(Boolean) : [];
+  return t.length ? { label: `近期记录里记过 ${t.length} 次`, text: t[0] } : DEFAULT_RECURRING_QUOTE;
 }
 
 const clipStr = (v, n) => String(v || "").trim().slice(0, n);
@@ -528,46 +296,29 @@ const clampInt = (v, lo, hi, fb) => Math.max(lo, Math.min(hi, Math.round(Number(
 const strList = (arr, n) => (Array.isArray(arr) ? arr.map((v) => String(v || "").trim()).filter(Boolean).slice(0, n) : []);
 const makeId = (p) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-function makeScopedList(key, norm, cloudPrefix, limit = 20, acceptStr = false) {
+function makeScopedList(key, norm, pfx, limit = 20, acceptStr = false) {
   const load = () => { const s = readScopedStorage(key, []); return Array.isArray(s) ? s.slice(0, limit) : []; };
-  const save = (entry = {}) => {
-    const item = norm(entry, "");
-    if (!item) return load();
-    const next = [item, ...load().filter((r) => r && r.id !== item.id)].slice(0, limit);
-    writeScopedStorage(key, next);
-    return next;
-  };
+  const save = (e = {}) => { const it = norm(e, ""); if (!it) return load(); const n = [it, ...load().filter((r) => r && r.id !== it.id)].slice(0, limit); writeScopedStorage(key, n); return n; };
   const replace = (raw) => {
     const seen = new Set(), items = [];
-    (Array.isArray(raw) ? raw : []).forEach((r, idx) => {
-      const item = ((r && typeof r === "object") || (acceptStr && typeof r === "string")) ? norm(r, `${cloudPrefix}-${idx}`) : null;
-      if (item && !seen.has(item.id)) { seen.add(item.id); items.push(item); }
+    (Array.isArray(raw) ? raw : []).forEach((r, i) => {
+      const it = ((r && typeof r === "object") || (acceptStr && typeof r === "string")) ? norm(r, `${pfx}-${i}`) : null;
+      if (it && !seen.has(it.id)) { seen.add(it.id); items.push(it); }
     });
-    const sliced = items.slice(0, limit);
-    writeScopedStorage(key, sliced);
-    return sliced;
+    const sl = items.slice(0, limit); writeScopedStorage(key, sl); return sl;
   };
   return { load, save, replace };
 }
-
-function loadPieSnapshots() {
-  const saved = readScopedStorage(STORAGE_KEYS.pieSnapshots, []);
-  return Array.isArray(saved) ? saved : [];
+const loadPieSnapshots = () => { const s = readScopedStorage(STORAGE_KEYS.pieSnapshots, []); return Array.isArray(s) ? s : []; };
+function savePieSnapshot(e) {
+  const list = loadPieSnapshots().slice(0, 19), now = formatMonthDay(new Date());
+  list.unshift({ id: `pie-${Date.now()}`, dateLabel: now, savedAt: now, modeLabel: e.modeLabel || "现在的分配", summary: String(e.summary || "").slice(0, 160), note: String(e.note || "").slice(0, 140) });
+  writeScopedStorage(STORAGE_KEYS.pieSnapshots, list); return list;
 }
-function savePieSnapshot(entry) {
-  const list = loadPieSnapshots().slice(0, 19);
-  const nowLabel = formatMonthDay(new Date());
-  list.unshift({ id: `pie-${Date.now()}`, dateLabel: nowLabel, savedAt: nowLabel, modeLabel: entry.modeLabel || "现在的分配", summary: String(entry.summary || "").slice(0, 160), note: String(entry.note || "").slice(0, 140) });
-  writeScopedStorage(STORAGE_KEYS.pieSnapshots, list);
-  return list;
-}
-function replacePieSnapshots(rawList) {
-  const items = (Array.isArray(rawList) ? rawList : [])
-    .filter((i) => i && typeof i === "object" && String(i.summary || "").trim())
-    .slice(0, 20)
+function replacePieSnapshots(raw) {
+  const items = (Array.isArray(raw) ? raw : []).filter((i) => i && typeof i === "object" && String(i.summary || "").trim()).slice(0, 20)
     .map((i, idx) => ({ id: String(i.id || `pie-cloud-${idx}`), dateLabel: String(i.dateLabel || i.savedAt || i.saved_at || "近期"), savedAt: String(i.savedAt || i.saved_at || i.dateLabel || "近期"), modeLabel: String(i.modeLabel || i.mode_label || "现在的分配"), summary: clipStr(i.summary, 160), note: clipStr(i.note, 140) }));
-  writeScopedStorage(STORAGE_KEYS.pieSnapshots, items);
-  return items;
+  writeScopedStorage(STORAGE_KEYS.pieSnapshots, items); return items;
 }
 
 const savedDt = (o, fb) => String(o.savedAt || o.saved_at || (fb ? "近期" : formatMonthDay(new Date())));
@@ -897,97 +648,113 @@ function saveCloudSyncMeta(version, state, dirty) {
 
 async function pullPerfectionismCloudState(api) {
   if (!api || typeof api.getPerfectionismState !== "function") return null;
-  const session = safeCaptureAuthSession();
-  const meta = loadCloudSyncMeta();
-  const remote = await api.getPerfectionismState();
+  const session = safeCaptureAuthSession(), meta = loadCloudSyncMeta(), remote = await api.getPerfectionismState();
   if (!safeIsCurrentAuthSession(session)) return null;
-  const remoteVersion = Math.max(0, Number(remote && remote.version) || 0);
-  const remoteState = (remote && remote.state && typeof remote.state === "object") ? remote.state : {};
+  const rv = Math.max(0, Number(remote && remote.version) || 0), rs = (remote && remote.state && typeof remote.state === "object") ? remote.state : {};
   if (meta.dirty && meta.state) {
-    const merged = mergeCloudAndLocalState(remoteState, meta.state);
-    saveCloudSyncMeta(remoteVersion, merged, true);
+    const merged = mergeCloudAndLocalState(rs, meta.state);
+    saveCloudSyncMeta(rv, merged, true);
     const pushed = await pushPerfectionismCloudState(api, merged).catch(() => null);
-    if (!safeIsCurrentAuthSession(session)) return null;
-    return pushed || { state: merged, version: remoteVersion, synced: false };
+    return safeIsCurrentAuthSession(session) ? (pushed || { state: merged, version: rv, synced: false }) : null;
   }
-  saveCloudSyncMeta(remoteVersion, remoteState, false);
-  return { state: remoteState, version: remoteVersion, synced: true };
+  saveCloudSyncMeta(rv, rs, false);
+  return { state: rs, version: rv, synced: true };
 }
-
 async function pushPerfectionismCloudState(api, nextState, options = {}) {
-  const session = safeCaptureAuthSession();
-  const meta = loadCloudSyncMeta();
-  const overrideKeys = Array.isArray(options && options.overrideKeys) ? options.overrideKeys : [];
+  const session = safeCaptureAuthSession(), meta = loadCloudSyncMeta(), ov = Array.isArray(options && options.overrideKeys) ? options.overrideKeys : [];
+  const changed = () => ({ state: nextState, version: meta.version, synced: false, sessionChanged: true });
   saveCloudSyncMeta(meta.version, nextState, true);
-  if (!api || typeof api.savePerfectionismState !== "function") {
-    return { state: nextState, version: meta.version, synced: false };
-  }
+  if (!api || typeof api.savePerfectionismState !== "function") return { state: nextState, version: meta.version, synced: false };
   try {
     const saved = await api.savePerfectionismState(nextState, meta.version);
-    if (!safeIsCurrentAuthSession(session)) {
-      return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
-    }
-    const nextVersion = Math.max(0, Number(saved && saved.version) || (meta.version + 1));
-    const savedState = (saved && saved.state) || nextState;
-    saveCloudSyncMeta(nextVersion, savedState, false);
-    return { state: savedState, version: nextVersion, synced: true };
+    if (!safeIsCurrentAuthSession(session)) return changed();
+    const nv = Math.max(0, Number(saved && saved.version) || (meta.version + 1)), ss = (saved && saved.state) || nextState;
+    saveCloudSyncMeta(nv, ss, false);
+    return { state: ss, version: nv, synced: true };
   } catch (error) {
-    if (!safeIsCurrentAuthSession(session)) {
-      return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
-    }
-    const isConflict = Boolean(error && (error.code === "version_conflict" || error.status === 409 || error.statusCode === 409));
-    if (!isConflict) {
-      return { state: nextState, version: meta.version, synced: false, error };
-    }
+    if (!safeIsCurrentAuthSession(session)) return changed();
+    if (!(error && (error.code === "version_conflict" || error.status === 409 || error.statusCode === 409))) return { state: nextState, version: meta.version, synced: false, error };
     let latest = error && error.details && error.details.state ? error.details : null;
     if (!latest && typeof api.getPerfectionismState === "function") {
       latest = await api.getPerfectionismState().catch(() => null);
-      if (!safeIsCurrentAuthSession(session)) {
-        return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
-      }
+      if (!safeIsCurrentAuthSession(session)) return changed();
     }
     if (!latest) return { state: nextState, version: meta.version, synced: false, error };
-    const latestVersion = Math.max(0, Number(latest.version) || 0);
-    const merged = mergeCloudAndLocalState(latest.state || {}, nextState, overrideKeys);
+    const lv = Math.max(0, Number(latest.version) || 0), merged = mergeCloudAndLocalState(latest.state || {}, nextState, ov);
     try {
-      const retried = await api.savePerfectionismState(merged, latestVersion);
-      if (!safeIsCurrentAuthSession(session)) {
-        return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
-      }
-      const finalVersion = Math.max(0, Number(retried && retried.version) || (latestVersion + 1));
-      const finalState = (retried && retried.state) || merged;
-      saveCloudSyncMeta(finalVersion, finalState, false);
-      return { state: finalState, version: finalVersion, synced: true, merged: true };
+      const retried = await api.savePerfectionismState(merged, lv);
+      if (!safeIsCurrentAuthSession(session)) return changed();
+      const fv = Math.max(0, Number(retried && retried.version) || (lv + 1)), fs = (retried && retried.state) || merged;
+      saveCloudSyncMeta(fv, fs, false);
+      return { state: fs, version: fv, synced: true, merged: true };
     } catch (retryError) {
-      if (!safeIsCurrentAuthSession(session)) {
-        return { state: nextState, version: meta.version, synced: false, sessionChanged: true };
-      }
-      saveCloudSyncMeta(latestVersion, merged, true);
-      return { state: merged, version: latestVersion, synced: false, error: retryError };
+      if (!safeIsCurrentAuthSession(session)) return changed();
+      saveCloudSyncMeta(lv, merged, true);
+      return { state: merged, version: lv, synced: false, error: retryError };
     }
   }
 }
-
 async function patchPerfectionismCloudFields(api, partialFields = {}, overrideKeys = []) {
-  const meta = loadCloudSyncMeta();
-  const base = meta.state && typeof meta.state === "object"
-    ? meta.state
-    : { value_weights: {}, judge_scales: {}, imperfection_list: [], repair_records: [], self_check_grid: {} };
-  const nextState = {
-    value_weights: base.value_weights || {},
-    judge_scales: base.judge_scales || {},
-    imperfection_list: Array.isArray(base.imperfection_list) ? base.imperfection_list : [],
-    repair_records: Array.isArray(base.repair_records) ? base.repair_records : [],
-    self_check_grid: base.self_check_grid || {},
-    ...base,
-    ...partialFields,
-  };
-  return pushPerfectionismCloudState(api, nextState, { overrideKeys });
+  const b = (loadCloudSyncMeta().state && typeof loadCloudSyncMeta().state === "object") ? loadCloudSyncMeta().state : {};
+  return pushPerfectionismCloudState(api, {
+    value_weights: b.value_weights || {}, judge_scales: b.judge_scales || {},
+    imperfection_list: Array.isArray(b.imperfection_list) ? b.imperfection_list : [],
+    repair_records: Array.isArray(b.repair_records) ? b.repair_records : [],
+    self_check_grid: b.self_check_grid || {}, ...b, ...partialFields,
+  }, { overrideKeys });
+}
+
+const INTERNAL_CODE_RE = /(?:CL|K)-\d+/i;
+const VALID_CLUSTER_RE = /^CL-0[1-7]$/;
+const VALID_TRIAGE_WS = new Set(["rule", "phrases", "bedtime", "repair", "referee", "up", "experiment", "pie", "compare", "handoff", "error_layers"]);
+function normCustomScene(entry, fb) {
+  const o = typeof entry === "string" ? { label: entry } : (entry && typeof entry === "object" ? entry : null);
+  if (!o) return null;
+  const raw = String(o.label !== undefined ? o.label : (o.name || "")).trim().replace(/\s+/g, " ");
+  if (!raw || INTERNAL_CODE_RE.test(raw)) return null;
+  const label = raw.slice(0, 40).trim();
+  if (!label || INTERNAL_CODE_RE.test(label)) return null;
+  const cid = String(o.cluster_id || o.clusterId || "").trim();
+  return { id: String(o.id || fb || makeId("cs")), label, cluster_id: VALID_CLUSTER_RE.test(cid) ? cid : "CL-07" };
+}
+function dedupeCustomScenes(raw, pfx) {
+  const seen = new Set(), out = [];
+  (Array.isArray(raw) ? raw : []).forEach((r, i) => {
+    const it = normCustomScene(r, `${pfx}-${i}`);
+    if (!it) return;
+    const k = it.label.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push(it); }
+  });
+  return out.slice(0, 12);
+}
+const loadCustomScenes = () => dedupeCustomScenes(readScopedStorage(STORAGE_KEYS.customScenes, []), "cs");
+function saveCustomScene(entry) {
+  const it = normCustomScene(entry, "");
+  if (!it) return null;
+  const k = it.label.toLowerCase();
+  const next = [it, ...loadCustomScenes().filter((r) => r.label.toLowerCase() !== k)].slice(0, 12);
+  writeScopedStorage(STORAGE_KEYS.customScenes, next);
+  return next;
+}
+function replaceCustomScenes(raw) {
+  const next = dedupeCustomScenes(raw, "cs-c");
+  writeScopedStorage(STORAGE_KEYS.customScenes, next);
+  return next;
+}
+function resolveTriageWorkshopUrl(rec, stageId) {
+  if (!rec || typeof rec !== "object") return "";
+  const w = String(rec.workshop || "").trim(), sm = String(rec.sub_mode || "").trim();
+  const mapped = w === "prevention" && sm === "comparison" ? "compare"
+    : (w === "prevention" && sm === "handoff" ? "handoff"
+    : (w === "rule" && sm === "error" ? "error_layers" : w));
+  if (!VALID_TRIAGE_WS.has(mapped)) return "";
+  return `/subpackages/workshops/pages/workshop-hub/index?workshop=${encodeURIComponent(mapped)}&stage=${encodeURIComponent(getChildStageProfile(stageId).id)}`;
 }
 
 module.exports = {
   scopedStorageKey, PENDING_CLINICAL_BANNER_TEXT, SELF_CHECK_GRID_META, SELF_CHECK_TILES,
   CHILD_STAGE_OPTIONS, CHILD_STAGE_PROFILES, getChildStageProfile, loadChildStage, saveChildStage,
+  loadCustomScenes, saveCustomScene, replaceCustomScenes, resolveTriageWorkshopUrl,
   getMiniProgramEnvVersion, getPerfectionismTopicReleaseState, canShowPendingClinicalContent,
   isPerfectionismCard, isPendingClinicalCard, FEATURED_CARDS_FALLBACK,
   MICRO_EXPERIMENT_OPTIONS, SAFE_EXPERIMENT_OPTIONS, CUSTOM_SAFE_EXPERIMENT_ID, PIE_PRESET_ROLES, PIE_SLICE_COLORS,

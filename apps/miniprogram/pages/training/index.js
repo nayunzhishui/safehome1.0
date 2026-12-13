@@ -10,261 +10,152 @@ const { getAuthUser, isLoggedIn } = require("../../utils/authGuard");
 const { navMetrics } = require("../../utils/nav-metrics");
 const { getUiThemeClass } = require("../../utils/uiTheme");
 const { groupTrainingLibrary } = require("../../utils/training-library");
-const { getPerfectionismTopicReleaseState } = require("../../utils/perfectionismFlow");
+const { CHILD_STAGE_OPTIONS, getPerfectionismTopicReleaseState, loadChildStage, saveChildStage, resolveTriageWorkshopUrl } = require("../../utils/perfectionismFlow");
 const { FLAGSHIP_SPECIALTY, PROGRAM_LIST_URL } = require("../../utils/specialtyRegistry");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
-
-function readStorage(key, fallback = "") {
-  try {
-    const value = wx.getStorageSync(key);
-    return value === undefined || value === null || value === "" ? fallback : value;
-  } catch (error) {
-    return fallback;
-  }
+function readStorage(key, fb = "") {
+  try { const v = wx.getStorageSync(key); return v === undefined || v === null || v === "" ? fb : v; } catch (e) { return fb; }
 }
-
 function navigateSafe(url) {
   if (!url || typeof wx.navigateTo !== "function") return;
-  wx.navigateTo({
-    url,
-    fail: () => {
-      if (typeof wx.showToast === "function") {
-        wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
-      }
-    },
-  });
+  wx.navigateTo({ url, fail: () => { if (typeof wx.showToast === "function") wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" }); } });
 }
-
 const CLUSTER_KEYWORDS = {
-  "CL-01": ["作业", "考分", "成绩", "错题", "学习", "拖延"],
-  "CL-02": ["早晨", "出门", "迟到", "书包", "起床"],
-  "CL-03": ["睡前", "手机", "屏幕", "熬夜", "电子"],
-  "CL-04": ["顶嘴", "关门", "沟通", "倾听", "情绪", "冲突"],
-  "CL-05": ["班群", "通知", "比较", "面子", "评判", "羞耻"],
-  "CL-06": ["分工", "伴侣", "家务", "两头", "过载", "补能"],
+  "CL-01": ["作业", "考分", "成绩", "错题", "学习", "拖延"], "CL-02": ["早晨", "出门", "迟到", "书包", "起床"],
+  "CL-03": ["睡前", "手机", "屏幕", "熬夜", "电子"], "CL-04": ["顶嘴", "关门", "沟通", "倾听", "情绪", "冲突"],
+  "CL-05": ["班群", "通知", "比较", "面子", "评判", "羞耻"], "CL-06": ["分工", "伴侣", "家务", "两头", "过载", "补能"],
   "CL-07": ["自责", "发火", "内疚", "落地", "呼吸", "关怀"],
 };
-
-function buildClusterTabs() {
-  const clusters = Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : [];
-  return [
-    { id: "all", label: "全部" },
-    ...clusters.map((item) => ({ id: item.cluster_id, label: item.button_label })),
-  ];
+const triageClusters = () => (Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : []);
+function buildClusterTabs(stage = "all") {
+  return [{ id: "all", label: "全部" }, ...triageClusters().map((i) => ({ id: i.cluster_id, label: (i.stage_labels && i.stage_labels[stage]) || i.button_label }))];
 }
-
+function resolveClusterWorkshop(clusterId, stage = "all") {
+  if (!clusterId || clusterId === "all") return null;
+  const found = triageClusters().find((i) => i.cluster_id === clusterId), rec = found && found.recommended_workshop;
+  const url = resolveTriageWorkshopUrl(rec, stage);
+  return url && rec && rec.label ? { label: rec.label, url } : null;
+}
 function collectClusterCardIds(clusterId) {
-  const clusters = Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : [];
-  const found = clusters.find((item) => item.cluster_id === clusterId);
-  if (!found || !found.routes_by_temperature) return new Set();
-  const ids = new Set();
-  Object.values(found.routes_by_temperature).forEach((route) => {
-    if (!route) return;
-    if (route.primary_card_id) ids.add(route.primary_card_id);
-    if (route.backup_card_id) ids.add(route.backup_card_id);
-    if (route.post_cool_card_id) ids.add(route.post_cool_card_id);
+  const found = triageClusters().find((i) => i.cluster_id === clusterId), ids = new Set();
+  if (!found || !found.routes_by_temperature) return ids;
+  Object.values(found.routes_by_temperature).forEach((r) => {
+    if (!r) return;
+    if (r.primary_card_id) ids.add(r.primary_card_id);
+    if (r.backup_card_id) ids.add(r.backup_card_id);
+    if (r.post_cool_card_id) ids.add(r.post_cool_card_id);
   });
   return ids;
 }
-
 function filterCardsByClusterAndQuery(cards, clusterId, query = "") {
   const list = Array.isArray(cards) ? cards : [];
   let scoped = list;
   if (clusterId && clusterId !== "all") {
-    const directIds = collectClusterCardIds(clusterId);
-    const keywords = CLUSTER_KEYWORDS[clusterId] || [];
-    const matched = [];
-    const seen = new Set();
-    list.forEach((card) => {
-      if (!card || !card.id || seen.has(card.id)) return;
-      if (directIds.has(card.id)) {
-        seen.add(card.id);
-        matched.push(card);
-      }
-    });
-    list.forEach((card) => {
-      if (!card || !card.id || seen.has(card.id)) return;
-      const hay = `${card.title || ""} ${card.purpose || ""} ${(card.tags || []).join(" ")} ${(card.scenarios || []).join(" ")}`;
-      if (keywords.some((kw) => hay.includes(kw))) {
-        seen.add(card.id);
-        matched.push(card);
-      }
+    const directIds = collectClusterCardIds(clusterId), kws = CLUSTER_KEYWORDS[clusterId] || [], matched = [], seen = new Set();
+    list.forEach((c) => { if (c && c.id && !seen.has(c.id) && directIds.has(c.id)) { seen.add(c.id); matched.push(c); } });
+    list.forEach((c) => {
+      if (!c || !c.id || seen.has(c.id)) return;
+      const hay = `${c.title || ""} ${c.purpose || ""} ${(c.tags || []).join(" ")} ${(c.scenarios || []).join(" ")}`;
+      if (kws.some((kw) => hay.includes(kw))) { seen.add(c.id); matched.push(c); }
     });
     scoped = matched;
   }
   const kw = String(query || "").trim().toLowerCase();
-  if (!kw) return scoped;
-  return scoped.filter((card) => {
-    if (!card) return false;
-    const hay = `${card.title || ""} ${card.purpose || ""} ${card.suitable_scene || ""} ${(card.tags || []).join(" ")} ${(card.scenarios || []).join(" ")}`.toLowerCase();
-    return hay.includes(kw);
-  });
+  return kw ? scoped.filter((c) => c && `${c.title || ""} ${c.purpose || ""} ${c.suitable_scene || ""} ${(c.tags || []).join(" ")} ${(c.scenarios || []).join(" ")}`.toLowerCase().includes(kw)) : scoped;
 }
-
+// P0-3: 按当前登录账号 owner_id（或游客 null）隔离读取首页分诊历史，防止跨账号泄露推荐。
 function detectRecentTriageCluster() {
+  const user = isLoggedIn() ? getAuthUser() : null, uid = user && user.id ? String(user.id) : "";
   const records = readStorage(HOME_MICRO_RECORDS_KEY, []);
   if (Array.isArray(records) && records.length) {
-    const latest = records[records.length - 1];
-    if (latest && latest.cluster_id) return String(latest.cluster_id);
+    for (let i = records.length - 1; i >= 0; i -= 1) {
+      const rec = records[i];
+      if (!rec || !rec.cluster_id) continue;
+      const owner = rec.owner_id === undefined || rec.owner_id === null || rec.owner_id === "" ? null : String(rec.owner_id);
+      if (uid ? owner === uid : owner === null) return String(rec.cluster_id);
+    }
   }
-  const user = isLoggedIn() ? getAuthUser() : null;
-  const resonanceKey = `${PEER_RESONANCE_KEY}:${user && user.id ? `user:${user.id}` : "guest"}`;
-  const resonanceMap = readStorage(resonanceKey, null);
-  if (resonanceMap && typeof resonanceMap === "object") {
-    const clusterIds = Object.keys(resonanceMap).filter((id) => /^CL-0[1-7]$/.test(id));
-    if (clusterIds.length) return clusterIds[clusterIds.length - 1];
+  const map = readStorage(`${PEER_RESONANCE_KEY}:${uid ? `user:${uid}` : "guest"}`, null);
+  if (map && typeof map === "object") {
+    const ids = Object.keys(map).filter((id) => /^CL-0[1-7]$/.test(id));
+    if (ids.length) return ids[ids.length - 1];
   }
   return "";
 }
-
-function recommendationStampText(card, isFallback) {
-  const minutes = card && Number(card.duration_minutes);
-  if (minutes > 0) return `约${minutes}分钟`;
-  return isFallback ? "轻起步" : "约3分钟";
-}
-
-function reasonRows(recommendation, hasPlan) {
+const recommendationStampText = (c, fb) => ((c && Number(c.duration_minutes) > 0) ? `约${Number(c.duration_minutes)}分钟` : (fb ? "轻起步" : "约3分钟"));
+function reasonRows(rec, hasPlan) {
   const rows = [];
-  if (recommendation.reason) rows.push({ label: "推荐理由", text: recommendation.reason });
-  if (recommendation.todaySuggestion && !hasPlan) rows.push({ label: "今天可以这样做", text: recommendation.todaySuggestion });
-  if (recommendation.longTermSuggestion) rows.push({ label: "长期方向", text: recommendation.longTermSuggestion });
+  if (rec.reason) rows.push({ label: "推荐理由", text: rec.reason });
+  if (rec.todaySuggestion && !hasPlan) rows.push({ label: "今天可以这样做", text: rec.todaySuggestion });
+  if (rec.longTermSuggestion) rows.push({ label: "长期方向", text: rec.longTermSuggestion });
   return rows;
 }
-
-function buildFallbackRecommendation(cards) {
+function buildFallbackRecommendation(cards, stage = "all") {
   const list = Array.isArray(cards) ? cards : [];
   if (!list.length) return null;
-  const available = new Map(list.map((card) => [card.id, card]));
-  const recentClusterId = detectRecentTriageCluster();
-  const clusters = Array.isArray(triageBundle.scene_clusters) ? triageBundle.scene_clusters : [];
-  const matchedCluster = recentClusterId
-    ? clusters.find((item) => item.cluster_id === recentClusterId)
-    : null;
-
-  let candidateIds = [];
-  let sourceLabel = "温和起步推荐";
-  let reason = "不用先完成测评，也可以先挑一张 3 分钟就能落地的小练习开始。";
-
-  if (matchedCluster && matchedCluster.routes_by_temperature) {
-    const mid = matchedCluster.routes_by_temperature["4_to_7_mid"] || {};
-    const low = matchedCluster.routes_by_temperature["0_to_3_low"] || {};
-    candidateIds = [mid.primary_card_id, low.primary_card_id, mid.backup_card_id, low.backup_card_id]
-      .filter((id) => id && available.has(id));
+  const available = new Map(list.map((c) => [c.id, c])), recentId = detectRecentTriageCluster();
+  const matched = recentId ? triageClusters().find((i) => i.cluster_id === recentId) : null;
+  let candidateIds = [], sourceLabel = "温和起步推荐", reason = "不用先完成测评，也可以先挑一张 3 分钟就能落地的小练习开始。";
+  if (matched && matched.routes_by_temperature) {
+    const mid = matched.routes_by_temperature["4_to_7_mid"] || {}, low = matched.routes_by_temperature["0_to_3_low"] || {};
+    candidateIds = [mid.primary_card_id, low.primary_card_id, mid.backup_card_id, low.backup_card_id].filter((id) => id && available.has(id));
     if (candidateIds.length) {
-      sourceLabel = `最近关注「${matchedCluster.button_label}」`;
+      sourceLabel = `最近关注「${(matched.stage_labels && matched.stage_labels[stage]) || matched.button_label}」`;
       reason = mid.why_this_card || low.why_this_card || reason;
     }
   }
-
   if (!candidateIds.length) {
-    const starterOrder = ["three_second_pause", "exam_micro_start", "bedtime_15min_preview", "validation_before_advice"];
-    candidateIds = starterOrder.filter((id) => available.has(id));
-    if (!candidateIds.length) candidateIds = list.slice(0, 3).map((item) => item.id);
+    candidateIds = ["three_second_pause", "exam_micro_start", "bedtime_15min_preview", "validation_before_advice"].filter((id) => available.has(id));
+    if (!candidateIds.length) candidateIds = list.slice(0, 3).map((i) => i.id);
   }
-
-  const uniqueIds = [...new Set(candidateIds)].slice(0, 3);
-  const pickedCards = uniqueIds.map((id) => available.get(id)).filter(Boolean);
-  const primaryCard = pickedCards[0] || null;
-  if (!primaryCard) return null;
-
-  return {
-    isFallback: true,
-    cardIds: uniqueIds,
-    cards: pickedCards,
-    primaryCard,
+  const uniqueIds = [...new Set(candidateIds)].slice(0, 3), picked = uniqueIds.map((id) => available.get(id)).filter(Boolean), primaryCard = picked[0] || null;
+  return primaryCard ? {
+    isFallback: true, cardIds: uniqueIds, cards: picked, primaryCard,
     stampText: recommendationStampText(primaryCard, true),
     reasonRows: [{ label: "为什么先推这一张", text: reason }],
-    cardIdsText: uniqueIds.join(","),
-    sourceLabel,
-  };
+    cardIdsText: uniqueIds.join(","), sourceLabel,
+  } : null;
 }
-
 function planDays(days, completed) {
-  let currentAssigned = false;
+  let assigned = false;
   return days.map((day) => {
-    const done = completed.has(day.cardId);
-    const state = done ? "done" : currentAssigned ? "upcoming" : "current";
-    if (!done) currentAssigned = true;
+    const done = completed.has(day.cardId), state = done ? "done" : assigned ? "upcoming" : "current";
+    if (!done) assigned = true;
     return { ...day, kicker: `${day.title}：${day.role}`, state };
   });
 }
 
 Page({
   data: {
-    uiThemeClass: getUiThemeClass(),
-    statusBarHeight: 44,
-    scrolled: false,
-    latestRecommendation: null,
-    recommendationReasonOpen: false,
-    threeDayPlan: null,
-    clusterTabs: buildClusterTabs(),
-    selectedClusterId: "all",
-    searchQuery: "",
-    filteredCards: [],
-    visibleCards: [],
-    filteredTotalCount: 0,
-    microCardsExpanded: false,
-    libraryStages: [],
-    libraryExpanded: false,
-    cardsLoading: true,
-    cardsError: "",
+    uiThemeClass: getUiThemeClass(), statusBarHeight: 44, scrolled: false,
+    latestRecommendation: null, recommendationReasonOpen: false, threeDayPlan: null,
+    stageOptions: CHILD_STAGE_OPTIONS, activeStage: "all",
+    clusterTabs: buildClusterTabs("all"), selectedClusterId: "all", selectedClusterWorkshop: null,
+    searchQuery: "", filteredCards: [], visibleCards: [], filteredTotalCount: 0,
+    microCardsExpanded: false, libraryStages: [], libraryExpanded: false, cardsLoading: true, cardsError: "",
   },
-
   onLoad() {
     this._disposed = false;
-    this.setData({
-      uiThemeClass: getUiThemeClass(),
-      statusBarHeight: Math.round(navMetrics().statusBar),
-    });
+    this.setData({ uiThemeClass: getUiThemeClass(), statusBarHeight: Math.round(navMetrics().statusBar) });
   },
-
-  onPageScroll(event) {
-    const next = Boolean(event && Number(event.scrollTop) > 12);
-    if (next !== this.data.scrolled) {
-      this.setData({ scrolled: next });
-    }
-  },
-
+  onPageScroll(e) { const next = Boolean(e && Number(e.scrollTop) > 12); if (next !== this.data.scrolled) this.setData({ scrolled: next }); },
   applyMicroCardFilter(clusterId, query, expanded) {
-    const matched = filterCardsByClusterAndQuery(this._availableCards || [], clusterId, query);
-    const isExpanded = Boolean(expanded);
-    const visible = isExpanded ? matched : matched.slice(0, DEFAULT_VISIBLE_MICRO_CARDS);
-    return {
-      filteredCards: matched,
-      visibleCards: visible,
-      filteredTotalCount: matched.length,
-      microCardsExpanded: isExpanded,
-    };
+    const matched = filterCardsByClusterAndQuery(this._availableCards || [], clusterId, query), isExp = Boolean(expanded);
+    return { filteredCards: matched, visibleCards: isExp ? matched : matched.slice(0, DEFAULT_VISIBLE_MICRO_CARDS), filteredTotalCount: matched.length, microCardsExpanded: isExp };
   },
-
   async loadAvailableCards() {
-    const loadId = this._cardsLoadId = (this._cardsLoadId || 0) + 1;
-    const token = readStorage("auth_token", "");
-    this._availableCards = [];
-    this._completedCardIds = new Set();
+    const loadId = (this._cardsLoadId = (this._cardsLoadId || 0) + 1), token = readStorage("auth_token", "");
+    this._availableCards = []; this._completedCardIds = new Set();
     if (this._disposed) return;
-    this.setData({
-      cardsLoading: true,
-      cardsError: "",
-      filteredCards: [],
-      visibleCards: [],
-      filteredTotalCount: 0,
-      libraryStages: [],
-      latestRecommendation: null,
-      threeDayPlan: null,
-    });
+    this.setData({ cardsLoading: true, cardsError: "", filteredCards: [], visibleCards: [], filteredTotalCount: 0, libraryStages: [], latestRecommendation: null, threeDayPlan: null });
     try {
       const result = await api.listCards();
       if (this._disposed || loadId !== this._cardsLoadId || token !== readStorage("auth_token", "")) return;
       const cards = result.items || [];
       this._availableCards = cards;
-      this.setData({
-        cardsLoading: false,
-        ...this.applyMicroCardFilter(this.data.selectedClusterId, this.data.searchQuery, this.data.microCardsExpanded),
-        libraryStages: groupTrainingLibrary(cards),
-      });
+      this.setData({ cardsLoading: false, ...this.applyMicroCardFilter(this.data.selectedClusterId, this.data.searchQuery, this.data.microCardsExpanded), libraryStages: groupTrainingLibrary(cards) });
       this.loadLatestRecommendation();
       this.loadThreeDayPlan();
       this.filterCompletedRecommendations(getAuthUser());
@@ -274,227 +165,102 @@ Page({
       }
     }
   },
-
   onHide() {
-    this._cardsLoadId = (this._cardsLoadId || 0) + 1;
-    this._availableCards = [];
-    if (!this._disposed) {
-      this.setData({
-        filteredCards: [],
-        visibleCards: [],
-        filteredTotalCount: 0,
-        libraryStages: [],
-        latestRecommendation: null,
-        threeDayPlan: null,
-      });
-    }
+    this._cardsLoadId = (this._cardsLoadId || 0) + 1; this._availableCards = [];
+    if (!this._disposed) this.setData({ filteredCards: [], visibleCards: [], filteredTotalCount: 0, libraryStages: [], latestRecommendation: null, threeDayPlan: null });
   },
-
-  onUnload() {
-    this._disposed = true;
-    this._cardsLoadId = (this._cardsLoadId || 0) + 1;
-    this._availableCards = [];
-  },
-
+  onUnload() { this._disposed = true; this._cardsLoadId = (this._cardsLoadId || 0) + 1; this._availableCards = []; },
   async onShow() {
     this._disposed = false;
-    this.setData({ uiThemeClass: getUiThemeClass() });
+    const stage = loadChildStage();
+    this.setData({ uiThemeClass: getUiThemeClass(), activeStage: stage, clusterTabs: buildClusterTabs(stage), selectedClusterWorkshop: resolveClusterWorkshop(this.data.selectedClusterId, stage) });
     await this.loadAvailableCards();
   },
-
-  onSearchInput(event) {
-    const query = String((event && event.detail && event.detail.value) || "");
-    this.setData({
-      searchQuery: query,
-      ...this.applyMicroCardFilter(this.data.selectedClusterId, query, false),
-    });
+  selectStage(e) {
+    const stage = e.currentTarget.dataset.stage;
+    if (!stage || stage === this.data.activeStage) return;
+    const next = saveChildStage(stage).id;
+    this.setData({ activeStage: next, clusterTabs: buildClusterTabs(next), selectedClusterWorkshop: resolveClusterWorkshop(this.data.selectedClusterId, next) });
   },
-
-  clearSearch() {
-    this.setData({
-      searchQuery: "",
-      ...this.applyMicroCardFilter(this.data.selectedClusterId, "", false),
-    });
-  },
-
-  selectCluster(event) {
-    const id = event.currentTarget.dataset.id || "all";
+  onSearchInput(e) { const q = String((e && e.detail && e.detail.value) || ""); this.setData({ searchQuery: q, ...this.applyMicroCardFilter(this.data.selectedClusterId, q, false) }); },
+  clearSearch() { this.setData({ searchQuery: "", ...this.applyMicroCardFilter(this.data.selectedClusterId, "", false) }); },
+  selectCluster(e) {
+    const id = e.currentTarget.dataset.id || "all";
     if (id === this.data.selectedClusterId) return;
-    this.setData({
-      selectedClusterId: id,
-      ...this.applyMicroCardFilter(id, this.data.searchQuery, false),
-    });
+    this.setData({ selectedClusterId: id, selectedClusterWorkshop: resolveClusterWorkshop(id, this.data.activeStage), ...this.applyMicroCardFilter(id, this.data.searchQuery, false) });
   },
-
-  toggleExpandCards() {
-    const nextExpanded = !this.data.microCardsExpanded;
-    this.setData(this.applyMicroCardFilter(this.data.selectedClusterId, this.data.searchQuery, nextExpanded));
-  },
-
-  openMicroCard(event) {
-    const id = event.currentTarget.dataset.id || "";
-    const title = event.currentTarget.dataset.title || "";
-    if (!id) return;
-    navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`);
-  },
-
+  openClusterWorkshop() { const ws = this.data.selectedClusterWorkshop; if (ws && ws.url) navigateSafe(ws.url); },
+  toggleExpandCards() { this.setData(this.applyMicroCardFilter(this.data.selectedClusterId, this.data.searchQuery, !this.data.microCardsExpanded)); },
+  openMicroCard(e) { const { id = "", title = "" } = e.currentTarget.dataset; if (id) navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(id)}&source=library&topic=${encodeURIComponent(title)}`); },
   async filterCompletedRecommendations(user) {
     if (!user || this._disposed) return;
-    const loadId = this._cardsLoadId;
-    const token = readStorage("auth_token", "");
+    const loadId = this._cardsLoadId, token = readStorage("auth_token", "");
     try {
       const plan = await api.getTrainingPlan();
       if (this._disposed || loadId !== this._cardsLoadId || token !== readStorage("auth_token", "")) return;
       const completed = new Set(plan.recently_completed_card_ids || []);
       if (!completed.size) return;
       this._completedCardIds = completed;
-      const recommendation = this.data.latestRecommendation;
-      const lightPlan = this.data.threeDayPlan;
-      const cardIds = recommendation
-        ? [...recommendation.cardIds.filter((id) => !completed.has(id)), ...recommendation.cardIds.filter((id) => completed.has(id))]
-        : [];
+      const rec = this.data.latestRecommendation, lightPlan = this.data.threeDayPlan;
+      const cardIds = rec ? [...rec.cardIds.filter((id) => !completed.has(id)), ...rec.cardIds.filter((id) => completed.has(id))] : [];
       const cardById = {};
-      if (recommendation) recommendation.cards.forEach((card) => { cardById[card.id] = card; });
-      const cards = cardIds.map((id) => ({ ...cardById[id], recentlyCompleted: completed.has(id) })).filter((card) => card.id);
+      if (rec) rec.cards.forEach((c) => { cardById[c.id] = c; });
+      const cards = cardIds.map((id) => ({ ...cardById[id], recentlyCompleted: completed.has(id) })).filter((c) => c.id);
       const primaryCard = cards[0] || null;
       this.setData({
-        latestRecommendation: recommendation
-          ? {
-              ...recommendation,
-              cardIds,
-              cards,
-              primaryCard,
-              stampText: recommendationStampText(primaryCard, recommendation.isFallback),
-              cardIdsText: cardIds.slice(0, 3).join(","),
-            }
-          : null,
+        latestRecommendation: rec ? { ...rec, cardIds, cards, primaryCard, stampText: recommendationStampText(primaryCard, rec.isFallback), cardIdsText: cardIds.slice(0, 3).join(",") } : null,
         threeDayPlan: lightPlan ? { ...lightPlan, days: planDays(lightPlan.days, completed) } : null,
       });
-    } catch (error) {
-      // 保留可用练习展示
-    }
+    } catch (e) {}
   },
-
   loadLatestRecommendation() {
-    let recommendation = readStorage(LATEST_TRAINING_RECOMMENDATION_KEY, null);
-    const availableList = this._availableCards || [];
-    const available = new Map(availableList.map((card) => [card.id, card]));
-    if (!recommendation || !Array.isArray(recommendation.cardIds) || !recommendation.cardIds.length) {
-      this.setData({
-        recommendationReasonOpen: false,
-        latestRecommendation: buildFallbackRecommendation(availableList),
-      });
-      return;
-    }
-    const cardIds = recommendation.cardIds.filter((id) => available.has(id));
+    let rec = readStorage(LATEST_TRAINING_RECOMMENDATION_KEY, null);
+    const list = this._availableCards || [], available = new Map(list.map((c) => [c.id, c]));
+    const cardIds = rec && Array.isArray(rec.cardIds) ? rec.cardIds.filter((id) => available.has(id)) : [];
     if (!cardIds.length) {
-      this.setData({
-        recommendationReasonOpen: false,
-        latestRecommendation: buildFallbackRecommendation(availableList),
-      });
+      this.setData({ recommendationReasonOpen: false, latestRecommendation: buildFallbackRecommendation(list, this.data.activeStage) });
       return;
     }
-    recommendation = { ...recommendation, cardIds, cards: cardIds.map((id) => available.get(id)) };
-    const primaryCard = recommendation.cards[0] || null;
-    const plan = readStorage(THREE_DAY_LIGHT_PLAN_KEY, null);
-    const hasPlan = !!(plan && plan.sourceType === "assessment" && Array.isArray(plan.days) && plan.days.length);
+    rec = { ...rec, cardIds, cards: cardIds.map((id) => available.get(id)) };
+    const primaryCard = rec.cards[0] || null, plan = readStorage(THREE_DAY_LIGHT_PLAN_KEY, null);
+    const hasPlan = Boolean(plan && plan.sourceType === "assessment" && Array.isArray(plan.days) && plan.days.length);
     this.setData({
       recommendationReasonOpen: false,
       latestRecommendation: {
-        ...recommendation,
-        isFallback: false,
-        cards: recommendation.cards.slice(0, 3),
-        primaryCard,
-        stampText: recommendationStampText(primaryCard, false),
-        reasonRows: reasonRows(recommendation, hasPlan),
-        cardIdsText: recommendation.cardIds.slice(0, 3).join(","),
-        sourceLabel: recommendation.sourceTitle || "最近推荐",
+        ...rec, isFallback: false, cards: rec.cards.slice(0, 3), primaryCard,
+        stampText: recommendationStampText(primaryCard, false), reasonRows: reasonRows(rec, hasPlan),
+        cardIdsText: rec.cardIds.slice(0, 3).join(","), sourceLabel: rec.sourceTitle || "最近推荐",
       },
     });
   },
-
   loadThreeDayPlan() {
-    let plan = readStorage(THREE_DAY_LIGHT_PLAN_KEY, null);
-    if (!plan || plan.sourceType !== "assessment" || !Array.isArray(plan.days) || !plan.days.length) {
-      this.setData({ threeDayPlan: null });
-      return;
-    }
-    const available = new Map((this._availableCards || []).map((card) => [card.id, card]));
-    const days = plan.days.filter((day) => available.has(day.cardId)).map((day) => ({ ...day, cardTitle: available.get(day.cardId).title }));
-    if (!days.length) { this.setData({ threeDayPlan: null }); return; }
-    plan = { ...plan, days: planDays(days.slice(0, 3), this._completedCardIds || new Set()) };
-    this.setData({ threeDayPlan: plan });
+    const plan = readStorage(THREE_DAY_LIGHT_PLAN_KEY, null);
+    if (!plan || plan.sourceType !== "assessment" || !Array.isArray(plan.days) || !plan.days.length) { this.setData({ threeDayPlan: null }); return; }
+    const available = new Map((this._availableCards || []).map((c) => [c.id, c]));
+    const days = plan.days.filter((d) => available.has(d.cardId)).map((d) => ({ ...d, cardTitle: available.get(d.cardId).title }));
+    this.setData({ threeDayPlan: days.length ? { ...plan, days: planDays(days.slice(0, 3), this._completedCardIds || new Set()) } : null });
   },
-
-  openPlanDay(event) {
-    const cardId = event.currentTarget.dataset.cardId || "";
-    if (!cardId) {
-      wx.showToast({ title: "这一天还没有对应训练卡。", icon: "none" });
-      return;
-    }
-    navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(cardId)}&source=plan`);
+  openPlanDay(e) {
+    const id = e.currentTarget.dataset.cardId || "";
+    if (!id) { wx.showToast({ title: "这一天还没有对应训练卡。", icon: "none" }); return; }
+    navigateSafe(`/pages/task-detail/index?card_id=${encodeURIComponent(id)}&source=plan`);
   },
-
   openLatestRecommendation() {
-    const recommendation = this.data.latestRecommendation;
-    if (!recommendation || !recommendation.cardIdsText) {
-      wx.showToast({ title: "还没有可用推荐，可先在下方挑一张练习卡。", icon: "none" });
-      return;
-    }
-    navigateSafe(`/pages/task-detail/index?card_ids=${encodeURIComponent(recommendation.cardIdsText)}&source=recommendation`);
+    const rec = this.data.latestRecommendation;
+    if (!rec || !rec.cardIdsText) { wx.showToast({ title: "还没有可用推荐，可先在下方挑一张练习卡。", icon: "none" }); return; }
+    navigateSafe(`/pages/task-detail/index?card_ids=${encodeURIComponent(rec.cardIdsText)}&source=recommendation`);
   },
-
-  toggleRecommendationReason() {
-    this.setData({ recommendationReasonOpen: !this.data.recommendationReasonOpen });
-  },
-
-  toggleLibrary() {
-    this.setData({ libraryExpanded: !this.data.libraryExpanded });
-  },
-
-  openLibraryCategory(event) {
-    const { ids, label } = event.currentTarget.dataset;
-    if (!ids) return;
-    navigateSafe(`/pages/task-detail/index?card_ids=${encodeURIComponent(ids)}&source=library&topic=${encodeURIComponent(label || "")}`);
-  },
-
-  openAssessment() {
-    navigateSafe("/pages/assessment/index");
-  },
-
-  openPerfectionismTopic() {
-    navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.topicUrl : PROGRAM_LIST_URL);
-  },
-
-  openPerfectionismWorkshop() {
-    navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.workshopUrl : PROGRAM_LIST_URL);
-  },
-
-  openPerfectionismSelfCheck() {
-    navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.selfCheckUrl : PROGRAM_LIST_URL);
-  },
-
-  openHotTopicsCards() {
-    navigateSafe("/pages/hot-topics/index?tab=cards");
-  },
-
-  openPhraseFlipLibrary() {
-    navigateSafe("/pages/hot-topics/index?tab=phrases");
-  },
-
-  openPersonalizedPlan() {
-    navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=rhythm");
-  },
-
-  openProgramList() {
-    navigateSafe(PROGRAM_LIST_URL);
-  },
-
-  openTherapeuticAssessment() {
-    navigateSafe("/subpackages/ta/pages/therapeutic-assessment/index");
-  },
-
-  openCourses() {
-    navigateSafe("/subpackages/pilot/pages/course/index");
-  },
+  toggleRecommendationReason() { this.setData({ recommendationReasonOpen: !this.data.recommendationReasonOpen }); },
+  toggleLibrary() { this.setData({ libraryExpanded: !this.data.libraryExpanded }); },
+  openLibraryCategory(e) { const { ids, label } = e.currentTarget.dataset; if (ids) navigateSafe(`/pages/task-detail/index?card_ids=${encodeURIComponent(ids)}&source=library&topic=${encodeURIComponent(label || "")}`); },
+  openAssessment() { navigateSafe("/pages/assessment/index"); },
+  openPerfectionismTopic() { navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.topicUrl : PROGRAM_LIST_URL); },
+  openPerfectionismWorkshop() { navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.workshopUrl : PROGRAM_LIST_URL); },
+  openPerfectionismSelfCheck() { navigateSafe(getPerfectionismTopicReleaseState().allowed ? FLAGSHIP_SPECIALTY.selfCheckUrl : PROGRAM_LIST_URL); },
+  openHotTopicsCards() { navigateSafe("/pages/hot-topics/index?tab=cards"); },
+  openPhraseFlipLibrary() { navigateSafe("/pages/hot-topics/index?tab=phrases"); },
+  openPersonalizedPlan() { navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=rhythm"); },
+  openProgramList() { navigateSafe(PROGRAM_LIST_URL); },
+  openTherapeuticAssessment() { navigateSafe("/subpackages/ta/pages/therapeutic-assessment/index"); },
+  openCourses() { navigateSafe("/subpackages/pilot/pages/course/index"); },
 });

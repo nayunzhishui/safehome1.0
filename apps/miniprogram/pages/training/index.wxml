@@ -1,9 +1,7 @@
 <view class="training-page {{uiThemeClass}}" role="main" aria-label="练习">
   <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
   <p3-tab-hero title="练习" />
-
   <view class="training-content">
-    <!-- 第一层：特异性专题（2 列水彩封面卡 + 1 行工坊/节奏轻胶囊） -->
     <view class="training-section" role="region" aria-label="特异性专题">
       <p3-section-header title="特异性专题" />
       <view class="training-feature-grid">
@@ -20,28 +18,17 @@
       </view>
       <view class="training-quick-row" role="navigation" aria-label="专题工坊与九宫格自查">
         <button class="journal-capsule-tile journal-capsule-tile--warm training-quick-tile" bindtap="openPerfectionismWorkshop">
-          <view class="training-quick-tile__inner">
-            <text class="training-quick-tile__title">松动完美互动工坊</text>
-            <p3-icon name="chevron-right" size="18" tone="warm" />
-          </view>
+          <view class="training-quick-tile__inner"><text class="training-quick-tile__title">松动完美互动工坊</text><p3-icon name="chevron-right" size="18" tone="warm" /></view>
         </button>
         <button class="journal-capsule-tile journal-capsule-tile--celadon training-quick-tile" bindtap="openPerfectionismSelfCheck">
-          <view class="training-quick-tile__inner">
-            <text class="training-quick-tile__title">2 分钟九宫格自查</text>
-            <p3-icon name="chevron-right" size="18" tone="muted" />
-          </view>
+          <view class="training-quick-tile__inner"><text class="training-quick-tile__title">2 分钟九宫格自查</text><p3-icon name="chevron-right" size="18" tone="muted" /></view>
         </button>
       </view>
     </view>
-
-    <!-- 第二层：一般性情绪能力（今日推荐微卡 + 3 天时间线 + 2x2 能力封面 + 说法翻卡） -->
     <view class="training-section" role="region" aria-label="一般性情绪能力">
       <p3-section-header title="一般性情绪能力" />
-
       <view wx:if="{{latestRecommendation && latestRecommendation.primaryCard}}" class="journal-action-plate training-today" aria-label="今天推荐">
-        <view class="training-today__folio">
-          <text class="training-today__kicker">{{latestRecommendation.isFallback ? '今日为你留了一张' : '今天推荐'}} | {{latestRecommendation.sourceLabel}}</text>
-        </view>
+        <view class="training-today__folio"><text class="training-today__kicker">{{latestRecommendation.isFallback ? '今日为你留了一张' : '今天推荐'}} | {{latestRecommendation.sourceLabel}}</text></view>
         <view class="training-today__hero">
           <view class="training-today__copy">
             <text class="training-today__title">{{latestRecommendation.primaryCard.title}}</text>
@@ -64,23 +51,14 @@
       </view>
       <page-state wx:elif="{{cardsLoading}}" kind="loading" title="正在为你挑选今天的练习" />
       <page-state wx:elif="{{cardsError}}" kind="error" title="可用练习未加载成功" description="{{cardsError}}" action-label="重新读取" bind:action="loadAvailableCards" />
-
       <view wx:if="{{threeDayPlan}}" class="training-subsection">
         <p3-section-header title="3 天轻量练习" />
         <view class="training-timeline">
-          <button
-            wx:for="{{threeDayPlan.days}}"
-            wx:key="day"
-            class="training-timeline__item"
-            aria-label="{{item.kicker}}：{{item.cardTitle}}{{item.state === 'done' ? '，近期已练过' : ''}}"
-            data-card-id="{{item.cardId}}"
-            bindtap="openPlanDay"
-          >
+          <button wx:for="{{threeDayPlan.days}}" wx:key="day" class="training-timeline__item" aria-label="{{item.kicker}}：{{item.cardTitle}}{{item.state === 'done' ? '，近期已练过' : ''}}" data-card-id="{{item.cardId}}" bindtap="openPlanDay">
             <p3-timeline-item state="{{item.state}}" kicker="{{item.kicker}}" title="{{item.cardTitle}}" body="{{item.suggestion}}" show-line="{{index < threeDayPlan.days.length - 1}}" />
           </button>
         </view>
       </view>
-
       <view class="training-feature-grid" aria-label="一般性能力与内容库">
         <button class="training-feature-card training-feature-card--celadon" bindtap="openHotTopicsCards">
           <image class="training-feature-card__art training-feature-card__art--specimen" src="/assets/art/journal-specimen-frame.svg" mode="aspectFit" aria-hidden="true" />
@@ -103,7 +81,6 @@
           <text class="training-feature-card__title">个人练习计划</text>
         </button>
       </view>
-
       <button class="training-phrase-entry" bindtap="openPhraseFlipLibrary">
         <view class="training-phrase-entry__inner">
           <text class="training-phrase-entry__title">说法速查与急话换法</text>
@@ -121,50 +98,24 @@
         </view>
       </button>
     </view>
-
-    <!-- 微卡库：关键词搜索 + 7 画面筛选 + 默认展示前 4 张 -->
     <view class="training-section" aria-label="按眼下画面挑一张微卡">
       <p3-section-header title="按眼下画面挑一张" />
-
       <view class="training-search">
         <p3-icon name="search" size="20" tone="muted" />
-        <input
-          class="training-search__input"
-          type="text"
-          confirm-type="search"
-          aria-label="搜索微卡关键词"
-          placeholder-class="p3-field__placeholder"
-          value="{{searchQuery}}"
-          placeholder="搜一搜微卡，如作业、停三秒、睡前"
-          bindinput="onSearchInput"
-        />
+        <input class="training-search__input" type="text" confirm-type="search" aria-label="搜索微卡关键词" placeholder-class="p3-field__placeholder" value="{{searchQuery}}" placeholder="搜一搜微卡，如作业、停三秒、睡前" bindinput="onSearchInput" />
         <button wx:if="{{searchQuery}}" class="training-search__clear" bindtap="clearSearch">清除</button>
       </view>
-
+      <view class="p3-segment" role="radiogroup" aria-label="按孩子学段切换常见画面">
+        <button wx:for="{{stageOptions}}" wx:key="id" class="p3-segment__item training-stage-seg {{activeStage === item.id ? 'p3-segment__item--active' : ''}}" role="radio" aria-checked="{{activeStage === item.id}}" data-stage="{{item.id}}" bindtap="selectStage">{{item.shortLabel}}</button>
+      </view>
       <scroll-view scroll-x enable-flex enhanced show-scrollbar="{{false}}" class="training-cluster-scroll" aria-label="按日常画面筛选微卡">
         <view class="training-cluster-row" role="tablist">
-          <button
-            wx:for="{{clusterTabs}}"
-            wx:key="id"
-            class="training-cluster-tab {{selectedClusterId === item.id ? 'training-cluster-tab--active' : ''}}"
-            role="tab"
-            aria-selected="{{selectedClusterId === item.id}}"
-            data-id="{{item.id}}"
-            bindtap="selectCluster"
-          >{{item.label}}</button>
+          <button wx:for="{{clusterTabs}}" wx:key="id" class="training-cluster-tab {{selectedClusterId === item.id ? 'training-cluster-tab--active' : ''}}" role="tab" aria-selected="{{selectedClusterId === item.id}}" data-id="{{item.id}}" bindtap="selectCluster">{{item.label}}</button>
         </view>
       </scroll-view>
-
+      <button wx:if="{{selectedClusterWorkshop}}" class="training-ws-jump" aria-label="想顺着这个画面深练，去{{selectedClusterWorkshop.label}}工坊" bindtap="openClusterWorkshop">想顺着这个画面深练：去「{{selectedClusterWorkshop.label}}」工坊 ›</button>
       <view wx:if="{{!cardsLoading && !cardsError && visibleCards.length}}" class="training-card-list" role="list">
-        <button
-          wx:for="{{visibleCards}}"
-          wx:key="id"
-          class="training-card-row {{index > 0 ? 'training-card-row--divided' : ''}}"
-          role="listitem"
-          data-id="{{item.id}}"
-          data-title="{{item.title}}"
-          bindtap="openMicroCard"
-        >
+        <button wx:for="{{visibleCards}}" wx:key="id" class="training-card-row {{index > 0 ? 'training-card-row--divided' : ''}}" role="listitem" data-id="{{item.id}}" data-title="{{item.title}}" bindtap="openMicroCard">
           <view class="training-card-row__copy">
             <text class="training-card-row__title">{{item.title}}</text>
             <text wx:if="{{item.purpose}}" class="training-card-row__desc">{{item.purpose}}</text>
@@ -173,47 +124,22 @@
         </button>
       </view>
       <view wx:elif="{{!cardsLoading && !cardsError}}" class="training-empty-note">当前条件暂无匹配微卡，可清除搜索词或切回“全部”看看。</view>
-
-      <button
-        wx:if="{{!cardsLoading && !cardsError && filteredTotalCount > 4}}"
-        class="training-expand-btn"
-        aria-expanded="{{microCardsExpanded}}"
-        bindtap="toggleExpandCards"
-      >{{microCardsExpanded ? '收起部分微卡' : '展开全部 ' + filteredTotalCount + ' 张微卡'}}</button>
+      <button wx:if="{{!cardsLoading && !cardsError && filteredTotalCount > 4}}" class="training-expand-btn" aria-expanded="{{microCardsExpanded}}" bindtap="toggleExpandCards">{{microCardsExpanded ? '收起部分微卡' : '展开全部 ' + filteredTotalCount + ' 张微卡'}}</button>
     </view>
-
-    <!-- 按阶段分类浏览 -->
     <view wx:if="{{libraryStages.length}}" class="training-section">
-      <button
-        class="training-library-toggle"
-        aria-expanded="{{libraryExpanded}}"
-        bindtap="toggleLibrary"
-      >
+      <button class="training-library-toggle" aria-expanded="{{libraryExpanded}}" bindtap="toggleLibrary">
         <text class="training-library-toggle__title">按阶段浏览全部训练卡</text>
         <text class="training-library-toggle__state">{{libraryExpanded ? '收起' : '展开'}}</text>
       </button>
-
       <block wx:if="{{libraryExpanded}}">
         <view wx:for="{{libraryStages}}" wx:key="level" class="training-stage">
           <p3-stage-header level="{{item.level}}" title="{{item.title}}" subtitle="{{item.subtitle}}" />
           <view class="training-stage__chips">
-            <button
-              wx:for="{{item.categories}}"
-              wx:for-item="category"
-              wx:key="key"
-              class="p3-chip training-stage__chip"
-              aria-label="{{category.label}}，{{category.count}} 张练习卡"
-              data-label="{{category.label}}"
-              data-ids="{{category.cardIdsText}}"
-              bindtap="openLibraryCategory"
-            >{{category.label}}</button>
+            <button wx:for="{{item.categories}}" wx:for-item="category" wx:key="key" class="p3-chip training-stage__chip" aria-label="{{category.label}}，{{category.count}} 张练习卡" data-label="{{category.label}}" data-ids="{{category.cardIdsText}}" bindtap="openLibraryCategory">{{category.label}}</button>
           </view>
         </view>
       </block>
     </view>
-
-    <view class="training-footer">
-      <text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
-    </view>
+    <view class="training-footer"><text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text></view>
   </view>
 </view>
