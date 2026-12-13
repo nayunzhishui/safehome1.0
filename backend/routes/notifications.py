@@ -64,6 +64,7 @@ def run_due():
     try:
         if not isinstance(payload, dict) or not isinstance(payload.get("dry_run", True), bool):
             raise NotificationError("validation_error", "dry_run 必须为布尔值。")
-        return ok(run_due_notifications(dry_run=payload.get("dry_run", True)))
+        paging = {key: payload[key] for key in ("batch_size", "cursor") if key in payload}
+        return ok(run_due_notifications(dry_run=payload.get("dry_run", True), **paging))
     except NotificationError as exc:
         return _notification_error(exc)

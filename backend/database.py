@@ -32,6 +32,8 @@ from services.database_profile_service import (
 
 
 CORE_2C_HEALTH_TABLES = [
+    "explicit_schema_migrations",
+    "audit_chain_state",
     "user_safety_states",
     "risk_triage_telemetry",
     "users",
@@ -959,6 +961,26 @@ def _required_worksheets_present(worksheets: list, database_ids: set[str]) -> bo
     return expected.issubset(database_ids)
 
 
+def _explicit_chain_ok(versions: tuple[str, ...], *, commerce_enabled: bool) -> bool:
+    # Reading the static registry is intentional: the pending-migration helper can create tables.
+    from services.schema_migration_service import MIGRATIONS
+
+    expected = tuple(migration.version for migration in MIGRATIONS)
+    if tuple(version[-3:] for version in expected) != tuple(f"{n:03d}" for n in range(62, 88)):
+        return False
+    if versions == expected:
+        return True
+    pre_commerce = "2026_08_26_078"
+    return (not commerce_enabled and pre_commerce in expected
+            and versions == expected[:expected.index(pre_commerce) + 1])
+
+
+def _permission_denied(exc: Exception) -> bool:
+    return isinstance(exc, PermissionError) or bool(
+        exc.args and exc.args[0] in (1044, 1045, 1142, 1143, 1227, 1370)
+    )
+
+
 def check_database_health() -> dict:
     """Run a read-only database health check for cloud and deploy diagnostics."""
     settings = _runtime_config()
@@ -971,6 +993,7 @@ def check_database_health() -> dict:
         "expected_schema_version": CURRENT_SCHEMA_VERSION,
         "current_schema_version": None,
         "explicit_migration_head": None,
+        "explicit_migration_chain_ok": False,
         "schema_version_ok": False,
         "profile_ok": False,
         "profile_errors": [],
@@ -991,14 +1014,23 @@ def check_database_health() -> dict:
         "identity_unique_indexes_ok": False,
     }
     try:
-        with get_connection() as conn:
-            rows = list_database_tables(conn)
-            result["current_schema_version"] = get_latest_schema_version(conn)
-            result["explicit_migration_head"] = get_latest_explicit_migration_version(conn)
+        with connection_scope() as conn:
+            existing_tables = {row["name"] for row in list_database_tables(conn)}
+            if "schema_migrations" in existing_tables:
+                row = conn.execute("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1").fetchone()
+                result["current_schema_version"] = row["version"] if row else None
+            versions = ()
+            if "explicit_schema_migrations" in existing_tables:
+                versions = tuple(row["version"] for row in conn.execute(
+                    "SELECT version FROM explicit_schema_migrations ORDER BY version"
+                ).fetchall())
+            result["explicit_migration_head"] = versions[-1] if versions else None
+            result["explicit_migration_chain_ok"] = _explicit_chain_ok(
+                versions, commerce_enabled=getattr(settings, "COMMERCE_ENABLED", False)
+            )
             result["schema_version_ok"] = result["current_schema_version"] == CURRENT_SCHEMA_VERSION
             result["training_cards_count"] = get_table_count(conn, "training_cards")
             database_card_ids = list_training_card_ids(conn)
-            existing_tables = {row["name"] for row in rows}
             database_worksheet_ids = set()
             if "assessment_worksheets" in existing_tables:
                 worksheet_rows = conn.execute("SELECT id FROM assessment_worksheets").fetchall()
@@ -1013,11 +1045,13 @@ def check_database_health() -> dict:
                 "legacy_schema_version": result["current_schema_version"],
                 "explicit_migration_head": result["explicit_migration_head"],
                 "server_read_only": False,
-                "privileges": {"ALL PRIVILEGES"},
+                "privileges": set(),
             }
             if _connection_provider(conn) == "mysql":
                 runtime_facts.update(inspect_mysql_runtime(conn))
             result["profile_errors"] = runtime_profile_errors(settings, runtime_facts)
+            if not result["explicit_migration_chain_ok"]:
+                result["profile_errors"].append("explicit_migration_chain_mismatch")
             result["profile_ok"] = not result["profile_errors"]
             result["fingerprint"] = public_database_fingerprint(settings, runtime_facts)
         required_tables = CORE_2C_HEALTH_TABLES
@@ -1060,16 +1094,20 @@ def check_database_health() -> dict:
         )
     except Exception as exc:
         message = str(exc).lower()
-        result["error_code"] = (
-            "database_connection_timeout"
-            if "timed out" in message or "timeout" in message
-            else "database_connection_failed"
-        )
+        if message in {"database_count_permission_denied", "database_count_query_failed"}:
+            result["error_code"] = message
+        elif _permission_denied(exc):
+            result["error_code"] = "database_permission_denied"
+        elif "timed out" in message or "timeout" in message:
+            result["error_code"] = "database_connection_timeout"
+        else:
+            result["error_code"] = "database_connection_failed"
     return result
 
 
 def inspect_mysql_runtime(conn) -> dict:
     database_row = conn.execute("SELECT DATABASE() AS database_name").fetchone()
+    database_name = database_row["database_name"] if database_row else None
     grant_rows = conn.execute("SHOW GRANTS").fetchall()
     variable_rows = conn.execute(
         "SHOW VARIABLES WHERE Variable_name IN ('read_only', 'super_read_only')"
@@ -1083,9 +1121,9 @@ def inspect_mysql_runtime(conn) -> dict:
         if str(value or "").strip().lower() in {"1", "on", "true", "yes"}:
             read_only = True
     return {
-        "database_name": database_row["database_name"] if database_row else None,
+        "database_name": database_name,
         "server_read_only": read_only,
-        "privileges": granted_privileges(grant_rows),
+        "privileges": granted_privileges(grant_rows, database_name=database_name) if database_name else set(),
     }
 
 
@@ -1137,29 +1175,43 @@ def check_identity_uniqueness(conn) -> dict:
             ) duplicate_values
             """
         ).fetchone()
-        duplicate_groups[field] = int(row["count"] if row else 0)
+        if row is None:
+            raise RuntimeError("database_count_query_failed")
+        duplicate_groups[field] = int(row["count"])
     return {"ok": not any(duplicate_groups.values()), "duplicate_groups": duplicate_groups}
 
 
 def identity_unique_indexes_present(conn) -> bool:
+    """Require unconditional, full-column uniqueness; a matching name is not enough."""
     expected = {
-        "idx_users_username_unique",
-        "idx_users_wechat_openid_unique",
-        "uq_users_wechat_unionid",
-        "uq_users_wechat_oa_openid",
-        "idx_users_phone_hash_unique",
+        "idx_users_username_unique": "username",
+        "idx_users_wechat_openid_unique": "wechat_openid",
+        "uq_users_wechat_unionid": "wechat_unionid",
+        "uq_users_wechat_oa_openid": "wechat_oa_openid",
+        "idx_users_phone_hash_unique": "phone_hash",
     }
     if _connection_provider(conn) == "mysql":
         rows = conn.execute(
             """
-            SELECT DISTINCT index_name AS name
+            SELECT index_name AS name, column_name AS column_name, sub_part AS prefix_length
             FROM information_schema.statistics
             WHERE table_schema = DATABASE() AND table_name = 'users' AND non_unique = 0
+            ORDER BY index_name, seq_in_index
             """
         ).fetchall()
     else:
-        rows = conn.execute("PRAGMA index_list('users')").fetchall()
-    return expected.issubset({str(row["name"]) for row in rows})
+        rows = conn.execute(
+            """
+            SELECT idx.name AS name, col.name AS column_name, NULL AS prefix_length
+            FROM pragma_index_list('users') AS idx JOIN pragma_index_info(idx.name) AS col
+            WHERE idx."unique" = 1 AND idx.partial = 0
+            ORDER BY idx.name, col.seqno
+            """
+        ).fetchall()
+    actual = {}
+    for row in rows:
+        actual.setdefault(row["name"], []).append((row["column_name"], row["prefix_length"]))
+    return all(actual.get(name) == [(column, None)] for name, column in expected.items())
 
 
 def remove_redundant_identity_indexes(conn) -> None:
@@ -1303,10 +1355,7 @@ def get_latest_explicit_migration_version(conn) -> str | None:
 
 
 def list_training_card_ids(conn) -> list[str]:
-    try:
-        rows = conn.execute("SELECT id FROM training_cards").fetchall()
-    except Exception:
-        return []
+    rows = conn.execute("SELECT id FROM training_cards").fetchall()
     return [str(row["id"]) for row in rows if row["id"]]
 
 
@@ -1316,9 +1365,10 @@ def get_table_count(conn, table: str) -> int:
     try:
         # table is accepted only after the local identifier regex above.
         row = conn.execute(f"SELECT COUNT(*) AS count FROM {table}").fetchone()
-    except Exception:
-        return 0
-    return int(row["count"]) if row else 0
+        return int(row["count"])
+    except Exception as exc:
+        code = "database_count_permission_denied" if _permission_denied(exc) else "database_count_query_failed"
+        raise RuntimeError(code) from None
 
 
 def ensure_column(conn, table: str, column: str, definition: str) -> None:

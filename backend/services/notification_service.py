@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from flask import current_app
+from itsdangerous import BadData, URLSafeSerializer
 
 from database import get_connection, json_loads, new_id, now_iso, row_to_dict
 from services.training_schedule_service import assignment_schedule, current_local_day
@@ -214,26 +215,65 @@ def _candidate(row: dict, day: date) -> dict | None:
     }
 
 
-def due_candidates(run_day: date | None = None) -> list[dict]:
+DEFAULT_BATCH_SIZE = 10
+MAX_BATCH_SIZE = 20
+
+
+class _CandidatePage(list):
+    """Keep list semantics for callers that need only this page's eligible recipients."""
+
+    def __init__(self, candidates=(), *, scanned_count=0, next_cursor=None):
+        super().__init__(candidates)
+        self.scanned_count = scanned_count
+        self.next_cursor = next_cursor
+
+
+def due_candidates(
+    run_day: date | None = None, batch_size: int = DEFAULT_BATCH_SIZE, cursor: str | None = None,
+) -> _CandidatePage:
+    """Scan by stable preference key, never by offset into a shrinking once-consent set."""
+    if type(batch_size) is not int or not 1 <= batch_size <= MAX_BATCH_SIZE:
+        raise NotificationError("validation_error", f"batch_size 必须为 1 至 {MAX_BATCH_SIZE} 的整数。")
     template_id = str(_config("WECHAT_TRAINING_DUE_TEMPLATE_ID", "") or "").strip()
-    if not template_id:
-        return []
     day = run_day or current_local_day()
+    signer = URLSafeSerializer(
+        current_app.config["SECRET_KEY"], salt=f"notifications:training-due:{day.isoformat()}:{template_id}",
+    )
+    after = ""
+    if cursor is not None:
+        if not isinstance(cursor, str) or not cursor or len(cursor) > 512 or not cursor.isascii():
+            raise NotificationError("validation_error", "通知分页游标无效。")
+        try:
+            after = signer.loads(cursor)
+        except BadData as exc:
+            raise NotificationError("validation_error", "通知分页游标无效或不属于本次调度。") from exc
+        if not isinstance(after, str) or not after:
+            raise NotificationError("validation_error", "通知分页游标无效。")
+    if not template_id:
+        return _CandidatePage()
+    # Pick the latest assignment BEFORE pagination. An older active row must
+    # never surface after a pause, even across page boundaries or timestamp ties.
     with get_connection() as conn:
         rows = conn.execute(
-            _DUE_ASSIGNMENTS + " ORDER BY r.updated_at DESC, r.id DESC",
-            (CHANNEL, TRAINING_DUE, template_id),
+            _DUE_ASSIGNMENTS + """
+              AND p.id > ?
+              AND r.id = (
+                  SELECT latest.id FROM records latest
+                  WHERE latest.user_id = p.user_id
+                    AND latest.module_type = 'training_plan_assignment' AND latest.source_id = 'current'
+                  ORDER BY latest.updated_at DESC, latest.id DESC LIMIT 1
+              )
+              ORDER BY p.id LIMIT ?
+            """,
+            (CHANNEL, TRAINING_DUE, template_id, after, batch_size + 1),
         ).fetchall()
-    seen_users = set()
-    candidates = []
-    for row in rows:
-        if row["user_id"] in seen_users:
-            continue
-        seen_users.add(row["user_id"])
-        candidate = _candidate(dict(row), day)
-        if candidate:
-            candidates.append(candidate)
-    return candidates
+    scanned = rows[:batch_size]
+    # Advance even when all scanned rows are paused, corrupt or not due yet.
+    next_cursor = signer.dumps(scanned[-1]["preference_id"]) if len(rows) > batch_size else None
+    return _CandidatePage(
+        filter(None, (_candidate(dict(row), day) for row in scanned)),
+        scanned_count=len(scanned), next_cursor=next_cursor,
+    )
 
 
 def _current_claim(conn, candidate: dict, day: date) -> bool:
@@ -382,10 +422,22 @@ def send_wechat_subscription(candidate: dict) -> dict:
     return result
 
 
-def run_due_notifications(*, dry_run: bool = True, run_day: date | None = None) -> dict:
-    candidates = due_candidates(run_day)
+def run_due_notifications(
+    *, dry_run: bool = True, run_day: date | None = None,
+    batch_size: int = DEFAULT_BATCH_SIZE, cursor: str | None = None,
+) -> dict:
+    candidates = due_candidates(run_day, batch_size, cursor)
+    page = {
+        "scanned_count": candidates.scanned_count,
+        "has_more": candidates.next_cursor is not None,
+        "next_cursor": candidates.next_cursor,
+        "candidate_count": len(candidates),
+    }
     if dry_run:
-        return {"dry_run": True, "candidate_count": len(candidates), "sent": 0, "skipped_duplicate": 0, "failed": 0, "deferred": 0, "dead_lettered": 0, "requires_action": 0}
+        return {
+            **page, "dry_run": True, "sent": 0, "skipped_duplicate": 0, "failed": 0,
+            "deferred": 0, "dead_lettered": 0, "requires_action": 0,
+        }
     if not bool(_config("WECHAT_SUBSCRIBE_SEND_ENABLED", False)):
         raise NotificationError("subscription_send_disabled", "微信订阅消息真实发送开关尚未开启", 503)
     sent = skipped = failed = deferred = dead_lettered = requires_action = 0
@@ -514,8 +566,8 @@ def run_due_notifications(*, dry_run: bool = True, run_day: date | None = None) 
                 conn.commit()
             failed += 1
     return {
+        **page,
         "dry_run": False,
-        "candidate_count": len(candidates),
         "sent": sent,
         "skipped_duplicate": skipped,
         "failed": failed,

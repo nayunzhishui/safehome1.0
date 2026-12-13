@@ -93,6 +93,9 @@ def test_scope_all_and_global_counts(app, endpoint):
     url = f"/api/{endpoint}?scope=all"
     for role, expected in (("admin", 4), ("supervisor", 4), ("researcher", 2)):
         data = get_data(app, url + "&limit=1&offset=1", role)
+        if endpoint in {"goals", "checkins"} and role == "supervisor":
+            assert data["total"] == data["counts"]["total"] == 0 and data["items"] == []
+            continue
         assert data["total"] == expected and data["counts"]["total"] == expected
         assert len(data["items"]) == 1
         if role == "researcher":
@@ -137,6 +140,9 @@ def test_reports_profiles_and_diaries_scope(app):
     for path in ("/api/weekly-reports", "/api/profile-results"):
         for role, total in (("admin", 4), ("supervisor", 4), ("researcher", 2)):
             data = get_data(app, path + "?limit=1&offset=1", role)
+            if role == "supervisor" and path == "/api/profile-results":
+                assert data["total"] == data["counts"]["total"] == 0 and data["items"] == []
+                continue
             assert data["total"] == total and len(data["items"]) == 1
         assert app.test_client().get(path, headers=app.test_headers["p1"]).status_code == 403
     data = get_data(app, "/api/weekly-reports?week=2026-11-30&q=practice-0", "researcher")
@@ -146,12 +152,80 @@ def test_reports_profiles_and_diaries_scope(app):
     assert data["total"] == 0
     assert data["counts"] == {"total": 2, "needs_review": 1, "high_risk": 1, "low_confidence": 2}
     assert get_data(app, "/api/profile-results")["counts"]["needs_review"] == 3
-    for role, expected in (("researcher", 2), ("admin", 4), ("supervisor", 4)):
+    with app.app_context():
+        from database import get_connection, now_iso
+
+        now = now_iso()
+        with get_connection() as conn:
+            insert(conn, "research_scope_assignments", id="profile-supervisor", enrollment_id="en-p2",
+                   actor_id="supervisor", assignment_role="supervisor", status="active", assigned_by="admin",
+                   created_at=now, updated_at=now)
+        assigned = get_data(app, "/api/profile-results", "supervisor")
+        assert assigned["total"] == assigned["counts"]["total"] == 1
+        assert [row["user_id"] for row in assigned["items"]] == ["p2"]
+        # Restore the unassigned fixture for the independent diary checks below.
+        with get_connection() as conn:
+            conn.execute("DELETE FROM research_scope_assignments WHERE id = 'profile-supervisor'")
+    for role, expected in (("researcher", 2), ("admin", 4), ("supervisor", 0)):
         diaries = get_data(app, "/api/diaries?scope=all", role)
         assert len(diaries["items"]) == expected and diaries["total"] == expected and diaries["counts"]["total"] == expected
     assert get_data(app, "/api/diaries?scope=all&user_id=p2", "researcher")["total"] == 0
     assert get_data(app, "/api/diaries?scope=all&user_id=p1&limit=1&offset=1", "researcher")["total"] == 2
     assert app.test_client().get("/api/diaries?scope=all&user_id=p2", headers=app.test_headers["p1"]).status_code == 403
+
+    with app.app_context():
+        from database import get_connection, now_iso
+
+        now = now_iso()
+        with get_connection() as conn:
+            insert(conn, "research_scope_assignments", id="assign-supervisor", enrollment_id="en-p2",
+                   actor_id="supervisor", assignment_role="supervisor", status="active", assigned_by="admin",
+                   expires_at="2099-01-01T00:00:00+00:00", created_at=now, updated_at=now)
+            conn.commit()
+        assigned = get_data(app, "/api/diaries?scope=all", "supervisor")
+        assert assigned["total"] == assigned["counts"]["total"] == 1
+        assert [row["user_id"] for row in assigned["items"]] == ["p2"]
+        assert get_data(app, "/api/diaries?scope=all&user_id=p1", "supervisor")["total"] == 0
+        with get_connection() as conn:
+            insert(conn, "consent_records", id="p2-refusal", user_id="p2", consent_type="research_authorization",
+                   consent_version="v1", agreed=0, agreed_at=now, created_at=now)
+            conn.commit()
+        revoked = get_data(app, "/api/diaries?scope=all", "supervisor")
+        assert revoked["total"] == revoked["counts"]["total"] == 0 and revoked["items"] == []
+        assert get_data(app, "/api/diaries?scope=all&user_id=p2", "admin")["total"] == 0
+        assert get_data(app, "/api/diaries", "p2")["total"] == 1
+
+
+def test_staff_record_list_and_detail_agree_even_in_showcase(app):
+    app.config["RESEARCH_PARTICIPANT_SCOPE"] = "all"
+    with app.app_context():
+        from database import get_connection
+        from services.research_access_service import has_staff_record_access, staff_record_scope_clause
+
+        with get_connection() as conn:
+            def assert_scope(actor, expected, *, consent=True):
+                scope, params = staff_record_scope_clause(actor, "f.user_id", require_research_consent=consent)
+                rows = conn.execute(f"SELECT DISTINCT f.user_id FROM feedback_results f WHERE {scope}", params)
+                assert {row["user_id"] for row in rows} == expected
+                for uid in ("p1", "p2", "p3"):
+                    assert has_staff_record_access(conn, actor, uid, require_research_consent=consent) == (uid in expected)
+
+            admin = {"id": "admin", "role": "admin"}
+            elevated = {"role": "admin", "showcase_access": True, "showcase_full_access": True}
+            researcher = {**elevated, "id": "researcher", "original_role": "researcher"}
+            assert_scope(researcher, {"p1"})
+            assert_scope({**elevated, "id": "supervisor", "original_role": "supervisor"}, set())
+            assert_scope({**elevated, "id": "p1", "original_role": "parent"}, set())
+            conn.execute("UPDATE users SET status = 'deleted' WHERE id = 'p3'")
+            for index, (kind, agreed) in enumerate((
+                ("anonymous_research", 0), ("anonymous_research", 1), ("research_authorization", 0),
+            )):
+                stamp = f"2026-01-0{index + 1}T00:00:00+00:00"
+                insert(conn, "consent_records", id=f"consent-{index}", user_id="p1", consent_type=kind,
+                       consent_version="v1", agreed=agreed, agreed_at=stamp, created_at=stamp)
+                assert_scope(researcher, {"p1"} if agreed else set())
+                assert_scope(admin, {"p1", "p2"} if agreed else {"p2"})
+            assert_scope(admin, {"p1", "p2"}, consent=False)
 
 
 def test_low_confidence_review_resolution_and_revoked_scope(app):
@@ -256,6 +330,29 @@ def test_supervision_mine_channel_gate_and_public_reply(app):
     assert data["counts"] == {"total": 4, "pending": 1, "claimed": 1, "replied": 1, "closed": 1, "high_priority": 2}
     app.config["DEPLOYMENT_CHANNEL"] = "public_2c"
     assert client.get("/api/supervision/mine", headers=app.test_headers["p1"]).status_code == 404
+
+    # Real public_2c app factory mounts participant-only supervision routes with strict owner isolation.
+    public_app = importlib.import_module("app").create_app(
+        {
+            "TESTING": True,
+            "DEPLOYMENT_CHANNEL": "public_2c",
+            "DATABASE_PATH": app.config["DATABASE_PATH"],
+            "CONTENT_DIR": app.config["CONTENT_DIR"],
+            "LEGACY_ADMIN_TOKEN_ENABLED": False,
+        },
+        init_database=False,
+    )
+    public_client = public_app.test_client()
+    p1_mine = public_client.get("/api/supervision/mine?user_id=p2", headers=app.test_headers["p1"])
+    assert p1_mine.status_code == 200, p1_mine.get_json()
+    p1_data = p1_mine.get_json()["data"]
+    assert p1_data["total"] == 2 and {row["id"] for row in p1_data["items"]} == {"s0", "s3"}
+    assert all("risk_hint" not in row and "contact" not in row for row in p1_data["items"])
+    p2_mine = public_client.get("/api/supervision/mine", headers=app.test_headers["p2"]).get_json()["data"]
+    assert p2_mine["total"] == 2 and {row["id"] for row in p2_mine["items"]} == {"s1", "s2"}
+    assert public_client.get("/api/supervision/mine").status_code == 401
+    assert public_client.get("/api/supervision", headers=app.test_headers["admin"]).status_code == 405
+    assert public_client.get("/api/supervision/s0", headers=app.test_headers["p1"]).status_code == 404
 
 
 def test_risk_review_redacted_excerpt_and_counts(app):

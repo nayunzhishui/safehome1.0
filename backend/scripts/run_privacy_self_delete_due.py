@@ -22,6 +22,9 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from flask import Flask
+
+import database
 from config import Config
 from services.privacy_request_service import execute_due_self_deletions
 
@@ -58,7 +61,6 @@ def main() -> int:
         _log(
             "configuration_invalid",
             error_type=type(exc).__name__,
-            error_message=str(exc),
         )
         print(
             json.dumps(
@@ -68,13 +70,28 @@ def main() -> int:
                     "error": {
                         "code": "configuration_invalid",
                         "type": type(exc).__name__,
-                        "message": str(exc),
+                        "message": "请检查调度器配置。",
                     },
                 },
                 ensure_ascii=False,
             )
         )
         return 2
+    # Load settings only: importing the web app would also run startup hooks.
+    # The migration service's production guard requires a Flask context.
+    app = Flask(__name__, static_folder=None, root_path=str(BACKEND_ROOT))
+    app.config.from_object(Config)
+    with app.app_context():
+        if str(app.config.get("APP_ENV", "")).strip().lower() == "production":
+            app.config["APP_ENV"] = "production"
+            if not database.is_mysql_enabled() or not database.check_database_health().get("ok"):
+                _log("database_not_ready")
+                print(json.dumps({"ok": False, "attempt": 0, "error": {"code": "database_not_ready"}}))
+                return 2
+        return _run_worker(args)
+
+
+def _run_worker(args: argparse.Namespace) -> int:
     for attempt in range(1, args.max_attempts + 1):
         try:
             result = execute_due_self_deletions(

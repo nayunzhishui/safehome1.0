@@ -1,8 +1,13 @@
 """Emotion diary endpoints."""
 
-from flask import Blueprint, request
+from datetime import datetime, timedelta
+from functools import wraps
+from time import sleep
 
-from database import ensure_user, get_connection, new_id, now_iso, write_audit_log
+from flask import Blueprint, request
+from pymysql.err import OperationalError
+
+from database import ensure_user_exists, update_user_nickname, get_connection, new_id, now_iso, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
 from routes.utils import (
     fail,
@@ -10,7 +15,23 @@ from routes.utils import (
     parse_int,
     require_fields,
 )
-from services.research_access_service import participant_scope_clause
+from services.card_service import list_cards
+from services.diary_query_service import (
+    DIARY_KEYWORD_SCAN_LIMIT,
+    build_diary_filter_clauses,
+    diary_anonymous_id,
+    diary_workbench_summary,
+    fetch_diary_risk_map,
+    mask_diary_workbench_fields,
+    resolve_diary_anonymous_user_ids,
+    string_list,
+)
+from services.research_access_service import (
+    ResearchAccessError,
+    assert_capability,
+    has_staff_record_access,
+    staff_record_scope_clause,
+)
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.field_crypto_service import DIARY_TEXT_FIELDS, decrypt_diary_fields, encrypt_diary_fields
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
@@ -29,7 +50,25 @@ from services.idempotency_service import (
 bp = Blueprint("diaries", __name__, url_prefix="/api/diaries")
 
 
+def retry_mysql_lock_conflicts(write):
+    """Retry an entire rolled-back participant transaction, never an individual statement."""
+    @wraps(write)
+    def attempt(*args, **kwargs):
+        for index in range(3):
+            try:
+                return write(*args, **kwargs)
+            except OperationalError as exc:
+                if not exc.args or exc.args[0] not in (1205, 1213):
+                    raise
+                if index == 2:
+                    return fail("write_busy", "记录暂时繁忙，请稍后重试。", status=503)
+                # The connection context has already rolled back and returned its slot.
+                sleep(0.01 * (2 ** index))
+    return attempt
+
+
 @bp.post("")
+@retry_mysql_lock_conflicts
 def create_diary():
     raw_payload = request.get_json(silent=True) or {}
     if not isinstance(raw_payload, dict):
@@ -86,7 +125,7 @@ def create_diary():
         return fail(exc.code, exc.message, status=400)
 
     with get_connection() as conn:
-        ensure_user(conn, user_id, payload.get("nickname"))
+        ensure_user_exists(conn, user_id)
         if submission_id:
             try:
                 reservation = reserve_idempotency(
@@ -114,6 +153,7 @@ def create_diary():
                 item = public_idempotent_resource(decrypt_diary_fields(existing))
                 item["idempotency_replayed"] = True
                 return ok(item)
+        update_user_nickname(conn, user_id, payload.get("nickname"))
         stored_payload = encrypt_diary_fields(payload)
         conn.execute(
             """
@@ -167,90 +207,129 @@ def create_diary():
     return ok(item, status=201)
 
 
+_CONTEXT = (
+    "id", "goal_id", "event_time", "scene", "parent_emotion", "parent_emotion_intensity",
+    "child_emotion", "child_emotion_intensity", "created_at", "updated_at",
+)
+_DIARY_COLUMNS = ", ".join(("user_id", *_CONTEXT, *DIARY_TEXT_FIELDS))
+_SEARCH_FIELDS = ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS)
+
+
+def _read_diary(row, workbench):
+    item = decrypt_diary_fields(row)
+    if not workbench:
+        return public_idempotent_resource(item)
+    masked, count = mask_diary_workbench_fields(item)
+    return {
+        **{field: masked[field] for field in (*_CONTEXT, *DIARY_TEXT_FIELDS)},
+        "anonymous_id": diary_anonymous_id(item["user_id"]),
+        "identifiers_masked": count,
+    }
+
+
+def _workbench_items(conn, items):
+    if not items:
+        return []
+    ids = [item["id"] for item in items]
+    risks = fetch_diary_risk_map(conn, ids)
+    # One bounded lookup for the page, with exactly the same tie break as detail.
+    rows = conn.execute(f"""
+        SELECT d.id, f.id AS latest_feedback_id, f.risk_level AS latest_feedback_risk_level
+        FROM emotion_diaries d
+        LEFT JOIN feedback_results f ON f.id = (
+            SELECT latest.id FROM feedback_results latest
+            WHERE latest.diary_id = d.id AND latest.user_id = d.user_id
+            ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
+        )
+        WHERE d.id IN ({", ".join("?" for _ in ids)})
+    """, ids).fetchall()
+    feedback = {row["id"]: row for row in rows}
+    result = []
+    for item in items:
+        risk = risks[item["id"]]
+        latest = feedback[item["id"]]
+        result.append({
+            **{field: item[field] for field in (*_CONTEXT, "anonymous_id", "identifiers_masked")},
+            "event_excerpt": (item["event_description"] or "")[:160],
+            **{field: risk[field] for field in (
+                "risk_level", "requires_review", "open_review", "review_id", "review_status", "safety_route",
+            )},
+            "has_feedback": latest["latest_feedback_id"] is not None,
+            "latest_feedback_id": latest["latest_feedback_id"],
+            "latest_feedback_risk_level": latest["latest_feedback_risk_level"],
+        })
+    return result
+
+
+def _available_scenes(conn, base_scope, base_params):
+    rows = conn.execute(
+        f"SELECT DISTINCT scene FROM emotion_diaries WHERE {base_scope} AND scene <> ''", base_params,
+    ).fetchall()
+    scenes = {mask_diary_workbench_fields(dict(row))[0]["scene"].strip() for row in rows}
+    return sorted(scenes - {""})
+
+
 @bp.get("")
 def list_diaries():
-    requested_user_id = request.args.get("user_id")
-    requested_scope = str(request.args.get("scope") or "").strip().lower()
-    staff_actor = None
+    args = request.args
+    view = args.get("view", "").strip()
+    if view not in {"", "workbench"}:
+        return fail("validation_error", "不支持的情绪记录视图。", status=400, details={"field": "view"})
+    workbench = view == "workbench"
     admin_actor = None
-    if requested_scope == "all":
-        try:
-            staff_actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
-            admin_actor = str(staff_actor["id"])
-        except AuthError as exc:
-            return auth_error_response(exc)
-
     try:
-        user_id = None if admin_actor else resolve_actor_user_id(requested_user_id)
+        if args.get("scope", "").strip().lower() == "all":
+            admin_actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+            base_scope, base_params = staff_record_scope_clause(
+                admin_actor, "emotion_diaries.user_id", require_research_consent=True,
+            )
+        elif workbench:
+            return fail("forbidden", "工作台仅限工作人员在授权范围内访问。", status=403)
+        else:
+            base_scope, base_params = "user_id = ?", [resolve_actor_user_id(args.get("user_id"))]
     except AuthError as exc:
         return auth_error_response(exc)
-    limit = max(1, min(parse_int(request.args.get("limit"), 50) or 50, 200))
-    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
-    date_filter = str(request.args.get("date") or "").strip()
-    scene_filter = str(request.args.get("scene") or "").strip()
-    diary_id_filter = str(request.args.get("id") or request.args.get("diary_id") or "").strip()
-    if date_filter and (len(date_filter) != 10 or date_filter[4:5] != "-" or date_filter[7:8] != "-"):
-        return fail("validation_error", "date 必须使用 YYYY-MM-DD 格式。", status=400)
 
-    emotion_filter = request.args.get("emotion", "").strip()
-    date_from = str(request.args.get("date_from") or "").strip()
-    date_to = str(request.args.get("date_to") or "").strip()
-    for field, value in (("date_from", date_from), ("date_to", date_to)):
-        if value and not _valid_diary_date(value):
-            return fail("validation_error", f"{field} 必须是有效的 YYYY-MM-DD 日期。", status=400)
-    if date_from and date_to and date_from > date_to:
-        return fail("validation_error", "开始日期不能晚于结束日期。", status=400)
-    keyword = request.args.get("q", "").strip()[:60].casefold()
-
-    if admin_actor:
-        base_scope, base_params = (
-            participant_scope_clause(staff_actor, "user_id")
-            if staff_actor["role"] == "researcher"
-            else ("1 = 1", [])
-        )
-    else:
-        base_scope, base_params = "user_id = ?", [user_id]
-    where_clauses = [base_scope]
-    params = list(base_params)
-    if admin_actor and requested_user_id:
-        where_clauses.append("user_id = ?")
-        params.append(requested_user_id)
-    for column, value in (("id", diary_id_filter), ("scene", scene_filter), ("parent_emotion", emotion_filter)):
-        if value:
-            where_clauses.append(f"{column} = ?")
-            params.append(value)
-    for operator, value in (("=", date_filter), (">=", date_from), ("<=", date_to)):
-        if value:
-            where_clauses.append(f"substr(COALESCE(event_time, created_at), 1, 10) {operator} ?")
-            params.append(value)
-    where_sql = " AND ".join(where_clauses)
-    select_sql = f"SELECT * FROM emotion_diaries WHERE {where_sql} ORDER BY created_at DESC, id DESC"
-
+    limit = max(1, min(parse_int(args.get("limit"), 50) or 50, 200))
+    offset = max(0, parse_int(args.get("offset"), 0) or 0)
+    if offset > 2**63 - 1:
+        return fail("validation_error", "分页偏移超出范围。", status=400, details={"field": "offset"})
+    keyword = args.get("q", "").strip()[:60].casefold()
     with get_connection() as conn:
+        try:
+            filters, values = build_diary_filter_clauses(args, allow_user_id=bool(admin_actor))
+            anonymous = args.get("anonymous_id", "").strip()
+            if admin_actor and anonymous:
+                ids = resolve_diary_anonymous_user_ids(conn, anonymous, base_scope, base_params)
+                filters.append(f"user_id IN ({', '.join('?' for _ in ids)})" if ids else "1 = 0")
+                values.extend(ids)
+        except InputValidationError as exc:
+            return fail("validation_error", exc.message, status=400, details={"field": exc.field})
+
+        where_sql = " AND ".join([base_scope, *filters])
+        params = [*base_params, *values]
+        columns = _DIARY_COLUMNS if workbench else "*"
+        select_sql = f"SELECT {columns} FROM emotion_diaries WHERE {where_sql} ORDER BY created_at DESC, id DESC"
+        keyword_truncated = False
         if keyword:
-            # Scope before decryption. Count matches within the latest 500 candidates before paging.
-            fields = ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS)
-            rows = conn.execute(f"{select_sql} LIMIT 500", params).fetchall()
-            matches = [
-                item for item in map(decrypt_diary_fields, rows)
-                if any(keyword in (item.get(field) or "").casefold() for field in fields)
-            ]
+            rows = conn.execute(f"{select_sql} LIMIT ?", [*params, DIARY_KEYWORD_SCAN_LIMIT + 1]).fetchall()
+            keyword_truncated = len(rows) > DIARY_KEYWORD_SCAN_LIMIT
+            fields = (*_SEARCH_FIELDS, "id", "anonymous_id") if workbench else _SEARCH_FIELDS
+            matches = []
+            for row in rows[:DIARY_KEYWORD_SCAN_LIMIT]:
+                item = _read_diary(row, workbench)
+                if any(keyword in (item.get(field) or "").casefold() for field in fields):
+                    matches.append(item)
             total = len(matches)
             items = matches[offset:offset + limit]
         else:
             total = conn.execute(
-                f"SELECT COUNT(*) AS count FROM emotion_diaries WHERE {where_sql}",
-                params,
+                f"SELECT COUNT(*) AS count FROM emotion_diaries WHERE {where_sql}", params,
             ).fetchone()["count"]
             rows = conn.execute(f"{select_sql} LIMIT ? OFFSET ?", [*params, limit, offset]).fetchall()
-            items = [decrypt_diary_fields(row) for row in rows]
+            items = [_read_diary(row, workbench) for row in rows]
 
-        result = {
-            "items": [public_idempotent_resource(item) for item in items],
-            "total": total,
-            "limit": limit,
-            "offset": offset,
-        }
+        result = {"items": items, "total": total, "limit": limit, "offset": offset}
         if admin_actor:
             result["counts"] = dict(conn.execute(
                 f"""
@@ -261,27 +340,150 @@ def list_diaries():
                 """,
                 base_params,
             ).fetchone())
+            if workbench:
+                result.update(
+                    items=_workbench_items(conn, items),
+                    has_more=offset + len(items) < total,
+                    keyword_truncated=keyword_truncated,
+                    keyword_scan_limit=DIARY_KEYWORD_SCAN_LIMIT,
+                    available_scenes=_available_scenes(conn, base_scope, base_params),
+                    workbench_summary=diary_workbench_summary(conn, base_scope, base_params),
+                )
             write_audit_log(
-                conn,
-                action="list_diaries_admin",
-                actor_id=admin_actor,
-                target_type="emotion_diaries",
-                target_id="all",
-                metadata={"route": "/api/diaries", "limit": limit, "offset": offset, "date": date_filter or None, "row_count": len(items)},
+                conn, action="list_diaries_admin", actor_id=admin_actor["id"],
+                target_type="emotion_diaries", target_id="all",
+                metadata={
+                    "route": "/api/diaries", "limit": limit, "offset": offset, "date": args.get("date") or None,
+                    "row_count": len(items), "view": view, "has_keyword": bool(keyword),
+                },
             )
+            conn.commit()
     return ok(result)
 
 
-def _valid_diary_date(value: str) -> bool:
-    from datetime import date
+def _recommended_cards(conn, ids):
+    if not ids:
+        return []
+    fields = ("id", "type", "title", "duration_minutes")
+    catalog = {}
+    keys = list(dict.fromkeys(ids))
+    for start in range(0, len(keys), 500):
+        batch = keys[start:start + 500]
+        rows = conn.execute(
+            f"SELECT id, type, title, duration_minutes FROM training_cards WHERE id IN "
+            f"({', '.join('?' for _ in batch)})", batch,
+        ).fetchall()
+        catalog.update({row["id"]: dict(row) for row in rows})
+    if len(catalog) < len(keys):
+        for card in list_cards(enabled_only=False, include_unapproved=True):
+            catalog.setdefault(card["id"], {key: card.get(key) for key in fields})
+    return [catalog[key] for key in ids if key in catalog]
 
+
+def _diary_feedback(conn, diary_id, user_id):
+    row = conn.execute("""
+        SELECT f.id, f.created_at, f.risk_level, f.trigger_summary, f.pattern_summary,
+               f.supportive_feedback, f.alternative_response, f.recommended_card_ids_json,
+               f.tags_json, l.evaluation, l.reason_code AS evaluation_reason_code,
+               l.review_status AS evaluation_review_status,
+               (SELECT COUNT(*) FROM feedback_results other
+                WHERE other.diary_id = f.diary_id AND other.user_id = f.user_id) AS feedback_count
+        FROM feedback_results f
+        LEFT JOIN feedback_ledger l ON l.id = (
+            SELECT latest.id FROM feedback_ledger latest
+            WHERE latest.source_type = 'instant_feedback' AND latest.source_id = f.id
+              AND latest.user_id = f.user_id AND latest.status = 'active'
+              AND COALESCE(latest.participant_status, '') <> 'withdrawn' AND latest.withdrawn_at IS NULL
+            ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
+        )
+        WHERE f.diary_id = ? AND f.user_id = ?
+        ORDER BY f.created_at DESC, f.id DESC LIMIT 1
+    """, (diary_id, user_id)).fetchone()
+    if row is None:
+        return None, 0
+    latest, _ = mask_diary_workbench_fields(dict(row))
+    latest["tags"] = string_list(latest.pop("tags_json"))
+    ids = string_list(latest.pop("recommended_card_ids_json"))
+    latest["recommended_card_ids"] = ids
+    latest["recommended_cards"] = _recommended_cards(conn, ids)
+    count = latest.pop("feedback_count")
+    return latest, count
+
+
+def _linked_goal(conn, row):
+    if not row["goal_id"]:
+        return None
+    goal = conn.execute(
+        "SELECT id, scene, status, smart_goal, start_date FROM goals WHERE id = ? AND user_id = ?",
+        (row["goal_id"], row["user_id"]),
+    ).fetchone()
+    if goal is None:
+        return None
+    masked, _ = mask_diary_workbench_fields(dict(goal))
+    masked["smart_goal_excerpt"] = (masked.pop("smart_goal") or "")[:160]
+    return masked
+
+
+def _feedback_blocker(formal_role, risk, latest):
     try:
-        return date.fromisoformat(value).isoformat() == value
-    except ValueError:
-        return False
+        assert_capability({"role": formal_role}, "research.feedback.write")
+    except ResearchAccessError:
+        return "missing_capability"
+    if risk["risk_level"] == "high" and risk["open_review"]:
+        return "high_risk_review_active"
+    if latest is not None:
+        return "already_has_feedback"
+    return None
+
+
+@bp.get("/admin/<diary_id>")
+def diary_admin_detail(diary_id: str):
+    try:
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+
+    with get_connection() as conn:
+        row = conn.execute(
+            f"SELECT {_DIARY_COLUMNS} FROM emotion_diaries WHERE id = ?", (diary_id,),
+        ).fetchone()
+        if row is None or not has_staff_record_access(
+            conn, actor, str(row["user_id"]), require_research_consent=True,
+        ):
+            return fail("not_found", "没有找到对应的情绪记录。", status=404)
+        formal_role = str(actor.get("original_role") or actor.get("role") or "")
+        risk = fetch_diary_risk_map(conn, [diary_id])[diary_id]
+        risk["can_open_review"] = formal_role in {"admin", "supervisor"}
+        latest, feedback_count = _diary_feedback(conn, diary_id, row["user_id"])
+        blocked = _feedback_blocker(formal_role, risk, latest)
+        result = {
+            "diary": _read_diary(row, True), "risk_summary": risk,
+            "latest_feedback": latest, "feedback_count": feedback_count,
+            "linked_goal": _linked_goal(conn, row),
+            "can_generate_feedback": blocked is None, "generate_feedback_blocked_reason": blocked,
+        }
+        write_audit_log(
+            conn, action="diary_detail_viewed", actor_id=actor["id"],
+            target_type="emotion_diaries", target_id=diary_id,
+        )
+        conn.commit()
+    return ok(result)
+
+
+def _current_diary_version(row, payload):
+    # Older clients omit the version. Pin the first observed version across
+    # lock retries so a concurrent edit is not silently taken as the new base.
+    observed = request.environ.setdefault("safehome.diary_version", row["updated_at"])
+    expected = payload.get("expected_updated_at", request.args.get("expected_updated_at", observed))
+    return observed == expected == row["updated_at"]
+
+
+def _diary_changed():
+    return fail("diary_version_conflict", "记录已发生变化，请刷新后再试。", status=409)
 
 
 @bp.patch("/<diary_id>")
+@retry_mysql_lock_conflicts
 def update_own_diary(diary_id: str):
     try:
         actor = require_role("parent", "student", allow_legacy_admin=False)
@@ -289,7 +491,7 @@ def update_own_diary(diary_id: str):
         return auth_error_response(exc)
     payload = request.get_json(silent=True)
     allowed = {"scene", "parent_emotion", "child_emotion", "parent_emotion_intensity", "child_emotion_intensity", *DIARY_TEXT_FIELDS}
-    if not isinstance(payload, dict) or not payload or set(payload) - allowed:
+    if not isinstance(payload, dict) or not set(payload) & allowed or set(payload) - allowed - {"expected_updated_at"}:
         return fail("validation_error", "仅支持修改记录的文字、情绪、场景和强度字段。", status=400)
     with get_connection() as conn:
         row = conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
@@ -297,9 +499,12 @@ def update_own_diary(diary_id: str):
             return fail("not_found", "没有找到对应的情绪记录。", status=404)
         if row["user_id"] != actor["id"]:
             return fail("forbidden", "只能修改本人的情绪记录。", status=403)
+        if not _current_diary_version(row, payload):
+            return _diary_changed()
+        payload = {key: value for key, value in payload.items() if key in allowed}
         try:
             if safeguards_enforced():
-                assert_participant_capability(str(actor["id"]), "sensitive_text")
+                assert_participant_capability(str(actor["id"]), "sensitive_text", conn=conn)
             original = decrypt_diary_fields(row)
             normalized = validate_diary_payload({**original, **payload})
         except ParticipantSafeguardError as exc:
@@ -314,10 +519,17 @@ def update_own_diary(diary_id: str):
                     return fail("validation_error", message, status=400, details={"field": field})
         stored = encrypt_diary_fields(normalized)
         fields = sorted(payload)
-        conn.execute(
-            f"UPDATE emotion_diaries SET {', '.join(field + ' = ?' for field in fields)}, updated_at = ? WHERE id = ? AND user_id = ?",
-            [*(stored[field] for field in fields), now_iso(), diary_id, actor["id"]],
+        version = now_iso()
+        if version == row["updated_at"]:
+            version = (datetime.fromisoformat(version) + timedelta(microseconds=1)).isoformat()
+        changed = conn.execute(
+            f"UPDATE emotion_diaries SET {', '.join(field + ' = ?' for field in fields)}, updated_at = ? "
+            "WHERE id = ? AND user_id = ? AND updated_at = ?",
+            [*(stored[field] for field in fields), version, diary_id, actor["id"], row["updated_at"]],
         )
+        if changed.rowcount != 1:
+            conn.rollback()
+            return _diary_changed()
         item = public_idempotent_resource(decrypt_diary_fields(conn.execute("SELECT * FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()))
         text_fields = ("scene", "parent_emotion", "child_emotion", *DIARY_TEXT_FIELDS)
         if any(normalized.get(field) != original.get(field) for field in text_fields):
@@ -333,18 +545,28 @@ def update_own_diary(diary_id: str):
 
 
 @bp.delete("/<diary_id>")
+@retry_mysql_lock_conflicts
 def delete_own_diary(diary_id: str):
     try:
         actor = require_role("parent", "student", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
     with get_connection() as conn:
-        row = conn.execute("SELECT user_id FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
+        row = conn.execute("SELECT user_id, updated_at FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
         if row is None:
             return fail("not_found", "没有找到对应的情绪记录。", status=404)
         if row["user_id"] != actor["id"]:
             return fail("forbidden", "只能删除本人的情绪记录。", status=403)
-        conn.execute("DELETE FROM emotion_diaries WHERE id = ? AND user_id = ?", (diary_id, actor["id"]))
+        payload = request.get_json(silent=True)
+        if not _current_diary_version(row, payload if isinstance(payload, dict) else {}):
+            return _diary_changed()
+        deleted = conn.execute(
+            "DELETE FROM emotion_diaries WHERE id = ? AND user_id = ? AND updated_at = ?",
+            (diary_id, actor["id"], row["updated_at"]),
+        )
+        if deleted.rowcount != 1:
+            conn.rollback()
+            return _diary_changed()
         conn.execute("UPDATE core_idempotency_records SET response_json = NULL WHERE actor_id = ? AND resource_type = 'diary' AND resource_id = ?", (actor["id"], diary_id))
         write_audit_log(conn, "delete_own_diary", str(actor["id"]), "emotion_diaries", diary_id, {})
         conn.commit()

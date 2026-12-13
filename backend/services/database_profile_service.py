@@ -91,19 +91,33 @@ def startup_profile_errors(settings: Any, contract: dict[str, Any] | None = None
     return errors
 
 
-def granted_privileges(grant_rows: Iterable[Any]) -> set[str]:
+_SCHEMA_GRANT = re.compile(
+    r"^GRANT\s+([A-Z, ]+?)\s+ON\s+(`(?:``|[^`])+`|[A-Z0-9_$]+)\.\*\s+TO\s+",
+    re.IGNORECASE,
+)
+
+
+def granted_privileges(grant_rows: Iterable[Any], *, database_name: str | None = None) -> set[str]:
+    """Only schema-wide CRUD on one database counts. Never combine unrelated grants."""
     privileges: set[str] = set()
+    target = database_name
     for row in grant_rows:
         if isinstance(row, dict):
-            text = " ".join(str(value) for value in row.values())
+            text = str(next(iter(row.values()), ""))
         else:
             text = str(row[0] if isinstance(row, (tuple, list)) and row else row)
-        upper = text.upper()
-        if "ALL PRIVILEGES" in upper:
-            return {"ALL PRIVILEGES"}
-        match = re.search(r"\bGRANT\s+(.+?)\s+ON\s+", upper)
-        if match:
-            privileges.update(item.strip() for item in match.group(1).split(","))
+        text = text.strip()
+        if re.match(r"^GRANT\s+USAGE\s+ON\s+\*\.\*\s+TO\s+", text, re.IGNORECASE):
+            continue
+        match = _SCHEMA_GRANT.match(text)
+        if not match or re.search(r"\bWITH\s+GRANT\s+OPTION\b", text, re.IGNORECASE):
+            return set()
+        schema = match.group(2).strip("`").replace("``", "`").replace(r"\_", "_")
+        if target is None:
+            target = schema
+        if not schema or schema != target:
+            return set()
+        privileges.update(item.strip().upper() for item in match.group(1).split(","))
     return privileges
 
 
@@ -125,7 +139,7 @@ def runtime_profile_errors(settings: Any, facts: dict[str, Any], contract: dict[
         errors.append("database_server_read_only")
     privileges = set(facts.get("privileges", set()))
     required = set(profile.get("required_runtime_privileges", []))
-    if "ALL PRIVILEGES" not in privileges and not required.issubset(privileges):
+    if not required or privileges != required:
         errors.append("database_runtime_privileges_insufficient")
     return errors
 

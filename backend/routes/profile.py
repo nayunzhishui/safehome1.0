@@ -4,11 +4,17 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, request
 
-from database import connection_scope, ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import (
+    connection_scope, ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso,
+    prefetch_content_artifacts, row_to_dict, rows_to_dicts, write_audit_log,
+)
 from services.content_loader import ContentLoadError
-from services.research_access_service import participant_scope_clause
+from services.research_access_service import has_staff_record_access, staff_record_scope_clause
 from services.field_crypto_service import anonymized_digest
-from services.idempotency_service import IdempotencyValidationError, canonical_request_hash
+from services.idempotency_service import (
+    IdempotencyConflictError, IdempotencyValidationError, canonical_request_hash,
+    reserve_idempotency, store_idempotency_response,
+)
 from services.input_validation_service import InputValidationError, bounded_int, bounded_text
 from services.training_reference_service import recommendation_catalog, visible_card_ids
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
@@ -16,6 +22,16 @@ from services.psychological_content_governance_service import (
     build_assessment_snapshot,
     payload_hash,
     production_legacy_profile_allowed,
+)
+from services.profile_query_service import (
+    PROFILE_LATEST_REVIEW_JOIN_SQL,
+    PROFILE_REVIEW_NEEDED_EXPR,
+    PROFILE_REVIEW_PROCESSED_EXPR,
+    PROFILE_REVIEW_STATUSES,
+    build_profile_filter_clauses,
+    fetch_source_risk_map,
+    normalize_followup_choice,
+    normalize_sandplay_task_title,
 )
 from services.risk_review_service import screen_text
 from services.risk_service import check_text_risk
@@ -34,13 +50,11 @@ from routes.utils import (
     auth_error_response,
     fail,
     ok,
-    parse_bool,
-    parse_int,
     require_admin_or_owner,
     require_user_id,
     resolve_user_id_for_query,
 )
-from routes.auth_utils import AuthError, auth_error_response as jwt_auth_error_response, require_role
+from routes.auth_utils import AuthError, auth_error_response as jwt_auth_error_response, get_current_actor, require_role
 from routes.consent import get_latest_consent
 
 bp = Blueprint("profile", __name__, url_prefix="/api")
@@ -104,25 +118,33 @@ def _input_scores(payload: dict) -> dict:
     return {field: raw_scores.get(field) for field in fields if raw_scores.get(field) is not None}
 
 
-def _latest_reviews_by_profile(conn, profile_ids: list[str]) -> dict[str, dict]:
-    if not profile_ids:
+_SUMMARY_FIELDS = (
+    "id", "anonymous_id", "round", "profile_code", "profile_name", "confidence",
+    "risk_level", "requires_review", "data_quality", "created_at", "updated_at",
+)
+_REVIEW_LABEL = """CASE u.role WHEN 'supervisor' THEN '督导' WHEN 'admin' THEN '管理员'
+                    ELSE '工作人员' END AS reviewer_label"""
+_REVIEW_SUMMARY = f"""r.id, r.review_status, r.review_decision, r.visible_to_student, r.created_at,
+                      {_REVIEW_LABEL}"""
+
+
+def _latest_reviews_by_profile(conn, latest_ids: list[str | None], *, summary=False) -> dict[str, dict]:
+    """Fetch only the latest IDs already selected by the filter, never the whole history."""
+    ids = [key for key in latest_ids if key is not None]
+    if not ids:
         return {}
-    placeholders = ",".join("?" for _ in profile_ids)
+    placeholders = ",".join("?" for _ in ids)
+    columns = f"r.profile_id, {_REVIEW_SUMMARY}" if summary else "r.*"
+    reviewer = "LEFT JOIN users u ON u.id = r.reviewer_id" if summary else ""
     rows = conn.execute(
-        f"""
-        SELECT * FROM profile_reviews
-        WHERE profile_id IN ({placeholders})
-        ORDER BY created_at DESC, id DESC
-        """,
-        profile_ids,
+        f"""SELECT {columns} FROM profile_reviews r {reviewer} WHERE r.id IN ({placeholders})
+            ORDER BY r.created_at DESC, r.id DESC""", ids,
     ).fetchall()
-    latest: dict[str, dict] = {}
-    for row in rows:
-        item = row_to_dict(row)
-        profile_id = item.get("profile_id")
-        if profile_id and profile_id not in latest:
-            latest[profile_id] = item
-    return latest
+    reviews = {row["profile_id"]: dict(row) for row in rows}
+    if summary:
+        for review in reviews.values():
+            review.pop("profile_id")
+    return reviews
 
 
 def _expand_profile_row(item: dict | None) -> dict | None:
@@ -407,10 +429,11 @@ def _insert_profile(conn, user_id, payload, result, round_no, result_id, profile
         INSERT INTO assessment_results (
             id, user_id, worksheet_id, worksheet_title, category,
             answers_json, scores_json, total_score, result_summary,
+            raw_scale_json, raw_scores_json, transformed_scores_json,
             content_snapshot_json, content_snapshot_hash, worksheet_payload_hash,
             worksheet_version, interpretation_version, client_submission_id, request_hash, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             result_id,
@@ -590,149 +613,260 @@ def check_risk():
         return fail("content_load_error", str(exc), status=500)
 
 
+_PROFILE_STAFF = ("researcher", "supervisor", "admin")
+
+
+def _require_formal_profile_staff(*roles):
+    actor = require_role(*roles, allow_legacy_admin=False)
+    if (actor.get("showcase_access") or actor.get("showcase_full_access") or actor.get("legacy_auth")
+            or actor.get("original_role", actor["role"]) != actor["role"] or actor["role"] not in roles):
+        raise AuthError("仅限正式工作人员访问画像复核", status=403, code="forbidden")
+    return actor
+
+
+def _check_profile_access(conn, actor, user_id):
+    if not has_staff_record_access(conn, actor, user_id, require_research_consent=True):
+        raise AuthError("没有该画像的访问权限", status=403, code="forbidden")
+
+
+def _profile_page(*, history=False):
+    args = request.args
+    maximum = 2**63 - 1
+    page = bounded_int(args.get("page"), "page", minimum=1, maximum=maximum, default=1)
+    if history or "page_size" in args:
+        size = bounded_int(args.get("page_size"), "page_size", minimum=1, maximum=100, default=20 if history else 50)
+    else:
+        size = bounded_int(args.get("limit"), "limit", minimum=1, maximum=200, default=50)
+        if "page" not in args:
+            offset = bounded_int(args.get("offset"), "offset", minimum=0, maximum=maximum, default=0)
+            return offset // size + 1, size, offset
+    offset = (page - 1) * size
+    if offset > maximum:
+        raise InputValidationError("page", "分页偏移量超出范围")
+    return page, size, offset
+
+
+def _profile_view(compact: str) -> bool:
+    view = request.args.get("view", "full")
+    if view not in ("full", compact):
+        raise InputValidationError("view", "画像视图无效")
+    return view == compact
+
+
 @bp.get("/profile-results")
 def list_profile_results():
     try:
-        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        actor = _require_formal_profile_staff(*_PROFILE_STAFF)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
 
-    user_id = request.args.get("user_id")
-    limit = max(1, min(parse_int(request.args.get("limit"), 50) or 50, 200))
-    offset = max(0, parse_int(request.args.get("offset"), 0) or 0)
-    round_number = parse_int(request.args.get("round"))
+    page, limit, offset = _profile_page()
+    summary = _profile_view("summary")
+    filters, filter_params, has_keyword = build_profile_filter_clauses(request.args, table_alias="p", review_alias="r")
+    scope, scope_params = staff_record_scope_clause(actor, "p.user_id", require_research_consent=True)
+    where_sql = " AND ".join([scope, *filters])
+    params = [*scope_params, *filter_params]
 
-    scope, scope_params = participant_scope_clause(actor, "p.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
-    where_clauses = [scope]
-    params: list = list(scope_params)
-    if user_id:
-        where_clauses.append("user_id = ?")
-        params.append(user_id)
-    if round_number is not None:
-        where_clauses.append("round = ?")
-        params.append(round_number)
-
-    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-    with get_connection() as conn:
+    with connection_scope() as conn:
+        # Workbench totals describe the whole authorized scope, never just this page.
         counts = dict(conn.execute(f"""
             SELECT COUNT(*) AS total,
                    COUNT(CASE WHEN p.risk_level = 'high' THEN 1 END) AS high_risk,
-                   COUNT(CASE WHEN p.confidence < 0.5 THEN 1 END) AS low_confidence,
-                   COUNT(CASE WHEN (p.requires_review = 1 OR p.risk_level = 'high' OR p.confidence < 0.5)
-                     AND COALESCE((SELECT r.review_status FROM profile_reviews r WHERE r.profile_id = p.id
-                                   ORDER BY r.created_at DESC, r.id DESC LIMIT 1), 'pending') NOT IN ('reviewed', 'closed')
-                     THEN 1 END) AS needs_review
-            FROM student_profiles p WHERE {scope}
+                   COUNT(CASE WHEN p.risk_level = 'low' THEN 1 END) AS low_risk,
+                   COUNT(CASE WHEN p.risk_level = 'medium' THEN 1 END) AS medium_risk,
+                   COUNT(CASE WHEN p.confidence IS NOT NULL AND p.confidence < 0.5 THEN 1 END) AS low_confidence,
+                   COUNT(CASE WHEN p.risk_level = 'high' OR p.confidence < 0.5 THEN 1 END) AS risk_or_low,
+                   COUNT(CASE WHEN {PROFILE_REVIEW_NEEDED_EXPR} AND NOT {PROFILE_REVIEW_PROCESSED_EXPR} THEN 1 END) AS needs_review
+            {PROFILE_LATEST_REVIEW_JOIN_SQL} WHERE {scope}
         """, scope_params).fetchone())
-        total = conn.execute(f"SELECT COUNT(*) AS count FROM student_profiles p {where_sql}", params).fetchone()["count"]
-        rows = conn.execute(
-            f"""
-            SELECT p.* FROM student_profiles p
-            {where_sql}
-            ORDER BY created_at DESC, id DESC
-            LIMIT ? OFFSET ?
-            """,
+        risk_counts = {"low": counts.pop("low_risk"), "medium": counts.pop("medium_risk"), "high": counts["high_risk"]}
+        risk_or_low = counts.pop("risk_or_low")
+        total = counts["total"]
+        if filters:
+            total = conn.execute(
+                f"SELECT COUNT(*) AS n {PROFILE_LATEST_REVIEW_JOIN_SQL} WHERE {where_sql}", params,
+            ).fetchone()["n"]
+        columns = ", ".join(f"p.{field}" for field in _SUMMARY_FIELDS) if summary else "p.*"
+        items = rows_to_dicts(conn.execute(
+            f"""SELECT {columns}, r.id AS latest_id {PROFILE_LATEST_REVIEW_JOIN_SQL} WHERE {where_sql}
+                ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?""",
             [*params, limit, offset],
-        ).fetchall()
-        items = rows_to_dicts(rows)
-        latest_reviews = _latest_reviews_by_profile(conn, [item["id"] for item in items])
-
+        ).fetchall())
+        latest_reviews = _latest_reviews_by_profile(conn, [item.pop("latest_id") for item in items], summary=summary)
+        write_audit_log(
+            conn, "profile_results_viewed", actor["id"], "student_profile", "list",
+            {"has_keyword": has_keyword, "page": page, "page_size": limit, "row_count": len(items)},
+        )
     for item in items:
         item["latest_review"] = latest_reviews.get(item["id"])
-        _expand_profile_row(item)
-    return ok({"items": items, "total": total, "counts": counts, "limit": limit, "offset": offset})
+        if not summary:
+            _expand_profile_row(item)
+    return ok({
+        "risk_counts": risk_counts,
+        "items": items, "total": total, "counts": counts, "limit": limit, "offset": offset,
+        "high_risk_or_low_confidence_count": risk_or_low, "page": page, "page_size": limit,
+        "has_more": offset + len(items) < total,
+    })
+
+
+def _participant_review(review):
+    if not review or review["visible_to_student"] != 1:
+        return None
+    return {key: review[key] for key in (
+        "id", "review_status", "review_decision", "created_at", "updated_at", "visible_to_student",
+    )}
+
+
+def _profile_reader():
+    """Resolve the request-cached principal and any staff role audit before checkout."""
+    actor = get_current_actor(allow_legacy_admin=False)
+    if actor is not None and actor["role"] in _PROFILE_STAFF:
+        return _require_formal_profile_staff(*_PROFILE_STAFF)
+    return None
+
+
+def _readable_profile(conn, profile_id, staff, *, identity_only=False):
+    """A staff identity is authoritative: a denied staff read never retries as the owner."""
+    columns = "p.id, p.user_id" if identity_only else "p.*"
+    row = conn.execute(f"SELECT {columns} FROM student_profiles p WHERE p.id = ?", (profile_id,)).fetchone()
+    if row is None:
+        raise AuthError("没有找到对应的学生画像结果", status=404, code="not_found")
+    if staff is not None:
+        _check_profile_access(conn, staff, row["user_id"])
+        return row, staff["id"], True
+    return row, require_admin_or_owner(row["user_id"], conn=conn), False
+
+
+def _workbench_profile(row, latest_review):
+    report = json_loads(row["report_json"], {})
+    return {
+        **{key: row[key] for key in (*_SUMMARY_FIELDS, "boundary_notice", "rules_version", "model_version", "model_type")},
+        "dimensions": json_loads(row["dimensions_json"], []),
+        "recommended_task_ids": [] if row["risk_level"] == "high" else json_loads(row["recommended_task_ids_json"], []),
+        "report_summary": {key: report.get(key) for key in ("summary", "mechanism", "escalation")},
+        "latest_review": latest_review,
+    }
 
 
 @bp.get("/profile-results/<profile_id>")
 def get_profile_result(profile_id: str):
-    with get_connection() as conn:
-        row = conn.execute("SELECT * FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
-        if row is None:
-            return fail("not_found", "没有找到对应的学生画像结果", status=404)
+    try:
+        staff = _profile_reader()
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with connection_scope() as conn:
         try:
-            actor_id = require_admin_or_owner(row["user_id"])
+            row, actor_id, is_staff = _readable_profile(conn, profile_id, staff)
         except ValueError as exc:
             return auth_error_response(exc)
-        latest_review = conn.execute(
-            """
-            SELECT * FROM profile_reviews
-            WHERE profile_id = ?
-            ORDER BY created_at DESC
-            LIMIT 1
-            """,
-            (profile_id,),
-        ).fetchone()
-        write_audit_log(
-            conn,
-            "view_profile",
-            actor_id,
-            "student_profile",
-            profile_id,
-            {"route": "/api/profile-results/<id>"},
-        )
-        conn.commit()
-    data = row_to_dict(row)
-    _expand_profile_row(data)
-    if actor_id == data["user_id"]:
+        workbench = _profile_view("workbench") and is_staff
+        columns = _REVIEW_SUMMARY if workbench else "r.*"
+        reviewer = "LEFT JOIN users u ON u.id = r.reviewer_id" if workbench else ""
+        latest_review = row_to_dict(conn.execute(
+            f"""SELECT {columns} FROM profile_reviews r {reviewer} WHERE r.profile_id = ?
+                ORDER BY r.created_at DESC, r.id DESC LIMIT 1""", (profile_id,),
+        ).fetchone())
+        write_audit_log(conn, "view_profile", actor_id, "student_profile", profile_id,
+                        {"route": "/api/profile-results/<id>"})
+        if workbench:
+            return ok(_workbench_profile(row, latest_review))
+
+    data = _expand_profile_row(row_to_dict(row))
+    if not is_staff:
         visible = _profile_card_view(data["recommended_task_ids"], data["risk_level"])
         data["recommended_task_ids"] = visible
         data["recommended_task_ids_json"] = json_dumps(visible)
-    data["latest_review"] = row_to_dict(latest_review)
+        latest_review = _participant_review(latest_review)
+    data["latest_review"] = latest_review
     return ok(data)
+
+
+def _profile_history(conn, sql, profile_id, owner_id):
+    """Bound history at the DB, never materialize a full history just to count it."""
+    page, size, offset = _profile_page()
+    rows = conn.execute(sql + " LIMIT ? OFFSET ?", (profile_id, owner_id, size + 1, offset)).fetchall()
+    has_more = len(rows) > size
+    # Keep the old shape for small, unpaginated participant histories.
+    meta = {}
+    if has_more or any(key in request.args for key in ("page", "page_size", "limit", "offset")):
+        meta = {"page": page, "page_size": size, "offset": offset, "has_more": has_more}
+    return rows[:size], meta
 
 
 @bp.get("/profile-results/<profile_id>/visuals")
 def get_profile_visuals(profile_id: str):
-    with get_connection() as conn:
-        row = conn.execute("SELECT * FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
-        if row is None:
-            return fail("not_found", "没有找到对应的学生画像结果", status=404)
+    try:
+        staff = _profile_reader()
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with connection_scope() as conn:
         try:
-            require_admin_or_owner(row["user_id"])
+            row, actor_id, is_staff = _readable_profile(conn, profile_id, staff)
         except ValueError as exc:
             return auth_error_response(exc)
-        followup_rows = conn.execute(
-            """
-            SELECT * FROM student_profile_followups
-            WHERE profile_id = ?
-            ORDER BY round_no ASC, created_at ASC
-            """,
-            (profile_id,),
-        ).fetchall()
-    item = row_to_dict(row)
-    scores = json_loads(item.get("scores_json"), {})
-    report = json_loads(item.get("report_json"), {})
-    profile_result = {
-        "profile_code": item.get("profile_code"),
-        "cluster_id": item.get("cluster_id"),
-        "confidence": item.get("confidence"),
-        "pc1": item.get("pc1"),
-        "pc2": item.get("pc2"),
+        followup_rows, page = _profile_history(
+            conn,
+            """SELECT round_no, state_score FROM student_profile_followups
+               WHERE profile_id = ? AND user_id = ? ORDER BY round_no ASC, created_at ASC, id ASC""",
+            profile_id, row["user_id"],
+        )
+        scores = json_loads(row["scores_json"], {})
+        report = json_loads(row["report_json"], {})
+        profile_result = {key: row[key] for key in ("profile_code", "cluster_id", "confidence", "pc1", "pc2")}
+        prefetch_content_artifacts(conn, ["readfeedback/student_profile_model.json"])
+        visuals = build_student_visuals(scores, profile_result, rows_to_dicts(followup_rows))
+        visuals["keywords"] = report.get("keywords", [])
+        if is_staff:
+            write_audit_log(conn, "profile_visuals_viewed", actor_id, "student_profile", profile_id,
+                            {"profile_id": profile_id})
+    return ok({**visuals, **page})
+
+
+def _source_summary(row, risks):
+    risk = risks.get(row["id"], {})
+    return {
+        "id": row["id"], "profile_id": row["profile_id"], "created_at": row["created_at"],
+        "risk_level": risk.get("risk_level"), "requires_review": risk.get("requires_review", False),
     }
-    visuals = build_student_visuals(scores, profile_result, rows_to_dicts(followup_rows))
-    visuals["keywords"] = report.get("keywords", [])
-    return ok(visuals)
+
+
+def _followup_summary(row, risks):
+    text = row["text"] or ""
+    return {
+        **_source_summary(row, risks),
+        "round_no": row["round_no"], "state_score": row["state_score"],
+        "fit_label": normalize_followup_choice("fit", row["fit"]),
+        "task_done_label": normalize_followup_choice("task_done", row["task_done"]),
+        # Recompute from the fixed lexicon, never forward arbitrary legacy keywords_json.
+        "keywords": extract_keywords(text), "has_text": bool(text.strip()), "text_length": len(text),
+    }
 
 
 @bp.get("/profile-results/<profile_id>/followups")
 def list_profile_followups(profile_id: str):
-    with get_connection() as conn:
-        profile = conn.execute("SELECT id, user_id FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
-        if profile is None:
-            return fail("not_found", "没有找到对应的学生画像结果", status=404)
+    try:
+        staff = _profile_reader()
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with connection_scope() as conn:
         try:
-            require_admin_or_owner(profile["user_id"])
+            profile, actor_id, is_staff = _readable_profile(conn, profile_id, staff, identity_only=True)
         except ValueError as exc:
             return auth_error_response(exc)
-        rows = conn.execute(
-            """
-            SELECT * FROM student_profile_followups
-            WHERE profile_id = ?
-            ORDER BY round_no ASC, created_at ASC
-            """,
-            (profile_id,),
-        ).fetchall()
-    return ok({"items": rows_to_dicts(rows)})
+        columns = "f.id, f.profile_id, f.round_no, f.state_score, f.fit, f.task_done, f.text, f.created_at" if is_staff else "f.*"
+        rows, page = _profile_history(
+            conn,
+            f"""SELECT {columns} FROM student_profile_followups f
+                WHERE f.profile_id = ? AND f.user_id = ? ORDER BY f.round_no ASC, f.created_at ASC, f.id ASC""",
+            profile_id, profile["user_id"],
+        )
+        if not is_staff:
+            return ok({"items": rows_to_dicts(rows), **page})
+        risks = fetch_source_risk_map(conn, "profile_followup", [row["id"] for row in rows])
+        items = [_followup_summary(row, risks) for row in rows]
+        write_audit_log(conn, "profile_followups_viewed", actor_id, "student_profile", profile_id,
+                        {"profile_id": profile_id, "row_count": len(items)})
+    return ok({"items": items, **page, "boundary_notice": "工作人员视图仅展示随访结构化摘要与固定词表关键词，不直接展示自由文本原文。"})
 
 
 @bp.post("/profile-results/<profile_id>/followups")
@@ -749,19 +883,24 @@ def create_profile_followup(profile_id: str):
     timestamp = now_iso()
     followup_id = new_id("followup")
 
-    with get_connection() as conn:
+    try:
+        get_current_actor(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with connection_scope() as conn:
         profile = conn.execute("SELECT * FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
         if profile is None:
             return fail("not_found", "没有找到对应的学生画像结果", status=404)
         try:
-            require_admin_or_owner(profile["user_id"])
+            require_admin_or_owner(profile["user_id"], conn=conn)
         except ValueError as exc:
             return auth_error_response(exc)
         if safeguards_enforced():
             try:
-                assert_participant_capability(profile["user_id"], "sensitive_text")
+                assert_participant_capability(profile["user_id"], "sensitive_text", conn=conn)
             except ParticipantSafeguardError as exc:
                 return fail(exc.code, exc.message, status=exc.status, details=exc.details)
+        prefetch_content_artifacts(conn, ["risk_keywords.json"])
         profile_item = row_to_dict(profile)
         risk_result = screen_text(conn, profile["user_id"], "student_profile_followup", followup_id,
                                   [text, fit, task_done])
@@ -824,29 +963,50 @@ def create_profile_followup(profile_id: str):
     return ok(item, status=201)
 
 
+def _sandplay_summary(row, risks):
+    summary = json_loads(row["summary_json"], {})
+    reflection = row["reflection_text"] or ""
+    return {
+        **_source_summary(row, risks),
+        "task_title": normalize_sandplay_task_title(row["task_title"]),
+        "symbol_count": summary.get("symbol_count"), "stress_count": summary.get("stress_count"),
+        "resource_count": summary.get("resource_count"), "category_counts": summary.get("category_counts", {}),
+        "spatial_spread": summary.get("spatial_spread"), "observation": summary.get("observation"),
+        "has_reflection": bool(reflection.strip()), "reflection_length": len(reflection),
+    }
+
+
 @bp.get("/profile-results/<profile_id>/sandplay")
 def list_profile_sandplay(profile_id: str):
-    with get_connection() as conn:
-        profile = conn.execute("SELECT id, user_id FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
-        if profile is None:
-            return fail("not_found", "没有找到对应的学生画像结果", status=404)
+    try:
+        staff = _profile_reader()
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with connection_scope() as conn:
         try:
-            require_admin_or_owner(profile["user_id"])
+            profile, actor_id, is_staff = _readable_profile(conn, profile_id, staff, identity_only=True)
         except ValueError as exc:
             return auth_error_response(exc)
-        rows = conn.execute(
-            """
-            SELECT * FROM student_sandplay_entries
-            WHERE profile_id = ?
-            ORDER BY created_at DESC
-            """,
-            (profile_id,),
-        ).fetchall()
-    items = rows_to_dicts(rows)
-    for item in items:
-        item["scene"] = json_loads(item.get("scene_json"), {})
-        item["summary"] = json_loads(item.get("summary_json"), {})
-    return ok({"items": items})
+        columns = "s.id, s.profile_id, s.task_title, s.summary_json, s.reflection_text, s.created_at" if is_staff else "s.*"
+        rows, page = _profile_history(
+            conn,
+            f"""SELECT {columns} FROM student_sandplay_entries s
+                WHERE s.profile_id = ? AND s.user_id = ? ORDER BY s.created_at DESC, s.id DESC""",
+            profile_id, profile["user_id"],
+        )
+        if not is_staff:
+            items = rows_to_dicts(rows)
+            for item in items:
+                item["scene"] = json_loads(item.get("scene_json"), {})
+                item["summary"] = json_loads(item.get("summary_json"), {})
+            return ok({"items": items, **page})
+        risks = fetch_source_risk_map(conn, "sandplay_task", [row["id"] for row in rows])
+        if rows:
+            prefetch_content_artifacts(conn, ["readfeedback/sandplay_tasks.json"])
+        items = [_sandplay_summary(row, risks) for row in rows]
+        write_audit_log(conn, "profile_sandplay_viewed", actor_id, "student_profile", profile_id,
+                        {"profile_id": profile_id, "row_count": len(items)})
+    return ok({"items": items, **page, "boundary_notice": "沙盘内容仅作为表达与访谈线索，不用于诊断或潜意识解释；工作人员视图不展示场景坐标明细与反思原文。"})
 
 
 @bp.post("/profile-results/<profile_id>/sandplay")
@@ -865,19 +1025,24 @@ def create_profile_sandplay(profile_id: str):
     summary = summarize_sandplay_scene(scene)
     reflection_text = bounded_text(payload.get("reflection_text"), "reflection_text", limit_key="profile_followup_text") or ""
 
-    with get_connection() as conn:
+    try:
+        get_current_actor(allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with connection_scope() as conn:
         profile = conn.execute("SELECT * FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
         if profile is None:
             return fail("not_found", "没有找到对应的学生画像结果", status=404)
         try:
-            require_admin_or_owner(profile["user_id"])
+            require_admin_or_owner(profile["user_id"], conn=conn)
         except ValueError as exc:
             return auth_error_response(exc)
         if safeguards_enforced():
             try:
-                assert_participant_capability(profile["user_id"], "sensitive_text")
+                assert_participant_capability(profile["user_id"], "sensitive_text", conn=conn)
             except ParticipantSafeguardError as exc:
                 return fail(exc.code, exc.message, status=exc.status, details=exc.details)
+        prefetch_content_artifacts(conn, ["risk_keywords.json"])
         profile_item = row_to_dict(profile)
         report = json_loads(profile_item.get("report_json"), {})
         task_title = bounded_text(payload.get("task_title") or report.get("sandplay_task", {}).get("title") or "沙盘式表达任务", "task_title", limit_key="sandplay_task_title")
@@ -941,94 +1106,146 @@ def create_profile_sandplay(profile_id: str):
     return ok(item, status=201)
 
 
+def _require_review_target(conn, actor, profile_id, *, for_write=False):
+    # Serialize on the profile, not on its latest review: there may be no review yet.
+    lock = ""
+    if for_write:
+        if getattr(conn, "provider", "sqlite") == "mysql":
+            lock = " FOR UPDATE"
+        else:
+            conn.execute("BEGIN IMMEDIATE")
+    profile = conn.execute("SELECT user_id FROM student_profiles WHERE id = ?" + lock, (profile_id,)).fetchone()
+    if profile is None:
+        raise AuthError("没有找到对应的学生画像结果", status=404, code="not_found")
+    _check_profile_access(conn, actor, profile["user_id"])
+
+
 @bp.get("/profile-results/<profile_id>/reviews")
 def list_profile_reviews(profile_id: str):
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        actor = _require_formal_profile_staff(*_PROFILE_STAFF)
+        page, size, offset = _profile_page(history=True)
+        with connection_scope() as conn:
+            _require_review_target(conn, actor, profile_id)
+            total = conn.execute(
+                "SELECT COUNT(*) AS n FROM profile_reviews WHERE profile_id = ?", (profile_id,),
+            ).fetchone()["n"]
+            rows = conn.execute(
+                f"""SELECT r.*, {_REVIEW_LABEL}
+                   FROM profile_reviews r LEFT JOIN users u ON u.id = r.reviewer_id
+                   WHERE r.profile_id = ? ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?""",
+                (profile_id, size, offset),
+            ).fetchall()
+            write_audit_log(conn, "profile_reviews_viewed", actor["id"], "student_profile", profile_id,
+                            {"profile_id": profile_id, "page": page, "page_size": size, "row_count": len(rows)})
     except AuthError as exc:
         return jwt_auth_error_response(exc)
+    return ok({"items": rows_to_dicts(rows), "total": total, "page": page, "page_size": size,
+               "has_more": offset + len(rows) < total})
 
-    with get_connection() as conn:
-        profile = conn.execute("SELECT id FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
-        if profile is None:
-            return fail("not_found", "没有找到对应的学生画像结果", status=404)
-        rows = conn.execute(
-            """
-            SELECT * FROM profile_reviews
-            WHERE profile_id = ?
-            ORDER BY created_at DESC
-            """,
+
+def _review_input(payload):
+    if not isinstance(payload, dict):
+        raise InputValidationError("body", "复核内容必须是 JSON 对象")
+    status = payload.get("review_status", "reviewed")
+    if not isinstance(status, str) or status not in PROFILE_REVIEW_STATUSES:
+        raise InputValidationError("review_status", "复核状态无效", "invalid_review_status")
+    fields = {}
+    for name, limit in (("review_decision", 500), ("note", 2000), ("action_summary", 500)):
+        value = payload.get(name, "")
+        if not isinstance(value, str) or len(value) > limit:
+            raise InputValidationError(name, f"{name} 必须是最多 {limit} 个字符的文本")
+        fields[name] = value.strip() or None
+    if not any(fields.values()):
+        raise InputValidationError("body", "请至少填写复核结论、备注或处置摘要", "missing_review_content")
+    visible = payload.get("visible_to_student", False)
+    if not isinstance(visible, (bool, int)) or visible not in (0, 1):
+        raise InputValidationError("visible_to_student", "学生可见标识必须是布尔值或 0、1")
+    if "expected_latest_review_id" in payload and not isinstance(payload["expected_latest_review_id"], str):
+        raise InputValidationError("expected_latest_review_id", "预期的最新复核标识必须是字符串")
+    return {**fields, "review_status": status, "visible_to_student": bool(visible),
+            "expected_latest_review_id": payload.get("expected_latest_review_id")}
+
+
+class _ReviewStateConflict(ValueError):
+    def __init__(self, message, code="state_conflict"):
+        super().__init__(message)
+        self.code = code
+
+
+def _write_profile_review(conn, actor, profile_id, fields, key):
+    actor_id = actor["id"]
+    _require_review_target(conn, actor, profile_id, for_write=True)
+    review_id = new_id("review")
+    reservation = None
+    if key is not None:
+        endpoint = "POST /api/profile-results/<profile_id>/review"
+        digest = canonical_request_hash(
+            actor_id=actor_id, endpoint=endpoint, version="v1", payload={"profile_id": profile_id, **fields},
+        )
+        reservation = reserve_idempotency(
+            conn, actor_id=actor_id, endpoint=endpoint, idempotency_key=key, request_hash=digest,
+            resource_type="profile_review", resource_id=review_id,
+        )
+        if not reservation.created:
+            # Recheck scope above and read live data: a receipt never restores deleted content.
+            row = conn.execute(
+                "SELECT r.* FROM profile_reviews r WHERE id = ? AND profile_id = ? AND reviewer_id = ?",
+                (reservation.resource_id, profile_id, actor_id),
+            ).fetchone()
+            if row is None:
+                raise _ReviewStateConflict("原复核记录已不可用", "idempotency_state_conflict")
+            return row_to_dict(row), 200
+
+    expected = fields["expected_latest_review_id"]
+    if expected is not None:
+        latest = conn.execute(
+            "SELECT id FROM profile_reviews WHERE profile_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
             (profile_id,),
-        ).fetchall()
-    return ok({"items": rows_to_dicts(rows)})
+        ).fetchone()
+        if expected != (latest["id"] if latest else ""):
+            raise _ReviewStateConflict("复核记录已更新，请刷新后重试")
+
+    timestamp = now_iso()
+    conn.execute(
+        """INSERT INTO profile_reviews (
+               id, profile_id, reviewer_id, review_status, review_decision,
+               note, action_summary, visible_to_student, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (review_id, profile_id, actor_id, fields["review_status"], fields["review_decision"],
+         fields["note"], fields["action_summary"], int(fields["visible_to_student"]), timestamp, timestamp),
+    )
+    write_audit_log(
+        conn, "review_profile", actor_id, "student_profile", profile_id,
+        {"review_id": review_id, "review_status": fields["review_status"],
+         "visible_to_student": fields["visible_to_student"], "actor_role": actor["role"]},
+    )
+    if reservation:
+        store_idempotency_response(
+            conn, idempotency_record_id=reservation.id, response={"review_id": review_id}, response_status=201,
+        )
+    row = conn.execute("SELECT r.* FROM profile_reviews r WHERE id = ?", (review_id,)).fetchone()
+    return row_to_dict(row), 201
 
 
 @bp.post("/profile-results/<profile_id>/review")
 def create_profile_review(profile_id: str):
     try:
-        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
+        actor = _require_formal_profile_staff("supervisor", "admin")
+        fields = _review_input(request.get_json(silent=True))
+        key = request.headers.get("Idempotency-Key")
+        if key is not None and (not key.strip() or len(key) > 120):
+            raise InputValidationError("Idempotency-Key", "提交标识须为 1 到 120 个字符", "invalid_idempotency_key")
+        # Raise conflicts across the context boundary so even a new reservation is rolled back.
+        with connection_scope() as conn:
+            result, status = _write_profile_review(conn, actor, profile_id, fields, key)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
-    actor_id = str(actor["id"])
-
-    payload = request.get_json(silent=True) or {}
-    review_status = str(payload.get("review_status") or "reviewed").strip()
-    review_decision = str(payload.get("review_decision") or "").strip()
-    note = str(payload.get("note") or "").strip()
-    action_summary = str(payload.get("action_summary") or "").strip()
-
-    allowed_statuses = {"pending", "in_progress", "reviewed", "escalated", "closed"}
-    if review_status not in allowed_statuses:
-        return fail("invalid_review_status", "复核状态无效", status=400)
-    if not any([review_decision, note, action_summary]):
-        return fail("missing_review_content", "请至少填写复核结论、备注或处置摘要", status=400)
-
-    timestamp = now_iso()
-    review_id = new_id("review")
-    visible_to_student = 1 if parse_bool(payload.get("visible_to_student"), False) else 0
-
-    with get_connection() as conn:
-        profile = conn.execute("SELECT id FROM student_profiles WHERE id = ?", (profile_id,)).fetchone()
-        if profile is None:
-            return fail("not_found", "没有找到对应的学生画像结果", status=404)
-        conn.execute(
-            """
-            INSERT INTO profile_reviews (
-                id, profile_id, reviewer_id, review_status, review_decision,
-                note, action_summary, visible_to_student, created_at, updated_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                review_id,
-                profile_id,
-                actor_id,
-                review_status,
-                review_decision or None,
-                note or None,
-                action_summary or None,
-                visible_to_student,
-                timestamp,
-                timestamp,
-            ),
-        )
-        write_audit_log(
-            conn,
-            "review_profile",
-            actor_id,
-            "student_profile",
-            profile_id,
-            {
-                "review_id": review_id,
-                "review_status": review_status,
-                "review_decision": review_decision,
-                "visible_to_student": bool(visible_to_student),
-            },
-        )
-        conn.commit()
-        row = conn.execute("SELECT * FROM profile_reviews WHERE id = ?", (review_id,)).fetchone()
-
-    return ok(row_to_dict(row), status=201)
+    except IdempotencyValidationError as exc:
+        return fail(exc.code, exc.message, status=400)
+    except (IdempotencyConflictError, _ReviewStateConflict) as exc:
+        return fail(exc.code, str(exc), status=409)
+    return ok(result, status=status)
 
 
 @bp.get("/model/info")

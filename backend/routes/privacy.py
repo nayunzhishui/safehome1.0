@@ -141,7 +141,16 @@ def cancel_privacy_request(request_id: str):
 
 def _privacy_reviewer():
     try:
-        return require_role("supervisor", "admin", allow_legacy_admin=False), None
+        actor = require_role("supervisor", "admin", allow_legacy_admin=False)
+        if (
+            actor.get("role") not in {"supervisor", "admin"}
+            or actor.get("showcase_access")
+            or actor.get("showcase_full_access")
+            or actor.get("legacy_auth")
+            or actor.get("original_role", actor["role"]) != actor["role"]
+        ):
+            raise AuthError("隐私申请处理仅限正式督导或管理员。", status=403)
+        return actor, None
     except AuthError as exc:
         return None, auth_error_response(exc)
 
@@ -151,6 +160,9 @@ def list_privacy_requests_for_review():
     actor, error = _privacy_reviewer()
     if error:
         return error
+    q = str(request.args.get("q") or "").strip()
+    if len(q) > 60:
+        return fail("validation_error", "查询关键词不能超过60个字符。", status=400)
     raw_page = parse_int(request.args.get("page"), 1) or 1
     raw_page_size = parse_int(request.args.get("page_size"), 20) or 20
     if raw_page < 1 or raw_page_size < 1 or raw_page_size > 100:
@@ -161,6 +173,7 @@ def list_privacy_requests_for_review():
             status=str(request.args.get("status") or "").strip(),
             page=raw_page,
             page_size=raw_page_size,
+            q=q,
         )
     except PrivacyRequestError as exc:
         return fail(exc.code, str(exc), status=exc.status)
@@ -184,7 +197,9 @@ def transition_privacy_request_for_review(request_id: str):
     actor, error = _privacy_reviewer()
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求正文必须是JSON对象。", status=400)
     try:
         data = transition_reviewer_request(
             request_id,
@@ -215,7 +230,9 @@ def approve_privacy_request_execution(request_id: str):
     actor, error = _privacy_reviewer()
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求正文必须是JSON对象。", status=400)
     try:
         data = approve_privacy_execution(
             request_id,
@@ -226,7 +243,7 @@ def approve_privacy_request_execution(request_id: str):
         )
     except PrivacyRequestError as exc:
         return fail(exc.code, str(exc), status=exc.status)
-    return ok(data, status=201)
+    return ok(data, status=200 if data.get("already_processed") else 201)
 
 
 @bp.post("/admin/requests/<request_id>/execute")
@@ -234,7 +251,9 @@ def execute_privacy_request_for_review(request_id: str):
     actor, error = _privacy_reviewer()
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求正文必须是JSON对象。", status=400)
     dry_run = payload.get("dry_run")
     if not isinstance(dry_run, bool):
         return fail("validation_error", "dry_run必须为布尔值。", status=400)

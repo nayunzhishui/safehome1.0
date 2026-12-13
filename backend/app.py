@@ -6,7 +6,6 @@ import hashlib
 import logging
 from logging.config import dictConfig
 import os
-import re
 import time
 import uuid
 from importlib import import_module
@@ -55,6 +54,10 @@ from routes.commerce import bp as commerce_bp
 from routes.content_map import bp as content_map_bp
 from services.runtime_metrics import record_response, snapshot as runtime_metrics_snapshot
 from services.operations_reliability_service import (
+    RequestLogFilter,
+    log_request_completion,
+    remember_request_exception,
+    safe_request_id,
     protected_health_allowed,
     protected_runtime_components,
 )
@@ -194,7 +197,6 @@ INTERNAL_ADMIN_BLUEPRINT_MODULES = [
     "relationship_pilot",
 ]
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
-REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 LEGACY_LIMIT_PATHS = {"/api/assessment-results", "/api/checkins", "/api/messages"}
 
 
@@ -301,10 +303,13 @@ def configure_logging(app: Flask) -> None:
         }
         root_handlers.append("file")
 
+    for handler in handlers.values():
+        handler["filters"] = ["request_privacy"]
     dictConfig(
         {
             "version": 1,
             "disable_existing_loggers": False,
+            "filters": {"request_privacy": {"()": RequestLogFilter}},
             "formatters": {
                 "message": {"format": "%(message)s"},
                 "default": {
@@ -318,6 +323,13 @@ def configure_logging(app: Flask) -> None:
             },
         }
     )
+    # Also project before per-app handlers (including any added after startup).
+    for item in tuple(app.logger.filters):
+        if getattr(item, "_safehome_request_filter", False):
+            app.logger.removeFilter(item)
+    privacy_filter = RequestLogFilter()
+    privacy_filter._safehome_request_filter = True
+    app.logger.addFilter(privacy_filter)
     app.logger.setLevel(level)
 
 
@@ -409,7 +421,7 @@ def create_app(
     @app.before_request
     def begin_request_trace():
         incoming = str(request.headers.get("X-Request-ID") or "").strip()
-        g.request_id = incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
+        g.request_id = safe_request_id(incoming)
         g.request_started_at = time.perf_counter()
 
     @app.after_request
@@ -436,17 +448,11 @@ def create_app(
             retry_count = max(0, min(int(request.headers.get("X-Retry-Count") or 0), 100))
         except (TypeError, ValueError):
             retry_count = 0
-        app.logger.info(json.dumps({
-            "event": "http_request",
-            "request_id": request_id,
-            "method": request.method,
-            "path": request.path,
-            "status": response.status_code,
-            "duration_ms": duration_ms,
-            "actor_scope": actor_scope,
-            "error_code": error_code,
-            "retry_count": retry_count,
-        }, ensure_ascii=False))
+        log_request_completion(
+            app.logger, request_id=request_id, status=response.status_code,
+            duration_ms=duration_ms, actor_scope=actor_scope, error_code=error_code,
+            retry_count=retry_count,
+        )
         origin = request.headers.get("Origin")
         if origin in app.config.get("ALLOWED_ORIGINS", []):
             response.headers["Access-Control-Allow-Origin"] = origin
@@ -500,20 +506,13 @@ def create_app(
 
     @app.errorhandler(Exception)
     def handle_exception(error):
+        remember_request_exception(error)
         if isinstance(error, HTTPException):
             status = error.code or 500
             code = "not_found" if status == 404 else "http_error"
             message = "没有找到对应接口。" if status == 404 else "请求暂时没有完成，请稍后再试。"
-            app.logger.warning(
-                "http_exception code=%s status=%s method=%s path=%s",
-                code,
-                status,
-                request.method,
-                request.path,
-            )
             return jsonify({"ok": False, "error": {"code": code, "message": message}, "request_id": getattr(g, "request_id", None)}), status
 
-        app.logger.exception("unhandled_exception method=%s path=%s", request.method, request.path)
         return jsonify({"ok": False, "error": {"code": "internal_error", "message": "服务暂时没有响应，请稍后再试。"}, "request_id": getattr(g, "request_id", None)}), 500
 
     @app.get("/healthz")

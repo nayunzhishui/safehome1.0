@@ -447,3 +447,40 @@ def test_expired_assignment_blocks_queue_detail_actions_and_metrics(tmp_path, mo
     metrics = client.get("/api/research/work-items/metrics", headers=headers)
     assert metrics.status_code == 200
     assert sum(metrics.get_json()["data"]["totals"].values()) == 0
+
+
+def test_feedback_work_item_only_manual_completion_marks_ledger_reviewed(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    uid, _ = _login(client, "feedback-target")
+    staff_id, headers = _login(client, "feedback-staff")
+    _seed_assigned_supervision(app, staff_id, uid, role="researcher")
+    with app.app_context():
+        from database import get_connection, now_iso
+
+        with get_connection() as conn:
+            for key in ("manual", "reconcile"):
+                conn.execute(
+                    """INSERT INTO feedback_ledger
+                       (id,user_id,source_type,source_id,content_version,evaluation,review_status,created_at,updated_at)
+                       VALUES (?,?,'instant_feedback',?,'v1','uncomfortable','pending_review',?,?)""",
+                    (key, uid, key, now_iso(), now_iso()),
+                )
+            conn.commit()
+    queue = "/api/research/queues?queue=feedback_review"
+    rows = client.get(queue, headers=headers).get_json()["data"]["items"]
+    items = {row["source_id"]: row["work_item_id"] for row in rows}
+    path = f"/api/research/work-items/{items['manual']}/actions"
+    for version, action in enumerate(("claim", "complete")):
+        response = client.post(path, headers={**headers, "Idempotency-Key": "work-" + action},
+                               json={"action": action, "expected_version": version, "resolution_code": "handled"})
+        assert response.status_code == 200
+    with app.app_context(), get_connection() as conn:
+        conn.execute("UPDATE feedback_ledger SET status = 'withdrawn' WHERE id = 'reconcile'")
+        conn.commit()
+    assert client.get(queue, headers=headers).get_json()["data"]["items"] == []
+    with app.app_context(), get_connection() as conn:
+        states = {r["id"]: r["review_status"] for r in conn.execute("SELECT id, review_status FROM feedback_ledger")}
+        assert states == {"manual": "reviewed", "reconcile": "pending_review"}
+        assert conn.execute("SELECT resolution_code FROM research_work_items WHERE id = ?",
+                            (items["reconcile"],)).fetchone()["resolution_code"] == "source_resolved"

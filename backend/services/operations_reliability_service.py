@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import hmac
 import ipaddress
 import json
+import logging
 from pathlib import Path
+import re
 from typing import Any
+import unicodedata
+import uuid
 
-from flask import current_app, request
+from flask import current_app, g, has_request_context, request
 
 from database import get_connection
 from services.redis_service import health as redis_health
@@ -114,25 +119,191 @@ def protected_runtime_components() -> dict:
     return {"redis": redis_public, "queues": queues, "scheduler": scheduler_public}
 
 
+# Character-level checks do not turn arbitrary text into safe metadata. Only
+# project known fields, and reject unrecognised incident structures entirely.
+_MACHINE_CODE = re.compile(r"[a-z][a-z0-9_]{0,79}")
+_EVIDENCE_REF = re.compile(
+    r"(?:[a-z][a-z0-9_]{0,31}:[a-z0-9][a-z0-9._-]{0,95}"
+    r"|evidence://[a-z0-9][a-z0-9_-]{0,31}(?:/[a-z0-9][a-z0-9_-]{0,63}){1,4}"
+    r"|[a-zA-Z][a-zA-Z0-9_]{0,31}(?:-[a-zA-Z0-9_]{1,32}){1,8})"
+)
+_TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)", re.ASCII)
+_TRACE_ID = re.compile(
+    r"(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
+    r"|[a-z][a-z0-9]*(?:-[a-z0-9]+)+)"
+)
+_SENSITIVE = frozenset({
+    "authorization", "cookie", "setcookie", "password", "accesstoken", "token",
+    "secret", "credential", "phone", "mobile", "contact", "rawanswer", "answers",
+    "participanttext", "messagebody", "eventdescription", "brieftext", "querystring",
+})
+
+
+def _key(value: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKC", value).casefold() if c.isalnum())
+
+
+def contains_sensitive_metadata(value: Any, prohibited=()) -> bool:
+    """Fail closed on non-JSON, cyclic, too deep or oversized metadata before storage."""
+    denied = _SENSITIVE.union(_key(key) for key in prohibited)
+    budget = 1024
+
+    def unsafe(item, depth):
+        nonlocal budget
+        budget -= 1
+        if depth > 12 or budget < 0:
+            return True
+        if isinstance(item, dict):
+            return any(
+                not isinstance(k, str) or len(k) > 128 or _key(k) in denied or unsafe(v, depth + 1)
+                for k, v in item.items()
+            )
+        if isinstance(item, list):
+            return any(unsafe(v, depth + 1) for v in item)
+        return item is not None and not isinstance(item, (str, bool, int, float))
+
+    return unsafe(value, 0)
+
+
+def _machine_value(value, pattern=_MACHINE_CODE) -> bool:
+    return isinstance(value, str) and bool(pattern.fullmatch(value)) and not re.search(r"\d{7}", value)
+
+
+def _incident_time(value) -> bool:
+    if not isinstance(value, str) or not _TIMESTAMP.fullmatch(value):
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def safe_request_id(value: str) -> str:
+    # Retain UUIDs and short, conventional client trace labels; not opaque headers.
+    if 8 <= len(value) <= 64 and _TRACE_ID.fullmatch(value):
+        if len(value) in (32, 36) and re.fullmatch(r"[0-9a-fA-F-]+", value):
+            return value
+        if not re.search(r"\d{7}", value) and not _SENSITIVE.intersection(value.split("-")):
+            return value
+    return uuid.uuid4().hex
+
+
+def _route_template() -> str:
+    return request.url_rule.rule if request.url_rule is not None else "<unmatched>"
+
+
+def _exception_class(error) -> str:
+    name = type(error).__name__
+    return name if re.fullmatch(r"[A-Z][a-zA-Z0-9]{0,79}", name) else "Exception"
+
+
+class _ProjectedLine(str):
+    """Internal marker for a line already projected, not inferred from message text."""
+
+
+def log_request_completion(logger, *, status, request_id, duration_ms, actor_scope, error_code, retry_count):
+    template = _route_template()
+    event = {
+        "event": "http_request", "request_id": request_id,
+        "method": request.method if request.method in {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"} else "OTHER",
+        "path": template, "status": status, "duration_ms": duration_ms,
+        "actor_scope": actor_scope if actor_scope in {"anonymous", "student", "parent", "researcher", "supervisor", "admin"} else "other",
+        "error_code": error_code if _machine_value(error_code) else None,
+        "retry_count": retry_count,
+    }
+    if status >= 500:
+        event.update(
+            route_template=template, error_code=event["error_code"] or f"http_{status}",
+            exception_class=getattr(g, "_request_exception_class", "HTTPStatusResponse"),
+        )
+        if hasattr(g, "_request_exception_site"):
+            event["exception_site"] = g._request_exception_site
+    logger.log(logging.ERROR if status >= 500 else logging.INFO,
+               _ProjectedLine(json.dumps(event, ensure_ascii=False)))
+
+
+def remember_request_exception(error) -> None:
+    # Never hand the exception object, arguments, source line or traceback to a formatter.
+    g._request_exception_class = _exception_class(error)
+    if error.__traceback__:
+        frame = error.__traceback__
+        while frame.tb_next:
+            frame = frame.tb_next
+        module = Path(frame.tb_frame.f_code.co_filename).stem
+        if _machine_value(module):
+            g._request_exception_site = f"{module}:{frame.tb_lineno}"
+
+
+def _auth_diagnostic(record) -> str:
+    # Preserve useful typed upstream diagnostics, not credentials or header values.
+    args = record.args
+    if not isinstance(args, tuple):
+        return ""
+    if record.msg == "wechat_upstream_errcode operation=%s errcode=%s" and len(args) == 2:
+        operation, code = args
+        if operation in ("jscode2session", "oa_oauth2_access_token", "stable_access_token", "getuserphonenumber"):
+            if type(code) is int and abs(code) < 1000000:
+                return f"wechat_upstream_errcode operation={operation} errcode={code}"
+    if record.msg == "cloudbase_identity_rejected reason=%s source=%s appid_present=%s" and len(args) == 3:
+        reason, source, appid = args
+        if reason in ("openid", "unionid", "source", "appid") and type(appid) is bool:
+            return f"cloudbase_identity_rejected reason={reason} source={'-' if source == '-' else 'present'} appid_present={appid}"
+    return ""
+
+
+class RequestLogFilter(logging.Filter):
+    """Prevent unstructured request diagnostics and traceback text reaching configured sinks."""
+
+    def filter(self, record):
+        if isinstance(record.msg, _ProjectedLine):
+            return True
+        if not has_request_context() and record.name != "werkzeug":
+            return True
+        diagnostic = _auth_diagnostic(record) if type(record.msg) is str else ""
+        event = {
+            "event": "request_diagnostic",
+            "request_id": getattr(g, "request_id", None) if has_request_context() else None,
+            "route_template": _route_template() if has_request_context() else "<server>",
+            "error_code": "request_diagnostic",
+            "exception_class": _exception_class(record.exc_info[1]) if record.exc_info and record.exc_info[1] else None,
+            "source": f"{record.module}:{record.lineno}" if _machine_value(record.module) else "external",
+        }
+        if diagnostic:
+            event["diagnostic"] = diagnostic
+        record.msg = _ProjectedLine(json.dumps(event, ensure_ascii=False))
+        record.name = "safehome"
+        record.args = ()
+        record.exc_info = record.exc_text = record.stack_info = None
+        return True
+
+
 def sanitize_incident_record(payload: dict[str, Any]) -> dict:
     policy = load_operations_policy()["incident_record"]
-    prohibited = set(policy["prohibited_fields"])
-    forbidden = sorted(prohibited.intersection(payload))
-    if forbidden:
+    if not isinstance(payload, dict) or contains_sensitive_metadata(payload, policy["prohibited_fields"]):
         raise OperationsReliabilityError(
             "incident_sensitive_field_forbidden",
             "事件记录不得包含参与者正文、回答或凭据。",
         )
     allowed = set(policy["required_fields"])
-    unknown = sorted(set(payload) - allowed)
+    unknown = set(payload) - allowed
     if unknown:
         raise OperationsReliabilityError("incident_unknown_field", "事件记录包含未登记字段。")
     required = allowed - {"recovered_at"}
     if any(payload.get(field) in (None, "", []) for field in required):
         raise OperationsReliabilityError("incident_required_field_missing", "事件时间线或处置字段不完整。")
-    if not all(isinstance(payload.get(field), list) for field in ("evidence_refs", "decisions", "followup_actions")):
+    arrays = ("evidence_refs", "decisions", "followup_actions")
+    if not all(isinstance(payload.get(field), list) for field in arrays):
         raise OperationsReliabilityError("incident_list_field_invalid", "事件证据、决策和后续动作必须为数组。")
-    return {field: payload.get(field) for field in policy["required_fields"]}
+    if not (
+        _machine_value(payload["impact_code"])
+        and all(_incident_time(payload[field]) for field in ("started_at", "detected_at"))
+        and (payload.get("recovered_at") is None or _incident_time(payload["recovered_at"]))
+        and all(_machine_value(ref, _EVIDENCE_REF) for ref in payload["evidence_refs"])
+        and all(_machine_value(code) for field in ("decisions", "followup_actions") for code in payload[field])
+    ):
+        raise OperationsReliabilityError("incident_value_invalid", "事件记录仅允许机器码、带时区时间和证据引用。")
+    return {field: list(payload[field]) if field in arrays else payload.get(field) for field in policy["required_fields"]}
 
 
 def _alert_state(alert_id: str, metrics: dict[str, Any]) -> bool:

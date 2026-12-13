@@ -1332,7 +1332,7 @@ export function CompanionTrainingPage() {
               <span className="cp-help">这张推荐合拍吗？</span>
               {(
                 [
-                  { value: "helpful", label: "合拍" },
+                  { value: "matches", label: "合拍" },
                   { value: "does_not_match", label: "不太贴切，换下一张" },
                   { value: "uncomfortable", label: "不太舒服，换卡" },
                 ] as const

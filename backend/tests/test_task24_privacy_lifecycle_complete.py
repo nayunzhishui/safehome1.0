@@ -194,9 +194,12 @@ def test_execution_exception_rolls_back_all_selected_rows_and_execution_evidence
         service = importlib.import_module("services.privacy_request_service")
         original = service._delete_table_rows
 
-        def fail_after_first(conn, table, user_id):
-            count = original(conn, table, user_id)
+        deleted_before_interruption = []
+
+        def fail_after_first(conn, table, user_id, replacement_user_id=None):
+            count = original(conn, table, user_id, replacement_user_id)
             if table == "emotion_diaries":
+                deleted_before_interruption.append(count)
                 raise RuntimeError("synthetic execution interruption")
             return count
 
@@ -207,6 +210,7 @@ def test_execution_exception_rolls_back_all_selected_rows_and_execution_evidence
             json={"dry_run": False, "expected_version": version},
         )
     assert response.status_code == 500
+    assert deleted_before_interruption == [1]
     with app.app_context():
         from database import get_connection
 

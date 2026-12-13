@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from flask import current_app, has_app_context
@@ -18,6 +19,7 @@ from services.consent_service import (
     is_verified_participant_event,
     latest_consent_event,
 )
+from services.field_crypto_service import anonymized_digest
 from services.schema_migration_service import apply_pending_schema_migrations
 
 
@@ -63,11 +65,11 @@ SCOPE_TABLES = {
         "goals", "emotion_diaries", "emotion_thermometer", "assessment_results",
         "student_profiles", "student_profile_followups", "student_sandplay_entries",
         "parent_assessment_submissions", "parent_report_actions", "risk_review_records",
-        "orders", "refunds", "entitlements", "product_events", "records_personal",
+        "orders", "refunds", "entitlements", "product_events", "records_personal", "research_work_item_notes",
     ),
     "feedback_and_training": (
         "feedback_results", "feedback_ledger", "feedback_ledger_actions", "recommendation_snapshots",
-        "checkins", "weekly_reports", "supervision_requests", "perfectionism_states",
+        "checkins", "weekly_reports", "supervision_requests", "perfectionism_states", "research_work_item_notes",
     ),
     "messages_and_notifications": (
         "messages", "notification_preferences", "notification_deliveries",
@@ -202,7 +204,13 @@ def create_participant_delete_request(user_id: str, actor: dict, reason: str) ->
             item["already_active"] = True
             return item, 200
         request_id = new_id("privacy")
-        conn.execute("INSERT INTO privacy_requests (id, user_id, request_type, reason, status, handled_by, handled_note, created_at, updated_at) VALUES (?, ?, 'delete_my_data', ?, 'pending', NULL, NULL, ?, ?)", (request_id, user_id, reason or None, timestamp, timestamp))
+        conn.execute(
+            """INSERT INTO privacy_requests (
+                id, user_id, request_type, reason, status, handled_by, handled_note,
+                handling_scope_json, created_at, updated_at
+            ) VALUES (?, ?, 'delete_my_data', ?, 'pending', NULL, NULL, '[]', ?, ?)""",
+            (request_id, user_id, reason or None, timestamp, timestamp),
+        )
         write_audit_log(conn, "privacy_delete_request", actor["id"], "privacy_request", request_id, {"route": "/api/privacy/delete-my-data", "reason_length": len(reason)})
         conn.commit()
         row = conn.execute("SELECT * FROM privacy_requests WHERE id = ?", (request_id,)).fetchone()
@@ -219,17 +227,59 @@ def list_participant_requests(user_id: str, *, page: int, page_size: int) -> dic
     return {"items": items, "page": page, "page_size": page_size, "total": total, "has_more": offset + len(items) < total}
 
 
-def revoked_research_user_ids(conn) -> set[str]:
-    rows = conn.execute("SELECT * FROM consent_records WHERE consent_type IN (?, ?) ORDER BY user_id ASC, consent_type ASC, event_version DESC, created_at DESC, id DESC", ("anonymous_research", "research_authorization")).fetchall()
-    latest_by_key: dict[tuple[str, str], dict] = {}
+def _latest_research_permissions(conn, *, strict: bool, subjects=None, lock=False) -> dict[str, bool]:
+    """Both research purposes must agree if present. Legacy opt-out keys on user_id."""
+    owner = "COALESCE(NULLIF(subject_id, ''), user_id)" if strict else "user_id"
+    conditions = ["consent_type IN (?, ?)"]
+    params = ["anonymous_research", "research_authorization"]
+    if strict:
+        conditions.append("COALESCE(source, '') <> 'embedded_parent_assessment'")
+    if subjects is not None:
+        if not subjects:
+            return {}
+        placeholders = ", ".join("?" for _ in subjects)
+        # Keep the subject index usable for the final (small, locked) batches.
+        if strict:
+            conditions.append(
+                f"(subject_id IN ({placeholders}) OR ((subject_id IS NULL OR subject_id = '') "
+                f"AND user_id IN ({placeholders})))"
+            )
+            params.extend(subjects)
+        else:
+            conditions.append(f"user_id IN ({placeholders})")
+        params.extend(subjects)
+    suffix = " FOR UPDATE" if lock and getattr(conn, "provider", "sqlite") == "mysql" else ""
+    rows = conn.execute(
+        "SELECT user_id, subject_id, actor_id, source, consent_type, agreed, event_type, event_version, revoked_at "
+        f"FROM consent_records WHERE {' AND '.join(conditions)} "
+        f"ORDER BY {owner}, consent_type, event_version DESC, created_at DESC, id DESC{suffix}",
+        params,
+    ).fetchall()
+    latest = {}
+    permissions = {}
     for row in rows:
         item = row_to_dict(row)
-        latest_by_key.setdefault((item["user_id"], item["consent_type"]), item)
-    return {
-        user_id
-        for (user_id, _), item in latest_by_key.items()
-        if not item.get("agreed") or not is_verified_participant_event(item, user_id)
-    }
+        subject = (item.get("subject_id") if strict else None) or item.get("user_id")
+        key = (subject, item["consent_type"])
+        if not subject:
+            continue
+        if key in latest:
+            # A missing subject on a legacy row bypasses the unique version
+            # index. Never break a tie in favour of a strict research export.
+            if strict and item["event_version"] == latest[key]:
+                permissions[subject] = False
+            continue
+        latest[key] = item["event_version"]
+        granted = (
+            item.get("agreed") == 1 and item.get("event_type") == "self_agreed"
+            and not item.get("revoked_at") and is_verified_participant_event(item, subject)
+        )
+        permissions[subject] = permissions.get(subject, True) and granted
+    return permissions
+
+
+def revoked_research_user_ids(conn) -> set[str]:
+    return {user for user, granted in _latest_research_permissions(conn, strict=False).items() if not granted}
 
 
 def research_revoked_filter(conn, column: str = "user_id") -> tuple[str, list[str]]:
@@ -241,36 +291,47 @@ def research_revoked_filter(conn, column: str = "user_id") -> tuple[str, list[st
 
 
 def authorized_research_user_ids(conn) -> set[str]:
-    rows = conn.execute(
-        "SELECT * FROM consent_records WHERE consent_type IN (?, ?) "
-        "AND COALESCE(source, '') <> 'embedded_parent_assessment' "
-        "ORDER BY COALESCE(subject_id, user_id) ASC, consent_type ASC, event_version DESC, created_at DESC, id DESC",
-        ("anonymous_research", "research_authorization"),
-    ).fetchall()
-    latest_by_key: dict[tuple[str, str], dict] = {}
-    for row in rows:
-        item = row_to_dict(row)
-        subject_id = str(item.get("subject_id") or item.get("user_id") or "")
-        if subject_id:
-            latest_by_key.setdefault((subject_id, item["consent_type"]), item)
+    return {user for user, granted in _latest_research_permissions(conn, strict=True).items() if granted}
 
-    by_user: dict[str, list[dict]] = {}
-    for (user_id, _), item in latest_by_key.items():
-        by_user.setdefault(user_id, []).append(item)
 
-    authorized: set[str] = set()
-    for user_id, items in by_user.items():
-        has_valid = any(
-            bool(item.get("agreed")) and is_verified_participant_event(item, user_id)
-            for item in items
-        )
-        has_revoked = any(
-            not item.get("agreed") or not is_verified_participant_event(item, user_id)
-            for item in items
-        )
-        if has_valid and not has_revoked:
-            authorized.add(user_id)
-    return authorized
+def export_release_allowed(conn, selected_users: set[str], *, actor: dict, strict: bool) -> bool:
+    """After rendering, recheck just the selected participants in the audit transaction.
+
+    Caller owns a read-only selection transaction. End its snapshot before the
+    check; do not hold writer locks during potentially slow file generation.
+    """
+    conn.commit()
+    mysql = getattr(conn, "provider", "sqlite") == "mysql"
+    if not mysql:
+        conn.execute("BEGIN IMMEDIATE")
+    lock = " FOR UPDATE" if mysql else ""
+    # A request-scoped cached actor is not a release-time authorization check.
+    # Check the original login, never a transient presentation role.
+    operator = conn.execute(
+        f"SELECT status, role, auth_epoch, must_change_password FROM users WHERE id = ?{lock}",
+        (actor["id"],),
+    ).fetchone()
+    if (
+        operator is None or operator["status"] != "active" or operator["must_change_password"]
+        or operator["role"] != (actor.get("original_role") or actor["role"])
+        or operator["auth_epoch"] != actor["user"]["auth_epoch"]
+    ):
+        return False
+    users = sorted(selected_users)
+    for index in range(0, len(users), 300):
+        batch = users[index:index + 300]
+        placeholders = ", ".join("?" for _ in batch)
+        current = conn.execute(
+            f"SELECT id, status FROM users WHERE id IN ({placeholders}) ORDER BY id{lock}", batch
+        ).fetchall()
+        # Historical opt-out exports may contain guest IDs without accounts.
+        # Deleted accounts leave a tombstone, never eligible in either mode.
+        if (strict and len(current) != len(batch)) or any(row["status"] == "deleted" for row in current):
+            return False
+        permissions = _latest_research_permissions(conn, strict=strict, subjects=batch, lock=True)
+        if not all(permissions.get(subject, not strict) for subject in batch):
+            return False
+    return True
 
 
 def research_authorized_filter(conn=None, column: str = "user_id") -> tuple[str, list[str]]:
@@ -368,6 +429,26 @@ def _idempotent_replay(conn, request_id: str, actor_id: str, action: str, idempo
     return row_to_dict(current)
 
 
+def _sync_privacy_work_item(conn, item: dict, timestamp: str, operation: str) -> None:
+    # A slim participant deployment may not ship the internal queue module.
+    if not list_database_columns(conn, "research_work_items"):
+        return
+    from services import research_work_item_service as work
+
+    sync = {
+        "complete": work.complete_active_work_item_for_source,
+        "release": work.release_active_work_item_for_source,
+        "reopen": work.reopen_work_item_for_source,
+    }[operation]
+    try:
+        sync(
+            conn, queue_type="privacy_request", source_type="privacy_requests",
+            source_id=item["id"], user_id=item["user_id"], timestamp=timestamp,
+        )
+    except work.WorkItemError as exc:
+        raise PrivacyRequestError("state_conflict", "关联工单状态同步失败，请刷新后重试。", 409) from exc
+
+
 def cancel_participant_request(request_id: str, actor: dict, idempotency_key: str, note: str) -> dict:
     if not idempotency_key:
         raise PrivacyRequestError("validation_error", "取消申请需要提供 Idempotency-Key。", 400)
@@ -408,6 +489,7 @@ def cancel_participant_request(request_id: str, actor: dict, idempotency_key: st
             """,
             (new_id("privacy_action"), request_id, actor_id, str(actor.get("role") or "participant"), note or None, idempotency_key, timestamp),
         )
+        _sync_privacy_work_item(conn, item, timestamp, "complete")
         write_audit_log(
             conn,
             "privacy_request_cancelled",
@@ -461,62 +543,186 @@ def appeal_participant_request(request_id: str, actor: dict, idempotency_key: st
             """,
             (new_id("privacy_action"), request_id, actor_id, str(actor.get("role") or "participant"), reason, idempotency_key, timestamp),
         )
+        _sync_privacy_work_item(conn, item, timestamp, "reopen")
         write_audit_log(conn, "privacy_request_appealed", actor_id, "privacy_request", request_id, {"reason_length": len(reason)})
         conn.commit()
         updated = conn.execute("SELECT * FROM privacy_requests WHERE id = ?", (request_id,)).fetchone()
     return participant_view(row_to_dict(updated))
 
 
-def list_reviewer_requests(actor: dict, *, status: str, page: int, page_size: int) -> dict:
+def _require_reviewer(actor: dict) -> None:
+    role = actor.get("role")
+    if (not actor.get("id") or role not in {"supervisor", "admin"}
+            or actor.get("original_role", role) != role or actor.get("legacy_auth")
+            or actor.get("showcase_access") or actor.get("showcase_full_access")):
+        raise PrivacyRequestError("forbidden", "仅限正式督导或管理员处理隐私申请。", 403)
+
+
+def _handler_or_admin(item: dict, actor: dict) -> bool:
+    return actor["role"] == "admin" or item.get("handled_by") == actor["id"]
+
+
+def _anonymous_id(user_id: str) -> str:
+    return user_id if user_id.startswith("deleted_") else "anon_" + anonymized_digest(user_id)[:10]
+
+
+def _staff_label(role: str | None) -> str:
+    return {"supervisor": "督导", "admin": "管理员"}.get(role, "工作人员")
+
+
+def _add_display_labels(item: dict) -> None:
+    item["anonymous_id"] = _anonymous_id(item["user_id"])
+    role = item.pop("handler_role", None)
+    item["handled_by_label"] = _staff_label(role) if item.get("handled_by") else None
+
+
+def _review_preview(conn, item: dict, policy: dict | None) -> dict | None:
+    if not policy or item["status"] != "processing":
+        return None
+    try:
+        return _build_privacy_preview(conn, item, policy)
+    except PrivacyRequestError as exc:
+        if exc.code != "validation_error":
+            raise
+        # Legacy rows without a usable scope are pending review, never executable.
+        return None
+
+
+def _review_policy() -> dict | None:
+    try:
+        return _load_policy()
+    except PrivacyRequestError as exc:
+        if exc.code not in {"policy_unavailable", "policy_invalid"}:
+            raise
+        # Keep triage available; writes requiring a preview still fail closed.
+        return None
+
+
+def _round_evidence(conn, preview: dict | None, actor: dict) -> dict:
+    approved = {}
+    has_dry_run = False
+    if preview:
+        key = preview["request_id"], preview["scope_hash"], preview["policy_version"]
+        approved = {
+            row["actor_id"]: row["actor_role"] for row in conn.execute(
+                """SELECT actor_id, actor_role FROM privacy_request_approvals
+                   WHERE request_id = ? AND scope_hash = ? AND policy_version = ?
+                     AND decision = 'approved' AND actor_role IN ('admin', 'supervisor')""", key,
+            ).fetchall()
+        }
+        has_dry_run = conn.execute(
+            """SELECT 1 FROM privacy_request_executions
+               WHERE request_id = ? AND scope_hash = ? AND policy_version = ?
+                 AND mode = 'dry_run' AND status = 'completed' LIMIT 1""", key,
+        ).fetchone() is not None
+    return {
+        "approval_count": len(approved),
+        "has_admin_approval": "admin" in approved.values(),
+        "current_actor_approved": actor["id"] in approved,
+        "has_dry_run": has_dry_run,
+    }
+
+
+def _needs_dual_approval(evidence: dict) -> bool:
+    return evidence["approval_count"] < 2 or not evidence["has_admin_approval"]
+
+
+def _processing_evidence(conn, actor: dict) -> dict:
+    # Most rows have no signatures: avoid counting every scope table for them.
+    candidates = conn.execute(
+        """SELECT p.id, p.user_id, p.status, p.handling_scope_json, p.version
+           FROM privacy_requests p WHERE p.status = 'processing' AND (
+               EXISTS (SELECT 1 FROM privacy_request_approvals a WHERE a.request_id = p.id)
+               OR EXISTS (SELECT 1 FROM privacy_request_executions e WHERE e.request_id = p.id)
+           )"""
+    ).fetchall()
+    policy = _review_policy() if candidates else None
+    return {
+        row["id"]: _round_evidence(conn, _review_preview(conn, row_to_dict(row), policy), actor)
+        for row in candidates
+    }
+
+
+def _review_page(conn, status: str, q: str, offset: int, page_size: int, counts: dict):
+    where = "WHERE p.status = ?" if status else ""
+    params = (status,) if status else ()
+    match = ", INSTR(LOWER(p.id), LOWER(?)) AS id_match" if q else ""
+    sql = f"""
+        SELECT p.id, p.user_id, p.request_type, p.status, p.handled_by, u.role AS handler_role,
+               p.processing_started_at, p.handled_at, p.created_at, p.updated_at, p.version{match}
+        FROM privacy_requests p LEFT JOIN users u ON u.id = p.handled_by
+        {where}
+        ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'processing' THEN 1 ELSE 2 END,
+                 p.created_at ASC, p.id ASC
+    """
+    if not q:
+        rows = conn.execute(sql + " LIMIT ? OFFSET ?", (*params, page_size, offset)).fetchall()
+        return rows_to_dicts(rows), counts[status or "total"]
+
+    # The display ID is a salted HMAC, not users.anonymous_id. Match it before
+    # pagination, never filtering on a raw participant ID or free text.
+    items = []
+    total = 0
+    keyword = q.casefold()
+    for row in conn.execute(sql, (q, *params)):
+        if not row["id_match"] and keyword not in _anonymous_id(row["user_id"]).casefold():
+            continue
+        if offset <= total < offset + page_size:
+            item = row_to_dict(row)
+            item.pop("id_match")
+            items.append(item)
+        total += 1
+    return items, total
+
+
+def list_reviewer_requests(actor: dict, *, status: str, page: int, page_size: int, q: str = "") -> dict:
+    _require_reviewer(actor)
     if status and status not in PRIVACY_REQUEST_STATUSES:
         raise PrivacyRequestError("validation_error", "不支持的隐私申请状态。", 400)
+    q = str(q or "").strip()
+    if len(q) > 60:
+        raise PrivacyRequestError("validation_error", "搜索关键词不能超过60字。", 400)
     offset = (page - 1) * page_size
-    where = "WHERE status = ?" if status else ""
-    params: list[object] = [status] if status else []
     with get_connection() as conn:
+        _begin_review(conn)
         counts = {state: 0 for state in PRIVACY_REQUEST_STATUSES}
-        counts.update({row["status"]: row["count"] for row in conn.execute("SELECT status, COUNT(*) AS count FROM privacy_requests GROUP BY status").fetchall()})
+        counts.update({row["status"]: row["count"] for row in conn.execute(
+            "SELECT status, COUNT(*) AS count FROM privacy_requests GROUP BY status"
+        ).fetchall()})
         counts["total"] = sum(counts.values())
-        total_row = conn.execute(
-            f"SELECT COUNT(*) AS count FROM privacy_requests {where}",
-            tuple(params),
-        ).fetchone()
-        rows = conn.execute(
-            f"""
-            SELECT id, user_id, request_type, status, handled_by,
-                   processing_started_at, handled_at, created_at, updated_at, version
-            FROM privacy_requests
-            {where}
-            ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'processing' THEN 1 ELSE 2 END,
-                     created_at ASC, id ASC
-            LIMIT ? OFFSET ?
-            """,
-            tuple([*params, page_size, offset]),
-        ).fetchall()
+        evidence = _processing_evidence(conn, actor)
+        awaiting = counts["processing"] - sum(not _needs_dual_approval(e) for e in evidence.values())
+        items, total = _review_page(conn, status, q, offset, page_size, counts)
+        empty = _round_evidence(conn, None, actor)
+        for item in items:
+            _add_display_labels(item)
+            state = evidence.get(item["id"], empty)
+            for key in ("approval_count", "has_admin_approval", "has_dry_run"):
+                item[key] = state[key]
         write_audit_log(
-            conn,
-            "privacy_request_queue_viewed",
-            str(actor["id"]),
-            "privacy_request_queue",
-            status or "all",
-            {"page": page, "page_size": page_size, "result_count": len(rows)},
+            conn, "privacy_request_queue_viewed", str(actor["id"]), "privacy_request_queue",
+            status or "all", {"page": page, "page_size": page_size, "result_count": len(items), "has_keyword": bool(q)},
         )
-        conn.commit()
-    total = int(total_row["count"] if total_row else 0)
     return {
-        "items": rows_to_dicts(rows),
+        "items": items,
         "page": page,
         "page_size": page_size,
         "total": total,
-        "has_more": offset + len(rows) < total,
+        "has_more": offset + len(items) < total,
         "counts": counts,
+        "awaiting_dual_approval_count": awaiting,
         "boundary_notice": "列表只展示申请状态和处理标识；申请原因与内部备注需进入详情并记录审计后查看。",
     }
 
 
 def get_reviewer_request(request_id: str, actor: dict) -> dict:
+    _require_reviewer(actor)
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM privacy_requests WHERE id = ?", (request_id,)).fetchone()
+        _begin_review(conn)
+        row = conn.execute(
+            """SELECT p.*, u.role AS handler_role FROM privacy_requests p
+               LEFT JOIN users u ON u.id = p.handled_by WHERE p.id = ?""", (request_id,),
+        ).fetchone()
         if row is None:
             raise PrivacyRequestError("not_found", "没有找到该隐私申请。", 404)
         actions = conn.execute(
@@ -537,6 +743,11 @@ def get_reviewer_request(request_id: str, actor: dict) -> dict:
             "SELECT id, actor_id, environment, mode, policy_version, scope_hash, status, proof_hash, started_at, completed_at FROM privacy_request_executions WHERE request_id = ? ORDER BY started_at, id",
             (request_id,),
         ).fetchall()
+        request_item = row_to_dict(row)
+        _add_display_labels(request_item)
+        policy = _review_policy()
+        preview = _review_preview(conn, request_item, policy)
+        gate = _execution_gate(conn, request_item, actor, policy, preview)
         write_audit_log(
             conn,
             "privacy_request_detail_viewed",
@@ -545,8 +756,6 @@ def get_reviewer_request(request_id: str, actor: dict) -> dict:
             request_id,
             {"status": row["status"], "reason_present": bool(row["reason"])},
         )
-        conn.commit()
-    request_item = row_to_dict(row)
     request_item["handling_scope"] = json_loads(request_item.pop("handling_scope_json", None), [])
     action_items = rows_to_dicts(actions)
     for action in action_items:
@@ -554,7 +763,9 @@ def get_reviewer_request(request_id: str, actor: dict) -> dict:
     return {
         "request": request_item,
         "actions": action_items,
-        "approvals": rows_to_dicts(approvals),
+        "approvals": [dict(a, actor_label=_staff_label(a["actor_role"])) for a in approvals],
+        "execution_gate": gate,
+        "can_view_verification": request_item["status"] == "completed" and gate["is_handler_or_admin"],
         "executions": rows_to_dicts(executions),
         "allowed_scopes": sorted(PRIVACY_HANDLING_SCOPES),
         "boundary_notice": "申请原因和处理备注仅用于受控隐私处理，不得复制到普通研究记录或导出文件。",
@@ -584,6 +795,7 @@ def transition_reviewer_request(
     note: str,
     idempotency_key: str,
 ) -> dict:
+    _require_reviewer(actor)
     if action not in REVIEW_ACTIONS:
         if action == "mark_completed":
             raise PrivacyRequestError("execution_required", "删除申请只能由T24-03受控执行器完成。", 409)
@@ -611,8 +823,7 @@ def transition_reviewer_request(
             raise PrivacyRequestError("not_found", "没有找到该隐私申请。", 404)
         item = row_to_dict(row)
         from_status = str(item["status"])
-        handled_by = str(item.get("handled_by") or "")
-        if from_status == "processing" and handled_by and handled_by != actor_id and actor_role != "admin":
+        if from_status == "processing" and not _handler_or_admin(item, actor):
             raise PrivacyRequestError("processing_conflict", "该申请已由其他处理人领取。", 409)
 
         transition = {
@@ -676,6 +887,8 @@ def transition_reviewer_request(
                 timestamp,
             ),
         )
+        if action in {"return_to_pending", "reject"}:
+            _sync_privacy_work_item(conn, item, timestamp, "release" if action == "return_to_pending" else "complete")
         write_audit_log(
             conn,
             "privacy_request_transitioned",
@@ -715,7 +928,22 @@ def _count(conn, sql: str, params: tuple) -> int:
     return int(row["count"] if row else 0)
 
 
+# Scope internal notes to the subject and the exact support/review source.
+_FEEDBACK_NOTES_SCOPE = """work_item_id IN (
+    SELECT id FROM research_work_items WHERE user_id = ? AND (
+        queue_type = 'feedback_review'
+        OR (queue_type = 'supervision' AND source_type = 'supervision_requests')
+        OR (queue_type = 'risk_review' AND source_type = 'risk_review_records')
+    )
+)"""
+
+
 def _table_count(conn, table: str, user_id: str) -> int:
+    if table == "research_work_item_notes":
+        # A slim 2C schema may omit either side of the notes join.
+        if not list_database_columns(conn, table) or not list_database_columns(conn, "research_work_items"):
+            return 0
+        return _count(conn, f"SELECT COUNT(*) AS count FROM research_work_item_notes WHERE {_FEEDBACK_NOTES_SCOPE}", (user_id,))
     if table in RETIRED_PRIVACY_TABLES and not list_database_columns(conn, table):
         return 0
     if table == "ai_capability_decisions":
@@ -833,82 +1061,168 @@ def _table_count(conn, table: str, user_id: str) -> int:
     return 0
 
 
-def preview_privacy_request(request_id: str, actor: dict) -> dict:
-    policy = _load_policy()
-    with get_connection() as conn:
-        row = conn.execute("SELECT * FROM privacy_requests WHERE id = ?", (request_id,)).fetchone()
-        if row is None:
-            raise PrivacyRequestError("not_found", "没有找到该隐私申请。", 404)
-        item = row_to_dict(row)
-        if item["status"] != "processing":
-            raise PrivacyRequestError("invalid_transition", "只有处理中申请可以生成执行预览。", 409)
-        if item.get("handled_by") != actor["id"] and actor.get("role") != "admin":
-            raise PrivacyRequestError("processing_conflict", "该申请由其他处理人负责。", 409)
-        scopes = _validate_scope(json_loads(item.get("handling_scope_json"), []), required=True)
-        modules = []
-        for scope in scopes:
-            tables = [{"table": table, "count": _table_count(conn, table, item["user_id"])} for table in SCOPE_TABLES[scope]]
-            modules.append({
-                "scope": scope,
-                "label": policy.get("scope_labels", {}).get(scope, scope),
-                "method": "delete_or_anonymize_by_whitelist",
-                "count": sum(entry["count"] for entry in tables),
-                "tables": tables,
-            })
-        users_count = _count(conn, "SELECT COUNT(*) AS count FROM users WHERE id = ?", (item["user_id"],)) if "account_identity" in scopes else 0
-        if users_count:
-            modules[scopes.index("account_identity")]["tables"].append({"table": "users", "count": users_count})
-            modules[scopes.index("account_identity")]["count"] += users_count
-        preview = {
-            "request_id": request_id,
-            "request_version": int(item.get("version") or 0),
-            "policy_version": policy["policy_version"],
-            "policy_approval_status": policy.get("approval_status"),
-            "scope": scopes,
-            "modules": modules,
-            "total_affected": sum(module["count"] for module in modules),
-            "retained_categories": policy["retained_categories"],
-            "external_surfaces": [
-                {"surface": "application_cache", "status": "not_present_in_current_architecture"},
-                {"surface": "search_index", "status": "not_present_in_current_architecture"},
-                {"surface": "offline_exports", "status": "blocked_by_consent_and_export_flags"},
-                {"surface": "backups", "status": "retention_confirmation_required", "rule": policy.get("backup_policy", {}).get("rule")},
-            ],
-            "irreversible_notice": "正式执行会删除或匿名化白名单内数据；事务失败将整笔回滚，但已完成执行不能由页面撤销。",
-        }
-        preview["scope_hash"] = _stable_hash({"policy_version": preview["policy_version"], "scope": scopes, "modules": modules})
-        write_audit_log(conn, "privacy_request_previewed", str(actor["id"]), "privacy_request", request_id, {"scope_hash": preview["scope_hash"], "total_affected": preview["total_affected"]})
-        conn.commit()
+def _begin_review(conn, actor: dict | None = None) -> None:
+    # Both database contexts commit once on success and roll back on exception.
+    if getattr(conn, "provider", "sqlite") != "mysql":
+        conn.execute("BEGIN IMMEDIATE")
+    elif actor:
+        # Approval keys are unique per actor in the API, but the legacy schema
+        # only has a UNIQUE on (request, actor, scope, policy). Serialize this
+        # actor across requests *before* the first consistent read.
+        staff = conn.execute(
+            "SELECT id, role, status FROM users WHERE id = ? FOR UPDATE", (actor["id"],)
+        ).fetchone()
+        if not staff or staff["status"] != "active" or staff["role"] != actor["role"]:
+            raise PrivacyRequestError("forbidden", "审核身份已变化，请重新登录。", 403)
+
+
+def _locked_request(conn, request_id: str) -> dict:
+    suffix = " FOR UPDATE" if getattr(conn, "provider", "sqlite") == "mysql" else ""
+    row = conn.execute(
+        "SELECT * FROM privacy_requests WHERE id = ?" + suffix, (request_id,),
+    ).fetchone()
+    if row is None:
+        raise PrivacyRequestError("not_found", "没有找到该隐私申请。", 404)
+    return row_to_dict(row)
+
+
+def _require_processing(item: dict) -> None:
+    if item["status"] != "processing":
+        raise PrivacyRequestError("invalid_transition", "仅可对处理中的申请执行该操作。", 409)
+
+
+def _build_privacy_preview(conn, item: dict, policy: dict) -> dict:
+    request_id = item["id"]
+    scopes = _validate_scope(json_loads(item.get("handling_scope_json"), []), required=True)
+    modules = []
+    # A combined request must preview the same distinct rows it later verifies.
+    counted = set()
+    for scope in scopes:
+        tables = [
+            {"table": table, "count": _table_count(conn, table, item["user_id"])}
+            for table in SCOPE_TABLES[scope] if table not in counted
+        ]
+        counted.update(SCOPE_TABLES[scope])
+        modules.append({
+            "scope": scope,
+            "label": policy.get("scope_labels", {}).get(scope, scope),
+            "method": "delete_or_anonymize_by_whitelist",
+            "count": sum(entry["count"] for entry in tables),
+            "tables": tables,
+        })
+    users_count = _count(conn, "SELECT COUNT(*) AS count FROM users WHERE id = ?", (item["user_id"],)) if "account_identity" in scopes else 0
+    if users_count:
+        modules[scopes.index("account_identity")]["tables"].append({"table": "users", "count": users_count})
+        modules[scopes.index("account_identity")]["count"] += users_count
+    preview = {
+        "request_id": request_id,
+        "request_version": int(item.get("version") or 0),
+        "policy_version": policy["policy_version"],
+        "policy_approval_status": policy.get("approval_status"),
+        "scope": scopes,
+        "modules": modules,
+        "total_affected": sum(module["count"] for module in modules),
+        "retained_categories": policy["retained_categories"],
+        "external_surfaces": [
+            {"surface": "application_cache", "status": "not_present_in_current_architecture"},
+            {"surface": "search_index", "status": "not_present_in_current_architecture"},
+            {"surface": "offline_exports", "status": "blocked_by_consent_and_export_flags"},
+            {"surface": "backups", "status": "retention_confirmation_required", "rule": policy.get("backup_policy", {}).get("rule")},
+        ],
+        "irreversible_notice": "正式执行会删除或匿名化白名单内数据；事务失败将整笔回滚，但已完成执行不能由页面撤销。",
+    }
+    preview["scope_hash"] = _stable_hash({
+        "request_id": request_id, "request_version": preview["request_version"],
+        "policy_version": policy["policy_version"], "scope": scopes, "modules": modules,
+    })
     return preview
 
 
+def preview_privacy_request(request_id: str, actor: dict) -> dict:
+    _require_reviewer(actor)
+    with get_connection() as conn:
+        _begin_review(conn)
+        item = _locked_request(conn, request_id)
+        _require_processing(item)
+        preview = _build_privacy_preview(conn, item, _load_policy())
+        write_audit_log(
+            conn, "privacy_request_previewed", str(actor["id"]), "privacy_request", request_id,
+            {"scope_hash": preview["scope_hash"], "total_affected": preview["total_affected"]},
+        )
+        return preview
+
+
+def _approval_replay(conn, actor_id, key, request_id, scope_hash, policy_version) -> dict | None:
+    rows = conn.execute(
+        "SELECT * FROM privacy_request_approvals WHERE actor_id = ? AND idempotency_key = ?",
+        (actor_id, key),
+    ).fetchall()
+    if not rows:
+        return None
+    for row in rows:
+        if (row["request_id"], row["scope_hash"], row["policy_version"]) != (request_id, scope_hash, policy_version):
+            raise PrivacyRequestError("idempotency_conflict", "该幂等键已用于其他批准。", 409)
+    return dict(rows[0], already_processed=True)
+
+
+def _integrity_error_type(conn):
+    if getattr(conn, "provider", "sqlite") == "mysql":
+        from pymysql.err import IntegrityError
+
+        return IntegrityError
+    return sqlite3.IntegrityError
+
+
+def _is_duplicate_key(exc) -> bool:
+    if isinstance(exc, sqlite3.IntegrityError):
+        return exc.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+    return bool(exc.args and exc.args[0] == 1062)
+
+
 def approve_privacy_execution(request_id: str, actor: dict, scope_hash: str, policy_version: str, idempotency_key: str) -> dict:
+    _require_reviewer(actor)
     if not idempotency_key or not scope_hash or not policy_version:
         raise PrivacyRequestError("validation_error", "批准需要幂等键、策略版本和范围哈希。", 400)
-    preview = preview_privacy_request(request_id, actor)
-    if preview["scope_hash"] != scope_hash or preview["policy_version"] != policy_version:
-        raise PrivacyRequestError("preview_changed", "范围或策略已经变化，请重新预览。", 409)
-    timestamp = now_iso()
     with get_connection() as conn:
-        existing = conn.execute("SELECT * FROM privacy_request_approvals WHERE actor_id = ? AND idempotency_key = ?", (actor["id"], idempotency_key)).fetchone()
-        if existing is not None:
-            item = row_to_dict(existing)
-            if item["request_id"] != request_id or item["scope_hash"] != scope_hash:
-                raise PrivacyRequestError("idempotency_conflict", "该幂等键已用于其他批准。", 409)
-            item["already_processed"] = True
-            return item
+        _begin_review(conn, actor)
+        item = _locked_request(conn, request_id)
+        key = (actor["id"], idempotency_key, request_id, scope_hash, policy_version)
+        replay = _approval_replay(conn, *key)
+        if replay:
+            return replay
+        _require_processing(item)
+        preview = _build_privacy_preview(conn, item, _load_policy())
+        if preview["scope_hash"] != scope_hash or preview["policy_version"] != policy_version:
+            raise PrivacyRequestError("preview_changed", "范围或策略已经变化，请重新预览。", 409)
         approval_id = new_id("privacy_approval")
         try:
             conn.execute(
-                "INSERT INTO privacy_request_approvals (id, request_id, actor_id, actor_role, scope_hash, policy_version, decision, idempotency_key, created_at) VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, ?)",
-                (approval_id, request_id, actor["id"], actor.get("role"), scope_hash, policy_version, idempotency_key, timestamp),
+                """INSERT INTO privacy_request_approvals
+                   (id, request_id, actor_id, actor_role, scope_hash, policy_version, decision, idempotency_key, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, ?)""",
+                (approval_id, request_id, actor["id"], actor["role"], scope_hash, policy_version, idempotency_key, now_iso()),
             )
-        except Exception as exc:
+        except _integrity_error_type(conn) as exc:
+            if not _is_duplicate_key(exc):
+                raise
+            replay = _approval_replay(conn, *key)
+            if replay:
+                return replay
+            duplicate = conn.execute(
+                """SELECT 1 FROM privacy_request_approvals
+                   WHERE request_id = ? AND actor_id = ? AND scope_hash = ? AND policy_version = ?""",
+                (request_id, actor["id"], scope_hash, policy_version),
+            ).fetchone()
+            if not duplicate:
+                raise
             raise PrivacyRequestError("approval_conflict", "同一人员不能对同一范围重复批准。", 409) from exc
-        write_audit_log(conn, "privacy_execution_approved", str(actor["id"]), "privacy_request", request_id, {"scope_hash": scope_hash, "policy_version": policy_version})
-        conn.commit()
-        row = conn.execute("SELECT * FROM privacy_request_approvals WHERE id = ?", (approval_id,)).fetchone()
-    return row_to_dict(row)
+        write_audit_log(
+            conn, "privacy_execution_approved", str(actor["id"]), "privacy_request", request_id,
+            {"scope_hash": scope_hash, "policy_version": policy_version},
+        )
+        return row_to_dict(conn.execute(
+            "SELECT * FROM privacy_request_approvals WHERE id = ?", (approval_id,),
+        ).fetchone())
 
 
 def _delete_table_rows(
@@ -916,6 +1230,12 @@ def _delete_table_rows(
 ) -> int:
     if table in RETIRED_PRIVACY_TABLES and not list_database_columns(conn, table):
         return 0
+    if table == "research_work_item_notes":
+        if not list_database_columns(conn, table) or not list_database_columns(conn, "research_work_items"):
+            return 0
+        return conn.execute(
+            f"DELETE FROM research_work_item_notes WHERE {_FEEDBACK_NOTES_SCOPE}", (user_id,),
+        ).rowcount
     if table == "ai_capability_decisions":
         return conn.execute(
             "UPDATE ai_capability_decisions SET actor_id = ? WHERE actor_id = ?",
@@ -1030,6 +1350,15 @@ def _delete_table_rows(
     return 0
 
 
+def _ordered_scope_tables(scopes: list[str]) -> tuple[str, ...]:
+    """Order selected child rows before their parents without adding other scopes."""
+    selected = dict.fromkeys(table for scope in scopes for table in SCOPE_TABLES[scope])
+    children = ("parent_report_actions", "profile_reviews", "relationship_research_notes")
+    return tuple(table for table in children if table in selected) + tuple(
+        table for table in selected if table not in children
+    )
+
+
 def _verify_deleted_scope(conn, user_id: str, scopes: list[str], preview: dict, deleted: dict) -> dict:
     expected = {
         entry["table"]: int(entry["count"])
@@ -1037,8 +1366,12 @@ def _verify_deleted_scope(conn, user_id: str, scopes: list[str], preview: dict, 
         for entry in module.get("tables", [])
         if entry.get("table") != "users"
     }
+    plan = _ordered_scope_tables(scopes)
+    result_keys = set(plan) | ({"users_anonymized"} if "account_identity" in scopes else set())
+    if set(expected) != set(plan) or set(deleted) != result_keys:
+        raise PrivacyRequestError("deletion_verification_failed", "删除范围与预览不一致，本次事务已回滚。", 409)
     checks = []
-    for table in dict.fromkeys(table for scope in scopes for table in SCOPE_TABLES[scope]):
+    for table in plan:
         post_count = _table_count(conn, table, user_id)
         expected_count = expected.get(table, 0)
         deleted_count = int(deleted.get(table, 0))
@@ -1075,54 +1408,94 @@ def _verify_deleted_scope(conn, user_id: str, scopes: list[str], preview: dict, 
     }
 
 
-def _execution_gate(conn, request_id: str, preview: dict) -> None:
-    if not current_app.config.get("PRIVACY_EXECUTION_ENABLED", False):
-        raise PrivacyRequestError("execution_disabled", "真实执行开关未开启；当前只允许预览和 dry-run。", 503)
-    env = str(current_app.config.get("APP_ENV", "development")).lower()
-    if not current_app.config.get("PRIVACY_RETENTION_POLICY_APPROVED", False):
-        raise PrivacyRequestError("policy_not_approved", "数据保存矩阵尚未由负责人确认。", 409)
-    if env == "production":
-        if preview.get("policy_approval_status") != "approved":
-            raise PrivacyRequestError("policy_not_approved", "源控数据保存策略尚未记录负责人批准。", 409)
-        if not current_app.config.get("PRIVACY_PRODUCTION_EXECUTION_ENABLED", False):
-            raise PrivacyRequestError("production_execution_disabled", "生产执行开关未开启。", 503)
-        rows = conn.execute("SELECT actor_id, actor_role FROM privacy_request_approvals WHERE request_id = ? AND scope_hash = ? AND policy_version = ? AND decision = 'approved'", (request_id, preview["scope_hash"], preview["policy_version"])).fetchall()
-        distinct = {row["actor_id"] for row in rows}
-        if len(distinct) < 2 or not any(row["actor_role"] == "admin" for row in rows):
-            raise PrivacyRequestError("dual_approval_required", "生产执行需要两名不同人员批准，且至少一名为管理员。", 409)
+_GATE_ERRORS = {
+    "invalid_transition": ("申请当前不在处理中。", 409),
+    "processing_conflict": ("该申请由其他处理人负责。", 409),
+    "policy_unavailable": ("隐私保存策略不可用，执行已停止。", 503),
+    "scope_required": ("缺少有效的处理范围。", 409),
+    "execution_disabled": ("真实执行开关未开启；当前只允许预览和 dry-run。", 503),
+    "policy_not_approved": ("数据保存矩阵或源控策略尚未获得负责人确认。", 409),
+    "production_execution_disabled": ("生产执行开关未开启。", 503),
+    "dual_approval_required": ("生产执行需要两名不同人员批准，且至少一名为管理员。", 409),
+}
+
+
+def _execution_gate(conn, item: dict, actor: dict, policy: dict | None, preview: dict | None) -> dict:
+    config = current_app.config
+    production = str(config.get("APP_ENV", "development")).lower() == "production"
+    enabled = bool(config.get("PRIVACY_EXECUTION_ENABLED", False))
+    policy_approved = bool(config.get("PRIVACY_RETENTION_POLICY_APPROVED", False))
+    policy_status = (policy or {}).get("approval_status")
+    production_enabled = bool(config.get("PRIVACY_PRODUCTION_EXECUTION_ENABLED", False))
+    responsible = _handler_or_admin(item, actor)
+    evidence = _round_evidence(conn, preview, actor)
+    processing = item["status"] == "processing"
+    ready = processing and preview is not None
+    reasons = []
+    if not processing:
+        reasons.append("invalid_transition")
+    elif not policy:
+        reasons.append("policy_unavailable")
+    elif not preview:
+        reasons.append("scope_required")
+    if not responsible:
+        reasons.append("processing_conflict")
+    if not enabled:
+        reasons.append("execution_disabled")
+    if not policy_approved or (production and policy_status != "approved"):
+        reasons.append("policy_not_approved")
+    if production and not production_enabled:
+        reasons.append("production_execution_disabled")
+    if production and _needs_dual_approval(evidence):
+        reasons.append("dual_approval_required")
+    return {
+        "execution_enabled": enabled, "policy_approved": policy_approved,
+        "policy_approval_status": policy_status, "production_execution_enabled": production_enabled,
+        "is_production": production, "requires_dual_approval": production,
+        "requires_admin_approval": production, "is_handler_or_admin": responsible,
+        **evidence,
+        "current_scope_hash": preview["scope_hash"] if preview else None,
+        "can_approve": ready and not evidence["current_actor_approved"],
+        "can_dry_run": ready and responsible,
+        "can_execute": not reasons, "blocking_reasons": reasons,
+    }
+
+
+def _execution_receipt(row, *, replay: bool) -> dict:
+    item = row_to_dict(row)
+    result = json_loads(item.pop("result_json"), {})
+    item.pop("preview_json", None)
+    return {"execution": item, "result": result, "already_processed": replay}
 
 
 def execute_privacy_request(request_id: str, actor: dict, *, dry_run: bool, idempotency_key: str, expected_version: int | None) -> dict:
+    _require_reviewer(actor)
     if not idempotency_key:
         raise PrivacyRequestError("validation_error", "执行需要 Idempotency-Key。", 400)
     mode = "dry_run" if dry_run else "execute"
     with get_connection() as conn:
-        replay = conn.execute("SELECT * FROM privacy_request_executions WHERE actor_id = ? AND idempotency_key = ?", (actor["id"], idempotency_key)).fetchone()
-    if replay is not None:
-        item = row_to_dict(replay)
-        if item["request_id"] != request_id or item["mode"] != mode:
+        _begin_review(conn, actor)
+        row = _locked_request(conn, request_id)
+        replay = conn.execute(
+            "SELECT * FROM privacy_request_executions WHERE actor_id = ? AND idempotency_key = ?",
+            (actor["id"], idempotency_key),
+        ).fetchone()
+        if replay is not None and (replay["request_id"] != request_id or replay["mode"] != mode):
             raise PrivacyRequestError("idempotency_conflict", "该幂等键已用于其他执行。", 409)
-        result = json_loads(item.pop("result_json", None), {})
-        item.pop("preview_json", None)
-        return {"execution": item, "result": result, "already_processed": True}
-    preview = preview_privacy_request(request_id, actor)
-    if expected_version is not None and expected_version != preview["request_version"]:
-        raise PrivacyRequestError("state_conflict", "申请版本已经变化，请重新预览。", 409)
-    timestamp = now_iso()
-    with get_connection() as conn:
-        replay = conn.execute("SELECT * FROM privacy_request_executions WHERE actor_id = ? AND idempotency_key = ?", (actor["id"], idempotency_key)).fetchone()
-        if replay is not None:
-            item = row_to_dict(replay)
-            if item["request_id"] != request_id or item["mode"] != mode:
-                raise PrivacyRequestError("idempotency_conflict", "该幂等键已用于其他执行。", 409)
-            return {"execution": item, "result": json_loads(item.get("result_json"), {}), "already_processed": True}
-        row = conn.execute("SELECT * FROM privacy_requests WHERE id = ?", (request_id,)).fetchone()
-        if row is None or row["status"] != "processing":
-            raise PrivacyRequestError("invalid_transition", "申请状态已经变化，请重新加载。", 409)
-        if row["handled_by"] != actor["id"] and actor.get("role") != "admin":
+        if not _handler_or_admin(row, actor):
             raise PrivacyRequestError("processing_conflict", "该申请由其他处理人负责。", 409)
-        if not dry_run:
-            _execution_gate(conn, request_id, preview)
+        if replay is not None:
+            return _execution_receipt(replay, replay=True)
+        _require_processing(row)
+        if expected_version is not None and expected_version != int(row["version"]):
+            raise PrivacyRequestError("state_conflict", "申请版本已经变化，请重新预览。", 409)
+        policy = _load_policy()
+        preview = _build_privacy_preview(conn, row, policy)
+        gate = _execution_gate(conn, row, actor, policy, preview)
+        if not gate["can_dry_run" if dry_run else "can_execute"]:
+            code = gate["blocking_reasons"][0]
+            raise PrivacyRequestError(code, *_GATE_ERRORS[code])
+        timestamp = now_iso()
         execution_id = new_id("privacy_execution")
         conn.execute(
             "INSERT INTO privacy_request_executions (id, request_id, actor_id, environment, mode, policy_version, scope_hash, preview_json, result_json, status, idempotency_key, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', 'running', ?, ?)",
@@ -1135,11 +1508,11 @@ def execute_privacy_request(request_id: str, actor: dict, *, dry_run: bool, idem
             scopes = preview["scope"]
             deleted: dict[str, int] = {}
             replacement = f"deleted_{_stable_hash({'request_id': request_id, 'user_id': user_id})[:16]}"
-            ordered_tables = [
-                "parent_report_actions", "profile_reviews", "relationship_research_notes",
-                *[table for scope in scopes for table in SCOPE_TABLES[scope] if table not in {"parent_report_actions", "profile_reviews", "relationship_research_notes"}],
-            ]
-            for table in dict.fromkeys(ordered_tables):
+            ordered_tables = _ordered_scope_tables(scopes)
+            previewed = {entry["table"] for module in preview["modules"] for entry in module["tables"]}
+            if previewed != set(ordered_tables) | ({"users"} if "account_identity" in scopes else set()):
+                raise PrivacyRequestError("preview_changed", "范围或策略已经变化，请重新预览。", 409)
+            for table in ordered_tables:
                 deleted[table] = _delete_table_rows(
                     conn, table, user_id, replacement
                 )
@@ -1183,35 +1556,37 @@ def execute_privacy_request(request_id: str, actor: dict, *, dry_run: bool, idem
             completion = conn.execute("UPDATE privacy_requests SET user_id = ?, reason = NULL, handled_note = NULL, participant_notice = '申请已完成。系统仅保留最小审计证明，不保留申请原因或业务原文。', status = 'completed', decision = 'executed', handled_at = ?, policy_version = ?, execution_proof_hash = ?, updated_at = ?, version = version + 1 WHERE id = ? AND status = 'processing' AND version = ?", (request_user_id, timestamp, preview["policy_version"], proof_hash, timestamp, request_id, preview["request_version"]))
             if completion.rowcount != 1:
                 raise PrivacyRequestError("state_conflict", "完成前申请状态发生变化，执行已回滚。", 409)
+            # The locked snapshot retains the original subject even after anonymization.
+            _sync_privacy_work_item(conn, row, timestamp, "complete")
         proof_hash = None if dry_run else proof_hash
         completed_at = now_iso()
         conn.execute("UPDATE privacy_request_executions SET result_json = ?, proof_hash = ?, status = 'completed', completed_at = ? WHERE id = ?", (json_dumps(result), proof_hash, completed_at, execution_id))
         write_audit_log(conn, "privacy_request_dry_run" if dry_run else "privacy_request_executed", str(actor["id"]), "privacy_request", request_id, {"scope_hash": preview["scope_hash"], "policy_version": preview["policy_version"], "proof_hash": proof_hash, "total": result.get("total_deleted", 0)})
-        conn.commit()
         execution = conn.execute("SELECT * FROM privacy_request_executions WHERE id = ?", (execution_id,)).fetchone()
-    item = row_to_dict(execution)
-    item.pop("preview_json", None)
-    item.pop("result_json", None)
-    return {"execution": item, "result": result, "already_processed": False}
+        return _execution_receipt(execution, replay=False)
 
 
 def get_deletion_verification(request_id: str, actor: dict) -> dict:
+    _require_reviewer(actor)
     with get_connection() as conn:
-        request_row = conn.execute("SELECT id, handled_by, status FROM privacy_requests WHERE id = ?", (request_id,)).fetchone()
-        if request_row is None:
-            raise PrivacyRequestError("not_found", "没有找到该隐私申请。", 404)
-        if actor.get("role") != "admin" and request_row["handled_by"] != actor.get("id"):
+        _begin_review(conn)
+        request_item = _locked_request(conn, request_id)
+        if not _handler_or_admin(request_item, actor):
             raise PrivacyRequestError("forbidden", "只能核对自己负责的隐私申请。", 403)
         row = conn.execute(
-            "SELECT * FROM privacy_deletion_verifications WHERE request_id = ? ORDER BY verified_at DESC LIMIT 1",
+            """SELECT id, request_id, execution_id, scope_hash, verification_json, status, verified_at
+               FROM privacy_deletion_verifications WHERE request_id = ? ORDER BY verified_at DESC LIMIT 1""",
             (request_id,),
         ).fetchone()
-    if row is None:
-        raise PrivacyRequestError("not_found", "该申请尚无删除核验证据。", 404)
-    item = row_to_dict(row)
-    item["verification"] = json_loads(item.pop("verification_json", None), {})
-    item.pop("subject_hash", None)
-    return item
+        if request_item["status"] != "completed" or row is None:
+            raise PrivacyRequestError("not_found", "该申请尚无删除核验证据。", 404)
+        item = row_to_dict(row)
+        item["verification"] = json_loads(item.pop("verification_json"), {})
+        write_audit_log(
+            conn, "privacy_deletion_verification_viewed", str(actor["id"]), "privacy_request",
+            request_id, {"verification_id": item["id"]},
+        )
+        return item
 
 
 def _parse_utc_moment(value: datetime | str | None = None) -> datetime:
@@ -1448,7 +1823,6 @@ def cancel_self_deletion(
 
 def get_self_deletion_status(user_id: str) -> dict:
     with get_connection() as conn:
-        apply_pending_schema_migrations(conn)
         row = conn.execute(
             """
             SELECT * FROM privacy_self_delete_requests
@@ -1496,25 +1870,10 @@ def execute_due_self_deletions(
     )
     secret = _tombstone_secret().encode("utf-8")
     all_scopes = sorted(PRIVACY_HANDLING_SCOPES)
-    ordered_tables = list(
-        dict.fromkeys(
-            [
-                "parent_report_actions",
-                "profile_reviews",
-                "relationship_research_notes",
-                *[
-                    table
-                    for scope in all_scopes
-                    for table in SCOPE_TABLES[scope]
-                    if table not in {"parent_report_actions", "profile_reviews", "relationship_research_notes"}
-                ],
-            ]
-        )
-    )
+    ordered_tables = _ordered_scope_tables(all_scopes)
 
     executed_items: list[dict] = []
     with get_connection() as conn:
-        apply_pending_schema_migrations(conn)
         if dry_run:
             due_rows = [row_to_dict(row) for row in _due_self_delete_rows(conn, timestamp, for_update=False)]
             result = {
@@ -1540,6 +1899,7 @@ def execute_due_self_deletions(
                 executed_count=0,
             )
             return result
+        apply_pending_schema_migrations(conn)
         due_count = 0
         while True:
             _begin_self_delete_transaction(conn)

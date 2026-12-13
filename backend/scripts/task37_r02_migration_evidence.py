@@ -9,6 +9,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 
@@ -19,6 +20,12 @@ if str(BACKEND) not in sys.path:
 
 from config import Config
 import database
+from scripts.task36_migration_recovery import (
+    check_lab_root,
+    cleanup_lab,
+    isolated_database,
+    require_isolated_sqlite,
+)
 from scripts.verify_privacy_restore import verify as verify_privacy_restore
 
 
@@ -33,7 +40,7 @@ def _stage() -> dict:
 
 
 def _manifest(path: Path) -> dict:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         tables = sorted(row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'"))
         schema_lines = [
             row[0] or ""
@@ -56,44 +63,43 @@ def _manifest(path: Path) -> dict:
 
 
 def exercise(work_dir: Path | None = None) -> dict:
+    require_isolated_sqlite(Config)
     base = work_dir.resolve() if work_dir else None
     if base:
         base.mkdir(parents=True, exist_ok=True)
-    temporary = tempfile.TemporaryDirectory(prefix="safehome-r02-", dir=base, ignore_cleanup_errors=True)
-    root = Path(temporary.name)
-    previous = Config.DATABASE_PATH
+    temporary = tempfile.TemporaryDirectory(prefix="safehome-r02-", dir=base)
     try:
+        root = check_lab_root(temporary.name, base, "safehome-r02-")
         source = root / "source.sqlite3"
         backup = root / "backup.sqlite3"
         restored = root / "restored.sqlite3"
-        Config.DATABASE_PATH = source
-        database.init_db()
-        subject_hash = hmac.new(SYNTHETIC_SECRET, b"synthetic-deleted-subject", hashlib.sha256).hexdigest()
-        with database.get_connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO privacy_deletion_tombstones (
-                    id, request_id, subject_hash, replacement_user_id,
-                    policy_version, scope_json, proof_hash, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    "r02-tombstone",
-                    "r02-request",
-                    subject_hash,
-                    "deleted-r02",
-                    "task37-r02",
-                    json.dumps(["account_identity", "participant_records", "therapeutic_assessment"]),
-                    hashlib.sha256(b"synthetic-proof").hexdigest(),
-                    database.now_iso(),
-                ),
-            )
-            conn.commit()
+        with isolated_database(root, source, Config):
+            database.init_db()
+            subject_hash = hmac.new(SYNTHETIC_SECRET, b"synthetic-deleted-subject", hashlib.sha256).hexdigest()
+            with database.connection_scope(source) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO privacy_deletion_tombstones (
+                        id, request_id, subject_hash, replacement_user_id,
+                        policy_version, scope_json, proof_hash, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        "r02-tombstone",
+                        "r02-request",
+                        subject_hash,
+                        "deleted-r02",
+                        "task37-r02",
+                        json.dumps(["account_identity", "participant_records", "therapeutic_assessment"]),
+                        hashlib.sha256(b"synthetic-proof").hexdigest(),
+                        database.now_iso(),
+                    ),
+                )
         before = _manifest(source)
-        with sqlite3.connect(source) as source_conn, sqlite3.connect(backup) as target_conn:
+        with closing(sqlite3.connect(source)) as source_conn, closing(sqlite3.connect(backup)) as target_conn:
             source_conn.backup(target_conn)
         backup_manifest = _manifest(backup)
-        with sqlite3.connect(backup) as source_conn, sqlite3.connect(restored) as target_conn:
+        with closing(sqlite3.connect(backup)) as source_conn, closing(sqlite3.connect(restored)) as target_conn:
             source_conn.backup(target_conn)
         restore_manifest = _manifest(restored)
         tombstone = verify_privacy_restore(restored, SYNTHETIC_SECRET)
@@ -126,8 +132,7 @@ def exercise(work_dir: Path | None = None) -> dict:
         )
         return result
     finally:
-        Config.DATABASE_PATH = previous
-        temporary.cleanup()
+        cleanup_lab(temporary)
 
 
 def plan() -> dict:

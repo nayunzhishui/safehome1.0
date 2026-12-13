@@ -14,6 +14,8 @@ from services.feedback_ledger_service import (
     apply_feedback_action,
     create_feedback_entry,
     list_feedback_entries,
+    feedback_detail,
+    review_feedback_entry,
     researcher_feedback_summary,
 )
 
@@ -69,14 +71,21 @@ def apply_entry_action(entry_id: str):
         actor = require_login(allow_legacy_admin=False)
         if actor.get("role") not in {"parent", "student"}:
             raise AuthError("当前接口只供参与者本人使用", status=403)
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return fail("validation_error", "请求正文必须为 JSON 对象。", status=400)
+        if str(payload.get("action") or "").strip() == "correct" and safeguards_enforced():
+            assert_participant_capability(str(actor["id"]), "sensitive_text")
         item, status = apply_feedback_action(
             str(actor["id"]),
             entry_id,
-            request.get_json(silent=True) or {},
+            payload,
             request.headers.get("Idempotency-Key", ""),
         )
     except AuthError as exc:
         return auth_error_response(exc)
+    except ParticipantSafeguardError as exc:
+        return fail(exc.code, exc.message, status=exc.status, details=exc.details)
     except FeedbackLedgerError as exc:
         return _service_error(exc)
     return ok(item, status=status)
@@ -86,9 +95,36 @@ def apply_entry_action(entry_id: str):
 def summary():
     try:
         actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
-        data = researcher_feedback_summary(actor, str(request.args.get("user_id") or "").strip())
+        data = researcher_feedback_summary(
+            actor, str(request.args.get("user_id") or "").strip(),
+            feedback_id=str(request.args.get("feedback_id") or "").strip(),
+        )
     except AuthError as exc:
         return auth_error_response(exc)
     except FeedbackLedgerError as exc:
         return _service_error(exc)
     return ok(data)
+
+
+@bp.get("/feedback/<feedback_id>")
+def get_feedback_detail(feedback_id: str):
+    try:
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        return ok(feedback_detail(actor, feedback_id))
+    except AuthError as exc:
+        return auth_error_response(exc)
+    except FeedbackLedgerError as exc:
+        return _service_error(exc)
+
+
+@bp.post("/<entry_id>/review")
+def review_entry(entry_id: str):
+    try:
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        return ok(review_feedback_entry(
+            actor, entry_id, request.get_json(silent=True), request.headers.get("Idempotency-Key", ""),
+        ))
+    except AuthError as exc:
+        return auth_error_response(exc)
+    except FeedbackLedgerError as exc:
+        return _service_error(exc)

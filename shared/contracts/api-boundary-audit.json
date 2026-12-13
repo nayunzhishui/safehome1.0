@@ -8,62 +8,50 @@
   ],
   "counts": {
     "blocker": 0,
-    "warning": 59
+    "warning": 36
   },
   "quality_boundary": "Static findings are engineering review signals, not participant or researcher quality scores.",
   "findings": [
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:683",
+      "location": "backend/routes/admin.py:827",
       "handler": "list_admin_worksheets"
     },
     {
       "severity": "warning",
       "rule": "possible_unbounded_list",
-      "location": "backend/routes/admin.py:683",
+      "location": "backend/routes/admin.py:827",
       "handler": "list_admin_worksheets"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:727",
+      "location": "backend/routes/admin.py:871",
       "handler": "update_admin_worksheet"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:761",
+      "location": "backend/routes/admin.py:905",
       "handler": "disable_admin_worksheet"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:1099",
-      "handler": "list_admin_assessment_results"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:1203",
-      "handler": "export_csv"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/assessments.py:469",
+      "location": "backend/routes/assessments.py:478",
       "handler": "list_assessment_results"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/assessments.py:520",
+      "location": "backend/routes/assessments.py:529",
       "handler": "get_assessment_result"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/assessments.py:548",
+      "location": "backend/routes/assessments.py:559",
       "handler": "get_assessment_profile_position"
     },
     {
@@ -123,247 +111,121 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/checkins.py:27",
+      "location": "backend/routes/checkins.py:48",
       "handler": "create_checkin"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:114",
-      "handler": "list_course_progress"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/courses.py:114",
-      "handler": "list_course_progress"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:139",
+      "location": "backend/routes/courses.py:148",
       "handler": "get_course_progress"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:161",
+      "location": "backend/routes/courses.py:170",
       "handler": "save_course_progress"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/diaries.py:33",
+      "location": "backend/routes/diaries.py:72",
       "handler": "create_diary"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/diaries.py:171",
-      "handler": "list_diaries"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/diaries.py:285",
+      "location": "backend/routes/diaries.py:487",
       "handler": "update_own_diary"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/emotion_thermometer.py:184",
+      "location": "backend/routes/emotion_thermometer.py:193",
       "handler": "create_emotion_thermometer_record"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/family.py:162",
+      "location": "backend/routes/family.py:159",
       "handler": "bind_student"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/family.py:259",
+      "location": "backend/routes/family.py:256",
       "handler": "members"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/family.py:297",
+      "location": "backend/routes/family.py:296",
       "handler": "unbind"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/feedback.py:123",
+      "location": "backend/routes/feedback.py:105",
       "handler": "generate"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/goals.py:28",
+      "location": "backend/routes/goals.py:41",
       "handler": "create_goal"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/goals.py:139",
-      "handler": "list_goals"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/home.py:20",
+      "location": "backend/routes/home.py:52",
       "handler": "get_home_bootstrap"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/parent_assessments.py:124",
+      "location": "backend/routes/parent_assessments.py:130",
       "handler": "create_parent_assessment"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/parent_assessments.py:330",
-      "handler": "list_parent_assessments"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/parent_assessments.py:351",
-      "handler": "get_parent_assessment_result"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/parent_assessments.py:364",
+      "location": "backend/routes/parent_assessments.py:410",
       "handler": "create_parent_report_action"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:647",
-      "handler": "get_profile_result"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:685",
-      "handler": "get_profile_visuals"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/profile.py:685",
-      "handler": "get_profile_visuals"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:718",
-      "handler": "list_profile_followups"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/profile.py:718",
-      "handler": "list_profile_followups"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:739",
+      "location": "backend/routes/profile.py:873",
       "handler": "create_profile_followup"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:828",
-      "handler": "list_profile_sandplay"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/profile.py:828",
-      "handler": "list_profile_sandplay"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:853",
+      "location": "backend/routes/profile.py:1013",
       "handler": "create_profile_sandplay"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:945",
-      "handler": "list_profile_reviews"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/profile.py:945",
-      "handler": "list_profile_reviews"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/profile.py:967",
-      "handler": "create_profile_review"
-    },
-    {
-      "severity": "warning",
-      "rule": "possible_unbounded_list",
-      "location": "backend/routes/programs.py:142",
-      "handler": "list_program_entries"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/programs.py:179",
+      "location": "backend/routes/programs.py:200",
       "handler": "create_program_entry"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:249",
+      "location": "backend/routes/supervision.py:264",
       "handler": "create_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:460",
+      "location": "backend/routes/supervision.py:486",
       "handler": "get_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:477",
-      "handler": "get_supervision_request_for_reviewer"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:500",
-      "handler": "acknowledge_supervision_request"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:533",
-      "handler": "reply_supervision_request"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:586",
-      "handler": "resolve_supervision_request"
-    },
-    {
-      "severity": "warning",
-      "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:623",
+      "location": "backend/routes/supervision.py:694",
       "handler": "withdraw_my_supervision_request"
     }
   ]

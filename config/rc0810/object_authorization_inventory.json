@@ -253,6 +253,15 @@
       ]
     },
     {
+      "route": "/api/checkins/admin/<checkin_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "checkin_id"
+      ]
+    },
+    {
       "route": "/api/commerce/orders/<order_id>",
       "methods": [
         "GET"
@@ -409,6 +418,15 @@
       ]
     },
     {
+      "route": "/api/diaries/admin/<diary_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "diary_id"
+      ]
+    },
+    {
       "route": "/api/emotion-thermometer/<record_id>",
       "methods": [
         "DELETE"
@@ -424,6 +442,33 @@
       ],
       "parameters": [
         "entry_id"
+      ]
+    },
+    {
+      "route": "/api/feedback-ledger/<entry_id>/review",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "entry_id"
+      ]
+    },
+    {
+      "route": "/api/feedback-ledger/feedback/<feedback_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "feedback_id"
+      ]
+    },
+    {
+      "route": "/api/goals/admin/<goal_id>",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "goal_id"
       ]
     },
     {
@@ -1208,6 +1253,15 @@
       ]
     },
     {
+      "route": "/api/risk-review/<review_id>/detail",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "review_id"
+      ]
+    },
+    {
       "route": "/api/risk-review/<review_id>/review",
       "methods": [
         "POST"
@@ -1245,6 +1299,24 @@
     },
     {
       "route": "/api/supervision/<request_id>/acknowledge",
+      "methods": [
+        "POST"
+      ],
+      "parameters": [
+        "request_id"
+      ]
+    },
+    {
+      "route": "/api/supervision/<request_id>/detail",
+      "methods": [
+        "GET"
+      ],
+      "parameters": [
+        "request_id"
+      ]
+    },
+    {
+      "route": "/api/supervision/<request_id>/notes",
       "methods": [
         "POST"
       ],
@@ -1897,42 +1969,37 @@
   "source_parameter_hits": [
     {
       "file": "backend/routes/admin.py",
-      "line": 1230,
+      "line": 1395,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 456,
+      "line": 465,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 471,
+      "line": 480,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 522,
+      "line": 531,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 550,
+      "line": 561,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 603,
+      "line": 614,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/auth_utils.py",
       "line": 73,
-      "parameter": "user_id"
-    },
-    {
-      "file": "backend/routes/checkins.py",
-      "line": 194,
       "parameter": "user_id"
     },
     {
@@ -1957,37 +2024,27 @@
     },
     {
       "file": "backend/routes/courses.py",
-      "line": 141,
-      "parameter": "user_id"
-    },
-    {
-      "file": "backend/routes/diaries.py",
-      "line": 172,
+      "line": 150,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 365,
+      "line": 376,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 410,
+      "line": 421,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/feedback_ledger.py",
-      "line": 89,
+      "line": 99,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/general_growth.py",
       "line": 27,
-      "parameter": "user_id"
-    },
-    {
-      "file": "backend/routes/goals.py",
-      "line": 147,
       "parameter": "user_id"
     },
     {
@@ -2062,17 +2119,12 @@
     },
     {
       "file": "backend/routes/privacy.py",
-      "line": 271,
+      "line": 290,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/profile.py",
-      "line": 170,
-      "parameter": "user_id"
-    },
-    {
-      "file": "backend/routes/profile.py",
-      "line": 600,
+      "line": 192,
       "parameter": "user_id"
     },
     {
@@ -2102,17 +2154,17 @@
     },
     {
       "file": "backend/routes/reports.py",
-      "line": 103,
+      "line": 169,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/reports.py",
-      "line": 118,
+      "line": 184,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/training_plan.py",
-      "line": 375,
+      "line": 376,
       "parameter": "user_id"
     },
     {

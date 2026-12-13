@@ -154,9 +154,9 @@ def test_miniprogram_endpoint_references_and_error_keys_remain_valid():
     root = PROJECT_ROOT / "apps" / "miniprogram"
     source = (root / "services" / "api.js").read_text(encoding="utf-8")
     endpoint_block = re.search(r"const API_ENDPOINTS = \{(.*?)\n\};", source, re.S).group(1)
-    endpoint_keys = set(re.findall(r"^  (\w+):", endpoint_block, re.M))
+    endpoint_keys = set(re.findall(r"^\s+(\w+):", endpoint_block, re.M))
     error_block = re.search(r"const ERROR_MESSAGES_BY_CODE = \{(.*?)\n\};", source, re.S).group(1)
-    error_keys = re.findall(r"^  (\w+):", error_block, re.M)
+    error_keys = re.findall(r"^\s+(\w+):", error_block, re.M)
     assert len(error_keys) == len(set(error_keys))
     assert error_keys.count("account_inactive") == 1
     for directory in ["pages", "components", "utils", "services"]:

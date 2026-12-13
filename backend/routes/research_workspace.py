@@ -10,7 +10,7 @@ from flask import Blueprint, current_app, request
 from database import get_connection, now_iso, rows_to_dicts, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_role
 from routes.utils import fail, ok, parse_int
-from services.research_queue_service import list_research_queue, sync_all_work_item_sources
+from services.research_queue_service import PENDING_FEEDBACK_REVIEW, list_research_queue, sync_all_work_item_sources
 from services.research_delivery_service import (
     ResearchDeliveryError,
     confirm_delivery,
@@ -600,8 +600,8 @@ def _activity_summary(conn, actor: dict, timestamp: str, pending_risk_reviews: i
                     "COUNT(DISTINCT CASE WHEN src.status IN ('enrolled', 'active') THEN src.user_id END) AS enrolled_participants"),
         **aggregate("assessment_results", "COUNT(*) AS total_assessments"),
         **aggregate("student_profiles", pending_profiles),
-        **aggregate("feedback_ledger", """COUNT(CASE WHEN src.review_status = 'pending_review'
-                        AND src.status = 'active' THEN 1 END) AS pending_feedback_reviews"""),
+        **aggregate("feedback_ledger",
+                    f"COUNT(CASE WHEN {PENDING_FEEDBACK_REVIEW} THEN 1 END) AS pending_feedback_reviews"),
         # Safety operations retain their own role scope independently of research consent.
         **aggregate("risk_review_records", """COUNT(CASE WHEN src.risk_level = 'high'
                         AND src.created_at >= ? AND src.created_at < ? THEN 1 END) AS today_high_risk""",
@@ -749,9 +749,9 @@ def get_research_queue():
     actor, error = _actor()
     if error:
         return error
-    page = parse_int(request.args.get("page"), 1) or 1
-    page_size = parse_int(request.args.get("page_size"), 20) or 20
-    if page < 1 or page_size < 1 or page_size > 100:
+    page = parse_int(request.args.get("page", "1"))
+    page_size = parse_int(request.args.get("page_size", "20"))
+    if page is None or page_size is None or page < 1 or not 1 <= page_size <= 100:
         return fail("validation_error", "page 需大于等于1，page_size 需为1至100。", status=400)
     try:
         return ok(
@@ -777,11 +777,17 @@ def act_on_research_work_item(work_item_id: str):
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return fail("validation_error", "请求正文必须为 JSON 对象。", status=400)
-    action = str(payload.get("action") or "").strip()
-    idempotency_key = str(request.headers.get("Idempotency-Key") or payload.get("idempotency_key") or "").strip()
-    expected_version = parse_int(payload.get("expected_version"), None)
-    if expected_version is None or expected_version < 0:
+    action = payload.get("action") or ""
+    idempotency_key = request.headers.get("Idempotency-Key") or payload.get("idempotency_key") or ""
+    if not isinstance(action, str) or not isinstance(idempotency_key, str):
+        return fail("validation_error", "动作和幂等键必须为文本。", status=400)
+    action, idempotency_key = action.strip(), idempotency_key.strip()
+    version = payload.get("expected_version")
+    if isinstance(version, str) and re.fullmatch(r"[0-9]{1,19}", version.strip()):
+        version = int(version)
+    if type(version) is not int or not 0 <= version < 2**63:
         return fail("validation_error", "expected_version 必须是非负整数。", status=400)
+    expected_version = version
     try:
         with get_connection() as conn:
             result = perform_work_item_action(

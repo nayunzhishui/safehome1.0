@@ -1,14 +1,29 @@
 """Practice check-in endpoints."""
 
+import re
+from functools import partial
+
 from flask import Blueprint, current_app, request
 
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
-from database import ensure_user, get_connection, load_content_json, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import ensure_user_exists, update_user_nickname, get_connection, load_content_json, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_role, resolve_actor_user_id
-from services.research_access_service import participant_scope_clause
+from services.checkin_query_service import (
+    build_checkin_filter_clauses,
+    checkin_anonymous_id,
+    checkin_delta_expression,
+    checkin_workbench_summary,
+    fetch_checkin_risk_map,
+    mask_checkin_text,
+    mask_checkin_workbench_fields,
+    resolve_checkin_anonymous_user_ids,
+)
+from services.field_crypto_service import decrypt_diary_fields
+from services.research_access_service import has_staff_record_access, staff_record_scope_clause
 from routes.utils import fail, ok, parse_bool, parse_int, require_fields
-from services.card_service import list_cards
-from services.input_validation_service import bounded_int
+from routes.diaries import retry_mysql_lock_conflicts
+from services.card_service import CardCatalogUnavailableError, list_cards as _list_cards
+from services.input_validation_service import InputValidationError, bounded_int
 from services.risk_review_service import screen_text
 from services.idempotency_service import (
     IdempotencyConflictError,
@@ -23,7 +38,13 @@ from services.idempotency_service import (
 bp = Blueprint("checkins", __name__, url_prefix="/api/checkins")
 
 
+# The card service reuses the active MySQL connection. Never mistake a DB outage
+# for an empty catalog, and do not re-check availability when replaying a receipt.
+list_cards = partial(_list_cards, raise_on_unavailable=True)
+
+
 @bp.post("")
+@retry_mysql_lock_conflicts
 def create_checkin():
     raw = request.get_json(silent=True)
     payload = raw if isinstance(raw, dict) else {}
@@ -72,7 +93,7 @@ def create_checkin():
         return fail(exc.code, exc.message, status=400)
 
     with get_connection() as conn:
-        ensure_user(conn, user_id, payload.get("nickname"))
+        ensure_user_exists(conn, user_id)
         reservation = None
         if submission_id:
             try:
@@ -102,10 +123,16 @@ def create_checkin():
                 item["idempotency_replayed"] = True
                 return ok(item)
         if str(current_app.config.get("APP_ENV", "development")).lower() == "production":
-            if not any(card.get("id") == payload["card_id"] for card in list_cards(enabled_only=True)):
+            try:
+                cards = list_cards(enabled_only=True)
+            except CardCatalogUnavailableError:
+                conn.rollback()
+                return fail("card_catalog_unavailable", "训练卡目录暂时不可用，请稍后再试。", status=503)
+            if not any(card.get("id") == payload["card_id"] for card in cards):
                 # Reject only new writes; an earlier receipt still replays above.
                 conn.rollback()
                 return fail("card_not_available", "这张训练卡当前未开放，请返回选择可用练习。", status=409)
+        update_user_nickname(conn, user_id, payload.get("nickname"))
         conn.execute(
             """
             INSERT INTO checkins (
@@ -144,6 +171,11 @@ def create_checkin():
             status="committed",
             metadata={"resource_id": checkin_id},
         )
+        # Match diary writes: lock individual risk state before the shared audit tail.
+        risk_result = screen_text(
+            conn, user_id, "checkin", checkin_id,
+            [str(payload.get("reflection") or ""), str(payload.get("skip_reason") or "")],
+        )
         if should_write_audit:
             write_audit_log(
                 conn,
@@ -159,10 +191,6 @@ def create_checkin():
                     "source": "today_journey",
                 },
             )
-        risk_result = screen_text(
-            conn, user_id, "checkin", checkin_id,
-            [str(payload.get("reflection") or ""), str(payload.get("skip_reason") or "")],
-        )
         row = conn.execute("SELECT * FROM checkins WHERE id = ?", (checkin_id,)).fetchone()
         item = public_idempotent_resource(row_to_dict(row))
         item["idempotency_replayed"] = False
@@ -181,113 +209,261 @@ def create_checkin():
     return ok(item, status=201)
 
 
+def _card_index():
+    return {
+        card["id"]: card for card in load_content_json("training_cards.json").get("cards", [])
+        if card.get("id")
+    }
+
+
+def _with_card_and_intensity(item, cards):
+    card = cards.get(item["card_id"], {})
+    before, after = item["emotion_before"], item["emotion_after"]
+    return {
+        **item,
+        "pre_intensity": before,
+        "post_intensity": after,
+        "intensity_delta": after - before if isinstance(before, int) and isinstance(after, int) else None,
+        "card_title": _card_title(card, item["card_id"]),
+        "card_duration_minutes": card.get("duration_minutes"),
+        "card_safety_level": card.get("safety_level"),
+    }
+
+
+_STAFF_SELECT = """
+    SELECT c.id, c.user_id, c.card_id, c.diary_id, d.goal_id, c.completed, c.emotion_before,
+           c.emotion_after, c.helpfulness_rating, c.reflection, c.skip_reason, c.created_at
+    FROM checkins c LEFT JOIN emotion_diaries d ON d.id = c.diary_id AND d.user_id = c.user_id
+"""
+
+
+def _masked_checkin(row, cards):
+    item, count = mask_checkin_workbench_fields(row)
+    item["anonymous_id"] = checkin_anonymous_id(item.pop("user_id"))
+    item["identifiers_masked"] = count
+    # Keep legacy non-numeric SQLite values out of staff projections as well as averages.
+    for key in ("emotion_before", "emotion_after"):
+        if not isinstance(item[key], int):
+            item[key] = None
+    item = _with_card_and_intensity(item, cards)
+    for key in ("card_id", "card_title", "diary_id", "goal_id"):
+        if item[key]:
+            item[key] = mask_checkin_text(item[key])[0]
+    return item
+
+
+def _checkin_page(conn, where, params, limit, offset, workbench, keyword, cards):
+    select = _STAFF_SELECT if workbench else """
+        SELECT c.*, u.anonymous_id FROM checkins c LEFT JOIN users u ON u.id = c.user_id
+    """
+    ordered = f"{select} WHERE {where} ORDER BY c.created_at DESC, c.id DESC"
+    if workbench and keyword:
+        # Count matches on masked text, retaining only one page in memory.
+        items, total = [], 0
+        needle = keyword.casefold()
+        fields = ("card_title", "card_id", "reflection", "skip_reason", "helpfulness_rating", "id")
+        for row in conn.execute(ordered, params):
+            item = _masked_checkin(row, cards)
+            if not any(needle in (item[key] or "").casefold() for key in fields):
+                continue
+            if offset <= total < offset + limit:
+                items.append(item)
+            total += 1
+    else:
+        total = conn.execute(f"SELECT COUNT(*) AS count FROM checkins c WHERE {where}", params).fetchone()["count"]
+        rows = conn.execute(f"{ordered} LIMIT ? OFFSET ?", [*params, limit, offset]).fetchall()
+        if not workbench:
+            return [_with_card_and_intensity(public_idempotent_resource(dict(row)), cards) for row in rows], total
+        items = [_masked_checkin(row, cards) for row in rows]
+    risks = fetch_checkin_risk_map(conn, [item["id"] for item in items])
+    for item in items:
+        item["reflection_excerpt"] = (item.pop("reflection") or "")[:160]
+        item["skip_reason_excerpt"] = (item.pop("skip_reason") or "")[:120]
+        risk = risks[item["id"]]
+        item.update({key: risk[key] for key in (
+            "risk_level", "requires_review", "open_review", "review_id", "review_status", "safety_route",
+        )})
+    return items, total
+
+
+def _available_cards(conn, base_scope, base_params, cards):
+    rows = conn.execute(f"""
+        SELECT c.card_id, COUNT(*) AS count FROM checkins c WHERE {base_scope}
+        GROUP BY c.card_id ORDER BY count DESC, c.card_id ASC
+    """, base_params)
+    return [
+        {
+            "card_id": mask_checkin_text(row["card_id"])[0],
+            "card_title": mask_checkin_text(_card_title(cards.get(row["card_id"], {}), row["card_id"]))[0],
+            "count": row["count"],
+        }
+        for row in rows
+    ]
+
+
+def _checkin_counts(conn, base_scope, base_params):
+    delta = checkin_delta_expression(conn)
+    counts = dict(conn.execute(f"""
+        SELECT COUNT(*) AS total,
+               COUNT(CASE WHEN completed = 1 THEN 1 END) AS completed,
+               COUNT(CASE WHEN completed = 0 THEN 1 END) AS skipped,
+               AVG({delta}) AS avg_delta,
+               COUNT(CASE WHEN ({delta}) > 0 THEN 1 END) AS worsened_count
+        FROM checkins c WHERE {base_scope}
+    """, base_params).fetchone())
+    if counts["avg_delta"] is not None:
+        counts["avg_delta"] = float(counts["avg_delta"])
+    counts["completion_rate"] = counts["completed"] / counts["total"] if counts["total"] else 0.0
+    return counts
+
+
+def _self_filters(args):
+    # Preserve the original participant filters and Boolean spellings. Staff-only
+    # criteria (particularly internal risk reviews) must not affect this query.
+    filters = {key: args.get(key) for key in ("diary_id", "goal_id", "q")}
+    for field in ("completed", "worsened"):
+        raw = args.get(field, "").strip()
+        if raw:
+            filters[field] = parse_bool(raw, False)
+    return filters
+
+
 @bp.get("")
 def list_checkins():
-    scope_all = str(request.args.get("scope") or "").lower() == "all"
+    args = request.args
+    view = args.get("view", "").strip()
+    if view not in {"", "workbench"}:
+        return fail("validation_error", "不支持的练习视图。", status=400, details={"field": "view"})
+    workbench = view == "workbench"
+    scope_all = args.get("scope", "").strip().lower() == "all"
     try:
         if scope_all:
             actor = require_role("admin", "researcher", "supervisor", allow_legacy_admin=False)
-            if actor.get("role") not in {"admin", "researcher", "supervisor"}:
-                raise AuthError("当前角色没有权限访问该接口", status=403)
-            scope, scope_params = participant_scope_clause(actor, "c.user_id") if actor["role"] == "researcher" else ("1 = 1", [])
+            base_scope, base_params = staff_record_scope_clause(actor, "c.user_id", require_research_consent=True)
+        elif workbench:
+            return fail("forbidden", "工作台仅限工作人员在授权范围内访问。", status=403)
         else:
-            user_id = resolve_actor_user_id(request.args.get("user_id"))
-            scope, scope_params = "c.user_id = ?", [user_id]
+            user_id = resolve_actor_user_id(args.get("user_id"))
+            base_scope, base_params = "c.user_id = ?", [user_id]
     except AuthError as exc:
         return auth_error_response(exc)
-    page = max(1, parse_int(request.args.get("page"), 1) or 1)
-    page_size = parse_int(request.args.get("page_size"), None)
+    page = max(1, parse_int(args.get("page"), 1) or 1)
+    page_size = parse_int(args.get("page_size"), None)
     if page_size is None:
-        page_size = parse_int(request.args.get("limit"), 50)
+        page_size = parse_int(args.get("limit"), 50)
     page_size = max(1, min(page_size or 50, 100))
-    offset = max(0, parse_int(request.args.get("offset"), (page - 1) * page_size) or 0)
-    completed_arg = request.args.get("completed")
-    completed_filter = None if completed_arg is None else (1 if parse_bool(completed_arg, False) else 0)
-    where_sql = scope
-    query_params: list = list(scope_params)
-    if completed_filter is not None:
-        where_sql += " AND c.completed = ?"
-        query_params.append(completed_filter)
-    for field in ("user_id", "diary_id"):
-        if field == "user_id" and not scope_all:
-            continue
-        if request.args.get(field):
-            where_sql += f" AND c.{field} = ?"
-            query_params.append(request.args[field])
-    if request.args.get("goal_id"):
-        where_sql += " AND EXISTS (SELECT 1 FROM emotion_diaries d WHERE d.id = c.diary_id AND d.user_id = c.user_id AND d.goal_id = ?)"
-        query_params.append(request.args["goal_id"])
-    if parse_bool(request.args.get("worsened"), False):
-        where_sql += " AND c.emotion_after > c.emotion_before"
-    if request.args.get("q"):
-        where_sql += " AND (c.reflection LIKE ? OR c.skip_reason LIKE ? OR c.card_id LIKE ?)"
-        query_params.extend([f"%{request.args['q']}%"] * 3)
-
+    offset = max(0, parse_int(args.get("offset"), (page - 1) * page_size) or 0)
+    if offset > 2**63 - 1:
+        return fail("validation_error", "分页偏移超出范围。", status=400, details={"field": "offset"})
+    keyword = args.get("q", "").strip()
+    anonymous_q = keyword if workbench and re.fullmatch(r"anon_[0-9a-f]{4,16}", keyword, re.I) else ""
     with get_connection() as conn:
-        summary = dict(conn.execute(f"""
-            SELECT COUNT(*) AS total,
-                   COUNT(CASE WHEN completed = 1 THEN 1 END) AS completed,
-                   COUNT(CASE WHEN completed = 0 THEN 1 END) AS skipped,
-                   AVG(emotion_after - emotion_before) AS avg_delta,
-                   COUNT(CASE WHEN emotion_after > emotion_before THEN 1 END) AS worsened_count
-            FROM checkins c WHERE {scope}
-        """, scope_params).fetchone())
-        summary["avg_delta"] = float(summary["avg_delta"]) if summary["avg_delta"] is not None else None
-        summary["completion_rate"] = summary["completed"] / summary["total"] if summary["total"] else 0
-        total_row = conn.execute(
-            f"SELECT COUNT(*) AS count FROM checkins c WHERE {where_sql}",
-            tuple(query_params),
-        ).fetchone()
-        total = int(total_row["count"] if total_row else 0)
-        rows = conn.execute(
-            f"""
-            SELECT c.*, u.anonymous_id FROM checkins c
-            LEFT JOIN users u ON u.id = c.user_id
-            WHERE {where_sql}
-            ORDER BY c.created_at DESC, c.id DESC
-            LIMIT ? OFFSET ?
-            """,
-            (*query_params, page_size, offset),
-        ).fetchall()
-        effective_cards = [] if scope_all else _effective_cards(conn, user_id)
+        try:
+            criteria = args if scope_all else _self_filters(args)
+            filters, values = build_checkin_filter_clauses(
+                criteria, table_alias="c",
+                allow_user_id=scope_all, allow_keyword=not workbench,
+            )
+            if len(keyword) > 60:
+                raise InputValidationError("q", "关键词不能超过60个字符。")
+            if scope_all:
+                for anonymous in (args.get("anonymous_id", "").strip(), anonymous_q):
+                    if anonymous:
+                        ids = resolve_checkin_anonymous_user_ids(conn, anonymous, base_scope, base_params, table="c")
+                        filters.append(f"c.user_id IN ({', '.join('?' for _ in ids)})" if ids else "1 = 0")
+                        values.extend(ids)
+            if getattr(conn, "provider", "sqlite") == "sqlite" and parse_bool(criteria.get("worsened")):
+                filters.append("typeof(c.emotion_before) = 'integer' AND typeof(c.emotion_after) = 'integer'")
+        except InputValidationError as exc:
+            return fail("validation_error", exc.message, status=400, details={"field": exc.field})
 
-    cards = {
-        card.get("id"): card
-        for card in load_content_json("training_cards.json").get("cards", [])
-        if card.get("id")
-    }
-    for entry in effective_cards:
-        entry["card_title"] = _card_title(cards.get(entry["card_id"], {}), entry["card_id"])
-        if entry["avg_cooling_delta"] is not None:
-            entry["avg_cooling_delta"] = float(entry["avg_cooling_delta"])
-    items = []
-    for row in rows_to_dicts(rows):
-        row = public_idempotent_resource(row)
-        card = cards.get(row.get("card_id"), {})
-        items.append(
-            {
-                **row,
-                "pre_intensity": row.get("emotion_before"),
-                "post_intensity": row.get("emotion_after"),
-                "intensity_delta": row["emotion_after"] - row["emotion_before"] if isinstance(row.get("emotion_before"), int) and isinstance(row.get("emotion_after"), int) else None,
-                "card_title": _card_title(card, row.get("card_id")),
-                "card_duration_minutes": card.get("duration_minutes"),
-                "card_safety_level": card.get("safety_level"),
-            }
+        cards = _card_index()
+        items, total = _checkin_page(
+            conn, " AND ".join([base_scope, *filters]), [*base_params, *values], page_size, offset,
+            workbench, "" if anonymous_q else keyword, cards,
         )
-
-    return ok(
-        {
-            "items": items,
-            "page": page,
-            "page_size": page_size,
-            "total": total,
-            "counts": summary,
-            **({} if scope_all else {"effective_cards": effective_cards}),
-            "offset": offset,
-            "has_more": offset + len(items) < total,
+        result = {
+            "items": items, "page": page, "page_size": page_size, "total": total,
+            "counts": _checkin_counts(conn, base_scope, base_params),
+            "offset": offset, "has_more": offset + len(items) < total,
         }
-    )
+        if workbench:
+            result["available_cards"] = _available_cards(conn, base_scope, base_params, cards)
+            result["workbench_summary"] = checkin_workbench_summary(conn, base_scope, base_params)
+        if scope_all:
+            write_audit_log(
+                conn, action="list_checkins_admin", actor_id=actor["id"], target_type="checkins", target_id="all",
+                metadata={"route": "/api/checkins", "limit": page_size, "offset": offset, "row_count": len(items),
+                          "view": view, "has_keyword": bool(keyword)},
+            )
+            conn.commit()
+        else:
+            result["effective_cards"] = _effective_cards(conn, user_id)
+            for entry in result["effective_cards"]:
+                entry["card_title"] = _card_title(cards.get(entry["card_id"], {}), entry["card_id"])
+                if entry["avg_cooling_delta"] is not None:
+                    entry["avg_cooling_delta"] = float(entry["avg_cooling_delta"])
+    return ok(result)
+
+
+def _linked_diary(conn, diary_id, user_id):
+    if not diary_id:
+        return None
+    row = conn.execute("""
+        SELECT id, scene, parent_emotion, parent_emotion_intensity, event_description, goal_id, created_at
+        FROM emotion_diaries WHERE id = ? AND user_id = ?
+    """, (diary_id, user_id)).fetchone()
+    if row is None:
+        return None
+    diary = decrypt_diary_fields(row)
+    diary["scene"] = mask_checkin_text(diary["scene"])[0]
+    diary["parent_emotion"] = mask_checkin_text(diary["parent_emotion"])[0]
+    diary["event_excerpt"] = mask_checkin_text(diary.pop("event_description"))[0][:140]
+    return diary
+
+
+def _linked_goal(conn, goal_id, user_id):
+    if not goal_id:
+        return None
+    row = conn.execute("""
+        SELECT id, scene, status, smart_goal, created_at FROM goals WHERE id = ? AND user_id = ?
+    """, (goal_id, user_id)).fetchone()
+    if row is None:
+        return None
+    goal = dict(row)
+    goal["scene"] = mask_checkin_text(goal["scene"])[0]
+    goal["smart_goal_excerpt"] = mask_checkin_text(goal.pop("smart_goal"))[0][:140]
+    return goal
+
+
+@bp.get("/admin/<checkin_id>")
+def checkin_admin_detail(checkin_id: str):
+    try:
+        actor = require_role("admin", "researcher", "supervisor", allow_legacy_admin=False)
+    except AuthError as exc:
+        return auth_error_response(exc)
+    with get_connection() as conn:
+        row = conn.execute(_STAFF_SELECT + " WHERE c.id = ?", (checkin_id,)).fetchone()
+        if row is None or not has_staff_record_access(
+            conn, actor, str(row["user_id"]), require_research_consent=True,
+        ):
+            return fail("not_found", "没有找到对应的练习记录。", status=404)
+        checkin_id = row["id"]
+        formal_role = str(actor.get("original_role") or actor.get("role") or "")
+        risk = fetch_checkin_risk_map(conn, [checkin_id])[checkin_id]
+        risk["can_open_review"] = formal_role in {"admin", "supervisor"}
+        diary = _linked_diary(conn, row["diary_id"], row["user_id"])
+        result = {
+            "checkin": _masked_checkin(row, _card_index()),
+            "risk_summary": risk,
+            "linked_diary": diary,
+            "linked_goal": _linked_goal(conn, diary["goal_id"], row["user_id"]) if diary else None,
+        }
+        write_audit_log(
+            conn, action="checkin_detail_viewed", actor_id=actor["id"], target_type="checkins", target_id=checkin_id,
+        )
+        conn.commit()
+    return ok(result)
 
 
 def _effective_cards(conn, user_id):
@@ -296,15 +472,18 @@ def _effective_cards(conn, user_id):
     if getattr(conn, "provider", "sqlite") == "sqlite":
         delta = f"CASE WHEN typeof(emotion_before) = 'integer' AND typeof(emotion_after) = 'integer' THEN {delta} END"
     rows = conn.execute(f"""
-        SELECT card_id, COUNT(*) AS completed_count, COUNT(cooling) AS measured_count,
-               ROUND(AVG(cooling), 2) AS avg_cooling_delta,
-               COUNT(CASE WHEN cooling > 0 THEN 1 END) AS improved_count,
-               MAX(created_at) AS last_completed_at
+        SELECT card_id, completed_count, measured_count, avg_cooling_delta, improved_count, last_completed_at
         FROM (
-            SELECT card_id, created_at, {delta} AS cooling
-            FROM checkins WHERE user_id = ? AND completed = 1
-        ) AS completed_cards
-        GROUP BY card_id
+            SELECT card_id, COUNT(*) AS completed_count, COUNT(cooling) AS measured_count,
+                   ROUND(AVG(cooling), 2) AS avg_cooling_delta,
+                   COUNT(CASE WHEN cooling > 0 THEN 1 END) AS improved_count,
+                   MAX(created_at) AS last_completed_at
+            FROM (
+                SELECT card_id, created_at, {delta} AS cooling
+                FROM checkins WHERE user_id = ? AND completed = 1
+            ) AS completed_cards
+            GROUP BY card_id
+        ) AS stats
         ORDER BY (improved_count > 0) DESC, COALESCE(avg_cooling_delta, -999) DESC,
                  completed_count DESC, last_completed_at DESC
         LIMIT 10

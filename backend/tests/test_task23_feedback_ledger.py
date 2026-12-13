@@ -203,8 +203,10 @@ def test_researcher_summary_is_aggregate_and_assignment_scoped(tmp_path, monkeyp
                 ) VALUES ('enrollment-ledger', ?, 'assessment-ledger', 'worksheet-ledger', '[]',
                           '[]', '{}', 'feedback_review', ?, 'enrolled', 'pending_review', ?, ?)
                 """,
-                (participant_id, researcher_id, now_iso(), now_iso()),
+                (participant_id, other_researcher_id, now_iso(), now_iso()),
             )
+            from services.research_access_service import _insert_assignment
+            _insert_assignment(conn, "enrollment-ledger", researcher_id, "researcher", "admin", "ledger-scope")
             conn.commit()
 
     allowed = client.get(f"/api/feedback-ledger/summary?user_id={participant_id}", headers=_headers(researcher_token))
@@ -214,5 +216,53 @@ def test_researcher_summary_is_aggregate_and_assignment_scoped(tmp_path, monkeyp
     summary = allowed.get_json()["data"]
     assert summary["evaluation_counts"]["uncomfortable"] == 1
     assert summary["pending_review_count"] == 1
+    assert summary["total_active_count"] == 1
+    assert summary["anonymous_id"].startswith("anon_")
+    resolved = client.get(f"/api/feedback-ledger/summary?feedback_id={source_id}", headers=_headers(researcher_token))
+    assert resolved.get_json()["data"] == summary
+    assert "reason_text" not in resolved.get_data(as_text=True)
+    assert client.get("/api/feedback-ledger/summary?feedback_id=unknown", headers=_headers(researcher_token)).status_code == 404
+    assert client.get(f"/api/feedback-ledger/summary?feedback_id={source_id}", headers=_headers(other_researcher_token)).status_code == 403
     assert "这段原因" not in allowed.get_data(as_text=True)
     assert denied.status_code == 403
+
+
+def test_correct_requires_sensitive_text_and_screens_replacement(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    user_id, token = _login(client, "ledger-correct")
+    source_id = _insert_feedback(app, user_id)
+    original = client.post("/api/feedback-ledger", headers=_headers(token), json=_payload(source_id)).get_json()["data"]
+    path = f"/api/feedback-ledger/{original['id']}/actions"
+    body = {"action": "correct", "replacement": _payload(
+        source_id, content_version="v2", reason_text="我不想活了，感觉活不下去。",
+    )}
+    app.config["MINOR_SAFEGUARDS_ENFORCED"] = True
+    from database import get_connection
+    with app.app_context(), get_connection() as conn:
+        conn.execute("UPDATE users SET role='student', age_band=NULL WHERE id=?", (user_id,))
+        conn.commit()
+    denied = client.post(path, headers=_headers(token, "correct-denied"), json=body)
+    assert denied.status_code == 403 and denied.get_json()["error"]["code"] == "age_verification_required"
+    calls = []
+    ledger = importlib.import_module("services.feedback_ledger_service")
+    screen = ledger.screen_text
+
+    def observe(*args):
+        calls.append(args[1:])
+        return screen(*args)
+
+    monkeypatch.setattr(ledger, "screen_text", observe)
+    with app.app_context(), get_connection() as conn:
+        conn.execute("UPDATE users SET age_band='14_or_over' WHERE id=?", (user_id,))
+        conn.commit()
+    response = client.post(path, headers=_headers(token, "correct-allowed"), json=body)
+    assert response.status_code == 200
+    item = response.get_json()["data"]
+    assert item["supersedes_id"] == original["id"] and item["safe_response"]
+    assert calls == [(user_id, "feedback_ledger", item["id"], body["replacement"]["reason_text"])]
+    with app.app_context(), get_connection() as conn:
+        conn.execute("UPDATE users SET age_band=NULL WHERE id=?", (user_id,))
+        conn.commit()
+    assert client.post(f"/api/feedback-ledger/{item['id']}/actions", headers=_headers(token, "withdraw-ok"),
+                       json={"action": "withdraw"}).status_code == 200

@@ -144,9 +144,9 @@ def has_object_scope(conn, actor: dict, enrollment: dict) -> bool:
     return bool(active_assignment(conn, str(enrollment["id"]), actor_id, role))
 
 
-def participant_scope_clause(actor: dict, column: str) -> tuple[str, list[str]]:
+def participant_scope_clause(actor: dict, column: str, *, assigned_only: bool = False) -> tuple[str, list[str]]:
     """SQL scope for internal participant columns, using the active assignment contract."""
-    if sees_all_participants(actor):
+    if actor.get("role") == "admin" or (not assigned_only and sees_all_participants(actor)):
         return "1 = 1", []
     if actor.get("role") not in ASSIGNMENT_ROLES:
         return "1 = 0", []
@@ -163,7 +163,7 @@ def participant_scope_clause(actor: dict, column: str) -> tuple[str, list[str]]:
     )
 
 
-def has_participant_scope(conn, actor: dict, participant_user_id: str) -> bool:
+def has_participant_scope(conn, actor: dict, participant_user_id: str, *, assigned_only: bool = False) -> bool:
     """Return whether the actor can access one participant across modules."""
 
     actor_id = str(actor.get("id") or "")
@@ -173,7 +173,7 @@ def has_participant_scope(conn, actor: dict, participant_user_id: str) -> bool:
         return False
     if actor_id == participant_user_id and role not in ASSIGNMENT_ROLES:
         return True
-    if sees_all_participants(actor):
+    if actor.get("role") == "admin" or (not assigned_only and sees_all_participants(actor)):
         return (
             conn.execute(
                 "SELECT 1 FROM users WHERE id = ? AND COALESCE(status, 'active') != 'deleted'",
@@ -202,6 +202,77 @@ def has_participant_scope(conn, actor: dict, participant_user_id: str) -> bool:
         ).fetchone()
         is not None
     )
+
+
+def _record_showcase(actor: dict) -> bool:
+    """Keep showcase sessions assignment-bound even when formal staff have global scope."""
+    return bool(actor.get("showcase_access") or actor.get("showcase_full_access"))
+
+
+def _formal_record_actor(actor: dict) -> dict:
+    if _record_showcase(actor):
+        return {"id": actor.get("id"), "role": actor.get("original_role")}
+    return actor
+
+
+def no_current_research_refusal(column: str) -> str:
+    """Legacy record workflow only: a refusal wins a tie on either research purpose.
+
+    Absence of a refusal is not proof of opt-in for analysis, export or raw access.
+    The caller supplies a trusted, correlated column, never a request value.
+    """
+    if "." not in column:
+        raise ValueError("Research authorization requires an outer table alias")
+    return f"""NOT EXISTS (
+        SELECT 1 FROM consent_records refusal
+        WHERE refusal.user_id = {column}
+          AND refusal.consent_type IN ('anonymous_research', 'research_authorization')
+          AND (refusal.agreed = 0 OR refusal.revoked_at IS NOT NULL OR refusal.event_type = 'self_withdrawn')
+          AND refusal.created_at = (
+              SELECT MAX(history.created_at) FROM consent_records history
+              WHERE history.user_id = refusal.user_id
+                AND history.consent_type = refusal.consent_type
+          )
+    )"""
+
+
+def _record_eligibility(require_research_consent: bool) -> str:
+    active = "COALESCE(record_user.status, 'active') != 'deleted'"
+    if not require_research_consent:
+        return active
+    return f"{active} AND {no_current_research_refusal('record_user.id')}"
+
+
+def staff_record_scope_clause(
+    actor: dict, column: str, *, require_research_consent: bool = True
+) -> tuple[str, list[str]]:
+    """Apply configured staff scope and consent to a trusted participant column."""
+    formal = _formal_record_actor(actor)
+    if formal.get("role") not in ASSIGNMENT_ROLES | {"admin"} or not formal.get("id"):
+        return "1 = 0", []
+    scope, params = participant_scope_clause(formal, column, assigned_only=_record_showcase(actor))
+    return (
+        f"""({scope}) AND {column} IN (
+            SELECT record_user.id FROM users record_user
+            WHERE {_record_eligibility(require_research_consent)}
+        )""",
+        params,
+    )
+
+
+def has_staff_record_access(
+    conn, actor: dict, participant_user_id: str, *, require_research_consent: bool = True
+) -> bool:
+    """Check the same staff scope for one record, never the participant self-access exception."""
+    formal = _formal_record_actor(actor)
+    if formal.get("role") not in ASSIGNMENT_ROLES | {"admin"} or not formal.get("id"):
+        return False
+    if not has_participant_scope(conn, formal, participant_user_id, assigned_only=_record_showcase(actor)):
+        return False
+    return conn.execute(
+        f"SELECT 1 FROM users record_user WHERE record_user.id = ? AND {_record_eligibility(require_research_consent)}",
+        (participant_user_id,),
+    ).fetchone() is not None
 
 
 def require_participant_scope(

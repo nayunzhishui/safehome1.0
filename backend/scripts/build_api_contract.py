@@ -170,7 +170,12 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
     if path == "/api/privacy/admin/self-delete/execute-due":
         return {"mode": "role", "roles": ["admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
     if path.startswith("/api/privacy/admin/"):
-        return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
+        return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
+    if path.startswith("/api/supervision") and (
+        (path == "/api/supervision" and method == "GET")
+        or path.endswith(("/detail", "/reviewer", "/notes", "/acknowledge", "/reply", "/resolve"))
+    ):
+        return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
     if path == "/api/messages" and method == "POST":
         return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": True, "showcase_read_bypass": False}
     if path.startswith("/api/research/access"):
@@ -183,6 +188,14 @@ def _access_for(path: str, method: str, module: str, source: str) -> dict[str, A
         else:
             roles = ["researcher", "supervisor", "admin"]
         return {"mode": "role", "roles": roles, "legacy_admin_token": True, "showcase_read_bypass": False}
+    if path.startswith("/api/risk-review"):
+        return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
+    if path == "/api/profile-results" and method == "GET":
+        return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
+    if path == "/api/profile-results/<profile_id>/reviews" and method == "GET":
+        return {"mode": "role", "roles": ["researcher", "supervisor", "admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
+    if path == "/api/profile-results/<profile_id>/review" and method == "POST":
+        return {"mode": "role", "roles": ["supervisor", "admin"], "legacy_admin_token": False, "showcase_read_bypass": False}
     if path.startswith("/api/profile-results/") or path.startswith("/api/parent-assessments/"):
         return {"mode": "owner_or_authorized", "roles": ALL_AUTHENTICATED_ROLES, "legacy_admin_token": True, "showcase_read_bypass": False}
     role_call = re.search(r"(?:require_role|route_actor|_actor)\(([^)]+)\)", source, flags=re.DOTALL)
@@ -327,7 +340,7 @@ def _object_scope(path: str, method: str, access: dict[str, Any], source: str) -
         if path == "/api/messages" and method == "POST":
             return "explicit_active_assignment_for_research_message_send"
         return "self_only_for_message_read_state_writes"
-    if any(token in source for token in ["resolve_actor_user_id", "resolve_user_id_for_query", "require_admin_or_owner"]):
+    if any(token in source for token in ["resolve_actor_user_id", "resolve_user_id_for_query", "require_admin_or_owner", "_readable_profile"]):
         if method == "GET":
             return "self_or_active_participant_assignment_or_admin_capability"
         return "self_only_or_dedicated_domain_command"
@@ -352,12 +365,22 @@ def _idempotency(path: str, method: str, source: str) -> dict[str, Any]:
             "max_length": None, "key_fields": ["user_id", "week_start"],
         }
     supported = "Idempotency-Key" in source or "idempotency_key" in source
+    optional_overrides = {
+        ("/api/supervision/<request_id>/acknowledge", "POST"),
+        ("/api/supervision/<request_id>/reply", "POST"),
+        ("/api/supervision/<request_id>/resolve", "POST"),
+        ("/api/risk-review/<review_id>/review", "POST"),
+        ("/api/profile-results/<profile_id>/review", "POST"),
+    }
     required_overrides = {
         ("/api/therapeutic-assessment/cases", "POST"),
         ("/api/auth/data-claim", "POST"),
         ("/api/supportive-review/reviews", "POST"),
+        ("/api/supervision/<request_id>/notes", "POST"),
+        ("/api/privacy/admin/requests/<request_id>/transition", "POST"),
+        ("/api/privacy/admin/requests/<request_id>/approvals", "POST"),
     }
-    if (path, method) in required_overrides:
+    if (path, method) in required_overrides or (path, method) in optional_overrides:
         supported = True
     required = supported and (
         path.endswith("/actions")
@@ -442,13 +465,75 @@ def _request_contract(path: str, method: str, source: str) -> dict[str, Any]:
         ("/api/supportive-review/reviews/<review_id>", "PATCH"): ["section", "data", "expected_version"],
     }
     body_fields.update(supportive_review_body_fields.get((path, method), []))
+    supervision_query_parameters = {
+        ("/api/supervision", "GET"): [
+            "date_from", "date_to", "limit", "overdue", "page", "page_size",
+            "priority", "q", "risk_level", "status", "status_group",
+        ],
+        ("/api/risk-review", "GET"): [
+            "date_from", "date_to", "limit", "overdue", "page", "page_size",
+            "priority", "q", "risk_level", "safety_route", "sort", "source_type", "status", "status_group",
+        ],
+        ("/api/profile-results", "GET"): [
+            "limit", "low_confidence", "offset", "page", "page_size", "q", "review_only",
+            "review_status", "risk_level", "round", "status_group", "user_id", "view",
+        ],
+        ("/api/profile-results/<profile_id>/reviews", "GET"): ["page", "page_size"],
+        ("/api/admin/export", "GET"): [
+            "low_confidence", "q", "review_only", "review_status", "risk_level", "round", "status_group",
+        ],
+    }
+    if (path, method) in supervision_query_parameters:
+        query_parameters = sorted(set(query_parameters) | set(supervision_query_parameters[(path, method)]))
+    supervision_body_fields = {
+        ("/api/supervision/<request_id>/notes", "POST"): ["note"],
+        ("/api/supervision/<request_id>/acknowledge", "POST"): ["expected_status"],
+        ("/api/supervision/<request_id>/reply", "POST"): ["expected_replied_at", "expected_status", "reply", "supervisor_reply"],
+        ("/api/supervision/<request_id>/resolve", "POST"): ["expected_replied_at", "expected_status", "resolution_code"],
+        ("/api/risk-review/<review_id>/review", "POST"): [
+            "action_taken", "closed_reason", "expected_version", "note",
+            "review_note", "review_status", "reviewer_id",
+        ],
+        ("/api/profile-results/<profile_id>/review", "POST"): [
+            "action_summary", "expected_latest_review_id", "note",
+            "review_decision", "review_status", "reviewer_id", "visible_to_student",
+        ],
+    }
+    body_fields.update(supervision_body_fields.get((path, method), []))
+    if (path, method) in {
+        ("/api/supervision/<request_id>/notes", "POST"),
+        ("/api/supervision/<request_id>/acknowledge", "POST"),
+        ("/api/supervision/<request_id>/reply", "POST"),
+        ("/api/supervision/<request_id>/resolve", "POST"),
+        ("/api/risk-review/<review_id>/review", "POST"),
+        ("/api/profile-results/<profile_id>/review", "POST"),
+    }:
+        headers = sorted(set(headers) | {"Idempotency-Key"})
+    pagination = _pagination(source)
+    if pagination is None and (path, method) in {
+        ("/api/risk-review", "GET"),
+        ("/api/profile-results", "GET"),
+        ("/api/profile-results/<profile_id>/reviews", "GET"),
+    }:
+        aliases = (
+            [{"name": "limit", "replacement": "page_size", "remove_after": "2026-10-31"}]
+            if path in {"/api/risk-review", "/api/profile-results"}
+            else []
+        )
+        pagination = {
+            "page": "page",
+            "page_size": "page_size",
+            "max_page_size": 100,
+            "response": ["items", "page", "page_size", "total", "has_more"],
+            "deprecated_aliases": aliases,
+        }
     return {
         "content_type": "application/json" if method in {"POST", "PUT", "PATCH"} else None,
         "path_parameters": sorted(re.findall(r"<(?:(?:int|string|path|uuid):)?([^>]+)>", path)),
         "query_parameters": query_parameters,
         "body_fields": sorted(body_fields),
         "headers": headers,
-        "pagination": _pagination(source),
+        "pagination": pagination,
         "idempotency": _idempotency(path, method, source),
     }
 
@@ -498,6 +583,80 @@ def _error_codes(path: str, method: str, source: str, access: dict[str, Any]) ->
             codes.update(["version_conflict", "experiment_required"])
     if (path, method) == ("/api/therapeutic-assessment/cases", "POST"):
         codes.add("human_review_not_open")
+    if path.startswith("/api/supervision"):
+        if path.endswith("/detail"):
+            codes.add("not_found")
+        elif path.endswith("/reviewer"):
+            codes.update(["not_found", "contact_unavailable"])
+        elif path.endswith("/notes"):
+            codes.update([
+                "validation_error", "not_found", "invalid_status_transition",
+                "operations_write_disabled", "missing_idempotency_key",
+                "invalid_idempotency_key", "idempotency_conflict", "idempotency_state_conflict",
+            ])
+        elif path.endswith("/withdraw"):
+            codes.update(["not_found", "invalid_status_transition"])
+        elif path.endswith(("/acknowledge", "/reply", "/resolve")):
+            codes.update([
+                "validation_error", "not_found", "state_conflict",
+                "invalid_status_transition", "idempotency_conflict",
+                "missing_idempotency_key", "invalid_idempotency_key",
+            ])
+    if path == "/api/risk-review" and method == "GET":
+        codes.add("validation_error")
+    elif path == "/api/risk-review/<review_id>/detail" and method == "GET":
+        codes.add("not_found")
+    elif path == "/api/risk-review/<review_id>/review" and method == "POST":
+        codes.update([
+            "idempotency_conflict", "idempotency_state_conflict", "invalid_idempotency_key",
+            "invalid_status_transition", "not_found", "reviewer_identity_mismatch",
+            "state_conflict", "validation_error",
+        ])
+    if path == "/api/profile-results" and method == "GET":
+        codes.add("validation_error")
+    elif path in {
+        "/api/profile-results/<profile_id>",
+        "/api/profile-results/<profile_id>/visuals",
+        "/api/profile-results/<profile_id>/followups",
+        "/api/profile-results/<profile_id>/sandplay",
+    } and method == "GET":
+        codes.add("not_found")
+    elif path == "/api/profile-results/<profile_id>/reviews" and method == "GET":
+        codes.update(["not_found", "validation_error"])
+    elif path == "/api/profile-results/<profile_id>/review" and method == "POST":
+        codes.update([
+            "idempotency_conflict", "idempotency_state_conflict", "invalid_idempotency_key",
+            "invalid_review_status", "missing_review_content", "not_found",
+            "state_conflict", "validation_error",
+        ])
+    if path == "/api/privacy/admin/requests" and method == "GET":
+        codes.add("validation_error")
+    elif path == "/api/privacy/admin/requests/<request_id>" and method == "GET":
+        codes.add("not_found")
+    elif path == "/api/privacy/admin/requests/<request_id>/transition" and method == "POST":
+        codes.update([
+            "execution_required", "idempotency_conflict", "invalid_transition",
+            "not_found", "processing_conflict", "state_conflict", "validation_error",
+        ])
+    elif path == "/api/privacy/admin/requests/<request_id>/preview" and method == "GET":
+        codes.update([
+            "invalid_transition", "not_found", "policy_invalid", "policy_unavailable", "validation_error",
+        ])
+    elif path == "/api/privacy/admin/requests/<request_id>/approvals" and method == "POST":
+        codes.update([
+            "approval_conflict", "idempotency_conflict", "invalid_transition", "not_found",
+            "policy_invalid", "policy_unavailable", "preview_changed", "validation_error",
+        ])
+    elif path == "/api/privacy/admin/requests/<request_id>/execute" and method == "POST":
+        codes.update([
+            "deletion_verification_failed", "dual_approval_required", "execution_disabled",
+            "idempotency_conflict", "invalid_transition", "not_found", "policy_invalid",
+            "policy_not_approved", "policy_unavailable", "preview_changed",
+            "processing_conflict", "production_execution_disabled", "scope_required",
+            "state_conflict", "validation_error",
+        ])
+    elif path == "/api/privacy/admin/requests/<request_id>/verification" and method == "GET":
+        codes.add("not_found")
     codes.update(["internal_error", "http_error"])
     return sorted(codes)
 

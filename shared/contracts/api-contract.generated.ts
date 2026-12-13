@@ -315,11 +315,20 @@ export const GENERATED_API_ENDPOINTS = [
         "date_to",
         "format",
         "limit",
+        "low_confidence",
         "missing_value",
         "module_type",
         "purpose",
+        "q",
         "research_ethics_purpose",
+        "review_only",
+        "review_status",
+        "risk_level",
+        "round",
+        "scene",
         "source",
+        "status",
+        "status_group",
         "study_batch",
         "type",
         "user_id",
@@ -3358,18 +3367,7 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [
-        "completed",
-        "goal_id",
-        "limit",
-        "offset",
-        "page",
-        "page_size",
-        "q",
-        "scope",
-        "user_id",
-        "worsened"
-      ],
+      "query_parameters": [],
       "body_fields": [],
       "headers": [],
       "pagination": {
@@ -3415,7 +3413,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -3487,6 +3486,7 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "card_catalog_unavailable",
       "card_not_available",
       "forbidden",
       "http_error",
@@ -3496,6 +3496,66 @@ export const GENERATED_API_ENDPOINTS = [
       "missing_fields",
       "unauthorized",
       "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "checkins.checkin_admin_detail.get",
+    "method": "GET",
+    "path": "/api/checkins/admin/<checkin_id>",
+    "handler": "checkins.checkin_admin_detail",
+    "module": "routes.checkins",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "admin",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "checkin_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.checkins.checkin_admin_detail.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "not_found",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -5954,6 +6014,7 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": null,
       "path_parameters": [],
       "query_parameters": [
+        "limit",
         "user_id"
       ],
       "body_fields": [],
@@ -6044,7 +6105,6 @@ export const GENERATED_API_ENDPOINTS = [
       "http_error",
       "internal_error",
       "not_eligible",
-      "not_found",
       "unauthorized"
     ],
     "enum_refs": [],
@@ -6105,7 +6165,6 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "not_found",
       "unauthorized"
     ],
     "enum_refs": [],
@@ -6165,7 +6224,6 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "not_found",
       "unauthorized"
     ],
     "enum_refs": [],
@@ -6195,20 +6253,7 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [
-        "date",
-        "date_from",
-        "date_to",
-        "diary_id",
-        "emotion",
-        "id",
-        "limit",
-        "offset",
-        "q",
-        "scene",
-        "scope",
-        "user_id"
-      ],
+      "query_parameters": [],
       "body_fields": [],
       "headers": [],
       "pagination": null,
@@ -6437,6 +6482,66 @@ export const GENERATED_API_ENDPOINTS = [
       "not_found",
       "unauthorized",
       "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "diaries.diary_admin_detail.get",
+    "method": "GET",
+    "path": "/api/diaries/admin/<diary_id>",
+    "handler": "diaries.diary_admin_detail",
+    "module": "routes.diaries",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "diary_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.diaries.diary_admin_detail.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "not_found",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -6979,13 +7084,28 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [
-        "limit",
-        "risk_level"
-      ],
+      "query_parameters": [],
       "body_fields": [],
       "headers": [],
-      "pagination": null,
+      "pagination": {
+        "page": "page",
+        "page_size": "page_size",
+        "max_page_size": 100,
+        "response": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "has_more"
+        ],
+        "deprecated_aliases": [
+          {
+            "name": "limit",
+            "replacement": "page_size",
+            "remove_after": "2026-10-31"
+          }
+        ]
+      },
       "idempotency": {
         "supported": false,
         "required": false,
@@ -7168,7 +7288,9 @@ export const GENERATED_API_ENDPOINTS = [
         "entry_id"
       ],
       "query_parameters": [],
-      "body_fields": [],
+      "body_fields": [
+        "action"
+      ],
       "headers": [
         "Idempotency-Key"
       ],
@@ -7184,6 +7306,127 @@ export const GENERATED_API_ENDPOINTS = [
       "envelope": "standard",
       "request_id": true,
       "data_contract": "routes.feedback_ledger.apply_entry_action.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "feedback_ledger.review_entry.post",
+    "method": "POST",
+    "path": "/api/feedback-ledger/<entry_id>/review",
+    "handler": "feedback_ledger.review_entry",
+    "module": "routes.feedback_ledger",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [
+        "entry_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
+      "pagination": null,
+      "idempotency": {
+        "supported": true,
+        "required": false,
+        "header": "Idempotency-Key",
+        "max_length": 120
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.feedback_ledger.review_entry.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "feedback_ledger.get_feedback_detail.get",
+    "method": "GET",
+    "path": "/api/feedback-ledger/feedback/<feedback_id>",
+    "handler": "feedback_ledger.get_feedback_detail",
+    "module": "routes.feedback_ledger",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "feedback_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.feedback_ledger.get_feedback_detail.data"
     },
     "error_envelope": {
       "ok": false,
@@ -7227,6 +7470,7 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": null,
       "path_parameters": [],
       "query_parameters": [
+        "feedback_id",
         "user_id"
       ],
       "body_fields": [],
@@ -7337,9 +7581,9 @@ export const GENERATED_API_ENDPOINTS = [
     "access": {
       "mode": "role",
       "roles": [
-        "admin",
         "researcher",
-        "supervisor"
+        "supervisor",
+        "admin"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
@@ -7348,13 +7592,7 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [
-        "limit",
-        "offset",
-        "q",
-        "scope",
-        "user_id"
-      ],
+      "query_parameters": [],
       "body_fields": [],
       "headers": [],
       "pagination": null,
@@ -7382,7 +7620,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -7409,7 +7648,7 @@ export const GENERATED_API_ENDPOINTS = [
       "legacy_admin_token": true,
       "showcase_read_bypass": false
     },
-    "object_scope": "role_scoped",
+    "object_scope": "self_only_or_dedicated_domain_command",
     "request": {
       "content_type": "application/json",
       "path_parameters": [],
@@ -7456,6 +7695,66 @@ export const GENERATED_API_ENDPOINTS = [
       "missing_fields",
       "unauthorized",
       "validation_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "goals.goal_admin_detail.get",
+    "method": "GET",
+    "path": "/api/goals/admin/<goal_id>",
+    "handler": "goals.goal_admin_detail",
+    "module": "routes.goals",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "goal_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.goals.goal_admin_detail.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "not_found",
+      "unauthorized"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -10156,7 +10455,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "full_for_supervisor_admin",
@@ -10166,6 +10465,7 @@ export const GENERATED_API_ENDPOINTS = [
       "query_parameters": [
         "page",
         "page_size",
+        "q",
         "status"
       ],
       "body_fields": [],
@@ -10231,7 +10531,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "full_for_supervisor_admin",
@@ -10268,6 +10568,7 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
+      "not_found",
       "unauthorized"
     ],
     "enum_refs": [
@@ -10291,7 +10592,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "full_for_supervisor_admin",
@@ -10312,7 +10613,7 @@ export const GENERATED_API_ENDPOINTS = [
       "pagination": null,
       "idempotency": {
         "supported": true,
-        "required": false,
+        "required": true,
         "header": "Idempotency-Key",
         "max_length": 120
       }
@@ -10331,10 +10632,18 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "approval_conflict",
       "forbidden",
       "http_error",
+      "idempotency_conflict",
       "internal_error",
-      "unauthorized"
+      "invalid_transition",
+      "not_found",
+      "policy_invalid",
+      "policy_unavailable",
+      "preview_changed",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [
       "privacy_request_status"
@@ -10357,7 +10666,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "full_for_supervisor_admin",
@@ -10397,9 +10706,23 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "deletion_verification_failed",
+      "dual_approval_required",
+      "execution_disabled",
       "forbidden",
       "http_error",
+      "idempotency_conflict",
       "internal_error",
+      "invalid_transition",
+      "not_found",
+      "policy_invalid",
+      "policy_not_approved",
+      "policy_unavailable",
+      "preview_changed",
+      "processing_conflict",
+      "production_execution_disabled",
+      "scope_required",
+      "state_conflict",
       "unauthorized",
       "validation_error"
     ],
@@ -10424,7 +10747,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "full_for_supervisor_admin",
@@ -10461,7 +10784,12 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "invalid_transition",
+      "not_found",
+      "policy_invalid",
+      "policy_unavailable",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [
       "privacy_request_status"
@@ -10484,7 +10812,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "full_for_supervisor_admin",
@@ -10506,7 +10834,7 @@ export const GENERATED_API_ENDPOINTS = [
       "pagination": null,
       "idempotency": {
         "supported": true,
-        "required": false,
+        "required": true,
         "header": "Idempotency-Key",
         "max_length": 120
       }
@@ -10525,10 +10853,17 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "execution_required",
       "forbidden",
       "http_error",
+      "idempotency_conflict",
       "internal_error",
-      "unauthorized"
+      "invalid_transition",
+      "not_found",
+      "processing_conflict",
+      "state_conflict",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [
       "privacy_request_status"
@@ -10551,7 +10886,7 @@ export const GENERATED_API_ENDPOINTS = [
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "full_for_supervisor_admin",
@@ -10588,6 +10923,7 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
+      "not_found",
       "unauthorized"
     ],
     "enum_refs": [
@@ -11530,13 +11866,40 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "limit",
+        "low_confidence",
         "offset",
+        "page",
+        "page_size",
+        "q",
+        "review_only",
+        "review_status",
+        "risk_level",
         "round",
-        "user_id"
+        "status_group",
+        "user_id",
+        "view"
       ],
       "body_fields": [],
       "headers": [],
-      "pagination": null,
+      "pagination": {
+        "page": "page",
+        "page_size": "page_size",
+        "max_page_size": 100,
+        "response": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "has_more"
+        ],
+        "deprecated_aliases": [
+          {
+            "name": "limit",
+            "replacement": "page_size",
+            "remove_after": "2026-10-31"
+          }
+        ]
+      },
       "idempotency": {
         "supported": false,
         "required": false,
@@ -11561,7 +11924,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -11769,15 +12133,12 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "profile.create_profile_review",
     "module": "routes.profile",
     "access": {
-      "mode": "owner_or_authorized",
+      "mode": "role",
       "roles": [
-        "parent",
-        "student",
-        "researcher",
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -11789,18 +12150,22 @@ export const GENERATED_API_ENDPOINTS = [
       "query_parameters": [],
       "body_fields": [
         "action_summary",
+        "expected_latest_review_id",
         "note",
         "review_decision",
         "review_status",
+        "reviewer_id",
         "visible_to_student"
       ],
-      "headers": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {
@@ -11819,11 +12184,16 @@ export const GENERATED_API_ENDPOINTS = [
     "error_codes": [
       "forbidden",
       "http_error",
+      "idempotency_conflict",
+      "idempotency_state_conflict",
       "internal_error",
+      "invalid_idempotency_key",
       "invalid_review_status",
       "missing_review_content",
       "not_found",
-      "unauthorized"
+      "state_conflict",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -11839,15 +12209,13 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "profile.list_profile_reviews",
     "module": "routes.profile",
     "access": {
-      "mode": "owner_or_authorized",
+      "mode": "role",
       "roles": [
-        "parent",
-        "student",
         "researcher",
         "supervisor",
         "admin"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "role_scoped",
@@ -11856,10 +12224,25 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [
         "profile_id"
       ],
-      "query_parameters": [],
+      "query_parameters": [
+        "page",
+        "page_size"
+      ],
       "body_fields": [],
       "headers": [],
-      "pagination": null,
+      "pagination": {
+        "page": "page",
+        "page_size": "page_size",
+        "max_page_size": 100,
+        "response": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "has_more"
+        ],
+        "deprecated_aliases": []
+      },
       "idempotency": {
         "supported": false,
         "required": false,
@@ -11885,7 +12268,8 @@ export const GENERATED_API_ENDPOINTS = [
       "http_error",
       "internal_error",
       "not_found",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -12343,6 +12727,8 @@ export const GENERATED_API_ENDPOINTS = [
         "program_id"
       ],
       "query_parameters": [
+        "limit",
+        "offset",
         "user_id"
       ],
       "body_fields": [],
@@ -20361,12 +20747,42 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": null,
       "path_parameters": [],
       "query_parameters": [
+        "date_from",
+        "date_to",
         "limit",
-        "status"
+        "overdue",
+        "page",
+        "page_size",
+        "priority",
+        "q",
+        "risk_level",
+        "safety_route",
+        "sort",
+        "source_type",
+        "status",
+        "status_group"
       ],
       "body_fields": [],
       "headers": [],
-      "pagination": null,
+      "pagination": {
+        "page": "page",
+        "page_size": "page_size",
+        "max_page_size": 100,
+        "response": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "has_more"
+        ],
+        "deprecated_aliases": [
+          {
+            "name": "limit",
+            "replacement": "page_size",
+            "remove_after": "2026-10-31"
+          }
+        ]
+      },
       "idempotency": {
         "supported": false,
         "required": false,
@@ -20404,6 +20820,67 @@ export const GENERATED_API_ENDPOINTS = [
     }
   },
   {
+    "operation_id": "risk_review.review_detail.get",
+    "method": "GET",
+    "path": "/api/risk-review/<review_id>/detail",
+    "handler": "risk_review.review_detail",
+    "module": "routes.risk_review",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "review_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.risk_review.review_detail.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "not_found",
+      "unauthorized"
+    ],
+    "enum_refs": [
+      "risk_level"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
     "operation_id": "risk_review.update_review.post",
     "method": "POST",
     "path": "/api/risk-review/<review_id>/review",
@@ -20428,18 +20905,21 @@ export const GENERATED_API_ENDPOINTS = [
       "body_fields": [
         "action_taken",
         "closed_reason",
+        "expected_version",
         "note",
         "review_note",
         "review_status",
         "reviewer_id"
       ],
-      "headers": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {
@@ -20458,9 +20938,14 @@ export const GENERATED_API_ENDPOINTS = [
     "error_codes": [
       "forbidden",
       "http_error",
+      "idempotency_conflict",
+      "idempotency_state_conflict",
       "internal_error",
+      "invalid_idempotency_key",
+      "invalid_status_transition",
       "not_found",
       "reviewer_identity_mismatch",
+      "state_conflict",
       "unauthorized",
       "validation_error"
     ],
@@ -21156,13 +21641,39 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": null,
       "path_parameters": [],
       "query_parameters": [
+        "date_from",
+        "date_to",
         "limit",
+        "overdue",
+        "page",
+        "page_size",
+        "priority",
+        "q",
         "risk_level",
-        "status"
+        "status",
+        "status_group"
       ],
       "body_fields": [],
       "headers": [],
-      "pagination": null,
+      "pagination": {
+        "page": "page",
+        "page_size": "page_size",
+        "max_page_size": 100,
+        "response": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "has_more"
+        ],
+        "deprecated_aliases": [
+          {
+            "name": "limit",
+            "replacement": "page_size",
+            "remove_after": "2026-10-31"
+          }
+        ]
+      },
       "idempotency": {
         "supported": false,
         "required": false,
@@ -21361,14 +21872,18 @@ export const GENERATED_API_ENDPOINTS = [
         "request_id"
       ],
       "query_parameters": [],
-      "body_fields": [],
-      "headers": [],
+      "body_fields": [
+        "expected_status"
+      ],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {
@@ -21387,10 +21902,148 @@ export const GENERATED_API_ENDPOINTS = [
     "error_codes": [
       "forbidden",
       "http_error",
+      "idempotency_conflict",
       "internal_error",
+      "invalid_idempotency_key",
       "invalid_status_transition",
+      "missing_idempotency_key",
+      "not_found",
+      "state_conflict",
+      "unauthorized",
+      "validation_error"
+    ],
+    "enum_refs": [
+      "supervision_status"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "supervision.get_supervision_request_detail.get",
+    "method": "GET",
+    "path": "/api/supervision/<request_id>/detail",
+    "handler": "supervision.get_supervision_request_detail",
+    "module": "routes.supervision",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [
+        "request_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.supervision.get_supervision_request_detail.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "internal_error",
       "not_found",
       "unauthorized"
+    ],
+    "enum_refs": [
+      "supervision_status"
+    ],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "supervision.create_supervision_internal_note.post",
+    "method": "POST",
+    "path": "/api/supervision/<request_id>/notes",
+    "handler": "supervision.create_supervision_internal_note",
+    "module": "routes.supervision",
+    "access": {
+      "mode": "role",
+      "roles": [
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [
+        "request_id"
+      ],
+      "query_parameters": [],
+      "body_fields": [
+        "note"
+      ],
+      "headers": [
+        "Idempotency-Key"
+      ],
+      "pagination": null,
+      "idempotency": {
+        "supported": true,
+        "required": true,
+        "header": "Idempotency-Key",
+        "max_length": 120
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.supervision.create_supervision_internal_note.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "forbidden",
+      "http_error",
+      "idempotency_conflict",
+      "idempotency_state_conflict",
+      "internal_error",
+      "invalid_idempotency_key",
+      "invalid_status_transition",
+      "missing_idempotency_key",
+      "not_found",
+      "operations_write_disabled",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [
       "supervision_status"
@@ -21424,16 +22077,20 @@ export const GENERATED_API_ENDPOINTS = [
       ],
       "query_parameters": [],
       "body_fields": [
+        "expected_replied_at",
+        "expected_status",
         "reply",
         "supervisor_reply"
       ],
-      "headers": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {
@@ -21452,10 +22109,15 @@ export const GENERATED_API_ENDPOINTS = [
     "error_codes": [
       "forbidden",
       "http_error",
+      "idempotency_conflict",
       "internal_error",
+      "invalid_idempotency_key",
       "invalid_status_transition",
+      "missing_idempotency_key",
       "not_found",
-      "unauthorized"
+      "state_conflict",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [
       "supervision_status"
@@ -21489,15 +22151,19 @@ export const GENERATED_API_ENDPOINTS = [
       ],
       "query_parameters": [],
       "body_fields": [
+        "expected_replied_at",
+        "expected_status",
         "resolution_code"
       ],
-      "headers": [],
+      "headers": [
+        "Idempotency-Key"
+      ],
       "pagination": null,
       "idempotency": {
-        "supported": false,
+        "supported": true,
         "required": false,
-        "header": null,
-        "max_length": null
+        "header": "Idempotency-Key",
+        "max_length": 120
       }
     },
     "response": {
@@ -21516,9 +22182,13 @@ export const GENERATED_API_ENDPOINTS = [
     "error_codes": [
       "forbidden",
       "http_error",
+      "idempotency_conflict",
       "internal_error",
+      "invalid_idempotency_key",
       "invalid_status_transition",
+      "missing_idempotency_key",
       "not_found",
+      "state_conflict",
       "unauthorized",
       "validation_error"
     ],
@@ -21577,6 +22247,7 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
+      "contact_unavailable",
       "forbidden",
       "http_error",
       "internal_error",

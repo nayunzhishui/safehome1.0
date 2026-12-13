@@ -241,7 +241,29 @@ def test_profile_review_rbac_named_jwt_and_legacy_compat(app):
         headers={"Authorization": f"Bearer {parent_token}"},
     ).status_code == 403
 
-    # Researcher can read reviews, cannot post write review
+    from database import get_connection, now_iso
+    from services.research_access_service import _insert_assignment
+
+    app.config["RESEARCH_PARTICIPANT_SCOPE"] = "assigned"
+    for token in (researcher_token, supervisor_token):
+        assert client.get(
+            f"/api/profile-results/{profile_id}/reviews", headers={"Authorization": f"Bearer {token}"},
+        ).status_code == 403
+    assert client.post(
+        f"/api/profile-results/{profile_id}/review", json={"note": "未分配"},
+        headers={"Authorization": f"Bearer {supervisor_token}"},
+    ).status_code == 403
+    with app.app_context(), get_connection() as conn:
+        conn.execute(
+            """INSERT INTO relationship_pilot_enrollments
+               (id, user_id, assessment_result_id, worksheet_id, consent_scope, status, created_at, updated_at)
+               VALUES ('en-profile', 'stu-rbac-1', ?, 'student_profile_v1', 'relationship_pilot_stage2_v1',
+                       'active', ?, ?)""", (create_res.get_json()["data"]["assessment_result_id"], now_iso(), now_iso()),
+        )
+        _insert_assignment(conn, "en-profile", "u-res_rev", "researcher", "u-adm_rev", "profile-r")
+        _insert_assignment(conn, "en-profile", "u-sup_rev", "supervisor", "u-adm_rev", "profile-s")
+
+    # Assigned researcher can read reviews, cannot post write review
     assert client.get(
         f"/api/profile-results/{profile_id}/reviews",
         headers={"Authorization": f"Bearer {researcher_token}"},

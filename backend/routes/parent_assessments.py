@@ -2,8 +2,11 @@
 
 from flask import Blueprint, current_app, request
 
-from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts
-from routes.auth_utils import AuthError, auth_error_response as jwt_auth_error_response, require_role
+from database import (
+    ensure_user_exists, get_connection, json_dumps, json_loads, new_id, now_iso,
+    row_to_dict, rows_to_dicts, update_user_nickname, write_audit_log,
+)
+from routes.auth_utils import AuthError, auth_error_response as jwt_auth_error_response, get_current_actor, require_role
 from routes.consent import DEFAULT_CONSENT_VERSION, get_latest_consent
 from routes.utils import auth_error_response, fail, ok, parse_bool, require_admin_or_owner, require_user_id
 from services.consent_service import ConsentError, append_consent_event, is_verified_participant_event
@@ -23,6 +26,7 @@ from services.parent_assessment_service import (
     create_parent_assessment_result,
     get_parent_assessment_payload,
 )
+from services.research_access_service import has_staff_record_access, staff_record_scope_clause
 from services.risk_review_service import create_risk_review_record, should_create_risk_review
 from services.risk_service import check_text_risk
 from services.unified_risk_engine import evaluate_and_persist
@@ -73,7 +77,9 @@ def _apply_high_risk_parent_boundary(result: dict, risk_result: dict) -> None:
     report = dict(result.get("report") or {})
     report["action_title"] = "优先确认现实支持"
     report["action"] = risk_result.get("safe_response")
-    report["course"] = "人工关注与现实支持"
+    report["course_id"] = None
+    report["course_label"] = "人工关注与现实支持"
+    report["course"] = report["course_label"]
     report["boundary_notice"] = risk_result.get("boundary_notice")
     result["report"] = report
 
@@ -122,7 +128,12 @@ def get_parent_assessment():
 
 @bp.post("/parent-assessments")
 def create_parent_assessment():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请提交家长测评表单。", status=400)
+    for field in ("started_at", "completed_at"):
+        if payload.get(field) is not None and not isinstance(payload[field], str):
+            return fail("validation_error", "测评起止时间须为日期时间字符串。", status=400)
     client_submission_id = str(request.headers.get("Idempotency-Key") or payload.get("client_submission_id") or "").strip()
     if len(client_submission_id) > 120:
         return fail("validation_error", "提交标识不能超过120个字符。", status=400)
@@ -172,7 +183,7 @@ def create_parent_assessment():
         return fail(exc.code, exc.message, status=400)
 
     with get_connection() as conn:
-        ensure_user(conn, user_id, payload.get("nickname"))
+        ensure_user_exists(conn, user_id)
         reservation = None
         if client_submission_id:
             try:
@@ -204,6 +215,7 @@ def create_parent_assessment():
                 item["boundary_notice"] = risk_result.get("boundary_notice")
                 item["idempotency_replayed"] = True
                 return ok(item)
+        update_user_nickname(conn, user_id, payload.get("nickname"))
         unified = evaluate_and_persist(conn, user_id, {"text": _parent_assessment_open_text(payload)}, source_type="parent_assessment")
         risk_result = check_text_risk(_parent_assessment_open_text(payload), source="parent_assessment", unified_result=unified)
         _apply_high_risk_parent_boundary(result, risk_result)
@@ -326,44 +338,78 @@ def create_parent_assessment():
     return ok(item, status=201)
 
 
+# Match the legacy projection; the canonical retry digest is server-only.
+_PARENT_REPORT_FIELDS = """
+    p.id, p.user_id, p.anonymous_id, p.participant_code, p.research_consent,
+    p.study_batch, p.source_channel, p.questionnaire_version, p.scoring_version,
+    p.answers_json, p.scores_json, p.profile_key, p.report_json,
+    p.started_at, p.completed_at, p.duration_seconds, p.quality_flags_json,
+    p.legacy_source_id, p.legacy_source_table, p.client_submission_id,
+    p.export_allowed, p.created_at, p.updated_at
+"""
+
+
 @bp.get("/parent-assessments")
 def list_parent_assessments():
     try:
-        require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
+        actor = require_role("researcher", "supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return jwt_auth_error_response(exc)
 
+    scope, params = staff_record_scope_clause(actor, "p.user_id")
     with get_connection() as conn:
         rows = conn.execute(
-            """
-            SELECT * FROM parent_assessment_submissions
-            ORDER BY created_at DESC
+            f"""
+            SELECT {_PARENT_REPORT_FIELDS} FROM parent_assessment_submissions p
+            WHERE {scope}
+            ORDER BY p.created_at DESC, p.id DESC
             LIMIT 100
-            """
+            """,
+            params,
         ).fetchall()
-    items = rows_to_dicts(rows)
-    for item in items:
-        _expand_parent_row(item)
-    return ok({"items": items})
+    return ok({"items": rows_to_dicts(rows)})
+
+
+def _check_parent_report_staff_scope(conn, owner_id: str) -> None:
+    # The participant's own feedback remains independent of optional research.
+    actor = get_current_actor(allow_legacy_admin=False)
+    if (actor and actor["id"] != owner_id and actor["role"] in {"researcher", "supervisor", "admin"}
+            and not has_staff_record_access(conn, actor, owner_id)):
+        write_audit_log(
+            conn, "participant_object_scope_denied", str(actor["id"]), "participant_scope",
+            "hidden", {"path": request.path, "reason": "not_found"},
+        )
+        raise AuthError("没有找到可访问的记录", status=404, code="not_found")
 
 
 @bp.get("/parent-assessments/<submission_id>")
 def get_parent_assessment_result(submission_id: str):
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM parent_assessment_submissions WHERE id = ?", (submission_id,)).fetchone()
+        owner = conn.execute(
+            "SELECT user_id FROM parent_assessment_submissions WHERE id = ?", (submission_id,),
+        ).fetchone()
+        if owner is None:
+            return fail("not_found", "没有找到对应的家长测评报告", status=404)
+        try:
+            _check_parent_report_staff_scope(conn, owner["user_id"])
+            require_admin_or_owner(owner["user_id"], conn=conn)
+        except ValueError as exc:
+            conn.commit()  # Persist the existing scope-denial audit.
+            return auth_error_response(exc)
+        row = conn.execute(
+            f"SELECT {_PARENT_REPORT_FIELDS} FROM parent_assessment_submissions p WHERE p.id = ? AND p.user_id = ?",
+            (submission_id, owner["user_id"]),
+        ).fetchone()
+        conn.commit()
     if row is None:
         return fail("not_found", "没有找到对应的家长测评报告", status=404)
-    try:
-        require_admin_or_owner(row["user_id"])
-    except ValueError as exc:
-        return auth_error_response(exc)
     return ok(_expand_parent_row(row_to_dict(row)))
 
 
 @bp.post("/parent-assessments/<submission_id>/actions")
 def create_parent_report_action(submission_id: str):
-    payload = request.get_json(silent=True) or {}
-    action_key = str(payload.get("action_key") or "").strip()
+    payload = request.get_json(silent=True)
+    action_key = str(payload.get("action_key") or "").strip() if isinstance(payload, dict) else ""
     if not action_key:
         return fail("missing_action_key", "请提供行动反馈类型", status=400)
     action_id = new_id("parent_action")

@@ -11,14 +11,37 @@ from flask import Blueprint, Response, current_app, request
 
 from database import get_connection, json_dumps, json_loads, load_content_json, now_iso, write_audit_log
 from routes.auth_utils import AuthError, auth_error_response, require_capability, require_role
-from services.privacy_request_service import research_authorized_filter, research_revoked_filter
+from services.privacy_request_service import export_release_allowed, research_authorized_filter, research_revoked_filter
 from services.field_crypto_service import anonymized_digest, decrypt_diary_fields
+from services.input_validation_service import InputValidationError
+from services.checkin_query_service import (
+    build_checkin_filter_clauses,
+    fetch_checkin_risk_map,
+    resolve_checkin_anonymous_user_ids,
+)
+from services.diary_query_service import (
+    build_diary_filter_clauses,
+    fetch_diary_risk_map,
+    resolve_diary_anonymous_user_ids,
+)
+from services.goal_query_service import (
+    build_goal_filter_clauses,
+    fetch_goal_risk_map,
+    resolve_goal_anonymous_user_ids,
+)
+from services.profile_query_service import (
+    build_profile_filter_clauses,
+    fetch_source_risk_map,
+    normalize_followup_choice,
+    normalize_sandplay_task_title,
+)
 from services.research_assessment_service import item_export_rows, person_wide_export_rows, wide_export_rows
 from services.research_text_export_service import (
     ASSESSMENT_TEXT_SOURCE,
     TEXT_SOURCES,
     assessment_text_rows,
     is_text_source,
+    mask_context_value,
     record_text_rows,
 )
 from routes.assessments import worksheets_by_id
@@ -30,7 +53,7 @@ from services.content_sync_service import (
     plan_content_sync,
     restore_content_backup,
 )
-from services.research_access_service import sees_all_participants
+from services.research_access_service import staff_record_scope_clause
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -43,6 +66,17 @@ EXPORT_TABLES = {
     "reports": "weekly_reports",
     "supervision": "supervision_requests",
     "cards": "training_cards",
+    "profile": "student_profiles",
+    "student_profiles": "student_profiles",
+    "student_followups": "student_profile_followups",
+    "sandplay": "student_sandplay_entries",
+    "records": "records",
+    "parent_assessments": "parent_assessment_submissions",
+    "raw_wide": "parent_assessment_submissions",
+    "long": "parent_assessment_submissions",
+    "assessment_person_wide": "assessment_results",
+    "assessment_wide": "assessment_results",
+    "assessment_items": "assessment_results",
 }
 
 PROFILE_EXPORT_TYPES = {"profile", "student_profiles"}
@@ -236,11 +270,69 @@ def _parse_export_limit(value: str | None) -> tuple[int | None, tuple | None]:
     return limit, None
 
 
-def _fetch_limited_rows(conn, base_sql: str, params: list | tuple | None, limit: int):
-    params = list(params or [])
-    count_row = conn.execute(f"SELECT COUNT(*) AS count FROM ({base_sql}) AS export_source", params).fetchone()
-    rows = conn.execute(f"{base_sql} LIMIT ?", [*params, limit]).fetchall()
-    return rows, count_row["count"]
+_RECORD_PARENT_PERMISSION = (
+    "(module_type <> 'parent_assessment' OR EXISTS ("
+    "SELECT 1 FROM parent_assessment_submissions p "
+    "WHERE p.id = records.source_id AND p.user_id = records.user_id "
+    "AND p.research_consent = 1 AND p.export_allowed = 1))"
+)
+
+
+def _fetch_export_rows(conn, table, clauses, params, limit, *, by_person=False):
+    """Select once with a stable tie-breaker. All table names come from the server catalog."""
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    if by_person:
+        # Limit people, not responses; keep all of each selected person's sheets.
+        count = conn.execute(
+            f"SELECT COUNT(DISTINCT user_id) AS count FROM assessment_results{where}", params
+        ).fetchone()["count"]
+        people = (
+            "SELECT user_id FROM (SELECT user_id, MAX(created_at) AS last_at FROM assessment_results "
+            f"{where} GROUP BY user_id ORDER BY last_at DESC, user_id ASC LIMIT ?) AS chosen"
+        )
+        rows = conn.execute(
+            f"SELECT * FROM assessment_results{where} AND user_id IN ({people}) ORDER BY created_at, id",
+            [*params, *params, limit],
+        ).fetchall()
+    else:
+        count = conn.execute(f"SELECT COUNT(*) AS count FROM {table}{where}", params).fetchone()["count"]
+        rows = conn.execute(
+            f"SELECT * FROM {table}{where} ORDER BY created_at DESC, id DESC LIMIT ?", [*params, limit]
+        ).fetchall()
+    return rows, count
+
+
+def _export_source_snapshot(rows):
+    """Keep only identity and policy/version fields, never free text or answers."""
+    if not rows or "user_id" not in rows[0].keys():
+        return (), {}
+    fields = (
+        "user_id", "updated_at", "export_allowed", "research_consent", "module_type",
+        "source_id", "withdrawn_at", "status", "risk_level", "requires_review",
+    )
+    columns = tuple(key for key in fields if key in rows[0].keys())
+    return columns, {row["id"]: tuple(row[key] for key in columns) for row in rows}
+
+
+def _export_source_current(conn, table, snapshot) -> bool:
+    """Row-specific withdrawals and partial erasure may leave the account active."""
+    columns, expected = snapshot
+    ids = sorted(expected)
+    lock = " FOR UPDATE" if getattr(conn, "provider", "sqlite") == "mysql" else ""
+    linked = f" AND {_RECORD_PARENT_PERMISSION}" if table == "records" else ""
+    for start in range(0, len(ids), 300):
+        batch = ids[start:start + 300]
+        placeholders = ", ".join("?" for _ in batch)
+        rows = conn.execute(
+            f"SELECT id, {', '.join(columns)} FROM {table} "
+            f"WHERE id IN ({placeholders}){linked} ORDER BY id{lock}",
+            batch,
+        ).fetchall()
+        if len(rows) != len(batch) or any(
+            tuple(row[key] for key in columns) != expected[row["id"]] for row in rows
+        ):
+            return False
+    return True
 
 
 def _active_assessment_ids() -> list[str]:
@@ -249,6 +341,9 @@ def _active_assessment_ids() -> list[str]:
 
 
 def _append_research_consent_filter(conn, where_clauses: list[str], params: list, column: str = "user_id") -> None:
+    # Deletion and research withdrawal are independent. Never export a deleted
+    # participant's retained records, including in legacy opt-out environments.
+    where_clauses.append(f"{column} NOT IN (SELECT id FROM users WHERE status = 'deleted')")
     if current_app.config.get("STRICT_RESEARCH_EXPORT_OPT_IN"):
         clause, clause_params = research_authorized_filter(conn, column)
     else:
@@ -256,6 +351,53 @@ def _append_research_consent_filter(conn, where_clauses: list[str], params: list
     if clause:
         where_clauses.append(clause)
         params.extend(clause_params)
+
+
+def _append_diary_export_filters(conn, clauses: list[str], params: list) -> None:
+    # Keep the export's existing creation-date and participant filters.
+    filters, values = build_diary_filter_clauses(
+        request.args, table_alias="", allow_user_id=False, allow_id=True, include_date_filters=False,
+    )
+    clauses.extend(filters)
+    params.extend(values)
+    anonymous_id = request.args.get("anonymous_id", "").strip()
+    if anonymous_id:
+        matches = resolve_diary_anonymous_user_ids(
+            conn, anonymous_id, " AND ".join(clauses), params, table="emotion_diaries",
+        )
+        clauses.append(f"user_id IN ({', '.join('?' for _ in matches)})" if matches else "1 = 0")
+        params.extend(matches)
+
+
+def _append_goal_export_filters(conn, clauses: list[str], params: list) -> None:
+    # Resolve anonymous prefixes only within the authorized, filtered export scope.
+    filters, values = build_goal_filter_clauses(
+        request.args, table_alias="", allow_user_id=False, allow_id=True, allow_keyword=False,
+    )
+    clauses.extend(filters)
+    params.extend(values)
+    anonymous_id = request.args.get("anonymous_id", "").strip()
+    if anonymous_id:
+        matches = resolve_goal_anonymous_user_ids(
+            conn, anonymous_id, " AND ".join(clauses), params, table="goals",
+        )
+        clauses.append(f"user_id IN ({', '.join('?' for _ in matches)})" if matches else "1 = 0")
+        params.extend(matches)
+
+
+def _append_checkin_export_filters(conn, clauses: list[str], params: list) -> None:
+    filters, values = build_checkin_filter_clauses(
+        request.args, table_alias="", allow_user_id=False, allow_id=True, allow_keyword=False,
+    )
+    clauses.extend(filters)
+    params.extend(values)
+    anonymous_id = request.args.get("anonymous_id", "").strip()
+    if anonymous_id:
+        matches = resolve_checkin_anonymous_user_ids(
+            conn, anonymous_id, " AND ".join(clauses), params, table="checkins",
+        )
+        clauses.append(f"user_id IN ({', '.join('?' for _ in matches)})" if matches else "1 = 0")
+        params.extend(matches)
 
 
 def _parse_export_date_range(date_from_raw: str | None, date_to_raw: str | None):
@@ -276,7 +418,9 @@ def _parse_export_date_range(date_from_raw: str | None, date_to_raw: str | None)
     if parsed_from and parsed_to and parsed_from > parsed_to:
         return None, None, None, None, fail("invalid_date_range", "开始日期不能晚于结束日期。", status=400)
     start_iso = f"{parsed_from.isoformat()}T00:00:00" if parsed_from else None
-    end_exclusive_iso = f"{(parsed_to + timedelta(days=1)).isoformat()}T00:00:00" if parsed_to else None
+    end_exclusive_iso = None
+    if parsed_to and parsed_to < date.max:
+        end_exclusive_iso = f"{(parsed_to + timedelta(days=1)).isoformat()}T00:00:00"
     return start_iso, end_exclusive_iso, date_from or None, date_to or None, None
 
 
@@ -327,7 +471,7 @@ def _goal_export_rows(rows) -> list[dict]:
         {
             "id": row["id"],
             "anonymous_id": _anonymous_id(row["user_id"]),
-            "scene": row["scene"],
+            "scene": mask_context_value(row["scene"])[0],
             "status": row["status"],
             "smart_goal_length": _safe_text_length(row["smart_goal"]),
             "motivation_length": _safe_text_length(row["motivation"]),
@@ -346,11 +490,11 @@ def _diary_export_rows(rows) -> list[dict]:
             "id": row["id"],
             "anonymous_id": _anonymous_id(row["user_id"]),
             "goal_id": row["goal_id"],
-            "event_time": row["event_time"],
-            "scene": row["scene"],
-            "parent_emotion": row["parent_emotion"],
+            "event_time": mask_context_value(row["event_time"])[0],
+            "scene": mask_context_value(row["scene"])[0],
+            "parent_emotion": mask_context_value(row["parent_emotion"])[0],
             "parent_emotion_intensity": row["parent_emotion_intensity"],
-            "child_emotion": row["child_emotion"],
+            "child_emotion": mask_context_value(row["child_emotion"])[0],
             "child_emotion_intensity": row["child_emotion_intensity"],
             "event_description_length": _safe_text_length(row["event_description"]),
             "automatic_thought_length": _safe_text_length(row["automatic_thought"]),
@@ -392,8 +536,8 @@ def _checkin_export_rows(rows) -> list[dict]:
             "card_id": row["card_id"],
             "diary_id": row["diary_id"],
             "completed": row["completed"],
-            "emotion_before": row["emotion_before"],
-            "emotion_after": row["emotion_after"],
+            "emotion_before": mask_context_value(row["emotion_before"])[0],
+            "emotion_after": mask_context_value(row["emotion_after"])[0],
             "reflection_length": _safe_text_length(row["reflection"]),
             "created_at": row["created_at"],
         }
@@ -587,8 +731,8 @@ def _student_followup_rows(rows) -> list[dict]:
             "profile_id": row["profile_id"],
             "anonymous_id": _anonymous_id(row["user_id"]),
             "round_no": row["round_no"],
-            "fit": row["fit"],
-            "task_done": row["task_done"],
+            "fit": normalize_followup_choice("fit", row["fit"]),
+            "task_done": normalize_followup_choice("task_done", row["task_done"]),
             "state_score": row["state_score"],
             "text_length": len(row["text"] or ""),
             "keywords_json": row["keywords_json"],
@@ -608,7 +752,7 @@ def _sandplay_rows(rows) -> list[dict]:
                 "id": row["id"],
                 "profile_id": row["profile_id"],
                 "anonymous_id": _anonymous_id(row["user_id"]),
-                "task_title": row["task_title"],
+                "task_title": normalize_sandplay_task_title(row["task_title"]),
                 "symbol_count": summary.get("symbol_count"),
                 "stress_count": summary.get("stress_count"),
                 "resource_count": summary.get("resource_count"),
@@ -968,9 +1112,11 @@ def integration_smoke_probe():
 
 
 def _run_controlled_smoke(actor: dict) -> dict:
+    from database import prefetch_content_artifacts
     from services.card_service import recommend_cards
     from services.feedback_service import generate_feedback
     from services.risk_service import check_text_risk
+    from services.training_reference_service import recommendation_catalog
 
     # No HTTP calls or independently committed writers: every synthetic row belongs
     # to this connection's transaction, including any trigger-created risk review.
@@ -978,6 +1124,14 @@ def _run_controlled_smoke(actor: dict) -> dict:
     steps = []
     payload = {"scene": "合成联调", "event_description": "今天先暂停片刻，记录当下感受。",
                "parent_emotion": "平静", "parent_emotion_intensity": 2}
+    # Catalog resolution can use its own connection. Do not hold a writer during it.
+    try:
+        catalog = recommendation_catalog()
+    except Exception as exc:
+        # Preserve this probe's per-step failure contract without logging content.
+        current_app.logger.error("integration_smoke_catalog_failed: %s", type(exc).__name__)
+        catalog = None
+    tags = []
     with get_connection() as conn:
         before = _smoke_row_counts(conn)
         feedback = {}
@@ -994,12 +1148,17 @@ def _run_controlled_smoke(actor: dict) -> dict:
             return True, "合成日记已写入未提交事务。"
 
         def create_feedback():
+            if catalog is None:
+                return False, "训练卡目录读取失败，已停止生成反馈。"
             row = conn.execute("SELECT scene, event_description, parent_emotion, parent_emotion_intensity FROM emotion_diaries WHERE id = ?", (diary_id,)).fetchone()
             source = dict(row)
+            prefetch_content_artifacts(conn, (
+                "risk_keywords.json", "feedback_rules.json", "writing_feedback_lexicon.json", "emotion_vocabulary.json",
+            ))
             risk = check_text_risk(source["event_description"], source="integration_smoke")
             if not risk["allow_auto_feedback"] or not risk["allow_recommended_training_cards"]:
                 return False, "风险规则阻止自动反馈或训练建议。"
-            feedback.update(generate_feedback(source))
+            feedback.update(generate_feedback(source, catalog=catalog))
             if feedback.get("risk_level") == "high":
                 return False, "反馈规则要求人工复核，已停止自动建议。"
             conn.execute(
@@ -1012,19 +1171,15 @@ def _run_controlled_smoke(actor: dict) -> dict:
                  feedback.get("alternative_response"), json_dumps(feedback["recommended_card_ids"]),
                  feedback["risk_level"], now_iso()),
             )
-            return True, "已生成支持性反馈并写入同一未提交事务。"
-
-        def recommend():
             row = conn.execute("SELECT tags_json FROM feedback_results WHERE id = ?", (feedback_id,)).fetchone()
-            cards = recommend_cards(json_loads(row["tags_json"], []), limit=3)
-            return bool(cards), f"根据合成反馈推荐训练卡 {len(cards)} 张。"
+            tags.extend(json_loads(row["tags_json"], []))
+            return True, "已生成支持性反馈并写入同一未提交事务。"
 
         try:
             proceed = True
             for step_id, label, check in (
                 ("create_synthetic_diary", "创建合成日记", create_diary),
                 ("generate_feedback", "生成支持性反馈", create_feedback),
-                ("recommend_cards", "推荐训练卡", recommend),
             ):
                 if proceed:
                     proceed = _smoke_step(steps, step_id, label, check)
@@ -1035,6 +1190,16 @@ def _run_controlled_smoke(actor: dict) -> dict:
             # Rollback also removes dependent risk_review_records, even on exceptions.
             conn.rollback()
         after = _smoke_row_counts(conn)
+
+    def recommend():
+        cards = recommend_cards(tags, limit=3, raise_on_unavailable=True)
+        return bool(cards), f"根据合成反馈推荐训练卡 {len(cards)} 张。"
+
+    if proceed:
+        _smoke_step(steps, "recommend_cards", "推荐训练卡", recommend)
+    else:
+        steps.append({"id": "recommend_cards", "label": "推荐训练卡", "status": "skipped",
+                      "duration_ms": 0, "summary": "前一步失败，未执行。"})
     delta = {table: after[table] - count for table, count in before.items()}
     return {"ok": all(step["status"] == "passed" for step in steps),
             "mode": "controlled_write_rollback", "cleaned_up": True,
@@ -1061,7 +1226,9 @@ def content_sync_apply():
         actor = require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = {}
     try:
         return ok(apply_content_sync(actor, payload.get("plan_hash")))
     except ContentSyncError as exc:
@@ -1074,7 +1241,9 @@ def content_sync_restore():
         actor = require_role("admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = {}
     try:
         return ok(restore_content_backup(actor, payload.get("backup"), str(payload.get("confirm") or "")))
     except ContentSyncError as exc:
@@ -1102,42 +1271,34 @@ def list_admin_assessment_results():
     except AuthError as exc:
         return auth_error_response(exc)
 
-    limit = min(parse_int(request.args.get("limit"), 100), 500)
+    # A negative SQLite LIMIT means unbounded. Preserve a zero-sized request.
+    limit = max(0, min(parse_int(request.args.get("limit"), 100), 500))
     worksheet_id = request.args.get("worksheet_id")
     profile_model_id = request.args.get("profile_model_id")
-    where = []
-    params: list = []
-    if actor.get("role") in {"researcher", "supervisor"} and not sees_all_participants(actor):
-        where.append(
-            """
-            user_id IN (
-                SELECT enrollment.user_id
-                FROM relationship_pilot_enrollments enrollment
-                JOIN research_scope_assignments assignment
-                  ON assignment.enrollment_id = enrollment.id
-                WHERE assignment.actor_id = ?
-                  AND assignment.assignment_role = ?
-                  AND assignment.status = 'active'
-                  AND (assignment.expires_at IS NULL OR assignment.expires_at > ?)
-                  AND enrollment.status IN ('enrolled', 'active')
-            )
-            """
-        )
-        params.extend([str(actor["id"]), str(actor["role"]), now_iso()])
+    scope, params = staff_record_scope_clause(actor, "r.user_id")
+    where = [scope]
     if worksheet_id:
-        where.append("worksheet_id = ?")
+        where.append("r.worksheet_id = ?")
         params.append(worksheet_id)
     if profile_model_id:
-        where.append("profile_model_id = ?")
+        where.append("r.profile_model_id = ?")
         params.append(profile_model_id)
-    where_sql = f"WHERE {' AND '.join(where)}" if where else ""
     params.append(limit)
+    # This legacy AssessmentResult contract requires the original JSON pair.
+    # Do not expose worksheet snapshots or submission keys to staff. The
+    # anonymous enrollment summary is a separate endpoint and projection.
     with get_connection() as conn:
         rows = conn.execute(
             f"""
-            SELECT * FROM assessment_results
-            {where_sql}
-            ORDER BY created_at DESC
+            SELECT r.id, r.user_id, r.worksheet_id, r.worksheet_title, r.category,
+                   r.answers_json, r.scores_json, r.scoring_version,
+                   r.raw_scale_json, r.raw_scores_json, r.transformed_scores_json,
+                   r.transformation_version, r.total_score, r.result_summary,
+                   r.profile_model_id, r.profile_cluster_id, r.profile_pc1,
+                   r.profile_pc2, r.profile_confidence, r.created_at
+            FROM assessment_results r
+            WHERE {' AND '.join(where)}
+            ORDER BY r.created_at DESC, r.id DESC
             LIMIT ?
             """,
             params,
@@ -1165,8 +1326,7 @@ def _parent_raw_wide_rows(rows) -> list[dict]:
     return export_rows
 
 
-def _parent_long_rows(rows) -> list[dict]:
-    item_lookup = {item["item_code"]: item for item in _scale_items(load_parent_scales(), "parent_dual_scale")}
+def _parent_long_rows(rows, item_lookup: dict) -> list[dict]:
     export_rows = []
     for row in rows:
         answers = _loads(row["answers_json"], {}).get("scale_answers", {})
@@ -1227,6 +1387,11 @@ def export_csv():
         return fail("invalid_missing_value", "不支持的缺失值标记。", status=400)
     if audience not in {"parent", "student", "adult", "all"}:
         return fail("invalid_export_audience", "不支持的导出人群。", status=400)
+    if study_batch and export_type not in {"parent_assessments", "raw_wide", "long"}:
+        return fail(
+            "validation_error", "当前表不支持批次筛选，请清空批次后重试。", status=400,
+            details={"field": "study_batch", "reason": "invalid_export_filter"},
+        )
     user_id = request.args.get("user_id")
     module_type = request.args.get("module_type")
     confirmed_high_risk_export = parse_bool(request.args.get("confirm_high_risk"), False)
@@ -1254,25 +1419,126 @@ def export_csv():
             )
     try:
         with get_connection() as conn:
-            if export_type in PROFILE_EXPORT_TYPES:
-                where_clauses = ["export_allowed = 1"]
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id:
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                rows, row_count_before_limit = _fetch_limited_rows(
-                    conn,
-                    f"""
-                    SELECT * FROM student_profiles
-                    WHERE {' AND '.join(where_clauses)}
-                    ORDER BY created_at DESC
-                    """,
-                    params,
-                    limit,
+            table = EXPORT_TABLES.get(export_type)
+            if export_type == TEXT_EXPORT_TYPE:
+                table = "assessment_results" if text_source == ASSESSMENT_TEXT_SOURCE else TEXT_SOURCES[text_source].table
+            if table is None and export_type != "codebook":
+                return fail(
+                    "invalid_export_type",
+                    "支持的 type：goals, diaries, feedback, checkins, assessments, assessment_items, assessment_wide, assessment_person_wide, texts, profile, student_profiles, records, student_followups, sandplay, parent_assessments, raw_wide, long, codebook, reports, supervision, cards",
                 )
+
+            clauses, params = [], []
+            if table not in {None, "training_cards"}:
+                _append_research_consent_filter(conn, clauses, params)
+                _append_audience_filter(clauses, params, audience)
+                _append_date_range_filter(clauses, params, start_iso, end_exclusive_iso)
+                if user_id:
+                    clauses.append("user_id = ?")
+                    params.append(user_id)
+            try:
+                if export_type == "diaries":
+                    _append_diary_export_filters(conn, clauses, params)
+                elif export_type == "goals":
+                    _append_goal_export_filters(conn, clauses, params)
+                elif export_type == "checkins":
+                    _append_checkin_export_filters(conn, clauses, params)
+                elif export_type in PROFILE_EXPORT_TYPES:
+                    filters, values, _ = build_profile_filter_clauses(
+                        request.args, table_alias="", review_alias=None, allow_user_id=False
+                    )
+                    clauses.extend(filters)
+                    params.extend(values)
+            except InputValidationError as exc:
+                return fail("validation_error", exc.message, status=400, details={"field": exc.field})
+            if table in {
+                "student_profiles", "student_profile_followups", "student_sandplay_entries",
+                "records", "parent_assessment_submissions",
+            }:
+                clauses.append("export_allowed = 1")
+            if table == "records":
+                clauses.extend(["module_type <> 'thermometer_anchor'", _RECORD_PARENT_PERMISSION])
+                if module_type:
+                    clauses.append("module_type = ?")
+                    params.append(module_type)
+            if table == "parent_assessment_submissions":
+                clauses.append("research_consent = 1")
+                if study_batch:
+                    clauses.append("study_batch = ?")
+                    params.append(study_batch)
+            if table == "assessment_results":
+                if export_type == "assessments":
+                    scoped_ids = _active_assessment_ids()
+                elif export_type == TEXT_EXPORT_TYPE:
+                    scoped_ids = [
+                        key for key, item in worksheets.items()
+                        if any(isinstance(q, dict) and not q.get("options") for q in item.get("questions") or [])
+                    ]
+                elif export_type == "assessment_person_wide":
+                    scoped_ids = worksheet_ids or list(worksheets)
+                else:
+                    scoped_ids = [worksheet_id] if worksheet_id else list(worksheets)
+                clauses.append(f"worksheet_id IN ({', '.join('?' for _ in scoped_ids) or 'NULL'})")
+                params.extend(scoped_ids)
+
+            source_limit = limit
+            if export_type == "long":
+                items = _scale_items(load_parent_scales(), "parent_dual_scale")
+                item_lookup = {item["item_code"]: item for item in items}
+                width = len(item_lookup)
+                source_limit = (limit + width - 1) // width if width else 0
+            if export_type == "codebook":
+                rows = _codebook_rows()
+                row_count_before_limit = len(rows)
+                rows = rows[:limit]
+            else:
+                rows, row_count_before_limit = _fetch_export_rows(
+                    conn, table, clauses, params, source_limit, by_person=export_type == "assessment_person_wide"
+                )
+            snapshot = _export_source_snapshot(rows)
+            risk_module = None
+            selected_users = {row["user_id"] for row in rows if "user_id" in row.keys() and row["user_id"]}
+
+            if export_type == "diaries":
+                source_ids = [row["id"] for row in rows]
+                diary_risks = fetch_diary_risk_map(conn, source_ids)
+                contains_high_risk = any(
+                    item["risk_level"] == "high" or item["requires_review"] for item in diary_risks.values()
+                )
+                if contains_high_risk and not confirmed_high_risk_export:
+                    return fail(
+                        "high_risk_export_confirmation_required",
+                        "本次导出包含高风险或需复核情绪记录，请确认高风险导出后重试。",
+                        status=409,
+                    )
+                rows = _diary_export_rows(rows)
+            elif export_type == "goals":
+                source_ids = [row["id"] for row in rows]
+                goal_risks = fetch_goal_risk_map(conn, source_ids)
+                contains_high_risk = any(
+                    item["risk_level"] == "high" or item["requires_review"] for item in goal_risks.values()
+                )
+                if contains_high_risk and not confirmed_high_risk_export:
+                    return fail(
+                        "high_risk_export_confirmation_required",
+                        "本次导出包含高风险或需复核目标记录，请确认高风险导出后重试。",
+                        status=409,
+                    )
+                rows = _goal_export_rows(rows)
+            elif export_type == "checkins":
+                source_ids = [row["id"] for row in rows]
+                checkin_risks = fetch_checkin_risk_map(conn, source_ids)
+                contains_high_risk = any(
+                    item["risk_level"] == "high" or item["requires_review"] for item in checkin_risks.values()
+                )
+                if contains_high_risk and not confirmed_high_risk_export:
+                    return fail(
+                        "high_risk_export_confirmation_required",
+                        "本次导出包含高风险或需复核练习记录，请确认高风险导出后重试。",
+                        status=409,
+                    )
+                rows = _checkin_export_rows(rows)
+            elif export_type in PROFILE_EXPORT_TYPES:
                 contains_high_risk = _profile_rows_contain_high_risk(rows)
                 if contains_high_risk and not confirmed_high_risk_export:
                     return fail(
@@ -1282,34 +1548,6 @@ def export_csv():
                     )
                 rows = _profile_export_rows(rows)
             elif export_type == "records":
-                where_clauses = [
-                    "export_allowed = 1",
-                    "module_type <> 'thermometer_anchor'",
-                    "(module_type <> 'parent_assessment' OR EXISTS ("
-                    "SELECT 1 FROM parent_assessment_submissions p "
-                    "WHERE p.id = records.source_id AND p.user_id = records.user_id "
-                    "AND p.research_consent = 1 AND p.export_allowed = 1))",
-                ]
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id:
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                if module_type:
-                    where_clauses.append("module_type = ?")
-                    params.append(module_type)
-                rows, row_count_before_limit = _fetch_limited_rows(
-                    conn,
-                    f"""
-                    SELECT * FROM records
-                    WHERE {' AND '.join(where_clauses)}
-                    ORDER BY created_at DESC
-                    """,
-                    params,
-                    limit,
-                )
                 contains_high_risk = _record_rows_contain_high_risk(rows)
                 if contains_high_risk and not confirmed_high_risk_export:
                     return fail(
@@ -1318,220 +1556,69 @@ def export_csv():
                         status=409,
                     )
                 rows = _record_export_rows(rows)
-            elif export_type == "student_followups":
-                where_clauses = ["export_allowed = 1"]
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id:
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                rows, row_count_before_limit = _fetch_limited_rows(
-                    conn,
-                    f"""
-                    SELECT * FROM student_profile_followups
-                    WHERE {' AND '.join(where_clauses)}
-                    ORDER BY created_at DESC
-                    """,
-                    params,
-                    limit,
-                )
-                rows = _student_followup_rows(rows)
-            elif export_type == "sandplay":
-                where_clauses = ["export_allowed = 1"]
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id:
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                rows, row_count_before_limit = _fetch_limited_rows(
-                    conn,
-                    f"""
-                    SELECT * FROM student_sandplay_entries
-                    WHERE {' AND '.join(where_clauses)}
-                    ORDER BY created_at DESC
-                    """,
-                    params,
-                    limit,
-                )
-                rows = _sandplay_rows(rows)
+            elif export_type in {"student_followups", "sandplay"}:
+                followups = export_type == "student_followups"
+                risk_module = "profile_followup" if followups else "sandplay_task"
+                source_ids = [row["id"] for row in rows]
+                source_risks = fetch_source_risk_map(conn, risk_module, source_ids)
+                contains_high_risk = _profile_rows_contain_high_risk(source_risks.values())
+                if contains_high_risk and not confirmed_high_risk_export:
+                    return fail(
+                        "high_risk_export_confirmation_required",
+                        "本次导出包含高风险或需复核记录，请确认高风险导出后重试。",
+                        status=409,
+                    )
+                rows = _student_followup_rows(rows) if followups else _sandplay_rows(rows)
             elif export_type == "parent_assessments":
-                where_clauses = ["export_allowed = 1"]
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id:
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                if study_batch:
-                    where_clauses.append("study_batch = ?")
-                    params.append(study_batch)
-                rows, row_count_before_limit = _fetch_limited_rows(
-                    conn,
-                    f"""
-                    SELECT * FROM parent_assessment_submissions
-                    WHERE {' AND '.join(where_clauses)}
-                    ORDER BY created_at DESC
-                    """,
-                    params,
-                    limit,
-                )
                 rows = _parent_export_rows(rows)
-            elif export_type in {"raw_wide", "long"}:
-                where_clauses = ["research_consent = 1", "export_allowed = 1"]
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if study_batch:
-                    where_clauses.append("study_batch = ?")
-                    params.append(study_batch)
-                rows, row_count_before_limit = _fetch_limited_rows(
-                    conn,
-                    f"""
-                    SELECT * FROM parent_assessment_submissions
-                    WHERE {' AND '.join(where_clauses)}
-                    ORDER BY created_at DESC
-                    """,
-                    params,
-                    limit,
-                )
-                rows = _parent_raw_wide_rows(rows) if export_type == "raw_wide" else _parent_long_rows(rows)
-                if len(rows) > limit:
-                    row_count_before_limit = len(rows)
-                    rows = rows[:limit]
-            elif export_type in ASSESSMENT_DETAIL_EXPORT_TYPES:
-                where_clauses = []
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id:
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                if export_type == "assessment_person_wide":
-                    scoped_ids = worksheet_ids or list(worksheets)
-                else:
-                    scoped_ids = [worksheet_id] if worksheet_id else list(worksheets)
-                where_clauses.append(f"worksheet_id IN ({', '.join('?' for _ in scoped_ids) or 'NULL'})")
-                params.extend(scoped_ids)
-                filters = " AND ".join(where_clauses)
-                if export_type == "assessment_person_wide":
-                    # The limit counts people (most recently active first); all their answer sheets are kept.
-                    row_count_before_limit = conn.execute(
-                        f"SELECT COUNT(DISTINCT user_id) AS count FROM assessment_results WHERE {filters}", params
-                    ).fetchone()["count"]
-                    people = (
-                        "SELECT user_id FROM (SELECT user_id, MAX(created_at) AS last_at FROM assessment_results "
-                        f"WHERE {filters} GROUP BY user_id ORDER BY last_at DESC LIMIT ?) AS chosen"
-                    )
-                    rows = conn.execute(
-                        f"SELECT * FROM assessment_results WHERE {filters} AND user_id IN ({people}) ORDER BY created_at ASC, id ASC",
-                        [*params, *params, limit],
-                    ).fetchall()
-                    rows = person_wide_export_rows(rows, scoped_ids, worksheets.get, _anonymous_id)
-                else:
-                    # The limit counts answer sheets; the long table has one row per answered question.
-                    rows, row_count_before_limit = _fetch_limited_rows(
-                        conn,
-                        f"SELECT * FROM assessment_results WHERE {filters} ORDER BY created_at DESC",
-                        params,
-                        limit,
-                    )
-                    if export_type == "assessment_wide":
-                        rows = wide_export_rows(rows, worksheets[worksheet_id], worksheets.get, _anonymous_id)
-                    else:
-                        rows = item_export_rows(rows, worksheets.get, _anonymous_id)
+            elif export_type == "raw_wide":
+                rows = _parent_raw_wide_rows(rows)
+            elif export_type == "long":
+                row_count_before_limit *= len(item_lookup)
+                rows = _parent_long_rows(rows, item_lookup)[:limit]
+            elif export_type == "assessment_person_wide":
+                rows = person_wide_export_rows(rows, scoped_ids, worksheets.get, _anonymous_id)
+            elif export_type == "assessment_wide":
+                rows = wide_export_rows(rows, worksheets[worksheet_id], worksheets.get, _anonymous_id)
+            elif export_type == "assessment_items":
+                rows = item_export_rows(rows, worksheets.get, _anonymous_id)
             elif export_type == TEXT_EXPORT_TYPE:
-                where_clauses = []
-                params = []
-                _append_research_consent_filter(conn, where_clauses, params)
-                _append_audience_filter(where_clauses, params, audience)
-                _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id:
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                if text_source == ASSESSMENT_TEXT_SOURCE:
-                    # Only worksheets with typed questions, so the limit is not spent on option-only sheets.
-                    table = "assessment_results"
-                    typed_ids = [
-                        key for key, item in worksheets.items()
-                        if any(isinstance(question, dict) and not question.get("options") for question in item.get("questions") or [])
-                    ]
-                    where_clauses.append(f"worksheet_id IN ({', '.join('?' for _ in typed_ids) or 'NULL'})")
-                    params.extend(typed_ids)
-                else:
-                    table = TEXT_SOURCES[text_source].table
-                where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-                rows, row_count_before_limit = _fetch_limited_rows(
-                    conn,
-                    f"SELECT * FROM {table}{where_sql} ORDER BY created_at DESC",
-                    params,
-                    limit,
-                )
                 if text_source == ASSESSMENT_TEXT_SOURCE:
                     rows = assessment_text_rows(rows, worksheets.get, _anonymous_id)
                 else:
                     rows = record_text_rows(TEXT_SOURCES[text_source], rows, _anonymous_id)
-            elif export_type == "codebook":
-                rows = _codebook_rows()
-                row_count_before_limit = len(rows)
-                rows = rows[:limit]
-            else:
-                table = EXPORT_TABLES.get(export_type)
-                if table is None:
-                    return fail(
-                        "invalid_export_type",
-                        "支持的 type：goals, diaries, feedback, checkins, assessments, assessment_items, assessment_wide, assessment_person_wide, texts, profile, student_profiles, records, student_followups, sandplay, parent_assessments, raw_wide, long, codebook, reports, supervision, cards",
-                    )
-                where_clauses = []
-                params = []
-                if table != "training_cards":
-                    _append_research_consent_filter(conn, where_clauses, params, "user_id")
-                    _append_audience_filter(where_clauses, params, audience)
-                    _append_date_range_filter(where_clauses, params, start_iso, end_exclusive_iso)
-                if user_id and table != "training_cards":
-                    where_clauses.append("user_id = ?")
-                    params.append(user_id)
-                if export_type == "assessments":
-                    active_assessment_ids = _active_assessment_ids()
-                    if not active_assessment_ids:
-                        where_clauses.append("1 = 0")
-                    else:
-                        placeholders = ", ".join("?" for _ in active_assessment_ids)
-                        where_clauses.append(f"worksheet_id IN ({placeholders})")
-                        params.extend(active_assessment_ids)
-                where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-                if params:
-                    rows, row_count_before_limit = _fetch_limited_rows(
-                        conn,
-                        f"SELECT * FROM {table}{where_sql} ORDER BY created_at DESC",
-                        params,
-                        limit,
-                    )
-                elif where_clauses:
-                    rows, row_count_before_limit = _fetch_limited_rows(
-                        conn,
-                        f"SELECT * FROM {table}{where_sql} ORDER BY created_at DESC",
-                        [],
-                        limit,
-                    )
-                else:
-                    rows, row_count_before_limit = _fetch_limited_rows(
-                        conn,
-                        f"SELECT * FROM {table} ORDER BY created_at DESC",
-                        [],
-                        limit,
-                    )
-                transform = EXPORT_ROW_TRANSFORMS.get(export_type)
-                if transform:
-                    rows = transform(rows)
+            elif export_type != "codebook":
+                rows = EXPORT_ROW_TRANSFORMS[export_type](rows)
 
             codebook = _codebook_rows() if export_format == "codebook" else None
+            try:
+                response = _render_export_response(rows, export_type, export_format, missing_value, codebook)
+            except (ValueError, TypeError, csv.Error, OverflowError):
+                return fail(
+                    "internal_error", "文件生成失败，未导出数据。请稍后重试。", status=503,
+                    details={"reason": "export_render_failed"},
+                )
+            if not export_release_allowed(
+                conn, selected_users, actor=actor, strict=bool(current_app.config.get("STRICT_RESEARCH_EXPORT_OPT_IN"))
+            ) or not _export_source_current(conn, table, snapshot):
+                return fail(
+                    "http_error", "生成文件期间授权、账号或数据状态发生变化，请重新导出。", status=409,
+                    details={"reason": "export_scope_changed"},
+                )
+            # Linked triage can change during rendering without changing the source row.
+            if (
+                export_type == "diaries" and fetch_diary_risk_map(conn, source_ids) != diary_risks
+            ) or (
+                export_type == "goals" and fetch_goal_risk_map(conn, source_ids) != goal_risks
+            ) or (
+                export_type == "checkins" and fetch_checkin_risk_map(conn, source_ids) != checkin_risks
+            ) or (
+                risk_module and fetch_source_risk_map(conn, risk_module, source_ids) != source_risks
+            ):
+                return fail(
+                    "http_error", "生成文件期间风险分流状态发生变化，请重新导出。", status=409,
+                    details={"reason": "export_scope_changed"},
+                )
             write_audit_log(
                 conn,
                 action=f"export_{export_type}",
@@ -1545,7 +1632,7 @@ def export_csv():
                     "missing_value": missing_value,
                     "audience": audience,
                     "study_batch": study_batch or None,
-                    "user_id_filter": user_id,
+                    "user_id_filter": _anonymous_id(user_id) if user_id else None,
                     "date_from": date_from,
                     "date_to": date_to,
                     "module_type_filter": module_type,
@@ -1559,12 +1646,29 @@ def export_csv():
                     "row_count_exported": len(rows),
                     "contains_high_risk": contains_high_risk,
                     "confirmed_high_risk_export": confirmed_high_risk_export,
+                    **({
+                        f"{key}_filter": mask_context_value(request.args.get(key, "").strip() or None)[0]
+                        for key in ("scene", "emotion", "risk_level", "min_intensity")
+                    } if export_type == "diaries" else {}),
+                    **({
+                        "status_filter": request.args.get("status", "").strip() or None,
+                        "scene_filter": mask_context_value(request.args.get("scene", "").strip() or None)[0],
+                        "risk_level_filter": request.args.get("risk_level", "").strip() or None,
+                    } if export_type == "goals" else {}),
+                    **({
+                        f"{key}_filter": mask_context_value(request.args.get(key, "").strip() or None)[0]
+                        for key in ("completed", "worsened", "card_id", "goal_id", "diary_id", "risk_level")
+                    } if export_type == "checkins" else {}),
                 },
             )
             conn.commit()
     except ContentLoadError as exc:
         return fail("content_load_error", str(exc), status=500)
 
+    return response
+
+
+def _render_export_response(rows, export_type, export_format, missing_value, codebook):
     rows = [dict(row) for row in rows]
     if missing_value != "blank":
         rows = [{key: missing_value if value is None or value == "" else value
@@ -1573,18 +1677,20 @@ def export_csv():
         payload = {"export_type": export_type, "count": len(rows), "rows": rows}
         if export_format == "codebook":
             payload["codebook"] = codebook
-        content = json.dumps(payload, ensure_ascii=False)
+        content = json.dumps(payload, ensure_ascii=False, allow_nan=False)
         extension, mimetype = "json", "application/json"
     else:
         output = StringIO()
         if rows:
-            writer = csv.DictWriter(output, fieldnames=rows[0].keys(),
-                                    delimiter="\t" if export_format == "tsv" else ",")
-            writer.writeheader()
-            writer.writerows([
-                {key: (-99 if missing_value == "-99" and value == "-99" else _csv_safe_cell(value))
-                 for key, value in dict(row).items()} for row in rows
-            ])
+            columns = list(dict.fromkeys(key for row in rows for key in row))
+            writer = csv.writer(output, delimiter="\t" if export_format == "tsv" else ",")
+            writer.writerow(_csv_safe_cell(key) for key in columns)
+            for row in rows:
+                values = (row.get(key, "" if missing_value == "blank" else missing_value) for key in columns)
+                writer.writerow(
+                    -99 if missing_value == "-99" and value == "-99" else _csv_safe_cell(value)
+                    for value in values
+                )
         else:
             output.write("empty\n")
         content = ("\ufeff" if export_format != "csv" else "") + output.getvalue()

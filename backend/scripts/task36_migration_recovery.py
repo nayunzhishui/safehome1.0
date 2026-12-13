@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing, contextmanager
 from pathlib import Path
+
+from flask import Flask
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,12 +41,12 @@ def sha256_file(path: Path) -> str:
 
 
 def _table_names(path: Path) -> list[str]:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         return sorted(row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'"))
 
 
 def _manifest(path: Path) -> dict:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         tables = sorted(row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'"))
         row_counts = {
             table: int(conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
@@ -72,30 +77,67 @@ def _manifest(path: Path) -> dict:
     }
 
 
-def _with_database(path: Path, callback):
-    previous = Config.DATABASE_PATH
-    Config.DATABASE_PATH = path
-    try:
-        return callback()
-    finally:
-        Config.DATABASE_PATH = previous
+def require_isolated_sqlite(config) -> None:
+    """Reject inherited non-lab settings before touching any connection or creating files."""
+    for settings in (os.environ, vars(config), vars(database.Config), vars(database._runtime_config())):
+        provider = str(settings.get("DB_PROVIDER", "sqlite")).strip().lower()
+        environment = str(settings.get("APP_ENV", "development")).strip().lower()
+        watermark = settings.get("DATABASE_DATA_WATERMARK", "local_fake_only")
+        if (provider != "sqlite" or environment not in {"development", "testing", "validation"}
+                or watermark not in {"local_fake_only", "synthetic_validation_only"}):
+            raise RuntimeError("isolated_sqlite_required")
 
 
-def _apply(path: Path) -> dict:
-    def run():
+def cleanup_lab(temporary: tempfile.TemporaryDirectory) -> None:
+    # Legacy init_db owns a sqlite3 connection whose cached statements can form
+    # a reference cycle. Windows cannot unlink that file before finalization.
+    if os.name == "nt":
+        gc.collect()
+    temporary.cleanup()
+
+
+def check_lab_root(name: str, base: Path | None, prefix: str) -> Path:
+    path = Path(name)
+    root = path.resolve(strict=True)
+    parent = base or Path(tempfile.gettempdir()).resolve()
+    if (root.parent != parent or not root.name.startswith(prefix)
+            or path.is_symlink() or not root.is_dir() or any(root.iterdir())):
+        raise RuntimeError("isolated_sqlite_path_invalid")
+    return root
+
+
+@contextmanager
+def isolated_database(root: Path, path: Path, config):
+    """Bind init_db and all implicit opens locally, without changing process defaults."""
+    require_isolated_sqlite(config)
+    if (path.parent != root or path.suffix != ".sqlite3" or path.resolve() != path
+            or path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1))):
+        raise RuntimeError("isolated_sqlite_path_invalid")
+    app = Flask(__name__, static_folder=None, root_path=str(BACKEND))
+    app.config.from_object(config)
+    app.config.update(
+        APP_ENV="testing", DB_PROVIDER="sqlite", DATABASE_PATH=path,
+        DATABASE_PATH_EXPLICIT=True, DATABASE_DATA_WATERMARK="local_fake_only",
+    )
+    with app.app_context():
+        effective = database._runtime_config()
+        if effective.DB_PROVIDER != "sqlite" or database.is_mysql_enabled():
+            raise RuntimeError("isolated_sqlite_required")
+        if Path(effective.DATABASE_PATH).resolve() != path:
+            raise RuntimeError("isolated_sqlite_path_invalid")
+        yield
+
+
+def _apply(root: Path, path: Path) -> dict:
+    with isolated_database(root, path, Config):
         database.init_db()
-        # Match development/validation startup: explicit migrations follow legacy init.
-        from services.schema_migration_service import apply_pending_schema_migrations
-        with database.get_connection() as conn:
+        with database.connection_scope(path) as conn:
             apply_pending_schema_migrations(conn)
-            conn.commit()
         return database.check_database_health()
-
-    return _with_database(path, run)
 
 
 def _seed_legacy(path: Path) -> None:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         conn.execute("CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)")
         conn.execute("INSERT INTO schema_migrations VALUES ('2026_07_20_023', 'legacy_task23', '2026-07-20T00:00:00Z')")
         conn.execute("CREATE TABLE legacy_marker (id TEXT PRIMARY KEY, value TEXT NOT NULL)")
@@ -112,7 +154,7 @@ def _seed_partial(path: Path) -> None:
             for table in ("therapeutic_assessment_cases", "therapeutic_assessment_feedback_versions")
         )
     ]
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         for statement in statements:
             conn.execute(statement)
         conn.commit()
@@ -174,38 +216,35 @@ def mysql57_contract() -> dict:
 
 
 def exercise(work_dir: Path | None = None) -> dict:
+    require_isolated_sqlite(Config)
     matrix = json.loads(MATRIX_PATH.read_text(encoding="utf-8"))
     base_dir = work_dir.resolve() if work_dir is not None else None
     if base_dir is not None:
         base_dir.mkdir(parents=True, exist_ok=True)
-    temporary = tempfile.TemporaryDirectory(
-        prefix="safehome-f18-",
-        dir=base_dir,
-        ignore_cleanup_errors=True,
-    )
-    root = Path(temporary.name)
+    temporary = tempfile.TemporaryDirectory(prefix="safehome-f18-", dir=base_dir)
     try:
+        root = check_lab_root(temporary.name, base_dir, "safehome-f18-")
         empty = root / "empty.sqlite3"
         legacy = root / "legacy.sqlite3"
         partial = root / "partial.sqlite3"
         interrupted = root / "interrupted.sqlite3"
         backup = root / "backup.sqlite3"
         restored = root / "restored.sqlite3"
-        empty_health = _apply(empty)
+        empty_health = _apply(root, empty)
         first_manifest = _manifest(empty)
-        repeated_health = _apply(empty)
+        repeated_health = _apply(root, empty)
         repeated_manifest = _manifest(empty)
 
         _seed_legacy(legacy)
-        legacy_health = _apply(legacy)
-        with sqlite3.connect(legacy) as conn:
+        legacy_health = _apply(root, legacy)
+        with closing(sqlite3.connect(legacy)) as conn:
             legacy_preserved = conn.execute("SELECT value FROM legacy_marker WHERE id = 'keep-me'").fetchone()[0] == "preserved"
 
         _seed_partial(partial)
-        partial_health = _apply(partial)
+        partial_health = _apply(root, partial)
 
-        _apply(interrupted)
-        with sqlite3.connect(interrupted) as conn:
+        _apply(root, interrupted)
+        with closing(sqlite3.connect(interrupted)) as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS f18_transaction_probe (id TEXT PRIMARY KEY)")
             try:
                 conn.execute("BEGIN")
@@ -215,10 +254,10 @@ def exercise(work_dir: Path | None = None) -> dict:
                 conn.rollback()
             interrupted_count = int(conn.execute("SELECT COUNT(*) FROM f18_transaction_probe").fetchone()[0])
 
-        with sqlite3.connect(empty) as source, sqlite3.connect(backup) as target:
+        with closing(sqlite3.connect(empty)) as source, closing(sqlite3.connect(backup)) as target:
             source.backup(target)
         backup_manifest = _manifest(backup)
-        with sqlite3.connect(backup) as source, sqlite3.connect(restored) as target:
+        with closing(sqlite3.connect(backup)) as source, closing(sqlite3.connect(restored)) as target:
             source.backup(target)
         restored_manifest = _manifest(restored)
         restore_equal = (
@@ -261,7 +300,7 @@ def exercise(work_dir: Path | None = None) -> dict:
         result["ok"] = all(result["scenarios"].values())
         return result
     finally:
-        temporary.cleanup()
+        cleanup_lab(temporary)
 
 
 def rollback_plan() -> dict:

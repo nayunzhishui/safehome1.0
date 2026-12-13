@@ -1656,6 +1656,7 @@
         "request_id": "string"
       },
       "error_codes": [
+        "card_catalog_unavailable",
         "card_not_available",
         "forbidden",
         "http_error",
@@ -2934,6 +2935,7 @@
         "content_type": null,
         "path_parameters": [],
         "query_parameters": [
+          "limit",
           "user_id"
         ],
         "body_fields": [],
@@ -3024,7 +3026,6 @@
         "http_error",
         "internal_error",
         "not_eligible",
-        "not_found",
         "unauthorized"
       ],
       "enum_refs": [],
@@ -3085,7 +3086,6 @@
         "forbidden",
         "http_error",
         "internal_error",
-        "not_found",
         "unauthorized"
       ],
       "enum_refs": [],
@@ -3145,7 +3145,6 @@
         "forbidden",
         "http_error",
         "internal_error",
-        "not_found",
         "unauthorized"
       ],
       "enum_refs": [],
@@ -3886,7 +3885,7 @@
         "legacy_admin_token": true,
         "showcase_read_bypass": false
       },
-      "object_scope": "role_scoped",
+      "object_scope": "self_only_or_dedicated_domain_command",
       "request": {
         "content_type": "application/json",
         "path_parameters": [],
@@ -6743,6 +6742,8 @@
           "program_id"
         ],
         "query_parameters": [
+          "limit",
+          "offset",
           "user_id"
         ],
         "body_fields": [],

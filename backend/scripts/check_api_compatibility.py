@@ -21,6 +21,13 @@ ACCEPTED_OBJECT_SCOPE_STRENGTHENING = {
     "consent.create_consent_record.post": ("role_scoped", "self_or_authorized_role"),
 }
 
+# Wave 4: create_goal now calls the same actor resolver directly instead of
+# through require_user_id, preserving 401/403. The contract scanner now sees
+# the resolver name. Only the scope label changed, not who may create a goal.
+ACCEPTED_OBJECT_SCOPE_RELABEL = {
+    "goals.create_goal.post": ("POST", "/api/goals", "role_scoped", "self_only_or_dedicated_domain_command"),
+}
+
 # BE-20 / DEF-17: /api/product-events intentionally accepts anonymous public
 # funnel telemetry carrying a validated anon_id (without touching audit_logs),
 # while still binding authenticated Bearer users automatically.
@@ -105,6 +112,11 @@ def compatibility_errors(baseline: dict, current: dict) -> list[str]:
                 operation_id, old.get(key), new.get(key)
             ):
                 continue
+            if key == "object_scope" and (old.get("method"), old.get("path")) == (new.get("method"), new.get("path")):
+                if ACCEPTED_OBJECT_SCOPE_RELABEL.get(operation_id) == (
+                    old.get("method"), old.get("path"), old.get(key), new.get(key)
+                ):
+                    continue
             errors.append(f"changed {key}: {operation_id}")
         old_roles = set((old.get("access") or {}).get("roles") or [])
         new_roles = set((new.get("access") or {}).get("roles") or [])

@@ -290,13 +290,15 @@ export interface FeedbackResult {
   created_at?: string;
 }
 
-export type FeedbackEvaluationValue = "helpful" | "does_not_match" | "uncomfortable";
+export type FeedbackEvaluationValue = "matches" | "partly_matches" | "does_not_match" | "uncomfortable";
 
 export interface FeedbackLedgerPayload {
-  source_type: "instant_feedback" | "training_recommendation" | "weekly_report";
+  source_type: "instant_feedback" | "training_recommendation" | "stage_report" | "message" | "weekly_report";
   source_id: string;
   content_version: string;
   evaluation: FeedbackEvaluationValue;
+  reason_code?: string;
+  reason_text?: string;
   note?: string;
   idempotency_key?: string;
 }
@@ -822,6 +824,7 @@ export function generateFeedback(payload: { diary_id: string }): Promise<Feedbac
 
 export function createFeedbackLedgerEntry(payload: FeedbackLedgerPayload): Promise<Record<string, unknown>> {
   const key = payload.idempotency_key || createIdempotencyKey("ledger");
+  const reasonText = (payload.reason_text ?? payload.note ?? "").trim();
   return requestDomainJson<Record<string, unknown>>("/api/feedback-ledger", {
     method: "POST",
     body: {
@@ -829,7 +832,8 @@ export function createFeedbackLedgerEntry(payload: FeedbackLedgerPayload): Promi
       source_id: payload.source_id,
       content_version: payload.content_version,
       evaluation: payload.evaluation,
-      note: payload.note,
+      ...(payload.reason_code ? { reason_code: payload.reason_code } : {}),
+      ...(reasonText ? { reason_text: reasonText } : {}),
     },
     idempotencyKey: key,
   });

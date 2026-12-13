@@ -1649,7 +1649,7 @@ export function CompanionDiaryPage() {
                   <div className="cp-row cp-row-tight">
                     {(
                       [
-                        { value: "helpful", label: "有帮助" },
+                        { value: "matches", label: "有帮助" },
                         { value: "does_not_match", label: "不太贴切" },
                         { value: "uncomfortable", label: "有点不舒服" },
                       ] as const

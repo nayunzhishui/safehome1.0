@@ -99,7 +99,7 @@ const STAFF_LINK: SiteStaffLink = { href: "/dashboard", label: "研究者平台"
 const allAdminLinks: AdminLink[] = [
   { href: "/dashboard", label: "总览仪表盘", match: (p) => p === "/dashboard", roles: ["admin", "researcher", "supervisor"] },
   { href: "/diaries", label: "情绪记录", match: (p) => p === "/diaries" || p.startsWith("/diaries/"), roles: ["admin", "researcher"] },
-  { href: "/feedback", label: "支持性反馈", match: (p) => p === "/feedback" || p.startsWith("/feedback/"), roles: ["admin", "researcher"] },
+  { href: "/feedback", label: "支持性反馈", match: (p) => p === "/feedback" || p.startsWith("/feedback/"), roles: ["admin", "researcher", "supervisor"] },
   { href: "/content/review", label: "内容审核总览", match: (p) => p === "/content/review", roles: ["admin", "researcher", "supervisor"] },
   { href: "/content/scales", label: "量表目录审核", match: (p) => p === "/content/scales", roles: ["admin", "researcher"] },
   { href: "/content/worksheets", label: "测评题库管理", match: (p) => p === "/content/worksheets", roles: ["admin"] },
@@ -492,7 +492,7 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
           "/supervision": Number(ops.backlog.supervision || 0),
           "/reviews": Number(ops.backlog.risk_review || 0),
           "/privacy-requests": Number(ops.backlog.privacy_requests || 0),
-          "/feedback": Number(ops.backlog.stage_feedback || 0),
+          "/feedback": Number(ops.activity_summary?.pending_feedback_reviews ?? ops.backlog.stage_feedback ?? 0),
         });
       })
       .catch(() => {
@@ -507,6 +507,15 @@ export function EntryApp({ initialAuthUser, showcaseEnabled }: EntryProps) {
     const cleanup = syncSidebarCounts();
     return cleanup;
   }, [syncSidebarCounts, cleanPath]);
+
+  useEffect(() => {
+    if (!isKnownAdminPath || !isStaffUser) return;
+    const handleCountsRefresh = () => {
+      syncSidebarCounts();
+    };
+    window.addEventListener("safehome:admin-counts-refresh", handleCountsRefresh);
+    return () => window.removeEventListener("safehome:admin-counts-refresh", handleCountsRefresh);
+  }, [isKnownAdminPath, isStaffUser, syncSidebarCounts]);
 
   useEffect(() => {
     if (!isKnownAdminPath) return;

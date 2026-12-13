@@ -50,12 +50,16 @@ import type {
   IdentityStatus,
   EmotionDiary,
   EmotionDiaryInput,
+  FeedbackDetailResponse,
   FeedbackGenerateInput,
   FeedbackLedgerEntry,
   FeedbackLedgerActionInput,
   FeedbackLedgerInput,
+  FeedbackLedgerReviewInput,
+  FeedbackLedgerReviewResponse,
   FeedbackLedgerSummary,
   FeedbackResult,
+  FeedbackStaffListResponse,
   Goal,
   GoalInput,
   GrowthOverview,
@@ -121,12 +125,12 @@ import type {
   ParentAssessmentResult,
   PrivacyRequest,
   PublicationCandidate,
-  PrivacyExecutionResult,
+  PrivacyDeletionVerification, PrivacyExecutionResult,
   PrivacyScopePreview,
   PrivacyHandlingScope,
   PrivacyReviewAction,
   PrivacyReviewDetail,
-  PrivacyReviewRequest,
+  PrivacyReviewListResponse, PrivacyReviewRequest,
   ProfileVisuals,
   RelationshipPilotEnrollment,
   RelationshipScreeningReport,
@@ -142,16 +146,27 @@ import type {
   ResearchWorkItemActionResult,
   ResearchWorkItemDetail,
   ResearchWorkItemMetrics,
+  ProfileResultsListResponse,
   ProfileReview,
   ProfileReviewInput,
+  ProfileReviewsPageResponse,
+  ProfileReviewStatusGroup,
   RiskCheckResult,
+  RiskReviewDetailResponse,
   RiskReviewInput,
+  RiskReviewListResponse,
   RiskReviewRecord,
+  RiskReviewStatusGroup,
   StudentProfileInput,
   StudentAssessmentPayload,
   StudentProfileRecord,
   StudentProfileResult,
+  SupervisionAddNoteResponse,
+  SupervisionDetailResponse,
   SupervisionInput,
+  SupervisionStaffItem,
+  SupervisionStaffListResponse,
+  SupervisionStatusGroup,
   TherapeuticAssessmentAuthorization,
   TherapeuticAssessmentAuthorizationStatus,
   TherapeuticAssessmentAdultLaunchScope,
@@ -458,8 +473,31 @@ export class SafeHomeApiClient {
     return this.requestData<ListResponse<FeedbackLedgerEntry>>(this.withQuery(API_ENDPOINTS.feedbackLedger, params));
   }
 
-  getFeedbackLedgerSummary(userId: string): Promise<FeedbackLedgerSummary> {
-    return this.requestData<FeedbackLedgerSummary>(this.withQuery(API_ENDPOINTS.feedbackLedgerSummary, { user_id: userId }));
+  getFeedbackLedgerSummary(
+    params: string | { user_id?: string; feedback_id?: string },
+  ): Promise<FeedbackLedgerSummary> {
+    const query = typeof params === "string" ? { user_id: params } : params;
+    return this.requestData<FeedbackLedgerSummary>(this.withQuery(API_ENDPOINTS.feedbackLedgerSummary, query));
+  }
+
+  getFeedbackDetail(feedbackId: string): Promise<FeedbackDetailResponse> {
+    return this.requestData<FeedbackDetailResponse>(
+      `${API_ENDPOINTS.feedbackLedger}/feedback/${encodeURIComponent(feedbackId)}`,
+    );
+  }
+
+  reviewFeedbackLedgerEntry(
+    entryId: string,
+    input: FeedbackLedgerReviewInput,
+  ): Promise<FeedbackLedgerReviewResponse> {
+    return this.requestData<FeedbackLedgerReviewResponse>(
+      `${API_ENDPOINTS.feedbackLedger}/${encodeURIComponent(entryId)}/review`,
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": input.idempotency_key },
+        body: input,
+      },
+    );
   }
 
   claimAnonymousData(claimId: string, expectedVersion = 0): Promise<DataClaimResult> {
@@ -564,25 +602,21 @@ export class SafeHomeApiClient {
     });
   }
 
-  listProfileResults(
-    params: { user_id?: string; round?: number; limit?: number; offset?: number } = {}
-  ): Promise<ListResponse<StudentProfileRecord>> {
-    return this.requestData<ListResponse<StudentProfileRecord>>(this.withQuery(API_ENDPOINTS.profileResults, params));
+  listProfileResults(params: { user_id?: string; round?: number; limit?: number; offset?: number; page?: number; page_size?: number; review_only?: boolean; status_group?: ProfileReviewStatusGroup | ""; review_status?: string; q?: string } = {}): Promise<ProfileResultsListResponse> {
+    return this.requestData<ProfileResultsListResponse>(this.withQuery(API_ENDPOINTS.profileResults, params));
   }
 
   getProfileResult(id: string): Promise<StudentProfileRecord> {
     return this.requestData<StudentProfileRecord>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}`);
   }
 
-  listProfileReviews(id: string): Promise<ListResponse<ProfileReview>> {
-    return this.requestData<ListResponse<ProfileReview>>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/reviews`);
+  listProfileReviews(id: string, params: { page?: number; page_size?: number } = {}): Promise<ProfileReviewsPageResponse> {
+    return this.requestData<ProfileReviewsPageResponse>(this.withQuery(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/reviews`, params));
   }
 
   createProfileReview(id: string, input: ProfileReviewInput): Promise<ProfileReview> {
-    return this.requestData<ProfileReview>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/review`, {
-      method: "POST",
-      body: input,
-    });
+    const { idempotency_key, ...body } = input;
+    return this.requestData<ProfileReview>(`${API_ENDPOINTS.profileResults}/${encodeURIComponent(id)}/review`, { method: "POST", body, headers: idempotency_key ? { "Idempotency-Key": idempotency_key } : undefined });
   }
 
   checkRisk(input: { text?: string; free_text?: string; raw_text?: string; source?: string }): Promise<RiskCheckResult> {
@@ -592,15 +626,17 @@ export class SafeHomeApiClient {
     });
   }
 
-  listRiskReviews(params: { status?: string; limit?: number } = {}): Promise<ListResponse<RiskReviewRecord>> {
-    return this.requestData<ListResponse<RiskReviewRecord>>(this.withQuery(API_ENDPOINTS.riskReview, params));
+  listRiskReviews(params: { status?: string; status_group?: RiskReviewStatusGroup | ""; risk_level?: string; priority?: string; source_type?: string; safety_route?: string; overdue?: boolean; date_from?: string; date_to?: string; q?: string; sort?: "default" | "newest" | "due_asc"; page?: number; page_size?: number; limit?: number } = {}): Promise<RiskReviewListResponse> {
+    return this.requestData<RiskReviewListResponse>(this.withQuery(API_ENDPOINTS.riskReview, params));
+  }
+
+  getRiskReviewDetail(id: string): Promise<RiskReviewDetailResponse> {
+    return this.requestData<RiskReviewDetailResponse>(`${API_ENDPOINTS.riskReview}/${encodeURIComponent(id)}/detail`);
   }
 
   updateRiskReview(id: string, input: RiskReviewInput): Promise<RiskReviewRecord> {
-    return this.requestData<RiskReviewRecord>(`${API_ENDPOINTS.riskReview}/${encodeURIComponent(id)}/review`, {
-      method: "POST",
-      body: input,
-    });
+    const { idempotency_key, ...body } = input;
+    return this.requestData<RiskReviewRecord>(`${API_ENDPOINTS.riskReview}/${encodeURIComponent(id)}/review`, { method: "POST", body, headers: idempotency_key ? { "Idempotency-Key": idempotency_key } : undefined });
   }
 
   getModelInfo(): Promise<ModelInfo> {
@@ -904,14 +940,16 @@ export class SafeHomeApiClient {
     });
   }
 
-  listPrivacyRequestsForReview(
-    params: { status?: string; page?: number; page_size?: number } = {}
-  ): Promise<ListResponse<PrivacyReviewRequest> & { boundary_notice: string }> {
+  listPrivacyRequestsForReview(params: { status?: string; q?: string; page?: number; page_size?: number } = {}): Promise<PrivacyReviewListResponse> {
     return this.requestData(this.withQuery(API_ENDPOINTS.privacyAdminRequests, params));
   }
 
   getPrivacyRequestForReview(requestId: string): Promise<PrivacyReviewDetail> {
     return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}`);
+  }
+
+  getPrivacyDeletionVerification(requestId: string): Promise<PrivacyDeletionVerification> {
+    return this.requestData(`${API_ENDPOINTS.privacyAdminRequests}/${encodeURIComponent(requestId)}/verification`);
   }
 
   transitionPrivacyRequest(
@@ -1041,56 +1079,63 @@ export class SafeHomeApiClient {
     });
   }
 
-  listFeedbackResults(params: { risk_level?: string; limit?: number } = {}): Promise<{ counts?: { total: number; high_risk: number; medium_risk: number; low_risk: number; uncomfortable_count?: number; fit_count?: number; evaluated_count?: number };
-    items: Array<{
-      id: string;
-      anonymous_id: string;
-      participant_nickname: string;
-      diary_id: string;
-      diary_scene: string;
-      tags: string[];
-      trigger_summary: string;
-      pattern_summary: string;
-      supportive_feedback: string;
-      alternative_response: string;
-      recommended_card_ids: string[];
-      risk_level: string;
-      created_at: string;
-    }>;
-    total: number;
-  }> {
-    return this.requestData(this.withQuery("/api/feedback", params));
+  listFeedbackResults(
+    params: {
+      risk_level?: string;
+      scene?: string; diary_id?: string;
+      evaluation?: string;
+      q?: string;
+      date_from?: string;
+      date_to?: string;
+      page?: number;
+      page_size?: number;
+      limit?: number;
+    } = {},
+  ): Promise<FeedbackStaffListResponse> {
+    return this.requestData<FeedbackStaffListResponse>(this.withQuery("/api/feedback", params));
   }
 
-  listSupervisionRequests(params: { status?: string; risk_level?: string; limit?: number } = {}): Promise<{ counts?: { total: number; pending: number; claimed: number; replied: number; closed: number; high_priority: number };
-    items: Array<SupervisionRequest & { participant_nickname?: string | null; contact_masked?: string | null; priority?: string | null; due_at?: string | null; acknowledged_at?: string | null; resolved_at?: string | null; resolution_code?: string | null; source_title?: string | null }>;
-    total: number;
-  }> {
+  listSupervisionRequests(params: { status?: string; status_group?: SupervisionStatusGroup | ""; risk_level?: string; priority?: string; overdue?: boolean; q?: string; date_from?: string; date_to?: string; page?: number; page_size?: number; limit?: number } = {}): Promise<SupervisionStaffListResponse> {
     return this.requestData(this.withQuery(API_ENDPOINTS.supervision, params));
   }
 
-  getSupervisionForReviewer(requestId: string): Promise<SupervisionRequest & { contact?: string | null; contact_masked?: string | null }> {
+  getSupervisionDetail(requestId: string): Promise<SupervisionDetailResponse> {
+    return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/detail`);
+  }
+
+  getSupervisionForReviewer(requestId: string): Promise<SupervisionStaffItem> {
     return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/reviewer`);
   }
 
-  acknowledgeSupervisionRequest(requestId: string): Promise<SupervisionRequest> {
+  acknowledgeSupervisionRequest(requestId: string, options?: { expected_status?: string; idempotency_key?: string }): Promise<SupervisionStaffItem> {
     return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/acknowledge`, {
       method: "POST",
-      body: {},
+      headers: options?.idempotency_key ? { "Idempotency-Key": options.idempotency_key } : undefined,
+      body: options?.expected_status ? { expected_status: options.expected_status } : {},
     });
   }
 
-  replySupervisionRequest(requestId: string, supervisorReply: string): Promise<SupervisionRequest> {
+  replySupervisionRequest(requestId: string, supervisorReply: string, options?: { expected_status?: string; expected_replied_at?: string; idempotency_key?: string }): Promise<SupervisionStaffItem> {
     return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/reply`, {
       method: "POST",
-      body: { supervisor_reply: supervisorReply },
+      headers: options?.idempotency_key ? { "Idempotency-Key": options.idempotency_key } : undefined,
+      body: { supervisor_reply: supervisorReply, ...(options?.expected_status ? { expected_status: options.expected_status } : {}), ...(options?.expected_replied_at !== undefined ? { expected_replied_at: options.expected_replied_at } : {}) },
     });
   }
 
-  resolveSupervisionRequest(requestId: string, resolutionCode = "support_completed"): Promise<SupervisionRequest> {
+  resolveSupervisionRequest(requestId: string, resolutionCode = "support_completed", options?: { expected_status?: string; expected_replied_at?: string; idempotency_key?: string }): Promise<SupervisionStaffItem> {
     return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/resolve`, {
       method: "POST",
-      body: { resolution_code: resolutionCode },
+      headers: options?.idempotency_key ? { "Idempotency-Key": options.idempotency_key } : undefined,
+      body: { resolution_code: resolutionCode, ...(options?.expected_status ? { expected_status: options.expected_status } : {}), ...(options?.expected_replied_at !== undefined ? { expected_replied_at: options.expected_replied_at } : {}) },
+    });
+  }
+
+  addSupervisionInternalNote(requestId: string, input: { note: string; idempotency_key: string }): Promise<SupervisionAddNoteResponse> {
+    return this.requestData(`${API_ENDPOINTS.supervision}/${encodeURIComponent(requestId)}/notes`, {
+      method: "POST",
+      headers: { "Idempotency-Key": input.idempotency_key },
+      body: { note: input.note },
     });
   }
 

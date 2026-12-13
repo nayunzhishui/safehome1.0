@@ -795,8 +795,8 @@ a.rdStatusCardTitle:hover {
 }
 
 .recordWorkspacePage .wbRecordSearch {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 1 260px;
+  min-width: 220px;
 }
 
 .recordWorkspacePage .wbRecordSearch input {
@@ -5089,3 +5089,254 @@ a.rdStatusCardTitle:hover {
   background: #eef6f2;
 }
 
+/* Admin-02 Feedback Management Discomfort Review & Context Styling */
+.wbFeedbackReviewCard {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #e4d4cf;
+  border-radius: 10px;
+  background: #fdf9f7;
+  display: grid;
+  gap: 10px;
+}
+
+.wbFeedbackReviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.wbFeedbackReviewHead strong {
+  font-size: 14px;
+  color: #20372f;
+}
+
+.wbReadonlyNotice {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #d7e2db;
+  background: #f5f8f6;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #495d55;
+}
+
+.wbChoiceChip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid #cfdcd4;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #2c433a;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.wbChoiceChip:hover {
+  border-color: #7da08e;
+  background: #f4f9f6;
+}
+
+.wbChoiceChip.isActive {
+  border-color: #245f4c;
+  background: #e9f3ee;
+  color: #164436;
+  font-weight: 600;
+}
+
+.wbTextarea {
+  width: 100%;
+  min-height: 78px;
+  padding: 9px 11px;
+  border: 1px solid #ccd6cf;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1e332b;
+  font-size: 13.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.wbTextarea:focus {
+  outline: 2px solid rgba(36, 95, 76, 0.22);
+  border-color: #245f4c;
+}
+
+.wbFeedbackTimelineBlock {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e7eee9;
+}
+
+.wbEvalHistoryList {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wbEvalHistoryItem {
+  padding: 9px 11px;
+  border: 1px solid #e2eae5;
+  border-radius: 8px;
+  background: #fafcfa;
+  display: grid;
+  gap: 5px;
+}
+
+.wbDiaryContextBody {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wbBarFill--warn {
+  background: #b6772a;
+}
+
+.wbBarFill--danger {
+  background: #b94a3e;
+}
+
+.wbToast--ok {
+  border-color: #b7d7c8;
+  background: #edf7f2;
+  color: #1c5442;
+}
+
+/* Admin-03 Supervision Workbench Context & Separated Internal Notes */
+.wbPaneSubtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #5b6e66;
+}
+
+.wbPaneHint {
+  margin: -4px 0 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #5b6e66;
+}
+
+.wbActionRowLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.wbQueueRow .wbListRowTop {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.wbQueueRow .wbListRowTitle {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wbInlineContactRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.wbSupervisionContextCard {
+  padding: 12px 14px;
+  border: 1px solid #d7e2db;
+  border-radius: 10px;
+  background: #f8fbf9;
+  display: grid;
+  gap: 8px;
+}
+
+.wbContextExcerpt {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #263d34;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wbSupervisionActionStack,
+.wbFieldStack,
+.wbSupervisionArchiveSummary {
+  display: grid;
+  gap: 10px;
+}
+
+.wbSupervisionActionStack {
+  margin-top: 10px;
+  gap: 12px;
+}
+
+.wbSupervisionResolveBox {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid #dfe8e2;
+  padding-top: 12px;
+}
+
+.wbSupervisionResolveRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.wbSupervisionInternalBand {
+  padding: 14px;
+  border: 1px dashed #d7cbb8;
+  border-radius: 10px;
+  background: #fdfbf6;
+  display: grid;
+  gap: 10px;
+}
+
+/* Admin-04 Review Workbench Notice & Checkbox Extensions */
+.wbReviewNotice {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #53665e;
+}
+
+.wbInlineAlert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdf2f0;
+  border: 1px solid #e7c2bc;
+  color: #842e25;
+  font-size: 13px;
+}
+
+.wbCheckboxRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #364941;
+  cursor: pointer;
+}
+
+.wbCheckboxRow input[type="checkbox"] {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  accent-color: #245f4c;
+  flex-shrink: 0;
+}

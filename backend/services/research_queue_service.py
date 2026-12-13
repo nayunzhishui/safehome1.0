@@ -5,24 +5,39 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from database import get_connection, rows_to_dicts, write_audit_log
+from services.notification_service import delivery_retry_category
 from services.research_access_service import participant_scope_clause, sees_all_participants
 from services.research_work_item_service import (
     ITEM_COLUMNS,
     WORK_ITEM_STATUSES,
     WorkItemError,
     ensure_work_items,
+    reconcile_notification_dead_letters,
     reconcile_resolved_work_items,
     research_authorized_column as _research_authorized_column,
 )
 
 
+# Shared by live actions, queue reconciliation, and the operations counter.
+# Older review labels are still actionable; either withdrawal flag ends work.
+PENDING_FEEDBACK_REVIEW = "review_status = 'pending_review' AND status = 'active' AND participant_status != 'withdrawn'"
+
+
 QUEUE_CONFIG = {
-    "notification_failed": {"table": "notification_deliveries", "where": "status = 'failed'", "status_column": "status", "title": "订阅消息发送失败", "extra": "error_code, attempt_count, retry_category, next_attempt_at, max_attempts, dead_lettered_at"},
+    "notification_failed": {
+        "table": "notification_deliveries",
+        "where": "status = 'failed'",
+        # While a worker owns the attempt, no staff action or automatic closure is valid.
+        "unresolved_where": "status IN ('failed', 'sending')",
+        "status_column": "status",
+        "title": "订阅消息发送失败",
+        "extra": "error_code, attempt_count, retry_category, next_attempt_at, max_attempts, dead_lettered_at",
+    },
     "stage_feedback": {"table": "relationship_screening_reports", "where": "status IN ('pending_review', 'ready', 'confirmed', 'updated')", "status_column": "status", "title": "阶段性反馈待处理", "extra": "enrollment_id", "requires_research_authorization": True},
     "supervision": {"table": "supervision_requests", "where": "status = 'pending'", "status_column": "status", "title": "人工支持待处理", "extra": "source_type, source_id, risk_level", "roles": {"supervisor", "admin"}},
-    "risk_review": {"table": "risk_review_records", "where": "review_status IN ('pending', 'priority_review')", "status_column": "review_status", "title": "风险信号待复核", "extra": "source_type, source_id, risk_level"},
-    "feedback_review": {"table": "feedback_ledger", "where": "review_status = 'pending_review' AND status = 'active'", "status_column": "review_status", "title": "参与者不适反馈待复核", "extra": "source_type, source_id, evaluation", "requires_research_authorization": True},
-    "privacy_request": {"table": "privacy_requests", "where": "status IN ('pending', 'processing')", "status_column": "status", "title": "隐私申请待处理", "extra": "request_type, version", "roles": {"supervisor", "admin"}},
+    "risk_review": {"table": "risk_review_records", "where": "review_status IN ('pending', 'priority_review')", "status_column": "review_status", "title": "风险信号待复核", "extra": "source_type, source_id, risk_level, due_at"},
+    "feedback_review": {"table": "feedback_ledger", "where": PENDING_FEEDBACK_REVIEW, "status_column": "review_status", "title": "参与者不适反馈待复核", "extra": "source_type, source_id, evaluation", "requires_research_authorization": True},
+    "privacy_request": {"table": "privacy_requests", "where": "status IN ('pending', 'processing')", "status_column": "status", "title": "隐私申请待处理", "extra": "request_type", "roles": {"supervisor", "admin"}},
 }
 ACTIVE_WORK_ITEM_STATUSES = {"open", "claimed", "processing", "waiting", "dead_letter"}
 
@@ -56,7 +71,8 @@ def _sync_queue(conn, actor: dict, queue_name: str, config: dict) -> bool:
     ).fetchall()
     ensure_work_items(conn, queue_name, config["table"], rows_to_dicts(rows[:5000]))
     reconciled = reconcile_resolved_work_items(conn, queue_name, actor, config)
-    return len(rows) > 5000 or reconciled == 5000
+    exhausted = reconcile_notification_dead_letters(conn, actor) if queue_name == "notification_failed" else 0
+    return len(rows) > 5000 or reconciled == 5000 or exhausted == 5000
 
 
 def sync_all_work_item_sources(conn, actor: dict) -> dict[str, bool]:
@@ -129,7 +145,10 @@ def list_research_queue(actor: dict, *, queue_name: str, page: int, page_size: i
             item["work_item_id"] = row["id"]
             if not stub_only:
                 extra = source_by_id.get((row["source_id"], row["user_id"]), {})
-                item.update({key: value for key, value in extra.items() if key not in {"id", "user_id"}})
+                # Queue actions are versioned by the work item, not its source record.
+                item.update({key: value for key, value in extra.items() if key != "user_id" and key not in item})
+                if queue_name == "notification_failed" and extra:
+                    item["retry_category"] = delivery_retry_category(extra)
                 item.update({key: row[key] for key in (
                     "user_id", "source_type", "source_id", "priority", "assignee_id", "lease_expires_at",
                     "due_at", "resolution_code",

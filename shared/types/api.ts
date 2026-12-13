@@ -102,7 +102,16 @@ export interface UnifiedRiskAssessment extends RiskCheckResult {
   forbid_shame_recall_banner: boolean;
   safety_state: Record<string, unknown>;
 }
-export type SupervisionStatus = "pending" | "replied" | "closed";
+export type SupervisionStatus =
+  | "pending"
+  | "acknowledged"
+  | "in_review"
+  | "replied"
+  | "resolved"
+  | "transferred"
+  | "closed";
+export type SupervisionStatusGroup = "pending" | "claimed" | "replied" | "closed";
+export type SupervisionPriority = "urgent" | "high" | "normal";
 export type ProfileReviewStatus = "pending" | "in_progress" | "reviewed" | "escalated" | "closed";
 
 export interface ApiSuccess<T> {
@@ -1437,7 +1446,9 @@ export interface TherapeuticAssessmentStopRecoveryStatus {
 export type PrivacyReviewAction = "start_processing" | "reject" | "return_to_pending";
 
 export interface PrivacyReviewRequest extends PrivacyRequest {
+  anonymous_id?: string | null;
   handled_by?: ID | null;
+  handled_by_label?: string | null;
   handled_note?: string | null;
   handling_scope?: PrivacyHandlingScope[];
   reason?: string | null;
@@ -1446,6 +1457,28 @@ export interface PrivacyReviewRequest extends PrivacyRequest {
   handled_at?: ISODateTime | null;
   version: number;
   policy_version?: string | null;
+  approval_count?: number;
+  has_admin_approval?: boolean;
+  has_dry_run?: boolean;
+}
+
+export interface PrivacyReviewListCounts {
+  pending: number;
+  processing: number;
+  completed: number;
+  rejected: number;
+  cancelled: number;
+  total: number;
+  [key: string]: number;
+}
+
+export interface PrivacyReviewListResponse extends ListResponse<PrivacyReviewRequest> {
+  counts?: PrivacyReviewListCounts;
+  awaiting_dual_approval_count?: number;
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
+  boundary_notice: string;
 }
 
 export interface PrivacyScopeTableCount { table: string; count: number }
@@ -1479,10 +1512,56 @@ export interface PrivacyExecutionRecord {
 export interface PrivacyApprovalRecord {
   actor_id: ID;
   actor_role: UserRole;
+  actor_label?: string | null;
   scope_hash: string;
   policy_version: string;
   decision: string;
   created_at: ISODateTime;
+}
+
+export interface PrivacyExecutionGate {
+  execution_enabled: boolean;
+  policy_approved: boolean;
+  policy_approval_status?: string | null;
+  production_execution_enabled: boolean;
+  is_production: boolean;
+  requires_dual_approval: boolean;
+  requires_admin_approval: boolean;
+  is_handler_or_admin: boolean;
+  current_actor_approved: boolean;
+  approval_count: number;
+  has_admin_approval: boolean;
+  has_dry_run: boolean;
+  current_scope_hash?: string | null;
+  can_approve: boolean;
+  can_dry_run: boolean;
+  can_execute: boolean;
+  blocking_reasons: string[];
+}
+
+export interface PrivacyDeletionVerificationCheck {
+  table: string;
+  expected_count: number;
+  deleted_count: number;
+  post_count: number;
+  passed: boolean;
+}
+
+export interface PrivacyDeletionVerification {
+  id: ID;
+  request_id: ID;
+  execution_id: ID;
+  scope_hash: string;
+  status: string;
+  verified_at: ISODateTime;
+  verification: {
+    status: string;
+    checks: PrivacyDeletionVerificationCheck[];
+    all_queries_zero_or_anonymized: boolean;
+    new_export_blocked: boolean;
+    offline_and_ai_participant_text_allowed: boolean;
+    backup_erasure_status: string;
+  };
 }
 
 export interface PrivacyExecutionResult {
@@ -1495,7 +1574,7 @@ export interface PrivacyRequestAction {
   id: ID;
   actor_id: ID;
   actor_role: UserRole;
-  action: "participant_cancel" | PrivacyReviewAction | string;
+  action: "participant_cancel" | "participant_appeal" | PrivacyReviewAction | string;
   from_status: PrivacyRequestStatus;
   to_status: PrivacyRequestStatus;
   scope: PrivacyHandlingScope[];
@@ -1509,6 +1588,8 @@ export interface PrivacyReviewDetail {
   approvals: PrivacyApprovalRecord[];
   executions: PrivacyExecutionRecord[];
   allowed_scopes: PrivacyHandlingScope[];
+  execution_gate?: PrivacyExecutionGate;
+  can_view_verification?: boolean;
   already_processed?: boolean;
   boundary_notice: string;
 }
@@ -1731,12 +1812,29 @@ export interface ConsentAnnotationInput {
   supersedes_id?: ID;
 }
 
-export type RiskReviewStatus = "pending" | "reviewed" | "follow_up_needed" | "transferred" | "closed";
+export type RiskReviewStatus =
+  | "pending"
+  | "priority_review"
+  | "reviewed"
+  | "follow_up_needed"
+  | "transferred"
+  | "closed";
+
+export type RiskReviewStatusGroup = "pending" | "follow_up" | "processed";
+
+export interface RiskReviewCounts {
+  total: number;
+  pending: number;
+  reviewed: number;
+  high_risk: number;
+  [key: string]: number;
+}
 
 export interface RiskReviewRecord {
   id: ID;
   user_id: ID;
-  source_type: "feedback" | "student_profile" | string;
+  anonymous_id?: string | null;
+  source_type: "diary" | "feedback" | "supervision" | "student_profile" | "assessment" | "goal" | "checkin" | string;
   source_id: ID;
   risk_level: RiskLevel;
   matched_categories_json: string;
@@ -1744,12 +1842,58 @@ export interface RiskReviewRecord {
   reviewer_id?: string | null;
   review_note?: string | null;
   reviewed_at?: ISODateTime | null;
+  action_taken?: string | null;
+  closed_reason?: string | null;
+  escalated_at?: ISODateTime | null;
+  review_version?: number;
   priority?: string | null;
   due_at?: ISODateTime | null;
+  is_overdue?: boolean;
   safety_route?: string | null;
   source_excerpt?: string | null;
+  idempotency_replayed?: boolean;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+}
+
+export interface RiskReviewListResponse extends ListResponse<RiskReviewRecord> {
+  counts?: RiskReviewCounts;
+  initial_pending_count?: number;
+  follow_up_count?: number;
+  overdue_count?: number;
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
+}
+
+export interface RiskReviewSourceContext {
+  source_type: string;
+  source_id: ID;
+  available: boolean;
+  excerpt?: string | null;
+  can_open_link: boolean;
+  href?: string | null;
+  notice?: string | null;
+}
+
+export interface RiskReviewTimelineItem {
+  id: ID;
+  action: string;
+  actor_role?: string | null;
+  actor_label?: string | null;
+  review_status?: string | null;
+  action_taken?: string | null;
+  closed_reason?: string | null;
+  review_version?: number | null;
+  created_at: ISODateTime;
+}
+
+export interface RiskReviewDetailResponse {
+  record: RiskReviewRecord;
+  source_context: RiskReviewSourceContext;
+  can_open_link: boolean;
+  can_review: boolean;
+  timeline: RiskReviewTimelineItem[];
 }
 
 export interface RiskReviewInput {
@@ -1759,6 +1903,8 @@ export interface RiskReviewInput {
   note?: string;
   action_taken?: string;
   closed_reason?: string;
+  expected_version?: number;
+  idempotency_key?: string;
 }
 
 export interface IdempotentWriteReceipt {
@@ -2178,11 +2324,137 @@ export interface RecommendationSnapshot {
 
 export interface FeedbackLedgerSummary {
   user_id: ID;
+  anonymous_id?: string;
+  total_active_count?: number;
   evaluation_counts: Record<FeedbackEvaluation, number>;
   source_counts: Record<string, number>;
   pending_review_count: number;
   legacy_sources: Record<string, Array<{ evaluation: string; count: number }>>;
   boundary_notice: string;
+}
+
+export type FeedbackReviewAction = "mark_reviewed" | "escalate_supervision";
+
+export interface FeedbackStaffCounts {
+  total: number;
+  high_risk: number;
+  medium_risk: number;
+  low_risk: number;
+  uncomfortable_count: number;
+  fit_count: number;
+  evaluated_count: number;
+}
+
+export interface FeedbackStaffListItem {
+  id: ID;
+  anonymous_id: string;
+  participant_nickname: string;
+  diary_id: string;
+  diary_scene: string;
+  tags: string[];
+  trigger_summary: string;
+  pattern_summary: string;
+  supportive_feedback: string;
+  alternative_response: string;
+  recommended_card_ids: string[];
+  risk_level: string;
+  created_at: ISODateTime;
+  evaluation?: FeedbackEvaluation | null;
+  evaluation_entry_id?: ID | null;
+  evaluation_reason_code?: string | null;
+  evaluation_review_status?: string | null;
+  evaluation_created_at?: ISODateTime | null;
+  diary_excerpt?: string;
+}
+
+export interface FeedbackStaffListResponse {
+  items: FeedbackStaffListItem[];
+  total: number;
+  counts?: FeedbackStaffCounts;
+  pending_review_count?: number;
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
+  available_scenes?: string[];
+}
+
+export interface FeedbackEvaluationHistoryItem extends FeedbackLedgerEntry {
+  reason_redacted?: boolean;
+}
+
+export interface FeedbackReviewNoteItem {
+  id: ID;
+  actor_id: ID;
+  actor_role: string;
+  note_type: string;
+  content: string;
+  created_at: ISODateTime;
+}
+
+export interface FeedbackReviewActionLogItem {
+  id: ID;
+  actor_id: ID;
+  actor_role: string;
+  action: string;
+  from_status: string;
+  to_status: string;
+  metadata?: Record<string, unknown>;
+  created_at: ISODateTime;
+}
+
+export interface FeedbackReviewRecord {
+  work_item_id: ID;
+  status: string;
+  priority?: string;
+  version: number;
+  assignee_id?: ID | null;
+  assignee_label?: string | null;
+  resolution_code?: string | null;
+  closed_at?: ISODateTime | null;
+  last_action_at?: ISODateTime | null;
+  notes: FeedbackReviewNoteItem[];
+  actions: FeedbackReviewActionLogItem[];
+}
+
+export interface FeedbackDetailDiaryContext {
+  id: ID;
+  scene: string;
+  event_description: string;
+  parent_emotion: string;
+  parent_emotion_intensity?: number | null;
+  child_emotion?: string | null;
+  child_emotion_intensity?: number | null;
+  automatic_thought?: string | null;
+  body_sensation?: string | null;
+  behavior?: string | null;
+  event_time?: ISODateTime | null;
+  created_at: ISODateTime;
+}
+
+export interface FeedbackDetailResponse {
+  feedback: FeedbackStaffListItem;
+  diary: FeedbackDetailDiaryContext | null;
+  active_evaluation: FeedbackEvaluationHistoryItem | null;
+  evaluation_history: FeedbackEvaluationHistoryItem[];
+  review_record: FeedbackReviewRecord | null;
+  operations_write_enabled: boolean;
+  can_review: boolean;
+  boundary_notice: string;
+}
+
+export interface FeedbackLedgerReviewInput {
+  review_action: FeedbackReviewAction;
+  note: string;
+  assignee_id?: ID;
+  idempotency_key: string;
+}
+
+export interface FeedbackLedgerReviewResponse {
+  entry_id: ID;
+  review_action: FeedbackReviewAction;
+  review_status: string;
+  work_item: Record<string, unknown>;
+  already_processed: boolean;
 }
 
 export interface GrowthOverviewSections {
@@ -3150,17 +3422,172 @@ export interface StudentProfileRecord {
   latest_review?: ProfileReview | null;
 }
 
+export type ProfileReviewStatusGroup = "pending" | "processed";
+
+export interface ProfileResultsCounts {
+  total: number;
+  high_risk: number;
+  low_confidence: number;
+  needs_review: number;
+  [key: string]: number;
+}
+
+export interface ProfileRiskCounts {
+  low: number;
+  medium: number;
+  high: number;
+}
+
+export interface ProfileResultsQuery {
+  user_id?: string;
+  round?: number;
+  risk_level?: RiskLevel | "";
+  low_confidence?: boolean;
+  review_only?: boolean;
+  status_group?: ProfileReviewStatusGroup | "";
+  review_status?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+  view?: "summary" | "full";
+}
+
+export interface ProfileResultsListResponse extends ListResponse<StudentProfileRecord> {
+  counts?: ProfileResultsCounts;
+  risk_counts?: ProfileRiskCounts;
+  high_risk_or_low_confidence_count?: number;
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
+}
+
+export interface ProfileSummaryReview {
+  id: ID;
+  review_status: ProfileReviewStatus;
+  review_decision?: string | null;
+  visible_to_student: 0 | 1;
+  created_at: ISODateTime;
+  reviewer_label?: string | null;
+}
+
+export interface ProfileListItem {
+  id: ID;
+  anonymous_id: string;
+  round: number;
+  profile_code: string;
+  profile_name: string;
+  confidence?: number | null;
+  risk_level: RiskLevel;
+  requires_review: 0 | 1;
+  data_quality?: string | null;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+  latest_review?: ProfileSummaryReview | null;
+}
+
+export interface ProfileSummaryListResponse extends ListResponse<ProfileListItem> {
+  counts?: ProfileResultsCounts;
+  risk_counts?: ProfileRiskCounts;
+  high_risk_or_low_confidence_count?: number;
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
+}
+
+export interface ProfileWorkbenchReportSummary {
+  summary?: string | null;
+  mechanism?: string | null;
+  escalation?: string | null;
+}
+
+export interface ProfileWorkbenchDetail {
+  id: ID;
+  anonymous_id: string;
+  round: number;
+  profile_code: string;
+  profile_name: string;
+  confidence?: number | null;
+  risk_level: RiskLevel;
+  requires_review: 0 | 1;
+  dimensions: ProfileDimension[];
+  recommended_task_ids: string[];
+  boundary_notice?: string | null;
+  rules_version?: string | null;
+  model_version?: string | null;
+  model_type?: string | null;
+  data_quality?: string | null;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+  report_summary?: ProfileWorkbenchReportSummary | null;
+  latest_review?: ProfileSummaryReview | null;
+}
+
+export interface ProfileFollowupKeyword {
+  word: string;
+  count: number;
+}
+
+export interface ProfileFollowupSummary {
+  id: ID;
+  profile_id: ID;
+  round_no: number;
+  state_score?: number | null;
+  fit_label: string;
+  task_done_label: string;
+  keywords: Array<ProfileFollowupKeyword | string>;
+  has_text: boolean;
+  text_length: number;
+  risk_level?: RiskLevel | null;
+  requires_review: boolean;
+  created_at: ISODateTime;
+}
+
+export interface ProfileFollowupSummaryListResponse {
+  items: ProfileFollowupSummary[];
+  boundary_notice?: string;
+}
+
+export interface ProfileSandplaySummary {
+  id: ID;
+  profile_id: ID;
+  task_title: string;
+  symbol_count: number;
+  stress_count: number;
+  resource_count: number;
+  category_counts: Record<string, number>;
+  spatial_spread?: number | null;
+  observation?: string | null;
+  has_reflection: boolean;
+  reflection_length: number;
+  risk_level?: RiskLevel | null;
+  requires_review: boolean;
+  created_at: ISODateTime;
+}
+
+export interface ProfileSandplaySummaryListResponse {
+  items: ProfileSandplaySummary[];
+  boundary_notice?: string;
+}
+
 export interface ProfileReview {
   id: ID;
   profile_id: ID;
   reviewer_id?: ID | null;
+  reviewer_label?: string | null;
   review_status: ProfileReviewStatus;
   review_decision?: string | null;
   note?: string | null;
   action_summary?: string | null;
   visible_to_student: 0 | 1;
+  idempotency_replayed?: boolean;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+}
+
+export interface ProfileReviewsPageResponse extends ListResponse<ProfileReview> {
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
 }
 
 export interface ProfileReviewInput {
@@ -3170,6 +3597,8 @@ export interface ProfileReviewInput {
   note?: string;
   action_summary?: string;
   visible_to_student?: boolean;
+  expected_latest_review_id?: string;
+  idempotency_key?: string;
 }
 
 export interface ModelInfoProfile {
@@ -3397,6 +3826,94 @@ export interface SupervisionInput {
   source_id?: ID;
   source_title?: string;
   client_submission_id?: string;
+}
+
+export interface SupervisionStaffCounts {
+  total: number;
+  pending: number;
+  claimed: number;
+  replied: number;
+  closed: number;
+  high_priority: number;
+}
+
+export interface SupervisionStaffItem extends SupervisionRequest {
+  participant_nickname?: string | null;
+  anonymous_id?: string | null;
+  contact_masked?: string | null;
+  has_contact?: boolean;
+  priority?: SupervisionPriority | string | null;
+  due_at?: ISODateTime | null;
+  is_overdue?: boolean;
+  acknowledged_at?: ISODateTime | null;
+  resolved_at?: ISODateTime | null;
+  resolution_code?: string | null;
+  source_type?: string | null;
+  source_id?: ID | null;
+  source_title?: string | null;
+  sla_notice?: string | null;
+}
+
+export interface SupervisionStaffListResponse {
+  items: SupervisionStaffItem[];
+  total: number;
+  counts: SupervisionStaffCounts;
+  overdue_count: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+}
+
+export interface SupervisionEventItem {
+  id: ID;
+  action: string;
+  actor_role: string;
+  actor_label: string;
+  from_status?: string | null;
+  to_status: string;
+  resolution_code?: string | null;
+  created_at: ISODateTime;
+}
+
+export interface SupervisionSourceContext {
+  source_type: "diary" | "assessment";
+  source_id: ID;
+  title?: string | null;
+  scene?: string | null;
+  worksheet_id?: string | null;
+  worksheet_title?: string | null;
+  risk_level?: RiskLevel | string | null;
+  excerpt?: string | null;
+  result_summary?: string | null;
+  summary?: string | null;
+  created_at?: ISODateTime | null;
+  can_open_link?: boolean;
+}
+
+export interface SupervisionInternalNoteItem {
+  id: ID;
+  actor_role: string;
+  actor_label: string;
+  note_type: string;
+  content: string;
+  created_at: ISODateTime;
+}
+
+export interface SupervisionDetailResponse {
+  request: SupervisionStaffItem;
+  events: SupervisionEventItem[];
+  source_context: SupervisionSourceContext | null;
+  source_context_available: boolean;
+  source_context_notice?: string | null;
+  notes: SupervisionInternalNoteItem[];
+  can_reveal_contact: boolean;
+  can_act: boolean;
+  operations_write_enabled: boolean;
+}
+
+export interface SupervisionAddNoteResponse {
+  note: SupervisionInternalNoteItem;
+  already_processed: boolean;
 }
 
 export interface ListResponse<T> {
@@ -5058,4 +5575,407 @@ export interface ComputationContractPublicStatus {
   legacy_readable: true;
   writes_enabled: false;
   boundary_notice: string;
+}
+
+export interface DiaryWorkbenchCounts {
+  total: number;
+  high_intensity: number;
+  with_child_emotion: number;
+}
+
+export interface DiaryWorkbenchSummary {
+  active_participants: number;
+  avg_intensity: number | null;
+  high_risk_count: number;
+  medium_risk_count: number;
+  open_review_count: number;
+  with_feedback_count: number;
+}
+
+export interface DiaryWorkbenchItem {
+  id: ID;
+  anonymous_id: string;
+  goal_id?: ID | null;
+  event_time?: string | null;
+  scene: string;
+  parent_emotion: string;
+  parent_emotion_intensity: number;
+  child_emotion?: string | null;
+  child_emotion_intensity?: number | null;
+  event_excerpt: string;
+  identifiers_masked: number;
+  risk_level: RiskLevel;
+  requires_review: boolean;
+  open_review: boolean;
+  review_id?: ID | null;
+  review_status?: string | null;
+  safety_route?: string | null;
+  has_feedback: boolean;
+  latest_feedback_id?: ID | null;
+  latest_feedback_risk_level?: RiskLevel | null;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+}
+
+export interface DiaryWorkbenchListResponse {
+  items: DiaryWorkbenchItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+  counts: DiaryWorkbenchCounts;
+  available_scenes: string[];
+  workbench_summary: DiaryWorkbenchSummary;
+  keyword_truncated: boolean;
+  keyword_scan_limit: number;
+}
+
+export interface DiaryWorkbenchListQuery {
+  limit?: number;
+  offset?: number;
+  scene?: string;
+  emotion?: string;
+  min_intensity?: number;
+  high_intensity?: boolean;
+  risk_level?: RiskLevel | "";
+  has_feedback?: "1" | "0" | "";
+  goal_id?: string;
+  user_id?: string;
+  anonymous_id?: string;
+  id?: string;
+  date?: string;
+  date_from?: string;
+  date_to?: string;
+  q?: string;
+}
+
+export interface DiaryDetailRecommendedCard {
+  id: ID;
+  type: string;
+  title: string;
+  duration_minutes?: number | null;
+}
+
+export interface DiaryDetailRiskSummary {
+  risk_level: RiskLevel;
+  requires_review: boolean;
+  open_review: boolean;
+  review_id?: ID | null;
+  review_status?: string | null;
+  safety_route?: string | null;
+  priority?: string | null;
+  due_at?: ISODateTime | null;
+  matched_categories: string[];
+  can_open_review: boolean;
+}
+
+export interface DiaryDetailFeedbackSummary {
+  id: ID;
+  risk_level: RiskLevel;
+  tags: string[];
+  trigger_summary: string;
+  pattern_summary: string;
+  supportive_feedback: string;
+  alternative_response: string;
+  recommended_card_ids: ID[];
+  recommended_cards: DiaryDetailRecommendedCard[];
+  evaluation?: FeedbackEvaluation | null;
+  evaluation_reason_code?: string | null;
+  evaluation_review_status?: string | null;
+  created_at: ISODateTime;
+}
+
+export interface DiaryDetailGoalSummary {
+  id: ID;
+  scene: string;
+  status: string;
+  smart_goal_excerpt: string;
+  start_date?: ISODate | null;
+}
+
+export interface DiaryWorkbenchDetailRecord {
+  id: ID;
+  anonymous_id: string;
+  goal_id?: ID | null;
+  event_time?: string | null;
+  scene: string;
+  event_description: string;
+  parent_emotion: string;
+  parent_emotion_intensity: number;
+  child_emotion?: string | null;
+  child_emotion_intensity?: number | null;
+  automatic_thought?: string | null;
+  body_sensation?: string | null;
+  behavior?: string | null;
+  raw_text?: string | null;
+  identifiers_masked: number;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+}
+
+export interface DiaryWorkbenchDetailResponse {
+  diary: DiaryWorkbenchDetailRecord;
+  risk_summary: DiaryDetailRiskSummary;
+  latest_feedback: DiaryDetailFeedbackSummary | null;
+  feedback_count: number;
+  linked_goal: DiaryDetailGoalSummary | null;
+  can_generate_feedback: boolean;
+  generate_feedback_blocked_reason?: string | null;
+}
+
+export interface GoalWorkbenchCounts {
+  total: number;
+  active: number;
+  completed: number;
+  paused: number;
+}
+
+export interface GoalWorkbenchSummary {
+  active_participants: number;
+  high_risk_count: number;
+  medium_risk_count: number;
+  open_review_count: number;
+  with_checkins_count: number;
+  completion_rate: number;
+}
+
+export interface GoalWorkbenchItem {
+  id: ID;
+  anonymous_id: string;
+  scene: string;
+  status: string;
+  smart_goal_excerpt: string;
+  motivation_excerpt: string;
+  start_date?: ISODate | null;
+  identifiers_masked: number;
+  risk_level: RiskLevel;
+  requires_review: boolean;
+  open_review: boolean;
+  review_id?: ID | null;
+  review_status?: string | null;
+  safety_route?: string | null;
+  checkin_total: number;
+  checkin_completed: number;
+  diary_count: number;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+}
+
+export interface GoalWorkbenchListResponse {
+  items: GoalWorkbenchItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+  counts: GoalWorkbenchCounts;
+  available_scenes: string[];
+  workbench_summary: GoalWorkbenchSummary;
+}
+
+export interface GoalWorkbenchListQuery {
+  limit?: number;
+  offset?: number;
+  status?: "active" | "done" | "completed" | "paused" | "";
+  scene?: string;
+  risk_level?: RiskLevel | "";
+  user_id?: string;
+  anonymous_id?: string;
+  id?: string;
+  q?: string;
+}
+
+export interface GoalDetailRiskSummary {
+  risk_level: RiskLevel;
+  requires_review: boolean;
+  open_review: boolean;
+  review_id?: ID | null;
+  review_status?: string | null;
+  safety_route?: string | null;
+  priority?: string | null;
+  due_at?: ISODateTime | null;
+  matched_categories: string[];
+  can_open_review: boolean;
+}
+
+export interface GoalDetailCheckinProgress {
+  total: number;
+  completed: number;
+  skipped: number;
+  worsened_count: number;
+  completion_rate: number;
+  avg_delta: number | null;
+}
+
+export interface GoalDetailRecentCheckin {
+  id: ID;
+  card_id: ID;
+  completed: number | boolean;
+  emotion_before?: number | null;
+  emotion_after?: number | null;
+  intensity_delta?: number | null;
+  reflection_excerpt: string;
+  created_at: ISODateTime;
+}
+
+export interface GoalWorkbenchDetailRecord {
+  id: ID;
+  anonymous_id: string;
+  scene: string;
+  status: string;
+  smart_goal: string;
+  motivation?: string | null;
+  start_date?: ISODate | null;
+  identifiers_masked: number;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+}
+
+export interface GoalWorkbenchDetailResponse {
+  goal: GoalWorkbenchDetailRecord;
+  risk_summary: GoalDetailRiskSummary;
+  checkin_progress: GoalDetailCheckinProgress;
+  recent_diaries_count: number;
+  recent_checkins: GoalDetailRecentCheckin[];
+}
+
+export interface CheckinWorkbenchCounts {
+  total: number;
+  completed: number;
+  skipped: number;
+  avg_delta: number | null;
+  worsened_count: number;
+  completion_rate: number;
+}
+
+export interface CheckinWorkbenchSummary {
+  active_participants: number;
+  high_risk_count: number;
+  medium_risk_count: number;
+  open_review_count: number;
+  with_diary_count: number;
+  cooling_count: number;
+  worsened_count: number;
+  completion_rate: number;
+  avg_delta: number | null;
+}
+
+export interface CheckinCardOption {
+  card_id: ID;
+  card_title: string;
+  count: number;
+}
+
+export interface CheckinWorkbenchItem {
+  id: ID;
+  anonymous_id: string;
+  card_id: ID;
+  card_title: string;
+  card_duration_minutes?: number | null;
+  card_safety_level?: string | null;
+  diary_id?: ID | null;
+  goal_id?: ID | null;
+  completed: number | boolean;
+  emotion_before?: number | null;
+  emotion_after?: number | null;
+  pre_intensity?: number | null;
+  post_intensity?: number | null;
+  intensity_delta?: number | null;
+  helpfulness_rating?: string | null;
+  reflection_excerpt: string;
+  skip_reason_excerpt: string;
+  identifiers_masked: number;
+  risk_level: RiskLevel;
+  requires_review: boolean;
+  open_review: boolean;
+  review_id?: ID | null;
+  review_status?: string | null;
+  safety_route?: string | null;
+  created_at: ISODateTime;
+}
+
+export interface CheckinWorkbenchListResponse {
+  items: CheckinWorkbenchItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  offset: number;
+  has_more: boolean;
+  counts: CheckinWorkbenchCounts;
+  available_cards: CheckinCardOption[];
+  workbench_summary: CheckinWorkbenchSummary;
+}
+
+export interface CheckinWorkbenchListQuery {
+  limit?: number;
+  offset?: number;
+  completed?: "" | "1" | "0";
+  worsened?: boolean;
+  card_id?: string;
+  risk_level?: RiskLevel | "";
+  goal_id?: string;
+  diary_id?: string;
+  user_id?: string;
+  anonymous_id?: string;
+  id?: string;
+  q?: string;
+}
+
+export interface CheckinDetailRiskSummary {
+  risk_level: RiskLevel;
+  requires_review: boolean;
+  open_review: boolean;
+  review_id?: ID | null;
+  review_status?: string | null;
+  safety_route?: string | null;
+  priority?: string | null;
+  due_at?: ISODateTime | null;
+  matched_categories: string[];
+  can_open_review: boolean;
+}
+
+export interface CheckinDetailLinkedDiary {
+  id: ID;
+  scene: string;
+  parent_emotion: string;
+  parent_emotion_intensity?: number | null;
+  event_excerpt: string;
+  goal_id?: ID | null;
+  created_at: ISODateTime;
+}
+
+export interface CheckinDetailLinkedGoal {
+  id: ID;
+  scene: string;
+  status: string;
+  smart_goal_excerpt: string;
+  created_at: ISODateTime;
+}
+
+export interface CheckinWorkbenchDetailRecord {
+  id: ID;
+  anonymous_id: string;
+  card_id: ID;
+  card_title: string;
+  card_duration_minutes?: number | null;
+  card_safety_level?: string | null;
+  diary_id?: ID | null;
+  goal_id?: ID | null;
+  completed: number | boolean;
+  emotion_before?: number | null;
+  emotion_after?: number | null;
+  pre_intensity?: number | null;
+  post_intensity?: number | null;
+  intensity_delta?: number | null;
+  reflection?: string | null;
+  skip_reason?: string | null;
+  helpfulness_rating?: string | null;
+  identifiers_masked: number;
+  created_at: ISODateTime;
+}
+
+export interface CheckinWorkbenchDetailResponse {
+  checkin: CheckinWorkbenchDetailRecord;
+  risk_summary: CheckinDetailRiskSummary;
+  linked_diary: CheckinDetailLinkedDiary | null;
+  linked_goal: CheckinDetailLinkedGoal | null;
 }

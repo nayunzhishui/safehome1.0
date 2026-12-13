@@ -103,7 +103,12 @@ def test_profile_review_creates_review_and_audit_without_overwriting_profile(tmp
     assert detail_response.status_code == 200
     detail = detail_response.get_json()["data"]
     assert detail["id"] == profile_id
-    assert detail["latest_review"]["review_decision"] == "维持支持性反馈，建议继续观察"
+    assert detail["latest_review"] is None
+    assert detail["profile_code"] == created["profile_code"]
+    assert detail["profile_name"] == created["profile_name"]
+    staff_response = client.get(f"/api/profile-results/{profile_id}", headers=ADMIN_HEADERS)
+    assert staff_response.status_code == 200
+    assert staff_response.get_json()["data"]["latest_review"] == review
 
     from database import get_connection
 

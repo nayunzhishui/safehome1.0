@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from database import json_dumps, new_id, now_iso, row_to_dict, write_audit_log
-from services.research_access_service import has_participant_scope, participant_scope_clause, sees_all_participants
+from database import json_dumps, json_loads, list_database_columns, new_id, now_iso, row_to_dict, write_audit_log
+from services.idempotency_service import IdempotencyValidationError, canonical_request_hash
+from services.research_access_service import (
+    has_participant_scope, has_staff_record_access, participant_scope_clause, sees_all_participants,
+    no_current_research_refusal, staff_record_scope_clause,
+)
 
 
 LEASE_MINUTES = 15
@@ -20,19 +24,10 @@ ITEM_COLUMNS = (
 
 
 def research_authorized_column(column: str) -> str:
-    """Require a correlated outer-column reference, never a bare user_id."""
-    if "." not in column:
-        raise ValueError("Research authorization requires an outer table alias")
-    return f"""NOT EXISTS (
-        SELECT 1 FROM consent_records consent_latest
-        WHERE consent_latest.user_id = {column}
-          AND consent_latest.consent_type IN ('anonymous_research', 'research_authorization')
-          AND consent_latest.created_at = (
-              SELECT MAX(consent_inner.created_at) FROM consent_records consent_inner
-              WHERE consent_inner.user_id = consent_latest.user_id
-                AND consent_inner.consent_type = consent_latest.consent_type
-          ) AND consent_latest.agreed = 0
-    )"""
+    """Exclude deleted users and explicit withdrawals, preserving historical opt-out scope."""
+    return f"""({no_current_research_refusal(column)} AND NOT EXISTS (
+        SELECT 1 FROM users removed WHERE removed.id = {column} AND removed.status = 'deleted'
+    ))"""
 
 
 def work_item_scope(actor: dict) -> tuple[str, list[str]]:
@@ -94,8 +89,10 @@ def ensure_work_items(conn, queue_type: str, source_type: str, sources: list[dic
 
 def ensure_work_item(conn, queue_type: str, source_type: str, source: dict) -> dict:
     ensure_work_items(conn, queue_type, source_type, [source])
+    # Read the current upserted version even when the MySQL snapshot predates it.
+    lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
     return row_to_dict(conn.execute(
-        f"SELECT {ITEM_COLUMNS} FROM research_work_items WHERE queue_type = ? AND source_type = ? AND source_id = ?",
+        f"SELECT {ITEM_COLUMNS} FROM research_work_items WHERE queue_type = ? AND source_type = ? AND source_id = ?{lock}",
         (queue_type, source_type, source["id"]),
     ).fetchone()) or {}
 
@@ -111,6 +108,8 @@ def _load_accessible(conn, work_item_id: str, actor: dict) -> dict:
         raise WorkItemError("not_found", "没有找到该工作项。", 404)
     if item["queue_type"] in PRIVILEGED_QUEUES and role not in {"supervisor", "admin"}:
         raise WorkItemError("forbidden", "该工作项仅限督导或管理员访问。", 403)
+    if item["queue_type"] == "feedback_review" and not has_staff_record_access(conn, actor, item["user_id"]):
+        raise WorkItemError("forbidden", "当前人员无权处理此反馈。", 403)
     if role != "admin" and not has_participant_scope(conn, actor, item["user_id"]):
         raise WorkItemError("forbidden", "该工作项不在你的参与者范围内。", 403)
     if item["queue_type"] in RESEARCH_QUEUES and not conn.execute(
@@ -119,6 +118,29 @@ def _load_accessible(conn, work_item_id: str, actor: dict) -> dict:
     ).fetchone():
         raise WorkItemError("forbidden", "该参与者的研究授权已撤回。", 403)
     return item
+
+
+def _require_active_source(conn, item: dict):
+    """Use the queue's live eligibility rule even before its next reconciliation."""
+    from services.research_queue_service import QUEUE_CONFIG
+
+    config = QUEUE_CONFIG.get(item["queue_type"])
+    if not config or config["table"] != item["source_type"]:
+        raise WorkItemError("invalid_work_item_transition", "来源记录类型不匹配，请刷新工作台。", 409)
+    fields = "id"
+    if item["queue_type"] == "notification_failed":
+        fields += ", retry_category, error_code, attempt_count, max_attempts, dead_lettered_at"
+    # Same lock order as a human feedback review: source before work item.
+    lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
+    source = conn.execute(
+        f"SELECT {fields} FROM {config['table']} WHERE id = ? AND user_id = ? AND ({config['where']}){lock}",
+        (item["source_id"], item["user_id"]),
+    ).fetchone()
+    if source is None:
+        raise WorkItemError(
+            "invalid_work_item_transition", "来源记录已结束或不再需要处理，请刷新工作台。", 409
+        )
+    return source
 
 
 def perform_work_item_action(
@@ -134,43 +156,54 @@ def perform_work_item_action(
     payload = payload or {}
     if not idempotency_key or len(idempotency_key) > 120:
         raise WorkItemError("validation_error", "请提供不超过120字符的幂等键。", 400)
+    # Match the workbench's retry identity without copying notes or message bodies
+    # into the action history. Old actions remain readable without backfilling.
+    fields = ("note", "assignee_id", "resolution_code", "title", "body")
+    if any(payload.get(key) is not None and not isinstance(payload[key], str) for key in fields):
+        raise WorkItemError("validation_error", "处置说明、消息和操作标识必须为文本。", 400)
+    normalized = {key: (payload.get(key) or "").strip() for key in fields}
+    try:
+        digest = canonical_request_hash(
+            actor_id=actor["id"], endpoint="research_work_item_action", version="v1",
+            payload={"id": work_item_id, "version": expected_version, "action": action, **normalized},
+        )
+    except (IdempotencyValidationError, UnicodeError) as exc:
+        raise WorkItemError("validation_error", "工作项内容过长或编码无效。", 400) from exc
+
     # Serialize concurrent requests by actor before reading replay state.
     if getattr(conn, "provider", None) == "mysql":
         conn.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", (actor["id"],)).fetchone()
     elif not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     previous = conn.execute(
-        "SELECT work_item_id, action FROM research_work_item_actions WHERE actor_id = ? AND idempotency_key = ?",
+        "SELECT work_item_id, action, metadata_json FROM research_work_item_actions "
+        "WHERE actor_id = ? AND idempotency_key = ?",
         (actor["id"], idempotency_key),
     ).fetchone()
     if previous:
         if previous["work_item_id"] != work_item_id or previous["action"] != action:
             raise WorkItemError("idempotency_conflict", "该幂等键已用于其他工作项或操作。", 409)
         replay = _load_accessible(conn, work_item_id, actor)
-        return {"work_item": replay, "already_processed": True}
+        try:
+            receipt = json_loads(previous["metadata_json"], {})
+        except (ValueError, TypeError) as exc:
+            raise WorkItemError("work_item_conflict", "历史操作回执不可用，请刷新核对。", 409) from exc
+        if not isinstance(receipt, dict) or receipt.get("request_hash", digest) != digest:
+            raise WorkItemError("idempotency_conflict", "该幂等键已用于不同版本或内容的操作。", 409)
+        result = {"work_item": replay, "already_processed": True}
+        if action == "send_participant_message" and receipt.get("message_id"):
+            result["message_id"] = receipt["message_id"]
+        return result
 
     item = _load_accessible(conn, work_item_id, actor)
     if int(item.get("version") or 0) != expected_version:
         raise WorkItemError("work_item_conflict", "工作项已被其他处理人更新，请刷新后重试。", 409)
-    if item["queue_type"] == "supervision" and action in {
-        "claim",
-        "renew",
-        "transfer",
-        "start_processing",
-        "wait",
-        "send_participant_message",
-        "reopen",
-    }:
-        src = conn.execute(
-            "SELECT status FROM supervision_requests WHERE id = ? AND user_id = ?",
-            (item["source_id"], item["user_id"]),
-        ).fetchone()
-        if src is None or str(src["status"]) == "closed":
-            raise WorkItemError(
-                "invalid_work_item_transition",
-                "该人工支持留言已撤回或关闭，不能继续作为待处理工单操作。",
-                409,
-            )
+    # History may be annotated or closed after the original record is gone;
+    # active operations, including messages and retries, need a live source.
+    if action not in {"close", "add_note"}:
+        if action != "reopen" and item["status"] in {"completed", "closed"}:
+            raise WorkItemError("invalid_work_item_transition", "工作项已结束，请先核对来源并重新打开。", 409)
+        source = _require_active_source(conn, item)
     now = now_iso()
     role = str(actor.get("role") or "")
     privileged = role in {"supervisor", "admin"}
@@ -183,7 +216,7 @@ def perform_work_item_action(
     note_type = None
     note_content = ""
     message_id = None
-    metadata: dict = {}
+    metadata: dict = {"request_hash": digest}
 
     if action == "claim":
         if assignee_id and lease_expires_at and str(lease_expires_at) > now and assignee_id != actor["id"]:
@@ -276,27 +309,18 @@ def perform_work_item_action(
             raise WorkItemError("forbidden", "通知恢复需要督导或管理员权限。", 403)
         if item["queue_type"] != "notification_failed":
             raise WorkItemError("invalid_work_item_transition", "该动作只适用于通知失败工作项。", 409)
-        delivery = conn.execute(
-            """
-            SELECT id, retry_category, error_code, attempt_count, max_attempts, dead_lettered_at
-            FROM notification_deliveries WHERE id = ?
-            """,
-            (item["source_id"],),
-        ).fetchone()
-        if not delivery:
-            raise WorkItemError("not_found", "没有找到对应通知投递记录。", 404)
-        from services.notification_service import classify_notification_error
+        delivery = source
+        from services.notification_service import delivery_retry_category
 
-        category = str(delivery["retry_category"] or classify_notification_error(str(delivery["error_code"] or "")))
-        if action == "retry_notification":
-            error_by_category = {
+        category = delivery_retry_category(delivery)
+        if category != "retryable":
+            code, message = {
                 "reauthorization_required": ("notification_reauthorization_required", "需要参与者重新授权，不能自动重试。"),
-                "template_error": ("notification_template_error", "订阅模板配置错误，修复配置后再恢复。"),
-                "permanent_failure": ("notification_permanent_failure", "该失败不可自动重试。"),
-            }
-            if category in error_by_category:
-                code, message = error_by_category[category]
-                raise WorkItemError(code, message, 409)
+                "template_error": ("notification_template_error", "订阅模板配置错误，请先核对配置。"),
+                "permanent_failure": ("notification_permanent_failure", "该失败不能直接恢复投递，请核对原始回执。"),
+            }.get(category, ("notification_retry_unknown", "投递状态不明确，请先核对原始回执。"))
+            raise WorkItemError(code, message, 409)
+        if action == "retry_notification":
             if delivery["dead_lettered_at"] or int(delivery["attempt_count"] or 0) >= int(delivery["max_attempts"] or 3):
                 raise WorkItemError("notification_dead_letter", "重试次数已用尽，请执行人工恢复。", 409)
             conn.execute(
@@ -330,6 +354,18 @@ def perform_work_item_action(
         closed_at = None
         metadata["retry_category"] = "retryable"
     elif action == "complete":
+        if item["queue_type"] == "privacy_request":
+            raise WorkItemError(
+                "invalid_work_item_transition",
+                "隐私申请需在隐私申请处理台完成受控核验与执行，不能直接将工单标记完成。",
+                409,
+            )
+        if item["queue_type"] == "risk_review":
+            raise WorkItemError(
+                "invalid_work_item_transition",
+                "风险安全复核需在人工复核工作台完成正式结论登记，不能直接将工单标记完成。",
+                409,
+            )
         if assignee_id != actor["id"] and not privileged:
             raise WorkItemError("forbidden", "只能完成自己领取的工作项。", 403)
         if old_status not in {"claimed", "processing", "waiting"}:
@@ -381,7 +417,10 @@ def perform_work_item_action(
     # Re-evaluate scope in the compare-and-set itself. A participant or a
     # transfer recipient may have lost authorization since the initial read.
     scope, scope_args = participant_scope_clause(actor, "research_work_items.user_id")
-    if item["queue_type"] in RESEARCH_QUEUES:
+    feedback_review = item["queue_type"] == "feedback_review" and item["source_type"] == "feedback_ledger"
+    if feedback_review:
+        scope, scope_args = staff_record_scope_clause(actor, "research_work_items.user_id")
+    elif item["queue_type"] in RESEARCH_QUEUES:
         scope += f" AND ({research_authorized_column('research_work_items.user_id')})"
     if action == "transfer":
         recipient_scope, recipient_args = participant_scope_clause(dict(target_row), "research_work_items.user_id")
@@ -403,6 +442,16 @@ def perform_work_item_action(
     )
     if int(cursor.rowcount or 0) != 1:
         raise WorkItemError("work_item_conflict", "工作项已被其他处理人更新，请刷新后重试。", 409)
+    if feedback_review and action == "complete":
+        # Only an explicit human completion can mark the evaluation reviewed.
+        changed = conn.execute(
+            """UPDATE feedback_ledger SET review_status = 'reviewed', updated_at = ?
+               WHERE id = ? AND user_id = ? AND review_status = 'pending_review'
+                 AND status = 'active' AND participant_status != 'withdrawn' AND evaluation = 'uncomfortable'""",
+            (now, item["source_id"], item["user_id"]),
+        )
+        if changed.rowcount != 1:
+            raise WorkItemError("state_conflict", "反馈已撤回或不再需要复核。", 409)
     updated = _load_accessible(conn, work_item_id, actor)
     if note_type:
         conn.execute(
@@ -574,8 +623,122 @@ def get_work_item_metrics(conn, actor: dict, window_days: int = 7) -> dict:
     }
 
 
+def reconcile_notification_dead_letters(conn, actor: dict) -> int:
+    """Reflect exhausted deliveries on existing open shells, never on a live assignment."""
+    scope, params = participant_scope_clause(actor, "w.user_id")
+    lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
+    rows = conn.execute(
+        f"""SELECT w.id FROM notification_deliveries src
+            JOIN research_work_items w ON w.source_id = src.id AND w.user_id = src.user_id
+            WHERE w.queue_type = 'notification_failed' AND w.source_type = 'notification_deliveries'
+              AND w.status = 'open' AND w.assignee_id IS NULL AND ({scope})
+              AND src.status = 'failed' AND src.dead_lettered_at IS NOT NULL
+            ORDER BY w.id LIMIT 5000{lock}""",
+        tuple(params),
+    ).fetchall()
+    timestamp = now_iso()
+    for start in range(0, len(rows), 100):
+        ids = [row["id"] for row in rows[start:start + 100]]
+        placeholders = ",".join("?" for _ in ids)
+        changed = conn.execute(
+            f"""UPDATE research_work_items SET status = 'dead_letter', updated_at = ?, version = version + 1
+                WHERE status = 'open' AND assignee_id IS NULL AND id IN ({placeholders})""",
+            (timestamp, *ids),
+        )
+        if changed.rowcount != len(ids):
+            raise WorkItemError("work_item_conflict", "工作项状态已变化，请刷新重试。", 409)
+    if rows:
+        # This is a projection of source state, not a recovery by a staff member.
+        write_audit_log(conn, "research_notification_dead_letters_reconciled", "system",
+                        "research_work_item_queue", "notification_failed", {"count": len(rows)})
+    return len(rows)
+
+
+def complete_active_work_item_for_source(
+    conn, *, queue_type: str, source_type: str, source_id: str, user_id: str,
+    timestamp: str | None = None,
+) -> int:
+    """Finish an existing shell within the caller's source transition."""
+    return _sync_source_work_item(
+        conn, action="complete", queue_type=queue_type, source_type=source_type,
+        source_id=source_id, user_id=user_id, timestamp=timestamp,
+    )
+
+
+def release_active_work_item_for_source(
+    conn, *, queue_type: str, source_type: str, source_id: str, user_id: str,
+    timestamp: str | None = None,
+) -> int:
+    """Return a live assignment to the pool when the source goes back to pending."""
+    return _sync_source_work_item(
+        conn, action="return", queue_type=queue_type, source_type=source_type,
+        source_id=source_id, user_id=user_id, timestamp=timestamp,
+    )
+
+
+def reopen_work_item_for_source(
+    conn, *, queue_type: str, source_type: str, source_id: str, user_id: str,
+    timestamp: str | None = None,
+) -> int:
+    """Reactivate the original shell on appeal; never create a duplicate."""
+    return _sync_source_work_item(
+        conn, action="reopen", queue_type=queue_type, source_type=source_type,
+        source_id=source_id, user_id=user_id, timestamp=timestamp,
+    )
+
+
+_SOURCE_TRANSITIONS = {
+    "complete": ({"open", "claimed", "processing", "waiting"}, "completed", "source_resolved"),
+    "return": ({"claimed", "processing", "waiting"}, "open", "source_released"),
+    "reopen": ({"completed", "closed"}, "open", "source_reopened"),
+}
+
+
+def _sync_source_work_item(
+    conn, *, action: str, queue_type: str, source_type: str, source_id: str,
+    user_id: str, timestamp: str | None,
+) -> int:
+    """Source row first, then shell. The caller owns commit/rollback of both and the audit."""
+    if not list_database_columns(conn, "research_work_items"):
+        return 0
+    allowed, next_status, reason = _SOURCE_TRANSITIONS[action]
+    lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
+    # UNIQUE(queue_type, source_type, source_id); the owner must still match.
+    row = conn.execute(
+        f"""SELECT id, status, version, closed_at FROM research_work_items
+            WHERE queue_type = ? AND source_type = ? AND source_id = ? AND user_id = ?{lock}""",
+        (queue_type, source_type, source_id, user_id),
+    ).fetchone()
+    if row is None or row["status"] not in allowed:
+        return 0
+    now = timestamp or now_iso()
+    resolution = reason if next_status == "completed" else None
+    closed_at = (row["closed_at"] or now) if next_status == "completed" else None
+    result = conn.execute(
+        """UPDATE research_work_items SET status = ?, assignee_id = NULL,
+               lease_expires_at = NULL, resolution_code = ?, closed_at = ?,
+               last_action_at = ?, updated_at = ?, version = version + 1
+           WHERE id = ? AND status = ? AND version = ? AND user_id = ?
+             AND queue_type = ? AND source_type = ? AND source_id = ?""",
+        (next_status, resolution, closed_at, now, now, row["id"], row["status"], row["version"],
+         user_id, queue_type, source_type, source_id),
+    )
+    if result.rowcount != 1:
+        raise WorkItemError("work_item_conflict", "工作项状态已变化，请刷新重试。", 409)
+    conn.execute(
+        """INSERT INTO research_work_item_actions (
+               id, work_item_id, actor_id, actor_role, action, from_status, to_status,
+               metadata_json, idempotency_key, created_at
+           ) VALUES (?, ?, 'system', 'system', ?, ?, ?, ?, ?, ?)""",
+        (new_id("work_action"), row["id"], action, row["status"], next_status,
+         json_dumps({"reason": reason}), f"{reason}:{row['id']}:{row['version']}", now),
+    )
+    return 1
+
+
 def reconcile_resolved_work_items(conn, queue_type: str, actor: dict, config: dict) -> int:
     """Reconcile under row locks (SQLite: caller holds the writer transaction)."""
+    unresolved = config.get("unresolved_where", config["where"])
     scope, params = work_item_scope(actor)
     lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
     rows = conn.execute(
@@ -584,7 +747,7 @@ def reconcile_resolved_work_items(conn, queue_type: str, actor: dict, config: di
               AND w.status IN ('open', 'claimed', 'processing', 'waiting', 'dead_letter')
               AND NOT EXISTS (
                   SELECT 1 FROM {config['table']} src
-                  WHERE src.id = w.source_id AND src.user_id = w.user_id AND ({config['where']})
+                  WHERE src.id = w.source_id AND src.user_id = w.user_id AND ({unresolved})
               )
             ORDER BY w.id LIMIT 5000{lock}""",
         (queue_type, config["table"], *params),
